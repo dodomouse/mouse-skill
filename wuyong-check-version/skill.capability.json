@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-08T08:24:11Z",
+    "last_synced_at": "2026-07-09T06:09:54Z",
     "manual_fields": [
       "scheduling",
       "risk",
@@ -17,20 +17,20 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:8aff90533f8f6f505b3315a206a416df3cd483588f326420edc8d4493021b6c7",
+      "aggregate": "sha256:83c113de161da825e344278de31688031c9e2ab2915669a234e602430a238cd2",
       "algorithm": "sha256",
       "files": {
-        "wuyong-check-version/README.md": "sha256:acbc635dfd45168164352efe2d91b259512984ca46acfb632464a622a2f74fcd",
-        "wuyong-check-version/SKILL.md": "sha256:abb5f9dd4234c1bb09b5d6646ea16280e10dfcf9d9878644393e7f2c37674af8",
+        "wuyong-check-version/README.md": "sha256:4382f6912a8c52f15048930dc8837986fcf5f598a01d98e91a2bba0a56e7c2cb",
+        "wuyong-check-version/SKILL.md": "sha256:0774fdf4c5eba461ee1a7cfad46f61c3e7bbeafbc49aff0c5c8177a3e43bc211",
         "wuyong-check-version/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
-        "wuyong-check-version/scripts/check_versions.py": "sha256:d5ab36891f7d39d121cdaa0d5265de08f04d04ebe30824467935a5952472ec83",
+        "wuyong-check-version/scripts/check_versions.py": "sha256:e54c68d60b97cb137a203f91adcd904a636ee02b8cc5b2e8585e6116e56839a1",
         "wuyong-check-version/scripts/install.ps1": "sha256:89fdafcb6c1dd5d952dbecdede62f49be78daf5c6b462e1cba7919624b1335c5",
         "wuyong-check-version/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-check-version/scripts/linux/install.sh": "sha256:b221f631185fa2301491a9ddd9224ea3adddfdfb7c9de1b5c56f9b9ddba08a39",
         "wuyong-check-version/scripts/linux/self-test.sh": "sha256:be30c5fb27141d1f0c6e30e4c0f064c9f4fa5ccf0776a6d8a12d39b2a06df3bb",
         "wuyong-check-version/scripts/macos/install.sh": "sha256:b221f631185fa2301491a9ddd9224ea3adddfdfb7c9de1b5c56f9b9ddba08a39",
         "wuyong-check-version/scripts/macos/self-test.sh": "sha256:be30c5fb27141d1f0c6e30e4c0f064c9f4fa5ccf0776a6d8a12d39b2a06df3bb",
-        "wuyong-check-version/scripts/self-test.ps1": "sha256:15af4dda604b527fb001be2729c0cb4a43b5d8e83e6e2091f191c1c2d59ee100",
+        "wuyong-check-version/scripts/self-test.ps1": "sha256:52c1bd92c7c70d14e10220cda689b33ffb0aa4b9a49b9d18955ee3b4e85aa951",
         "wuyong-check-version/scripts/self-test.sh": "sha256:6f8f143371c8b6b9f98fb7afed5628a02f8e397b98308a4431dba97a8257127e",
         "wuyong-check-version/scripts/windows/install.ps1": "sha256:f50b97260efd6a79d3032ed050bced2e4e4afe0839064c02720b62d032469aef",
         "wuyong-check-version/scripts/windows/self-test.ps1": "sha256:4e1f01fab293ed9ca4f69185bf5a9d0d1900cd555bf858568906244f488faed2"

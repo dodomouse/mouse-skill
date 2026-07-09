@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-Set-Location (Join-Path $PSScriptRoot ".." "..")
+Set-Location (Join-Path (Join-Path $PSScriptRoot "..") "..")
 
 function Invoke-Python3 {
   param(

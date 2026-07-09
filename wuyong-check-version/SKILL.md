@@ -5,22 +5,23 @@ description: 当用户需要检查外置 Codex skill 或外部能力包是否存
 
 # wuyong-check-version
 
-外置 skill 版本检查入口，用于检查 `superpowers`、`cli-anything`、`ralph-codex` 等不在本仓库 vendor 的第三方 skill / 能力包是否落后于上游。
+外置 skill 版本检查入口，用于检查 `superpowers`、`cli-anything`、`ralph-codex` / `ralph-loop` 等不在本仓库 vendor 的第三方 skill / 能力包是否落后于上游。
 
 ## 优先入口
 
 - 优先运行 `python3 wuyong-check-version/scripts/check_versions.py --format text`。
 - 需要机器可读结果时运行 `python3 wuyong-check-version/scripts/check_versions.py --format json`。
-- 只检查单项时使用 `--only superpowers`、`--only cli-anything` 或 `--only ralph-codex`。
+- 只检查单项时使用 `--only superpowers`、`--only cli-anything`、`--only ralph-codex` 或 `--only ralph-loop`。
 
 ## 核心约束
 
 - 本 skill 只读取本机安装路径和公开上游 Git metadata。
+- 本 skill 不把安装位置固定到单一路径。默认从 `~/.codex/skills`、`~/.agents/skills`、`$CODEX_HOME/skills`、Codex profile skills、vendor / workspace 根以及 `WUYONG_CHECK_VERSION_ROOTS` 扩展根按 skill 名称和别名动态发现。
 - 本 skill 可以联网执行只读 `git ls-remote`。
 - 本 skill 不执行升级，不运行 `git pull`、`npx skills add`、安装脚本或删除旧版本。
 - 第三方 skill 不得复制进本仓库；外部来源只记录在 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`。
 - 如果无法访问上游，只能报告 `upstream_unreachable`，不能猜测有更新。
-- 如果本地路径不存在，只能报告 `not_installed`，不能提示“可升级”。
+- 如果动态候选路径都不存在，只能报告 `not_installed`，不能提示“可升级”。
 - 如果本地不是 Git repo 或无法读取版本，只能报告 `unknown_local_version`。
 
 ## 标准流程
@@ -35,7 +36,7 @@ description: 当用户需要检查外置 Codex skill 或外部能力包是否存
 
 - `up_to_date`：本地 Git HEAD 与上游默认分支 HEAD 一致。
 - `update_available`：本地 Git HEAD 与上游默认分支 HEAD 不一致，且上游 HEAD 可确认。
-- `not_installed`：未发现本地安装路径。
+- `not_installed`：所有动态候选路径都不存在，未发现本地安装路径。
 - `unknown_local_version`：发现路径但无法确认本地 Git HEAD。
 - `upstream_unreachable`：本地可读，但上游 metadata 不可达或检查被 `--no-network` 禁用。
 - `check_error`：检查过程出现未预期错误。

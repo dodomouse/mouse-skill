@@ -152,6 +152,22 @@ class CheckVersionSkillTests(unittest.TestCase):
         )
         self.assertEqual(result, "partial")
 
+    def test_default_ralph_target_discovers_installed_ralph_loop_skill(self) -> None:
+        module = load_check_versions_module()
+        ralph_loop = self.root / ".codex" / "skills" / "ralph-loop"
+        ralph_loop.mkdir(parents=True)
+        (ralph_loop / "SKILL.md").write_text(
+            "---\nname: ralph-loop\n---\n# Ralph Loop\n",
+            encoding="utf-8",
+        )
+
+        targets = module.default_targets(self.root)
+        ralph_target = next(target for target in targets if target.name == "ralph-codex")
+        result = module.check_target(ralph_target, network_enabled=False)
+
+        self.assertEqual(result["status"], "unknown_local_version")
+        self.assertEqual(Path(result["local_path"]), ralph_loop)
+        self.assertIn(str(ralph_loop), result["candidate_paths"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

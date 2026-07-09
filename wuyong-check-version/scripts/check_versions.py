@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Mapping
 
 
 STATUS_ORDER = {
@@ -32,34 +32,170 @@ class CheckTarget:
     upstream: str
     upgrade_hint: str
     remote_ref: str = "HEAD"
+    local_names: tuple[str, ...] = ()
 
 
-def default_targets(home: Path) -> tuple[CheckTarget, ...]:
+def expanded_path(raw_path: str | Path) -> Path:
+    return Path(os.path.expandvars(os.path.expanduser(str(raw_path))))
+
+
+def unique_path_strings(paths: Iterable[Path]) -> tuple[str, ...]:
+    seen: set[str] = set()
+    unique: list[str] = []
+    for path in paths:
+        normalized = os.path.normcase(str(path))
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        unique.append(str(path))
+    return tuple(unique)
+
+
+def split_env_paths(raw_value: str | None) -> tuple[Path, ...]:
+    if not raw_value:
+        return ()
+    return tuple(expanded_path(part) for part in raw_value.split(os.pathsep) if part.strip())
+
+
+def codex_home_for(home: Path, env: Mapping[str, str]) -> Path:
+    raw_codex_home = env.get("CODEX_HOME")
+    if raw_codex_home:
+        return expanded_path(raw_codex_home)
+    return home / ".codex"
+
+
+def profile_skill_roots(home: Path) -> tuple[Path, ...]:
+    profiles_root = home / "AppData" / "Local" / "codextool" / "profiles"
+    if not profiles_root.exists():
+        return ()
+    roots: list[Path] = []
+    for profile in profiles_root.iterdir():
+        if profile.is_dir():
+            roots.append(profile / "skills")
+    return tuple(roots)
+
+
+def skill_install_roots(home: Path, env: Mapping[str, str]) -> tuple[Path, ...]:
+    codex_home = codex_home_for(home, env)
+    extra_roots = split_env_paths(env.get("WUYONG_CHECK_VERSION_ROOTS"))
+    roots = [
+        home / ".codex" / "skills",
+        home / ".agents" / "skills",
+        codex_home / "skills",
+        *profile_skill_roots(home),
+    ]
+    for root in extra_roots:
+        roots.extend([root, root / "skills"])
+    return tuple(roots)
+
+
+def package_search_roots(home: Path, env: Mapping[str, str]) -> tuple[Path, ...]:
+    codex_home = codex_home_for(home, env)
+    extra_roots = split_env_paths(env.get("WUYONG_CHECK_VERSION_ROOTS"))
+    return (
+        home / ".codex" / "vendor",
+        codex_home / "vendor",
+        home / "workspace",
+        home / "workspaces",
+        *extra_roots,
+    )
+
+
+def named_descendant_paths(root: Path, names: set[str], max_depth: int = 3) -> Iterable[Path]:
+    if not root.exists() or not root.is_dir():
+        return
+
+    stack: list[tuple[Path, int]] = [(root, 0)]
+    while stack:
+        current, depth = stack.pop()
+        if current.name.casefold() in names:
+            yield current
+        if depth >= max_depth:
+            continue
+        try:
+            children = sorted(current.iterdir(), key=lambda child: child.name.casefold())
+        except OSError:
+            continue
+        for child in children:
+            try:
+                if child.is_dir():
+                    stack.append((child, depth + 1))
+            except OSError:
+                continue
+
+
+def candidate_paths_for(
+    home: Path,
+    local_names: tuple[str, ...],
+    explicit_paths: tuple[str, ...],
+    env: Mapping[str, str],
+) -> tuple[str, ...]:
+    aliases = local_names
+    paths: list[Path] = [expanded_path(path) for path in explicit_paths]
+    for root in skill_install_roots(home, env):
+        for alias in aliases:
+            paths.append(root / alias)
+    alias_names = {alias.casefold() for alias in aliases}
+    for root in package_search_roots(home, env):
+        for alias in aliases:
+            paths.append(root / alias)
+        paths.extend(named_descendant_paths(root, alias_names))
+    return unique_path_strings(paths)
+
+
+def default_targets(home: Path, env: Mapping[str, str] | None = None) -> tuple[CheckTarget, ...]:
+    env = os.environ if env is None else env
+
+    superpowers_names = ("superpowers",)
+    cli_anything_names = ("cli-anything", "CLI-Anything")
+    ralph_names = (
+        "ralph-codex",
+        "ralph-loop",
+        "ralph-interview",
+        "ralph-orchestrator",
+        "cancel-ralph",
+        "ralph-claude-loop",
+        "ralph-claude-interview",
+        "ralph-claude-orchestrator",
+        "ralph-claude-cancel",
+    )
+
     return (
         CheckTarget(
             name="superpowers",
-            local_paths=(str(home / ".codex" / "superpowers"),),
+            local_paths=candidate_paths_for(
+                home,
+                superpowers_names,
+                (str(home / ".codex" / "superpowers"),),
+                env,
+            ),
             upstream="https://github.com/obra/superpowers",
             upgrade_hint="按 https://github.com/obra/superpowers README 的安装/升级说明执行，或在确认后对 ~/.codex/superpowers 执行受控更新。",
+            local_names=superpowers_names,
         ),
         CheckTarget(
             name="cli-anything",
-            local_paths=(
-                str(home / ".codex" / "vendor" / "initCodex" / "CLI-Anything"),
-                str(home / ".codex" / "skills" / "cli-anything"),
+            local_paths=candidate_paths_for(
+                home,
+                cli_anything_names,
+                (),
+                env,
             ),
             upstream="https://github.com/HKUDS/CLI-Anything",
             upgrade_hint="npx skills add HKUDS/CLI-Anything --skill cli-anything -g -y",
+            local_names=cli_anything_names,
         ),
         CheckTarget(
             name="ralph-codex",
-            local_paths=(
-                str(home / ".codex" / "vendor" / "ralph-codex"),
-                str(home / ".codex" / "skills" / "ralph-codex"),
-                str(home / "workspace" / "ralph-codex"),
+            local_paths=candidate_paths_for(
+                home,
+                ralph_names,
+                (),
+                env,
             ),
             upstream="https://github.com/JH427/ralph-codex",
             upgrade_hint="按 https://github.com/JH427/ralph-codex README 的安装/升级说明执行。",
+            local_names=ralph_names,
         ),
     )
 
@@ -85,7 +221,7 @@ def short_sha(value: str | None) -> str:
 
 def find_local_path(paths: tuple[str, ...]) -> Path | None:
     for raw_path in paths:
-        path = Path(os.path.expanduser(raw_path))
+        path = expanded_path(raw_path)
         if path.exists():
             return path
     return None
@@ -135,12 +271,13 @@ def remote_head(upstream: str) -> tuple[str | None, str | None]:
 
 
 def check_target(target: CheckTarget, network_enabled: bool = True) -> dict:
-    candidate_paths = [str(Path(os.path.expanduser(path))) for path in target.local_paths]
+    candidate_paths = [str(expanded_path(path)) for path in target.local_paths]
     local_path = find_local_path(target.local_paths)
     result = {
         "name": target.name,
         "status": "check_error",
         "candidate_paths": candidate_paths,
+        "local_names": list(target.local_names or (target.name,)),
         "local_path": str(local_path) if local_path else None,
         "local_version": None,
         "local_head": None,
@@ -231,6 +368,8 @@ def render_text(result: dict) -> str:
         )
         if target.get("remote_branch"):
             line += f" branch={target['remote_branch']}"
+        if target.get("local_path"):
+            line += f" path={target['local_path']}"
         if target.get("reason"):
             line += f" reason={target['reason']}"
         lines.append(line)
@@ -271,10 +410,18 @@ def targets_from_args(args: argparse.Namespace) -> list[CheckTarget]:
     targets = list(default_targets(Path(args.home).expanduser()))
     if args.only:
         selected = set(args.only)
-        unknown = selected - {target.name for target in targets}
+        known_selectors: set[str] = set()
+        for target in targets:
+            known_selectors.add(target.name)
+            known_selectors.update(target.local_names)
+        unknown = selected - known_selectors
         if unknown:
             raise SystemExit(f"unknown --only target(s): {', '.join(sorted(unknown))}")
-        targets = [target for target in targets if target.name in selected]
+        targets = [
+            target
+            for target in targets
+            if target.name in selected or selected.intersection(target.local_names)
+        ]
     return targets
 
 
