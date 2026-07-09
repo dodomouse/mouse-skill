@@ -1,0 +1,150 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-environment-doctor",
+    "previous_last_synced_at": "2026-06-12T01:15:00Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-environment-doctor",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor"
+  },
+  "module": {
+    "module_id": "wuyong-environment-doctor",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/VERSION"
+    },
+    "version": "0.2"
+  },
+  "notes": {
+    "human_summary": "内部环境诊断能力：检查依赖、运行时版本、sandbox 差异、服务启动和环境阻塞，帮助区分代码失败与环境失败。",
+    "manual_review_required": true,
+    "unknowns": [
+      "联网和凭据边界需运行时确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "none",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/"
+    ],
+    "requires_user_confirmation": [
+      "联网、读取外部项目或 GitHub context 前需确认"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": []
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-environment-doctor",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/environment-doctor.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/dependency-detection.md",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/environment-diagnosis.md",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/sandbox-difference.md",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/service-startup.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/templates/environment-diagnosis-report-template.md"
+    ],
+    "wizard_branches": [
+      "closeout",
+      "control-plane"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-environment-doctor 的能力",
+      "内部环境诊断能力：检查依赖、运行时版本、sandbox 差异、服务启动和环境阻塞，帮助区分代码失败与环境失败。"
+    ],
+    "menu_branches": [
+      "closeout",
+      "control-plane"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-environment-doctor",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "内部环境诊断能力：检查依赖、运行时版本、sandbox 差异、服务启动和环境阻塞，帮助区分代码失败与环境失败。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-environment-doctor",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "内部环境诊断能力：检查依赖、运行时版本、sandbox 差异、服务启动和环境阻塞，帮助区分代码失败与环境失败。",
+        "本地依赖或服务启动失败，帮我判断是环境问题还是代码问题。"
+      ]
+    }
+  }
+}

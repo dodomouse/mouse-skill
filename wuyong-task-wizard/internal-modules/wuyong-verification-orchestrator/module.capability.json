@@ -1,0 +1,159 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-verification-orchestrator",
+    "previous_last_synced_at": "2026-06-21T10:58:24Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-verification-orchestrator",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator"
+  },
+  "module": {
+    "module_id": "wuyong-verification-orchestrator",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/VERSION"
+    },
+    "version": "0.3"
+  },
+  "notes": {
+    "human_summary": "内部统一验收矩阵和完成判定器：选择 verification profile，把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，输出 evidence matrix 和 completion_decision。",
+    "manual_review_required": false,
+    "unknowns": []
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "none",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/"
+    ],
+    "requires_user_confirmation": [],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": []
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-verification-orchestrator",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/verification-orchestrator.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/references/acceptance-matrix.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/references/completion-decision-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/references/smoke-vs-real-validation.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/references/verification-methods.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/references/verification-profiles.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/templates/acceptance-matrix-template.json",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/templates/acceptance-matrix.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/templates/completion-decision-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/templates/evidence-matrix-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/templates/verification-plan-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/templates/verification-report-template.md"
+    ],
+    "wizard_branches": [
+      "closeout",
+      "control-plane"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-verification-orchestrator 的能力",
+      "内部统一验收矩阵和完成判定器：把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，并输出 completion_decision。",
+      "verification profile",
+      "evidence matrix",
+      "verification report",
+      "完成声明前选择验证 profile"
+    ],
+    "menu_branches": [
+      "closeout",
+      "control-plane"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-verification-orchestrator",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "内部统一验收矩阵和完成判定器：把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，并输出 completion_decision。",
+      "内部统一验收矩阵和完成判定器：选择 verification profile，把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，输出 evidence matrix 和 completion_decision。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-verification-orchestrator",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "内部统一验收矩阵和完成判定器：把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，并输出 completion_decision。",
+        "把这些验收标准映射成测试、lint、build、人工检查和完成判定。",
+        "为这个任务选择 verification profile，并输出 evidence matrix 和 completion_decision。",
+        "不要只跑测试，按 acceptance criteria 生成 verification report。"
+      ]
+    }
+  }
+}

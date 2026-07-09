@@ -1,0 +1,13 @@
+{
+  "allowed_paths": [],
+  "depends_on": [],
+  "expected_output": "",
+  "fresh_context_policy": "fresh-minimal",
+  "no_touch": [],
+  "risk_level": "medium",
+  "role": "worker",
+  "scope": "",
+  "status": "ready",
+  "verification_hint": "",
+  "work_unit_id": ""
+}

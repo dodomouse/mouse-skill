@@ -1,0 +1,4 @@
+{
+  "expected_status": "passed",
+  "reason": "fixture includes a normal review_required verification gap record while structural validation passes"
+}

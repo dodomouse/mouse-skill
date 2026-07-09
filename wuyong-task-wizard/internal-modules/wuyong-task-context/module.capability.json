@@ -1,0 +1,174 @@
+{
+  "schema_version": "1.0",
+  "migration": {
+    "from_discoverable_skill": "wuyong-task-context",
+    "converted_at": "2026-07-08",
+    "reason": "requested_builtin_internal_module",
+    "public_discoverable": false
+  },
+  "module": {
+    "module_id": "wuyong-task-context",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
+    "public_discoverable": false,
+    "role": "execution-mode",
+    "version": "0.14",
+    "source_of_truth": {
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json"
+    }
+  },
+  "scheduling": {
+    "activation_priority": "required",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-workflow-runtime"
+    ],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-task-context 的能力",
+      "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。"
+    ],
+    "menu_branches": [
+      "bugfix",
+      "code-analysis",
+      "healthcheck",
+      "large-playdown",
+      "small-task",
+      "takeover"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-task-context",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。"
+    ],
+    "public_discoverable": false,
+    "load_policy": "lazy-internal-route"
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-task-context",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "not directly activated; routed by wuyong-task-wizard",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/task-context.md"
+    ],
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/integration-with-task-wizard.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lease-protocol.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lifecycle.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/resume-protocol.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/safety-boundary-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/storage-layout.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/task-id-policy.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/expected/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/fixtures/README.md"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/closeout-footer-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/resume-card-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/run-record.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-card-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-kb-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-record.schema.json"
+    ],
+    "wizard_branches": [
+      "healthcheck",
+      "bugfix",
+      "code-analysis",
+      "small-task",
+      "large-playdown",
+      "takeover"
+    ],
+    "public_discoverable": false,
+    "direct_activation_allowed": false,
+    "invoked_by": [
+      "wuyong-task-wizard",
+      "wuyong-workflow-runtime"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "markdown-summary-only",
+    "reads": [
+      "MODULE.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/",
+      "TASK_CONTEXT_ROOT"
+    ],
+    "requires_user_confirmation": [
+      "真实写入 allowed paths 前需用户确认或已有任务授权"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "authorized task/context/artifact/knowledge paths only"
+    ]
+  },
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_skill_capabilities.py",
+      "python3 scripts/run_trigger_eval_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-task-context",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。",
+        "继续 123456 这个任务，先检查 task record、resume card、latest run 和 lease。"
+      ]
+    }
+  },
+  "notes": {
+    "human_summary": "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
+    ]
+  }
+}

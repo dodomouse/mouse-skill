@@ -1,0 +1,39 @@
+sources:
+  - source_id: SRC-001
+    title: Generic Official Public Page
+    owner_or_vendor: Generic Owner
+    source_type: official_webpage
+    source_scope: public
+    url: https://example.invalid/generic-official-page
+    local_path:
+    captured_at: 2026-06-12
+    published_at: 2026-06-01
+    version: v1
+    related_object: GenericObject
+    language: zh-CN
+    usage_scope: public_output_allowed
+    evidence_level: official_public_page
+    review_status: reviewed
+    fetch_status: fetched
+    license_or_terms: reference-only
+    quote_limit: short excerpts only
+    notes: selftest fixture metadata only
+  - source_id: SRC-002
+    title: Generic Static Code Analysis
+    owner_or_vendor: Internal
+    source_type: code_analysis
+    source_scope: internal
+    url:
+    local_path: artifacts/code-analysis-summary.md
+    captured_at: 2026-06-12
+    published_at:
+    version:
+    related_object: GenericModule
+    language: zh-CN
+    usage_scope: internal_only
+    evidence_level: static_code_evidence
+    review_status: reviewed
+    fetch_status: local_read
+    license_or_terms: internal
+    quote_limit: do not quote externally
+    notes: static evidence only

@@ -1,0 +1,8 @@
+{
+  "required": [
+    "worktree_id",
+    "status",
+    "mode"
+  ],
+  "schema_version": "1.0"
+}

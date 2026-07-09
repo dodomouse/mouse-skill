@@ -1,0 +1,35 @@
+{
+  "evidence_links": [
+    "ARTIFACT_ROOT/aiskill-runtime/runs/synthetic/evidence/loop-continue.json"
+  ],
+  "findings": [
+    {
+      "affected_paths": [
+        "src"
+      ],
+      "claim_type": "coverage_gap",
+      "confidence": "medium",
+      "dedupe_key": "",
+      "evidence_links": [
+        "ARTIFACT_ROOT/aiskill-runtime/runs/synthetic/evidence/loop-continue.json"
+      ],
+      "finding_id": "finding-loop-continue-1",
+      "requires_verifier": true,
+      "scope": "src",
+      "severity": "low",
+      "source_refs": [],
+      "status": "proposed",
+      "summary": "Iteration found a generic remaining gap and should continue.",
+      "title": "Generic remaining gap"
+    }
+  ],
+  "iteration_id": "iter-001",
+  "one_line_result": "Iteration should continue.",
+  "role": "loop-policy-owner",
+  "runtime_agent_id": "agent-loop-continue",
+  "scope": "src",
+  "spawn_call_id": "spawn-loop-continue",
+  "status": "done",
+  "stop_signal": false,
+  "work_unit_id": "wu-loop-policy"
+}

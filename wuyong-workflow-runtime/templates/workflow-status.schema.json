@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "required": [
+    "status",
+    "workflow_id",
+    "run_id",
+    "workflow_status",
+    "completion_decision",
+    "finding_gate_status",
+    "next_action",
+    "waiting_for",
+    "counts",
+    "workflow_state_path",
+    "workflow_root",
+    "host_delegation_packet_path",
+    "host_delegation_packet_md_path",
+    "result_intake_manifest_path",
+    "result_intake_manifest_md_path"
+  ]
+}

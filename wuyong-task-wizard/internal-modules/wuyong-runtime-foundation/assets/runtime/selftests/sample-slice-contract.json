@@ -1,0 +1,10 @@
+{
+  "allowed_files": [],
+  "allowed_reads": [
+    "."
+  ],
+  "no_touch": [],
+  "primary_goal": "foundation selftest",
+  "slice_id": "slice-selftest",
+  "verification_command": "selftest"
+}

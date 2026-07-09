@@ -1,0 +1,33 @@
+{
+  "evidence_links": [
+    "ARTIFACT_ROOT/aiskill-runtime/runs/run-workflow-selftest/evidence/source-review.json"
+  ],
+  "findings": [
+    {
+      "affected_paths": [
+        "src"
+      ],
+      "claim_type": "behavior",
+      "confidence": "medium",
+      "dedupe_key": "dedupe-source-review-sample",
+      "evidence_links": [
+        "ARTIFACT_ROOT/aiskill-runtime/runs/run-workflow-selftest/evidence/source-review.json"
+      ],
+      "finding_id": "finding-docs-1",
+      "requires_verifier": true,
+      "scope": "src",
+      "severity": "medium",
+      "source_refs": [],
+      "status": "proposed",
+      "summary": "Sample readonly finding for workflow selftest.",
+      "title": "Sample readonly source finding"
+    }
+  ],
+  "one_line_result": "Readonly source review produced one context-safe finding.",
+  "role": "readonly-reviewer",
+  "runtime_agent_id": "agent-selftest-1",
+  "scope": "src",
+  "spawn_call_id": "spawn-selftest-1",
+  "status": "done",
+  "work_unit_id": "wu-read-docs"
+}

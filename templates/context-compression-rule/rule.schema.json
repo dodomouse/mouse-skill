@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aiskill Context Compression Rule",
+  "type": "object",
+  "required": [
+    "rule_id",
+    "description",
+    "artifact_link_required",
+    "preserve_errors",
+    "confidence"
+  ],
+  "properties": {
+    "rule_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "content_type": {
+      "type": "string"
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "match_command": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "match_output": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "keep_lines_matching": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "strip_lines_matching": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "artifact_link_required": {
+      "type": "boolean"
+    },
+    "preserve_errors": {
+      "type": "boolean"
+    },
+    "forbidden_compression_reason": {
+      "type": "string"
+    },
+    "recall_policy": {
+      "type": "string"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  },
+  "additionalProperties": true
+}

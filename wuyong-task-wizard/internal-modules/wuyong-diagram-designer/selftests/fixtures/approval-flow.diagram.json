@@ -1,0 +1,176 @@
+{
+  "canvas": {
+    "height": 860,
+    "width": 1100
+  },
+  "description": "Generic approval process fixture for binary decision branch validation.",
+  "diagram_id": "approval-flow",
+  "edges": [
+    {
+      "branch_role": "default",
+      "direction": "forward",
+      "id": "edge-submit-complete",
+      "source": "submit-request",
+      "source_port": "bottom",
+      "target": "check-complete",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "yes",
+      "direction": "forward",
+      "id": "edge-complete-yes",
+      "label": "YES",
+      "source": "check-complete",
+      "source_port": "bottom",
+      "target": "review-request",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "no",
+      "direction": "forward",
+      "id": "edge-complete-no",
+      "label": "NO",
+      "source": "check-complete",
+      "source_port": "right",
+      "target": "supplement-material",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "default",
+      "direction": "forward",
+      "id": "edge-supplement-return",
+      "source": "supplement-material",
+      "source_port": "bottom",
+      "target": "submit-request",
+      "target_port": "right",
+      "waypoints": [
+        {
+          "x": 880,
+          "y": 500
+        },
+        {
+          "x": 880,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "branch_role": "default",
+      "direction": "forward",
+      "id": "edge-review-approval",
+      "source": "review-request",
+      "source_port": "bottom",
+      "target": "check-approved",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "yes",
+      "direction": "forward",
+      "id": "edge-approved-yes",
+      "label": "YES",
+      "source": "check-approved",
+      "source_port": "bottom",
+      "target": "complete",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "no",
+      "direction": "forward",
+      "id": "edge-approved-no",
+      "label": "NO",
+      "source": "check-approved",
+      "source_port": "right",
+      "target": "reject",
+      "target_port": "left"
+    }
+  ],
+  "footer": {
+    "text": "Decision labels are bound to edges."
+  },
+  "groups": [],
+  "kind": "flowchart",
+  "lanes": [],
+  "layout": {
+    "direction": "TB",
+    "layer_gap": 90,
+    "mode": "auto-layered",
+    "node_gap": 70
+  },
+  "nodes": [
+    {
+      "height": 56,
+      "id": "submit-request",
+      "order": 0,
+      "rank": 0,
+      "text": "Submit request",
+      "type": "start",
+      "width": 160
+    },
+    {
+      "height": 92,
+      "id": "check-complete",
+      "metadata": {
+        "decision_type": "binary"
+      },
+      "order": 0,
+      "rank": 1,
+      "text": "Materials complete?",
+      "type": "decision",
+      "width": 190
+    },
+    {
+      "height": 64,
+      "id": "supplement-material",
+      "order": 1,
+      "rank": 1,
+      "text": "Supplement materials",
+      "type": "process",
+      "width": 180
+    },
+    {
+      "height": 64,
+      "id": "review-request",
+      "order": 0,
+      "rank": 2,
+      "text": "Review request",
+      "type": "process",
+      "width": 170
+    },
+    {
+      "height": 92,
+      "id": "check-approved",
+      "metadata": {
+        "decision_type": "binary"
+      },
+      "order": 0,
+      "rank": 3,
+      "text": "Approved?",
+      "type": "decision",
+      "width": 170
+    },
+    {
+      "height": 56,
+      "id": "complete",
+      "order": 0,
+      "rank": 4,
+      "text": "Complete",
+      "type": "end",
+      "width": 150
+    },
+    {
+      "height": 56,
+      "id": "reject",
+      "order": 1,
+      "rank": 3,
+      "text": "Reject",
+      "type": "failure",
+      "width": 150
+    }
+  ],
+  "outputs": {},
+  "panels": [],
+  "schema_version": "1.0",
+  "subtitle": "Generic fixture",
+  "theme": {},
+  "title": "Approval Flow"
+}

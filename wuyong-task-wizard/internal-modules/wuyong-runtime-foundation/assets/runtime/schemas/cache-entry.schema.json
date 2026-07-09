@@ -1,0 +1,8 @@
+{
+  "required": [
+    "cache_key",
+    "status",
+    "result"
+  ],
+  "schema_version": "1.0"
+}

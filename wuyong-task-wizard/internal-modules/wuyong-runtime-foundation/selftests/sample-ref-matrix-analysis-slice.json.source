@@ -1,0 +1,10 @@
+{
+  "allowed_reads": [
+    "."
+  ],
+  "allowed_writes": [],
+  "mode": "read-only",
+  "primitive": "commit_range_scan",
+  "profile": "project-ref-analysis",
+  "slice_id": "project_ref-commit-analysis-sample"
+}

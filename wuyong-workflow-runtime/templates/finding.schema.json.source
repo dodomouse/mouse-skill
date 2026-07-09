@@ -1,0 +1,100 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "affected_paths": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "claim_type": {
+      "enum": [
+        "bug",
+        "risk",
+        "behavior",
+        "coverage_gap",
+        "design",
+        "security",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "confidence": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "dedupe_key": {
+      "type": "string"
+    },
+    "evidence_links": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "finding_id": {
+      "type": "string"
+    },
+    "requires_verifier": {
+      "type": "boolean"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "type": "string"
+    },
+    "source_refs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "confirmed",
+        "false_positive",
+        "insufficient_evidence",
+        "conflict",
+        "blocked",
+        "out_of_scope",
+        "unverified"
+      ],
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "finding_id",
+    "title",
+    "summary",
+    "scope",
+    "severity",
+    "confidence",
+    "claim_type",
+    "evidence_links",
+    "source_refs",
+    "affected_paths",
+    "requires_verifier",
+    "dedupe_key",
+    "status"
+  ],
+  "type": "object"
+}

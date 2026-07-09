@@ -1,0 +1,163 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-runtime-trace",
+    "previous_last_synced_at": "2026-06-15T14:00:39Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-runtime-trace",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace"
+  },
+  "module": {
+    "module_id": "wuyong-runtime-trace",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/VERSION"
+    },
+    "version": "0.4"
+  },
+  "notes": {
+    "human_summary": "内部运行时可观测性能力：记录工具、命令、读写文件、agent/route skill/policy/verification evidence、claim_evidence_map 和 compact skill usage ledger，但不记录 raw payload 或 secret。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/",
+      "TASK_CONTEXT_ROOT"
+    ],
+    "requires_user_confirmation": [
+      "真实写入 allowed paths 前需用户确认或已有任务授权"
+    ],
+    "risk_level": "medium",
+    "runs_commands": false,
+    "uses_git": false,
+    "writes": [
+      "authorized task/context/artifact/knowledge paths only"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-runtime-trace",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/runtime-trace.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/claim-evidence-map.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/runtime-event-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/trace-schema.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/claim-evidence-map-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/runtime-trace-summary-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/runtime-trace-template.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/runtime-trace.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/skill-usage-ledger-template.md"
+    ],
+    "wizard_branches": [
+      "closeout",
+      "control-plane"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-runtime-trace 的能力",
+      "内部运行时可观测性能力：记录 tools、commands、file reads/writes、agent evidence、route skill evidence、policy decisions、verification evidence 和 claim evidence map，但不记录 raw payload 或 secret。",
+      "skill usage ledger",
+      "false positive trigger",
+      "missed trigger",
+      "usage metrics"
+    ],
+    "menu_branches": [
+      "closeout",
+      "control-plane"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-runtime-trace",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "内部运行时可观测性能力：记录 tools、commands、file reads/writes、agent evidence、route skill evidence、policy decisions、verification evidence 和 claim evidence map，但不记录 raw payload 或 secret。",
+      "内部运行时可观测性能力：记录工具、命令、读写文件、agent/route skill/policy/verification evidence、claim_evidence_map 和 compact skill usage ledger，但不记录 raw payload 或 secret。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-runtime-trace",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "内部运行时可观测性能力：记录 tools、commands、file reads/writes、agent evidence、route skill evidence、policy decisions、verification evidence 和 claim evidence map，但不记录 raw payload 或 secret。",
+        "记录本轮工具、命令、读写文件、验证证据和 claim evidence map。",
+        "记录本次 route skill usage ledger summary，不记录 raw payload。",
+        "跟踪这个 skill 是否误触发、漏触发以及对应 evidence link。"
+      ]
+    }
+  }
+}

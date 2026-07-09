@@ -1,0 +1,244 @@
+{
+  "mappings": [
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-skill-auditor",
+      "old_skill_name": "wuyong-skill-auditor",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-skill-auditor through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-skill-auditor as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-closeout-sync",
+      "old_skill_name": "wuyong-closeout-sync",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-closeout-sync through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-closeout-sync as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-external-reference-intake",
+      "old_skill_name": "wuyong-external-reference-intake",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-external-reference-intake through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-external-reference-intake as a public Skill."
+    },
+    {
+      "migration_status": "promoted_to_discoverable_skill",
+      "new_skill_name": "wuyong-business-map",
+      "old_skill_name": "wuyong-business-knowledge-manager",
+      "owner": "root",
+      "replacement_behavior": "Load discoverable root skill wuyong-business-map; wuyong-business-knowledge-manager is a legacy name and is no longer an internal module."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-frontend-business-map",
+      "old_skill_name": "wuyong-frontend-business-map",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-frontend-business-map through wuyong-business-map or wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-frontend-business-map as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-correction-memory",
+      "old_skill_name": "wuyong-correction-memory",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-correction-memory through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-correction-memory as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-bugfix-discipline",
+      "old_skill_name": "wuyong-bugfix-discipline",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-bugfix-discipline through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-bugfix-discipline as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-slice-contract",
+      "old_skill_name": "wuyong-slice-contract",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-slice-contract through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-slice-contract as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-hmex-intake",
+      "old_skill_name": "wuyong-hmex-intake",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-hmex-intake through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-hmex-intake as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-knowledge-router",
+      "old_skill_name": "wuyong-knowledge-router",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-knowledge-router through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-knowledge-router as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-testcase-normalizer",
+      "old_skill_name": "wuyong-testcase-normalizer",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-testcase-normalizer through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-testcase-normalizer as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-interface-designer",
+      "old_skill_name": "wuyong-interface-designer",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-interface-designer through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-interface-designer as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-vertical-slice-planner",
+      "old_skill_name": "wuyong-vertical-slice-planner",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-vertical-slice-planner through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-vertical-slice-planner as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-evidence-guardian",
+      "old_skill_name": "wuyong-evidence-guardian",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-evidence-guardian through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-evidence-guardian as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-tdd-slice",
+      "old_skill_name": "wuyong-tdd-slice",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-tdd-slice through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-tdd-slice as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-diagnose-loop",
+      "old_skill_name": "wuyong-diagnose-loop",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-diagnose-loop through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-diagnose-loop as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-operation-guardrails",
+      "old_skill_name": "wuyong-operation-guardrails",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-operation-guardrails through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-operation-guardrails as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-knowledge-distiller",
+      "old_skill_name": "wuyong-knowledge-distiller",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-knowledge-distiller through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-knowledge-distiller as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-task-playdown",
+      "old_skill_name": "wuyong-task-playdown",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-task-playdown through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-task-playdown as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-runtime-trace",
+      "old_skill_name": "wuyong-runtime-trace",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-runtime-trace through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-runtime-trace as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-policy-enforcer",
+      "old_skill_name": "wuyong-policy-enforcer",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-policy-enforcer through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-policy-enforcer as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-context-budgeter",
+      "old_skill_name": "wuyong-context-budgeter",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-context-budgeter through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-context-budgeter as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-verification-orchestrator",
+      "old_skill_name": "wuyong-verification-orchestrator",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-verification-orchestrator through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-verification-orchestrator as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-change-impact-reviewer",
+      "old_skill_name": "wuyong-change-impact-reviewer",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-change-impact-reviewer through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-change-impact-reviewer as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-ci-adapter",
+      "old_skill_name": "wuyong-ci-adapter",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-ci-adapter through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-ci-adapter as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-environment-doctor",
+      "old_skill_name": "wuyong-environment-doctor",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-environment-doctor through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-environment-doctor as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-codereview",
+      "old_skill_name": "wuyong-codereview",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Load internal module wuyong-codereview through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-codereview as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-task-context",
+      "old_skill_name": "wuyong-task-context",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Normalize explicit legacy invocation to wuyong-task-wizard + internal module wuyong-task-context for task/run/resume context operations; do not install or activate as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-habit",
+      "old_skill_name": "wuyong-habit",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Normalize explicit legacy invocation to wuyong-task-wizard + canonical internal module wuyong-habit; use it as execution discipline and profile resolver, not a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-habit-lite",
+      "old_skill_name": "wuyong-habit-lite",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Normalize explicit legacy invocation to wuyong-task-wizard + internal module wuyong-habit-lite, then map to canonical wuyong-habit + profile=lite; do not install or activate as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-habit-full",
+      "old_skill_name": "wuyong-habit-full",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Normalize explicit legacy invocation to wuyong-task-wizard + internal module wuyong-habit-full, then map to canonical wuyong-habit + profile=full; do not install or activate as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-chrome-access",
+      "old_skill_name": "wuyong-chrome-access",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Normalize explicit legacy invocation to wuyong-task-wizard + internal module wuyong-chrome-access only when explicit URL/domain authorization exists; do not install or activate as a public Skill."
+    },
+    {
+      "migration_status": "migrated_to_internal_module",
+      "module_id": "wuyong-runtime-execution",
+      "old_skill_name": "wuyong-runtime-execution",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Normalize explicit legacy invocation to wuyong-task-wizard / wuyong-workflow-runtime execution layer only for approved executable work_unit handling; do not install or activate as a public Skill."
+    },
+    {
+      "migration_status": "retired",
+      "old_skill_name": "wuyong-novel-writer",
+      "owner": "wuyong-task-wizard",
+      "replacement_behavior": "Retired without internal replacement. Fiction or novel writing must be routed to an external Fiction Engine request or marked blocked / needs_user_decision; do not restore, install, or activate as a public Skill."
+    }
+  ],
+  "owner": "wuyong-task-wizard",
+  "schema_version": "1.0",
+  "updated_at": "2026-07-08"
+}

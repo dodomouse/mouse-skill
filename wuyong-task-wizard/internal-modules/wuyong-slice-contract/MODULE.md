@@ -1,0 +1,89 @@
+---
+name: wuyong-slice-contract
+description: 当内部任务需要把用户请求压缩成一个可验收的小任务切片，并用 allowed/no-touch、change budget、verification 和 stop_when 控制执行边界时使用。
+---
+
+# wuyong-slice-contract
+
+`wuyong-slice-contract` 是 Wuyong Skill Cluster 的内部切片协议。它把任何请求先压缩成一个可验收的小目标，防止一次任务同时承担分析、设计、开发、测试、文档和知识库写入。
+
+## 优先入口
+
+- 模板：`templates/slice-contract-template.md`
+- 复杂度预算：`references/complexity-budget.md`
+- 自检：`scripts/self-test.sh` / `scripts/self-test.ps1`
+
+## 核心约束
+
+- 每个 slice 只能有一个 `primary_goal`。
+- 每个 slice 只能有一个 `primary_output`。
+- 没有 `allowed_files` / `allowed_reads` 时，只能继续澄清或只读计划；不得执行写操作。
+- 写 slice 必须有 `allowed_writes`、`allowed_files`、`no_touch`、`max_change_budget` 和 `verification_command` 或等价验收标准。
+- 没有 `verification_command` 且没有等价 `done_when` 验收标准时，最终状态最多只能是 `unverified`。
+- 超出 `max_change_budget` 时必须停止，状态写 `out_of_scope`，并建议拆新 slice。
+- 需要产品、业务、权限或取舍判断时必须停止，状态写 `blocked`，并问用户。
+- 只有 `status=done` 可以进入下一个 slice；只有 done 可以进入下一个 slice；`partial`、`blocked`、`unverified`、`out_of_scope` 都会停止 pipeline。
+- 默认不允许改依赖、数据库、全局配置、锁文件、发布配置或跨多个业务模块，除非用户明确授权。
+- optional reviewer / verifier agents 只能作为审查加速，不能作为完成证据。
+
+## Slice Contract 字段
+
+必填字段：
+
+- `slice_id`
+- `slice_type`
+- `primary_goal`
+- `primary_output`
+- `allowed_reads`
+- `allowed_writes`
+- `allowed_files`
+- `no_touch`
+- `max_change_budget`
+- `verification_command`
+- `done_when`
+- `stop_when`
+- `evidence_required`
+- `continuation_policy`
+- `status`
+
+允许状态：
+
+- `pending`
+- `running`
+- `done`
+- `partial`
+- `blocked`
+- `unverified`
+- `out_of_scope`
+
+## 标准流程
+
+1. 提取用户目标，只保留一个可验收 `primary_goal`。
+2. 如果发现多个目标，拆成多个 slice；当前 slice 只处理第一个可验收目标。
+3. 定义唯一 `primary_output`，避免同一 slice 同时交付代码、报告、测试和知识库沉淀。
+4. 明确 `allowed_reads`、`allowed_writes`、`allowed_files` 和 `no_touch`。
+5. 套用复杂度预算；默认 `max_modified_files=3`。
+6. 确认 `verification_command` 或可审查的 `done_when`。
+7. 执行前检查 `stop_when`：范围越界、预算越界、缺验收、业务判断和敏感路径都必须停。
+8. 执行后按证据设置状态；只有验证通过且满足 `done_when` 才能写 `done`。
+
+## 按需读取
+
+- `references/complexity-budget.md`：需要判断任务是否过大、是否必须拆 slice 时读取。
+- `templates/slice-contract-template.md`：需要生成标准切片契约时读取。
+
+## 交付与验证
+
+交付必须包含：
+
+- 完整 Slice Contract。
+- 当前状态和状态理由。
+- 是否允许进入下一 slice。
+- 验收命令或等价验收标准。
+- 超出范围时的新 slice 建议。
+
+最低验证：
+
+```bash
+bash wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.sh
+```

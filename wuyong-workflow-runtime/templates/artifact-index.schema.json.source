@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "artifact_count": {
+      "type": "integer"
+    },
+    "artifacts": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "artifact_id": {
+            "type": "string"
+          },
+          "context_safe": {
+            "type": "boolean"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "raw_payload": {
+            "type": "boolean"
+          },
+          "relative_path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "kind",
+          "path",
+          "relative_path",
+          "exists",
+          "size_bytes",
+          "sha256",
+          "context_safe",
+          "raw_payload"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "missing_expected_artifacts": {
+      "type": "array"
+    },
+    "raw_context_violations": {
+      "type": "array"
+    },
+    "raw_evidence_policy": {
+      "const": "artifact-root-only"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "status": {
+      "const": "artifact_index_built"
+    },
+    "unexpected_artifacts": {
+      "type": "array"
+    },
+    "workflow_id": {
+      "type": "string"
+    },
+    "workflow_root": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "workflow_id",
+    "run_id",
+    "workflow_root",
+    "raw_evidence_policy",
+    "artifacts",
+    "missing_expected_artifacts",
+    "unexpected_artifacts",
+    "raw_context_violations"
+  ],
+  "type": "object"
+}

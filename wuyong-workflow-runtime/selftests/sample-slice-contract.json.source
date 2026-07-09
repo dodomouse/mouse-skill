@@ -1,0 +1,34 @@
+{
+  "allowed_files": [
+    "wuyong-workflow-runtime/scripts",
+    "wuyong-workflow-runtime/references",
+    "wuyong-workflow-runtime/templates"
+  ],
+  "allowed_reads": [
+    "wuyong-workflow-runtime/scripts",
+    "wuyong-workflow-runtime/references",
+    "wuyong-workflow-runtime/templates",
+    "wuyong-workflow-runtime/selftests"
+  ],
+  "allowed_writes": [
+    "wuyong-workflow-runtime/scripts/workflow_pattern_compiler.py",
+    "wuyong-workflow-runtime/references/pattern-compiler.md"
+  ],
+  "done_when": "compiler output validates through workflow_orchestrator validate-contract",
+  "evidence_required": [
+    "compiler command output",
+    "workflow_orchestrator validate-contract output"
+  ],
+  "max_change_budget": "workflow-runtime-only",
+  "no_touch": [
+    ".git",
+    "codex_context",
+    "codex_artifact"
+  ],
+  "primary_goal": "Compile workflow patterns into Workflow Runtime Contract JSON",
+  "primary_output": "Workflow Runtime Contract accepted by workflow_orchestrator.py",
+  "slice_id": "slice-workflow-pattern-compiler-selftest",
+  "status": "pending",
+  "stop_when": "scope boundary or validation fails",
+  "verification_command": "bash wuyong-workflow-runtime/scripts/self-test.sh"
+}

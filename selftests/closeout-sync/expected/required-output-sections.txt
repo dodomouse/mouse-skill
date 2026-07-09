@@ -1,0 +1,13 @@
+# Closeout Sync Report
+## 1. 本阶段完成了什么
+## 2. 实际改动
+## 3. 证据与 artifact
+## 4. 已检查文件
+## 5. 需要更新的文档
+## 8. README / docs 同步建议
+## 9. CONTEXT_ROOT 更新
+## 10. KNOWLEDGE_ROOT proposal
+## 10.1 Knowledge Sink Status
+## 10.5 Runtime Output Sync Gate
+## 10.6 Token / Context Savings Metrics Gate
+## 13. 收尾写入选项

@@ -1,0 +1,40 @@
+{
+  "schema_version": "0.1",
+  "global_task_no": "",
+  "run_id": "",
+  "mode": "minimal | minimal+handoff | expanded | evidence-review | execution",
+  "max_bootstrap_files": 12,
+  "max_bootstrap_bytes": 30000,
+  "loaded_files": [
+    "task-record.json",
+    "resume-card.md",
+    "latest-run.json",
+    "lease.json",
+    "context-links.json",
+    "session-renewal-handoff.md"
+  ],
+  "deferred_files": [
+    "task-kb/facts.md",
+    "task-kb/code-map.md",
+    "task-kb/open-questions.md",
+    "evidence-manifest.md",
+    "artifact-links.md"
+  ],
+  "forbidden_loads": [
+    "raw logs",
+    "screenshots",
+    "trace payloads",
+    "terminal transcript",
+    "secret material",
+    "large binary artifacts",
+    "all skill docs"
+  ],
+  "raw_evidence_loaded": false,
+  "task_kb_full_loaded": false,
+  "history_runs_loaded": false,
+  "all_skill_docs_loaded": false,
+  "session_renewal_handoff_loaded": false,
+  "session_renewal_handoff": "",
+  "estimated_bootstrap_bytes": 0,
+  "next_on_demand_reads": []
+}

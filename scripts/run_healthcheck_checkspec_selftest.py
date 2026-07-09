@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Selftest for run_all_checks CheckSpec compatibility."""
+
+from __future__ import annotations
+
+from contextlib import redirect_stdout
+import io
+from pathlib import Path
+import sys
+import tempfile
+
+import run_all_checks
+from run_all_checks import CheckSpec, normalize_check_spec, run_named_checks
+
+
+def main() -> int:
+    problems: list[str] = []
+
+    planned = [
+        ("tuple-ok", [sys.executable, "-c", "print('tuple ok')"]),
+        CheckSpec("spec-ok", [sys.executable, "-c", "print('spec ok')"], timeout_seconds=5),
+    ]
+    results = run_named_checks(planned, timeout_seconds=5, workers=2)
+    if [item["name"] for item in results] != ["tuple-ok", "spec-ok"]:
+        problems.append("run_named_checks must preserve planned check order")
+    if any(item["status"] != "PASS" for item in results):
+        problems.append("tuple and CheckSpec commands should pass")
+
+    override = run_named_checks(
+        [
+            CheckSpec(
+                "timeout-override",
+                [sys.executable, "-c", "import time; time.sleep(0.05); print('override ok')"],
+                timeout_seconds=5,
+            )
+        ],
+        timeout_seconds=0.001,
+        workers=1,
+    )
+    if override[0]["status"] != "PASS":
+        problems.append("CheckSpec timeout_seconds should override global timeout")
+
+    serial = run_named_checks(
+        [
+            CheckSpec("serial-a", [sys.executable, "-c", "print('a')"], parallel_safe=False),
+            CheckSpec("serial-b", [sys.executable, "-c", "print('b')"]),
+        ],
+        timeout_seconds=5,
+        workers=2,
+    )
+    if [item["name"] for item in serial] != ["serial-a", "serial-b"] or any(item["status"] != "PASS" for item in serial):
+        problems.append("parallel_safe=False should still run checks sequentially and preserve order")
+
+    filtered = [
+        check
+        for check in [
+            CheckSpec("version-verify-current-install", [sys.executable, "-c", "print('skip')"], uses_global_codex_home=True),
+            ("keep", [sys.executable, "-c", "print('keep')"]),
+        ]
+        if normalize_check_spec(check).name != "version-verify-current-install"
+    ]
+    if len(filtered) != 1 or normalize_check_spec(filtered[0]).name != "keep":
+        problems.append("current-install filtering must work for CheckSpec and tuple checks")
+
+    with tempfile.TemporaryDirectory(dir=run_all_checks.ROOT) as tmp:
+        unittest_script = Path(tmp) / "synthetic_unittest_script.py"
+        unittest_script.write_text(
+            "\n".join(
+                [
+                    "import unittest",
+                    "",
+                    "class SyntheticTrackedPython(unittest.TestCase):",
+                    "    def test_runs(self):",
+                    "        self.assertTrue(True)",
+                    "",
+                    "if __name__ == '__main__':",
+                    "    unittest.main(verbosity=2)",
+                    "",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        rel_unittest_script = unittest_script.relative_to(run_all_checks.ROOT).as_posix()
+        tracked_unittest = run_named_checks(
+            [CheckSpec("tracked-python-unittest", [sys.executable, rel_unittest_script])],
+            timeout_seconds=5,
+            workers=1,
+        )[0]
+    if tracked_unittest.get("status") != "PASS":
+        problems.append("run_tracked_python wrapper must execute unittest scripts successfully")
+    if "Ran 1 test" not in tracked_unittest.get("stderr_tail", ""):
+        problems.append("run_tracked_python wrapper must expose tests to unittest.main")
+
+    original_is_windows = run_all_checks.is_windows
+    try:
+        run_all_checks.is_windows = lambda: False
+        non_windows_current = [normalize_check_spec(check).name for check in run_all_checks.current_install_checks()]
+        if "codex-tui-keymap-current-install" in non_windows_current:
+            problems.append("non-Windows current-install must not run the Windows Codex TUI keymap guard")
+        if "version-verify-current-install" not in non_windows_current:
+            problems.append("non-Windows current-install must still verify installed skill versions")
+
+        run_all_checks.is_windows = lambda: True
+        windows_current = [normalize_check_spec(check).name for check in run_all_checks.current_install_checks()]
+        if "codex-tui-keymap-current-install" not in windows_current:
+            problems.append("Windows current-install must include the Codex TUI keymap guard")
+    finally:
+        run_all_checks.is_windows = original_is_windows
+
+    original_quick_checks = run_all_checks.quick_checks
+    original_run_all_skill_selftests = run_all_checks.run_all_skill_selftests
+    original_run_temp_install_check = run_all_checks.run_temp_install_check
+    try:
+        run_all_checks.quick_checks = lambda: [
+            CheckSpec("synthetic-skip", [sys.executable, "-c", "print('SKIP synthetic healthcheck not applicable')"]),
+            CheckSpec("synthetic-pass", [sys.executable, "-c", "print('PASS synthetic ok')"]),
+        ]
+        run_all_checks.run_all_skill_selftests = lambda **_: {
+            "name": "unused-selftests",
+            "command": "unused",
+            "status": "FAIL",
+            "returncode": 1,
+            "stdout_tail": "",
+            "stderr_tail": "quick mode should not run skill selftests",
+        }
+        run_all_checks.run_temp_install_check = lambda **_: {
+            "name": "unused-install",
+            "command": "unused",
+            "status": "FAIL",
+            "returncode": 1,
+            "stdout_tail": "",
+            "stderr_tail": "quick mode should not run temp install",
+        }
+        skip_result = run_all_checks.run_checks(mode="quick", check_timeout_seconds=5, check_workers=1)
+    finally:
+        run_all_checks.quick_checks = original_quick_checks
+        run_all_checks.run_all_skill_selftests = original_run_all_skill_selftests
+        run_all_checks.run_temp_install_check = original_run_temp_install_check
+
+    skip_checks = {item["name"]: item for item in skip_result.get("checks", [])}
+    if skip_result.get("status") != "PASS":
+        problems.append("SKIP healthcheck should not make overall run_checks status FAIL")
+    if skip_checks.get("synthetic-skip", {}).get("status") != "SKIP":
+        problems.append("exit-0 output starting with SKIP should be classified as SKIP")
+    if skip_result.get("summary", {}).get("skipped") != 1:
+        problems.append("summary.skipped should count SKIP checks")
+    summary_only = run_all_checks.summarize_result(skip_result)
+    non_pass_skip = any(
+        item.get("name") == "synthetic-skip" and item.get("status") == "SKIP"
+        for item in summary_only.get("non_pass_checks", [])
+    )
+    if "synthetic-skip" not in summary_only.get("skipped_checks", []) and not non_pass_skip:
+        problems.append("summary-only JSON should retain skipped checks")
+    text_buffer = io.StringIO()
+    with redirect_stdout(text_buffer):
+        run_all_checks.print_text(skip_result)
+    if "skipped=1" not in text_buffer.getvalue():
+        problems.append("print_text should display skipped count")
+
+    status = "PASS" if not problems else "FAIL"
+    print(f"{status} healthcheck CheckSpec selftest")
+    print("problems:")
+    print("\n".join(f"- {item}" for item in problems) if problems else "(none)")
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,23 @@
+{
+  "rule_id": "terminal_output_success_noise",
+  "description": "Compress repetitive successful terminal output while preserving final state.",
+  "content_type": "terminal_output",
+  "risk_level": "low",
+  "match_command": [
+    "\\b(npm|pnpm|pip|uv)\\b.*\\binstall\\b"
+  ],
+  "match_output": [
+    "Successfully|added .* packages|found 0 vulnerabilities"
+  ],
+  "keep_lines_matching": [
+    "Successfully|added .* packages|found 0 vulnerabilities"
+  ],
+  "strip_lines_matching": [
+    "^progress",
+    "^Downloading "
+  ],
+  "artifact_link_required": true,
+  "preserve_errors": true,
+  "recall_policy": "artifact_link_required_for_details",
+  "confidence": 0.8
+}

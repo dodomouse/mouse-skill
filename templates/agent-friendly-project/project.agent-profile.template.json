@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "project_name": {{PROJECT_NAME}},
+  "project_slug": {{PROJECT_SLUG}},
+  "project_type": "agent-friendly-project",
+  "target_stack": {{TARGET_STACK}},
+  "allowed_paths": {{ALLOWED_PATHS}},
+  "no_touch_paths": {{NO_TOUCH_PATHS}},
+  "validation_commands": {{VALIDATION_COMMANDS}},
+  "agent_workflow": {
+    "read_only_scan_required": true,
+    "worktree_required_for_changes": true,
+    "writer_reviewer_required": true,
+    "commit_allowed": false,
+    "push_allowed": false,
+    "pr_creation_allowed": false
+  }
+}

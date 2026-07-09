@@ -1,0 +1,37 @@
+[
+  {
+    "filePath": "src/app.ts",
+    "messages": [
+      {
+        "ruleId": "@typescript-eslint/no-unused-vars",
+        "severity": 2,
+        "message": "'unused' is assigned a value but never used.",
+        "line": 14,
+        "column": 9
+      },
+      {
+        "ruleId": "no-console",
+        "severity": 1,
+        "message": "Unexpected console statement.",
+        "line": 22,
+        "column": 5
+      }
+    ],
+    "errorCount": 1,
+    "warningCount": 1
+  },
+  {
+    "filePath": "src/secret.ts",
+    "messages": [
+      {
+        "ruleId": "security/detect-object-injection",
+        "severity": 2,
+        "message": "Possible object injection with token=fake_fixture_token.",
+        "line": 7,
+        "column": 3
+      }
+    ],
+    "errorCount": 1,
+    "warningCount": 0
+  }
+]

@@ -1,0 +1,9 @@
+[
+  {
+    "work_unit_id": "wu-list-1",
+    "role": "readonly-reviewer",
+    "scope": "selftest",
+    "resource_class": "readonly",
+    "expected_output": "structured result"
+  }
+]

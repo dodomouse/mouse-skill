@@ -1,0 +1,164 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-change-impact-reviewer",
+    "previous_last_synced_at": "2026-06-12T01:14:59Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-change-impact-reviewer",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer"
+  },
+  "module": {
+    "module_id": "wuyong-change-impact-reviewer",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/VERSION"
+    },
+    "version": "0.3"
+  },
+  "notes": {
+    "human_summary": "内部变更影响分析和 diff 审查器：按 code-review findings 口径检查正确性、安全性、兼容性、可维护性和测试缺口，并输出 rollback / follow-up。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "markdown-summary-only",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/",
+      "diff / git metadata before review"
+    ],
+    "requires_user_confirmation": [
+      "真实写入 allowed paths 前需用户确认或已有任务授权",
+      "commit/push/远程操作前需编号确认",
+      "git diff/status 读取前确认仓库路径；不执行 commit/push/reset/clean"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "authorized task/context/artifact/knowledge paths only",
+      "Change Impact Report / rollback plan proposal"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-change-impact-reviewer",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/change-impact-reviewer.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/references/diff-review-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/references/rollback-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/references/unrelated-change-detection.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/templates/change-impact-report-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/templates/code-review-findings-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/templates/rollback-plan-template.md"
+    ],
+    "wizard_branches": [
+      "closeout",
+      "control-plane"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-change-impact-reviewer 的能力",
+      "内部变更影响分析和 diff 审查器：检查改动是否最小、是否对应需求、是否越权、是否破坏接口，以及是否需要补测或回滚。",
+      "code review findings",
+      "Findings 表",
+      "Non-findings",
+      "Required verification"
+    ],
+    "menu_branches": [
+      "closeout",
+      "control-plane"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-change-impact-reviewer",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "内部变更影响分析和 diff 审查器：检查改动是否最小、是否对应需求、是否越权、是否破坏接口，以及是否需要补测或回滚。",
+      "内部变更影响分析和 diff 审查器：按 code-review findings 口径检查正确性、安全性、兼容性、可维护性和测试缺口，并输出 rollback / follow-up。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-change-impact-reviewer",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "内部变更影响分析和 diff 审查器：检查改动是否最小、是否对应需求、是否越权、是否破坏接口，以及是否需要补测或回滚。",
+        "检查这次 diff 是否最小、是否越权、是否破坏接口以及还缺什么验证。",
+        "按 findings 表审查这次 diff，列出 severity、file_line、issue 和 test_gap。",
+        "没有发现问题时明确写没有发现，并列出剩余验证缺口。"
+      ]
+    }
+  }
+}

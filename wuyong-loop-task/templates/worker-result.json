@@ -1,0 +1,15 @@
+{
+  "completion_decision": "partial",
+  "evidence_links": [
+    "<ARTIFACT_ROOT>/loop-task/<loop_id>/<iteration_id>/worker-result.json"
+  ],
+  "findings": [],
+  "iteration_id": "iter-001",
+  "one_line_result": "Candidate output produced; independent verification still required.",
+  "result_producer_role": "generator",
+  "role": "implementation-worker",
+  "runtime_agent_id": "agent-001",
+  "status": "done",
+  "stop_signal": false,
+  "work_unit_id": "wu-implementation-001"
+}

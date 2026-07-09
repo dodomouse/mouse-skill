@@ -1,0 +1,59 @@
+# Supervisor Gate Report Template
+
+任务编号：{{TASK_ID}}
+任务标题：{{TASK_TITLE}}
+Worker：{{WORKER_ID}}
+Worker 模式：{{WORKER_MODE}}
+
+一、任务前置
+- serial_state.current_task 是否等于 {{TASK_ID}}
+- 前置任务 {{DEPENDS_ON}} 是否 PASS
+- strategy_plan_status 是否为 INGESTED
+- codex_plan_status 是否为 READY
+- execution_allowed 是否允许当前任务
+
+二、当前 task.json
+- task_file：{{TASK_FILE}}
+- gate_file：{{GATE_FILE}}
+- allowed_paths：{{ALLOWED_PATHS}}
+- forbidden_paths：{{FORBIDDEN_PATHS}}
+
+三、Worker 返回
+- result_path：
+- result.status：
+- summary：
+- changed_files：
+- commands：
+- verification_result：
+
+四、证据检查
+- evidence 目录：
+- 日志：
+- 产物：
+- blocker：
+- knowledge_used：
+
+五、Gate 判定
+- PASS 条件：
+- 未满足项：
+- Supervisor 结论：PASS / FAIL / ENV_BLOCKED
+- failure_type（如失败）：
+
+六、状态推进
+- last_completed_task：
+- current_task：
+- next_task：
+- current_phase：
+
+七、备注
+- Worker DONE 不等于 PASS
+- Worker 不能写 serial_state.json
+- 写 serial_state.json 前必须获取 serial.lock
+
+十一、Supervisor 停止闸门
+- recoverable_by_autotest_code:
+- recoverable_by_product_probe:
+- rerun_needed:
+- pending_task_queue:
+- context 已写入并按要求 push:
+- 结论：五项同时满足才允许停止；否则继续处理 rerun、pending 队列或 context push

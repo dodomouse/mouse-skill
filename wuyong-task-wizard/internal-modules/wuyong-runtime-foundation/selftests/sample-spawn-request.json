@@ -1,0 +1,16 @@
+{
+  "work_units": [
+    {
+      "allowed_paths": [
+        "."
+      ],
+      "expected_output": "summary",
+      "no_touch": [],
+      "resource_class": "readonly",
+      "role": "reader",
+      "scope": "selftest",
+      "verification_hint": "none",
+      "work_unit_id": "wu-readonly-1"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "profile_name": "default",
+  "compressible_types": [
+    "terminal_output",
+    "file_listing",
+    "grep_result",
+    "json_payload",
+    "ndjson_payload",
+    "test_output",
+    "build_output",
+    "agent_report"
+  ],
+  "forbidden_types": [
+    "diff_patch",
+    "interface_definition",
+    "protocol_fields",
+    "database_schema",
+    "config_file",
+    "business_rule",
+    "test_assertion",
+    "security_policy",
+    "review_evidence",
+    "project_specific_business_chain",
+    "sonodaq_business_chain"
+  ],
+  "hot_context_rules": {
+    "recall_policies": [
+      "HOT"
+    ],
+    "content_types": [
+      "conversation_summary",
+      "agent_report"
+    ]
+  },
+  "warm_context_rules": {
+    "content_types": []
+  },
+  "recall_policy": {
+    "low": "artifact_optional_for_short_context",
+    "medium": "artifact_or_source_required",
+    "high": "raw_recall_required",
+    "critical": "raw_recall_required_before_final"
+  },
+  "max_summary_length": 1200,
+  "evidence_required": true,
+  "compression_gate_required": true
+}

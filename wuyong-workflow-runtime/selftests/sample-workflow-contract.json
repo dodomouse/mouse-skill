@@ -1,0 +1,130 @@
+{
+  "activation_source": "workflow-runtime",
+  "active_slice_limit": 1,
+  "adaptive_concurrency": true,
+  "allowed_files": [
+    "src",
+    "tests"
+  ],
+  "allowed_reads": [
+    "src",
+    "tests"
+  ],
+  "allowed_writes": [],
+  "artifact_policy": "artifact-root-only",
+  "baseline_target_preference": 8,
+  "canonical_habit_skill": "wuyong-habit",
+  "completion_decision": "unverified",
+  "cross_slice_parallel": false,
+  "desired_target_agent_count": 2,
+  "done_when": "workflow closeout is generated",
+  "downshift_reasons": [],
+  "effective_target_agent_count": 2,
+  "evidence_schema": "artifact-links-only",
+  "execution_plan_status": "allowed",
+  "external_agent_driver_enabled": false,
+  "evidence_ledger_required": true,
+  "conflict_matrix_required": true,
+  "finding_verification_policy": "medium-risk-low-confidence-or-missing-evidence",
+  "finding_dedupe_policy": {
+    "mode": "cross-work-unit",
+    "include_work_unit_id": false,
+    "normalize_title": true,
+    "normalize_summary": true,
+    "strategy": "orchestrator-generated-when-missing",
+    "key_fields": [
+      "normalized title",
+      "normalized summary",
+      "claim_type",
+      "scope",
+      "affected_paths",
+      "evidence_links",
+      "source_refs"
+    ]
+  },
+  "foundation_components": [
+    "runtime-core",
+    "spawn-driver",
+    "agent-result-cache",
+    "runner-primitives"
+  ],
+  "foundation_skill": "wuyong-runtime-foundation",
+  "habit_profile": "ultra",
+  "legacy_alias_used": true,
+  "materialized_ready_work_unit_count": 2,
+  "max_change_budget": "readonly",
+  "mode_hard_ceiling": null,
+  "no_touch": [
+    ".git",
+    "codex_context"
+  ],
+  "pattern": "fan-out-and-synthesize",
+  "pattern_plan": {
+    "automatic_loop_execution": null,
+    "pattern": "fan-out-and-synthesize",
+    "planning_required": false,
+    "primitive_sequence": [
+      "fan_out",
+      "barrier_join",
+      "synthesize",
+      "closeout"
+    ],
+    "skeleton_only": false,
+    "unsupported_behavior": "",
+    "workflow_pattern_status": "planned"
+  },
+  "primary_goal": "Validate deterministic workflow orchestration facade",
+  "primary_output": "Context-safe workflow closeout artifacts",
+  "requested_skill": "wuyong-habit-ultra",
+  "runtime_mode": "dynamic_workflow",
+  "serialization_waves": [],
+  "slice_id": "slice-workflow-selftest",
+  "source_run_id": "run-workflow-selftest",
+  "source_task_id": "000001",
+  "spawn_decision": "spawn",
+  "static_agent_cap_enabled": false,
+  "stop_when": "scope boundary or verification gate fails",
+  "synthesis_strategy": "dedupe-filter-verify",
+  "verification_command": "python3 -m pytest --version",
+  "verification_gate": "required",
+  "verifier_waves": [],
+  "work_units": [
+    {
+      "allowed_paths": [
+        "src"
+      ],
+      "depends_on": [],
+      "expected_output": "Summarize readonly source findings",
+      "fresh_context_policy": "fresh-minimal",
+      "no_touch": [
+        ".git"
+      ],
+      "resource_class": "readonly",
+      "risk_level": "low",
+      "role": "readonly-reviewer",
+      "scope": "src",
+      "status": "ready",
+      "verification_hint": "Evidence links must point to ARTIFACT_ROOT",
+      "work_unit_id": "wu-read-docs"
+    },
+    {
+      "allowed_paths": [
+        "tests"
+      ],
+      "depends_on": [],
+      "expected_output": "Summarize readonly test findings",
+      "fresh_context_policy": "fresh-minimal",
+      "no_touch": [
+        ".git"
+      ],
+      "resource_class": "readonly",
+      "risk_level": "low",
+      "role": "readonly-test-reviewer",
+      "scope": "tests",
+      "status": "ready",
+      "verification_hint": "Evidence links must point to ARTIFACT_ROOT",
+      "work_unit_id": "wu-read-tests"
+    }
+  ],
+  "workflow_id": "wf-selftest"
+}

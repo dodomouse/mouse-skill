@@ -1,0 +1,10 @@
+{
+  "source": "",
+  "target": "",
+  "type": "",
+  "evidence": "",
+  "source_ids": [],
+  "claim_ids": [],
+  "confidence": "low | medium | high",
+  "review_status": "draft | review_required | reviewed | conflict"
+}

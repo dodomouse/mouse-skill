@@ -1,0 +1,83 @@
+{
+  "canvas": {
+    "height": 560,
+    "width": 860
+  },
+  "description": "Regression fixture for YES/NO branch routing and patch isolation.",
+  "diagram_id": "branch-routing-regression",
+  "edges": [
+    {
+      "branch_role": "yes",
+      "direction": "forward",
+      "id": "edge-condition-yes",
+      "label": "YES",
+      "source": "condition-met",
+      "source_port": "bottom",
+      "target": "success-flow",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "no",
+      "direction": "forward",
+      "id": "edge-condition-no",
+      "label": "NO",
+      "source": "condition-met",
+      "source_port": "right",
+      "target": "exception-flow",
+      "target_port": "left",
+      "waypoints": [
+        {
+          "x": 570,
+          "y": 190
+        }
+      ]
+    }
+  ],
+  "footer": {
+    "text": "YES and NO labels are edge-bound."
+  },
+  "groups": [],
+  "kind": "flowchart",
+  "lanes": [],
+  "layout": {
+    "mode": "manual"
+  },
+  "nodes": [
+    {
+      "height": 96,
+      "id": "condition-met",
+      "metadata": {
+        "decision_type": "binary"
+      },
+      "text": "\u6761\u4ef6\u662f\u5426\u6ee1\u8db3\uff1f",
+      "type": "decision",
+      "width": 190,
+      "x": 260,
+      "y": 120
+    },
+    {
+      "height": 64,
+      "id": "success-flow",
+      "text": "\u6210\u529f\u6d41\u7a0b",
+      "type": "success",
+      "width": 170,
+      "x": 270,
+      "y": 330
+    },
+    {
+      "height": 64,
+      "id": "exception-flow",
+      "text": "\u5f02\u5e38\u5904\u7406",
+      "type": "failure",
+      "width": 170,
+      "x": 600,
+      "y": 158
+    }
+  ],
+  "outputs": {},
+  "panels": [],
+  "schema_version": "1.0",
+  "subtitle": "",
+  "theme": {},
+  "title": "Branch Routing Regression"
+}

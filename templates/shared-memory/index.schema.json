@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shared Memory Index Record",
+  "type": "object",
+  "required": [
+    "type",
+    "item_id",
+    "dedupe_key",
+    "created_at"
+  ],
+  "properties": {
+    "type": {
+      "type": "string"
+    },
+    "item_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "agent_id": {
+      "type": "string"
+    },
+    "content_type": {
+      "type": "string"
+    },
+    "risk_level": {
+      "type": "string"
+    },
+    "artifact_link": {
+      "type": "string"
+    },
+    "source_reference": {
+      "type": "string"
+    },
+    "dedupe_key": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

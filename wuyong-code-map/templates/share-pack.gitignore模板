@@ -1,0 +1,36 @@
+# share-pack .gitignore template
+
+# Never include raw evidence or private working material
+raw-evidence/
+evidence/raw/
+local-scratch/
+scratch/
+intermediate/
+trace/
+logs/
+screenshots/
+videos/
+*.har
+*.trace
+*.log
+
+# Candidate-only review inputs are not part of the team share pack
+diff-overlay.json
+review/diff-overlay.json
+
+# Secrets and local state
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+cookies*
+session*
+token*
+
+# Generated OS/editor clutter
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,183 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-correction-memory",
+    "previous_last_synced_at": "2026-06-21T10:58:24Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-correction-memory",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-correction-memory"
+  },
+  "module": {
+    "module_id": "wuyong-correction-memory",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-correction-memory",
+    "public_discoverable": false,
+    "role": "evidence-knowledge",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-correction-memory/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-correction-memory/VERSION"
+    },
+    "version": "0.5"
+  },
+  "notes": {
+    "human_summary": "self-improving 记录入口：捕获用户纠错、命令/工具失败、功能诉求、任务反思和真实 gotchas，并把可复犯旧坑转成 lightweight regression memory。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "markdown-summary-only",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/",
+      "TASK_CONTEXT_ROOT"
+    ],
+    "requires_user_confirmation": [
+      "真实写入 allowed paths 前需用户确认或已有任务授权"
+    ],
+    "risk_level": "medium",
+    "runs_commands": false,
+    "uses_git": false,
+    "writes": [
+      "authorized task/context/artifact/knowledge paths only"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-correction-memory",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/correction-memory.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/benchmark-absorption.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/correction-capture-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/correction-taxonomy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/gotchas-ledger.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/promotion-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/recall-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/self-improving-memory.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/windows/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/selftests/correction-memory-cases.md"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/avoidance-checklist-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/correction-entry-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/correction-promotion-proposal-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/error-entry-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/feature-request-entry-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/gotcha-entry-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/reflection-entry-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/self-improving-index-template.md"
+    ],
+    "wizard_branches": [
+      "bugfix",
+      "code-analysis",
+      "healthcheck",
+      "large-playdown",
+      "small-task",
+      "takeover",
+      "execution.runtime"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "required",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-correction-memory 的能力",
+      "当用户指出 Codex 的错误、误解、越权、重复犯错、路径猜测、漏读上下文、验证不足或错误执行策略时，捕获为纠错记忆，并在 wuyong-task-wizard 启动、规划、执行、验证和收尾前召回避免复犯。",
+      "当纠错暴露 wuyong skill、prompt pack、routing matrix、capability metadata 或 selftest 本身缺陷时，输出 Aiskill Update Suggestion。",
+      "gotchas ledger",
+      "lightweight regression memory",
+      "真实 mistake / correction / rework / verification failure"
+    ],
+    "menu_branches": [
+      "bugfix",
+      "code-analysis",
+      "healthcheck",
+      "large-playdown",
+      "small-task",
+      "takeover"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-correction-memory",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "当用户指出 Codex 的错误、误解、越权、重复犯错、路径猜测、漏读上下文、验证不足或错误执行策略时，捕获为纠错记忆，并在 wuyong-task-wizard 启动、规划、执行、验证和收尾前召回避免复犯。",
+      "当纠错可能说明 aiskill 中某个 wuyong skill 需要更新时，生成 proposal-only 的 Aiskill Update Suggestion。",
+      "self-improving 记录入口：捕获用户纠错、命令/工具失败、功能诉求、任务反思和真实 gotchas，并把可复犯旧坑转成 lightweight regression memory。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-correction-memory/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-correction-memory",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "当用户指出 Codex 的错误、误解、越权、重复犯错、路径猜测、漏读上下文、验证不足或错误执行策略时，捕获为纠错记忆，并在 wuyong-task-wizard 启动、规划、执行、验证和收尾前召回避免复犯。",
+        "你刚才的错误说明 wuyong-task-wizard 规则本身要更新，请给出 aiskill 更新建议。",
+        "你刚才又犯了同样的错误，把这条纠错记录下来，以后遇到类似情况先检查。",
+        "这个问题说明 skill 本身规则不够明确，请给出 aiskill 更新建议。",
+        "把这次真实返工形成 gotcha entry，后续避免复犯。",
+        "用户纠正了同类错误，生成 gotchas ledger proposal。"
+      ]
+    }
+  }
+}

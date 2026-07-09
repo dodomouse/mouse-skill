@@ -1,0 +1,173 @@
+{
+  "canvas": {
+    "height": 700,
+    "width": 1400
+  },
+  "description": "Generic service architecture fixture.",
+  "diagram_id": "service-architecture",
+  "edges": [
+    {
+      "branch_role": "control",
+      "direction": "forward",
+      "id": "edge-client-gateway",
+      "label": "HTTPS",
+      "source": "client",
+      "source_port": "right",
+      "target": "api-gateway",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "control",
+      "direction": "forward",
+      "id": "edge-gateway-auth",
+      "label": "auth",
+      "source": "api-gateway",
+      "source_port": "bottom",
+      "target": "auth-service",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "control",
+      "direction": "forward",
+      "id": "edge-gateway-business",
+      "label": "request",
+      "source": "api-gateway",
+      "source_port": "right",
+      "target": "business-service",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "data",
+      "direction": "both",
+      "id": "edge-business-db",
+      "label": "data",
+      "source": "business-service",
+      "source_port": "bottom",
+      "target": "database",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "data",
+      "direction": "both",
+      "id": "edge-business-cache",
+      "label": "cache",
+      "source": "business-service",
+      "source_port": "right",
+      "target": "cache",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "async",
+      "direction": "forward",
+      "id": "edge-business-queue",
+      "label": "event",
+      "source": "business-service",
+      "source_port": "bottom",
+      "target": "message-queue",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "async",
+      "direction": "forward",
+      "id": "edge-queue-worker",
+      "label": "consume",
+      "source": "message-queue",
+      "source_port": "right",
+      "target": "worker",
+      "target_port": "left"
+    }
+  ],
+  "footer": {},
+  "groups": [
+    {
+      "id": "runtime-group",
+      "title": "Runtime Services"
+    }
+  ],
+  "kind": "architecture",
+  "lanes": [],
+  "layout": {
+    "direction": "LR",
+    "mode": "auto-layered"
+  },
+  "nodes": [
+    {
+      "height": 64,
+      "id": "client",
+      "order": 0,
+      "rank": 0,
+      "text": "Client",
+      "type": "actor",
+      "width": 150
+    },
+    {
+      "height": 70,
+      "id": "api-gateway",
+      "order": 0,
+      "rank": 1,
+      "text": "API Gateway",
+      "type": "service",
+      "width": 180
+    },
+    {
+      "height": 70,
+      "id": "auth-service",
+      "order": 1,
+      "rank": 1,
+      "text": "Auth Service",
+      "type": "service",
+      "width": 170
+    },
+    {
+      "height": 70,
+      "id": "business-service",
+      "order": 0,
+      "rank": 2,
+      "text": "Business Service",
+      "type": "service",
+      "width": 190
+    },
+    {
+      "height": 72,
+      "id": "database",
+      "order": 1,
+      "rank": 2,
+      "text": "Database",
+      "type": "database",
+      "width": 160
+    },
+    {
+      "height": 64,
+      "id": "cache",
+      "order": 0,
+      "rank": 3,
+      "text": "Cache",
+      "type": "storage",
+      "width": 150
+    },
+    {
+      "height": 64,
+      "id": "message-queue",
+      "order": 1,
+      "rank": 3,
+      "text": "Message Queue",
+      "type": "queue",
+      "width": 190
+    },
+    {
+      "height": 64,
+      "id": "worker",
+      "order": 0,
+      "rank": 4,
+      "text": "Worker",
+      "type": "component",
+      "width": 150
+    }
+  ],
+  "outputs": {},
+  "panels": [],
+  "schema_version": "1.0",
+  "subtitle": "",
+  "theme": {},
+  "title": "Service Architecture"
+}

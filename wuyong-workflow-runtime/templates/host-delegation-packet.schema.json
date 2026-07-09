@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "required": [
+    "status",
+    "workflow_id",
+    "run_id",
+    "workflow_status",
+    "next_action",
+    "waiting_for",
+    "pending_worker_prompts",
+    "pending_verifier_prompts",
+    "result_intake_manifest_path",
+    "result_intake_manifest_md_path",
+    "host_delegation_packet_path",
+    "host_delegation_packet_md_path",
+    "host_policy",
+    "execution_claim"
+  ]
+}

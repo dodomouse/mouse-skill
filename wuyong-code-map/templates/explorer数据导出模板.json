@@ -1,0 +1,54 @@
+{
+  "schema": "wuyong-code-map-explorer-data/v0.1",
+  "source": {
+    "code_map_json": "<code-map.json>",
+    "description": "从显式 code-map JSON 投影生成；不是新的事实源。"
+  },
+  "counts": {
+    "evidence": 0,
+    "nodes": 0,
+    "edges": 0
+  },
+  "filters": {
+    "node_types": [],
+    "edge_types": [],
+    "confidence": [],
+    "evidence_types": []
+  },
+  "nodes": [
+    {
+      "id": "<节点编号>",
+      "label": "<节点名称>",
+      "type": "<节点类型>",
+      "locator": "<路径或定位符>",
+      "confidence": "未验证",
+      "evidence_id": "<证据编号>",
+      "attributes": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "<边编号>",
+      "from": "<起点节点>",
+      "to": "<终点节点>",
+      "type": "<边类型>",
+      "confidence": "未验证",
+      "evidence_id": "<证据编号>",
+      "attributes": {}
+    }
+  ],
+  "evidence": [
+    {
+      "id": "<证据编号>",
+      "type": "<证据类型>",
+      "source": "<来源>",
+      "summary": "<短摘要，不包含 raw evidence>"
+    }
+  ],
+  "warnings": [],
+  "policy": {
+    "confidence_preserved": true,
+    "raw_evidence_included": false,
+    "no_vendor": true
+  }
+}

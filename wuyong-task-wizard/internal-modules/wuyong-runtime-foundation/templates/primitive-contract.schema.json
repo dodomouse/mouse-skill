@@ -1,0 +1,17 @@
+{
+  "properties": {
+    "inputs": {
+      "type": "object"
+    },
+    "name": {
+      "type": "string"
+    },
+    "policy_decision": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "schema_version": "1.0"
+}

@@ -1,0 +1,48 @@
+{
+  "profile_name": "knowledge-build",
+  "compressible_types": [
+    "terminal_output",
+    "grep_result",
+    "json_payload",
+    "ndjson_payload",
+    "conversation_summary",
+    "agent_report"
+  ],
+  "forbidden_types": [
+    "diff_patch",
+    "interface_definition",
+    "protocol_fields",
+    "database_schema",
+    "config_file",
+    "business_rule",
+    "test_assertion",
+    "security_policy",
+    "review_evidence",
+    "project_specific_business_chain",
+    "sonodaq_business_chain"
+  ],
+  "hot_context_rules": {
+    "recall_policies": [
+      "HOT"
+    ],
+    "content_types": [
+      "evidence_manifest",
+      "conversation_summary"
+    ]
+  },
+  "warm_context_rules": {
+    "content_types": [
+      "evidence_manifest",
+      "agent_report",
+      "json_payload"
+    ]
+  },
+  "recall_policy": {
+    "claim_source_map": "evidence_refs_required",
+    "high": "raw_recall_required",
+    "critical": "raw_recall_required_before_final"
+  },
+  "max_summary_length": 1300,
+  "evidence_required": true,
+  "compression_gate_required": true
+}

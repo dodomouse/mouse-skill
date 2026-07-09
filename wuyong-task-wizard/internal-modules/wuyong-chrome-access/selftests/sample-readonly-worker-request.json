@@ -1,0 +1,20 @@
+{
+  "allowed_inputs": [
+    "page-observation.json",
+    "visible-text-summary.md",
+    "download-manifest.json",
+    "credential-inspection-redacted.json"
+  ],
+  "expected_output": "context-safe summary",
+  "forbidden_inputs": [
+    "raw_cookie",
+    "raw_token",
+    "localStorage",
+    "sessionStorage",
+    "password",
+    "Chrome profile"
+  ],
+  "purpose": "summarize page observation",
+  "raw_evidence_policy": "artifact-root-only",
+  "worker_id": "chrome-readonly-worker-001"
+}

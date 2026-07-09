@@ -1,0 +1,9 @@
+{
+  "background": "#ffffff",
+  "edge": "#2f3a45",
+  "font_family": "\"Microsoft YaHei\", \"PingFang SC\", \"Noto Sans CJK SC\", \"Source Han Sans SC\", sans-serif",
+  "node_fill": "#ffffff",
+  "node_stroke": "#2f3a45",
+  "primary": "#2563eb",
+  "text": "#111827"
+}

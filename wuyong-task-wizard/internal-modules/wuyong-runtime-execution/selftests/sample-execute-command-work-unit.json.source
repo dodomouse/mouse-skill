@@ -1,0 +1,23 @@
+{
+  "action": "execute_command",
+  "allowed_paths": [
+    "codex_artifact/runtime-execution/sample-execute-command"
+  ],
+  "id": "selftest-execute-command",
+  "params": {
+    "allowed_paths": [
+      "codex_artifact/runtime-execution/sample-execute-command"
+    ],
+    "artifact_root": "codex_artifact/runtime-execution/sample-execute-command",
+    "command": [
+      "python3",
+      "-c",
+      "from pathlib import Path; Path('codex_artifact/runtime-execution/sample-execute-command/state.txt').write_text('runtime-state-changed', encoding='utf-8')"
+    ],
+    "state_files": [
+      "codex_artifact/runtime-execution/sample-execute-command/state.txt"
+    ],
+    "timeout_seconds": 10
+  },
+  "target": "backend process"
+}

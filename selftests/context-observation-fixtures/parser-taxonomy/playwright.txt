@@ -1,0 +1,17 @@
+Running 4 tests using 2 workers
+  ✓  1 [chromium] › tests/home.spec.ts:3:1 › home page › loads dashboard (1.2s)
+  ✘  2 [chromium] › tests/login.spec.ts:18:1 › login › shows validation for bad password (30.0s)
+  ✓  3 [firefox] › tests/home.spec.ts:3:1 › home page › loads dashboard (1.0s)
+
+  1) [chromium] › tests/login.spec.ts:18:1 › login › shows validation for bad password
+
+    TimeoutError: locator('[data-testid="login-error"]').toBeVisible() timed out after 30000ms
+    locator('[data-testid="login-error"]')
+    Expected: visible
+    Received: hidden
+
+    attachment #1: screenshot (image/png) ─ test-results/login-bad-password/test-failed-1.png
+    attachment #2: trace (application/zip) ─ test-results/login-bad-password/trace.zip
+
+  1 failed
+  3 passed (32.2s)

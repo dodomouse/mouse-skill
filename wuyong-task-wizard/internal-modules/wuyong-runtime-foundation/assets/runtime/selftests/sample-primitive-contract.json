@@ -1,0 +1,9 @@
+{
+  "inputs": {
+    "work_units": [
+      "wu-readonly-1"
+    ]
+  },
+  "name": "fan_out",
+  "policy_decision": "allow"
+}

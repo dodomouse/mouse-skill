@@ -1,0 +1,146 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-skill-auditor",
+    "previous_last_synced_at": "2026-06-21T09:33:50Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-skill-auditor",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor"
+  },
+  "module": {
+    "module_id": "wuyong-skill-auditor",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor",
+    "public_discoverable": false,
+    "role": "audit",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/VERSION"
+    },
+    "version": "1.10"
+  },
+  "notes": {
+    "human_summary": "当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、bugfix discipline、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。",
+    "manual_review_required": false,
+    "unknowns": []
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "none",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/"
+    ],
+    "requires_user_confirmation": [],
+    "risk_level": "low",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": []
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-skill-auditor",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/references/trigger-eval.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/templates/audit-report-template.md"
+    ],
+    "wizard_branches": [
+      "healthcheck"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "审计本仓库 skill cluster",
+      "运行 healthcheck 或 run_all_checks",
+      "检查 capability metadata / routing / trigger drift"
+    ],
+    "menu_branches": [
+      "healthcheck"
+    ],
+    "when_not_to_use": [
+      "用户要实现业务功能",
+      "用户要选择 wizard 菜单分支",
+      "用户只问某个普通 Python 语法"
+    ],
+    "when_to_use": [
+      "当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、bugfix discipline、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户要实现业务功能",
+        "用户要选择 wizard 菜单分支",
+        "用户只问某个普通 Python 语法"
+      ],
+      "should_trigger": [
+        "审计本仓库 skill cluster",
+        "运行 healthcheck 或 run_all_checks",
+        "检查 capability metadata / routing / trigger drift",
+        "审计本仓库 skill cluster 是否存在版本、路由、trigger 或 capability metadata drift。",
+        "运行 aiskill 的完整健康检查并报告失败项。",
+        "检查 prompt pack、selftest 和 registry 是否一致。"
+      ]
+    }
+  }
+}

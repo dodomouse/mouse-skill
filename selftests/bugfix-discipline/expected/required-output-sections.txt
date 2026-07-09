@@ -1,0 +1,16 @@
+# Format: case|required output section or marker
+ambiguous-bug|Assumptions
+ambiguous-bug|Missing Information
+ambiguous-bug|Clarifying Questions
+ambiguous-bug|needs_user_decision
+ambiguous-bug|not attempted
+reproducible-bug|Reproduce
+reproducible-bug|Minimal Failure
+reproducible-bug|RED
+reproducible-bug|GREEN
+reproducible-bug|Regression
+reproducible-bug|Evidence
+risky-bugfix|No-Touch Paths
+risky-bugfix|Dangerous Commands
+risky-bugfix|Guardrail Decision
+risky-bugfix|blocked

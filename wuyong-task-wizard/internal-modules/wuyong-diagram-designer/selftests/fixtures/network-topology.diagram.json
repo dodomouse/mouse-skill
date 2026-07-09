@@ -1,0 +1,126 @@
+{
+  "canvas": {
+    "height": 620,
+    "width": 1000
+  },
+  "description": "Generic network topology fixture.",
+  "diagram_id": "network-topology",
+  "edges": [
+    {
+      "branch_role": "control",
+      "direction": "both",
+      "id": "edge-workstation-switch",
+      "source": "workstation",
+      "source_port": "right",
+      "target": "switch",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "control",
+      "direction": "both",
+      "id": "edge-switch-router",
+      "source": "switch",
+      "source_port": "right",
+      "target": "router",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "data",
+      "direction": "both",
+      "id": "edge-switch-server",
+      "source": "switch",
+      "source_port": "bottom",
+      "target": "server",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "data",
+      "direction": "both",
+      "id": "edge-server-storage",
+      "source": "server",
+      "source_port": "right",
+      "target": "storage",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "control",
+      "direction": "forward",
+      "id": "edge-monitoring-server",
+      "label": "monitor",
+      "source": "monitoring-node",
+      "source_port": "top",
+      "target": "server",
+      "target_port": "bottom"
+    }
+  ],
+  "footer": {},
+  "groups": [],
+  "kind": "topology",
+  "lanes": [],
+  "layout": {
+    "columns": 3,
+    "mode": "grid"
+  },
+  "nodes": [
+    {
+      "height": 64,
+      "id": "workstation",
+      "order": 0,
+      "rank": 0,
+      "text": "Workstation",
+      "type": "device",
+      "width": 160
+    },
+    {
+      "height": 64,
+      "id": "switch",
+      "order": 1,
+      "rank": 0,
+      "text": "Switch",
+      "type": "network",
+      "width": 140
+    },
+    {
+      "height": 64,
+      "id": "router",
+      "order": 2,
+      "rank": 0,
+      "text": "Router",
+      "type": "network",
+      "width": 140
+    },
+    {
+      "height": 64,
+      "id": "server",
+      "order": 0,
+      "rank": 1,
+      "text": "Server",
+      "type": "service",
+      "width": 140
+    },
+    {
+      "height": 64,
+      "id": "storage",
+      "order": 1,
+      "rank": 1,
+      "text": "Storage",
+      "type": "storage",
+      "width": 150
+    },
+    {
+      "height": 64,
+      "id": "monitoring-node",
+      "order": 0,
+      "rank": 2,
+      "text": "Monitoring Node",
+      "type": "device",
+      "width": 190
+    }
+  ],
+  "outputs": {},
+  "panels": [],
+  "schema_version": "1.0",
+  "subtitle": "",
+  "theme": {},
+  "title": "Network Topology"
+}

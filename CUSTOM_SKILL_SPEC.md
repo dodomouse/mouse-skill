@@ -1,0 +1,290 @@
+# 自定义 Skill 规范
+
+本文档定义本仓库后续新增或维护吴勇个人自维护 skill 的规则。当前仓库只保留 `wuyong-*` skill 源码；互联网第三方 skill 只记录在 [EXTERNAL_SKILLS.md](./EXTERNAL_SKILLS.md)，不在本仓库存放源码。
+
+## 适用范围
+
+- 仅适用于本仓库内以 `wuyong-` 开头的个人自维护 skill。
+- 当前保留的本地 skill 以 `wuyong-skill-versions.md` 为准，当前至少包括 `wuyong-habit-lite`、`wuyong-habit-full` 和 `wuyong-task-playdown`。
+- 新增本地 skill 时，目录必须放在仓库根目录，且名称必须以 `wuyong-` 开头。
+- 外部第三方 skill 只维护说明、来源链接和安装命令，不放源码目录。
+
+## 目录规范
+
+推荐结构：
+
+```text
+wuyong-my-skill/
+├── SKILL.md
+├── VERSION
+├── skill.capability.json
+├── README.md           # 可选，仅当它能帮助 AI 使用该 skill 时保留
+├── references/         # 可选，按需加载的规则、协议、知识
+├── scripts/            # 可选，安装、自检、转换或稳定执行脚本
+├── assets/             # 可选，模板资源、示例资源
+├── templates/          # 可选，固定输出骨架
+└── selftests/          # 可选，端到端或协议自检材料
+```
+
+强制项：
+
+- `SKILL.md`
+- `VERSION`
+- `skill.capability.json`
+- 在根 [wuyong-skill-versions.md](./wuyong-skill-versions.md) 登记版本
+
+## 命名规范
+
+- 目录名必须以 `wuyong-` 开头。
+- 目录名只使用小写字母、数字和连字符。
+- 目录名必须与 `SKILL.md` frontmatter 的 `name` 完全一致。
+- `description` 必须使用中文。
+- 版本号放在 `VERSION`，不要放进 frontmatter。
+
+## `SKILL.md` 规范
+
+frontmatter 只放：
+
+```yaml
+---
+name: wuyong-my-skill
+description: 当用户需要...
+---
+```
+
+`SKILL.md` 是可执行工作流入口，不是散文说明或知识摘录。每个 skill 至少要说明：
+
+- 什么时候触发，什么时候不触发。
+- 必填输入、路径边界、权限边界和敏感资料边界。
+- 标准流程、停止条件和失败时如何报告。
+- 需要按需读取哪些 references、scripts、templates 或 assets。
+- 完成前必须产出的验证证据，以及哪些状态只能写成 `unverified` / `blocked` / `partial`。
+- 禁止行为，例如越权写入、伪造 evidence、把内部 support skill 变成公开入口。
+
+正文建议结构：
+
+```markdown
+# wuyong-my-skill
+
+一句话说明这个 skill 固定了什么能力或工作流。
+
+## 优先入口
+
+- 优先用哪些脚本
+- 优先读哪些 references
+- 遇到同类任务不要临时重写什么
+
+## 核心约束
+
+- 触发条件和排除条件
+- 必填输入
+- 路径边界
+- 权限边界
+- 输出格式
+- 禁止行为
+
+## 标准流程
+
+1. 收到请求后先做什么
+2. 缺少信息时如何处理
+3. 执行时调用哪些脚本或资源
+4. 完成前如何验证
+
+## 按需读取
+
+- `references/x.md`：什么时候读，为什么读，不读会缺什么
+- `scripts/x.py`：什么时候运行，运行前需要哪些 Policy Decision 或授权
+
+## 交付与验证
+
+- 最低验证命令
+- 最终交付必须包含的产物
+- 通过、失败、partial、blocked 和 unverified 的判定方式
+```
+
+建议增加下面这些可审查章节；等价标题可以接受，但语义不能缺失：
+
+```markdown
+## 反合理化规则
+
+| 常见跳步理由 | 必须遵守的现实约束 |
+| --- | --- |
+| “这个很简单，不用验证” | 完成声明必须有证据；否则只能写 unverified |
+
+## 红旗
+
+- 触发范围过宽，导致普通任务也会误触发。
+- 没有禁止行为或安全边界。
+- 验证命令为空，或没有说明失败如何报告。
+
+## 验证证据
+
+- 命令、文件、diff、报告或人工确认中哪些算 evidence。
+- 哪些只是计划、推测、角色扮演或 checklist，不能算 evidence。
+```
+
+## 资源拆分
+
+`references/` 适合放：
+
+- 详细业务规则
+- 字段说明
+- 协议说明
+- 多场景分支
+- 长 prompt 模板
+
+`references/` 必须按需加载。长规则、清单和补充材料应从 `SKILL.md` 拆出，但每个 reference 在 `SKILL.md` 中都要写清读取条件；禁止启动时全量读取所有 references。
+
+`scripts/` 适合放：
+
+- 安装脚本
+- 自检脚本
+- 批处理逻辑
+- 格式转换
+- 容易出错且需要稳定复用的流程
+
+`assets/` 和 `templates/` 适合放：
+
+- 生成产物要复用的模板
+- 示例资源
+- 固定目录骨架
+
+`selftests/` 适合放：
+
+- 协议自测说明
+- E2E 测试夹具
+- 可重复生成的测试产物说明
+
+## 跨引用约束
+
+- 引用其他 skill、README、AGENTS、脚本、registry 或模板时，必须说明依赖方向、触发条件和优先级。
+- 不要复制另一份相同规则来造成漂移；能引用 canonical 文件时引用 canonical 文件。
+- 不得形成循环触发，例如 A 要求先读 B，B 又要求先读 A。
+- 不得把 `wuyong-task-context`、`wuyong-closeout-sync`、`wuyong-policy-enforcer`、`wuyong-verification-orchestrator` 等内部 support skill 写成用户必须直接选择的公开入口。
+- 第三方 skill 只能作为外部参考记录到 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`；不得把上游 `SKILL.md` 原文改名放进本地 `wuyong-*`。
+
+## README 定位
+
+根 [README.md](./README.md) 的定位是让 AI 知道怎么使用这个仓库。
+
+单个 skill 的 `README.md` 只有在满足下面条件时才保留：
+
+- 它能帮助 AI 安装、验证或理解该 skill 的执行入口
+- 它不是 `SKILL.md` 的重复散文版
+- 它能给出脚本入口、最小输入、验证方式或协议索引
+
+## 版本索引
+
+新增或修改版本时必须同步：
+
+1. `<skill>/VERSION`
+2. `wuyong-skill-versions.md`
+
+校验：
+
+```bash
+python3 scripts/wuyong_skill_versions.py verify
+```
+
+如果需要同时校验本机安装版本：
+
+```bash
+python3 scripts/wuyong_skill_versions.py verify --check-installed
+```
+
+## 验证证据要求
+
+新增或修改 skill 时，必须在 `SKILL.md` 或同目录 README 中写明最低验证方式。验证说明至少包含：
+
+- 最低命令或人工检查项。
+- 成功判定和失败判定。
+- 哪些产物可以作为 evidence，例如测试输出、脚本 JSON、diff summary、review finding、artifact link。
+- 哪些产物不能作为 evidence，例如计划、未执行 checklist、角色扮演、未核验子 agent 结论。
+- 未运行验证时，最终输出必须写 `unverified` 并说明原因，不能写成 pass。
+
+## Capability Metadata
+
+每个 repo-managed `wuyong-*` skill 必须维护同目录下的 `skill.capability.json`。它不是版本 source of truth，也不替代 `SKILL.md`：
+
+- `SKILL.md` 保存人和模型阅读的触发、流程、约束和交付说明。
+- `VERSION` 保存单个 skill 的版本。
+- `wuyong-skill-versions.md` 仍然是版本和 skill path 的 source of truth。
+- `skill.capability.json` 保存机器可读的 scheduling、routing、risk 和 validation metadata。
+- `registry/wuyong-skill-capabilities.json` 是派生索引，由脚本生成，不能反向替代版本注册表。
+
+校验：
+
+```bash
+python3 scripts/validate_skill_capabilities.py
+python3 scripts/build_skill_capability_registry.py --check
+python3 scripts/run_trigger_eval_selftest.py
+python3 scripts/run_routing_consistency_selftest.py
+```
+
+## External Reference / Upstream Article Adoption
+
+外部文章、PDF、网页、GitHub README、论文、报告、第三方 skill 或工具介绍只能作为 no-vendor 参考输入。默认处理方式是先生成 Source Card、Claim Map 和 Adoption Matrix，再决定 already-covered、extend-existing-skill、create-new-wuyong-skill、add-template-only、add-reference-only、external-install-only、reject 或 defer。
+
+处理原则：
+
+- 不复制外部文章全文、长段翻译、第三方源码、模板、安装器、wrapper、hook、prompt pack、plugin metadata 或二进制资源。
+- 只记录 source metadata、summary、claim summary、adoption / rejection decision、风险、缺口和本地原创改写建议。
+- 不可访问来源必须标记 inaccessible、manual_paste_required、partial 或 unverified，不得补造事实。
+- 营销稿、榜单和观点文章只能作为 recommendation / opinion claim，不能直接写成 verified knowledge。
+- 外部思想要落地时，优先扩展现有 `wuyong-*` skill、reference、template 或 selftest；确有高频、边界清晰、可验证的新流程时才新增 `wuyong-*` skill。
+- `KNOWLEDGE_ROOT` 仍然 proposal-first，verified promotion 需要治理和用户确认。
+
+## Skill Governance Metadata
+
+Skill governance metadata 用于 owner/version/scope/tools/never/review/retire/metrics 的人工治理，不替代 `VERSION`、`wuyong-skill-versions.md` 或 `skill.capability.json`。
+
+推荐模板：`templates/skill-governance/template.md`。
+
+治理字段：
+
+- skill_name
+- owner
+- version
+- scope
+- allowed_tools
+- never
+- review_required
+- reviewer
+- retire_policy
+- usage_metrics：reuse_count、rework_rate、risk_interceptions、knowledge_promotions、false_positive_triggers、missed_triggers
+
+现有 skill 不要求一次性手工补满所有 metrics；新 skill 应提供治理模板或声明 `not-yet-measured`。Usage metrics 必须来自 runtime trace、review、verification 或 closeout 证据，不得用主观印象补数。
+
+## 反合理化与红旗
+
+新增或维护 skill 时，下面情况必须退回修改：
+
+- 用“流程很明显”“只是文档”“以后再测”来跳过验证或 evidence。
+- 把未运行命令、未检查 diff、未读取文件或未启动的 agent 写成已验证。
+- 为了让 skill 看起来完整而增加不可执行、无入口、无验证的伪流程。
+- 触发场景过宽，导致公开入口、内部 support skill、persona、hook 或脚本职责混淆。
+- 引入第三方源码、安装器、hook、plugin metadata 或长段原文，而不是 no-vendor 参考。
+- capability metadata、版本 registry、`SKILL.md` 描述或 README 导航互相矛盾。
+
+## 不要做
+
+- 不要新增非 `wuyong-` 开头的本地 skill 源码目录。
+- 不要把第三方互联网 skill 源码复制进本仓库。
+- 不要把外部 skill 的安装包装脚本重新放回本仓库，除非用户明确要求维护本地安装器。
+- 不要让 Worker、工具脚本或测试产物散落到仓库根目录。
+- 不要让 `wuyong-skill-versions.md` 中的 fenced JSON 注册表变成不可解析。
+
+## 新增 Skill 输入模板
+
+如果要让 AI 新增一个 `wuyong-*` skill，建议一次性提供：
+
+```text
+skill 名称：
+目标：
+触发场景：
+必须遵守的约束：
+需要 references 吗：
+需要 scripts 吗：
+需要 assets/templates/selftests 吗：
+最低验证方式：
+```

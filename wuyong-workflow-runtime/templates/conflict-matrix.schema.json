@@ -1,0 +1,54 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "conflicts": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "finding_id": {
+            "type": "string"
+          },
+          "required_followup": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "conflict",
+              "false_positive",
+              "insufficient_evidence",
+              "blocked",
+              "out_of_scope"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "verifier_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "finding_id",
+          "verifier_id",
+          "status",
+          "summary",
+          "required_followup"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "workflow_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "workflow_id",
+    "conflicts"
+  ],
+  "type": "object"
+}

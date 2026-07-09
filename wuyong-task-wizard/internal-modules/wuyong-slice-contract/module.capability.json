@@ -1,0 +1,158 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-slice-contract",
+    "previous_last_synced_at": "2026-06-12T01:14:59Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-slice-contract",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-slice-contract"
+  },
+  "module": {
+    "module_id": "wuyong-slice-contract",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-slice-contract",
+    "public_discoverable": false,
+    "role": "task-intake",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/VERSION"
+    },
+    "version": "0.2"
+  },
+  "notes": {
+    "human_summary": "内部 Slice Contract 协议：把用户请求压缩成一个可验收小切片，明确 primary_goal、primary_output、allowed/no-touch、change budget、verification、stop_when 和状态推进规则。",
+    "manual_review_required": false,
+    "unknowns": []
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "raw evidence in Markdown-only context",
+      "write execution without allowed_files",
+      "done claim without verification or equivalent acceptance"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "none",
+    "reads": [
+      "user request",
+      "allowed_reads",
+      "task scope metadata"
+    ],
+    "requires_user_confirmation": [
+      "write slice requires allowed_files, no_touch, max_change_budget and verification_command",
+      "business decision requires user answer"
+    ],
+    "risk_level": "low",
+    "runs_commands": false,
+    "uses_git": false,
+    "writes": []
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-slice-contract",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/references/complexity-budget.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/templates/slice-contract-template.md"
+    ],
+    "wizard_branches": [
+      "bugfix",
+      "code-analysis",
+      "healthcheck",
+      "large-playdown",
+      "small-task",
+      "takeover",
+      "execution.runtime"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "required",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-task-playdown",
+      "wuyong-verification-orchestrator"
+    ],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "none",
+    "intent_signatures": [
+      "需要生成 Slice Contract",
+      "需要把任务拆成一个可验收的小切片",
+      "需要检查 allowed_files、no_touch、verification_command 或 change budget"
+    ],
+    "menu_branches": [
+      "bugfix",
+      "code-analysis",
+      "healthcheck",
+      "large-playdown",
+      "small-task",
+      "takeover"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-slice-contract",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "wizard 或 playdown 需要把用户请求压缩成一个 primary_goal / primary_output 的可验收 slice",
+      "写操作前需要确认 allowed_files、no_touch、max_change_budget 和 verification_command"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_task_wizard_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-slice-contract/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:",
+      "primary_goal",
+      "verification_command",
+      "out_of_scope"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-slice-contract",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "请先生成 Slice Contract，再判断是否可以执行。",
+        "这个任务有多个目标，先拆成一个个可验收 slice。"
+      ]
+    }
+  }
+}

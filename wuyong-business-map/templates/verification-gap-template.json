@@ -1,0 +1,15 @@
+{
+  "gap_id": "",
+  "title": "",
+  "related_claim_ids": [],
+  "related_source_ids": [],
+  "related_pages": [],
+  "gap_type": "runtime | business | hardware | integration | environment | data | security | compliance | performance | compatibility | usability | documentation",
+  "current_evidence": "",
+  "required_evidence": "",
+  "priority": "P0 | P1 | P2 | P3",
+  "risk_if_unverified": "",
+  "suggested_validation": "",
+  "owner_suggestion": "",
+  "review_status": "review_required"
+}

@@ -1,0 +1,47 @@
+{
+  "allowed_actions_default": [
+    "activate-chrome",
+    "navigate",
+    "observe",
+    "copy-visible-text",
+    "wait"
+  ],
+  "blocked_actions_default": [
+    "form-submit",
+    "purchase",
+    "payment",
+    "delete",
+    "publish",
+    "send-message",
+    "upload",
+    "destructive-action"
+  ],
+  "context_policy": "summary-and-artifact-links-only",
+  "credential_policy": {
+    "allow_credential_sensitive_read": true,
+    "allow_password_read": false,
+    "allow_raw_cookie_export": false,
+    "allow_raw_token_export": false,
+    "allow_storage_raw_export": false,
+    "output_modes": [
+      "redacted-metadata"
+    ],
+    "worker_receives_raw_credentials": false
+  },
+  "download_policy": {
+    "allowed_domains_required": true,
+    "credential_values_exported": false,
+    "explicit_download_urls_required": true,
+    "high_risk_download_blocked_by_default": true
+  },
+  "forbidden_control_planes": [
+    "browser control plane",
+    "public HTTP server",
+    "Supervisor Web UI",
+    "old worker launch control plane"
+  ],
+  "foreground_visible_required": true,
+  "mode": "foreground-readonly",
+  "raw_evidence_policy": "artifact-root-only",
+  "requires_remote_debugging": false
+}

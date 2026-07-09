@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": [
+    "mode",
+    "loaded_files",
+    "deferred_files",
+    "raw_evidence_loaded",
+    "task_kb_full_loaded",
+    "history_runs_loaded",
+    "all_skill_docs_loaded"
+  ]
+}

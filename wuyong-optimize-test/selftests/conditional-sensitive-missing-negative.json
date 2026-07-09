@@ -1,0 +1,19 @@
+{
+  "changed_files": [
+    "src/auth/login.py"
+  ],
+  "test_files": [
+    "test/unit/login_test.py"
+  ],
+  "test_mapping": [
+    {
+      "source_file": "src/auth/login.py",
+      "test_files": [
+        "test/unit/login_test.py"
+      ],
+      "case_type": "regression"
+    }
+  ],
+  "expected_status": "conditional-pending",
+  "expected_gap": "missing_negative_case"
+}

@@ -1,0 +1,27 @@
+D:\example-private-workspace
+/Users/example-user
+github.com/example-org/private_context
+private_context/private_project
+ExamplePrivateProjectA
+ExamplePrivateProjectB
+password
+cookie
+private_key
+sk-
+ghp_
+BEGIN RAW LOG
+BEGIN RAW JSON
+BEGIN RAW SCREENSHOT
+DATA_CLASSIFICATION
+数据分级
+数据分类
+company-confidential
+personal project
+company project
+个人项目
+公司项目
+可复制给 Codex
+下一步 prompt
+请复制下一步 prompt
+请使用 $wuyong-bugfix-discipline
+请选择 $wuyong-bugfix-discipline

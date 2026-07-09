@@ -1,0 +1,19 @@
+{
+  "properties": {
+    "mode": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "worktree_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "worktree_id",
+    "status",
+    "mode"
+  ],
+  "schema_version": "1.0"
+}

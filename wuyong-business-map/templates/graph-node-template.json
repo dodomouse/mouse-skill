@@ -1,0 +1,12 @@
+{
+  "id": "",
+  "label": "",
+  "type": "",
+  "path": "",
+  "summary": "",
+  "source_ids": [],
+  "claim_ids": [],
+  "evidence_status": "structure_only | sourced | static_code_evidence | runtime_verified | business_verified | hardware_verified | conflict",
+  "review_status": "draft | review_required | reviewed | deprecated | conflict",
+  "updated_at": ""
+}

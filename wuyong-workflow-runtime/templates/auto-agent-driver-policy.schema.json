@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Auto Agent Driver Policy",
+  "type": "object",
+  "required": [
+    "workflowd_enabled",
+    "default_driver",
+    "max_concurrent_agents",
+    "max_ticks",
+    "max_runtime_seconds",
+    "allow_write_tasks",
+    "allow_external_agent_driver",
+    "allow_network",
+    "allow_commit",
+    "allow_push",
+    "raw_evidence_policy",
+    "agent_command_templates"
+  ],
+  "properties": {
+    "workflowd_enabled": { "type": "boolean", "default": true },
+    "default_driver": { "type": "string", "default": "auto-host-readonly" },
+    "max_concurrent_agents": { "type": "integer", "minimum": 1, "default": 4 },
+    "max_ticks": { "type": "integer", "minimum": 1, "default": 100 },
+    "max_runtime_seconds": { "type": "integer", "minimum": 1, "default": 3600 },
+    "allow_write_tasks": { "type": "boolean", "default": false },
+    "allow_external_agent_driver": { "type": "boolean", "default": false },
+    "allow_network": { "type": "boolean", "default": false },
+    "allow_commit": { "type": "boolean", "default": false },
+    "allow_push": { "type": "boolean", "default": false },
+    "allow_command_template_driver": { "type": "boolean", "default": false },
+    "raw_evidence_policy": { "type": "string", "const": "artifact-root-only" },
+    "agent_command_templates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "command"],
+        "properties": {
+          "name": { "type": "string" },
+          "command": { "type": "array", "items": { "type": "string" } },
+          "timeout_seconds": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": true
+      },
+      "default": []
+    }
+  },
+  "additionalProperties": true
+}

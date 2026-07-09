@@ -1,0 +1,12 @@
+{
+  "implementation_root": "sample-project",
+  "project_slug": "sample-project",
+  "preexisting": [
+    "README.md"
+  ],
+  "expected_status": "created",
+  "expected_files": [
+    "test/README.md",
+    "test/test-manifest.json"
+  ]
+}

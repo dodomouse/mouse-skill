@@ -1,0 +1,163 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-ci-adapter",
+    "previous_last_synced_at": "2026-06-12T01:15:00Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-ci-adapter",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter"
+  },
+  "module": {
+    "module_id": "wuyong-ci-adapter",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/VERSION"
+    },
+    "version": "0.2"
+  },
+  "notes": {
+    "human_summary": "内部 CI 适配器：识别项目 CI、测试、lint、typecheck、build 命令，把 CI 失败映射为 recovery task 和 verification evidence。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认",
+      "联网和凭据边界需运行时确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": true,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "references/",
+      "templates/",
+      "CI configuration files",
+      "package/build/test manifests",
+      "authorized failure output",
+      "git metadata and changed files",
+      "GitHub / CI context only when explicitly provided"
+    ],
+    "requires_user_confirmation": [
+      "运行 CI/test/lint/build 命令前需确认 allowed paths 和 no-touch paths",
+      "读取 GitHub / external CI context 前需确认 scope",
+      "CI logs 可能包含 secret，写入前必须脱敏，raw logs 只能进 ARTIFACT_ROOT",
+      "不得 commit/push；如后续需要 git 操作必须走 operation guardrails"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "CONTEXT_ROOT CI adapter report / Markdown summary",
+      "ARTIFACT_ROOT CI raw logs or failure output links",
+      "runtime trace / evidence manifest entries",
+      "recovery task proposal"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-ci-adapter",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/ci-adapter.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/ci-detection.md",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/ci-failure-mapping.md",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/test-command-discovery.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/templates/ci-adapter-report-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/templates/ci-failure-map-template.json"
+    ],
+    "wizard_branches": [
+      "closeout",
+      "control-plane"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-ci-adapter 的能力",
+      "内部 CI 适配器：识别项目 CI、测试、lint、typecheck、build 命令，把 CI 失败映射为 recovery task 和 verification evidence。"
+    ],
+    "menu_branches": [
+      "closeout",
+      "control-plane"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-ci-adapter",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "内部 CI 适配器：识别项目 CI、测试、lint、typecheck、build 命令，把 CI 失败映射为 recovery task 和 verification evidence。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-ci-adapter",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "内部 CI 适配器：识别项目 CI、测试、lint、typecheck、build 命令，把 CI 失败映射为 recovery task 和 verification evidence。",
+        "CI 失败了，帮我定位是哪条测试、lint、typecheck 或构建命令失败。"
+      ]
+    }
+  }
+}

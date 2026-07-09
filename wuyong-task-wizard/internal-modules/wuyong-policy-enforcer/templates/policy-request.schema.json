@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": [
+    "action",
+    "target_paths",
+    "roots",
+    "allowed_paths",
+    "no_touch_paths",
+    "risk",
+    "user_confirmation"
+  ]
+}

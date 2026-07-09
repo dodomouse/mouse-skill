@@ -1,0 +1,56 @@
+{
+  "canvas": {
+    "height": 480,
+    "width": 800
+  },
+  "description": "Minimal deterministic DiagramSpec example.",
+  "diagram_id": "minimal-flow",
+  "edges": [
+    {
+      "branch_role": "default",
+      "direction": "forward",
+      "id": "edge-start-finish",
+      "label": "",
+      "source": "start",
+      "source_port": "bottom",
+      "target": "finish",
+      "target_port": "top"
+    }
+  ],
+  "footer": {},
+  "groups": [],
+  "kind": "flowchart",
+  "lanes": [],
+  "layout": {
+    "direction": "TB",
+    "layer_gap": 96,
+    "mode": "auto-layered",
+    "node_gap": 48
+  },
+  "nodes": [
+    {
+      "height": 56,
+      "id": "start",
+      "order": 0,
+      "rank": 0,
+      "text": "Start",
+      "type": "start",
+      "width": 120
+    },
+    {
+      "height": 56,
+      "id": "finish",
+      "order": 0,
+      "rank": 1,
+      "text": "Finish",
+      "type": "end",
+      "width": 120
+    }
+  ],
+  "outputs": {},
+  "panels": [],
+  "schema_version": "1.0",
+  "subtitle": "",
+  "theme": {},
+  "title": "Minimal Flow"
+}

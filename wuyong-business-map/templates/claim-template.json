@@ -1,0 +1,17 @@
+{
+  "claim_id": "",
+  "claim_text": "",
+  "claim_type": "concept | workflow | spec | feature | compatibility | limitation | comparison | risk_boundary | sales_statement | api | configuration | evidence_gap | decision | process",
+  "subject": "",
+  "predicate": "",
+  "object": "",
+  "source_ids": [],
+  "evidence_level": "",
+  "review_status": "review_required",
+  "allowed_usage": "draft_only",
+  "runtime_verified": false,
+  "business_verified": false,
+  "hardware_verified": false,
+  "public_output_allowed": false,
+  "notes": ""
+}

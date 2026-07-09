@@ -1,0 +1,54 @@
+{
+  "projects": [
+    {
+      "id": "taco-observational-context-compression",
+      "integration_scope": "local prompt, audit, and compression-rule metadata only; no upstream source vendored",
+      "last_reviewed_at": "2026-05-09",
+      "license": "Apache-2.0",
+      "name": "TACO observational context compression",
+      "paper_url": "https://arxiv.org/abs/2604.19572",
+      "related_local_skills": [
+        "wuyong-task-wizard",
+        "wuyong-closeout-sync",
+        "wuyong-evidence-guardian",
+        "wuyong-knowledge-router",
+        "wuyong-task-playdown"
+      ],
+      "update_policy": [
+        "review upstream README and audit notes before changing local compression rules",
+        "record local adoption notes in upstream audit before changing local behavior",
+        "never copy third-party source, package metadata, or install scripts into this repository",
+        "if upstream license or project scope changes, update this registry and upstream audit before release"
+      ],
+      "upstream_audit": "upstream-audits/taco-observational-context-compression.md",
+      "upstream_repo": "multimodal-art-projection/TACO",
+      "upstream_url": "https://github.com/multimodal-art-projection/TACO",
+      "vendor_policy": "no-vendor"
+    },
+    {
+      "id": "rtk-cli-output-compression",
+      "integration_scope": "upstream audit, adoption plan, and aiskill-native deterministic observation intake/compression metadata only; no RTK source vendored",
+      "last_reviewed_at": "2026-05-13",
+      "license": "upstream license not imported; source not vendored",
+      "name": "RTK CLI output compression",
+      "related_local_skills": [
+        "wuyong-task-wizard",
+        "wuyong-evidence-guardian",
+        "wuyong-knowledge-router",
+        "wuyong-task-playdown",
+        "wuyong-closeout-sync"
+      ],
+      "update_policy": [
+        "review upstream RTK docs and audit notes before changing local compression behavior",
+        "record local adoption notes in upstream audit before changing local deterministic modules",
+        "never copy RTK Rust source, hook scripts, installers, telemetry, analytics product code, or package metadata",
+        "keep adoption behind aiskill Policy Decision, Resume Gate, Verification Gate, and context/artifact boundaries"
+      ],
+      "upstream_audit": "upstream-audits/rtk-cli-output-compression.md",
+      "upstream_repo": "rtk-ai/rtk",
+      "upstream_url": "https://github.com/rtk-ai/rtk",
+      "vendor_policy": "no-vendor"
+    }
+  ],
+  "schema_version": 1
+}

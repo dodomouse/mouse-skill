@@ -1,0 +1,4 @@
+{"claim_ids":["CLM-001"],"confidence":"high","evidence":"claim cites public source","review_status":"reviewed","source":"CLM-001","source_ids":["SRC-001"],"target":"SRC-001","type":"cites"}
+{"claim_ids":["CLM-002"],"confidence":"high","evidence":"claim cites static code analysis source","review_status":"reviewed","source":"CLM-002","source_ids":["SRC-002"],"target":"SRC-002","type":"cites"}
+{"claim_ids":["CLM-001"],"confidence":"medium","evidence":"knowledge page derived from claim","review_status":"reviewed","source":"PAGE-001","source_ids":["SRC-001"],"target":"CLM-001","type":"derived_from"}
+{"claim_ids":["CLM-002"],"confidence":"medium","evidence":"static claim needs runtime validation","review_status":"review_required","source":"GAP-001","source_ids":["SRC-002"],"target":"CLM-002","type":"needs_review"}

@@ -1,0 +1,238 @@
+{
+  "cases": [
+    {
+      "acceptance": [
+        "Generate at least 2000 auditable unittest cases from tracked repository files and static symbols.",
+        "Cover every tracked file with structural existence and readability contracts where applicable.",
+        "Compile tracked Python files and run Bash syntax checks for tracked shell scripts.",
+        "Do not claim full business behavior coverage from structural tests alone."
+      ],
+      "analysis_evidence": "codex_artifact/code-map-scan-result.json",
+      "case_id": "repository-structural-contracts-001",
+      "command": "python3 -m unittest discover -s test -p 'test_*.py'",
+      "evidence": "codex_artifact/test-evidence/root-unittest-output.txt",
+      "last_result": "pass",
+      "source_change": [
+        "test/test_repository_contracts.py"
+      ],
+      "test_files": [
+        "test/test_repository_contracts.py"
+      ],
+      "type": "repository-contract"
+    },
+    {
+      "acceptance": [
+        "Run workflow-runtime release readiness and full workflow-runtime selftest through unittest.",
+        "Run install scope selftest, cluster audit and capability sync checks through unittest.",
+        "Map changed behavior source files to the behavior suite and preserve command output in codex_artifact.",
+        "Keep root quick healthcheck, routing, code-map, optimize-test and registry checks covered by the behavior wrapper."
+      ],
+      "case_id": "repository-behavior-suites-001",
+      "command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'",
+      "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+      "last_result": "pass",
+      "source_change": [
+        "scripts/run_workflow_runtime_release_readiness.py",
+        "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+        "wuyong-workflow-runtime/scripts/linux/self-test.sh",
+        "wuyong-optimize-test/scripts/linux/install.sh",
+        "wuyong-optimize-test/scripts/macos/install.sh",
+        "wuyong-optimize-test/scripts/windows/install.ps1"
+      ],
+      "source_test_mappings": [
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "scripts/run_workflow_runtime_release_readiness.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "wuyong-workflow-runtime/scripts/linux/self-test.sh",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "wuyong-optimize-test/scripts/linux/install.sh",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "wuyong-optimize-test/scripts/macos/install.sh",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "wuyong-optimize-test/scripts/windows/install.ps1",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        }
+      ],
+      "test_files": [
+        "test/test_behavior_suites.py"
+      ],
+      "type": "regression",
+      "updated_at": "2026-07-07T13:58:40Z"
+    },
+    {
+      "acceptance": [
+        "Mapping JSON cannot create actual test updates",
+        "Strict conditional-pending is nonzero",
+        "Waived-by-user requires scope reason and confirmation",
+        "Manifest corruption and replacement edge cases are covered",
+        "Heuristic stem matches require explicit confirmation"
+      ],
+      "case_id": "optimize-test-gate-hardening-20260707",
+      "command": "python3 scripts/run_all_checks.py --mode full --format json --summary-only",
+      "evidence": "codex_artifact/test-evidence/full-healthcheck-optimize-gate-output.txt",
+      "last_result": "pass",
+      "source_change": [
+        "wuyong-optimize-test/scripts/optimize_test.py",
+        "scripts/run_optimize_test_gate_selftest.py",
+        "scripts/run_all_checks.py",
+        "scripts/run_route_engine_selftest.py",
+        "test/test_behavior_suites.py"
+      ],
+      "test_files": [
+        "test/test_behavior_suites.py"
+      ],
+      "type": "regression",
+      "updated_at": "2026-07-07T15:01:31Z"
+    },
+    {
+      "acceptance": [],
+      "case_id": "optimize-test-followup-hardening-20260707",
+      "command": "python3 scripts/run_optimize_test_gate_selftest.py",
+      "evidence": "codex_artifact/test-evidence/optimize-test-followup-gate-table.txt",
+      "last_result": "pass",
+      "source_change": [
+        "scripts/run_all_checks.py",
+        "scripts/run_optimize_test_gate_selftest.py",
+        "wuyong-optimize-test/scripts/optimize_test.py",
+        "wuyong-optimize-test/scripts/run_case_matrix.py"
+      ],
+      "test_files": [
+        "test/test_behavior_suites.py"
+      ],
+      "type": "regression",
+      "updated_at": "2026-07-07T15:35:37Z"
+    },
+    {
+      "acceptance": [
+        "External skill update checks report up-to-date, update-available, missing target, no-network and mixed partial states.",
+        "No network result must not claim an available update.",
+        "The check-version test is included in behavior suite and quick checks."
+      ],
+      "case_id": "check-version-skill-regression-20260708",
+      "command": "python3 test/test_check_version_skill.py",
+      "evidence": "codex_artifact/test-evidence/check-version-skill-output.txt",
+      "last_result": "pass",
+      "source_change": [
+        "wuyong-check-version/scripts/check_versions.py",
+        "wuyong-check-version/scripts/install.sh",
+        "wuyong-check-version/scripts/install.ps1",
+        "wuyong-check-version/scripts/macos/install.sh",
+        "wuyong-check-version/scripts/macos/self-test.sh",
+        "wuyong-check-version/scripts/linux/install.sh",
+        "wuyong-check-version/scripts/linux/self-test.sh",
+        "wuyong-check-version/scripts/windows/install.ps1",
+        "wuyong-check-version/scripts/windows/self-test.ps1",
+        "wuyong-check-version/SKILL.md",
+        "wuyong-check-version/skill.capability.json",
+        "test/test_behavior_suites.py",
+        "scripts/run_all_checks.py"
+      ],
+      "test_files": [
+        "test/test_check_version_skill.py",
+        "test/test_behavior_suites.py"
+      ],
+      "type": "regression",
+      "updated_at": "2026-07-08T00:00:00Z"
+    },
+    {
+      "acceptance": [
+        "Private, login-only, cookie-backed, internal, paid or restricted sources are blocked unless explicitly authorized.",
+        "Claims without source_id fail.",
+        "Target KB writes require confirmation and otherwise remain proposal-only.",
+        "Network unavailable produces source gaps, not verified fabricated claims.",
+        "Public source intake builds source registry, claim-source map and graph edge."
+      ],
+      "case_id": "business-map-function-contract-20260708",
+      "command": "python3 scripts/run_business_map_function_contract_selftest.py",
+      "evidence": "codex_artifact/test-evidence/business-map-function-contract-output.txt",
+      "last_result": "pass",
+      "source_change": [
+        "wuyong-business-map/SKILL.md",
+        "wuyong-business-map/skill.capability.json",
+        "scripts/run_business_map_function_contract_selftest.py",
+        "scripts/run_all_checks.py",
+        "test/test_behavior_suites.py"
+      ],
+      "test_files": [
+        "scripts/run_business_map_function_contract_selftest.py",
+        "test/test_behavior_suites.py"
+      ],
+      "type": "contract",
+      "updated_at": "2026-07-08T00:00:00Z"
+    },
+    {
+      "case_id": "internal-module-migration-20260708",
+      "type": "migration-regression",
+      "source_change": [
+        "wuyong-skill-versions.md",
+        "skill-map.md",
+        "wuyong-task-wizard/internal-modules/registry.json",
+        "wuyong-task-wizard/internal-modules/legacy-invocation-map.json",
+        "wuyong-task-wizard/scripts/internal_module_loader.py",
+        "scripts/wuyong_skill_versions.py",
+        "scripts/migrate_visible_skills.py",
+        "scripts/run_internal_module_migration_hardening_selftest.py",
+        "scripts/wuyong_route_engine.py",
+        "scripts/run_route_engine_selftest.py",
+        "scripts/run_all_checks.py"
+      ],
+      "test_files": [
+        "scripts/run_internal_module_migration_hardening_selftest.py",
+        "scripts/run_route_engine_selftest.py",
+        "test/test_behavior_suites.py",
+        "test/test_skill_function_contracts.py"
+      ],
+      "command": "python3 scripts/run_all_checks.py --mode quick --format json --summary-only",
+      "last_result": "pass",
+      "evidence": "codex_artifact/test-evidence/internal-module-migration-quick-output.txt",
+      "acceptance": [
+        "Migrated and retired visible skill names are covered by legacy-invocation-map.json.",
+        "Route records expose builtin_modules, optional_modules, conditional_pending_modules and optional_discoverable_skills while retaining optional_skills compatibility.",
+        "Key high-risk or core internal modules define non-empty when_to_load and when_not_to_load policy.",
+        "Visible installed stale internal modules are detected or pruned before install/current-install validation."
+      ],
+      "updated_at": "2026-07-08T00:00:00Z"
+    }
+  ],
+  "generated_case_count": 11274,
+  "generated_case_count_evidence": "codex_artifact/test-evidence/root-unittest-output.txt",
+  "project": "aiskill",
+  "schema_version": "1.0",
+  "test_root": "test"
+}

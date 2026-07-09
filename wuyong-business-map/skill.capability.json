@@ -1,0 +1,312 @@
+{
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-06-25T07:50:18Z",
+    "manual_fields": [
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:f3b3d91774217e07959fdd7e67fbb576c17661df549f6d47a72dbdea65c24093",
+      "algorithm": "sha256",
+      "files": {
+        "prompt-packs/frontend-business-map.md": "sha256:5f167ede41ef64665ec0834e356175cc54624b8bbcfb4202355d70536206904a",
+        "wuyong-business-map/README.md": "sha256:13a0ae5068027973407ae25219c5d23043441c5538e7e83d8a0e7ece217b4b67",
+        "wuyong-business-map/SKILL.md": "sha256:c3300e8abfe52b84500795c07f02638bc46a673592ab53f955ab0bfafac65987",
+        "wuyong-business-map/VERSION": "sha256:e2556a181068db2c7e3b2b127de33540448820fb1e97da29239833b6a8e09764",
+        "wuyong-business-map/references/business-knowledge-scope.md": "sha256:eb473c5f61fe60520e07d3c0e4fe2282a4d20bca75c75746467836f17c906a81",
+        "wuyong-business-map/references/claim-source-rules.md": "sha256:8a4cebac495b2e4585f9651fc0b1731408b6d0c829485f811baa5689bfd3c6b5",
+        "wuyong-business-map/references/code-and-system-evidence-rules.md": "sha256:2e22a3a1a9d4bf4835c36ecc765ee9733cea052fbcb0708cc90701d0f567ce93",
+        "wuyong-business-map/references/document-generation-rules.md": "sha256:89d93c79c5686ca5438cc3db7f62d5f56de82348b004a845373b1b843970b63c",
+        "wuyong-business-map/references/external-entity-public-source-rules.md": "sha256:956a330504b07164c3dab479ddd29267e1b7085fbc0cb044b78b6fc8c146b10d",
+        "wuyong-business-map/references/graph-build-rules.md": "sha256:a410aa1bf0b026b23b532a7a164934e98893fd62c8b66c299c08a615c8dc2c90",
+        "wuyong-business-map/references/graph-validation-rules.md": "sha256:9272c9da13ad62269d01b489b809178fac4c67577ecb3159f2d01430008625cd",
+        "wuyong-business-map/references/ontology-rules.md": "sha256:3a84cb8dbcaf4aac559ba35eb095611487d4ad4be93497a2a0b244ace3eee293",
+        "wuyong-business-map/references/output-format-policy.md": "sha256:99c2e0e1eac5a1ea770d5cf6fc16d67be0d07ffbb80c387c687e88fc7756728c",
+        "wuyong-business-map/references/quality-review-checklist.md": "sha256:c22d890dd6c0d388cef4df89596a663d590431ee37e9c47aa9a80e08f5eecbd8",
+        "wuyong-business-map/references/source-registry-rules.md": "sha256:21ca95e6afe44121c617e2bd72b18626d48c3e5e3bebb41a19fc44385b2241fa",
+        "wuyong-business-map/references/target-kb-layout-contract.md": "sha256:ca078adcc04b6357bb09cbe2f18cb8484adf960ae47fcc908e89c09b3ed52b30",
+        "wuyong-business-map/references/task-type-routing.md": "sha256:b8b4649cbc5d500b9014288e82a5e210d002bba7d75aaa94023b31c89c71261c",
+        "wuyong-business-map/references/understand-anything-adoption-notes.md": "sha256:000df761005c8910c20072cf785e926b2d1ebfcdd0de5432336095357c3eb412",
+        "wuyong-business-map/references/verification-gap-rules.md": "sha256:364362d6b43f014c0d3146a52f96d7c6cfb99b72bb58b6d6c9b291cf0e661cd2",
+        "wuyong-business-map/scripts/_business_kb_common.py": "sha256:3ea778cca0e1d80b326feead3f3feaedb3d0d1d302d088c28f432c4e66615b13",
+        "wuyong-business-map/scripts/business_build_skeleton_graph.py": "sha256:e6cf3e087825f8bfaef8112de79bb38a809b9153c08df0a7f186f2cc8119fd89",
+        "wuyong-business-map/scripts/business_claim_lint.py": "sha256:472e9bac50a8d0160a48142eb288604840c906d674195e40b09e1dc2c15f293f",
+        "wuyong-business-map/scripts/business_gap_lint.py": "sha256:4a2f9b821c584d9f5b6d8bd8ffdd036bedf3605d9ed0170a69bde257da06b550",
+        "wuyong-business-map/scripts/business_graph_validate.py": "sha256:10a20f439c58fa9a2ff0d29316f985249dca93ca5ba231d99c5c176583ef5c0d",
+        "wuyong-business-map/scripts/business_kb_inventory.py": "sha256:793e5f4d01da8eab4e21a3cdfaa8264a258702f3e5ae51b76f31263b85c23972",
+        "wuyong-business-map/scripts/business_kb_validate.py": "sha256:75c22b87ca0d1c3bcdf6bd5144b0a4aafab661111fcff57d4b34c69192e216e3",
+        "wuyong-business-map/scripts/business_source_lint.py": "sha256:2824679791e5ee4d1923857e18c67ac1bb50d77aaef45ae4484f5e24e087e04b",
+        "wuyong-business-map/scripts/install.ps1": "sha256:97357578c58e5fc7d37840ab4b22083b38ced5674c2d76e0357d4d2b68054737",
+        "wuyong-business-map/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
+        "wuyong-business-map/scripts/linux/install.sh": "sha256:b221f631185fa2301491a9ddd9224ea3adddfdfb7c9de1b5c56f9b9ddba08a39",
+        "wuyong-business-map/scripts/linux/self-test.sh": "sha256:33a41b9dc3402e1e5fd51f04eac57e0f07f2d2431b4c4081e01b8ee9d0728ad8",
+        "wuyong-business-map/scripts/macos/install.sh": "sha256:b221f631185fa2301491a9ddd9224ea3adddfdfb7c9de1b5c56f9b9ddba08a39",
+        "wuyong-business-map/scripts/macos/self-test.sh": "sha256:33a41b9dc3402e1e5fd51f04eac57e0f07f2d2431b4c4081e01b8ee9d0728ad8",
+        "wuyong-business-map/scripts/self-test.ps1": "sha256:ca4856c7dc932a4cc5ef1637835ebe60a69f5858fc8081986afda6ebe4a50b7a",
+        "wuyong-business-map/scripts/self-test.sh": "sha256:58f7fb3744766fec2058405c0a37ed3099bf2d8e412503a14f47f2d1d4d62a9e",
+        "wuyong-business-map/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
+        "wuyong-business-map/scripts/windows/self-test.ps1": "sha256:d62c8fe8ed2163391de41de13fead959a52234a6a33a47adc1b33beaaf815d9a",
+        "wuyong-business-map/templates/adoption-matrix-template.md": "sha256:e8943a75cd4cf41b08a6086c5cbb1f0d9e34f2a181dd6d510054128d4ec09639",
+        "wuyong-business-map/templates/claim-template.json": "sha256:4dab9c158130ea049c930169c603c0e8564e9824eff4455be9cfd179d6e75106",
+        "wuyong-business-map/templates/doc-generation-report-template.md": "sha256:a472dda7cec411a5cc1c405b1a34c96c0f378f5f88ecf3b7859a82b544ab9550",
+        "wuyong-business-map/templates/graph-build-report-template.md": "sha256:4a492dc8b28161395bfed99d5dc4610cfc53db45541cee728012a527e61330b7",
+        "wuyong-business-map/templates/graph-edge-template.json": "sha256:35706e6f3adaef4424794ce485e0182ca3a947452a3cec930beb396afe2633e5",
+        "wuyong-business-map/templates/graph-node-template.json": "sha256:67b196e6f551ed678f0d78891c406257b10974c6e8ee21cb5478a1270053407a",
+        "wuyong-business-map/templates/knowledge-ingest-report-template.md": "sha256:e83f2749780799c6878a72fb45f14b96ae49d5575e9b87bef7870379d277ecf3",
+        "wuyong-business-map/templates/knowledge-page-section-template.md": "sha256:3448c657112c0d8b5e98ea14b385bc93441141482bf8850a6b6054754e443ab4",
+        "wuyong-business-map/templates/quality-audit-report-template.md": "sha256:9049f7d83c1a009671dc4cea377e3b5613f0ab66ffafdcae05d813110ae95c5d",
+        "wuyong-business-map/templates/source-card-template.yml": "sha256:53eea64b1dd47e5a688daa54dd1e6cdaffb90da81bacc492eacdfddf452a36f5",
+        "wuyong-business-map/templates/target-kb-config-template.yml": "sha256:54826ddbd8060acc0bb00d6fd73aa0eef5bbcc99fca35762c84ed0653a0c3d13",
+        "wuyong-business-map/templates/verification-gap-template.json": "sha256:1881e6f44b925107014488f630db843e88e619bfcc02ce58230075992cdfca31"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities.py"
+  },
+  "notes": {
+    "human_summary": "业务地图和业务知识图谱能力：默认允许联网检索公开资料，管理 source registry、claim-source 映射、ontology、知识图谱、验证缺口、外部对象公开资料边界、证据转译和文档生成规则。",
+    "manual_review_required": true,
+    "unknowns": [
+      "真实目标知识库路径、授权范围、正文格式和原生 schema 需要由用户或上游 task-wizard 提供",
+      "没有 TARGET_KB_ROOT 时只能输出 plan/proposal，不扫描或写入外部知识库"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "install Understand-Anything",
+      "vendor third-party source",
+      "copy third-party dashboard, prompt, plugin metadata, installer, private data format, or long copyrighted text",
+      "use login-only, cookie-backed, paid, internal-only, restricted, customer, or private repository sources as default public web research",
+      "write target knowledge base without explicit authorization",
+      "write raw evidence into long-term narrative pages",
+      "treat unsourced claims as verified",
+      "force push"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "public-web-research-allowed-by-default-with-source-registry",
+    "raw_evidence_policy": "proposal-only",
+    "reads": [
+      "public web sources for business background research",
+      "authorized target knowledge base files",
+      "source registry",
+      "claim map",
+      "ontology",
+      "graph nodes and edges",
+      "knowledge indexes"
+    ],
+    "requires_user_confirmation": [
+      "TARGET_KB_ROOT scan",
+      "target knowledge base write",
+      "private, internal, paid, login-only, cookie-backed, restricted, or customer source access",
+      "public document generation from internal source",
+      "commit or push"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "proposal files only by default",
+      "authorized target knowledge base paths only after Policy Decision"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-business-map",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "discoverable business-map capability; loaded by Codex skill routing or wuyong-task-wizard, but not a public task entry",
+      "syntax": []
+    },
+    "prompt_packs": [],
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-business-map/references/business-knowledge-scope.md",
+      "wuyong-business-map/references/claim-source-rules.md",
+      "wuyong-business-map/references/code-and-system-evidence-rules.md",
+      "wuyong-business-map/references/document-generation-rules.md",
+      "wuyong-business-map/references/external-entity-public-source-rules.md",
+      "wuyong-business-map/references/graph-build-rules.md",
+      "wuyong-business-map/references/graph-validation-rules.md",
+      "wuyong-business-map/references/ontology-rules.md",
+      "wuyong-business-map/references/output-format-policy.md",
+      "wuyong-business-map/references/quality-review-checklist.md",
+      "wuyong-business-map/references/source-registry-rules.md",
+      "wuyong-business-map/references/target-kb-layout-contract.md",
+      "wuyong-business-map/references/task-type-routing.md",
+      "wuyong-business-map/references/understand-anything-adoption-notes.md",
+      "wuyong-business-map/references/verification-gap-rules.md"
+    ],
+    "selftests": [
+      "wuyong-business-map/scripts/linux/self-test.sh",
+      "wuyong-business-map/scripts/macos/self-test.sh",
+      "wuyong-business-map/scripts/self-test.ps1",
+      "wuyong-business-map/scripts/self-test.sh",
+      "wuyong-business-map/scripts/windows/self-test.ps1",
+      "wuyong-business-map/selftests/expected/minimal-validate-pass.json",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/README.md",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/graph/claim-source-map.jsonl",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/graph/edges.jsonl",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/graph/graph-manifest.json",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/graph/nodes.jsonl",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/graph/ontology.yml",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/index/claims.md",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/index/sources.md",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/index/verification-gaps.md",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/kb-config.yml",
+      "wuyong-business-map/selftests/fixtures/minimal-business-kb/sources/source-registry.yml",
+      "wuyong-business-map/selftests/run-selftest.ps1",
+      "wuyong-business-map/selftests/run-selftest.sh"
+    ],
+    "templates": [
+      "wuyong-business-map/templates/adoption-matrix-template.md",
+      "wuyong-business-map/templates/claim-template.json",
+      "wuyong-business-map/templates/doc-generation-report-template.md",
+      "wuyong-business-map/templates/graph-build-report-template.md",
+      "wuyong-business-map/templates/graph-edge-template.json",
+      "wuyong-business-map/templates/graph-node-template.json",
+      "wuyong-business-map/templates/knowledge-ingest-report-template.md",
+      "wuyong-business-map/templates/knowledge-page-section-template.md",
+      "wuyong-business-map/templates/quality-audit-report-template.md",
+      "wuyong-business-map/templates/source-card-template.yml",
+      "wuyong-business-map/templates/target-kb-config-template.yml",
+      "wuyong-business-map/templates/verification-gap-template.json"
+    ],
+    "wizard_branches": [
+      "code-analysis",
+      "large-playdown",
+      "small-task",
+      "takeover",
+      "closeout"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_modules": [
+      "wuyong-frontend-business-map",
+      "wuyong-external-reference-intake",
+      "wuyong-knowledge-router",
+      "wuyong-knowledge-distiller",
+      "wuyong-evidence-guardian",
+      "wuyong-policy-enforcer",
+      "wuyong-verification-orchestrator",
+      "wuyong-change-impact-reviewer"
+    ],
+    "compatible_skills": [
+      "wuyong-code-map"
+    ],
+    "conflicting_skills": [
+      "Understand-Anything installation or vendoring",
+      "direct unsourced writing"
+    ],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "业务地图",
+      "业务知识图谱",
+      "业务知识库",
+      "知识库管理",
+      "source registry",
+      "claim-source",
+      "知识图谱",
+      "刷新图谱",
+      "图谱验证",
+      "公开资料入库",
+      "默认联网搜索资料",
+      "内部资料入库",
+      "代码证据转业务知识",
+      "运行证据转知识",
+      "生成业务文档",
+      "竞品公开资料",
+      "外部对象公开资料",
+      "验证缺口",
+      "知识质量审计"
+    ],
+    "menu_branches": [
+      "code-analysis",
+      "large-playdown",
+      "small-task",
+      "takeover",
+      "closeout"
+    ],
+    "when_not_to_use": [
+      "普通网页摘要且没有业务地图、知识库治理或 source/claim 目标",
+      "无治理目标的临时问答",
+      "安装 Understand-Anything",
+      "复制第三方源码",
+      "直接生成无来源参数",
+      "无目标知识库的普通写作"
+    ],
+    "when_to_use": [
+      "管理任意业务知识库的来源登记、claim-source 映射、ontology、知识图谱、图谱验证、资料入库、证据转译、验证缺口、文档生成或知识质量审计",
+      "需要联网检索公开资料并把公开资料、内部资料、代码证据或系统证据转成可追溯的业务知识 proposal",
+      "需要生成或审查业务地图、业务知识图谱、业务对象关系、source registry、claim map 或 graph manifest"
+    ]
+  },
+  "schema_version": "1.0",
+  "skill": {
+    "name": "wuyong-business-map",
+    "path": "wuyong-business-map",
+    "public_entry": false,
+    "role": "evidence-knowledge",
+    "source_of_truth": {
+      "skill_md": "wuyong-business-map/SKILL.md",
+      "version_file": "wuyong-business-map/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.3"
+  },
+  "validation": {
+    "commands": [
+      "bash wuyong-business-map/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_skills.py",
+      "python3 scripts/wuyong_skill_versions.py verify",
+      "python3 scripts/validate_skill_capabilities.py",
+      "python3 scripts/build_skill_capability_registry.py --check",
+      "python3 scripts/run_business_map_restructure_selftest.py",
+      "bash wuyong-business-map/selftests/run-selftest.sh"
+    ],
+    "required_files": [
+      "wuyong-business-map/README.md",
+      "wuyong-business-map/SKILL.md",
+      "wuyong-business-map/VERSION",
+      "wuyong-business-map/skill.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:",
+      "默认允许联网搜索公开资料",
+      "No-vendor",
+      "TARGET_KB_ROOT",
+      "source registry",
+      "claim-source",
+      "graph validation"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "请安装 Understand-Anything",
+        "请复制第三方 dashboard 源码",
+        "直接写一篇没有来源要求的普通文章",
+        "简单总结一下网页，不需要业务地图或知识库治理"
+      ],
+      "should_trigger": [
+        "把这批公开资料入库到目标业务知识库，先生成 proposal",
+        "刷新目标业务知识库的知识图谱并验证 dangling edge",
+        "检查 claim 是否都有 source_id，并列出运行验证缺口",
+        "联网分析这个产品的业务地图并生成 source registry 和 claim map"
+      ]
+    }
+  }
+}

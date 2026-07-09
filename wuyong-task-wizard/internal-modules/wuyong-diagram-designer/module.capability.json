@@ -1,0 +1,89 @@
+{
+  "module": {
+    "direct_activation": {
+      "allowed": false,
+      "reason": "Internal module loaded only by task-wizard diagram secondary routes."
+    },
+    "module_id": "wuyong-diagram-designer",
+    "owner": "wuyong-task-wizard",
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "role": "communication-artifact",
+    "version": "0.1"
+  },
+  "notes": {
+    "not_source_of_truth": [
+      "PNG",
+      "screenshots",
+      "image generation output"
+    ],
+    "source_of_truth": [
+      "DiagramSpec JSON",
+      "deterministic SVG"
+    ],
+    "summary": "Generic DiagramSpec, SVG renderer, HTML exporter, patch protocol, and diagram validation for engineering and business diagrams."
+  },
+  "risk": {
+    "command_scope": "Local standard-library rendering, validation, patching, and selftests only.",
+    "disallowed": [
+      "automatic dependency installation",
+      "browser automation without separate authorization",
+      "arbitrary path writes",
+      "raw sensitive data in diagrams",
+      "token/password/private-key/cookie leakage"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false
+  },
+  "routing": {
+    "negative_intents": [
+      "no diagram",
+      "text only",
+      "explain only",
+      "do not draw"
+    ],
+    "positive_intents": [
+      "draw a flowchart",
+      "create a technical diagram",
+      "architecture diagram",
+      "sequence diagram",
+      "state machine diagram",
+      "data flow diagram",
+      "network topology",
+      "dependency graph",
+      "editable SVG",
+      "fix the connector",
+      "correct the branch",
+      "update the diagram"
+    ],
+    "wizard_branches": [
+      "code-analysis.diagram",
+      "small-task.diagram",
+      "large-playdown.diagram",
+      "takeover.diagram",
+      "closeout.diagram"
+    ]
+  },
+  "scheduling": {
+    "default_loaded_for_closeout": false,
+    "default_loaded_for_plain_analysis": false,
+    "lazy_load": true,
+    "load_only_on_diagram_intent": true,
+    "write_contract_required_for_file_output": true
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "final_decision_rule": "Only reports with no errors may set final_decision=pass.",
+    "minimum_commands": [
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py",
+      "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
+    ]
+  }
+}

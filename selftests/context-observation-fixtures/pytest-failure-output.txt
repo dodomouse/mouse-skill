@@ -1,0 +1,4 @@
+tests/test_demo.py::test_demo FAILED
+E AssertionError: expected 1
+E api_key=fake_fixture_secret
+= 1 failed in 0.10s =

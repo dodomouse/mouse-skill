@@ -1,0 +1,9 @@
+{
+  "claim_map": "claim-source-map.jsonl",
+  "edges": "edges.jsonl",
+  "generated_at": "2026-06-12T00:00:00Z",
+  "generator": "minimal-fixture",
+  "nodes": "nodes.jsonl",
+  "ontology": "ontology.yml",
+  "source_registry": "../sources/source-registry.yml"
+}

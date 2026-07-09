@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "blocked_repairs": {
+      "type": "array"
+    },
+    "mode": {
+      "enum": [
+        "dry-run",
+        "apply"
+      ]
+    },
+    "raw_evidence_policy": {
+      "const": "artifact-root-only"
+    },
+    "recovered_state_is_verified_state": {
+      "const": false
+    },
+    "repairs": {
+      "type": "array"
+    },
+    "state_written": {
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "workflow_repair_planned",
+        "workflow_repaired"
+      ]
+    }
+  },
+  "required": [
+    "status",
+    "mode",
+    "repairs",
+    "blocked_repairs",
+    "state_written",
+    "raw_evidence_policy",
+    "recovered_state_is_verified_state"
+  ],
+  "type": "object"
+}

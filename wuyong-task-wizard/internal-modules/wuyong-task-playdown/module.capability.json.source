@@ -1,0 +1,168 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-task-playdown",
+    "previous_last_synced_at": "2026-06-21T09:33:50Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-task-playdown",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-task-playdown"
+  },
+  "module": {
+    "module_id": "wuyong-task-playdown",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-task-playdown",
+    "public_discoverable": false,
+    "role": "execution-mode",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/VERSION"
+    },
+    "version": "5.8"
+  },
+  "notes": {
+    "human_summary": "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "references/",
+      "templates/",
+      "IMPLEMENTATION_ROOT source paths within task scope",
+      "CONTEXT_ROOT",
+      "ARTIFACT_ROOT",
+      "KNOWLEDGE_ROOT",
+      "PLAN_ROOT/playdown state",
+      "worker_bus progress/events/results"
+    ],
+    "requires_user_confirmation": [
+      "正式执行前必须从 plan-only 获得用户确认",
+      "Worker 写 allowed implementation paths 前需 Policy Decision",
+      "raw evidence 只能写显式 ARTIFACT_ROOT；缺失时 blocked",
+      "KNOWLEDGE_ROOT 默认只读；真实写入只能生成 proposal 并等待确认"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "PLAN_ROOT/playdown serial_state.json / task_index.csv / TASK_PLAN.md",
+      "PLAN_ROOT/playdown worker_bus / prompts / gates / waves / recovery / state",
+      "CONTEXT_ROOT run summary / handoff / evidence manifest links",
+      "ARTIFACT_ROOT raw logs/screenshots/traces/JSON",
+      "authorized implementation paths only after explicit execution approval"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-task-playdown",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/activation-prompt.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/context-compression-in-worker-results.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/dual-window-e2e.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/recovery-loop.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/schema.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/supervisor-prompt.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/task-plan.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/worker-bus.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/worker-one-shot-prompt.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/workspace-structure.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/windows/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/selftests/.gitignore",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/selftests/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/selftests/final_blocked/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/selftests/needs_user_decision/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/selftests/recovery_wave/README.md"
+    ],
+    "templates": [],
+    "wizard_branches": [
+      "large-playdown"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "playdown-full",
+    "intent_signatures": [
+      "需要使用 wuyong-task-playdown 的能力",
+      "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。"
+    ],
+    "menu_branches": [
+      "large-playdown"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-task-playdown",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-task-playdown/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-task-playdown",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。",
+        "这个任务很大，先拆成可恢复的长期执行计划。",
+        "先 plan-only，不要马上改代码。"
+      ]
+    }
+  }
+}

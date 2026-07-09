@@ -1,0 +1,181 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-codereview",
+    "previous_last_synced_at": "2026-06-12T07:01:07Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-codereview",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-codereview"
+  },
+  "module": {
+    "module_id": "wuyong-codereview",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-codereview",
+    "public_discoverable": false,
+    "role": "execution-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-codereview/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION"
+    },
+    "version": "0.3"
+  },
+  "notes": {
+    "human_summary": "资深开发级全局代码审查：对 diff、PR、branch 或提交执行 Knowledge Preflight，追踪调用链、状态链、数据链、资源链和保护机制，只输出证据充分的 advisory findings。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 review target、知识库路径、项目验证命令和读取授权需结合当前任务确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "blindly applying review output",
+      "force push",
+      "commit or push from review helper",
+      "writing directly to long-term knowledge without user authorization",
+      "raw evidence in Markdown-only context",
+      "secrets, tokens, cookies, passwords or private keys in knowledge proposals"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "git diff / git status / git show metadata",
+      "repository source, tests and docs",
+      "review-context.json when present",
+      "review-knowledge/ when present",
+      "gh pr view metadata when branch base discovery is needed",
+      "codex review output produced by scripts/codex_review.py",
+      "authorized KNOWLEDGE_ROOT such as D:\\workspace\\company-knowledge"
+    ],
+    "requires_user_confirmation": [
+      "read private or external knowledge roots outside the current repository",
+      "write any knowledgeContributionProposals outside authorized context paths",
+      "use --yolo or AISKILL_CODEX_REVIEW_YOLO=1 before dangerous sandbox bypass",
+      "use network or GitHub live readback; route through GitHub cache hygiene / issue PR bridge first"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "authorized review report or knowledge contribution proposal only",
+      "optional codex review output file when --output is explicitly provided"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-codereview",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/references/senior-global-code-review.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/windows/self-test.ps1"
+    ],
+    "templates": [],
+    "wizard_branches": [
+      "code-analysis",
+      "small-task",
+      "large-task",
+      "publish"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-change-impact-reviewer",
+      "wuyong-verification-orchestrator",
+      "wuyong-knowledge-router",
+      "wuyong-knowledge-distiller",
+      "wuyong-closeout-sync"
+    ],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "资深开发级代码审查",
+      "全局代码审查",
+      "结合知识库做 code review",
+      "审查 branch diff 是否有真实风险",
+      "检查 PR finding 是否 actionable"
+    ],
+    "menu_branches": [
+      "code-analysis",
+      "small-task",
+      "large-task",
+      "publish"
+    ],
+    "when_not_to_use": [
+      "没有 diff、PR、branch、commit 或用户提供 review target",
+      "用户只要 code map、接口地图或测试覆盖地图",
+      "用户只要 GitHub 查询成本规划",
+      "用户要求直接修复代码而不是先做 advisory review"
+    ],
+    "when_to_use": [
+      "对当前 diff、branch、commit 或 PR 做资深开发级全局代码审查",
+      "closeout 或 publish 前需要判断 findings 是否真实 actionable",
+      "需要结合知识库、调用链、状态链、数据链、资源链和保护机制判断风险",
+      "需要输出 knowledgeUsageLedger 和 proposal-only knowledgeContributionProposals"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh",
+      "python3 scripts/run_codereview_selftest.py",
+      "python3 scripts/validate_skills.py",
+      "python3 scripts/validate_internal_modules.py --schema --sync",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py",
+      "python3 scripts/validate_internal_modules.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/module.capability.json"
+    ],
+    "required_markers": [
+      "Knowledge Preflight",
+      "knowledgeUsageLedger",
+      "knowledgeContributionProposals",
+      "CONFIRMED",
+      "LIKELY_RISK",
+      "INCONCLUSIVE",
+      "NOT_APPLICABLE"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "只显示 task wizard 主菜单。",
+        "没有 diff，只生成这个仓库的 code map。",
+        "规划 GitHub API 查询时先减少请求量和轮询次数。"
+      ],
+      "should_trigger": [
+        "请对当前 branch diff 做资深开发级全局代码审查，结合知识库判断真实风险。",
+        "提交前帮我 review 这个 PR 的改动，找出有调用链和下游证据的 actionable findings。",
+        "检查这次代码改动是否破坏状态链、数据链、资源释放或业务流程，并输出 knowledgeUsageLedger。"
+      ]
+    }
+  }
+}

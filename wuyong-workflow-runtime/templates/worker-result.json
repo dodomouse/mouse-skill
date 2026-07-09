@@ -1,0 +1,27 @@
+{
+  "evidence_links": [],
+  "findings": [
+    {
+      "affected_paths": [],
+      "claim_type": "unknown",
+      "confidence": "medium",
+      "dedupe_key": "",
+      "evidence_links": [],
+      "finding_id": "finding-...",
+      "requires_verifier": true,
+      "scope": "",
+      "severity": "info",
+      "source_refs": [],
+      "status": "proposed",
+      "summary": "",
+      "title": ""
+    }
+  ],
+  "one_line_result": "",
+  "role": "",
+  "runtime_agent_id": "",
+  "scope": "",
+  "spawn_call_id": "",
+  "status": "unverified",
+  "work_unit_id": ""
+}

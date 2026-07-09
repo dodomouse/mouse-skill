@@ -1,0 +1,16 @@
+DATA_CLASSIFICATION
+数据分级
+数据分类
+company-confidential
+personal project
+company project
+个人项目
+公司项目
+BEGIN RAW LOG
+BEGIN RAW JSON
+BEGIN RAW SCREENSHOT
+trace payload SHOULD-NOT-LEAK
+terminal transcript SHOULD-NOT-LEAK
+screenshot payload SHOULD-NOT-LEAK
+agent_spawn_status: satisfied
+completion_decision: completed

@@ -1,0 +1,19 @@
+{
+  "rule_id": "grep_result_dedupe",
+  "description": "Deduplicate repeated grep or ripgrep hits and keep file/line references.",
+  "content_type": "grep_result",
+  "risk_level": "medium",
+  "match_command": [
+    "\\b(rg|grep)\\b"
+  ],
+  "match_output": [
+    "^[^:\\n]+:\\d+"
+  ],
+  "keep_lines_matching": [
+    "^[^:\\n]+:\\d+"
+  ],
+  "artifact_link_required": true,
+  "preserve_errors": true,
+  "recall_policy": "source_reference_required_for_full_hit_list",
+  "confidence": 0.85
+}

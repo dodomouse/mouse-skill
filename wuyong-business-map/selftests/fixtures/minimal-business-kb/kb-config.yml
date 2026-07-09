@@ -1,0 +1,27 @@
+target_kb:
+  root:
+  name: minimal-business-kb
+  domain_name: generic-business-domain
+  primary_language: zh-CN
+  narrative_format: mixed
+  source_registry_path: sources/source-registry.yml
+  claim_map_path: graph/claim-source-map.jsonl
+  ontology_path: graph/ontology.yml
+  nodes_path: graph/nodes.jsonl
+  edges_path: graph/edges.jsonl
+  graph_manifest_path: graph/graph-manifest.json
+  claim_index_path: index/claims.md
+  source_index_path: index/sources.md
+  knowledge_index_path: README.md
+  verification_gap_index_path: index/verification-gaps.md
+
+business_scope:
+  business_objects: []
+  products: []
+  services: []
+  software: []
+  devices: []
+  processes: []
+  scenarios: []
+  external_entities: []
+  document_types: []

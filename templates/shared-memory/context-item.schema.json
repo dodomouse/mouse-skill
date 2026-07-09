@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shared Memory Context Item",
+  "type": "object",
+  "required": [
+    "item_id",
+    "task_id",
+    "run_id",
+    "agent_id",
+    "source_type",
+    "content_type",
+    "risk_level",
+    "summary",
+    "evidence_refs",
+    "artifact_link",
+    "source_reference",
+    "created_at",
+    "hash",
+    "dedupe_key",
+    "recall_policy"
+  ],
+  "properties": {
+    "item_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "agent_id": {
+      "type": "string"
+    },
+    "source_type": {
+      "type": "string"
+    },
+    "content_type": {
+      "type": "string"
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "evidence_refs": {
+      "type": "array"
+    },
+    "artifact_link": {
+      "type": "string"
+    },
+    "source_reference": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "hash": {
+      "type": "string"
+    },
+    "dedupe_key": {
+      "type": "string"
+    },
+    "recall_policy": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

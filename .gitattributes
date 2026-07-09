@@ -1,0 +1,2 @@
+# Keep shell entrypoints usable when checked out on Windows.
+*.sh text eol=lf

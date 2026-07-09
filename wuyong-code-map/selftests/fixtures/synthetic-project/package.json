@@ -1,0 +1,8 @@
+{
+  "name": "synthetic-code-map-project",
+  "private": true,
+  "scripts": {
+    "test": "echo synthetic-test",
+    "build": "echo synthetic-build"
+  }
+}

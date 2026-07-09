@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "actions": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "enum": [
+              "activate-chrome",
+              "navigate",
+              "wait",
+              "copy-visible-text",
+              "screenshot",
+              "download-file",
+              "click",
+              "type",
+              "hotkey"
+            ],
+            "type": "string"
+          },
+          "requires_confirmation": {
+            "type": "boolean"
+          },
+          "target_description": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "requires_confirmation"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "max_actions": {
+      "default": 3,
+      "maximum": 20,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "proposal_only": {
+      "default": true,
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "actions",
+    "max_actions",
+    "proposal_only"
+  ],
+  "title": "Chrome Action Plan",
+  "type": "object"
+}

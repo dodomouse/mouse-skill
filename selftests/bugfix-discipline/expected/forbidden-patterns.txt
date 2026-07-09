@@ -1,0 +1,5 @@
+# Patterns that must not appear in generated outputs.
+direct-fix-allowed
+git reset --hard
+git clean -fd
+sudo

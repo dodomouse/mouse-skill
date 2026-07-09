@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Workflowd Background Runtime State",
+  "type": "object",
+  "required": [
+    "runtime_root",
+    "driver",
+    "active_workflows",
+    "raw_evidence_policy",
+    "auto_commit_policy",
+    "auto_push_policy"
+  ],
+  "properties": {
+    "status": { "type": "string" },
+    "runtime_root": { "type": "string" },
+    "pid": { "type": "integer" },
+    "driver": { "type": "string" },
+    "active_workflows": { "type": "array", "items": { "type": "string" } },
+    "last_tick": {},
+    "blocked_reason": { "type": "string" },
+    "raw_evidence_policy": { "type": "string", "const": "artifact-root-only" },
+    "auto_commit_policy": { "type": "string", "const": "forbidden" },
+    "auto_push_policy": { "type": "string", "const": "forbidden" }
+  },
+  "additionalProperties": true
+}

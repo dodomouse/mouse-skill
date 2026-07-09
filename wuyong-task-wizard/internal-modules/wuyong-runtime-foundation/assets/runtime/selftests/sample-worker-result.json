@@ -1,0 +1,14 @@
+{
+  "cache_key": "selftest-cache-key",
+  "evidence_links": [
+    "artifact://selftest/result.json"
+  ],
+  "findings": [],
+  "one_line_result": "selftest result",
+  "role": "reader",
+  "runtime_agent_id": "agent-1",
+  "scope": "selftest",
+  "spawn_call_id": "",
+  "status": "done",
+  "work_unit_id": "wu-readonly-1"
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "status": "planned",
+  "implementation_root": "<IMPLEMENTATION_ROOT>",
+  "test_root": "test",
+  "test_manifest": "test/test-manifest.json",
+  "changed_files": [],
+  "behavior_change_detected": false,
+  "changed_code_files": [],
+  "needs_classification": [],
+  "expected_test_updates": [],
+  "verification_command": "",
+  "gaps": []
+}

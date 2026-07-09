@@ -1,0 +1,247 @@
+{
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-07-08T13:05:50Z",
+    "manual_fields": [
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:a23e334b2606e5ca0908232a45df1dbff989a416713f425d3cf353832a521456",
+      "algorithm": "sha256",
+      "files": {
+        "prompt-packs/healthcheck.md": "sha256:6573aaf9a2c30d7e122df2fcbf1a1cdb48f6739a79dab441dd2f84123f4582c6",
+        "prompt-packs/task-wizard.md": "sha256:7038c4b74f9bd4c064efe7752a2e851876c43a48eebecf1c93367cd4cce3d3d2",
+        "wuyong-habit-ultra/README.md": "sha256:ecfefd33fa6ab76a3dddb1a65256c84fab61886900d9bc85a07e7708eff97216",
+        "wuyong-habit-ultra/SKILL.md": "sha256:eba4a03631bbf03b3449ae723a474ba8ee6fd0db3204aeaad0a13474f3841a06",
+        "wuyong-habit-ultra/VERSION": "sha256:aad816ea07062223f75fb606f5c0d42dfaa51388c7f56625c3109025bb90112f",
+        "wuyong-habit-ultra/references/agent-pool.md": "sha256:eb7bb657f287a4c242e7983bc66c20cec452d1004ae134ed1abad3d9326f6440",
+        "wuyong-habit-ultra/references/code-map-sharding.md": "sha256:e55d197df10dd6ff5ce658a94946dda66178c58836806b7e21d7e85a11daf61c",
+        "wuyong-habit-ultra/references/mode-contract.md": "sha256:16d4cb60a260dff21e37d190b95d71535c79c664b9c769e38642d5b26f9cedf5",
+        "wuyong-habit-ultra/references/playdown-integration.md": "sha256:849140d87c8a4886802b8cd24637a14240069437d21d2981b89868fdf28e5126",
+        "wuyong-habit-ultra/scripts/install.ps1": "sha256:01463753086d4bf682857f4968c022e74dc98437af1033f2d111a5a9471b1b11",
+        "wuyong-habit-ultra/scripts/install.sh": "sha256:f04607182d94c9d8aa6b63c78cc438ece84380f0d58993b85ff6b73f4ce40ffb",
+        "wuyong-habit-ultra/scripts/linux/install.sh": "sha256:938e62fae61cf8963e89e99219f6d839f9b3d76f4c5a1b171fa44a9fe4981d64",
+        "wuyong-habit-ultra/scripts/linux/self-test.sh": "sha256:ccec1504eb7901d91179a3468585f51a901bf123dfcb81e7bf47cd9256030e83",
+        "wuyong-habit-ultra/scripts/macos/install.sh": "sha256:88edd9a0bece523bdc90c88a9320b44a322f022b1881aa25c87c084f6dfc195b",
+        "wuyong-habit-ultra/scripts/macos/self-test.sh": "sha256:7bb68808e38ffa865c8d7dafca7837dc873d670bb2a79cf49d449a8fc344aa29",
+        "wuyong-habit-ultra/scripts/self-test.ps1": "sha256:08368fa8723ba61690182ae6049a566f343ec32575282cec4d5924a280125ffb",
+        "wuyong-habit-ultra/scripts/self-test.sh": "sha256:db9848b2fe27cfc42ced3f44fc7993f32dd56a62099847ad3a40a03f7370a8bf",
+        "wuyong-habit-ultra/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
+        "wuyong-habit-ultra/scripts/windows/self-test.ps1": "sha256:23ff5e01eb461c221062af43ef16e31e46c17c8df533c303a8369a2e3f9b29df",
+        "wuyong-habit-ultra/templates/agent-evidence-template.md": "sha256:3fe267bdfc1f81332d0c5bffa75dc1b5aac9ebd610bb704b7806c27ece621f98",
+        "wuyong-habit-ultra/templates/code-map-output-template.md": "sha256:0fa5635564a29b6bc81708662dbb12c04aedaa00ba6a0b1407ccada648648ba5"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities.py"
+  },
+  "notes": {
+    "human_summary": "兼容入口：严格映射到 canonical wuyong-habit + profile=ultra，保留显式旧 skill 调用；planner、gate、cleanup 和 lifecycle 由 canonical implementation 共享。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认",
+      "wuyong-code-map is the repo-managed code-map contract"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context",
+      "role-only checklist as agent evidence",
+      "same-session roleplay as subagent evidence",
+      "writing playdown Supervisor management files from ultra agents"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "config.yaml",
+      "references/",
+      "templates/",
+      "allowed paths and no-touch paths",
+      "root README / AGENTS / docs governance",
+      "CONTEXT_ROOT",
+      "ARTIFACT_ROOT",
+      "KNOWLEDGE_ROOT"
+    ],
+    "requires_user_confirmation": [
+      "真实写入 allowed paths 前需用户确认或已有任务授权",
+      "commit / push / credentials / network 必须由 task-wizard 具体 route、publish gate 或目标 skill 单独授权；habit profile 兼容入口不自带这些能力",
+      "raw evidence 只能写 ARTIFACT_ROOT，不得写 Markdown-only context",
+      "没有真实 spawn_agent evidence 时不得写 agent_spawn_status=satisfied"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "authorized implementation paths only after Policy Decision",
+      "CONTEXT_ROOT run summary / handoff / compressed Markdown summary",
+      "ARTIFACT_ROOT evidence manifest and raw artifact links",
+      "KNOWLEDGE_ROOT proposal only when confirmed",
+      "no direct git commit / push authority from this habit profile"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-habit-ultra",
+    "direct_activation": {
+      "allowed": true,
+      "reason": "compatibility entry; normalizes to wuyong-habit profile=ultra",
+      "syntax": [
+        "使用 $wuyong-habit-ultra"
+      ]
+    },
+    "prompt_packs": [],
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-habit-ultra/references/agent-pool.md",
+      "wuyong-habit-ultra/references/code-map-sharding.md",
+      "wuyong-habit-ultra/references/mode-contract.md",
+      "wuyong-habit-ultra/references/playdown-integration.md"
+    ],
+    "selftests": [
+      "wuyong-habit-ultra/scripts/linux/self-test.sh",
+      "wuyong-habit-ultra/scripts/macos/self-test.sh",
+      "wuyong-habit-ultra/scripts/self-test.ps1",
+      "wuyong-habit-ultra/scripts/self-test.sh",
+      "wuyong-habit-ultra/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-habit-ultra/templates/agent-evidence-template.md",
+      "wuyong-habit-ultra/templates/code-map-output-template.md"
+    ],
+    "wizard_branches": [
+      "code-analysis",
+      "large-playdown"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "adaptive_concurrency": true,
+    "adaptive_concurrency_contract": {
+      "contract_release": "V7.4",
+      "dependency_aware_waves_required": true,
+      "execution_plan_status_required": true,
+      "execution_plan_status_values": [
+        "allowed",
+        "blocked",
+        "planning_required"
+      ],
+      "executor_must_attempt_spawn_batch_when_delegation_available": true,
+      "is_runtime_scheduler": false,
+      "metadata_enforcement_only": true,
+      "required_wave_outputs": [
+        "serialization_waves",
+        "runnable_now",
+        "deferred_work_units",
+        "blocked_work_units",
+        "runnable_width",
+        "spawn_batch_size"
+      ],
+      "slice_start_cleanup_required_before_spawn": true,
+      "spawn_batch_size_is_launch_obligation": true,
+      "spawn_shortfall_requires_downshift_reason": true,
+      "work_unit_required_fields": [
+        "work_unit_id",
+        "scope",
+        "allowed_paths",
+        "no_touch_paths",
+        "depends_on",
+        "risk_level",
+        "resource_class",
+        "verification_hint",
+        "state"
+      ]
+    },
+    "agent_floor": 8,
+    "baseline_target_agents": 8,
+    "compatible_skills": [
+      "wuyong-closeout-sync",
+      "wuyong-code-map",
+      "wuyong-evidence-guardian",
+      "wuyong-habit",
+      "wuyong-knowledge-router",
+      "wuyong-policy-enforcer",
+      "wuyong-runtime-trace",
+      "wuyong-task-playdown",
+      "wuyong-task-wizard",
+      "wuyong-verification-orchestrator"
+    ],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-ultra",
+    "intent_signatures": [
+      "使用 wuyong-habit-ultra",
+      "兼容入口映射到 wuyong-habit profile=ultra"
+    ],
+    "menu_branches": [
+      "code-analysis",
+      "large-playdown"
+    ],
+    "mode_hard_ceiling": null,
+    "task_specific_ceiling_allowed": true,
+    "when_not_to_use": [
+      "不要作为独立 planner 实现维护；普通 task-wizard 用户不需要记住该兼容入口。"
+    ],
+    "when_to_use": [
+      "高级用户显式调用旧入口 wuyong-habit-ultra 时使用，并立即 normalize 为 wuyong-habit profile=ultra。"
+    ]
+  },
+  "schema_version": "1.0",
+  "skill": {
+    "name": "wuyong-habit-ultra",
+    "path": "wuyong-habit-ultra",
+    "public_entry": false,
+    "role": "execution-mode",
+    "source_of_truth": {
+      "skill_md": "wuyong-habit-ultra/SKILL.md",
+      "version_file": "wuyong-habit-ultra/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.6"
+  },
+  "validation": {
+    "commands": [
+      "bash wuyong-habit-ultra/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_skill_capabilities.py",
+      "python3 scripts/run_trigger_eval_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-habit-ultra/README.md",
+      "wuyong-habit-ultra/SKILL.md",
+      "wuyong-habit-ultra/VERSION",
+      "wuyong-habit-ultra/skill.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "普通 task-wizard 菜单选择不要求用户显式选择兼容入口"
+      ],
+      "should_trigger": [
+        "我需要把旧 ultra habit 入口兼容映射到 canonical habit profile",
+        "使用 $wuyong-habit-ultra"
+      ]
+    }
+  }
+}

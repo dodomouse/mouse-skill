@@ -1,0 +1,23 @@
+{
+  "properties": {
+    "artifact_root": {
+      "type": "string"
+    },
+    "events": {
+      "type": "array"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "status",
+    "artifact_root",
+    "events"
+  ],
+  "schema_version": "1.0"
+}

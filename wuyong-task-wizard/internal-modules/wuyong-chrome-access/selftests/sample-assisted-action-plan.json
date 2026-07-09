@@ -1,0 +1,24 @@
+{
+  "actions": [
+    {
+      "action": "activate-chrome",
+      "requires_confirmation": true,
+      "target_description": "ordinary foreground Chrome",
+      "value": ""
+    },
+    {
+      "action": "navigate",
+      "requires_confirmation": true,
+      "target_description": "requested_url",
+      "value": "https://example.invalid/readonly"
+    },
+    {
+      "action": "copy-visible-text",
+      "requires_confirmation": true,
+      "target_description": "visible page text only",
+      "value": ""
+    }
+  ],
+  "max_actions": 3,
+  "proposal_only": true
+}

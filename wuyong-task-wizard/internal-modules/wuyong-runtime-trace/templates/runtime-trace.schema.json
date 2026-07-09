@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "required": [
+    "tools_used",
+    "commands_run",
+    "files_read",
+    "files_written",
+    "agent_evidence",
+    "route_skill_evidence",
+    "policy_decisions",
+    "verification_evidence",
+    "context_events",
+    "claim_evidence_map"
+  ]
+}

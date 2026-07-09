@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "pattern": {
+      "const": "loop-until-done-skeleton",
+      "type": "string"
+    },
+    "loop_mode": {
+      "enum": [
+        "host-mediated",
+        "managed-auto-readonly",
+        "managed-auto-within-contract"
+      ],
+      "type": "string"
+    },
+    "max_iterations": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "current_iteration": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "stop_when": {
+      "type": "string"
+    },
+    "done_when": {
+      "type": "string"
+    },
+    "continue_when": {
+      "type": "string"
+    },
+    "blocked_when": {
+      "type": "string"
+    },
+    "required_verification": {
+      "type": "string"
+    },
+    "verification_command": {
+      "type": "string"
+    },
+    "evidence_required": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "check_policy": {
+      "additionalProperties": true,
+      "properties": {
+        "check_recipe": {
+          "type": "string"
+        },
+        "commands_required": {
+          "type": "boolean"
+        },
+        "screenshots_required": {
+          "type": "boolean"
+        },
+        "logs_required": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "stop_policy": {
+      "additionalProperties": true,
+      "properties": {
+        "worker_stop_signal_is_advisory": {
+          "const": true,
+          "type": "boolean"
+        },
+        "evidence_required_for_stop": {
+          "const": true,
+          "type": "boolean"
+        },
+        "verification_gate_required_for_done": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "wait_policy": {
+      "additionalProperties": true,
+      "properties": {
+        "mode": {
+          "enum": [
+            "none",
+            "fixed_interval",
+            "adaptive",
+            "event_or_poll"
+          ],
+          "type": "string"
+        },
+        "interval_seconds": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_wait_seconds": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "watch_targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wake_when": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "monitor_artifact": {
+          "type": "string"
+        },
+        "event_cursor": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "delegation_policy": {
+      "additionalProperties": true,
+      "properties": {
+        "host_mediated_only": {
+          "const": true,
+          "type": "boolean"
+        },
+        "external_agent_driver_enabled": {
+          "const": false,
+          "type": "boolean"
+        },
+        "worker_commit_allowed": {
+          "const": false,
+          "type": "boolean"
+        },
+        "worker_push_allowed": {
+          "const": false,
+          "type": "boolean"
+        },
+        "auto_runtime_execution_allowed": {
+          "const": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "evaluation_policy": {
+      "additionalProperties": true,
+      "properties": {
+        "independent_evaluator_required": {
+          "const": true,
+          "type": "boolean"
+        },
+        "worker_stop_signal_is_advisory": {
+          "const": true,
+          "type": "boolean"
+        },
+        "verification_gate_required_for_done": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "no_progress_policy": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "window": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "action": {
+          "enum": [
+            "operator-review",
+            "blocked"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "authority_policy": {
+      "additionalProperties": true,
+      "properties": {
+        "auto_commit_policy": {
+          "const": "forbidden",
+          "type": "string"
+        },
+        "auto_push_policy": {
+          "const": "forbidden",
+          "type": "string"
+        },
+        "mutating_runtime_requires_policy_decision": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "automatic_execution": {
+      "const": false,
+      "type": "boolean"
+    },
+    "host_mediated_only": {
+      "const": true,
+      "type": "boolean"
+    },
+    "raw_evidence_policy": {
+      "const": "artifact-root-only",
+      "type": "string"
+    },
+    "iteration_result_schema": {
+      "const": "loop-iteration-result",
+      "type": "string"
+    },
+    "verification_gate_required_for_done": {
+      "const": true,
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "enabled",
+    "loop_mode",
+    "max_iterations",
+    "stop_when",
+    "done_when",
+    "continue_when",
+    "blocked_when",
+    "verification_command",
+    "evidence_required",
+    "check_policy",
+    "stop_policy",
+    "wait_policy",
+    "delegation_policy",
+    "evaluation_policy",
+    "no_progress_policy",
+    "authority_policy",
+    "automatic_execution",
+    "host_mediated_only",
+    "raw_evidence_policy",
+    "verification_gate_required_for_done"
+  ],
+  "type": "object"
+}

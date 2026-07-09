@@ -1,0 +1,15 @@
+node_types:
+  - KnowledgePage
+  - Source
+  - Claim
+  - BusinessObject
+  - Module
+  - Feature
+  - VerificationGap
+
+edge_types:
+  - cites
+  - derived_from
+  - supports
+  - needs_review
+  - part_of

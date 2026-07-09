@@ -1,0 +1,19 @@
+{
+  "schema_version": "0.1",
+  "global_task_no": "",
+  "run_id": "",
+  "criteria": [
+    {
+      "criterion": "",
+      "critical": true,
+      "required": true,
+      "verification_method": "test | lint | typecheck | build | manual | artifact | static-review",
+      "command": "",
+      "evidence": "",
+      "result": "pass | partial | blocked | unverified",
+      "reason": ""
+    }
+  ],
+  "completion_decision": "completed | partial | blocked | unverified",
+  "cannot_claim_done_reasons": []
+}

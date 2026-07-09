@@ -1,0 +1,158 @@
+# wuyong-code-map
+
+## 定位
+
+`wuyong-code-map` 是通用内部 support skill，用于定义系统代码地图的方法、schema、模板、证据规则、查询内核和集成协议。
+
+它替代旧的 `wuyong-source-map`。旧的源码地图能力被纳入代码地图的基础静态地图能力。
+
+## V0.2 能力
+
+V0.2 增加 deterministic synthetic 最小可执行查询内核：
+
+```bash
+python3 wuyong-code-map/scripts/code_map.py validate --input wuyong-code-map/selftests/合成代码地图示例.json --format json
+python3 scripts/run_code_map_selftest.py
+```
+
+支持命令：
+
+- `validate`
+- `export-jsonl`
+- `build-sqlite`
+- `query-node`
+- `impact`
+- `behavior`
+
+V0.2 的 JSON / SQLite 只是后续真实扫描器和 code review integration 的基础。当前实现不扫描真实项目，不实现语言 AST 扫描器，不写入真实项目 `.code-map`。
+
+## V0.4 能力
+
+V0.4 建立真实项目 `.code-map` 实例协议和只读扫描计划协议：
+
+```bash
+python3 wuyong-code-map/scripts/project_scan_plan.py --project-root wuyong-code-map/selftests/fixtures/synthetic-project --format json
+python3 wuyong-code-map/scripts/diff_node_candidates.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --changed-symbol JobExecutionService.execute --format json
+python3 scripts/run_code_map_project_scan_plan_selftest.py
+```
+
+V0.4 只做 deterministic synthetic selftest、授权模型、浅层候选识别和 diff-to-node 候选映射。它不访问 project-specific，不扫描真实业务项目，不实现 AST，不执行项目命令，不写真实 `.code-map`。
+
+真实项目使用前必须提供授权文件或显式授权参数。候选索引、测试覆盖候选和 diff 节点候选映射默认都是 `未验证`，只能作为 changed-node 建议、补测建议和人工确认入口，不能作为已验证事实或阻断级评审依据。
+
+## V0.5 能力
+
+V0.5 增加最小静态图谱构建器：
+
+```bash
+python3 wuyong-code-map/scripts/static_graph_builder.py --scan-plan-json <scan-plan.json> --format json
+python3 scripts/run_code_map_static_graph_builder_selftest.py
+```
+
+V0.5 的输入是 V0.4 `project_scan_plan.py` 生成的 scan-plan JSON，不直接扫描真实项目。它把 scan-plan candidates 转换为可被 V0.2 查询内核消费的最小 code-map graph：
+
+- `code-map.json`
+- `graph/evidence.jsonl`
+- `graph/nodes.jsonl`
+- `graph/edges.jsonl`
+- `graph/code-map.sqlite`
+- `index/files.jsonl`
+- `index/api_endpoints.jsonl`
+- `index/db_schema.jsonl`
+- `index/tests.jsonl`
+- `index/test_coverage.jsonl`
+
+生成的 code-map JSON 可以继续用于 `validate`、`export-jsonl`、`build-sqlite`、`impact`、`behavior`，也可以作为 `wuyong-codereview` Code Map Review Context 的显式输入。所有由 scan-plan 生成的节点和边默认都是 `未验证`，测试覆盖边也只是候选关系，不能解释为测试已覆盖。synthetic 业务行为只适用于 `synthetic-project` fixture，不能推广为真实项目知识。
+
+## V0.6 完整代码理解底座
+
+V0.6 增加授权后的只读扫描结果、标准库启发式结构提取、结构结果图谱构建、图谱审查、新鲜度 / 增量 / diff overlay、查询增强、静态探索导出、导览和分享包：
+
+```bash
+python3 wuyong-code-map/scripts/project_scan_result.py --project-root <project-root> --authorization <authorization.yaml> --format json
+python3 wuyong-code-map/scripts/extract_structure.py --project-root <project-root> --file <relative-or-absolute-file> --format json
+python3 wuyong-code-map/scripts/static_graph_builder.py --scan-plan-json <scan-plan.json> --structure-result-json <scan-result.json> --scan-result-json <scan-result.json> --format json
+python3 wuyong-code-map/scripts/graph_review.py --code-map-json <code-map.json> --format json
+python3 wuyong-code-map/scripts/code_map_freshness_gate.py --code-map-json <code-map.json> --scan-result-json <scan-result.json> --strict --format json
+python3 wuyong-code-map/scripts/code_map_update.py --previous-code-map-json <code-map.json> --scan-result-json <scan-result.json> --plan-only --format json
+python3 wuyong-code-map/scripts/diff_overlay.py --code-map-json <code-map.json> --changed-symbol <symbol> --format json
+python3 wuyong-code-map/scripts/code_map.py search --input <code-map.json> --query <text> --format json
+python3 wuyong-code-map/scripts/code_map.py upstream --input <code-map.json> --node-id <node-id> --format json
+python3 wuyong-code-map/scripts/code_map.py downstream --input <code-map.json> --node-id <node-id> --format json
+python3 wuyong-code-map/scripts/code_map.py tests --input <code-map.json> --node-id <node-id> --format json
+python3 wuyong-code-map/scripts/code_map.py gaps --input <code-map.json> --format json
+python3 wuyong-code-map/scripts/export_explorer_data.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --format json
+python3 wuyong-code-map/scripts/export_dashboard_html.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json
+python3 wuyong-code-map/scripts/guided_tour.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --format markdown
+python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --output-dir <share-pack> --force
+```
+
+`project_scan_result.py` 和 `extract_structure.py` 只在显式授权后读取允许路径；`no_touch_paths` 命中时不得读取内容。结构提取是标准库启发式候选，覆盖 Python、TS/JS、Go、Java、Rust、Shell、PowerShell、Batch、SQL、Markdown、YAML / JSON / TOML、Docker、CI、Terraform / K8s、GraphQL、Protobuf 和 OpenAPI 等常见文件类型，输出默认都是 `未验证`。
+
+`graph_review.py` 只检查 referential / evidence / confidence / boundary / freshness / raw-evidence / code-review-safety 约束。`diff_overlay.py` 只输出影响候选，不能说明无风险。stale graph 不能用于阻断级 review。dashboard、explorer data、guided tour 和 share pack 都只是图谱投影，不能成为事实源。
+
+这些脚本不安装依赖、不联网、不启动服务、不复制 Understand-Anything 源码。它们只从已有 code-map JSON 或授权扫描结果生成候选图谱、`explorer-data.json`、单文件 `dashboard.html`、确定性 `guided-tour.md` 和 share pack manifest，并保留所有置信度和证据编号。
+
+## 边界
+
+- 不绑定 project-specific 或任何具体项目。
+- 不默认扫描真实项目。
+- 不直接把 V0.5 scan-plan 或 V0.6 structure-result 图谱构建当成真实项目扫描。
+- 不把具体项目业务知识写入 aiskill。
+- 不把 synthetic 示例推广成真实项目事实。
+- 不把候选映射当成真实项目事实。
+- 不读取 `no_touch_paths` 命中的文件内容。
+- 不把 AI 推断当事实；AI-only 不能是 `已验证`。
+- stale graph 不能用于阻断级 review。
+- dashboard / explorer / guided tour / share pack 不能成为事实源。
+- 不 vendor Understand-Anything 或其他外部项目源码；外部资料吸收只保留来源、摘要、claim map、采纳 / 拒绝结论和本地改写建议。
+- 不把外部交互 dashboard、guided tour、share graph 设计复制为源码；本地只做 no-vendor 的静态投影和模板。
+- 不把测试覆盖候选边当成真实测试覆盖、风险已消除或评审阻断依据。
+- 写入具体项目 `.code-map` 前必须得到用户确认。
+- 真实项目地图应保存在具体项目的 `.code-map` 或用户指定知识库。
+- aiskill 只保存通用方法、schema、模板、证据规则、查询内核和集成协议。
+
+## 主要内容
+
+- `scripts/code_map.py`：V0.2 synthetic code-map validate / export / SQLite / query / impact / behavior CLI。
+- `scripts/project_scan_plan.py`：V0.4 项目只读扫描计划和候选索引 CLI。
+- `scripts/project_scan_result.py`：V0.6 授权只读扫描结果、语言 / 类别识别、fingerprint、allowed / exclude / no-touch / scope、JSON / Markdown 输出 CLI。
+- `scripts/extract_structure.py`：V0.6 标准库启发式结构提取 CLI。
+- `scripts/diff_node_candidates.py`：V0.4 diff-to-node 候选映射 CLI。
+- `scripts/static_graph_builder.py`：V0.5 scan-plan 和 V0.6 structure-result 到最小 code-map graph / JSONL / SQLite 的构建 CLI。
+- `scripts/graph_review.py`：V0.6 图谱引用、证据、置信度、边界、新鲜度和 review safety 检查 CLI。
+- `scripts/code_map_update.py`：V0.6 fingerprint 增量更新计划和受控图谱合并 CLI。
+- `scripts/code_map_freshness_gate.py`：V0.6 图谱 fingerprint / commit 新鲜度 gate。
+- `scripts/diff_overlay.py`：V0.6 candidate-only diff 影响候选 overlay。
+- `scripts/export_explorer_data.py`：从显式 code-map JSON 导出静态 explorer data。
+- `scripts/export_dashboard_html.py`：从 code-map JSON 或 explorer data 生成单文件静态 dashboard。
+- `scripts/guided_tour.py`：基于现有图谱边生成确定性 guided tour。
+- `scripts/build_share_pack.py`：组装不含 raw evidence 的分享包目录。
+- `references/`：代码地图总体架构、图谱模型、扫描阶段、证据规则、评审集成、业务行为映射、架构评审规则、项目画像规范、项目代码地图实例协议和历史迁移说明。
+- `references/外部图谱工具no-vendor摄取.md`：Understand Anything no-vendor intake 和本地采纳决策。
+- `references/静态探索导出与分享包.md`：explorer data、dashboard、guided tour 和 share pack 输出协议。
+- `templates/`：代码地图配置、项目画像、授权、只读扫描计划、diff 节点候选映射、节点和边示例、影响查询报告、业务行为地图、架构评审、代码评审查询、no-vendor intake、dashboard、guided tour 和 share pack 模板。
+- `selftests/合成代码地图示例.json`：不包含真实项目业务知识的 synthetic 示例。
+- `selftests/fixtures/synthetic-project/`：V0.4 synthetic 项目 fixture，用于验证只读扫描计划协议。
+- `scripts/self-test.sh` / `scripts/self-test.ps1`：结构、迁移、V0.2 查询内核、V0.4 只读扫描计划、V0.5 最小静态图谱构建和 V0.6 full-flow 自检。
+
+## 验证
+
+```bash
+python3 wuyong-code-map/scripts/code_map.py validate --input wuyong-code-map/selftests/合成代码地图示例.json --format json
+python3 scripts/run_code_map_selftest.py
+python3 scripts/run_code_map_project_scan_plan_selftest.py
+python3 scripts/run_code_map_project_scan_result_selftest.py
+python3 scripts/run_code_map_static_graph_builder_selftest.py
+python3 scripts/run_code_map_review_update_diff_selftest.py
+python3 scripts/run_code_map_full_flow_selftest.py
+bash wuyong-code-map/scripts/self-test.sh
+python3 -B wuyong-code-map/scripts/export_explorer_data.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --format json
+python3 -B wuyong-code-map/scripts/guided_tour.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --format markdown
+```
+
+PowerShell:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\wuyong-code-map\scripts\self-test.ps1
+```

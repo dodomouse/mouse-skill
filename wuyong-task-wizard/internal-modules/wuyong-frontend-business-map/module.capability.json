@@ -1,0 +1,179 @@
+{
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-frontend-business-map",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map"
+  },
+  "module": {
+    "module_id": "wuyong-frontend-business-map",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map",
+    "public_discoverable": false,
+    "role": "task-intake",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/VERSION"
+    },
+    "version": "0.3"
+  },
+  "notes": {
+    "human_summary": "内部前端业务地图调度工具：由 wuyong-business-map 或 wuyong-task-wizard 调度，把前端源码、业务背景、测试用例、操作手册、接口文档或业务说明转成页面/控件/交互候选、控件业务语义表、手册 / 测试用例映射和点击路径模型。",
+    "manual_review_required": true,
+    "unknowns": [
+      "真实前端源码路径、业务背景材料、测试用例、手册、接口文档和浏览器/session 证据边界需结合任务确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context",
+      "executable right-click/context-menu/secondary GUI click-path steps",
+      "executable desktop hotkey click-path steps without manual_only marker",
+      "Ctrl+T transcript overlay or open_transcript hotkey",
+      "treat inferred frontend semantics as verified business knowledge without source/claim evidence"
+    ],
+    "may_access_credentials": true,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "MODULE.md",
+      "VERSION",
+      "references/",
+      "templates/",
+      "authorized frontend source paths",
+      "authorized testcase paths",
+      "authorized manual / operation guide paths",
+      "authorized API documentation paths",
+      "authorized business background documents",
+      "browser/session artifacts only when explicitly provided"
+    ],
+    "requires_user_confirmation": [
+      "browser/session/cookie/storage artifact 读取前需确认脱敏和保存位置",
+      "单独内部路由且没有上游 wuyong-business-map source scope 时，联网业务背景检索前需确认 scope",
+      "真实写入 CONTEXT_ROOT / ARTIFACT_ROOT / KNOWLEDGE_ROOT 前需用户确认或已有任务授权"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "CONTEXT_ROOT frontend business map summary",
+      "ARTIFACT_ROOT browser/test evidence links when generated",
+      "KNOWLEDGE_ROOT proposal only when confirmed"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-frontend-business-map",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded by wuyong-business-map or wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/frontend-business-map.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/business-background-research.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/click-path-model.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/control-semantics.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/frontend-source-analysis.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/windows/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/selftests/README.md"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/click-path-model-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/control-semantics-table-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/frontend-business-semantics-report-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/manual-testcase-mapping-template.md"
+    ],
+    "wizard_branches": [
+      "code-analysis"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_modules": [
+      "wuyong-business-map",
+      "wuyong-evidence-guardian",
+      "wuyong-knowledge-router",
+      "wuyong-knowledge-distiller"
+    ],
+    "compatible_skills": [
+      "wuyong-code-map"
+    ],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "前端业务地图",
+      "前端控件业务语义",
+      "页面按钮对应业务操作",
+      "测试用例到页面操作路径",
+      "点击路径模型",
+      "Control Semantics Table",
+      "Click Path Model"
+    ],
+    "menu_branches": [
+      "code-analysis"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-frontend-business-map",
+      "任务不涉及前端源码、页面控件、测试/手册映射或点击路径模型"
+    ],
+    "when_to_use": [
+      "当 wuyong-business-map 或 task-wizard 需要把前端源码、业务背景、测试用例、操作手册、接口文档或业务说明转换成页面控件业务语义、测试映射和点击路径模型时使用。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_business_map_restructure_selftest.py",
+      "python3 scripts/run_frontend_business_map_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:",
+      "Control Semantics Table",
+      "Click Path Model",
+      "wuyong-business-map"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-frontend-business-map",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "帮我分析前端页面按钮分别对应什么业务操作。",
+        "根据测试用例和操作手册生成页面点击路径模型。",
+        "业务地图里需要把前端控件语义和点击路径补齐。"
+      ]
+    }
+  }
+}

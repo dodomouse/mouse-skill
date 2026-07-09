@@ -1,0 +1,10 @@
+{
+  "credential_values_exported": false,
+  "current_url": "https://example.invalid/readonly",
+  "raw_evidence_policy": "artifact-root-only",
+  "requested_url": "https://example.invalid/readonly",
+  "status": "page_observed",
+  "title": "示例页面",
+  "visible_text_artifact": "visible-text.txt",
+  "visible_text_summary": "页面可见文本的上下文安全摘要。"
+}

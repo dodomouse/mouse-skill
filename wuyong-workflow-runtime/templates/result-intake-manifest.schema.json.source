@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "required": [
+    "status",
+    "workflow_id",
+    "run_id",
+    "incoming_root",
+    "worker_result_directory",
+    "verifier_result_directory",
+    "worker_required_fields",
+    "worker_finding_required_fields",
+    "verifier_required_fields",
+    "pending_worker_results",
+    "pending_verifier_results",
+    "ingest_policy",
+    "raw_evidence_policy",
+    "result_intake_manifest_path",
+    "result_intake_manifest_md_path"
+  ]
+}

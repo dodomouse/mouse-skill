@@ -1,0 +1,168 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-policy-enforcer",
+    "previous_last_synced_at": "2026-06-12T01:14:59Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-policy-enforcer",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer"
+  },
+  "module": {
+    "module_id": "wuyong-policy-enforcer",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/VERSION"
+    },
+    "version": "0.4"
+  },
+  "notes": {
+    "human_summary": "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge/context write 或 lease takeover 前输出 allow / block / needs_user_decision，并支持 careful/freeze mode。",
+    "manual_review_required": true,
+    "unknowns": [
+      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context",
+      "Ctrl+T transcript overlay or open_transcript hotkey",
+      "agent-injected Ctrl+C/Ctrl+D/Ctrl+Z/SIGINT/CTRL_BREAK_EVENT",
+      "right-click/context-menu/secondary GUI input without exact desktop-input authorization",
+      "tmux send-keys control keys or process termination signals against unknown sessions"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "markdown-summary-only",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/"
+    ],
+    "requires_user_confirmation": [
+      "真实写入 allowed paths 前需用户确认或已有任务授权"
+    ],
+    "risk_level": "high",
+    "runs_commands": false,
+    "uses_git": false,
+    "writes": [
+      "authorized task/context/artifact/knowledge paths only"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-policy-enforcer",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [
+      "prompt-packs/policy-enforcer.md"
+    ],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/action-taxonomy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/browser-tmux-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/careful-freeze-modes.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/knowledge-write-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/path-policy.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/shell-policy.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/decision-request-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-request.schema.json"
+    ],
+    "wizard_branches": [
+      "closeout",
+      "control-plane"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-policy-enforcer 的能力",
+      "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。",
+      "careful mode",
+      "freeze mode",
+      "只读冻结",
+      "高风险动作需要用户决策"
+    ],
+    "menu_branches": [
+      "closeout",
+      "control-plane"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。",
+      "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge/context write 或 lease takeover 前输出 allow / block / needs_user_decision，并支持 careful/freeze mode。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。",
+        "在写文件、运行 shell、git、browser 或接管 lease 前，先输出权限决策。",
+        "当前是 freeze mode，判断这个写操作是否必须 block。",
+        "当前是 careful mode，git push/reset/clean 前输出 Policy Decision。"
+      ]
+    }
+  }
+}

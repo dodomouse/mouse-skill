@@ -1,0 +1,695 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "execute_command"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "command"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "argv"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "required": [
+              "artifact_root"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "start_process"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "oneOf": [
+              {
+                "required": [
+                  "command",
+                  "artifact_root"
+                ]
+              },
+              {
+                "required": [
+                  "argv",
+                  "artifact_root"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "stop_process"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "oneOf": [
+              {
+                "required": [
+                  "pid"
+                ]
+              },
+              {
+                "required": [
+                  "pid_file"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "call_api"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "oneOf": [
+              {
+                "required": [
+                  "url",
+                  "artifact_root",
+                  "allowed_domains"
+                ]
+              },
+              {
+                "required": [
+                  "target_url",
+                  "artifact_root",
+                  "allowed_domains"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "trigger_workflow"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "command"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "argv"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "url",
+                      "allowed_domains"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target_url",
+                      "allowed_domains"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "required": [
+              "artifact_root"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "observe_ui"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "required": [
+              "url",
+              "artifact_root",
+              "allowed_domains"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "observe_backend"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "pid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "pid_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "url",
+                      "allowed_domains"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "required": [
+              "artifact_root"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "collect_logs"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "required": [
+              "log_paths",
+              "artifact_root",
+              "allowed_paths"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "required": [
+        "work_unit_id"
+      ]
+    }
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "start_process",
+        "stop_process",
+        "execute_command",
+        "trigger_workflow",
+        "call_api",
+        "observe_ui",
+        "observe_backend",
+        "collect_logs"
+      ],
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "allowed_paths": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "allowed_domains": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "allow_broad_domain": {
+      "type": "boolean"
+    },
+    "allow_cwd_outside_boundary": {
+      "type": "boolean"
+    },
+    "allow_localhost": {
+      "type": "boolean"
+    },
+    "allow_private_network": {
+      "type": "boolean"
+    },
+    "allow_redacted_preview": {
+      "type": "boolean"
+    },
+    "allow_shell": {
+      "type": "boolean"
+    },
+    "allow_sensitive_env": {
+      "type": "boolean"
+    },
+    "allow_sensitive_headers": {
+      "type": "boolean"
+    },
+    "approved_capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "depends_on": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "execution_claim": {
+      "const": "not_executed",
+      "type": "string"
+    },
+    "execution_risk": {
+      "enum": [
+        "unspecified",
+        "readonly",
+        "read_only",
+        "writes_state",
+        "process_lifecycle",
+        "network",
+        "test",
+        "selftest"
+      ],
+      "type": "string"
+    },
+    "expected_output": {
+      "type": "string"
+    },
+    "inherit_env": {
+      "enum": [
+        "safe",
+        "none",
+        "full"
+      ],
+      "type": "string"
+    },
+    "no_touch_paths": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "params": {
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "command": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ]
+          },
+          "then": {
+            "properties": {
+              "allow_shell": {
+                "const": true,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "allow_shell"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "allowed_domains": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "allowed_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "allow_broad_domain": {
+          "type": "boolean"
+        },
+        "allow_cwd_outside_boundary": {
+          "type": "boolean"
+        },
+        "allow_localhost": {
+          "type": "boolean"
+        },
+        "allow_private_network": {
+          "type": "boolean"
+        },
+        "allow_redacted_preview": {
+          "type": "boolean"
+        },
+        "allow_shell": {
+          "type": "boolean"
+        },
+        "allow_sensitive_env": {
+          "type": "boolean"
+        },
+        "allow_sensitive_headers": {
+          "type": "boolean"
+        },
+        "approved_capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "artifact_root": {
+          "type": "string"
+        },
+        "argv": {
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "integer"
+            ]
+          },
+          "type": "array"
+        },
+        "body": {},
+        "command": {
+          "oneOf": [
+            {
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "integer"
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "env": {
+          "type": "object"
+        },
+        "env_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "execution_risk": {
+          "enum": [
+            "unspecified",
+            "readonly",
+            "read_only",
+            "writes_state",
+            "process_lifecycle",
+            "network",
+            "test",
+            "selftest"
+          ],
+          "type": "string"
+        },
+        "headers": {
+          "type": "object"
+        },
+        "implementation_root": {
+          "type": "string"
+        },
+        "inherit_env": {
+          "enum": [
+            "safe",
+            "none",
+            "full"
+          ],
+          "type": "string"
+        },
+        "log_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "method": {
+          "type": "string"
+        },
+        "max_bytes": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "max_response_bytes": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "no_touch_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pid": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "pid_file": {
+          "type": "string"
+        },
+        "pid_file_source": {
+          "enum": [
+            "runtime_execution_start_process"
+          ],
+          "type": "string"
+        },
+        "policy_decision": {
+          "additionalProperties": true,
+          "properties": {
+            "approved_capabilities": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "capabilities": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "decision_id": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "approved",
+                "blocked",
+                "needs_user_decision",
+                "not_required"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "policy_decision_status": {
+          "enum": [
+            "approved",
+            "blocked",
+            "needs_user_decision",
+            "not_required"
+          ],
+          "type": "string"
+        },
+        "resolve_host_for_network_policy": {
+          "type": "boolean"
+        },
+        "signal": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "state_files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "state_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "target_url": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "url": {
+          "type": "string"
+        },
+        "wait_seconds": {
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "planner_source_work_unit_id": {
+      "type": "string"
+    },
+    "policy_decision": {
+      "additionalProperties": true,
+      "properties": {
+        "approved_capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "decision_id": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "approved",
+            "blocked",
+            "needs_user_decision",
+            "not_required"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "policy_decision_status": {
+      "enum": [
+        "approved",
+        "blocked",
+        "needs_user_decision",
+        "not_required"
+      ],
+      "type": "string"
+    },
+    "resource_class": {
+      "type": "string"
+    },
+    "resolve_host_for_network_policy": {
+      "type": "boolean"
+    },
+    "risk_level": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "scope_key": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "verification_hint": {
+      "type": "string"
+    },
+    "work_unit_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "action",
+    "target",
+    "params"
+  ],
+  "type": "object"
+}

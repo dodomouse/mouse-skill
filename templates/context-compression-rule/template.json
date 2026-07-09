@@ -1,0 +1,73 @@
+{
+  "rule_id": "project_specific_rule_id",
+  "trigger_regex": "\\bexample-command\\b",
+  "match_command": [
+    "\\bexample-command\\b"
+  ],
+  "description": "Compress repetitive safe output for this command family while preserving errors and actionable summaries.",
+  "strip_ansi": true,
+  "replace": [
+    {
+      "pattern": "duration=\\d+ms",
+      "with": "duration=[N]ms"
+    }
+  ],
+  "match_output": [
+    "progress:"
+  ],
+  "match_output_unless_error": [
+    "summary|completed|success"
+  ],
+  "keep_patterns": [
+    "\\berror\\b",
+    "\\bwarning\\b",
+    "Successfully"
+  ],
+  "strip_patterns": [
+    "^progress:",
+    "^Downloading "
+  ],
+  "strip_lines_matching": [
+    "^progress:"
+  ],
+  "keep_lines_matching": [
+    "\\berror\\b",
+    "\\bwarning\\b",
+    "Successfully|summary|completed"
+  ],
+  "truncate_lines_at": 240,
+  "head_lines": 5,
+  "tail_lines": 10,
+  "on_empty": "summary",
+  "expected_savings_floor_pct": 25,
+  "artifact_link_required": true,
+  "inline_tests": [
+    {
+      "name": "example-command-success",
+      "command": "example-command --fixture",
+      "must_preserve": ["Successfully"],
+      "must_not_include": ["progress: 50%"]
+    }
+  ],
+  "preserve_errors": true,
+  "keep_first_n": 5,
+  "keep_last_n": 10,
+  "max_lines": 40,
+  "summary_header": "[example-command output compressed]",
+  "priority": 42,
+  "confidence": 0.8,
+  "times_applied": 0,
+  "times_complained": 0,
+  "source": "proposal",
+  "upstream_inspired_by": "multimodal-art-projection/TACO; rtk-ai/rtk architecture concepts only",
+  "observation_intake_contract": {
+    "raw_output_policy": "ARTIFACT_ROOT-only",
+    "context_output_policy": "compressed Markdown and metadata only",
+    "artifact_link_required": true,
+    "missing_artifact_link_status": "blocked",
+    "preserve_errors_default": true,
+    "secret_redaction_required": true,
+    "auto_rewrite_allowed": false,
+    "hook_install_allowed": false
+  }
+}

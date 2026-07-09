@@ -1,0 +1,11 @@
+{
+  "blocking_reasons": [],
+  "completion_decision_candidate": "continue",
+  "evidence_gaps": [],
+  "iteration_id": "iter-001",
+  "next_action": "plan-next",
+  "role": "independent-evaluator",
+  "verified_completion": false,
+  "verifier_evidence_links": [],
+  "work_unit_id": "wu-implementation-001"
+}

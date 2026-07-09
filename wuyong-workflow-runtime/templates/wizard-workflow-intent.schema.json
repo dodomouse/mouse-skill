@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Wizard workflow route intent. 该 intent 只用于 route decision / pattern recommendation，不代表 workflow executed。",
+  "properties": {
+    "has_materialized_work_units": {
+      "type": "boolean"
+    },
+    "has_refs": {
+      "type": "boolean"
+    },
+    "preferred_pattern": {
+      "type": "string"
+    },
+    "readonly": {
+      "type": "boolean"
+    },
+    "ref_shape": {
+      "type": "string"
+    },
+    "risk_level": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "selected_menu_branch": {
+      "enum": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "type": "string"
+    },
+    "task_kind": {
+      "enum": [
+        "code-analysis",
+        "bugfix",
+        "small-task",
+        "large-playdown",
+        "takeover",
+        "healthcheck",
+        "blank-startup",
+        "menu",
+        "clarification",
+        "plan-only",
+        "audit",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "user_requested_loop": {
+      "type": "boolean"
+    },
+    "user_requested_ref_analysis": {
+      "type": "boolean"
+    },
+    "user_requested_tournament": {
+      "type": "boolean"
+    },
+    "user_requested_ultra": {
+      "type": "boolean"
+    },
+    "user_requested_verification": {
+      "type": "boolean"
+    },
+    "user_requested_workflow": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "user_requested_workflow",
+    "user_requested_ultra",
+    "user_requested_loop",
+    "user_requested_verification",
+    "user_requested_tournament",
+    "user_requested_ref_analysis",
+    "task_kind",
+    "readonly",
+    "risk_level",
+    "has_refs",
+    "has_materialized_work_units",
+    "preferred_pattern",
+    "selected_menu_branch"
+  ],
+  "title": "Wizard Workflow Intent",
+  "type": "object"
+}

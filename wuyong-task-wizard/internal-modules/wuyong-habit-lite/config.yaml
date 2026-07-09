@@ -1,0 +1,29 @@
+canonical_skill: wuyong-habit
+forced_profile: lite
+compatibility_entry: true
+
+profile_documentation:
+  baseline_target_agents: 2
+  intended_use:
+    - single ordinary slice
+    - small task
+    - ordinary bugfix
+    - local readonly analysis
+    - healthcheck
+
+implementation:
+  canonical_planner: scripts/habit_concurrency.py
+  canonical_gate: scripts/habit_gate.py
+  canonical_cleanup_gate: scripts/habit_agent_cleanup_gate.py
+  independent_planner_allowed: false
+
+evidence:
+  profile_specific_roles:
+    - Primary Specialist
+    - Independent Reviewer / Verifier
+  agent_pool_continuity_gate: true
+  active_agent_pool_record_required: true
+  downshift_record_required_when_explicit_delegation_no_spawn: true
+  serial_critical_section_requires_followup_verifier_wave: true
+  real_subagent_evidence_required_for_spawn_claims: true
+  roleplay_evidence_allowed: false

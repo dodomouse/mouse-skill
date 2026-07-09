@@ -1,0 +1,38 @@
+target_kb:
+  root:
+  name:
+  domain_name:
+  primary_language: zh-CN
+  narrative_format: mixed
+  source_registry_path:
+  claim_map_path:
+  ontology_path:
+  nodes_path:
+  edges_path:
+  graph_manifest_path:
+  claim_index_path:
+  source_index_path:
+  knowledge_index_path:
+  changelog_path:
+  verification_gap_index_path:
+  conflict_log_path:
+  todo_or_questions_path:
+
+business_scope:
+  business_objects: []
+  products: []
+  services: []
+  software: []
+  devices: []
+  processes: []
+  scenarios: []
+  external_entities: []
+  document_types: []
+
+policies:
+  public_output_policy:
+  internal_output_policy:
+  raw_artifact_policy: raw-artifact-outside-narrative
+  claim_requires_source: true
+  code_evidence_public_allowed: false
+  partial_source_requires_review: true

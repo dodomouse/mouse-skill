@@ -1,0 +1,16 @@
+{
+  "rule_id": "agent_report_merge",
+  "description": "Merge repeated low-risk agent reports into shared-memory summaries.",
+  "content_type": "agent_report",
+  "risk_level": "medium",
+  "match_output": [
+    "agent_id|finding|evidence_refs"
+  ],
+  "keep_lines_matching": [
+    "finding|summary|evidence_refs|artifact_link|source_reference|conflict"
+  ],
+  "artifact_link_required": true,
+  "preserve_errors": true,
+  "recall_policy": "shared_memory_dedupe_then_recall_on_demand",
+  "confidence": 0.7
+}

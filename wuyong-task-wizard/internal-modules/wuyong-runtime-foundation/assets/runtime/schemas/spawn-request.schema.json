@@ -1,0 +1,8 @@
+{
+  "required": [
+    "run_id",
+    "driver",
+    "work_units"
+  ],
+  "schema_version": "1.0"
+}

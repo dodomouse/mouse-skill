@@ -1,0 +1,43 @@
+# .code-mapignore template for authorized code-map scans
+
+# Dependency and build output
+node_modules/
+dist/
+build/
+target/
+.venv/
+__pycache__/
+
+# VCS and local editor state
+.git/
+.hg/
+.svn/
+.idea/
+.vscode/
+
+# Secrets and private session material
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.db
+cookies*
+session*
+token*
+
+# Raw evidence and local scratch must stay outside Markdown context
+raw-evidence/
+local-scratch/
+scratch/
+intermediate/
+trace/
+logs/
+screenshots/
+videos/
+
+# Candidate overlays are review inputs, not share-pack facts
+diff-overlay.json
+review/diff-overlay.json

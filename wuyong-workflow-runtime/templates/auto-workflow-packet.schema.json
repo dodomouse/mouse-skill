@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Auto Workflow Packet",
+  "type": "object",
+  "required": [
+    "workflow_execution_mode",
+    "workflow_auto_authorization_source",
+    "auto_background_runtime",
+    "auto_agent_execution",
+    "auto_write_policy",
+    "auto_commit_policy",
+    "auto_push_policy",
+    "raw_evidence_policy"
+  ],
+  "properties": {
+    "workflow_execution_mode": {
+      "type": "string",
+      "enum": ["manual", "managed-auto-readonly", "managed-auto-within-contract", "managed-auto-gated"]
+    },
+    "workflow_auto_authorization_source": {
+      "type": "string",
+      "enum": ["", "wizard-forced-workflow-runtime", "explicit-workflow-skill", "route_modifier-workflow-runtime", "explicit-user-confirmation"]
+    },
+    "auto_background_runtime": { "type": "boolean" },
+    "auto_agent_execution": { "type": "boolean" },
+    "auto_write_policy": {
+      "type": "string",
+      "enum": ["blocked", "within-contract-gated", "explicit-confirmation-required"]
+    },
+    "auto_commit_policy": { "type": "string", "const": "forbidden" },
+    "auto_push_policy": { "type": "string", "const": "forbidden" },
+    "raw_evidence_policy": { "type": "string", "const": "artifact-root-only" }
+  },
+  "additionalProperties": true
+}

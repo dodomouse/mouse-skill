@@ -1,0 +1,140 @@
+{
+  "legacy_skill_metadata_sync": {
+    "migrated_from": "wuyong-vertical-slice-planner",
+    "previous_last_synced_at": "2026-06-12T01:14:59Z",
+    "previous_sync_tool": "scripts/sync_skill_capabilities.py",
+    "status": "legacy_skill_metadata_not_current_module_hash"
+  },
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-vertical-slice-planner",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner"
+  },
+  "module": {
+    "module_id": "wuyong-vertical-slice-planner",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner",
+    "public_discoverable": false,
+    "role": "task-intake",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/VERSION"
+    },
+    "version": "0.5"
+  },
+  "notes": {
+    "human_summary": "当用户需要把大型需求拆成从入口到验证闭环的薄切片，明确每片目标、范围、依赖、测试、证据和回滚边界时使用。",
+    "manual_review_required": false,
+    "unknowns": []
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "forbidden: git reset --hard without explicit authorization",
+      "forbidden: git clean -fdx without impact review",
+      "raw evidence in Markdown-only context"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "none",
+    "reads": [
+      "SKILL.md",
+      "VERSION",
+      "README.md",
+      "references/",
+      "templates/"
+    ],
+    "requires_user_confirmation": [],
+    "risk_level": "low",
+    "runs_commands": false,
+    "uses_git": false,
+    "writes": []
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-vertical-slice-planner",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader",
+      "syntax": []
+    },
+    "prompt_packs": [],
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/references/README.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/templates/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/templates/vertical-slice-plan-template.md"
+    ],
+    "wizard_branches": [
+      "large-playdown",
+      "small-task"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-lite",
+    "intent_signatures": [
+      "需要使用 wuyong-vertical-slice-planner 的能力",
+      "当用户需要把大型需求拆成从入口到验证闭环的薄切片，明确每片目标、范围、依赖、测试、证据和回滚边界时使用。"
+    ],
+    "menu_branches": [
+      "large-playdown",
+      "small-task"
+    ],
+    "when_not_to_use": [
+      "用户只是询问公开入口时不要要求选择 wuyong-vertical-slice-planner",
+      "该能力与当前任务无关"
+    ],
+    "when_to_use": [
+      "当用户需要把大型需求拆成从入口到验证闭环的薄切片，明确每片目标、范围、依赖、测试、证据和回滚边界时使用。"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用户只是询问公开入口时不要要求选择 wuyong-vertical-slice-planner",
+        "该能力与当前任务无关"
+      ],
+      "should_trigger": [
+        "当用户需要把大型需求拆成从入口到验证闭环的薄切片，明确每片目标、范围、依赖、测试、证据和回滚边界时使用。",
+        "把这个需求拆成从入口到验证闭环的几个小切片。"
+      ]
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "audit_status": {
+      "enum": [
+        "clean",
+        "warnings",
+        "blocked"
+      ]
+    },
+    "blockers": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "missing_artifacts": {
+      "type": "array"
+    },
+    "raw_context_violations": {
+      "type": "array"
+    },
+    "recommended_next_action": {
+      "type": "string"
+    },
+    "resume_readiness": {
+      "enum": [
+        "ready",
+        "partial",
+        "blocked"
+      ]
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "stale_state_refs": {
+      "type": "array"
+    },
+    "status": {
+      "const": "workflow_audited"
+    },
+    "verification_risks": {
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "workflow_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "workflow_id",
+    "audit_status",
+    "warnings",
+    "blockers",
+    "missing_artifacts",
+    "stale_state_refs",
+    "raw_context_violations",
+    "verification_risks",
+    "resume_readiness",
+    "recommended_next_action"
+  ],
+  "type": "object"
+}

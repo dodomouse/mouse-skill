@@ -1,0 +1,4 @@
+interface:
+  display_name: Wuyong Code Review
+  short_description: Senior global code review with knowledge preflight.
+default_prompt: Review the target diff globally, use knowledge preflight, trace impact chains, and report only evidence-backed findings.

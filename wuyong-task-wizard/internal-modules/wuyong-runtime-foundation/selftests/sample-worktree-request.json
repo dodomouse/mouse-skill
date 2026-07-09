@@ -1,0 +1,7 @@
+{
+  "mode": "read-only",
+  "refs": [
+    "HEAD"
+  ],
+  "repo": "."
+}

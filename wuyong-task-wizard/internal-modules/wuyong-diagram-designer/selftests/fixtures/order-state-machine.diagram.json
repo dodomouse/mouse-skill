@@ -1,0 +1,149 @@
+{
+  "canvas": {
+    "height": 680,
+    "width": 1280
+  },
+  "description": "Generic order state-machine fixture.",
+  "diagram_id": "order-state-machine",
+  "edges": [
+    {
+      "branch_role": "transition",
+      "direction": "forward",
+      "id": "edge-created-paid",
+      "label": "pay",
+      "source": "created",
+      "source_port": "right",
+      "target": "paid",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "transition",
+      "direction": "forward",
+      "id": "edge-paid-processing",
+      "label": "confirm",
+      "source": "paid",
+      "source_port": "right",
+      "target": "processing",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "transition",
+      "direction": "forward",
+      "id": "edge-processing-shipped",
+      "label": "ship",
+      "source": "processing",
+      "source_port": "right",
+      "target": "shipped",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "transition",
+      "direction": "forward",
+      "id": "edge-shipped-completed",
+      "label": "receive",
+      "source": "shipped",
+      "source_port": "right",
+      "target": "completed",
+      "target_port": "left"
+    },
+    {
+      "branch_role": "transition",
+      "direction": "forward",
+      "id": "edge-created-cancelled",
+      "label": "cancel",
+      "source": "created",
+      "source_port": "bottom",
+      "target": "cancelled",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "transition",
+      "direction": "forward",
+      "id": "edge-paid-refunded",
+      "label": "refund",
+      "source": "paid",
+      "source_port": "bottom",
+      "target": "refunded",
+      "target_port": "top"
+    }
+  ],
+  "footer": {},
+  "groups": [],
+  "kind": "state-machine",
+  "lanes": [],
+  "layout": {
+    "direction": "LR",
+    "mode": "auto-layered"
+  },
+  "nodes": [
+    {
+      "height": 58,
+      "id": "created",
+      "order": 0,
+      "rank": 0,
+      "text": "Created",
+      "type": "state",
+      "width": 140
+    },
+    {
+      "height": 58,
+      "id": "paid",
+      "order": 0,
+      "rank": 1,
+      "text": "Paid",
+      "type": "state",
+      "width": 140
+    },
+    {
+      "height": 58,
+      "id": "processing",
+      "order": 0,
+      "rank": 2,
+      "text": "Processing",
+      "type": "state",
+      "width": 160
+    },
+    {
+      "height": 58,
+      "id": "shipped",
+      "order": 0,
+      "rank": 3,
+      "text": "Shipped",
+      "type": "state",
+      "width": 140
+    },
+    {
+      "height": 58,
+      "id": "completed",
+      "order": 0,
+      "rank": 4,
+      "text": "Completed",
+      "type": "state",
+      "width": 160
+    },
+    {
+      "height": 58,
+      "id": "cancelled",
+      "order": 1,
+      "rank": 0,
+      "text": "Cancelled",
+      "type": "failure",
+      "width": 150
+    },
+    {
+      "height": 58,
+      "id": "refunded",
+      "order": 1,
+      "rank": 1,
+      "text": "Refunded",
+      "type": "warning",
+      "width": 150
+    }
+  ],
+  "outputs": {},
+  "panels": [],
+  "schema_version": "1.0",
+  "subtitle": "",
+  "theme": {},
+  "title": "Order State Machine"
+}

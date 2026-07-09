@@ -1,0 +1,8 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.4, pytest-8.3.1
+collected 28 items
+
+tests/test_alpha.py ................                                      [ 57%]
+tests/test_beta.py ............                                          [100%]
+
+======================== 28 passed, 2 warnings in 1.24s ========================

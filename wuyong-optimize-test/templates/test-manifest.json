@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "project": "<project_slug>",
+  "test_root": "test",
+  "cases": []
+}

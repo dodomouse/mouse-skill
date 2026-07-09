@@ -1,0 +1,5 @@
+{"event":"start","task":"build","token":"fake_fixture_token","timestamp":"2026-05-13T09:00:00Z"}
+{"event":"progress","task":"build","step":1,"message":"downloaded 100 files"}
+{"event":"progress","task":"build","step":2,"message":"compiled 20 files"}
+{"event":"error","task":"build","code":"E_BUILD","message":"bundle failed"}
+{"event":"end","task":"build","status":"failed"}

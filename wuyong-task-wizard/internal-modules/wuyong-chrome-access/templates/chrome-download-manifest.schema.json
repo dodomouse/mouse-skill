@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "credential_values_exported": {
+      "const": false,
+      "type": "boolean"
+    },
+    "downloads": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "credential_values_exported": {
+            "const": false,
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_path_redacted": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "used_browser_login_state": {
+            "enum": [
+              "true",
+              "false",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "user_confirmation": {
+            "type": [
+              "boolean",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "domain",
+          "filename",
+          "source",
+          "user_confirmation",
+          "credential_values_exported"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "raw_evidence_policy": {
+      "const": "artifact-root-only",
+      "type": "string"
+    }
+  },
+  "required": [
+    "downloads",
+    "credential_values_exported",
+    "raw_evidence_policy"
+  ],
+  "title": "Chrome Download Manifest",
+  "type": "object"
+}

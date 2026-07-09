@@ -1,0 +1,67 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "evidence_items": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "evidence_id": {
+            "type": "string"
+          },
+          "finding_id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "raw_payload_in_context": {
+            "const": false,
+            "type": "boolean"
+          },
+          "risk_level": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "worker",
+              "verifier",
+              "verification"
+            ],
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "work_unit_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "source",
+          "work_unit_id",
+          "finding_id",
+          "link",
+          "source_ref",
+          "risk_level",
+          "raw_payload_in_context"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "raw_evidence_policy": {
+      "const": "artifact-root-only",
+      "type": "string"
+    },
+    "workflow_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "workflow_id",
+    "evidence_items",
+    "raw_evidence_policy"
+  ],
+  "type": "object"
+}

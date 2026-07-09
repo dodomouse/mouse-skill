@@ -1,0 +1,19 @@
+{
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "spawn_requests": {
+      "type": "array"
+    },
+    "status": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "status",
+    "spawn_requests"
+  ],
+  "schema_version": "1.0"
+}

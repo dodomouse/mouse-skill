@@ -1,0 +1,259 @@
+{
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-07-09T04:06:29Z",
+    "manual_fields": [
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:45e510cf38470450bc6f8f0edc22e2f7f59d76f1a50d4946e46c74d7741d10b1",
+      "algorithm": "sha256",
+      "files": {
+        "prompt-packs/task-wizard.md": "sha256:7038c4b74f9bd4c064efe7752a2e851876c43a48eebecf1c93367cd4cce3d3d2",
+        "wuyong-optimize-test/README.md": "sha256:9e65ec882310b2b311f33cbaa64780a2649be137ef46eb0b85750cacca2f6af2",
+        "wuyong-optimize-test/SKILL.md": "sha256:25cc5673499f0fa92638a08418564b04b15d541a9fac742477cb0e9c72385b8c",
+        "wuyong-optimize-test/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
+        "wuyong-optimize-test/references/completion-status-policy.md": "sha256:6db50a5e1cddba861cebaddcd8f227c59c450bfeec0916f5e381885e79a68c17",
+        "wuyong-optimize-test/references/framework-adapter-policy.md": "sha256:6eb04b3eaddd1ab61e12baa341347a8e9db40c4eefd696aff392fd9dbdf80001",
+        "wuyong-optimize-test/references/project-test-root-contract.md": "sha256:11e90abe1dd004adad714e01927287d6a734ef5d9a59b8506faf05840c13c72a",
+        "wuyong-optimize-test/references/test-cochange-policy.md": "sha256:00004737913b1f7e5515d846460df4555922047196334177ce65201d64bd357c",
+        "wuyong-optimize-test/references/test-delta-contract.md": "sha256:8fbe98508540d2cc63e5b2e0e3d7664e4ed33422940701413efcbe79c96a1fa9",
+        "wuyong-optimize-test/scripts/install.ps1": "sha256:e5036c7c5ccbff5e38ebae6c07d3a584d5f9d547211aa92b4a76556cff7c6d56",
+        "wuyong-optimize-test/scripts/install.sh": "sha256:81a8351ecdc236082e8b9759ec584d58d33a7c345f9bae3bcee07793e01223fb",
+        "wuyong-optimize-test/scripts/linux/install.sh": "sha256:1a3de67b94c9896b11f6d159fc9efdc648b4659cbd1093799bcf8c007d14abcb",
+        "wuyong-optimize-test/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-optimize-test/scripts/macos/install.sh": "sha256:1a3de67b94c9896b11f6d159fc9efdc648b4659cbd1093799bcf8c007d14abcb",
+        "wuyong-optimize-test/scripts/macos/self-test.sh": "sha256:e95f11b05767ad7c79e0ce108ed7d8bbddb68374d26e8291adb7522c0e500c37",
+        "wuyong-optimize-test/scripts/optimize_test.py": "sha256:7219388f306b36fc47fb5df0b217a2b8af0de4d6b1238d0139c89122163e16f8",
+        "wuyong-optimize-test/scripts/run_case_matrix.py": "sha256:b4f7a573ceb3dd2159933cb64685b3cd376d470cb17385e3eaeae4929b6c1372",
+        "wuyong-optimize-test/scripts/self-test.ps1": "sha256:89eb85f2cb4c52f92c79fec6d6fb1983220804501f54ba798f9ef45cc1b1e2fd",
+        "wuyong-optimize-test/scripts/self-test.sh": "sha256:c4d90da794d31619d27960b09a2d59d2984473f2edc30607815089559bb8d2a1",
+        "wuyong-optimize-test/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
+        "wuyong-optimize-test/scripts/windows/self-test.ps1": "sha256:f9cc1e6ac322dc3a015bc31b5f356c67992842375ea102cbb47f96a4c6c36bdb",
+        "wuyong-optimize-test/templates/test-case.md": "sha256:f023f504d721a5a214e532395621d2e7f2446188445ef2f3f5a86d78b40ad555",
+        "wuyong-optimize-test/templates/test-change-contract.json": "sha256:62225fed7943db17516b2845982b8998b86ae7df6aa2f44a915075a3725a0e04",
+        "wuyong-optimize-test/templates/test-change-contract.json.source": "sha256:62225fed7943db17516b2845982b8998b86ae7df6aa2f44a915075a3725a0e04",
+        "wuyong-optimize-test/templates/test-cochange-report.md": "sha256:0edb570e8bbb299f66a86f9a1b141701f8ecae5fb3f304382538cc29e697fc96",
+        "wuyong-optimize-test/templates/test-gap-report.md": "sha256:cea3e0d4a3fae62176ed0c5f3ce89b03be12d0012bdc732cbbd39a8db61a5506",
+        "wuyong-optimize-test/templates/test-manifest.json": "sha256:72e2f02015fec4c7dc3d3fc08c150251ac16ebec6703cb945997a4572a987ef2",
+        "wuyong-optimize-test/templates/test-manifest.json.source": "sha256:72e2f02015fec4c7dc3d3fc08c150251ac16ebec6703cb945997a4572a987ef2"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities.py"
+  },
+  "notes": {
+    "human_summary": "测试共变更 Gate：为当前工程维护 test/ 根目录、测试变更计划、共变更检查和 test-manifest 映射；不新增 wizard 菜单项。",
+    "manual_review_required": true,
+    "unknowns": [
+      "各目标工程 runner 是否原生识别 test/ 取决于项目框架，需要由 ci-adapter 或人工验证命令确认"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "task-wizard menu expansion",
+      "claim pass without test evidence",
+      "raw evidence in Markdown-only context",
+      "raw evidence in codex_context",
+      "delete or migrate existing tests",
+      "automatic commit",
+      "push",
+      "force push",
+      "fabricated test output",
+      "role-only checklist as evidence"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "Slice Contract changed files",
+      "test manifest",
+      "project test root",
+      "verification command summaries"
+    ],
+    "requires_user_confirmation": [
+      "before waiving tests",
+      "before writing outside <IMPLEMENTATION_ROOT>/test",
+      "before changing runner configuration",
+      "before commit or push"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "<IMPLEMENTATION_ROOT>/test/README.md",
+      "<IMPLEMENTATION_ROOT>/test/test-manifest.json",
+      "<IMPLEMENTATION_ROOT>/test/test-change-contract.json",
+      "context-safe test gap and co-change reports"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-optimize-test",
+    "direct_activation": {
+      "allowed": true,
+      "reason": "User may explicitly request the test co-change gate, while task-wizard may also mount it conditionally in write slices.",
+      "syntax": [
+        "$wuyong-optimize-test",
+        "使用 $wuyong-optimize-test",
+        "使用 wuyong-optimize-test",
+        "为当前工程建立测试共变更机制",
+        "以后每次代码改动都同步补测试"
+      ]
+    },
+    "prompt_packs": [],
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-optimize-test/references/completion-status-policy.md",
+      "wuyong-optimize-test/references/framework-adapter-policy.md",
+      "wuyong-optimize-test/references/project-test-root-contract.md",
+      "wuyong-optimize-test/references/test-cochange-policy.md",
+      "wuyong-optimize-test/references/test-delta-contract.md"
+    ],
+    "selftests": [
+      "wuyong-optimize-test/scripts/linux/self-test.sh",
+      "wuyong-optimize-test/scripts/macos/self-test.sh",
+      "wuyong-optimize-test/scripts/self-test.ps1",
+      "wuyong-optimize-test/scripts/self-test.sh",
+      "wuyong-optimize-test/scripts/windows/self-test.ps1",
+      "wuyong-optimize-test/selftests/conditional-legacy-test-root.json",
+      "wuyong-optimize-test/selftests/conditional-legacy-test-root.json.source",
+      "wuyong-optimize-test/selftests/conditional-sensitive-missing-negative.json",
+      "wuyong-optimize-test/selftests/conditional-sensitive-missing-negative.json.source",
+      "wuyong-optimize-test/selftests/invalid-bugfix-without-regression.json",
+      "wuyong-optimize-test/selftests/invalid-bugfix-without-regression.json.source",
+      "wuyong-optimize-test/selftests/invalid-code-change-without-test.json",
+      "wuyong-optimize-test/selftests/invalid-code-change-without-test.json.source",
+      "wuyong-optimize-test/selftests/invalid-strict-missing-test-file.json",
+      "wuyong-optimize-test/selftests/invalid-strict-missing-test-file.json.source",
+      "wuyong-optimize-test/selftests/invalid-test-outside-test-root.json",
+      "wuyong-optimize-test/selftests/invalid-test-outside-test-root.json.source",
+      "wuyong-optimize-test/selftests/valid-code-change-with-test.json",
+      "wuyong-optimize-test/selftests/valid-code-change-with-test.json.source",
+      "wuyong-optimize-test/selftests/valid-docs-only-no-test-required.json",
+      "wuyong-optimize-test/selftests/valid-docs-only-no-test-required.json.source",
+      "wuyong-optimize-test/selftests/valid-existing-test-root.json",
+      "wuyong-optimize-test/selftests/valid-existing-test-root.json.source",
+      "wuyong-optimize-test/selftests/valid-full-diff-code-and-test.json",
+      "wuyong-optimize-test/selftests/valid-full-diff-code-and-test.json.source",
+      "wuyong-optimize-test/selftests/valid-init-empty-project.json",
+      "wuyong-optimize-test/selftests/valid-init-empty-project.json.source"
+    ],
+    "templates": [
+      "wuyong-optimize-test/templates/test-case.md",
+      "wuyong-optimize-test/templates/test-change-contract.json",
+      "wuyong-optimize-test/templates/test-change-contract.json.source",
+      "wuyong-optimize-test/templates/test-cochange-report.md",
+      "wuyong-optimize-test/templates/test-gap-report.md",
+      "wuyong-optimize-test/templates/test-manifest.json",
+      "wuyong-optimize-test/templates/test-manifest.json.source"
+    ],
+    "wizard_branches": [
+      "bugfix",
+      "small-task",
+      "large-playdown.vertical-slice",
+      "publish.push"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "conditional",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-workflow-runtime",
+      "wuyong-habit",
+      "wuyong-tdd-slice",
+      "wuyong-testcase-normalizer",
+      "wuyong-ci-adapter",
+      "wuyong-verification-orchestrator"
+    ],
+    "conflicting_skills": [
+      "task-wizard public menu expansion",
+      "test evidence fabrication",
+      "raw evidence in Markdown context"
+    ],
+    "habit_mode_requirement": "wuyong-habit",
+    "intent_signatures": [
+      "$wuyong-optimize-test",
+      "使用 wuyong-optimize-test",
+      "补测试",
+      "优化测试",
+      "测试共变更",
+      "Test Co-change Gate",
+      "建立 test/ 目录",
+      "代码改动同步测试"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "纯只读 code-analysis",
+      "docs-only 变更",
+      "用户只要求解释测试理论",
+      "缺少 IMPLEMENTATION_ROOT 或写入边界",
+      "用户明确 waiver 且已记录 waived scope"
+    ],
+    "when_to_use": [
+      "用户显式调用 wuyong-optimize-test",
+      "wizard bugfix 需要 regression case",
+      "wizard small-task 或正式 vertical-slice 包含行为代码改动",
+      "publish package 包含行为代码且需要发布前测试共变更检查",
+      "发现代码 diff 没有对应测试用例"
+    ]
+  },
+  "schema_version": "1.0",
+  "skill": {
+    "name": "wuyong-optimize-test",
+    "path": "wuyong-optimize-test",
+    "public_entry": false,
+    "role": "execution-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-optimize-test/SKILL.md",
+      "version_file": "wuyong-optimize-test/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1"
+  },
+  "validation": {
+    "commands": [
+      "bash wuyong-optimize-test/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "wuyong-optimize-test selftests"
+    ],
+    "required_files": [
+      "wuyong-optimize-test/README.md",
+      "wuyong-optimize-test/SKILL.md",
+      "wuyong-optimize-test/VERSION",
+      "wuyong-optimize-test/skill.capability.json"
+    ],
+    "required_markers": [
+      "Test Co-change Gate",
+      "<IMPLEMENTATION_ROOT>/test",
+      "test-manifest.json",
+      "behavior code change",
+      "waived_by_user",
+      "artifact-root-only"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "只读分析这个仓库，不改文件",
+        "更新 README 文档错别字",
+        "解释一下 TDD 是什么"
+      ],
+      "should_trigger": [
+        "$wuyong-optimize-test 为当前工程建立测试共变更机制",
+        "修复 bug 时补 regression test 并记录到 test-manifest.json",
+        "检查这次 src/auth/login.py 改动有没有同步测试"
+      ]
+    }
+  }
+}

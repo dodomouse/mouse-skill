@@ -1,0 +1,13 @@
+{
+  "changed_files": [
+    "src/auth/login.py",
+    "tests/login_test.py"
+  ],
+  "test_files": [],
+  "expected_status": "fail",
+  "expected_gaps": [
+    "missing_test_cochange",
+    "missing_source_test_mapping"
+  ],
+  "expected_exit": 1
+}

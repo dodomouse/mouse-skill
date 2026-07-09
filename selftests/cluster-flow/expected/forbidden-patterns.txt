@@ -1,0 +1,11 @@
+/Users/example-user/workspace
+example-org/private_context
+private_context/private_project
+ExamplePrivateProjectB
+ExamplePrivateProjectA
+BEGIN RAW LOG
+BEGIN RAW SCREENSHOT
+BEGIN RAW JSON
+TRACE_DUMP
+BINARY_BLOB
+sensitive material

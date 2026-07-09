@@ -1,0 +1,15 @@
+{
+  "has_materialized_work_units": false,
+  "has_refs": false,
+  "preferred_pattern": "",
+  "readonly": true,
+  "risk_level": "low",
+  "selected_menu_branch": "6",
+  "task_kind": "clarification",
+  "user_requested_loop": false,
+  "user_requested_ref_analysis": false,
+  "user_requested_tournament": false,
+  "user_requested_ultra": false,
+  "user_requested_verification": false,
+  "user_requested_workflow": false
+}

@@ -1,0 +1,24 @@
+{
+  "defaults": {
+    "allow_raw_evidence_in_context": false,
+    "auto_commit": false,
+    "auto_push": false
+  },
+  "profile_name": "local-dry-run",
+  "project": "synthetic-local-dry-run",
+  "prompt_variables": {
+    "ARTIFACT_ROOT": "/tmp/wuyong-synthetic/artifacts",
+    "CONTEXT_ROOT": "/tmp/wuyong-synthetic/context",
+    "IMPLEMENTATION_ROOT": "/tmp/wuyong-synthetic/code",
+    "KNOWLEDGE_ROOT": "/tmp/wuyong-synthetic/knowledge",
+    "PROJECT": "synthetic-local-dry-run",
+    "USER_GOAL": "Synthetic local dry-run prompt rendering selftest."
+  },
+  "roots": {
+    "artifact_root": "/tmp/wuyong-synthetic/artifacts",
+    "context_root": "/tmp/wuyong-synthetic/context",
+    "implementation_root": "/tmp/wuyong-synthetic/code",
+    "knowledge_root": "/tmp/wuyong-synthetic/knowledge"
+  },
+  "schema_version": 1
+}

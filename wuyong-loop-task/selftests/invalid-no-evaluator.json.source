@@ -1,0 +1,49 @@
+{
+  "budget": {
+    "max_iterations": 3,
+    "max_modified_files_per_iteration": 20,
+    "max_worker_units_per_iteration": 8,
+    "token_budget_policy": "explicit"
+  },
+  "discovery_sources": [
+    {
+      "kind": "test-failure-summary",
+      "summary": "Sample source."
+    }
+  ],
+  "done_when": [
+    "Verification Gate passes."
+  ],
+  "goal": "Invalid contract without evaluator.",
+  "implementation_root": "/tmp/sample-project",
+  "iteration_policy": {
+    "automatic_execution": false,
+    "host_mediated_only": true,
+    "max_iterations": 3,
+    "requires_human_review_between_iterations": true
+  },
+  "loop_id": "invalid-no-evaluator",
+  "maker_checker": {
+    "generator_role": "implementation-worker",
+    "same_agent_self_grade_allowed": false
+  },
+  "project_slug": "sample-project",
+  "state_policy": {
+    "artifact_root": "/tmp/sample-project/codex_artifact",
+    "context_root": "/tmp/sample-project/codex_context",
+    "raw_evidence_policy": "artifact-root-only"
+  },
+  "stop_when": [
+    "Stop on blocker."
+  ],
+  "verification": {
+    "commands": [],
+    "verification_gate_required_for_done": true
+  },
+  "work_units": [
+    {
+      "role": "implementation-worker",
+      "work_unit_id": "wu-implementation-001"
+    }
+  ]
+}

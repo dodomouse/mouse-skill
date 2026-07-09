@@ -1,0 +1,7 @@
+{
+  "required": [
+    "repo",
+    "mode"
+  ],
+  "schema_version": "1.0"
+}

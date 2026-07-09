@@ -1,0 +1,8 @@
+{
+  "command": "workflow selftest failing verification",
+  "evidence_links": [
+    "ARTIFACT_ROOT/aiskill-runtime/runs/run-workflow-selftest/validation/fail.json"
+  ],
+  "status": "fail",
+  "summary": "Static verification fixture failed."
+}

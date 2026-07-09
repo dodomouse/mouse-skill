@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shared Memory Recall Request",
+  "type": "object",
+  "required": [
+    "request_id",
+    "task_id",
+    "run_id",
+    "agent_id",
+    "item_id",
+    "reason"
+  ],
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "agent_id": {
+      "type": "string"
+    },
+    "item_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "artifact_link": {
+      "type": "string"
+    },
+    "source_reference": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

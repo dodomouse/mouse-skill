@@ -1,0 +1,9 @@
+{
+  "implementation_root": "sample-project-existing-test",
+  "project_slug": "sample-project-existing-test",
+  "preexisting": [
+    "README.md",
+    "test/"
+  ],
+  "expected_status": "exists"
+}

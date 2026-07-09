@@ -1,0 +1,712 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "agent_result_cache": {
+      "type": "object"
+    },
+    "foundation": {
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "metadata_sync": {
+      "additionalProperties": false,
+      "properties": {
+        "generated_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "last_synced_at": {
+          "type": "string"
+        },
+        "manual_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mode": {
+          "enum": [
+            "manual",
+            "generated",
+            "hybrid"
+          ],
+          "type": "string"
+        },
+        "source_hashes": {
+          "type": "object"
+        },
+        "sync_tool": {
+          "const": "scripts/sync_skill_capabilities.py",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "source_hashes",
+        "manual_fields",
+        "generated_fields",
+        "last_synced_at",
+        "sync_tool"
+      ],
+      "type": "object"
+    },
+    "notes": {
+      "additionalProperties": false,
+      "properties": {
+        "human_summary": {
+          "type": "string"
+        },
+        "manual_review_required": {
+          "type": "boolean"
+        },
+        "unknowns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "human_summary",
+        "manual_review_required",
+        "unknowns"
+      ],
+      "type": "object"
+    },
+    "risk": {
+      "additionalProperties": false,
+      "properties": {
+        "forbidden_operations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "may_access_credentials": {
+          "type": "boolean"
+        },
+        "may_access_network": {
+          "type": "boolean"
+        },
+        "may_commit": {
+          "type": "boolean"
+        },
+        "may_push": {
+          "type": "boolean"
+        },
+        "network_policy": {
+          "type": "string"
+        },
+        "raw_evidence_policy": {
+          "enum": [
+            "none",
+            "artifact-root-only",
+            "markdown-summary-only",
+            "proposal-only"
+          ],
+          "type": "string"
+        },
+        "reads": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "requires_user_confirmation": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "risk_level": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        "runs_commands": {
+          "type": "boolean"
+        },
+        "uses_git": {
+          "type": "boolean"
+        },
+        "writes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "risk_level",
+        "reads",
+        "writes",
+        "runs_commands",
+        "uses_git",
+        "may_commit",
+        "may_push",
+        "may_access_network",
+        "may_access_credentials",
+        "requires_user_confirmation",
+        "forbidden_operations",
+        "raw_evidence_policy"
+      ],
+      "type": "object"
+    },
+    "routing": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_internal_name": {
+          "type": "string"
+        },
+        "direct_activation": {
+          "additionalProperties": false,
+          "properties": {
+            "allowed": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "syntax": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "allowed",
+            "syntax",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "prompt_packs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "public_menu_visible": {
+          "type": "boolean"
+        },
+        "references": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "selftests": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "templates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wizard_branches": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "public_menu_visible",
+        "wizard_branches",
+        "canonical_internal_name",
+        "direct_activation",
+        "prompt_packs",
+        "references",
+        "templates",
+        "selftests"
+      ],
+      "type": "object"
+    },
+    "runner_primitives": {
+      "type": "object"
+    },
+    "runtime": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_root_template": {
+          "type": "string"
+        },
+        "auto_agent_driver": {
+          "type": "string"
+        },
+        "blocked_by_default_drivers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "canonical_runner": {
+          "type": "string"
+        },
+        "context_root_write_policy": {
+          "type": "string"
+        },
+        "credential_policy": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "default_auto_driver": {
+          "type": "string"
+        },
+        "default_driver": {
+          "type": "string"
+        },
+        "default_foundation": {
+          "type": "string"
+        },
+        "default_mode": {
+          "type": "string"
+        },
+        "download_policy": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "raw_evidence_policy": {
+          "type": "string"
+        },
+        "requires_remote_debugging": {
+          "type": "boolean"
+        },
+        "runtime_artifact_root_template": {
+          "type": "string"
+        },
+        "runtime_code_root_kind": {
+          "type": "string"
+        },
+        "runtime_code_root_template": {
+          "type": "string"
+        },
+        "runtime_root_cli_supported": {
+          "type": "boolean"
+        },
+        "runtime_root_precedence": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sqlite_path_template": {
+          "type": "string"
+        },
+        "supported_adapters": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "supported_commands": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "supported_compiler_commands": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "supported_drivers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "supported_foundation_components": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "supported_orchestration_commands": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "supported_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "supported_wizard_bridge_commands": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "uses_ordinary_open_chrome": {
+          "type": "boolean"
+        },
+        "v0_2_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "v0_5_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "v0_6_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "v0_7_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "v0_8_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "v0_9_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "v1_0_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "v1_1_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wizard_bridge": {
+          "type": "object"
+        },
+        "worker_policy": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "workflow_artifact_root_template": {
+          "type": "string"
+        },
+        "workflow_execution_modes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "workflow_orchestrator": {
+          "type": "string"
+        },
+        "workflow_pattern_compiler": {
+          "type": "string"
+        },
+        "workflow_wizard_bridge": {
+          "type": "string"
+        },
+        "workflowd": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "scheduling": {
+      "additionalProperties": false,
+      "properties": {
+        "activation_priority": {
+          "enum": [
+            "required",
+            "likely",
+            "fallback",
+            "manual",
+            "internal-only",
+            "conditional"
+          ],
+          "type": "string"
+        },
+        "adaptive_concurrency": {
+          "type": "boolean"
+        },
+        "adaptive_concurrency_contract": {
+          "type": "object"
+        },
+        "agent_floor": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "baseline_target_agents": {
+          "oneOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "compatible_modules": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "compatible_skills": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "conflicting_skills": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "delegation_decision_gate": {
+          "type": "object"
+        },
+        "evidence_cache": {
+          "type": "string"
+        },
+        "habit_mode_requirement": {
+          "enum": [
+            "none",
+            "wuyong-habit",
+            "wuyong-habit-lite",
+            "wuyong-habit-full",
+            "wuyong-habit-ultra",
+            "playdown-plan-only",
+            "playdown-full"
+          ],
+          "type": "string"
+        },
+        "intent_signatures": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "menu_branches": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mode_hard_ceiling": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "spawn_driver": {
+          "type": "string"
+        },
+        "task_specific_ceiling_allowed": {
+          "type": "boolean"
+        },
+        "when_not_to_use": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "when_to_use": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "intent_signatures",
+        "when_to_use",
+        "when_not_to_use",
+        "menu_branches",
+        "activation_priority",
+        "habit_mode_requirement",
+        "compatible_skills",
+        "conflicting_skills"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "type": "string"
+    },
+    "skill": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "public_entry": {
+          "type": "boolean"
+        },
+        "role": {
+          "enum": [
+            "public-entry",
+            "execution-mode",
+            "task-intake",
+            "execution-support",
+            "workflow-runtime",
+            "evidence-knowledge",
+            "audit",
+            "internal-support",
+            "runtime-foundation"
+          ],
+          "type": "string"
+        },
+        "source_of_truth": {
+          "additionalProperties": false,
+          "properties": {
+            "skill_md": {
+              "type": "string"
+            },
+            "version_file": {
+              "type": "string"
+            },
+            "version_registry": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "version_registry",
+            "skill_md",
+            "version_file"
+          ],
+          "type": "object"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "path",
+        "role",
+        "public_entry",
+        "source_of_truth"
+      ],
+      "type": "object"
+    },
+    "spawn_driver": {
+      "type": "object"
+    },
+    "validation": {
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "covered_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "required_files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "required_markers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "trigger_eval_cases": {
+          "additionalProperties": false,
+          "properties": {
+            "should_not_trigger": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "should_trigger": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "should_trigger",
+            "should_not_trigger"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "required_files",
+        "required_markers",
+        "commands",
+        "covered_by",
+        "trigger_eval_cases"
+      ],
+      "type": "object"
+    },
+    "worktree_adapter": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "skill",
+    "scheduling",
+    "routing",
+    "risk",
+    "validation",
+    "notes",
+    "metadata_sync"
+  ],
+  "type": "object"
+}

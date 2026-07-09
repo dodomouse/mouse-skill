@@ -1,0 +1,30 @@
+项目: ""
+项目根目录: ""
+授权级别: "none"
+允许读取路径: []
+禁止触碰路径: []
+排除路径:
+  - node_modules
+  - dist
+  - build
+  - target
+  - .git
+  - .venv
+  - __pycache__
+允许写入代码地图: false
+代码地图输出目录: ".code-map"
+证据输出目录: ""
+允许命令:
+  - "read-file"
+  - "list-files"
+禁止命令:
+  - "git commit"
+  - "git push"
+  - "rm -rf"
+  - "curl"
+  - "wget"
+  - "npm install"
+  - "pip install"
+确认人: ""
+确认时间: ""
+备注: ""

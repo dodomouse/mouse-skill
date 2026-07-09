@@ -1,0 +1,163 @@
+{
+  "migration": {
+    "capability_changed": "skill.capability.json -> module.capability.json",
+    "entrypoint_changed": "SKILL.md -> MODULE.md",
+    "from_discoverable_skill": "wuyong-runtime-foundation",
+    "owner": "wuyong-task-wizard",
+    "to_internal_module": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation"
+  },
+  "module": {
+    "module_id": "wuyong-runtime-foundation",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION"
+    },
+    "version": "0.1"
+  },
+  "risk": {
+    "forbidden_operations": [
+      "force push",
+      "worker commit or push",
+      "old Supervisor / broker / bridge / worktree scheduler",
+      "tmux worker pool",
+      "browser control plane",
+      "HTTP server",
+      "raw evidence in Markdown-only context",
+      "AI-generated arbitrary script execution by default"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "authorized repository files",
+      "Slice Contract",
+      "Policy Decision",
+      "Runtime Observation Contract",
+      "Verification Gate evidence"
+    ],
+    "requires_user_confirmation": [
+      "candidate patch worktree creation",
+      "worktree cleanup",
+      "project runtime root initialization when it writes roots"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "authorized CONTEXT_ROOT deterministic runtime code only",
+      "authorized ARTIFACT_ROOT runtime artifacts only"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-runtime-foundation",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal module loaded only by wuyong-task-wizard module loader or explicit internal consumers; it must not be installed as a public discoverable Skill.",
+      "syntax": []
+    },
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/agent-result-cache.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/architecture.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/habit-integration.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/playdown-integration.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/project-root-layout.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/readonly-ref-analysis.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/runner-primitives.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/runtime-core.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/spawn-driver.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/wizard-integration.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/workflow-integration.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/worktree-adapter.md"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/linux/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/windows/self-test.ps1"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/cache-entry.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/foundation-manifest.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/primitive-contract.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/runtime-state.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/runtime.policy.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/spawn-request.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/spawn-result.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/worktree-request.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/worktree-result.schema.json"
+    ],
+    "wizard_branches": [
+      "code-analysis",
+      "large-playdown",
+      "control-plane",
+      "closeout"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-habit",
+      "wuyong-code-map",
+      "wuyong-workflow-runtime"
+    ],
+    "conflicting_skills": [],
+    "habit_mode_requirement": "wuyong-habit-full",
+    "intent_signatures": [
+      "runtime core",
+      "spawn driver",
+      "worktree adapter",
+      "agent result cache",
+      "runner primitives",
+      "project runtime root"
+    ],
+    "menu_branches": [
+      "code-analysis",
+      "large-playdown",
+      "control-plane",
+      "closeout"
+    ],
+    "when_not_to_use": [
+      "Do not ask users to choose wuyong-runtime-foundation as a public entry.",
+      "Ordinary tasks that do not need runtime state, spawn, cache, worktree or primitive planning.",
+      "Unrelated tasks."
+    ],
+    "when_to_use": [
+      "internal shared runtime foundation for runtime core, spawn driver, worktree adapter, agent result cache and runner primitives.",
+      "Use when runtime roots, real delegation planning, read-only ref scan, cache lookup/store or runner primitive planning is needed."
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 scripts/validate_internal_modules.py",
+      "python3 scripts/build_internal_module_registry.py --check",
+      "python3 scripts/run_internal_module_routing_selftest.py",
+      "python3 scripts/run_routing_consistency_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/module.capability.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:"
+    ]
+  }
+}

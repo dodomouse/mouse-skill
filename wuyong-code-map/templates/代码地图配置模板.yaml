@@ -1,0 +1,46 @@
+项目: ""
+实现根目录: ""
+代码地图根目录: ".code-map"
+授权文件: ".code-map/授权.yaml"
+忽略文件: ".code-mapignore"
+允许路径: []
+禁止触碰路径:
+  - ".code-map/evidence/raw"
+排除路径:
+  - node_modules
+  - dist
+  - build
+  - target
+  - .git
+  - .venv
+  - __pycache__
+输出:
+  扫描计划: ".code-map/扫描计划.json"
+  扫描结果: ".code-map/扫描结果.json"
+  结构结果: ".code-map/结构结果.json"
+  索引目录: ".code-map/index"
+  图谱目录: ".code-map/graph"
+  review目录: ".code-map/review"
+  explorer目录: ".code-map/explorer"
+  报告目录: ".code-map/reports"
+  share_pack目录: ".code-map/share-pack"
+置信度:
+  默认: "未验证"
+  已验证必须有证据: true
+  AI_only允许已验证: false
+扫描:
+  全量扫描: true
+  增量扫描: true
+  运行验证: false
+  no_touch命中时读取内容: false
+  安装依赖: false
+  执行项目命令: false
+图谱:
+  source_fingerprint: ""
+  stale_graph允许阻断级review: false
+导出:
+  dashboard是事实源: false
+  share_pack包含raw_evidence: false
+  share_pack包含local_scratch: false
+  share_pack包含intermediate: false
+  share_pack包含diff_overlay: false

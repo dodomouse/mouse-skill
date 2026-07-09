@@ -1,0 +1,8 @@
+{
+  "required": [
+    "run_id",
+    "status",
+    "spawn_requests"
+  ],
+  "schema_version": "1.0"
+}

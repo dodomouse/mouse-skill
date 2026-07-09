@@ -1,0 +1,21 @@
+# Skill Governance Metadata
+
+- skill_name:
+- owner:
+- version:
+- scope:
+- allowed_tools:
+- never:
+- review_required: true / false
+- reviewer:
+- retire_policy:
+- usage_metrics:
+  - reuse_count:
+  - rework_rate:
+  - risk_interceptions:
+  - knowledge_promotions:
+  - false_positive_triggers:
+  - missed_triggers:
+- metrics_status: measured / not-yet-measured / not-applicable
+- last_reviewed_at:
+- next_review_trigger:

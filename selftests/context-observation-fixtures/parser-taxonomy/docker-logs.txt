@@ -1,0 +1,10 @@
+2026-05-13T09:00:00Z worker-1 INFO polling queue depth=3
+2026-05-13T09:00:01Z worker-1 INFO polling queue depth=3
+2026-05-13T09:00:02Z worker-1 INFO polling queue depth=3
+2026-05-13T09:00:03Z api WARN retrying database connection attempt=1
+2026-05-13T09:00:04Z api WARN retrying database connection attempt=2
+2026-05-13T09:00:05Z api ERROR failed to connect password=fake_fixture_password
+2026-05-13T09:00:06Z api ERROR failed to connect password=fake_fixture_password
+2026-05-13T09:00:07Z worker-2 INFO heartbeat task=abc
+2026-05-13T09:00:08Z worker-2 INFO heartbeat task=abc
+2026-05-13T09:00:09Z worker-2 INFO heartbeat task=abc

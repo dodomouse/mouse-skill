@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shared Memory Agent Finding",
+  "type": "object",
+  "required": [
+    "finding_id",
+    "task_id",
+    "run_id",
+    "agent_id",
+    "summary",
+    "evidence_refs"
+  ],
+  "properties": {
+    "finding_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "agent_id": {
+      "type": "string"
+    },
+    "context_item_id": {
+      "type": "string"
+    },
+    "dedupe_key": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "evidence_refs": {
+      "type": "array"
+    },
+    "conflict": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

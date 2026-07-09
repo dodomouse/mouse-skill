@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "artifact_index_path": {
+      "type": "string"
+    },
+    "checkpoint_is_verification_gate": {
+      "const": false
+    },
+    "conflict_count": {
+      "type": "integer"
+    },
+    "current_status": {
+      "type": "string"
+    },
+    "finding_summary": {
+      "type": "object"
+    },
+    "next_action": {
+      "type": "string"
+    },
+    "raw_evidence_policy": {
+      "const": "artifact-root-only"
+    },
+    "resume_packet_path": {
+      "type": "string"
+    },
+    "result_counts": {
+      "type": "object"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "status": {
+      "const": "checkpoint_summary_ready"
+    },
+    "verification_status": {
+      "type": "string"
+    },
+    "workflow_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "workflow_id",
+    "run_id",
+    "current_status",
+    "result_counts",
+    "finding_summary",
+    "conflict_count",
+    "next_action",
+    "artifact_index_path",
+    "resume_packet_path",
+    "verification_status",
+    "raw_evidence_policy",
+    "checkpoint_is_verification_gate"
+  ],
+  "type": "object"
+}

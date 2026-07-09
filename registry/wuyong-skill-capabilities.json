@@ -1,0 +1,247 @@
+{
+  "drift": {
+    "items": [],
+    "status": "PASS"
+  },
+  "generated_at": "2026-07-09T04:06:48Z",
+  "schema_version": "1.0",
+  "skills": [
+    {
+      "activation_priority": "required",
+      "capability_path": "wuyong-task-wizard/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-task-wizard",
+      "path": "wuyong-task-wizard",
+      "public_entry": true,
+      "requires_user_confirmation": [
+        "explicit scaffold gate",
+        "explicit publish gate",
+        "commit package",
+        "push requires separate confirmation",
+        "PR creation",
+        "ordinary non-interrupt desktop input requires desktop-input-authorized:<exact-input>"
+      ],
+      "risk_level": "high",
+      "role": "public-entry",
+      "runs_commands": true,
+      "source_hash": "sha256:39442a958241ab2180be8264e21134a6c49396896f5113999c8c00ff4699cdd3",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "2.28",
+      "wizard_branches": []
+    },
+    {
+      "activation_priority": "likely",
+      "capability_path": "wuyong-habit-ultra/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-habit-ultra",
+      "path": "wuyong-habit-ultra",
+      "public_entry": false,
+      "requires_user_confirmation": [
+        "真实写入 allowed paths 前需用户确认或已有任务授权",
+        "commit / push / credentials / network 必须由 task-wizard 具体 route、publish gate 或目标 skill 单独授权；habit profile 兼容入口不自带这些能力",
+        "raw evidence 只能写 ARTIFACT_ROOT，不得写 Markdown-only context",
+        "没有真实 spawn_agent evidence 时不得写 agent_spawn_status=satisfied"
+      ],
+      "risk_level": "high",
+      "role": "execution-mode",
+      "runs_commands": true,
+      "source_hash": "sha256:d64e59e1ba5140eefc50a52c1a4ec1c3fb22ece5e81e252c510fff8c66720858",
+      "sync_status": "PASS",
+      "uses_git": true,
+      "version": "0.6",
+      "wizard_branches": [
+        "code-analysis",
+        "large-playdown"
+      ]
+    },
+    {
+      "activation_priority": "likely",
+      "capability_path": "wuyong-code-map/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-code-map",
+      "path": "wuyong-code-map",
+      "public_entry": false,
+      "requires_user_confirmation": [
+        "scan a real project root",
+        "write any project .code-map directory",
+        "read or write user-specified external knowledge roots"
+      ],
+      "risk_level": "medium",
+      "role": "internal-support",
+      "runs_commands": true,
+      "source_hash": "sha256:1a08c7a7cd32abda4787290a63816bd8447af282dedf0fbc56bc52a63ee98077",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "0.8",
+      "wizard_branches": [
+        "code-analysis",
+        "takeover",
+        "large-task",
+        "publish"
+      ]
+    },
+    {
+      "activation_priority": "likely",
+      "capability_path": "wuyong-business-map/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": true,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-business-map",
+      "path": "wuyong-business-map",
+      "public_entry": false,
+      "requires_user_confirmation": [
+        "TARGET_KB_ROOT scan",
+        "target knowledge base write",
+        "private, internal, paid, login-only, cookie-backed, restricted, or customer source access",
+        "public document generation from internal source",
+        "commit or push"
+      ],
+      "risk_level": "medium",
+      "role": "evidence-knowledge",
+      "runs_commands": true,
+      "source_hash": "sha256:f3b3d91774217e07959fdd7e67fbb576c17661df549f6d47a72dbdea65c24093",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "0.3",
+      "wizard_branches": [
+        "code-analysis",
+        "large-playdown",
+        "small-task",
+        "takeover",
+        "closeout"
+      ]
+    },
+    {
+      "activation_priority": "required",
+      "capability_path": "wuyong-workflow-runtime/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-workflow-runtime",
+      "path": "wuyong-workflow-runtime",
+      "public_entry": false,
+      "requires_user_confirmation": [
+        "写入 allowed_writes 之外的路径",
+        "扩大 active slice 边界",
+        "使用内部或未公开资料作为对外证据",
+        "commit or push",
+        "访问网络或凭据"
+      ],
+      "risk_level": "high",
+      "role": "workflow-runtime",
+      "runs_commands": true,
+      "source_hash": "sha256:b5d24e9666dafd35ae170003b69d04a595ad27a20d3d2d7c538e34b6a869150c",
+      "sync_status": "PASS",
+      "uses_git": true,
+      "version": "1.2",
+      "wizard_branches": [
+        "code-analysis",
+        "large-playdown",
+        "takeover",
+        "small-task"
+      ]
+    },
+    {
+      "activation_priority": "conditional",
+      "capability_path": "wuyong-optimize-test/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-optimize-test",
+      "path": "wuyong-optimize-test",
+      "public_entry": false,
+      "requires_user_confirmation": [
+        "before waiving tests",
+        "before writing outside <IMPLEMENTATION_ROOT>/test",
+        "before changing runner configuration",
+        "before commit or push"
+      ],
+      "risk_level": "medium",
+      "role": "execution-support",
+      "runs_commands": true,
+      "source_hash": "sha256:45e510cf38470450bc6f8f0edc22e2f7f59d76f1a50d4946e46c74d7741d10b1",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "0.1",
+      "wizard_branches": [
+        "bugfix",
+        "small-task",
+        "large-playdown.vertical-slice",
+        "publish.push"
+      ]
+    },
+    {
+      "activation_priority": "manual",
+      "capability_path": "wuyong-loop-task/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-loop-task",
+      "path": "wuyong-loop-task",
+      "public_entry": false,
+      "requires_user_confirmation": [
+        "before any write outside the loop task output root",
+        "before auto execution",
+        "before worktree creation",
+        "before commit/push"
+      ],
+      "risk_level": "medium",
+      "role": "workflow-runtime",
+      "runs_commands": true,
+      "source_hash": "sha256:ca326b3bef5be165b616434cdc15cb7cfd68827238b25536c3b28e2692fe5287",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "0.1",
+      "wizard_branches": []
+    },
+    {
+      "activation_priority": "manual",
+      "capability_path": "wuyong-check-version/skill.capability.json",
+      "may_access_credentials": false,
+      "may_access_network": true,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-check-version",
+      "path": "wuyong-check-version",
+      "public_entry": false,
+      "requires_user_confirmation": [
+        "before running any suggested upgrade command",
+        "before writing outside this skill directory",
+        "before commit or push"
+      ],
+      "risk_level": "high",
+      "role": "internal-support",
+      "runs_commands": true,
+      "source_hash": "sha256:8aff90533f8f6f505b3315a206a416df3cd483588f326420edc8d4493021b6c7",
+      "sync_status": "PASS",
+      "uses_git": true,
+      "version": "0.1",
+      "wizard_branches": [
+        "small-task",
+        "healthcheck"
+      ]
+    }
+  ],
+  "source_of_truth": {
+    "version_registry": "wuyong-skill-versions.md"
+  },
+  "sync": {
+    "source_hashes_included": true,
+    "stale_skills": [],
+    "status": "PASS"
+  }
+}
