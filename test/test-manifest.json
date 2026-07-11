@@ -197,8 +197,16 @@
       "updated_at": "2026-07-08T00:00:00Z"
     },
     {
+      "acceptance": [
+        "Migrated and retired visible skill names are covered by legacy-invocation-map.json.",
+        "Route records expose builtin_modules, optional_modules, conditional_pending_modules and optional_discoverable_skills while retaining optional_skills compatibility.",
+        "Key high-risk or core internal modules define non-empty when_to_load and when_not_to_load policy.",
+        "Visible installed stale internal modules are detected or pruned before install/current-install validation."
+      ],
       "case_id": "internal-module-migration-20260708",
-      "type": "migration-regression",
+      "command": "python3 scripts/run_all_checks.py --mode quick --format json --summary-only",
+      "evidence": "codex_artifact/test-evidence/internal-module-migration-quick-output.txt",
+      "last_result": "pass",
       "source_change": [
         "wuyong-skill-versions.md",
         "skill-map.md",
@@ -218,16 +226,24 @@
         "test/test_behavior_suites.py",
         "test/test_skill_function_contracts.py"
       ],
-      "command": "python3 scripts/run_all_checks.py --mode quick --format json --summary-only",
-      "last_result": "pass",
-      "evidence": "codex_artifact/test-evidence/internal-module-migration-quick-output.txt",
-      "acceptance": [
-        "Migrated and retired visible skill names are covered by legacy-invocation-map.json.",
-        "Route records expose builtin_modules, optional_modules, conditional_pending_modules and optional_discoverable_skills while retaining optional_skills compatibility.",
-        "Key high-risk or core internal modules define non-empty when_to_load and when_not_to_load policy.",
-        "Visible installed stale internal modules are detected or pruned before install/current-install validation."
-      ],
+      "type": "migration-regression",
       "updated_at": "2026-07-08T00:00:00Z"
+    },
+    {
+      "acceptance": [],
+      "case_id": "codexmgr-command-wrapper-regression-20260711",
+      "command": "python3 scripts/run_codexmgr_start_scripts_selftest.py",
+      "evidence": "codex_artifact/mouse-skill/release-v1-0/run-20260711T164248+0800/raw-output/codexmgr-start-scripts-green.txt",
+      "last_result": "pass",
+      "source_change": [
+        "codexmgr/scripts/start_codexmgr.command",
+        "codexmgr/scripts/stop_codexmgr.command"
+      ],
+      "test_files": [
+        "test/test_behavior_suites.py"
+      ],
+      "type": "regression",
+      "updated_at": "2026-07-11T08:58:53Z"
     }
   ],
   "generated_case_count": 11274,

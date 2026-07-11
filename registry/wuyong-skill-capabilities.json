@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-07-09T06:10:05Z",
+  "generated_at": "2026-07-11T09:04:45Z",
   "schema_version": "1.0",
   "skills": [
     {
@@ -52,7 +52,7 @@
       "risk_level": "high",
       "role": "execution-mode",
       "runs_commands": true,
-      "source_hash": "sha256:d64e59e1ba5140eefc50a52c1a4ec1c3fb22ece5e81e252c510fff8c66720858",
+      "source_hash": "sha256:54c5a5fcff09e5fb5ecd2ed6f6788b95bf9a23a41f0d0d4602897fb7ee244e8a",
       "sync_status": "PASS",
       "uses_git": true,
       "version": "0.6",

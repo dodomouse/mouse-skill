@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-09T04:06:28Z",
+    "last_synced_at": "2026-07-11T09:04:44Z",
     "manual_fields": [
       "scheduling",
       "risk",
@@ -17,7 +17,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:d64e59e1ba5140eefc50a52c1a4ec1c3fb22ece5e81e252c510fff8c66720858",
+      "aggregate": "sha256:54c5a5fcff09e5fb5ecd2ed6f6788b95bf9a23a41f0d0d4602897fb7ee244e8a",
       "algorithm": "sha256",
       "files": {
         "prompt-packs/healthcheck.md": "sha256:924c8108271ce43c6bcc90153b5a9afb0227bb3c6206c75d5bb03aec42572091",
@@ -38,7 +38,7 @@
         "wuyong-habit-ultra/scripts/self-test.ps1": "sha256:2adbd069997de5f2c94b67f9fa605f56b9913866e4c879b1ef7743512517807e",
         "wuyong-habit-ultra/scripts/self-test.sh": "sha256:e69cc74cd6502fbfc8783072220c18375d1619d410b147fd543499238ce13462",
         "wuyong-habit-ultra/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
-        "wuyong-habit-ultra/scripts/windows/self-test.ps1": "sha256:23ff5e01eb461c221062af43ef16e31e46c17c8df533c303a8369a2e3f9b29df",
+        "wuyong-habit-ultra/scripts/windows/self-test.ps1": "sha256:d284b268bfd6fb31f67f99635c77a72b698394f1b9d2366a79668562ec54bcbf",
         "wuyong-habit-ultra/templates/agent-evidence-template.md": "sha256:3fe267bdfc1f81332d0c5bffa75dc1b5aac9ebd610bb704b7806c27ece621f98",
         "wuyong-habit-ultra/templates/code-map-output-template.md": "sha256:95e4cf2c734e58ce8b6fe3460f19a9839108cb4c75b867e2d06c13e0d60979f3"
       }
