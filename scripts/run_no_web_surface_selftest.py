@@ -137,7 +137,9 @@ CODEXMGR_FORBIDDEN = (
 )
 
 
-def run_cli(*args: str, timeout: int = 20, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+# Full healthchecks execute this selftest through run_tracked_python.py, which also wraps nested
+# repo Python commands and may need Git-blob fallbacks for protected sources on Windows.
+def run_cli(*args: str, timeout: int = 60, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     merged_env = os.environ.copy()
     if env:
         merged_env.update(env)

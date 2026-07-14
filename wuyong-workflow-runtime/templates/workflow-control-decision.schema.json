@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Workflow Control Decision",
+  "description": "Pure wizard workflow admission decision; it is not workflow execution evidence.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["control-only", "contract-required", "full-runtime", "blocked"]
+    },
+    "reason": {"type": "string", "minLength": 1},
+    "boundary_status": {
+      "type": "string",
+      "enum": ["satisfied", "blocked"]
+    },
+    "required_boundaries": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
+    "missing_boundaries": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
+    "materialized_work_unit_count": {"type": "integer", "minimum": 0},
+    "compile_required": {"type": "boolean"},
+    "foundation_required": {"type": "boolean"},
+    "artifact_persistence_required": {"type": "boolean"},
+    "requested_habit_profile": {
+      "type": "string",
+      "enum": ["lite", "full", "ultra", "auto", "not-required"]
+    },
+    "resolved_habit_profile": {
+      "type": "string",
+      "enum": ["lite", "full", "ultra", "not-required"]
+    },
+    "habit_profile_authority": {"const": "wuyong-habit"},
+    "habit_profile_binding_status": {
+      "type": "string",
+      "enum": ["pending", "resolved", "not-required"]
+    },
+    "workflow_control_execution_ready": {"type": "boolean"},
+    "serial_critical_section": {"type": "boolean"},
+    "workflow_admission_version": {"const": "v2"}
+  },
+  "required": [
+    "status",
+    "reason",
+    "boundary_status",
+    "required_boundaries",
+    "missing_boundaries",
+    "materialized_work_unit_count",
+    "compile_required",
+    "foundation_required",
+    "artifact_persistence_required",
+    "requested_habit_profile",
+    "resolved_habit_profile",
+    "habit_profile_authority",
+    "habit_profile_binding_status",
+    "workflow_control_execution_ready",
+    "serial_critical_section",
+    "workflow_admission_version"
+  ]
+}

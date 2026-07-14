@@ -25,6 +25,9 @@
     "codex_context",
     "codex_artifact"
   ],
+  "policy_decision": {
+    "decision": "allow"
+  },
   "primary_goal": "Compile workflow patterns into Workflow Runtime Contract JSON",
   "primary_output": "Workflow Runtime Contract accepted by workflow_orchestrator.py",
   "slice_id": "slice-workflow-pattern-compiler-selftest",

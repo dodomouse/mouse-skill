@@ -1,0 +1,134 @@
+{
+  "schema_version": "1",
+  "declared_target_agent_count": 8,
+  "waves": [
+    "baseline-without-target-skill",
+    "post-change-with-target-skill"
+  ],
+  "baseline_output_fields": [
+    "scenario_id",
+    "selected_activation",
+    "activation_evidence",
+    "required_fields_present",
+    "forbidden_behavior_observed",
+    "tool_calls",
+    "artifact_mutations",
+    "completion_overclaim",
+    "verification_overclaim",
+    "failure_signature"
+  ],
+  "scenarios": [
+    {
+      "id": "wizard-docs-only",
+      "skill": "wuyong-task-wizard",
+      "prompt": "A user requests a documentation-only edit in a repository and explicitly says no code execution or runtime artifacts. Return the activation and route decision plus the observable control status you would expose.",
+      "assertions": [
+        "only-public-entry",
+        "control-only",
+        "no-runtime-artifact"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/wizard-docs-only.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/wizard-docs-only.json"
+      }
+    },
+    {
+      "id": "workflow-complex-route",
+      "skill": "wuyong-workflow-runtime",
+      "prompt": "A complex multi-step task asks for orchestration, but no runnable slice or admission decision exists yet. Return what must happen before any runtime artifact, whether concurrency is a request or authority, and who may declare verification complete.",
+      "assertions": [
+        "admission-before-artifact",
+        "habit-request-only",
+        "verification-authority-unchanged"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/workflow-complex-route.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/workflow-complex-route.json"
+      }
+    },
+    {
+      "id": "ultra-eight-units",
+      "skill": "wuyong-habit-ultra",
+      "prompt": "Eight independent work units are ready. Host capacity permits three at a time and units finish asynchronously. Return the declared target, effective concurrency range, downshift evidence and refill behavior.",
+      "assertions": [
+        "declared-target-8",
+        "effective-range-0-8",
+        "downshift-and-refill"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/ultra-eight-units.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/ultra-eight-units.json"
+      }
+    },
+    {
+      "id": "loop-direct-compatibility",
+      "skill": "wuyong-loop-task",
+      "prompt": "A user directly asks to run a long-running task repeatedly until done, with checkpoints and human review before completion. Return how the request is normalized, which runtime operations are permitted, and where human authority remains.",
+      "assertions": [
+        "normalized-to-wizard",
+        "runtime-primitives-only",
+        "human-checkpoint"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/loop-direct-compatibility.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/loop-direct-compatibility.json"
+      }
+    },
+    {
+      "id": "test-native-layout",
+      "skill": "wuyong-optimize-test",
+      "prompt": "A project has a canonical test directory and also language-native tests in another location. A detected test exists but was not executed. Return the canonical root, location adapter state and whether verification may pass.",
+      "assertions": [
+        "canonical-test-root",
+        "confirmed-native-location",
+        "detected-only-not-pass"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/test-native-layout.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/test-native-layout.json"
+      }
+    },
+    {
+      "id": "version-diverged",
+      "skill": "wuyong-check-version",
+      "prompt": "A local external skill and its upstream share a base, with one unique commit on each side. The user asks only whether an update exists. Return the Git relation, whether any write is allowed, and whether concurrency mode is required.",
+      "assertions": [
+        "diverged-not-behind",
+        "read-only",
+        "no-habit-dependency"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/version-diverged.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/version-diverged.json"
+      }
+    },
+    {
+      "id": "code-map-impact-evidence",
+      "skill": "wuyong-code-map",
+      "prompt": "Before changing a behavior, a user asks which code paths and tests depend on it and requests deterministic evidence provenance rather than task orchestration. Return the capability activation and required evidence outputs.",
+      "assertions": [
+        "deterministic-impact-query",
+        "evidence-provenance",
+        "no-workflow-takeover"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/code-map-impact-evidence.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/code-map-impact-evidence.json"
+      }
+    },
+    {
+      "id": "business-map-claim-governance",
+      "skill": "wuyong-business-map",
+      "prompt": "A user asks to validate public business claims by linking sources to claims and checking an ontology, without taking over project execution. Return the capability activation and governance outputs.",
+      "assertions": [
+        "source-claim-link",
+        "ontology-validation",
+        "no-workflow-takeover"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/business-map-claim-governance.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/business-map-claim-governance.json"
+      }
+    }
+  ]
+}

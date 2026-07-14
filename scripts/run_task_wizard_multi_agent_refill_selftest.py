@@ -105,27 +105,43 @@ def intent() -> dict[str, Any]:
     return {
         "selected_menu_branch": "5",
         "task_kind": "large-playdown",
-        "explicit_skill_calls": ["wuyong-task-wizard", "wuyong-habit-full", "wuyong-workflow-runtime"],
+        "explicit_skill_calls": ["wuyong-task-wizard", "wuyong-workflow-runtime"],
         "user_text": "启用多 agents，尽可能并发执行，agent 结束后继续启动新的 agent",
         "expected_deliverables": ["analysis", "fix", "verification", "report"],
         "multi_deliverable_task": True,
         "user_requested_multi_agent": True,
         "user_requested_workflow_runtime": True,
         "workflow_route_requested": True,
+        "policy_decision": {"decision": "allow"},
+        "test_oracle_contract": {"status": "pass"},
     }
 
 
 def check_docs(problems: list[str]) -> None:
     wizard = read_text(ROOT / "wuyong-task-wizard" / "SKILL.md")
     template = read_text(ROOT / "wuyong-task-wizard" / "templates" / "task-wizard-output-template.md")
-    for label, text in (("wuyong-task-wizard/SKILL.md", wizard), ("task-wizard-output-template.md", template)):
-        expect("continuous_refill" in text, f"{label} must expose continuous_refill", problems)
-        expect("no_refill_requires_downshift_record" in text, f"{label} must require no-refill downshift record", problems)
-        expect("host_capability_required" in text, f"{label} must preserve host capability downshift", problems)
+    for marker in ("continuous_refill", "no_refill_requires_downshift_record", "host_capability_required"):
+        expect(marker in wizard, f"wuyong-task-wizard/SKILL.md must expose {marker}", problems)
     expect("Default Workflow Runtime / Playdown Decomposition Gate" in wizard, "wizard must define default workflow/playdown decomposition gate", problems)
-    expect("default_workflow_playdown_decomposition_gate" in template, "template must expose default workflow/playdown decomposition gate", problems)
-    expect("default_multi_agent_rule: spawn_when_host_available_and_ready_independent_work_units_gte_2" in template, "template must expose default multi-agent spawn rule", problems)
     expect("wuyong-workflow-runtime" in wizard and "wuyong-task-playdown" in wizard and "wuyong-habit" in wizard, "wizard must keep workflow/playdown/habit default controllers", problems)
+    expected_sections = [
+        "instruction_summary:",
+        "route:",
+        "workflow_control_decision:",
+        "current_slice:",
+        "delegation_summary:",
+        "verification_decision:",
+        "result_or_next_decision:",
+    ]
+    try:
+        default_block = template.split("```yaml\n", 1)[1].split("\n```", 1)[0]
+    except IndexError:
+        problems.append("task-wizard-output-template.md must contain the default YAML output block")
+    else:
+        actual_sections = [line.strip() for line in default_block.splitlines() if line.strip()]
+        expect(actual_sections == expected_sections, f"template seven-field envelope mismatch: {actual_sections!r}", problems)
+    expect("详细 ledger 只在" in template and "嵌套内容" in template, "template must keep detailed control data conditional and nested", problems)
+    expect("Habit/Delegation" in template and "Runtime/Foundation" in template, "template must name nested delegation/runtime ledgers", problems)
 
 
 def check_route_packet(problems: list[str]) -> None:
@@ -161,8 +177,10 @@ def check_route_packet(problems: list[str]) -> None:
     expect(hint.get("continuous_refill_required") is True, "packet must require continuous refill", problems)
     expect(hint.get("silent_no_spawn_allowed") is False, "packet must forbid silent no_spawn", problems)
     expect(hint.get("no_refill_requires_downshift_record") is True, "packet must require downshift when no refill", problems)
-    expect(packet.get("continuous_refill", {}).get("enabled") is True, "packet must include continuous_refill.enabled", problems)
-    expect(packet.get("continuous_refill", {}).get("target_profile") == "ultra", "workflow runtime must upgrade refill target profile to ultra", problems)
+    refill = packet.get("continuous_refill", {})
+    expect(refill.get("enabled") is True, "packet must include continuous_refill.enabled", problems)
+    expect(refill.get("target_profile") == "auto", "implicit workflow profile must remain auto until canonical habit resolves it", problems)
+    expect(refill.get("baseline_refill_target") is None, "implicit auto profile must not prefill a concrete refill baseline", problems)
     suggested_units = packet.get("suggested_work_units", [])
     expect(len(suggested_units) >= 4, "packet must suggest at least four work units", problems)
     check_canonical_work_units(suggested_units, problems)

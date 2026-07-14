@@ -22,10 +22,10 @@ ACTIVE_FILES_WITHOUT_LEGACY_NAME = (
     Path("WUYONG_SKILL_CLUSTER.md"),
     Path("skill-map.md"),
     Path("wuyong-task-wizard/references/internal-skill-coverage.md"),
+    Path("wuyong-task-wizard/SKILL.md"),
 )
 
 LEGACY_ALIAS_FILES = (
-    Path("wuyong-task-wizard/SKILL.md"),
     Path("docs/legacy/wuyong-technical-writer-migration.md"),
 )
 

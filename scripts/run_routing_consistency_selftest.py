@@ -104,8 +104,19 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     prompt_path = root / "prompt-packs" / "task-wizard.md"
     template_path = root / "wuyong-task-wizard" / "templates" / "task-wizard-output-template.md"
     workflow_capability_path = root / "wuyong-workflow-runtime" / "skill.capability.json"
+    workflow_integration_path = root / "wuyong-workflow-runtime" / "references" / "wizard-integration.md"
+    runtime_contract_path = root / "wuyong-workflow-runtime" / "references" / "runtime-contract.md"
 
-    required_paths = (routing_path, coverage_path, wizard_path, prompt_path, template_path, workflow_capability_path)
+    required_paths = (
+        routing_path,
+        coverage_path,
+        wizard_path,
+        prompt_path,
+        template_path,
+        workflow_capability_path,
+        workflow_integration_path,
+        runtime_contract_path,
+    )
     for path in (*required_paths, *(root / rel for rel in ROOT_ROUTING_DOCS)):
         if not path.exists():
             problems.append(f"missing file: {path.relative_to(root).as_posix()}")
@@ -117,6 +128,8 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     wizard = read_text(wizard_path)
     prompt = read_text(prompt_path)
     template = read_text(template_path)
+    workflow_integration = read_text(workflow_integration_path)
+    runtime_contract = read_text(runtime_contract_path)
     root_doc_texts = {
         rel.as_posix(): read_text(root / rel)
         for rel in ROOT_ROUTING_DOCS
@@ -142,14 +155,14 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         if any(line.startswith(f"| {branch} |") for line in routing.splitlines()):
             problems.append(f"routing matrix must not expose public menu branch row: {branch}")
 
-    combined = routing + wizard + prompt + template
+    combined = routing + wizard + prompt + template + workflow_integration + runtime_contract
     for marker in (
         "public menu removed",
         "public_menu_count: 0",
         "Instruction Analysis",
-        "Task Decomposition",
+        "Playdown Decomposition Gate",
         "required_route_skills",
-        "Workflow Runtime Control",
+        "Workflow Admission / Control",
         "continuous_refill",
         "wuyong-workflow-runtime",
         "wuyong-task-playdown",
@@ -160,10 +173,35 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
             problems.append(f"task wizard docs missing no-menu marker: {marker}")
     if "Default Workflow Runtime / Playdown Decomposition Gate" not in routing:
         problems.append("routing matrix must define Default Workflow Runtime / Playdown Decomposition Gate")
-    if "default_workflow_playdown_decomposition_gate" not in template:
-        problems.append("task wizard template must expose default_workflow_playdown_decomposition_gate")
-    if "default_concurrency_controller: wuyong-habit" not in template:
-        problems.append("task wizard template must expose default_concurrency_controller: wuyong-habit")
+    expected_default_fields = (
+        "instruction_summary",
+        "route",
+        "workflow_control_decision",
+        "current_slice",
+        "delegation_summary",
+        "verification_decision",
+        "result_or_next_decision",
+    )
+    default_field_lines = tuple(
+        match.group(1)
+        for line in template.splitlines()
+        if (match := re.fullmatch(r"([a-z][a-z0-9_]*):", line))
+    )
+    if default_field_lines != expected_default_fields:
+        problems.append(
+            "task wizard template must expose the exact seven-field default envelope in order: "
+            f"expected={expected_default_fields!r}, actual={default_field_lines!r}"
+        )
+    if "`workflow_control_gate_status=pending-admission`" not in template:
+        problems.append("task wizard template must expose workflow_control_gate_status=pending-admission")
+    legacy_default_fields = {
+        "default_workflow_playdown_decomposition_gate",
+        "default_concurrency_controller",
+    }
+    if legacy_default_fields & set(default_field_lines):
+        problems.append("legacy workflow/concurrency controls must not remain default top-level fields")
+    if "嵌套内容" not in template or "Habit/Delegation" not in template:
+        problems.append("detailed workflow and concurrency controls must be described as nested ledger content")
     for forbidden in (
         "default public menu exactly 6",
         "public menu exactly 6",
@@ -189,7 +227,7 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         problems.append("wuyong-workflow-runtime must not become a public task-wizard menu item")
     if "workflow-runtime" not in wizard:
         problems.append("task wizard docs must include workflow-runtime route control")
-    if "selected_route_source" not in wizard or "not_applicable_menu_removed" not in wizard + template:
+    if "selected_route_source" not in combined or "not_applicable_menu_removed" not in combined:
         problems.append("task wizard docs must replace selected_menu_branch routing with selected_route_source/no-menu status")
     declared_bridge_commands = set(workflow_runtime_runtime.get("supported_wizard_bridge_commands", []))
     required_bridge_commands = {
@@ -201,33 +239,27 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     }
     if not required_bridge_commands <= declared_bridge_commands:
         problems.append(f"workflow runtime capability missing wizard bridge commands: {sorted(required_bridge_commands - declared_bridge_commands)}")
-    if "workflow_wizard_bridge.py" not in wizard:
+    if "workflow_wizard_bridge.py" not in workflow_integration:
         problems.append("task wizard docs must describe workflow_wizard_bridge.py route helper")
-    if "branch_inference_status" not in wizard:
+    if "branch_inference_status" not in workflow_integration:
         problems.append("task wizard docs must describe workflow route branch_inference_status")
-    if "\u53ea\u6709 active Slice Contract \u53ef\u7528\u540e\u624d\u542f\u7528" not in wizard:
+    if "\u53ea\u6709 active Slice Contract \u53ef\u7528\u540e\u624d\u542f\u7528" not in workflow_integration:
         problems.append("workflow route skills must be lazy-loaded only after active Slice Contract exists")
-    required_v10_features = {
-        "wizard-route-packet",
-        "wizard-pattern-recommendation",
-        "wizard-compile-bridge",
-        "wizard-resume-bridge",
-        "context-safe-wizard-summary",
-        "no-menu-instruction-analysis-route",
-        "wizard-foundation-preflight",
-        "wizard-route-provided-inputs",
-        "branch-inference-status",
-        "wizard-bridge-cli-consistency-guard",
-        "artifact-root-output-guard",
-        "route-id-input-hash",
-        "wizard-next-action-record",
-        "helper-cli-consistency-guard",
-        "workflow-runtime-release-readiness",
+    required_current_features = {
+        "admission-before-artifact",
+        "control-only-no-runtime-artifact",
+        "required-executable-route-admission-control",
+        "public-workflow-modifier",
+        "canonical-habit-profile-authority",
+        "implicit-auto-profile-resolution",
+        "artifact-root-only",
+        "verification-gate-completion-authority",
     }
-    declared_v10_features = set(workflow_runtime_runtime.get("v1_0_features", []))
-    if not required_v10_features <= declared_v10_features:
-        problems.append(f"workflow runtime capability missing v1.0 feature markers: {sorted(required_v10_features - declared_v10_features)}")
-    if "route packet" not in wizard or "\u4e0d\u80fd\u66ff\u4ee3 Verification Gate" not in wizard:
+    declared_current_features = set(workflow_runtime_runtime.get("current_features", []))
+    if not required_current_features <= declared_current_features:
+        problems.append(f"workflow runtime capability missing current feature markers: {sorted(required_current_features - declared_current_features)}")
+    completion_boundary = workflow_integration + runtime_contract
+    if "route packet" not in completion_boundary or "\u4e0d\u80fd\u66ff\u4ee3 Verification Gate" not in completion_boundary:
         problems.append("task wizard docs must state route/resume/checkpoint packets are not Verification Gate")
 
     large_row = rows.get("large-playdown", "")

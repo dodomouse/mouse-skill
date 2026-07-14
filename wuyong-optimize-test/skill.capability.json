@@ -8,8 +8,11 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-09T04:06:29Z",
+    "last_synced_at": "2026-07-14T02:33:59Z",
     "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
       "scheduling",
       "risk",
       "notes",
@@ -17,17 +20,16 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:45e510cf38470450bc6f8f0edc22e2f7f59d76f1a50d4946e46c74d7741d10b1",
+      "aggregate": "sha256:e4e0a284ea98bcd1a6bbca63e5d45dea5f515effdc990ac245515b00f6a8d9f2",
       "algorithm": "sha256",
       "files": {
-        "prompt-packs/task-wizard.md": "sha256:7038c4b74f9bd4c064efe7752a2e851876c43a48eebecf1c93367cd4cce3d3d2",
         "wuyong-optimize-test/README.md": "sha256:9e65ec882310b2b311f33cbaa64780a2649be137ef46eb0b85750cacca2f6af2",
-        "wuyong-optimize-test/SKILL.md": "sha256:25cc5673499f0fa92638a08418564b04b15d541a9fac742477cb0e9c72385b8c",
-        "wuyong-optimize-test/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
+        "wuyong-optimize-test/SKILL.md": "sha256:4cfc47efee49353116a90c403b09dd6d4e4eb2ef57ca217693e50cb80af225cf",
+        "wuyong-optimize-test/VERSION": "sha256:88930bd051d214a973581b9492a5ca110aea3fdd5dc65a68bc444b6173877bbd",
         "wuyong-optimize-test/references/completion-status-policy.md": "sha256:6db50a5e1cddba861cebaddcd8f227c59c450bfeec0916f5e381885e79a68c17",
-        "wuyong-optimize-test/references/framework-adapter-policy.md": "sha256:6eb04b3eaddd1ab61e12baa341347a8e9db40c4eefd696aff392fd9dbdf80001",
-        "wuyong-optimize-test/references/project-test-root-contract.md": "sha256:11e90abe1dd004adad714e01927287d6a734ef5d9a59b8506faf05840c13c72a",
-        "wuyong-optimize-test/references/test-cochange-policy.md": "sha256:00004737913b1f7e5515d846460df4555922047196334177ce65201d64bd357c",
+        "wuyong-optimize-test/references/framework-adapter-policy.md": "sha256:dd72303cf63216acb3f888094f5798907ac3ca6e0b8d29e5afcdb9891b001512",
+        "wuyong-optimize-test/references/project-test-root-contract.md": "sha256:3e90abdb2470481f4fb8f0321598c7a5e70082f3a3abdd85859de7137b261511",
+        "wuyong-optimize-test/references/test-cochange-policy.md": "sha256:e94aec6f5ec70b4fd06ae801039f511f06a1e60f99f18f66f02ce0ef98219f51",
         "wuyong-optimize-test/references/test-delta-contract.md": "sha256:8fbe98508540d2cc63e5b2e0e3d7664e4ed33422940701413efcbe79c96a1fa9",
         "wuyong-optimize-test/scripts/install.ps1": "sha256:e5036c7c5ccbff5e38ebae6c07d3a584d5f9d547211aa92b4a76556cff7c6d56",
         "wuyong-optimize-test/scripts/install.sh": "sha256:81a8351ecdc236082e8b9759ec584d58d33a7c345f9bae3bcee07793e01223fb",
@@ -35,19 +37,19 @@
         "wuyong-optimize-test/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-optimize-test/scripts/macos/install.sh": "sha256:1a3de67b94c9896b11f6d159fc9efdc648b4659cbd1093799bcf8c007d14abcb",
         "wuyong-optimize-test/scripts/macos/self-test.sh": "sha256:e95f11b05767ad7c79e0ce108ed7d8bbddb68374d26e8291adb7522c0e500c37",
-        "wuyong-optimize-test/scripts/optimize_test.py": "sha256:7219388f306b36fc47fb5df0b217a2b8af0de4d6b1238d0139c89122163e16f8",
-        "wuyong-optimize-test/scripts/run_case_matrix.py": "sha256:b4f7a573ceb3dd2159933cb64685b3cd376d470cb17385e3eaeae4929b6c1372",
-        "wuyong-optimize-test/scripts/self-test.ps1": "sha256:89eb85f2cb4c52f92c79fec6d6fb1983220804501f54ba798f9ef45cc1b1e2fd",
-        "wuyong-optimize-test/scripts/self-test.sh": "sha256:c4d90da794d31619d27960b09a2d59d2984473f2edc30607815089559bb8d2a1",
+        "wuyong-optimize-test/scripts/optimize_test.py": "sha256:b6dd051659da0f194a6f4d2d6144632b246f1b390b881cd00199114123f3bc3c",
+        "wuyong-optimize-test/scripts/run_case_matrix.py": "sha256:013e7da01d74553f6fbc577543d6b05069925d3a7088f62bb25be03b62a7476e",
+        "wuyong-optimize-test/scripts/self-test.ps1": "sha256:6f190076c7a73a4aba85d55bc14c449eaaf25ae4b5b138835574e30eab25cdf9",
+        "wuyong-optimize-test/scripts/self-test.sh": "sha256:0d25fc85853e762a37f05d0b4e83aceb3ebb15320964af0305428917f768d012",
         "wuyong-optimize-test/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-optimize-test/scripts/windows/self-test.ps1": "sha256:f9cc1e6ac322dc3a015bc31b5f356c67992842375ea102cbb47f96a4c6c36bdb",
         "wuyong-optimize-test/templates/test-case.md": "sha256:f023f504d721a5a214e532395621d2e7f2446188445ef2f3f5a86d78b40ad555",
-        "wuyong-optimize-test/templates/test-change-contract.json": "sha256:62225fed7943db17516b2845982b8998b86ae7df6aa2f44a915075a3725a0e04",
-        "wuyong-optimize-test/templates/test-change-contract.json.source": "sha256:62225fed7943db17516b2845982b8998b86ae7df6aa2f44a915075a3725a0e04",
+        "wuyong-optimize-test/templates/test-change-contract.json": "sha256:d0d3d0f88bd3b4b37f298b641ca4b0a15b2ca57f02512023dec947ef205aec4e",
+        "wuyong-optimize-test/templates/test-change-contract.json.source": "sha256:d0d3d0f88bd3b4b37f298b641ca4b0a15b2ca57f02512023dec947ef205aec4e",
         "wuyong-optimize-test/templates/test-cochange-report.md": "sha256:0edb570e8bbb299f66a86f9a1b141701f8ecae5fb3f304382538cc29e697fc96",
         "wuyong-optimize-test/templates/test-gap-report.md": "sha256:cea3e0d4a3fae62176ed0c5f3ce89b03be12d0012bdc732cbbd39a8db61a5506",
-        "wuyong-optimize-test/templates/test-manifest.json": "sha256:72e2f02015fec4c7dc3d3fc08c150251ac16ebec6703cb945997a4572a987ef2",
-        "wuyong-optimize-test/templates/test-manifest.json.source": "sha256:72e2f02015fec4c7dc3d3fc08c150251ac16ebec6703cb945997a4572a987ef2"
+        "wuyong-optimize-test/templates/test-manifest.json": "sha256:98e5d348260814545e040890bc23dd76fac2c815ceb2084fe4e59ba7b2af1ebd",
+        "wuyong-optimize-test/templates/test-manifest.json.source": "sha256:98e5d348260814545e040890bc23dd76fac2c815ceb2084fe4e59ba7b2af1ebd"
       }
     },
     "sync_tool": "scripts/sync_skill_capabilities.py"
@@ -103,6 +105,7 @@
     "canonical_internal_name": "wuyong-optimize-test",
     "direct_activation": {
       "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=test-cochange",
       "reason": "User may explicitly request the test co-change gate, while task-wizard may also mount it conditionally in write slices.",
       "syntax": [
         "$wuyong-optimize-test",
@@ -114,6 +117,7 @@
     },
     "prompt_packs": [],
     "public_menu_visible": false,
+    "public_modifier": false,
     "references": [
       "wuyong-optimize-test/references/completion-status-policy.md",
       "wuyong-optimize-test/references/framework-adapter-policy.md",
@@ -135,12 +139,28 @@
       "wuyong-optimize-test/selftests/invalid-bugfix-without-regression.json.source",
       "wuyong-optimize-test/selftests/invalid-code-change-without-test.json",
       "wuyong-optimize-test/selftests/invalid-code-change-without-test.json.source",
+      "wuyong-optimize-test/selftests/invalid-confirmed-location-junction-outside-root.json",
+      "wuyong-optimize-test/selftests/invalid-confirmed-location-junction-outside-root.json.source",
+      "wuyong-optimize-test/selftests/invalid-confirmed-location-outside-root.json",
+      "wuyong-optimize-test/selftests/invalid-confirmed-location-outside-root.json.source",
+      "wuyong-optimize-test/selftests/invalid-detected-only-tests-location.json",
+      "wuyong-optimize-test/selftests/invalid-detected-only-tests-location.json.source",
+      "wuyong-optimize-test/selftests/invalid-pass-without-command-or-evidence.json",
+      "wuyong-optimize-test/selftests/invalid-pass-without-command-or-evidence.json.source",
       "wuyong-optimize-test/selftests/invalid-strict-missing-test-file.json",
       "wuyong-optimize-test/selftests/invalid-strict-missing-test-file.json.source",
+      "wuyong-optimize-test/selftests/invalid-test-change-contract-link-outside-root.json",
+      "wuyong-optimize-test/selftests/invalid-test-change-contract-link-outside-root.json.source",
       "wuyong-optimize-test/selftests/invalid-test-outside-test-root.json",
       "wuyong-optimize-test/selftests/invalid-test-outside-test-root.json.source",
       "wuyong-optimize-test/selftests/valid-code-change-with-test.json",
       "wuyong-optimize-test/selftests/valid-code-change-with-test.json.source",
+      "wuyong-optimize-test/selftests/valid-confirmed-colocated-go-test.json",
+      "wuyong-optimize-test/selftests/valid-confirmed-colocated-go-test.json.source",
+      "wuyong-optimize-test/selftests/valid-confirmed-src-test-location.json",
+      "wuyong-optimize-test/selftests/valid-confirmed-src-test-location.json.source",
+      "wuyong-optimize-test/selftests/valid-confirmed-tests-location.json",
+      "wuyong-optimize-test/selftests/valid-confirmed-tests-location.json.source",
       "wuyong-optimize-test/selftests/valid-docs-only-no-test-required.json",
       "wuyong-optimize-test/selftests/valid-docs-only-no-test-required.json.source",
       "wuyong-optimize-test/selftests/valid-existing-test-root.json",
@@ -209,8 +229,9 @@
       "发现代码 diff 没有对应测试用例"
     ]
   },
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "skill": {
+    "discoverable": true,
     "name": "wuyong-optimize-test",
     "path": "wuyong-optimize-test",
     "public_entry": false,
@@ -220,7 +241,7 @@
       "version_file": "wuyong-optimize-test/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1"
+    "version": "0.2"
   },
   "validation": {
     "commands": [
@@ -239,9 +260,10 @@
       "Test Co-change Gate",
       "<IMPLEMENTATION_ROOT>/test",
       "test-manifest.json",
-      "behavior code change",
+      "confirmed_native_location",
+      "detected-only",
       "waived_by_user",
-      "artifact-root-only"
+      "completion_authority: Verification Gate"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

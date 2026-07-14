@@ -56,6 +56,50 @@ def evidence(mode: str, count: int) -> list[dict[str, Any]]:
     return rows
 
 
+def provenance_inputs(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "spawn_driver_results": [
+            {
+                "status": "OK",
+                "provenance_source": "wuyong-runtime-foundation.spawn-driver",
+                "runtime_agent_id": row.get("runtime_agent_id"),
+                "spawn_call_id": row.get("spawn_call_id"),
+                "work_unit_id": row.get("work_unit_id"),
+            }
+            for row in rows
+        ],
+        "runtime_inventory": {
+            "status": "observed",
+            "source": "host_runtime_inventory",
+            "agent_ids": [
+                str(row.get("runtime_agent_id") or row.get("spawn_call_id") or "")
+                for row in rows
+            ],
+        },
+    }
+
+
+def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
+    matched = sorted(
+        [
+            {
+                "runtime_agent_id": str(item.get("runtime_agent_id") or item.get("spawn_call_id") or ""),
+                "work_unit_id": str(item.get("work_unit_id") or ""),
+                "status": str(item.get("status") or "").lower(),
+            }
+            for item in claim.get("evidence", [])
+            if isinstance(item, dict)
+        ],
+        key=lambda item: item["runtime_agent_id"],
+    )
+    return {
+        "status": "verified",
+        "verifier_source": "codex_host_runtime",
+        "matched_runtime_ids": [item["runtime_agent_id"] for item in matched],
+        "matched_runtime_work_units": matched,
+    }
+
+
 def cleanup_ok(status: str = "not_needed") -> dict[str, object]:
     return {
         "agent_cleanup_status": status,
@@ -85,16 +129,19 @@ def ready_unit(work_unit_id: str, scope: str, scope_key: str) -> dict[str, objec
 
 
 def gate(mode: str, count: int, *, spawn_status: str = "satisfied", task_agent_ceiling: int | None = None) -> dict[str, Any]:
+    rows = evidence(mode, count)
     return evaluate_habit_gate(
         mode,
         count,
-        evidence(mode, count),
+        rows,
         spawn_status,
         "execution",
         cleanup_result=cleanup_ok(),
         codex_process_name=HABIT_PROCESS_NAME,
+        provenance_verifier=host_provenance_verifier,
         task_agent_ceiling=task_agent_ceiling,
         concurrency_inputs={
+            **provenance_inputs(rows),
             "habit_mode": mode,
             "task_phase": "execution",
             "active_agent_count": count,
@@ -184,7 +231,14 @@ def main() -> int:
         result = gate(mode, count)
         if result["activation_status"] != "satisfied":
             problems.append(f"{mode} above old caps must satisfy when evidence is valid")
-        if result["mode_hard_ceiling"] is not None or result["no_static_agent_ceiling"] is not True:
+        if mode == "wuyong-habit-ultra":
+            if (
+                result["mode_hard_ceiling"] != 8
+                or result["no_static_agent_ceiling"] is not False
+                or result["static_agent_cap_enabled"] is not True
+            ):
+                problems.append("Ultra cumulative evidence may exceed 8 but its simultaneous pool ceiling must remain 8")
+        elif result["mode_hard_ceiling"] is not None or result["no_static_agent_ceiling"] is not True:
             problems.append(f"{mode} must report no static mode ceiling")
         if len(result["agent_evidence_runtime_ids"]) != count or len(result["agent_evidence_work_unit_ids"]) != count:
             problems.append(f"{mode} above-floor evidence must preserve unique runtime/work unit ids")
@@ -260,14 +314,17 @@ def main() -> int:
     if evaluate_habit_gate("wuyong-habit-ultra", 8, ultra_missing_shards, "satisfied", "execution", cleanup_result=cleanup_ok())["activation_status"] == "satisfied":
         problems.append("ultra with fewer than 4 distinct semantic shard scopes must block")
 
+    target_partial_rows = evidence("wuyong-habit-full", 4)
     target_partial = evaluate_habit_gate(
         "wuyong-habit-full",
         4,
-        evidence("wuyong-habit-full", 4),
+        target_partial_rows,
         "satisfied",
         "execution",
         cleanup_result=cleanup_ok(),
+        provenance_verifier=host_provenance_verifier,
         concurrency_inputs={
+            **provenance_inputs(target_partial_rows),
             "habit_mode": "wuyong-habit-full",
             "task_phase": "execution",
             "active_agent_count": 4,
@@ -299,7 +356,9 @@ def main() -> int:
         "satisfied",
         "execution",
         cleanup_result=cleanup_ok(),
+        provenance_verifier=host_provenance_verifier,
         concurrency_inputs={
+            **provenance_inputs(batch_evidence),
             "habit_mode": "wuyong-habit-full",
             "task_phase": "execution",
             "active_agent_count": 4,

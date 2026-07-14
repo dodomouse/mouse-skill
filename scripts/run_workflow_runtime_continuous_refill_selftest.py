@@ -51,6 +51,57 @@ def expect(condition: bool, message: str, problems: list[str]) -> None:
         problems.append(message)
 
 
+def check_profile_contract(
+    label: str,
+    contract: dict[str, Any],
+    requested: str,
+    resolved: str,
+    binding: str,
+    baseline: int,
+    problems: list[str],
+) -> None:
+    expect(contract.get("canonical_habit_skill") == "wuyong-habit", f"{label} must keep wuyong-habit as sole authority", problems)
+    expect(contract.get("requested_habit_profile") == requested, f"{label} requested profile mismatch: {contract}", problems)
+    expect(contract.get("resolved_habit_profile") == resolved, f"{label} resolved profile mismatch: {contract}", problems)
+    expect(contract.get("habit_profile_binding_status") == binding, f"{label} binding status mismatch: {contract}", problems)
+    projected_profile = resolved if binding == "resolved" else requested
+    projection_source = "resolved_habit_profile" if binding == "resolved" else "requested_habit_profile"
+    expect(contract.get("habit_profile") == projected_profile, f"{label} legacy habit_profile projection mismatch", problems)
+    requested_skill_projection = "wuyong-habit-ultra" if requested == "ultra" else "wuyong-habit"
+    expect(contract.get("requested_skill") == requested_skill_projection, f"{label} legacy requested_skill projection mismatch", problems)
+    expect(contract.get("legacy_profile_projection_source") == projection_source, f"{label} legacy profile projection source mismatch", problems)
+    expect(contract.get("legacy_profile_projection_authority") == "none", f"{label} legacy projection must not become profile authority", problems)
+    expect(contract.get("legacy_alias_used") is False, f"{label} must not claim a legacy alias call from a profile projection", problems)
+    expect(contract.get("baseline_target_preference") == baseline, f"{label} baseline target mismatch", problems)
+    refill = contract.get("continuous_refill", {})
+    expect(refill.get("target_profile") == projected_profile, f"{label} refill profile mismatch: {refill}", problems)
+    expect(refill.get("baseline_refill_target") == baseline, f"{label} refill baseline mismatch: {refill}", problems)
+    expected_ceiling = 8 if projected_profile == "ultra" else None
+    expect(contract.get("mode_hard_ceiling") == expected_ceiling, f"{label} hard ceiling mismatch", problems)
+
+
+def check_contract_validation(
+    label: str,
+    contract_path: Path,
+    problems: list[str],
+    *,
+    expected_valid: bool = True,
+) -> None:
+    rc, payload = run_json(
+        [
+            sys.executable,
+            str(ORCHESTRATOR),
+            "validate-contract",
+            "--contract",
+            str(contract_path),
+            "--format",
+            "json",
+        ]
+    )
+    actual_valid = rc == 0 and payload.get("status") == "OK"
+    expect(actual_valid is expected_valid, f"{label} validator result mismatch: {payload}", problems)
+
+
 def check_canonical_work_units(label: str, units: list[dict[str, Any]], problems: list[str]) -> None:
     for index, unit in enumerate(units):
         missing = sorted(field for field in REQUIRED_WORK_UNIT_FIELDS if field not in unit)
@@ -109,12 +160,18 @@ def sample_intent() -> dict[str, Any]:
     return {
         "selected_menu_branch": "5",
         "task_kind": "large-playdown",
-        "explicit_skill_calls": ["wuyong-task-wizard", "wuyong-habit-full", "wuyong-workflow-runtime"],
+        "explicit_skill_calls": ["wuyong-task-wizard", "wuyong-workflow-runtime"],
         "user_text": "启用多 agents，尽可能并发执行，agent 结束后继续启动新的 agent",
         "expected_deliverables": ["analysis", "diagram", "fix", "verification", "report", "audit"],
         "multi_deliverable_task": True,
         "user_requested_multi_agent": True,
         "user_requested_workflow_runtime": True,
+        "policy_decision": {"decision": "allow"},
+        "test_oracle_contract": {"status": "pass"},
+        "canonical_habit_resolution": {
+            "canonical_habit_skill": "wuyong-habit",
+            "habit_profile": "full",
+        },
     }
 
 
@@ -189,6 +246,7 @@ def check_ultra_workflow_fallback_materialization(problems: list[str]) -> None:
         plan = plan_adaptive_concurrency(
             {
                 "requested_skill": "wuyong-habit-ultra",
+                "requested_profile": "ultra",
                 "task_phase": "execution",
                 "host_delegation_capability": "available",
                 "runtime_spawn_capacity": 8,
@@ -197,9 +255,19 @@ def check_ultra_workflow_fallback_materialization(problems: list[str]) -> None:
                 "ready_work_units": units,
             }
         )
+        expect(plan.get("declared_target_agent_count") == 8, f"workflow Ultra must declare target 8: {plan}", problems)
+        expect(plan.get("concurrent_pool_target") == 8, f"workflow Ultra concurrent pool target must be 8: {plan}", problems)
+        expect(plan.get("continuous_refill_target") == 8, f"workflow Ultra refill target must be 8: {plan}", problems)
         expect(plan.get("desired_target_agent_count") == 8, f"ultra fallback must keep desired target 8: {plan}", problems)
-        expect(plan.get("effective_target_agent_count", 0) >= 5, f"ultra fallback should match the highest materialized count, not 3: {plan}", problems)
-        expect(plan.get("spawn_batch_size", 0) >= 5, f"ultra fallback should expose at least five first-wave spawns: {plan}", problems)
+        expect(plan.get("effective_target_agent_count") == 8, f"eight workflow units and capacity eight must yield effective target 8: {plan}", problems)
+        expect(plan.get("spawn_batch_size") == 8, f"workflow Ultra first wave must contain eight spawns: {plan}", problems)
+        first_wave_ids = [str(unit.get("work_unit_id") or "") for unit in plan.get("runnable_now", [])]
+        expect(len(first_wave_ids) == 8 and len(set(first_wave_ids)) == 8, f"workflow Ultra first wave must contain eight unique units: {plan}", problems)
+        expect(
+            plan.get("downshift_record", {}).get("required") is False,
+            f"workflow Ultra with eight conflict-free units and capacity eight must not downshift: {plan}",
+            problems,
+        )
 
 def check_bridge_and_contract(problems: list[str]) -> None:
     with tempfile.TemporaryDirectory() as tmp:
@@ -233,7 +301,9 @@ def check_bridge_and_contract(problems: list[str]) -> None:
         expect(len(classified_units) >= 4, "classify must suggest at least four work units", problems)
         check_canonical_work_units("classified.suggested_work_units", classified_units, problems)
         check_dependency_and_auditor_semantics("classified.suggested_work_units", classified_units, problems)
-        expect(classified.get("continuous_refill", {}).get("baseline_refill_target") == 8, "workflow route must use ultra refill baseline 8", problems)
+        classified_refill = classified.get("continuous_refill", {})
+        expect(classified_refill.get("target_profile") == "auto", "implicit workflow route must remain auto before refill scheduling", problems)
+        expect(classified_refill.get("baseline_refill_target") is None, "implicit auto route must not prefill a concrete baseline", problems)
 
         runtime_root = root / "runtime"
         packet_cmd = [
@@ -257,6 +327,45 @@ def check_bridge_and_contract(problems: list[str]) -> None:
         expect(rc == 0 and packet.get("status") == "wizard_workflow_route_packet_ready", f"route packet failed: {packet}", problems)
         expect(packet.get("continuous_refill", {}).get("enabled") is True, "route packet must include continuous_refill.enabled", problems)
         expect(packet.get("runtime_execution_layer", {}).get("status") == "disabled", "non-execution route packet must keep runtime execution disabled", problems)
+
+        bridge_contract_path = runtime_root / "bridge-full-contract.json"
+        bridge_compile_cmd = [
+            sys.executable,
+            str(BRIDGE),
+            "compile-from-wizard",
+            "--slice-contract",
+            str(slice_path),
+            "--intent",
+            str(intent_path),
+            "--implementation-root",
+            str(ROOT),
+            "--runtime-root",
+            str(runtime_root),
+            "--output",
+            str(bridge_contract_path),
+            "--format",
+            "json",
+        ]
+        rc, bridge_compiled = run_json(bridge_compile_cmd)
+        expect(
+            rc == 0 and bridge_compiled.get("status") == "wizard_workflow_compiled",
+            f"bridge compile-from-wizard failed: {bridge_compiled}",
+            problems,
+        )
+        if bridge_contract_path.exists():
+            bridge_contract = json.loads(bridge_contract_path.read_text(encoding="utf-8"))
+            check_profile_contract(
+                "bridge auto-resolved-full contract",
+                bridge_contract,
+                "auto",
+                "full",
+                "resolved",
+                4,
+                problems,
+            )
+            check_contract_validation("bridge full contract", bridge_contract_path, problems)
+        else:
+            problems.append("bridge compile-from-wizard did not create its contract")
         packet_units = packet.get("suggested_work_units", [])
         expect(len(packet_units) >= 4, "route packet must include suggested work units", problems)
         check_canonical_work_units("packet.suggested_work_units", packet_units, problems)
@@ -288,7 +397,30 @@ def check_bridge_and_contract(problems: list[str]) -> None:
         refill = contract.get("continuous_refill", {})
         expect(refill.get("enabled") is True, "contract must enable continuous_refill", problems)
         expect(refill.get("maintain_until_exhausted") is True, "contract must maintain until exhausted", problems)
-        expect(refill.get("baseline_refill_target") == 8, "contract must use baseline refill target 8", problems)
+        expect(refill.get("baseline_refill_target") == 4, "default compiler contract must use full refill target 4", problems)
+        check_profile_contract("default compiler contract", contract, "full", "not-required", "pending", 4, problems)
+        check_contract_validation("default compiler contract", contract_path, problems)
+        invalid_pending_contract = dict(contract)
+        invalid_pending_contract["resolved_habit_profile"] = "full"
+        invalid_pending_path = root / "invalid-pending-resolved-contract.json"
+        write_json(invalid_pending_path, invalid_pending_contract)
+        check_contract_validation(
+            "pending contract claiming resolved profile",
+            invalid_pending_path,
+            problems,
+            expected_valid=False,
+        )
+        invalid_not_required_contract = dict(contract)
+        invalid_not_required_contract["habit_profile_binding_status"] = "not-required"
+        invalid_not_required_contract["resolved_habit_profile"] = "not-required"
+        invalid_not_required_path = root / "invalid-new-not-required-binding.json"
+        write_json(invalid_not_required_path, invalid_not_required_contract)
+        check_contract_validation(
+            "new profile contract with not-required binding",
+            invalid_not_required_path,
+            problems,
+            expected_valid=False,
+        )
         contract_units = contract.get("work_units", [])
         runtime_execution = contract.get("runtime_execution_layer", {})
         expect("runtime_execution_skill" in contract.get("after_decompose_hooks", []), "contract must include runtime execution after_decompose hook", problems)
@@ -329,6 +461,12 @@ def check_bridge_and_contract(problems: list[str]) -> None:
             "compile-from-work-units",
             "--slice-contract",
             str(slice_path),
+            "--requested-habit-profile",
+            "ultra",
+            "--resolved-habit-profile",
+            "not-required",
+            "--habit-profile-binding-status",
+            "pending",
             "--work-units",
             str(executable_work_units_path),
             "--pattern",
@@ -342,7 +480,11 @@ def check_bridge_and_contract(problems: list[str]) -> None:
         ]
         rc, executable_compiled = run_json(executable_compile_cmd)
         expect(rc == 0 and executable_compiled.get("status") == "written", f"compile executable work units failed: {executable_compiled}", problems)
-        executable_contract = json.loads(executable_contract_path.read_text(encoding="utf-8"))
+        executable_contract = json.loads(executable_contract_path.read_text(encoding="utf-8")) if executable_contract_path.exists() else {}
+        expect(bool(executable_contract), "explicit Ultra compiler command must create a contract", problems)
+        if executable_contract:
+            check_profile_contract("explicit Ultra compiler contract", executable_contract, "ultra", "not-required", "pending", 8, problems)
+            check_contract_validation("explicit Ultra compiler contract", executable_contract_path, problems)
         executable_runtime = executable_contract.get("runtime_execution_layer", {})
         expect(executable_runtime.get("status") == "ready", "explicit executable work unit must make runtime execution layer ready", problems)
         expect(executable_runtime.get("executable_work_unit_count") == 1, "runtime execution layer must count explicit executable work unit", problems)
@@ -377,12 +519,15 @@ def check_bridge_and_contract(problems: list[str]) -> None:
             auditor_peer["scope_key"] = "audit:peer"
             auditor_plan = plan_adaptive_concurrency(
                 {
-                    "requested_skill": "wuyong-habit-full",
+                    "requested_skill": "wuyong-habit",
+                    "requested_profile": "full",
                     "task_phase": "execution",
                     "host_delegation_capability": "available",
                     "runtime_spawn_capacity": 4,
                     "current_active_agent_count": 0,
                     "closed_agent_count": 2,
+
+
                     "continuous_refill": True,
                     "remaining_readonly_auditor_units": 2,
                     "ready_work_units": [auditor, auditor_peer],
@@ -390,7 +535,133 @@ def check_bridge_and_contract(problems: list[str]) -> None:
             )
             expect(auditor_plan.get("continuous_refill", {}).get("refill_unit_kind") == "auditor", f"readonly workflow auditor must remain auditor kind: {auditor_plan.get('continuous_refill')}", problems)
             expect(auditor_plan.get("spawn_batch_size") == 2, f"readonly workflow auditor refill must spawn both auditors: {auditor_plan.get('spawn_batch_size')}", problems)
+    legacy_contract_path = ROOT / "wuyong-workflow-runtime" / "selftests" / "sample-workflow-contract.json"
+    check_contract_validation(
+        "legacy Ultra contract compatibility",
+        legacy_contract_path,
+        problems,
+    )
 
+
+def check_compiler_profile_matrix(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        slice_path = root / "slice.json"
+        refs_path = root / "refs.json"
+        output_path = root / "lite-ref-contract.json"
+        write_json(slice_path, sample_slice())
+        write_json(
+            refs_path,
+            {
+                "repo_identity": "workflow-profile-selftest",
+                "refs": [
+                    {
+                        "label": "main branch",
+                        "ref": "refs/heads/main",
+                    }
+                ],
+            },
+        )
+        rc, compiled = run_json(
+            [
+                sys.executable,
+                str(COMPILER),
+                "compile-ref-matrix-analysis",
+                "--slice-contract",
+                str(slice_path),
+                "--refs",
+                str(refs_path),
+                "--workflow-id",
+                "wf-lite-ref-profile",
+                "--output",
+                str(output_path),
+                "--requested-habit-profile",
+                "lite",
+                "--resolved-habit-profile",
+                "not-required",
+                "--habit-profile-binding-status",
+                "pending",
+                "--format",
+                "json",
+            ]
+        )
+        expect(rc == 0 and compiled.get("status") == "written", f"lite ref compiler failed: {compiled}", problems)
+        contract = json.loads(output_path.read_text(encoding="utf-8")) if output_path.exists() else {}
+        expect(bool(contract), "lite ref compiler must create a contract", problems)
+        if contract:
+            check_profile_contract("lite ref compiler contract", contract, "lite", "not-required", "pending", 2, problems)
+            check_contract_validation("lite ref compiler contract", output_path, problems)
+
+        for resolved_profile, baseline in (("lite", 2), ("full", 4), ("ultra", 8)):
+            matrix_output = root / f"auto-resolved-{resolved_profile}.json"
+            rc, matrix_compiled = run_json(
+                [
+                    sys.executable,
+                    str(COMPILER),
+                    "compile-from-slice",
+                    "--slice-contract",
+                    str(slice_path),
+                    "--pattern",
+                    "fan-out-and-synthesize",
+                    "--workflow-id",
+                    f"wf-auto-{resolved_profile}",
+                    "--output",
+                    str(matrix_output),
+                    "--requested-habit-profile",
+                    "auto",
+                    "--resolved-habit-profile",
+                    resolved_profile,
+                    "--habit-profile-binding-status",
+                    "resolved",
+                    "--format",
+                    "json",
+                ]
+            )
+            expect(rc == 0 and matrix_compiled.get("status") == "written", f"auto->{resolved_profile} compiler failed: {matrix_compiled}", problems)
+            matrix_contract = json.loads(matrix_output.read_text(encoding="utf-8")) if matrix_output.exists() else {}
+            expect(bool(matrix_contract), f"auto->{resolved_profile} compiler must create a contract", problems)
+            if matrix_contract:
+                check_profile_contract(
+                    f"auto->{resolved_profile} contract",
+                    matrix_contract,
+                    "auto",
+                    resolved_profile,
+                    "resolved",
+                    baseline,
+                    problems,
+                )
+                check_contract_validation(f"auto->{resolved_profile} contract", matrix_output, problems)
+
+        for label, requested, resolved, binding in (
+            ("auto-pending", "auto", "not-required", "pending"),
+            ("explicit-ultra-mismatch", "ultra", "full", "resolved"),
+        ):
+            invalid_output = root / f"invalid-{label}.json"
+            rc, invalid = run_json(
+                [
+                    sys.executable,
+                    str(COMPILER),
+                    "compile-from-slice",
+                    "--slice-contract",
+                    str(slice_path),
+                    "--pattern",
+                    "fan-out-and-synthesize",
+                    "--workflow-id",
+                    f"wf-invalid-{label}",
+                    "--output",
+                    str(invalid_output),
+                    "--requested-habit-profile",
+                    requested,
+                    "--resolved-habit-profile",
+                    resolved,
+                    "--habit-profile-binding-status",
+                    binding,
+                    "--format",
+                    "json",
+                ]
+            )
+            expect(rc != 0 and invalid.get("status") == "FAIL", f"{label} compiler input must be rejected: {invalid}", problems)
+            expect(not invalid_output.exists(), f"{label} must not create a runnable contract", problems)
 
 def check_orchestrator_markers(problems: list[str]) -> None:
     text = read_text(ORCHESTRATOR)
@@ -400,6 +671,7 @@ def check_orchestrator_markers(problems: list[str]) -> None:
 
 def main() -> int:
     problems: list[str] = []
+    check_compiler_profile_matrix(problems)
     check_ultra_workflow_fallback_materialization(problems)
     check_bridge_and_contract(problems)
     check_orchestrator_markers(problems)

@@ -1,6 +1,6 @@
 # Workflow Runtime Contract
 
-Workflow Runtime Contract 是当前 active slice 内的动态工作流执行协议。它不是跨 slice scheduler，不替代 task-wizard、Slice Contract 或 canonical habit。
+Workflow Runtime Contract 是当前 active slice 内、经过 `Workflow Admission / Control` 后的动态工作流协议。它不是跨 slice scheduler，不替代 task-wizard、Slice Contract、canonical habit 或 Verification Gate；`control-only` admission 不创建本 contract。
 
 ## Required Fields
 
@@ -20,8 +20,10 @@ verification_command:
 done_when:
 stop_when:
 runtime_mode: dynamic_workflow
+workflow_control_decision: contract-required | full-runtime
+admission_before_artifact: true
 workflow_execution_mode: manual | managed-auto-readonly | managed-auto-within-contract | managed-auto-gated
-workflow_auto_authorization_source: wizard-forced-workflow-runtime | explicit-workflow-skill | route_modifier-workflow-runtime | explicit-user-confirmation
+workflow_auto_authorization_source: wizard-forced-workflow-runtime | legacy-direct-call-normalized-to-route-modifier | route_modifier-workflow-runtime | explicit-user-confirmation
 auto_background_runtime: false
 auto_agent_execution: false
 auto_write_policy: blocked | within-contract-gated | explicit-confirmation-required
@@ -40,8 +42,10 @@ pattern_plan:
   skeleton_only: false
   automatic_loop_execution:
 canonical_habit_skill: wuyong-habit
-habit_profile: ultra
-requested_skill: wuyong-habit-ultra
+habit_profile_authority: wuyong-habit
+requested_habit_profile: lite | full | ultra | auto
+resolved_habit_profile:
+declared_target_agent_count:
 execution_plan_status: allowed | blocked | planning_required
 spawn_decision: spawn | no_spawn | blocked | partial
 desired_target_agent_count:
@@ -60,7 +64,8 @@ synthesis_strategy:
 evidence_schema:
 artifact_policy:
 verification_gate:
-completion_decision: done | partial | blocked | unverified | out_of_scope
+completion_candidate: completed | partial | blocked | unverified | out_of_scope
+completion_authority: Verification Gate
 ```
 
 ## Work Unit Fields
@@ -296,9 +301,11 @@ route packet 至少包含：
   "status": "wizard_workflow_route_packet_ready",
   "route_id": "...",
   "slice_id": "...",
-  "selected_menu_branch": "1",
+  "route_template": "code-analysis",
   "route_modifier": "workflow-runtime",
-  "optional_route_skills": ["wuyong-workflow-runtime", "wuyong-runtime-foundation"],
+  "requested_modifiers": ["wuyong-workflow-runtime"],
+  "normalized_call": "$wuyong-task-wizard $wuyong-workflow-runtime <task>",
+  "workflow_control_decision": "contract-required",
   "route_recommendation": "use-workflow",
   "recommended_pattern": "...",
   "foundation_status": "available",
@@ -311,11 +318,11 @@ route packet 至少包含：
 }
 ```
 
-`selected_menu_branch` 仍只能是 1-6。wizard route packet、resume packet、checkpoint summary、cache result 和 loop stop 都不替代 Verification Gate；没有真实 delegation evidence 时不得声明 workflow executed / completed。Markdown 版本只列 paths、commands 和 policy，不粘贴 prompt、raw result 或 raw evidence。
+route template 来自 Instruction Analysis，不使用公开数字菜单。wizard route packet、resume packet、checkpoint summary、cache result 和 loop stop 都不替代 Verification Gate；没有真实 delegation evidence 时不得声明 workflow executed / completed。Markdown 版本只列 paths、commands 和 policy，不粘贴 prompt、raw result 或 raw evidence。
 
 ## v1.1 Auto Workflow Fields
 
-`workflow_execution_mode` 默认是 `managed-auto-readonly`，普通 `$wuyong-task-wizard` instruction-analysis route 的 `workflow_auto_authorization_source` 默认是 `wizard-forced-workflow-runtime`。写任务仍必须停在 policy / boundary gate；只有用户额外明确允许 within-contract 自动写时，contract / route packet 才能进入 `managed-auto-within-contract`。
+只有 admission 为 `contract-required|full-runtime` 并实际生成 contract 时，`workflow_execution_mode` 才可默认 `managed-auto-readonly`；普通 control-only route 保持 `no-runtime-artifact`。写任务仍必须停在 policy / boundary gate；只有用户额外明确允许 within-contract 自动写时，contract 才能进入 `managed-auto-within-contract`。
 
 `managed-auto-readonly` 只允许自动推进 read-only work_units、verifier prompts、ref matrix workers 和 loop iteration workers。没有真实 host auto agent driver 时，必须返回 `auto_agent_driver_required` / `host_capability_required`，不得伪造 `runtime_agent_id`、`spawn_call_id`、result JSON 或 evidence links。
 

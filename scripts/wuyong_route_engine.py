@@ -781,6 +781,10 @@ def _base_result(
         blocked_actions.extend(["direct solo implementation", "real worker auto-start", "worktree creation"])
     result = {
         "status": status,
+        "workflow_control_required": True,
+        "workflow_control_gate_status": "pending-admission",
+        "workflow_control_command": "py -3 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py admit-route",
+        "workflow_control_gate_effect": "blocks-execution-not-route-classification",
         "selected_menu_branch": label,
         "primary_route_id": primary,
         "selected_route_source": "explicit-optional-route" if primary in EXPLICIT_REQUEST_ROUTES else "instruction-analysis",
@@ -928,6 +932,10 @@ def decide_route(
     if not primary or not label:
         result = {
             "status": "needs-instruction-analysis",
+            "workflow_control_required": False,
+            "workflow_control_gate_status": "not-applicable-non-executable",
+            "workflow_control_command": "py -3 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py admit-route",
+            "workflow_control_gate_effect": "blocks-execution-not-route-classification",
             "selected_menu_branch": "",
             "selected_route_source": "instruction-analysis",
             "primary_route_id": "",

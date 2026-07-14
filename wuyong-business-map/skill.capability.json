@@ -8,8 +8,11 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-06-25T07:50:18Z",
+    "last_synced_at": "2026-07-13T20:04:11Z",
     "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
       "scheduling",
       "risk",
       "notes",
@@ -17,13 +20,13 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:f3b3d91774217e07959fdd7e67fbb576c17661df549f6d47a72dbdea65c24093",
+      "aggregate": "sha256:efee9be6f2d36f38bbf5bf9fd0fabce8fd5e800f4b41b2cc64fdd1b5ecc5444b",
       "algorithm": "sha256",
       "files": {
         "prompt-packs/frontend-business-map.md": "sha256:5f167ede41ef64665ec0834e356175cc54624b8bbcfb4202355d70536206904a",
         "wuyong-business-map/README.md": "sha256:13a0ae5068027973407ae25219c5d23043441c5538e7e83d8a0e7ece217b4b67",
-        "wuyong-business-map/SKILL.md": "sha256:c3300e8abfe52b84500795c07f02638bc46a673592ab53f955ab0bfafac65987",
-        "wuyong-business-map/VERSION": "sha256:e2556a181068db2c7e3b2b127de33540448820fb1e97da29239833b6a8e09764",
+        "wuyong-business-map/SKILL.md": "sha256:dc3bf75c4ea2d1e2db4b41f255c066d1755d7201dcc4fdff5976e27c24d41781",
+        "wuyong-business-map/VERSION": "sha256:c36fdbcf57ed3348e59da37beebc5c3696b3e451b7ffe16f2ebb6c9b5ee5916b",
         "wuyong-business-map/references/business-knowledge-scope.md": "sha256:eb473c5f61fe60520e07d3c0e4fe2282a4d20bca75c75746467836f17c906a81",
         "wuyong-business-map/references/claim-source-rules.md": "sha256:8a4cebac495b2e4585f9651fc0b1731408b6d0c829485f811baa5689bfd3c6b5",
         "wuyong-business-map/references/code-and-system-evidence-rules.md": "sha256:2e22a3a1a9d4bf4835c36ecc765ee9733cea052fbcb0708cc90701d0f567ce93",
@@ -125,12 +128,17 @@
   "routing": {
     "canonical_internal_name": "wuyong-business-map",
     "direct_activation": {
-      "allowed": false,
-      "reason": "discoverable business-map capability; loaded by Codex skill routing or wuyong-task-wizard, but not a public task entry",
-      "syntax": []
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=business-map",
+      "reason": "Explicit calls normalize to the wuyong-task-wizard business-map route modifier and do not create a standalone task lifecycle.",
+      "syntax": [
+        "$wuyong-task-wizard $wuyong-business-map <instruction>",
+        "$wuyong-business-map <instruction>"
+      ]
     },
     "prompt_packs": [],
     "public_menu_visible": false,
+    "public_modifier": false,
     "references": [
       "wuyong-business-map/references/business-knowledge-scope.md",
       "wuyong-business-map/references/claim-source-rules.md",
@@ -253,8 +261,9 @@
       "需要生成或审查业务地图、业务知识图谱、业务对象关系、source registry、claim map 或 graph manifest"
     ]
   },
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "skill": {
+    "discoverable": true,
     "name": "wuyong-business-map",
     "path": "wuyong-business-map",
     "public_entry": false,
@@ -264,7 +273,7 @@
       "version_file": "wuyong-business-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.3"
+    "version": "0.4"
   },
   "validation": {
     "commands": [
@@ -285,14 +294,13 @@
       "wuyong-business-map/skill.capability.json"
     ],
     "required_markers": [
-      "name:",
-      "description:",
       "默认允许联网搜索公开资料",
       "No-vendor",
-      "TARGET_KB_ROOT",
       "source registry",
       "claim-source",
-      "graph validation"
+      "ontology 定义类型与关系",
+      "graph 不替代 source/claim 链",
+      "验证缺口"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

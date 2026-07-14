@@ -53,6 +53,7 @@ SKELETON_PATTERNS = {"loop-until-done-skeleton", "diagnose-fix-verify-skeleton"}
 SCAN_PATTERNS = {"commit-range-scan", "branch-matrix-scan"}
 REQUIRED_FOUNDATION_COMPONENTS = {"runtime-core", "spawn-driver", "agent-result-cache", "runner-primitives"}
 KNOWN_FOUNDATION_COMPONENTS = REQUIRED_FOUNDATION_COMPONENTS | {"worktree-adapter"}
+HABIT_PROFILE_BASELINES = {"lite": 2, "full": 4, "ultra": 8}
 FINDING_SEVERITIES = {"info", "low", "medium", "high", "critical"}
 FINDING_CONFIDENCES = {"low", "medium", "high"}
 FINDING_CLAIM_TYPES = {"bug", "risk", "behavior", "coverage_gap", "design", "security", "unknown"}
@@ -338,6 +339,93 @@ def is_executable_work_unit(unit: dict[str, Any]) -> bool:
         and isinstance(unit.get("params"), dict)
     )
 
+def validate_habit_profile_contract(contract: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    profile_fields = (
+        "requested_habit_profile",
+        "resolved_habit_profile",
+        "habit_profile_binding_status",
+    )
+    has_profile_envelope = any(field in contract for field in profile_fields)
+    legacy_ultra_contract = (
+        not has_profile_envelope
+        and contract.get("habit_profile") == "ultra"
+        and contract.get("requested_skill") == "wuyong-habit-ultra"
+    )
+    if legacy_ultra_contract:
+        return errors
+
+    required = (
+        *profile_fields,
+        "habit_profile_authority",
+        "legacy_profile_projection_source",
+        "legacy_profile_projection_authority",
+        "legacy_alias_used",
+        "baseline_target_preference",
+        "continuous_refill",
+    )
+    for field in required:
+        if field not in contract:
+            errors.append(f"missing {field}")
+
+    requested = str(contract.get("requested_habit_profile") or "")
+    resolved = str(contract.get("resolved_habit_profile") or "")
+    binding = str(contract.get("habit_profile_binding_status") or "")
+    if requested not in {*HABIT_PROFILE_BASELINES, "auto"}:
+        errors.append("requested_habit_profile must be auto, lite, full, or ultra")
+    if resolved not in {*HABIT_PROFILE_BASELINES, "not-required"}:
+        errors.append("resolved_habit_profile has unsupported value")
+
+    projected_profile = requested
+    projection_source = "requested_habit_profile"
+    baseline = HABIT_PROFILE_BASELINES.get(requested)
+    if binding == "pending":
+        if resolved != "not-required":
+            errors.append("pending habit profile binding cannot claim a resolved profile")
+        if requested == "auto":
+            errors.append("auto habit profile must resolve before a runnable contract is valid")
+    elif binding == "resolved":
+        if resolved not in HABIT_PROFILE_BASELINES:
+            errors.append("resolved habit profile binding requires a concrete profile")
+        else:
+            projected_profile = resolved
+            projection_source = "resolved_habit_profile"
+            baseline = HABIT_PROFILE_BASELINES[resolved]
+            if requested != "auto" and resolved != requested:
+                errors.append("explicit resolved habit profile must match requested_habit_profile")
+    else:
+        errors.append("new workflow contract habit_profile_binding_status must be pending or resolved")
+
+    if projected_profile in HABIT_PROFILE_BASELINES and baseline is not None:
+        expected_requested_skill = "wuyong-habit-ultra" if requested == "ultra" else "wuyong-habit"
+        if contract.get("habit_profile") != projected_profile:
+            errors.append("habit_profile legacy projection must match the effective concrete profile")
+        if contract.get("requested_skill") != expected_requested_skill:
+            errors.append("requested_skill legacy projection must use canonical wuyong-habit except for Ultra compatibility")
+        if contract.get("baseline_target_preference") != baseline:
+            errors.append(f"baseline_target_preference must be {baseline} for effective profile {projected_profile}")
+        refill = contract.get("continuous_refill")
+        if not isinstance(refill, dict):
+            errors.append("continuous_refill must be object")
+        else:
+            if refill.get("target_profile") != projected_profile:
+                errors.append("continuous_refill.target_profile must match the effective concrete profile")
+            if refill.get("baseline_refill_target") != baseline:
+                errors.append(f"continuous_refill.baseline_refill_target must be {baseline} for effective profile {projected_profile}")
+        expected_ceiling = 8 if projected_profile == "ultra" else None
+        if contract.get("mode_hard_ceiling") != expected_ceiling:
+            errors.append(f"mode_hard_ceiling must be {expected_ceiling!r} for effective profile {projected_profile}")
+    if contract.get("habit_profile_authority") != "wuyong-habit":
+        errors.append("habit_profile_authority must be wuyong-habit")
+    if contract.get("legacy_profile_projection_source") != projection_source:
+        errors.append(f"legacy_profile_projection_source must be {projection_source}")
+    if contract.get("legacy_profile_projection_authority") != "none":
+        errors.append("legacy_profile_projection_authority must be none")
+    if contract.get("legacy_alias_used") is not False:
+        errors.append("legacy_alias_used must be false unless an actual compatibility alias source is recorded")
+    return errors
+
+
 
 def validate_contract_data(contract: dict[str, Any]) -> list[str]:
     errors: list[str] = []
@@ -365,13 +453,12 @@ def validate_contract_data(contract: dict[str, Any]) -> list[str]:
     expected = {
         "foundation_skill": "wuyong-runtime-foundation",
         "canonical_habit_skill": "wuyong-habit",
-        "habit_profile": "ultra",
-        "requested_skill": "wuyong-habit-ultra",
         "active_slice_limit": 1,
     }
     for key, value in expected.items():
         if contract.get(key) != value:
             errors.append(f"{key} must be {value}")
+    errors.extend(validate_habit_profile_contract(contract))
     if contract.get("runtime_mode") not in {None, "dynamic_workflow"}:
         errors.append("runtime_mode must be dynamic_workflow")
     workflow_execution_mode = contract.get("workflow_execution_mode", "manual")

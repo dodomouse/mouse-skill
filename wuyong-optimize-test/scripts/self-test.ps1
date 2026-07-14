@@ -10,18 +10,33 @@ function Run-OptimizeTest {
         [Parameter(ValueFromRemainingArguments = $true)]
         [string[]] $ArgsList
     )
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py @ArgsList
+    $environmentName = "WUYONG_OPTIMIZE_TEST_ARGS"
+    $previousValue = [Environment]::GetEnvironmentVariable($environmentName, "Process")
+    try {
+        [Environment]::SetEnvironmentVariable(
+            $environmentName,
+            (ConvertTo-Json -InputObject @($ArgsList) -Compress),
+            "Process"
+        )
+        & py -3 -c "import json,os,runpy,sys;sys.argv=['optimize_test.py',*json.loads(os.environ['WUYONG_OPTIMIZE_TEST_ARGS'])];runpy.run_path('wuyong-optimize-test/scripts/optimize_test.py',run_name='__main__')"
+    } finally {
+        if ($null -eq $previousValue) {
+            [Environment]::SetEnvironmentVariable($environmentName, $null, "Process")
+        } else {
+            [Environment]::SetEnvironmentVariable($environmentName, $previousValue, "Process")
+        }
+    }
 }
 
 try {
-    Run-OptimizeTest init --implementation-root $projectRoot --project-slug sample-project --format json |
+    Run-OptimizeTest init --implementation-root $projectRoot --project-slug sample-project --initialize-test-root --policy-decision allow --slice-type test-complement --format json |
         Set-Content -LiteralPath (Join-Path $tmpRoot "init.json") -Encoding UTF8
 
     if (-not (Test-Path -LiteralPath (Join-Path $projectRoot "test"))) { throw "missing test root" }
     if (-not (Test-Path -LiteralPath (Join-Path $projectRoot "test\README.md"))) { throw "missing test README" }
     if (-not (Test-Path -LiteralPath (Join-Path $projectRoot "test\test-manifest.json"))) { throw "missing test manifest" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py"]' --test-files-json '[]' --format json > (Join-Path $tmpRoot "missing-test.json")
+    Run-OptimizeTest check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py"]' --test-files-json '[]' --format json > (Join-Path $tmpRoot "missing-test.json")
     if ($LASTEXITCODE -eq 0) { throw "behavior code change without test unexpectedly passed" }
     $missingTest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "missing-test.json") | ConvertFrom-Json
     if ($missingTest.status -ne "fail") { throw "expected missing test failure" }
@@ -50,7 +65,7 @@ try {
     if ($heuristicMapping.gaps -notcontains "heuristic_mapping_requires_confirmation") { throw "missing heuristic confirmation gap" }
     if (-not $heuristicMapping.mapping_confirmation_required) { throw "expected mapping confirmation required" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py check --implementation-root $projectRoot --changed-files-json '["src/payments/charge.py"]' --test-files-json '[]' --test-mapping-json '[{"source_file":"src/payments/charge.py","test_files":["test/unit/charge_test.py"],"case_type":"regression"}]' --format json > (Join-Path $tmpRoot "explicit-mapping-missing-actual.json")
+    Run-OptimizeTest check --implementation-root $projectRoot --changed-files-json '["src/payments/charge.py"]' --test-files-json '[]' --test-mapping-json '[{"source_file":"src/payments/charge.py","test_files":["test/unit/charge_test.py"],"case_type":"regression"}]' --format json > (Join-Path $tmpRoot "explicit-mapping-missing-actual.json")
     if ($LASTEXITCODE -eq 0) { throw "explicit mapping created a non-actual test update" }
     $explicitMappingMissingActual = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "explicit-mapping-missing-actual.json") | ConvertFrom-Json
     if ($explicitMappingMissingActual.status -ne "fail") { throw "expected explicit mapping missing actual failure" }
@@ -67,7 +82,7 @@ try {
     if ($explicitMapping.source_test_mappings[0].mapping_source -ne "explicit") { throw "unexpected explicit mapping source" }
     if ($explicitMapping.missing_source_mappings.Count -ne 0) { throw "explicit mapping should have no missing sources" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py check --implementation-root $projectRoot --changed-files-json '["src/a.py", "src/b.py", "src/c.py"]' --test-files-json '["test/unit/a_test.py"]' --format json > (Join-Path $tmpRoot "missing-source-mapping.json")
+    Run-OptimizeTest check --implementation-root $projectRoot --changed-files-json '["src/a.py", "src/b.py", "src/c.py"]' --test-files-json '["test/unit/a_test.py"]' --format json > (Join-Path $tmpRoot "missing-source-mapping.json")
     if ($LASTEXITCODE -eq 0) { throw "multiple behavior files with only one mapped test unexpectedly passed" }
     $missingMapping = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "missing-source-mapping.json") | ConvertFrom-Json
     if ($missingMapping.status -ne "fail") { throw "expected missing mapping failure" }
@@ -84,7 +99,7 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $projectRoot "test\unit") -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $projectRoot "test\unit\login_test.py") -Value "def test_login_contract():`n    assert True" -Encoding UTF8
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py", "package.json"]' --test-files-json '["test/unit/login_test.py"]' --test-mapping-json '[{"source_file":"src/auth/login.py","test_files":["test/unit/login_test.py"],"case_type":"regression","acceptance":["negative invalid login is rejected"]}]' --strict --format json > (Join-Path $tmpRoot "needs-classification-strict.json")
+    Run-OptimizeTest check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py", "package.json"]' --test-files-json '["test/unit/login_test.py"]' --test-mapping-json '[{"source_file":"src/auth/login.py","test_files":["test/unit/login_test.py"],"case_type":"regression","acceptance":["negative invalid login is rejected"]}]' --strict --format json > (Join-Path $tmpRoot "needs-classification-strict.json")
     if ($LASTEXITCODE -eq 0) { throw "conditional-pending unexpectedly passed in strict mode" }
     $needsClassificationStrict = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "needs-classification-strict.json") | ConvertFrom-Json
     if ($needsClassificationStrict.status -ne "conditional-pending") { throw "expected strict conditional-pending" }
@@ -106,32 +121,30 @@ try {
         Set-Content -LiteralPath (Join-Path $tmpRoot "plan.json") -Encoding UTF8
     if ($LASTEXITCODE -ne 0) { throw "plan command failed" }
 
-    $contractPath = Join-Path $projectRoot "test\test-change-contract.json"
-    if (-not (Test-Path -LiteralPath $contractPath)) { throw "missing test change contract" }
-    $contract = Get-Content -Raw -Encoding UTF8 -LiteralPath $contractPath | ConvertFrom-Json
-    if ($contract.slice_id -ne "slice-001") { throw "unexpected slice_id" }
-    if ($contract.expected_test_updates[0] -ne "test/regression/login_test.py") { throw "unexpected expected_test_updates" }
+    $plan = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "plan.json") | ConvertFrom-Json
+    if ($plan.slice_id -ne "slice-001") { throw "unexpected slice_id" }
+    if ($plan.expected_test_updates[0] -ne "test/regression/login_test.py") { throw "unexpected expected_test_updates" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py"]' --test-files-json '["tests/login_test.py"]' --format json > (Join-Path $tmpRoot "outside-test-root.json")
+    Run-OptimizeTest check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py"]' --test-files-json '["tests/login_test.py"]' --format json > (Join-Path $tmpRoot "outside-test-root.json")
     if ($LASTEXITCODE -eq 0) { throw "test outside test/ unexpectedly passed" }
     $outsideTestRoot = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "outside-test-root.json") | ConvertFrom-Json
     if ($outsideTestRoot.status -ne "fail") { throw "expected outside test root failure" }
     if ($outsideTestRoot.actual_test_updates[0] -ne "tests/login_test.py") { throw "unexpected outside test path" }
     if ($outsideTestRoot.gaps -notcontains "test_outside_project_test_root") { throw "missing outside test root gap" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py"]' --test-files-json '["test/../src/fake_test.py"]' --format json > (Join-Path $tmpRoot "parent-path.json")
+    Run-OptimizeTest check --implementation-root $projectRoot --changed-files-json '["src/auth/login.py"]' --test-files-json '["test/../src/fake_test.py"]' --format json > (Join-Path $tmpRoot "parent-path.json")
     if ($LASTEXITCODE -eq 0) { throw "parent path traversal unexpectedly passed" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py record --implementation-root $projectRoot --case-id empty-evidence --source-files src/auth/login.py --test-files test/unit/login_test.py --command "python -m pytest test/unit/login_test.py" --result pass --format json > (Join-Path $tmpRoot "empty-evidence-record.json")
+    Run-OptimizeTest record --implementation-root $projectRoot --case-id empty-evidence --source-files src/auth/login.py --test-files test/unit/login_test.py --command "python -m pytest test/unit/login_test.py" --result pass --format json > (Join-Path $tmpRoot "empty-evidence-record.json")
     if ($LASTEXITCODE -eq 0) { throw "pass record without evidence unexpectedly passed" }
     $emptyEvidence = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "empty-evidence-record.json") | ConvertFrom-Json
     if ($emptyEvidence.status -ne "unverified") { throw "expected empty evidence unverified" }
     if ($emptyEvidence.gaps -notcontains "missing_or_invalid_artifact_evidence") { throw "missing evidence gap" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py init --implementation-root (Join-Path $tmpRoot "missing\project") --project-slug missing-project --format json > (Join-Path $tmpRoot "missing-root-init.json")
+    Run-OptimizeTest init --implementation-root (Join-Path $tmpRoot "missing\project") --project-slug missing-project --initialize-test-root --policy-decision allow --slice-type test-complement --format json > (Join-Path $tmpRoot "missing-root-init.json")
     if ($LASTEXITCODE -eq 0) { throw "missing implementation root unexpectedly passed" }
 
-    & py -3 wuyong-optimize-test/scripts/optimize_test.py record --implementation-root $projectRoot --case-id waived-login-001 --source-files src/auth/login.py --test-files test/unit/login_test.py --command "" --result waived_by_user --format json > (Join-Path $tmpRoot "waived-record-missing-scope.json")
+    Run-OptimizeTest record --implementation-root $projectRoot --case-id waived-login-001 --source-files src/auth/login.py --test-files test/unit/login_test.py --command "" --result waived_by_user --format json > (Join-Path $tmpRoot "waived-record-missing-scope.json")
     if ($LASTEXITCODE -eq 0) { throw "waiver without scope unexpectedly passed" }
     $missingWaiver = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmpRoot "waived-record-missing-scope.json") | ConvertFrom-Json
     if ($missingWaiver.status -ne "blocked") { throw "expected missing waiver blocked" }
@@ -163,8 +176,10 @@ try {
     $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
     $regressionCase = $manifest.cases | Where-Object { $_.case_id -eq "regression-login-001" } | Select-Object -First 1
     $waivedCase = $manifest.cases | Where-Object { $_.case_id -eq "waived-login-001" } | Select-Object -First 1
-    if ($manifest.schema_version -ne "1.0") { throw "unexpected schema_version" }
+    if ($manifest.schema_version -ne "1.1") { throw "unexpected schema_version" }
     if ($manifest.test_root -ne "test") { throw "unexpected test_root" }
+    if ($manifest.canonical_test_root -ne "test") { throw "unexpected canonical_test_root" }
+    if ($manifest.execution_test_locations[0].status -ne "canonical") { throw "missing canonical execution test location" }
     if ($regressionCase.case_id -ne "regression-login-001") { throw "unexpected case_id" }
     if ($regressionCase.test_files[0] -ne "test/unit/login_test.py") { throw "unexpected test file" }
     if ($regressionCase.last_result -ne "pass") { throw "unexpected result" }

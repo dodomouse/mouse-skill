@@ -4,26 +4,22 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
 import json
-import re
+import os
+import shutil
 import sys
-from datetime import datetime, timezone
+import tempfile
 from pathlib import Path
 from typing import Any
 
 
-VALID_EVALUATION_DECISIONS = {
-    "continue",
-    "stop",
-    "blocked",
-    "unverified",
-    "max_iterations",
-    "needs_human_decision",
-}
+VALID_CHECKPOINT_MODES = {"every-iteration", "risk-gated", "final-only"}
+RISK_GATED_PAUSE_REASONS = {"writes", "budget-extension", "risk-escalation", "stop-decision"}
 
-
-def now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+class EvaluationInputChangedError(ValueError):
+    """The source no longer matches the bytes validated by the facade."""
 
 
 def stable_json(data: Any) -> str:
@@ -36,11 +32,6 @@ def load_json(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"{path} must contain a JSON object")
     return data
-
-
-def write_json(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(stable_json(data), encoding="utf-8")
 
 
 def emit(payload: dict[str, Any], fmt: str, exit_code: int = 0) -> int:
@@ -102,6 +93,7 @@ def validate_contract_obj(contract: dict[str, Any]) -> list[str]:
         "verification",
         "stop_when",
         "done_when",
+        "human_checkpoint",
     ]
     for key in required:
         if key not in contract or not non_empty(contract.get(key)):
@@ -116,6 +108,33 @@ def validate_contract_obj(contract: dict[str, Any]) -> list[str]:
         add_error(errors, "iteration_policy.requires_human_review_between_iterations", "must be true")
     if not positive_int(iteration.get("max_iterations", contract.get("budget", {}).get("max_iterations") if isinstance(contract.get("budget"), dict) else None)):
         add_error(errors, "iteration_policy.max_iterations", "must be >= 1")
+
+    checkpoint = contract.get("human_checkpoint") if isinstance(contract.get("human_checkpoint"), dict) else {}
+    if not checkpoint:
+        add_error(errors, "human_checkpoint", "must be an object")
+    for key in ("mode", "owner", "required_before_completion"):
+        if key not in checkpoint:
+            add_error(errors, f"human_checkpoint.{key}", "required")
+    mode = str(checkpoint.get("mode") or "")
+    if mode and mode not in VALID_CHECKPOINT_MODES:
+        add_error(errors, "human_checkpoint.mode", "must be every-iteration, risk-gated or final-only")
+    if "owner" in checkpoint and checkpoint.get("owner") != "user":
+        add_error(errors, "human_checkpoint.owner", "must be user")
+    if "required_before_completion" in checkpoint and checkpoint.get("required_before_completion") is not True:
+        add_error(errors, "human_checkpoint.required_before_completion", "must be true")
+    if mode == "risk-gated":
+        pause_on = set(string_list(checkpoint.get("pause_on")))
+        missing_pause = sorted(RISK_GATED_PAUSE_REASONS - pause_on)
+        if missing_pause:
+            add_error(errors, "human_checkpoint.pause_on", f"missing required pause reasons: {', '.join(missing_pause)}")
+    work_units = [unit for unit in as_list(contract.get("work_units")) if isinstance(unit, dict)]
+    explicitly_read_only = (
+        iteration.get("mutating_iteration") is False
+        and bool(work_units)
+        and all(unit.get("mutates_state") is False for unit in work_units)
+    )
+    if mode == "final-only" and not explicitly_read_only:
+        add_error(errors, "human_checkpoint.mode", "final-only requires explicit read-only iteration and work-unit declarations")
 
     state = contract.get("state_policy") if isinstance(contract.get("state_policy"), dict) else {}
     if not state:
@@ -175,6 +194,328 @@ def validate_contract_obj(contract: dict[str, Any]) -> list[str]:
     return errors
 
 
+def contract_error_code(contract: dict[str, Any], errors: list[str]) -> str:
+    checkpoint = contract.get("human_checkpoint")
+    if not isinstance(checkpoint, dict) or any(
+        key not in checkpoint for key in ("mode", "owner", "required_before_completion")
+    ):
+        return "missing_checkpoint_policy"
+    if any(error.startswith("maker_checker.evaluator_role") or error.startswith("verification.evaluator") for error in errors):
+        return "missing_evaluator"
+    if any(error.startswith("budget") for error in errors):
+        return "missing_budget"
+    return "invalid_contract"
+
+
+def workflow_adapter_module():
+    module_name = "_wuyong_loop_workflow_adapter"
+    existing = sys.modules.get(module_name)
+    if existing is not None:
+        return existing
+    path = Path(__file__).with_name("workflow_adapter.py")
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot import workflow adapter: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def runtime_admission_block(missing: list[str], fmt: str) -> int:
+    return emit(
+        {
+            "status": "blocked",
+            "error_code": "missing_runtime_binding",
+            "loop_facade_status": "wizard_admission_required",
+            "missing": missing,
+            "next_action": "wuyong-task-wizard",
+            "runtime_invoked": False,
+        },
+        fmt,
+        1,
+    )
+
+
+def binding_contract_errors(contract: dict[str, Any], binding: dict[str, Any]) -> list[str]:
+    adapter = workflow_adapter_module()
+    errors: list[str] = []
+    if str(binding.get("loop_id") or "") != str(contract.get("loop_id") or ""):
+        add_error(errors, "loop_id", "does not match canonical binding")
+    if str(binding.get("contract_hash") or "") != adapter.canonical_payload_hash(contract):
+        add_error(errors, "contract_hash", "loop contract changed after canonical binding")
+    return errors
+
+
+def adapter_from_binding(binding_path: Path, binding: dict[str, Any]):
+    adapter = workflow_adapter_module()
+    implementation_root = str(binding.get("implementation_root") or "")
+    if not implementation_root:
+        raise ValueError("binding.implementation_root is required")
+    return adapter.LoopWorkflowAdapter(
+        adapter.SubprocessRuntimeInvoker(),
+        adapter.FileBindingStore(binding_path),
+        implementation_root=Path(implementation_root),
+    )
+
+
+def payload_from_binding(
+    binding: dict[str, Any],
+    *,
+    iteration_id: str = "",
+    result_path: str = "",
+    worker_result: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = {
+        key: binding.get(key, "")
+        for key in (
+            "loop_id",
+            "workflow_id",
+            "project_slug",
+            "contract_hash",
+            "contract_path",
+            "canonical_state_path",
+            "legacy_state_path",
+            "implementation_root",
+            "artifact_root",
+            "runtime_artifact_root",
+        )
+    }
+    if iteration_id:
+        payload["iteration_id"] = iteration_id
+    if result_path:
+        payload["result_path"] = result_path
+    if worker_result is not None:
+        payload["worker_result"] = worker_result
+    return payload
+
+
+def load_bound_workflow_state(binding: dict[str, Any]) -> dict[str, Any]:
+    canonical_path = Path(str(binding.get("canonical_state_path") or ""))
+    if not canonical_path.is_absolute():
+        canonical_path = Path(str(binding.get("implementation_root") or "")) / canonical_path
+    return load_json(canonical_path.resolve(strict=False))
+
+
+def validate_bound_workflow_state(facade: Any, binding: dict[str, Any]) -> dict[str, Any] | None:
+    """Validate runtime-owned paths embedded in the canonical workflow state."""
+
+    payload = payload_from_binding(binding)
+    path_error = facade.validate_paths(payload)
+    if path_error:
+        return path_error
+    workflow_state = load_bound_workflow_state(binding)
+    return facade.validate_workflow_state(workflow_state, payload)
+
+
+def canonical_plan_operation_id(binding: dict[str, Any], workflow_state: dict[str, Any]) -> tuple[str, bool]:
+    """Bind plan replay to the loop iteration instead of a caller-selected token."""
+
+    current_iteration = int(workflow_state.get("loop_current_iteration") or 0)
+    next_action = str(workflow_state.get("loop_next_action") or "")
+    planning_allowed = next_action == "plan-next-iteration"
+    iteration_index = current_iteration + 1 if planning_allowed else max(current_iteration, 1)
+    loop_id = str(binding.get("loop_id") or "")
+    return f"{loop_id}:plan-next:iter-{iteration_index:03d}", not planning_allowed
+
+
+def canonical_evaluation_operation_id(binding: dict[str, Any], iteration_id: str) -> str:
+    """Bind one immutable evaluation input to each loop iteration."""
+    return f"{binding.get('loop_id', '')}:evaluate:{iteration_id}"
+
+
+def merged_runtime_fields(result: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    merged: dict[str, Any] = {}
+    statuses: list[str] = []
+    for item in result.get("runtime_results") or []:
+        if not isinstance(item, dict):
+            continue
+        statuses.append(str(item.get("status") or ""))
+        merged.update({key: value for key, value in item.items() if key != "status"})
+    return merged, statuses
+
+
+def resolve_compatibility_path(value: str | Path, binding: dict[str, Any], root_field: str) -> Path:
+    implementation_root = Path(str(binding.get("implementation_root") or "")).resolve(strict=False)
+    root = Path(str(binding.get(root_field) or ""))
+    if not root.is_absolute():
+        root = implementation_root / root
+    root = root.resolve(strict=False)
+    path = Path(value)
+    if not path.is_absolute():
+        path = implementation_root / path
+    resolved = path.resolve(strict=False)
+    try:
+        resolved.relative_to(root)
+    except ValueError as exc:
+        raise ValueError(f"compatibility output is outside {root_field}") from exc
+    return resolved
+
+
+def copy_compatibility_artifact(source: Path, target: Path) -> None:
+    if not source.is_file():
+        raise ValueError(f"canonical artifact does not exist: {source}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source == target:
+        return
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        shutil.copyfile(source, temporary)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def bind_evaluation_input(
+    binding: dict[str, Any],
+    iteration_id: str,
+    result_path: Path,
+    expected_result_hash: str = "",
+) -> tuple[Path, str, str]:
+    """Snapshot a stable per-iteration input so replay does not depend on caller paths."""
+
+    canonical_state = resolve_compatibility_path(
+        str(binding.get("canonical_state_path") or ""), binding, "runtime_artifact_root"
+    )
+    canonical_input = resolve_compatibility_path(
+        canonical_state.parent / "loop" / iteration_id / "incoming" / "evaluation-input.json",
+        binding,
+        "runtime_artifact_root",
+    )
+    result_hash = expected_result_hash or hashlib.sha256(result_path.read_bytes()).hexdigest()
+    existing_hash = (
+        hashlib.sha256(canonical_input.read_bytes()).hexdigest()
+        if canonical_input.is_file()
+        else ""
+    )
+    if not existing_hash:
+        copy_compatibility_artifact(result_path, canonical_input)
+        copied_hash = hashlib.sha256(canonical_input.read_bytes()).hexdigest()
+        if copied_hash != result_hash:
+            canonical_input.unlink(missing_ok=True)
+            raise EvaluationInputChangedError("evaluation input changed after validation")
+    return canonical_input, result_hash, existing_hash
+
+
+def plan_compatibility_overrides(
+    result: dict[str, Any],
+    binding: dict[str, Any],
+    legacy_output_dir: Path,
+) -> dict[str, Any]:
+    merged, _ = merged_runtime_fields(result)
+    iteration_id = str(merged.get("iteration_id") or "")
+    if not iteration_id:
+        raise ValueError("runtime plan result is missing iteration_id")
+    canonical_json = resolve_compatibility_path(
+        str(merged.get("iteration_plan_path") or ""), binding, "runtime_artifact_root"
+    )
+    canonical_md = resolve_compatibility_path(
+        str(merged.get("iteration_plan_md_path") or ""), binding, "runtime_artifact_root"
+    )
+    legacy_json = legacy_output_dir / f"{iteration_id}-iteration-plan.json"
+    legacy_md = legacy_output_dir / f"{iteration_id}-iteration-plan.md"
+    copy_compatibility_artifact(canonical_json, legacy_json)
+    copy_compatibility_artifact(canonical_md, legacy_md)
+    return {
+        "canonical_artifact_path": str(canonical_json),
+        "canonical_iteration_plan_md_path": str(canonical_md),
+        "canonical_iteration_plan_path": str(canonical_json),
+        "iteration_plan_md_path": str(legacy_md),
+        "iteration_plan_path": str(legacy_json),
+        "legacy_artifact_path": str(legacy_json),
+    }
+
+
+def evaluation_compatibility_overrides(
+    result: dict[str, Any],
+    binding: dict[str, Any],
+    legacy_output: Path,
+) -> dict[str, Any]:
+    merged, _ = merged_runtime_fields(result)
+    iteration_id = str(merged.get("iteration_id") or "")
+    if not iteration_id:
+        raise ValueError("runtime evaluation result is missing iteration_id")
+    canonical_state = resolve_compatibility_path(
+        str(binding.get("canonical_state_path") or ""), binding, "runtime_artifact_root"
+    )
+    canonical_evaluation = resolve_compatibility_path(
+        canonical_state.parent / "loop" / iteration_id / "iteration_evaluation.json",
+        binding,
+        "runtime_artifact_root",
+    )
+    copy_compatibility_artifact(canonical_evaluation, legacy_output)
+    return {
+        "canonical_artifact_path": str(canonical_evaluation),
+        "canonical_evaluation_path": str(canonical_evaluation),
+        "evaluation_path": str(legacy_output),
+        "legacy_artifact_path": str(legacy_output),
+    }
+
+
+def emit_adapter_result(
+    result: dict[str, Any],
+    fmt: str,
+    facade_command: str,
+    *,
+    overrides: dict[str, Any] | None = None,
+) -> int:
+    adapter_status = str(result.get("status") or "")
+    if adapter_status not in {"ok", "already_applied"}:
+        return emit({**result, "status": "FAIL", "adapter_status": adapter_status}, fmt, 1)
+    merged, runtime_statuses = merged_runtime_fields(result)
+    binding = result.get("binding") if isinstance(result.get("binding"), dict) else {}
+    compatibility: dict[str, Any] = {}
+    if facade_command == "init-state":
+        loop_state_path = str(merged.get("loop_state_path") or "")
+        if loop_state_path:
+            compatibility["loop_state_md_path"] = str(Path(loop_state_path).with_suffix(".md"))
+    elif facade_command == "evaluate-iteration":
+        iteration_id = str(merged.get("iteration_id") or "")
+        canonical_state_path = str(binding.get("canonical_state_path") or "")
+        evaluation_path = ""
+        if canonical_state_path and iteration_id:
+            evaluation_path = str(
+                Path(canonical_state_path).parent
+                / "loop"
+                / iteration_id
+                / "iteration_evaluation.json"
+            )
+        compatibility.update(
+            {
+                "blocking_reasons": merged.get("blocking_reasons") or [],
+                "completion_decision_candidate": str(merged.get("decision") or "unverified"),
+                "evaluation_path": evaluation_path,
+                "evidence_gaps": merged.get("evidence_gaps") or [],
+                "loop_id": str(binding.get("loop_id") or ""),
+                "verified_completion": False,
+            }
+        )
+    elif facade_command == "status":
+        compatibility.update(
+            {
+                "loop_id": str(binding.get("loop_id") or ""),
+                "project_slug": str(binding.get("project_slug") or ""),
+                "verified_completion": False,
+            }
+        )
+    payload = {
+        "status": "PASS",
+        "adapter_status": adapter_status,
+        "facade_command": facade_command,
+        "runtime_statuses": runtime_statuses,
+        "legacy_artifact_path": binding.get("legacy_state_path", ""),
+        "canonical_artifact_path": binding.get("canonical_state_path", ""),
+        **merged,
+        **compatibility,
+        **(overrides or {}),
+    }
+    return emit(payload, fmt)
+
+
 def result_evidence_links(result: dict[str, Any]) -> list[str]:
     links = string_list(result.get("evidence_links")) + string_list(result.get("source_refs"))
     for finding in as_list(result.get("findings")):
@@ -185,14 +526,6 @@ def result_evidence_links(result: dict[str, Any]) -> list[str]:
     if isinstance(gate, dict):
         links.extend(string_list(gate.get("evidence_links")))
     return [link for link in links if link]
-
-
-def has_verification_gate_evidence(result: dict[str, Any]) -> bool:
-    gate = result.get("verification_gate")
-    if not isinstance(gate, dict):
-        return False
-    status = str(gate.get("status") or "").lower()
-    return status in {"pass", "passed"} and bool(string_list(gate.get("evidence_links")))
 
 
 def work_unit_ids(contract: dict[str, Any]) -> set[str]:
@@ -228,34 +561,24 @@ def validate_worker_result_obj(contract: dict[str, Any], state: dict[str, Any], 
         add_error(errors, "self_grade", "generator self-grade is not allowed")
 
     decision = str(result.get("completion_decision") or "").lower()
-    if decision == "done" and not has_verification_gate_evidence(result):
-        add_error(errors, "completion_decision", "done requires Verification Gate evidence")
+    if decision == "done":
+        add_error(errors, "completion_decision", "worker cannot authorize done; independent evaluator and Verification Gate are required")
 
-    if result.get("verified_completion") is True and not has_verification_gate_evidence(result):
-        add_error(errors, "verified_completion", "true requires Verification Gate evidence")
+    if result.get("verified_completion") is True:
+        add_error(errors, "verified_completion", "worker cannot verify completion; independent evaluator and Verification Gate are required")
 
     return errors
 
 
-def markdown_state(state: dict[str, Any]) -> str:
+def worker_result_error_code(errors: list[str]) -> str:
+    """Keep self-grade failures stable across validate and evaluate commands."""
+
+    verification_markers = ("self-grade", "authorize done", "verify completion")
     return (
-        "# Loop State\n\n"
-        f"- loop_id: {state.get('loop_id', '')}\n"
-        f"- project_slug: {state.get('project_slug', '')}\n"
-        f"- status: {state.get('status', '')}\n"
-        f"- current_iteration: {state.get('current_iteration', 0)}\n"
-        f"- max_iterations: {state.get('max_iterations', 0)}\n"
-        f"- next_action: {state.get('next_action', '')}\n"
-        "- automatic_execution: false\n"
-        "- host_mediated_only: true\n"
-        "- raw_evidence_policy: artifact-root-only\n"
-        f"- verified_completion: {str(state.get('verified_completion', False)).lower()}\n\n"
-        "This Markdown state is context-safe and contains no raw evidence.\n"
+        "verification_required"
+        if any(marker in error.lower() for error in errors for marker in verification_markers)
+        else "invalid_result"
     )
-
-
-def state_markdown_path(output: Path) -> Path:
-    return output.with_suffix(".md") if output.suffix else Path(str(output) + ".md")
 
 
 def cmd_validate_contract(args: argparse.Namespace) -> int:
@@ -270,6 +593,7 @@ def cmd_validate_contract(args: argparse.Namespace) -> int:
         "contract": str(args.contract),
         "loop_id": contract.get("loop_id", ""),
         "errors": errors,
+        **({"error_code": contract_error_code(contract, errors)} if errors else {}),
     }
     return emit(payload, args.format, 0 if not errors else 1)
 
@@ -280,218 +604,311 @@ def cmd_init_state(args: argparse.Namespace) -> int:
     contract = load_json(contract_path)
     errors = validate_contract_obj(contract)
     if errors:
-        return emit({"status": "FAIL", "errors": errors}, args.format, 1)
-    budget = contract.get("budget", {})
-    state = {
-        "artifact_links": [],
-        "blocking_reasons": [],
-        "contract_path": str(contract_path.resolve()),
-        "created_at": now_iso(),
-        "current_iteration": 0,
-        "evidence_gaps": [],
-        "iteration_ledger": [],
-        "loop_id": contract["loop_id"],
-        "max_iterations": int(budget.get("max_iterations") or contract.get("iteration_policy", {}).get("max_iterations") or 1),
-        "next_action": "plan-next",
-        "project_slug": contract["project_slug"],
-        "raw_evidence_policy": "artifact-root-only",
-        "state_policy": contract.get("state_policy", {}),
-        "status": "not_started",
-        "updated_at": now_iso(),
-        "verified_completion": False,
+        return emit({"status": "FAIL", "error_code": contract_error_code(contract, errors), "errors": errors}, args.format, 1)
+    required = {
+        "implementation_root": args.implementation_root,
+        "workflow_state": args.workflow_state,
+        "workflow_contract": args.workflow_contract,
     }
-    write_json(output, state)
-    state_markdown_path(output).write_text(markdown_state(state), encoding="utf-8")
-    return emit(
-        {
-            "status": "PASS",
-            "loop_state_path": str(output),
-            "loop_state_md_path": str(state_markdown_path(output)),
-            "next_action": state["next_action"],
-        },
-        args.format,
+    missing = [key for key, value in required.items() if not value]
+    if missing:
+        return runtime_admission_block(missing, args.format)
+    adapter = workflow_adapter_module()
+    implementation_root = Path(args.implementation_root).resolve()
+    workflow_state_path = Path(args.workflow_state)
+    workflow_contract_path = Path(args.workflow_contract)
+    preflight_payload = {
+        "implementation_root": str(implementation_root),
+        "artifact_root": str(implementation_root / "codex_artifact"),
+        "runtime_artifact_root": str(implementation_root / "codex_artifact" / "aiskill-runtime"),
+        "canonical_state_path": str(workflow_state_path),
+        "contract_hash": adapter.canonical_payload_hash(contract),
+        "contract_path": str(workflow_contract_path),
+        "legacy_state_path": str(output),
+        "loop_id": str(contract.get("loop_id") or ""),
+        "project_slug": str(contract.get("project_slug") or ""),
+        "workflow_id": "",
+    }
+    facade = adapter.LoopWorkflowAdapter(
+        adapter.SubprocessRuntimeInvoker(),
+        adapter.FileBindingStore(output),
+        implementation_root=implementation_root,
     )
-
-
-def safe_name(value: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "-", value.strip())
-    return cleaned.strip("-") or "item"
+    path_error = facade.validate_paths(preflight_payload)
+    if path_error:
+        return emit_adapter_result(path_error, args.format, "init-state")
+    if not workflow_state_path.is_file() or not workflow_contract_path.is_file():
+        missing_files = [str(path) for path in (workflow_state_path, workflow_contract_path) if not path.is_file()]
+        return runtime_admission_block(missing_files, args.format)
+    workflow_state = load_json(workflow_state_path)
+    payload = {**preflight_payload, "workflow_id": str(workflow_state.get("workflow_id") or "")}
+    state_error = facade.validate_workflow_state(workflow_state, payload)
+    if state_error:
+        return emit_adapter_result(state_error, args.format, "init-state")
+    loop_status = str(workflow_state.get("loop_status") or "")
+    if not output.is_file() and (
+        non_empty(workflow_state.get("loop_state_path"))
+        or loop_status not in {"", "not_initialized"}
+    ):
+        return emit(
+            {
+                "status": "FAIL",
+                "error_code": "id_conflict",
+                "message": "canonical workflow state is already bound to an initialized loop",
+                "runtime_invoked": False,
+            },
+            args.format,
+            1,
+        )
+    result = facade.execute(
+        facade_command="init-state",
+        operation_id=f"{payload['loop_id']}:init-state",
+        payload=payload,
+    )
+    return emit_adapter_result(result, args.format, "init-state")
 
 
 def cmd_plan_next(args: argparse.Namespace) -> int:
     contract = load_json(Path(args.contract))
     state_path = Path(args.state)
-    state = load_json(state_path)
     errors = validate_contract_obj(contract)
     if errors:
-        return emit({"status": "FAIL", "errors": errors}, args.format, 1)
-    current = int(state.get("current_iteration") or 0)
-    max_iterations = int(state.get("max_iterations") or contract.get("budget", {}).get("max_iterations") or 1)
-    if current >= max_iterations:
-        state["status"] = "max_iterations"
-        state["next_action"] = "synthesize-or-human-review"
-        state["updated_at"] = now_iso()
-        write_json(state_path, state)
-        return emit({"status": "max_iterations", "next_action": state["next_action"]}, args.format)
-
-    iteration_index = current + 1
-    iteration_id = f"iter-{iteration_index:03d}"
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    work_units = as_list(contract.get("work_units")) or [
-        {
-            "work_unit_id": "wu-implementation-001",
-            "role": contract.get("maker_checker", {}).get("generator_role", "implementation-worker"),
-            "scope": "next loop slice",
-            "expected_output": contract.get("goal", ""),
-            "verification_hint": "Return artifact-linked evidence and gaps.",
-        }
-    ]
-    planned_units: list[dict[str, Any]] = []
-    for unit in work_units:
-        if not isinstance(unit, dict):
-            continue
-        work_unit_id = str(unit.get("work_unit_id") or "work-unit")
-        result_path = output_dir / "incoming" / f"{safe_name(work_unit_id)}.json"
-        planned = dict(unit)
-        planned["expected_result_path"] = str(result_path)
-        planned["worker_prompt_template"] = "wuyong-loop-task/templates/worker-result.json"
-        planned_units.append(planned)
-    plan = {
-        "automatic_execution": False,
-        "host_mediated_only": True,
-        "iteration_id": iteration_id,
-        "iteration_index": iteration_index,
-        "loop_id": contract["loop_id"],
-        "manual_next_run": "delegate planned work units through current host, then validate-worker-result and evaluate-iteration",
-        "next_action": "host-mediated-handoff",
-        "raw_evidence_policy": "artifact-root-only",
-        "status": "iteration_planned",
-        "work_units": planned_units,
-    }
-    plan_path = output_dir / f"{iteration_id}-iteration-plan.json"
-    md_path = output_dir / f"{iteration_id}-iteration-plan.md"
-    write_json(plan_path, plan)
-    md_rows = "\n".join(
-        f"| {unit.get('work_unit_id', '')} | {unit.get('role', '')} | {unit.get('expected_result_path', '')} |"
-        for unit in planned_units
-    )
-    md_path.write_text(
-        "# Loop Iteration Plan\n\n"
-        f"- loop_id: {contract['loop_id']}\n"
-        f"- iteration_id: {iteration_id}\n"
-        "- automatic_execution: false\n"
-        "- host_mediated_only: true\n"
-        "- raw_evidence_policy: artifact-root-only\n\n"
-        "| work_unit_id | role | expected_result_path |\n"
-        "| --- | --- | --- |\n"
-        f"{md_rows}\n",
-        encoding="utf-8",
-    )
-    ledger = as_list(state.get("iteration_ledger"))
-    ledger.append({"iteration_id": iteration_id, "plan_path": str(plan_path), "status": "planned"})
-    state["iteration_ledger"] = ledger
-    state["current_iteration"] = iteration_index
-    state["status"] = "iteration_planned"
-    state["next_action"] = "host-mediated-handoff"
-    state["updated_at"] = now_iso()
-    write_json(state_path, state)
-    state_markdown_path(state_path).write_text(markdown_state(state), encoding="utf-8")
-    return emit({"status": "PASS", "iteration_plan_path": str(plan_path), "iteration_plan_md_path": str(md_path), "next_action": state["next_action"]}, args.format)
+        return emit({"status": "FAIL", "error_code": contract_error_code(contract, errors), "errors": errors}, args.format, 1)
+    try:
+        binding = load_json(state_path)
+        errors = binding_contract_errors(contract, binding)
+        if errors:
+            return emit({"status": "FAIL", "error_code": "id_conflict", "errors": errors}, args.format, 1)
+        facade = adapter_from_binding(state_path, binding)
+        state_error = validate_bound_workflow_state(facade, binding)
+        if state_error:
+            return emit_adapter_result(state_error, args.format, "plan-next")
+        workflow_state = load_bound_workflow_state(binding)
+        operation_id, replay_only = canonical_plan_operation_id(binding, workflow_state)
+        operation_ledger = binding.get("operation_ledger")
+        try:
+            legacy_output_dir = resolve_compatibility_path(
+                args.output_dir, binding, "runtime_artifact_root"
+            )
+        except (OSError, ValueError) as exc:
+            return emit(
+                {"status": "FAIL", "error_code": "path_violation", "message": str(exc), "runtime_invoked": False},
+                args.format,
+                1,
+            )
+        if replay_only and (
+            not isinstance(operation_ledger, dict) or operation_id not in operation_ledger
+        ):
+            return emit(
+                {
+                    "status": "FAIL",
+                    "error_code": "id_conflict",
+                    "message": "plan-next is not allowed before the active iteration is evaluated",
+                    "runtime_invoked": False,
+                },
+                args.format,
+                1,
+            )
+        result = facade.execute(
+            facade_command="plan-next",
+            operation_id=operation_id,
+            payload=payload_from_binding(binding),
+        )
+    except Exception as exc:  # noqa: BLE001 - CLI compatibility boundary
+        return emit({"status": "FAIL", "error_code": "missing_runtime_binding", "message": str(exc)}, args.format, 1)
+    try:
+        overrides = plan_compatibility_overrides(result, binding, legacy_output_dir)
+    except (OSError, ValueError) as exc:
+        return emit(
+            {"status": "FAIL", "error_code": "path_violation", "message": str(exc), "runtime_invoked": True},
+            args.format,
+            1,
+        )
+    return emit_adapter_result(result, args.format, "plan-next", overrides=overrides)
 
 
 def cmd_validate_worker_result(args: argparse.Namespace) -> int:
     try:
         contract = load_json(Path(args.contract))
-        state = load_json(Path(args.state))
+        state_path = Path(args.state)
+        binding = load_json(state_path)
+        facade = adapter_from_binding(state_path, binding)
+        result_path = Path(args.result).resolve()
+        path_error = facade.validate_paths(payload_from_binding(binding, result_path=str(result_path)))
+        if path_error:
+            return emit_adapter_result(path_error, args.format, "validate-worker-result")
         result = load_json(Path(args.result))
         contract_errors = validate_contract_obj(contract)
-        result_errors = validate_worker_result_obj(contract, state, result)
-        errors = contract_errors + result_errors
+        result_errors = validate_worker_result_obj(contract, binding, result)
+        errors = contract_errors + binding_contract_errors(contract, binding) + result_errors
     except Exception as exc:  # noqa: BLE001 - CLI boundary
         errors = [str(exc)]
         result = {}
+        binding = {}
+        facade = None
     payload = {
         "status": "PASS" if not errors else "FAIL",
         "result_status": result.get("status", ""),
         "work_unit_id": result.get("work_unit_id", ""),
-        "verified_completion": bool(result.get("verified_completion") and not errors),
+        "verified_completion": False,
         "errors": errors,
     }
-    return emit(payload, args.format, 0 if not errors else 1)
-
-
-def evaluation_decision(contract: dict[str, Any], state: dict[str, Any], result: dict[str, Any], validation_errors: list[str]) -> tuple[str, str, list[str], list[str]]:
-    if validation_errors:
-        return "unverified", "worker result is invalid or lacks required evidence", [], validation_errors
-    current = int(state.get("current_iteration") or 0)
-    max_iterations = int(state.get("max_iterations") or contract.get("budget", {}).get("max_iterations") or 1)
-    if current >= max_iterations:
-        return "max_iterations", "maximum iteration budget reached", [], []
-    if result.get("blocking_reasons"):
-        return "blocked", "worker reported blocking reasons", string_list(result.get("blocking_reasons")), []
-    if contract.get("iteration_policy", {}).get("requires_human_review_between_iterations") is True and not result.get("human_checkpoint"):
-        return "needs_human_decision", "human checkpoint is required before the next iteration", [], []
-    if result.get("stop_signal") or result.get("loop_stop_requested"):
-        if has_verification_gate_evidence(result):
-            return "stop", "stop signal has Verification Gate evidence", [], []
-        return "unverified", "stop signal lacks Verification Gate evidence", [], ["Verification Gate evidence required for stop/done"]
-    return "continue", "stop condition not met", [], []
+    if errors:
+        return emit({**payload, "error_code": worker_result_error_code(errors)}, args.format, 1)
+    assert facade is not None
+    adapter_result = facade.execute(
+        facade_command="validate-worker-result",
+        operation_id=f"validate-{result.get('iteration_id') or result.get('work_unit_id') or 'result'}",
+        payload=payload_from_binding(
+            binding,
+            iteration_id=str(result.get("iteration_id") or ""),
+            result_path=str(Path(args.result).resolve()),
+            worker_result=result,
+        ),
+    )
+    if adapter_result.get("status") != "validated":
+        return emit({**adapter_result, "status": "FAIL"}, args.format, 1)
+    return emit({**payload, **adapter_result, "status": "PASS"}, args.format)
 
 
 def cmd_evaluate_iteration(args: argparse.Namespace) -> int:
-    contract = load_json(Path(args.contract))
-    state_path = Path(args.state)
-    state = load_json(state_path)
-    result = load_json(Path(args.result))
-    errors = validate_contract_obj(contract) + validate_worker_result_obj(contract, state, result)
-    decision, reason, blockers, gaps = evaluation_decision(contract, state, result, errors)
-    if decision not in VALID_EVALUATION_DECISIONS:
-        decision = "unverified"
-        gaps.append("internal evaluator decision was outside allowed vocabulary")
-    payload = {
-        "blocking_reasons": blockers,
-        "completion_decision_candidate": decision,
-        "decision_reason": reason,
-        "evidence_gaps": gaps,
-        "iteration_index": state.get("current_iteration", 0),
-        "loop_id": contract.get("loop_id", ""),
-        "next_action": {
-            "continue": "plan-next",
-            "stop": "synthesize-loop-and-run-verification-gate",
-            "blocked": "operator-review",
-            "unverified": "collect-evidence-or-re-run-worker",
-            "max_iterations": "synthesize-loop-and-human-review",
-            "needs_human_decision": "human-checkpoint",
-        }[decision],
-        "status": decision,
-        "verified_completion": False,
-    }
-    output = Path(args.output)
-    write_json(output, payload)
-    state["status"] = decision
-    state["next_action"] = payload["next_action"]
-    state["updated_at"] = now_iso()
-    state["evidence_gaps"] = string_list(state.get("evidence_gaps")) + gaps
-    state["blocking_reasons"] = string_list(state.get("blocking_reasons")) + blockers
-    write_json(state_path, state)
-    state_markdown_path(state_path).write_text(markdown_state(state), encoding="utf-8")
-    return emit({"status": "PASS", "evaluation_path": str(output), **payload}, args.format)
+    try:
+        contract = load_json(Path(args.contract))
+        state_path = Path(args.state)
+        binding = load_json(state_path)
+        facade = adapter_from_binding(state_path, binding)
+    except Exception as exc:  # noqa: BLE001 - CLI compatibility boundary
+        return emit({"status": "FAIL", "error_code": "missing_runtime_binding", "message": str(exc)}, args.format, 1)
+    state_error = validate_bound_workflow_state(facade, binding)
+    if state_error:
+        return emit_adapter_result(state_error, args.format, "evaluate-iteration")
+    result_path = Path(args.result).resolve()
+    path_error = facade.validate_paths(payload_from_binding(binding, result_path=str(result_path)))
+    if path_error:
+        return emit_adapter_result(path_error, args.format, "evaluate-iteration")
+    try:
+        result_bytes = result_path.read_bytes()
+        result = json.loads(result_bytes.decode("utf-8"))
+        if not isinstance(result, dict):
+            raise ValueError(f"{result_path} must contain a JSON object")
+        result_hash = hashlib.sha256(result_bytes).hexdigest()
+    except Exception as exc:  # noqa: BLE001 - result schema boundary
+        return emit({"status": "FAIL", "error_code": "invalid_result", "errors": [str(exc)]}, args.format, 1)
+    try:
+        legacy_output = resolve_compatibility_path(args.output, binding, "artifact_root")
+    except (OSError, ValueError) as exc:
+        return emit(
+            {"status": "FAIL", "error_code": "path_violation", "message": str(exc), "runtime_invoked": False},
+            args.format,
+            1,
+        )
+    errors = validate_contract_obj(contract) + binding_contract_errors(contract, binding)
+    errors.extend(validate_worker_result_obj(contract, binding, result))
+    if errors:
+        return emit({"status": "FAIL", "error_code": worker_result_error_code(errors), "errors": errors}, args.format, 1)
+    iteration_id = str(result.get("iteration_id") or "")
+    if not iteration_id:
+        return emit(
+            {"status": "FAIL", "error_code": "invalid_result", "errors": ["iteration_id: required"]},
+            args.format,
+            1,
+        )
+    workflow_state = load_bound_workflow_state(binding)
+    current_iteration = int(workflow_state.get("loop_current_iteration") or 0)
+    expected_iteration_id = f"iter-{current_iteration:03d}" if current_iteration >= 1 else ""
+    if iteration_id != expected_iteration_id:
+        return emit(
+            {
+                "status": "FAIL",
+                "error_code": "invalid_result",
+                "errors": [
+                    f"iteration_id: expected active iteration {expected_iteration_id or 'none'}"
+                ],
+                "runtime_invoked": False,
+            },
+            args.format,
+            1,
+        )
+    try:
+        canonical_result_path, result_hash, existing_hash = bind_evaluation_input(
+            binding,
+            iteration_id,
+            result_path,
+            expected_result_hash=result_hash,
+        )
+    except EvaluationInputChangedError as exc:
+        return emit(
+            {"status": "FAIL", "error_code": "id_conflict", "message": str(exc), "runtime_invoked": False},
+            args.format,
+            1,
+        )
+    except (OSError, ValueError) as exc:
+        return emit(
+            {
+                "status": "FAIL",
+                "error_code": "path_violation",
+                "message": str(exc),
+                "runtime_invoked": False,
+            },
+            args.format,
+            1,
+        )
+    if existing_hash and existing_hash != result_hash:
+        return emit(
+            {
+                "status": "FAIL",
+                "error_code": "id_conflict",
+                "message": "iteration already has a different immutable evaluation input",
+                "existing_result_sha256": existing_hash,
+                "received_result_sha256": result_hash,
+                "runtime_invoked": False,
+            },
+            args.format,
+            1,
+        )
+    adapter_result = facade.execute(
+        facade_command="evaluate-iteration",
+        operation_id=canonical_evaluation_operation_id(binding, iteration_id),
+        payload=payload_from_binding(
+            binding,
+            iteration_id=iteration_id,
+            result_path=str(canonical_result_path),
+            worker_result=result,
+        ),
+    )
+    if str(adapter_result.get("status") or "") not in {"ok", "already_applied"}:
+        return emit_adapter_result(adapter_result, args.format, "evaluate-iteration")
+    try:
+        overrides = evaluation_compatibility_overrides(adapter_result, binding, legacy_output)
+    except (OSError, ValueError) as exc:
+        return emit(
+            {"status": "FAIL", "error_code": "path_violation", "message": str(exc), "runtime_invoked": True},
+            args.format,
+            1,
+        )
+    return emit_adapter_result(adapter_result, args.format, "evaluate-iteration", overrides=overrides)
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    state = load_json(Path(args.state))
-    payload = {
-        "status": "PASS",
-        "loop_status": state.get("status", "unknown"),
-        "loop_id": state.get("loop_id", ""),
-        "project_slug": state.get("project_slug", ""),
-        "current_iteration": state.get("current_iteration", 0),
-        "max_iterations": state.get("max_iterations", 0),
-        "next_action": state.get("next_action", ""),
-        "verified_completion": bool(state.get("verified_completion")),
-    }
-    return emit(payload, args.format)
+    state_path = Path(args.state)
+    try:
+        binding = load_json(state_path)
+        facade = adapter_from_binding(state_path, binding)
+        state_error = validate_bound_workflow_state(facade, binding)
+        if state_error:
+            return emit_adapter_result(state_error, args.format, "status")
+        result = facade.execute(
+            facade_command="status",
+            operation_id="status",
+            payload=payload_from_binding(binding),
+        )
+    except Exception as exc:  # noqa: BLE001 - CLI compatibility boundary
+        return emit(
+            {"status": "FAIL", "error_code": "missing_runtime_binding", "message": str(exc)},
+            args.format,
+            1,
+        )
+    return emit_adapter_result(result, args.format, "status")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -506,12 +923,17 @@ def build_parser() -> argparse.ArgumentParser:
     init_state = sub.add_parser("init-state")
     init_state.add_argument("--contract", required=True)
     init_state.add_argument("--output", required=True)
+    init_state.add_argument("--implementation-root")
+    init_state.add_argument("--workflow-state")
+    init_state.add_argument("--workflow-contract")
+    init_state.add_argument("--operation-id")
     init_state.set_defaults(func=cmd_init_state)
 
     plan_next = sub.add_parser("plan-next")
     plan_next.add_argument("--contract", required=True)
     plan_next.add_argument("--state", required=True)
     plan_next.add_argument("--output-dir", required=True)
+    plan_next.add_argument("--operation-id")
     plan_next.set_defaults(func=cmd_plan_next)
 
     validate_worker = sub.add_parser("validate-worker-result")
@@ -525,6 +947,7 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--state", required=True)
     evaluate.add_argument("--result", required=True)
     evaluate.add_argument("--output", required=True)
+    evaluate.add_argument("--operation-id")
     evaluate.set_defaults(func=cmd_evaluate_iteration)
 
     status = sub.add_parser("status")

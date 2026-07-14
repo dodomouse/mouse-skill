@@ -34,6 +34,26 @@ BRANCH_BY_TASK_KIND = {
     "takeover": "6",
 }
 
+NON_EXECUTABLE_TASK_KINDS = {"", "blank", "blank-startup", "startup", "menu", "clarification", "question", "plan", "plan-only"}
+FULL_RUNTIME_TASK_KINDS = {"workflow-state-resume", "artifact-repair", "bounded-loop", "multi-wave", "finding-verification"}
+PUBLISH_TASK_KINDS = {"publish", "commit", "push", "pr"}
+PROFILE_VALUES = {"lite", "full", "ultra", "auto", "not-required"}
+SATISFIED_TEST_ORACLE_STATUSES = {"pass", "waived_by_user"}
+REQUIRED_SLICE_BOUNDARIES = (
+    "slice_id",
+    "primary_goal",
+    "primary_output",
+    "allowed_reads",
+    "allowed_writes",
+    "allowed_files",
+    "no_touch",
+    "max_change_budget",
+    "verification_command",
+    "done_when",
+    "stop_when",
+    "evidence_required",
+)
+
 
 def read_text(path: Path) -> str:
     try:
@@ -71,6 +91,9 @@ def emit(payload: dict[str, Any], fmt: str) -> int:
     else:
         print(payload.get("status", "UNKNOWN"))
     ok = {
+        "workflow_control_decided",
+        "not_applicable_non_executable",
+        "no-runtime-artifact",
         "workflow_route_classified",
         "workflow_pattern_recommended",
         "wizard_workflow_route_packet_ready",
@@ -271,7 +294,30 @@ def selected_menu_branch_with_status(intent: dict[str, Any]) -> tuple[str, str]:
 
 
 def explicit_skill_calls(intent: dict[str, Any]) -> set[str]:
-    return {str(item) for item in as_list(intent.get("explicit_skill_calls")) if str(item)}
+    values = [
+        item
+        for key in ("explicit_skill_calls", "requested_skills")
+        for item in as_list(intent.get(key))
+    ]
+    return {str(item) for item in values if str(item)}
+
+
+def explicit_loop_requested(intent: dict[str, Any]) -> bool:
+    calls = explicit_skill_calls(intent)
+    requested_skill = str(intent.get("requested_skill") or "")
+    route_modifiers = {
+        str(item)
+        for key in ("route_modifier", "requested_modifiers")
+        for item in as_list(intent.get(key))
+        if str(item)
+    }
+    return bool(
+        intent.get("user_requested_loop")
+        or intent.get("explicit_loop_intent")
+        or "wuyong-loop-task" in calls
+        or requested_skill == "wuyong-loop-task"
+        or "bounded-loop" in route_modifiers
+    )
 
 
 def requested_habit_profile(intent: dict[str, Any]) -> str:
@@ -333,13 +379,11 @@ def explicit_workflow_requested(intent: dict[str, Any]) -> bool:
         or intent.get("user_requested_workflow_runtime")
         or intent.get("user_requested_auto_workflow")
         or intent.get("user_requested_ref_analysis")
-        or intent.get("user_requested_loop")
+        or explicit_loop_requested(intent)
         or str(intent.get("task_type") or "").lower() == "execution"
         or "wuyong-workflow-runtime" in calls
         or "wuyong-runtime-execution" in calls
         or route_modifier in {"workflow-runtime", "ultra-workflow"}
-        or "wuyong-workflow-runtime" in text
-        or "wuyong-runtime-execution" in text
         or "workflow runtime" in text
         or "runtime execution" in text
         or "aiskill.runtime_bridge.execute" in text
@@ -838,9 +882,11 @@ def suggested_work_units(slice_contract: dict[str, Any], intent: dict[str, Any])
 
 
 def delegation_decision_hint(slice_contract: dict[str, Any], intent: dict[str, Any]) -> dict[str, Any]:
-    profile = requested_habit_profile(intent)
     explicit_delegation = explicit_delegation_requested(intent)
     explicit_workflow = explicit_workflow_requested(intent)
+    profile = requested_habit_profile(intent)
+    if profile == "none" and explicit_workflow:
+        profile = "auto"
     units = suggested_work_units(slice_contract, intent)
     should_materialize = bool(explicit_delegation or explicit_workflow or multi_deliverable_task(intent) or len(units) >= 2)
     no_spawn_requires_downshift = bool(explicit_delegation or explicit_workflow or len(units) >= 2)
@@ -868,6 +914,9 @@ def delegation_decision_hint(slice_contract: dict[str, Any], intent: dict[str, A
 def continuous_refill_policy(intent: dict[str, Any]) -> dict[str, Any]:
     explicit_workflow = explicit_workflow_requested(intent)
     explicit_delegation = explicit_delegation_requested(intent)
+    requested_profile = requested_habit_profile(intent)
+    target_profile = requested_profile if requested_profile in {"lite", "full", "ultra"} else "auto" if explicit_workflow else "none"
+    baseline_refill_target = {"lite": 2, "full": 4, "ultra": 8}.get(target_profile)
     enabled = bool(explicit_workflow or explicit_delegation or intent.get("continuous_refill"))
     return {
         "enabled": enabled,
@@ -879,8 +928,8 @@ def continuous_refill_policy(intent: dict[str, Any]) -> dict[str, Any]:
             "post_critical_section",
             "resume",
         ],
-        "target_profile": "ultra" if explicit_workflow or requested_habit_profile(intent) == "ultra" else requested_habit_profile(intent) if requested_habit_profile(intent) != "none" else "full",
-        "baseline_refill_target": 8 if explicit_workflow or requested_habit_profile(intent) == "ultra" else 4 if requested_habit_profile(intent) == "full" else 2,
+        "target_profile": target_profile,
+        "baseline_refill_target": baseline_refill_target,
         "no_refill_requires_downshift_record": enabled,
     }
 
@@ -961,53 +1010,179 @@ def apply_auto_policy_to_contract(path: Path, intent: dict[str, Any]) -> dict[st
     return policy
 
 
+def _contract_status(value: Any, primary_key: str) -> str:
+    if isinstance(value, dict):
+        value = value.get(primary_key, value.get("status"))
+    return str(value or "").strip().lower().replace("-", "_")
+
+
+def policy_decision_status(slice_contract: dict[str, Any], intent: dict[str, Any]) -> str:
+    value = intent.get("policy_decision")
+    if value in (None, "", {}):
+        value = slice_contract.get("policy_decision")
+    status = _contract_status(value, "decision")
+    if status == "needs_confirmation":
+        return "needs_user_decision"
+    return status
+
+
+def test_oracle_contract_status(slice_contract: dict[str, Any], intent: dict[str, Any]) -> str:
+    value = intent.get("test_oracle_contract")
+    if value in (None, "", {}):
+        value = slice_contract.get("test_oracle_contract")
+    return _contract_status(value, "status")
+
+
+def behavior_write_requires_test_oracle(intent: dict[str, Any]) -> bool:
+    task_kind = str(intent.get("task_kind") or "").strip().lower()
+    return bool(intent.get("behavior_write")) or (not bool(intent.get("readonly", False)) and task_kind in WRITE_TASK_KINDS)
+
+
 def route_boundaries(slice_contract: dict[str, Any], intent: dict[str, Any]) -> tuple[list[str], list[str]]:
-    required = ["slice_id", "primary_goal", "primary_output", "no_touch"]
-    task_kind = str(intent.get("task_kind") or "")
-    readonly = bool(intent.get("readonly", False))
-    if not readonly and task_kind in WRITE_TASK_KINDS:
-        required.extend(["allowed_files", "verification_command"])
-    if bool(intent.get("user_requested_ref_analysis")) or bool(intent.get("has_refs")):
-        required.extend(["allowed_reads", "no_touch"])
+    required = list(REQUIRED_SLICE_BOUNDARIES)
+    behavior_write = behavior_write_requires_test_oracle(intent)
+    required.append("policy_decision")
+    if behavior_write:
+        required.append("test_oracle_contract")
     missing: list[str] = []
-    for field in required:
-        value = slice_contract.get(field)
+    for field in REQUIRED_SLICE_BOUNDARIES:
+        if field not in slice_contract:
+            missing.append(field)
+            continue
+        value = slice_contract[field]
+        if field in {"allowed_writes", "allowed_files"} and not behavior_write:
+            continue
         if value in (None, "", []):
             missing.append(field)
+    if policy_decision_status(slice_contract, intent) != "allow":
+        missing.append("policy_decision")
+    if behavior_write and test_oracle_contract_status(slice_contract, intent) not in SATISFIED_TEST_ORACLE_STATUSES:
+        missing.append("test_oracle_contract")
     return sorted(set(required)), sorted(set(missing))
 
 
+def _materialized_unit_count(slice_contract: dict[str, Any], intent: dict[str, Any]) -> int:
+    explicit = int(intent.get("independent_work_unit_count") or 0)
+    materialized = provided_materialized_work_units(intent)
+    return max(explicit, len(materialized), int(slice_contract.get("materialized_work_unit_count") or 0))
+
+
+def _requested_profile(intent: dict[str, Any], status: str) -> str:
+    explicit = requested_habit_profile(intent)
+    if explicit in {"lite", "full", "ultra"}:
+        return explicit
+    if status in {"contract-required", "full-runtime"}:
+        return "auto"
+    return "not-required"
+
+
+def _habit_binding(requested: str, intent: dict[str, Any]) -> tuple[str, str]:
+    if requested == "not-required":
+        return "not-required", "not-required"
+    resolution = intent.get("canonical_habit_resolution")
+    if not isinstance(resolution, dict):
+        return "not-required", "pending"
+    authority = str(resolution.get("canonical_habit_skill") or "")
+    resolved = str(resolution.get("habit_profile") or "")
+    if authority == "wuyong-habit" and resolved in {"lite", "full", "ultra"} and (requested == "auto" or resolved == requested):
+        return resolved, "resolved"
+    return "not-required", "pending"
+
+
+def workflow_control_decision(slice_contract: dict[str, Any], intent: dict[str, Any]) -> dict[str, Any] | None:
+    task_kind = str(intent.get("task_kind") or "").strip().lower()
+    if task_kind in NON_EXECUTABLE_TASK_KINDS:
+        return None
+    required, missing = route_boundaries(slice_contract, intent) if slice_contract else ([], ["slice_contract"])
+    unit_count = _materialized_unit_count(slice_contract, intent)
+    explicit_workflow = explicit_workflow_requested(intent)
+    explicit_loop = explicit_loop_requested(intent) or task_kind == "bounded-loop"
+    workflow_resume = bool(intent.get("workflow_state_present")) or task_kind in FULL_RUNTIME_TASK_KINDS
+    if missing:
+        status = "blocked"
+        reason = "missing or unsatisfied workflow admission contracts: " + ", ".join(missing)
+    elif workflow_resume or explicit_loop:
+        status = "full-runtime"
+        reason = "workflow state, bounded loop, multi-wave, or finding verification requires persisted runtime state"
+    elif explicit_workflow or unit_count >= 2 or bool(intent.get("repository_wide")):
+        status = "contract-required"
+        reason = "multiple independent work units or explicit workflow intent requires a reviewable contract"
+    else:
+        status = "control-only"
+        reason = "single bounded slice can execute under admission control without workflow artifacts"
+    requested = _requested_profile(intent, status)
+    resolved, binding = _habit_binding(requested, intent)
+    compile_required = status in {"contract-required", "full-runtime"}
+    return {
+        "status": status,
+        "reason": reason,
+        "boundary_status": "blocked" if missing else "satisfied",
+        "required_boundaries": required,
+        "missing_boundaries": missing,
+        "materialized_work_unit_count": unit_count,
+        "compile_required": compile_required,
+        "foundation_required": status == "full-runtime",
+        "artifact_persistence_required": compile_required,
+        "requested_habit_profile": requested,
+        "resolved_habit_profile": resolved,
+        "habit_profile_authority": "wuyong-habit",
+        "habit_profile_binding_status": binding,
+        "workflow_control_execution_ready": status != "blocked" and binding != "pending",
+        "serial_critical_section": task_kind in PUBLISH_TASK_KINDS,
+        "workflow_admission_version": "v2",
+    }
+
+
+def bind_habit_resolution(decision: dict[str, Any], habit_resolution: dict[str, Any]) -> dict[str, Any]:
+    updated = dict(decision)
+    requested = str(updated.get("requested_habit_profile") or "not-required")
+    authority = str(habit_resolution.get("canonical_habit_skill") or "")
+    resolved = str(habit_resolution.get("habit_profile") or "")
+    if requested == "not-required":
+        updated["resolved_habit_profile"] = "not-required"
+        updated["habit_profile_binding_status"] = "not-required"
+    elif authority == "wuyong-habit" and resolved in {"lite", "full", "ultra"} and (requested == "auto" or resolved == requested):
+        updated["resolved_habit_profile"] = resolved
+        updated["habit_profile_binding_status"] = "resolved"
+    else:
+        updated["resolved_habit_profile"] = "not-required"
+        updated["habit_profile_binding_status"] = "pending"
+    updated["workflow_control_execution_ready"] = (
+        updated.get("status") != "blocked"
+        and updated.get("boundary_status") == "satisfied"
+        and updated["habit_profile_binding_status"] != "pending"
+    )
+    return updated
+
+
 def classify_payload(slice_contract_path: str | None, intent_path: str | None) -> dict[str, Any]:
-    slice_contract, missing_slice = load_slice_contract(slice_contract_path)
+    slice_contract, _ = load_slice_contract(slice_contract_path)
     intent = load_optional_json(intent_path)
     branch, branch_status = selected_menu_branch_with_status(intent)
-    required, missing_boundaries = route_boundaries(slice_contract, intent) if slice_contract else ([], ["slice_contract"])
-    missing_boundaries = sorted(set(missing_boundaries + missing_slice))
-    task_kind = str(intent.get("task_kind") or "unknown")
-    readonly = bool(intent.get("readonly", False))
-    explicit_workflow = explicit_workflow_requested(intent)
+    decision = workflow_control_decision(slice_contract, intent)
     explicit_runtime_execution = explicit_runtime_execution_requested(intent)
-    explicit_delegation = explicit_delegation_requested(intent)
-    deliverable_hint = multi_deliverable_task(intent)
-    multi_scope = len(string_list(slice_contract.get("allowed_reads")) + string_list(slice_contract.get("allowed_files"))) > 1
-    high_risk = str(intent.get("risk_level") or "").lower() == "high"
-    route_recommendation = "no-workflow"
-    reason = "当前请求不需要 workflow optional route。"
-    if not slice_contract:
-        route_recommendation = "blocked"
-        reason = "缺少 active Slice Contract。"
-    elif task_kind in NO_WORKFLOW_TASK_KINDS and not (explicit_workflow or explicit_runtime_execution):
-        route_recommendation = "no-workflow"
-        reason = "启动、菜单、澄清或 plan-only 阶段不编译 workflow。"
-    elif missing_boundaries and (not readonly or explicit_workflow or explicit_runtime_execution):
-        route_recommendation = "planning-required"
-        reason = "active slice 边界不足，需先补齐 allowed/no-touch/verification 约束。"
-    elif explicit_runtime_execution or explicit_workflow or (explicit_delegation and deliverable_hint) or readonly or task_kind == "code-analysis" or multi_scope or high_risk:
-        route_recommendation = "use-workflow"
-        reason = "当前 active slice 适合在同一 slice 内生成可审查 workflow contract。"
-        if explicit_runtime_execution:
-            reason = "当前请求包含 runtime execution intent，需要先生成 workflow work_unit 再进入 runtime execution layer。"
-    safe_to_compile = route_recommendation == "use-workflow" and not missing_boundaries
+    if decision is None:
+        required: list[str] = []
+        missing_boundaries: list[str] = []
+        legacy_route_recommendation = "no-workflow"
+        reason = "non-executable route does not require workflow compilation"
+    else:
+        required = list(decision["required_boundaries"])
+        missing_boundaries = list(decision["missing_boundaries"])
+        if decision["status"] == "control-only":
+            legacy_route_recommendation = "no-workflow"
+        elif decision["status"] in {"contract-required", "full-runtime"}:
+            legacy_route_recommendation = "use-workflow"
+        else:
+            legacy_route_recommendation = "blocked"
+        reason = str(decision["reason"])
+    route_recommendation = legacy_route_recommendation
+    safe_to_compile = bool(
+        decision
+        and decision["status"] in {"contract-required", "full-runtime"}
+        and decision["boundary_status"] == "satisfied"
+        and decision["workflow_control_execution_ready"]
+    )
     route_modifier = "none"
     optional_route_skills: list[str] = []
     if route_recommendation == "use-workflow":
@@ -1032,6 +1207,8 @@ def classify_payload(slice_contract_path: str | None, intent_path: str | None) -
     return {
         "status": "workflow_route_classified",
         "route_recommendation": route_recommendation,
+        "legacy_route_recommendation": legacy_route_recommendation,
+        "workflow_control_decision": decision,
         "selected_menu_branch": branch,
         "branch_inference_status": branch_status,
         "route_modifier": route_modifier,
@@ -1075,7 +1252,7 @@ def recommend_payload(slice_contract_path: str | None, intent_path: str | None) 
     elif preferred in SUPPORTED_PATTERNS:
         pattern = preferred
         reason = "intent 指定了受支持 pattern。"
-    elif intent.get("user_requested_loop"):
+    elif explicit_loop_requested(intent):
         pattern = "loop-until-done-skeleton"
         reason = "用户请求 loop until done，推荐 host-mediated loop planner skeleton。"
         requires_loop_planner = True
@@ -1144,6 +1321,15 @@ def command_text(parts: list[str]) -> str:
     return " ".join(shlex.quote(part) for part in parts)
 
 
+def compiler_profile_binding(decision: Any) -> dict[str, str]:
+    payload = decision if isinstance(decision, dict) else {}
+    return {
+        "requested_habit_profile": str(payload.get("requested_habit_profile") or "auto"),
+        "resolved_habit_profile": str(payload.get("resolved_habit_profile") or "not-required"),
+        "habit_profile_binding_status": str(payload.get("habit_profile_binding_status") or "pending"),
+    }
+
+
 def compiler_command(
     *,
     slice_contract: Path,
@@ -1153,7 +1339,18 @@ def compiler_command(
     refs: Path | None = None,
     work_units: Path | None = None,
     max_iterations: int = 3,
+    requested_habit_profile: str = "full",
+    resolved_habit_profile: str = "not-required",
+    habit_profile_binding_status: str = "pending",
 ) -> list[str]:
+    profile_args = [
+        "--requested-habit-profile",
+        requested_habit_profile,
+        "--resolved-habit-profile",
+        resolved_habit_profile,
+        "--habit-profile-binding-status",
+        habit_profile_binding_status,
+    ]
     if refs:
         return [
             sys.executable,
@@ -1167,6 +1364,7 @@ def compiler_command(
             workflow_id,
             "--output",
             str(output),
+            *profile_args,
             "--format",
             "json",
         ]
@@ -1185,6 +1383,7 @@ def compiler_command(
             workflow_id,
             "--output",
             str(output),
+            *profile_args,
             "--format",
             "json",
         ]
@@ -1201,6 +1400,7 @@ def compiler_command(
         "--output",
         str(output),
     ]
+    cmd.extend(profile_args)
     if pattern == "loop-until-done-skeleton":
         cmd.extend(["--max-iterations", str(max_iterations)])
     cmd.extend(["--format", "json"])
@@ -1291,6 +1491,28 @@ def route_packet_markdown(payload: dict[str, Any]) -> str:
 def build_route_packet(args: argparse.Namespace) -> dict[str, Any]:
     slice_contract, _ = load_slice_contract(args.slice_contract)
     classified = classify_payload(args.slice_contract, args.intent)
+    decision = classified.get("workflow_control_decision")
+    control_status = str(decision.get("status")) if isinstance(decision, dict) else "not-required"
+    if control_status not in {"contract-required", "full-runtime"}:
+        if decision is None:
+            status = "not_applicable_non_executable"
+            reason = "non-executable route does not require runtime artifacts"
+        elif control_status == "blocked":
+            status = "blocked"
+            reason = str(decision.get("reason") or "workflow admission is blocked")
+        else:
+            status = "no-runtime-artifact"
+            reason = "workflow admission did not authorize runtime artifact persistence"
+        return {
+            "status": status,
+            "workflow_control_status": control_status,
+            "route_packet_created": False,
+            "artifact_paths": {},
+            "execution_claim": "not_executed",
+            "reason": reason,
+            "missing_boundaries": list(decision.get("missing_boundaries", [])) if isinstance(decision, dict) else [],
+        }
+    profile_binding = compiler_profile_binding(classified.get("workflow_control_decision"))
     recommended = recommend_payload(args.slice_contract, args.intent)
     intent = load_optional_json(args.intent)
     implementation_root = Path(args.implementation_root).resolve()
@@ -1357,6 +1579,7 @@ def build_route_packet(args: argparse.Namespace) -> dict[str, Any]:
                     output=contract_output,
                     refs=refs_path,
                     max_iterations=max_iterations,
+                    **profile_binding,
                 )
                 recommended_commands.append(command_text(cmd))
                 next_action = "compile-from-wizard"
@@ -1371,6 +1594,7 @@ def build_route_packet(args: argparse.Namespace) -> dict[str, Any]:
                 output=contract_output,
                 work_units=work_units_path,
                 max_iterations=max_iterations,
+                **profile_binding,
             )
             recommended_commands.append(command_text(cmd))
             next_action = "compile-from-wizard"
@@ -1382,6 +1606,7 @@ def build_route_packet(args: argparse.Namespace) -> dict[str, Any]:
                 output=route_root / "workflow-contract-from-work-units.json",
                 work_units=work_units_path,
                 max_iterations=max_iterations,
+                **profile_binding,
             )
             recommended_commands.append(command_text(cmd))
     if foundation == "missing" and classified["route_recommendation"] == "use-workflow":
@@ -1502,6 +1727,18 @@ def build_route_packet(args: argparse.Namespace) -> dict[str, Any]:
 def compile_from_wizard(args: argparse.Namespace) -> dict[str, Any]:
     slice_contract, _ = load_slice_contract(args.slice_contract)
     classified = classify_payload(args.slice_contract, args.intent)
+    decision = classified.get("workflow_control_decision")
+    if isinstance(decision, dict) and decision.get("status") == "control-only":
+        return {
+            "status": "planning_required",
+            "error_code": "workflow_compile_not_required",
+            "route_recommendation": classified["route_recommendation"],
+            "missing_boundaries": classified["missing_boundaries"],
+            "wizard_next_action_record": wizard_next_action_record(
+                "continue_without_workflow", "control-only route does not compile a workflow contract."
+            ),
+            "execution_claim": "not_executed",
+        }
     recommended = recommend_payload(args.slice_contract, args.intent)
     pattern = str(recommended.get("pattern") or "none")
     if classified["route_recommendation"] != "use-workflow" or not classified["safe_to_compile"] or pattern == "none":
@@ -1537,6 +1774,7 @@ def compile_from_wizard(args: argparse.Namespace) -> dict[str, Any]:
         refs=Path(args.refs) if args.refs else None,
         work_units=Path(args.work_units) if args.work_units else None,
         max_iterations=args.max_iterations,
+        **compiler_profile_binding(decision),
     )
     rc, compiled = run_json(cmd)
     if rc != 0:
@@ -1823,6 +2061,10 @@ def main() -> int:
     parser.add_argument("--format", choices=("json", "text"), default="json")
     sub = parser.add_subparsers(dest="cmd")
 
+    admit = sub.add_parser("admit-route")
+    admit.add_argument("--slice-contract", required=True)
+    admit.add_argument("--intent", required=True)
+
     classify = sub.add_parser("classify-route")
     classify.add_argument("--slice-contract", required=True)
     classify.add_argument("--intent", required=True)
@@ -1876,6 +2118,21 @@ def main() -> int:
 
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "admit-route":
+            decision = workflow_control_decision(
+                load_json(Path(args.slice_contract)),
+                load_json(Path(args.intent)),
+            )
+            return emit(
+                {
+                    "status": "not_applicable_non_executable" if decision is None else "workflow_control_decided",
+                    "workflow_control_decision": decision,
+                    "executes_workflow": False,
+                    "spawns_agents": False,
+                    "writes_artifacts": False,
+                },
+                args.format,
+            )
         if args.cmd == "classify-route":
             payload = classify_payload(args.slice_contract, args.intent)
             if args.output:

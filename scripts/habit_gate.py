@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from typing import Any
+from typing import Any, Callable
 
 from habit_concurrency import (
     CANONICAL_HABIT_SKILL,
@@ -56,6 +56,21 @@ ROLE_GROUPS = {
         "independent_verifier": ("independent verifier", "verifier", "verification", "独立复核", "验证"),
         "semantic_shard": ("semantic shard", "shard", "scope_glob", "分片"),
     },
+}
+TRUSTED_SPAWN_DRIVER_SOURCES = {
+    "wuyong-runtime-foundation.spawn-driver",
+}
+TRUSTED_SPAWN_RESULT_STATUSES = {"ok", "satisfied", "completed", "spawned"}
+TRUSTED_AGENT_EVIDENCE_STATUSES = {"ok", "satisfied", "completed", "done", "passed", "success"}
+TRUSTED_RUNTIME_INVENTORY_SOURCES = {
+    "host_runtime_inventory",
+    "codex_host_runtime_inventory",
+    "codexmgr_runtime_inventory",
+}
+TRUSTED_RUNTIME_INVENTORY_STATUSES = {"provided", "observed", "satisfied"}
+TRUSTED_HOST_PROVENANCE_VERIFIER_SOURCES = {
+    "codex_host_runtime",
+    "wuyong-runtime-foundation.host-bridge",
 }
 
 BLOCKED_ACTIONS_WHEN_UNSATISFIED = [
@@ -278,6 +293,8 @@ def _validate_agent_evidence(evidence: list[Any], requested_mode: str, requested
             runtime_ids.append(runtime_id)
         if not status:
             problems.append(f"agent_evidence[{index}] missing status")
+        elif status.lower() not in TRUSTED_AGENT_EVIDENCE_STATUSES:
+            problems.append(f"agent_evidence[{index}] status is not completed")
         if not one_line_result:
             problems.append(f"agent_evidence[{index}] missing one_line_result")
         if not scope:
@@ -353,6 +370,231 @@ def _validate_agent_evidence(evidence: list[Any], requested_mode: str, requested
         "ultra_semantic_shard_scopes": ultra_semantic_scopes,
         "ultra_has_integration": ultra_has_integration,
         "ultra_has_independent_verifier": ultra_has_independent_verifier,
+    }
+
+
+def _provenance_identity(item: dict[str, Any]) -> str:
+    return str(
+        item.get("runtime_agent_id")
+        or item.get("spawn_call_id")
+        or item.get("agent_id")
+        or item.get("spawn_call_id_or_runtime_agent_id")
+        or ""
+    ).strip()
+
+
+def _validate_agent_evidence_provenance(
+    evidence: list[Any],
+    concurrency_inputs: dict[str, Any],
+    provenance_verifier: Callable[[dict[str, Any]], dict[str, Any]] | None,
+) -> dict[str, Any]:
+    problems: list[str] = []
+    evidence_by_id: dict[str, dict[str, Any]] = {}
+    for item in evidence:
+        if not isinstance(item, dict):
+            continue
+        runtime_id = _runtime_id(item)
+        if runtime_id:
+            evidence_by_id[runtime_id] = item
+
+    raw_spawn_results = concurrency_inputs.get("spawn_driver_results")
+    if isinstance(raw_spawn_results, dict):
+        raw_spawn_results = raw_spawn_results.get("results") or raw_spawn_results.get("spawn_results") or []
+    spawn_results = raw_spawn_results if isinstance(raw_spawn_results, list) else []
+    default_spawn_source = str(concurrency_inputs.get("spawn_driver_provenance_source") or "").strip()
+    trusted_spawn_by_id: dict[str, dict[str, Any]] = {}
+    for index, item in enumerate(spawn_results):
+        if not isinstance(item, dict):
+            problems.append(f"spawn_driver_results[{index}] must be an object")
+            continue
+        runtime_id = _provenance_identity(item)
+        status = str(item.get("status") or "").strip().lower()
+        source = str(item.get("provenance_source") or default_spawn_source).strip()
+        if not runtime_id:
+            problems.append(f"spawn_driver_results[{index}] missing runtime_agent_id or spawn_call_id")
+            continue
+        if source not in TRUSTED_SPAWN_DRIVER_SOURCES:
+            problems.append(f"spawn_driver_results[{index}] missing trusted spawn-driver provenance")
+            continue
+        if status not in TRUSTED_SPAWN_RESULT_STATUSES:
+            problems.append(f"spawn_driver_results[{index}] status is not satisfied")
+            continue
+        if runtime_id in trusted_spawn_by_id:
+            problems.append("spawn_driver_results runtime ids must be unique")
+            continue
+        trusted_spawn_by_id[runtime_id] = item
+
+    runtime_inventory = concurrency_inputs.get("runtime_inventory")
+    if not isinstance(runtime_inventory, dict):
+        runtime_inventory = {}
+    inventory_source = str(runtime_inventory.get("source") or runtime_inventory.get("inventory_source") or "").strip()
+    inventory_status = str(runtime_inventory.get("status") or runtime_inventory.get("agent_inventory_status") or "").strip().lower()
+    raw_inventory_agents = runtime_inventory.get("agent_ids")
+    if not isinstance(raw_inventory_agents, list):
+        raw_inventory_agents = runtime_inventory.get("agents") if isinstance(runtime_inventory.get("agents"), list) else []
+    inventory_ids: set[str] = set()
+    for item in raw_inventory_agents:
+        runtime_id = _provenance_identity(item) if isinstance(item, dict) else str(item or "").strip()
+        if runtime_id:
+            inventory_ids.add(runtime_id)
+
+    if evidence_by_id and not spawn_results:
+        problems.append("trusted spawn-driver results are required for agent evidence")
+    if evidence_by_id and inventory_source not in TRUSTED_RUNTIME_INVENTORY_SOURCES:
+        problems.append("trusted runtime inventory source is required for agent evidence")
+    if evidence_by_id and inventory_status not in TRUSTED_RUNTIME_INVENTORY_STATUSES:
+        problems.append("runtime inventory status must show an observed inventory")
+
+    evidence_ids = set(evidence_by_id)
+    missing_spawn_ids = sorted(evidence_ids - set(trusted_spawn_by_id))
+    unclaimed_spawn_ids = sorted(set(trusted_spawn_by_id) - evidence_ids)
+    missing_inventory_ids = sorted(evidence_ids - inventory_ids)
+    if missing_spawn_ids:
+        problems.append("agent evidence ids are missing from trusted spawn-driver results")
+    if unclaimed_spawn_ids:
+        problems.append("trusted spawn-driver results contain runtime ids not claimed by agent evidence")
+    if missing_inventory_ids:
+        problems.append("agent evidence ids are missing from runtime inventory")
+
+    work_unit_mismatches: list[str] = []
+    for runtime_id in sorted(evidence_ids & set(trusted_spawn_by_id)):
+        evidence_work_unit = str(evidence_by_id[runtime_id].get("work_unit_id") or "").strip()
+        spawn_work_unit = str(trusted_spawn_by_id[runtime_id].get("work_unit_id") or "").strip()
+        if not spawn_work_unit or spawn_work_unit != evidence_work_unit:
+            work_unit_mismatches.append(runtime_id)
+    if work_unit_mismatches:
+        problems.append("agent evidence work_unit_id does not match trusted spawn-driver result")
+
+    host_verifier_status = "not_required" if not evidence_by_id else "required"
+    host_verifier_source = ""
+    host_verified_runtime_work_units: list[dict[str, str]] = []
+    host_work_unit_mismatch_runtime_ids: list[str] = []
+    host_status_mismatch_runtime_ids: list[str] = []
+    host_verified_runtime_ids: list[str] = []
+    if evidence_by_id and provenance_verifier is None:
+        problems.append("trusted host provenance verifier is required; caller JSON attestation is insufficient")
+    elif evidence_by_id:
+        claim = {
+            "evidence": [item for item in evidence if isinstance(item, dict)],
+            "spawn_driver_results": spawn_results,
+            "runtime_inventory": runtime_inventory,
+            "expected_runtime_ids": sorted(evidence_ids),
+            "expected_work_unit_ids": sorted(
+                str(item.get("work_unit_id") or "")
+                for item in evidence_by_id.values()
+                if str(item.get("work_unit_id") or "").strip()
+            ),
+            "expected_runtime_work_units": [
+                {
+                    "runtime_agent_id": runtime_id,
+                    "work_unit_id": str(evidence_by_id[runtime_id].get("work_unit_id") or "").strip(),
+                    "status": str(evidence_by_id[runtime_id].get("status") or "").strip().lower(),
+                }
+                for runtime_id in sorted(evidence_ids)
+            ],
+        }
+        try:
+            host_result = provenance_verifier(claim) if provenance_verifier is not None else {}
+        except Exception as exc:  # noqa: BLE001 - trust adapter boundary must fail closed.
+            host_result = {}
+            host_verifier_status = "error"
+            problems.append(f"host provenance verifier failed closed: {type(exc).__name__}")
+        if isinstance(host_result, dict):
+            host_contract_problems: list[str] = []
+            host_status = str(host_result.get("status") or "").strip().lower()
+            host_verifier_source = str(host_result.get("verifier_source") or "").strip()
+            raw_matched = host_result.get("matched_runtime_ids")
+            if isinstance(raw_matched, list):
+                host_verified_runtime_ids = sorted(str(item).strip() for item in raw_matched if str(item).strip())
+            else:
+                host_contract_problems.append("host provenance verifier missing matched_runtime_ids")
+
+            raw_runtime_work_units = host_result.get("matched_runtime_work_units")
+            host_claims_by_id: dict[str, dict[str, str]] = {}
+            if not isinstance(raw_runtime_work_units, list):
+                host_contract_problems.append("host provenance verifier missing matched_runtime_work_units")
+            else:
+                for index, raw_claim in enumerate(raw_runtime_work_units):
+                    if not isinstance(raw_claim, dict):
+                        host_contract_problems.append(
+                            f"host matched_runtime_work_units[{index}] must be an object"
+                        )
+                        continue
+                    runtime_id = _provenance_identity(raw_claim)
+                    work_unit_id = str(raw_claim.get("work_unit_id") or "").strip()
+                    runtime_status = str(raw_claim.get("status") or "").strip().lower()
+                    if not runtime_id or not work_unit_id or not runtime_status:
+                        host_contract_problems.append(
+                            f"host matched_runtime_work_units[{index}] requires runtime_agent_id, work_unit_id, and status"
+                        )
+                        continue
+                    if runtime_id in host_claims_by_id:
+                        host_contract_problems.append("host matched runtime ids must be unique")
+                        continue
+                    host_claims_by_id[runtime_id] = {
+                        "runtime_agent_id": runtime_id,
+                        "work_unit_id": work_unit_id,
+                        "status": runtime_status,
+                    }
+
+            if set(host_verified_runtime_ids) != evidence_ids:
+                host_contract_problems.append("host provenance verifier did not verify the exact evidence runtime ids")
+            if set(host_claims_by_id) != evidence_ids:
+                host_contract_problems.append("host provenance verifier did not return exact runtime work-unit claims")
+
+            for runtime_id in sorted(evidence_ids & set(host_claims_by_id)):
+                evidence_work_unit = str(evidence_by_id[runtime_id].get("work_unit_id") or "").strip()
+                spawn_work_unit = str(trusted_spawn_by_id.get(runtime_id, {}).get("work_unit_id") or "").strip()
+                host_claim = host_claims_by_id[runtime_id]
+                if host_claim["work_unit_id"] != evidence_work_unit or host_claim["work_unit_id"] != spawn_work_unit:
+                    host_work_unit_mismatch_runtime_ids.append(runtime_id)
+                evidence_status = str(evidence_by_id[runtime_id].get("status") or "").strip().lower()
+                if (
+                    evidence_status not in TRUSTED_AGENT_EVIDENCE_STATUSES
+                    or host_claim["status"] not in TRUSTED_AGENT_EVIDENCE_STATUSES
+                    or host_claim["status"] != evidence_status
+                ):
+                    host_status_mismatch_runtime_ids.append(runtime_id)
+
+            if host_work_unit_mismatch_runtime_ids:
+                host_contract_problems.append("host runtime work_unit_id does not match evidence and spawn result")
+            if host_status_mismatch_runtime_ids:
+                host_contract_problems.append("host runtime status does not exactly match completed evidence status")
+            host_verified_runtime_work_units = [host_claims_by_id[key] for key in sorted(host_claims_by_id)]
+
+            if (
+                host_status == "verified"
+                and host_verifier_source in TRUSTED_HOST_PROVENANCE_VERIFIER_SOURCES
+                and not host_contract_problems
+            ):
+                host_verifier_status = "verified"
+            elif host_verifier_status != "error":
+                host_verifier_status = "rejected"
+                if host_status != "verified" or host_verifier_source not in TRUSTED_HOST_PROVENANCE_VERIFIER_SOURCES:
+                    host_contract_problems.append("host provenance verifier did not return a trusted verified decision")
+            problems.extend(host_contract_problems)
+        elif host_verifier_status != "error":
+            host_verifier_status = "rejected"
+            problems.append("host provenance verifier returned an invalid result")
+
+    return {
+        "agent_evidence_provenance_ok": bool(evidence_by_id) and not problems,
+        "agent_evidence_provenance_problems": list(dict.fromkeys(problems)),
+        "spawn_driver_provenance_source": default_spawn_source or (
+            "wuyong-runtime-foundation.spawn-driver" if trusted_spawn_by_id else ""
+        ),
+        "runtime_inventory_source": inventory_source,
+        "provenance_matched_runtime_ids": sorted(evidence_ids & set(trusted_spawn_by_id) & inventory_ids),
+        "provenance_missing_spawn_runtime_ids": missing_spawn_ids,
+        "provenance_unclaimed_spawn_runtime_ids": unclaimed_spawn_ids,
+        "provenance_missing_inventory_runtime_ids": missing_inventory_ids,
+        "provenance_work_unit_mismatch_runtime_ids": work_unit_mismatches,
+        "host_provenance_verifier_status": host_verifier_status,
+        "host_provenance_verifier_source": host_verifier_source,
+        "host_verified_runtime_ids": host_verified_runtime_ids,
+        "host_verified_runtime_work_units": host_verified_runtime_work_units,
+        "host_work_unit_mismatch_runtime_ids": host_work_unit_mismatch_runtime_ids,
+        "host_status_mismatch_runtime_ids": host_status_mismatch_runtime_ids,
     }
 
 
@@ -519,6 +761,7 @@ def evaluate_habit_gate(
     codex_process_name: str = "",
     process_session_reset: bool = False,
     concurrency_inputs: dict[str, Any] | None = None,
+    provenance_verifier: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     task_agent_ceiling: int | None = None,
 ) -> dict[str, Any]:
     """Evaluate whether a habit mode is truly active."""
@@ -576,6 +819,7 @@ def evaluate_habit_gate(
     evidence_count_matches = evidence_count == spawned_count
     spawn_status_ok = spawn_status == "satisfied"
     plan_inputs = dict(concurrency_inputs or {})
+    provenance_validation = _validate_agent_evidence_provenance(evidence, plan_inputs, provenance_verifier)
     plan_inputs.setdefault("habit_mode", normalized_mode)
     plan_inputs.setdefault("habit_profile", habit_profile)
     plan_inputs.setdefault("task_phase", phase)
@@ -600,11 +844,21 @@ def evaluate_habit_gate(
     )
     role_group_downshift_reason = ""
     required_distinct_role_count = int(evidence_validation.get("required_distinct_role_agent_count") or 0)
-    if required_active_count and required_distinct_role_count and required_active_count < required_distinct_role_count:
+    downshift_record = concurrency_plan.get("downshift_record")
+    legitimate_downshift = bool(
+        isinstance(downshift_record, dict)
+        and downshift_record.get("required") is True
+        and downshift_validation["downshift_record_ok"]
+        and 0 < effective_target_count < int(policy.get("baseline_target") or 0)
+        and spawned_count >= effective_target_count
+        and evidence_count >= effective_target_count
+    )
+    if legitimate_downshift and required_distinct_role_count and effective_target_count < required_distinct_role_count:
         role_group_downshift_reason = "effective target below static role group count"
         role_problem_markers = (
             "agent_evidence missing complementary role groups",
             "role groups must be covered by distinct agent evidence items",
+            "ultra mode requires at least 4 distinct semantic shard scopes",
         )
         kept_problems = [
             problem
@@ -624,6 +878,7 @@ def evaluate_habit_gate(
             evidence_non_empty
             and evidence_count_explainable
             and evidence_validation["agent_evidence_structure_ok"]
+            and provenance_validation["agent_evidence_provenance_ok"]
             and pool_validation["pool_continuity_ok"]
             and downshift_validation["downshift_record_ok"]
         )
@@ -659,6 +914,8 @@ def evaluate_habit_gate(
         evidence_explanation = "agent_evidence count differs from spawned_agent_count; accepted only when both satisfy the requested floor"
     elif not evidence_validation["agent_evidence_structure_ok"]:
         evidence_explanation = "; ".join(evidence_validation["agent_evidence_problems"])
+    elif not provenance_validation["agent_evidence_provenance_ok"]:
+        evidence_explanation = "; ".join(provenance_validation["agent_evidence_provenance_problems"])
     elif not pool_validation["pool_continuity_ok"]:
         evidence_explanation = "; ".join(pool_validation["pool_continuity_problems"])
     elif not downshift_validation["downshift_record_ok"]:
@@ -687,9 +944,15 @@ def evaluate_habit_gate(
         "available_runtime_slots": concurrency_plan.get("available_runtime_slots"),
         "task_agent_ceiling": concurrency_plan.get("task_agent_ceiling"),
         "optional_task_agent_ceiling": concurrency_plan.get("optional_task_agent_ceiling"),
-        "mode_hard_ceiling": None,
-        "no_static_agent_ceiling": True,
-        "static_agent_cap_enabled": False,
+        "declared_target_agent_count": concurrency_plan.get("declared_target_agent_count"),
+        "concurrent_pool_target": concurrency_plan.get("concurrent_pool_target"),
+        "continuous_refill_target": concurrency_plan.get("continuous_refill_target"),
+        "target_shortfall": concurrency_plan.get("target_shortfall"),
+        "target_shortfall_status": concurrency_plan.get("target_shortfall_status"),
+        "mode_hard_ceiling": concurrency_plan.get("mode_hard_ceiling"),
+        "no_static_agent_ceiling": concurrency_plan.get("no_static_agent_ceiling", True),
+        "static_agent_cap_enabled": concurrency_plan.get("static_agent_cap_enabled", False),
+        "ultra_target_contract_version": concurrency_plan.get("ultra_target_contract_version"),
         "adaptive_concurrency_enabled": bool(policy and policy.get("adaptive_concurrency")),
         "adaptive_concurrency_status": adaptive_status,
         "target_attainment": concurrency_plan.get("target_attainment"),
@@ -734,6 +997,21 @@ def evaluate_habit_gate(
         "closed_worker_evidence_runtime_ids": closed_worker_evidence_runtime_ids,
         "independent_agent_identity_ok": evidence_validation["independent_agent_identity_ok"],
         "independent_agent_identity_required": habit_profile in HABIT_PROFILE_POLICIES,
+        "agent_evidence_provenance_ok": provenance_validation["agent_evidence_provenance_ok"],
+        "agent_evidence_provenance_problems": provenance_validation["agent_evidence_provenance_problems"],
+        "spawn_driver_provenance_source": provenance_validation["spawn_driver_provenance_source"],
+        "runtime_inventory_source": provenance_validation["runtime_inventory_source"],
+        "provenance_matched_runtime_ids": provenance_validation["provenance_matched_runtime_ids"],
+        "provenance_missing_spawn_runtime_ids": provenance_validation["provenance_missing_spawn_runtime_ids"],
+        "provenance_unclaimed_spawn_runtime_ids": provenance_validation["provenance_unclaimed_spawn_runtime_ids"],
+        "provenance_missing_inventory_runtime_ids": provenance_validation["provenance_missing_inventory_runtime_ids"],
+        "provenance_work_unit_mismatch_runtime_ids": provenance_validation["provenance_work_unit_mismatch_runtime_ids"],
+        "host_provenance_verifier_status": provenance_validation["host_provenance_verifier_status"],
+        "host_provenance_verifier_source": provenance_validation["host_provenance_verifier_source"],
+        "host_verified_runtime_ids": provenance_validation["host_verified_runtime_ids"],
+        "host_verified_runtime_work_units": provenance_validation["host_verified_runtime_work_units"],
+        "host_work_unit_mismatch_runtime_ids": provenance_validation["host_work_unit_mismatch_runtime_ids"],
+        "host_status_mismatch_runtime_ids": provenance_validation["host_status_mismatch_runtime_ids"],
         "missing_role_groups": evidence_validation["missing_role_groups"],
         "full_missing_role_groups": evidence_validation["full_missing_role_groups"],
         "ultra_missing_role_groups": evidence_validation["ultra_missing_role_groups"],

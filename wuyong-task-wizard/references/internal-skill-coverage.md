@@ -4,6 +4,14 @@
 
 - wuyong-task-wizard
 
+## Public Modifiers
+
+- `wuyong-workflow-runtime` -> `task-wizard+route_modifier=workflow-runtime`
+- `wuyong-habit-ultra` -> `task-wizard+habit_profile=ultra`
+- `wuyong-loop-task` -> `task-wizard+route_modifier=bounded-loop`
+
+只有一个 public entry 和三个显式 modifier；modifier 都不创建独立 lifecycle。
+
 ## Execution Modes
 
 Multi-process bridge / broker / worktree orchestration skills are removed; Supervisor worker cohort routes must report `blocked-control-plane-removed` and ordinary routes stay slice-first.
@@ -16,7 +24,7 @@ Multi-process bridge / broker / worktree orchestration skills are removed; Super
 - wuyong-habit-ultra
 - wuyong-task-playdown
 
-`wuyong-habit` 是 canonical habit execution contract，内部 profile 为 `lite`、`full`、`ultra`。`wuyong-habit-lite`、`wuyong-habit-full` 是内部兼容 modules；根级 `wuyong-habit-ultra` 仍可作为显式兼容入口调用。三者都只作为 compatibility signals，分别强制映射到 canonical `wuyong-habit` profile。显式 `$wuyong-habit-full` 是 strong delegation intent；显式 `$wuyong-habit-ultra` 是 high parallelism planning signal；显式 `$wuyong-workflow-runtime` / workflow / dynamic workflow 是 strong workflow route intent。wizard 必须在 Context Intelligence Preflight 和 Slice Contract 边界后 materialize candidate work units；若 `no_spawn`，必须输出 Delegation Downshift Record。`wuyong-habit-ultra` 只在显式 ultra、超并行 adaptive agents、大型全仓 code-map、接口 / 数据流全局分析，或大型 playdown Worker 当前任务内使用；不新增公开入口、不新增第 7 个菜单。
+`wuyong-habit` 是唯一 profile authority / sole profile authority，内部解析 `lite|full|ultra`。`wuyong-habit-lite`、`wuyong-habit-full` 是内部 compatibility modules；根级 `wuyong-habit-ultra` 是公开可发现 modifier，但只提交 `profile=ultra` signal，不维护 planner。Ultra declared / concurrent / refill target 固定为 8，effective 为 0..8；任何低于 8、no-spawn 或 refill 失败都要 Downshift Record。显式 full/ultra/workflow 是 strong delegation intent，必须在 Slice/Policy 边界后物化 work units。
 
 Habit / workflow execution support 必须维护 Active Agent Pool Record，并在 worker wave、worker close / cleanup、Serial Critical Section entry / exit 和 resume 后重新执行 Agent Pool Continuity Gate。临界区退出后若仍有 `>=2` 个 readonly verifier / auditor units，必须 refill 真实 agent pool 或记录 Downshift Record；不得静默退化为单 agent。role-only checklist、same-session role play、reviewer persona、空 evidence、重复 id 或 partial spawn status 均不能作为真实 agent evidence。
 
@@ -77,12 +85,12 @@ P1/P2 control plane skill 只在对应阶段按需启用。
 
 - 事实类写作：不属于 aiskill execution-support skill；由 task-wizard 识别 `writing.factual` 后 handoff 给外部 `writer-system` / `Factual Writing Engine`，不新增公开菜单项。
 - wuyong-chrome-access：foreground ordinary Chrome optional route skill，只在用户显式授权 URL / domain 和前台可见 Chrome 访问时启用；使用当前 Chrome 登录态做只读页面观察、credential redacted metadata、授权下载和 read-only worker request。它不是公开菜单项，不提供 browser control-plane、public HTTP server、Supervisor Web UI 或旧 worker control plane，raw credential export、password read、storage raw export、默认 form-submit 和 destructive action 均阻断。
-- wuyong-runtime-foundation：根级共享运行基础设施 skill，提供 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives；由 wizard / habit / playdown / workflow / code-map 按需消费，不新增公开菜单项，不恢复旧 Supervisor / broker / bridge / worktree scheduler。spawn driver 只能把 materialized work units 转成真实 host delegation request；host 不支持时返回 `host_capability_required`，不能把 checklist 记为 agent evidence。
-- wuyong-workflow-runtime：根级动态工作流编排 facade，用于当前 active slice 内的 Workflow Runtime Contract、work units、ultra habit wave、adversarial verifier wave、auditor wave、synthesis 和 verification gate；它消费 wuyong-runtime-foundation，不再拥有底层 runner；它是 direct advanced / optional route skill，不新增公开菜单项。显式 `$wuyong-workflow-runtime` 是 strong workflow route intent；如果没有真实 delegation，workflow route packet 必须写明 `host_capability_required` / policy / conflict / boundary reason，不能 silent no_spawn。Verifier / Auditor Wave 必须是 readonly work units，并在临界区后按 continuity gate refill 或 downshift。
-- wuyong-runtime-execution：根级 Runtime Execution Skill Layer，只通过 workflow-runtime after_decompose hook 或 `task_type == execution` optional route 使用；它接收已物化 `work_unit`，调用 `aiskill.runtime_bridge.execute(work_unit)` 真实执行 process / command / API / workflow / observation adapter，采集 `backend_state`、`frontend_state`、`electron_state`、`logs`、`api_response`、`process_state` 和 artifact evidence。它不规划、不调度、不新增菜单、不替代 workflow-runtime / wizard / habit / loop；没有 state_change、observation、artifact evidence 和独立 Verification Gate 时不得 claim done。
+- wuyong-runtime-foundation：task-wizard 内部共享基础设施 module，提供 runtime core、spawn driver、feature-gated worktree adapter、agent result cache 和 runner primitives；不作为根级公开 skill，也不恢复旧控制面。
+- wuyong-workflow-runtime：根级公开 modifier + wizard 强制 admission/control engine。所有 executable route先得到 `control-only|contract-required|full-runtime|blocked`；只有后两者可按边界生成 artifact。它只请求 habit profile，不固定 Ultra，不拥有底层 runner或 completion authority。
+- wuyong-runtime-execution：task-wizard 内部 execution module，只接收显式已物化 action unit；不规划、不调度、不新增菜单、不替代 workflow/wizard/habit/loop。没有 state_change、observation、artifact evidence 和独立 Verification Gate 时不得 claim done。
 - wuyong-optimize-test：根级 Test Co-change Gate，可显式调用，也可由 wizard 在 bugfix、small-task、formal vertical-slice / test-complement 和 publish gate 中按需挂载；它创建或复用当前 `IMPLEMENTATION_ROOT` 的 `test/`，维护 `test/test-manifest.json`，把行为代码改动映射到测试、验证证据或 `waived_by_user`，不新增菜单项。
-- wuyong-loop-task：根级显式 Loop Task facade，只在用户明确调用 `$wuyong-loop-task` / “使用 wuyong-loop-task” / “把这个任务设计成 loop task” 时，把长期工程任务整理成 discovery / handoff / verification / persistence / scheduling contract、state seed、maker/checker verification 和 workflow-runtime handoff；不作为公开菜单项，不自动后台，不执行 runner，不创建 worktree，不恢复 Supervisor / broker / bridge。
-- wuyong-check-version：根级外置 skill / 能力包版本检查入口，只在用户明确要求检查 `superpowers`、`cli-anything`、`ralph-codex` 或类似第三方 skill 上游更新时使用；它只读取本机安装路径和公开上游 Git metadata，输出 `update_available` / `up_to_date` / `not_installed` / `upstream_unreachable` 等状态和升级建议，不自动执行升级命令，不 vendor 第三方源码。
+- wuyong-loop-task：根级 bounded-loop modifier；direct call 规范化到 wizard combined call。它生成 bounded contract/state/maker-checker handoff，只消费 runtime primitives，不创建 lifecycle、runner、后台、worktree 或旧控制面。
+- wuyong-check-version：根级只读版本审计，`habit_mode_requirement=none`，输出 `equal|ahead|behind|diverged` 及兼容状态；不自动升级、不 vendor。
 
 ## Evidence And Knowledge
 
@@ -142,8 +150,8 @@ V8.0 superseded note: 当前 active runtime design 使用 `wuyong-runtime-founda
 ## Rule
 
 All non-legacy internal skills should appear with full canonical names in either routing-matrix.md, SKILL.md, prompt-packs/task-wizard.md, or this coverage file.
-Execution mode skills must also appear in `references/routing-matrix.md` branch rows or this coverage file: new tasks start with canonical `wuyong-habit` + `profile=lite`, confirmed multi-stage / large execution upgrades to `profile=full`, and explicit ultra / very large code-map execution may upgrade only the current active slice to `profile=ultra`.
-The six public wizard routes must expose compact route-skill status in `Active Route Skills` during execution without turning optional skills into a long required chain. After closeout, same-dialogue continuation must revalidate active route skill evidence before continuing. Task number resume must reload `wuyong-task-context`, `wuyong-context-budgeter`, Correction Memory Status, Context Budget Status, and Active Route Skills before execution.
+Execution mode skills must also appear in `references/routing-matrix.md` branch rows or this coverage file. Requested profile is only a signal; canonical `wuyong-habit` resolves lite/full/ultra from executable work units, explicit modifiers, risk and capacity. A large code-map description alone does not grant this reference profile authority.
+The six internal wizard route templates must expose compact route-skill status in `Active Route Skills` during execution without turning optional skills into a long required chain. After closeout, same-dialogue continuation must revalidate active route skill evidence before continuing. Task number resume must reload `wuyong-task-context`, `wuyong-context-budgeter`, Correction Memory Status, Context Budget Status, and Active Route Skills before execution.
 
 ## Agent-Friendly Project Starter
 

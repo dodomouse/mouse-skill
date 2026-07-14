@@ -31,8 +31,6 @@ grep -Fq "Execution Gate" "$skill_dir/templates/task-wizard-output-template.md"
 grep -Fq "Verification Gate" "$skill_dir/templates/task-wizard-output-template.md"
 grep -Fq "Result Status" "$skill_dir/templates/task-wizard-output-template.md"
 grep -Fq "Next Action" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "当前系统时间" "$skill_dir/SKILL.md"
-grep -Fq "current_system_time" "$skill_dir/templates/task-wizard-output-template.md"
 
 for item in \
   "healthcheck-slice" \

@@ -1,45 +1,73 @@
 ---
 name: wuyong-habit-ultra
-description: 兼容入口：严格映射到 canonical wuyong-habit + profile=ultra，保留显式旧 skill 调用。
+description: 公开可发现的 ultra modifier：归一化到 canonical wuyong-habit + profile=ultra，并显式保持 8-agent 声明目标、降档记录与持续补位。
 ---
 
 # wuyong-habit-ultra
+
+`wuyong-habit-ultra` 是公开可发现的执行强度 modifier，不是降级别名，也不创建独立 lifecycle。唯一任务生命周期仍由 `wuyong-task-wizard` 管理；推荐调用：
+
+```text
+$wuyong-task-wizard $wuyong-habit-ultra <task>
+```
+
+直接调用 `$wuyong-habit-ultra` 仅做兼容归一化：
 
 ```yaml
 canonical_skill: wuyong-habit
 forced_profile: ultra
 compatibility_entry: true
+canonical_normalization: wuyong-habit + profile=ultra
+habit_profile_authority: wuyong-habit
 ```
 
-`wuyong-habit-ultra` 是兼容入口，不维护独立 planner。显式调用 `$wuyong-habit-ultra` 必须先 normalize 为：
+## 固定 8-agent 合同
 
 ```yaml
-canonical_habit_skill: wuyong-habit
-habit_profile: ultra
-requested_skill: wuyong-habit-ultra
-activation_source: explicit-skill
-legacy_alias_used: true
+declared_target_agent_count: 8
+baseline_target_agents: 8
+concurrent_target_agent_count: 8
+refill_target_agent_count: 8
+effective_target_agent_count: 0..8
+adaptive_concurrency: true
+static_agent_cap_enabled: false
+mode_hard_ceiling: 8
+baseline_is_preference_not_hard_floor: true
+cleanup_previous_slice_agents_before_spawn: true
 ```
 
-ultra profile 只用于当前 active slice 可进行大型 semantic sharding 的场景，例如全仓 code-map、repository-wide analysis、大型接口/数据流分析、多模块独立审计、大规模测试目录分析或显式 ultra / 超并行 / adaptive agents。baseline target preference 为 8。8 不是无条件硬 floor；缺少足够独立 ready work units 时必须合法 downshift，而不是人为制造无意义 agents。
+8 是必须显式表达的 declared / concurrent / refill target，也是 baseline target preference。实际 effective 数量只能由当前 active slice 已物化的独立 work units、宿主容量、依赖、路径冲突、风险与验证容量收窄；不得为了凑数制造无意义 agent。
 
-显式调用 `$wuyong-habit-ultra` 是 strong delegation intent 和 high parallelism planning signal。进入执行前必须先完成 Context Intelligence Preflight、Slice Contract 和授权边界，再 materialize semantic shard / verifier / auditor work units；如果 `no_spawn`、低于 baseline、host 不支持真实 delegation 或不能 refill verifier / auditor units，必须输出 Downshift Record。
+## 执行硬规则
 
-执行硬规则：只要当前 active slice 是 executable 且 `$wuyong-habit-ultra` 已被请求，就必须尝试启用真实多 agents。流程是：materialize semantic shard / worker / verifier / auditor work units，计算 dependency-aware waves，调用 canonical `wuyong-habit` planner，并在 host delegation capability 可用时请求 spawn / host-mediated delegation。不能以“任务简单”作为静默单 agent 理由；若无法启动多 agents、低于 baseline、`spawn_decision=no_spawn|planning_required|blocked`、或 agent 退出后不能 refill，必须输出 Downshift Record。
+- 显式 ultra 是 strong delegation intent。完成 Context Budget、Context Compression、Slice Contract、Policy Decision 与授权边界后，必须按 semantic sharding 物化 worker / verifier / auditor units，并请求真实 delegation。
+- 真实启动统一交给 `wuyong-runtime-foundation.spawn-driver`；本 modifier 不维护 planner、runner 或 profile authority。
+- 只要仍有 ready independent work units 且 active 数低于 effective target，就执行 Continuous Agent Refill / continuous refill；agent 完成、关闭、失败、cleanup、resume 或 Serial Critical Section 退出后都重新计算。
+- ultra 只增强当前 active slice 内并发，不让不同 Playdown slices 无序并发，不恢复 Supervisor、broker、bridge、tmux、browser UI 或旧 worktree scheduler。
+- role-only checklist、同会话角色扮演、重复 id、空 evidence 或 partial spawn 不是 `agent_evidence`。真实 evidence 必须含唯一 `runtime_agent_id` 或 `spawn_call_id`。
+- 缺失 floor agents 的运行不得写成 satisfied；同时不得把 declared target 误写成无条件物理硬 floor。应报告实际 effective 数量与证据。
 
-允许降级原因只限于：host capability 不可用或未知、policy gate、dependency chain、path conflict、runtime / rate-limit / CPU / memory capacity、Serial Critical Section、verification bottleneck、contract violation、ready independent work units 不足。降级记录必须包含 host capability、materialized work units、effective target agent count、refill attempt / decision 和 evidence requirement。
+## 允许降级原因与补位
 
-进入 execution 后，ultra profile 应尽量维持 8 个或 adaptive target 内的 active agents，直到当前 active slice 的 semantic shard、worker、verifier 和 auditor units 耗尽。agent 完成、关闭、失败或 cleanup 后必须自动计算 refill；如果不能补位，必须输出 host capability、capacity、dependency、conflict 或 serial critical section 的 Downshift Record。
+只允许因 host capability、policy、dependency chain、path conflict、runtime / rate-limit / CPU / memory capacity、Serial Critical Section、verification bottleneck、contract violation 或 ready independent work units 不足而降档。任何低于 8、`no_spawn` 或补位失败都必须输出 Downshift Record：
 
-ultra 只能增强当前 active slice 内部并发，不得让不同 Playdown slices 无序并发，不得恢复旧 Supervisor、broker、bridge 或 worktree runtime scheduler。
+```yaml
+downshift_record:
+  from_target: 8
+  to_target:
+  reasons:
+  host_delegation_capability:
+  materialized_ready_work_units:
+  refill_attempted:
+  refill_decision:
+  evidence_requirement: runtime_agent_id | spawn_call_id
+```
 
-worker wave、worker close / cleanup、Serial Critical Section entry / exit 和 resume 后必须重新执行 Agent Pool Continuity Gate，并更新 Active Agent Pool Record。Serial Critical Section 退出后若仍有 `>=2` 个 readonly verifier / auditor units，必须 refill 真实 agent pool 或记录 Downshift Record。
+宿主不能真实 delegation 时标记 `host_capability_required` 与 partial / blocked，不得用角色扮演补齐数量。完成权仍属于 Verification Gate。
 
-Verifier / Auditor Wave 是 ultra profile 的只读复核 wave；串行写入阶段只能短暂存在，退出后不得长期降回单 agent。host 能力未知或不可用时必须输出 `host_capability_required` 和 Downshift Record。
+## 按需读取与验证
 
-role-only checklist、同会话角色扮演、reviewer persona、空 evidence、重复 id 或 partial spawn status 不能算真实 agent evidence；真实 delegation evidence 需要 `runtime_agent_id` 或 `spawn_call_id`。host 不支持真实 delegation 时输出 `host_capability_required`，不得伪装成 ultra agent evidence。
-
-旧入口必须与 `wuyong-habit + profile=ultra` 在 normalized planner JSON 上等价；允许不同的字段只有 `requested_skill`、`activation_source`、`legacy_alias_used` 和 compatibility warning。
+详细 profile、并发、cleanup、Agent Pool Continuity Gate 与 Spawn Driver Integration 只读取 canonical `wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md`。版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`，不在活跃指令中重复。
 
 最低自检：
 

@@ -12,6 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
+    admission_result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "run_forced_workflow_semantics_selftest.py")],
+        cwd=ROOT,
+    )
+    if admission_result.returncode != 0:
+        return admission_result.returncode
+
     if platform.system().lower().startswith("win"):
         shell = shutil.which("powershell") or shutil.which("pwsh")
         if not shell:
@@ -24,6 +31,7 @@ def main() -> int:
             print("SKIP: bash unavailable for workflow-runtime self-test")
             return 0
         cmd = [shell, str(ROOT / "wuyong-workflow-runtime" / "scripts" / "self-test.sh")]
+
     return subprocess.run(cmd, cwd=ROOT).returncode
 
 

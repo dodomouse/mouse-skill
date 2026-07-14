@@ -14,7 +14,7 @@ def stable(data: dict[str, Any]) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def assert_habit_policy(mode: str, expected_floor: int, problems: list[str]) -> None:
+def assert_habit_policy(mode: str, expected_floor: int, problems: list[str], *, expected_ceiling: int | None = None) -> None:
     policy = habit_policy(mode)
     if policy is None:
         problems.append(f"{mode} habit policy must exist")
@@ -25,8 +25,8 @@ def assert_habit_policy(mode: str, expected_floor: int, problems: list[str]) -> 
         problems.append(f"{mode} baseline target must be {expected_floor}")
     if policy.get("adaptive_concurrency") is not True:
         problems.append(f"{mode} must use adaptive concurrency")
-    if policy.get("mode_hard_ceiling") is not None:
-        problems.append(f"{mode} must not set a static mode hard ceiling")
+    if policy.get("mode_hard_ceiling") != expected_ceiling:
+        problems.append(f"{mode} mode hard ceiling must be {expected_ceiling!r}")
 
 
 def main() -> int:
@@ -34,7 +34,7 @@ def main() -> int:
 
     assert_habit_policy("wuyong-habit-lite", 2, problems)
     assert_habit_policy("wuyong-habit-full", 4, problems)
-    assert_habit_policy("wuyong-habit-ultra", 8, problems)
+    assert_habit_policy("wuyong-habit-ultra", 8, problems, expected_ceiling=8)
 
     run_tests = classify_user_command("跑测试", active_task_no="123456")
     if run_tests["same_task_command_guard_status"] != "blocked_until_resume_gate":

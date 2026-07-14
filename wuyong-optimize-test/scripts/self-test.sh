@@ -11,6 +11,9 @@ printf '# Sample Project\n' > "$project_root/README.md"
 python3 wuyong-optimize-test/scripts/optimize_test.py init \
   --implementation-root "$project_root" \
   --project-slug sample-project \
+  --initialize-test-root \
+  --policy-decision allow \
+  --slice-type test-complement \
   --format json > "$tmp_root/init.json"
 
 test -d "$project_root/test"
@@ -209,14 +212,14 @@ python3 wuyong-optimize-test/scripts/optimize_test.py plan \
   --slice-contract "$tmp_root/slice-contract.json" \
   --format json > "$tmp_root/plan.json"
 
-python3 - <<'PY' "$project_root/test/test-change-contract.json"
+python3 - <<'PY' "$tmp_root/plan.json"
 import json
 import sys
 from pathlib import Path
 
-contract = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-assert contract["slice_id"] == "slice-001"
-assert contract["expected_test_updates"] == ["test/regression/login_test.py"]
+plan = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert plan["slice_id"] == "slice-001"
+assert plan["expected_test_updates"] == ["test/regression/login_test.py"]
 PY
 
 if python3 wuyong-optimize-test/scripts/optimize_test.py check \
@@ -273,6 +276,9 @@ PY
 if python3 wuyong-optimize-test/scripts/optimize_test.py init \
   --implementation-root "$tmp_root/missing/project" \
   --project-slug missing-project \
+  --initialize-test-root \
+  --policy-decision allow \
+  --slice-type test-complement \
   --format json > "$tmp_root/missing-root-init.json"; then
   echo "FAIL missing implementation root unexpectedly passed" >&2
   exit 1
@@ -358,8 +364,10 @@ from pathlib import Path
 manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 cases = {case["case_id"]: case for case in manifest["cases"]}
 case = cases["regression-login-001"]
-assert manifest["schema_version"] == "1.0"
+assert manifest["schema_version"] == "1.1"
 assert manifest["test_root"] == "test"
+assert manifest["canonical_test_root"] == "test"
+assert manifest["execution_test_locations"][0]["status"] == "canonical"
 assert case["case_id"] == "regression-login-001"
 assert case["test_files"] == ["test/unit/login_test.py"]
 assert case["last_result"] == "pass"

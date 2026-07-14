@@ -8,8 +8,11 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-08T02:57:50Z",
+    "last_synced_at": "2026-07-13T21:41:45Z",
     "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
       "scheduling",
       "risk",
       "notes",
@@ -17,12 +20,13 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:ca326b3bef5be165b616434cdc15cb7cfd68827238b25536c3b28e2692fe5287",
+      "aggregate": "sha256:460ecefb5880b555f9258328ad79f7a11d202c265a429fb2f1d9b6d9f295ea0d",
       "algorithm": "sha256",
       "files": {
+        "prompt-packs/task-wizard.md": "sha256:e0ec5c595433f4c69b7fdb92764691b8e359d8352b48a39e06115eed5ad5bfc4",
         "wuyong-loop-task/README.md": "sha256:235ace8ff5493798301681ef11c6ef93d5587e181bc20733ddd16384b39039b5",
-        "wuyong-loop-task/SKILL.md": "sha256:44e715a6cfbd268ba87e437519eceab71e26a759d380a6c7229d26805d5137b9",
-        "wuyong-loop-task/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
+        "wuyong-loop-task/SKILL.md": "sha256:268e17a3bd9d1c4225eebec1c0b53427913bf4290224c39123214653eb344256",
+        "wuyong-loop-task/VERSION": "sha256:88930bd051d214a973581b9492a5ca110aea3fdd5dc65a68bc444b6173877bbd",
         "wuyong-loop-task/references/loop-engineering-principles.md": "sha256:889149ddb6aa437569470ebf980826e47ccb9c416662a501c53b76b9ccf6b185",
         "wuyong-loop-task/references/loop-task-contract.md": "sha256:0817d54a00a36ed2b53e1aca65ad8d9c277ff019ff849026b9003f94cfd98fca",
         "wuyong-loop-task/references/maker-checker-verification.md": "sha256:a8eb21296fe67ace21a7bd328a3cd1a8853ce0eb8666d58c6d9407f2c05346db",
@@ -32,21 +36,22 @@
         "wuyong-loop-task/scripts/install.sh": "sha256:81a8351ecdc236082e8b9759ec584d58d33a7c345f9bae3bcee07793e01223fb",
         "wuyong-loop-task/scripts/linux/install.sh": "sha256:4766a3e392d0dc71254ae957e0d4c794f60512dfedca8f403a1a770b11d2a3b6",
         "wuyong-loop-task/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
-        "wuyong-loop-task/scripts/loop_task.py": "sha256:5ed27037bf64f715366317b7f24158b573123a102e2355711254c22a94799bee",
+        "wuyong-loop-task/scripts/loop_task.py": "sha256:50b38056a973054b5ea6fb0193488d6b3cc5a012f90d4a92fa063a4626205694",
         "wuyong-loop-task/scripts/macos/install.sh": "sha256:4766a3e392d0dc71254ae957e0d4c794f60512dfedca8f403a1a770b11d2a3b6",
         "wuyong-loop-task/scripts/macos/self-test.sh": "sha256:e95f11b05767ad7c79e0ce108ed7d8bbddb68374d26e8291adb7522c0e500c37",
-        "wuyong-loop-task/scripts/self-test.ps1": "sha256:1c06fdaac17f56a72106e1cabeae15a9c1aedff8b545b2a0b018e3923f6522bf",
-        "wuyong-loop-task/scripts/self-test.sh": "sha256:46d600ea3533e81dd36ee50c32412a37347bb9fafa0df58085d4ed9018cbba9b",
+        "wuyong-loop-task/scripts/self-test.ps1": "sha256:bf8363b25af221b35704df748dbf16e2b57149a3214bdfbdb46fcfab9af7d47a",
+        "wuyong-loop-task/scripts/self-test.sh": "sha256:bf226464f71c00391f98794e9fdf1a43cc907ede54249bd13efae330a04a1eba",
         "wuyong-loop-task/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-loop-task/scripts/windows/self-test.ps1": "sha256:f9cc1e6ac322dc3a015bc31b5f356c67992842375ea102cbb47f96a4c6c36bdb",
+        "wuyong-loop-task/scripts/workflow_adapter.py": "sha256:8f7130bfc341e09b6a54e5d33a6bbca1d37a6bebc19300d05c7cdf4e2573ad00",
         "wuyong-loop-task/templates/evaluator-result.json": "sha256:c5bd644092d924792f1d08e1c6165b5f346b32e8bdcb4ab4e4c3c82494009b1c",
         "wuyong-loop-task/templates/evaluator-result.json.source": "sha256:c5bd644092d924792f1d08e1c6165b5f346b32e8bdcb4ab4e4c3c82494009b1c",
         "wuyong-loop-task/templates/iteration-plan.md": "sha256:48889714623939939b4423b4283306fe2ddbccbcf8b7b4beb4721ab0c6a6c228",
         "wuyong-loop-task/templates/loop-closeout.md": "sha256:b560dfb3fb011c250a71cb97b8a6a197c52ea35843d88e9a47acc2733693c431",
         "wuyong-loop-task/templates/loop-state.json": "sha256:f44c920202e2f04ee6b4eb401421e268879a3726c3235fcf429cbd402397a528",
         "wuyong-loop-task/templates/loop-state.json.source": "sha256:f44c920202e2f04ee6b4eb401421e268879a3726c3235fcf429cbd402397a528",
-        "wuyong-loop-task/templates/loop-task-contract.json": "sha256:226649a27bd40b13fe83c8aa2e887017582ac95ffafe60d6058a559bde6ad2ea",
-        "wuyong-loop-task/templates/loop-task-contract.json.source": "sha256:226649a27bd40b13fe83c8aa2e887017582ac95ffafe60d6058a559bde6ad2ea",
+        "wuyong-loop-task/templates/loop-task-contract.json": "sha256:effd6735226ac9b2f3f3d6c2862e0208587bd3eda6279b838c51d231af4715b9",
+        "wuyong-loop-task/templates/loop-task-contract.json.source": "sha256:effd6735226ac9b2f3f3d6c2862e0208587bd3eda6279b838c51d231af4715b9",
         "wuyong-loop-task/templates/worker-result.json": "sha256:ec6d39f113e2f10d4008be4fdf4546ae1a6240e57e9e306e2930dc00a0fab1a8",
         "wuyong-loop-task/templates/worker-result.json.source": "sha256:ec6d39f113e2f10d4008be4fdf4546ae1a6240e57e9e306e2930dc00a0fab1a8"
       }
@@ -103,7 +108,8 @@
     "canonical_internal_name": "wuyong-loop-task",
     "direct_activation": {
       "allowed": true,
-      "reason": "User explicitly requested a separate loop task skill with explicit invocation only.",
+      "normalization_target": "task-wizard+route_modifier=bounded-loop",
+      "reason": "Public bounded-loop modifier; direct calls normalize into the task-wizard lifecycle.",
       "syntax": [
         "$wuyong-loop-task",
         "使用 $wuyong-loop-task",
@@ -113,6 +119,7 @@
     },
     "prompt_packs": [],
     "public_menu_visible": false,
+    "public_modifier": true,
     "references": [
       "wuyong-loop-task/references/loop-engineering-principles.md",
       "wuyong-loop-task/references/loop-task-contract.md",
@@ -132,6 +139,8 @@
       "wuyong-loop-task/selftests/invalid-no-budget.json.source",
       "wuyong-loop-task/selftests/invalid-no-evaluator.json",
       "wuyong-loop-task/selftests/invalid-no-evaluator.json.source",
+      "wuyong-loop-task/selftests/invalid-no-human-checkpoint.json",
+      "wuyong-loop-task/selftests/invalid-no-human-checkpoint.json.source",
       "wuyong-loop-task/selftests/invalid-worker-self-graded-done.json",
       "wuyong-loop-task/selftests/invalid-worker-self-graded-done.json.source",
       "wuyong-loop-task/selftests/valid-loop-task-contract.json",
@@ -168,7 +177,7 @@
       "browser control plane",
       "tmux worker pool"
     ],
-    "habit_mode_requirement": "wuyong-habit-ultra",
+    "habit_mode_requirement": "wuyong-habit",
     "intent_signatures": [
       "$wuyong-loop-task",
       "使用 $wuyong-loop-task",
@@ -179,17 +188,17 @@
     "when_not_to_use": [
       "普通任务未显式调用",
       "单次 bugfix 或小改动",
-      "缺少 loop goal、state、evaluator、budget 或人工复核点",
       "用户只是要求执行一次 workflow-runtime"
     ],
     "when_to_use": [
-      "用户显式调用 wuyong-loop-task",
-      "用户要求把长期工程任务整理成可循环推进的 loop task",
-      "用户要求生成 loop contract、iteration plan、maker/checker verification 和 state persistence"
+      "用户显式调用 wuyong-loop-task，并归一化到 task-wizard bounded-loop modifier",
+      "用户要求把长期工程任务整理成可循环推进的 bounded loop contract",
+      "用户要求生成 loop contract、iteration plan、maker/checker verification 和 state persistence；缺字段时由 wizard 返回 needs_user_decision 或 blocked"
     ]
   },
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "skill": {
+    "discoverable": true,
     "name": "wuyong-loop-task",
     "path": "wuyong-loop-task",
     "public_entry": false,
@@ -199,7 +208,7 @@
       "version_file": "wuyong-loop-task/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1"
+    "version": "0.2"
   },
   "validation": {
     "commands": [
@@ -215,11 +224,13 @@
       "wuyong-loop-task/skill.capability.json"
     ],
     "required_markers": [
-      "explicit activation only",
+      "$wuyong-task-wizard $wuyong-loop-task <task>",
+      "direct compatibility normalization",
+      "runtime primitives only",
       "maker-checker",
-      "verification gate",
-      "state persistence",
-      "automatic_execution=false"
+      "human checkpoint",
+      "max_iterations",
+      "completion_authority: Verification Gate"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

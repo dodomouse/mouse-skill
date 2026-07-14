@@ -385,12 +385,10 @@ CODEXMGR_HABIT_CONNECTION_SELFTEST = (
 
 )
 
-CODEXMGR_ADAPTIVE_HABIT_SELFTEST = (
-
+CODEXMGR_ADAPTIVE_HABIT_SELFTEST = CheckSpec(
     "codexmgr-adaptive-habit-selftest",
-
     [sys.executable, "scripts/run_codexmgr_adaptive_habit_selftest.py"],
-
+    parallel_safe=False,
 )
 
 CODEXMGR_PROCESS_MANAGEMENT_SELFTEST = (
@@ -662,6 +660,26 @@ CAPABILITY_SYNC_CHECK = (
 
     [sys.executable, "scripts/sync_skill_capabilities.py", "--check"],
 
+)
+
+CAPABILITY_SCHEMA_SELFTEST = (
+    "skill-capability-selftest",
+    [sys.executable, "scripts/run_skill_capability_selftest.py"],
+)
+
+DISCOVERABILITY_CONTRACT_SELFTEST = (
+    "discoverability-contract-selftest",
+    [sys.executable, "scripts/run_discoverability_contract_selftest.py"],
+)
+
+SKILL_PRESSURE_CONTRACT_SELFTEST = (
+    "skill-pressure-contract-selftest",
+    [sys.executable, "scripts/run_skill_pressure_contract_selftest.py"],
+)
+
+SKILL_SLIMMING_SELFTEST = (
+    "skill-slimming-selftest",
+    [sys.executable, "scripts/run_skill_slimming_selftest.py"],
 )
 
 CAPABILITY_REGISTRY_CHECK = (
@@ -2128,10 +2146,13 @@ CAPABILITY_CHECKS: tuple[CheckLike, ...] = (
     CAPABILITY_SYNC_CHECK,
     ("capability-schema-validate", [sys.executable, "scripts/validate_skill_capabilities.py", "--schema"]),
     ("capability-sync-validate", [sys.executable, "scripts/validate_skill_capabilities.py", "--sync"]),
+    CAPABILITY_SCHEMA_SELFTEST,
+    DISCOVERABILITY_CONTRACT_SELFTEST,
+    SKILL_PRESSURE_CONTRACT_SELFTEST,
+    SKILL_SLIMMING_SELFTEST,
     CAPABILITY_REGISTRY_CHECK,
     ("trigger-eval-selftest", [sys.executable, "scripts/run_trigger_eval_selftest.py"]),
     ("routing-consistency-selftest", [sys.executable, "scripts/run_routing_consistency_selftest.py"]),
-    ("skill-capability-selftest", [sys.executable, "scripts/run_skill_capability_selftest.py"]),
 )
 
 INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
@@ -2578,6 +2599,10 @@ def quick_checks_raw() -> list[CheckLike]:
         ("evidence-compression-gate-selftest", [sys.executable, "scripts/run_evidence_compression_gate_selftest.py"]),
         TOKEN_ECONOMY_GATE_SELFTEST,
         CAPABILITY_SYNC_CHECK,
+        CAPABILITY_SCHEMA_SELFTEST,
+        DISCOVERABILITY_CONTRACT_SELFTEST,
+        SKILL_PRESSURE_CONTRACT_SELFTEST,
+        SKILL_SLIMMING_SELFTEST,
         CAPABILITY_REGISTRY_CHECK,
         *CORE_RULE_SELFTESTS,
     ]

@@ -1,0 +1,52 @@
+{
+  "case_id": "valid-confirmed-src-test-location",
+  "operation": "check",
+  "setup": "src_test_location",
+  "execution_test_locations": [
+    {
+      "path": "src/test",
+      "kind": "directory",
+      "status": "confirmed",
+      "source": "build-config",
+      "confirmation_evidence": "pom.xml:build.testSourceDirectory"
+    }
+  ],
+  "changed_files": [
+    "src/main/java/Login.java",
+    "src/test/java/LoginTest.java"
+  ],
+  "test_files": [
+    "src/test/java/LoginTest.java"
+  ],
+  "test_mapping": [
+    {
+      "source_file": "src/main/java/Login.java",
+      "test_files": [
+        "src/test/java/LoginTest.java"
+      ],
+      "case_type": "regression"
+    }
+  ],
+  "expected": {
+    "exit_codes": [
+      0
+    ],
+    "statuses": [
+      "cochange_present"
+    ],
+    "test_location_decision": "confirmed",
+    "boundary_status": "inside",
+    "fully_verified": false,
+    "test_root_status": "missing",
+    "manifest_schema_version": "1.1",
+    "location_paths": {
+      "execution_test_locations": [
+        "test",
+        "src/test"
+      ],
+      "detected_test_locations": [],
+      "colocated_test_patterns": [],
+      "inline_test_patterns": []
+    }
+  }
+}

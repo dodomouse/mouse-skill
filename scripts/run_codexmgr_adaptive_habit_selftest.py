@@ -80,6 +80,31 @@ def main() -> int:
         if disabled.get("adaptive_concurrency_enabled") is not False or disabled_plan.get("adaptive_concurrency_status") != "disabled" or disabled_plan.get("adaptive_concurrency_enabled") is not False:
             problems.append(f"adaptive_concurrency=false must produce disabled plan: {disabled}")
 
+        disabled_ultra = run_cli(
+            *common,
+            "create-habit-run",
+            "--process-id",
+            proc["process_id"],
+            "--mode",
+            "ultra",
+            "--adaptive-concurrency",
+            "false",
+            "--target-agents",
+            "24",
+            "--task-agent-ceiling",
+            "32",
+        )
+        disabled_ultra_plan = disabled_ultra.get("concurrency_plan") or {}
+        if (
+            disabled_ultra.get("desired_target_agent_count") != 8
+            or disabled_ultra.get("effective_target_agent_count") != 8
+            or disabled_ultra_plan.get("mode_hard_ceiling") != 8
+            or disabled_ultra_plan.get("no_static_agent_ceiling") is not False
+            or disabled_ultra_plan.get("static_agent_cap_enabled") is not True
+            or disabled_ultra_plan.get("ultra_target_contract_version") != 2
+        ):
+            problems.append(f"disabled Ultra path must preserve canonical target/ceiling 8: {disabled_ultra}")
+
         below = run_cli(*common, "create-habit-run", "--process-id", proc["process_id"], "--mode", "full", "--task-agent-ceiling", "3")
         below_plan = below.get("concurrency_plan") or {}
         if (
@@ -308,6 +333,81 @@ def main() -> int:
         if ultra_missing_summary.get("evidence_gate_status") == "satisfied" or ultra_missing_summary.get("agent_spawn_status") == "satisfied":
             problems.append(f"ultra mode missing evidence links must not satisfy gate: {ultra_missing_summary}")
 
+        secret_scan_run = run_cli(*common, "create-habit-run", "--process-id", proc["process_id"], "--mode", "lite")
+        synthetic_secret = "sk-" + ("A" * 16)
+        for index, secret_field in enumerate(("role", "runtime_agent_id", "spawn_call_id", "one_line_result")):
+            values = {
+                "role": "Primary Specialist / Investigation",
+                "runtime_agent_id": f"secret-scan-runtime-{index}",
+                "spawn_call_id": f"secret-scan-spawn-{index}",
+                "one_line_result": "safe summary",
+            }
+            values[secret_field] = synthetic_secret
+            rejected = run_cli(
+                *common,
+                "add-habit-agent",
+                "--habit-run-id",
+                secret_scan_run["habit_run_id"],
+                "--role",
+                values["role"],
+                "--runtime-agent-id",
+                values["runtime_agent_id"],
+                "--spawn-call-id",
+                values["spawn_call_id"],
+                "--work-unit-id",
+                f"secret-scan-work-{index}",
+                "--scope",
+                f"secret/scan/{index}",
+                "--scope-key",
+                f"secret/scan/{index}",
+                "--one-line-result",
+                values["one_line_result"],
+                expect_ok=False,
+            )
+            if rejected.get("status") != "FAIL" or "secret" not in str(rejected.get("error", "")).lower():
+                problems.append(f"{secret_field} high-confidence secret must be rejected before persistence: {rejected}")
+
+        provenance_run = run_cli(*common, "create-habit-run", "--process-id", proc["process_id"], "--mode", "lite")
+        provenance_summary: dict = {}
+        provenance_roles = ["Primary Specialist / Investigation", "Independent Reviewer / Verifier"]
+        for index, role in enumerate(provenance_roles):
+            runtime_id = f"provenance-runtime-{index}"
+            work_unit_id = f"provenance-work-{index}"
+            provenance_summary = run_cli(
+                *common,
+                "add-habit-agent",
+                "--habit-run-id",
+                provenance_run["habit_run_id"],
+                "--role",
+                role,
+                "--runtime-agent-id",
+                runtime_id,
+                "--spawn-call-id",
+                f"provenance-spawn-{index}",
+                "--work-unit-id",
+                work_unit_id,
+                "--scope",
+                f"provenance/scope/{index}",
+                "--scope-key",
+                f"provenance/scope/{index}",
+                "--one-line-result",
+                "trusted delegation result",
+                "--evidence-json",
+                json.dumps(
+                    {
+                        "evidence_links": [f"artifact://provenance/{index}"],
+                        "spawn_driver_result": {
+                            "status": "OK",
+                            "provenance_source": "wuyong-runtime-foundation.spawn-driver",
+                            "runtime_agent_id": runtime_id,
+                            "work_unit_id": work_unit_id,
+                        },
+                    }
+                ),
+            )
+        if provenance_summary.get("evidence_gate_status") == "satisfied" or provenance_summary.get("agent_spawn_status") == "satisfied":
+            problems.append(f"caller-supplied spawn-driver JSON plus DB rows must remain blocked without a host verifier: {provenance_summary}")
+
         direct_target_proc = run_cli(
             *common,
             "register-process",
@@ -355,16 +455,21 @@ def main() -> int:
         )
         ultra_plan = ultra.get("concurrency_plan") or {}
         if (
-            ultra.get("desired_target_agent_count") != 24
+            ultra.get("desired_target_agent_count") != 8
             or ultra.get("effective_target_agent_count") != ultra_plan.get("effective_target_agent_count")
-            or ultra.get("effective_target_agent_count", 0) < 8
+            or ultra.get("effective_target_agent_count") != 0
+            or ultra_plan.get("declared_target_agent_count") != 8
+            or ultra_plan.get("downshift_record", {}).get("from_target") != 8
+            or ultra_plan.get("downshift_record", {}).get("to_target") != 0
         ):
-            problems.append(f"canonical planner target was not preserved: {ultra}")
+            problems.append(f"canonical Ultra v2 target/downshift was not preserved: {ultra}")
         if (
             ultra.get("agent_floor") != 8
             or ultra_plan.get("agent_floor") != 8
             or ultra_plan.get("baseline_target_agent_count") != 8
-            or ultra_plan.get("mode_hard_ceiling") is not None
+            or ultra_plan.get("mode_hard_ceiling") != 8
+            or ultra_plan.get("no_static_agent_ceiling") is not False
+            or ultra_plan.get("static_agent_cap_enabled") is not True
             or ultra_plan.get("adaptive_concurrency_enabled") is not True
             or ultra_plan.get("task_agent_ceiling") != 32
             or ultra_plan.get("serialized_groups") != []
@@ -377,6 +482,78 @@ def main() -> int:
             problems.append(f"caller metadata was not preserved as observations: {ultra_plan}")
         if contains_key(ultra_plan, "raw_output"):
             problems.append(f"raw output was persisted in response plan: {ultra_plan}")
+
+        injected_ready_units = [
+            {
+                "work_unit_id": f"injected-{index}",
+                "scope": f"src/injected/{index}.py",
+                "scope_key": f"src/injected/{index}.py",
+                "resource_class": "readonly",
+                "state": "ready",
+                "depends_on": [],
+                "allowed_paths": ["src/injected"],
+                "no_touch_paths": [".git"],
+                "risk_level": "low",
+                "verification_hint": "security regression",
+            }
+            for index in range(24)
+        ]
+        injected_ultra_base = run_cli(
+            *common,
+            "create-habit-run",
+            "--process-id",
+            proc["process_id"],
+            "--mode",
+            "ultra",
+        )
+        injected_update = run_cli(
+            *common,
+            "update-habit-run",
+            "--habit-run-id",
+            injected_ultra_base["habit_run_id"],
+            "--desired-target-agent-count",
+            "24",
+            "--task-agent-ceiling",
+            "32",
+            "--concurrency-plan-json",
+            json.dumps(
+                {
+                    "requested_skill": "wuyong-habit-lite",
+                    "requested_profile": "lite",
+                    "target_agents": 24,
+                    "runtime_spawn_capacity": 24,
+                    "ready_work_units": injected_ready_units,
+                }
+            ),
+        )
+        if injected_update.get("status") != "ok":
+            problems.append(f"Ultra injection update unexpectedly failed before canonical verification: {injected_update}")
+        injected_database = Path(run_cli(*common, "init-db")["database"])
+        injected_conn = sqlite3.connect(injected_database)
+        injected_conn.row_factory = sqlite3.Row
+        try:
+            injected_row = injected_conn.execute(
+                "SELECT * FROM habit_runs WHERE habit_run_id=?",
+                (injected_ultra_base["habit_run_id"],),
+            ).fetchone()
+        finally:
+            injected_conn.close()
+        if injected_row is None:
+            raise AssertionError("updated Ultra run was not persisted")
+        injected_plan = json.loads(injected_row["concurrency_plan_json"])
+        injected_ultra = {
+            "desired_target_agent_count": injected_row["desired_target_agent_count"],
+            "effective_target_agent_count": injected_row["effective_target_agent_count"],
+            "concurrency_plan": injected_plan,
+        }
+        if (
+            injected_ultra.get("desired_target_agent_count") != 8
+            or injected_ultra.get("effective_target_agent_count", 99) > 8
+            or injected_plan.get("habit_profile") != "ultra"
+            or injected_plan.get("mode_hard_ceiling") != 8
+            or injected_plan.get("ultra_target_contract_version") != 2
+        ):
+            problems.append(f"caller requested_skill/profile must not override canonical Ultra identity or ceiling: {injected_ultra}")
 
         run_cli(
             *common,

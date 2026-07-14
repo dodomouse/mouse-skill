@@ -1,6 +1,19 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "project": "<project_slug>",
   "test_root": "test",
+  "canonical_test_root": "test",
+  "canonical_test_root_role": "governance-and-default-test-root",
+  "execution_test_locations": [
+    {
+      "path": "test",
+      "kind": "directory",
+      "status": "canonical",
+      "source": "fixed-policy"
+    }
+  ],
+  "colocated_test_patterns": [],
+  "inline_test_patterns": [],
+  "detected_test_locations": [],
   "cases": []
 }

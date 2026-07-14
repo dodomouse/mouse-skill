@@ -50,8 +50,6 @@ foreach ($needle in @("Slice Contract", "public_menu_count: 0", "selected_route_
 foreach ($needle in @("Current Understanding", "Execution Gate", "Verification Gate", "Result Status", "Next Action")) {
   if (-not $template.Contains($needle)) { throw "Missing template $needle" }
 }
-if (-not $skill.Contains("当前系统时间")) { throw "Missing current system time contract" }
-if (-not $template.Contains("current_system_time")) { throw "Missing current_system_time template field" }
 $removedProjectMarker = "7. " + "创建 agent " + "友好的新项目"
 $removedPublishMarker = "8. " + "提交并 push " + "当前工程与知识库"
 $removedEightMenuMarker = "主菜单固定为 " + "8 " + "项"

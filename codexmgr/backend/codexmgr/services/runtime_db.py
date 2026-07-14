@@ -449,6 +449,30 @@ def _habit_agent_rows_to_evidence(rows: list[Any]) -> list[dict[str, Any]]:
     return evidence
 
 
+def _habit_agent_rows_to_spawn_driver_results(rows: list[Any]) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    for row in rows:
+        evidence_json = row["evidence_json"] if "evidence_json" in row.keys() else "{}"
+        decoded = _decode(evidence_json) if isinstance(evidence_json, str) else evidence_json
+        result = decoded.get("spawn_driver_result") if isinstance(decoded, dict) else None
+        if isinstance(result, dict):
+            results.append(dict(result))
+    return results
+
+
+def _habit_agent_rows_runtime_inventory(rows: list[Any]) -> dict[str, Any]:
+    agent_ids = [
+        runtime_id
+        for runtime_id in (_runtime_agent_identity(row) for row in rows)
+        if runtime_id
+    ]
+    return {
+        "status": "observed",
+        "source": "codexmgr_runtime_inventory",
+        "agent_ids": sorted(dict.fromkeys(agent_ids)),
+    }
+
+
 def _habit_gate_from_rows(run: Any, rows: list[Any]) -> dict[str, Any]:
     canonical_mode = _canonical_habit_mode_from_db(run["mode"])
     cleanup_result = {
@@ -465,6 +489,8 @@ def _habit_gate_from_rows(run: Any, rows: list[Any]) -> dict[str, Any]:
         "execution",
         cleanup_result=cleanup_result,
         concurrency_inputs={
+            "spawn_driver_results": _habit_agent_rows_to_spawn_driver_results(rows),
+            "runtime_inventory": _habit_agent_rows_runtime_inventory(rows),
             "habit_mode": canonical_mode,
             "task_phase": "execution",
             "active_agent_count": len([row for row in rows if row["status"] in ACTIVE_AGENT_STATUSES]),
@@ -541,18 +567,32 @@ def _disabled_concurrency_plan(
     target_agents: int | None,
     task_agent_ceiling: int | None,
 ) -> dict[str, Any]:
-    desired = int(target_agents or baseline)
+    is_ultra = habit_profile_for(canonical_mode) == "ultra"
+    desired = 8 if is_ultra else int(target_agents or baseline)
     effective = desired
+    if is_ultra:
+        effective = min(effective, 8)
     if task_agent_ceiling is not None:
         effective = min(effective, int(task_agent_ceiling))
     effective = max(0, effective)
     spawn_delta = max(0, effective - int(active_agent_count))
+    downshift_reasons = ["adaptive_concurrency_disabled_by_caller"]
+    if is_ultra and effective < 8:
+        downshift_reasons.append("effective_target_below_declared_target")
     return {
         "schema": "wuyong.habit_adaptive_concurrency.v1",
         "habit_mode": canonical_mode,
         "agent_floor": int(agent_floor),
         "baseline_target_agent_count": int(baseline),
-        "mode_hard_ceiling": None,
+        "declared_target_agent_count": 8 if is_ultra else None,
+        "concurrent_pool_target": 8 if is_ultra else None,
+        "continuous_refill_target": 8 if is_ultra else None,
+        "target_expression_required": is_ultra,
+        "maintain_until_ready_work_exhausted": is_ultra,
+        "target_shortfall": max(0, 8 - effective) if is_ultra else 0,
+        "target_shortfall_status": ("present" if effective < 8 else "none") if is_ultra else "not-applicable",
+        "mode_hard_ceiling": 8 if is_ultra else None,
+        "ultra_target_contract_version": 2 if is_ultra else None,
         "task_agent_ceiling": task_agent_ceiling,
         "desired_target_agent_count": desired,
         "effective_target_agent_count": effective,
@@ -560,11 +600,11 @@ def _disabled_concurrency_plan(
         "available_runtime_slots": None,
         "spawn_delta": spawn_delta,
         "spawn_batch_size": 0,
-        "activation_floor_satisfied": int(active_agent_count) >= int(agent_floor),
+        "activation_floor_satisfied": int(active_agent_count) >= min(int(agent_floor), effective),
         "target_attainment": "disabled",
         "scale_decision": "hold",
         "upshift_reasons": [],
-        "downshift_reasons": ["adaptive_concurrency_disabled_by_caller"],
+        "downshift_reasons": downshift_reasons,
         "capacity_limit_reasons": [],
         "parallel_groups": [],
         "serialized_groups": [],
@@ -572,8 +612,8 @@ def _disabled_concurrency_plan(
         "conflict_summary": {},
         "estimated_bottleneck": "adaptive_concurrency_disabled",
         "agent_role_plan": [],
-        "no_static_agent_ceiling": True,
-        "static_agent_cap_enabled": False,
+        "no_static_agent_ceiling": not is_ultra,
+        "static_agent_cap_enabled": is_ultra,
         "adaptive_concurrency_enabled": False,
         "adaptive_concurrency_status": "disabled",
         "canonical_habit_mode": canonical_mode,
@@ -607,6 +647,16 @@ def _planner_observation_inputs(concurrency_plan: dict[str, Any] | None) -> dict
         "activation_floor_satisfied",
         "no_static_agent_ceiling",
         "static_agent_cap_enabled",
+        "requested_skill",
+        "requested_profile",
+        "requested_mode",
+        "requested_habit_profile",
+        "habit_profile",
+        "profile",
+        "activation_text",
+        "inherited_habit_mode",
+        "canonical_habit_skill",
+        "legacy_alias_used",
     }
     return {key: value for key, value in observations.items() if key not in canonical_output_keys}
 
@@ -648,14 +698,16 @@ def _canonical_plan_for_run(
         )
     computed_plan["agent_floor"] = floor
     computed_plan["baseline_target_agent_count"] = baseline
-    desired = max(0, int(computed_plan.get("desired_target_agent_count") or baseline))
-    effective = max(0, int(computed_plan.get("effective_target_agent_count") or baseline))
+    desired_value = computed_plan.get("desired_target_agent_count")
+    effective_value = computed_plan.get("effective_target_agent_count")
+    preserves_zero_effective = int(computed_plan.get("ultra_target_contract_version") or 0) >= 2
+    desired = max(0, int(baseline if desired_value is None else desired_value))
+    effective = max(0, int(baseline if effective_value is None or (effective_value == 0 and not preserves_zero_effective) else effective_value))
     if ceiling is not None:
         effective = min(effective, ceiling)
     computed_plan["desired_target_agent_count"] = desired
     computed_plan["effective_target_agent_count"] = effective
     computed_plan["task_agent_ceiling"] = ceiling
-    computed_plan["mode_hard_ceiling"] = None
     computed_plan["adaptive_concurrency_enabled"] = bool(run["adaptive_concurrency_enabled"])
     computed_plan = _attach_caller_concurrency_observations(computed_plan, concurrency_plan)
     return computed_plan, {
@@ -2007,8 +2059,11 @@ def create_habit_run(
         )
     computed_plan["agent_floor"] = resolved_floor
     computed_plan["baseline_target_agent_count"] = baseline
-    desired_target = max(0, int(computed_plan.get("desired_target_agent_count") or baseline))
-    effective_target = max(0, int(computed_plan.get("effective_target_agent_count") or baseline))
+    desired_value = computed_plan.get("desired_target_agent_count")
+    effective_value = computed_plan.get("effective_target_agent_count")
+    preserves_zero_effective = int(computed_plan.get("ultra_target_contract_version") or 0) >= 2
+    desired_target = max(0, int(baseline if desired_value is None else desired_value))
+    effective_target = max(0, int(baseline if effective_value is None or (effective_value == 0 and not preserves_zero_effective) else effective_value))
     if task_agent_ceiling is not None:
         effective_target = min(effective_target, int(task_agent_ceiling))
     computed_plan["desired_target_agent_count"] = desired_target
@@ -2255,6 +2310,11 @@ def add_habit_agent(
         raise ValueError("write_candidate habit agent metadata requires worktree_id")
     runtime_identity = _runtime_agent_identity({"runtime_agent_id": runtime_agent_id, "spawn_call_id": spawn_call_id})
     metadata = {
+        "role": role,
+        "runtime_agent_id": runtime_agent_id,
+        "spawn_call_id": spawn_call_id,
+        "status": status,
+        "one_line_result": one_line_result,
         "work_unit_id": work_unit_id,
         "scope": scope,
         "scope_key": scope_key,

@@ -15,6 +15,22 @@
 7. 新增吴勇个人 skill 时，名称必须以 `wuyong-` 开头，规则见 [CUSTOM_SKILL_SPEC.md](./CUSTOM_SKILL_SPEC.md)。
 8. 吸收外部文章、PDF、网页、GitHub README、论文、报告或第三方 skill 思想时，使用 internal no-vendor intake：只保留来源、摘要、claim map、adoption / rejection decision 和本地改写建议，不复制全文或 vendor 源码。
 
+## 当前公开调用合同
+
+当前只有一个公开任务入口和三个显式 modifier；modifier 可发现、可直接兼容调用，但都会归一化到 wizard，不创建独立 lifecycle：
+
+```text
+$wuyong-task-wizard <task>
+$wuyong-task-wizard $wuyong-workflow-runtime <task>
+$wuyong-task-wizard $wuyong-habit-ultra <task>
+$wuyong-task-wizard $wuyong-loop-task <task>
+```
+
+- 所有 executable wizard route 强制经过 workflow admission/control；`control-only` 不生成 runtime artifact，复杂编排才进入 `contract-required|full-runtime`。
+- canonical `wuyong-habit` 是唯一 profile authority。Ultra 的 declared/concurrent/refill target 固定表达为 8，effective target 为 0..8；低于 8、no-spawn 或 refill 失败必须有 Downshift Record。
+- Test Co-change Gate 固定使用 `<IMPLEMENTATION_ROOT>/test`；只有 `confirmed_native_location` 可做 runner adapter，`detected-only` 不能 pass。
+- 版本历史与架构叙事留在本 README、[WUYONG_SKILL_CLUSTER.md](./WUYONG_SKILL_CLUSTER.md) 和 release notes；活跃 `SKILL.md` / `MODULE.md` 只保留当前执行合同。
+
 ## Agent 执行规则
 
 README.md 是 AI 入口文件。进入仓库后仍应先读本 README，了解仓库定位、公开入口、skill 集群和版本脉络。
@@ -60,6 +76,7 @@ python3 scripts/sync_codex_prompts.py --dry-run
 ├── RELEASE_NOTES_V7.4.md
 ├── RELEASE_NOTES_V7.5.md
 ├── RELEASE_NOTES_V8.2.md
+├── RELEASE_NOTES_V8.3.md
 ├── .github/
 ├── install.sh
 ├── install.ps1
@@ -181,15 +198,15 @@ python3 scripts/sync_codex_prompts.py --dry-run
 ## 本地 Skill
 
 - 事实类写作：不再作为本仓库可发现 skill 维护；由 task-wizard 指令分析后交给外部 `writer-system` / `Factual Writing Engine`，旧技术写作入口只在 task-wizard 路由中作为迁移别名处理。
-- `wuyong-workflow-runtime`：高级动态编排 skill，在当前 active slice 内生成 Workflow Runtime Contract，消费 `wuyong-runtime-foundation`，不再拥有底层 runner；v0.4 增加 Workflow Pattern Compiler，可从 Slice Contract / generic refs / work_units 编译 contract；v0.7 增加通用 readonly ref matrix workflow；v0.8 增加通用 host-mediated multi-wave loop planner；v0.9 增加 workflow state integrity / resume / recovery / artifact index；它不是公开菜单项。
-- `wuyong-optimize-test`：测试共变更 Gate / Test Co-change Gate，可显式调用，也可由 task-wizard 在 bugfix、small-task、formal vertical-slice 和 publish gate 中按需挂载；它确保目标工程存在项目级 `test/`，行为代码改动必须同步测试或记录 waiver，不新增公开菜单项。
-- `wuyong-loop-task`：显式调用的 Loop Task 设计入口，只在 `$wuyong-loop-task` / “使用 wuyong-loop-task” 等显式语法下把长期工程任务整理成 loop contract、state seed、maker/checker verification 和 workflow-runtime handoff；不新增公开菜单项，不自动执行，不恢复旧 Supervisor。
-- `wuyong-check-version`：外置 skill / 能力包版本检查入口，用于检查 `superpowers`、`cli-anything`、`ralph-codex` 等第三方 skill 是否有上游更新；只提示升级建议，不自动升级，不 vendor 第三方源码。
+- `wuyong-workflow-runtime`：公开 workflow modifier + wizard 强制 admission/control engine；只在 `contract-required|full-runtime` 生成 active-slice contract/state/evidence，消费内部 runtime foundation，不拥有 runner、profile authority 或最终完成权限。
+- `wuyong-optimize-test`：Test Co-change Gate；固定使用项目级 `<IMPLEMENTATION_ROOT>/test`，行为代码必须同步测试或记录 waiver，runner 原生目录只通过 confirmed adapter 使用。
+- `wuyong-loop-task`：公开 bounded-loop modifier；direct call 归一化到 wizard combined call，生成有界 contract/state/maker-checker handoff，不自行执行 runner。
+- `wuyong-check-version`：habit-independent 的只读版本审计，精确区分 `equal|ahead|behind|diverged`；只提示建议，不自动升级。
 
 ## 内部 Module
 
 - `wuyong-runtime-foundation`：aiskill 共享运行基础设施 module，位于 `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/`，提供 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives；供 wizard / habit / playdown / workflow / code-map 按需调用，不作为可安装 Skill 暴露，不新增公开菜单项。
-- `wuyong-habit` / `wuyong-habit-lite` / `wuyong-habit-full`：内置 habit module，供 `wuyong-task-wizard` / `wuyong-workflow-runtime` 解析 lite/full profile、并发、cleanup 和 evidence lifecycle；不作为可安装 Skill 暴露。
+- `wuyong-habit` / `wuyong-habit-lite` / `wuyong-habit-full`：内置 habit module；canonical habit 是 lite/full/ultra 的唯一 profile authority，负责并发、cleanup、refill 和 evidence lifecycle。lite/full 仅为内部兼容 module，Ultra modifier 保持根级可发现。
 - `wuyong-task-context`：内置任务上下文 module，供 wizard 管理 task/run/resume、lease、runtime roots 和 shared memory helper；不作为可安装 Skill 暴露。
 - `wuyong-chrome-access`：内置 Chrome 访问 module，只在用户显式授权 URL / domain 时由 wizard/workflow 调用；不作为公开入口，不提供 browser control-plane。
 - `wuyong-runtime-execution`：内置 runtime execution module，只执行 workflow-runtime 已物化的 `work_unit` 并写入 ARTIFACT_ROOT evidence；不作为公开入口，不替代 workflow-runtime、wizard、habit 或 verifier。
@@ -347,7 +364,7 @@ V5.8 起，旧 Supervisor 浏览器界面、公开 HTTP server、browser-facing 
 
 Deterministic execution modules：release/V5.7 起，关键规则不再只靠 Markdown / prompt 解释。Task Wizard activation 解析由 `scripts/parse_task_wizard_activation.py` 统一提供；路由唯一性和二级 skill status matrix 由 `scripts/wuyong_route_engine.py` 提供；健康检查命令计划由 `scripts/healthcheck_plan.py` 提供；habit activation hard gate 由 `scripts/habit_gate.py` 提供；habit full closeout 输出契约由 `scripts/habit_closeout_contract.py` 提供；same-task / verification command guard 由 `scripts/command_guard_engine.py` 提供；Policy Decision JSON 由 `scripts/policy_decision_engine.py` 提供；allowed/no-touch 命令排除由 `scripts/path_boundary.py` 提供；Verification Gate completion decision 由 `scripts/verification_gate.py` 提供；Supervisor gate 由 `wuyong-task-wizard/supervisor/protocol.py` 生成；session 计数、完成率、最终状态和 ready tasks 由 `wuyong-task-wizard/supervisor/session_summary.py` 计算；manual worker result ingest 的敏感内容和路径校验由 `wuyong-task-wizard/supervisor/safety.py` 提供。Markdown 文档仍是说明和 fallback guidance，不再是唯一执行源。对应 selftest 已接入 quick/default：`scripts/run_activation_parser_selftest.py`、`scripts/run_route_engine_selftest.py`、`scripts/run_healthcheck_plan_selftest.py`、`scripts/run_habit_gate_selftest.py`、`scripts/run_habit_closeout_contract_selftest.py`、`scripts/run_command_guard_engine_selftest.py`、`scripts/run_policy_decision_engine_selftest.py`、`scripts/run_path_boundary_selftest.py`、`scripts/run_verification_gate_selftest.py`、`scripts/run_task_context_unique_id_selftest.py`、`scripts/run_supervisor_safety_selftest.py`、`scripts/run_supervisor_gate_protocol_selftest.py`、`scripts/run_session_summary_selftest.py`、`scripts/run_no_web_surface_selftest.py`。
 
-Wizard lifecycle hardening：一旦当前 Codex 进程触发 `$wuyong-task-wizard`，后续同一进程默认保持 wizard 会话锁存，直到用户明确要求退出向导。所有 wizard 分支先生成 Slice Contract；每段任务开始重新检查 allowed files、no-touch、change budget、verification 和 stop_when。canonical `wuyong-habit` 内部 profile 为 lite / full / ultra，2 / 4 / 8 是 baseline target preference，不是无条件硬 floor；三者均 adaptive 且无 mode 静态硬上限。超过约 30 秒的工作必须持续打印进度。
+Wizard lifecycle hardening：一旦当前 Codex 进程触发 `$wuyong-task-wizard`，后续同一进程默认保持 wizard 会话锁存，直到用户明确要求退出向导。所有 wizard 分支先生成 Slice Contract；每段任务开始重新检查 allowed files、no-touch、change budget、verification 和 stop_when。canonical `wuyong-habit` 内部 profile 为 lite/full/ultra；Ultra declared/concurrent/refill target 固定为 8、effective 为 0..8，lite/full 仍按 adaptive capacity 收窄。超过约 30 秒的工作必须持续打印进度。
 
 V7.3 adaptive concurrency 是 contract / gate / metadata planner 和 bounded wave plan，不是恢复旧 Supervisor / broker，也不是实际 runtime scheduler。ready work 必须 materialize 成带 `work_unit_id`、scope、路径边界、依赖、风险和验收提示的 work unit；planner 只把它们整理为 conflict-free `serialization_waves`、当前可跑的 `runnable_now`、推迟的 `deferred_work_units`、`runnable_width`、有限 `desired_target_agent_count` / `effective_target_agent_count` 和可选 `task_agent_ceiling`。no static cap 不等于无限 spawn；当前可立即分配的 batch 仍受 bounded wave、runtime capacity、风险、冲突和 task ceiling 约束。
 
@@ -709,6 +726,7 @@ Release scope:
 
 Release notes:
 
+- [RELEASE_NOTES_V8.3.md](./RELEASE_NOTES_V8.3.md)
 - [RELEASE_NOTES_V8.2.md](./RELEASE_NOTES_V8.2.md)
 - [RELEASE_NOTES_V7.5.md](./RELEASE_NOTES_V7.5.md)
 - [RELEASE_NOTES_V7.4.md](./RELEASE_NOTES_V7.4.md)
@@ -830,7 +848,7 @@ Publish Package Gate：wizard 任务内出现 commit / push / 发布请求时，
 
 ## v1.8.1 Task Wizard Habit Re-Entry
 
-`wuyong-task-wizard` 在 closeout 后继续下一条任务、进入新 slice、启动 Worker 或从 plan-only 转 execution 前，必须重新检查当前 Slice Contract、Execution Gate 和 Verification Gate。上一阶段的 Habit Mode Status 不能直接复用；canonical `wuyong-habit` profile lite / full / ultra 分别使用 2 / 4 / 8 baseline target preference，三者均 adaptive 且无 mode 静态硬上限。低于 baseline 的合法 downshift 必须说明原因，但不能只因低于 2 / 4 / 8 blocked。agent evidence 是 activation evidence，不能替代 slice 验收证据。
+`wuyong-task-wizard` 在 closeout 后继续下一条任务、进入新 slice、启动 Worker 或从 plan-only 转 execution 前，必须重新检查当前 Slice Contract、Execution Gate 和 Verification Gate。上一阶段的 Habit Mode Status 不能直接复用；canonical habit 统一解析 lite/full/ultra。Ultra 的 target 8 与 effective 0..8 必须明文记录，低于 8 要 Downshift；agent evidence 是 activation evidence，不能替代 slice 验收证据。
 
 ## V7.3 Adaptive Concurrency Contract
 
@@ -854,8 +872,8 @@ V7.4 是 V7.3 contract 的发布身份和 enforcement 补强：它要求 habit-l
 
 V7.4 migration 要点：
 
-- habit lite / full / ultra 的 baseline target preference 分别是 2 / 4 / 8；它们不是无条件硬 floor。
-- 三种 habit mode 仍为 adaptive concurrency，`mode_hard_ceiling: null`，无 mode 静态硬上限。
+- habit lite/full/ultra 的 declared baseline 分别是 2/4/8；Ultra 当前合同以 declared/concurrent/refill target 8、effective range 0..8 为准。
+- adaptive concurrency 不等于无限 spawn；Ultra 上界为 8，lite/full 也受 finite runtime/task/verification capacity 约束。
 - `no_static_agent_ceiling` 不等于无限 spawn；每轮必须给出有限 `desired_target_agent_count` / `effective_target_agent_count`。
 - `execution_plan_status` 用于区分 `allowed`、`blocked` 和 `planning_required`。
 - ready work 必须 materialize 成 work unit，至少包含 `work_unit_id`、scope、allowed/no-touch 路径、依赖、风险、resource class、verification hint 和 state。
@@ -920,14 +938,14 @@ python3 scripts/audit_skill_cluster.py --include-v1-8
 主要能力：
 
 - 把 skill 名称和 execution profile 分开，统一输出 `canonical_habit_skill: wuyong-habit` 与 `habit_profile`
-- lite / full / ultra 的 baseline target preference 分别为 2 / 4 / 8，不是无条件硬 floor
-- 所有 profile 都使用 adaptive concurrency、`mode_hard_ceiling: null` 和 `static_agent_cap_enabled: false`
+- lite/full/ultra 的 declared baseline 分别为 2/4/8；Ultra effective range 固定为 0..8
+- canonical habit 保留 adaptive planning；Ultra 的 mode hard ceiling 为 8，所有 profile 都受有限 runtime/task/verification capacity 约束
 - profile resolution、dependency-aware waves、cleanup、agent evidence、publish boundary 和 lifecycle gate 共享同一套 canonical implementation
 - plan-only、菜单、澄清、question、缺少 Slice Contract 或缺少授权边界时不启动 agent
 - Playdown 仍然一次只激活一个 slice，ultra 只增强当前 active slice 内部并发
 - commit / push / PR 不参与 profile 判定，publish 阶段由单一 Integration / Publish Owner 通过 Publish Gate 执行
 
-旧的 discoverable skills 继续可显式调用，但只作为兼容入口：
+兼容 profile surface：lite/full 为内部 modules，Ultra 是公开可发现 modifier；三者都由 canonical habit 解析：
 
 - `wuyong-habit-lite` -> `wuyong-habit + profile=lite`
 - `wuyong-habit-full` -> `wuyong-habit + profile=full`

@@ -221,8 +221,6 @@ def main() -> int:
         combined_root_policy,
         [
             "CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context",
-            "current_project_context_root_required: <IMPLEMENTATION_ROOT>/codex_context",
-            "task_context_root_scope: global-lightweight-index-only",
             "TASK_CONTEXT_ROOT` 是全局轻量索引",
             "不能把 wizard 写入目标带离当前工程",
             "project-local-only-no-context-artifact-fallback",

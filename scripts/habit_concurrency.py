@@ -28,7 +28,10 @@ HABIT_PROFILE_POLICIES = {
     "ultra": {
         "agent_floor": 8,
         "baseline_target": 8,
-        "mode_hard_ceiling": None,
+        "declared_target_agent_count": 8,
+        "concurrent_pool_target": 8,
+        "continuous_refill_target": 8,
+        "mode_hard_ceiling": 8,
         "adaptive_concurrency": True,
     },
 }
@@ -538,6 +541,45 @@ def _finite_capacity_limits(inputs: dict[str, Any], task_agent_ceiling: int | No
     return limits, reasons, slots
 
 
+def compute_ultra_effective_target(
+    *,
+    materialized_ready_work_units: int,
+    conflict_free_runnable_width: int,
+    runtime_spawn_capacity: int,
+    rate_limit_slots: int,
+    cpu_slots: int,
+    memory_slots: int,
+    task_agent_ceiling: int,
+    policy_allowed_parallel_width: int,
+    risk_allowed_parallel_width: int,
+    serial_critical_section_allowed_width: int,
+    verification_capacity: int,
+) -> tuple[int, list[str], dict[str, int]]:
+    """Return the bounded Ultra pool target and every slot tied at the limit."""
+
+    slots = {
+        "declared_target_agent_count": 8,
+        "materialized_ready_work_units": max(0, int(materialized_ready_work_units)),
+        "conflict_free_runnable_width": max(0, int(conflict_free_runnable_width)),
+        "runtime_spawn_capacity": max(0, int(runtime_spawn_capacity)),
+        "rate_limit_slots": max(0, int(rate_limit_slots)),
+        "cpu_slots": max(0, int(cpu_slots)),
+        "memory_slots": max(0, int(memory_slots)),
+        "task_agent_ceiling": max(0, int(task_agent_ceiling)),
+        "policy_allowed_parallel_width": max(0, int(policy_allowed_parallel_width)),
+        "risk_allowed_parallel_width": max(0, int(risk_allowed_parallel_width)),
+        "serial_critical_section_allowed_width": max(0, int(serial_critical_section_allowed_width)),
+        "verification_capacity": max(0, int(verification_capacity)),
+    }
+    effective = min(slots.values())
+    reasons = [
+        key
+        for key, value in slots.items()
+        if key != "declared_target_agent_count" and value == effective and effective < 8
+    ]
+    return effective, reasons, slots
+
+
 def _summarize_work_units(units: list[Any]) -> dict[str, Any]:
     valid_units: list[dict[str, Any]] = []
     work_unit_ids: list[str] = []
@@ -638,7 +680,6 @@ def _summarize_work_units(units: list[Any]) -> dict[str, Any]:
         else:
             if scope_key in scope_keys and scope_key not in duplicate_scope_keys:
                 duplicate_scope_keys.append(scope_key)
-                add_violation(index, work_unit_id, "scope_key", "duplicate active scope_key")
             scope_keys.append(scope_key)
         if resource == "write_candidate" and not _text(unit.get("worktree_id")):
             invalid_write_candidates.append(work_unit_id or f"index:{index}")
@@ -738,6 +779,8 @@ def _conflicts(
         for right in units[index + 1 :]:
             right_id = _text(right.get("work_unit_id")) or "unknown"
             right_resource = _resource_class(right)
+            if _scope_key(left) and _scope_key(left) == _scope_key(right):
+                add_pair(left_id, right_id, "shared active scope serialization")
             if left_resource in SERIAL_RESOURCE_CLASSES:
                 add_pair(left_id, right_id, f"{left_resource} is serial")
             if right_resource in SERIAL_RESOURCE_CLASSES:
@@ -905,7 +948,6 @@ def _execution_candidates(
     candidates: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
-    seen_scope_keys: set[str] = set()
     violations_by_key: dict[str, list[str]] = {}
     for violation in contract_violations:
         work_unit_id = _text(violation.get("work_unit_id"))
@@ -924,15 +966,12 @@ def _execution_candidates(
             reasons.append("duplicate work_unit_id")
         if not scope_key:
             reasons.append("missing scope_key")
-        elif scope_key in seen_scope_keys:
-            reasons.append("duplicate active scope_key")
         if _resource_class(unit) == "write_candidate" and not _text(unit.get("worktree_id")):
             reasons.append("write_candidate missing worktree_id")
         if reasons:
             deferred.append(_unit_descriptor(unit, index, "; ".join(reasons)))
             continue
         seen_ids.add(work_unit_id)
-        seen_scope_keys.add(scope_key)
         candidates.append(unit)
     return candidates, deferred
 
@@ -1079,6 +1118,8 @@ def _continuous_refill_trigger(inputs: dict[str, Any], explicit_delegation_inten
         return "agent_exit"
     if _serial_critical_section_status(inputs) == "completed":
         return "post_critical_section"
+    if inputs.get("post_wave") or _text(inputs.get("continuity_gate_trigger")).lower() == "post_wave":
+        return "post_wave"
     if inputs.get("post_cleanup") or _text(inputs.get("continuity_gate_trigger")).lower() == "post_cleanup":
         return "post_cleanup"
     if _text(inputs.get("task_phase")).lower() in {"resume", "re-entry", "reentry"}:
@@ -1111,10 +1152,10 @@ def plan_pool_refill(inputs: dict[str, Any]) -> dict[str, Any]:
         status = "not_required"
     elif host_delegation_capability and host_delegation_capability != "available":
         status = "host_capability_required"
-    elif not remaining_count:
-        status = "exhausted"
     elif refill_batch_size > 0:
         status = "refill_required" if trigger in {"agent_exit", "post_wave", "post_cleanup", "post_critical_section", "resume"} else "refill_ready"
+    elif not remaining_count:
+        status = "exhausted"
     elif blocking_no_refill_reasons:
         status = "blocked"
     else:
@@ -1350,10 +1391,10 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     explicit_target = int_or_none(inputs.get("target_agents")) or int_or_none(inputs.get("desired_target_agent_count"))
     if no_spawn_phase:
         desired = 0
+    elif habit_profile == "ultra":
+        desired = 8
     elif explicit_target is not None:
         desired = max(baseline, explicit_target)
-    elif habit_profile == "ultra" and semantic_shards:
-        desired = max(baseline, 4 + semantic_shards + additional_specialists)
     elif ready_count:
         desired = max(baseline, ready_count)
     else:
@@ -1361,6 +1402,8 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
 
     high_risk = risk_level in {"high", "critical"} or any(token in task_type for token in HIGH_RISK_TOKENS)
     high_risk = high_risk or any(unit.get("risk_level") in {"high", "critical"} for unit in valid_units)
+    explicit_risk_allowed_parallel_width = int_or_none(inputs.get("risk_allowed_parallel_width"))
+    high_risk_serial = high_risk and not (habit_profile == "ultra" and explicit_risk_allowed_parallel_width is not None)
     executable_candidates, invalid_deferred_units = _execution_candidates(valid_units, contract_violations)
     blocking_contract_violations = list(contract_violations)
     dependency_layers: list[list[dict[str, Any]]] = []
@@ -1377,18 +1420,80 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         for item in _as_list(inputs.get(key))
         if _text(item)
     }
+    active_conflict_waiting_units: list[dict[str, Any]] = []
+    active_conflict_deferred_units: list[dict[str, Any]] = []
+    active_dependency_waiting_units: list[dict[str, Any]] = []
+    active_dependency_deferred_units: list[dict[str, Any]] = []
     inflight_deferred_units: list[dict[str, Any]] = []
     if executable_units and active_or_inflight_ids:
+        _, _, active_conflict_graph = _conflicts(
+            executable_units,
+            _as_list(inputs.get("conflict_edges")),
+            high_risk=high_risk_serial,
+        )
+        active_conflict_blocked_ids = {
+            blocked_id
+            for active_id in active_or_inflight_ids
+            for blocked_id in active_conflict_graph.get(active_id, set())
+            if blocked_id not in active_or_inflight_ids
+        }
+        active_dependency_blocked_ids: set[str] = set()
+        changed = True
+        while changed:
+            changed = False
+            dependency_barrier_ids = active_or_inflight_ids | active_conflict_blocked_ids | active_dependency_blocked_ids
+            for unit in executable_units:
+                work_unit_id = _text(unit.get("work_unit_id"))
+                dependencies = {_text(item) for item in unit.get("_depends_on", []) if _text(item)}
+                if (
+                    work_unit_id
+                    and work_unit_id not in dependency_barrier_ids
+                    and dependencies & dependency_barrier_ids
+                ):
+                    active_dependency_blocked_ids.add(work_unit_id)
+                    changed = True
+        active_conflict_waiting_units = [
+            unit
+            for unit in executable_units
+            if _text(unit.get("work_unit_id")) in active_conflict_blocked_ids
+        ]
+        active_conflict_deferred_units = [
+            _unit_descriptor(unit, index, "active_or_inflight_conflict")
+            for index, unit in enumerate(active_conflict_waiting_units)
+        ]
+        active_dependency_waiting_units = [
+            unit
+            for unit in executable_units
+            if _text(unit.get("work_unit_id")) in active_dependency_blocked_ids
+        ]
+        active_dependency_deferred_units = [
+            _unit_descriptor(unit, index, "active_or_inflight_dependency")
+            for index, unit in enumerate(active_dependency_waiting_units)
+        ]
         inflight_deferred_units = [
             _unit_descriptor(unit, index, "already_inflight")
             for index, unit in enumerate(executable_units)
             if _text(unit.get("work_unit_id")) in active_or_inflight_ids
         ]
+        dependency_barrier_ids = active_or_inflight_ids | active_conflict_blocked_ids | active_dependency_blocked_ids
         executable_units = [
             unit
             for unit in executable_units
-            if _text(unit.get("work_unit_id")) not in active_or_inflight_ids
+            if _text(unit.get("work_unit_id")) not in dependency_barrier_ids
         ]
+        dependency_layers = [
+            [
+                unit
+                for unit in layer
+                if _text(unit.get("work_unit_id")) not in dependency_barrier_ids
+            ]
+            for layer in dependency_layers
+        ]
+        dependency_layers = [layer for layer in dependency_layers if layer]
+        if active_conflict_blocked_ids:
+            dependency_summary["active_or_inflight_conflict_blockers"] = sorted(active_conflict_blocked_ids)
+        if active_dependency_blocked_ids:
+            dependency_summary["active_or_inflight_dependency_blockers"] = sorted(active_dependency_blocked_ids)
     serial_deferred_units: list[dict[str, Any]] = []
     if serial_critical_active and executable_units:
         serial_deferred_units = [
@@ -1414,17 +1519,29 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     serialized_groups, conflict_summary, conflict_graph = _conflicts(
         executable_units,
         _as_list(inputs.get("conflict_edges")),
-        high_risk=high_risk,
+        high_risk=high_risk_serial,
     )
     runtime_blockers = _runtime_flagged_blocker(runtime_metrics)
     limits, limit_reasons, resource_slots = _finite_capacity_limits(inputs, task_agent_ceiling)
     materialized_count = len(executable_units)
+    active_materialized_count = min(current_active, len(inflight_deferred_units))
+    preliminary_serialization_waves = (
+        _build_dependency_aware_waves(dependency_layers, conflict_graph, resource_slots, high_risk=high_risk_serial)
+        if not contract_blocked and not dependency_blocked and not no_spawn_phase
+        else []
+    )
+    preliminary_first_wave = preliminary_serialization_waves[0] if preliminary_serialization_waves else []
+    # Matched active units were removed from executable_units to prevent duplicate scheduling,
+    # but they still occupy the current pool. Keep them in the total target widths so
+    # spawn_delta subtracts current_active exactly once.
+    materialized_pool_width_for_target = materialized_count + active_materialized_count
+    conflict_free_pool_width_for_target = len(preliminary_first_wave) + active_materialized_count
     host_capability_blocked = bool(
         not no_spawn_phase
         and not contract_blocked
         and not dependency_blocked
         and (explicit_delegation_intent or explicit_workflow_intent)
-        and ready_count >= 2
+        and ready_count >= (1 if habit_profile == "ultra" else 2)
         and host_delegation_capability != "available"
     )
     materialized_shortfall = not no_spawn_phase and desired > materialized_count
@@ -1436,39 +1553,82 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
             or (semantic_shards and semantic_shards > materialized_count)
         )
     )
-    effective = desired
     capacity_limit_reasons: list[str] = []
-    if contract_blocked:
-        effective = 0
-        capacity_limit_reasons.append("work unit contract violation")
-    if dependency_blocked:
-        effective = 0
-        capacity_limit_reasons.append("dependency graph blocked")
-    if no_spawn_phase:
-        effective = 0
-        capacity_limit_reasons.append("plan/menu/clarification phase does not spawn agents")
-    if host_capability_blocked:
-        effective = 0
-        capacity_limit_reasons.append("host_capability_required")
     hard_blocked = contract_blocked or dependency_blocked
-    if limits:
-        cap = min(limits)
-        if cap < effective:
-            effective = cap
-            capacity_limit_reasons.extend(limit_reasons)
-    elif not hard_blocked:
-        # Unknown capacity is finite but conservative: start at baseline, then expand by later waves.
-        if desired > baseline:
-            effective = baseline
-            capacity_limit_reasons.append("runtime capacity unknown; start baseline then wave-expand")
-    if runtime_blockers:
-        capacity_limit_reasons.extend(runtime_blockers)
-        effective = min(effective, max(current_active, 1 if desired else 0))
-    if materialized_count < effective:
-        effective = materialized_count
-        if materialized_shortfall:
-            capacity_limit_reasons.append("materialized ready_work_units cap effective target")
-    if high_risk:
+    ultra_target_slots: dict[str, int] = {}
+    if habit_profile == "ultra":
+        if no_spawn_phase:
+            effective = 0
+        else:
+            runtime_spawn_capacity = int_or_none(inputs.get("runtime_spawn_capacity"))
+            if runtime_spawn_capacity is None:
+                runtime_spawn_capacity = 8 if host_delegation_capability == "available" else 0
+            rate_limit_slots = int_or_none(inputs.get("rate_limit_slots"))
+            cpu_slots = int_or_none(inputs.get("cpu_slots"))
+            memory_slots = int_or_none(inputs.get("memory_slots"))
+            policy_allowed_parallel_width = int_or_none(inputs.get("policy_allowed_parallel_width"))
+            risk_allowed_parallel_width = explicit_risk_allowed_parallel_width
+            serial_critical_section_allowed_width = int_or_none(inputs.get("serial_critical_section_allowed_width"))
+            verification_capacity = int_or_none(inputs.get("verification_capacity"))
+            effective, ultra_limiting_reasons, ultra_target_slots = compute_ultra_effective_target(
+                materialized_ready_work_units=materialized_pool_width_for_target,
+                conflict_free_runnable_width=conflict_free_pool_width_for_target,
+                runtime_spawn_capacity=runtime_spawn_capacity,
+                rate_limit_slots=8 if rate_limit_slots is None else rate_limit_slots,
+                cpu_slots=8 if cpu_slots is None else cpu_slots,
+                memory_slots=8 if memory_slots is None else memory_slots,
+                task_agent_ceiling=8 if task_agent_ceiling is None else task_agent_ceiling,
+                policy_allowed_parallel_width=8 if policy_allowed_parallel_width is None else policy_allowed_parallel_width,
+                risk_allowed_parallel_width=(1 if high_risk else 8) if risk_allowed_parallel_width is None else risk_allowed_parallel_width,
+                serial_critical_section_allowed_width=(1 if serial_critical_active else 8) if serial_critical_section_allowed_width is None else serial_critical_section_allowed_width,
+                verification_capacity=8 if verification_capacity is None else verification_capacity,
+            )
+            capacity_limit_reasons.extend(ultra_limiting_reasons)
+            resource_slots.update(ultra_target_slots)
+        if contract_blocked:
+            effective = 0
+            capacity_limit_reasons.append("work unit contract violation")
+        if dependency_blocked:
+            effective = 0
+            capacity_limit_reasons.append("dependency graph blocked")
+        if host_capability_blocked:
+            effective = 0
+            capacity_limit_reasons.append("host_capability_required")
+        if runtime_blockers:
+            capacity_limit_reasons.extend(runtime_blockers)
+            effective = min(effective, max(current_active, 1 if desired else 0), 8)
+    else:
+        effective = desired
+        if contract_blocked:
+            effective = 0
+            capacity_limit_reasons.append("work unit contract violation")
+        if dependency_blocked:
+            effective = 0
+            capacity_limit_reasons.append("dependency graph blocked")
+        if no_spawn_phase:
+            effective = 0
+            capacity_limit_reasons.append("plan/menu/clarification phase does not spawn agents")
+        if host_capability_blocked:
+            effective = 0
+            capacity_limit_reasons.append("host_capability_required")
+        if limits:
+            cap = min(limits)
+            if cap < effective:
+                effective = cap
+                capacity_limit_reasons.extend(limit_reasons)
+        elif not hard_blocked:
+            # Unknown capacity is finite but conservative: start at baseline, then expand by later waves.
+            if desired > baseline:
+                effective = baseline
+                capacity_limit_reasons.append("runtime capacity unknown; start baseline then wave-expand")
+        if runtime_blockers:
+            capacity_limit_reasons.extend(runtime_blockers)
+            effective = min(effective, max(current_active, 1 if desired else 0))
+        if materialized_count < effective:
+            effective = materialized_count
+            if materialized_shortfall:
+                capacity_limit_reasons.append("materialized ready_work_units cap effective target")
+    if high_risk_serial:
         capacity_limit_reasons.append("high-risk task serial rule")
     if serialized_groups:
         capacity_limit_reasons.append("conflict serialization required")
@@ -1492,7 +1652,9 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         execution_plan_status = "allowed"
     spawn_delta = max(0, effective - current_active)
     spawn_wave_limit = _spawn_wave_limit(normalized_mode, current_active, floor, effective)
-    serialization_waves_raw = _build_dependency_aware_waves(dependency_layers, conflict_graph, resource_slots, high_risk=high_risk) if execution_plan_status == "allowed" and not no_spawn_phase else []
+    serialization_waves_raw = (
+        preliminary_serialization_waves if execution_plan_status == "allowed" and not no_spawn_phase else []
+    )
     serialization_waves = _wave_records(serialization_waves_raw)
     first_wave = serialization_waves_raw[0] if serialization_waves_raw else []
     wave_ordered_units = [unit for wave in serialization_waves_raw for unit in wave]
@@ -1523,7 +1685,14 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
             work_unit_id = _text(unit.get("work_unit_id"))
             if work_unit_id:
                 wave_index_by_id[work_unit_id] = wave_index
-    deferred_work_units = [*invalid_deferred_units, *terminal_deferred_units, *inflight_deferred_units, *serial_deferred_units]
+    deferred_work_units = [
+        *invalid_deferred_units,
+        *terminal_deferred_units,
+        *inflight_deferred_units,
+        *active_conflict_deferred_units,
+        *active_dependency_deferred_units,
+        *serial_deferred_units,
+    ]
     for violation in contract_violations:
         deferred_work_units.append(
             {
@@ -1569,7 +1738,7 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     elif execution_plan_status == "planning_required":
         target_attainment = "planning_required"
         scale_decision = "planning_required"
-    elif current_active < floor:
+    elif current_active < min(floor, effective):
         target_attainment = "below_floor"
         scale_decision = "scale_up" if spawn_delta else "blocked"
     elif current_active < effective:
@@ -1650,48 +1819,62 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         for index, unit in enumerate(executable_units)
         if _text(unit.get("work_unit_id")) not in runnable_ids
     ]
+    remaining_ready_work_units.extend(
+        _unit_descriptor(unit, index)
+        for index, unit in enumerate([*active_conflict_waiting_units, *active_dependency_waiting_units])
+    )
     refill_candidate_units = list(runnable_now)
-    remaining_worker_units = sum(1 for unit in executable_units if _work_unit_kind(unit) == "worker")
-    remaining_verifier_units = sum(1 for unit in executable_units if _work_unit_kind(unit) == "verifier")
-    remaining_auditor_units = sum(1 for unit in executable_units if _work_unit_kind(unit) == "auditor")
+    remaining_pool_units = [
+        *executable_units,
+        *active_conflict_waiting_units,
+        *active_dependency_waiting_units,
+    ]
+    remaining_worker_units = sum(1 for unit in remaining_pool_units if _work_unit_kind(unit) == "worker")
+    remaining_verifier_units = sum(1 for unit in remaining_pool_units if _work_unit_kind(unit) == "verifier")
+    remaining_auditor_units = sum(1 for unit in remaining_pool_units if _work_unit_kind(unit) == "auditor")
+    runtime_refill_enabled = continuous_refill_enabled and not no_spawn_phase
     no_refill_reasons: list[str] = []
-    if not continuous_refill_enabled:
+    if not runtime_refill_enabled:
         no_refill_reasons.append("continuous_refill_not_enabled")
-    if host_delegation_capability != "available" and continuous_refill_enabled and ready_count:
+    if host_delegation_capability != "available" and runtime_refill_enabled and ready_count:
         no_refill_reasons.append("host_capability_required")
     if serial_critical_active and serial_deferred_units:
         no_refill_reasons.append("serial_critical_section_active")
+    if active_conflict_waiting_units:
+        no_refill_reasons.append("active_or_inflight_conflict")
+    if active_dependency_waiting_units:
+        no_refill_reasons.append("active_or_inflight_dependency")
     if contract_blocked:
         no_refill_reasons.append("work_unit_contract_violation")
     if dependency_blocked:
         no_refill_reasons.append("dependency_blocked")
     if execution_plan_status == "planning_required" and not host_capability_blocked:
         no_refill_reasons.append("planning_required")
-    target_reached_no_refill = bool(continuous_refill_enabled and executable_units and current_active >= effective and not refill_candidate_units)
+    target_reached_no_refill = bool(runtime_refill_enabled and executable_units and current_active >= effective and not refill_candidate_units)
     if target_reached_no_refill:
         no_refill_reasons.append("target_agent_count_reached")
-    if continuous_refill_enabled and executable_units and available_runtime_slots == 0 and not refill_candidate_units and not target_reached_no_refill:
+    if runtime_refill_enabled and executable_units and available_runtime_slots == 0 and not refill_candidate_units and not target_reached_no_refill:
         no_refill_reasons.append("runtime_capacity_exhausted")
-    if continuous_refill_enabled and not executable_units and not (contract_blocked or dependency_blocked):
+    if runtime_refill_enabled and not remaining_ready_work_units and not refill_candidate_units and not (contract_blocked or dependency_blocked):
         no_refill_reasons.append("ready_work_units_exhausted")
     refill_trigger = _continuous_refill_trigger(inputs, explicit_delegation_intent, explicit_workflow_intent, closed_agent_count)
     continuous_refill = plan_pool_refill(
         {
-            "enabled": continuous_refill_enabled,
+            "enabled": runtime_refill_enabled,
             "trigger": refill_trigger,
             "target_agent_count": effective,
             "current_active_agent_count": current_active,
             "available_agent_slots": max(0, effective - current_active) if available_runtime_slots is None else min(max(0, effective - current_active), available_runtime_slots),
-            "remaining_ready_work_unit_count": len(executable_units),
-            "remaining_parallel_work_unit_count": conflict_free_wave_width,
+            "remaining_ready_work_unit_count": len(remaining_ready_work_units),
+            "remaining_parallel_work_unit_count": len(remaining_ready_work_units),
             "refill_batch_size": next_spawn_count,
             "refill_work_units": refill_candidate_units,
             "host_delegation_capability": host_delegation_capability,
             "no_refill_reasons": no_refill_reasons,
-            "maintain_until_exhausted": continuous_refill_enabled,
+            "maintain_until_exhausted": runtime_refill_enabled,
         }
     )
-    if continuous_refill_enabled and continuous_refill["status"] in {"refill_required", "refill_ready"}:
+    if runtime_refill_enabled and continuous_refill["status"] in {"refill_required", "refill_ready"}:
         pool_continuity_status = continuous_refill["status"]
     if continuous_refill["status"] == "host_capability_required":
         pool_continuity_status = "host_capability_required"
@@ -1704,6 +1887,10 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     elif verifier_wave_required:
         downshift_reasons.append("verification_or_auditor_bottleneck")
     downshift_reasons = list(dict.fromkeys(downshift_reasons))
+    if habit_profile == "ultra" and no_spawn_phase:
+        downshift_reasons = []
+    elif habit_profile == "ultra" and effective < 8 and not downshift_reasons:
+        downshift_reasons = ["effective_target_below_declared_target"]
     primary_downshift_reason = downshift_reasons[0] if downshift_reasons else ""
     if downshift_reasons:
         estimated_bottleneck = downshift_reasons[0]
@@ -1711,15 +1898,24 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         estimated_bottleneck = "semantic shard assignment pending"
     else:
         estimated_bottleneck = ""
-    downshift_record_status = "host_capability_required" if host_capability_blocked else ("downshifted" if downshift_reasons else "not_required")
-    downshift_required = bool(
-        downshift_record_status != "not_required"
-        or (
-            (explicit_delegation_intent or explicit_workflow_intent)
-            and spawn_decision in {"no_spawn", "planning_required", "blocked"}
+    if habit_profile == "ultra" and no_spawn_phase:
+        downshift_record_status = "not-applicable-non-executable"
+        downshift_required = False
+    elif habit_profile == "ultra":
+        downshift_required = effective < 8
+        downshift_record_status = (
+            "host_capability_required" if host_capability_blocked else ("downshifted" if downshift_required else "not_required")
         )
-        or (verifier_wave_required and not verifier_or_auditor_refill_successful)
-    )
+    else:
+        downshift_record_status = "host_capability_required" if host_capability_blocked else ("downshifted" if downshift_reasons else "not_required")
+        downshift_required = bool(
+            downshift_record_status != "not_required"
+            or (
+                (explicit_delegation_intent or explicit_workflow_intent)
+                and spawn_decision in {"no_spawn", "planning_required", "blocked"}
+            )
+            or (verifier_wave_required and not verifier_or_auditor_refill_successful)
+        )
     downshift_trigger = ""
     if host_capability_blocked:
         downshift_trigger = "host_capability_required"
@@ -1732,7 +1928,7 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         "status": downshift_record_status,
         "downshift_status": "host_capability_required" if host_capability_blocked else ("applied" if downshift_reasons else "none"),
         "trigger": downshift_trigger,
-        "from_target": int(desired),
+        "from_target": 8 if habit_profile == "ultra" else int(desired),
         "to_target": int(effective),
         "explicit_delegation_intent": explicit_delegation_intent,
         "explicit_workflow_intent": explicit_workflow_intent,
@@ -1740,17 +1936,18 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         "reasons": list(dict.fromkeys(downshift_reasons)),
         "downshift_reasons": list(dict.fromkeys(downshift_reasons)),
         "host_delegation_capability": host_delegation_capability,
-        "materializable_work_unit_count": ready_count,
-        "materialized_ready_work_units": [_unit_descriptor(unit, index) for index, unit in enumerate(executable_units)],
-        "remaining_ready_work_units": remaining_ready_work_units,
+        "materializable_work_unit_count": 0 if habit_profile == "ultra" and no_spawn_phase else ready_count,
+        "ready_work_unit_count": 0 if habit_profile == "ultra" and no_spawn_phase else ready_count,
+        "materialized_ready_work_units": [] if habit_profile == "ultra" and no_spawn_phase else [_unit_descriptor(unit, index) for index, unit in enumerate(executable_units)],
+        "remaining_ready_work_units": [] if habit_profile == "ultra" and no_spawn_phase else remaining_ready_work_units,
         "remaining_readonly_verifier_units": int(remaining_readonly_verifier_units),
         "remaining_readonly_auditor_units": int(remaining_readonly_auditor_units),
         "current_active_agent_count": int(current_active),
         "desired_target_agent_count": int(desired),
         "spawn_decision": spawn_decision,
         "effective_target_agent_count": int(effective),
-        "refill_attempted": bool(continuous_refill_enabled),
-        "refill_decision": "refill" if continuous_refill["status"] in {"refill_required", "refill_ready"} else "blocked" if continuous_refill["status"] in {"blocked", "host_capability_required"} else "no_refill",
+        "refill_attempted": bool(runtime_refill_enabled),
+        "refill_decision": "no-refill" if no_spawn_phase else "refill" if continuous_refill["status"] in {"refill_required", "refill_ready"} else "blocked" if continuous_refill["status"] in {"blocked", "host_capability_required"} else "no-refill" if habit_profile == "ultra" else "no_refill",
         "verifier_or_auditor_units_remaining": int(
             remaining_verifier_units
             + remaining_auditor_units
@@ -1803,7 +2000,11 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         "next_wave_recommendation": "refill verifier/auditor wave" if verifier_wave_required else "",
         "pool_continuity_status": pool_continuity_status,
     }
-    next_wave_work_units = list(verifier_or_auditor_wave_work_units if verifier_wave_required else runnable_now)
+    next_wave_work_units = list(
+        verifier_or_auditor_wave_work_units
+        if verifier_wave_required
+        else (remaining_ready_work_units[: max(1, effective)] or runnable_now)
+    )
 
     return {
         "schema": SCHEMA,
@@ -1816,8 +2017,19 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         "habit_mode": normalized_mode,
         "agent_floor": floor,
         "agent_floor_semantics": "compatibility_field_baseline_preference_not_hard_gate",
+        "hard_floor_agent_count": None,
         "baseline_target_agent_count": baseline,
-        "mode_hard_ceiling": None,
+        "declared_target_agent_count": 8 if habit_profile == "ultra" else None,
+        "concurrent_pool_target": 8 if habit_profile == "ultra" else None,
+        "continuous_refill_target": 8 if habit_profile == "ultra" else None,
+        "target_expression_required": habit_profile == "ultra",
+        "maintain_until_ready_work_exhausted": habit_profile == "ultra",
+        "target_shortfall": max(0, 8 - effective) if habit_profile == "ultra" else 0,
+        "target_shortfall_status": (
+            "not-applicable" if no_spawn_phase else ("present" if effective < 8 else "none")
+        ) if habit_profile == "ultra" else "not-applicable",
+        "mode_hard_ceiling": policy.get("mode_hard_ceiling"),
+        "ultra_target_contract_version": 2 if habit_profile == "ultra" else None,
         "task_agent_ceiling": task_agent_ceiling,
         "desired_target_agent_count": int(desired),
         "effective_target_agent_count": int(effective),
@@ -1862,20 +2074,21 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
             "work_unit_contract_violations": contract_violations,
             "dependency_blockers": dependency_blockers,
             "executable_work_unit_count": materialized_count,
-            "high_risk_serial": high_risk,
+            "high_risk_serial": high_risk_serial,
         },
         "dependency_summary": dependency_summary,
         "work_unit_contract_status": "blocked" if contract_violations else "ok",
         "work_unit_contract_violations": contract_violations,
         "estimated_bottleneck": estimated_bottleneck,
         "agent_role_plan": agent_role_plan,
-        "no_static_agent_ceiling": True,
-        "static_agent_cap_enabled": False,
+        "no_static_agent_ceiling": habit_profile != "ultra",
+        "static_agent_cap_enabled": habit_profile == "ultra",
         "adaptive_concurrency_enabled": True,
         "adaptive_concurrency_status": execution_plan_status,
         "task_ceiling_status": "set" if task_agent_ceiling is not None else "not_set",
         "ready_work_unit_count": len(valid_units),
         "materialized_ready_work_units": [_unit_descriptor(unit, index) for index, unit in enumerate(executable_units)],
+        "remaining_ready_work_units": remaining_ready_work_units,
         "remaining_worker_units": int(remaining_worker_units),
         "remaining_verifier_units": int(remaining_verifier_units),
         "remaining_auditor_units": int(remaining_auditor_units),

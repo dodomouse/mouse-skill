@@ -111,6 +111,35 @@ def main() -> int:
     public_keys = set(wuyong_route_engine.PUBLIC_MENU_BRANCHES)
     _problem(problems, "PUBLIC_MENU_BRANCHES keys", public_keys, set())
 
+    workflow_control_ok_cases = (
+        ("healthcheck", {"task_intent": "healthcheck"}),
+        ("bugfix", {"task_intent": "bugfix"}),
+        ("code-analysis", {"task_intent": "code-analysis"}),
+        ("small-task", {"task_intent": "small-task"}),
+        ("large-playdown", {"task_intent": "large-playdown"}),
+        ("takeover", {"task_intent": "takeover"}),
+        ("task-context.resume", {"task_no": "123456"}),
+        ("new-project.agent-friendly", {"task_intent": "scaffold", "scaffold_authorized": True}),
+        (
+            "publish.push",
+            {
+                "task_intent": "publish.push",
+                "publish_authorized": True,
+                "formal_execution_confirmed": True,
+            },
+        ),
+    )
+    for label, kwargs in workflow_control_ok_cases:
+        result = wuyong_route_engine.decide_route(**kwargs)
+        _problem(problems, f"{label} workflow admission status", result.get("status"), "ok")
+        _problem(problems, f"{label} workflow_control_required", result.get("workflow_control_required"), True)
+        _problem(
+            problems,
+            f"{label} workflow_control_gate_status",
+            result.get("workflow_control_gate_status"),
+            "pending-admission",
+        )
+
     public_routes = {route_id for _, route_id in wuyong_route_engine.PUBLIC_MENU_BRANCHES.values()}
     for removed_route in REMOVED_PUBLIC_ROUTES:
         if removed_route in public_routes:
@@ -266,6 +295,13 @@ def main() -> int:
     _problem(problems, "blank activation public_menu_count", blank.get("public_menu_count"), 0)
     _problem(problems, "blank activation menu_status", blank.get("menu_status"), "removed")
     _problem(problems, "blank activation workflow_runtime_control", blank.get("workflow_runtime_control"), "required")
+    _problem(problems, "blank activation workflow_control_required", blank.get("workflow_control_required"), False)
+    _problem(
+        problems,
+        "blank activation workflow_control_gate_status",
+        blank.get("workflow_control_gate_status"),
+        "not-applicable-non-executable",
+    )
 
     if problems:
         print("Route engine selftest FAILED:")

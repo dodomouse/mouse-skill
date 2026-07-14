@@ -8,8 +8,11 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-09T04:06:28Z",
+    "last_synced_at": "2026-07-13T22:21:05Z",
     "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
       "scheduling",
       "risk",
       "notes",
@@ -17,14 +20,14 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:1a08c7a7cd32abda4787290a63816bd8447af282dedf0fbc56bc52a63ee98077",
+      "aggregate": "sha256:703222e26b3cfb8f6719543048f6be067f2d07d683437134c0948fa741d36252",
       "algorithm": "sha256",
       "files": {
         "prompt-packs/existing-context-readonly-audit.md": "sha256:662c0dc4178f1f293bf51afe5ee1bee42c464eadb4915862cf1c5841149f52d7",
         "prompt-packs/frontend-business-map.md": "sha256:5f167ede41ef64665ec0834e356175cc54624b8bbcfb4202355d70536206904a",
         "wuyong-code-map/README.md": "sha256:5e363f24b2a2f3b43c8739917f6de7e72d0fd06d10aeffaae6b41f5647c7ebc3",
-        "wuyong-code-map/SKILL.md": "sha256:4429ebdb36ea8d54eeb496a3466fc97529467e717c2a3cff9abe8621acbad221",
-        "wuyong-code-map/VERSION": "sha256:fdf276f0183c71742823b061f7342d581e56de0af10648339b525249e26ee94f",
+        "wuyong-code-map/SKILL.md": "sha256:f86a5c0ba1e5c811dd93198c8defe04b441bc5bf13f61380db0c01db1a5e0e5a",
+        "wuyong-code-map/VERSION": "sha256:a839ab0447b2d415fe1732387938b5e06aa9d5aba7ed0f0c927837f0e77027f2",
         "wuyong-code-map/references/README.md": "sha256:82920776a9d9fbd57b8ada228cc3b78875dd9f42b6da31aebf8cca5224746740",
         "wuyong-code-map/references/业务行为映射.md": "sha256:5c42bef3a3a2a02cc710b96abb0cc92b34672b83ede75b4e6228c648f6a0b1ba",
         "wuyong-code-map/references/从源码地图迁移到代码地图.md": "sha256:9b1498048642cc12f67c94f21ee35a9d2b6bdefb697e816e5c9daa15820c82f5",
@@ -58,7 +61,7 @@
         "wuyong-code-map/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-code-map/scripts/project_scan_plan.py": "sha256:f35549e8db29c43d7e884fa505ac7382abb929c300d7e2426c53663d9a8bc2ef",
         "wuyong-code-map/scripts/project_scan_result.py": "sha256:723028497fc374d7b3dbc937b308e6487baaa87d79ecd618cb4195f782c306a0",
-        "wuyong-code-map/scripts/self-test.ps1": "sha256:7b8cb0dd15626253126986482a36ba4f81c4b4342cdca8f654571d53b122181e",
+        "wuyong-code-map/scripts/self-test.ps1": "sha256:b59042db95bb5d95b8e5c2b031af5edba833ae03e8fa53e5d5546f2f59fcc4ec",
         "wuyong-code-map/scripts/self-test.sh": "sha256:3cca86cd6593a76dd078c922d223852157d567bc4d43c731d5d28dbeb843158f",
         "wuyong-code-map/scripts/static_graph_builder.py": "sha256:4df43e5c430fd8208bfb97127e4cf08672f6be70c6f44676278c844a9cab2bb1",
         "wuyong-code-map/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
@@ -144,12 +147,17 @@
   "routing": {
     "canonical_internal_name": "wuyong-code-map",
     "direct_activation": {
-      "allowed": false,
-      "reason": "not a public entry; routed by wuyong-task-wizard code-analysis, takeover, review, or architecture-analysis flows",
-      "syntax": []
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=code-map",
+      "reason": "Explicit calls normalize to the wuyong-task-wizard code-map route modifier and do not create a standalone task lifecycle.",
+      "syntax": [
+        "$wuyong-task-wizard $wuyong-code-map <instruction>",
+        "$wuyong-code-map <instruction>"
+      ]
     },
     "prompt_packs": [],
     "public_menu_visible": false,
+    "public_modifier": false,
     "references": [
       "wuyong-code-map/references/README.md",
       "wuyong-code-map/references/业务行为映射.md",
@@ -262,8 +270,9 @@
       "需要在授权边界内生成项目扫描结果、结构候选、fingerprint、图谱审查、新鲜度 gate、增量计划、diff overlay、静态导出、导览或分享包"
     ]
   },
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "skill": {
+    "discoverable": true,
     "name": "wuyong-code-map",
     "path": "wuyong-code-map",
     "public_entry": false,
@@ -273,7 +282,7 @@
       "version_file": "wuyong-code-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.8"
+    "version": "0.9"
   },
   "validation": {
     "commands": [
@@ -301,46 +310,12 @@
       "wuyong-code-map/skill.capability.json"
     ],
     "required_markers": [
-      "代码地图",
-      "节点模型",
-      "边模型",
-      "证据规则",
-      "置信度规则",
-      "写入具体项目的 `.code-map` 目录前必须得到用户确认",
-      "V0",
-      "V0.2",
-      "V0.4",
-      "V0.5",
-      "V0.6",
-      "validate",
-      "impact",
-      "behavior",
-      "search",
-      "upstream",
-      "downstream",
-      "tests",
-      "gaps",
-      "project_scan_plan.py",
-      "project_scan_result.py",
-      "extract_structure.py",
-      "diff_node_candidates.py",
-      "static_graph_builder.py",
-      "graph_review.py",
-      "code_map_update.py",
-      "code_map_freshness_gate.py",
-      "diff_overlay.py",
-      "export_explorer_data.py",
-      "export_dashboard_html.py",
-      "guided_tour.py",
-      "build_share_pack.py",
-      "候选默认都是未验证",
-      "所有由 scan-plan 生成的节点和边默认都是 `未验证`",
-      "AI-only 不能是 `已验证`",
-      "stale graph 不能用于阻断级 review",
-      "wuyong-runtime-foundation",
-      "commit_range_scan",
-      "branch_matrix_scan",
-      "project-ref-analysis"
+      "deterministic impact query",
+      "evidence provenance",
+      "已验证|可能|未验证",
+      "写项目 `.code-map`、创建 project profile 或持久化图谱前必须得到用户确认",
+      "stale graph 只能 advisory",
+      "不接管 workflow"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

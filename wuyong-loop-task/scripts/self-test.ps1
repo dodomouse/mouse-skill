@@ -1,12 +1,8 @@
 $ErrorActionPreference = "Stop"
 
 $state = Join-Path $env:TEMP "wuyong-loop-task-state.json"
-$planDir = Join-Path $env:TEMP "wuyong-loop-task-plan"
-$evaluation = Join-Path $env:TEMP "wuyong-loop-task-evaluation.json"
 Remove-Item -LiteralPath $state -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath ($state -replace '\.json$', '.md') -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $evaluation -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $planDir -Recurse -Force -ErrorAction SilentlyContinue
 
 function Invoke-Python3 {
     param(
@@ -43,20 +39,14 @@ $rc = Invoke-Python3 -AllowFailure -PythonArgs @("wuyong-loop-task/scripts/loop_
 if ($rc -eq 0) { throw "invalid-auto-execution unexpectedly passed" }
 $rc = Invoke-Python3 -AllowFailure -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "validate-contract", "--contract", "wuyong-loop-task/selftests/invalid-no-budget.json", "--format", "json")
 if ($rc -eq 0) { throw "invalid-no-budget unexpectedly passed" }
+$rc = Invoke-Python3 -AllowFailure -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "validate-contract", "--contract", "wuyong-loop-task/selftests/invalid-no-human-checkpoint.json", "--format", "json")
+if ($rc -eq 0) { throw "invalid-no-human-checkpoint unexpectedly passed" }
 
-$rc = Invoke-Python3 -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "init-state", "--contract", "wuyong-loop-task/selftests/valid-loop-task-contract.json", "--output", $state, "--format", "json")
-if ($rc -ne 0) { throw "init-state failed" }
-$rc = Invoke-Python3 -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "plan-next", "--contract", "wuyong-loop-task/selftests/valid-loop-task-contract.json", "--state", $state, "--output-dir", $planDir, "--format", "json")
-if ($rc -ne 0) { throw "plan-next failed" }
-$rc = Invoke-Python3 -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "validate-worker-result", "--contract", "wuyong-loop-task/selftests/valid-loop-task-contract.json", "--state", $state, "--result", "wuyong-loop-task/selftests/valid-worker-result.json", "--format", "json")
-if ($rc -ne 0) { throw "valid-worker-result failed" }
+$rc = Invoke-Python3 -AllowFailure -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "init-state", "--contract", "wuyong-loop-task/selftests/valid-loop-task-contract.json", "--output", $state, "--format", "json")
+if ($rc -eq 0) { throw "legacy init-state unexpectedly bypassed wizard admission" }
+if (Test-Path -LiteralPath $state) { throw "legacy init-state created an artifact before wizard admission" }
 
-$rc = Invoke-Python3 -AllowFailure -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "validate-worker-result", "--contract", "wuyong-loop-task/selftests/valid-loop-task-contract.json", "--state", $state, "--result", "wuyong-loop-task/selftests/invalid-worker-self-graded-done.json", "--format", "json")
-if ($rc -eq 0) { throw "invalid-worker-self-graded-done unexpectedly passed" }
-
-$rc = Invoke-Python3 -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "evaluate-iteration", "--contract", "wuyong-loop-task/selftests/valid-loop-task-contract.json", "--state", $state, "--result", "wuyong-loop-task/selftests/valid-worker-result.json", "--output", $evaluation, "--format", "json")
-if ($rc -ne 0) { throw "evaluate-iteration failed" }
-$rc = Invoke-Python3 -PythonArgs @("wuyong-loop-task/scripts/loop_task.py", "status", "--state", $state, "--format", "json")
-if ($rc -ne 0) { throw "status failed" }
+$rc = Invoke-Python3 -AllowFailure -PythonArgs @("-m", "unittest", "discover", "-s", "test", "-p", "test_loop_task_workflow_adapter.py", "-v")
+if ($rc -ne 0) { throw "workflow adapter contract tests failed" }
 
 Write-Output "PASS wuyong-loop-task self-test"

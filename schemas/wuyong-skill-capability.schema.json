@@ -180,6 +180,10 @@
             "allowed": {
               "type": "boolean"
             },
+            "normalization_target": {
+              "minLength": 1,
+              "type": "string"
+            },
             "reason": {
               "type": "string"
             },
@@ -204,6 +208,9 @@
           "type": "array"
         },
         "public_menu_visible": {
+          "type": "boolean"
+        },
+        "public_modifier": {
           "type": "boolean"
         },
         "references": {
@@ -364,6 +371,12 @@
         },
         "uses_ordinary_open_chrome": {
           "type": "boolean"
+        },
+        "current_features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "v0_2_features": {
           "items": {
@@ -569,12 +582,18 @@
       "type": "object"
     },
     "schema_version": {
-      "const": "1.0",
+      "enum": [
+        "1.0",
+        "1.1"
+      ],
       "type": "string"
     },
     "skill": {
       "additionalProperties": false,
       "properties": {
+        "discoverable": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },

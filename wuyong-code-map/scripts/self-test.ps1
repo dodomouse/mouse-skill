@@ -116,9 +116,15 @@ try {
     Add-Failure "invalid JSON: selftests/合成代码地图示例.json"
 }
 
-$python = Get-Command python3 -ErrorAction SilentlyContinue
+$python = Get-Command py -ErrorAction SilentlyContinue
+$pythonPrefix = @("-3")
 if (-not $python) {
     $python = Get-Command python -ErrorAction SilentlyContinue
+    $pythonPrefix = @()
+}
+if (-not $python) {
+    $python = Get-Command python3 -ErrorAction SilentlyContinue
+    $pythonPrefix = @()
 }
 if ($python) {
     $jsonPath = Join-Path $skillDir (Decode-Utf8Path "c2VsZnRlc3RzL+WQiOaIkOS7o+eggeWcsOWbvuekuuS+iy5qc29u")
@@ -129,31 +135,31 @@ if ($python) {
     $rootStaticGraphSelftest = Join-Path $repoDir "scripts/run_code_map_static_graph_builder_selftest.py"
     $rootReviewUpdateDiffSelftest = Join-Path $repoDir "scripts/run_code_map_review_update_diff_selftest.py"
     $rootFullFlowSelftest = Join-Path $repoDir "scripts/run_code_map_full_flow_selftest.py"
-    & $python.Source $codeMapPath validate --input $jsonPath --format json | Out-Null
+    & $python.Source @pythonPrefix $codeMapPath validate --input $jsonPath --format json | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "code_map.py validate failed"
     }
-    & $python.Source $rootSelftest | Out-Null
+    & $python.Source @pythonPrefix $rootSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "scripts/run_code_map_selftest.py failed"
     }
-    & $python.Source $rootProjectSelftest | Out-Null
+    & $python.Source @pythonPrefix $rootProjectSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "scripts/run_code_map_project_scan_plan_selftest.py failed"
     }
-    & $python.Source $rootProjectScanResultSelftest | Out-Null
+    & $python.Source @pythonPrefix $rootProjectScanResultSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "scripts/run_code_map_project_scan_result_selftest.py failed"
     }
-    & $python.Source $rootStaticGraphSelftest | Out-Null
+    & $python.Source @pythonPrefix $rootStaticGraphSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "scripts/run_code_map_static_graph_builder_selftest.py failed"
     }
-    & $python.Source $rootReviewUpdateDiffSelftest | Out-Null
+    & $python.Source @pythonPrefix $rootReviewUpdateDiffSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "scripts/run_code_map_review_update_diff_selftest.py failed"
     }
-    & $python.Source $rootFullFlowSelftest | Out-Null
+    & $python.Source @pythonPrefix $rootFullFlowSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "scripts/run_code_map_full_flow_selftest.py failed"
     }

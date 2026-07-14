@@ -27,6 +27,8 @@ BASE_FOUNDATION_COMPONENTS = (
     "agent-result-cache",
     "runner-primitives",
 )
+HABIT_PROFILE_BASELINES = {"lite": 2, "full": 4, "ultra": 8}
+HABIT_PROFILE_BINDING_STATUSES = {"pending", "resolved", "not-required"}
 
 SKELETON_PATTERNS = {"loop-until-done-skeleton", "diagnose-fix-verify-skeleton"}
 SCAN_PATTERNS = {"commit-range-scan", "branch-matrix-scan"}
@@ -186,6 +188,28 @@ def worktree_id_for(work_unit_id: str) -> str:
 def require_supported_pattern(pattern: str) -> None:
     if pattern not in SUPPORTED_PATTERNS:
         raise ValueError(f"unsupported_workflow_pattern:{pattern}")
+
+
+def validate_habit_profile_binding(requested: str, resolved: str, binding: str) -> int:
+    if requested not in {*HABIT_PROFILE_BASELINES, "auto"}:
+        raise ValueError(f"requested_habit_profile must be auto, lite, full, or ultra: {requested}")
+    if resolved not in {*HABIT_PROFILE_BASELINES, "not-required"}:
+        raise ValueError(f"resolved_habit_profile has unsupported value: {resolved}")
+    if binding not in HABIT_PROFILE_BINDING_STATUSES:
+        raise ValueError(f"habit_profile_binding_status has unsupported value: {binding}")
+    if binding == "not-required":
+        raise ValueError("new workflow contracts cannot use not-required habit profile binding")
+    if binding == "pending":
+        if resolved != "not-required":
+            raise ValueError("pending habit profile binding cannot claim a resolved profile")
+        if requested == "auto":
+            raise ValueError("auto habit profile must be resolved by canonical wuyong-habit before compilation")
+        return HABIT_PROFILE_BASELINES[requested]
+    if resolved not in HABIT_PROFILE_BASELINES:
+        raise ValueError("resolved habit profile binding requires a concrete profile")
+    if requested != "auto" and resolved != requested:
+        raise ValueError("explicit habit profile binding must match the requested profile")
+    return HABIT_PROFILE_BASELINES[resolved]
 
 
 def validate_slice_contract(slice_contract: dict[str, Any], readonly: bool = False) -> list[str]:
@@ -510,6 +534,9 @@ def build_contract(
     work_units: list[dict[str, Any]],
     executable_work_units: list[dict[str, Any]] | None = None,
     verifier_waves: list[dict[str, Any]] | None = None,
+    requested_habit_profile: str = "full",
+    resolved_habit_profile: str = "not-required",
+    habit_profile_binding_status: str = "pending",
 ) -> dict[str, Any]:
     require_supported_pattern(pattern)
     components = list(BASE_FOUNDATION_COMPONENTS)
@@ -519,6 +546,9 @@ def build_contract(
     skeleton = pattern in SKELETON_PATTERNS
     finding_policy = FINDING_VERIFICATION_POLICIES.get(pattern, "medium-risk-low-confidence-or-missing-evidence")
     executable_units = executable_work_units or []
+    baseline_target = validate_habit_profile_binding(requested_habit_profile, resolved_habit_profile, habit_profile_binding_status)
+    projected_profile = resolved_habit_profile if habit_profile_binding_status == "resolved" else requested_habit_profile
+    projection_source = "resolved_habit_profile" if habit_profile_binding_status == "resolved" else "requested_habit_profile"
     return {
         "workflow_id": workflow_id,
         "source_task_id": str(slice_contract.get("source_task_id", "")),
@@ -545,12 +575,18 @@ def build_contract(
         "after_decompose_hooks": ["runtime_execution_skill"],
         "runtime_execution_layer": runtime_execution_layer_record(executable_units),
         "canonical_habit_skill": "wuyong-habit",
-        "habit_profile": "ultra",
-        "requested_skill": "wuyong-habit-ultra",
+        "habit_profile_authority": "wuyong-habit",
+        "requested_habit_profile": requested_habit_profile,
+        "resolved_habit_profile": resolved_habit_profile,
+        "habit_profile_binding_status": habit_profile_binding_status,
+        "habit_profile": projected_profile,
+        "requested_skill": "wuyong-habit-ultra" if requested_habit_profile == "ultra" else "wuyong-habit",
+        "legacy_profile_projection_source": projection_source,
+        "legacy_profile_projection_authority": "none",
         "activation_source": "workflow-runtime",
-        "legacy_alias_used": True,
+        "legacy_alias_used": False,
         "adaptive_concurrency": True,
-        "baseline_target_preference": 8,
+        "baseline_target_preference": baseline_target,
         "continuous_refill": {
             "enabled": True,
             "maintain_until_exhausted": True,
@@ -561,11 +597,11 @@ def build_contract(
                 "post_critical_section",
                 "resume",
             ],
-            "target_profile": "ultra",
-            "baseline_refill_target": 8,
+            "target_profile": projected_profile,
+            "baseline_refill_target": baseline_target,
             "no_refill_requires_downshift_record": True,
         },
-        "mode_hard_ceiling": None,
+        "mode_hard_ceiling": 8 if projected_profile == "ultra" else None,
         "static_agent_cap_enabled": False,
         "active_slice_limit": 1,
         "cross_slice_parallel": False,
@@ -878,6 +914,20 @@ def normalize_work_unit_bundle(payload: Any, slice_contract: dict[str, Any]) -> 
         if executable:
             executable_units.append(executable)
     return planner_units, dedupe_executable_work_units(executable_units)
+def contract_profile_kwargs(args: argparse.Namespace) -> dict[str, str]:
+    return {
+        "requested_habit_profile": args.requested_habit_profile,
+        "resolved_habit_profile": args.resolved_habit_profile,
+        "habit_profile_binding_status": args.habit_profile_binding_status,
+    }
+
+
+def add_habit_profile_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--requested-habit-profile", choices=("auto", *HABIT_PROFILE_BASELINES), default="full")
+    parser.add_argument("--resolved-habit-profile", choices=("not-required", *HABIT_PROFILE_BASELINES), default="not-required")
+    parser.add_argument("--habit-profile-binding-status", choices=tuple(sorted(HABIT_PROFILE_BINDING_STATUSES)), default="pending")
+
+
 
 
 def compile_from_slice(args: argparse.Namespace) -> dict[str, Any]:
@@ -890,7 +940,7 @@ def compile_from_slice(args: argparse.Namespace) -> dict[str, Any]:
     units = compile_units_from_slice(slice_contract, pattern)
     if not units:
         return {"status": "FAIL", "error_code": "no_work_units", "message": "slice contract did not materialize work units", "recoverability": "add-allowed-scope-or-work-units"}
-    contract = build_contract(slice_contract=slice_contract, pattern=pattern, workflow_id=args.workflow_id, work_units=units)
+    contract = build_contract(slice_contract=slice_contract, pattern=pattern, workflow_id=args.workflow_id, work_units=units, **contract_profile_kwargs(args))
     if pattern == "loop-until-done-skeleton":
         contract["loop_policy"] = loop_policy(slice_contract, getattr(args, "max_iterations", 3))
     if pattern == "diagnose-fix-verify-skeleton":
@@ -915,7 +965,7 @@ def compile_ref_matrix(args: argparse.Namespace) -> dict[str, Any]:
         return {"status": "FAIL", "error_code": "empty_refs", "message": "refs must not be empty", "recoverability": "add-refs"}
     pattern = infer_ref_pattern(refs)
     units = compile_ref_matrix_units(slice_contract, ref_matrix)
-    contract = build_contract(slice_contract=slice_contract, pattern=pattern, workflow_id=args.workflow_id, work_units=units)
+    contract = build_contract(slice_contract=slice_contract, pattern=pattern, workflow_id=args.workflow_id, work_units=units, **contract_profile_kwargs(args))
     contract["no_touch"] = unique_strings(string_list(slice_contract.get("no_touch")) + [".git", "codex_context", "codex_artifact"])
     contract["ref_matrix_analysis"] = {
         "enabled": True,
@@ -945,6 +995,7 @@ def compile_from_work_units(args: argparse.Namespace) -> dict[str, Any]:
         workflow_id=args.workflow_id,
         work_units=units,
         executable_work_units=executable_units,
+        **contract_profile_kwargs(args),
     )
     if pattern == "loop-until-done-skeleton":
         contract["loop_policy"] = loop_policy(slice_contract, getattr(args, "max_iterations", 3))
@@ -995,12 +1046,14 @@ def main() -> int:
     from_slice.add_argument("--workflow-id", required=True)
     from_slice.add_argument("--output", required=True)
     from_slice.add_argument("--max-iterations", type=int, default=3)
+    add_habit_profile_arguments(from_slice)
 
     ref_matrix = sub.add_parser("compile-ref-matrix-analysis")
     ref_matrix.add_argument("--slice-contract", required=True)
     ref_matrix.add_argument("--refs", required=True)
     ref_matrix.add_argument("--workflow-id", required=True)
     ref_matrix.add_argument("--output", required=True)
+    add_habit_profile_arguments(ref_matrix)
 
     from_units = sub.add_parser("compile-from-work-units")
     from_units.add_argument("--slice-contract", required=True)
@@ -1009,6 +1062,7 @@ def main() -> int:
     from_units.add_argument("--workflow-id", required=True)
     from_units.add_argument("--output", required=True)
     from_units.add_argument("--max-iterations", type=int, default=3)
+    add_habit_profile_arguments(from_units)
 
     args = parser.parse_args(argv)
     try:

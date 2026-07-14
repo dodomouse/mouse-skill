@@ -50,6 +50,9 @@ def main() -> int:
     )
     if [item["name"] for item in serial] != ["serial-a", "serial-b"] or any(item["status"] != "PASS" for item in serial):
         problems.append("parallel_safe=False should still run checks sequentially and preserve order")
+    adaptive_habit = normalize_check_spec(run_all_checks.CODEXMGR_ADAPTIVE_HABIT_SELFTEST)
+    if adaptive_habit.parallel_safe:
+        problems.append("codexmgr adaptive habit selftest must run outside parallel segments")
 
     filtered = [
         check

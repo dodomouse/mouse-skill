@@ -83,6 +83,20 @@ def main() -> int:
 
     plan_only = plan_adaptive_concurrency({"habit_mode": "wuyong-habit", "habit_profile": "full", "task_phase": "plan-only"})
     expect(plan_only["execution_plan_status"] == "allowed" and plan_only["spawn_decision"] == "no_spawn" and plan_only["spawn_batch_size"] == 0, "plan-only must be allowed no_spawn with zero agents", problems)
+    ultra_plan_only = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "plan-only",
+        }
+    )
+    expect(ultra_plan_only.get("declared_target_agent_count") == 8, f"plan-only Ultra must still declare target 8: {ultra_plan_only}", problems)
+    expect(ultra_plan_only.get("effective_target_agent_count") == 0, f"plan-only Ultra effective target must be zero: {ultra_plan_only}", problems)
+    expect(ultra_plan_only.get("spawn_decision") == "no_spawn", f"plan-only Ultra must not spawn: {ultra_plan_only}", problems)
+    expect(ultra_plan_only.get("continuous_refill", {}).get("status") == "not_required", f"plan-only Ultra refill must be not_required: {ultra_plan_only}", problems)
+    expect(ultra_plan_only.get("downshift_record", {}).get("status") == "not-applicable-non-executable", f"plan-only Ultra downshift must be not applicable: {ultra_plan_only}", problems)
+
+
 
     lite_five = plan_adaptive_concurrency({"habit_mode": "wuyong-habit", "habit_profile": "lite", "task_phase": "execution", "runtime_spawn_capacity": 5, "ready_work_units": ready(5)})
     expect(lite_five["effective_target_agent_count"] == 5 and lite_five["spawn_batch_size"] == 5, "lite with five ready units and capacity five must scale to five", problems)

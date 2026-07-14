@@ -310,6 +310,304 @@ def run_schema_case(name: str, mutate: Any, expect_pass: bool) -> tuple[str, boo
         shutil.rmtree(root, ignore_errors=True)
 
 
+def prepare_non_wizard_public_entry_fixture(root: Path) -> Path:
+    write_registry(
+        root,
+        [
+            ("wuyong-task-wizard", "1.0"),
+            ("wuyong-habit", "1.0"),
+            ("wuyong-habit-lite", "1.0"),
+            ("wuyong-habit-full", "1.0"),
+            ("wuyong-workflow-runtime", "1.0"),
+            ("wuyong-loop-task", "1.0"),
+        ],
+    )
+    write_skill(root, "wuyong-loop-task", "1.0", public_entry=True)
+    wizard_path = root / "wuyong-task-wizard" / CAPABILITY_FILENAME
+    wizard_data = json.loads(wizard_path.read_text(encoding="utf-8"))
+    wizard_data["skill"]["public_entry"] = False
+    wizard_data["skill"]["role"] = "internal-support"
+    wizard_data["routing"]["direct_activation"] = {
+        "allowed": False,
+        "reason": "disabled in non-wizard public entry fixture",
+        "syntax": [],
+    }
+    wizard_data["scheduling"]["activation_priority"] = "internal-only"
+    wizard_path.write_text(stable_json(wizard_data), encoding="utf-8")
+    return root / "wuyong-loop-task" / CAPABILITY_FILENAME
+
+
+def run_schema_contract_case(name: str, schema_case: dict[str, Any]) -> tuple[str, bool, str]:
+    root = make_root()
+    try:
+        path = (
+            prepare_non_wizard_public_entry_fixture(root)
+            if name == "non_wizard_public_entry_rejected"
+            else root / "wuyong-task-wizard" / CAPABILITY_FILENAME
+        )
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for dotted_path, value in schema_case.items():
+            if dotted_path == "expected_error":
+                continue
+            target = data
+            parts = dotted_path.split(".")
+            for part in parts[:-1]:
+                target = target[part]
+            target[parts[-1]] = value
+        path.write_text(stable_json(data), encoding="utf-8")
+        result = validate_capabilities(root, use_schema=True)
+        expected_error = schema_case["expected_error"]
+        messages = [problem["message"] for problem in result["problems"]]
+        fixture_mismatches = [
+            message
+            for message in messages
+            if "does not match registry" in message or "does not match SKILL.md frontmatter" in message
+        ]
+        if fixture_mismatches:
+            ok = False
+            status = f"fixture mismatch errors present: {fixture_mismatches!r}"
+        else:
+            ok = expected_error in messages
+            status = "PASS" if ok else f"missing expected error {expected_error!r}; got {messages!r}"
+        return name, ok, status
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def update_capability(root: Path, name: str, values: dict[str, Any]) -> dict[str, Any]:
+    path = root / name / CAPABILITY_FILENAME
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for dotted_path, value in values.items():
+        target = data
+        parts = dotted_path.split(".")
+        for part in parts[:-1]:
+            target = target[part]
+        target[parts[-1]] = value
+    path.write_text(stable_json(data), encoding="utf-8")
+    return data
+
+
+def run_generated_skill_metadata_cases() -> list[tuple[str, bool, str]]:
+    root = make_root()
+    try:
+        item = {"name": "wuyong-task-wizard", "path": "wuyong-task-wizard", "version": "1.0"}
+        path = root / "wuyong-task-wizard" / CAPABILITY_FILENAME
+        legacy = json.loads(path.read_text(encoding="utf-8"))
+        current = copy.deepcopy(legacy)
+        current["schema_version"] = skill_capability_lib.CURRENT_SCHEMA_VERSION
+        legacy_metadata = skill_capability_lib.generated_skill_metadata(root, item, legacy)
+        current_metadata = skill_capability_lib.generated_skill_metadata(root, item, current)
+        new_metadata = skill_capability_lib.generated_skill_metadata(root, item, None)
+        observations = [
+            (
+                "generated metadata preserves legacy 1.0 discoverable omission",
+                "discoverable" not in legacy_metadata,
+                legacy_metadata.get("discoverable", "missing"),
+            ),
+            (
+                "generated metadata adds discoverable to 1.1 target",
+                current_metadata.get("discoverable") is True,
+                current_metadata.get("discoverable"),
+            ),
+            (
+                "generated metadata adds discoverable to new target",
+                new_metadata.get("discoverable") is True,
+                new_metadata.get("discoverable"),
+            ),
+        ]
+        return [
+            (name, ok, "PASS" if ok else f"unexpected discoverable projection: {actual!r}")
+            for name, ok, actual in observations
+        ]
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def run_constant_contract_case() -> tuple[str, bool, str]:
+    expected_contracts = {
+        "wuyong-task-wizard": {"public_modifier": False, "normalization_target": "task-wizard"},
+        "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
+        "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
+        "wuyong-check-version": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=check-version"},
+        "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
+        "wuyong-optimize-test": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=test-cochange"},
+        "wuyong-loop-task": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=bounded-loop"},
+        "wuyong-habit-ultra": {"public_modifier": True, "normalization_target": "task-wizard+habit_profile=ultra"},
+    }
+    expected = {
+        "CURRENT_SCHEMA_VERSION": "1.1",
+        "SUPPORTED_SCHEMA_VERSIONS": ["1.0", "1.1"],
+        "SCHEMA_VERSION": "1.1",
+        "DISCOVERABLE_CONTRACTS": expected_contracts,
+        "DIRECT_ACTIVATION_ALLOWED": sorted(expected_contracts),
+    }
+    actual = {
+        "CURRENT_SCHEMA_VERSION": skill_capability_lib.CURRENT_SCHEMA_VERSION,
+        "SUPPORTED_SCHEMA_VERSIONS": sorted(skill_capability_lib.SUPPORTED_SCHEMA_VERSIONS),
+        "SCHEMA_VERSION": skill_capability_lib.SCHEMA_VERSION,
+        "DISCOVERABLE_CONTRACTS": skill_capability_lib.DISCOVERABLE_CONTRACTS,
+        "DIRECT_ACTIVATION_ALLOWED": sorted(skill_capability_lib.DIRECT_ACTIVATION_ALLOWED),
+    }
+    ok = actual == expected
+    return (
+        "schema and discoverability constants are exact",
+        ok,
+        "PASS" if ok else f"expected={expected!r} actual={actual!r}",
+    )
+
+
+def run_registry_projection_case() -> tuple[str, bool, str]:
+    root = make_root()
+    try:
+        update_capability(
+            root,
+            "wuyong-task-wizard",
+            {
+                "schema_version": "1.1",
+                "skill.discoverable": True,
+                "routing.public_modifier": False,
+                "routing.direct_activation.normalization_target": "task-wizard",
+            },
+        )
+        legacy = json.loads(
+            (root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME).read_text(encoding="utf-8")
+        )
+        legacy_allowed = bool(legacy["routing"]["direct_activation"]["allowed"])
+        registry = skill_capability_lib.build_registry_data(root, generated_at="2026-07-13T00:00:00Z")
+        by_name = {item["name"]: item for item in registry["skills"]}
+        current_item = by_name["wuyong-task-wizard"]
+        legacy_item = by_name["wuyong-workflow-runtime"]
+        actual = {
+            "schema_version": registry["schema_version"],
+            "current": (
+                current_item["discoverable"],
+                current_item["public_modifier"],
+                current_item["direct_activation_allowed"],
+                current_item["normalization_target"],
+            ),
+            "legacy": (
+                legacy_item["discoverable"],
+                legacy_item["public_modifier"],
+                legacy_item["direct_activation_allowed"],
+                legacy_item["normalization_target"],
+            ),
+        }
+        expected = {
+            "schema_version": "1.1",
+            "current": (True, False, True, "task-wizard"),
+            "legacy": (False, False, legacy_allowed, ""),
+        }
+        ok = actual == expected
+        return (
+            "registry emits exact 1.1 and legacy discoverability projections",
+            ok,
+            "PASS" if ok else f"expected={expected!r} actual={actual!r}",
+        )
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def run_sync_discoverability_ownership_case() -> tuple[str, bool, str]:
+    root = make_root()
+    try:
+        name = "wuyong-task-wizard"
+        path = root / name / CAPABILITY_FILENAME
+        expected_values = {
+            "skill.discoverable": True,
+            "routing.public_modifier": False,
+            "routing.direct_activation.normalization_target": "task-wizard",
+        }
+        manual_paths = tuple(expected_values)
+        update_capability(
+            root,
+            name,
+            {
+                "schema_version": "1.1",
+                **expected_values,
+            },
+        )
+
+        def ownership_snapshot(capability: dict[str, Any]) -> dict[str, Any]:
+            metadata_sync = capability["metadata_sync"]
+            return {
+                "values": {
+                    "skill.discoverable": capability["skill"].get("discoverable"),
+                    "routing.public_modifier": capability["routing"].get("public_modifier"),
+                    "routing.direct_activation.normalization_target": capability["routing"][
+                        "direct_activation"
+                    ].get("normalization_target"),
+                },
+                "manual_paths": {
+                    field: field in metadata_sync["manual_fields"] for field in manual_paths
+                },
+                "generated_paths": {
+                    field: field in metadata_sync["generated_fields"] for field in manual_paths
+                },
+            }
+
+        original_now_iso8601 = skill_capability_lib.now_iso8601
+        clock_call_count = 0
+
+        def deterministic_now_iso8601() -> str:
+            nonlocal clock_call_count
+            clock_call_count += 1
+            return f"2026-07-13T00:00:{clock_call_count:02d}Z"
+
+        skill_capability_lib.now_iso8601 = deterministic_now_iso8601
+        try:
+            skill_capability_lib._SOURCE_HASH_BYTES_CACHE.clear()
+            first_result = sync_capabilities(root, skill_name=name, write=True)
+            first_text = path.read_text(encoding="utf-8")
+            first = json.loads(first_text)
+            clock_calls_after_first = clock_call_count
+
+            skill_capability_lib._SOURCE_HASH_BYTES_CACHE.clear()
+            second_result = sync_capabilities(root, skill_name=name, write=True)
+            second_text = path.read_text(encoding="utf-8")
+            second = json.loads(second_text)
+
+            skill_capability_lib._SOURCE_HASH_BYTES_CACHE.clear()
+            check_result = sync_capabilities(root, skill_name=name, write=False)
+        finally:
+            skill_capability_lib.now_iso8601 = original_now_iso8601
+
+        actual = {
+            "first_status": first_result["status"],
+            "first": ownership_snapshot(first),
+            "second_status": second_result["status"],
+            "second": ownership_snapshot(second),
+            "check_status": check_result["status"],
+            "idempotent": first_text == second_text,
+            "clock_called_on_first_write": clock_calls_after_first > 0,
+            "clock_calls_after_first": clock_calls_after_first,
+            "clock_calls_after_second_and_check": clock_call_count,
+        }
+        expected_snapshot = {
+            "values": expected_values,
+            "manual_paths": {field: True for field in manual_paths},
+            "generated_paths": {field: False for field in manual_paths},
+        }
+        expected = {
+            "first_status": "PASS",
+            "first": expected_snapshot,
+            "second_status": "PASS",
+            "second": expected_snapshot,
+            "check_status": "PASS",
+            "idempotent": True,
+            "clock_called_on_first_write": True,
+            "clock_calls_after_first": clock_calls_after_first,
+            "clock_calls_after_second_and_check": clock_calls_after_first,
+        }
+        ok = actual == expected
+        return (
+            "sync write preserves discoverability fields as manual ownership and is idempotent",
+            ok,
+            "PASS" if ok else f"expected={expected!r} actual={actual!r}",
+        )
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def run_sync_case(name: str, mutate: Any, expect_pass: bool, write_first: bool = True) -> tuple[str, bool, str]:
     root = make_root()
     try:
@@ -338,6 +636,41 @@ def main() -> int:
         path.write_text(stable_json(data), encoding="utf-8")
 
     cases.append(run_case("capability version mismatch fails", mismatch, False))
+
+    def stale_required_marker(root: Path) -> None:
+        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["validation"]["required_markers"].append("marker-that-is-not-in-skill-md")
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(run_case("required marker absent from source SKILL.md fails", stale_required_marker, False))
+    def duplicate_required_marker(root: Path) -> None:
+        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["validation"]["required_markers"].append(data["validation"]["required_markers"][0])
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(run_case("duplicate required marker fails", duplicate_required_marker, False))
+
+    def marker_only_in_reference(root: Path) -> None:
+        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["validation"]["required_markers"].append("retired-marker-only-in-reference")
+        path.write_text(stable_json(data), encoding="utf-8")
+        reference = root / "wuyong-habit-lite" / "references" / "retired-marker.md"
+        reference.parent.mkdir(parents=True, exist_ok=True)
+        reference.write_text("retired-marker-only-in-reference\n", encoding="utf-8")
+
+    cases.append(run_case("marker present only in reference still fails", marker_only_in_reference, False))
+
+    def absolute_skill_md_source(root: Path) -> None:
+        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["skill"]["source_of_truth"]["skill_md"] = str((root / "wuyong-habit-lite" / "SKILL.md").resolve())
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(run_case("absolute skill_md source fails", absolute_skill_md_source, False))
+
 
     def two_public(root: Path) -> None:
         path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
@@ -401,6 +734,96 @@ def main() -> int:
         path.write_text(stable_json(data), encoding="utf-8")
 
     cases.append(run_schema_case("schema validation rejects missing required field", schema_required_missing, False))
+
+    schema_cases = {
+        "modifier_requires_discoverable": {
+            "skill.discoverable": False,
+            "routing.public_modifier": True,
+            "expected_error": "public_modifier=true requires discoverable=true",
+        },
+        "modifier_requires_target": {
+            "skill.discoverable": True,
+            "routing.public_modifier": True,
+            "routing.direct_activation.normalization_target": "",
+            "expected_error": "allowed direct activation requires normalization_target",
+        },
+        "non_wizard_public_entry_rejected": {
+            "skill.name": "wuyong-loop-task",
+            "skill.public_entry": True,
+            "expected_error": "only wuyong-task-wizard may set public_entry=true",
+        },
+    }
+    for name, schema_case in schema_cases.items():
+        cases.append(run_schema_contract_case(name, schema_case))
+
+    for numeric_schema_version in (1.0, 1.1):
+        cases.append(
+            run_case(
+                f"numeric schema_version {numeric_schema_version} fails default validator",
+                lambda root, value=numeric_schema_version: update_capability(
+                    root, "wuyong-habit-lite", {"schema_version": value}
+                ),
+                False,
+            )
+        )
+
+    def valid_current_discoverable_target(root: Path) -> None:
+        update_capability(
+            root,
+            "wuyong-task-wizard",
+            {
+                "schema_version": "1.1",
+                "skill.discoverable": True,
+                "routing.public_modifier": False,
+                "routing.direct_activation.normalization_target": "task-wizard",
+            },
+        )
+
+    cases.append(
+        run_schema_case("valid 1.1 discoverable target passes", valid_current_discoverable_target, True)
+    )
+
+    legacy_field_cases = {
+        "legacy discoverable field triggers full contract guard": {"skill.discoverable": True},
+        "legacy public_modifier field triggers full contract guard": {"routing.public_modifier": False},
+        "legacy normalization_target field triggers full contract guard": {
+            "routing.direct_activation.normalization_target": "task-wizard"
+        },
+    }
+    for name, values in legacy_field_cases.items():
+        cases.append(
+            run_schema_contract_case(
+                name,
+                {
+                    **values,
+                    "expected_error": "discoverable target must use schema_version 1.1",
+                },
+            )
+        )
+
+    invalid_current_contract_cases = {
+        "1.1 wrong public_modifier fails": {
+            "schema_version": "1.1",
+            "skill.discoverable": True,
+            "routing.public_modifier": True,
+            "routing.direct_activation.normalization_target": "task-wizard",
+            "expected_error": "routing.public_modifier does not match discoverable contract",
+        },
+        "1.1 wrong normalization_target fails": {
+            "schema_version": "1.1",
+            "skill.discoverable": True,
+            "routing.public_modifier": False,
+            "routing.direct_activation.normalization_target": "task-wizard+wrong",
+            "expected_error": "normalization_target does not match discoverable contract",
+        },
+    }
+    for name, schema_case in invalid_current_contract_cases.items():
+        cases.append(run_schema_contract_case(name, schema_case))
+
+    cases.extend(run_generated_skill_metadata_cases())
+    cases.append(run_constant_contract_case())
+    cases.append(run_registry_projection_case())
+    cases.append(run_sync_discoverability_ownership_case())
 
     def skill_md_changed(root: Path) -> None:
         path = root / "wuyong-habit-lite" / "SKILL.md"

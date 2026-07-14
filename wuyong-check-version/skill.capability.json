@@ -8,8 +8,11 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-09T06:09:54Z",
+    "last_synced_at": "2026-07-13T23:27:39Z",
     "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
       "scheduling",
       "risk",
       "notes",
@@ -17,13 +20,13 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:83c113de161da825e344278de31688031c9e2ab2915669a234e602430a238cd2",
+      "aggregate": "sha256:62821414c72b292316675783c399235825fdb57e9312e56003872f46a3dc9929",
       "algorithm": "sha256",
       "files": {
         "wuyong-check-version/README.md": "sha256:4382f6912a8c52f15048930dc8837986fcf5f598a01d98e91a2bba0a56e7c2cb",
-        "wuyong-check-version/SKILL.md": "sha256:0774fdf4c5eba461ee1a7cfad46f61c3e7bbeafbc49aff0c5c8177a3e43bc211",
-        "wuyong-check-version/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
-        "wuyong-check-version/scripts/check_versions.py": "sha256:e54c68d60b97cb137a203f91adcd904a636ee02b8cc5b2e8585e6116e56839a1",
+        "wuyong-check-version/SKILL.md": "sha256:a28951b598376f993ccdc8dfb48a98b89ba6eafbab176c95c49946ef492481af",
+        "wuyong-check-version/VERSION": "sha256:88930bd051d214a973581b9492a5ca110aea3fdd5dc65a68bc444b6173877bbd",
+        "wuyong-check-version/scripts/check_versions.py": "sha256:99758fad5b156d401de9f1ed06cf4eb34f905b8b202c1a46cdf641e6a89b084c",
         "wuyong-check-version/scripts/install.ps1": "sha256:89fdafcb6c1dd5d952dbecdede62f49be78daf5c6b462e1cba7919624b1335c5",
         "wuyong-check-version/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-check-version/scripts/linux/install.sh": "sha256:b221f631185fa2301491a9ddd9224ea3adddfdfb7c9de1b5c56f9b9ddba08a39",
@@ -83,6 +86,7 @@
     "canonical_internal_name": "wuyong-check-version",
     "direct_activation": {
       "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=check-version",
       "reason": "User may explicitly request external skill version checks.",
       "syntax": [
         "$wuyong-check-version",
@@ -95,6 +99,7 @@
     },
     "prompt_packs": [],
     "public_menu_visible": false,
+    "public_modifier": false,
     "references": [],
     "selftests": [
       "wuyong-check-version/scripts/linux/self-test.sh",
@@ -112,15 +117,13 @@
   "scheduling": {
     "activation_priority": "manual",
     "compatible_skills": [
-      "wuyong-task-wizard",
-      "wuyong-runtime-execution",
-      "wuyong-habit"
+      "wuyong-task-wizard"
     ],
     "conflicting_skills": [
       "automatic third-party upgrade",
       "third-party vendoring"
     ],
-    "habit_mode_requirement": "wuyong-habit",
+    "habit_mode_requirement": "none",
     "intent_signatures": [
       "$wuyong-check-version",
       "check external skill updates",
@@ -142,18 +145,19 @@
       "The user needs upgrade hints instead of automatic upgrade execution."
     ]
   },
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "skill": {
+    "discoverable": true,
     "name": "wuyong-check-version",
     "path": "wuyong-check-version",
     "public_entry": false,
-    "role": "internal-support",
+    "role": "audit",
     "source_of_truth": {
       "skill_md": "wuyong-check-version/SKILL.md",
       "version_file": "wuyong-check-version/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1"
+    "version": "0.2"
   },
   "validation": {
     "commands": [

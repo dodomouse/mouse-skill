@@ -3,6 +3,9 @@
   "additionalProperties": false,
   "description": "Wizard workflow route intent. 该 intent 只用于 route decision / pattern recommendation，不代表 workflow executed。",
   "properties": {
+    "behavior_write": {
+      "type": "boolean"
+    },
     "has_materialized_work_units": {
       "type": "boolean"
     },
@@ -11,6 +14,37 @@
     },
     "preferred_pattern": {
       "type": "string"
+    },
+    "policy_decision": {
+      "oneOf": [
+        {
+          "enum": [
+            "allow",
+            "block",
+            "needs_user_decision",
+            "needs-confirmation"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "decision": {
+              "enum": [
+                "allow",
+                "block",
+                "needs_user_decision",
+                "needs-confirmation"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "readonly": {
       "type": "boolean"
@@ -45,14 +79,59 @@
         "large-playdown",
         "takeover",
         "healthcheck",
+        "blank",
         "blank-startup",
+        "startup",
         "menu",
         "clarification",
+        "question",
+        "plan",
         "plan-only",
+        "publish",
+        "commit",
+        "push",
+        "pr",
+        "task-context-resume",
+        "workflow-state-resume",
+        "bounded-loop",
+        "artifact-repair",
+        "multi-wave",
+        "finding-verification",
         "audit",
         "unknown"
       ],
       "type": "string"
+    },
+    "test_oracle_contract": {
+      "oneOf": [
+        {
+          "enum": [
+            "pass",
+            "blocked",
+            "incomplete",
+            "waived_by_user"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "status": {
+              "enum": [
+                "pass",
+                "blocked",
+                "incomplete",
+                "waived_by_user"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "user_requested_loop": {
       "type": "boolean"
@@ -85,8 +164,7 @@
     "risk_level",
     "has_refs",
     "has_materialized_work_units",
-    "preferred_pattern",
-    "selected_menu_branch"
+    "preferred_pattern"
   ],
   "title": "Wizard Workflow Intent",
   "type": "object"

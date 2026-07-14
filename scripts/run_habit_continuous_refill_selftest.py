@@ -346,6 +346,100 @@ def check_ultra_single_unit_downshift_reason(problems: list[str]) -> None:
     expect(len(downshift.get("materialized_ready_work_units", [])) == 1, "ultra downshift must record materialized ready work units", problems)
 
 
+def check_ultra_lifecycle_refill_events(problems: list[str]) -> None:
+    event_inputs: list[tuple[str, dict[str, Any]]] = [
+        ("agent_exit", {"agent_exit_events": [{"runtime_agent_id": "closed-ultra-agent"}]}),
+        ("post_wave", {"post_wave": True, "continuity_gate_trigger": "post_wave"}),
+        ("post_cleanup", {"post_cleanup": True, "continuity_gate_trigger": "post_cleanup"}),
+        ("post_critical_section", {"serial_critical_section_status": "completed"}),
+        ("resume", {"task_phase": "resume"}),
+    ]
+    for event, overrides in event_inputs:
+        inputs: dict[str, Any] = {
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 8,
+            "current_active_agent_count": 3,
+            "continuous_refill": True,
+            "ready_work_units": ready_units(8, prefix=f"lifecycle-{event}"),
+        }
+        inputs.update(overrides)
+        plan = plan_adaptive_concurrency(inputs)
+        refill = plan.get("continuous_refill", {})
+        expect(
+            plan.get("effective_target_agent_count") == 8,
+            f"{event} must retain Ultra effective target 8 when capacity and ready width are 8: {plan}",
+            problems,
+        )
+        expect(
+            refill.get("trigger") == event,
+            f"{event} must be preserved as the refill trigger: {refill}",
+            problems,
+        )
+        expect(
+            refill.get("status") == "refill_required",
+            f"{event} must require refill while active agents are below target and ready work remains: {refill}",
+            problems,
+        )
+
+    exhausted = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 8,
+            "current_active_agent_count": 0,
+            "closed_agent_count": 8,
+            "continuous_refill": True,
+            "ready_work_units": [],
+        }
+    )
+    expect(
+        exhausted.get("continuous_refill", {}).get("status") == "exhausted",
+        f"Ultra refill must report exhausted when no ready work remains: {exhausted}",
+        problems,
+    )
+
+
+def check_ultra_refill_counts_active_pool_once(problems: list[str]) -> None:
+    units = ready_units(8, prefix="active-refill")
+    active_ids = [unit["work_unit_id"] for unit in units[:3]]
+    plan = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 8,
+            "current_active_agent_count": 3,
+            "active_work_unit_ids": active_ids,
+            "continuous_refill": True,
+            "post_cleanup": True,
+            "ready_work_units": units,
+        }
+    )
+    runnable_ids = work_unit_ids(plan.get("runnable_now", []))
+    expect(
+        plan.get("effective_target_agent_count") == 8,
+        f"three active plus five independent ready units must retain Ultra target 8: {plan}",
+        problems,
+    )
+    expect(
+        plan.get("spawn_batch_size") == 5,
+        f"three active agents must leave five refill slots, not subtract active agents twice: {plan}",
+        problems,
+    )
+    expect(
+        plan.get("runnable_now_count") == 5,
+        f"all five remaining independent units must be runnable in the refill batch: {plan}",
+        problems,
+    )
+    expect(runnable_ids.isdisjoint(active_ids), f"active work units must not be scheduled again: {plan}", problems)
+
+
 def main() -> int:
     problems: list[str] = []
     check_full_refill_after_agent_exit(problems)
@@ -360,6 +454,8 @@ def main() -> int:
     check_target_reached_not_blocked(problems)
     check_workflow_generated_units_compatibility(problems)
     check_ultra_single_unit_downshift_reason(problems)
+    check_ultra_lifecycle_refill_events(problems)
+    check_ultra_refill_counts_active_pool_once(problems)
     status = "PASS" if not problems else "FAIL"
     print(json.dumps({"status": status, "problems": problems}, ensure_ascii=False, indent=2))
     return 0 if not problems else 1

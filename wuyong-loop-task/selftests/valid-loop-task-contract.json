@@ -17,6 +17,11 @@
     "Verification Gate passes."
   ],
   "goal": "Turn a long engineering fix into a bounded loop task with independent verification.",
+  "human_checkpoint": {
+    "mode": "every-iteration",
+    "owner": "user",
+    "required_before_completion": true
+  },
   "implementation_root": "/tmp/sample-project",
   "isolation_policy": {
     "worktree_creation": "not-created-by-loop-task",

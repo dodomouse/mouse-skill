@@ -27,7 +27,9 @@ function Invoke-Python3 {
     } else {
         & $cmd.Source @Arguments
     }
-    if ($LASTEXITCODE -ne 0) { Fail "Python command failed with exit code $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Python command failed with exit code $LASTEXITCODE`: $($Arguments -join ' ')"
+    }
 }
 
 function Require-Contains {
@@ -130,38 +132,35 @@ Require-File "scripts/auto_agent_driver.py"
 Require-File "../scripts/run_workflow_runtime_release_readiness.py"
 
 $version = (Get-Content -LiteralPath (Join-Path $skillDir "VERSION") -Raw -Encoding UTF8).Trim()
-if ($version -ne "1.2") { Fail "VERSION must be 1.2" }
+if ($version -ne "1.3") { Fail "VERSION must be 1.3" }
 
 $null = Get-Content -LiteralPath (Join-Path $skillDir "skill.capability.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
 Require-Contains "SKILL.md" "name: wuyong-workflow-runtime"
-Require-Contains "SKILL.md" "canonical_habit_skill: wuyong-habit"
-Require-Contains "SKILL.md" "habit_profile: ultra"
-Require-Contains "SKILL.md" "requested_skill: wuyong-habit-ultra"
+Require-Contains "SKILL.md" "强制 admission/control engine"
+Require-Contains "SKILL.md" "不创建独立 lifecycle"
+Require-Contains "SKILL.md" "admission-before-artifact"
+Require-Contains "SKILL.md" "no-runtime-artifact"
+Require-Contains "SKILL.md" "contract-required"
+Require-Contains "SKILL.md" "full-runtime"
 Require-Contains "SKILL.md" "active_slice_limit: 1"
+Require-Contains "SKILL.md" "requested_habit_profile: lite | full | ultra | auto"
+Require-Contains "SKILL.md" "habit_profile_authority: wuyong-habit"
+Require-Contains "SKILL.md" 'canonical `wuyong-habit` 是 sole authority'
+Require-Contains "SKILL.md" "effective_target_agent_count:"
 Require-Contains "SKILL.md" "wuyong-runtime-foundation"
-Require-Contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/"
-Require-Contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/"
-Require-Contains "SKILL.md" "external-agent-driver-gated"
-Require-Contains "SKILL.md" "fake subagent evidence"
-Require-Contains "SKILL.md" "Supervisor / broker / bridge / worktree runtime scheduler"
+Require-Contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation"
+Require-Contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime"
+Require-Contains "SKILL.md" "runtime_agent_id"
+Require-Contains "SKILL.md" "host_capability_required"
+Require-Contains "SKILL.md" "workflow_wizard_bridge.py"
 Require-Contains "SKILL.md" "workflow_orchestrator.py"
 Require-Contains "SKILL.md" "workflow_pattern_compiler.py"
-Require-Contains "SKILL.md" "Finding-Level Verification"
-Require-Contains "SKILL.md" "Host-Mediated Execution Bridge"
-Require-Contains "SKILL.md" "Closeout Finding Gate"
-Require-Contains "SKILL.md" "v0.8"
-Require-Contains "SKILL.md" "v0.9"
-Require-Contains "SKILL.md" "v1.0"
-Require-Contains "SKILL.md" "v1.1"
-Require-Contains "SKILL.md" "Forced Wizard Workflow Mode"
-Require-Contains "SKILL.md" "workflowd.py"
-Require-Contains "SKILL.md" "auto_agent_driver.py"
-Require-Contains "SKILL.md" "host_capability_required"
-Require-Contains "SKILL.md" "Ref Matrix"
-Require-Contains "SKILL.md" "Multi-Wave Loop Planner"
-Require-Contains "SKILL.md" "Workflow State Integrity"
-Require-Contains "SKILL.md" "Wizard Route UX Bridge"
+Require-Contains "SKILL.md" "## Bounded Loop"
+Require-Contains "SKILL.md" "## Resume / Recovery"
+Require-Contains "SKILL.md" "completion_candidate: completed | partial | blocked | unverified"
+Require-Contains "SKILL.md" "completion_authority: Verification Gate"
+Require-Contains "SKILL.md" "不在 control-only 生成 runtime artifact"
 Require-Contains "references/runtime-contract.md" "Role-only plans, same-session role play"
 Require-Contains "references/runtime-contract.md" "finding_index_path"
 Require-Contains "references/runtime-contract.md" "host_delegation_packet_path"
@@ -172,8 +171,8 @@ Require-Contains "references/workflow-patterns.md" "finding-level verifier"
 Require-Contains "references/workflow-patterns.md" "cross-work-unit"
 Require-Contains "references/workflow-patterns.md" "ref matrix"
 Require-Contains "references/workflow-patterns.md" "loop planner"
-Require-Contains "references/wizard-integration.md" "不是 public menu item"
-Require-Contains "references/wizard-integration.md" "next-action"
+Require-Contains "references/wizard-integration.md" "不是 public entry 或 menu item"
+Require-Contains "references/wizard-integration.md" "wizard_next_action_record"
 Require-Contains "templates/workflow-runtime-contract.json" '"canonical_habit_skill": "wuyong-habit"'
 Require-Contains "scripts/workflow_orchestrator.py" "host_delegation_packet_md_path"
 Require-Contains "scripts/workflow_orchestrator.py" "result_intake_manifest_md_path"
@@ -240,8 +239,8 @@ Require-Contains "templates/auto-workflow-packet.schema.json" "workflow_executio
 Require-Contains "skill.capability.json" "supported_wizard_bridge_commands"
 Require-Contains "skill.capability.json" "supported_compiler_commands"
 Require-Contains "skill.capability.json" "supported_orchestration_commands"
-Require-Contains "skill.capability.json" "workflow-runtime-release-readiness"
-Require-Contains "skill.capability.json" "v1_1_features"
+Require-Contains "skill.capability.json" "current_features"
+Require-Contains "skill.capability.json" "admission-before-artifact"
 Require-Contains "skill.capability.json" "workflowd"
 Require-Contains "skill.capability.json" "auto_agent_driver"
 Require-Contains "../scripts/run_workflow_runtime_release_readiness.py" "workflow-runtime-release"
@@ -317,21 +316,20 @@ bridge_commands = set(runtime.get("supported_wizard_bridge_commands", []))
 missing_bridge = {"prepare-auto-workflow", "start-auto-workflow"} - bridge_commands
 if missing_bridge:
     raise SystemExit(f"missing v1.1 bridge commands in capability metadata: {sorted(missing_bridge)}")
-features = set(runtime.get("v1_1_features", []))
+features = set(runtime.get("current_features", []))
 required_features = {
-    "explicit-auto-workflow-mode",
-    "forced-wizard-workflow-mode",
-    "project-local-background-runtime",
-    "workflowd",
-    "auto-agent-driver",
-    "auto-readonly-agent-execution",
-    "managed-auto-within-contract-gated",
-    "background-runtime-status",
-    "no-old-supervisor-control-plane",
+    "admission-before-artifact",
+    "control-only-no-runtime-artifact",
+    "required-executable-route-admission-control",
+    "public-workflow-modifier",
+    "canonical-habit-profile-authority",
+    "implicit-auto-profile-resolution",
+    "artifact-root-only",
+    "verification-gate-completion-authority",
 }
 missing_features = required_features - features
 if missing_features:
-    raise SystemExit(f"missing v1.1 feature markers in capability metadata: {sorted(missing_features)}")
+    raise SystemExit(f"missing current feature markers in capability metadata: {sorted(missing_features)}")
 '@
     $metadataCheckPath = New-TemporaryFile
     try {

@@ -101,38 +101,36 @@ require_file "scripts/auto_agent_driver.py"
 require_file "../scripts/run_workflow_runtime_release_readiness.py"
 
 version="$(tr -d '\r\n' < "$skill_dir/VERSION")"
-[[ "$version" == "1.2" ]] || fail "VERSION must be 1.2"
+[[ "$version" == "1.3" ]] || fail "VERSION must be 1.3"
 
 cd "$repo_dir"
 python3 scripts/validate_skill_capabilities.py --schema >/dev/null
 
 require_contains "SKILL.md" "name: wuyong-workflow-runtime"
-require_contains "SKILL.md" "canonical_habit_skill: wuyong-habit"
-require_contains "SKILL.md" "habit_profile: ultra"
-require_contains "SKILL.md" "requested_skill: wuyong-habit-ultra"
+require_contains "SKILL.md" "强制 admission/control engine"
+require_contains "SKILL.md" "不创建独立 lifecycle"
+require_contains "SKILL.md" "admission-before-artifact"
+require_contains "SKILL.md" "no-runtime-artifact"
+require_contains "SKILL.md" "contract-required"
+require_contains "SKILL.md" "full-runtime"
 require_contains "SKILL.md" "active_slice_limit: 1"
+require_contains "SKILL.md" "requested_habit_profile: lite | full | ultra | auto"
+require_contains "SKILL.md" "habit_profile_authority: wuyong-habit"
+require_contains "SKILL.md" 'canonical `wuyong-habit` 是 sole authority'
+require_contains "SKILL.md" "effective_target_agent_count:"
 require_contains "SKILL.md" "wuyong-runtime-foundation"
-require_contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/"
-require_contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/"
-require_contains "SKILL.md" "external-agent-driver-gated"
-require_contains "SKILL.md" "fake subagent evidence"
-require_contains "SKILL.md" "Supervisor / broker / bridge / worktree runtime scheduler"
-require_contains "SKILL.md" "workflow_orchestrator.py"
-require_contains "SKILL.md" "Finding-Level Verification"
-require_contains "SKILL.md" "Host-Mediated Execution Bridge"
-require_contains "SKILL.md" "Closeout Finding Gate"
-require_contains "SKILL.md" "v0.8"
-require_contains "SKILL.md" "v0.9"
-require_contains "SKILL.md" "v1.0"
-require_contains "SKILL.md" "v1.1"
-require_contains "SKILL.md" "Forced Wizard Workflow Mode"
-require_contains "SKILL.md" "workflowd.py"
-require_contains "SKILL.md" "auto_agent_driver.py"
+require_contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation"
+require_contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime"
+require_contains "SKILL.md" "runtime_agent_id"
 require_contains "SKILL.md" "host_capability_required"
-require_contains "SKILL.md" "Ref Matrix"
-require_contains "SKILL.md" "Multi-Wave Loop Planner"
-require_contains "SKILL.md" "Workflow State Integrity"
-require_contains "SKILL.md" "Wizard Route UX Bridge"
+require_contains "SKILL.md" "workflow_wizard_bridge.py"
+require_contains "SKILL.md" "workflow_orchestrator.py"
+require_contains "SKILL.md" "workflow_pattern_compiler.py"
+require_contains "SKILL.md" "## Bounded Loop"
+require_contains "SKILL.md" "## Resume / Recovery"
+require_contains "SKILL.md" "completion_candidate: completed | partial | blocked | unverified"
+require_contains "SKILL.md" "completion_authority: Verification Gate"
+require_contains "SKILL.md" "不在 control-only 生成 runtime artifact"
 require_contains "references/runtime-contract.md" "Role-only plans, same-session role play"
 require_contains "references/runtime-contract.md" "finding_index_path"
 require_contains "references/runtime-contract.md" "host_delegation_packet_path"
@@ -143,8 +141,8 @@ require_contains "references/workflow-patterns.md" "finding-level verifier"
 require_contains "references/workflow-patterns.md" "cross-work-unit"
 require_contains "references/workflow-patterns.md" "ref matrix"
 require_contains "references/workflow-patterns.md" "loop planner"
-require_contains "references/wizard-integration.md" "不是 public menu item"
-require_contains "references/wizard-integration.md" "next-action"
+require_contains "references/wizard-integration.md" "不是 public entry 或 menu item"
+require_contains "references/wizard-integration.md" "wizard_next_action_record"
 require_contains "references/wizard-integration.md" "workflow_wizard_bridge.py"
 require_contains "scripts/workflow_pattern_compiler.py" "compile-ref-matrix-analysis"
 require_contains "scripts/workflow_pattern_compiler.py" "loop_planner_supported"
@@ -328,42 +326,20 @@ v11_bridge_commands = {
 missing = v11_bridge_commands - set(bridge_commands)
 if missing:
     raise SystemExit(f"missing v1.1 bridge commands in capability metadata: {sorted(missing)}")
-v10_features = {
-    "wizard-route-packet",
-    "wizard-pattern-recommendation",
-    "wizard-compile-bridge",
-    "wizard-resume-bridge",
-    "context-safe-wizard-summary",
-    "no-menu-instruction-analysis-route",
-    "wizard-foundation-preflight",
-    "wizard-route-provided-inputs",
-    "branch-inference-status",
-    "wizard-bridge-cli-consistency-guard",
-    "artifact-root-output-guard",
-    "route-id-input-hash",
-    "wizard-next-action-record",
-    "helper-cli-consistency-guard",
-    "workflow-runtime-release-readiness",
+current_features = {
+    "admission-before-artifact",
+    "control-only-no-runtime-artifact",
+    "required-executable-route-admission-control",
+    "public-workflow-modifier",
+    "canonical-habit-profile-authority",
+    "implicit-auto-profile-resolution",
+    "artifact-root-only",
+    "verification-gate-completion-authority",
 }
-features = set(runtime.get("v1_0_features", []))
-missing = v10_features - features
+features = set(runtime.get("current_features", []))
+missing = current_features - features
 if missing:
-    raise SystemExit(f"missing v1.0 feature markers in capability metadata: {sorted(missing)}")
-v11_features = {
-    "explicit-auto-workflow-mode",
-    "forced-wizard-workflow-mode",
-    "project-local-background-runtime",
-    "workflowd",
-    "auto-agent-driver",
-    "auto-readonly-agent-execution",
-    "managed-auto-within-contract-gated",
-    "background-runtime-status",
-    "no-old-supervisor-control-plane",
-}
-features = set(runtime.get("v1_1_features", []))
-missing = v11_features - features
-if missing:
-    raise SystemExit(f"missing v1.1 feature markers in capability metadata: {sorted(missing)}")
+    raise SystemExit(f"missing current feature markers in capability metadata: {sorted(missing)}")
 PY
 
 auto_prompt="$tmp_root/auto-prompt.md"

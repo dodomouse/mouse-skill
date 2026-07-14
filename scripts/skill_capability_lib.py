@@ -43,18 +43,24 @@ CAPABILITY_REGISTRY = "registry/wuyong-skill-capabilities.json"
 
 CAPABILITY_SCHEMA = "schemas/wuyong-skill-capability.schema.json"
 
-SCHEMA_VERSION = "1.0"
+CURRENT_SCHEMA_VERSION = "1.1"
+SUPPORTED_SCHEMA_VERSIONS = {"1.0", CURRENT_SCHEMA_VERSION}
+SCHEMA_VERSION = CURRENT_SCHEMA_VERSION
 
 PUBLIC_ENTRY = "wuyong-task-wizard"
 
-DIRECT_ACTIVATION_ALLOWED = {
-    "wuyong-task-wizard",
-    "wuyong-habit-ultra",
-    "wuyong-workflow-runtime",
-    "wuyong-loop-task",
-    "wuyong-optimize-test",
-    "wuyong-check-version",
+DISCOVERABLE_CONTRACTS = {
+    "wuyong-task-wizard": {"public_modifier": False, "normalization_target": "task-wizard"},
+    "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
+    "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
+    "wuyong-check-version": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=check-version"},
+    "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
+    "wuyong-optimize-test": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=test-cochange"},
+    "wuyong-loop-task": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=bounded-loop"},
+    "wuyong-habit-ultra": {"public_modifier": True, "normalization_target": "task-wizard+habit_profile=ultra"},
 }
+
+DIRECT_ACTIVATION_ALLOWED = set(DISCOVERABLE_CONTRACTS)
 
 
 
@@ -215,6 +221,12 @@ RISK_LEVEL_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3, "unknown": 
 METADATA_SYNC_MODE_VALUES = {"manual", "generated", "hybrid"}
 
 METADATA_SYNC_MANUAL_FIELDS = (
+
+    "skill.discoverable",
+
+    "routing.public_modifier",
+
+    "routing.direct_activation.normalization_target",
 
     "scheduling",
 
@@ -932,6 +944,8 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
 
 def generated_skill_metadata(root: Path, item: dict[str, Any], capability: dict[str, Any] | None = None) -> dict[str, Any]:
 
+    name = str(item.get("name") or "")
+
     skill_path_value = str(item.get("path") or "")
 
     version_path = root / skill_path_value / "VERSION"
@@ -940,15 +954,19 @@ def generated_skill_metadata(root: Path, item: dict[str, Any], capability: dict[
 
     existing_skill = capability.get("skill", {}) if isinstance(capability, dict) and isinstance(capability.get("skill"), dict) else {}
 
-    return {
+    raw_schema_version = capability.get("schema_version") if isinstance(capability, dict) else None
 
-        "name": str(item.get("name") or ""),
+    schema_version = raw_schema_version if isinstance(raw_schema_version, str) else ""
+
+    result = {
+
+        "name": name,
 
         "path": skill_path_value,
 
-        "public_entry": existing_skill.get("public_entry", str(item.get("name") or "") == PUBLIC_ENTRY),
+        "public_entry": existing_skill.get("public_entry", name == PUBLIC_ENTRY),
 
-        "role": existing_skill.get("role", "public-entry" if str(item.get("name") or "") == PUBLIC_ENTRY else "internal-support"),
+        "role": existing_skill.get("role", "public-entry" if name == PUBLIC_ENTRY else "internal-support"),
 
         "source_of_truth": {
 
@@ -963,6 +981,18 @@ def generated_skill_metadata(root: Path, item: dict[str, Any], capability: dict[
         "version": version,
 
     }
+
+    if "discoverable" in existing_skill:
+
+        result["discoverable"] = bool(existing_skill.get("discoverable"))
+
+    elif name in DISCOVERABLE_CONTRACTS and (
+        not isinstance(capability, dict) or schema_version == CURRENT_SCHEMA_VERSION
+    ):
+
+        result["discoverable"] = True
+
+    return result
 
 
 
@@ -1592,9 +1622,17 @@ def validate_capabilities(root: Path = ROOT, use_schema: bool = False, use_sync:
 
         check_required_shape(root, cap_path, capability, problems)
 
-        if capability.get("schema_version") != SCHEMA_VERSION:
+        raw_schema_version = capability.get("schema_version")
 
-            add_problem(problems, "error", rel(root, cap_path), "schema_version must be 1.0")
+        schema_version = raw_schema_version if isinstance(raw_schema_version, str) else ""
+
+        if not isinstance(raw_schema_version, str):
+
+            add_problem(problems, "error", rel(root, cap_path), "schema_version must be a string")
+
+        elif schema_version not in SUPPORTED_SCHEMA_VERSIONS:
+
+            add_problem(problems, "error", rel(root, cap_path), f"schema_version must be one of {sorted(SUPPORTED_SCHEMA_VERSIONS)!r}")
 
 
 
@@ -1716,6 +1754,45 @@ def validate_capabilities(root: Path = ROOT, use_schema: bool = False, use_sync:
         if not isinstance(reason, str):
 
             add_problem(problems, "error", rel(root, cap_path), "routing.direct_activation.reason must be a string")
+        discoverable = skill.get("discoverable")
+        public_modifier = routing.get("public_modifier")
+        raw_normalization_target = direct_activation.get("normalization_target")
+        normalization_target = raw_normalization_target if isinstance(raw_normalization_target, str) else ""
+        explicit_contract_fields = (
+            "discoverable" in skill
+            or "public_modifier" in routing
+            or "normalization_target" in direct_activation
+        )
+        validate_discoverability_contract = (
+            schema_version == CURRENT_SCHEMA_VERSION or explicit_contract_fields
+        )
+        if "discoverable" in skill and not isinstance(discoverable, bool):
+            add_problem(problems, "error", rel(root, cap_path), "skill.discoverable must be boolean")
+        if "public_modifier" in routing and not isinstance(public_modifier, bool):
+            add_problem(problems, "error", rel(root, cap_path), "routing.public_modifier must be boolean")
+        if "normalization_target" in direct_activation and not isinstance(raw_normalization_target, str):
+            add_problem(problems, "error", rel(root, cap_path), "routing.direct_activation.normalization_target must be a string")
+        if validate_discoverability_contract:
+            if public_modifier is True and discoverable is not True:
+                add_problem(problems, "error", rel(root, cap_path), "public_modifier=true requires discoverable=true")
+            if allowed is True and not normalization_target:
+                add_problem(problems, "error", rel(root, cap_path), "allowed direct activation requires normalization_target")
+            contract = DISCOVERABLE_CONTRACTS.get(name)
+            if contract is not None:
+                if schema_version != CURRENT_SCHEMA_VERSION:
+                    add_problem(problems, "error", rel(root, cap_path), "discoverable target must use schema_version 1.1")
+                if discoverable is not True:
+                    add_problem(problems, "error", rel(root, cap_path), "discoverable target must set skill.discoverable=true")
+                if public_modifier is not contract["public_modifier"]:
+                    add_problem(problems, "error", rel(root, cap_path), "routing.public_modifier does not match discoverable contract")
+                if allowed is not True:
+                    add_problem(problems, "error", rel(root, cap_path), "discoverable target must allow explicit activation")
+                if normalization_target != contract["normalization_target"]:
+                    add_problem(problems, "error", rel(root, cap_path), "normalization_target does not match discoverable contract")
+            elif discoverable is True:
+                add_problem(problems, "error", rel(root, cap_path), "discoverable=true requires a discoverable contract")
+            if public_modifier is True and contract is None:
+                add_problem(problems, "error", rel(root, cap_path), "public_modifier=true requires a discoverable contract")
 
         if allowed is True and name not in DIRECT_ACTIVATION_ALLOWED:
 
@@ -1804,6 +1881,77 @@ def validate_capabilities(root: Path = ROOT, use_schema: bool = False, use_sync:
 
 
         validation = capability.get("validation", {}) if isinstance(capability.get("validation"), dict) else {}
+        required_markers = validation.get("required_markers")
+        if not isinstance(required_markers, list):
+            add_problem(problems, "error", rel(root, cap_path), "validation.required_markers must be an array")
+        else:
+            seen_markers: set[str] = set()
+            for marker in required_markers:
+                if not isinstance(marker, str) or not marker:
+                    add_problem(problems, "error", rel(root, cap_path), "validation.required_markers entries must be non-empty strings")
+                elif marker in seen_markers:
+                    add_problem(
+                        problems,
+                        "error",
+                        rel(root, cap_path),
+                        f"validation.required_markers entries must be unique: {marker!r}",
+                    )
+                else:
+                    seen_markers.add(marker)
+
+            source_of_truth = skill.get("source_of_truth") if isinstance(skill.get("source_of_truth"), dict) else {}
+            skill_md_value = source_of_truth.get("skill_md")
+            if not isinstance(skill_md_value, str) or not skill_md_value:
+                add_problem(problems, "error", rel(root, cap_path), "skill.source_of_truth.skill_md must identify the marker source")
+            else:
+                skill_md_path = Path(skill_md_value)
+                marker_source_path = root / skill_md_path
+                marker_source_resolved: Path | None = None
+                if skill_md_path.is_absolute() or ".." in skill_md_path.parts:
+                    add_problem(
+                        problems,
+                        "error",
+                        rel(root, cap_path),
+                        "skill.source_of_truth.skill_md must be a repository-relative path without parent traversal",
+                    )
+                else:
+                    marker_source_resolved = marker_source_path.resolve()
+                    try:
+                        marker_source_resolved.relative_to(root.resolve())
+                    except ValueError:
+                        add_problem(
+                            problems,
+                            "error",
+                            rel(root, cap_path),
+                            "skill.source_of_truth.skill_md must stay within the repository root",
+                        )
+                        marker_source_resolved = None
+
+                expected_skill_md = (cap_path.parent / "SKILL.md").resolve()
+                if marker_source_resolved is not None and marker_source_resolved != expected_skill_md:
+                    add_problem(
+                        problems,
+                        "error",
+                        rel(root, cap_path),
+                        f"skill.source_of_truth.skill_md must identify the declared skill SKILL.md: {skill_md_value}",
+                    )
+                elif marker_source_resolved is not None and not marker_source_path.is_file():
+                    add_problem(
+                        problems,
+                        "error",
+                        rel(root, cap_path),
+                        f"validation.required_markers source is missing: {skill_md_value}",
+                    )
+                elif marker_source_resolved is not None:
+                    marker_source_text = read_text(marker_source_path)
+                    for marker in required_markers:
+                        if isinstance(marker, str) and marker and marker not in marker_source_text:
+                            add_problem(
+                                problems,
+                                "error",
+                                rel(root, cap_path),
+                                f"validation.required_markers entry is absent from {skill_md_value}: {marker!r}",
+                            )
 
         commands = validation.get("commands")
 
@@ -2104,6 +2252,7 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
         scheduling = capability.get("scheduling", {}) if isinstance(capability.get("scheduling"), dict) else {}
 
         routing = capability.get("routing", {}) if isinstance(capability.get("routing"), dict) else {}
+        direct_activation = routing.get("direct_activation", {}) if isinstance(routing.get("direct_activation"), dict) else {}
 
         risk = capability.get("risk", {}) if isinstance(capability.get("risk"), dict) else {}
 
@@ -2120,6 +2269,9 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
                 "activation_priority": scheduling.get("activation_priority", ""),
 
                 "capability_path": rel(root, cap_path),
+                "direct_activation_allowed": bool(direct_activation.get("allowed", False)),
+
+                "discoverable": bool(skill.get("discoverable", False)),
 
                 "may_access_credentials": risk.get("may_access_credentials", False),
 
@@ -2130,10 +2282,14 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
                 "may_push": risk.get("may_push", False),
 
                 "name": item.get("name", ""),
+                "normalization_target": str(direct_activation.get("normalization_target") or ""),
+
 
                 "path": item.get("path", ""),
 
                 "public_entry": skill.get("public_entry", False),
+                "public_modifier": bool(routing.get("public_modifier", False)),
+
 
                 "requires_user_confirmation": risk.get("requires_user_confirmation", []),
 
@@ -2169,7 +2325,7 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
 
         "generated_at": generated_at or now_iso8601(),
 
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": CURRENT_SCHEMA_VERSION,
 
         "skills": skills,
 

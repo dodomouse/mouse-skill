@@ -16,6 +16,11 @@
     "Verification Gate passes with artifact-linked evidence."
   ],
   "goal": "Design and run a bounded loop task for a long engineering objective.",
+  "human_checkpoint": {
+    "mode": "every-iteration",
+    "owner": "user",
+    "required_before_completion": true
+  },
   "implementation_root": "<IMPLEMENTATION_ROOT>",
   "iteration_policy": {
     "automatic_execution": false,

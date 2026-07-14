@@ -33,6 +33,72 @@ def evidence(mode: str, count: int) -> list[dict[str, Any]]:
     return [agent(roles[index % len(roles)], index) for index in range(count)]
 
 
+def provenance_inputs(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "spawn_driver_results": [
+            {
+                "status": "OK",
+                "provenance_source": "wuyong-runtime-foundation.spawn-driver",
+                "runtime_agent_id": row.get("runtime_agent_id"),
+                "spawn_call_id": row.get("spawn_call_id"),
+                "work_unit_id": row.get("work_unit_id"),
+            }
+            for row in rows
+        ],
+        "runtime_inventory": {
+            "status": "observed",
+            "source": "host_runtime_inventory",
+            "agent_ids": [
+                str(row.get("runtime_agent_id") or row.get("spawn_call_id") or "")
+                for row in rows
+            ],
+        },
+    }
+
+
+def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
+    matched = sorted(
+        [
+            {
+                "runtime_agent_id": str(item.get("runtime_agent_id") or item.get("spawn_call_id") or ""),
+                "work_unit_id": str(item.get("work_unit_id") or ""),
+                "status": str(item.get("status") or "").lower(),
+            }
+            for item in claim.get("evidence", [])
+            if isinstance(item, dict)
+        ],
+        key=lambda item: item["runtime_agent_id"],
+    )
+    return {
+        "status": "verified",
+        "verifier_source": "codex_host_runtime",
+        "matched_runtime_ids": [item["runtime_agent_id"] for item in matched],
+        "matched_runtime_work_units": matched,
+    }
+
+
+def verified_gate(
+    mode: str,
+    count: int,
+    phase: str,
+    cleanup_result: dict[str, Any],
+    *,
+    concurrency_inputs: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    rows = evidence(mode, count)
+    return evaluate_habit_gate(
+        mode,
+        count,
+        rows,
+        "satisfied",
+        phase,
+        cleanup_result=cleanup_result,
+        codex_process_name=PROCESS_NAME,
+        provenance_verifier=host_provenance_verifier,
+        concurrency_inputs={**provenance_inputs(rows), **(concurrency_inputs or {})},
+    )
+
+
 def assert_true(condition: bool, message: str, problems: list[str]) -> None:
     if not condition:
         problems.append(message)
@@ -73,7 +139,7 @@ def main() -> int:
     cases.append("partial-cleanup-blocks-execution")
 
     cleanup_not_needed = evaluate_cleanup_gate({"visible_agents": [], "inventory_source": "visible_runtime_scan"})
-    full_ok = evaluate_habit_gate("wuyong-habit-full", 4, evidence("wuyong-habit-full", 4), "satisfied", "resume", cleanup_result=cleanup_not_needed, codex_process_name=PROCESS_NAME)
+    full_ok = verified_gate("wuyong-habit-full", 4, "resume", cleanup_not_needed)
     assert_true(cleanup_not_needed["agent_cleanup_status"] == "not_needed", "checked empty inventory should be not_needed", problems)
     assert_true(full_ok["activation_status"] == "satisfied", "valid cleanup plus four full agents should satisfy", problems)
     assert_true(full_ok["agent_floor"] == 4 and full_ok["baseline_target_agent_count"] == 4, "full floor/baseline must be 4", problems)
@@ -82,18 +148,18 @@ def main() -> int:
     assert_true("Transcript Overlay Status" in full_ok["required_status_sections"], "full runtime contract must require Transcript Overlay Status", problems)
     cases.append("cleanup-and-full-spawn-satisfy")
 
-    full_extra = evaluate_habit_gate("wuyong-habit-full", 8, evidence("wuyong-habit-full", 8), "satisfied", "resume", cleanup_result=cleanup_not_needed, codex_process_name=PROCESS_NAME)
+    full_extra = verified_gate("wuyong-habit-full", 8, "resume", cleanup_not_needed)
     assert_true(full_extra["activation_status"] == "satisfied", "full may spawn more than four agents; four is a floor", problems)
     cases.append("full-extra-agents-satisfy")
 
     lite_cleanup_not_needed = evaluate_cleanup_gate({"visible_agents": [], "inventory_source": "visible_runtime_scan"})
-    lite_ok = evaluate_habit_gate("wuyong-habit-lite", 2, evidence("wuyong-habit-lite", 2), "satisfied", "preflight", cleanup_result=lite_cleanup_not_needed, codex_process_name=PROCESS_NAME)
+    lite_ok = verified_gate("wuyong-habit-lite", 2, "preflight", lite_cleanup_not_needed)
     assert_true(lite_ok["activation_status"] == "satisfied", "valid cleanup plus two lite agents should satisfy", problems)
     assert_true(lite_ok["agent_floor"] == 2 and lite_ok["baseline_target_agent_count"] == 2, "lite floor/baseline must be 2", problems)
     assert_true(lite_ok["transcript_overlay_policy"] == "disabled_no_override", "lite runtime contract must use disabled_no_override transcript overlay policy", problems)
     cases.append("cleanup-and-lite-spawn-transcript-overlay-disabled")
 
-    lite_extra = evaluate_habit_gate("wuyong-habit-lite", 4, evidence("wuyong-habit-lite", 4), "satisfied", "preflight", cleanup_result=lite_cleanup_not_needed, codex_process_name=PROCESS_NAME)
+    lite_extra = verified_gate("wuyong-habit-lite", 4, "preflight", lite_cleanup_not_needed)
     assert_true(lite_extra["activation_status"] == "satisfied", "lite may spawn more than two agents; two is a floor", problems)
     cases.append("lite-extra-agents-satisfy")
 
@@ -102,14 +168,11 @@ def main() -> int:
     assert_true(fake_agents["agent_evidence_structure_ok"] is False, "fake evidence structure status must be false", problems)
     cases.append("fake-agent-evidence-blocked")
 
-    target_partial = evaluate_habit_gate(
+    target_partial = verified_gate(
         "wuyong-habit-full",
         4,
-        evidence("wuyong-habit-full", 4),
-        "satisfied",
         "resume",
-        cleanup_result=cleanup_not_needed,
-        codex_process_name=PROCESS_NAME,
+        cleanup_not_needed,
         concurrency_inputs={
             "habit_mode": "wuyong-habit-full",
             "task_phase": "execution",

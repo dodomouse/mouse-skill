@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from skill_capability_lib import PUBLIC_ENTRY, ROOT, iter_capabilities, stable_json
@@ -17,6 +19,27 @@ SELF_REFERENTIAL_PATTERNS = (
     "需要使用 $wuyong-",
     "使用 $wuyong-",
 )
+
+NORMALIZATION_TARGETS = {
+    "wuyong-task-wizard": ("task-wizard", None, None),
+    "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map", None),
+    "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
+    "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),
+    "wuyong-workflow-runtime": ("task-wizard+route_modifier=workflow-runtime", "workflow-runtime", None),
+    "wuyong-optimize-test": ("task-wizard+route_modifier=test-cochange", "test-cochange", None),
+    "wuyong-loop-task": ("task-wizard+route_modifier=bounded-loop", "bounded-loop", None),
+    "wuyong-habit-ultra": ("task-wizard+habit_profile=ultra", None, "ultra"),
+}
+
+
+def load_activation_parser(root: Path) -> ModuleType:
+    path = root / "scripts" / "parse_task_wizard_activation.py"
+    spec = importlib.util.spec_from_file_location("trigger_eval_activation_parser", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load activation parser: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def case_text(value: Any) -> str:
@@ -38,10 +61,58 @@ def natural_trigger_cases(values: Any) -> list[str]:
     return [case_text(value) for value in values if not is_self_referential_trigger(case_text(value))]
 
 
+def check_activation_normalization(root: Path, problems: list[str]) -> None:
+    try:
+        module = load_activation_parser(root)
+    except Exception as exc:  # noqa: BLE001 - aggregate deterministic selftest failures.
+        problems.append(f"activation normalization parser unavailable: {exc}")
+        return
+
+    direct_cases = [(f"${name}", name) for name in NORMALIZATION_TARGETS]
+    standalone_cases = [(name, name) for name in tuple(NORMALIZATION_TARGETS)[1:]]
+    for text, expected_skill in direct_cases + standalone_cases:
+        result = module.parse_activation_text(text)
+        records = result.get("normalization_records")
+        if not isinstance(records, list):
+            problems.append(f"activation {text!r}: missing normalization_records")
+            continue
+        if [record.get("requested_skill") for record in records] != [expected_skill]:
+            problems.append(f"activation {text!r}: exact registered token was not normalized")
+            continue
+        record = records[0]
+        if record.get("normalization_target") != NORMALIZATION_TARGETS[expected_skill][0]:
+            problems.append(f"activation {text!r}: normalization_target mismatch")
+
+    combined = module.parse_activation_text(
+        "$wuyong-workflow-runtime $wuyong-habit-ultra"
+    )
+    if combined.get("requested_skills") != ["wuyong-workflow-runtime", "wuyong-habit-ultra"]:
+        problems.append("combined workflow+Ultra activation must retain both requested skills")
+    if combined.get("requested_habit_profile") != "ultra":
+        problems.append("combined workflow+Ultra activation must request ultra")
+
+    unknown = module.parse_activation_text("$wuyong-unknown-skill")
+    if unknown.get("normalization_records") != [] or unknown.get("canonical_entry") is not None:
+        problems.append("unknown skill token must not normalize into the wizard lifecycle")
+
+    resume = module.parse_activation_text("$wuyong-task-wizard 123456")
+    if resume.get("task_no") != "123456":
+        problems.append("six-digit resume activation must retain task number parsing")
+    if resume.get("normalization_records") != [
+        {
+            "requested_skill": "wuyong-task-wizard",
+            "normalization_target": "task-wizard",
+            "status": "canonical",
+        }
+    ]:
+        problems.append("six-digit resume activation must include the canonical normalization record")
+
+
 def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     problems: list[str] = []
     warnings: list[str] = []
     checked: list[str] = []
+    check_activation_normalization(root, problems)
     for item, cap_path, capability in iter_capabilities(root):
         name = str(item.get("name") or "")
         checked.append(name)

@@ -22,7 +22,17 @@ SUPERVISOR_FLAGS = ("-s", "--supervisor")
 OPEN_TASK_QUEUE_FLAGS = ("-w", "--open-task-queue")
 CLOSE_TASK_QUEUE_FLAGS = ("--no-open-task-queue",)
 KNOWN_FLAGS = SUPERVISOR_FLAGS + OPEN_TASK_QUEUE_FLAGS + CLOSE_TASK_QUEUE_FLAGS
-SKILL_TOKENS = {"$wuyong-task-wizard", "wuyong-task-wizard"}
+ACTIVATION_TARGETS = {
+    "wuyong-task-wizard": ("task-wizard", None, None),
+    "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map", None),
+    "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
+    "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),
+    "wuyong-workflow-runtime": ("task-wizard+route_modifier=workflow-runtime", "workflow-runtime", None),
+    "wuyong-optimize-test": ("task-wizard+route_modifier=test-cochange", "test-cochange", None),
+    "wuyong-loop-task": ("task-wizard+route_modifier=bounded-loop", "bounded-loop", None),
+    "wuyong-habit-ultra": ("task-wizard+habit_profile=ultra", None, "ultra"),
+}
+SKILL_TOKENS = set(ACTIVATION_TARGETS) | {f"${name}" for name in ACTIVATION_TARGETS}
 
 
 def tokenize_activation(text: str) -> list[str]:
@@ -53,6 +63,61 @@ def _text_without_structured_fields(text: str) -> str:
 
 def _truthy(value: str | None) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def _registered_skill_name(token: str) -> str | None:
+    candidate = token[1:] if token.startswith("$") else token
+    return candidate if candidate in ACTIVATION_TARGETS else None
+
+
+def _unique(values: list[str]) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        if value not in seen:
+            seen.add(value)
+            result.append(value)
+    return result
+
+
+def _normalization_payload(tokens: list[str]) -> dict[str, Any]:
+    requested_skills = _unique(
+        [name for token in tokens if (name := _registered_skill_name(token)) is not None]
+    )
+    requested_modifiers = _unique(
+        [
+            modifier
+            for name in requested_skills
+            for modifier in [ACTIVATION_TARGETS[name][1]]
+            if modifier is not None
+        ]
+    )
+    requested_profiles = [
+        profile
+        for name in requested_skills
+        for profile in [ACTIVATION_TARGETS[name][2]]
+        if profile is not None
+    ]
+    normalized = bool(requested_skills)
+    compatibility = any(name != "wuyong-task-wizard" for name in requested_skills)
+    return {
+        "canonical_entry": "wuyong-task-wizard" if normalized else None,
+        "normalization_status": (
+            "compatibility-normalized" if compatibility else ("canonical" if normalized else "not-requested")
+        ),
+        "requested_skills": requested_skills,
+        "requested_modifiers": requested_modifiers,
+        "requested_capabilities": [],
+        "requested_habit_profile": requested_profiles[-1] if requested_profiles else "not-required",
+        "normalization_records": [
+            {
+                "requested_skill": name,
+                "normalization_target": ACTIVATION_TARGETS[name][0],
+                "status": "canonical" if name == "wuyong-task-wizard" else "compatibility-normalized",
+            }
+            for name in requested_skills
+        ],
+    }
 
 
 def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> dict[str, Any]:
@@ -94,10 +159,11 @@ def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> d
     else:
         legacy_task_no = positional_task_no or task_numbers.get("task_no")
         task_no_source = "positional" if positional_task_no else ("task_no" if legacy_task_no else None)
-    skill_requested = any(token in SKILL_TOKENS for token in tokens) or any(token in text for token in SKILL_TOKENS)
+    normalization = _normalization_payload(tokens)
+    skill_requested = bool(normalization["requested_skills"])
 
     return {
-        "skill": "wuyong-task-wizard" if skill_requested else None,
+        "skill": normalization["canonical_entry"] if skill_requested else None,
         "supervisor_requested": bool(supervisor_flags),
         "activation_flag": supervisor_flags[0] if supervisor_flags else None,
         "open_task_queue_requested": bool(open_task_queue_flags),
@@ -112,6 +178,7 @@ def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> d
         "legacy_aiskill_task_context_status": legacy_status,
         "yongcodex_supervised": yongcodex_supervised,
         "unknown_flags": unknown_flags,
+        **normalization,
     }
 
 

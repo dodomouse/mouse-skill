@@ -1,123 +1,102 @@
 ---
 name: wuyong-loop-task
-description: 显式调用的 Loop Task 设计与执行入口：把长期工程任务整理成发现、交付、验证、持久化、调度五步循环，并交由 workflow runtime / verifier / evidence gate 受控推进。
+description: 公开 bounded-loop modifier：经 task-wizard 归一化，生成有界 contract，由 workflow runtime 与 Verification Gate 推进。
 ---
 
 # wuyong-loop-task
 
-`wuyong-loop-task` 固定一个显式 loop task facade：把长期工程任务整理成可发现、可交付、可验证、可持久化、可调度的 loop task contract 和 state seed，再交给 `wuyong-workflow-runtime` / `wuyong-runtime-foundation` 受控推进。它不是默认入口，不是 runner，不恢复 Supervisor / broker / bridge / tmux / browser control plane。
+`wuyong-loop-task` 是公开可发现的 route modifier，不是独立任务入口，不创建独立 lifecycle，也不是 autonomous runner。唯一生命周期由 `wuyong-task-wizard` 管理。
 
-## 触发条件
+## Canonical Call 与兼容归一化
 
-只在用户显式调用时触发：
+推荐调用：
 
-- `$wuyong-loop-task`
-- `使用 $wuyong-loop-task`
-- `使用 wuyong-loop-task`
-- `把这个任务设计成 loop task`
+```text
+$wuyong-task-wizard $wuyong-loop-task <task>
+```
 
-不要因普通“大项目”“长任务”“自动循环”“写代码直到完成”自动触发。普通任务仍由 `wuyong-task-wizard` Instruction Analysis 处理。
+直接 `$wuyong-loop-task <task>` 只执行 direct compatibility normalization：
 
-## 不触发条件
+```yaml
+normalized_call: $wuyong-task-wizard $wuyong-loop-task <task>
+normalization_target: task-wizard+route_modifier=bounded-loop
+public_entry: false
+public_modifier: true
+```
 
-- 普通问答、普通单次 bugfix、小改动或 plan-only 请求。
-- 用户没有明确 loop goal、状态文件策略、evaluator、budget 或人工复核点。
-- 用户只是要求执行一次 `wuyong-workflow-runtime`。
-- 用户要求自动后台、worktree、commit、push、PR、browser UI、HTTP server、tmux worker pool 或旧 Supervisor 控制面。
+显式 modifier 缺少必要输入时仍先进入 wizard Instruction Analysis，再返回 `needs_user_decision|blocked`；不能悄悄退成普通任务。普通“大项目”“长任务”“自动循环”不会自动启用本 modifier。
 
-## 必填输入
+## Admission 与输入
 
-- `loop goal`：长期目标和当前 loop 的可验收目标。
-- `implementation root` 和 `project slug`。
-- `discovery source`：问题、测试、issue、artifact、代码区域或外部来源摘要。
-- `state file policy`：`CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context`，`ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`，raw evidence 只能进 artifact root。
-- `evaluator` / `verifier`：独立于 generator，不能由同一个 generator 自评 done。
-- `budget`：最大轮数、每轮 worker 数、最大改动文件数和 token budget policy。
-- `human checkpoint`：每轮之间是否需要人工复核；默认需要。
+必须确认：
 
-## 标准流程
+- loop goal、当前轮可验收目标、`IMPLEMENTATION_ROOT` 与 project slug；
+- discovery source、allowed paths、no-touch 与 raw evidence policy；
+- 独立 evaluator / verifier，generator 不得自评 done；
+- max iterations、每轮 work-unit / agent / 文件预算与 stop conditions；
+- state policy：`CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context`，`ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`；
+- human checkpoint；默认每轮之间需要人工确认。
 
-1. Intake：确认显式调用、目标、边界、预算、evaluator、state policy 和人工复核点。
-2. Source / no-vendor adoption：外部资料只做 source card、claim map、adoption matrix，不复制全文、不 vendor prompt / hook / wrapper。
-3. Loop Contract：生成 `loop-task-contract.json`，包含 discovery、handoff、verification、persistence、scheduling 和 workflow-runtime integration 字段。
-4. State Seed：生成 `loop_state.json` / `loop_state.md`；Markdown 只写摘要和 artifact links。
-5. Iteration Planning：生成下一轮 `iteration-plan.md` 和 worker result path，不执行 worker。
-6. Handoff Packet：只列 work units、prompt template、expected result path 和 host-mediated ingest path。
-7. Maker / Checker Verification：generator result 只能是 evidence input；independent evaluator / verifier 和 Verification Gate 才能支持 done。
-8. Persistence：更新 iteration ledger、artifact links、evidence gaps 和 next action。
-9. Next Action：只输出 `next_action` / `manual_next_run`；第一版不自动后台调度。
+缺 goal、state、evaluator、budget、边界或 human checkpoint 时，不得生成 executable loop。
 
-## Workflow Runtime 衔接
+## Bounded Loop Contract
 
-需要执行时，使用 `wuyong-workflow-runtime` 编译 `loop-until-done-skeleton`，然后由 workflow orchestrator 处理 `initialize-loop`、`plan-next-iteration`、`export-loop-delegation`、`ingest-loop-result`、`evaluate-loop-iteration`、`loop-status`、`next-action` 和 `synthesize-loop`。
+Loop Contract 必须覆盖五个阶段与四个 handoff：
 
-`wuyong-loop-task` 只生成 facade contract、状态种子、模板和最小 validator；不复制 workflow-runtime runner / orchestrator 逻辑，不启动 agents，不创建 worktree。
+1. discovery：读取问题、测试、issue、代码或 artifact，形成有界 work units；
+2. delivery：maker 只交付本轮候选结果；
+3. verification：checker / verifier 独立检查；
+4. persistence：保存 state、iteration ledger、evidence links 与 gaps；
+5. scheduling：由预算和人工检查点决定下一轮。
 
-## 状态判定
+```yaml
+handoffs:
+  check: independent evaluator input
+  stop: advisory stop_signal + source evidence
+  wait: planned wait policy only
+  authority: Verification Gate
+completion_authority: Verification Gate
+```
 
-- `done`：只能在 Verification Gate 证据存在、maker/checker 分离满足、无 unresolved conflict 时由上层 gate 判定。
-- `partial`：已有产物但缺少完整验证、复核或后续轮次。
-- `blocked`：缺少必要输入、路径边界、evaluator、budget、state policy、人工决策或外部 capability。
-- `unverified`：有 worker result 或计划，但没有独立 evaluator / verifier / Verification Gate evidence。
-- `max_iterations`：达到预算轮数仍未满足 stop / done 条件。
-- `needs_human_decision`：下一轮、stop condition、预算扩展、写入范围或调度方式需要人确认。
+`stop_signal` 只是建议，必须绑定 artifact/source evidence；普通 summary 不能满足 stop evidence。wait policy 只生成计划，不 sleep、不 poll、不启动 daemon。达到 max iterations 时返回 `max_iterations`，不能伪造 done。
 
-## 反合理化规则
+## Workflow Runtime Handoff
 
-| 常见跳步理由 | 必须遵守的现实约束 |
-| --- | --- |
-| “测试过了所以 done” | 必须有可审查 evidence link 和 Verification Gate；否则只能是 `unverified` 或 `partial`。 |
-| “自己检查过了” | generator 自评不能替代 independent evaluator / verifier。 |
-| “先自动跑起来” | 自动执行必须先有 contract、budget、state policy、human checkpoint 和授权；本 skill 第一版只输出 manual next action。 |
-| “route packet 已经生成” | route packet、resume packet、checkpoint summary 都不是 Verification Gate。 |
+本 modifier只生成 facade contract、state seed、iteration plan 与 validator；执行统一交给 `wuyong-workflow-runtime` 的 bounded-loop state machine，并且只消费 `wuyong-runtime-foundation` 的 runtime primitives only。它不复制 orchestrator、runner、spawn driver、cache 或 worktree scheduler。
 
-## 红旗
+worker result、cache hit、route packet、resume packet 与 checkpoint summary都只是 evidence input。maker/checker 分离、无 unresolved conflict 且 Verification Gate 有真实命令或等价证据时，才可判定完成。
 
-- no evaluator / verifier。
-- no state file。
-- no budget。
-- no human checkpoint。
-- `automatic_execution=true`。
-- `host_mediated_only=false`。
-- generator 自评 `completion_decision=done`。
-- raw evidence 写入 Markdown context。
-- 请求恢复 Supervisor / broker / bridge / tmux worker pool / browser control plane。
-- 请求自动 commit / push / PR。
+## 状态与人工检查点
 
-## 按需读取
+- `done`：只由 Verification Gate 支撑。
+- `partial`：已有产物但验证或后续轮次不完整。
+- `blocked`：边界、policy、evaluator、state、budget 或外部 capability 缺失。
+- `unverified`：只有计划或 worker result。
+- `max_iterations`：预算耗尽但 stop 条件未满足。
+- `needs_human_decision`：下一轮、扩预算、扩写入、stop 或调度方式等待 human checkpoint。
 
-- `references/loop-engineering-principles.md`：需要解释五动作和六零件时读取。
-- `references/loop-task-contract.md`：需要生成或审查 loop task contract 字段时读取。
-- `references/maker-checker-verification.md`：需要判断 worker result、evaluator、verifier 和 done 证据时读取。
-- `references/scheduling-budget-and-stop-rules.md`：需要设置 max iterations、human checkpoint、manual next run 和 stop rules 时读取。
-- `references/workflow-runtime-integration.md`：需要对接 `wuyong-workflow-runtime` loop skeleton 时读取。
-- `templates/`：需要生成 contract、state、iteration plan、worker/evaluator result 或 closeout 草案时读取。
-- `scripts/loop_task.py`：需要 deterministic validation、state seed、plan-next 或 result evaluation 时运行。
+任何继续、停止、扩预算、扩大 allowed writes 或 publish 的决定都必须经过相应 gate；不自动 commit、push、PR 或 publish。
 
-## 验证证据
+## 路径与安全边界
 
-最低验证：
+raw log、trace、worker result 与大 JSON 只进 ARTIFACT_ROOT；Markdown context 只保存摘要、manifest 和 links。外部资料按 no-vendor source/claim 摘要治理，不复制第三方长正文、prompt、hook 或 wrapper。
+
+禁止恢复 Supervisor、broker、bridge、tmux pool、browser UI、HTTP server；禁止 autonomous while loop、自动 worktree、自动后台执行或 worker commit/push。
+
+## 按需读取与验证
+
+详细字段与算法只在需要时读取：
+
+- `references/loop-task-contract.md`
+- `references/maker-checker-verification.md`
+- `references/scheduling-budget-and-stop-rules.md`
+- `references/workflow-runtime-integration.md`
+- `scripts/loop_task.py`
+
+版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`。
 
 ```bash
 bash wuyong-loop-task/scripts/self-test.sh
 python3 scripts/wuyong_skill_versions.py verify
-python3 scripts/validate_skills.py
 python3 scripts/validate_skill_capabilities.py
-python3 scripts/sync_skill_capabilities.py --check --skill wuyong-loop-task
-python3 scripts/build_skill_capability_registry.py --check
 ```
-
-可作为 evidence 的只有命令结果、validator JSON、diff、artifact links、independent evaluator / verifier result 和 Verification Gate 结果。计划、未执行 checklist、同会话 role-play reviewer、worker 自评和未核验 worker summary 都不能作为完成证据。
-
-## 禁止行为
-
-- 不新增 task-wizard 菜单项。
-- 不把 `wuyong-loop-task` 写成默认公开入口。
-- 不让普通任务自动触发。
-- 不恢复 Supervisor / broker / bridge / worktree scheduler / tmux worker pool / browser UI / HTTP server。
-- 不新增 shell/git/tmux/browser/commit/push/PR 控制入口。
-- 不调用真实 Codex 自动写代码。
-- 不自动创建 worktree。
-- 不自动 commit、push 或 force push。
-- 不把 raw logs、raw worker result、raw evidence 或大 JSON 写入 Markdown-only context。
-- 不复制外部 PDF / 网页 / 第三方 skill 长段正文。

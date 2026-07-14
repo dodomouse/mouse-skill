@@ -59,8 +59,16 @@ def main() -> int:
         blocked_run = run_cli(*common, "create-habit-run", "--process-id", blocked_proc["process_id"], "--mode", "lite")
         if lite_run.get("agent_floor") != 2 or full_run.get("agent_floor") != 4 or ultra_run.get("agent_floor") != 8:
             problems.append(f"create-habit-run did not resolve canonical floors: {lite_run}, {full_run}, {ultra_run}")
-        if ultra_run.get("desired_target_agent_count", 0) <= 20:
-            problems.append(f"ultra target did not exceed old 20 cap: {ultra_run}")
+        ultra_plan = ultra_run.get("concurrency_plan") or {}
+        if (
+            ultra_run.get("desired_target_agent_count") != 8
+            or ultra_run.get("effective_target_agent_count") != 0
+            or ultra_plan.get("declared_target_agent_count") != 8
+            or ultra_plan.get("concurrent_pool_target") != 8
+            or ultra_plan.get("continuous_refill_target") != 8
+            or ultra_plan.get("mode_hard_ceiling") != 8
+        ):
+            problems.append(f"ultra run did not enforce the target-8 planning contract: {ultra_run}")
 
         lite_roles = ["Primary Implementation Specialist", "Independent Verification Reviewer"]
         for index, role in enumerate(lite_roles):
@@ -86,8 +94,13 @@ def main() -> int:
                 "--one-line-result",
                 "ready",
             )
-        if added.get("spawned_agent_count") != 2 or added.get("agent_spawn_status") != "satisfied":
-            problems.append(f"lite run did not become satisfied: {added}")
+        if (
+            added.get("spawned_agent_count") != 2
+            or added.get("count_floor_status") != "satisfied"
+            or added.get("evidence_gate_status") != "blocked"
+            or added.get("agent_spawn_status") not in {"partial", "blocked"}
+        ):
+            problems.append(f"lite ordinary CodexMgr input did not fail closed without host provenance: {added}")
 
         full_roles = [
             "Planning Scope Boundary Agent",
@@ -118,8 +131,13 @@ def main() -> int:
                 "--one-line-result",
                 "ready",
             )
-        if full_added.get("spawned_agent_count") != 4 or full_added.get("agent_spawn_status") != "satisfied":
-            problems.append(f"full run did not become satisfied: {full_added}")
+        if (
+            full_added.get("spawned_agent_count") != 4
+            or full_added.get("count_floor_status") != "satisfied"
+            or full_added.get("evidence_gate_status") != "blocked"
+            or full_added.get("agent_spawn_status") not in {"partial", "blocked"}
+        ):
+            problems.append(f"full ordinary CodexMgr input did not fail closed without host provenance: {full_added}")
 
         blocked_added = run_cli(
             *common,
@@ -208,14 +226,30 @@ def main() -> int:
         full_row = habit_run(database, full_run["habit_run_id"])
         ultra_row = habit_run(database, ultra_run["habit_run_id"])
         blocked_row = habit_run(database, blocked_run["habit_run_id"])
-        if lite_row.get("spawned_agent_count") != 2 or lite_row.get("agent_spawn_status") != "satisfied":
+        if (
+            lite_row.get("spawned_agent_count") != 2
+            or lite_row.get("count_floor_status") != "satisfied"
+            or lite_row.get("evidence_gate_status") != "blocked"
+            or lite_row.get("agent_spawn_status") not in {"partial", "blocked"}
+        ):
             problems.append(f"unexpected lite run summary: {lite_row}")
-        if full_row.get("spawned_agent_count") != 4 or full_row.get("agent_spawn_status") != "satisfied":
+        if (
+            full_row.get("spawned_agent_count") != 4
+            or full_row.get("count_floor_status") != "satisfied"
+            or full_row.get("evidence_gate_status") != "blocked"
+            or full_row.get("agent_spawn_status") not in {"partial", "blocked"}
+        ):
             problems.append(f"unexpected full run summary: {full_row}")
+        ultra_row_plan = json.loads(ultra_row.get("concurrency_plan_json") or "{}")
         if (
             ultra_row.get("agent_floor") != 8
-            or ultra_row.get("desired_target_agent_count", 0) <= 20
+            or ultra_row.get("desired_target_agent_count") != 8
+            or ultra_row.get("effective_target_agent_count") != 0
             or ultra_row.get("task_agent_ceiling") != 32
+            or ultra_row_plan.get("declared_target_agent_count") != 8
+            or ultra_row_plan.get("concurrent_pool_target") != 8
+            or ultra_row_plan.get("continuous_refill_target") != 8
+            or ultra_row_plan.get("mode_hard_ceiling") != 8
         ):
             problems.append(f"unexpected ultra adaptive run summary: {ultra_row}")
         if blocked_row.get("agent_spawn_status") not in {"partial", "blocked"}:

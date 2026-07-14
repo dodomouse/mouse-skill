@@ -38,19 +38,19 @@ SKILL_CONTRACTS = {
     "wuyong-task-wizard": {
         "intent_terms": ("任务入口", "Instruction Analysis", "Slice Contract"),
         "gate_terms": ("Execution Gate", "Verification Gate", "Policy Decision"),
-        "forbidden_terms": ("force push", "自动 commit", "固定主菜单"),
-        "evidence_terms": ("验证命令", "evidence", "Result Status"),
+        "forbidden_terms": ("force push", "自动 commit", "public menu removed"),
+        "evidence_terms": ("verification_command", "evidence", "Result Status"),
     },
     "wuyong-habit-ultra": {
         "intent_terms": ("canonical", "profile=ultra", "strong delegation intent"),
         "gate_terms": ("Downshift Record", "Agent Pool Continuity Gate", "host_capability_required"),
-        "forbidden_terms": ("role-only", "Supervisor", "伪装"),
+        "forbidden_terms": ("role-only", "Supervisor"),
         "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
     },
     "wuyong-code-map": {
         "intent_terms": ("代码地图", "code-map", "graph"),
         "gate_terms": ("只读", "验证", "allowed"),
-        "forbidden_terms": ("AI-only", "raw evidence", "升级为已验证"),
+        "forbidden_terms": ("AI 推断", "raw evidence", "不得单独升级"),
         "evidence_terms": ("source", "evidence", "graph"),
     },
     "wuyong-business-map": {
@@ -61,8 +61,8 @@ SKILL_CONTRACTS = {
     },
     "wuyong-workflow-runtime": {
         "intent_terms": ("Workflow Runtime Contract", "work_units", "wuyong-runtime-foundation"),
-        "gate_terms": ("Verification Gate", "Downshift", "host_delegation_required"),
-        "forbidden_terms": ("Supervisor", "role-only", "force push"),
+        "gate_terms": ("Verification Gate", "Downshift", "host_capability_required"),
+        "forbidden_terms": ("Supervisor", "role checklist", "force push"),
         "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
     },
     "wuyong-optimize-test": {
@@ -95,7 +95,7 @@ INTERNAL_MODULE_CONTRACTS = {
     "wuyong-habit": {
         "intent_terms": ("canonical", "profile", "adaptive concurrency"),
         "gate_terms": ("Agent Pool", "Verification Gate", "Downshift"),
-        "forbidden_terms": ("role-only", "force push", "冒充"),
+        "forbidden_terms": ("role-only", "force push"),
         "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
     },
     "wuyong-habit-lite": {

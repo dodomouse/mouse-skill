@@ -14,7 +14,6 @@
       "summary": "Candidate result produced; independent verifier still required."
     }
   ],
-  "human_checkpoint": true,
   "iteration_id": "iter-001",
   "one_line_result": "Candidate next-slice work completed with evidence link.",
   "result_producer_role": "generator",

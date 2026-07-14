@@ -1,0 +1,43 @@
+{
+  "case_id": "invalid-pass-without-command-or-evidence",
+  "operation": "record",
+  "setup": "canonical_test_location",
+  "execution_test_locations": [
+    {
+      "path": "test",
+      "kind": "directory",
+      "status": "canonical",
+      "source": "fixed-policy"
+    }
+  ],
+  "source_files": [
+    "src/auth/login.py"
+  ],
+  "test_files": [
+    "test/unit/login_test.py"
+  ],
+  "result": "pass",
+  "command": "",
+  "evidence": "",
+  "expected": {
+    "exit_codes": [
+      1
+    ],
+    "statuses": [
+      "unverified"
+    ],
+    "test_location_decision": "canonical",
+    "boundary_status": "inside",
+    "fully_verified": false,
+    "test_root_status": "existing",
+    "manifest_schema_version": "1.0",
+    "location_paths": {
+      "execution_test_locations": [
+        "test"
+      ],
+      "detected_test_locations": [],
+      "colocated_test_patterns": [],
+      "inline_test_patterns": []
+    }
+  }
+}

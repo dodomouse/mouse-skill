@@ -53,9 +53,26 @@ def check_docs(problems: list[str]) -> None:
         expect("runtime_agent_id" in text and "spawn_call_id" in text, f"{label} must require real delegation ids", problems)
 
     expect("Parallelizable Deliverable Heuristic" in wizard, "wizard skill missing Parallelizable Deliverable Heuristic", problems)
-    expect("delegation_decision" in template, "task-wizard output template missing delegation_decision", problems)
-    expect("materialized_ready_work_units" in template, "task-wizard output template missing materialized_ready_work_units", problems)
-    expect("downshift_reasons" in template, "task-wizard output template missing downshift_reasons", problems)
+    expected_sections = [
+        "instruction_summary:",
+        "route:",
+        "workflow_control_decision:",
+        "current_slice:",
+        "delegation_summary:",
+        "verification_decision:",
+        "result_or_next_decision:",
+    ]
+    try:
+        default_block = template.split("```yaml\n", 1)[1].split("\n```", 1)[0]
+    except IndexError:
+        problems.append("task-wizard output template must contain the default YAML output block")
+    else:
+        actual_sections = [line.strip() for line in default_block.splitlines() if line.strip()]
+        expect(actual_sections == expected_sections, f"template seven-field envelope mismatch: {actual_sections!r}", problems)
+    expect("详细 ledger 只在" in template and "嵌套内容" in template, "template must keep detailed control data conditional and nested", problems)
+    expect("Habit/Delegation" in template and "Runtime/Foundation" in template, "template must name nested delegation/runtime ledgers", problems)
+    expect("real delegation" in template and "evidence" in template, "template must require evidence for real delegation claims", problems)
+    expect("downshift_reasons" in wizard and "downshift_reasons" in routing, "wizard docs must retain downshift reasons", problems)
     expect(
         "Default Workflow Runtime / Playdown Decomposition Gate" in wizard,
         "wizard skill missing default workflow/playdown decomposition gate",
@@ -66,19 +83,8 @@ def check_docs(problems: list[str]) -> None:
         "routing matrix missing default workflow/playdown decomposition gate",
         problems,
     )
-    expect(
-        "default_workflow_playdown_decomposition_gate" in template,
-        "task-wizard output template missing default workflow/playdown decomposition gate fields",
-        problems,
-    )
-    expect("default_decomposition_controller: wuyong-workflow-runtime" in template, "template must name workflow runtime as default decomposition controller", problems)
-    expect("default_playdown_controller: wuyong-task-playdown" in template, "template must name playdown as default serialization controller", problems)
-    expect("default_concurrency_controller: wuyong-habit" in template, "template must name habit as default concurrency controller", problems)
     expect("Habit-ultra hard rule" in routing, "routing matrix missing habit-ultra hard rule", problems)
     expect("执行硬规则" in ultra and "允许降级原因" in ultra, "habit-ultra skill must state execution hard rule and allowed downshift reasons", problems)
-    expect("habit_ultra_activation_contract" in template, "template missing habit_ultra_activation_contract", problems)
-    expect("multi_agent_activation_required" in template, "template missing multi_agent_activation_required field", problems)
-    expect("Role-only checklist is not agent evidence" in template, "task-wizard output template must reject role-only checklist evidence", problems)
     expect(
         "Explicit Full / Ultra Delegation Planning" in habit or "Built-In Wizard Delegation Planning" in habit,
         "habit skill missing explicit full/ultra delegation planning",

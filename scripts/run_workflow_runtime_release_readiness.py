@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release readiness checks for workflow runtime v1.2.
+"""Release readiness checks for the current workflow runtime contract.
 
 Marker: workflow-runtime-release-readiness.
 """
@@ -16,6 +16,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = ROOT / "wuyong-workflow-runtime"
+EXPECTED_VERSION = "1.3"
 
 
 def read_text(path: Path) -> str:
@@ -113,24 +114,39 @@ def run_release_readiness(root: Path = ROOT) -> dict[str, Any]:
     warnings: list[str] = []
 
     version = read_text(root / "wuyong-workflow-runtime" / "VERSION").strip()
-    add_check(checks, problems, "version-file-1.2", version == "1.2", version)
+    version_detail = f"expected={EXPECTED_VERSION} actual={version}"
+    add_check(checks, problems, "version-file-current", version == EXPECTED_VERSION, version_detail)
 
     registry = parse_version_registry(root / "wuyong-skill-versions.md")
     registry_version = ""
-    for skill in registry.get("skills", []):
-        if isinstance(skill, dict) and skill.get("name") == "wuyong-workflow-runtime":
-            registry_version = str(skill.get("version", ""))
+    for skill_item in registry.get("skills", []):
+        if isinstance(skill_item, dict) and skill_item.get("name") == "wuyong-workflow-runtime":
+            registry_version = str(skill_item.get("version", ""))
             break
-    add_check(checks, problems, "version-registry-1.2", registry_version == "1.2", registry_version)
+    registry_detail = f"expected={EXPECTED_VERSION} actual={registry_version}"
+    add_check(checks, problems, "version-registry-current", registry_version == EXPECTED_VERSION, registry_detail)
 
     capability_path = root / "wuyong-workflow-runtime" / "skill.capability.json"
     capability = load_json(capability_path)
     runtime = capability.get("runtime", {})
     routing = capability.get("routing", {})
     skill = capability.get("skill", {})
-    add_check(checks, problems, "capability-skill-version-1.2", skill.get("version") == "1.2", str(skill.get("version", "")))
+    direct_activation = routing.get("direct_activation", {})
+    capability_version = str(skill.get("version", ""))
+    capability_detail = f"expected={EXPECTED_VERSION} actual={capability_version}"
+    add_check(checks, problems, "capability-skill-version-current", capability_version == EXPECTED_VERSION, capability_detail)
+    add_check(checks, problems, "capability-discoverable-true", skill.get("discoverable") is True, str(skill.get("discoverable")))
     add_check(checks, problems, "capability-public-entry-false", skill.get("public_entry") is False, str(skill.get("public_entry")))
     add_check(checks, problems, "capability-public-menu-hidden", routing.get("public_menu_visible") is False, str(routing.get("public_menu_visible")))
+    add_check(checks, problems, "capability-public-modifier-true", routing.get("public_modifier") is True, str(routing.get("public_modifier")))
+    add_check(checks, problems, "capability-direct-activation-allowed", direct_activation.get("allowed") is True, str(direct_activation.get("allowed")))
+    add_check(
+        checks,
+        problems,
+        "capability-normalization-target-current",
+        direct_activation.get("normalization_target") == "task-wizard+route_modifier=workflow-runtime",
+        str(direct_activation.get("normalization_target", "")),
+    )
 
     helper_fields = {
         "workflow_wizard_bridge": runtime.get("workflow_wizard_bridge", ""),
@@ -161,43 +177,36 @@ def run_release_readiness(root: Path = ROOT) -> dict[str, Any]:
     add_check(checks, problems, "auto-agent-driver-run-prompt-help", ok, detail)
 
     orchestrator_commands = set(runtime.get("supported_orchestration_commands", []))
-    required_v11_orchestrator = {"auto-run", "start-background-runtime", "stop-background-runtime", "background-runtime-status"}
-    add_check(checks, problems, "capability-v1.1-orchestrator-commands", required_v11_orchestrator <= orchestrator_commands, ", ".join(sorted(required_v11_orchestrator - orchestrator_commands)))
+    required_orchestrator = {"auto-run", "start-background-runtime", "stop-background-runtime", "background-runtime-status"}
+    add_check(checks, problems, "capability-orchestrator-commands", required_orchestrator <= orchestrator_commands, ", ".join(sorted(required_orchestrator - orchestrator_commands)))
     bridge_commands = set(runtime.get("supported_wizard_bridge_commands", []))
-    required_v11_bridge = {"prepare-auto-workflow", "start-auto-workflow"}
-    add_check(checks, problems, "capability-v1.1-bridge-commands", required_v11_bridge <= bridge_commands, ", ".join(sorted(required_v11_bridge - bridge_commands)))
-    wizard_bridge = runtime.get("wizard_bridge", {})
-    add_check(
-        checks,
-        problems,
-        "capability-runtime-execution-hook",
-        wizard_bridge.get("runtime_execution_layer_hook") is True
-        and wizard_bridge.get("runtime_execution_skill") == "wuyong-runtime-execution"
-        and wizard_bridge.get("runtime_execution_bridge_call") == "aiskill.runtime_bridge.execute(work_unit)",
-        json.dumps(wizard_bridge, ensure_ascii=False, sort_keys=True),
-    )
-    required_v11_features = {
-        "explicit-auto-workflow-mode",
-        "forced-wizard-workflow-mode",
-        "project-local-background-runtime",
-        "workflowd",
-        "auto-agent-driver",
-        "auto-readonly-agent-execution",
-        "managed-auto-within-contract-gated",
-        "background-runtime-status",
-        "no-old-supervisor-control-plane",
+    required_bridge = {"admit-route", "compile-from-wizard", "resume-from-wizard"}
+    add_check(checks, problems, "capability-bridge-commands", required_bridge <= bridge_commands, ", ".join(sorted(required_bridge - bridge_commands)))
+    required_current_features = {
+        "admission-before-artifact",
+        "control-only-no-runtime-artifact",
+        "required-executable-route-admission-control",
+        "public-workflow-modifier",
+        "canonical-habit-profile-authority",
+        "implicit-auto-profile-resolution",
+        "artifact-root-only",
+        "verification-gate-completion-authority",
     }
-    features = set(runtime.get("v1_1_features", []))
-    add_check(checks, problems, "capability-v1.1-features", required_v11_features <= features, ", ".join(sorted(required_v11_features - features)))
+    features = set(runtime.get("current_features", []))
+    add_check(checks, problems, "capability-current-features", required_current_features <= features, ", ".join(sorted(required_current_features - features)))
 
     wizard_text = read_text(root / "wuyong-task-wizard" / "SKILL.md")
-    add_check(
-        checks,
-        problems,
-        "wizard-mentions-required-workflow-control",
-        "Workflow Runtime Control" in wizard_text and ("required workflow control" in wizard_text or "required global controller" in wizard_text),
-        "",
+    required_wizard_markers = (
+        "## Workflow Admission / Control",
+        "admission-before-artifact",
+        "control-only",
+        "contract-required",
+        "full-runtime",
+        "blocked",
+        "completion_authority: Verification Gate",
     )
+    missing_wizard_markers = [marker for marker in required_wizard_markers if marker not in wizard_text]
+    add_check(checks, problems, "wizard-current-workflow-admission-contract", not missing_wizard_markers, ", ".join(missing_wizard_markers))
     add_check(
         checks,
         problems,
@@ -219,32 +228,37 @@ def run_release_readiness(root: Path = ROOT) -> dict[str, Any]:
         if re.search(rf"^[1-6]\. {re.escape(marker)}", wizard_text, re.M)
     ]
     add_check(checks, problems, "wizard-no-public-menu-items", not legacy_menu_rows and "public_menu_count: 0" in wizard_text, ",".join(legacy_menu_rows))
-    add_check(
-        checks,
-        problems,
-        "workflow-not-public-menu",
-        "\u4e0d\u662f public menu item" in wizard_text and not re.search(r"^7\. ", wizard_text, re.M),
-        "",
-    )
-    add_check(
-        checks,
-        problems,
-        "normal-instruction-analysis-route-forced-managed-auto-readonly",
-        "forced wizard workflow mode" in wizard_text
-        and "`managed-auto-readonly`" in wizard_text
-        and "workflow_auto_authorization_source=wizard-forced-workflow-runtime" in wizard_text
-        and "auto_background_runtime=false" in wizard_text
-        and "auto_agent_execution=false" in wizard_text
-        and "\u666e\u901a instruction-analysis route \u4ecd\u9ed8\u8ba4 `manual`" not in wizard_text
-        and "workflow_execution_mode=manual" not in wizard_text,
-        "",
-    )
 
+    workflow_text = read_text(root / "wuyong-workflow-runtime" / "SKILL.md")
+    required_modifier_markers = (
+        "normalization_target: task-wizard+route_modifier=workflow-runtime",
+        "public_entry: false",
+        "public_modifier: true",
+        "no-runtime-artifact",
+        "habit_profile_authority: wuyong-habit",
+        "artifact-root-only",
+        "completion_authority: Verification Gate",
+    )
+    missing_modifier_markers = [marker for marker in required_modifier_markers if marker not in workflow_text]
+    add_check(checks, problems, "workflow-public-modifier-current-contract", not missing_modifier_markers, ", ".join(missing_modifier_markers))
+
+    semantics_proc = subprocess.run(
+        [sys.executable, str(root / "scripts" / "run_forced_workflow_semantics_selftest.py")],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    semantics_detail = semantics_proc.stderr.strip() or semantics_proc.stdout[-1000:].strip()
+    add_check(checks, problems, "workflow-admission-behavior-matrix", semantics_proc.returncode == 0, semantics_detail)
 
     cluster_text = read_text(root / "WUYONG_SKILL_CLUSTER.md")
-    required_cluster_markers = ("普通 wizard route 仍不自动后台", "not Supervisor", "not broker", "worktree scheduler", "host_capability_required")
+    required_cluster_markers = ("public modifier + required wizard admission/control engine", "control-only creates no runtime artifact", "Verification Gate")
     missing_cluster = [marker for marker in required_cluster_markers if marker not in cluster_text]
-    add_check(checks, problems, "cluster-no-old-control-plane", not missing_cluster, ", ".join(missing_cluster))
+    add_check(checks, problems, "cluster-current-workflow-boundary", not missing_cluster, ", ".join(missing_cluster))
 
     workflowd_text = read_text(helper_paths["workflowd"])
     workflowd_required = ("runtime_root / \"workflowd\"", "workflowd-state.json", "artifact-root-only")

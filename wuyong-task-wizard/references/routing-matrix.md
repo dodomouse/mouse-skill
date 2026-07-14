@@ -2,11 +2,11 @@
 
 This matrix is a route slice template map. It selects the default slice shape from Instruction Analysis instead of expanding each route into a long skill chain or public menu.
 
-本矩阵只用于 wizard 内部路由。新版路由重点是完整分析指令、生成哪种 Slice Contract、拆出哪些 parallel work units / serial playdown tasks，并由 `wuyong-workflow-runtime` 全局控制。
+本矩阵只用于 wizard 内部路由。新版路由重点是完整分析指令、生成哪种 Slice Contract、拆出哪些 parallel work units / serial playdown tasks，并强制经过 `wuyong-workflow-runtime` admission/control。
 
 Default Workflow Runtime / Playdown Decomposition Gate:
 
-- Every `$wuyong-task-wizard` instruction-analysis route must pass through `wuyong-workflow-runtime` global control and `wuyong-task-playdown` slice/playdown decomposition before execution.
+- Every executable `$wuyong-task-wizard` route must pass through `wuyong-workflow-runtime` admission/control and `wuyong-task-playdown` decomposition before execution. Blank/question/clarification/plan-only input does not enter admission.
 - The gate must classify `parallel_work_units`, `serial_playdown_tasks`, and blocked / needs-user-decision items for the current active slice.
 - Ready independent work units must be handed to canonical `wuyong-habit` for adaptive concurrency planning; host-capable slices with at least two ready independent work units must request real multi-agent delegation.
 - If wizard does not spawn / delegate after this default gate, the Routing Decision Record must preserve the materialization attempt and the downshift reason.
@@ -24,7 +24,18 @@ Default Workflow Runtime / Playdown Decomposition Gate:
 
 public menu removed：`public_menu_count: 0`。Agent-friendly scaffold、commit、push、PR 和 publish 是 explicit optional gate，不是默认菜单项。
 
-旧数字菜单输入为 parse-compatible removed input，必须返回 `menu-removed` 或要求用户提供自然语言任务指令。ultra 只能作为 execution_intensity；workflow runtime 是 required global controller，不是菜单项。
+## Public Entry And Modifier Normalization
+
+| 输入 | 规范化结果 | lifecycle |
+| --- | --- | --- |
+| `$wuyong-task-wizard <task>` | task-wizard | wizard only |
+| `$wuyong-task-wizard $wuyong-workflow-runtime <task>` | `route_modifier=workflow-runtime` | wizard only |
+| `$wuyong-task-wizard $wuyong-habit-ultra <task>` | `habit_profile=ultra` | wizard only |
+| `$wuyong-task-wizard $wuyong-loop-task <task>` | `route_modifier=bounded-loop` | wizard only |
+
+只有 `wuyong-task-wizard` 是 public entry；三个显式 modifier 都是 public modifier surface，但不创建独立 lifecycle。所有 executable route 先得到 `control-only | contract-required | full-runtime | blocked` admission；`control-only` 必须是 `no-runtime-artifact`。
+
+旧数字菜单输入为 parse-compatible removed input，必须返回 `menu-removed` 或要求用户提供自然语言任务指令。Ultra 是公开 modifier，但只影响 canonical habit profile；workflow runtime 是 required admission/controller 与显式 modifier，都不是菜单项。
 
 ## Explicit Optional Routes / Gates
 
@@ -123,9 +134,9 @@ Possible `primary_output`:
 - Test Coverage Gap Report
 - Frontend Control Map
 
-Ultra execution mode:
+Ultra modifier:
 
-- 当用户明确要求 ultra、全仓 code-map、超大 repo、接口 / 数据流全局分析，或 code-map 太慢需要并行分范围分析时，`wuyong-habit-ultra` 可作为 execution mode required / used。
+- 当用户显式调用 `$wuyong-habit-ultra` 时，规范化到 canonical `wuyong-habit + profile=ultra`；declared / concurrent / refill target 固定表达为 8，effective target 为 0..8。
 - ultra 只影响执行强度、分片和 agent evidence；不改变 code-analysis 的只读默认边界。
 - 缺少真实 `spawn_agent` evidence 时，`agent_spawn_status` 必须是 partial / blocked，不得写 satisfied。
 
@@ -180,7 +191,7 @@ Rules:
 
 ## Optional Internal Skills
 
-Route skills are compact. Built-in required skills are `superpowers`、`wuyong-workflow-runtime`、`wuyong-task-playdown`、`wuyong-habit` 和 `wuyong-slice-contract`。其他内部 skills 只有在当前 slice 产生 evidence 时才标记 `used`。
+Route skills are compact. Executable routes require `superpowers`、workflow admission/control、`wuyong-task-playdown`、canonical `wuyong-habit` 和 `wuyong-slice-contract`；control-only admission 不产生 runtime artifact。其他内部 skills 只有在当前 slice 产生 evidence 时才标记 `used`。
 
 Default compact statuses:
 
@@ -231,7 +242,7 @@ Strong delegation intent:
 
 When the task can be split into at least two non-conflicting work units, wizard must list `materialized_ready_work_units` and prefer `wuyong-runtime-foundation.spawn-driver` or workflow-runtime host-mediated route. silent no_spawn is forbidden for explicit delegation / workflow intent. If the final decision is `no_spawn`, the Routing Decision Record must include non-empty `downshift_reasons`, `host_delegation_capability`, `effective_target_agent_count`, and why real delegation did not run.
 
-Habit-ultra hard rule: when `$wuyong-habit-ultra` is requested and the active slice is executable, wizard must attempt real multi-agent activation by materializing semantic shard / worker / verifier / auditor work units, computing waves, and requesting spawn / host-mediated delegation when host capability is available. Any ultra downshift below the baseline target, any `no_spawn`, any blocked / planning_required decision, or any failed refill must include a Downshift Record with host capability, materialized work units, effective target count, and reasons. Lack of enough independent ready work units is a downshift reason, not a silent success.
+Habit-ultra hard rule: when `$wuyong-habit-ultra` is requested and the active slice is executable, declared / concurrent / refill target is 8 and effective target is 0..8. Wizard must attempt real multi-agent activation by materializing semantic shard / worker / verifier / auditor work units, computing waves, and requesting spawn / host-mediated delegation when host capability is available. Any effective count below 8, any `no_spawn`, blocked/planning decision, or failed refill requires a Downshift Record. Lack of independent ready work is a downshift reason, not silent success.
 
 Agent Pool Continuity Gate:
 
@@ -252,13 +263,14 @@ Role-only checklist, same-session role play, reviewer persona, empty evidence, d
 Default record:
 
 - selected_route_source: instruction-analysis / explicit-optional-route / task-context-resume / removed-public-menu
-- selected_menu_branch: not_applicable_menu_removed
 - menu_status: removed
 - public_menu_count: 0
 - matched_intent:
 - route_template:
 - route_slice_template:
-- route_modifier: none / workflow-runtime / ultra-workflow
+- route_modifier: none / workflow-runtime / bounded-loop
+- requested_modifiers: []
+- normalized_call:
 - execution_intensity: normal / ultra
 - required_route_skills: superpowers / wuyong-workflow-runtime / wuyong-task-playdown / wuyong-habit / wuyong-slice-contract
 - builtin_modules:

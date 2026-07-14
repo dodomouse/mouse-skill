@@ -15,10 +15,10 @@
 
 ## 字段说明
 
-- `schema_version`：当前为 `1.0`。
-- `skill`：名称、版本、路径、角色、是否公开入口，以及 source-of-truth 文件。
+- `schema_version`：当前生成版本为 `1.1`；兼容读取 legacy `1.0`。
+- `skill`：名称、版本、路径、角色、`public_entry`、`discoverable`，以及 source-of-truth 文件。
 - `scheduling`：触发意图、适用/不适用场景、菜单分支、激活优先级、habit mode 要求，以及兼容/冲突 skill。
-- `routing`：是否公开菜单可见、wizard 分支、canonical internal name、direct activation 语义、prompt packs、references、templates 和 selftests。
+- `routing`：是否公开菜单可见、wizard 分支、canonical internal name、`public_modifier`、direct activation 语义、prompt packs、references、templates 和 selftests。
 - `risk`：风险等级、读写资源、是否运行命令、是否使用 git、是否可能 commit/push、是否可能访问网络或 credentials、确认门和 raw evidence 策略。
 - `validation`：必需文件、必需 marker、验证命令、覆盖来源和 trigger eval cases。
 - `notes`：人类摘要、manual review 状态和未知项。
@@ -125,7 +125,17 @@ Wizard 不在运行时实时生成或修改 `skill.capability.json`。同步动�
 
 ## Direct Activation
 
-`public_entry=true` 仍然只能属于 `wuyong-task-wizard`。`routing.direct_activation.allowed=true` 表示该 skill 不是公开主菜单项，但允许用户显式点名启动有限 standalone helper。
+`public_entry=true` 仍然只能属于 `wuyong-task-wizard`。显式调用不会创建第二个任务生命周期，而是归一化到唯一 wizard route/profile。
+
+以下五个字段语义正交，不能由其中一个字段推导另一个字段：
+
+- `public_entry` 表示唯一任务生命周期入口。
+- `skill.discoverable` 表示可以被模型发现或被用户显式点名。
+- `routing.public_modifier` 表示显式调用会修改 wizard route/profile，而不会创建第二个生命周期。
+- `routing.direct_activation.allowed` 表示语法可被接受。
+- `routing.direct_activation.normalization_target` 表示接受后必须归一化到的唯一 wizard route/profile。
+
+兼容期内，legacy `schema_version=1.0` capability 可以缺省 `discoverable`、`public_modifier`、`normalization_target` 三个新增字段；`schema_version=1.1` 或显式提供任一新字段时，validator 执行完整关系校验。
 
 默认内部 skill 必须使用：
 
@@ -137,9 +147,16 @@ Wizard 不在运行时实时生成或修改 `skill.capability.json`。同步动�
 }
 ```
 
-当前允许 direct activation 的只有：
+当前 discoverable contract 与归一化目标为：
 
-- `wuyong-task-wizard`：唯一公开任务入口。
+- `wuyong-task-wizard`：`public_modifier=false`，归一化到 `task-wizard`。
+- `wuyong-code-map`：`public_modifier=false`，归一化到 `task-wizard+route_modifier=code-map`。
+- `wuyong-business-map`：`public_modifier=false`，归一化到 `task-wizard+route_modifier=business-map`。
+- `wuyong-check-version`：`public_modifier=false`，归一化到 `task-wizard+route_modifier=check-version`。
+- `wuyong-workflow-runtime`：`public_modifier=true`，归一化到 `task-wizard+route_modifier=workflow-runtime`。
+- `wuyong-optimize-test`：`public_modifier=true`，归一化到 `task-wizard+route_modifier=test-cochange`。
+- `wuyong-loop-task`：`public_modifier=true`，归一化到 `task-wizard+route_modifier=bounded-loop`。
+- `wuyong-habit-ultra`：`public_modifier=true`，归一化到 `task-wizard+habit_profile=ultra`。
 
 ## Trigger Eval
 

@@ -12,7 +12,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-habit",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "1.2",
+    "version": "1.3",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-habit/VERSION",
@@ -25,7 +25,14 @@
     "adaptive_concurrency": true,
     "adaptive_concurrency_contract": {
       "downshift_reasons_required": true,
-      "explicit_full_ultra_requires_materialization_attempt": true
+      "explicit_full_ultra_requires_materialization_attempt": true,
+      "ultra_target_contract_version": 2,
+      "ultra_declared_target_agent_count": 8,
+      "ultra_concurrent_pool_target": 8,
+      "ultra_continuous_refill_target": 8,
+      "ultra_effective_target_range": "0..8",
+      "ultra_non_executable_downshift_status": "not-applicable-non-executable",
+      "agent_floor_semantics": "compatibility-only-not-a-hard-gate"
     },
     "agent_floor": 0,
     "baseline_target_agents": {
@@ -60,6 +67,11 @@
       "takeover"
     ],
     "mode_hard_ceiling": null,
+    "mode_hard_ceiling_by_profile": {
+      "lite": null,
+      "full": null,
+      "ultra": 8
+    },
     "spawn_driver": "wuyong-runtime-foundation.spawn-driver",
     "task_specific_ceiling_allowed": true,
     "when_not_to_use": [

@@ -15,6 +15,16 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 OPTIMIZE_TEST = ROOT / "wuyong-optimize-test" / "scripts" / "optimize_test.py"
 SELFTEST_ROOT = ROOT / "wuyong-optimize-test" / "selftests"
+DELEGATED_OPERATION_CASES = {
+    "valid-confirmed-tests-location.json",
+    "valid-confirmed-src-test-location.json",
+    "valid-confirmed-colocated-go-test.json",
+    "invalid-detected-only-tests-location.json",
+    "invalid-confirmed-location-outside-root.json",
+    "invalid-confirmed-location-junction-outside-root.json",
+    "invalid-test-change-contract-link-outside-root.json",
+    "invalid-pass-without-command-or-evidence.json",
+}
 
 
 def stable_json(data: Any) -> str:
@@ -82,12 +92,18 @@ def run_init_case(case_path: Path, case: dict[str, Any], tmp_root: Path) -> dict
             str(project_root),
             "--project-slug",
             str(case.get("project_slug") or project_root.name),
+            "--initialize-test-root",
+            "--policy-decision",
+            "allow",
+            "--slice-type",
+            "test-complement",
         ]
     )
     payload = read_payload(completed)
     expected_status = case.get("expected_status")
     if completed.returncode != 0:
         raise AssertionError(f"init case returned {completed.returncode}: {payload}")
+    expected_status = {"created": "initialized", "exists": "existing"}.get(str(expected_status), expected_status)
     if expected_status and payload.get("test_root_status") != expected_status:
         raise AssertionError(f"expected test_root_status {expected_status!r}, got {payload.get('test_root_status')!r}")
     for expected_file in case.get("expected_files") or []:
@@ -159,6 +175,14 @@ def run_check_case(case_path: Path, case: dict[str, Any], tmp_root: Path) -> dic
 
 def run_case(case_path: Path, tmp_root: Path) -> dict[str, Any]:
     case = read_case_json(case_path)
+    if case.get("operation"):
+        if case_path.name not in DELEGATED_OPERATION_CASES:
+            raise AssertionError(f"operation fixture is not registered by the gate-table selftest: {case_path.name}")
+        return {
+            "case": case_path.name,
+            "status": "DELEGATED",
+            "payload_status": "scripts/run_optimize_test_gate_selftest.py",
+        }
     if "project_slug" in case or "preexisting" in case:
         payload = run_init_case(case_path, case, tmp_root)
     else:
@@ -180,10 +204,13 @@ def main(argv: list[str] | None = None) -> int:
                 results.append(run_case(case_path, tmp_root))
             except Exception as exc:  # noqa: BLE001 - selftest boundary.
                 failures.append(f"{case_path.name}: {exc}")
+    passed = sum(item.get("status") == "PASS" for item in results)
+    delegated = sum(item.get("status") == "DELEGATED" for item in results)
     payload = {
         "status": "FAIL" if failures else "PASS",
         "case_count": len(results) + len(failures),
-        "passed": len(results),
+        "passed": passed,
+        "delegated": delegated,
         "failed": len(failures),
         "failures": failures,
         "results": results,
@@ -191,7 +218,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.format == "json":
         print(stable_json(payload), end="")
     else:
-        print(f"{payload['status']} wuyong-optimize-test case matrix ({payload['passed']}/{payload['case_count']})")
+        print(
+            f"{payload['status']} wuyong-optimize-test case matrix "
+            f"({payload['passed']} executed, {payload['delegated']} delegated / {payload['case_count']})"
+        )
         for failure in failures:
             print(f"- {failure}", file=sys.stderr)
     return 1 if failures else 0

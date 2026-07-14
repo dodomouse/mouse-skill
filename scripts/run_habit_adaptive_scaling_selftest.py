@@ -41,8 +41,14 @@ def main() -> int:
         problems.append("full semantic shards without ready work units must require planning instead of spawning")
 
     ultra = plan_adaptive_concurrency({"habit_mode": "ultra", "task_phase": "execution", "active_agent_count": 8, "runtime_spawn_capacity": 32, "semantic_shard_count": 24})
-    if ultra["desired_target_agent_count"] <= 20 or ultra["spawn_delta"] != 0 or ultra["planning_required"] is not True:
-        problems.append("ultra 24 semantic shards must plan above old static cap without spawning unmaterialized shards")
+    if (
+        ultra.get("declared_target_agent_count") != 8
+        or ultra.get("desired_target_agent_count") != 8
+        or ultra.get("effective_target_agent_count") != 0
+        or ultra["spawn_delta"] != 0
+        or ultra["planning_required"] is not True
+    ):
+        problems.append("ultra 24 semantic shards must keep declared target 8 and not spawn unmaterialized shards")
 
     no_ready = plan_adaptive_concurrency({"habit_mode": "full", "task_phase": "execution", "active_agent_count": 4, "runtime_spawn_capacity": 10})
     if no_ready["desired_target_agent_count"] != 4 or no_ready["spawn_delta"] != 0 or no_ready["scale_decision"] != "planning_required":
@@ -71,8 +77,14 @@ def main() -> int:
         problems.append("full active=10 must use conflict-free wave and runtime capacity, not bounded wave limit 5")
 
     ultra_bounded = plan_adaptive_concurrency({"habit_mode": "ultra", "task_phase": "execution", "active_agent_count": 20, "runtime_spawn_capacity": 40, "ready_work_units": ready(40)})
-    if ultra_bounded["spawn_wave_limit"] != 40 or ultra_bounded["spawn_batch_size"] != 20:
-        problems.append("ultra active=20 must use conflict-free wave and runtime capacity, not bounded wave limit 10")
+    if (
+        ultra_bounded.get("declared_target_agent_count") != 8
+        or ultra_bounded.get("effective_target_agent_count") != 8
+        or ultra_bounded.get("spawn_wave_limit") != 8
+        or ultra_bounded.get("spawn_batch_size") != 0
+        or ultra_bounded.get("mode_hard_ceiling") != 8
+    ):
+        problems.append("ultra active=20 must not request a simultaneous pool above the fixed ceiling 8")
 
     status = "PASS" if not problems else "FAIL"
     print(json.dumps({"status": status, "problems": problems}, ensure_ascii=False, indent=2))

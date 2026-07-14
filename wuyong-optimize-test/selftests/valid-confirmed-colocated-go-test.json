@@ -1,0 +1,53 @@
+{
+  "case_id": "valid-confirmed-colocated-go-test",
+  "operation": "check",
+  "setup": "colocated_go_test",
+  "execution_test_locations": [
+    {
+      "path": "pkg/*_test.go",
+      "kind": "colocated-pattern",
+      "status": "confirmed",
+      "source": "project-config",
+      "confirmation_evidence": "go.mod:module"
+    }
+  ],
+  "changed_files": [
+    "pkg/login.go",
+    "pkg/login_test.go"
+  ],
+  "test_files": [
+    "pkg/login_test.go"
+  ],
+  "test_mapping": [
+    {
+      "source_file": "pkg/login.go",
+      "test_files": [
+        "pkg/login_test.go"
+      ],
+      "case_type": "regression"
+    }
+  ],
+  "expected": {
+    "exit_codes": [
+      0
+    ],
+    "statuses": [
+      "cochange_present"
+    ],
+    "test_location_decision": "confirmed",
+    "boundary_status": "inside",
+    "fully_verified": false,
+    "test_root_status": "missing",
+    "manifest_schema_version": "1.1",
+    "location_paths": {
+      "execution_test_locations": [
+        "test"
+      ],
+      "detected_test_locations": [],
+      "colocated_test_patterns": [
+        "pkg/*_test.go"
+      ],
+      "inline_test_patterns": []
+    }
+  }
+}

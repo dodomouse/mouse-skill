@@ -1,50 +1,73 @@
 ---
 name: wuyong-check-version
-description: 当用户需要检查外置 Codex skill 或外部能力包是否存在上游更新，并只提示升级建议、不自动升级时使用。
+description: 只读检查外置 Codex skill / 能力包与上游 Git 的 equal、ahead、behind、diverged 关系；只给建议，不自动升级。
 ---
 
 # wuyong-check-version
 
-外置 skill 版本检查入口，用于检查 `superpowers`、`cli-anything`、`ralph-codex` / `ralph-loop` 等不在本仓库 vendor 的第三方 skill / 能力包是否落后于上游。
+`wuyong-check-version` 是独立于 habit 并发的只读版本审计能力：
 
-## 优先入口
+```yaml
+habit_mode_requirement: none
+mutation_allowed: false
+automatic_upgrade: false
+```
 
-- 优先运行 `python3 wuyong-check-version/scripts/check_versions.py --format text`。
-- 需要机器可读结果时运行 `python3 wuyong-check-version/scripts/check_versions.py --format json`。
-- 只检查单项时使用 `--only superpowers`、`--only cli-anything`、`--only ralph-codex` 或 `--only ralph-loop`。
+它检查 `superpowers`、`cli-anything`、`ralph-codex` / `ralph-loop` 等未 vendor 的第三方能力包；不接管 wizard/workflow lifecycle。
 
-## 核心约束
+## 调用
 
-- 本 skill 只读取本机安装路径和公开上游 Git metadata。
-- 本 skill 不把安装位置固定到单一路径。默认从 `~/.codex/skills`、`~/.agents/skills`、`$CODEX_HOME/skills`、Codex profile skills、vendor / workspace 根以及 `WUYONG_CHECK_VERSION_ROOTS` 扩展根按 skill 名称和别名动态发现。
-- 本 skill 可以联网执行只读 `git ls-remote`。
-- 本 skill 不执行升级，不运行 `git pull`、`npx skills add`、安装脚本或删除旧版本。
-- 第三方 skill 不得复制进本仓库；外部来源只记录在 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`。
-- 如果无法访问上游，只能报告 `upstream_unreachable`，不能猜测有更新。
-- 如果动态候选路径都不存在，只能报告 `not_installed`，不能提示“可升级”。
-- 如果本地不是 Git repo 或无法读取版本，只能报告 `unknown_local_version`。
+```bash
+python3 wuyong-check-version/scripts/check_versions.py --format text
+python3 wuyong-check-version/scripts/check_versions.py --format json
+python3 wuyong-check-version/scripts/check_versions.py --only superpowers --format json
+```
 
-## 标准流程
+从 `~/.codex/skills`、`~/.agents/skills`、`$CODEX_HOME/skills`、Codex profile、vendor/workspace 与 `WUYONG_CHECK_VERSION_ROOTS` 动态发现安装，不固定单一路径。联网只允许只读 `git ls-remote` 与 Git ancestry 比较。
 
-1. 确认用户要检查的外置 skill 名称；未指定时检查默认集合。
-2. 运行脚本并优先查看 `status`、每个 target 的 `status`、`local_head`、`remote_head` 和 `upgrade_hint`。
-3. 如果 `status=update_available`，只把升级命令作为建议交给用户确认。
-4. 如果 `status=upstream_unreachable`，报告网络或上游不可达，不写成已验证无更新。
-5. 如果用户要求实际升级，必须作为新的明确任务处理，并遵守对应外部 skill 的安装来源和授权边界。
+## 精确关系
 
-## 状态定义
+成功取得本地与上游 HEAD 后必须输出 relation、ahead_count、behind_count 与 comparison basis：
 
-- `up_to_date`：本地 Git HEAD 与上游默认分支 HEAD 一致。
-- `update_available`：本地 Git HEAD 与上游默认分支 HEAD 不一致，且上游 HEAD 可确认。
-- `not_installed`：所有动态候选路径都不存在，未发现本地安装路径。
-- `unknown_local_version`：发现路径但无法确认本地 Git HEAD。
-- `upstream_unreachable`：本地可读，但上游 metadata 不可达或检查被 `--no-network` 禁用。
-- `check_error`：检查过程出现未预期错误。
-- `partial`：仅用于顶层汇总，表示多个目标混合出现最新、未安装或不可达等状态，需查看各 target 明细。
+| relation | 含义 | legacy `status` | `upgrade_available` |
+| --- | --- | --- | --- |
+| `equal` | 两个 HEAD 相同 | `up_to_date` | false |
+| `ahead` | 本地仅领先 | `local_ahead` | false |
+| `behind` | 本地仅落后 | `update_available` | true |
+| `diverged` | 双方各有提交 | `diverged` | true |
 
-## 验证证据
+- equal: `ahead_count=0, behind_count=0`。
+- ahead: `ahead_count>0, behind_count=0`。
+- behind: `ahead_count=0, behind_count>0`。
+- diverged: 两个计数都大于 0；只能建议人工比较，不能直接渲染升级命令。
+- `remote_head` 与 `upstream_head` 在兼容周期内双写同一 SHA。
+- 无法比较时计数为 `null`，不能用 0 冒充已证明无差异。
 
-- 最低验证命令：`python3 test/test_check_version_skill.py`。
-- skill 自检命令：`bash wuyong-check-version/scripts/self-test.sh`。
-- 通过证据：测试输出显示所有用例通过，或脚本 JSON 中每个目标都有明确状态。
-- 不能作为证据：未执行的升级计划、未核验的上游版本猜测、角色扮演 checklist。
+其他 relation / legacy 映射：
+
+- `upstream_unreachable` → `upstream_unreachable`；
+- `not_git` → `unknown_local_version`；
+- `not_installed` → `not_installed`；
+- 未预期错误 → `check_error`。
+
+顶层聚合优先级为 diverged、update_available、up_to_date、单一同态、partial。只有所有目标均为 equal 或 ahead，才可表述“没有外置 skill 上游更新”。
+
+## 安全边界
+
+- 只读取本机候选路径、Git metadata 与公开上游。
+- 不执行升级，不自动升级；不运行 `git pull`、安装器、`npx skills add` 或删除旧版本。
+- behind 只给 upgrade hint，等待用户另行授权；diverged 不给自动升级命令。
+- 上游不可达时报告 `upstream_unreachable`，不能猜测无更新。
+- 第三方内容只登记于 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`，不得 vendor。
+- 任何未执行的建议、猜测或角色扮演都不是版本证据。
+
+## 输出与验证
+
+机器输出优先查看 `relation`、legacy `status`、`local_head`、`remote_head` / `upstream_head`、ahead/behind counts、`upgrade_available` 和 `upgrade_hint`。
+
+版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`。
+
+```bash
+python3 test/test_check_version_skill.py
+bash wuyong-check-version/scripts/self-test.sh
+```

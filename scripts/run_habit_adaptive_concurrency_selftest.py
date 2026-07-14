@@ -71,9 +71,10 @@ def main() -> int:
     }
     for alias, floor in alias_cases.items():
         policy = habit_policy(alias)
+        expected_ceiling = 8 if floor == 8 else None
         if not policy:
             problems.append(f"alias failed: {alias}")
-        elif policy["agent_floor"] != floor or policy["baseline_target"] != floor or policy["mode_hard_ceiling"] is not None:
+        elif policy["agent_floor"] != floor or policy["baseline_target"] != floor or policy["mode_hard_ceiling"] != expected_ceiling:
             problems.append(f"bad canonical policy for {alias}")
 
     plan_phase = plan_adaptive_concurrency({"habit_mode": "full", "task_phase": "plan-only", "active_agent_count": 0})
@@ -290,10 +291,42 @@ def main() -> int:
             "additional_specialist_count": 2,
         }
     )
-    if ultra["desired_target_agent_count"] <= 20 or ultra["mode_hard_ceiling"] is not None or ultra["no_static_agent_ceiling"] is not True:
-        problems.append("ultra desired target must be allowed to exceed old static cap")
+    if (
+        ultra.get("declared_target_agent_count") != 8
+        or ultra.get("concurrent_pool_target") != 8
+        or ultra.get("continuous_refill_target") != 8
+    ):
+        problems.append("Ultra v2 declared, concurrent and refill targets must all equal 8")
+    if (
+        ultra.get("mode_hard_ceiling") != 8
+        or ultra.get("no_static_agent_ceiling") is not False
+        or ultra.get("static_agent_cap_enabled") is not True
+    ):
+        problems.append("Ultra v2 must expose a static simultaneous-agent ceiling of 8")
     if ultra["spawn_delta"] != 0 or ultra["runnable_now"] or ultra["planning_required"] is not True:
         problems.append("semantic shards without materialized work units must require planning and must not spawn")
+    ultra_concurrent_pool = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 40,
+            "continuous_refill": True,
+            "ready_work_units": ready(24),
+        }
+    )
+    if ultra_concurrent_pool.get("declared_target_agent_count") != 8:
+        problems.append("Ultra must always declare target agent count 8")
+    if ultra_concurrent_pool.get("concurrent_pool_target") != 8 or ultra_concurrent_pool.get("continuous_refill_target") != 8:
+        problems.append("Ultra concurrent and refill pool targets must be exactly 8")
+    if ultra_concurrent_pool.get("effective_target_agent_count") != 8:
+        problems.append("Ultra effective simultaneous target must not exceed 8 even when capacity and work exceed 8")
+    if ultra_concurrent_pool.get("spawn_batch_size") != 8 or len(ultra_concurrent_pool.get("runnable_now", [])) != 8:
+        problems.append("Ultra first spawn wave must contain exactly 8 agents")
+    if len(ultra_concurrent_pool.get("remaining_ready_work_units", [])) != 16:
+        problems.append("Ultra work beyond the first 8 agents must remain available to later refill waves")
+
 
     ceiling = plan_adaptive_concurrency({"habit_mode": "lite", "task_phase": "execution", "active_agent_count": 2, "ready_work_units": ready(12), "runtime_spawn_capacity": 12, "task_agent_ceiling": 8})
     if ceiling["effective_target_agent_count"] > 8:
