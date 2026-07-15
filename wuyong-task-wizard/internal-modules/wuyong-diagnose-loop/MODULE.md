@@ -1,60 +1,38 @@
 ---
 name: wuyong-diagnose-loop
-description: 当用户需要对失败进行诊断循环，按 reproduce、minimize、hypothesize、instrument、fix、regress 推进，并区分环境、夹具、产品、自动化测试和未知原因时使用。
+description: 系统诊断的 Wuyong 兼容桥：优先委派 Superpowers systematic-debugging，保留 Runtime Observation、证据分流与失败分类。
 ---
 
 # wuyong-diagnose-loop
 
-`wuyong-diagnose-loop` 固定失败诊断循环：reproduce -> minimize -> hypothesize -> instrument -> fix -> regress。
+通用 root-cause 方法由 `superpowers:systematic-debugging` 提供，调用决策由 `wuyong-external-capability-adapter` 生成。本 module 保留为 lossless legacy fallback，不再维护第二份诊断教程。
 
-## 优先入口
+## Wuyong 保留职责
 
-- 诊断报告模板：`templates/diagnosis-report-template.md`
-- 测试用例整理：`wuyong-testcase-normalizer`
-- 证据审计：`wuyong-evidence-guardian`
-- Web 诊断策略：`references/web-diagnostics.md`
-- 单 slice 修复：`wuyong-tdd-slice`
+- Runtime Observation Contract 决定可采集的 logs、healthcheck、console、network、process、port 与 redacted readonly DB probe。
+- 变更型 instrumentation、写凭据或 mutation 必须重新经过 Policy Decision；只读观察不能暗中升级权限。
+- failure classification 固定区分 environment、test-fixture、product-bug、autotest-bug 与 unknown。
+- 动态 Web app 必须等待稳定状态再采集 DOM、截图、console 或 network evidence。
+- raw evidence 只写 `ARTIFACT_ROOT`；摘要、manifest 和 artifact link 才能进入 context。
+- 不能把环境阻塞、partial 或 provider summary 写成 Verification Gate pass。
 
-## 核心约束
+## 调用合同
 
-- 先复现，再修复。
-- 不复现不修复。
-- 不靠猜测改代码。
-- 每个假设必须绑定观测或证据。
-- 插桩必须可回收，不得留下无关调试输出。
-- 修复后必须跑回归验证。
-- 失败原因必须区分 environment、test-fixture、product-bug、autotest-bug、unknown。
-- Web 失败必须区分 server lifecycle、selector/timing、browser state/auth、network/API、product UI behavior 和 automation harness 问题。
-- 动态 Web app 的 DOM、截图、console 或 network 观测必须在等待稳定状态后采集；不得把 timing race 误判为产品 bug。
-- 运行态观察必须通过 Runtime Observation Contract：只读采集 tail_logs、test_logs、dev_server_healthcheck、browser_console、network_trace、process_status、port_check 或 redacted readonly_db_probe；write credentials 或 mutation 默认 blocked。
-- 不能把环境阻塞写成代码修复成功。
-- 不能把 partial 写成 pass。
-- raw evidence 写 `ARTIFACT_ROOT`。
+1. Wuyong admission 先于 MethodInvocation。
+2. adapter 选择 `external_primary` 或 `legacy_fallback`。
+3. 有副作用的修复只走一个 maker；宿主交接失败后不得重复已发生的副作用。
+4. 输出复现证据、failure class、observations、remaining gaps 和 regression handoff。
 
-## 标准流程
+## 权限边界
 
-1. 复现失败。
-2. 最小化失败输入。
-3. 分类失败类型。
-4. 提出最多 3 个假设。
-5. 给每个假设设计观测。
-6. 先运行 Runtime Observation Contract，再插桩或采集证据；raw logs、截图、trace 和 network payload 进入 ARTIFACT_ROOT。
-7. 修复最小原因。
-8. 运行回归。
-9. 写 diagnosis report。
-10. 交给 `wuyong-evidence-guardian` 审计。
+provider 和 legacy fallback 不得扩大 allowed paths、网络、凭据、Git、commit、push 或发布授权；未知副作用必须标记 `unknown_outcome`。
 
 ## 按需读取
 
-- `references/README.md`：需要选择 failure classification、hypothesis 和 regression 边界时读取。
-- `references/web-diagnostics.md`：失败涉及 local web app、SPA、浏览器自动化、selector、console、network、HAR、截图、登录态或 E2E timing 时读取。
-- `templates/diagnosis-report-template.md`：需要生成 diagnosis report 时使用。
+- `references/web-diagnostics.md`：Web/runtime observation 的 Wuyong 特有边界。
+- `templates/diagnosis-report-template.md`：diagnosis/evidence handoff。
 
-## 交付与验证
-
-最终交付必须包含复现命令、最小失败、分类、假设、观测、修复、回归、证据和剩余风险。
-
-最低验证：
+## 验证
 
 ```bash
 bash wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/scripts/self-test.sh

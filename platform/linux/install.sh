@@ -3,6 +3,56 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_dir="$(cd "$script_dir/../.." && pwd)"
+external_dependency_mode="ensure"
+skip_external_dependencies=false
+if [[ "${WUYONG_SKIP_EXTERNAL_DEPENDENCIES:-0}" == "1" ]]; then
+  skip_external_dependencies=true
+fi
+offline_external_dependencies=false
+install_scope="user"
+installer_args=()
+
+while (($#)); do
+  case "$1" in
+    --skip-external-dependencies)
+      skip_external_dependencies=true
+      shift
+      ;;
+    --check-external-dependencies)
+      external_dependency_mode="check"
+      shift
+      ;;
+    --plan-external-dependencies|--dry-run-external-dependencies)
+      external_dependency_mode="plan"
+      shift
+      ;;
+    --offline-external-dependencies)
+      offline_external_dependencies=true
+      shift
+      ;;
+    --scope)
+      if (($# < 2)); then
+        echo "--scope requires user, codex-home, or repo" >&2
+        exit 2
+      fi
+      install_scope="$2"
+      installer_args+=("$1" "$2")
+      shift 2
+      ;;
+    *)
+      installer_args+=("$1")
+      shift
+      ;;
+  esac
+done
+
+case "$install_scope" in
+  user|codex-home|repo) ;;
+  *)
+    echo "Unsupported --scope: $install_scope. Expected user, codex-home, or repo." >&2
+    exit 2
+    ;;
+esac
 
 resolve_python3() {
   local candidate
@@ -21,7 +71,26 @@ resolve_python3() {
 
 python_cmd="$(resolve_python3)" || exit $?
 
-"$python_cmd" "$repo_dir/scripts/migrate_visible_skills.py" --apply
+if [[ "$skip_external_dependencies" != true ]]; then
+  bootstrap_args=(
+    "$repo_dir/scripts/external_dependency_bootstrap.py"
+    --mode "$external_dependency_mode"
+    --scope "$install_scope"
+    --format text
+  )
+  if [[ "$offline_external_dependencies" == true ]]; then
+    bootstrap_args+=(--offline)
+  fi
+  "$python_cmd" "${bootstrap_args[@]}"
+fi
+
+if [[ "$external_dependency_mode" != "ensure" ]]; then
+  exit 0
+fi
+
+if [[ "$install_scope" != "repo" ]]; then
+  "$python_cmd" "$repo_dir/scripts/migrate_visible_skills.py" --apply
+fi
 
 installed_count=0
 discoverable_skills="$("$python_cmd" "$repo_dir/scripts/wuyong_skill_versions.py" names --format lines)"
@@ -33,7 +102,7 @@ while IFS= read -r skill_name; do
     echo "Missing discoverable skill installer for $skill_name" >&2
     exit 1
   fi
-  bash "$install_script" "$@"
+  bash "$install_script" "${installer_args[@]}"
   installed_count=$((installed_count + 1))
 done <<< "$discoverable_skills"
 

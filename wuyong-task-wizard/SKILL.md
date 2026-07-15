@@ -106,13 +106,43 @@ ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact
 - 无法确定/写入 IMPLEMENTATION_ROOT 时 blocked，不回退全局 context/artifact。
 - KNOWLEDGE_ROOT proposal-first；未经治理和用户确认不提升 verified knowledge。
 
-Slice 与 Path Boundary 必须包含 `allowed_reads`、`allowed_writes`、`allowed_files`、`no_touch`、`max_change_budget`、`verification_command`、`done_when`、`stop_when` 与 evidence requirement。超过 `max_change_budget` 返回 `out_of_scope`。
+Slice 与 Path Boundary 必须包含 `allowed_reads`、`allowed_writes`、`allowed_files`、`no_touch`、`max_change_budget`、`verification_command`、`done_when`、`stop_when` 与 evidence requirement。进入 autonomous recovery 的 slice 还必须固定 absolute `implementation_root`、位于其内的 canonical `execution_cwd`，并在 admission 把 argv[0] 解析为 absolute executable + SHA-256。超过 `max_change_budget` 返回 `out_of_scope`。
 
 ## Policy Decision 与 Test Oracle
 
 任何 file/shell/git/browser/context/knowledge/takeover 操作前都必须得到 Policy Decision：`allow|block|needs_user_decision`。mutation 不从“任务很大”推导授权。
 
 行为相关写入在实现前定义 Test Oracle Contract：acceptance、edge、negative、regression 与 verification command。Test Co-change Gate 固定使用 `<IMPLEMENTATION_ROOT>/test`；无 test evidence 或明确 `waived_by_user` 时不能 fully verified。
+
+## 外部 Method Provider 与兼容桥
+
+通用工程方法优先委派给 Superpowers，Wuyong 只保留治理 envelope。源码仓库中的审计来源以 `../external-projects/wuyong-external-capabilities.json` 为准；安装态运行时的信任根是随 Wizard 安装的 `scripts/provider_trust.py` 固定锚点、canonical receipt 与 live rehash，不依赖 repo-only manifest 路径。运行时不得自行安装、升级或覆盖第三方 provider；缺失 provider 只由用户已授权的 mouse-skill 安装入口补装。
+
+- brainstorming、planning、plan execution、TDD、debugging、review、verification、branch finishing 与 skill authoring 通过 `wuyong-external-capability-adapter` 生成 `MethodInvocation`；
+- 可调用且身份可信时使用精确 `superpowers:*` skill，`invocation_mode=external_primary`；宿主交接不能开始时保留 lossless fallback；
+- 缺失、版本不兼容或 host 不可调用时回退 Wuyong 薄桥，不伪造 provider 已调用；
+- Policy Decision、Path Boundary、Test Oracle、Runtime Observation、artifact、Verification 与 Publish Package Gate 始终由 Wuyong 掌权；
+- provider 输出只是 evidence input，不能扩大 Git、网络、路径、凭据或发布权限。
+
+受 SafeNet 保护的 v1 route engine 保持兼容只读；provider-aware 路由使用 `../scripts/wuyong_method_route_bridge.py` 追加方法计划。重叠内部 module 只保留 Wuyong-specific envelope、fallback 与 evidence handoff，不再复制 Superpowers 的通用步骤。
+
+## 自主执行与有界恢复
+
+当用户给出最终目标并授权执行时，wizard 默认自主选择方案并连续推进，不要求逐步确认。只有 Slice/Path/Policy/Test Oracle/independent verifier 全部满足，才可由 `wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py` 附加 `managed-bounded-autonomous` recovery strategy：
+
+- 默认最多 10 轮；same-failure 3 次或 no-progress 2 次熔断；约 30 秒输出进度；
+- `automatic_execution=false` 表示 state machine 不直接执行命令；host 仍逐轮受控调度，但 `default_continue=true`，正常成功/可恢复失败无需用户逐步确认；
+- crash/timeout/连接中断等未知结果先进入 `unknown_outcome` 并 verify-before-replay；非幂等副作用不自动重放；
+- commit、push、publish、凭据写入、生产 mutation、安全/Policy/Path block 与需用户业务决策的失败永不自动循环；
+- maker、checker、Ralph Loop 或 CLI exit 0 都无完成权限，最终仍由 Verification Gate 决定。
+
+这里的“最多 10 轮”是状态机硬上限，不是当前仓内 producer 的可用性声明。`automatic_loop_decision.status=admitted` 只表示合同可进入状态机，`runnable_scope=contract-state-machine-only`。当前 `autonomous_host_runner.py` 只能执行只读 verification command，token/cost 写 `unavailable`，行为写入在没有受信 workspace diff provider 时 pre-exec block，因此端到端多轮执行状态为 `host_capability_required`。只有宿主绑定受信 token/cost telemetry provider；若涉及行为写入，再绑定能从真实 workspace 独立生成/验证 diff 的 provider 后，才可连续 retry 或进入 Verification Gate candidate。`verification_command` 在 admission 时规范化为单一 argv array；包含反斜杠路径的 legacy string 固定拒绝，Windows 路径必须直接使用 argv array。
+
+显式 `$wuyong-loop-task` 保留旧 facade/reader 兼容语义；普通最终目标的内部 recovery strategy 不创建第二个 public lifecycle，也不自动激活公开 modifier。
+
+## CLI-Anything 调试适配
+
+仅当系统、GUI、服务或 harness 调试确实需要时 lazy-load CLI-Anything。先验证 provider identity，再由 `scripts/cli_provider_adapter.py` 与 `scripts/cli_readonly_audit_runner.py` 建立 audit challenge → handshake → quarantine/ready → structured run → postcondition handoff。新生成或新发现的目标 CLI 默认 quarantined。production 审计必须同时获得宿主提供的内核沙箱 backend 和固定 verifier identity；verifier 必须读取并机械检查 runner 写入的受控 observations 文件，而不是只回显摘要。当前仓库未提供可达的生产沙箱 backend，因此默认 `run_audit()` 在写 artifact 或执行 target 前返回 `host_capability_required` 语义并保持 quarantine；单测注入 `_run_bounded` 仅验证审计算法，不能作为运行权限。未来宿主 backend 还必须使用 argv + `shell=False`、固定 realpath/cwd/allowed paths、环境 allowlist 与 ARTIFACT_ROOT raw output，并通过 Policy 精确授权 capability receipt SHA256。共享 `scripts/wuyong_process_containment.py` 已保证 Windows Job Object / POSIX process-group 在 timeout 与正常 leader exit 后都执行整树清理，但 POSIX process group 不是阻止 `setsid()` 的 kernel sandbox，不能替代缺失的 production backend。超时按 unknown outcome 处理，退出 0 最多是 verification candidate。adapter 不在运行时生成、安装或升级 CLI。
 
 ## Workflow Admission / Control
 
@@ -225,6 +255,8 @@ result_or_next_decision:
 - `wuyong-runtime-trace`、`wuyong-policy-enforcer`、`wuyong-context-budgeter`：控制与预算。
 - `wuyong-verification-orchestrator`、`wuyong-change-impact-reviewer`、`wuyong-ci-adapter`、`wuyong-environment-doctor`：验证/影响/环境。
 - canonical habit、playdown、workflow runtime 与 Test Co-change Gate 只在相应 phase 深读。
+- `internal-modules/wuyong-external-capability-adapter/`：需要 Superpowers 方法委派或 CLI-Anything provider identity handoff 时读取。
+- `../external-projects/wuyong-external-capabilities.json`：只在 provider 检测、安装审计或兼容性判断时读取；不得把 manifest 当任意命令源。
 
 ## 交付与验证
 
@@ -234,4 +266,8 @@ python3 scripts/run_forced_workflow_semantics_selftest.py
 python3 scripts/run_wizard_delegation_decision_selftest.py
 python3 scripts/run_task_wizard_multi_agent_refill_selftest.py
 python3 scripts/run_skill_slimming_selftest.py
+python3 test/test_external_method_adapter.py
+python3 test/test_superpowers_bridge_contract.py
+python3 test/test_superpowers_route_contract.py
+python3 test/test_cli_provider_adapter.py
 ```

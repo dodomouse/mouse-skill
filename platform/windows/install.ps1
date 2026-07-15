@@ -4,6 +4,10 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoDir = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $fixCodexTuiKeymap = $false
 $skipCodexTuiKeymapCheck = $false
+$externalDependencyMode = "ensure"
+$skipExternalDependencies = ($env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES -eq "1")
+$offlineExternalDependencies = $false
+$installScope = "user"
 $installerArgs = @()
 
 for ($i = 0; $i -lt $args.Count; $i++) {
@@ -14,9 +18,29 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $fixCodexTuiKeymap = $false
   } elseif (($arg -eq "-SkipCodexTuiKeymapCheck") -or ($arg -eq "--skip-codex-tui-keymap-check")) {
     $skipCodexTuiKeymapCheck = $true
+  } elseif ($arg -eq "--skip-external-dependencies") {
+    $skipExternalDependencies = $true
+  } elseif ($arg -eq "--check-external-dependencies") {
+    $externalDependencyMode = "check"
+  } elseif (($arg -eq "--plan-external-dependencies") -or ($arg -eq "--dry-run-external-dependencies")) {
+    $externalDependencyMode = "plan"
+  } elseif ($arg -eq "--offline-external-dependencies") {
+    $offlineExternalDependencies = $true
+  } elseif (($arg -eq "--scope") -or ($arg -eq "-Scope")) {
+    if (($i + 1) -ge $args.Count) {
+      throw "--scope requires user, codex-home, or repo."
+    }
+    $installScope = [string]$args[$i + 1]
+    $installerArgs += $args[$i]
+    $installerArgs += $args[$i + 1]
+    $i++
   } else {
     $installerArgs += $args[$i]
   }
+}
+
+if (@("user", "codex-home", "repo") -notcontains $installScope) {
+  throw "Unsupported --scope: $installScope. Expected user, codex-home, or repo."
 }
 
 function Resolve-Python3Command {
@@ -168,8 +192,23 @@ function Get-DiscoverableSkills {
   return @($items)
 }
 
+if (-not $skipExternalDependencies) {
+  $bootstrap = Join-Path (Join-Path $repoDir "scripts") "external_dependency_bootstrap.py"
+  $bootstrapArgs = @($bootstrap, "--mode", $externalDependencyMode, "--scope", $installScope, "--format", "text")
+  if ($offlineExternalDependencies) {
+    $bootstrapArgs += "--offline"
+  }
+  Invoke-Python3 -PythonArgs $bootstrapArgs | Out-Null
+}
+
+if ($externalDependencyMode -ne "ensure") {
+  exit 0
+}
+
 $discoverableSkills = Get-DiscoverableSkills
-Invoke-Python3 -PythonArgs @((Join-Path (Join-Path $repoDir "scripts") "migrate_visible_skills.py"), "--apply")
+if ($installScope -ne "repo") {
+  Invoke-Python3 -PythonArgs @((Join-Path (Join-Path $repoDir "scripts") "migrate_visible_skills.py"), "--apply")
+}
 
 foreach ($skillName in $discoverableSkills) {
   $skillDir = Join-Path $repoDir $skillName

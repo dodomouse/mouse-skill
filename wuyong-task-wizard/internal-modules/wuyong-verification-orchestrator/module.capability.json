@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/VERSION"
     },
-    "version": "0.3"
+    "version": "0.4"
   },
   "notes": {
-    "human_summary": "内部统一验收矩阵和完成判定器：选择 verification profile，把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，输出 evidence matrix 和 completion_decision。",
+    "human_summary": "Verification 治理薄桥：使用 Superpowers completion preflight，但 acceptance matrix、evidence provenance、partial/blocked/unverified 语义与最终完成权限仍归 Wuyong Verification Gate。",
     "manual_review_required": false,
     "unknowns": []
   },

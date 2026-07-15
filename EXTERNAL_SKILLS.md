@@ -1,10 +1,10 @@
 # 外部互联网 Skill 说明
 
-本文件只记录互联网第三方 skill 或工具的说明、来源链接和安装入口。本仓库不保存这些第三方源码，也不维护本地安装包装脚本。
+本文件只记录互联网第三方 skill 或工具的说明、来源链接和安装入口。本仓库不保存这些第三方源码、上游 installer 副本或生成 wrapper。用户明确授权的唯一例外是根安装器调用 `scripts/external_dependency_bootstrap.py`：它只用内置 trust anchors 编排官方安装入口，负责 detect / install-missing / verify，不复制或改写上游 installer。
 
 非 skill 的外部上游项目放在 [external-projects/](./external-projects/)。例如 TACO 不是可安装 skill，本仓只在 `external-projects/taco-observational-context-compression.md` 和 `upstream-audits/taco-observational-context-compression.md` 记录 no-vendor 采用关系。
 
-如果 AI 被要求安装外部 skill，应优先使用下面列出的官方页面、GitHub 链接或安装命令，并在执行前确认本机具备对应前置条件，例如 `npx`、`git`、Node.js 或目标工具链。
+如果 AI 被要求安装外部 skill，应优先使用下面列出的官方页面、GitHub 链接或安装命令，并在执行前确认本机具备对应前置条件。例外：运行 mouse-skill 根 `install.*` 已表示用户授权检测并补装缺失的 Superpowers、CLI-Anything 与 Ralph Loop；安装器仍须遵守固定来源、只补缺失、已安装不升级、安装后复验和 fail-closed。
 
 ## Claude Code Top 10 Skills
 
@@ -64,26 +64,28 @@
 - 官方 Hub：<https://clianything.cc/>
 - 类型：Codex skill / CLI-Hub / GUI harness 方法集合
 - 作用：把 GUI 应用、服务或源码仓库包装成 agent 可调用的 CLI harness；也可通过 CLI-Hub 浏览、安装和管理社区已构建的 CLI。
-- Codex skill 安装入口：
+- 当前审计版本：`v0.4.0`，commit `dc7392489222dbcc520817609290755d6dd8b0bb`
+- Codex canonical 安装入口：clone 官方仓库到仓库外临时目录，然后调用上游 bundled installer：
 
-```bash
-npx skills add HKUDS/CLI-Anything --skill cli-anything -g -y
+```powershell
+git clone --depth 1 --branch v0.4.0 https://github.com/HKUDS/CLI-Anything.git <external-temp>CLI-Anything
+& <external-temp>\CLI-Anything\codex-skill\scripts\install.ps1
 ```
 
-- CLI-Hub 安装入口：
+```bash
+git clone --depth 1 --branch v0.4.0 https://github.com/HKUDS/CLI-Anything.git <external-temp>/CLI-Anything
+bash <external-temp>/CLI-Anything/codex-skill/scripts/install.sh
+```
+
+- CLI-Hub 是另一用途，可按官方说明安装：
 
 ```bash
 pip install cli-anything-hub
 cli-hub install <name>
 ```
 
-- 其他官方 skill 安装模式：官方 README 说明 2026-04-18 后统一使用顶层 `skills/` 目录，可用下面格式安装指定 skill：
-
-```bash
-npx skills add HKUDS/CLI-Anything --skill <skill-name> -g -y
-```
-
-- 本仓使用边界：只记录链接、用途和安装入口；不 vendor `HKUDS/CLI-Anything` 源码，不把其 `agent-harness/` 或示例 CLI 复制进本仓。需要构建或验证具体 harness 时，优先使用本机已安装的 `cli-anything` skill 或按官方仓库说明 clone 到仓库外部工作目录。
+- 旧 `npx skills add HKUDS/CLI-Anything ...` 不再作为本仓 Codex 安装 source of truth。
+- 本仓使用边界：不 vendor 上游源码、installer、`agent-harness/` 或示例 CLI；安装只在仓库外临时 clone，上游 installer 先写事务私有 `CODEX_HOME`，staged skill 通过 identity 复验后再以 nonce/目录 identity 原子认领正式 root。无法证明所有权的并发 footprint 一律保留。目标安装中须同时存在 canonical `SKILL.md` 与 `references/HARNESS.md` 才算 identity verified。新目标 CLI 默认 quarantined。production `run_audit()` 在没有宿主提供的内核沙箱 backend 与固定 verifier trust anchor 时会在创建审计 artifact 或执行目标前拒绝；仓内 `_run_bounded` 注入只用于单测审计逻辑，不是生产沙箱。未来 backend 仍须绑定 CLI-Anything self-check、目标原生 E2E、读取受控 observations 的 host-pinned verifier、只读负向探针与 ARTIFACT_ROOT 证据，并由 Policy 精确授权 capability receipt SHA256。provider 不 ready 或 host backend 缺失时保持 `host_capability_required`，不在调试时临时安装/生成/升级。
 
 ### addyosmani/agent-skills
 
@@ -145,14 +147,28 @@ TACO 属于非 skill 外部项目：<https://github.com/multimodal-art-projectio
 - 官方仓库：<https://github.com/obra/superpowers>
 - 类型：skills 框架 / skills 集合
 - 作用：提供 brainstorming、plans、TDD、review、workflow 等工程化 skills
-- 安装入口：按官方仓库 README 操作
+- 按 install kind 分离的审计版本：marketplace plugin `5.1.3`；legacy official copy/clone `6.1.1`，固定 commit `d884ae04edebef577e82ff7c4e143debd0bbec99`
+- Codex canonical identity：`superpowers@openai-curated`
+- 官方 marketplace 安装入口：
 
-### ralph-codex
+```text
+codex plugin add superpowers@openai-curated --json
+```
 
-- 官方仓库：<https://github.com/JH427/ralph-codex>
-- 类型：执行控制器
-- 作用：提供 spec-driven、无状态、git 保护的执行循环
-- 安装入口：按官方仓库 README 操作
+- marketplace CLI 在宿主不可用时，mouse-skill 安装器可从官方仓库固定 commit 安装兼容 skill tree；该 fallback 仍须验证官方 remote、commit、`skills/using-superpowers/SKILL.md` 与 install receipt。
+- 本仓使用边界：Superpowers 只提供通用 method provider；Wuyong 保留 Policy/Path/Test Oracle/Runtime Observation/Evidence/Verification/Publish envelope。仅在身份已验证、版本状态为 `audited-equal`、实测版本与对应安装类型的 manifest 锚点精确相等，且当前宿主精确 catalog 可调用时使用 `external_primary`；caller 自报状态、其他版本、宿主不可调用或 provider 不可信时进入 Wuyong compatibility fallback；“目录存在”不等于“skill 已被 host 调用”。
+
+### Ralph Loop
+
+- 官方 PyPI：<https://pypi.org/project/ralph-loop/>
+- 官方仓库：<https://github.com/iwebercodes/ralph>
+- canonical identity：Python distribution `ralph-loop`，console entry point `ralph`
+- 当前审计版本：`0.6.0`；wheel SHA256 `b9e40c4b70e47e7ede8832f33f8c5962db5293a898ef7ca4d91b588ef4ea2a49`
+- 自动补装入口：根安装器逐个下载 manifest 中锁定的 10 个 `py3-none-any` wheel，逐一校验 SHA256，再在 `$CODEX_HOME/external-providers/ralph-loop/0.6.0` 创建专用 venv，以 `--no-index --no-deps` 从已验证的本地 wheel 闭包安装并执行 import + `ralph --version` 烟测。不会调用未锁定传递依赖，也不使用 `pip --user` fallback。
+
+已存在且通过真实 `--version` 烟测的 canonical pipx / Python 安装只报告 equal/outdated/newer，不自动升级或覆盖；缺失时才创建上述隔离环境。仅 PATH 上存在同名 `ralph` 命令不能证明 identity。
+
+当前上游主要监督 Claude Code，因此 mouse-skill 只把 Ralph Loop 作为安装身份和 compatibility evidence；自动循环执行权属于 Wuyong workflow runtime，不能把 `ralph run` 自动接管 Codex。`JH427/ralph-codex` 是另一个项目，可作为外部参考，但不是本集成的 canonical provider，也不能用于满足 `ralph-loop` identity。
 
 ## AI 处理规则
 

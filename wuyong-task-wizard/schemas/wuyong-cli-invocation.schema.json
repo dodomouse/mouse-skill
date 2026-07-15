@@ -1,0 +1,532 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "jsonSchemaNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "$schema": {"type": "string"},
+        "type": {"enum": ["object", "array", "string", "integer", "number", "boolean", "null"]},
+        "const": true,
+        "enum": {"type": "array", "minItems": 1},
+        "required": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "properties": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/jsonSchemaNode"}
+        },
+        "additionalProperties": {"const": false},
+        "items": {"$ref": "#/$defs/jsonSchemaNode"},
+        "minItems": {"type": "integer", "minimum": 0},
+        "maxItems": {"type": "integer", "minimum": 0},
+        "uniqueItems": {"type": "boolean"},
+        "minLength": {"type": "integer", "minimum": 0},
+        "maxLength": {"type": "integer", "minimum": 0},
+        "minimum": {"type": "number"},
+        "maximum": {"type": "number"}
+      }
+    },
+    "commandCapability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation",
+        "side_effect_class",
+        "idempotency",
+        "argument_patterns",
+        "path_argument_indexes"
+      ],
+      "properties": {
+        "operation": {"enum": ["inspect", "diagnose", "healthcheck", "test", "trace", "verify"]},
+        "side_effect_class": {"enum": ["readonly", "idempotent", "non-idempotent"]},
+        "idempotency": {"enum": ["readonly", "idempotent", "non-idempotent"]},
+        "argument_patterns": {"type": "array", "items": {"type": "string", "maxLength": 512}},
+        "path_argument_indexes": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 1},
+          "uniqueItems": true
+        }
+      }
+    },
+    "toolCapability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "capability_id",
+        "provider_version",
+        "target_application",
+        "source",
+        "json_output",
+        "dry_run",
+        "undo_or_backup",
+        "timeout",
+        "secrets_policy",
+        "validation_command",
+        "trust_state",
+        "output_schema",
+        "commands"
+      ],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "capability_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
+        "provider_version": {"type": "string", "minLength": 1},
+        "target_application": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target_id", "target_version"],
+          "properties": {
+            "target_id": {"type": "string", "minLength": 1},
+            "target_version": {"type": "string", "minLength": 1}
+          }
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider_id", "provider_receipt_sha256"],
+          "properties": {
+            "provider_id": {"const": "cli-anything"},
+            "provider_receipt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "json_output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "schema_version_field", "schema_version"],
+          "properties": {
+            "required": {"const": true},
+            "schema_version_field": {"type": "string", "minLength": 1},
+            "schema_version": {"type": "string", "minLength": 1}
+          }
+        },
+        "dry_run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["supported", "arguments"],
+          "properties": {
+            "supported": {"type": "boolean"},
+            "arguments": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "undo_or_backup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["supported", "strategy"],
+          "properties": {
+            "supported": {"type": "boolean"},
+            "strategy": {"type": "string", "minLength": 1}
+          }
+        },
+        "timeout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default_seconds", "maximum_seconds"],
+          "properties": {
+            "default_seconds": {"type": "integer", "minimum": 1, "maximum": 300},
+            "maximum_seconds": {"type": "integer", "minimum": 1, "maximum": 300}
+          }
+        },
+        "secrets_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["environment", "output"],
+          "properties": {
+            "environment": {"const": "allowlist"},
+            "output": {"const": "redact-and-quarantine"}
+          }
+        },
+        "validation_command": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["argv", "timeout_seconds", "executable_sha256"],
+          "properties": {
+            "argv": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+            "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 300},
+            "executable_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "trust_state": {"const": "verified"},
+        "output_schema": {"$ref": "#/$defs/jsonSchemaNode"},
+        "commands": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "additionalProperties": {"$ref": "#/$defs/commandCapability"}
+        }
+      }
+    },
+    "readonlyAuditEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "readonlyAuditChecks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cli_anything_self_check",
+        "target_native_e2e",
+        "independent_verifier",
+        "readonly_negative_probe",
+        "mutation_probe",
+        "output_schema_validation"
+      ],
+      "properties": {
+        "cli_anything_self_check": {"const": "pass"},
+        "target_native_e2e": {"const": "pass"},
+        "independent_verifier": {"const": "pass"},
+        "readonly_negative_probe": {"const": "pass"},
+        "mutation_probe": {"const": "denied"},
+        "output_schema_validation": {"const": "pass"}
+      }
+    },
+    "readonlyAuditChallenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "challenge_type",
+        "provider",
+        "target",
+        "generation",
+        "tool_capability_sha256",
+        "commands_required",
+        "required_checks"
+      ],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "challenge_type": {"const": "wuyong-cli-readonly-behavior-audit-challenge"},
+        "provider": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider_id", "provider_version", "provider_commit", "provider_receipt_sha256"],
+          "properties": {
+            "provider_id": {"const": "cli-anything"},
+            "provider_version": {"const": "0.4.0"},
+            "provider_commit": {"const": "dc7392489222dbcc520817609290755d6dd8b0bb"},
+            "provider_receipt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target_id", "target_version", "target_realpath", "executable_sha256"],
+          "properties": {
+            "target_id": {"type": "string", "minLength": 1},
+            "target_version": {"type": "string", "minLength": 1},
+            "target_realpath": {"type": "string", "minLength": 1},
+            "executable_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "generation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["input_sha256", "harness_sha256"],
+          "properties": {
+            "input_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "harness_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "tool_capability_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "commands_required": {"type": "array", "minItems": 1, "items": {"type": "string"}, "uniqueItems": true},
+        "required_checks": {"$ref": "#/$defs/readonlyAuditChecks"}
+      }
+    },
+    "readonlyAuditReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "receipt_type",
+        "execution_mode",
+        "challenge",
+        "challenge_sha256",
+        "audit_result_path",
+        "audit_result_sha256",
+        "commands_covered",
+        "checks",
+        "evidence",
+        "evidence_sha256",
+        "execution_token"
+      ],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "receipt_type": {"const": "wuyong-cli-readonly-behavior-audit"},
+        "execution_mode": {"const": "adapter-internal-kernel-sandboxed-runner"},
+        "challenge": {"$ref": "#/$defs/readonlyAuditChallenge"},
+        "challenge_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "audit_result_path": {"type": "string", "minLength": 1},
+        "audit_result_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "commands_covered": {"type": "array", "minItems": 1, "items": {"type": "string"}, "uniqueItems": true},
+        "checks": {"$ref": "#/$defs/readonlyAuditChecks"},
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cli_anything_self_check", "target_native_e2e", "independent_verifier", "readonly_negative_probe"],
+          "properties": {
+            "cli_anything_self_check": {"$ref": "#/$defs/readonlyAuditEvidence"},
+            "target_native_e2e": {"$ref": "#/$defs/readonlyAuditEvidence"},
+            "independent_verifier": {"$ref": "#/$defs/readonlyAuditEvidence"},
+            "readonly_negative_probe": {"$ref": "#/$defs/readonlyAuditEvidence"}
+          }
+        },
+        "evidence_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "execution_token": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}
+      }
+    },
+    "toolCapabilityReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "receipt_type",
+        "authority",
+        "provider",
+        "target",
+        "generation",
+        "tool_capability",
+        "tool_capability_sha256",
+        "command_semantic_template",
+        "command_semantic_template_sha256",
+        "output_schema_sha256",
+        "validation_contract",
+        "validation_contract_sha256",
+        "rollback_contract",
+        "rollback_contract_sha256",
+        "readonly_behavior_audit_receipt",
+        "readonly_behavior_audit_receipt_sha256",
+        "authority_hmac"
+      ],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "receipt_type": {"const": "wuyong-tool-capability-authority"},
+        "authority": {"const": "wuyong-cli-provider-adapter-runtime"},
+        "provider": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider_id",
+            "provider_version",
+            "provider_commit",
+            "provider_receipt_path",
+            "provider_receipt_sha256"
+          ],
+          "properties": {
+            "provider_id": {"const": "cli-anything"},
+            "provider_version": {"const": "0.4.0"},
+            "provider_commit": {"const": "dc7392489222dbcc520817609290755d6dd8b0bb"},
+            "provider_receipt_path": {"type": "string", "minLength": 1},
+            "provider_receipt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "target_id",
+            "target_version",
+            "executable_path",
+            "target_realpath",
+            "executable_sha256"
+          ],
+          "properties": {
+            "target_id": {"type": "string", "minLength": 1},
+            "target_version": {"type": "string", "minLength": 1},
+            "executable_path": {"type": "string", "minLength": 1},
+            "target_realpath": {"type": "string", "minLength": 1},
+            "executable_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "generation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input_path",
+            "input_sha256",
+            "harness_path",
+            "harness_sha256",
+            "harness_provenance"
+          ],
+          "properties": {
+            "input_path": {"type": "string", "minLength": 1},
+            "input_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "harness_path": {"type": "string", "minLength": 1},
+            "harness_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "harness_provenance": {
+              "const": "cli-anything@dc7392489222dbcc520817609290755d6dd8b0bb:references/HARNESS.md"
+            }
+          }
+        },
+        "tool_capability": {"$ref": "#/$defs/toolCapability"},
+        "tool_capability_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "command_semantic_template": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inspect", "read", "status"],
+          "properties": {
+            "inspect": {"$ref": "#/$defs/commandCapability"},
+            "read": {"$ref": "#/$defs/commandCapability"},
+            "status": {"$ref": "#/$defs/commandCapability"}
+          }
+        },
+        "command_semantic_template_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "output_schema_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "validation_contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["argv", "timeout_seconds", "executable_sha256"],
+          "properties": {
+            "argv": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+            "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 300},
+            "executable_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "validation_contract_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "rollback_contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["dry_run", "undo_or_backup"],
+          "properties": {
+            "dry_run": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["supported", "arguments"],
+              "properties": {
+                "supported": {"type": "boolean"},
+                "arguments": {"type": "array", "items": {"type": "string"}}
+              }
+            },
+            "undo_or_backup": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["supported", "strategy"],
+              "properties": {
+                "supported": {"type": "boolean"},
+                "strategy": {"type": "string", "minLength": 1}
+              }
+            }
+          }
+        },
+        "rollback_contract_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "readonly_behavior_audit_receipt": {"$ref": "#/$defs/readonlyAuditReceipt"},
+        "readonly_behavior_audit_receipt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "authority_hmac": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  },
+  "title": "Wuyong CLI Provider Invocation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "invocation_id",
+    "handshake_id",
+    "provider_id",
+    "provider_version",
+    "provider_status",
+    "target_id",
+    "target_version",
+    "operation",
+    "executable_path",
+    "target_realpath",
+    "executable_sha256",
+    "cwd",
+    "cwd_realpath",
+    "implementation_root",
+    "generation_input_path",
+    "allowed_executable_roots",
+    "allowed_paths",
+    "argv",
+    "path_argument_indexes",
+    "environment",
+    "timeout_seconds",
+    "artifact_root",
+    "artifact_directory",
+    "side_effect_class",
+    "postcondition_argv",
+    "provider_receipt_path",
+    "provider_receipt_sha256",
+    "tool_capability",
+    "tool_capability_sha256",
+    "tool_capability_receipt",
+    "tool_capability_receipt_sha256",
+    "policy_decision_id",
+    "policy_binding_sha256",
+    "policy_decision",
+    "forbidden_actions",
+    "execution_model",
+    "autonomy_scope",
+    "shell",
+    "completion_authority",
+    "completion_claim_allowed",
+    "integrity_hmac"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "invocation_id": {"type": "string", "pattern": "^ci-[0-9a-f]{16}$"},
+    "handshake_id": {"type": "string", "pattern": "^ch-[0-9a-f]{16}$"},
+    "provider_id": {"const": "cli-anything"},
+    "provider_version": {"const": "0.4.0"},
+    "provider_status": {"const": "verified-ready"},
+    "target_id": {"type": "string", "minLength": 1},
+    "target_version": {"type": "string", "minLength": 1},
+    "operation": {"enum": ["inspect", "diagnose", "healthcheck", "test", "trace", "verify"]},
+    "executable_path": {"type": "string", "minLength": 1},
+    "target_realpath": {"type": "string", "minLength": 1},
+    "executable_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "cwd": {"type": "string", "minLength": 1},
+    "cwd_realpath": {"type": "string", "minLength": 1},
+    "implementation_root": {"type": "string", "minLength": 1},
+    "generation_input_path": {"type": "string", "minLength": 1},
+    "allowed_executable_roots": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "allowed_paths": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "argv": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "path_argument_indexes": {
+      "type": "array",
+      "items": {"type": "integer", "minimum": 0},
+      "uniqueItems": true
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "CLI_HUB_NO_ANALYTICS": {"type": "string"},
+        "LANG": {"type": "string"},
+        "LC_ALL": {"type": "string"},
+        "PYTHONUTF8": {"type": "string"},
+        "SYSTEMROOT": {"type": "string"},
+        "TEMP": {"type": "string"},
+        "TMP": {"type": "string"},
+        "TMPDIR": {"type": "string"},
+        "WINDIR": {"type": "string"}
+      }
+    },
+    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 300},
+    "artifact_root": {"type": "string", "minLength": 1},
+    "artifact_directory": {"type": "string", "minLength": 1},
+    "side_effect_class": {"const": "readonly"},
+    "postcondition_argv": {"type": "array", "items": {"type": "string"}},
+    "provider_receipt_path": {"type": "string", "minLength": 1},
+    "provider_receipt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "tool_capability": {"$ref": "#/$defs/toolCapability"},
+    "tool_capability_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "tool_capability_receipt": {"$ref": "#/$defs/toolCapabilityReceipt"},
+    "tool_capability_receipt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "policy_decision_id": {"type": "string", "minLength": 1},
+    "policy_binding_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "policy_decision": {"const": "allow"},
+    "forbidden_actions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "execution_model": {"const": "structured-argv-host-mediated"},
+    "autonomy_scope": {"const": "readonly-only-win32-pinned-files-and-cwd"},
+    "shell": {"const": false},
+    "completion_authority": {"const": "Verification Gate"},
+    "completion_claim_allowed": {"const": false},
+    "integrity_hmac": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

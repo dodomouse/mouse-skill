@@ -208,7 +208,7 @@
       "version_file": "wuyong-loop-task/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.2"
+    "version": "0.3"
   },
   "validation": {
     "commands": [

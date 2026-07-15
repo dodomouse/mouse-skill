@@ -8,7 +8,7 @@
 
 `wuyong-workflow-runtime` 不再拥有独立底层 runner。底层 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives 统一来自 `wuyong-runtime-foundation`。
 
-v0.3 增加 deterministic workflow orchestration helper；v0.4 增加 compile-only Workflow Pattern Compiler；v0.5 增加 finding-level verification、evidence ledger、conflict matrix 和更严格 synthesis / closeout；v0.6 增加 Host-Mediated Execution Bridge、workflow status / next-action、closeout finding gate 和默认跨 work_unit dedupe；v0.6.1 稳定 CLI exit status，并为 host packet / intake manifest 补齐 context-safe Markdown；v0.7 增加通用 readonly ref / commit / branch matrix workflow；v0.7.1 稳定 ref workflow CLI status，并让 ref cache manifest 通过 foundation cache lookup 查询 `found` / `not_found` / `lookup_failed`；v0.8 增加通用 host-mediated multi-wave loop planner；v0.9 增加 workflow state integrity、artifact index、audit、resume packet、safe repair 和 checkpoint summary；v1.0 增加 Wizard Route UX Bridge，让 task-wizard 在当前 active slice 内生成 route decision、pattern recommendation、compile/run-dry/resume plan 和 context-safe wizard summary；v1.1 增加 Explicit Auto Workflow Mode、project-local `workflowd.py`、`auto_agent_driver.py`、`auto-run` 和 background runtime start/status/stop：
+v0.3 增加 deterministic workflow orchestration helper；v0.4 增加 compile-only Workflow Pattern Compiler；v0.5 增加 finding-level verification、evidence ledger、conflict matrix 和更严格 synthesis / closeout；v0.6 增加 Host-Mediated Execution Bridge、workflow status / next-action、closeout finding gate 和默认跨 work_unit dedupe；v0.6.1 稳定 CLI exit status；v0.7 增加 readonly ref matrix；v0.8 增加 host-mediated loop planner；v0.9 增加 state integrity/resume；v1.0 增加 Wizard Route UX Bridge；v1.1 增加 Explicit Auto Workflow Mode；当前 v1.3 兼容面增加 additive autonomous recovery v2：
 
 ```text
 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py
@@ -16,6 +16,9 @@ wuyong-workflow-runtime/scripts/workflow_pattern_compiler.py
 wuyong-workflow-runtime/scripts/workflow_orchestrator.py
 wuyong-workflow-runtime/scripts/workflowd.py
 wuyong-workflow-runtime/scripts/auto_agent_driver.py
+wuyong-workflow-runtime/scripts/autonomous_dispatcher.py
+wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py
+wuyong-workflow-runtime/scripts/autonomous_loop.py
 ```
 
 compiler 从 Slice Contract / generic refs / work_units 生成 Workflow Runtime Contract。orchestrator 只消费 foundation CLI，不直接实现 spawn、cache、worktree 或 primitive engine。
@@ -58,7 +61,7 @@ legacy_alias_used: true
 - 不适合：wizard blank startup、removed-menu compatibility input、clarification、plan-only、小型单文件 bugfix、publish-only。
 - 无真实 subagent delegation evidence 时，只能 partial 或 blocked，不能声称 workflow 已执行。
 
-## v0.4 / v0.5 / v0.6 / v0.7 / v0.8 / v0.9 / v1.0 / v1.1 用法
+## v0.4 / v0.5 / v0.6 / v0.7 / v0.8 / v0.9 / v1.0 / v1.1 / 当前 v1.3 用法
 
 1. wizard required workflow control 可先用 `workflow_wizard_bridge.py classify-route` / `recommend-pattern` / `build-wizard-route-packet` 生成 context-safe route decision；public menu removed，workflow-runtime 不变成 public menu。v1.0 final hardening route packet 可记录 provided refs / work_units / max_iterations 路径摘要、`branch_inference_status` 和 `wizard_next_action_record`，但不嵌入这些输入的原文。
 2. `compile-from-wizard` 或 `compile-from-slice` / `compile-ref-matrix-analysis` / `compile-from-work-units` 生成 Workflow Runtime Contract。
@@ -81,6 +84,8 @@ legacy_alias_used: true
 19. v1.1 显式 auto workflow 只在用户选择 workflow skill、workflow-runtime route 或 wizard Instruction Analysis 判定可执行 workflow route 时启用；`prepare-auto-workflow` 生成 auto packet 并 run-dry，`start-auto-workflow` 可调用 `auto-run` 或 background runtime。
 20. `workflowd.py` 是 project-local background runtime，不是旧 Supervisor / broker / bridge；没有 HTTP server、browser UI、tmux worker pool，不 commit、不 push。
 21. `auto_agent_driver.py --driver auto-host-readonly` 没有真实 backend 时返回 `host_capability_required`，不得 fake evidence；`external-agent-driver-gated` 默认 blocked。
+22. 当前 v1.3 普通 executable final-goal route 由 `autonomous_dispatcher.py initialize-from-wizard` 消费 provider-aware route decision并写入绑定 Slice/Policy/Oracle/Verifier 的状态；状态机上限 10 轮、无进展 2 轮或同因失败 3 次熔断。dispatcher 只做 admission/state/persistence/host handoff，不执行命令，不启动后台 daemon。状态 authority 与 runner telemetry authority 使用不同 host-only keys；admission 同时固定 implementation root/cwd、绝对 executable path/hash，handoff 给出 absolute cancellation deadline 和预留整树终止时间的命令 timeout。Windows Job Object 与 POSIX process group 都在正常/异常返回清理 descendants；POSIX 边界不等于防 `setsid()` 的 kernel sandbox。receipt 分开记录取消请求、进程终止与证据完成；只有截止前已请求取消的 overrun timeout 可作为 `unknown_outcome` 接纳，绝不能成为 completion candidate。usage/test counts 只接受签名 telemetry 与 canonical structured result，不接受 maker 自报。当前 bundled producer 无法提供整轮 token/cost，也不能为 behavior-write 独立生成 workspace diff，因此完整多轮执行固定 `host_capability_required`；admitted 只表示状态机合同成立。
+23. 每个 attempt 绑定 action digest/hash；host result 与 reconciliation evidence 必须匹配 attempt/action。crash/timeout 的 unknown outcome 先通过 Runtime Observation reconciliation；非幂等未知副作用、Git/publish、凭据/生产 mutation、安全/Policy/Path block 均不自动 replay。maker/checker 通过仍只形成 Verification Gate candidate。
 
 `run-dry` 仍只是 plan + worker prompt emission，不是真实 workflow executed。真实 delegation 仍由 host-mediated route 执行；没有真实 agent evidence 时不能声明 workflow executed / completed。
 
@@ -116,4 +121,7 @@ python3 scripts/run_workflow_runtime_release_readiness.py
 bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh
 python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_skill_capability_registry.py --check
+python3 test/test_autonomous_loop_runtime.py
+python3 test/test_autonomous_workflow_bridge.py
+python3 test/test_autonomous_dispatcher.py
 ```

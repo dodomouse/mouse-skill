@@ -119,12 +119,23 @@ pattern compiler 只根据 Slice Contract、refs 与 materialized work units生�
 
 ### Bounded Loop
 
-loop 必须有 max iterations、check/stop/wait/authority handoff、independent evaluator 与 human checkpoint。它不是 autonomous while loop：
+loop 必须有 max iterations、check/stop/authority handoff、independent evaluator 与 circuit breaker；它不是无界 while loop。当前同时支持两个兼容层：
 
-- wait policy 只计划，不 sleep/poll/daemon；
-- stop signal 必须有 artifact/source evidence；
-- worker state_delta/summary 不能满足 stop；
-- 每轮 result 进入 verifier 和 Verification Gate 后才可继续或收口。
+- v1 explicit facade：`$wuyong-loop-task` 继续使用旧 contract/reader 与显式 human checkpoint；
+- v2 managed recovery：普通 executable final-goal route 在全部 admission gates 满足时，由 `autonomous_workflow_bridge.py` 附加策略，再由 canonical `autonomous_dispatcher.py` 持久化 admission/attempt/result/reconciliation/Verification Gate 状态。
+
+v2 默认最多 10 轮、no-progress 2 轮熔断、same-failure 3 次熔断，`default_continue=true` 且 `automatic_execution=false`。后者表示纯 state machine 不执行命令；host 在前台逐轮调度，每轮仍受原 Slice/Path/Policy/Test Oracle/Verification 合同约束。显式更小预算可接受，超过 10 次需要新的预算决策。`admitted`/`runnable` 只描述合同状态，当前 bundled producer 的端到端状态仍是 `host_capability_required`。
+
+state/dispatcher 进程只持 `WUYONG_AUTONOMOUS_AUTHORITY_KEY` 与 `WUYONG_RUNNER_TELEMETRY_PUBLIC_KEY`；前台 `autonomous_host_runner.py` producer 独占 `WUYONG_RUNNER_TELEMETRY_AUTHORITY_KEY` RSA 私钥。runner 私钥出现在 state 进程即拒绝准入，两类私钥均不得进入 maker/worker/action subprocess。每次 action handoff 的 `execution_timeout_seconds` 必须由 producer 传给真实命令并在 `execution_deadline_utc` 前取消。调用者自报 token/cost/tool-call/test counts 不是证据；test result 必须来自 producer 对 actual returncode/bounded output 的 RSA receipt，signed fail/timeout 不能被 caller 的 success/pass 自报升级，Gate 的 command argv、canonical cwd、绝对 executable path/hash、returncode、timeout、status 与 receipt SHA 必须逐项绑定。`implementation_root` / `execution_cwd` 在 admission 固定，CLI `--cwd` 不能覆盖；argv[0] 解析为绝对路径且执行前后复验 SHA-256。Windows 使用受信 wrapper + kill-on-close Job Object，所有返回路径清空进程树；Job 不可建立即 fail closed。POSIX 清理独立 process group，但不把它声称为防 `setsid()` 的 kernel sandbox。当前 subprocess producer 无法测量整轮模型 token/cost，必须写 `unavailable` 并让 loop 终止为 `blocked`；它也不拥有受信 workspace diff provider，所以 behavior-write 在执行命令前阻断。不得伪记 0、签名 caller 自造 diff 或宣称完整自动循环成功。canonical `verification_command` 是一个 argv array；legacy string 仅在不含反斜杠时于 admission 一次性规范化。
+
+- wait policy 不 sleep/poll/daemon；每约 30 秒由 host 输出进度；
+- stop signal、progress delta 与 failure fingerprint 必须绑定 artifact/source evidence；
+- crash/timeout 的未知副作用先进入 `unknown_outcome`，reconcile 前禁止 replay；
+- commit/push/publish、credential/production mutation、Policy/Path/Security block 与业务决策不进入自动恢复；
+- worker state_delta/summary、Ralph compatibility evidence 与 loop stop 都不能满足完成；
+- maker+checker 通过只形成 `verification_candidate`，外部 Verification Gate 才能写 `verified_done`。
+
+状态只写入 ARTIFACT_ROOT，使用 hash 校验与原子替换；resume 时先验证路径、Slice/Policy/Oracle/Verifier binding、attempt/idempotency、action digest/hash 与 side-effect class。Ralph Loop 只做安装身份和 compatibility evidence，当前不是 Codex/Wuyong execution backend。
 
 ### Resume / Recovery
 
@@ -157,6 +168,9 @@ residual_risks:
 ## 工具职责与按需读取
 
 - `workflow_wizard_bridge.py`：admit/classify/recommend/route packet；不执行任务。
+- `autonomous_dispatcher.py`：canonical Wizard-to-runtime 前台 dispatcher；持久化 bound state 并生成 host next action，但不执行 host action。
+- `autonomous_workflow_bridge.py`：在 v1 route 决策后附加 v2 autonomous recovery；不削弱 v1 block。
+- `autonomous_loop.py`：纯 admission/state/circuit/reconcile/persistence 状态机；不执行命令。
 - `workflow_pattern_compiler.py`：从受控输入编译 contract。
 - `workflow_orchestrator.py`：验证 contract、维护 state/evidence、导出/摄取 packets、生成 candidate。
 - `workflowd.py` / `auto_agent_driver.py`：仅作为 project-local gated helper；默认不后台、不自动 agent，没有 backend 时返回 host capability required。
@@ -167,6 +181,7 @@ residual_risks:
 - `references/wizard-integration.md`
 - `references/pattern-compiler.md`
 - `references/workflow-patterns.md`
+- `references/autonomous-recovery-v2.md`：final-goal 自动恢复、熔断、unknown-outcome 或 resume 时读取。
 - `references/runner-contract.md`
 
 ## 禁止行为
@@ -186,4 +201,7 @@ python3 scripts/run_workflow_runtime_selftest.py
 python3 scripts/run_workflow_runtime_release_readiness.py
 python3 scripts/run_wizard_delegation_decision_selftest.py
 python3 scripts/run_skill_slimming_selftest.py
+python3 test/test_autonomous_loop_runtime.py
+python3 test/test_autonomous_workflow_bridge.py
+python3 test/test_autonomous_dispatcher.py
 ```

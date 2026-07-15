@@ -331,6 +331,10 @@
   },
   "runtime": {
     "auto_agent_driver": "wuyong-workflow-runtime/scripts/auto_agent_driver.py",
+    "bundled_autonomous_producer_status": "host_capability_required",
+    "canonical_runner": "wuyong-workflow-runtime/scripts/autonomous_dispatcher.py",
+    "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
+    "shared_process_containment": "wuyong-task-wizard/scripts/wuyong_process_containment.py",
     "blocked_by_default_drivers": [
       "external-agent-driver-gated"
     ],
@@ -341,6 +345,12 @@
       "public-workflow-modifier",
       "canonical-habit-profile-authority",
       "implicit-auto-profile-resolution",
+      "bounded-autonomous-recovery-v2",
+      "contract-state-machine-only-until-trusted-host-providers",
+      "runner-private-key-public-key-separation",
+      "foreground-hard-deadline-process-tree-cancel",
+      "admission-bound-cwd-and-executable-identity",
+      "windows-job-object-success-and-timeout-tree-cleanup",
       "artifact-root-only",
       "verification-gate-completion-authority"
     ],
@@ -348,6 +358,8 @@
     "default_driver": "host-mediated",
     "default_foundation": "wuyong-runtime-foundation",
     "raw_evidence_policy": "artifact-root-only",
+    "trusted_budget_telemetry_provider": "required-not-bundled",
+    "trusted_workspace_diff_provider": "required-not-bundled-for-behavior-writes",
     "runtime_artifact_root_template": "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime",
     "runtime_code_root_kind": "project_context_root",
     "runtime_code_root_template": "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation",
@@ -409,6 +421,11 @@
       "closeout",
       "run-dry",
       "auto-run",
+      "initialize-from-wizard",
+      "start-attempt",
+      "record-result",
+      "reconcile",
+      "apply-verification-gate",
       "start-background-runtime",
       "stop-background-runtime",
       "background-runtime-status"
@@ -431,9 +448,21 @@
       "compile-from-wizard",
       "resume-from-wizard",
       "prepare-auto-workflow",
-      "start-auto-workflow"
+      "start-auto-workflow",
+      "initialize-from-wizard",
+      "start-attempt",
+      "record-result",
+      "reconcile",
+      "apply-verification-gate"
     ],
     "wizard_bridge": {
+      "bounded_loop_state_machine": "wuyong-workflow-runtime/scripts/autonomous_loop.py",
+      "canonical_execution_dispatcher": "wuyong-workflow-runtime/scripts/autonomous_dispatcher.py",
+      "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
+      "bundled_producer_status": "host_capability_required",
+      "runnable_scope": "contract-state-machine-only",
+      "compatibility_classifier": "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py",
+      "provider_aware_classifier": "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py",
       "delegation_decision_hint": true,
       "no_spawn_requires_downshift_record": true,
       "runtime_execution_bridge_call": "aiskill.runtime_bridge.execute(work_unit)",

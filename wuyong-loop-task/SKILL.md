@@ -5,7 +5,7 @@ description: 公开 bounded-loop modifier：经 task-wizard 归一化，生成�
 
 # wuyong-loop-task
 
-`wuyong-loop-task` 是公开可发现的 route modifier，不是独立任务入口，不创建独立 lifecycle，也不是 autonomous runner。唯一生命周期由 `wuyong-task-wizard` 管理。
+`wuyong-loop-task` 是公开可发现的显式 route modifier，不是独立任务入口，不创建独立 lifecycle，也不是 autonomous runner。唯一生命周期由 `wuyong-task-wizard` 管理。普通最终目标可由 workflow runtime 内部启用 v2 managed recovery，但这不会自动激活本 modifier。
 
 ## Canonical Call 与兼容归一化
 
@@ -24,7 +24,7 @@ public_entry: false
 public_modifier: true
 ```
 
-显式 modifier 缺少必要输入时仍先进入 wizard Instruction Analysis，再返回 `needs_user_decision|blocked`；不能悄悄退成普通任务。普通“大项目”“长任务”“自动循环”不会自动启用本 modifier。
+显式 modifier 缺少必要输入时仍先进入 wizard Instruction Analysis，再返回 `needs_user_decision|blocked`；不能悄悄退成普通任务。普通“大项目”“长任务”“自动循环”不会自动启用本公开 modifier；符合条件的普通 final-goal route 可独立获得 workflow runtime v2 recovery strategy。
 
 ## Admission 与输入
 
@@ -35,7 +35,7 @@ public_modifier: true
 - 独立 evaluator / verifier，generator 不得自评 done；
 - max iterations、每轮 work-unit / agent / 文件预算与 stop conditions；
 - state policy：`CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context`，`ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`；
-- human checkpoint；默认每轮之间需要人工确认。
+- explicit facade human checkpoint；旧 contract 默认每轮之间需要人工确认。
 
 缺 goal、state、evaluator、budget、边界或 human checkpoint 时，不得生成 executable loop。
 
@@ -66,6 +66,16 @@ completion_authority: Verification Gate
 
 worker result、cache hit、route packet、resume packet 与 checkpoint summary都只是 evidence input。maker/checker 分离、无 unresolved conflict 且 Verification Gate 有真实命令或等价证据时，才可判定完成。
 
+### v2 Managed Recovery 边界
+
+v2 由 `wuyong-workflow-runtime/scripts/autonomous_loop.py` 掌权，不改变本 skill 的 explicit reader：
+
+- final goal + execution authorization 且 Slice/Path/Policy/Test Oracle/independent verifier 齐全时默认可连续推进；
+- `max_iterations=10`、`no_progress_limit=2`、`same_failure_limit=3`；正常轮次不逐步询问，异常/熔断/扩权才进入 checkpoint；
+- crash/timeout 先 reconciliation，非幂等未知副作用不能自动 replay；
+- Git/publish、凭据、生产 mutation、安全/Policy/Path block 与用户业务判断不循环；
+- Ralph Loop 仅为 compatibility provider，不是执行 backend；完成权限仍属于 Verification Gate。
+
 ## 状态与人工检查点
 
 - `done`：只由 Verification Gate 支撑。
@@ -81,7 +91,7 @@ worker result、cache hit、route packet、resume packet 与 checkpoint summary�
 
 raw log、trace、worker result 与大 JSON 只进 ARTIFACT_ROOT；Markdown context 只保存摘要、manifest 和 links。外部资料按 no-vendor source/claim 摘要治理，不复制第三方长正文、prompt、hook 或 wrapper。
 
-禁止恢复 Supervisor、broker、bridge、tmux pool、browser UI、HTTP server；禁止 autonomous while loop、自动 worktree、自动后台执行或 worker commit/push。
+禁止恢复 Supervisor、broker、bridge、tmux pool、browser UI、HTTP server；禁止无界 autonomous while loop、自动 worktree、自动后台 daemon 或 worker commit/push。允许的 v2 仅是前台、host-mediated、最多 10 轮且有熔断的状态机。当前 bundled producer 的完整自动多轮执行为 `host_capability_required`；状态机 admission 不得被描述成 production loop 已可用。
 
 ## 按需读取与验证
 
@@ -99,4 +109,6 @@ raw log、trace、worker result 与大 JSON 只进 ARTIFACT_ROOT；Markdown cont
 bash wuyong-loop-task/scripts/self-test.sh
 python3 scripts/wuyong_skill_versions.py verify
 python3 scripts/validate_skill_capabilities.py
+python3 test/test_autonomous_loop_runtime.py
+python3 test/test_autonomous_workflow_bridge.py
 ```

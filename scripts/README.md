@@ -6,9 +6,13 @@ Primary entry points:
 
 - `run_all_checks.py`: one-command local healthcheck used by CI; top-level checks and per-skill self-tests use bounded Python subprocess parallelism by default.
   Use `--include-frontend-build` or `WUYONG_HEALTHCHECK_INCLUDE_FRONTEND_BUILD=1` to include the optional codexmgr frontend build selftest in run mode, or `--require-frontend-build` / `WUYONG_HEALTHCHECK_REQUIRE_FRONTEND_BUILD=1` for strict mode.
+- `run_all_checks_protected.py`: thin SafeNet-compatible launcher for `run_all_checks.py`; it prevents repo-local `.pyc` files from entering the protected-source Git fallback by using a random external owner directory and nested pycache with implicit bytecode writes disabled. It checks POSIX owner/mode and both post-creation identities. Normal and child-failure exits remove the claimed root; tampering fails closed, and recovery removes only the fixed path or a directly relocated same-identity child of the fixed temp root. Deeper/escaped relocations are ownership-ambiguous and preserved instead of recursively scanned. Setup calls no child/plugin code; an active same-identity actor racing the initial `mkdir`/identity read is explicitly outside this compatibility launcher's threat model. It supplies the canonical `--check-timeout-seconds 600` outer watchdog only when the caller has not provided a CLI/environment override (including an unambiguous argparse abbreviation); internal test timeouts and the canonical check plan are unchanged.
 - `audit_skill_cluster.py`: structural audit plus optional selftest integrations.
 - `wuyong_skill_versions.py`: registry and `VERSION` consistency checks.
 - `render_prompt_pack.py`: prompt pack renderer with optional profile variables.
+- `external_dependency_bootstrap.py`: trusted external provider detect / plan / install-missing / verify for Superpowers, CLI-Anything and Ralph Loop. `check|plan` are read-only；`ensure` 仅使用固定 trust anchors，并以 provider/root 跨进程租约覆盖重新检测到复验；目录发布与回滚绑定 atomic claim + nonce + directory identity，CLI installer 只写事务私有 `CODEX_HOME`；无法归属的 plugin/目录保留并报告 `ownership-unproven-preserved`；Superpowers 按 plugin 5.1.3 与 legacy v6.1.1 分离验版；所有外部命令 timeout 都终止整棵进程树并使用固定系统工具路径；Ralph 补装逐个校验完整 wheel 闭包并写入 `$CODEX_HOME/external-providers` 隔离 venv，不使用未锁定依赖或 user-site fallback。CI/自测可显式设置 `WUYONG_SKIP_EXTERNAL_DEPENDENCIES=1`，使平台 installer 保持无网络、无 provider 写入；普通安装默认仍为 `ensure`。
+- `run_skill_slimming_selftest.py`: 在 quick 中以 2 路有界并发运行重构合同；包含外部 provider、Superpowers bridge、CLI 受控审计、安装副本与 autonomous host runner 回归。subprocess-heavy dispatcher 只跑 admission/deadline/budget/gate/resume 的 6 项 smoke，发布验证仍须单独运行完整 `py -3 test/test_autonomous_dispatcher.py`（23 项）。
+- `wuyong_method_route_bridge.py`: additive provider-aware wrapper over the protected route engine; emits MethodPlan metadata without claiming provider execution.
 
 Selftest entry points:
 
@@ -56,4 +60,4 @@ Context Intelligence internal helper entry points:
 - `wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/evidence_compression_gate.py`: blocks high-risk summary-only claims and forbidden compression violations.
 - `wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/context_correction_proposal.py`: writes proposal-only context correction records under `TASK_CONTEXT_ROOT/self-improving/`.
 
-These scripts are offline and deterministic internal helpers, not a new public user entry. Users still start tasks through `wuyong-task-wizard`. On macOS / Linux examples use `python3`; on Windows use `py -3` with the same script path. The helpers do not access the network, do not publish changes, and keep raw evidence out of `CONTEXT_ROOT` / `TASK_CONTEXT_ROOT`.
+除明确记录的 `external_dependency_bootstrap.py --mode ensure` 安装入口外，这些脚本是离线、确定性的内部 helper，不创建公开任务入口。用户仍从 `wuyong-task-wizard` 开始任务；macOS/Linux 示例使用 `python3`，Windows 使用 `py -3`。所有 helper 都不得发布变更，并保持 raw evidence 不进入 `CONTEXT_ROOT` / `TASK_CONTEXT_ROOT`。

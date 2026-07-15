@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import ast
+import concurrent.futures
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,36 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_REGISTRY = ROOT / "wuyong-skill-versions.md"
 RUN_ALL_CHECKS = ROOT / "scripts" / "run_all_checks.py"
+
+REFACTOR_CONTRACT_SELFTESTS = (
+    "test/test_external_dependency_bootstrap.py",
+    "test/test_external_method_adapter.py",
+    "test/test_superpowers_route_contract.py",
+    "test/test_superpowers_bridge_contract.py",
+    "test/test_autonomous_loop_runtime.py",
+    "test/test_autonomous_host_runner.py",
+    "test/test_autonomous_workflow_bridge.py",
+    "test/test_autonomous_dispatcher.py",
+    "test/test_cli_provider_adapter.py",
+    "test/test_platform_external_dependency_integration.py",
+    "test/test_task_wizard_installed_selftest.py",
+)
+REFACTOR_SELFTEST_TIMEOUT_SECONDS = 180
+REFACTOR_SELFTEST_WORKERS = 2
+REFACTOR_SELFTEST_ARGUMENTS: dict[str, tuple[str, ...]] = {
+    # The complete 19-case dispatcher suite is a release validation command.
+    # Quick healthcheck runs the critical admission/deadline/budget/gate/resume
+    # contracts to avoid recursively launching the whole subprocess-heavy suite
+    # inside an already parallel root healthcheck.
+    "test/test_autonomous_dispatcher.py": (
+        "AutonomousDispatcherTests.test_admission_receipt_is_external_hmac_root_of_trust",
+        "AutonomousDispatcherTests.test_attempt_handoff_carries_hard_remaining_deadline_timeout",
+        "AutonomousDispatcherTests.test_changed_file_and_actual_diff_byte_budgets_enforce_exact_and_plus_one",
+        "AutonomousDispatcherTests.test_dispatcher_cli_consumes_canonical_gate_and_persists_bound_receipt",
+        "AutonomousDispatcherTests.test_resume_reexecutes_canonical_gate_after_attacker_rehashes_receipt_and_state",
+        "AutonomousDispatcherTests.test_blocked_wizard_admission_writes_no_loop_state",
+    ),
+}
 
 ACTIVE_INSTRUCTIONS: dict[str, int] = {
     "wuyong-task-wizard/SKILL.md": 420,
@@ -34,10 +66,10 @@ EXPECTED_MODIFIERS = {
 }
 
 TARGET_VERSIONS = {
-    "wuyong-task-wizard": "2.29",
+    "wuyong-task-wizard": "2.30",
     "wuyong-workflow-runtime": "1.3",
     "wuyong-habit-ultra": "0.7",
-    "wuyong-loop-task": "0.2",
+    "wuyong-loop-task": "0.3",
     "wuyong-optimize-test": "0.2",
     "wuyong-check-version": "0.2",
     "wuyong-code-map": "0.9",
@@ -531,6 +563,43 @@ def validate_run_all_wiring() -> list[str]:
     return problems
 
 
+def validate_refactor_contract_selftests() -> list[str]:
+    def run_one(relative: str) -> str | None:
+        try:
+            completed = subprocess.run(
+                [sys.executable, relative, *REFACTOR_SELFTEST_ARGUMENTS.get(relative, ())],
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=REFACTOR_SELFTEST_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            tail = "\n".join((stdout + "\n" + stderr).splitlines()[-12:])
+            return (
+                f"{relative}: contract selftest timed out after "
+                f"{REFACTOR_SELFTEST_TIMEOUT_SECONDS}s\n{tail}"
+            )
+        if completed.returncode == 0:
+            return None
+        tail = "\n".join((completed.stdout + "\n" + completed.stderr).splitlines()[-12:])
+        return f"{relative}: contract selftest failed\n{tail}"
+
+    # The root check runner already schedules capability checks concurrently.
+    # A small bounded pool prevents these independent subprocess suites from
+    # serially consuming the root check's 300-second wall-clock allowance.
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=min(REFACTOR_SELFTEST_WORKERS, len(REFACTOR_CONTRACT_SELFTESTS))
+    ) as executor:
+        results = list(executor.map(run_one, REFACTOR_CONTRACT_SELFTESTS))
+    return [problem for problem in results if problem is not None]
+
+
 def main() -> int:
     try:
         registry = load_version_registry()
@@ -545,6 +614,7 @@ def main() -> int:
         + validate_reference_contracts()
         + validate_versions(registry)
         + validate_run_all_wiring()
+        + validate_refactor_contract_selftests()
     )
     if problems:
         print("FAIL: GPT-5.6 skill slimming contract", file=sys.stderr)

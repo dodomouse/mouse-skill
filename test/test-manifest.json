@@ -228,6 +228,33 @@
         "Visible installed stale internal modules are detected or pruned before install/current-install validation."
       ],
       "updated_at": "2026-07-08T00:00:00Z"
+    },
+    {
+      "case_id": "protected-source-healthcheck-20260715",
+      "type": "regression",
+      "source_change": [
+        "scripts/run_all_checks_protected.py",
+        ".github/workflows/ci.yml"
+      ],
+      "test_files": [
+        "test/test_protected_source_healthcheck.py"
+      ],
+      "command": "python3 test/test_protected_source_healthcheck.py",
+      "last_result": "pass",
+      "evidence": "codex_artifact/verification/protected-source-healthcheck.txt",
+      "acceptance": [
+        "Protected-source healthchecks delegate to canonical run_all_checks.py without duplicating the check plan.",
+        "Child Python processes use a random external owner directory and nested pycache with implicit bytecode writes disabled.",
+        "POSIX owner/mode and both post-creation directory identities are verified before delegation.",
+        "Setup invokes no child or plugin code; an active same-identity actor racing the initial mkdir/identity read is outside the compatibility launcher's threat model.",
+        "Normal and child-failure exits clean the claimed root; tampering fails closed and cleanup is limited to the fixed path or a directly relocated same-identity child of the fixed temp root.",
+        "Deeper or escaped relocations are ownership-ambiguous and preserved instead of triggering an uncontrolled recursive scan.",
+        "Repo-local pyc files do not trigger tracked-source Git fallback.",
+        "Unsafe in-repository or pre-existing prefixes fail closed.",
+        "The protected-host launcher supplies a 600-second outer check watchdog only when no explicit CLI or environment override exists, including valid argparse abbreviations.",
+        "CI reserves enough job time to run both full and full-install protected gates without changing their internal semantic timeouts."
+      ],
+      "updated_at": "2026-07-15T00:00:00Z"
     }
   ],
   "generated_case_count": 11274,

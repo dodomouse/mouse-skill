@@ -21,13 +21,13 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `2.29` | 唯一公开 facade：Instruction Analysis、policy/admission/recovery 与 Verification Gate。 |
+| `wuyong-task-wizard` | `2.30` | 唯一公开 facade：Instruction Analysis、Superpowers 方法委派、policy/admission/recovery 与 Verification Gate。 |
 | `wuyong-habit-ultra` | `0.7` | 公开 Ultra modifier；canonical profile、target 8、effective 0..8、Downshift/Refill。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
 | `wuyong-business-map` | `0.4` | source/claim/ontology/graph/验证缺口治理。 |
-| `wuyong-workflow-runtime` | `1.3` | 强制 admission + conditional active-slice state/evidence engine。 |
+| `wuyong-workflow-runtime` | `1.3` | 强制 admission + conditional state/evidence engine + 最多 10 轮的前台有界恢复状态机；完整 producer 当前为 `host_capability_required`。 |
 | `wuyong-optimize-test` | `0.2` | 固定 `<IMPLEMENTATION_ROOT>/test` 的 Test Co-change Gate。 |
-| `wuyong-loop-task` | `0.2` | 归一化到 wizard 的 bounded-loop modifier。 |
+| `wuyong-loop-task` | `0.3` | 归一化到 wizard 的 explicit bounded-loop 兼容 modifier。 |
 | `wuyong-check-version` | `0.2` | 无 habit 的只读 equal/ahead/behind/diverged 版本审计。 |
 
 ## Internal Module Inventory
@@ -36,19 +36,20 @@
 
 | Module | Version | Role | Entry |
 | --- | --- | --- | --- |
-| wuyong-bugfix-discipline | 0.3 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/MODULE.md` |
+| wuyong-bugfix-discipline | 0.4 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/MODULE.md` |
 | wuyong-change-impact-reviewer | 0.3 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/MODULE.md` |
 | wuyong-chrome-access | 0.2 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md` |
 | wuyong-ci-adapter | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md` |
 | wuyong-closeout-sync | 0.6 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-closeout-sync/MODULE.md` |
-| wuyong-codereview | 0.3 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md` |
+| wuyong-codereview | 0.4 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md` |
 | wuyong-context-budgeter | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-context-budgeter/MODULE.md` |
 | wuyong-correction-memory | 0.5 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md` |
-| wuyong-diagnose-loop | 0.4 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/MODULE.md` |
+| wuyong-diagnose-loop | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/MODULE.md` |
 | wuyong-diagram-designer | 0.1 | communication-artifact | `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md` |
 | wuyong-environment-doctor | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-environment-doctor/MODULE.md` |
 | wuyong-evidence-guardian | 0.8 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/MODULE.md` |
 | wuyong-external-reference-intake | 0.2 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/MODULE.md` |
+| wuyong-external-capability-adapter | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/MODULE.md` |
 | wuyong-frontend-business-map | 0.3 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/MODULE.md` |
 | wuyong-habit | 1.3 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md` |
 | wuyong-habit-full | 2.8 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit-full/MODULE.md` |
@@ -66,9 +67,9 @@
 | wuyong-slice-contract | 0.2 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
 | wuyong-task-context | 0.14 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
 | wuyong-task-playdown | 5.8 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |
-| wuyong-tdd-slice | 0.4 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-tdd-slice/MODULE.md` |
+| wuyong-tdd-slice | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-tdd-slice/MODULE.md` |
 | wuyong-testcase-normalizer | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md` |
-| wuyong-verification-orchestrator | 0.3 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/MODULE.md` |
+| wuyong-verification-orchestrator | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/MODULE.md` |
 | wuyong-vertical-slice-planner | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md` |
 
 ## Internal Route Template Map

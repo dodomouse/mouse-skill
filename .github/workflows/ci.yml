@@ -21,7 +21,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
 
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       CODEXMGR_REQUIRE_API_TEST_DEPS: "1"
 
@@ -37,11 +37,14 @@ jobs:
       - name: Install codexmgr backend test dependencies
         run: python -m pip install -e "codexmgr/backend[test]"
 
+      - name: Validate protected-source healthcheck environment
+        run: python test/test_protected_source_healthcheck.py
+
       - name: Run deterministic full checks
-        run: python scripts/run_all_checks.py --mode full --format json --summary-only
+        run: python scripts/run_all_checks_protected.py --mode full --format json --summary-only
 
       - name: Run deterministic full-install checks
-        run: python scripts/run_all_checks.py --mode full-install --format json --summary-only
+        run: python scripts/run_all_checks_protected.py --mode full-install --format json --summary-only
 
   frontend-build:
     strategy:

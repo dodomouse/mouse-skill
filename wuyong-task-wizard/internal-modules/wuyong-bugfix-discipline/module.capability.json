@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/VERSION"
     },
-    "version": "0.3"
+    "version": "0.4"
   },
   "notes": {
-    "human_summary": "当用户需要修复 bug 时使用；通过澄清假设、先复现、最小化失败、外科手术式修改、避免过度设计、测试优先和证据闭环，把 bug 修复路由到 diagnose-loop、tdd-slice、operation-guardrails、evidence-guardian 和 knowledge-distiller。",
+    "human_summary": "Bugfix 治理薄桥：把通用 debugging/TDD 方法委派给精确 Superpowers provider，并保留 Wuyong Policy、Path、Test Oracle、evidence、Verification 与 fallback。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"

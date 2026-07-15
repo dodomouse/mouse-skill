@@ -103,6 +103,26 @@ python3 scripts/run_trigger_eval_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
 ```
 
+On a Windows host where SafeNet-style protected bytes make
+`scripts/run_tracked_python.py` repeatedly inspect repo-local `.pyc` files,
+use `py -3 scripts/run_all_checks_protected.py <same arguments>`. This is a
+thin environment launcher for the canonical `run_all_checks.py`; it disables
+implicit bytecode writes and uses a random external owner directory plus a
+nested pycache. POSIX owner/mode and both post-creation identities are checked;
+prefix tampering after claim fails closed. Normal and child-failure exits remove
+the complete claimed directory; recovery only removes the fixed path or a
+directly relocated same-identity child of the fixed temp root. Deeper/escaped
+relocations are ownership-ambiguous and preserved instead of recursively scanned.
+Setup runs no child/plugin code;
+an active same-identity actor racing the initial `mkdir`/identity read is outside
+this compatibility launcher's threat model and must not be described as covered.
+Because protected Windows Git tests can legitimately exceed the
+canonical 300-second outer watchdog, the launcher supplies the existing
+`--check-timeout-seconds 600` option unless the caller already set a CLI or
+environment override (including an unambiguous argparse abbreviation). It does
+not change internal test timeouts, the check plan, or completion rules. Normal UTF-8 workspaces may continue to use
+`run_all_checks.py` directly.
+
 ## Validation policy
 
 Run validation that matches the change scope. For documentation-only changes to root agent rules and README navigation, `python3 scripts/run_all_checks.py --mode quick` is normally sufficient.

@@ -3,7 +3,6 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill_dir="$(cd "$script_dir/../.." && pwd)"
-root="$(cd "$skill_dir/.." && pwd)"
 
 required_files=(
   "SKILL.md"
@@ -39,7 +38,7 @@ for item in \
   "vertical-slice" \
   "playdown-plan-slice" \
   "takeover-readonly-slice"; do
-  if ! grep -Fq "$item" "$skill_dir/SKILL.md" "$skill_dir/references/routing-matrix.md" "$root/prompt-packs/task-wizard.md"; then
+  if ! grep -Fq "$item" "$skill_dir/SKILL.md" "$skill_dir/references/routing-matrix.md"; then
     echo "missing route template marker: $item" >&2
     exit 1
   fi
@@ -69,7 +68,6 @@ grep -Fq "readonly-analysis-slice" "$skill_dir/references/routing-matrix.md"
 grep -Fq "playdown-plan-slice" "$skill_dir/references/routing-matrix.md"
 grep -Fq "wuyong-slice-contract" "$skill_dir/references/internal-skill-coverage.md"
 
-python3 "$root/scripts/run_task_wizard_selftest.py" >/dev/null
-python3 "$root/scripts/run_task_wizard_delegation_continuity_selftest.py" >/dev/null
+python3 "$skill_dir/internal-modules/wuyong-external-capability-adapter/scripts/self-test.py" >/dev/null
 
 echo "wuyong-task-wizard self-test passed."

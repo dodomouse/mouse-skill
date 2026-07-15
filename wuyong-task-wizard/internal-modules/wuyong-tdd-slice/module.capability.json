@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-tdd-slice/VERSION"
     },
-    "version": "0.4"
+    "version": "0.5"
   },
   "notes": {
-    "human_summary": "当用户需要对单个 vertical slice 按 red-green-refactor 推进，先写失败测试或验收断言，再做最小实现、验证、证据记录和 handoff 时使用。",
+    "human_summary": "TDD 治理薄桥：通用 RED/GREEN 方法使用 superpowers:test-driven-development，Wuyong 保留 Test Oracle、Test Co-change、路径、artifact 与 Verification handoff。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"

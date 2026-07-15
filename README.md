@@ -27,6 +27,9 @@ $wuyong-task-wizard $wuyong-loop-task <task>
 ```
 
 - 所有 executable wizard route 强制经过 workflow admission/control；`control-only` 不生成 runtime artifact，复杂编排才进入 `contract-required|full-runtime`。
+- 通用工程方法优先通过 MethodInvocation 委派给 Superpowers；Wuyong 保留 Policy/Path/Test Oracle/Runtime Observation/Verification/Publish 治理 envelope，并在 provider 不可用时使用薄兼容桥。
+- 用户给出最终目标并授权执行时，wizard 默认自主设计并连续推进；autonomous recovery v2 已实现最多 10 轮、同因失败 3 次或无进展 2 次熔断的前台状态机。admission 绑定 absolute implementation root/cwd、可执行路径与 SHA-256；Windows Job Object 和 POSIX process group 会在正常/异常返回都清理进程树。当前仓内 producer 仍只能做只读 verification，不能测量整轮模型 token/cost，行为写入也没有受信 workspace diff provider，因此端到端自动多轮执行仍为 `host_capability_required`；不得把“合同已 admission”写成“10 轮生产执行已可用”。Git/发布/凭据/生产写入始终不自动循环。
+- CLI-Anything 只在系统或 harness 调试需要时 lazy-load。provider 安装/身份、目标 contract 与 quarantine handoff 已集成；当前仓库没有可达的生产级内核沙箱 backend，因此自主执行保持 `host_capability_required`，不会把单测注入后端冒充为已可用能力。Ralph Loop 当前只作兼容 provider，不接管 Codex 执行。
 - canonical `wuyong-habit` 是唯一 profile authority。Ultra 的 declared/concurrent/refill target 固定表达为 8，effective target 为 0..8；低于 8、no-spawn 或 refill 失败必须有 Downshift Record。
 - Test Co-change Gate 固定使用 `<IMPLEMENTATION_ROOT>/test`；只有 `confirmed_native_location` 可做 runner adapter，`detected-only` 不能 pass。
 - 版本历史与架构叙事留在本 README、[WUYONG_SKILL_CLUSTER.md](./WUYONG_SKILL_CLUSTER.md) 和 release notes；活跃 `SKILL.md` / `MODULE.md` 只保留当前执行合同。
@@ -677,6 +680,26 @@ python3 scripts/run_task_wizard_parallel_route_selftest.py
 python3 scripts/run_task_wizard_supervisor_flag_selftest.py
 ```
 
+如果 Windows 主机上的 SafeNet 类保护使 `run_tracked_python.py` 把仓库内正常
+`.pyc` 误判为受保护源码，可使用同参数的兼容入口：
+
+```powershell
+py -3 scripts/run_all_checks_protected.py --mode full --format json --summary-only
+```
+
+该入口只为 canonical `run_all_checks.py` 建立禁写 implicit bytecode、随机且位于仓库外
+的 owner 目录与嵌套 pycache，然后原样委派参数；POSIX owner/mode 和创建后两层目录
+identity 会复验，claim 后篡改会 fail closed。正常退出与 child failure 会删除完整归属
+目录；恢复只处理固定路径或 `temp_root` 直接子项中的同 identity 迁移，更深/逃逸迁移
+按 ownership-ambiguous 保留，不做不受控递归扫描，非归属替换物也不会被删除。setup
+阶段不调用 child/plugin；同一身份的恶意进程主动
+抢占最初 `mkdir → identity` 窗口不属于该兼容 launcher 的威胁模型，不得宣称已覆盖。
+当前受保护 Windows/Git 自测可稳定接近 300 秒，因此该入口在调用方未显式设置
+CLI / environment override 时使用 canonical 已有的 `--check-timeout-seconds 600`
+作为外层防挂死预算；有效的 argparse 缩写也视为显式 override。它不修改内部测试
+timeout，不复制检查计划，也不放宽完成标准。CI 的 validate job 为连续 full 与
+full-install 预留 60 分钟总体预算，单项 watchdog 仍保持上述 600 秒合同。
+
 CI:
 
 ```text
@@ -1071,6 +1094,14 @@ $env:AISKILL_SKILLS_ROOT 或 $HOME\.agents\skills
 
 安装脚本会扫描根目录下带 `SKILL.md` 且有平台安装脚本的 `wuyong-*` skill 并逐个安装。默认使用 symlink；如果 symlink 不可用会 fallback copy。Codex 登录态仍保存在各 profile 的 `CODEX_HOME`，不要共享 `auth.json`。
 
+根安装器还会按 [external-projects/wuyong-external-capabilities.json](./external-projects/wuyong-external-capabilities.json) 执行 external provider `detect → install missing → verify`：
+
+- Superpowers：优先官方 Codex marketplace `superpowers@openai-curated` 5.1.3；marketplace CLI 不可用时使用官方仓库 v6.1.1 的固定审计 commit 兼容安装；两种 install kind 分别验版，不混用版本身份；
+- CLI-Anything：使用 HKUDS 官方仓库固定 tag/commit，并在仓库外临时目录、事务私有 `CODEX_HOME` 中调用其 Codex installer，复验后才认领正式 skill root；
+- Ralph Loop：先验证已有 canonical pipx / Python 安装并执行真实 `--version` 烟测；缺失时校验 manifest 锁定的完整 wheel 闭包，在 `$CODEX_HOME/external-providers/ralph-loop/0.6.0` 创建隔离 venv，以 `--no-index --no-deps` 安装并复验。
+
+已识别安装永不自动升级、降级或覆盖；同名命令不足以证明 provider identity。`ensure` 用 provider/root 跨进程租约覆盖持锁后的重新检测、安装、复验与回滚。目录型 provider 只有在本事务通过原子目录认领、随机 nonce 与目录 identity 同时证明所有权时才允许清理；所有权不明的目录或 Codex plugin 一律保留并报告 `ownership-unproven-preserved`。任一缺失 provider 安装或复验失败时，mouse-skill 安装 fail closed。`--scope repo` 不写用户级外部依赖。
+
 可选参数：
 
 ```text
@@ -1085,7 +1116,18 @@ $env:AISKILL_SKILLS_ROOT 或 $HOME\.agents\skills
                     兼容参数；当前 Windows 默认就是只检查和提示，不写用户 config.toml
 --skip-codex-tui-keymap-check
                     跳过 Windows 安装期 Codex TUI keymap 检查
+--skip-external-dependencies
+                    完整跳过三个 external provider 的检测与安装
+--check-external-dependencies
+                    只读检测 provider identity/status 后退出
+--plan-external-dependencies
+--dry-run-external-dependencies
+                    只读输出缺失 provider 的固定安装计划后退出
+--offline-external-dependencies
+                    禁止联网补装；缺失 provider 时 fail closed
 ```
+
+CI 或自测若只验证 installer 路由、不得访问外部 provider，可在该进程中显式设置 `WUYONG_SKIP_EXTERNAL_DEPENDENCIES=1`；它等价于 `--skip-external-dependencies`。普通用户安装不要默认设置该变量，缺失 provider 仍按默认 `ensure` 自动补装。
 
 安装单个 skill 前，安装脚本必须先卸载目标 skills root 下已有的同名 skill 目录；不得把旧目录改名为 `<skill-name>.backup.<timestamp>` 继续留在 `skills/` 下。需要 profile-local skill 时必须显式 `--scope codex-home`，或显式设置 `AISKILL_SKILLS_ROOT="$CODEX_HOME/skills"`。
 
@@ -1145,9 +1187,10 @@ AI 处理外部 skill 时：
 1. 只使用 `EXTERNAL_SKILLS.md` 中列出的官方页面、GitHub 链接或安装命令。
 2. 不要假设本仓库有第三方 skill 源码。
 3. 不要在本仓库新增第三方源码副本。
-4. 如果用户要求安装外部 skill，按对应项目官方说明执行，并说明需要的前置条件，例如 `npx` 或 `git`。
-5. CLI-Anything 指 HKUDS 官方项目：<https://github.com/HKUDS/CLI-Anything>；具体安装入口和 CLI-Hub 用法以 `EXTERNAL_SKILLS.md` 为准。
-6. Multica self-hosting 指 `multica-ai/multica` 官方自托管指南：<https://github.com/multica-ai/multica/blob/main/SELF_HOSTING.md>；它是外部 agent runtime / CLI daemon 平台，涉及 Docker、daemon、浏览器登录和本机 agent CLI 发现，安装前必须确认影响范围。
+4. 根 `install.*` 已获得对缺失 Superpowers、CLI-Anything、Ralph Loop 的补装授权；其他外部 skill 仍按对应项目官方说明执行并说明前置条件。
+5. CLI-Anything 指 HKUDS 官方项目：<https://github.com/HKUDS/CLI-Anything>；Codex canonical 安装入口是上游 bundled installer，不再把旧 `npx skills add` 写成 source of truth。
+6. Ralph Loop canonical provider 是 PyPI distribution `ralph-loop` / `iwebercodes/ralph`；`JH427/ralph-codex` 是不同项目，不能互相冒充 identity。
+7. Multica self-hosting 指 `multica-ai/multica` 官方自托管指南：<https://github.com/multica-ai/multica/blob/main/SELF_HOSTING.md>；它是外部 agent runtime / CLI daemon 平台，涉及 Docker、daemon、浏览器登录和本机 agent CLI 发现，安装前必须确认影响范围。
 
 ## 验证建议
 

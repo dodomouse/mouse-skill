@@ -1,0 +1,445 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuyong.local/schemas/autonomous-loop-state.schema.json",
+  "title": "Wu Yong Autonomous Bounded Loop State",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "loop_id",
+    "goal",
+    "policy",
+    "status",
+    "attempts",
+    "same_failure_count",
+    "no_progress_count",
+    "last_failure_fingerprint",
+    "usage_totals",
+    "admission_receipt",
+    "runtime_state_seal",
+    "transition_chain",
+    "verification_gate",
+    "evidence_links",
+    "blocking_reasons"
+  ],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "loop_id": {"type": "string", "minLength": 1},
+    "goal": {"type": "string", "minLength": 1},
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "enabled",
+        "max_iterations",
+        "no_progress_limit",
+        "same_failure_limit",
+        "default_continue",
+        "checkpoint_policy",
+        "automatic_execution",
+        "max_loop_depth",
+        "execution_model",
+        "unknown_outcome_policy",
+        "progress_interval_seconds",
+        "verification_gate_required"
+      ],
+      "properties": {
+        "schema_version": {"const": "2.0"},
+        "enabled": {"type": "boolean"},
+        "max_iterations": {"type": "integer", "minimum": 1, "maximum": 10},
+        "no_progress_limit": {"type": "integer", "minimum": 1, "maximum": 10},
+        "same_failure_limit": {"type": "integer", "minimum": 1, "maximum": 10},
+        "default_continue": {"const": true},
+        "checkpoint_policy": {"const": "on_exception"},
+        "automatic_execution": {"const": false},
+        "max_loop_depth": {"const": 1},
+        "execution_model": {"const": "foreground-host-mediated"},
+        "unknown_outcome_policy": {"const": "reconcile-before-retry"},
+        "progress_interval_seconds": {"type": "integer", "minimum": 1},
+        "verification_gate_required": {"const": true}
+      }
+    },
+    "admission_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slice_id",
+        "slice_contract_hash",
+        "policy_decision_id",
+        "verifier_id",
+        "oracle_id",
+        "behavior_write",
+        "allowed_paths",
+        "implementation_root",
+        "execution_cwd",
+        "verification_executable_path",
+        "verification_executable_sha256",
+        "verification_command",
+        "verification_command_sha256",
+        "done_when",
+        "done_when_sha256",
+        "evidence_required",
+        "evidence_required_sha256",
+        "test_oracle_contract",
+        "test_oracle_contract_sha256",
+        "verifier_contract",
+        "verifier_contract_sha256",
+        "budget_envelope",
+        "budget_envelope_sha256"
+      ],
+      "properties": {
+        "slice_id": {"type": "string", "minLength": 1},
+        "slice_contract_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "policy_decision_id": {"type": "string", "minLength": 1},
+        "verifier_id": {"type": "string", "minLength": 1},
+        "oracle_id": {"type": "string", "minLength": 1},
+        "behavior_write": {"type": "boolean"},
+        "allowed_paths": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "uniqueItems": true
+        },
+        "implementation_root": {"type": "string", "minLength": 1},
+        "execution_cwd": {"type": "string", "minLength": 1},
+        "verification_executable_path": {"type": "string", "minLength": 1},
+        "verification_executable_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "verification_command": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "verification_command_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "done_when": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "done_when_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "evidence_required": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "evidence_required_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "test_oracle_contract": {"type": "object"},
+        "test_oracle_contract_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "verifier_contract": {"type": "object"},
+        "verifier_contract_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "budget_envelope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["time_basis", "deadline_utc", "token_limit", "cost_limit_microunits", "tool_call_limit", "changed_file_limit", "diff_byte_limit", "max_loop_depth", "loop_depth", "parent_loop_id", "ancestor_loop_ids"],
+          "properties": {
+            "time_basis": {"const": "absolute-utc"},
+            "deadline_utc": {"type": "string", "minLength": 1},
+            "token_limit": {"type": "integer", "minimum": 1},
+            "cost_limit_microunits": {"type": "integer", "minimum": 1},
+            "tool_call_limit": {"type": "integer", "minimum": 1},
+            "changed_file_limit": {"type": "integer", "minimum": 1},
+            "diff_byte_limit": {"type": "integer", "minimum": 1},
+            "max_loop_depth": {"const": 1},
+            "loop_depth": {"const": 1},
+            "parent_loop_id": {"const": ""},
+            "ancestor_loop_ids": {"type": "array", "maxItems": 0}
+          }
+        },
+        "budget_envelope_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "admission_receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "receipt_type", "signature_scheme", "authority_key_id", "runner_authority_key_id", "runner_authority_public_key", "loop_id", "goal_sha256", "policy_sha256", "admission_binding_sha256", "budget_envelope_sha256", "authority_engine_sha256", "runner_producer_engine_sha256", "authority_signature"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "receipt_type": {"const": "autonomous-admission-authority"},
+        "signature_scheme": {"const": "hmac-sha256"},
+        "authority_key_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+        "runner_authority_key_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+        "runner_authority_public_key": {"type": "string", "pattern": "^rsa-v1:[0-9a-f]{512,}:[0-9a-f]+$"},
+        "loop_id": {"type": "string", "minLength": 1},
+        "goal_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "policy_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "admission_binding_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "budget_envelope_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "authority_engine_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "runner_producer_engine_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "authority_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "runtime_state_seal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "receipt_type", "signature_scheme", "authority_key_id", "generation", "previous_authority_signature", "admission_authority_signature", "state_payload_sha256", "transition_kind", "authority_engine_sha256", "authority_signature"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "receipt_type": {"const": "autonomous-runtime-state-transition"},
+        "signature_scheme": {"const": "hmac-sha256"},
+        "authority_key_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+        "generation": {"type": "integer", "minimum": 1},
+        "previous_authority_signature": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+        "admission_authority_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "state_payload_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "transition_kind": {"type": "string", "minLength": 1},
+        "authority_engine_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "authority_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "transition_chain": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schema_version", "receipt_type", "signature_scheme", "authority_key_id", "generation", "previous_authority_signature", "admission_authority_signature", "state_payload_sha256", "transition_kind", "authority_engine_sha256", "authority_signature"],
+        "properties": {
+          "schema_version": {"const": "1.0"},
+          "receipt_type": {"const": "autonomous-runtime-state-transition"},
+          "signature_scheme": {"const": "hmac-sha256"},
+          "authority_key_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+          "generation": {"type": "integer", "minimum": 1},
+          "previous_authority_signature": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+          "admission_authority_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "state_payload_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "transition_kind": {"type": "string", "minLength": 1},
+          "authority_engine_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "authority_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "running_maker",
+        "retry_scheduled",
+        "budget_exhausted",
+        "circuit_open",
+        "unknown_outcome",
+        "needs_user_decision",
+        "max_iterations",
+        "verification_candidate",
+        "verified_done",
+        "blocked"
+      ]
+    },
+    "attempts": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attempt_id",
+          "idempotency_key",
+          "side_effect_class",
+          "action_kind",
+          "action_digest",
+          "action_hash",
+          "started_at",
+          "status",
+          "result"
+        ],
+        "properties": {
+          "attempt_id": {"type": "string", "minLength": 1},
+          "idempotency_key": {"type": "string", "minLength": 1},
+          "side_effect_class": {"enum": ["readonly", "idempotent", "non-idempotent"]},
+          "action_kind": {
+            "enum": [
+              "bounded-idempotent-change",
+              "bounded-source-edit",
+              "explicit-non-idempotent-action",
+              "readonly-observation",
+              "test-execution",
+              "verification-probe"
+            ]
+          },
+          "action_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "action_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "attempt_result_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "started_at": {"type": "string", "minLength": 1},
+          "finished_at": {"type": "string", "minLength": 1},
+          "last_progress_update_at": {"type": "string", "minLength": 1},
+          "status": {"enum": ["running", "recorded", "unknown_outcome", "reconciled-no-effect"]},
+          "result": {
+            "type": ["object", "null"],
+            "properties": {
+              "attempt_result_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "change_set": {
+                "type": "array",
+                "items": {"type": "string", "minLength": 1},
+                "uniqueItems": true
+              },
+              "diff_artifact_path": {"type": "string", "minLength": 1},
+              "diff_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "usage_receipt_path": {"type": "string", "minLength": 1},
+              "usage_receipt": {"type": "object"},
+              "runner_telemetry_receipt_path": {"type": "string", "minLength": 1},
+              "runner_telemetry": {"type": "object"},
+              "budget_telemetry_status": {"const": "unavailable"},
+              "budget_telemetry_unavailable_fields": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"enum": ["tokens_used", "cost_microunits", "tool_calls_used"]}
+              },
+              "test_result_receipt_path": {"type": "string", "minLength": 1},
+              "test_result": {"type": "object"},
+              "progress_kind": {"const": "test"},
+              "progress_receipt_path": {"type": "string", "minLength": 1},
+              "progress_receipt": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "receipt_path",
+                  "receipt_file_sha256",
+                  "schema_version",
+                  "receipt_type",
+                  "signature_scheme",
+                  "authority_key_id",
+                  "admission_authority_signature",
+                  "loop_id",
+                  "attempt_id",
+                  "action_hash",
+                  "verifier_id",
+                  "oracle_id",
+                  "progress_kind",
+                  "previous_attempt_id",
+                  "previous_attempt_result_sha256",
+                  "before_test_result_authority_signature",
+                  "before_artifact_path",
+                  "before_artifact_sha256",
+                  "before_failed_count",
+                  "before_passed_count",
+                  "after_test_result_authority_signature",
+                  "after_artifact_path",
+                  "after_artifact_sha256",
+                  "after_failed_count",
+                  "after_passed_count",
+                  "verification_command_sha256",
+                  "usage_authority_signature",
+                  "previous_change_set",
+                  "previous_diff_sha256",
+                  "current_change_set",
+                  "current_diff_sha256",
+                  "authority_engine_sha256",
+                  "authority_signature"
+                ],
+                "properties": {
+                  "receipt_path": {"type": "string", "minLength": 1},
+                  "receipt_file_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "schema_version": {"const": "1.0"},
+                  "receipt_type": {"const": "autonomous-semantic-progress"},
+                  "signature_scheme": {"const": "hmac-sha256"},
+                  "authority_key_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+                  "admission_authority_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "loop_id": {"type": "string", "minLength": 1},
+                  "attempt_id": {"type": "string", "minLength": 1},
+                  "action_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "verifier_id": {"type": "string", "minLength": 1},
+                  "oracle_id": {"type": "string", "minLength": 1},
+                  "progress_kind": {"const": "test"},
+                  "previous_attempt_id": {"type": "string", "minLength": 1},
+                  "previous_attempt_result_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "before_test_result_authority_signature": {"type": "string", "pattern": "^[0-9a-f]{512,}$"},
+                  "before_artifact_path": {"type": "string", "minLength": 1},
+                  "before_artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "before_failed_count": {"type": "integer", "minimum": 1},
+                  "before_passed_count": {"type": "integer", "minimum": 0},
+                  "after_test_result_authority_signature": {"type": "string", "pattern": "^[0-9a-f]{512,}$"},
+                  "after_artifact_path": {"type": "string", "minLength": 1},
+                  "after_artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "after_failed_count": {"type": "integer", "minimum": 0},
+                  "after_passed_count": {"type": "integer", "minimum": 0},
+                  "verification_command_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "usage_authority_signature": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+                  "previous_change_set": {"type": "array", "items": {"type": "string"}},
+                  "previous_diff_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+                  "current_change_set": {"type": "array", "items": {"type": "string"}},
+                  "current_diff_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+                  "authority_engine_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "authority_signature": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                }
+              }
+            }
+          },
+          "reconciliation": {"type": "string", "minLength": 1},
+          "reconciliation_evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["attempt_id", "action_hash", "evidence_uri", "postcondition_status"],
+              "properties": {
+                "attempt_id": {"type": "string", "minLength": 1},
+                "action_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                "evidence_uri": {"type": "string", "minLength": 1},
+                "postcondition_status": {"type": "string", "minLength": 1}
+              }
+            }
+          }
+        }
+      }
+    },
+    "same_failure_count": {"type": "integer", "minimum": 0},
+    "no_progress_count": {"type": "integer", "minimum": 0},
+    "last_failure_fingerprint": {"type": "string"},
+    "usage_totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tokens_used", "cost_microunits", "tool_calls_used", "changed_files", "diff_bytes"],
+      "properties": {
+        "tokens_used": {"type": "integer", "minimum": 0},
+        "cost_microunits": {"type": "integer", "minimum": 0},
+        "tool_calls_used": {"type": "integer", "minimum": 0},
+        "changed_files": {"type": "integer", "minimum": 0},
+        "diff_bytes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "verification_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "completion_decision",
+        "gate_output",
+        "receipt_id",
+        "receipt_path",
+        "receipt_sha256",
+        "gate_input_sha256",
+        "acceptance_matrix_sha256",
+        "evidence_manifest_sha256",
+        "verification_gate_engine_sha256"
+      ],
+      "properties": {
+        "completion_decision": {"enum": ["not_run", "completed", "partial", "blocked", "unverified"]},
+        "gate_output": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "completion_decision": {"enum": ["completed", "partial", "blocked", "unverified"]},
+            "acceptance_matrix": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["criterion", "status", "satisfied"],
+                "properties": {
+                  "criterion": {"type": "string", "minLength": 1},
+                  "status": {},
+                  "satisfied": {"type": "boolean"}
+                }
+              }
+            },
+            "missing_evidence": {"type": "array", "items": {"type": "string"}},
+            "cannot_claim_done_reasons": {"type": "array", "items": {"type": "string"}},
+            "failed_commands": {"type": "array", "items": {"type": "object"}},
+            "path_violations": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "receipt_id": {"type": "string", "pattern": "^$|^vr-[0-9a-f]{32}$"},
+        "receipt_path": {"type": "string"},
+        "receipt_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+        "gate_input_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+        "acceptance_matrix_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+        "evidence_manifest_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
+        "verification_gate_engine_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"}
+      }
+    },
+    "evidence_links": {"type": "array", "items": {"type": "string"}},
+    "blocking_reasons": {"type": "array", "items": {"type": "string"}},
+    "state_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

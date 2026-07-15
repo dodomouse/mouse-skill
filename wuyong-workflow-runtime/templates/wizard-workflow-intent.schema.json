@@ -3,7 +3,13 @@
   "additionalProperties": false,
   "description": "Wizard workflow route intent. 该 intent 只用于 route decision / pattern recommendation，不代表 workflow executed。",
   "properties": {
+    "autonomous_execution_requested": {
+      "type": "boolean"
+    },
     "behavior_write": {
+      "type": "boolean"
+    },
+    "final_goal_provided": {
       "type": "boolean"
     },
     "has_materialized_work_units": {
@@ -12,8 +18,39 @@
     "has_refs": {
       "type": "boolean"
     },
+    "independent_verifier_available": {
+      "type": "boolean"
+    },
+    "loop_depth": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "loop_policy": {
+      "enum": [
+        "auto",
+        "forced",
+        "off"
+      ],
+      "type": "string"
+    },
+    "max_iterations": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "mutates_credentials": {
+      "type": "boolean"
+    },
+    "no_progress_limit": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+    },
     "preferred_pattern": {
       "type": "string"
+    },
+    "production_mutation": {
+      "type": "boolean"
     },
     "policy_decision": {
       "oneOf": [
@@ -101,6 +138,11 @@
         "unknown"
       ],
       "type": "string"
+    },
+    "same_failure_limit": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
     },
     "test_oracle_contract": {
       "oneOf": [

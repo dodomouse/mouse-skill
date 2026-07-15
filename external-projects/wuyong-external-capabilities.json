@@ -1,0 +1,130 @@
+{
+  "providers": [
+    {
+      "audited_versions": {
+        "codex-plugin": "5.1.3",
+        "legacy-official-clone": "6.1.1",
+        "legacy-official-copy": "6.1.1"
+      },
+      "canonical_identity": {
+        "legacy_git_remote": "https://github.com/obra/superpowers.git",
+        "method_skill_sha256": {
+          "brainstorming": "e14914605f640e0841758e45d0ab2a53243b59b921f929e47921c99668f2e61d",
+          "finishing-a-development-branch": "e6d4a812de900d33c6eacfb40747f99427f25c304a7b7099120f9373b115a47f",
+          "receiving-code-review": "647036bbdab7bf2317e14e079595e984c9030f64295e2b4c0fb57dbeb48f25dd",
+          "requesting-code-review": "1017ccdd5bc61fab67c654cf118cbdb520464b313073a0a6b9a6b9aa647a3ad6",
+          "subagent-driven-development": "41ab239a6ad1c487cd839fdac972a8c9cf0f5e90efa59a63f963767864f0df4c",
+          "systematic-debugging": "3b20719eca4f0461cb51a195221320d775dcf03b6859271066a03a5132a6ce7a",
+          "test-driven-development": "b5b4717b8b761cce15a6cfe9022e33fd959e0894c0c39d72c9cb49c23486c10e",
+          "using-superpowers": "55379fe7c1c473a02c61961c822996bff30e1320d6921d9062509bc508482c05",
+          "verification-before-completion": "ea52d15aabaf72bc6b558efe2c126f161b53961090ddcd712000273bfe8c7b6c",
+          "writing-plans": "272e1af349f5062c28dc282b3e21b220d58d683a7314a10c455b7432ec91d845",
+          "writing-skills": "6b8d08fe863318be8480ae8428e169640309fa9208df84bb0510012764454146"
+        },
+        "plugin_method_skill_sha256": {
+          "brainstorming": "bba47904a7f6bbee3bf8a107ebbe84e65d392be683bbb898ded736b29e415f90",
+          "finishing-a-development-branch": "5c8d4b59aedb14c94e2f5d787a3265e858e8f53d4ceffe7ff1c15878a52b0e91",
+          "receiving-code-review": "c9382e92b8f32363566068ecfed19d3b2651eaf40d3942b24840f839dedfc406",
+          "requesting-code-review": "5a3a44a3667800e2dc836829c6b92fada51e6dc58ac144ec05fe59f47d6bcd84",
+          "subagent-driven-development": "905a2b9be59b734dbe166525ad31dcaaf712a75926135adee1f554557aba5744",
+          "systematic-debugging": "4999cb851360485eca5074e727bbdd62ef20549c5d5b01216fcbf5831badb473",
+          "test-driven-development": "7dee67b4af6bdccc7a914ca34533184d64592d0f5b23aeae631538168db14994",
+          "using-superpowers": "316e29381219adf0cac62190c67aeabf427d6e6e5f2735541d502b3d339be7aa",
+          "verification-before-completion": "ea52d15aabaf72bc6b558efe2c126f161b53961090ddcd712000273bfe8c7b6c",
+          "writing-plans": "4fd4627d2c02367879c0307d7249270bed633317ff9be82e926a6d57bf5d331b",
+          "writing-skills": "38ba648975ae6ba512d6695676f146163db61a496b867f716f4bdfb0ee3aca3e"
+        },
+        "plugin_id": "superpowers@openai-curated",
+        "sentinel": "skills/using-superpowers/SKILL.md"
+      },
+      "id": "superpowers",
+      "install_scope": "codex-home",
+      "kind": "codex-plugin",
+      "official_urls": [
+        "https://github.com/obra/superpowers",
+        "https://developers.openai.com/codex/plugins"
+      ],
+      "overwrite_policy": "never",
+      "required": true,
+      "runtime_default": "method-provider-primary-with-fallback",
+      "source": {
+        "git_commit": "d884ae04edebef577e82ff7c4e143debd0bbec99",
+        "git_url": "https://github.com/obra/superpowers.git",
+        "marketplace": "openai-curated",
+        "plugin_id": "superpowers@openai-curated"
+      },
+      "upgrade_policy": "never"
+    },
+    {
+      "audited_version": "0.4.0",
+      "canonical_identity": {
+          "frontmatter_name": "cli-anything",
+          "installer_sha256": {
+            "codex-skill/scripts/install.ps1": "46dd3b37d46fa1705bd230ff9b9bedf49103667a88b92e49856f020a7dff2598",
+            "codex-skill/scripts/install.sh": "d66b6928276a5f75a6adb27e6c6a4610eaf6048fe106c6bffafadb6adc951b62"
+          },
+          "required_sentinels": [
+          "SKILL.md",
+          "references/HARNESS.md"
+        ],
+        "sentinel_sha256": {
+          "SKILL.md": "fb650312aed69b5a9d307a35f6630634affba1b1ffb2f35c216e017c26158cee",
+          "references/HARNESS.md": "498f728a90ac6702febeae0b15390bb444ad31f1f43e05bdb1caadac434ff711"
+        }
+      },
+      "id": "cli-anything",
+      "install_scope": "codex-home",
+      "kind": "codex-skill",
+      "official_urls": [
+        "https://github.com/HKUDS/CLI-Anything",
+        "https://clianything.cc/"
+      ],
+      "overwrite_policy": "never",
+      "required": true,
+      "runtime_default": "quarantined-until-handshake",
+      "source": {
+        "git_commit": "dc7392489222dbcc520817609290755d6dd8b0bb",
+        "git_ref": "v0.4.0",
+        "git_url": "https://github.com/HKUDS/CLI-Anything.git"
+      },
+      "upgrade_policy": "never"
+    },
+    {
+      "audited_version": "0.6.0",
+      "canonical_identity": {
+        "console_entry_point": "ralph",
+        "distribution": "ralph-loop",
+        "source_repo": "https://github.com/iwebercodes/ralph"
+      },
+      "id": "ralph-loop",
+      "install_scope": "user-tool",
+      "kind": "python-application",
+      "official_urls": [
+        "https://pypi.org/project/ralph-loop/",
+        "https://github.com/iwebercodes/ralph"
+      ],
+      "overwrite_policy": "never",
+      "required": true,
+      "runtime_default": "compatibility-only-not-codex-executor",
+      "source": {
+        "distribution": "ralph-loop",
+        "locked_wheels": [
+          {"distribution": "annotated-doc", "version": "0.0.4", "filename": "annotated_doc-0.0.4-py3-none-any.whl", "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320"},
+          {"distribution": "colorama", "version": "0.4.6", "filename": "colorama-0.4.6-py2.py3-none-any.whl", "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"},
+          {"distribution": "mdurl", "version": "0.1.2", "filename": "mdurl-0.1.2-py3-none-any.whl", "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"},
+          {"distribution": "markdown-it-py", "version": "4.2.0", "filename": "markdown_it_py-4.2.0-py3-none-any.whl", "sha256": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a"},
+          {"distribution": "pathspec", "version": "1.1.1", "filename": "pathspec-1.1.1-py3-none-any.whl", "sha256": "a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189"},
+          {"distribution": "pygments", "version": "2.20.0", "filename": "pygments-2.20.0-py3-none-any.whl", "sha256": "81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176"},
+          {"distribution": "rich", "version": "15.0.0", "filename": "rich-15.0.0-py3-none-any.whl", "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"},
+          {"distribution": "shellingham", "version": "1.5.4", "filename": "shellingham-1.5.4-py2.py3-none-any.whl", "sha256": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686"},
+          {"distribution": "typer", "version": "0.26.8", "filename": "typer-0.26.8-py3-none-any.whl", "sha256": "3512ca79ac5c11113414b36e80281b872884477722440691c89d1112e321a49c"},
+          {"distribution": "ralph-loop", "version": "0.6.0", "filename": "ralph_loop-0.6.0-py3-none-any.whl", "sha256": "b9e40c4b70e47e7ede8832f33f8c5962db5293a898ef7ca4d91b588ef4ea2a49"}
+        ],
+        "version": "0.6.0",
+        "wheel_sha256": "b9e40c4b70e47e7ede8832f33f8c5962db5293a898ef7ca4d91b588ef4ea2a49"
+      },
+      "upgrade_policy": "never"
+    }
+  ],
+  "schema_version": "1.0"
+}

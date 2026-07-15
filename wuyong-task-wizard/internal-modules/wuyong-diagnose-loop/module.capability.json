@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/VERSION"
     },
-    "version": "0.4"
+    "version": "0.5"
   },
   "notes": {
-    "human_summary": "当用户需要对失败进行诊断循环，按 reproduce、minimize、hypothesize、instrument、fix、regress 推进，并区分环境、夹具、产品、自动化测试和未知原因时使用。",
+    "human_summary": "诊断治理薄桥：通用 root-cause 方法使用 superpowers:systematic-debugging，Wuyong 保留 Runtime Observation、Path/Policy、failure evidence 与兼容 fallback。",
     "manual_review_required": false,
     "unknowns": []
   },

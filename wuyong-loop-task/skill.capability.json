@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-14T03:05:39Z",
+    "last_synced_at": "2026-07-14T17:38:26Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,13 +20,13 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:94040b47b13e902907e4bb28c45da0afea845fbb8f784f7f8bf4e92b9756098c",
+      "aggregate": "sha256:ab67b1c167a164718473a9efbb876f4076dd0747e5f00e9e3f7bc739b4617ee8",
       "algorithm": "sha256",
       "files": {
         "prompt-packs/task-wizard.md": "sha256:e0ec5c595433f4c69b7fdb92764691b8e359d8352b48a39e06115eed5ad5bfc4",
-        "wuyong-loop-task/README.md": "sha256:235ace8ff5493798301681ef11c6ef93d5587e181bc20733ddd16384b39039b5",
-        "wuyong-loop-task/SKILL.md": "sha256:268e17a3bd9d1c4225eebec1c0b53427913bf4290224c39123214653eb344256",
-        "wuyong-loop-task/VERSION": "sha256:88930bd051d214a973581b9492a5ca110aea3fdd5dc65a68bc444b6173877bbd",
+        "wuyong-loop-task/README.md": "sha256:509852ef4f7cddc3bac2918612dfb6534f417b4953da3b94f13c2fda2b9d94b0",
+        "wuyong-loop-task/SKILL.md": "sha256:47c0d8ba33f493bd954976b2b42bb31502374e2d233a0e7135cda96c3a0e92d2",
+        "wuyong-loop-task/VERSION": "sha256:e2556a181068db2c7e3b2b127de33540448820fb1e97da29239833b6a8e09764",
         "wuyong-loop-task/references/loop-engineering-principles.md": "sha256:889149ddb6aa437569470ebf980826e47ccb9c416662a501c53b76b9ccf6b185",
         "wuyong-loop-task/references/loop-task-contract.md": "sha256:0817d54a00a36ed2b53e1aca65ad8d9c277ff019ff849026b9003f94cfd98fca",
         "wuyong-loop-task/references/maker-checker-verification.md": "sha256:a8eb21296fe67ace21a7bd328a3cd1a8853ce0eb8666d58c6d9407f2c05346db",
@@ -59,7 +59,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "Explicit loop task facade. Builds loop task contracts and state, then hands off to workflow-runtime/foundation; does not restore Supervisor or auto-run by default.",
+    "human_summary": "Explicit bounded-loop compatibility facade. It keeps the legacy reader and human checkpoint contract; ordinary final-goal autonomous recovery is a separate workflow-runtime v2 strategy with Wuyong execution authority.",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -208,7 +208,7 @@
       "version_file": "wuyong-loop-task/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.2"
+    "version": "0.3"
   },
   "validation": {
     "commands": [

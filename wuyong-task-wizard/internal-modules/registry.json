@@ -1,5 +1,5 @@
 {
-  "internal_module_count": 34,
+  "internal_module_count": 35,
   "modules": [
     {
       "capability": "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/module.capability.json",
@@ -41,13 +41,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/scripts/self-test.sh"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-bugfix-discipline",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "当用户需要修复 bug 时使用；通过澄清假设、先复现、最小化失败、外科手术式修改、避免过度设计、测试优先和证据闭环，把 bug 修复路由到 diagnose-loop、tdd-slice、operation-guardrails、evidence-guardian 和 knowledge-distiller。"
+        "Bugfix 治理薄桥：通用 debugging/TDD 委派给 Superpowers，Wuyong 保留 Policy、Path、Test Oracle、evidence、Verification 与 fallback。"
       ]
     },
     {
@@ -317,7 +317,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "when_not_to_load": [
         "没有 diff、PR、branch、commit 或用户提供 review target",
         "用户只要 code map、接口地图或测试覆盖地图",
@@ -497,13 +497,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/scripts/self-test.sh"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-diagnose-loop",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "当用户需要对失败进行诊断循环，按 reproduce、minimize、hypothesize、instrument、fix、regress 推进，并区分环境、夹具、产品、自动化测试和未知原因时使用。"
+        "诊断治理薄桥：通用 root-cause 方法使用 superpowers:systematic-debugging，Wuyong 保留 Runtime Observation、Path/Policy、failure evidence 与 fallback。"
       ]
     },
     {
@@ -734,6 +734,46 @@
       "when_to_load": [
         "用户要求分析外部文章、PDF、网页、GitHub README、论文、报告或第三方 skill / 工具介绍，并判断对 aiskill 或当前项目的借鉴意义。",
         "用户要求把外部来源整理成 no-vendor adoption decision、claim map、capability mapping 或 skill update proposal。"
+      ]
+    },
+    {
+      "capability": "wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/module.capability.json",
+      "compatible_discoverable_skills": [],
+      "compatible_modules": [
+        "wuyong-diagnose-loop",
+        "wuyong-tdd-slice",
+        "wuyong-codereview",
+        "wuyong-verification-orchestrator",
+        "wuyong-closeout-sync"
+      ],
+      "dependencies": [],
+      "entry": "wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/MODULE.md",
+      "module_id": "wuyong-external-capability-adapter",
+      "owner": "wuyong-task-wizard",
+      "public_discoverable": false,
+      "references": [
+        "wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/references/method-provider-contract.md"
+      ],
+      "risk_level": "medium",
+      "role": "internal-support",
+      "routes": [
+        "control-plane"
+      ],
+      "scripts": [
+        "wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/scripts/adapter.py",
+        "wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/scripts/self-test.py"
+      ],
+      "templates": [],
+      "validation_commands": [
+        "python3 wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/scripts/self-test.py"
+      ],
+      "version": "0.2",
+      "when_not_to_load": [
+        "纯问答且不执行工程方法",
+        "provider 与 fallback 均不相关"
+      ],
+      "when_to_load": [
+        "任务 phase 需要 Superpowers debugging、TDD、planning、review 或 verification 方法，并且必须保留 Wuyong 治理 envelope 时。"
       ]
     },
     {
@@ -1646,13 +1686,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-tdd-slice/scripts/self-test.sh"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-tdd-slice",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "当用户需要对单个 vertical slice 按 red-green-refactor 推进，先写失败测试或验收断言，再做最小实现、验证、证据记录和 handoff 时使用。"
+        "TDD 治理薄桥：通用 RED/GREEN 使用 superpowers:test-driven-development，Wuyong 保留 Test Oracle、Test Co-change、路径、artifact 与 Verification handoff。"
       ]
     },
     {
@@ -1748,14 +1788,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/self-test.sh"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-verification-orchestrator",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "内部统一验收矩阵和完成判定器：把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，并输出 completion_decision。",
-        "内部统一验收矩阵和完成判定器：选择 verification profile，把 acceptance criteria 映射到 test / lint / typecheck / build / manual / artifact / static-review，输出 evidence matrix 和 completion_decision。"
+        "Verification 治理薄桥：使用 Superpowers completion preflight，但 acceptance matrix、evidence provenance 与最终完成权限仍归 Wuyong Verification Gate。"
       ]
     },
     {

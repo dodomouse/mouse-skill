@@ -287,6 +287,9 @@
         "default_foundation": {
           "type": "string"
         },
+        "foreground_verification_runner": {
+          "type": "string"
+        },
         "default_mode": {
           "type": "string"
         },

@@ -14,7 +14,7 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "description": "唯一公开任务入口：无菜单完成指令分析、策略/路径边界、恢复承接、workflow admission、delegation handoff 与 Verification Gate。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "2.29"
+      "version": "2.30"
     },
     {
       "description": "公开 Ultra modifier：映射到 canonical wuyong-habit + profile=ultra，固定声明 target 8、effective 0..8、Downshift 与持续补位。",
@@ -35,7 +35,7 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "version": "0.4"
     },
     {
-      "description": "Wizard 强制使用的 workflow admission/state/evidence engine；显式调用作为 modifier，按需生成 active-slice runtime contract。",
+      "description": "Wizard 强制 admission/state/evidence engine；提供默认 10 轮的前台有界恢复，显式调用仍作为 modifier。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
       "version": "1.3"
@@ -47,10 +47,10 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "version": "0.2"
     },
     {
-      "description": "公开 bounded-loop modifier：经 task-wizard 归一化，生成有界 loop contract，并由 workflow runtime、人工检查点与 Verification Gate 受控推进。",
+      "description": "公开 bounded-loop 兼容 modifier：经 task-wizard 归一化；普通 final-goal 自动恢复由 workflow runtime v2 掌权。",
       "name": "wuyong-loop-task",
       "path": "wuyong-loop-task",
-      "version": "0.2"
+      "version": "0.3"
     },
     {
       "description": "只读检查外置 skill / 能力包与上游 Git 的 equal、ahead、behind、diverged 关系；只给建议，不自动升级。",
@@ -59,6 +59,6 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "version": "0.2"
     }
   ],
-  "updated_at": "2026-07-13"
+  "updated_at": "2026-07-14"
 }
 ```

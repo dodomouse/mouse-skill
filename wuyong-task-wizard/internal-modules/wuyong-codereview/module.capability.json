@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION"
     },
-    "version": "0.3"
+    "version": "0.4"
   },
   "notes": {
-    "human_summary": "资深开发级全局代码审查：对 diff、PR、branch 或提交执行 Knowledge Preflight，追踪调用链、状态链、数据链、资源链和保护机制，只输出证据充分的 advisory findings。",
+    "human_summary": "Code review 治理薄桥：通用 review 方法委派给 Superpowers，Wuyong 保留 fresh-minimal context、Code Map/Knowledge preflight、Security Trigger、provenance 与 publish ownership。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 review target、知识库路径、项目验证命令和读取授权需结合当前任务确认"
