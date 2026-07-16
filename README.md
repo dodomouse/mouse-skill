@@ -26,8 +26,9 @@ $wuyong-task-wizard $wuyong-habit-ultra <task>
 $wuyong-task-wizard $wuyong-loop-task <task>
 ```
 
-- 所有 executable wizard route 强制经过 workflow admission/control；`control-only` 不生成 runtime artifact，复杂编排才进入 `contract-required|full-runtime`。
-- 通用工程方法优先通过 MethodInvocation 委派给 Superpowers；Wuyong 保留 Policy/Path/Test Oracle/Runtime Observation/Verification/Publish 治理 envelope，并在 provider 不可用时使用薄兼容桥。
+- 普通分析、healthcheck、单 bug、小功能、单模块/文档/测试修改默认走 Direct Execution，不进入 workflow admission，不创建 task/context/artifact。只有显式 workflow/loop、多阶段长任务、持久化恢复或确需协调多个 work units 才进入 Managed Workflow。
+- 通用工程方法默认由 native Codex 执行；Superpowers 默认禁用且不是 required dependency。只有用户显式选择后才生成 provider-neutral MethodInvocation 和校验 trust，不可用时默认 native fallback。
+- “修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”即授权当前目标仓库内普通修改与本地验证，不逐阶段重复确认；仓库外、生产、凭据、不可逆迁移、付费服务和未授权发布仍受风险 gate 约束。
 - 用户给出最终目标并授权执行时，wizard 默认自主设计并连续推进；autonomous recovery v2 已实现最多 10 轮、同因失败 3 次或无进展 2 次熔断的前台状态机。admission 绑定 absolute implementation root/cwd、可执行路径与 SHA-256；Windows Job Object 和 POSIX process group 会在正常/异常返回都清理进程树。当前仓内 producer 仍只能做只读 verification，不能测量整轮模型 token/cost，行为写入也没有受信 workspace diff provider，因此端到端自动多轮执行仍为 `host_capability_required`；不得把“合同已 admission”写成“10 轮生产执行已可用”。Git/发布/凭据/生产写入始终不自动循环。
 - CLI-Anything 只在系统或 harness 调试需要时 lazy-load。provider 安装/身份、目标 contract 与 quarantine handoff 已集成；当前仓库没有可达的生产级内核沙箱 backend，因此自主执行保持 `host_capability_required`，不会把单测注入后端冒充为已可用能力。Ralph Loop 当前只作兼容 provider，不接管 Codex 执行。
 - canonical `wuyong-habit` 是唯一 profile authority。Ultra 的 declared/concurrent/refill target 固定表达为 8，effective target 为 0..8；低于 8、no-spawn 或 refill 失败必须有 Downshift Record。
@@ -80,6 +81,7 @@ python3 scripts/sync_codex_prompts.py --dry-run
 ├── RELEASE_NOTES_V7.5.md
 ├── RELEASE_NOTES_V8.2.md
 ├── RELEASE_NOTES_V8.3.md
+├── RELEASE_NOTES_V8.4.md
 ├── .github/
 ├── install.sh
 ├── install.ps1
@@ -283,7 +285,7 @@ Yongcodex Supervised Status
 | “这个报错帮我修” | `bugfix` | 复现、定位、最小修复、回归验证 |
 | “帮我读懂这个项目 / 接口 / 测试” | `code-analysis` | 生成代码地图、接口/数据流或测试覆盖分析 |
 | “我要加一个小功能 / 改一个接口” | `small-task` | 建立小切片、实现、验证、收口 |
-| “这是一个多阶段迁移 / 长任务” | `large-playdown` | 先 plan-only，再按授权进入 playdown / worker 流程 |
+| “这是一个多阶段迁移 / 长任务” | `large-playdown` | 进入 native Managed Workflow，在已授权范围内连续推进 |
 | “上个 Codex 做到一半” | `takeover` | 只读冻结现场、重建上下文、再决策 |
 | “从零建一个 agent 友好的项目” | explicit optional gate | 默认先给 plan；确认目录和写入边界后才 scaffold |
 | “验证后提交并 push / 创建 PR” | explicit optional gate | 先过发布包、验证、影响和知识范围 gate |
@@ -462,7 +464,7 @@ wizard 拿到项目级 CONTEXT_ROOT / ARTIFACT_ROOT 和全局 KNOWLEDGE_ROOT 后
 - 空目录：询问是否初始化
 - KNOWLEDGE_ROOT 有 README：不强行改结构
 
-新任务默认把 CONTEXT_ROOT 解析为 `<IMPLEMENTATION_ROOT>/codex_context`，把 ARTIFACT_ROOT 解析为 `<IMPLEMENTATION_ROOT>/codex_artifact`；`CONTEXT_ROOT` / `ARTIFACT_ROOT` 环境变量、显式外部 root 和 legacy global context/artifact root 都不得作为 wizard 持久化 fallback，策略标记为 `project-local-only-no-context-artifact-fallback`。CONTEXT_ROOT 和 ARTIFACT_ROOT 的默认组织围绕 `project_slug / task_id / run_id`。CONTEXT_ROOT 只写 Markdown 摘要、handoff、manifest 和 links；ARTIFACT_ROOT 存 raw evidence。KNOWLEDGE_ROOT 仍是全局长期知识库，默认 proposal-first；有自己的 README / AGENTS 时，必须优先遵守已有规范。
+启用 Managed Workflow、resume/takeover、bounded loop 或用户明确要求保存上下文时，CONTEXT_ROOT 解析为 `<IMPLEMENTATION_ROOT>/codex_context`，ARTIFACT_ROOT 解析为 `<IMPLEMENTATION_ROOT>/codex_artifact`；外部/legacy root 不作为 fallback。普通 Direct Execution 不创建这些目录。CONTEXT_ROOT 只写 Markdown 摘要、handoff、manifest 和 links；ARTIFACT_ROOT 存 raw evidence。
 
 当 wizard 初始化项目级 roots 时，使用确定性命令：
 
@@ -473,7 +475,7 @@ python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py 
 
 该命令创建 wizard-compatible layout，不分配 task_no，不写 raw evidence，不覆盖已有 README.md / AGENTS.md，不创建 `codex_knowledge`。它属于 Root Layout Decision Option 的执行动作，不是新的公开入口，也不新增额外 task-wizard 主菜单项。legacy global context/artifact 对新任务仍然 ignored。
 
-使用 `$wuyong-task-wizard` 时，必须在当前工程下非破坏性创建或更新 `codex_context` / `codex_artifact` 并写入 wizard activation / runtime-output-sync / artifact manifest 状态；无法确定当前工程或无法写入时必须 blocked，不得写入全局 context/artifact。habit standalone 的只读诊断可以只输出 planned paths，但不能声称 wizard 状态已持久化。`KNOWLEDGE_ROOT` 仍是全局 proposal-first；默认先在 `CONTEXT_ROOT` 生成 proposal artifact，只有授权和治理允许时才写 `KNOWLEDGE_ROOT` proposal index / metadata，verified 晋升另需编号确认。
+只有持久化路径激活时，`$wuyong-task-wizard` 才创建或更新 `codex_context` / `codex_artifact` 并记录 runtime-output-sync / manifest。Direct Execution 不因缺少 project-local runtime roots 而阻断最终回复。`KNOWLEDGE_ROOT` 仍是全局 proposal-first，verified 晋升另需治理和用户确认。
 
 ## Observational Context Compression
 
@@ -579,7 +581,7 @@ Context Intelligence（上下文智能管理）是 `$wuyong-task-wizard` 内部�
 
 用户不需要选择这些内部 skill 名称。
 `wuyong-task-context` 只负责内部任务编号、task-record、run-record、resume-card、task-kb、lease 和 closeout footer。
-它默认使用跨账号共享的 `$HOME/.wuyong/task-context`，并把已确认的全局 `KNOWLEDGE_ROOT` 保存到 `<TASK_CONTEXT_ROOT>/config/root-defaults.json`。`CODEX_HOME` 只用于 Codex 登录态隔离，不再决定默认 task context。旧 `${CODEX_HOME}/wuyong-task-context` 若存在，可用 `python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py import-root --from <old-root> --to $HOME/.wuyong/task-context --pause-active --dry-run` 预览迁移，再用 `--confirm import` 执行；迁移不会读取或复制 `auth.json`。新任务不会默认复用旧的全局 `CONTEXT_ROOT` / `ARTIFACT_ROOT`；这两个 root 默认使用当前 `IMPLEMENTATION_ROOT` 下的 `codex_context` / `codex_artifact`，并把最终解析结果写入 task-record、resume-card、config-snapshot、context-links 和 run effective_config。
+持久化任务默认使用跨账号共享的 `$HOME/.wuyong/task-context`，并把已确认的全局 `KNOWLEDGE_ROOT` 保存到 `<TASK_CONTEXT_ROOT>/config/root-defaults.json`。`CODEX_HOME` 只用于 Codex 登录态隔离，不再决定默认 task context。旧 `${CODEX_HOME}/wuyong-task-context` 若存在，可用 `python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py import-root --from <old-root> --to $HOME/.wuyong/task-context --pause-active --dry-run` 预览迁移，再用 `--confirm import` 执行；迁移不会读取或复制 `auth.json`。普通 Direct Execution 不加载 task context，也不创建项目 runtime roots；只有 Managed Workflow、bounded loop、takeover/resume 或用户明确要求保存上下文时，才使用当前 `IMPLEMENTATION_ROOT` 下的 `codex_context` / `codex_artifact` 并写 task-record、resume-card、config-snapshot、context-links 和 run effective_config。
 项目级 `codex_context` / `codex_artifact` 的完整 wizard layout 由 `init-project-runtime-roots` 初始化；`TASK_CONTEXT_ROOT` 仍是全局轻量索引，`KNOWLEDGE_ROOT` 仍是全局 proposal-first。
 
 v0.2 新增的支持 skill：
@@ -837,7 +839,7 @@ Wizard 会立即进入对话式任务入口，整理当前已知、当前缺失�
 
 ## V6.1 Publish Push Route
 
-`wuyong-task-wizard` 保留提交、push、PR 和 publish lifecycle gate，但它不是默认主菜单项。只有用户明确提出 git commit、git push、提交并 push、创建 PR 或 publish package 时，才进入 Publish Package Gate。用户明确提出 commit / push 时，指令本身只授权对应动作，不授权 force push；push 仍需要 separate confirmation。执行前必须先冻结 git 状态，识别当前工程代码改动和已授权知识库改动，完成 Publish Package Gate、Knowledge Scope Gate、Verification Gate、Change Impact Review 和 Policy Decision Status。提交代码默认排除 `codex_context/` 和 `codex_artifact/`；默认提交包只包含当前工程代码改动和用户明确授权的非运行态知识库文件。只有明确授权提交 context/artifact，才可把 repo-local `codex_context` / `codex_artifact` 中已审查且位于 allowed paths 的文件纳入提交包；全局 `KNOWLEDGE_ROOT` 不在当前 repo 时必须单独确认 repo、branch 和 allowed_paths。`ARTIFACT_ROOT` raw evidence、raw logs、trace、截图、视频、二进制产物和 credential materials 不自动提交；push 只允许推当前 upstream 或用户明确指定的 remote / branch，禁止 force push。
+`wuyong-task-wizard` 保留提交、push、PR 和 publish lifecycle gate，但它不是默认主菜单项。只有用户明确提出相应动作时才进入 Publish Package Gate；原始指令就是对应动作授权，不重复询问，force push 仍禁止。执行前检查 git 状态、变更范围、Verification Gate、Change Impact Review 和 Human Ownership Gate。提交代码默认排除 `codex_context/` 和 `codex_artifact/`；只有明确授权提交 context/artifact，才可纳入已审查且位于 allowed paths 的运行态文件。raw evidence 和 credential materials 不自动提交。
 
 Git 分支策略：没有用户显式的 branch-creation 指令时，不得私自创建新分支，也不得为了规避 `main` 而创建保护性或范围性分支。用户明确授权 commit / push `main` 时，允许直接提交并 push `main`；默认仍是不 commit、不 push，force push 始终禁止。
 
@@ -871,7 +873,7 @@ Publish Package Gate：wizard 任务内出现 commit / push / 发布请求时，
 
 ## v1.8.1 Task Wizard Habit Re-Entry
 
-`wuyong-task-wizard` 在 closeout 后继续下一条任务、进入新 slice、启动 Worker 或从 plan-only 转 execution 前，必须重新检查当前 Slice Contract、Execution Gate 和 Verification Gate。上一阶段的 Habit Mode Status 不能直接复用；canonical habit 统一解析 lite/full/ultra。Ultra 的 target 8 与 effective 0..8 必须明文记录，低于 8 要 Downshift；agent evidence 是 activation evidence，不能替代 slice 验收证据。
+在 Managed Workflow 的 closeout checkpoint、下一 slice、Worker wave 或 resume 前，必须重新检查当前 Slice Contract、Execution Gate 和 Verification Gate；普通 Direct Execution 不创建该 checkpoint。上一阶段的 Habit Mode Status 不能直接复用；canonical habit 统一解析 lite/full/ultra。Ultra 的 target 8 与 effective 0..8 必须明文记录，低于 8 要 Downshift；agent evidence 是 activation evidence，不能替代 slice 验收证据。
 
 ## V7.3 Adaptive Concurrency Contract
 
@@ -951,7 +953,7 @@ python3 scripts/audit_skill_cluster.py --include-v1-8
 - `prompt-packs/task-context.md`
 - `scripts/run_task_context_selftest.py`
 
-`wuyong-task-wizard` 仍然是任务执行入口；普通启动不显示固定菜单，而是先做 Instruction Analysis 并落到 Slice Contract。任务信息足够后会分配 6 位任务编号，closeout footer 会打印 `使用 $wuyong-task-wizard 123456`。另一个 Codex 输入该命令时进入 `# Task Resume`，先检查 task-record、resume-card、latest-run、task-kb、lease 和当前 Slice Contract，再决定只读、恢复执行、plan-only、归档或停止。
+`wuyong-task-wizard` 仍然是任务执行入口；普通启动不显示固定菜单，而是先做 Instruction Analysis。普通 Direct Execution 只使用轻量内部 slice，不分配 6 位任务编号，也不写 closeout footer。只有用户要求持久化、Managed Workflow、bounded loop 或 takeover/resume 才分配/恢复任务编号；另一个 Codex 输入该编号时进入 `# Task Resume`，检查 task-record、resume-card、latest-run、task-kb、lease 和当前 Slice Contract 后继续。
 
 
 ### `wuyong-habit`
@@ -1094,13 +1096,13 @@ $env:AISKILL_SKILLS_ROOT 或 $HOME\.agents\skills
 
 安装脚本会扫描根目录下带 `SKILL.md` 且有平台安装脚本的 `wuyong-*` skill 并逐个安装。默认使用 symlink；如果 symlink 不可用会 fallback copy。Codex 登录态仍保存在各 profile 的 `CODEX_HOME`，不要共享 `auth.json`。
 
-根安装器还会按 [external-projects/wuyong-external-capabilities.json](./external-projects/wuyong-external-capabilities.json) 执行 external provider `detect → install missing → verify`：
+根安装器会按 [external-projects/wuyong-external-capabilities.json](./external-projects/wuyong-external-capabilities.json) 确保默认 external provider；默认集合只有 CLI-Anything 与 Ralph Loop。Superpowers 为显式可选 provider：
 
-- Superpowers：优先官方 Codex marketplace `superpowers@openai-curated` 5.1.3；marketplace CLI 不可用时使用官方仓库 v6.1.1 的固定审计 commit 兼容安装；两种 install kind 分别验版，不混用版本身份；
+- Superpowers：默认不检测、不安装、不注册已有 clone、不校验 method hashes；只有 `--with-superpowers|--check-superpowers|--plan-superpowers-install` 才执行现有 trust verification；
 - CLI-Anything：使用 HKUDS 官方仓库固定 tag/commit，并在仓库外临时目录、事务私有 `CODEX_HOME` 中调用其 Codex installer，复验后才认领正式 skill root；
 - Ralph Loop：先验证已有 canonical pipx / Python 安装并执行真实 `--version` 烟测；缺失时校验 manifest 锁定的完整 wheel 闭包，在 `$CODEX_HOME/external-providers/ralph-loop/0.6.0` 创建隔离 venv，以 `--no-index --no-deps` 安装并复验。
 
-已识别安装永不自动升级、降级或覆盖；同名命令不足以证明 provider identity。`ensure` 用 provider/root 跨进程租约覆盖持锁后的重新检测、安装、复验与回滚。目录型 provider 只有在本事务通过原子目录认领、随机 nonce 与目录 identity 同时证明所有权时才允许清理；所有权不明的目录或 Codex plugin 一律保留并报告 `ownership-unproven-preserved`。任一缺失 provider 安装或复验失败时，mouse-skill 安装 fail closed。`--scope repo` 不写用户级外部依赖。
+已识别安装永不自动升级、降级或覆盖；同名命令不足以证明 provider identity。`ensure` 继续使用跨进程租约和安全回滚。默认 required provider 缺失或复验失败时 fail closed；可选 Superpowers 未选择或缺失不影响默认安装。`--scope repo` 不写用户级外部依赖。
 
 可选参数：
 
@@ -1117,7 +1119,7 @@ $env:AISKILL_SKILLS_ROOT 或 $HOME\.agents\skills
 --skip-codex-tui-keymap-check
                     跳过 Windows 安装期 Codex TUI keymap 检查
 --skip-external-dependencies
-                    完整跳过三个 external provider 的检测与安装
+                    完整跳过默认 external provider 的检测与安装（兼容参数）
 --check-external-dependencies
                     只读检测 provider identity/status 后退出
 --plan-external-dependencies
@@ -1125,9 +1127,15 @@ $env:AISKILL_SKILLS_ROOT 或 $HOME\.agents\skills
                     只读输出缺失 provider 的固定安装计划后退出
 --offline-external-dependencies
                     禁止联网补装；缺失 provider 时 fail closed
+--with-superpowers
+                    显式把 Superpowers 加入本次 ensure
+--check-superpowers
+                    只读检测 Superpowers identity/status 后退出
+--plan-superpowers-install
+                    只读输出 Superpowers 固定安装计划后退出
 ```
 
-CI 或自测若只验证 installer 路由、不得访问外部 provider，可在该进程中显式设置 `WUYONG_SKIP_EXTERNAL_DEPENDENCIES=1`；它等价于 `--skip-external-dependencies`。普通用户安装不要默认设置该变量，缺失 provider 仍按默认 `ensure` 自动补装。
+CI 或自测若只验证 installer 路由、不得访问外部 provider，可设置 `WUYONG_SKIP_EXTERNAL_DEPENDENCIES=1`；它等价于 `--skip-external-dependencies`。普通默认安装不会触碰 Superpowers。
 
 安装单个 skill 前，安装脚本必须先卸载目标 skills root 下已有的同名 skill 目录；不得把旧目录改名为 `<skill-name>.backup.<timestamp>` 继续留在 `skills/` 下。需要 profile-local skill 时必须显式 `--scope codex-home`，或显式设置 `AISKILL_SKILLS_ROOT="$CODEX_HOME/skills"`。
 
@@ -1187,7 +1195,7 @@ AI 处理外部 skill 时：
 1. 只使用 `EXTERNAL_SKILLS.md` 中列出的官方页面、GitHub 链接或安装命令。
 2. 不要假设本仓库有第三方 skill 源码。
 3. 不要在本仓库新增第三方源码副本。
-4. 根 `install.*` 已获得对缺失 Superpowers、CLI-Anything、Ralph Loop 的补装授权；其他外部 skill 仍按对应项目官方说明执行并说明前置条件。
+4. 根 `install.*` 默认只补装 required provider（CLI-Anything、Ralph Loop）；Superpowers 只有显式 `--with-superpowers` 才允许 detect/install/verify。
 5. CLI-Anything 指 HKUDS 官方项目：<https://github.com/HKUDS/CLI-Anything>；Codex canonical 安装入口是上游 bundled installer，不再把旧 `npx skills add` 写成 source of truth。
 6. Ralph Loop canonical provider 是 PyPI distribution `ralph-loop` / `iwebercodes/ralph`；`JH427/ralph-codex` 是不同项目，不能互相冒充 identity。
 7. Multica self-hosting 指 `multica-ai/multica` 官方自托管指南：<https://github.com/multica-ai/multica/blob/main/SELF_HOSTING.md>；它是外部 agent runtime / CLI daemon 平台，涉及 Docker、daemon、浏览器登录和本机 agent CLI 发现，安装前必须确认影响范围。

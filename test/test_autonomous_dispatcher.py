@@ -69,7 +69,7 @@ def slice_contract() -> dict:
         "max_change_budget": 8,
         "implementation_root": str(ROOT.resolve()),
         "execution_cwd": str(ROOT.resolve()),
-        "verification_command": ["py", "-3", "test/test_a.py"],
+        "verification_command": [str(Path(sys.executable).resolve()), "test/test_a.py"],
         "done_when": ["oracle and independent verifier pass"],
         "stop_when": ["circuit opens", "budget exhausted"],
         "evidence_required": ["test output", "independent review"],
@@ -109,7 +109,7 @@ def intent() -> dict:
 
 BASE_DECISION = {
     "workflow_control_decision": {"status": "contract-required"},
-    "workflow_auto_authorization_source": "wizard-forced-workflow-runtime",
+    "workflow_auto_authorization_source": "explicit-workflow-skill",
     "suggested_work_units": [{"role": "independent-verification"}],
 }
 
@@ -331,6 +331,7 @@ class AutonomousDispatcherTests(unittest.TestCase):
         result_updates: dict | None = None,
         expected_status: str = "verification_candidate",
     ) -> dict:
+        root = root.resolve()
         artifact_root = root / "artifact"
         state_path = artifact_root / "loops" / "e2e.json"
         contract_path = root / "slice-contract.json"
@@ -842,7 +843,7 @@ class AutonomousDispatcherTests(unittest.TestCase):
                     binding[f"{field}_sha256"],
                     dispatcher.loop_runtime.canonical_json_sha256(contract_payload[field]),
                 )
-            self.assertEqual(binding["verification_command"][1:], ["-3", "test/test_a.py"])
+            self.assertEqual(binding["verification_command"][1:], ["test/test_a.py"])
             self.assertTrue(Path(binding["verification_command"][0]).is_absolute())
             self.assertEqual(
                 binding["verification_command_sha256"],

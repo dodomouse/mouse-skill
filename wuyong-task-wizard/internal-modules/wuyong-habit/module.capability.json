@@ -143,8 +143,8 @@
       "scripts/"
     ],
     "requires_user_confirmation": [
-      "commit requires Publish Gate and explicit confirmation",
-      "push requires separate explicit confirmation"
+      "commit requires Publish Gate and original-request authorization",
+      "push requires Publish Gate and original-request authorization"
     ],
     "risk_level": "medium",
     "runs_commands": true,

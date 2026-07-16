@@ -1,15 +1,13 @@
 ---
 name: wuyong-task-wizard
-description: 唯一公开任务入口：无菜单完成指令分析、策略/路径边界、恢复承接、workflow admission、delegation handoff 与 Verification Gate。
+description: 唯一公开任务入口：无菜单完成指令分析，默认由 Codex 原生能力连续执行，按风险启用确认、workflow 与可选 provider。
 ---
 
 # wuyong-task-wizard
 
-`wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口。所有用户可见输出默认使用简体中文；内部 skill 按 route/phase lazy-load，用户无需记住内部名称。
+`wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口。用户直接描述任务；所有用户可见输出默认使用简体中文。内部 module 按 route 和 phase lazy-load。
 
-## 公开入口与 Modifier 归一化
-
-Canonical calls：
+## 公开入口与 Modifier
 
 ```text
 $wuyong-task-wizard <task>
@@ -18,256 +16,175 @@ $wuyong-task-wizard $wuyong-habit-ultra <task>
 $wuyong-task-wizard $wuyong-loop-task <task>
 ```
 
-只有一个 public entry；三个显式 modifier 分别表达 workflow runtime、ultra profile 与 bounded loop。直接调用 modifier 时先规范化到对应 combined call，不创建独立 lifecycle。
+只有一个 public entry；三个显式 modifier 分别表示 Managed Workflow、Ultra profile 与 bounded loop。direct modifier call 归一化到 combined call，不创建独立 lifecycle。
 
-- public menu removed；`public_menu_count: 0`。
-- 路由记录使用 `selected_route_source`；菜单状态固定为 `not_applicable_menu_removed`。
-- `healthcheck|bugfix|code-analysis|small-task|large-playdown|takeover` 是内部 route templates，不是菜单。
-- 空启动只询问任务描述或缺失边界。
-- 旧六项菜单审计 token 已退役，禁止重新引入固定公开菜单。
-- Legacy audit label `6. 承接已有 Codex / 无上下文任务` 只是 takeover 兼容标签，不是菜单项。
-- scaffold、commit、push、PR、publish 是 explicit optional gate；默认 plan-only 或不执行。
-- 不自动 commit、push、publish；push 必须 separate confirmation，force push 永远禁止。
-- agent-friendly scaffold 需要写入授权；默认 plan-only，不自动 git init、不自动 commit / push、不创建 PR。
+- public menu removed；`public_menu_count: 0`；菜单状态为 `not_applicable_menu_removed`。
+- Instruction Analysis 记录 `selected_route_source`，不再记录用户菜单分支。
+- `healthcheck|bugfix|code-analysis|small-task|large-playdown|takeover` 是内部 route templates。
+- scaffold、commit、push、PR、publish 是 explicit optional gate，不是菜单。
+- 用户明确要求 commit 或 push 时，原始指令就是相应授权；不重复询问。force push 始终禁止。
+- `-s|--supervisor` 仅 parse-compatible，返回 `blocked-control-plane-removed` 后回退普通 route。
 
 ## 版本历史与架构叙事
 
-当前职责、导航与发布历史统一见 `../README.md` 和 `../WUYONG_SKILL_CLUSTER.md`；本活跃指令只保留执行合同。
+版本历史与架构叙事见 `../README.md` 和 `../WUYONG_SKILL_CLUSTER.md`。本文件只保留当前执行合同。
 
 ## Instruction Analysis / 指令分析
 
-每次激活先解析：
+解析目标、范围、目标仓库、交付物、显式 modifier、读写意图、风险信号和真正缺失的决策。多个独立目标可拆为轻量 slices；多个合理实现不等于必须询问用户。
+
+以下工程动词视为当前目标仓库内的读取、修改、必要测试和本地验证授权：`修改|修复|实现|开发|重构|优化|更新|删除冗余代码|补充测试|改造`。授权不包含仓库外写入、生产操作、凭据、不可逆迁移、付费服务、commit、push、PR 或 publish，除非用户明确提出相应动作。
+
+普通任务使用轻量内部 slice：
 
 ```yaml
-instruction_summary:
-explicit_skill_calls:
-requested_modifiers:
-task_kind:
-expected_deliverables:
-implementation_root_candidate:
-read_write_intent:
-risk_signals:
-missing_decisions:
+goal:
+scope:
+allowed_root:
+done_when:
+verification:
+high_risk_actions:
 ```
 
-规则：
+完整 `allowed_files`、change budget、runtime observation、artifact manifest、lease、queue 和 evidence ledger 仅用于 Managed Workflow、持久化恢复或高风险任务。
 
-- 模糊任务先建立 Slice Contract，不直接执行。
-- 一个请求含多个目标时拆成多个 slices；每个 slice 只有一个 primary goal/output。
-- 只读分析不推断写权限；行为代码写入必须定义 Test Oracle Contract。
-- 需要业务判断且现有上下文不足时状态为 `blocked`，请求最小决策。
-- supervisor flags 仅 parse-compatible；返回 `blocked-control-plane-removed` 后回退普通 slice-first route，不输出 broker 命令或启动 worker control plane。
-- lifecycle 在当前 Codex 进程内 latched，直到用户明确退出 wizard。
-
-## Resume / Recovery：恢复与承接
-
-6 位任务编号（六位编号，如 `$wuyong-task-wizard 123456`）必须先进入 `wuyong-task-context` resume/preflight，不能当普通 shell/file/git 命令绕过：
-
-- 输出 Task Context Status、resume load plan、lease/takeover 风险与 artifact links；
-- 运行 Resume Execution Gate，重建 active route、Slice Contract、Path Boundary 与 Policy Decision；
-- 检查 `no_touch_exclusions`、`same_task_command_guard_status`；
-- 执行 Task Context Checkpoint Sync；
-- 旧 Habit Mode Status 只作历史输入，不是本段 activation evidence。
+## 方法选择：Native Codex 默认
 
 ```yaml
-active_slice_limit: 1
-blocked_until_gate_passes: true
-resume_protocol_completed:
-lease_checked:
-correction_recall_completed:
-resume_card_updated:
-latest_run_updated:
+default_method_provider: native-codex
+external_method_provider_policy: explicit-or-opt-in
+superpowers_default_enabled: false
+superpowers_required: false
 ```
 
-## 无上下文承接选项
+- 调试、计划、实现、测试设计、review 与 verification 默认由 Codex 原生能力和 Wuyong 原生 gate 完成。
+- 默认不生成 Superpowers `MethodInvocation`，不加载 `wuyong-external-capability-adapter`，不检查 provider catalog/trust，也不把 `superpowers` 放入 `required_route_skills`。
+- 任务是 bugfix、重构、大任务或复杂任务，不能单独触发外部 provider。
+- 只有用户明确写出“使用 Superpowers”、调用具体 `superpowers:*` skill、设置 `superpowers_enabled=true`，或旧 modifier 明确选择 Superpowers 时，才加载 adapter 并做 trust verification。
+- provider 不可用时默认给出简短说明并回退 native Codex；只有“必须使用 Superpowers，否则不要继续”才允许阻断。
+- 新调用写 provider-neutral schema v2；旧 schema v1 仍可读取。provider output 只是 evidence input，不能取得 Verification Gate、Git、路径、网络、凭据或发布权限。
 
-对 orphan Codex / 无上下文任务，先重建目标、进程/文件状态、diff、已运行命令、风险和 ownership。未确认 running-risk、写入边界与恢复点前不得继续执行。报告仍使用 takeover reference/template，不另建 lifecycle。
+## Direct Execution：默认路径
 
-## Context、Root 与 Path Boundary
+适用于只读分析、healthcheck、单 bug、小功能、单模块/文档修改、普通测试补充，以及依赖清楚的中等任务：
 
-每个 executable task/slice/resume start 输出 Context Budget Status 与 Context Compression Status。上下文接近阈值时压缩 observation、ledger、handoff 和 artifact links，不丢错误、exit code 或 full-output recovery path。
+```text
+Instruction Analysis → 直接调查 → 修改 → 验证 → 输出结果
+```
 
-Root contract：
+Direct Execution：
+
+- 不要求 Workflow Admission，不加载 `wuyong-workflow-runtime`；
+- 不创建 workflow runtime artifact；
+- 不强制 6 位任务编号、`codex_context`、`codex_artifact`、Closeout Sync Report 或 final output artifact copy；
+- Policy Decision 可内部记录为 `allow / explicit-user-engineering-request / current-repository-only`，只有 `needs_user_decision|block` 才展示；
+- 默认连续执行，不逐阶段询问设计、普通文件修改、加测试、运行测试或继续下一阶段。
+
+## Managed Workflow：按需路径
+
+仅在以下情况启用：
+
+- 用户显式调用 `$wuyong-workflow-runtime` 或 `$wuyong-loop-task`；
+- 多阶段长任务、多个需要协调的独立 work units；
+- 需要跨会话持久化、已有 workflow resume/takeover；
+- 需要 bounded recovery、lease、queue 或完整 evidence ledger。
+
+Managed Workflow 才运行 Workflow Admission / Control，并可创建 project-local runtime artifact。`wuyong-workflow-runtime` 只控制当前 active slice，`wuyong-task-playdown` 只处理依赖与 waves；两者都不拥有完成权限。
+
+## 风险驱动 Policy Decision
+
+普通 repo-scoped 工程请求可隐式 `allow`。只在以下边界询问或阻断：
+
+- 用户未授权的 commit、push、PR、publish；force push 永久 block；
+- 仓库根之外写入、系统级配置、凭据或 secret；
+- 生产环境、不可逆迁移、大规模用户数据删除；
+- 付费或明显产生成本的外部服务；
+- 无法确认目标仓库/分支，或存在无法由技术判断解决的业务冲突；
+- 明显超范围的破坏性修改。
+
+提问遵循最小问题原则；其余细节采用仓库约定并记录假设后继续。
+
+## 原生工程规则
+
+### Bugfix
+
+稳定复现 → 收集证据 → 定位根因 → 最小安全修复 → 回归测试 → 相关验证 → 影响检查。已稳定复现、协议/算法/状态机等适合 TDD；不机械强制所有 bug 执行完整 RED/GREEN/REFACTOR。
+
+### TDD
+
+协议解析、算法、数据转换、状态机、版本兼容、稳定缺陷和复杂边界优先 TDD。UI 视觉、探索原型、构建配置、文档、临时诊断、硬件集成或没有可行单测入口时不强制严格 TDD，但仍要有有效验证。
+
+简单任务只需轻量 Test Oracle：
+
+```yaml
+acceptance:
+regression:
+verification_command:
+```
+
+复杂协议、迁移、安全、状态机才使用完整 Test Oracle Contract。行为代码使用 `<IMPLEMENTATION_ROOT>/test` 的 Test Co-change Gate；waiver 只能标记 `waived_by_user`。
+
+### Review
+
+跨模块重构、公共接口、协议/持久化格式、并发/资源生命周期/安全、大 diff、发布/合并准备或用户明确要求时，强制独立 review。普通小改动可由实施者做 scoped impact review，不因流程形式阻断。
+
+## Resume / Recovery / 恢复与承接
+
+六位任务号、已有 workflow state、takeover 或 bounded loop 先进入 task-context resume/preflight，恢复 active slice、Path Boundary、Policy Decision、evidence links 与 lease。只有这些路径要求持久化；普通新任务不分配任务号。
+
+Managed roots 为：
 
 ```text
 CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context
 ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact
 ```
 
-`wizard_activation_status: active|blocked` 必须与 project-local root 可写性一致；blocked 时不得继续执行。
+raw log、trace、截图、视频、JSON dump 和二进制只进 ARTIFACT_ROOT；CONTEXT_ROOT 只放摘要、manifest、handoff 与 links。Direct Execution 不因未创建这些目录而阻断最终回复。
 
-`TASK_CONTEXT_ROOT` 是全局轻量索引；项目 runtime persistence 必须 `project-local-only-no-context-artifact-fallback`。不能把 wizard 写入目标带离当前工程。raw evidence、log、trace、截图、视频、JSON dump 与二进制只进 ARTIFACT_ROOT；CONTEXT_ROOT 仅放 Markdown summary、manifest、handoff 与 links。
+## Habit 与 Delegation
 
-### Root Layout 检测与迁移协议
+canonical `wuyong-habit` 是 profile authority。显式 Ultra 声明 target 8，effective 由 ready work units、host capacity、冲突、风险和验证能力限制为 0..8。只有真实 delegation 才能声称 agent used；证据需包含 `runtime_agent_id` 或 `spawn_call_id`。不能 spawn 时记录 Downshift Record，不用 role-play 伪造。
 
-- 已有项目规范时“遵守已有规范”，不覆盖 README/AGENTS。
-- 旧结构存在时先“生成迁移改造计划”，未经授权不搬迁。
-- 新工程且获授权时才“初始化新结构”。
-- 无法确定/写入 IMPLEMENTATION_ROOT 时 blocked，不回退全局 context/artifact。
-- KNOWLEDGE_ROOT proposal-first；未经治理和用户确认不提升 verified knowledge。
-
-Slice 与 Path Boundary 必须包含 `allowed_reads`、`allowed_writes`、`allowed_files`、`no_touch`、`max_change_budget`、`verification_command`、`done_when`、`stop_when` 与 evidence requirement。进入 autonomous recovery 的 slice 还必须固定 absolute `implementation_root`、位于其内的 canonical `execution_cwd`，并在 admission 把 argv[0] 解析为 absolute executable + SHA-256。超过 `max_change_budget` 返回 `out_of_scope`。
-
-## Policy Decision 与 Test Oracle
-
-任何 file/shell/git/browser/context/knowledge/takeover 操作前都必须得到 Policy Decision：`allow|block|needs_user_decision`。mutation 不从“任务很大”推导授权。
-
-行为相关写入在实现前定义 Test Oracle Contract：acceptance、edge、negative、regression 与 verification command。Test Co-change Gate 固定使用 `<IMPLEMENTATION_ROOT>/test`；无 test evidence 或明确 `waived_by_user` 时不能 fully verified。
-
-## 外部 Method Provider 与兼容桥
-
-通用工程方法优先委派给 Superpowers，Wuyong 只保留治理 envelope。源码仓库中的审计来源以 `../external-projects/wuyong-external-capabilities.json` 为准；安装态运行时的信任根是随 Wizard 安装的 `scripts/provider_trust.py` 固定锚点、canonical receipt 与 live rehash，不依赖 repo-only manifest 路径。运行时不得自行安装、升级或覆盖第三方 provider；缺失 provider 只由用户已授权的 mouse-skill 安装入口补装。
-
-- brainstorming、planning、plan execution、TDD、debugging、review、verification、branch finishing 与 skill authoring 通过 `wuyong-external-capability-adapter` 生成 `MethodInvocation`；
-- 可调用且身份可信时使用精确 `superpowers:*` skill，`invocation_mode=external_primary`；宿主交接不能开始时保留 lossless fallback；
-- 缺失、版本不兼容或 host 不可调用时回退 Wuyong 薄桥，不伪造 provider 已调用；
-- Policy Decision、Path Boundary、Test Oracle、Runtime Observation、artifact、Verification 与 Publish Package Gate 始终由 Wuyong 掌权；
-- provider 输出只是 evidence input，不能扩大 Git、网络、路径、凭据或发布权限。
-
-受 SafeNet 保护的 v1 route engine 保持兼容只读；provider-aware 路由使用 `../scripts/wuyong_method_route_bridge.py` 追加方法计划。重叠内部 module 只保留 Wuyong-specific envelope、fallback 与 evidence handoff，不再复制 Superpowers 的通用步骤。
-
-## 自主执行与有界恢复
-
-当用户给出最终目标并授权执行时，wizard 默认自主选择方案并连续推进，不要求逐步确认。只有 Slice/Path/Policy/Test Oracle/independent verifier 全部满足，才可由 `wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py` 附加 `managed-bounded-autonomous` recovery strategy：
-
-- 默认最多 10 轮；same-failure 3 次或 no-progress 2 次熔断；约 30 秒输出进度；
-- `automatic_execution=false` 表示 state machine 不直接执行命令；host 仍逐轮受控调度，但 `default_continue=true`，正常成功/可恢复失败无需用户逐步确认；
-- crash/timeout/连接中断等未知结果先进入 `unknown_outcome` 并 verify-before-replay；非幂等副作用不自动重放；
-- commit、push、publish、凭据写入、生产 mutation、安全/Policy/Path block 与需用户业务决策的失败永不自动循环；
-- maker、checker、Ralph Loop 或 CLI exit 0 都无完成权限，最终仍由 Verification Gate 决定。
-
-这里的“最多 10 轮”是状态机硬上限，不是当前仓内 producer 的可用性声明。`automatic_loop_decision.status=admitted` 只表示合同可进入状态机，`runnable_scope=contract-state-machine-only`。当前 `autonomous_host_runner.py` 只能执行只读 verification command，token/cost 写 `unavailable`，行为写入在没有受信 workspace diff provider 时 pre-exec block，因此端到端多轮执行状态为 `host_capability_required`。只有宿主绑定受信 token/cost telemetry provider；若涉及行为写入，再绑定能从真实 workspace 独立生成/验证 diff 的 provider 后，才可连续 retry 或进入 Verification Gate candidate。`verification_command` 在 admission 时规范化为单一 argv array；包含反斜杠路径的 legacy string 固定拒绝，Windows 路径必须直接使用 argv array。
-
-显式 `$wuyong-loop-task` 保留旧 facade/reader 兼容语义；普通最终目标的内部 recovery strategy 不创建第二个 public lifecycle，也不自动激活公开 modifier。
-
-## CLI-Anything 调试适配
-
-仅当系统、GUI、服务或 harness 调试确实需要时 lazy-load CLI-Anything。先验证 provider identity，再由 `scripts/cli_provider_adapter.py` 与 `scripts/cli_readonly_audit_runner.py` 建立 audit challenge → handshake → quarantine/ready → structured run → postcondition handoff。新生成或新发现的目标 CLI 默认 quarantined。production 审计必须同时获得宿主提供的内核沙箱 backend 和固定 verifier identity；verifier 必须读取并机械检查 runner 写入的受控 observations 文件，而不是只回显摘要。当前仓库未提供可达的生产沙箱 backend，因此默认 `run_audit()` 在写 artifact 或执行 target 前返回 `host_capability_required` 语义并保持 quarantine；单测注入 `_run_bounded` 仅验证审计算法，不能作为运行权限。未来宿主 backend 还必须使用 argv + `shell=False`、固定 realpath/cwd/allowed paths、环境 allowlist 与 ARTIFACT_ROOT raw output，并通过 Policy 精确授权 capability receipt SHA256。共享 `scripts/wuyong_process_containment.py` 已保证 Windows Job Object / POSIX process-group 在 timeout 与正常 leader exit 后都执行整树清理，但 POSIX process group 不是阻止 `setsid()` 的 kernel sandbox，不能替代缺失的 production backend。超时按 unknown outcome 处理，退出 0 最多是 verification candidate。adapter 不在运行时生成、安装或升级 CLI。
-
-## Workflow Admission / Control
-
-所有 executable wizard routes 都强制经过 `wuyong-workflow-runtime` admission；blank/question/clarification/纯 plan 不进入 admission。admission 必须发生在 runtime artifact 之前（`admission-before-artifact`）：
-
-| decision | 典型 route | artifact |
-| --- | --- | --- |
-| `control-only` | healthcheck、单 scope readonly、单文件 bugfix、单源 takeover、publish、普通 task resume | `no-runtime-artifact` |
-| `contract-required` | 显式 workflow modifier、多来源 takeover、复杂多 deliverable | 先生成受控 contract |
-| `full-runtime` | workflow-state resume、bounded loop、需 waves/evidence state 的 active slice | artifact-root-only runtime |
-| `blocked` | Slice/Path/Policy 缺失 | 禁止 runtime |
-
-### Default Workflow Runtime / Playdown Decomposition Gate
-
-admission 允许执行后，`wuyong-workflow-runtime` 控制当前 active slice，`wuyong-task-playdown` 区分 `parallel_work_units` 与 `serial_playdown_tasks`；不得绕过为静默单 agent。workflow 只提交 `requested_habit_profile`，profile 唯一 authority 是 canonical `wuyong-habit`。
-
-## Delegation Decision Gate
-
-### Parallelizable Deliverable Heuristic
-
-预期交付物达到 2 个以上，或存在可独立验收、无依赖/路径冲突的 analysis/implementation/verification/audit units 时，必须物化 work units 并评估真实 delegation。串行只用于 dependency、shared mutable state、path conflict、high risk、critical section、policy 或 verification bottleneck。
-
-显式 full/ultra/workflow/multi-agent 是 strong delegation intent：
-
-- runnable units >=2 且 host 支持 delegation：请求 `wuyong-runtime-foundation.spawn-driver`；
-- ultra 必须声明 target 8，实际 effective 0..8；
-- worker 完成后若仍有 ready units，执行 `continuous_refill`；
-- 不能补位时 `no_refill_requires_downshift_record: true`；
-- `silent no_spawn` 禁止；必须记录 `downshift_reasons` 与 `host_capability_required`；
-- real evidence 必须有唯一 `runtime_agent_id` 或 `spawn_call_id`；
-- 没有真实 spawn evidence 不得写 `agent_spawn_status: satisfied`。
-
-`agent_evidence`、role checklist、同会话 persona、重复 id、cache hit、partial spawn 与未核验 worker summary不能替代真实 agent evidence。
-
-### Habit Re-Entry Gate
-
-每个 executable task/slice/resume start 必须重新输出：
-
-```yaml
-habit_reentry_required:
-previous_habit_status_reusable: false
-agent_inventory_status:
-cleanup_gate_status:
-Progress Status:
-  trigger: start | resume | long_wait_after_tool_return
-```
-
-不得把上一阶段的 Habit Mode Status 当成后续阶段 active 证据；cleanup gate 是 habit activation 的前置条件。先关闭/清理前段 visible habit-managed runtime subagents，再 materialize 当前 work units。
-
-Agent Pool Continuity、Serial Critical Section、Continuous Agent Refill、Downshift Record 的完整 schema 由 canonical habit 维护，wizard 只消费决策与 evidence。
-
-## Slice Progress 与执行 Gate
-
-每个 slice 输出 Slice Progress Ledger，至少包含完整 `slices` 列表、`current_slice_index`、`total_slice_count`、active id、`slice_start|slice_complete`、状态与 next slice。
-
-允许状态：`pending|running|done|partial|blocked|unverified|out_of_scope`。只有当前 slice 状态为 done，才能进入后续 slice；`partial|blocked|unverified|out_of_scope` 停止 pipeline。没有 `verification_command` 或等价证据时最多 `unverified`。
-
-没有 verification_command 且没有等价验收证据时，最终状态最多只能是 `unverified`，不得声明 done。
-
-Execution Gate 要求 Slice/Path/Policy/Oracle/Workflow Admission 全部满足。计划、route packet、worker summary 与 checklist 不等于 execution evidence。
-
-## Healthcheck 内部 Route
-
-需要健康检查且 scope 缺失时提示“请选择健康检查范围”，再在 quick/current-install/full/full-install 中做最小选择。按需加载 `wuyong-task-context`、`wuyong-context-budgeter`、`wuyong-correction-memory` 与 environment/CI checks。
-
-每条命令记录 exit code 与 evidence；未运行就是 `conditional-pending|unverified`。没有实际运行命令，不能把结果写成 PASS。输出 Healthcheck Result Matrix 与 `final_healthcheck_decision`。
+显式 habit profile 在 work unit 完成后执行 `continuous_refill`；若宿主无真实委派能力则记录 `host_capability_required`，并以 `no_refill_requires_downshift_record` 保持降档可审计。
 
 ## Verification Gate 与完成权限
 
 `completion_authority: Verification Gate`。
 
-验收矩阵逐条列 acceptance、evidence、result、gap。测试/验证失败立即停止；cache、计划、AI 自评、worker result、role-play 或未运行命令不能支持 done。有 diff 时先做 Change Impact Review；安全敏感 diff 触发 Security Review；用户可 waiver scope，但 waiver 不等于 verified。
+- 未实际运行验证命令，不得声称通过。
+- 未检查输出和 exit code，不得声称完成。
+- 无法验证时明确写 `unverified|partial|blocked`。
+- 有 diff 时做与风险相称的 Change Impact Review；安全敏感 diff 触发 Security Review。
+- cache、计划、AI 自评、provider/worker result 或 checklist 都不等于验证证据。
 
-任何分支最终输出前执行默认收尾同步协议：Runtime Output Sync Gate、Closeout Sync Report、文档/metadata drift、Communication Artifact Gate 与 residual risk。该协议不新增 closeout 菜单项。
+## 默认用户输出
 
-### Final Output Persistence Gate
+普通任务只输出：
 
-没有 6 位任务编号不豁免项目级 task_id/run_id 持久化。最终回复前把最终交付物副本及必要摘要/manifest 写入已授权的 project-local roots；raw evidence 仍只进入 ARTIFACT_ROOT：
-
-```yaml
-final_output_artifact_copies:
-required_context_files:
-required_artifact_files:
-final_response_allowed: false
+```text
+结果
+主要修改
+验证结果
+剩余风险（仅存在时）
 ```
 
-Publish Package Gate 另需 Human Ownership Gate、allowed-path package review 与单一 publish owner。worker 不 commit/push；context/artifact 默认排除。
-
-## 输出契约
-
-默认只输出七个顶层字段，详细 ledger 按需嵌套，见 `templates/task-wizard-output-template.md`：
-
-```yaml
-instruction_summary:
-route:
-workflow_control_decision:
-current_slice:
-delegation_summary:
-verification_decision:
-result_or_next_decision:
-```
-
-语义映射：Current Understanding → instruction_summary；Slice Contract / Playdown Pipeline / Execution Gate → current_slice/workflow；Verification Gate → verification_decision；Result Status / Next Action → result_or_next_decision。
+Managed Workflow 可在内部保存 JSON ledger，但不向用户倾倒控制平面 YAML。长任务约每 30 秒给出简短进度。
 
 ## 按需读取
 
-- `references/routing-matrix.md`：route、admission、modifier normalization。
-- `references/internal-skill-coverage.md`：lazy-load authority 与责任边界。
-- `references/takeover-protocol.md`、`references/root-storage-layout.md`：恢复与 root。
-- `wuyong-runtime-trace`、`wuyong-policy-enforcer`、`wuyong-context-budgeter`：控制与预算。
-- `wuyong-verification-orchestrator`、`wuyong-change-impact-reviewer`、`wuyong-ci-adapter`、`wuyong-environment-doctor`：验证/影响/环境。
-- canonical habit、playdown、workflow runtime 与 Test Co-change Gate 只在相应 phase 深读。
-- `internal-modules/wuyong-external-capability-adapter/`：需要 Superpowers 方法委派或 CLI-Anything provider identity handoff 时读取。
-- `../external-projects/wuyong-external-capabilities.json`：只在 provider 检测、安装审计或兼容性判断时读取；不得把 manifest 当任意命令源。
+- `references/routing-matrix.md`：Direct/Managed route 与 provider 选择。
+- `references/internal-skill-coverage.md`：native modules 和 lazy-load 边界。
+- `internal-modules/wuyong-external-capability-adapter/`：仅显式 external provider 选择时读取。
+- `../external-projects/wuyong-external-capabilities.json`：仅 provider 检测、显式安装或兼容性审计时读取。
+- task-context、workflow runtime、playdown、closeout：仅持久化/恢复/复杂 workflow 时读取。
 
-## 交付与验证
+## 验证
 
 ```bash
-python3 scripts/run_task_wizard_selftest.py
-python3 scripts/run_forced_workflow_semantics_selftest.py
-python3 scripts/run_wizard_delegation_decision_selftest.py
-python3 scripts/run_task_wizard_multi_agent_refill_selftest.py
-python3 scripts/run_skill_slimming_selftest.py
+python3 scripts/run_route_engine_selftest.py
 python3 test/test_external_method_adapter.py
-python3 test/test_superpowers_bridge_contract.py
 python3 test/test_superpowers_route_contract.py
-python3 test/test_cli_provider_adapter.py
+python3 test/test_superpowers_bridge_contract.py
+python3 scripts/run_forced_workflow_semantics_selftest.py
+python3 scripts/run_routing_consistency_selftest.py
 ```

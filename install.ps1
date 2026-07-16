@@ -11,7 +11,11 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $i++
   } elseif ($arg -eq "--check-external-dependencies") {
     $externalDependencyMode = "check"
+  } elseif ($arg -eq "--check-superpowers") {
+    $externalDependencyMode = "check"
   } elseif (($arg -eq "--plan-external-dependencies") -or ($arg -eq "--dry-run-external-dependencies")) {
+    $externalDependencyMode = "plan"
+  } elseif ($arg -eq "--plan-superpowers-install") {
     $externalDependencyMode = "plan"
   }
 }

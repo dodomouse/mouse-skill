@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/VERSION"
     },
-    "version": "5.8"
+    "version": "5.9"
   },
   "notes": {
-    "human_summary": "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。",
+    "human_summary": "Native Codex Managed Workflow playdown：仅多阶段长任务、恢复或确需协调 work units 时加载，按 slice 连续推进并由 Verification Gate 收口。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
@@ -58,8 +58,8 @@
       "worker_bus progress/events/results"
     ],
     "requires_user_confirmation": [
-      "正式执行前必须从 plan-only 获得用户确认",
-      "Worker 写 allowed implementation paths 前需 Policy Decision",
+      "用户原始工程请求授权 repo-scoped execution；不从 plan-only 重复确认",
+      "Worker 写 allowed implementation paths 前需 allow Policy Decision；普通工程请求可隐式 allow",
       "raw evidence 只能写显式 ARTIFACT_ROOT；缺失时 blocked",
       "KNOWLEDGE_ROOT 默认只读；真实写入只能生成 proposal 并等待确认"
     ],
@@ -71,7 +71,7 @@
       "PLAN_ROOT/playdown worker_bus / prompts / gates / waves / recovery / state",
       "CONTEXT_ROOT run summary / handoff / evidence manifest links",
       "ARTIFACT_ROOT raw logs/screenshots/traces/JSON",
-      "authorized implementation paths only after explicit execution approval"
+      "authorized implementation paths under the original engineering request and Policy Decision"
     ]
   },
   "routing": {
@@ -120,7 +120,7 @@
     "habit_mode_requirement": "playdown-full",
     "intent_signatures": [
       "需要使用 wuyong-task-playdown 的能力",
-      "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。"
+      "当多阶段长任务、持久化恢复或多个独立 work units 确需协调时，以 native Codex Managed Workflow、waves、recovery、ARTIFACT_ROOT evidence 和 Verification Gate 连续推进。"
     ],
     "menu_branches": [
       "large-playdown"
@@ -130,7 +130,7 @@
       "该能力与当前任务无关"
     ],
     "when_to_use": [
-      "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。"
+      "当多阶段长任务、持久化恢复或多个独立 work units 确需协调时，以 native Codex Managed Workflow、waves、recovery、ARTIFACT_ROOT evidence 和 Verification Gate 连续推进。"
     ]
   },
   "schema_version": "1.0",
@@ -159,9 +159,9 @@
         "该能力与当前任务无关"
       ],
       "should_trigger": [
-        "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。",
+        "当多阶段长任务、持久化恢复或多个独立 work units 确需协调时，以 native Codex Managed Workflow、waves、recovery、ARTIFACT_ROOT evidence 和 Verification Gate 连续推进。",
         "这个任务很大，先拆成可恢复的长期执行计划。",
-        "先 plan-only，不要马上改代码。"
+        "这是多阶段长任务，需要持久化恢复并连续执行。"
       ]
     }
   }

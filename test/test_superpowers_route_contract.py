@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Additive route contract for Superpowers as the primary method provider."""
+"""Route contracts for native Codex with an optional Superpowers provider."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def load_module():
 engine = load_module()
 
 
-class SuperpowersRouteContractTests(unittest.TestCase):
+class OptionalProviderRouteContractTests(unittest.TestCase):
     def test_external_adapter_version_is_consistent_across_all_registries(self):
         module_id = "wuyong-external-capability-adapter"
         module_root = ROOT / "wuyong-task-wizard" / "internal-modules" / module_id
@@ -58,43 +58,100 @@ class SuperpowersRouteContractTests(unittest.TestCase):
         self.assertEqual(generated_entry["version"], expected)
         self.assertIn(f"| {module_id} | {expected} |", skill_map_line)
 
-    def test_bugfix_route_has_exact_external_primary_method_chain_and_adapter(self):
+    def test_default_bugfix_uses_native_codex_without_external_adapter(self):
         result = engine.decide_route(user_text="修复这个可复现 bug", task_intent="bugfix")
         plan = result["method_plan"]
-        self.assertEqual(plan["schema_version"], "1.0")
-        self.assertEqual(plan["mode"], "external-primary")
-        self.assertTrue(all(item["invocation_status"] == "host-resolution-required" for item in plan["chain"]))
-        self.assertEqual(
-            [item["provider_skill"] for item in plan["chain"]],
-            [
-                "superpowers:systematic-debugging",
-                "superpowers:test-driven-development",
-                "superpowers:verification-before-completion",
-            ],
-        )
-        self.assertEqual(
-            [item["fallback_module"] for item in plan["chain"]],
-            ["wuyong-diagnose-loop", "wuyong-tdd-slice", "wuyong-verification-orchestrator"],
-        )
-        self.assertIn("wuyong-external-capability-adapter", result["optional_modules"])
-        self.assertIn("superpowers", result["required_route_skills"])
 
-    def test_method_plan_retains_wuyong_policy_and_publish_overrides(self):
+        self.assertEqual(plan["schema_version"], "2.0")
+        self.assertEqual(plan["selection_status"], "native-primary")
+        self.assertEqual(plan["default_method_provider"], "native-codex")
+        self.assertFalse(plan["external_provider_selected"])
+        self.assertEqual(
+            [item["native_module"] for item in plan["chain"]],
+            ["wuyong-diagnose-loop", "wuyong-bugfix-discipline", "wuyong-verification-orchestrator"],
+        )
+        self.assertNotIn("wuyong-external-capability-adapter", result["optional_modules"])
+        self.assertNotIn("superpowers", result["required_route_skills"])
+        self.assertFalse(result["superpowers_required"])
+        self.assertTrue(result["can_write_by_default"])
+        self.assertEqual(result["authorization_source"], "explicit-user-engineering-request")
+        self.assertFalse(result["workflow_control_required"])
+        self.assertEqual(result["execution_mode"], "direct-execution")
+        self.assertFalse(result["task_persistence_required"])
+
+    def test_default_small_feature_is_direct_and_does_not_require_secondary_confirmation(self):
+        result = engine.decide_route(
+            user_text="实现这个小功能并补充测试",
+            task_intent="small-task",
+        )
+
+        self.assertTrue(result["can_write_by_default"])
+        self.assertEqual(result["authorization_scope"], "current-repository-only")
+        self.assertFalse(result["additional_user_confirmation_required"])
+        self.assertFalse(result["workflow_control_required"])
+        self.assertFalse(result["task_persistence_required"])
+        self.assertNotIn("wuyong-workflow-runtime", result["required_route_skills"])
+
+    def test_readonly_analysis_is_direct_and_artifact_free(self):
+        result = engine.decide_route(
+            user_text="分析这个仓库的架构问题",
+            task_intent="code-analysis",
+        )
+
+        self.assertEqual(result["execution_mode"], "direct-execution")
+        self.assertFalse(result["workflow_control_required"])
+        self.assertFalse(result["task_persistence_required"])
+        self.assertEqual(result["policy_decision"], {
+            "decision": "allow",
+            "authorization_source": "explicit-user-engineering-request",
+            "scope": "current-repository-only",
+        })
+        self.assertEqual(result["method_plan"]["selection_status"], "native-primary")
+
+    def test_explicit_superpowers_request_selects_optional_adapter(self):
+        result = engine.decide_route(
+            user_text="使用 Superpowers 修复这个 bug",
+            task_intent="bugfix",
+        )
+        plan = result["method_plan"]
+
+        self.assertEqual(plan["selection_status"], "external-selected")
+        self.assertEqual(plan["provider_id"], "superpowers")
+        self.assertTrue(plan["external_provider_selected"])
+        self.assertEqual(plan["unavailable_policy"], "native-fallback")
+        self.assertIn("wuyong-external-capability-adapter", result["optional_modules"])
+        self.assertNotIn("superpowers", result["required_route_skills"])
+        self.assertFalse(result["superpowers_required"])
+
+    def test_strict_superpowers_request_can_block_if_provider_is_unavailable(self):
+        result = engine.decide_route(
+            user_text="必须使用 Superpowers，否则不要继续修复这个 bug",
+            task_intent="bugfix",
+        )
+
+        self.assertEqual(result["method_plan"]["selection_status"], "external-selected")
+        self.assertEqual(result["method_plan"]["unavailable_policy"], "block")
+
+    def test_explicit_commit_and_push_are_authorized_once_by_original_request(self):
+        result = engine.decide_route(user_text="验证后提交并 push")
+
+        self.assertEqual(result["primary_route_id"], "publish.push")
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["can_commit_by_default"])
+        self.assertTrue(result["can_push_by_default"])
+        self.assertFalse(result["additional_user_confirmation_required"])
+        self.assertIn("Verification Gate", result["approval_gates"])
+        self.assertIn("force push", result["blocked_actions"])
+
+    def test_method_plan_retains_native_governance_and_verification_authority(self):
         result = engine.decide_route(user_text="修复 bug", task_intent="bugfix")
         overrides = result["method_plan"]["wuyong_overrides"]
-        self.assertIn("Policy Decision", overrides)
+        self.assertIn("risk-driven Policy Decision", overrides)
         self.assertIn("Path Boundary", overrides)
-        self.assertIn("Test Oracle Contract", overrides)
+        self.assertIn("lightweight Test Oracle", overrides)
         self.assertIn("Verification Gate completion authority", overrides)
         self.assertIn("no implicit commit/push/branch/worktree", overrides)
 
-    def test_non_executable_healthcheck_does_not_fabricate_provider_use(self):
-        result = engine.decide_route(user_text="做健康检查", task_intent="healthcheck")
-        plan = result["method_plan"]
-        self.assertEqual(plan["mode"], "not-required")
-        self.assertEqual(plan["chain"], [])
-        self.assertEqual(plan["execution_claim"], "not_executed")
-
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

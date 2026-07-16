@@ -20,16 +20,18 @@ for relative in "${required_files[@]}"; do
 done
 
 grep -Eq "^name:[[:space:]]+wuyong-task-wizard[[:space:]]*$" "$skill_dir/SKILL.md"
-grep -Fq "Slice Contract" "$skill_dir/SKILL.md"
 grep -Fq "public_menu_count: 0" "$skill_dir/SKILL.md"
 grep -Fq "selected_route_source" "$skill_dir/SKILL.md"
 grep -Fq "not_applicable_menu_removed" "$skill_dir/SKILL.md"
 grep -Fq "explicit optional gate" "$skill_dir/SKILL.md"
-grep -Fq "Current Understanding" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "Execution Gate" "$skill_dir/templates/task-wizard-output-template.md"
+grep -Fq "default_method_provider: native-codex" "$skill_dir/SKILL.md"
+grep -Fq "Direct Execution：默认路径" "$skill_dir/SKILL.md"
+grep -Fq "Managed Workflow：按需路径" "$skill_dir/SKILL.md"
+grep -Fq "结果" "$skill_dir/templates/task-wizard-output-template.md"
+grep -Fq "主要修改" "$skill_dir/templates/task-wizard-output-template.md"
 grep -Fq "Verification Gate" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "Result Status" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "Next Action" "$skill_dir/templates/task-wizard-output-template.md"
+grep -Fq "验证结果" "$skill_dir/templates/task-wizard-output-template.md"
+grep -Fq "剩余风险（仅存在时）" "$skill_dir/templates/task-wizard-output-template.md"
 
 for item in \
   "healthcheck-slice" \
@@ -60,8 +62,9 @@ for forbidden in "${removed_menu_markers[@]}" "$removed_project_marker" "$remove
   fi
 done
 
-grep -Fq "Slice Contract" "$skill_dir/references/routing-matrix.md"
-grep -Fq "Instruction Intent To Slice Template" "$skill_dir/references/routing-matrix.md"
+grep -Fq "Direct Execution" "$skill_dir/references/routing-matrix.md"
+grep -Fq "Managed Workflow" "$skill_dir/references/routing-matrix.md"
+grep -Fq "native-primary" "$skill_dir/references/routing-matrix.md"
 grep -Fq "public_menu_count: 0" "$skill_dir/references/routing-matrix.md"
 grep -Fq "bugfix-slice" "$skill_dir/references/routing-matrix.md"
 grep -Fq "readonly-analysis-slice" "$skill_dir/references/routing-matrix.md"

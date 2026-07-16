@@ -21,7 +21,7 @@ activation_source: explicit-skill
 legacy_alias_used: true
 ```
 
-full profile 只在用户明确确认的正式 long/playdown execution 中使用，通常先完成 plan-only Playdown Pipeline，再进入 execution。它适用于多个顺序 slices、resume/checkpoint、跨 slice context、实现/验证/集成和最终 closeout。baseline target preference 为 4。4 不是无条件硬 floor；只有当前 active slice 内部可并行，Playdown 仍保持 `active_slice_limit: 1`。
+full profile 用于已进入 Managed Workflow 的 long/playdown execution。用户原始工程请求已经授权的 repo-scoped write slice 可直接进入 execution，不要求先完成 plan-only 或再次确认。它适用于多个顺序 slices、resume/checkpoint、跨 slice context、实现/验证/集成和最终 closeout。baseline target preference 为 4。4 不是无条件硬 floor；只有当前 active slice 内部可并行，Playdown 仍保持 `active_slice_limit: 1`。
 
 显式调用 `$wuyong-habit-full` 是 strong delegation intent，不只是纪律标签。进入执行前必须先完成 Context Intelligence Preflight、Slice Contract 和授权边界，再 materialize candidate work units；如果 `no_spawn`、低于 baseline、host 不支持真实 delegation 或不能 refill verifier / auditor units，必须输出 Downshift Record。
 

@@ -12,7 +12,7 @@
       "routes": [
         "bugfix"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "wizard_branches": [
         "bugfix"
       ]
@@ -91,7 +91,7 @@
         "takeover",
         "execution.runtime"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "wizard_branches": [
         "bugfix",
         "closeout",
@@ -118,7 +118,7 @@
         "publish",
         "small-task"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "wizard_branches": [
         "code-analysis",
         "small-task",
@@ -198,7 +198,7 @@
       "routes": [
         "bugfix"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": [
         "bugfix"
       ]
@@ -311,7 +311,7 @@
       "routes": [
         "control-plane"
       ],
-      "version": "0.2",
+      "version": "0.3",
       "wizard_branches": [
         "bugfix",
         "small-task",
@@ -521,7 +521,7 @@
         "closeout",
         "control-plane"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "wizard_branches": [
         "closeout",
         "control-plane"
@@ -649,7 +649,7 @@
         "large-playdown",
         "takeover"
       ],
-      "version": "0.14",
+      "version": "0.15",
       "wizard_branches": [
         "healthcheck",
         "bugfix",
@@ -671,7 +671,7 @@
       "routes": [
         "large-playdown"
       ],
-      "version": "5.8",
+      "version": "5.9",
       "wizard_branches": [
         "large-playdown"
       ]
@@ -688,7 +688,7 @@
       "routes": [
         "bugfix"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": [
         "bugfix"
       ]
@@ -723,7 +723,7 @@
         "closeout",
         "control-plane"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "wizard_branches": [
         "closeout",
         "control-plane"
@@ -742,7 +742,7 @@
         "large-playdown",
         "small-task"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": [
         "large-playdown",
         "small-task"

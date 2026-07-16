@@ -132,12 +132,12 @@ Require-File "scripts/auto_agent_driver.py"
 Require-File "../scripts/run_workflow_runtime_release_readiness.py"
 
 $version = (Get-Content -LiteralPath (Join-Path $skillDir "VERSION") -Raw -Encoding UTF8).Trim()
-if ($version -ne "1.3") { Fail "VERSION must be 1.3" }
+if ($version -ne "1.4") { Fail "VERSION must be 1.4" }
 
 $null = Get-Content -LiteralPath (Join-Path $skillDir "skill.capability.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
 Require-Contains "SKILL.md" "name: wuyong-workflow-runtime"
-Require-Contains "SKILL.md" "强制 admission/control engine"
+Require-Contains "SKILL.md" "Direct Execution 不要求一次"
 Require-Contains "SKILL.md" "不创建独立 lifecycle"
 Require-Contains "SKILL.md" "admission-before-artifact"
 Require-Contains "SKILL.md" "no-runtime-artifact"
@@ -146,21 +146,14 @@ Require-Contains "SKILL.md" "full-runtime"
 Require-Contains "SKILL.md" "active_slice_limit: 1"
 Require-Contains "SKILL.md" "requested_habit_profile: lite | full | ultra | auto"
 Require-Contains "SKILL.md" "habit_profile_authority: wuyong-habit"
-Require-Contains "SKILL.md" 'canonical `wuyong-habit` 是 sole authority'
-Require-Contains "SKILL.md" "effective_target_agent_count:"
-Require-Contains "SKILL.md" "wuyong-runtime-foundation"
-Require-Contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation"
-Require-Contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime"
-Require-Contains "SKILL.md" "runtime_agent_id"
-Require-Contains "SKILL.md" "host_capability_required"
-Require-Contains "SKILL.md" "workflow_wizard_bridge.py"
-Require-Contains "SKILL.md" "workflow_orchestrator.py"
-Require-Contains "SKILL.md" "workflow_pattern_compiler.py"
-Require-Contains "SKILL.md" "## Bounded Loop"
-Require-Contains "SKILL.md" "## Resume / Recovery"
-Require-Contains "SKILL.md" "completion_candidate: completed | partial | blocked | unverified"
+Require-Contains "SKILL.md" "wuyong-runtime-foundation.spawn-driver"
+Require-Contains "SKILL.md" "runtime_agent_id|spawn_call_id"
+Require-Contains "SKILL.md" "role checklist"
+Require-Contains "SKILL.md" "## Bounded Recovery"
+Require-Contains "SKILL.md" "## Resume 与 Evidence"
+Require-Contains "SKILL.md" "partial|blocked|unverified"
 Require-Contains "SKILL.md" "completion_authority: Verification Gate"
-Require-Contains "SKILL.md" "不在 control-only 生成 runtime artifact"
+Require-Contains "SKILL.md" "兼容/显式检查，不创建 artifact"
 Require-Contains "references/runtime-contract.md" "Role-only plans, same-session role play"
 Require-Contains "references/runtime-contract.md" "finding_index_path"
 Require-Contains "references/runtime-contract.md" "host_delegation_packet_path"
@@ -171,8 +164,8 @@ Require-Contains "references/workflow-patterns.md" "finding-level verifier"
 Require-Contains "references/workflow-patterns.md" "cross-work-unit"
 Require-Contains "references/workflow-patterns.md" "ref matrix"
 Require-Contains "references/workflow-patterns.md" "loop planner"
-Require-Contains "references/wizard-integration.md" "不是 public entry 或 menu item"
-Require-Contains "references/wizard-integration.md" "wizard_next_action_record"
+Require-Contains "references/wizard-integration.md" "Managed Workflow modifier"
+Require-Contains "references/wizard-integration.md" "Direct Execution"
 Require-Contains "templates/workflow-runtime-contract.json" '"canonical_habit_skill": "wuyong-habit"'
 Require-Contains "scripts/workflow_orchestrator.py" "host_delegation_packet_md_path"
 Require-Contains "scripts/workflow_orchestrator.py" "result_intake_manifest_md_path"
@@ -320,7 +313,7 @@ features = set(runtime.get("current_features", []))
 required_features = {
     "admission-before-artifact",
     "control-only-no-runtime-artifact",
-    "required-executable-route-admission-control",
+    "direct-execution-bypasses-workflow-admission",
     "public-workflow-modifier",
     "canonical-habit-profile-authority",
     "implicit-auto-profile-resolution",

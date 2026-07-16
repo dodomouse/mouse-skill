@@ -39,6 +39,7 @@ def write_test_receipt(
     name: str,
     passed: bool,
 ) -> dict[str, Any]:
+    artifact_root = artifact_root.resolve()
     attempt = state["attempts"][-1]
     binding = state["admission_binding"]
     raw_path = artifact_root / "trusted-runner-fixtures" / f"{name}.txt"
@@ -111,6 +112,7 @@ def issue_usage(
     cost_microunits: int,
     tool_calls_used: int,
 ) -> dict[str, Any]:
+    artifact_root = artifact_root.resolve()
     attempt = state["attempts"][-1]
     test_result = write_test_receipt(
         loop,

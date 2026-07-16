@@ -274,7 +274,15 @@ def case_control_plane_skill_registry() -> None:
 
 def case_no_extra_public_menu() -> None:
     menu = read_text(ROOT / "prompt-packs" / "task-wizard.md")
-    assert len(re.findall(r"(?m)^[1-6]\. ", menu)) == 0, "public menu must remain removed"
+    for legacy_item in (
+        "1. 健康检查",
+        "2. 修 bug",
+        "3. 分析代码",
+        "4. 开发小项目 / 小任务",
+        "5. 开发大项目 / 长任务",
+        "6. 承接已有 Codex / 无上下文任务",
+    ):
+        assert legacy_item not in menu, "public menu must remain removed"
     assert "public_menu_count: 0" in menu, "task-wizard prompt must record public_menu_count: 0"
     assert "7. " + "创建 agent 友好的新项目" not in menu, "agent-friendly scaffold must not be a public menu item"
     assert "8. " + "提交并 push 当前工程与知识库" not in menu, "publish must not be a public menu item"
@@ -290,10 +298,12 @@ def case_no_extra_public_menu() -> None:
 def case_lazy_load_route_contract() -> None:
     routing = read_text(ROOT / "wuyong-task-wizard" / "references" / "routing-matrix.md")
     prompt = read_text(ROOT / "prompt-packs" / "task-wizard.md")
+    coverage = read_text(ROOT / "wuyong-task-wizard" / "references" / "internal-skill-coverage.md")
     for skill in P1_P2_SKILLS:
-        assert "on-demand" in routing or "optional" in prompt, f"{skill} must remain lazy-loaded"
-    assert "conditional-pending" in routing
-    assert "not-applicable" in routing
+        assert skill in coverage, f"{skill} must remain documented as lazy-loaded"
+    assert "按需启用" in coverage
+    assert "Direct Execution" in routing
+    assert "不得强制 workflow artifact" in prompt
     assert "Lazy Load" in read_text(control_plane_doc("wuyong-context-budgeter"))
 
 
@@ -325,7 +335,11 @@ def case_verification_before_completed() -> None:
     )
     for marker in ("Verification Gate", "acceptance_matrix", "completion_decision", "cannot_claim_done_reasons"):
         assert marker in combined, f"verification marker missing: {marker}"
-    assert "不得声称 completed" in combined or "不得声称已完成" in combined
+    assert (
+        "不得声称 completed" in combined
+        or "不得声称已完成" in combined
+        or "不得声称完成" in combined
+    )
 
 
 def case_runtime_trace_claim_map() -> None:
@@ -382,19 +396,14 @@ def case_resume_before_action_gate() -> None:
         )
     )
     for marker in (
-        "Resume Execution Gate",
-        "blocked_until_gate_passes",
-        "no_touch_exclusions",
-        "resume_protocol_completed",
-        "lease_checked",
-        "correction_recall_completed",
-        "Task Context Checkpoint Sync",
-        "resume_card_updated",
-        "latest_run_updated",
+        "Resume / Recovery",
+        "resume/preflight",
+        "Path Boundary",
+        "Policy Decision",
+        "lease",
+        "只有这些路径要求持久化",
     ):
         assert marker in wizard_text, f"resume execution gate marker missing: {marker}"
-
-    assert "Resume Execution Gate" in wizard_text
 
 
 def case_correction_improvement_proposal() -> None:

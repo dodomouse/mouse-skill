@@ -36,10 +36,10 @@ REQUIRED_INTERNAL_MODULES = (
 
 SKILL_CONTRACTS = {
     "wuyong-task-wizard": {
-        "intent_terms": ("任务入口", "Instruction Analysis", "Slice Contract"),
-        "gate_terms": ("Execution Gate", "Verification Gate", "Policy Decision"),
-        "forbidden_terms": ("force push", "自动 commit", "public menu removed"),
-        "evidence_terms": ("verification_command", "evidence", "Result Status"),
+        "intent_terms": ("任务入口", "Instruction Analysis", "轻量内部 slice"),
+        "gate_terms": ("风险驱动 Policy Decision", "Verification Gate", "高风险"),
+        "forbidden_terms": ("force push", "未授权的 commit", "public menu removed"),
+        "evidence_terms": ("verification_command", "evidence", "unverified"),
     },
     "wuyong-habit-ultra": {
         "intent_terms": ("canonical", "profile=ultra", "strong delegation intent"),

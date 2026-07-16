@@ -4,7 +4,7 @@
 
 非 skill 的外部上游项目放在 [external-projects/](./external-projects/)。例如 TACO 不是可安装 skill，本仓只在 `external-projects/taco-observational-context-compression.md` 和 `upstream-audits/taco-observational-context-compression.md` 记录 no-vendor 采用关系。
 
-如果 AI 被要求安装外部 skill，应优先使用下面列出的官方页面、GitHub 链接或安装命令，并在执行前确认本机具备对应前置条件。例外：运行 mouse-skill 根 `install.*` 已表示用户授权检测并补装缺失的 Superpowers、CLI-Anything 与 Ralph Loop；安装器仍须遵守固定来源、只补缺失、已安装不升级、安装后复验和 fail-closed。
+如果 AI 被要求安装外部 skill，应优先使用下面列出的官方页面、GitHub 链接或安装命令。运行 mouse-skill 根 `install.*` 默认只授权 required provider（CLI-Anything、Ralph Loop）的 detect/install-missing/verify；Superpowers 必须通过 `--with-superpowers` 显式选择。所有 provider 仍遵守固定来源、只补缺失、已安装不升级、安装后复验和 fail-closed。
 
 ## Claude Code Top 10 Skills
 
@@ -155,8 +155,9 @@ TACO 属于非 skill 外部项目：<https://github.com/multimodal-art-projectio
 codex plugin add superpowers@openai-curated --json
 ```
 
-- marketplace CLI 在宿主不可用时，mouse-skill 安装器可从官方仓库固定 commit 安装兼容 skill tree；该 fallback 仍须验证官方 remote、commit、`skills/using-superpowers/SKILL.md` 与 install receipt。
-- 本仓使用边界：Superpowers 只提供通用 method provider；Wuyong 保留 Policy/Path/Test Oracle/Runtime Observation/Evidence/Verification/Publish envelope。仅在身份已验证、版本状态为 `audited-equal`、实测版本与对应安装类型的 manifest 锚点精确相等，且当前宿主精确 catalog 可调用时使用 `external_primary`；caller 自报状态、其他版本、宿主不可调用或 provider 不可信时进入 Wuyong compatibility fallback；“目录存在”不等于“skill 已被 host 调用”。
+- 默认安装不检测、安装、注册或校验 Superpowers；显式参数为 `--with-superpowers`、`--check-superpowers`、`--plan-superpowers-install`。
+- marketplace CLI 在显式选择且宿主不可用时，安装器可从官方仓库固定 commit 安装兼容 skill tree；仍须验证 official remote、commit、`skills/using-superpowers/SKILL.md` 与 receipt，且不得覆盖已有安装。
+- 本仓使用边界：native Codex 是默认方法执行者。只有用户显式选择 Superpowers 时才加载 adapter、检查 identity/trust/host catalog 并生成 provider-neutral MethodInvocation；不可用时默认 native fallback，严格“必须使用，否则停止”才阻断。provider 不拥有 Verification/Publish 权限；“目录存在”不等于已选择或已调用。
 
 ### Ralph Loop
 

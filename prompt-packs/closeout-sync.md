@@ -2,13 +2,13 @@
 
 ## Purpose
 
-在任务最终输出前运行内部 closeout checkpoint，只读盘点 README、AGENTS.md、docs、CONTEXT_ROOT、ARTIFACT_ROOT 和 KNOWLEDGE_ROOT proposal 是否与本轮结果一致，并输出 closeout sync report 与 docs sync proposal。
+在持久化 Managed Workflow、publish 或 knowledge route 最终输出前运行内部 closeout checkpoint，盘点 README、AGENTS.md、docs、CONTEXT_ROOT、ARTIFACT_ROOT 和 KNOWLEDGE_ROOT proposal 是否与本轮结果一致。普通 Direct Execution 不加载本 prompt pack。
 
 ## Use When
 
-- `wuyong-task-wizard` 的任意分支即将结束。
-- bugfix、TDD slice、playdown 阶段、takeover 或健康检查需要最终收尾同步。
-- 需要检查文档是否过期，但默认不直接写 README / AGENTS.md / docs / KNOWLEDGE_ROOT。
+- 持久化 Managed Workflow、playdown、takeover/resume 即将结束。
+- publish package 或 knowledge proposal 需要收尾同步。
+- 用户明确要求保存 task context 或归档最终交付物。
 
 ## Variables
 
@@ -73,17 +73,17 @@ KNOWLEDGE_ROOT={{KNOWLEDGE_ROOT}}
 
 执行要求：
 
-1. 默认先只读盘点 README.md、AGENTS.md、CLAUDE.md、docs/、CONTEXT_ROOT summary/handoff/manifest、ARTIFACT_ROOT artifact links、KNOWLEDGE_ROOT proposal 和 Context Compression Status。
+1. 先盘点 README.md、AGENTS.md、CLAUDE.md、docs/、CONTEXT_ROOT summary/handoff/manifest、ARTIFACT_ROOT artifact links、KNOWLEDGE_ROOT proposal 和 Context Compression Status。
 2. 输出 Closeout Sync Report。
 3. 输出 Docs Sync Proposal。
 4. 不直接写 KNOWLEDGE_ROOT，只生成 knowledge-update-proposal。
 5. 不写 raw evidence 到 Markdown context；只写 evidence manifest、compressed observation 或 artifact links。
-6. 删除或大幅改写 README / AGENTS.md / docs 前，必须先列影响范围并用中文编号选项等待用户确认。
+6. 用户原始 repo-scoped 工程请求已包含的文档修改可直接完成；仓库外、KNOWLEDGE_ROOT promotion 或明显超范围破坏性改写才请求最小确认。
 7. 对每个同步目标标记 updated / unchanged / needs-review / blocked。
 8. 不新增公开入口，不把 closeout 做成 task wizard 主菜单项，不要求用户选择 closeout-sync 名称。
 9. Closeout Sync Report 必须列出 `compression_status`：`not_needed` / `compressed` / `preserved_due_to_error` / `needs_full_output` / `blocked`；如果是 `needs_full_output`，必须链接 raw artifact，不能只依据压缩摘要判 PASS。
 
-收尾写入选项必须使用：
+只有确实缺少写入授权或存在高风险业务冲突时，才使用最小收尾写入问题；普通已授权工程任务不得固定展示选项。
 
 ```text
 请选择收尾写入方式：
@@ -98,5 +98,5 @@ KNOWLEDGE_ROOT={{KNOWLEDGE_ROOT}}
    不直接改 README / AGENTS.md / docs，只列建议。
 
 4. 允许更新项目 Markdown
-   仅在 allowed paths 内更新 README / AGENTS.md / docs，删除或大改仍需单独确认。
+   仅在尚未由原始请求授权的 allowed paths 内更新 README / AGENTS.md / docs。
 ```

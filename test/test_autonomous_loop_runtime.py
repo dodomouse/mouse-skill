@@ -69,7 +69,7 @@ def runnable_slice() -> dict:
         "max_change_budget": 10,
         "implementation_root": str(ROOT.resolve()),
         "execution_cwd": str(ROOT.resolve()),
-        "verification_command": "python -m unittest",
+        "verification_command": [str(Path(sys.executable).resolve()), "-m", "unittest"],
         "done_when": ["oracle passes", "independent verifier passes"],
         "stop_when": ["circuit opens", "budget exhausted"],
         "evidence_required": ["test output"],
@@ -208,6 +208,7 @@ def write_test_result(
     failed_count: int,
     passed_count: int,
 ) -> dict:
+    artifact_root = artifact_root.resolve()
     if (failed_count, passed_count) not in {(1, 0), (0, 1)}:
         raise AssertionError("runner fixture uses mechanical command-exit counts only")
     attempt = state["attempts"][-1]
@@ -427,12 +428,13 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         )
 
         canonical = runnable_slice()
-        canonical["verification_command"] = ["py", "-3", r"test\foo.py"]
+        executable = str(Path(sys.executable).resolve())
+        canonical["verification_command"] = [executable, r"test\foo.py"]
         decision = loop.admit_autonomous_loop(executable_intent(), canonical)
         self.assertEqual(decision["status"], "admitted")
         self.assertEqual(
             loop.canonical_verification_command(canonical["verification_command"]),
-            ["py", "-3", r"test\foo.py"],
+            [executable, r"test\foo.py"],
         )
 
     def test_admission_rejects_missing_or_nested_budget_envelope(self):

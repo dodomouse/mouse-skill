@@ -24,11 +24,17 @@ All user-visible outputs must use Simplified Chinese by default. This includes n
 
 Internal skills are lazy-loaded by route and phase. Do not load every skill at startup.
 
+Native Codex is the default method executor. Superpowers is disabled and not required unless the user explicitly requests Superpowers, calls a concrete `superpowers:*` skill, sets `superpowers_enabled=true`, or uses a compatible explicit modifier. Default routes must not inspect the Superpowers host catalog/trust state, generate a Superpowers MethodInvocation, or add `superpowers` to `required_route_skills`. An unavailable explicitly selected provider falls back to native Codex unless the user explicitly requires it as a hard precondition.
+
+Ordinary readonly analysis, healthcheck, single bugfix, small feature, single-module/document/test changes and clear medium work use Direct Execution: inspect, change, verify, report. They do not require Workflow Admission, task numbers, `codex_context`, `codex_artifact`, closeout reports or final artifact copies. Managed Workflow is reserved for explicit workflow/loop modifiers, multi-stage long work, persistence/resume/takeover, bounded recovery or genuinely coordinated work units.
+
+Engineering verbs such as 修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造 authorize related reads, writes and local validation inside the current target repository. Do not ask again for routine design, file edits, tests or phase continuation. Ask only for missing information that materially changes correctness or crosses a high-risk boundary.
+
 Multi-process Supervisor / broker / bridge / worktree control-plane skills have been removed from this repository. `-s` / `--supervisor` may remain parse-compatible, but it must report `blocked-control-plane-removed`, must not output broker console commands, must not launch or attach workers, and must fall back to ordinary slice-first task-wizard routes when multi-process collaboration is not available.
 
 No `-s` / `--supervisor` means non-supervisor mode: `supervisor_requested=false`, `worker_mode_required=false`, `worker_cohort_required=false`, `supervisor_worker_mode=not-required`, and `supervisor_worker_gate_status=not-required`. Do not infer or auto-upgrade to Supervisor mode from task size, 第 5 项 route, playdown, previous context, or internal decomposition; task size only chooses the ordinary wizard route, habit mode, playdown plan/full execution, or a recommendation to restart with `-s` / `--supervisor`.
 
-Wizard lifecycle is latched for the current Codex process after `$wuyong-task-wizard` activation until the user explicitly exits wizard mode. Executable wizard branches resolve canonical `wuyong-habit` with a lite / full / ultra profile only when a runnable Slice Contract exists. At each executable task / slice / resume start, emit Context Budget and Context Compression status, clean up visible habit-managed runtime subagents from the prior segment, materialize ready work units, and ask `wuyong-runtime-foundation.spawn-driver` to create real delegation only when execution is authorized and runnable work exists. lite / full / ultra use baseline preferences 2 / 4 / 8, not unconditional hard floors; actual effective count is bounded by materialized work units, runtime capacity, risk, conflict, task ceiling and verification capacity. If the host cannot provide real subagent delegation, report `spawn_driver_status=host_capability_required` and mark activation partial / blocked; do not represent same-session role play or checklist output as real agent evidence. Long-running wizard / habit work must print progress about every 30 seconds.
+Wizard lifecycle is latched for the current Codex process after `$wuyong-task-wizard` activation until the user explicitly exits wizard mode. Direct Execution may remain single-agent and artifact-free. Managed Workflow or an explicit habit modifier resolves canonical `wuyong-habit` with a lite / full / ultra profile only when runnable work units exist; then clean up visible habit-managed runtime subagents from the prior segment and ask `wuyong-runtime-foundation.spawn-driver` for real delegation. lite / full / ultra use baseline preferences 2 / 4 / 8, not unconditional hard floors; actual effective count is bounded by materialized work units, runtime capacity, risk, conflict, task ceiling and verification capacity. If the host cannot provide real subagent delegation, report `spawn_driver_status=host_capability_required` and mark activation partial / blocked; do not represent same-session role play or checklist output as real agent evidence. Long-running wizard / habit work must print progress about every 30 seconds.
 
 
 On Windows, use `py -3 scripts/codex_tui_keymap_guard.py --format json` to check whether the current Codex profile disables the `Ctrl+T` transcript overlay. Repository Windows installation (`.\install.ps1` / `.\platform\windows\install.ps1`) runs this check in check-only mode by default and does not write `config.toml`; use `--fix-codex-tui-keymap` only when the user explicitly wants the installer to write the keymap fix, or `--skip-codex-tui-keymap-check` to skip the guard. Outside the install route, writing the user `config.toml` still requires explicit `--fix`.
@@ -145,7 +151,7 @@ Raw evidence, raw logs, traces, terminal transcripts, screenshots, videos, JSON 
 
 `TASK_CONTEXT_ROOT` remains a global lightweight task index for task numbers, resume, leases, registry, snapshots, and links. Do not make it project-level.
 
-For new tasks, `CONTEXT_ROOT` must be `<IMPLEMENTATION_ROOT>/codex_context` and `ARTIFACT_ROOT` must be `<IMPLEMENTATION_ROOT>/codex_artifact`. Existing global `context_root` / `artifact_root`, `CONTEXT_ROOT` / `ARTIFACT_ROOT` environment values, and explicit external context/artifact roots are ignored diagnostics only; wizard persistence uses `project-local-only-no-context-artifact-fallback`.
+For persisted Managed Workflow, resume/takeover, bounded loop or explicit context-saving tasks, `CONTEXT_ROOT` must be `<IMPLEMENTATION_ROOT>/codex_context` and `ARTIFACT_ROOT` must be `<IMPLEMENTATION_ROOT>/codex_artifact`. Direct Execution does not create them. Existing global `context_root` / `artifact_root`, environment values, and explicit external roots are ignored diagnostics for persisted wizard state.
 
 When task-wizard initializes project runtime roots, use `python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py init-project-runtime-roots --implementation-root <IMPLEMENTATION_ROOT> --project-slug <project_slug> --format json` or the task/run form with `--task-id <task_id> --run-id <run_id>`. This is an internal Root Layout Decision Option action, not an additional task-wizard menu item. It must be non-destructive, must not overwrite existing `README.md` / `AGENTS.md`, must not allocate a task number, must not write raw evidence, and must not create `codex_knowledge`.
 
@@ -157,7 +163,7 @@ When task-wizard initializes project runtime roots, use `python3 wuyong-task-wiz
 
 RTK-inspired observation capabilities are internal support under Runtime Output Sync Gate, Evidence Guardian, and Task Context; they do not create a new public entry and do not add an additional task-wizard menu item. Raw command / worker / test evidence must go to `ARTIFACT_ROOT`; compressed observations, ledgers, summaries, manifests, and links may go to `CONTEXT_ROOT`. Gain reports may only read local event metadata and must not perform network calls or telemetry. Rewrite planning is suggest-only. `scripts/wuyong_observe.py` is an explicit wrapper only and may run only after the relevant Policy Decision / Resume Gate. Do not absorb RTK hook install, telemetry, default automatic rewrite, or Rust CLI product shape. Preserve errors, traceback, exit code, and full-output recovery before optimizing token savings.
 
-Using task-wizard authorizes the minimal project-local runtime status write: create or update current-project `codex_context` / `codex_artifact` and record wizard activation / runtime-output-sync / artifact manifest state. If the current `IMPLEMENTATION_ROOT` cannot be determined or project-local roots cannot be written, wizard execution is blocked; do not fall back to global context/artifact. Knowledge is proposal-first: write proposal artifacts to `CONTEXT_ROOT` by default, write `KNOWLEDGE_ROOT` proposal index / metadata only when authorized, and never promote verified knowledge without governance and user confirmation.
+Using task-wizard alone does not authorize or require runtime persistence. Only a persisted route creates or updates current-project `codex_context` / `codex_artifact`; if such a route cannot determine or write the implementation root, that persisted route is blocked. Direct Execution may continue without these roots. Knowledge remains proposal-first and verified promotion still requires governance and user confirmation.
 
 ## Git policy
 
@@ -234,7 +240,7 @@ When changing these areas, add or update the matching selftest and keep it wired
 
 ## Control plane policy
 
-Before file writes, shell commands, git operations, browser operations, tmux operations, context writes, knowledge writes, task takeover, or lease takeover, there must be a Policy Decision: `allow`, `block`, or `needs_user_decision`.
+Policy Decision may be implicit for ordinary repo-scoped engineering work: `allow / explicit-user-engineering-request / current-repository-only`. Only `needs_user_decision` and `block` are user-visible. Repository-external writes, credentials/system configuration, production, irreversible migration, large user-data deletion, paid services, ambiguous target repository/branch and unrequested publish actions remain high-risk boundaries; force push remains blocked.
 
 Human-facing reports, handoffs, review requests, PR / publish summaries and closeout summaries must pass Communication Artifact Gate before being written into Markdown context or used as completion evidence. Oversized AI-generated longform should be compressed and linked, not pasted wholesale.
 
@@ -242,7 +248,7 @@ Commit / push / publish routes must pass Human Ownership Gate: the human owner m
 
 Security-sensitive diffs touching auth, session, token, permission, sanitizer, parser, regex, crypto, webhook, OAuth, JWT, RBAC or admin areas must pass Security Review Trigger and any required security / negative-test review before completion claims.
 
-Before implementation starts, Test Oracle Contract should define acceptance criteria and required edge / negative / regression cases. A user waiver is allowed only as waived scope; it must not be reported as verified.
+Simple behavior changes use lightweight acceptance/regression/verification criteria. Complex protocol, migration, security or state-machine work uses the full Test Oracle Contract. A user waiver is allowed only as waived scope; it must not be reported as verified.
 
 For behavior-related code diffs, Test Co-change Gate should map changed source files to updated tests, a manifest entry, or an explicit waiver. Bugfixes need regression cases, and security / auth / parser / migration changes should include negative cases where applicable. Without test evidence or waiver, final status cannot be fully verified or `done`.
 
@@ -250,7 +256,7 @@ Reviewer contexts should default to `fresh-minimal`: task spec, approved plan, d
 
 Runtime Observation Contract permits controlled read-only observations such as logs, healthchecks, browser console, network trace, process status, port checks and redacted readonly DB probes. Mutating observations or write credentials remain blocked unless a separate Policy Decision and explicit user authorization allow that action; raw observations stay in `ARTIFACT_ROOT`.
 
-Before closeout or any completed claim, there must be a Verification Gate with an acceptance matrix and completion decision.
+Before any completed claim, there must be a Verification Gate with an acceptance matrix and completion decision. Direct Execution may perform it in memory without a closeout artifact.
 
 If there is a diff, perform a Change Impact Review before final closeout. If there is no diff, mark it not applicable.
 

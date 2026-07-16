@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION"
     },
-    "version": "0.4"
+    "version": "0.5"
   },
   "notes": {
-    "human_summary": "Code review 治理薄桥：通用 review 方法委派给 Superpowers，Wuyong 保留 fresh-minimal context、Code Map/Knowledge preflight、Security Trigger、provenance 与 publish ownership。",
+    "human_summary": "Native Codex 风险驱动 review：跨模块、接口、协议、并发/资源/安全、大 diff 与发布强制独立审查；普通小改动做 scoped impact review。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 review target、知识库路径、项目验证命令和读取授权需结合当前任务确认"

@@ -1,38 +1,31 @@
 ---
 name: wuyong-tdd-slice
-description: 单 slice TDD 的 Wuyong 治理桥：优先委派 Superpowers test-driven-development，保留 Slice、Test Co-change、waiver、证据和 handoff。
+description: Codex native 风险适配测试规则：适合时测试先行，不适合时采用等效有效验证。
 ---
 
 # wuyong-tdd-slice
 
-RED/GREEN/REFACTOR 通用方法由 `superpowers:test-driven-development` 提供；`wuyong-external-capability-adapter` 生成 MethodInvocation。本 module 是 provider 缺失时的 legacy fallback。
+本 module 提供 native、非机械化的测试设计规则。
 
-## Wuyong 保留职责
+## 适合 TDD
 
-- 只执行当前 runnable Slice Contract，不自行领取下一任务。
-- Test Oracle Contract 在实现前定义 acceptance、edge、negative 和 regression cases。
-- Test Co-change Gate 把行为源码映射到 `<IMPLEMENTATION_ROOT>/test` 中的测试或明确 `waived_by_user`；waiver 不能写成 verified。
-- allowed files、`no_touch`、change budget、Worker handoff 和 manifest mapping 继续由 Wuyong 控制。
-- Web/UI 验收必须验证用户可见行为；DOM、截图、console、trace 等 raw evidence 只写 `ARTIFACT_ROOT`。
-- provider 的测试证据必须回到 Wuyong Verification Gate，不能自行判定完成。
+- 协议解析、算法、数据转换、状态机和版本兼容；
+- 已稳定复现的缺陷；
+- 边界条件复杂且存在可行单元测试入口的业务逻辑。
 
-## 调用合同
+先写能因目标行为缺失而失败的测试，再实现最小改动并运行同一验证。
 
-1. adapter 选择 `external_primary` 或 `legacy_fallback`。
-2. RED 必须因目标行为缺失而真实失败；GREEN 必须用同一 oracle 通过。
-3. fallback 不重复执行已有副作用；任何切换都先核对执行结果与 evidence projection。
-4. 输出 source/test mapping、verification command、artifact links、waiver 和 gaps。
+## 不强制严格 TDD
 
-## 权限边界
+- UI 布局/视觉、探索性原型、构建配置、文档和临时诊断代码；
+- 很难隔离的硬件集成；
+- 当前系统没有可行单元测试入口的修改。
 
-provider 和 legacy fallback 不得扩大路径、依赖、网络、凭据、Git、commit、push 或 publish 授权。
+这些任务仍需有效验证，例如 render check、build、integration smoke、静态检查或人工验收，不要求机械 RED/GREEN/REFACTOR。
 
-## 按需读取
+行为源码应映射到 `<IMPLEMENTATION_ROOT>/test` 的回归测试、test manifest 或明确 `waived_by_user`；waiver 不能写成 verified。raw output 只在需要持久化时写 `ARTIFACT_ROOT`。
 
-- `references/web-validation.md`：Web 验收的 Wuyong 边界。
-- `templates/tdd-slice-report-template.md`：Test Co-change 与 evidence handoff。
-
-## 验证
+只有用户显式选择 Superpowers 时才加载 adapter；provider 不得扩大路径、依赖、凭据、commit、push 或发布权限。完成权属于 Verification Gate。
 
 ```bash
 bash wuyong-task-wizard/internal-modules/wuyong-tdd-slice/scripts/self-test.sh

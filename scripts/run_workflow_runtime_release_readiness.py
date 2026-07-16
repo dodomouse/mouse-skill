@@ -16,7 +16,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = ROOT / "wuyong-workflow-runtime"
-EXPECTED_VERSION = "1.3"
+EXPECTED_VERSION = "1.4"
 
 
 def read_text(path: Path) -> str:
@@ -185,7 +185,7 @@ def run_release_readiness(root: Path = ROOT) -> dict[str, Any]:
     required_current_features = {
         "admission-before-artifact",
         "control-only-no-runtime-artifact",
-        "required-executable-route-admission-control",
+        "direct-execution-bypasses-workflow-admission",
         "public-workflow-modifier",
         "canonical-habit-profile-authority",
         "implicit-auto-profile-resolution",
@@ -197,12 +197,10 @@ def run_release_readiness(root: Path = ROOT) -> dict[str, Any]:
 
     wizard_text = read_text(root / "wuyong-task-wizard" / "SKILL.md")
     required_wizard_markers = (
-        "## Workflow Admission / Control",
-        "admission-before-artifact",
-        "control-only",
-        "contract-required",
-        "full-runtime",
-        "blocked",
+        "## Direct Execution：默认路径",
+        "## Managed Workflow：按需路径",
+        "不要求 Workflow Admission",
+        "Managed Workflow 才运行 Workflow Admission / Control",
         "completion_authority: Verification Gate",
     )
     missing_wizard_markers = [marker for marker in required_wizard_markers if marker not in wizard_text]
@@ -256,7 +254,11 @@ def run_release_readiness(root: Path = ROOT) -> dict[str, Any]:
     add_check(checks, problems, "workflow-admission-behavior-matrix", semantics_proc.returncode == 0, semantics_detail)
 
     cluster_text = read_text(root / "WUYONG_SKILL_CLUSTER.md")
-    required_cluster_markers = ("public modifier + required wizard admission/control engine", "control-only creates no runtime artifact", "Verification Gate")
+    required_cluster_markers = (
+        "普通任务使用 native Codex Direct Execution",
+        "Direct Execution does not load it",
+        "Verification Gate",
+    )
     missing_cluster = [marker for marker in required_cluster_markers if marker not in cluster_text]
     add_check(checks, problems, "cluster-current-workflow-boundary", not missing_cluster, ", ".join(missing_cluster))
 

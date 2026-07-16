@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/VERSION"
     },
-    "version": "0.4"
+    "version": "0.5"
   },
   "notes": {
-    "human_summary": "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge/context write 或 lease takeover 前输出 allow / block / needs_user_decision，并支持 careful/freeze mode。",
+    "human_summary": "风险驱动 Policy Decision：普通 repo-scoped 工程请求隐式 allow，仅仓库外、生产、凭据、不可逆、付费和未授权发布等边界询问或阻断。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"

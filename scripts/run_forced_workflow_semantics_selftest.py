@@ -103,24 +103,16 @@ def check_output_template(schema: dict[str, Any], failures: list[str]) -> None:
         failures.append("task wizard template must expose pending-admission as workflow_control_gate_status")
     if "pending-admission" in status_enum:
         failures.append("workflow decision status enum must not absorb the route admission gate state")
-    expected_sections = [
-        "instruction_summary:",
-        "route:",
-        "workflow_control_decision:",
-        "current_slice:",
-        "delegation_summary:",
-        "verification_decision:",
-        "result_or_next_decision:",
-    ]
+    expected_sections = ["结果", "主要修改", "验证结果", "剩余风险（仅存在时）"]
     try:
-        default_block = template.split("```yaml\n", 1)[1].split("\n```", 1)[0]
+        default_block = template.split("```text\n", 1)[1].split("\n```", 1)[0]
     except IndexError:
-        failures.append("task wizard template must contain the default YAML output block")
+        failures.append("task wizard template must contain the default text output block")
     else:
         actual_sections = [line.strip() for line in default_block.splitlines() if line.strip()]
         if actual_sections != expected_sections:
             failures.append(
-                f"task wizard default top-level sections mismatch: {actual_sections!r}"
+                f"task wizard default user-visible sections mismatch: {actual_sections!r}"
             )
 
 

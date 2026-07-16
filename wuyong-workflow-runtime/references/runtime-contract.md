@@ -23,7 +23,7 @@ runtime_mode: dynamic_workflow
 workflow_control_decision: contract-required | full-runtime
 admission_before_artifact: true
 workflow_execution_mode: manual | managed-auto-readonly | managed-auto-within-contract | managed-auto-gated
-workflow_auto_authorization_source: wizard-forced-workflow-runtime | legacy-direct-call-normalized-to-route-modifier | route_modifier-workflow-runtime | explicit-user-confirmation
+workflow_auto_authorization_source: explicit-workflow-skill | legacy-direct-call-normalized-to-route-modifier | route_modifier-workflow-runtime | explicit-user-confirmation
 auto_background_runtime: false
 auto_agent_execution: false
 auto_write_policy: blocked | within-contract-gated | explicit-confirmation-required

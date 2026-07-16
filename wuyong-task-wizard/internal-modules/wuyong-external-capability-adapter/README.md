@@ -2,6 +2,8 @@
 
 这是 `wuyong-task-wizard` 的内部方法提供者适配层。公开任务仍从 `$wuyong-task-wizard` 进入。
 
+普通任务默认由 native Codex 执行，不加载本目录、不探测 Superpowers。只有用户显式选择外部 provider 时才读取 trust anchors 并生成 provider-neutral `MethodInvocation` v2；旧 v1 artifact 仅用于兼容读取。provider 不可用时默认 native fallback，且 provider 永远不拥有 Verification Gate 或发布权限。
+
 - 执行合同：`MODULE.md`
 - 方法和 fallback 映射：`references/method-provider-contract.md`
 - 确定性实现：`scripts/adapter.py`

@@ -53,7 +53,7 @@ def contract() -> dict:
         "max_change_budget": 10,
         "implementation_root": str(ROOT.resolve()),
         "execution_cwd": str(ROOT.resolve()),
-        "verification_command": "py -3 test/test_a.py",
+        "verification_command": [str(Path(sys.executable).resolve()), "test/test_a.py"],
         "done_when": ["tests pass"],
         "stop_when": ["circuit opens"],
         "evidence_required": ["test output"],
@@ -156,7 +156,7 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
             "user_requested_workflow": True,
         }
         base = {
-            "workflow_auto_authorization_source": "wizard-forced-workflow-runtime",
+            "workflow_auto_authorization_source": "explicit-workflow-skill",
             "workflow_control_decision": {"status": "contract-required"},
             "suggested_work_units": [{"role": "independent-verification"}],
         }

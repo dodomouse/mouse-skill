@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/VERSION"
     },
-    "version": "0.5"
+    "version": "0.6"
   },
   "notes": {
-    "human_summary": "诊断治理薄桥：通用 root-cause 方法使用 superpowers:systematic-debugging，Wuyong 保留 Runtime Observation、Path/Policy、failure evidence 与兼容 fallback。",
+    "human_summary": "Native Codex 诊断循环：复现、最小化、证据驱动假设、根因定位、最小修复与回归验证。",
     "manual_review_required": false,
     "unknowns": []
   },

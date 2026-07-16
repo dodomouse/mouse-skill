@@ -1,4 +1,8 @@
 {
+  "canonical_habit_resolution": {
+    "canonical_habit_skill": "wuyong-habit",
+    "habit_profile": "full"
+  },
   "has_materialized_work_units": false,
   "has_refs": true,
   "preferred_pattern": "",

@@ -24,7 +24,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/VERSION"
     },
-    "version": "0.6"
+    "version": "0.7"
   },
   "notes": {
     "human_summary": "内部默认收尾同步能力；当任何 wizard 分支、bug 修复、TDD slice、playdown 阶段、takeover 或健康检查结束前，用于只读检查 README、AGENTS.md、docs、CONTEXT_ROOT、ARTIFACT_ROOT 和 KNOWLEDGE_ROOT proposal 是否与本轮结果一致。",

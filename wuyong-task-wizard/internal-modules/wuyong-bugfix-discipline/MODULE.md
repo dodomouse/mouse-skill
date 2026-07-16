@@ -1,41 +1,29 @@
 ---
 name: wuyong-bugfix-discipline
-description: Bugfix 的 Wuyong 治理桥：优先委派 Superpowers systematic-debugging，并保留路径、测试、安全、证据和完成裁决边界。
+description: Codex native bugfix 纪律：稳定复现、证据化根因、最小安全修复、回归测试和影响检查。
 ---
 
 # wuyong-bugfix-discipline
 
-本 module 不再复制通用诊断方法。`wuyong-external-capability-adapter` 优先解析 `superpowers:systematic-debugging`；宿主不可调用、身份不兼容或 provider 缺失时，使用 `wuyong-diagnose-loop` legacy fallback。
+本 module 是可独立执行的 native bugfix 规则。默认不调用外部 provider。
 
-## Wuyong 保留职责
+## 默认流程
 
-- 修复前必须有 runnable Slice Contract、Policy Decision 和 Path Boundary。
-- Test Oracle Contract 至少包含 regression case；auth / security / parser 变更还要有 negative cases。
-- 触发 auth、permission、session、token、sanitizer、parser、regex、crypto、webhook、OAuth、JWT、RBAC 或 admin 时运行 Security Review Trigger。
-- allowed files、`no_touch`、change budget 和 surgical diff 仍由 Wuyong 判定。
-- raw logs、截图、trace 和命令输出只写 `ARTIFACT_ROOT`；Markdown context 只保存摘要与链接。
-- provider、fallback、测试通过或报告都不能替代 Verification Gate。
+1. 稳定复现目标缺陷，记录最小复现条件和失败信号。
+2. 收集足以定位根因的证据，区分环境、fixture、产品代码和测试问题。
+3. 定位根因后选择最小安全修复，避免顺手重构无关路径。
+4. 添加或更新回归测试；无法建立自动化入口时记录原因并采用有效替代验证。
+5. 运行相关验证，检查输出与退出码。
+6. 检查影响范围；安全、协议、持久化或公共接口变更触发额外 review。
 
-## 调用合同
+不强制每个 bug 机械执行完整 RED/GREEN/REFACTOR；已稳定复现且适合隔离测试的缺陷可使用 `wuyong-tdd-slice`。
 
-1. 先运行 Wuyong admission；未 `allow` 时 `MethodInvocation.invocation_status=not_started`。
-2. 让 adapter 生成 `debugging` MethodInvocation，默认模式为 `external_primary`。
-3. 有副作用的修复路径只能执行一次；宿主交接不能开始时才切换 compatibility fallback。
-4. provider 不可用时启用 legacy fallback，保留原报告字段。
-5. 将诊断、最小 diff、测试和证据交给 Verification Gate。
+## 边界
 
-## 权限边界
-
-provider 和 legacy fallback 都不得扩大读写、网络、凭据、Git 或发布授权；不得隐式 branch、worktree、commit、push，force push 始终禁止。
-
-## 按需读取
-
-- `references/bugfix-routing.md`：Wuyong route 与 fallback。
-- `references/surgical-diff-check.md`：最小 diff 审查。
-- `templates/bugfix-preflight-template.md`：admission 信息不足时。
-- `templates/bugfix-discipline-report-template.md`：结果与 evidence handoff。
-
-## 验证
+- 普通仓库内修改由用户原始工程指令授权；Path Boundary 和 `no_touch` 仍有效。
+- raw log、trace、截图和完整命令输出只在确需持久化时写入 `ARTIFACT_ROOT`。
+- 只有用户显式选择 Superpowers 时才加载 external adapter；provider 不得扩大路径、凭据、网络、commit、push 或发布权限。
+- 实际验证证据统一交给 Verification Gate；未运行验证不得声明完成。
 
 ```bash
 bash wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/scripts/self-test.sh

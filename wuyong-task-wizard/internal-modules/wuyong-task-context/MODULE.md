@@ -12,6 +12,8 @@ description: 内部任务上下文管理器：分配 6 位任务编号，维护 
 使用 $wuyong-task-wizard 123456
 ```
 
+普通 Direct Execution 默认不加载本 module、不分配 6 位任务编号、不创建 `codex_context` / `codex_artifact`，也不因缺少持久化文件阻断最终回复。只有用户明确要求保存上下文、Managed Workflow、bounded loop、takeover/resume、长时间多阶段或原始证据确需归档时，才启用 task context 和 project-local persistence。
+
 同时保留一组轻量 standalone 管理命令，专门用于查看和恢复全局任务索引，不进入 wizard 菜单：
 
 ```text
@@ -31,7 +33,7 @@ description: 内部任务上下文管理器：分配 6 位任务编号，维护 
 
 ## 适用场景
 
-- Wizard 新任务已经确认任务目标、路径与资料边界、安全边界、root 策略、权限、验收和停止条件，需要分配全局任务编号。
+- 用户明确要求保存任务上下文，或 Managed Workflow/长任务需要跨会话恢复，需要分配全局任务编号。
 - Wizard 收尾、阶段结束或最终结束时，需要写入 checkpoint、刷新 resume-card / latest-run、打印任务编号和恢复命令。
 - 另一个 Codex 输入 `$wuyong-task-wizard <6位编号>`，需要先通过 `wuyong-context-budgeter` 生成 minimal bootstrap 计划，读取 task-record、resume-card、latest-run、lease 和 context links，直接返回 roots、effective_config 和 resume_load_plan，再按需延迟读取 handoff、run summary、closeout、evidence manifest、artifact links 和 task-kb 条目。
 - wuyong-task-wizard 触发 Session Renewal Gate，需要内部写入 `session-renewal-handoff.md`、刷新 resume-card/latest-run、记录 lease transition，并生成最短恢复命令。用户只需要在新会话输入 `使用 $wuyong-task-wizard <task_no>`。
@@ -55,13 +57,13 @@ description: 内部任务上下文管理器：分配 6 位任务编号，维护 
 - `TASK_CONTEXT_ROOT` 是全局轻量索引，不是项目上下文主体，也不得改成项目级。具体 handoff、run summary、evidence manifest、artifact links、task-kb 和 closeout sync report 必须写入项目级 `CONTEXT_ROOT/<project_slug>/tasks/<task_id>/`。
 - `TASK_CONTEXT_ROOT` 不保存 raw logs、截图、trace、terminal transcript、secret、大型二进制证据或未授权项目材料。
 - raw evidence 进入当前工程 `ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`；Markdown 摘要、handoff、run summary、evidence manifest 进入当前工程 `CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context`。
-- 每一次任务产出都必须通过 `record-output` 或等价动作生成 runtime sync 判定：raw evidence / full output 进入当前工程项目级 `ARTIFACT_ROOT/<project>/<task>/<run>/artifact-manifest.json`；cleaned summary、compressed observation、ledger、metadata-only gain summary、manifest 和 artifact links 进入当前工程项目级 `CONTEXT_ROOT/runtime-output-ledger.md` / `runtime-output-ledger.jsonl` 和当前 run `runtime-output-sync.md`。进入 wizard 路径时必须持久化到当前工程；只读 standalone 或无法确定当前工程时必须返回 planned paths、blocked reason 和 `runtime_output_sync_status: blocked`，不得声称已写入。
+- 已启用持久化的 Managed Workflow 产出通过 `record-output` 或等价动作生成 runtime sync 判定：raw evidence / full output 进入项目级 ARTIFACT_ROOT，cleaned summary、ledger、manifest 和 links 进入 CONTEXT_ROOT。普通 Direct Execution 不调用 `record-output`，不要求 runtime sync artifact。
 - `record-output` 只接受 TACO-inspired cleaning 后的 summary 和 compression status；不得用它写 raw body、secret、cookie、token、password、private key 或 terminal transcript 原文。
 - RTK-inspired gain / rewrite / wrapper 能力是 Task Context 的内部输出同步辅助，不新增公开入口。gain 统计只读本地 event metadata，不联网、不 telemetry；rewrite planner 只能 suggest，不自动执行；`scripts/wuyong_observe.py` wrapper 只能显式调用，并且必须受 Policy Decision、Resume Gate、allowed_paths / no_touch_paths 和 root 授权约束。
 - 不吸收 RTK hook install、telemetry、auto rewrite default 或 Rust CLI 产品形态；错误保真、exit code、stderr/stdout 语义和 full-output recovery 优先于 token saving。
 - `task-kb` 位于 `CONTEXT_ROOT/<project_slug>/tasks/task-123456/task-kb/`，不是长期知识库。
 - 长期知识默认先生成 `CONTEXT_ROOT` proposal artifact；`KNOWLEDGE_ROOT` 默认只接收 proposal index / metadata，真实写入和 verified 晋升前必须通过编号确认与既有 README / AGENTS 治理。
-- 新任务默认项目级 `CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context`，`ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`；runtime root policy marker 是 `project-local-only-no-context-artifact-fallback`。`CONTEXT_ROOT` / `ARTIFACT_ROOT` 环境变量、显式外部 root 和 legacy global context/artifact root 只能作为 ignored diagnostics 显示，不能作为 wizard 持久化 fallback。使用 `$wuyong-task-wizard` 时必须非破坏性创建或更新这两个目录和运行状态；`KNOWLEDGE_ROOT` 仍是全局长期知识库，默认 proposal-first，可写入共享 task context root 的 `<TASK_CONTEXT_ROOT>/config/root-defaults.json`。
+- 启用持久化时，项目级 `CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context`、`ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`，policy marker 为 `project-local-only-no-context-artifact-fallback`。环境变量、显式外部 root 和 legacy global root 只作 ignored diagnostics。普通 `$wuyong-task-wizard` Direct Execution 不创建或更新这些目录。
 - `resolve-runtime-roots` 是 habit-lite/full standalone 和 wizard 都可以复用的确定性 root helper：它复用 `resolve_runtime_roots(...)` 解析当前工程项目级 context/artifact 与全局 knowledge；没有 `IMPLEMENTATION_ROOT` 时 context/artifact 保持 missing / blocked，不得 fallback 到环境变量或全局 root。只有带 `--ensure-project-roots` 时才复用 `ensure_project_runtime_roots(...)` 创建项目级 `codex_context` / `codex_artifact`；不分配 6 位任务编号、不写 raw evidence、不写 verified knowledge、不创建 `codex_knowledge`。
 - `init-project-runtime-roots` 是 wizard-compatible layout 初始化命令，属于 wizard Root Layout Decision Option 的执行动作，不是新的公开任务入口，也不是 task-wizard 主菜单项。它复用 `resolve_runtime_roots(...)` 和 `ensure_project_runtime_roots(...)`，在项目级 `codex_context` / `codex_artifact` 下非破坏性创建 registry、templates、indexes、project skeleton、task/run skeleton、evidence manifest、artifact links、runtime-output-sync 和空 artifact manifest；不分配 6 位任务编号、不写 raw evidence、不写 verified knowledge、不创建 `codex_knowledge`、不覆盖已有 README.md / AGENTS.md。
 - legacy 全局 `context_root` / `artifact_root` 可以从旧 `root-defaults.json` 读取并显示为 `legacy_global_context_root` / `legacy_global_artifact_root`，但新任务默认忽略，不能覆盖项目级 context/artifact root。
@@ -211,10 +213,10 @@ py -3 wuyong-task-context\scripts\tool.py resume 123456
 ## 输出要求
 
 - 所有用户可见输出默认必须使用简体中文；只有专有名词以及必须保真的代码标识符、路径、命令、API 名称、字段名、用户原文引用和 raw evidence excerpt 可以保留原文。用户未明确要求英文时，不得输出英文生成性说明。
-- Task Wizard Output 必须包含 `Task Context Status`。
+- 只有 task-context 已激活时，Task Wizard Output 才包含 `Task Context Status`；Direct Execution 标记内部 `not-required` 即可，无需展示。
 - 同一任务命令 preflight 必须包含 `Self-Improving Preflight` 或等价 `self_improving_preflight` JSON 摘要，说明 HOT / WARM / COLD 加载策略和本次 must obey 项。
 - `init-root`、新任务创建、`init-project-runtime-roots`、resume 和同一任务 preflight 必须确保 `TASK_CONTEXT_ROOT/shared-memory/` 存在；该目录只保存摘要、索引、manifest、links、hash 和 metadata。
 - task-context 不读取、不复制、不写入 raw evidence；raw evidence 只能通过 `artifact_link` / `source_reference` 指向 `ARTIFACT_ROOT`。
 - shared-memory 的默认文件包括 `index.jsonl`、`context-items.jsonl`、`agent-findings.jsonl`、`recall-requests.jsonl`、`compression-events.jsonl`、`dedupe-index.json`、`hot.md`、`warm.md` 和 `cold-manifest.json`。
-- Closeout footer 必须包含任务编号、恢复输入、task_id、当前 run、状态、最近 checkpoint、当前系统时间、task-kb、下一步建议和 lease。
-- 编号未分配时，closeout 必须说明 `task_context_status: not_allocated`、`blocked_reason` 和 `resume_command: unavailable because no 6-digit task number was created`，不得只省略 footer。
+- 已分配任务编号的持久化任务，Closeout footer 包含任务编号、恢复输入、task_id、当前 run、状态、最近 checkpoint、task-kb、下一步建议和 lease。
+- Direct Execution 未分配编号是正常 `not-required`，不需要 footer、blocked reason 或 unavailable resume command。

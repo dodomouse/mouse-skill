@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate root initialization remains gated and not a public wizard menu item."""
+"""Validate Direct Execution skips roots and Managed Workflow gates persistence."""
 
 from __future__ import annotations
 
@@ -23,13 +23,13 @@ def main() -> int:
         "selected_route_source",
         "not_applicable_menu_removed",
         "explicit optional gate",
-        "Slice Contract",
+        "Direct Execution：默认路径",
+        "不强制 6 位任务编号",
+        "Managed Workflow：按需路径",
         "Policy Decision",
         "CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context",
         "ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact",
-        "project-local-only-no-context-artifact-fallback",
-        "wizard_activation_status",
-        "TASK_CONTEXT_ROOT` 是全局轻量索引",
+        "只有这些路径要求持久化",
     ):
         if needle not in text:
             problems.append(f"missing root gate marker {needle}")

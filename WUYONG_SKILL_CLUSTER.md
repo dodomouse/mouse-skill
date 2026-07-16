@@ -2,13 +2,13 @@
 
 Wuyong Skill Cluster turns this repository from two execution habits into a small operating system for local skill work, evidence handling, knowledge routing, prompt rendering, synthetic profiles, deterministic selftests, and CI healthchecks.
 
-Current default architecture is slice-first: task-wizard starts from a Slice Contract, large work becomes a sequential Playdown Pipeline, and habit / worker / control-plane support is loaded only when the active slice requires it.
+Current default architecture is native-first and risk-driven: ordinary work uses a lightweight in-memory slice and Direct Execution; only explicit/long/resumable work enters Managed Workflow and its persisted control plane.
 
 ## V8.0 Skill 边界
 
-当前 Codex 可发现的 repo-managed Skill 为 8 个。集群只有一个公开任务入口 `wuyong-task-wizard` 和三个显式 modifier：`wuyong-workflow-runtime`、`wuyong-habit-ultra`、`wuyong-loop-task`。modifier direct call 都归一化到 wizard combined call，不创建独立 lifecycle。所有 executable route 强制经过 workflow admission/control；canonical `wuyong-habit` 是唯一 profile authority，Ultra declared/concurrent/refill target 固定为 8、effective 为 0..8。其余 habit、task-context、runtime-foundation、runtime-execution 等支持能力位于 `wuyong-task-wizard/internal-modules/`，按 route lazy-load，不作为可安装 Skill 暴露。
+当前 Codex 可发现的 repo-managed Skill 为 8 个。集群只有一个公开任务入口 `wuyong-task-wizard` 和三个显式 modifier：`wuyong-workflow-runtime`、`wuyong-habit-ultra`、`wuyong-loop-task`。普通任务使用 native Codex Direct Execution，不强制 workflow、task context 或 runtime artifact；显式 workflow/loop、多阶段长任务和恢复任务才进入 Managed Workflow。canonical `wuyong-habit` 是唯一 profile authority，Ultra target 8、effective 0..8。
 
-v1.1 provider architecture 把通用工程方法交给 Superpowers，Wuyong 保留治理 envelope 与 Verification Gate；普通 final-goal route 可获得最多 10 轮的前台有界恢复合同与状态机。仓内 producer 缺少受信 token/cost telemetry provider，行为写入也缺少受信 workspace diff provider，所以端到端自动多轮执行仍为 `host_capability_required`。CLI-Anything 已接入安装、身份、目标 contract 与 quarantine 链，但生产自主执行同样因没有内核沙箱 backend 固定 `host_capability_required`。Superpowers、CLI-Anything、Ralph Loop 都是 no-vendor external providers，不创建公开入口；缺失补装使用跨进程 lease，目录发布/回滚绑定 atomic claim、nonce 与目录 identity，无法归属本事务的 plugin/目录只保留并 fail closed。Ralph 当前只作 compatibility identity，不是 Codex execution backend。
+V8.4 provider architecture 以 native Codex 为默认方法执行者；Superpowers 默认禁用、安装可选，仅显式选择时进入 adapter/trust/MethodInvocation，失败时默认 native fallback。Wuyong Verification Gate 始终拥有完成权限。普通 final-goal route 仅在需要时获得有界恢复状态机；CLI-Anything 与 Ralph Loop 继续保持各自的 no-vendor、identity 和 sandbox 边界。
 
 ## Cluster Rules
 
@@ -24,7 +24,7 @@ v1.1 provider architecture 把通用工程方法交给 Superpowers，Wuyong 保�
 - High-risk or critical content, including diffs, interfaces, protocol fields, database fields, configs, business rules, test assertions, security policy, review evidence and project-specific business chains, must not be replaced by ordinary summaries; use indexes plus artifact/source recall.
 - Multi-agent shared context belongs under `TASK_CONTEXT_ROOT/shared-memory/` as summaries, indexes, manifests, links and metadata only. Raw evidence still belongs in `ARTIFACT_ROOT`.
 - RTK-inspired observation helpers are internal Runtime Output Sync / Evidence Guardian / Task Context support only. Gain reads metadata events only, rewrite planning is suggest-only, and the observe wrapper is explicit-only under Policy Decision / Resume Gate. No RTK hook install, telemetry, default auto rewrite or Rust CLI product shape is adopted.
-- Wizard activation latches for the current Codex process until explicit exit. Every executable wizard branch resolves canonical `wuyong-habit` with a lite / full / ultra profile; each task / slice starts with Context Budget and Context Compression status, cleans visible habit-managed runtime subagents from the prior segment, and materializes the current slice's fresh cohort when execution is authorized.
+- Wizard activation latches for the current Codex process until explicit exit. Direct Execution does not require a habit cohort or runtime status artifact. When a Managed Workflow or explicit habit modifier activates delegation, canonical `wuyong-habit` resolves lite/full/ultra, cleans visible habit-managed runtime subagents from the prior segment and materializes the current slice's fresh cohort.
 - Adaptive concurrency is a contract/gate planner, not an old control plane. Ultra has an explicit ceiling: declared/concurrent/refill target 8 and effective range 0..8; every profile still requires finite, conflict-free, capacity-bounded waves.
 - All user-visible generated output must be Simplified Chinese unless a proper noun or fidelity-preserving literal text must remain in its original form. This applies to menus, status sections, progress updates, reports and final answers.
 - Runtime Output Sync writes raw evidence / full output to `ARTIFACT_ROOT` and compressed observations, ledgers, summaries, manifests and links to `CONTEXT_ROOT`. Knowledge defaults to a `CONTEXT_ROOT` proposal artifact; `KNOWLEDGE_ROOT` receives proposal index / metadata only when authorized and remains proposal-first.
@@ -70,7 +70,7 @@ P0 internal support modules:
 
 - `wuyong-slice-contract`: defines one-primary-goal / one-primary-output slice contracts, allowed/no-touch boundaries, change budget, verification command and status advancement rules. It is internal and not a public route.
 - `wuyong-runtime-trace`: records tools_used, commands_run, files_read, files_written, agent_evidence, route_skill_evidence, policy_decisions, verification_evidence, claim_evidence_map and context compression / recall metadata events. It links raw evidence but does not record raw payload.
-- `wuyong-policy-enforcer`: emits Policy Decision before file writes, shell, git, browser, tmux, context write, knowledge write, task takeover or lease takeover.
+- `wuyong-policy-enforcer`: ordinary repo engineering requests receive an implicit allow; only high-risk boundaries expose needs_user_decision/block.
 - `wuyong-context-budgeter`: controls minimal resume bootstrap, on-demand loading and `Context Load Plan` generation. `$wuyong-task-wizard 123456` defaults to HOT-only bootstrap plus COLD index, and does not load raw evidence, full task-kb, all history runs, self-improving COLD archive or all skill docs.
 - `wuyong-verification-orchestrator`: emits Verification Gate, acceptance_matrix and completion_decision before any completed claim.
 
@@ -82,10 +82,10 @@ P1/P2 internal support modules:
 - 事实类写作：不属于 aiskill execution-support skill；由 task-wizard 识别 `writing.factual` 后 handoff 给外部 `writer-system` / `Factual Writing Engine`，不新增公开入口。
 - `wuyong-chrome-access`: internal foreground ordinary Chrome adapter，由 task-wizard / workflow-runtime optional route 按需加载。它只控制用户可见的普通 Chrome 窗口，使用当前登录态访问用户授权 URL / domain；credential-sensitive read 默认只能输出 redacted metadata / presence / hash。它不是 browser control-plane，不提供 HTTP server、browser UI、旧 Supervisor worker control plane、commit 或 push。
 - `wuyong-runtime-foundation`: V8.0 shared runtime foundation layer. It provides runtime core, spawn driver, worktree adapter, agent result cache and runner primitives for wizard / habit / playdown / workflow / code-map / codereview. It is not a public route and does not restore old Supervisor / broker / bridge / worktree scheduler.
-- `wuyong-workflow-runtime`: public modifier + required wizard admission/control engine. It returns `control-only|contract-required|full-runtime|blocked`; control-only creates no runtime artifact. It consumes internal foundation primitives, requests—but does not resolve—habit profile, and can only produce a completion candidate for Verification Gate.
+- `wuyong-workflow-runtime`: public Managed Workflow modifier. Direct Execution does not load it; explicit/long/resume/loop routes return `control-only|contract-required|full-runtime|blocked`. It consumes internal foundation primitives and can only produce a completion candidate for Verification Gate.
 - `wuyong-runtime-execution`: internal Runtime Execution module. It receives workflow-runtime `work_unit` records after decomposition, calls `aiskill.runtime_bridge.execute(work_unit)`, executes real process / command / API / workflow / UI-backend observation adapters, writes raw evidence to ARTIFACT_ROOT, and returns `success`、`state_change`、`observation`、`evidence` for workflow-runtime and Verification Gate. It does not plan, schedule, spawn agents, commit, push, replace workflow-runtime, or mark done without independent verifier evidence.
 - `wuyong-loop-task`: public bounded-loop modifier. Direct calls normalize to the wizard; it creates bounded discovery/delivery/verification/persistence/scheduling contracts and maker/checker handoff, but no independent runner/lifecycle/background scheduler.
-- `wuyong-external-capability-adapter`: internal provider bridge. It emits auditable MethodInvocation records for exact `superpowers:*` methods, retains Wuyong policy/path/oracle/evidence/verification envelope, and keeps compatibility fallback; it never treats filesystem presence as proof of invocation.
+- `wuyong-external-capability-adapter`: explicit-only provider bridge. Native routes do not load it. It emits provider-neutral MethodInvocation v2, reads legacy v1, and uses native fallback unless the user made provider availability a strict requirement.
 - autonomous recovery v2: `wuyong-workflow-runtime` uses `autonomous_dispatcher.py` as the canonical foreground dispatcher from Wizard admission to persisted attempt/result/reconciliation state. Admission and signed evidence bind implementation root/cwd plus absolute executable identity/hash; Windows uses a trusted-wrapper Job Object and POSIX cleans a dedicated process group on every return path. The state-machine ceiling is 10, no-progress circuit is 2, same-failure circuit is 3, unknown outcomes require action-bound reconciliation, and Verification Gate alone may close `verified_done`. Contract admission is not end-to-end runtime availability: the bundled producer remains `host_capability_required` until trusted token/cost telemetry is bound, and behavior writes additionally require a trusted workspace diff provider.
 - CLI-Anything runtime use is lazy and quarantined. Canonical provider identity、explicit target、realpath/cwd/allowed paths、structured argv、environment allowlist、timeout、host-pinned verifier 与 postcondition 都是必要条件；此外还必须由宿主提供可证明的内核沙箱 backend。当前 production backend 不存在，所以执行状态是 `host_capability_required`，CLI exit 0 仍最多只是 evidence。
 - `wuyong-ci-adapter`: used when CI, test, lint, typecheck or build commands need discovery or failure mapping.
@@ -167,7 +167,7 @@ Deterministic gate modules are the source for code-enforceable rules: `scripts/h
 
 The public wizard can take over an existing project with unknown prior Codex activity by freezing state, reconstructing intent, producing a takeover report, and asking the user to choose the next safe action.
 
-## Default Closeout Sync
+## Conditional Closeout Sync
 
 Internal capability:
 - wuyong-closeout-sync
@@ -175,7 +175,7 @@ Internal capability:
 Public entry remains:
 - wuyong-task-wizard
 
-Closeout sync adapts neat-freak style end-of-session cleanup into Wuyong's context/artifact/knowledge split. It is a default final checkpoint, not a separate user menu option.
+Closeout sync adapts neat-freak style end-of-session cleanup into Wuyong's context/artifact/knowledge split. It is loaded only for persisted Managed Workflow, publish or knowledge routes; ordinary Direct Execution closes through Verification Gate without a closeout artifact.
 
 ## Correction Memory
 
@@ -402,7 +402,7 @@ Execution support skills:
 - `wuyong-operation-guardrails`: reviews git/path/shell operations before execution.
 - `wuyong-knowledge-distiller`: distills stable conclusions into knowledge update proposals.
 - `wuyong-bugfix-discipline`: routes bug fixes through clarification, reproduction, minimal changes, tests, evidence, and handoff.
-- `wuyong-closeout-sync`: runs the default final checkpoint before wizard branch results, producing closeout reports and docs/knowledge proposals.
+- `wuyong-closeout-sync`: runs for persisted Managed Workflow or publish/knowledge closeout; ordinary Direct Execution does not require a closeout artifact.
 - `wuyong-correction-memory`: captures correction/error/feature/reflection candidates during wizard interaction and recalls relevant HOT/WARM memory before planning, execution, verification, and closeout.
 
 ## Bug Fix Discipline
@@ -425,9 +425,9 @@ Execution support skills:
 6. Track evidence with `wuyong-evidence-guardian`.
 7. Route reusable conclusions with `wuyong-knowledge-router`.
 8. Audit any new or changed skill with `wuyong-skill-auditor`.
-9. Run default closeout checkpoint with `wuyong-closeout-sync` before final wizard output.
+9. For persisted workflow/publish paths, run `wuyong-closeout-sync`; Direct Execution closes with Verification and a concise result.
 
-For local, scoped creation, bugfix, healthcheck, documentation work, and long tasks, users should start from `wuyong-task-wizard`. The wizard internally selects lite/full/playdown/evidence routes after numbered choices and safety confirmation.
+For local creation, bugfix, healthcheck, documentation and long tasks, users start from `wuyong-task-wizard`. Instruction Analysis selects Direct or Managed execution without a numbered menu or routine safety confirmation.
 For resuming an existing numbered task, users still start from the same public entry: `使用 $wuyong-task-wizard 123456`.
 
 ## v0.3 Hardening

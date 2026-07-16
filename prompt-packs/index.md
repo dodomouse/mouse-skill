@@ -15,7 +15,7 @@ Machine-readable index for `prompt-packs/*.md`.
     {
       "name": "task-wizard",
       "path": "prompt-packs/task-wizard.md",
-      "description": "统一公开入口，支持 `-w` 显式打开本地 Wizard 管理页 / Task Queue Gate；默认只显示健康检查、修 bug、分析代码、小任务、大任务、承接已有 Codex / 无上下文任务 6 项菜单，再用中文编号选项在当前对话内直接执行内部路由；agent-friendly scaffold 与 commit / push / PR / publish 只作为 explicit optional gate。",
+      "description": "统一公开入口：no-menu Instruction Analysis，native Codex 与 Direct Execution 默认；Managed Workflow、持久化和外部方法 provider 按需启用，agent-friendly scaffold 与 commit / push / PR / publish 只作为 explicit optional gate。",
       "variables": [
         "USER_REQUEST",
         "PROFILE_HINT",
@@ -26,7 +26,7 @@ Machine-readable index for `prompt-packs/*.md`.
     {
       "name": "agent-friendly-project",
       "path": "prompt-packs/agent-friendly-project.md",
-      "description": "task-wizard explicit optional gate 的项目启动 prompt pack；默认 plan-only，只有目标目录、写入授权、文件清单、allowed/no-touch 和 validation commands 确认后才 scaffold。",
+      "description": "task-wizard explicit optional gate 的项目启动 prompt pack；明确 scaffold 请求在边界清楚时直接进入 scaffold-authorized，只有显式 plan-only 或真实高风险缺口才暂停。",
       "variables": [
         "PROJECT_GOAL",
         "TARGET_DIR",

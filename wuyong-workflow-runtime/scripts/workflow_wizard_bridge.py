@@ -951,7 +951,7 @@ def forced_wizard_workflow_mode(intent: dict[str, Any]) -> bool:
 
 def auto_authorization_source(intent: dict[str, Any], *, forced_wizard: bool = False) -> str:
     if forced_wizard:
-        return "wizard-forced-workflow-runtime"
+        return "explicit-workflow-skill"
     route_modifier = str(intent.get("route_modifier") or "")
     if route_modifier in {"workflow-runtime", "ultra-workflow"}:
         return "route_modifier-workflow-runtime"
@@ -979,13 +979,13 @@ def auto_workflow_policy(intent: dict[str, Any]) -> dict[str, Any]:
         "workflow_execution_mode": mode,
         "workflow_auto_authorization_source": auto_authorization_source(intent, forced_wizard=forced_wizard) if auto_enabled else "",
         "auto_background_runtime": bool(intent.get("user_requested_background_runtime")),
-        "auto_agent_execution": bool(intent.get("user_requested_auto_agents") or (auto_enabled and not forced_wizard)),
+        "auto_agent_execution": bool(intent.get("user_requested_auto_agents") or auto_enabled),
         "auto_write_policy": "within-contract-gated" if mode == "managed-auto-within-contract" else "explicit-confirmation-required" if mode == "managed-auto-gated" else "blocked",
         "auto_commit_policy": "forbidden",
         "auto_push_policy": "forbidden",
         "user_requested_auto_workflow": bool(intent.get("user_requested_auto_workflow")),
         "user_requested_background_runtime": bool(intent.get("user_requested_background_runtime")),
-        "user_requested_auto_agents": bool(intent.get("user_requested_auto_agents") or (auto_enabled and not forced_wizard)),
+        "user_requested_auto_agents": bool(intent.get("user_requested_auto_agents") or auto_enabled),
         "allow_auto_write_within_contract": bool(intent.get("allow_auto_write_within_contract")),
     }
 

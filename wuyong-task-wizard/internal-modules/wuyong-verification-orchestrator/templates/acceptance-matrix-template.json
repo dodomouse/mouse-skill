@@ -2,7 +2,7 @@
   "schema_version": "0.1",
   "global_task_no": "",
   "run_id": "",
-  "criteria": [
+  "acceptance_matrix": [
     {
       "criterion": "",
       "critical": true,

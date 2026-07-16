@@ -42,10 +42,10 @@ $template = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "templates\task
 $routing = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "references\routing-matrix.md")
 $coverage = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "references\internal-skill-coverage.md")
 
-foreach ($needle in @("Slice Contract", "public_menu_count: 0", "selected_route_source", "not_applicable_menu_removed", "explicit optional gate", "healthcheck-slice", "bugfix-slice", "readonly-analysis-slice", "vertical-slice", "playdown-plan-slice", "takeover-readonly-slice")) {
+foreach ($needle in @("public_menu_count: 0", "selected_route_source", "not_applicable_menu_removed", "explicit optional gate", "default_method_provider: native-codex", "Direct Execution", "Managed Workflow", "healthcheck-slice", "bugfix-slice", "readonly-analysis-slice", "vertical-slice", "playdown-plan-slice", "takeover-readonly-slice", "native-primary")) {
   if (-not (($skill + "`n" + $routing).Contains($needle))) { throw "Missing $needle" }
 }
-foreach ($needle in @("Current Understanding", "Execution Gate", "Verification Gate", "Result Status", "Next Action")) {
+foreach ($needle in @("结果", "主要修改", "Verification Gate", "验证结果", "剩余风险（仅存在时）")) {
   if (-not $template.Contains($needle)) { throw "Missing template $needle" }
 }
 $removedProjectMarker = "7. " + "创建 agent " + "友好的新项目"

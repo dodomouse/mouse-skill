@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-tdd-slice/VERSION"
     },
-    "version": "0.5"
+    "version": "0.6"
   },
   "notes": {
-    "human_summary": "TDD 治理薄桥：通用 RED/GREEN 方法使用 superpowers:test-driven-development，Wuyong 保留 Test Oracle、Test Co-change、路径、artifact 与 Verification handoff。",
+    "human_summary": "风险适配的 native TDD 规则：协议、算法、转换、状态机、兼容和复杂边界优先 TDD；UI、配置、文档等不机械强制仪式。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"

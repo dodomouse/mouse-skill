@@ -3,4 +3,4 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-exec "$script_dir/stop_codexmgr.sh" "$@"
+exec /bin/bash "$script_dir/stop_codexmgr.sh" "$@"

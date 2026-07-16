@@ -50,7 +50,7 @@ def write_options() -> str:
    不直接改 README / AGENTS.md / docs，只列建议。
 
 4. 允许更新项目 Markdown
-   仅在 allowed paths 内更新 README / AGENTS.md / docs，删除或大改仍需单独确认。"""
+   仅在尚未由原始请求授权的 allowed paths 内更新 README / AGENTS.md / docs。"""
 
 
 def base_report(case_name: str, fixture_text: str, body: str) -> str:
@@ -155,7 +155,7 @@ def base_report(case_name: str, fixture_text: str, body: str) -> str:
 
 ## 11. 删除 / 过期信息处理
 
-- Do not remove or rewrite stale docs without a separate numbered confirmation.
+- Update stale in-scope docs under the original engineering authorization; ask only for out-of-scope destructive rewrites.
 
 ## 12. 风险与未处理项
 
@@ -247,50 +247,38 @@ def run_selftest() -> dict[str, Any]:
     }
     required_source_markers = {
         "wizard-skill": (
-            "Final Output Persistence Gate",
-            "final_output_artifact_copies",
-            "required_context_files",
-            "required_artifact_files",
-            "没有 6 位任务编号不豁免项目级 task_id/run_id 持久化",
-            "最终交付物副本",
-            "final_response_allowed: false",
+            "Direct Execution",
+            "不强制 6 位任务编号",
+            "Direct Execution 不因未创建这些目录而阻断最终回复",
         ),
         "wizard-output-template": (
-            "Final Output Persistence Gate",
             "final_output_artifact_copies",
-            "required_context_files",
-            "required_artifact_files",
-            "final_response_allowed: true / false",
+            "只有持久化 workflow",
+            "普通 Direct Execution 的最终回复不依赖 `final_response_allowed`",
         ),
         "task-wizard-prompt-pack": (
-            "Final Output Persistence Gate",
-            "final_output_artifact_copies",
-            "required_context_files",
-            "required_artifact_files",
-            "没有 6 位任务编号不豁免项目级 task_id/run_id 持久化",
-            "final_response_allowed: false",
+            "Direct Execution",
+            "不得强制 workflow artifact、任务号、context/artifact root 或 closeout copy",
         ),
         "closeout-module": (
             "Final Output Persistence Gate",
             "final_output_artifact_copies",
             "required_context_files",
             "required_artifact_files",
-            "没有 6 位任务编号不豁免项目级 task_id/run_id 持久化",
+            "普通 Direct Execution 未分配 6 位任务编号是正常 `not-required`",
             "final_response_allowed: false",
         ),
         "closeout-sync-matrix": (
             "Final Output Persistence Gate",
-            "final_output_artifact_copies",
-            "required_context_files",
-            "required_artifact_files",
-            "最终交付物副本",
+            "Direct Execution",
+            "不强制持久化",
             "final_response_allowed: false",
         ),
         "closeout-routing": (
             "Final Output Persistence Gate",
             "artifact copy/link",
             "context required files",
-            "final_response_allowed: false",
+            "普通 Direct Execution 直接由 Verification Gate 收口",
         ),
     }
     for source_name, markers in required_source_markers.items():

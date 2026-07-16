@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def main() -> int:
     wizard = (ROOT / "wuyong-task-wizard" / "SKILL.md").read_text(encoding="utf-8")
     problems: list[str] = []
-    for needle in ("6 位任务编号", "Slice Contract", "active_slice_limit: 1"):
+    for needle in ("六位任务号", "resume/preflight", "只有这些路径要求持久化"):
         if needle not in wizard:
             problems.append(f"missing resume marker {needle}")
     for forbidden in ("自动 /new", "自动启动新的 Codex", "tmux send-keys"):

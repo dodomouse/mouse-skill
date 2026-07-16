@@ -1,41 +1,25 @@
 ---
 name: wuyong-codereview
-description: Review 的 Wuyong 治理桥：优先委派 Superpowers review 方法，保留 Code Map、Knowledge Preflight、全局影响证据链与 verdict 降级。
+description: Codex native 风险驱动 review：只在高影响变更强制独立审查，并保留可追溯 finding。
 ---
 
 # wuyong-codereview
 
-review 请求/反馈方法优先使用 `superpowers:requesting-code-review` 或 `superpowers:receiving-code-review`，由 `wuyong-external-capability-adapter` 解析；不可用时保留本 module 的 legacy fallback。
+默认使用 Codex native review 能力。
 
-## Wuyong 保留职责
+## 强制独立 review 的条件
 
-- reviewer context 固定 fresh-minimal：spec、diff summary、changed files、acceptance matrix、validation、risks、evidence links。
-- 有 code-map JSON/SQLite 时生成 `codeMapReviewContext`；没有时记录 `code_map_status=not_provided|unavailable` 并降级。
-- Knowledge Preflight 产出 `knowledgeUsageLedger`；当前代码/测试优先于知识，冲突标记 `knowledge_conflict`。
-- finding 必须跨调用链、状态链、数据链、资源链、测试链或保护机制建立证据，不能只凭单行 diff。
-- verdict 只允许 `CONFIRMED|LIKELY_RISK|INCONCLUSIVE|NOT_APPLICABLE`；证据不足必须降级。
-- `knowledgeContributionProposals` 仅 proposal-first，不自动写长期知识库。
-- raw logs、trace、transcript、二进制和敏感信息只写 `ARTIFACT_ROOT` 或直接排除。
-- advisory review 不能替代 Verification Gate、Human Ownership Gate 或 Publish Package Gate。
+- 跨模块重构或大范围 diff；
+- 公共接口、协议或持久化格式改变；
+- 并发、资源生命周期或安全相关修改；
+- 准备发布/合并；
+- 用户明确要求完整 review。
 
-## 调用合同
+普通小修改不因流程完整性额外阻塞；实现者仍需检查 diff 和相关验证。
 
-1. Wuyong 先确认 review target、Path Boundary 和 evidence inputs。
-2. adapter 生成 requesting/receiving review MethodInvocation。
-3. provider 负责通用 review method；Wuyong 负责 code-map/knowledge/evidence/verdict 投影。
-4. provider 缺失时启用 legacy fallback，保持原 structured finding 字段。
+reviewer context 使用 fresh-minimal：任务目标、diff summary、changed files、acceptance、验证结果、风险与 evidence links。finding 必须说明影响链和证据，结论不足时标记 `INCONCLUSIVE`。raw logs 只在需要归档时进入 `ARTIFACT_ROOT`。
 
-## 权限边界
-
-provider 和 legacy fallback 不得扩大读取、写入、凭据、Git 或发布授权；review 不自动改代码、不创建 branch/worktree、不 commit、不 push。
-
-## 按需读取
-
-- `references/senior-global-code-review.md`：Code Map、Knowledge 与 finding schema。
-- `scripts/codex_review.py`：只在已有授权范围内构造 review target；默认不使用 yolo。
-- `scripts/code_map_review_context.py`：结构化 code-map intake。
-
-## 验证
+只有用户显式选择 Superpowers 时才加载 adapter；provider 不得扩大读取、写入、凭据、commit、push 或发布权限。Review 不能替代 Verification Gate。
 
 ```bash
 bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh

@@ -127,6 +127,9 @@ def bound_running_state(
         execution_cwd=execution_cwd,
         implementation_root=implementation_root,
     )
+    contract["verification_command"] = loop.canonical_execution_context(contract)[
+        "verification_command"
+    ]
     state = loop.new_loop_state(
         "loop-runner", contract["primary_goal"], loop.build_loop_policy(executable_intent())
     )

@@ -5,7 +5,7 @@ description: 当用户需要把大型工程、迁移、验证或长期推进任�
 
 # wuyong-task-playdown
 
-`wuyong-task-playdown` 是内部 slice pipeline 编排能力。它不再默认创建重型 Supervisor / Worker 控制面。默认只生成 plan-only pipeline，并按 `wuyong-slice-contract` 一次激活一个 slice；但当前 active slice 内必须先区分 parallel work units 与 serial tasks，能并发的优先并发，确需串行的才 playdown 成小任务。
+`wuyong-task-playdown` 是 native Codex 的 Managed Workflow slice pipeline。它只在多阶段长任务、持久化恢复或确需协调多个 work units 时加载，不接管普通 Direct Execution。进入后一次激活一个 slice，默认在已授权仓库范围内连续推进；当前 active slice 内先区分 parallel work units 与 serial tasks，能并发的优先并发，确需串行的才 playdown。
 
 ## 优先入口
 
@@ -24,8 +24,8 @@ description: 当用户需要把大型工程、迁移、验证或长期推进任�
 - 默认跨 slice sequential gates；sequential only by default applies across slices；当前 active slice 内 parallel-first。
 - 默认 one active slice at a time。
 - 每次 slice 开始、完成、resume 或 checkpoint 时，必须输出完整 `Slice Progress Ledger`，列出全部 slices 和当前执行位置。
-- 默认 auto-continue 为 `auto-readonly`。
-- read-only slices 在 `done` 后可自动继续。
+- 默认 auto-continue 为 `auto-within-contract`；用户原始工程请求已授权的 repo-scoped write slice 不需要逐 slice 二次确认。
+- read-only 与已授权 write slices 在 `done` 后可自动继续。
 - write slices 必须有 `allowed_files`、`no_touch`、`max_change_budget` 和 `verification_command`。
 - failed / 验证失败 / blocked / unverified / out_of_scope 必须停止 pipeline。
 - closeout-proposal 默认 proposal-only。
@@ -84,10 +84,10 @@ description: 当用户需要把大型工程、迁移、验证或长期推进任�
 
 ## Auto-Continue Modes
 
-- `manual-step`：每个 slice 完成后都停下等用户确认。
-- `auto-readonly`：只读 slice 可在 `done` 后自动进入下一只读 slice；默认值。
-- `auto-within-contract`：用户明确授权后，可在当前 Slice Contract 内自动写代码并验收。
-- `full-auto-playdown`：仅在用户明确确认后启用；仍必须逐 slice 通过 contract / verification / stop_when。
+- `manual-step`：只有高风险边界或用户明确要求逐步暂停时使用。
+- `auto-readonly`：只读 pipeline 的兼容模式。
+- `auto-within-contract`：默认模式；在原始 repo-scoped 工程授权和当前 Slice Contract 内自动写代码并验收。
+- `full-auto-playdown`：多 slice 连续模式；不另行要求形式化确认，但每个 slice 仍必须通过 contract / verification / stop_when，高风险动作仍暂停。
 
 ### Runtime Foundation Integration
 

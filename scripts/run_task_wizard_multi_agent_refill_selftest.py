@@ -122,26 +122,18 @@ def check_docs(problems: list[str]) -> None:
     template = read_text(ROOT / "wuyong-task-wizard" / "templates" / "task-wizard-output-template.md")
     for marker in ("continuous_refill", "no_refill_requires_downshift_record", "host_capability_required"):
         expect(marker in wizard, f"wuyong-task-wizard/SKILL.md must expose {marker}", problems)
-    expect("Default Workflow Runtime / Playdown Decomposition Gate" in wizard, "wizard must define default workflow/playdown decomposition gate", problems)
-    expect("wuyong-workflow-runtime" in wizard and "wuyong-task-playdown" in wizard and "wuyong-habit" in wizard, "wizard must keep workflow/playdown/habit default controllers", problems)
-    expected_sections = [
-        "instruction_summary:",
-        "route:",
-        "workflow_control_decision:",
-        "current_slice:",
-        "delegation_summary:",
-        "verification_decision:",
-        "result_or_next_decision:",
-    ]
+    expect("Direct Execution：默认路径" in wizard, "wizard must keep Direct Execution as default", problems)
+    expect("wuyong-workflow-runtime" in wizard and "wuyong-task-playdown" in wizard and "wuyong-habit" in wizard, "wizard must keep managed workflow/playdown/habit optional controllers", problems)
+    expected_sections = ["结果", "主要修改", "验证结果", "剩余风险（仅存在时）"]
     try:
-        default_block = template.split("```yaml\n", 1)[1].split("\n```", 1)[0]
+        default_block = template.split("```text\n", 1)[1].split("\n```", 1)[0]
     except IndexError:
-        problems.append("task-wizard-output-template.md must contain the default YAML output block")
+        problems.append("task-wizard-output-template.md must contain the default text output block")
     else:
         actual_sections = [line.strip() for line in default_block.splitlines() if line.strip()]
-        expect(actual_sections == expected_sections, f"template seven-field envelope mismatch: {actual_sections!r}", problems)
-    expect("详细 ledger 只在" in template and "嵌套内容" in template, "template must keep detailed control data conditional and nested", problems)
-    expect("Habit/Delegation" in template and "Runtime/Foundation" in template, "template must name nested delegation/runtime ledgers", problems)
+        expect(actual_sections == expected_sections, f"template four-section output mismatch: {actual_sections!r}", problems)
+    expect("Direct Execution 可在内存中保留轻量状态" in template, "template must keep Direct Execution state lightweight", problems)
+    expect("Habit/Delegation" in template and "Managed Workflow" in template, "template must keep detailed delegation ledger managed-only", problems)
 
 
 def check_route_packet(problems: list[str]) -> None:

@@ -48,50 +48,32 @@ def check_docs(problems: list[str]) -> None:
         ("wuyong-task-wizard/SKILL.md", wizard),
         ("wuyong-task-wizard/references/routing-matrix.md", routing),
     ):
-        expect("Delegation Decision Gate" in text, f"{label} missing Delegation Decision Gate", problems)
-        expect("silent no_spawn" in text, f"{label} must forbid silent no_spawn", problems)
+        expect("Delegation" in text, f"{label} missing explicit delegation contract", problems)
         expect("runtime_agent_id" in text and "spawn_call_id" in text, f"{label} must require real delegation ids", problems)
 
-    expect("Parallelizable Deliverable Heuristic" in wizard, "wizard skill missing Parallelizable Deliverable Heuristic", problems)
-    expected_sections = [
-        "instruction_summary:",
-        "route:",
-        "workflow_control_decision:",
-        "current_slice:",
-        "delegation_summary:",
-        "verification_decision:",
-        "result_or_next_decision:",
-    ]
+    expect("显式 Ultra" in wizard, "wizard skill missing explicit Ultra delegation boundary", problems)
+    expected_sections = ["结果", "主要修改", "验证结果", "剩余风险（仅存在时）"]
     try:
-        default_block = template.split("```yaml\n", 1)[1].split("\n```", 1)[0]
+        default_block = template.split("```text\n", 1)[1].split("\n```", 1)[0]
     except IndexError:
-        problems.append("task-wizard output template must contain the default YAML output block")
+        problems.append("task-wizard output template must contain the default text output block")
     else:
         actual_sections = [line.strip() for line in default_block.splitlines() if line.strip()]
-        expect(actual_sections == expected_sections, f"template seven-field envelope mismatch: {actual_sections!r}", problems)
-    expect("详细 ledger 只在" in template and "嵌套内容" in template, "template must keep detailed control data conditional and nested", problems)
-    expect("Habit/Delegation" in template and "Runtime/Foundation" in template, "template must name nested delegation/runtime ledgers", problems)
+        expect(actual_sections == expected_sections, f"template four-section output mismatch: {actual_sections!r}", problems)
+    expect("Direct Execution 可在内存中保留轻量状态" in template, "template must keep Direct Execution state lightweight", problems)
+    expect("Habit/Delegation" in template and "Managed Workflow" in template, "template must keep detailed delegation ledgers managed-only", problems)
     expect("real delegation" in template and "evidence" in template, "template must require evidence for real delegation claims", problems)
-    expect("downshift_reasons" in wizard and "downshift_reasons" in routing, "wizard docs must retain downshift reasons", problems)
-    expect(
-        "Default Workflow Runtime / Playdown Decomposition Gate" in wizard,
-        "wizard skill missing default workflow/playdown decomposition gate",
-        problems,
-    )
-    expect(
-        "Default Workflow Runtime / Playdown Decomposition Gate" in routing,
-        "routing matrix missing default workflow/playdown decomposition gate",
-        problems,
-    )
-    expect("Habit-ultra hard rule" in routing, "routing matrix missing habit-ultra hard rule", problems)
+    expect("Downshift Record" in wizard and "Downshift Record" in routing, "wizard docs must retain explicit downshift records", problems)
+    expect("Direct Execution：默认路径" in wizard, "wizard skill must keep Direct Execution as default", problems)
+    expect("Managed Workflow" in routing, "routing matrix must keep managed workflow for complex tasks", problems)
     expect("执行硬规则" in ultra and "允许降级原因" in ultra, "habit-ultra skill must state execution hard rule and allowed downshift reasons", problems)
     expect(
         "Explicit Full / Ultra Delegation Planning" in habit or "Built-In Wizard Delegation Planning" in habit,
         "habit skill missing explicit full/ultra delegation planning",
         problems,
     )
-    expect("delegation_decision_hint" in workflow, "workflow skill missing delegation_decision_hint", problems)
-    expect("v1.1 Delegation Decision Hint" in workflow_ref, "workflow wizard integration missing v1.1 Delegation Decision Hint", problems)
+    expect("spawn-driver" in workflow, "workflow skill missing real spawn-driver boundary", problems)
+    expect("Habit Handoff" in workflow_ref, "workflow wizard integration missing habit handoff", problems)
     expect(
         "Explicit Delegation Intent and Downshift Transparency" in cluster,
         "cluster doc missing explicit delegation intent section",

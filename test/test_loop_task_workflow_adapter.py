@@ -795,7 +795,7 @@ class LoopTaskWorkflowAdapterTests(unittest.TestCase):
             canonical_input, result_hash, existing_hash = loop_task.bind_evaluation_input(
                 binding, "iter-001", source
             )
-            self.assertEqual(canonical_input, snapshot)
+            self.assertEqual(canonical_input, snapshot.resolve())
             self.assertEqual(existing_hash, "")
             self.assertEqual(result_hash, hashlib.sha256(source.read_bytes()).hexdigest())
             self.assertEqual(snapshot.read_bytes(), source.read_bytes())

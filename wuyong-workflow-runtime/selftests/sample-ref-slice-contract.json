@@ -17,6 +17,9 @@
     "codex_context",
     "codex_artifact"
   ],
+  "policy_decision": {
+    "decision": "allow"
+  },
   "primary_goal": "Prepare readonly ref matrix analysis workflow",
   "primary_output": "Readonly Workflow Runtime Contract for commit or branch scan",
   "slice_id": "slice-ref-matrix-analysis-selftest",

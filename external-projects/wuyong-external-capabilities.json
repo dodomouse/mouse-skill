@@ -38,6 +38,7 @@
         "sentinel": "skills/using-superpowers/SKILL.md"
       },
       "id": "superpowers",
+      "activation_policy": "explicit-or-opt-in",
       "install_scope": "codex-home",
       "kind": "codex-plugin",
       "official_urls": [
@@ -45,8 +46,8 @@
         "https://developers.openai.com/codex/plugins"
       ],
       "overwrite_policy": "never",
-      "required": true,
-      "runtime_default": "method-provider-primary-with-fallback",
+      "required": false,
+      "runtime_default": "disabled-unless-explicitly-selected",
       "source": {
         "git_commit": "d884ae04edebef577e82ff7c4e143debd0bbec99",
         "git_url": "https://github.com/obra/superpowers.git",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add provider-neutral MethodPlan metadata to the deterministic route engine."""
+"""Attach provider-neutral native-first method metadata to wizard routes."""
 
 from __future__ import annotations
 
@@ -12,39 +12,51 @@ from pathlib import Path
 from typing import Any
 
 
-ROOT = Path(__file__).resolve().parents[1]
 BASE_ENGINE_PATH = Path(__file__).resolve().with_name("wuyong_route_engine.py")
 
 METHOD_PLAN_WUYONG_OVERRIDES = [
-    "Policy Decision",
+    "risk-driven Policy Decision",
     "Path Boundary",
-    "Test Oracle Contract",
-    "Runtime Observation Contract",
-    "artifact-root-only raw evidence",
+    "lightweight Test Oracle",
+    "Runtime Observation Contract for runtime claims",
+    "artifact-root-only raw evidence when persistence is required",
     "Verification Gate completion authority",
     "no implicit commit/push/branch/worktree",
 ]
 
-BUGFIX_METHOD_CHAIN = [
-    {
-        "phase": "debugging",
-        "provider_skill": "superpowers:systematic-debugging",
-        "fallback_module": "wuyong-diagnose-loop",
-        "invocation_status": "host-resolution-required",
-    },
-    {
-        "phase": "tdd",
-        "provider_skill": "superpowers:test-driven-development",
-        "fallback_module": "wuyong-tdd-slice",
-        "invocation_status": "host-resolution-required",
-    },
-    {
-        "phase": "verification",
-        "provider_skill": "superpowers:verification-before-completion",
-        "fallback_module": "wuyong-verification-orchestrator",
-        "invocation_status": "host-resolution-required",
-    },
-]
+NATIVE_ROUTE_CHAINS: dict[str, list[dict[str, str]]] = {
+    "bugfix": [
+        {"phase": "debugging", "native_module": "wuyong-diagnose-loop"},
+        {"phase": "implementation", "native_module": "wuyong-bugfix-discipline"},
+        {"phase": "verification", "native_module": "wuyong-verification-orchestrator"},
+    ],
+    "small-task": [
+        {"phase": "planning", "native_module": "wuyong-vertical-slice-planner"},
+        {"phase": "implementation", "native_module": "native-codex"},
+        {"phase": "verification", "native_module": "wuyong-verification-orchestrator"},
+    ],
+    "large-playdown": [
+        {"phase": "planning", "native_module": "wuyong-vertical-slice-planner"},
+        {"phase": "execution", "native_module": "wuyong-task-playdown"},
+        {"phase": "verification", "native_module": "wuyong-verification-orchestrator"},
+    ],
+    "code-analysis": [
+        {"phase": "analysis", "native_module": "native-codex"},
+        {"phase": "verification", "native_module": "wuyong-verification-orchestrator"},
+    ],
+    "healthcheck": [
+        {"phase": "verification", "native_module": "wuyong-verification-orchestrator"},
+    ],
+}
+
+SUPERPOWERS_PHASE_SKILLS = {
+    "debugging": "superpowers:systematic-debugging",
+    "implementation": "superpowers:test-driven-development",
+    "planning": "superpowers:writing-plans",
+    "execution": "superpowers:executing-plans",
+    "analysis": "superpowers:systematic-debugging",
+    "verification": "superpowers:verification-before-completion",
+}
 
 
 def _load_base_engine():
@@ -60,37 +72,61 @@ def _load_base_engine():
 BASE_ENGINE = _load_base_engine()
 
 
-def method_plan(primary_route_id: str) -> dict[str, Any]:
-    if primary_route_id != "bugfix":
-        return {
-            "schema_version": "1.0",
-            "mode": "not-required",
-            "provider_id": "superpowers",
-            "chain": [],
-            "wuyong_overrides": list(METHOD_PLAN_WUYONG_OVERRIDES),
-            "execution_claim": "not_executed",
-        }
+def method_plan(
+    primary_route_id: str,
+    *,
+    user_text: str = "",
+    superpowers_enabled: bool = False,
+) -> dict[str, Any]:
+    selected_by_text, strict = BASE_ENGINE._superpowers_selection(user_text)
+    selected = bool(selected_by_text or superpowers_enabled)
+    native_chain = copy.deepcopy(NATIVE_ROUTE_CHAINS.get(primary_route_id, []))
+    chain: list[dict[str, Any]] = []
+    for item in native_chain:
+        planned = dict(item)
+        planned["execution_authority"] = "native-codex"
+        if selected:
+            planned["provider_skill"] = SUPERPOWERS_PHASE_SKILLS.get(
+                item["phase"],
+                "superpowers:using-superpowers",
+            )
+            planned["invocation_status"] = "host-resolution-required"
+        chain.append(planned)
+    selection_status = "external-selected" if selected else "native-primary"
     return {
-        "schema_version": "1.0",
-        "mode": "external-primary",
-        "provider_id": "superpowers",
-        "adapter_module": "wuyong-external-capability-adapter",
-        "chain": copy.deepcopy(BUGFIX_METHOD_CHAIN),
+        "schema_version": "2.0",
+        "selection_status": selection_status,
+        "default_method_provider": "native-codex",
+        "external_method_provider_policy": "explicit-or-opt-in",
+        "provider_id": "superpowers" if selected else "native-codex",
+        "external_provider_selected": selected,
+        "adapter_module": "wuyong-external-capability-adapter" if selected else "",
+        "unavailable_policy": "block" if strict else "native-fallback",
+        "chain": chain,
         "wuyong_overrides": list(METHOD_PLAN_WUYONG_OVERRIDES),
         "execution_claim": "not_executed",
     }
 
 
-def enrich_route(result: dict[str, Any]) -> dict[str, Any]:
+def enrich_route(
+    result: dict[str, Any],
+    *,
+    user_text: str = "",
+    superpowers_enabled: bool = False,
+) -> dict[str, Any]:
     enriched = copy.deepcopy(result)
     primary = str(enriched.get("primary_route_id") or "")
-    enriched["method_plan"] = method_plan(primary)
-    if primary == "bugfix":
-        for field in ("optional_skills", "conditional_pending_skills"):
-            values = list(enriched.get(field) or [])
-            if "wuyong-external-capability-adapter" not in values:
-                values.append("wuyong-external-capability-adapter")
-            enriched[field] = values
+    plan = method_plan(
+        primary,
+        user_text=user_text,
+        superpowers_enabled=superpowers_enabled,
+    )
+    enriched["method_plan"] = plan
+    if plan["external_provider_selected"]:
+        values = list(enriched.get("optional_skills") or [])
+        if "wuyong-external-capability-adapter" not in values:
+            values.append("wuyong-external-capability-adapter")
+        enriched["optional_skills"] = values
         refresh = getattr(BASE_ENGINE, "_refresh_route_module_fields", None)
         if callable(refresh):
             refresh(enriched)
@@ -98,7 +134,14 @@ def enrich_route(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def decide_route(**kwargs: Any) -> dict[str, Any]:
-    return enrich_route(BASE_ENGINE.decide_route(**kwargs))
+    routed = dict(kwargs)
+    superpowers_enabled = bool(routed.pop("superpowers_enabled", False))
+    user_text = str(routed.get("user_text") or "")
+    return enrich_route(
+        BASE_ENGINE.decide_route(**routed),
+        user_text=user_text,
+        superpowers_enabled=superpowers_enabled,
+    )
 
 
 def main() -> int:
@@ -113,6 +156,7 @@ def main() -> int:
     parser.add_argument("--formal-execution-confirmed", action="store_true")
     parser.add_argument("--worktree-authorized", action="store_true")
     parser.add_argument("--publish-authorized", action="store_true")
+    parser.add_argument("--superpowers-enabled", action="store_true")
     args = parser.parse_args()
     print(json.dumps(decide_route(**vars(args)), ensure_ascii=False, indent=2, sort_keys=True))
     return 0

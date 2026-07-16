@@ -1,31 +1,46 @@
 ---
 name: wuyong-external-capability-adapter
-description: 在 Wuyong Policy、Path、Test Oracle、Evidence 与 Verification envelope 内解析 Superpowers 方法提供者，生成可审计 MethodInvocation，并在宿主不可调用或身份不兼容时无损回退。
+description: 仅在用户显式选择外部方法 provider 时校验 identity/trust，生成 provider-neutral MethodInvocation，并提供 native Codex fallback。
 ---
 
 # wuyong-external-capability-adapter
 
-本 module 是 provider-neutral 的方法选择桥，不是第二个公开入口，也不复制第三方方法正文。
+本 module 是可选 provider adapter，不是默认方法路径或公开入口。
 
-## 职责
+## 激活边界
 
-1. 消费 bootstrap provider observation，并通过 `wuyong-task-wizard/scripts/provider_trust.py` 重新校验 canonical receipt、固定安装位置和 live method hashes；调用方自报状态不构成信任根。
-2. 另行校验当前宿主 skill catalog 的精确可调用性；磁盘内容验证只证明 provider provenance，不能单独证明宿主已加载该 skill。
-3. 把任务 phase 映射到精确 `superpowers:*` skill。
-4. 生成符合 `wuyong-task-wizard/schemas/wuyong-method-invocation.schema.json` 的 `MethodInvocation`，记录 canonical observation、receipt 与 install kind 绑定。
-5. 默认使用 `external_primary`；缺失、不兼容、live observation 无法复验或当前宿主 catalog 不可调用时使用 Wuyong legacy fallback。
-6. 强制保留 Policy Decision、Path Boundary、Test Oracle、Runtime Observation、Artifact、Verification 与 Publish Package Gate。
+- 默认 `native-primary`：不读取 provider manifest，不检查 host catalog/trust，不生成 MethodInvocation。
+- 只有用户明确“使用 Superpowers”、调用 `superpowers:*`、设置 `superpowers_enabled=true` 或兼容 modifier 明确选择时才加载。
+- provider 在磁盘存在、已安装或位于 trust allowlist，均不能自动触发使用。
+
+## 决策状态
+
+```text
+native-primary
+external-selected
+external-unavailable-native-fallback
+not-required
+blocked-by-risk-policy
+```
+
+显式 provider 不可用、版本不兼容、trust/receipt/live hash/host catalog 校验失败时，默认输出简短 fallback 说明并继续 native Codex。只有用户明确要求“必须使用，否则不要继续”时使用 `blocked-by-risk-policy`。
+
+## MethodInvocation
+
+新写入使用 provider-neutral schema v2；旧 v1 `external_primary|legacy_fallback` artifact 继续可读。调用记录绑定 provider、phase、canonical observation、receipt/install kind、live hash、权限包和 execution claim。
+
+provider output 只作为 evidence input，不能扩大 Policy Decision、Path Boundary、Test Oracle、Runtime Observation、Git、网络、凭据、commit、push 或 publish 权限。最终完成仍由 Wuyong Verification Gate 决定。
 
 ## 禁止
 
-- 不自行安装、升级或执行第三方 provider。
-- 不把文件存在写成 `invocation_status=used`。
-- 不扩大读写、网络、凭据、Git、commit、push 或 publish 权限。
-- 不让 provider 或 fallback 声明最终完成。
-- fallback 切换不得让 provider 和 fallback 各执行一次有副作用动作。
+- 不自行安装、升级、覆盖或执行第三方 provider。
+- 不把文件存在写成 `used`。
+- 不让 external 与 fallback 对同一副作用动作重复执行。
+- 不把 provider 或 adapter 声明为 completion authority。
 
 ## 验证
 
 ```bash
 python3 wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/scripts/self-test.py
+python3 test/test_external_method_adapter.py
 ```

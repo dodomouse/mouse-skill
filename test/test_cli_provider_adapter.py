@@ -125,7 +125,11 @@ class CliProviderAdapterTests(unittest.TestCase):
         support_patcher.start()
         self.addCleanup(support_patcher.stop)
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        # macOS exposes /var as a symlink to /private/var.  Resolve the
+        # system-provided temporary root before constructing provider receipt
+        # paths so the fixture exercises the adapter's real no-symlink policy
+        # instead of being rejected solely because of the host temp alias.
+        self.root = Path(self.temp.name).resolve()
         self.implementation = self.root / "project"
         self.bin_root = self.implementation / "tools"
         self.cwd = self.implementation / "sandbox"

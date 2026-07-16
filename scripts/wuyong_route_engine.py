@@ -39,9 +39,6 @@ REMOVED_LEGACY_MENU_ITEMS: dict[int, tuple[str, str]] = {
 }
 
 BUILT_IN_EXECUTION_SKILLS = (
-    "superpowers",
-    "wuyong-workflow-runtime",
-    "wuyong-task-playdown",
     "wuyong-habit",
     "wuyong-slice-contract",
 )
@@ -66,10 +63,8 @@ DISCOVERABLE_ROUTE_SKILLS = {
 }
 
 TASK_START_GATES = (
-    "Task Context Status",
     "Context Budget Status",
     "Context Compression Status",
-    "Correction Memory Status",
 )
 
 WIZARD_SESSION_LATCH = "codex-process-until-explicit-exit"
@@ -122,14 +117,14 @@ ROUTE_SHAPES: dict[str, dict[str, Any]] = {
     },
     "bugfix": {
         "route_slice_template": "bugfix-slice",
-        "required_contract_fields": ["failure_signal", "minimal_fix_scope", "allowed_files", "no_touch", "max_change_budget", "verification_command"],
+        "required_contract_fields": ["failure_signal", "minimal_fix_scope", "verification_command"],
         "forbidden_by_default": ["broad refactor", "dependency update", "unrelated cleanup", "touch no_touch"],
         "optional_skills": ["wuyong-bugfix-discipline", "wuyong-diagnose-loop", "wuyong-tdd-slice", "wuyong-optimize-test", "wuyong-evidence-guardian"],
         "conditional_pending_skills": ["wuyong-bugfix-discipline", "wuyong-diagnose-loop", "wuyong-tdd-slice", "wuyong-optimize-test"],
         "not_applicable_skills": [],
         "execution_gate": "bugfix-slice-contract-required",
         "verification_gate": "regression-verification-required",
-        "default_auto_continue_mode": "manual-step",
+        "default_auto_continue_mode": "continuous-within-repository-scope",
         "write_capable": True,
     },
     "code-analysis": {
@@ -146,29 +141,29 @@ ROUTE_SHAPES: dict[str, dict[str, Any]] = {
     },
     "small-task": {
         "route_slice_template": "vertical-slice",
-        "required_contract_fields": ["primary_goal", "primary_output", "allowed_files", "no_touch", "max_change_budget", "verification_command"],
+        "required_contract_fields": ["primary_goal", "primary_output", "verification_command"],
         "forbidden_by_default": ["multi-goal slice", "cross-module implementation", "done without verification"],
         "optional_skills": ["wuyong-hmex-intake", "wuyong-interface-designer", "wuyong-tdd-slice", "wuyong-optimize-test", "wuyong-evidence-guardian"],
         "conditional_pending_skills": ["wuyong-hmex-intake", "wuyong-interface-designer", "wuyong-tdd-slice", "wuyong-optimize-test"],
         "not_applicable_skills": [],
         "execution_gate": "vertical-slice-contract-required",
         "verification_gate": "verification-command-required",
-        "default_auto_continue_mode": "manual-step",
+        "default_auto_continue_mode": "continuous-within-repository-scope",
         "write_capable": True,
     },
     "large-playdown": {
         "route_slice_template": "playdown-plan-slice",
-        "required_contract_fields": ["plan_only_first", "playdown_pipeline", "slice_contracts", "verification_plan"],
-        "forbidden_by_default": ["formal execution before plan approval", "parallel without materialized independent work units", "worker auto-start without spawn-driver authorization", "commit", "push"],
+        "required_contract_fields": ["playdown_pipeline", "slice_contracts", "verification_plan"],
+        "forbidden_by_default": ["parallel without materialized independent work units", "worker auto-start without spawn-driver authorization", "commit", "push"],
         "optional_skills": ["wuyong-vertical-slice-planner", "wuyong-task-playdown", "wuyong-optimize-test", "wuyong-evidence-guardian"],
         "conditional_pending_skills": ["wuyong-vertical-slice-planner", "wuyong-task-playdown", "wuyong-optimize-test"],
         "not_applicable_skills": [],
-        "execution_gate": "plan-only-before-execution",
-        "verification_gate": "playdown-plan-review",
-        "default_auto_continue_mode": "auto-readonly",
-        "write_capable": False,
-        "formal_execution_required": False,
-        "full_auto_playdown_requires_explicit_confirmation": True,
+        "execution_gate": "managed-workflow-internal-plan",
+        "verification_gate": "playdown-verification",
+        "default_auto_continue_mode": "continuous-within-repository-scope",
+        "write_capable": True,
+        "formal_execution_required": True,
+        "full_auto_playdown_requires_explicit_confirmation": False,
     },
     "takeover": {
         "route_slice_template": "takeover-readonly-slice",
@@ -269,6 +264,83 @@ PUBLISH_INTENT_TERMS = (
     "创建 pr",
     "创建PR",
     "publish package",
+)
+
+ENGINEERING_WRITE_INTENT_TERMS = (
+    "修改",
+    "修复",
+    "实现",
+    "开发",
+    "重构",
+    "优化",
+    "更新",
+    "删除冗余代码",
+    "补充测试",
+    "补测试",
+    "改造",
+    "fix",
+    "implement",
+    "develop",
+    "refactor",
+    "optimize",
+    "update",
+)
+SUPERPOWERS_EXPLICIT_TERMS = (
+    "使用 superpowers",
+    "use superpowers",
+    "$superpowers:",
+    "superpowers_enabled=true",
+)
+SUPERPOWERS_NEGATIVE_TERMS = (
+    "不要使用 superpowers",
+    "不使用 superpowers",
+    "do not use superpowers",
+    "without superpowers",
+)
+SUPERPOWERS_STRICT_TERMS = (
+    "必须使用 superpowers",
+    "superpowers，否则不要继续",
+    "superpowers, otherwise stop",
+    "must use superpowers",
+)
+HIGH_RISK_DECISION_TERMS = (
+    "仓库外",
+    "仓库根目录之外",
+    "生产环境",
+    "production",
+    "不可逆",
+    "irreversible",
+    "删除用户数据",
+    "delete user data",
+    "凭据",
+    "token",
+    "密码",
+    "系统级配置",
+    "system configuration",
+    "付费服务",
+    "paid service",
+)
+FORCE_PUSH_TERMS = (
+    "force push",
+    "force-push",
+    "git push -f",
+    "git push --" + "force",
+    "强制 push",
+    "强推",
+)
+WORKFLOW_EXPLICIT_TERMS = (
+    "$wuyong-workflow-runtime",
+    "$wuyong-loop-task",
+    "workflow runtime",
+    "bounded loop",
+)
+PERSISTENCE_INTENT_TERMS = (
+    "保存任务上下文",
+    "保存上下文",
+    "持久化任务",
+    "跨会话恢复",
+    "persist task context",
+    "save task context",
 )
 NEGATIVE_PUBLISH_INTENT_TERMS = (
     "不要 push",
@@ -453,6 +525,8 @@ ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "code-analysis",
         (
+            "分析这个仓库",
+            "架构问题",
             "\u5206\u6790\u4ee3\u7801",
             "\u8bfb\u61c2",
             "\u4ee3\u7801\u4f9d\u8d56",
@@ -533,6 +607,58 @@ def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
     return any(term.lower() in lowered for term in terms)
 
 
+def _engineering_request_authorizes_write(
+    user_text: str,
+    task_intent: str | None,
+    *,
+    write_capable: bool,
+) -> bool:
+    if not write_capable:
+        return False
+    if task_intent in {"bugfix", "small-task", "large-playdown", "feature", "refactor"}:
+        return True
+    return _contains_any(user_text, ENGINEERING_WRITE_INTENT_TERMS)
+
+
+def _superpowers_selection(user_text: str) -> tuple[bool, bool]:
+    lowered = user_text.lower()
+    if _contains_any(lowered, SUPERPOWERS_NEGATIVE_TERMS):
+        return False, False
+    selected = _contains_any(lowered, SUPERPOWERS_EXPLICIT_TERMS)
+    strict = selected and _contains_any(lowered, SUPERPOWERS_STRICT_TERMS)
+    return selected, strict
+
+
+def _explicit_workflow_requested(user_text: str, task_intent: str | None) -> bool:
+    return bool(
+        task_intent in {"workflow-runtime", "bounded-loop", "workflow-state-resume"}
+        or _contains_any(user_text, WORKFLOW_EXPLICIT_TERMS)
+    )
+
+
+def _managed_workflow_required(primary: str, user_text: str, task_intent: str | None) -> bool:
+    return bool(
+        primary in {"large-playdown", "task-context.resume"}
+        or _explicit_workflow_requested(user_text, task_intent)
+        or _contains_any(user_text, PERSISTENCE_INTENT_TERMS)
+    )
+
+
+def _publish_authorization(user_text: str) -> tuple[bool, bool]:
+    lowered = user_text.lower()
+    commit = any(term in lowered for term in ("提交", "commit"))
+    push = "push" in lowered or "推送" in lowered
+    return commit, push
+
+
+def _risk_policy(user_text: str) -> tuple[str, str | None]:
+    if _contains_any(user_text, FORCE_PUSH_TERMS):
+        return "block", "force-push-forbidden"
+    if _contains_any(user_text, HIGH_RISK_DECISION_TERMS):
+        return "needs_user_decision", "high-risk-boundary"
+    return "allow", None
+
+
 def _wizard_lifecycle_fields() -> dict[str, Any]:
     return {
         "wizard_session_latch": WIZARD_SESSION_LATCH,
@@ -540,16 +666,19 @@ def _wizard_lifecycle_fields() -> dict[str, Any]:
         "public_menu_removed": True,
         "menu_status": "removed",
         "instruction_analysis_required": True,
-        "workflow_runtime_control": "required",
+        "workflow_runtime_control": "optional-explicit-or-managed",
         "workflow_runtime_controller": "wuyong-workflow-runtime",
-        "workflow_runtime_contract_required": True,
+        "workflow_runtime_contract_required": False,
         "built_in_habit_status": "required",
         "habit_builtin_to_wizard": True,
         "minimum_habit_mode": "built-in-wuyong-habit-before-execution",
         "minimum_habit_profile": "lite",
         "habit_activation_required": "execution-only-after-runnable-slice-contract",
         "habit_agent_floors": {},
-        "superpowers_required": True,
+        "default_method_provider": "native-codex",
+        "external_method_provider_policy": "explicit-or-opt-in",
+        "superpowers_default_enabled": False,
+        "superpowers_required": False,
         "playdown_serialization_required": True,
         "continuous_refill_required": True,
         "agent_pool_continuity_gate": "required",
@@ -562,7 +691,9 @@ def _wizard_lifecycle_fields() -> dict[str, Any]:
         "task_start_gates": list(TASK_START_GATES),
         "task_start_context_budget_required": True,
         "task_start_context_compression_required": True,
-        "runtime_output_sync_required": True,
+        "runtime_output_sync_required": False,
+        "task_context_default": "not-required-for-direct-execution",
+        "artifact_root_default": "not-required-for-direct-execution",
         "output_language_required": True,
         "output_language_policy": dict(OUTPUT_LANGUAGE_POLICY),
         "internal_quality_gates": list(INTERNAL_QUALITY_GATES),
@@ -609,7 +740,7 @@ def _decomposition_plan(primary: str, route_shape: dict[str, Any] | None, second
         "parallel_work_units": "materialize-independent-work-before-habit-spawn",
         "serial_playdown_tasks": "use-playdown-for-dependent-conflicting-or-ordered-work",
         "agent_pool_continuity_check": "continuous-refill-until-no-ready-independent-work-remains",
-        "workflow_runtime_control": "global-control-required",
+        "workflow_runtime_control": "on-demand-for-managed-workflow",
         "spawn_driver_gate": "real-delegation-only-after-policy-and-runnable-work",
         "single_agent_downshift_rule": "allowed-only-with-no-parallel-ready-work-or-host-capability-blocked-evidence",
         "route_slice_template": route_shape.get("route_slice_template") if route_shape else None,
@@ -753,12 +884,15 @@ def _base_result(
     supervisor_requested: bool,
     route_shape: dict[str, Any],
     secondary_route_id: str | None = None,
+    user_text: str = "",
+    task_intent: str | None = None,
 ) -> dict[str, Any]:
     approval_gates = [route_shape["execution_gate"], route_shape["verification_gate"]]
     blocked_actions = list(route_shape.get("forbidden_by_default", []))
     if primary in EXPLICIT_REQUEST_ROUTES:
         approval_gates.append("explicit optional route request required")
         blocked_actions.append("public menu route unavailable")
+    commit_authorized, push_authorized = _publish_authorization(user_text)
     if primary == "publish.push":
         approval_gates.extend(
             [
@@ -768,23 +902,47 @@ def _base_result(
                 "Change Impact Review",
                 "no raw artifact",
                 "no unauthorized knowledge write",
-                "push_requires_separate_confirmation",
                 "no force push",
             ]
         )
-        blocked_actions.extend(["commit by default", "push by default", "force push", "PR creation by default"])
+        if not commit_authorized:
+            blocked_actions.append("commit without explicit user request")
+        if not push_authorized:
+            blocked_actions.append("push without explicit user request")
+        if commit_authorized:
+            blocked_actions = [item for item in blocked_actions if item != "commit"]
+        if push_authorized:
+            blocked_actions = [item for item in blocked_actions if item != "push"]
+        blocked_actions.extend(["force push", "PR creation by default"])
     if primary == "new-project.agent-friendly":
         approval_gates.extend(["scaffold explicit optional gate", "target directory confirmation", "file list confirmation"])
         blocked_actions.extend(["scaffold by default", "git init", "commit", "push", "PR creation"])
     if supervisor_requested:
         approval_gates.append("Supervisor Worker Gate")
         blocked_actions.extend(["direct solo implementation", "real worker auto-start", "worktree creation"])
+    managed_workflow = _managed_workflow_required(primary, user_text, task_intent)
+    engineering_write_authorized = _engineering_request_authorizes_write(
+        user_text,
+        task_intent,
+        write_capable=bool(route_shape.get("write_capable", False)),
+    )
+    risk_decision, risk_reason = _risk_policy(user_text)
+    if risk_decision != "allow":
+        engineering_write_authorized = False
+        if risk_reason:
+            blocked_actions.append(risk_reason)
+    required_route_skills = list(BUILT_IN_EXECUTION_SKILLS)
+    if managed_workflow:
+        required_route_skills.append("wuyong-workflow-runtime")
+        if primary == "large-playdown":
+            required_route_skills.append("wuyong-task-playdown")
     result = {
-        "status": status,
-        "workflow_control_required": True,
-        "workflow_control_gate_status": "pending-admission",
+        "status": risk_decision if status == "ok" and risk_decision != "allow" else status,
+        "workflow_control_required": managed_workflow,
+        "workflow_control_gate_status": "pending-admission" if managed_workflow else "not-required-direct-execution",
         "workflow_control_command": "py -3 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py admit-route",
-        "workflow_control_gate_effect": "blocks-execution-not-route-classification",
+        "workflow_control_gate_effect": "blocks-managed-workflow-only" if managed_workflow else "not-applicable",
+        "execution_mode": "managed-workflow" if managed_workflow else "direct-execution",
         "selected_menu_branch": label,
         "primary_route_id": primary,
         "selected_route_source": "explicit-optional-route" if primary in EXPLICIT_REQUEST_ROUTES else "instruction-analysis",
@@ -795,17 +953,27 @@ def _base_result(
         "optional_skills": list(route_shape.get("optional_skills", [])),
         "conditional_pending_skills": list(route_shape.get("conditional_pending_skills", [])),
         "not_applicable_skills": list(route_shape.get("not_applicable_skills", [])),
-        "required_route_skills": list(BUILT_IN_EXECUTION_SKILLS),
+        "required_route_skills": _unique(required_route_skills),
         "execution_gate": route_shape["execution_gate"],
         "verification_gate": route_shape["verification_gate"],
         "default_auto_continue_mode": route_shape["default_auto_continue_mode"],
         "formal_execution_required": bool(route_shape.get("formal_execution_required", False)),
         "full_auto_playdown_requires_explicit_confirmation": bool(
-            route_shape.get("full_auto_playdown_requires_explicit_confirmation", primary == "large-playdown")
+            route_shape.get("full_auto_playdown_requires_explicit_confirmation", False)
         ),
-        "can_write_by_default": False,
-        "can_commit_by_default": False,
-        "can_push_by_default": False,
+        "can_write_by_default": engineering_write_authorized,
+        "can_commit_by_default": primary == "publish.push" and commit_authorized,
+        "can_push_by_default": primary == "publish.push" and push_authorized,
+        "additional_user_confirmation_required": risk_decision == "needs_user_decision",
+        "authorization_source": "explicit-user-engineering-request",
+        "authorization_scope": "current-repository-only",
+        "policy_decision": {
+            "decision": risk_decision,
+            "authorization_source": "explicit-user-engineering-request",
+            "scope": "current-repository-only",
+            **({"reason": risk_reason} if risk_reason else {}),
+        },
+        "task_persistence_required": managed_workflow,
         "write_capable": bool(route_shape.get("write_capable", False)),
         "explicit_request_required": bool(route_shape.get("explicit_request_required", False)),
         "supervisor_requested": bool(supervisor_requested),
@@ -820,6 +988,21 @@ def _base_result(
         "decomposition_plan": _decomposition_plan(primary, route_shape, secondary_route_id),
         **_wizard_lifecycle_fields(),
     }
+    if not managed_workflow:
+        result.update(
+            {
+                "built_in_habit_status": "not-required-direct-execution",
+                "minimum_habit_mode": "not-required-direct-execution",
+                "minimum_habit_profile": "none",
+                "habit_activation_required": "not-required-direct-execution",
+                "continuous_refill_required": False,
+                "agent_pool_continuity_gate": "not-required-direct-execution",
+                "task_start_gates": [],
+                "task_start_context_budget_required": False,
+                "task_start_context_compression_required": False,
+                "evidence_requirements": [route_shape["verification_gate"]],
+            }
+        )
     habit_profile_hint, habit_profile_reason = _habit_profile_hint(primary, secondary_route_id)
     result["habit_profile_hint"] = habit_profile_hint
     result["habit_profile_reason"] = habit_profile_reason
@@ -890,7 +1073,12 @@ def decide_route(
         status = "blocked"
         if explicit_primary == "new-project.agent-friendly" and scaffold_authorized:
             status = "ok"
-        if explicit_primary == "publish.push" and publish_authorized and formal_execution_confirmed:
+        explicit_commit, explicit_push = _publish_authorization(user_text)
+        if explicit_primary == "publish.push" and (
+            (publish_authorized and formal_execution_confirmed)
+            or explicit_commit
+            or explicit_push
+        ):
             status = "ok"
         explicit_secondary_route = _test_cochange_secondary_route(explicit_primary, user_text, task_intent)
         result = _base_result(
@@ -900,9 +1088,9 @@ def decide_route(
             supervisor_requested=supervisor_requested,
             route_shape=shape,
             secondary_route_id=explicit_secondary_route or explicit_primary,
+            user_text=user_text,
+            task_intent=task_intent,
         )
-        if explicit_primary == "publish.push" and publish_authorized and not formal_execution_confirmed:
-            result["blocked_actions"].append("formal execution confirmation required")
         return result
 
     if task_no and not primary:
@@ -924,6 +1112,8 @@ def decide_route(
             primary="task-context.resume",
             supervisor_requested=supervisor_requested,
             route_shape=shape,
+            user_text=user_text,
+            task_intent=task_intent,
         )
 
     if not primary:
@@ -983,9 +1173,11 @@ def decide_route(
                 primary=primary,
                 supervisor_requested=supervisor_requested,
                 route_shape=shape,
+                user_text=user_text,
+                task_intent=task_intent,
             )
     elif primary == "large-playdown":
-        secondary_route_id = "large-playdown.plan-only"
+        secondary_route_id = "large-playdown.managed"
     test_cochange_secondary = _test_cochange_secondary_route(primary, user_text, task_intent)
     if test_cochange_secondary and secondary_route_id != "large-playdown.plan-only":
         secondary_route_id = test_cochange_secondary
@@ -999,6 +1191,8 @@ def decide_route(
         supervisor_requested=supervisor_requested,
         route_shape=shape,
         secondary_route_id=secondary_route_id,
+        user_text=user_text,
+        task_intent=task_intent,
     )
 
 

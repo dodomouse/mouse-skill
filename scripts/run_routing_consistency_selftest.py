@@ -160,7 +160,9 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         "public menu removed",
         "public_menu_count: 0",
         "Instruction Analysis",
-        "Playdown Decomposition Gate",
+        "Direct Execution",
+        "Managed Workflow",
+        "native-codex",
         "required_route_skills",
         "Workflow Admission / Control",
         "continuous_refill",
@@ -171,26 +173,18 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     ):
         if marker not in combined:
             problems.append(f"task wizard docs missing no-menu marker: {marker}")
-    if "Default Workflow Runtime / Playdown Decomposition Gate" not in routing:
-        problems.append("routing matrix must define Default Workflow Runtime / Playdown Decomposition Gate")
-    expected_default_fields = (
-        "instruction_summary",
-        "route",
-        "workflow_control_decision",
-        "current_slice",
-        "delegation_summary",
-        "verification_decision",
-        "result_or_next_decision",
-    )
-    default_field_lines = tuple(
-        match.group(1)
-        for line in template.splitlines()
-        if (match := re.fullmatch(r"([a-z][a-z0-9_]*):", line))
-    )
-    if default_field_lines != expected_default_fields:
+    expected_default_sections = ("结果", "主要修改", "验证结果", "剩余风险（仅存在时）")
+    try:
+        default_block = template.split("```text\n", 1)[1].split("\n```", 1)[0]
+    except IndexError:
+        problems.append("task wizard template must expose the default text output block")
+        default_sections: tuple[str, ...] = ()
+    else:
+        default_sections = tuple(line.strip() for line in default_block.splitlines() if line.strip())
+    if default_sections != expected_default_sections:
         problems.append(
-            "task wizard template must expose the exact seven-field default envelope in order: "
-            f"expected={expected_default_fields!r}, actual={default_field_lines!r}"
+            "task wizard template must expose the concise four-section default output: "
+            f"expected={expected_default_sections!r}, actual={default_sections!r}"
         )
     if "`workflow_control_gate_status=pending-admission`" not in template:
         problems.append("task wizard template must expose workflow_control_gate_status=pending-admission")
@@ -198,7 +192,7 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         "default_workflow_playdown_decomposition_gate",
         "default_concurrency_controller",
     }
-    if legacy_default_fields & set(default_field_lines):
+    if legacy_default_fields & set(default_sections):
         problems.append("legacy workflow/concurrency controls must not remain default top-level fields")
     if "嵌套内容" not in template or "Habit/Delegation" not in template:
         problems.append("detailed workflow and concurrency controls must be described as nested ledger content")
@@ -248,7 +242,7 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     required_current_features = {
         "admission-before-artifact",
         "control-only-no-runtime-artifact",
-        "required-executable-route-admission-control",
+        "direct-execution-bypasses-workflow-admission",
         "public-workflow-modifier",
         "canonical-habit-profile-authority",
         "implicit-auto-profile-resolution",
@@ -263,11 +257,11 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         problems.append("task wizard docs must state route/resume/checkpoint packets are not Verification Gate")
 
     large_row = rows.get("large-playdown", "")
-    if "plan-only" not in large_row or "formal execution before approval" not in large_row:
-        problems.append("large/playdown route must default to plan-only and block formal execution before approval")
+    if "Managed Workflow" not in large_row or "native planner" not in large_row:
+        problems.append("large/playdown route must use native planning under Managed Workflow")
     large_section = re.search(r"## Large Playdown Route([\s\S]*?)(?:\n## |\Z)", routing)
-    if not large_section or "plan-only" not in large_section.group(1) or "current active slice" not in large_section.group(1):
-        problems.append("large/playdown route must mention plan-only plus active-slice parallel work")
+    if not large_section or "默认连续推进" not in large_section.group(1) or "current active slice" not in large_section.group(1):
+        problems.append("large/playdown route must describe continuous native execution plus active-slice work")
 
     coverage_names = scan_skill_names_in_text(coverage)
     for name in sorted(coverage_names - registry_names - allowed_internal_module_names):
@@ -275,7 +269,7 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     if "wuyong-habit" not in coverage + wizard + prompt:
         problems.append("internal skill coverage or wizard docs must include canonical wuyong-habit")
     if "wuyong-workflow-runtime" not in combined:
-        problems.append("wizard docs must include required workflow runtime control")
+        problems.append("wizard docs must include optional managed workflow runtime control")
     if "wuyong-task-playdown" not in combined:
         problems.append("wizard docs must include playdown serialization route")
 

@@ -1,17 +1,17 @@
 # wuyong-habit-full Mode Contract
 
-habit-full 是用户确认后的 long / playdown execution 兼容入口；它必须 normalize 为 canonical `wuyong-habit` + `profile=full`。full profile 的 baseline target preference 为 4，不是无条件硬 floor。
+habit-full 是 long / playdown execution 的兼容入口；它必须 normalize 为 canonical `wuyong-habit` + `profile=full`。full profile 的 baseline target preference 为 4，不是无条件硬 floor。
 
 ## Required Before Execution
 
-- 用户明确确认 full execution 或 `full-auto-playdown`。
-- 已完成 plan-only Playdown Pipeline。
+- 已进入 Managed Workflow，或用户显式调用兼容 full profile。
+- repo-scoped write 已由用户原始工程请求授权；高风险边界另行通过 Policy Decision。
 - 每个 active slice 都有完整 Slice Contract。
 - 写 slice 有 `allowed_files` / `allowed_writes`、`no_touch`、`max_change_budget` 和 `verification_command`。
 
 ## Pipeline
 
-- 默认 sequential only。
+- 默认按依赖组织 waves；跨 slice sequential，slice 内可并行。
 - 一次只允许一个 active slice。
 - 只有 `done` 可以继续到下一 slice。
 - `partial` / `blocked` / `unverified` / `out_of_scope` 停止 pipeline。

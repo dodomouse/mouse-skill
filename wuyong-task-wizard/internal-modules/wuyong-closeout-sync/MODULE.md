@@ -1,11 +1,11 @@
 ---
 name: wuyong-closeout-sync
-description: 内部默认收尾同步能力；结束前检查 README/docs/context/artifact/knowledge proposal，并强制 TACO-inspired cleaning、RTK-inspired observation/gain/suggest-only rewrite、metadata-only token/context savings 和错误保真优先。
+description: 持久化 Managed Workflow、publish 或 knowledge route 的内部收尾同步能力；普通 Direct Execution 不加载。
 ---
 
 # wuyong-closeout-sync
 
-`wuyong-closeout-sync` 是 Wuyong Skill Cluster 的内部默认收尾能力。它不是公开入口，不新增主菜单项，也不要求用户记忆或选择 closeout-sync 名称。公开入口仍然只有 `wuyong-task-wizard`。
+`wuyong-closeout-sync` 是持久化 Managed Workflow、publish 或 knowledge 路径的内部收尾能力。普通 Direct Execution 不加载它，也不要求 closeout artifact。它不是公开入口。
 
 ## 优先入口
 
@@ -19,11 +19,11 @@ description: 内部默认收尾同步能力；结束前检查 README/docs/contex
 
 ## 核心约束
 
-- 这是内部默认收尾能力，不是公开入口。
+- 这是按需内部收尾能力，不是公开入口。
 - 公开入口仍然只有 `wuyong-task-wizard`。
 - 不新增主菜单项。
-- 默认先只读盘点，再决定是否修改。
-- 默认生成 closeout sync report 和 docs sync proposal。
+- 先盘点，再在用户原始授权和 allowed paths 内同步。
+- 只有本 module 被 Managed/publish/knowledge route 加载时才生成 closeout sync report。
 - 所有用户可见输出默认必须使用简体中文，包括 closeout sync report、docs sync proposal、状态、blocked reason 和最终摘要。只有专有名词以及必须保真的代码标识符、路径、命令、API 名称、字段名、用户原文引用和 raw evidence excerpt 可以保留原文；用户未明确要求英文时，不得输出英文生成性说明。
 - 必须区分 README / docs / AGENTS.md / CONTEXT_ROOT / ARTIFACT_ROOT / KNOWLEDGE_ROOT。
 - raw evidence 不得写入 Markdown-only context。
@@ -46,21 +46,21 @@ description: 内部默认收尾同步能力；结束前检查 README/docs/contex
 - KNOWLEDGE_ROOT 默认只生成 proposal，不直接写入。
 - 如果本阶段包含 commit / push / 发布请求，closeout 必须输出 Publish Package Gate：确认 runtime output sync、artifact/context/knowledge proposal 状态、Change Impact Review、Verification Gate 和提交包边界；用户明确要求 commit、push 或 commit-and-push 时，该指令本身就是对应动作授权，不要再要求重复编号确认。只有范围不清、未明确同时授权 commit 与 push、提交包包含未授权路径或危险动作时，才请求最小补充确认。`ARTIFACT_ROOT` raw evidence 不自动提交，`CONTEXT_ROOT` / `ARTIFACT_ROOT` / `KNOWLEDGE_ROOT` 只有已授权且位于 allowed paths 的 repo-local 文件可进入提交包。
 - 敏感资料不得写入未授权 GitHub、未授权 context 或未授权知识库。
-- 删除或大幅改写文档前必须列出影响范围并等待用户确认。
+- 用户原始 repo-scoped 工程请求已覆盖的文档改动不重复确认；明显超范围破坏性改写才请求最小确认。
 - 不允许把历史上下文误删。
 - 不允许把未验证事实写入 verified knowledge。
 - 必须区分 updated / unchanged / needs-review / blocked。
 
-## Final Output Persistence Gate
+## Final Output Persistence Gate（仅持久化任务）
 
-Closeout Sync 必须在 Final Summary 前执行 `Final Output Persistence Gate`。该 gate 用来防止“最终交付物已经写到桌面 / 下载目录 / 临时目录，所以任务完成”这类漏项。
+只有 task-context/workflow persistence 已启用、用户明确要求保存上下文，或最终交付物本身要求归档时，Closeout Sync 才在 Final Summary 前执行 `Final Output Persistence Gate`。
 
 检查项：
 
 - `required_context_files`: run summary、run `resume-packet.md`、`artifact-links.md`、`evidence-manifest.md`、`runtime-output-ledger.md` 或 `runtime-output-ledger.jsonl`、run `runtime-output-sync.md`、`closeout-sync-report.md`。
 - `required_artifact_files`: 最终交付物副本或可审计 artifact link，以及可读 artifact manifest；JSON manifest 因本机环境不可读时，必须退回 Markdown manifest，并记录原因。
 - `final_output_artifact_copies`: 列出每个最终交付物的 artifact path / source path / sha256 / manifest status。
-- 没有 6 位任务编号不豁免项目级 task_id/run_id 持久化；未分配全局任务编号时仍必须使用 project-local `task_id` / `run_id` 保存。
+- 普通 Direct Execution 未分配 6 位任务编号是正常 `not-required`，无需 project-local task_id/run_id。
 - 若上述任一项缺失，`closeout_sync_gate_status=blocked|partial`、`final_response_allowed: false`，Final Summary 只能说明缺口和 planned paths，不能声称 done / completed / verified。
 
 ## 标准流程
@@ -81,8 +81,7 @@ Closeout Sync 必须在 Final Summary 前执行 `Final Output Persistence Gate`�
    KNOWLEDGE_ROOT proposal 面向长期知识。
 
 5. Proposal or Update
-   默认生成 proposal。
-   如果用户授权且路径明确，可以更新允许范围内的 Markdown。
+   原始工程请求已授权且路径明确时直接更新允许范围内的 Markdown；知识 promotion 继续 proposal-first。
 
 6. Evidence Check
    确保证据只以 manifest / artifact links 进入 Markdown。
@@ -111,9 +110,9 @@ Closeout Sync 必须在 Final Summary 前执行 `Final Output Persistence Gate`�
 14. Final Summary
    输出 closeout sync report。
 
-## 收尾写入确认
+## 收尾写入确认（仅缺失授权或高风险时）
 
-如需真实写 README、AGENTS.md、CLAUDE.md、docs、CONTEXT_ROOT 或 KNOWLEDGE_ROOT proposal，必须先用中文编号选项确认：
+如写入已包含在用户原始 repo-scoped 工程请求中，可直接更新相关 README、AGENTS.md、CLAUDE.md 或 docs；只有 KNOWLEDGE_ROOT、仓库外路径或高风险扩展才需要最小确认：
 
 ```text
 请选择收尾写入方式：
@@ -128,7 +127,7 @@ Closeout Sync 必须在 Final Summary 前执行 `Final Output Persistence Gate`�
    不直接改 README / AGENTS.md / docs，只列建议。
 
 4. 允许更新项目 Markdown
-   仅在 allowed paths 内更新 README / AGENTS.md / docs，删除或大改仍需单独确认。
+   仅在尚未由原始请求授权的 allowed paths 内更新 README / AGENTS.md / docs。
 ```
 
 ## 输出状态

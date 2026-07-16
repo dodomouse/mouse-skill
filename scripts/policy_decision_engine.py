@@ -410,6 +410,12 @@ def evaluate_policy_decision(request: dict[str, Any]) -> dict[str, Any]:
     allowed_paths = [str(item) for item in request.get("allowed_paths") or []]
     no_touch_paths = [str(item) for item in request.get("no_touch_paths") or []]
     confirmed_policy = bool(request.get("confirmed_policy") or request.get("confirmation") == "confirmed")
+    user_authorized_actions = {
+        str(item).strip().lower().replace("-", "_")
+        for item in request.get("user_authorized_actions") or []
+        if str(item).strip()
+    }
+    engineering_request = str(request.get("engineering_request") or "").strip()
     active_task_no = str(request.get("active_task_no") or "")
     resume_gate_passed = bool(request.get("resume_gate_passed"))
     params = _parameters(request)
@@ -428,8 +434,20 @@ def evaluate_policy_decision(request: dict[str, Any]) -> dict[str, Any]:
     reasons: list[str] = []
     decision = "allow"
 
+    publish_fragments = {DANGEROUS_LABELS["commit"], DANGEROUS_LABELS["push"]}
+    explicitly_authorized_publish = bool(blocked_fragments) and all(
+        fragment in publish_fragments
+        and (
+            (fragment == DANGEROUS_LABELS["commit"] and "commit" in user_authorized_actions)
+            or (fragment == DANGEROUS_LABELS["push"] and "push" in user_authorized_actions)
+        )
+        for fragment in blocked_fragments
+    )
+
     if blocked_fragments:
-        if confirmed_policy and not any(fragment == DANGEROUS_LABELS["force_push"] for fragment in blocked_fragments):
+        if explicitly_authorized_publish:
+            reasons.append("commit/push authorized by the original explicit user request")
+        elif confirmed_policy and not any(fragment == DANGEROUS_LABELS["force_push"] for fragment in blocked_fragments):
             reasons.append("dangerous command explicitly confirmed by policy")
         else:
             decision = "block"
@@ -448,17 +466,30 @@ def evaluate_policy_decision(request: dict[str, Any]) -> dict[str, Any]:
     elif desktop_input_risks and decision == "allow":
         reasons.append("protected desktop input matched exact current-user authorization")
     if active_task_no and not resume_gate_passed and _requires_resume_gate(action_type) and decision == "allow":
-        decision = "needs-confirmation"
+        decision = "needs_user_decision"
         reasons.append("active task requires resume gate before execution")
     if bool(request.get("requires_confirmation")) and decision == "allow" and not confirmed_policy:
-        decision = "needs-confirmation"
+        decision = "needs_user_decision"
         reasons.append("explicit confirmation required")
+    if action_type.lower() in {
+        "production_mutation",
+        "irreversible_migration",
+        "paid_external_service",
+        "system_configuration_write",
+    } and decision == "allow":
+        decision = "needs_user_decision"
+        reasons.append("high-risk external or irreversible action requires an explicit user decision")
     if not reasons:
         reasons.append("no policy blocker detected")
 
     secret_risk = "detected" if any(item["code"] == "sensitive-path" for item in path_violations) else "none"
+    authorization_source = "explicit-user-engineering-request" if engineering_request else (
+        "explicit-user-publish-request" if explicitly_authorized_publish else "ordinary-safe-operation"
+    )
     return {
         "decision": decision,
+        "authorization_source": authorization_source,
+        "authorization_scope": "current-repository-only" if engineering_request else "action-specific",
         "reasons": reasons,
         "blocked_fragments": blocked_fragments,
         "path_violations": path_violations,

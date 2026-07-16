@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/VERSION"
     },
-    "version": "0.4"
+    "version": "0.5"
   },
   "notes": {
-    "human_summary": "Verification 治理薄桥：使用 Superpowers completion preflight，但 acceptance matrix、evidence provenance、partial/blocked/unverified 语义与最终完成权限仍归 Wuyong Verification Gate。",
+    "human_summary": "Wuyong/Codex 原生 Verification Gate：实际命令、输出与退出码是完成证据；未运行或无法验证保留 partial/blocked/unverified。",
     "manual_review_required": false,
     "unknowns": []
   },

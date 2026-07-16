@@ -38,8 +38,38 @@ def main() -> int:
         problems.append("secret path must block and report secret risk")
 
     active_shell = evaluate_policy_decision({"action_type": "shell", "command": "pytest", "active_task_no": "123456", "resume_gate_passed": False})
-    if active_shell["decision"] != "needs-confirmation":
+    if active_shell["decision"] != "needs_user_decision":
         problems.append("active task shell/test command must need confirmation before resume gate")
+
+    repo_write = evaluate_policy_decision(
+        {
+            "action_type": "write_file",
+            "paths": ["src/feature.py"],
+            "allowed_paths": ["."],
+            "implementation_root": ".",
+            "engineering_request": "实现这个功能并补充测试",
+        }
+    )
+    if repo_write["decision"] != "allow":
+        problems.append("explicit engineering request must authorize ordinary repository-scoped writes")
+    if repo_write.get("authorization_source") != "explicit-user-engineering-request":
+        problems.append("repository-scoped write must report its implicit authorization source")
+
+    explicit_publish = evaluate_policy_decision(
+        {
+            "action_type": "git",
+            "command": "git push",
+            "user_authorized_actions": ["commit", "push"],
+        }
+    )
+    if explicit_publish["decision"] != "allow":
+        problems.append("an original explicit push request must not require duplicate confirmation")
+
+    production = evaluate_policy_decision(
+        {"action_type": "production_mutation", "command": "deploy and migrate"}
+    )
+    if production["decision"] != "needs_user_decision":
+        problems.append("production mutations must still require a user decision")
 
     right_click = evaluate_policy_decision(
         {"action_type": "computer_use.click", "parameters": {"mouse_button": "right"}}

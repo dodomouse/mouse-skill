@@ -120,7 +120,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "Public workflow modifier and required admission/control facade for executable wizard routes; control-only emits no runtime artifact, while admitted active slices may use bounded runtime state and foundation primitives under Verification Gate.",
+    "human_summary": "Public Managed Workflow modifier for explicit workflow/loop, multi-stage, persistence/resume and coordinated work; ordinary Direct Execution does not load it.",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -176,7 +176,7 @@
     "direct_activation": {
       "allowed": true,
       "normalization_target": "task-wizard+route_modifier=workflow-runtime",
-      "reason": "public workflow modifier plus required executable-route admission/control; direct calls normalize into the task-wizard lifecycle",
+      "reason": "public Managed Workflow modifier; direct calls normalize into the task-wizard lifecycle",
       "syntax": [
         "使用 $wuyong-workflow-runtime",
         "$wuyong-workflow-runtime workflow-runtime",
@@ -341,7 +341,7 @@
     "current_features": [
       "admission-before-artifact",
       "control-only-no-runtime-artifact",
-      "required-executable-route-admission-control",
+      "direct-execution-bypasses-workflow-admission",
       "public-workflow-modifier",
       "canonical-habit-profile-authority",
       "implicit-auto-profile-resolution",
@@ -509,7 +509,7 @@
     "intent_signatures": [
       "$wuyong-workflow-runtime",
       "workflow runtime",
-      "wizard-forced-workflow-runtime",
+      "wizard-managed-workflow-runtime",
       "动态工作流",
       "workflow harness",
       "runtime contract",
@@ -522,7 +522,7 @@
       "全仓 code-map",
       "repository-wide analysis",
       "ultra semantic sharding",
-      "wizard executable route requires workflow runtime control",
+      "wizard managed route requires workflow runtime control",
       "no-menu instruction analysis route",
       "continuous refill workflow control"
     ],
@@ -542,7 +542,7 @@
       "parallelizing across Playdown slices is forbidden; runtime only controls the current active slice"
     ],
     "when_to_use": [
-      "Use for admission/control on every executable wuyong-task-wizard route; control-only produces no runtime artifact.",
+      "Use for explicit workflow/loop, multi-stage, persistent/resume or coordinated-work-unit routes; control-only produces no runtime artifact.",
       "Use contract/runtime state only after admission returns contract-required or full-runtime and boundaries are satisfied.",
       "Use when the user explicitly requests wuyong-workflow-runtime, workflow harness, runtime contract, adversarial verification, tournament, or loop until done.",
       "Use when the wizard active slice needs code-map, repository-wide analysis, parallel verification, adversarial review, continuous refill, or ultra/workflow style orchestration.",
@@ -561,7 +561,7 @@
       "version_file": "wuyong-workflow-runtime/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.3"
+    "version": "1.4"
   },
   "validation": {
     "commands": [
@@ -607,7 +607,7 @@
         "plan-only without a Slice Contract"
       ],
       "should_trigger": [
-        "wizard executable route requires workflow runtime control",
+        "wizard managed route requires workflow runtime control",
         "use $wuyong-task-wizard and workflow runtime to split work units",
         "use $wuyong-workflow-runtime"
       ]

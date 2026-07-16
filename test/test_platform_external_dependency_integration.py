@@ -105,6 +105,9 @@ class PlatformExternalDependencyIntegrationTests(unittest.TestCase):
             "--check-external-dependencies",
             "--plan-external-dependencies",
             "--offline-external-dependencies",
+            "--with-superpowers",
+            "--check-superpowers",
+            "--plan-superpowers-install",
             "external_dependency_bootstrap.py",
         ):
             self.assertIn(marker, text)
@@ -220,6 +223,9 @@ class PlatformExternalDependencyIntegrationTests(unittest.TestCase):
                 "--check-external-dependencies",
                 "--plan-external-dependencies",
                 "--offline-external-dependencies",
+                "--with-superpowers",
+                "--check-superpowers",
+                "--plan-superpowers-install",
                 "external_dependency_bootstrap.py",
                 '"${installer_args[@]}"',
             ):
@@ -227,6 +233,20 @@ class PlatformExternalDependencyIntegrationTests(unittest.TestCase):
             bootstrap = text.index("external_dependency_bootstrap.py")
             migration = text.index("migrate_visible_skills.py")
             self.assertLess(bootstrap, migration, relative)
+
+    def test_default_platform_installers_do_not_select_superpowers(self):
+        windows = self.text("platform/windows/install.ps1")
+        self.assertIn('$withSuperpowers = $false', windows)
+        self.assertIn('elseif ($withSuperpowers) {', windows)
+        self.assertIn('$bootstrapArgs += @("--provider", "superpowers")', windows)
+        for relative in ("platform/linux/install.sh", "platform/macos/install.sh"):
+            text = self.text(relative)
+            self.assertIn("with_superpowers=false", text, relative)
+            self.assertRegex(
+                text,
+                r'(?:if|elif) \[\[ "\$with_superpowers" == true \]\]; then[\s\S]{0,200}bootstrap_args\+=\(--provider superpowers\)',
+                relative,
+            )
 
     def test_repo_scope_is_forwarded_to_bootstrap_instead_of_installing_user_tools(self):
         windows = self.text("platform/windows/install.ps1")

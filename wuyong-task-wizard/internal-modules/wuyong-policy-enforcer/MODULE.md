@@ -11,11 +11,15 @@ description: 内部统一权限闸门：在写文件、shell、git、browser、t
 
 ## 定位
 
-统一权限闸门。所有高风险动作前输出 allow / block / needs_user_decision。
+统一风险边界。普通 repo-scoped 工程请求使用隐式 `allow`，只有高风险边界才向用户显示 `needs_user_decision|block`。
 
 ## 核心约束
 
 - Lazy Load：只有当前 route / phase 需要时才读取本 skill 的 `SKILL.md`、references 或 templates。
+- 用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”时，原始请求已授权当前目标仓库内普通读取、相关写入、创建测试与本地验证；不得为这些动作逐项二次确认。
+- 普通允许决策可仅内部记录：`decision=allow`、`authorization_source=explicit-user-engineering-request`、`scope=current-repository-only`。
+- 只有仓库外写入、凭据/系统配置、生产、不可逆迁移、大规模数据删除、付费服务、目标仓库不明、业务冲突或未授权发布动作需要用户决策。force push 始终 block。
+- 用户已明确 commit/push 时，该原始指令就是对应动作授权；仍需 Verification、范围与 no-force-push 检查，但不重复询问同一意图。
 - Active Route Skills 只能列当前任务实际需要的 skill；`used` 必须有产物证据、runtime trace 或 evidence manifest 支撑。
 - 未被当前 route 使用时，状态必须是 `conditional-pending` 或 `not-applicable`。
 - 不记录、不移动、不复制 secret、cookie、token、password、private_key 或敏感材料。
@@ -54,7 +58,7 @@ description: 内部统一权限闸门：在写文件、shell、git、browser、t
 
 - 默认状态：`conditional-pending`。
 - 使用状态：只有当前阶段生成了本 skill 的产物，并在 runtime trace 或 evidence manifest 中有证据时，才能标记 `used`。
-- 阻塞状态：缺少 roots、allowed paths、no-touch paths、任务编号、证据目录或用户授权时，标记 `blocked` 或 `needs_user_decision`。
+- 阻塞状态：只有必要 root/边界确实缺失且继续会产生高风险时，标记 `blocked` 或 `needs_user_decision`；普通 Direct Execution 不因缺少任务编号、context/artifact 目录或完整合同而阻断。
 
 ## 交付与验证
 

@@ -5,7 +5,7 @@ description: 当用户需要把大型需求拆成从入口到验证闭环的薄�
 
 # wuyong-vertical-slice-planner
 
-`wuyong-vertical-slice-planner` 把大任务拆成能独立验证的最小纵切。
+`wuyong-vertical-slice-planner` 是 native Codex 的精简规划规则，把确实复杂的任务拆成可独立验证的最小纵切。普通小任务可直接使用轻量 slice，不强制生成正式计划文档或等待用户审批。
 
 ## 优先入口
 

@@ -66,8 +66,8 @@ EXPECTED_MODIFIERS = {
 }
 
 TARGET_VERSIONS = {
-    "wuyong-task-wizard": "2.30",
-    "wuyong-workflow-runtime": "1.3",
+    "wuyong-task-wizard": "2.31",
+    "wuyong-workflow-runtime": "1.4",
     "wuyong-habit-ultra": "0.7",
     "wuyong-loop-task": "0.3",
     "wuyong-optimize-test": "0.2",
@@ -80,18 +80,17 @@ REQUIRED_CONTRACTS: dict[str, dict[str, tuple[str, ...]]] = {
     "wuyong-task-wizard/SKILL.md": {
         "only public entry": ("唯一公开任务入口",),
         "instruction analysis": ("Instruction Analysis", "指令分析"),
-        "workflow admission": ("Workflow Admission / Control",),
+        "native default": ("default_method_provider: native-codex", "superpowers_required: false"),
+        "direct execution": ("Direct Execution：默认路径", "不要求 Workflow Admission"),
+        "managed workflow": ("Managed Workflow：按需路径", "Workflow Admission / Control"),
         "policy decision": ("Policy Decision",),
         "resume and recovery": ("Resume / Recovery", "恢复与承接"),
         "verification authority": ("Verification Gate",),
-        "project-local roots": (
-            "CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context",
-            "ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact",
-        ),
-        "control-only without runtime artifact": ("control-only", "no-runtime-artifact"),
+        "conditional persistence": ("Direct Execution 不因未创建这些目录而阻断最终回复",),
         "simplified Chinese output": ("简体中文",),
     },
     "wuyong-workflow-runtime/SKILL.md": {
+        "optional managed workflow": ("Managed Workflow", "Direct Execution"),
         "admission heading": ("Workflow Admission / Control",),
         "admission decisions": ("control-only", "contract-required", "full-runtime"),
         "admission before artifact": ("admission-before-artifact",),
@@ -161,14 +160,11 @@ CANONICAL_CALLS = (
     "$wuyong-task-wizard $wuyong-loop-task <task>",
 )
 
-EXPECTED_WIZARD_OUTPUT_FIELDS = (
-    "instruction_summary:",
-    "route:",
-    "workflow_control_decision:",
-    "current_slice:",
-    "delegation_summary:",
-    "verification_decision:",
-    "result_or_next_decision:",
+EXPECTED_WIZARD_OUTPUT_SECTIONS = (
+    "结果",
+    "主要修改",
+    "验证结果",
+    "剩余风险（仅存在时）",
 )
 
 REFERENCE_CONTRACTS: dict[str, tuple[str, ...]] = {
@@ -177,6 +173,7 @@ REFERENCE_CONTRACTS: dict[str, tuple[str, ...]] = {
         "public modifier surface",
         "control-only | contract-required | full-runtime | blocked",
         "no-runtime-artifact",
+        "native-primary",
         "effective target is 0..8",
     ),
     "wuyong-task-wizard/references/internal-skill-coverage.md": (
@@ -186,8 +183,9 @@ REFERENCE_CONTRACTS: dict[str, tuple[str, ...]] = {
         "不固定 Ultra",
     ),
     "wuyong-task-wizard/templates/task-wizard-output-template.md": (
-        "requested_modifiers",
-        "normalized_call",
+        "结果",
+        "主要修改",
+        "验证结果",
         "no-runtime-artifact",
     ),
     "wuyong-workflow-runtime/references/runtime-contract.md": (
@@ -197,7 +195,9 @@ REFERENCE_CONTRACTS: dict[str, tuple[str, ...]] = {
         "completion_authority: Verification Gate",
     ),
     "wuyong-workflow-runtime/references/wizard-integration.md": (
-        "required admission/control engine",
+        "不是普通 executable route 的 required admission/control engine",
+        "Direct Execution",
+        "Managed Workflow",
         "control-only",
         "no-runtime-artifact",
         "habit_profile_authority: wuyong-habit",
@@ -221,10 +221,10 @@ REFERENCE_CONTRACTS: dict[str, tuple[str, ...]] = {
     ),
     "prompt-packs/task-wizard.md": (
         "admission-before-artifact",
-        "no-runtime-artifact",
-        "declared_target_agent_count: 8",
-        "effective_target_agent_count: 0..8",
-        "每个 executable task / slice / resume start",
+        "default_method_provider: native-codex",
+        "superpowers_required: false",
+        "Direct Execution",
+        "Managed Workflow",
     ),
 }
 
@@ -234,10 +234,8 @@ REFERENCE_FORBIDDEN: dict[str, tuple[str, ...]] = {
         "selected_menu_branch 仍只能是",
         "habit_profile: ultra",
         "requested_skill: wuyong-habit-ultra",
-        "explicit-workflow-skill",
     ),
     "wuyong-workflow-runtime/references/wizard-integration.md": (
-        "是 optional_route_skill",
         "当前 1-6 菜单",
         "selected_menu_branch 仍只能是",
         "fallback 到 6",
@@ -390,8 +388,8 @@ def validate_docs_alignment() -> list[str]:
     for relative, text in (("README.md", readme), ("WUYONG_SKILL_CLUSTER.md", cluster)):
         if "三个显式 modifier" not in text:
             problems.append(f"{relative}: missing one-entry/three-modifier statement")
-    if not (ROOT / "RELEASE_NOTES_V8.3.md").is_file():
-        problems.append("RELEASE_NOTES_V8.3.md is missing")
+    if not (ROOT / "RELEASE_NOTES_V8.4.md").is_file():
+        problems.append("RELEASE_NOTES_V8.4.md is missing")
     stale_docs = {
         "wuyong-workflow-runtime/references/runtime-contract.md": (
             '"selected_menu_branch": "1"',
@@ -426,14 +424,14 @@ def validate_reference_contracts() -> list[str]:
     prompt = read_text("prompt-packs/task-wizard.md")
     try:
         output_section = prompt.split("### Default Output Shape", 1)[1]
-        block = output_section.split("```yaml\n", 1)[1].split("\n```", 1)[0]
+        block = output_section.split("```text\n", 1)[1].split("\n```", 1)[0]
     except IndexError:
-        problems.append("prompt-packs/task-wizard.md: missing Default Output Shape YAML block")
+        problems.append("prompt-packs/task-wizard.md: missing Default Output Shape text block")
     else:
         actual = tuple(line.strip() for line in block.splitlines() if line.strip())
-        if actual != EXPECTED_WIZARD_OUTPUT_FIELDS:
+        if actual != EXPECTED_WIZARD_OUTPUT_SECTIONS:
             problems.append(
-                "prompt-packs/task-wizard.md: default output must have exactly seven canonical fields "
+                "prompt-packs/task-wizard.md: default output must have exactly four concise sections "
                 f"{actual!r}"
             )
     return problems

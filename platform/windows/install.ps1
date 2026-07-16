@@ -7,6 +7,8 @@ $skipCodexTuiKeymapCheck = $false
 $externalDependencyMode = "ensure"
 $skipExternalDependencies = ($env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES -eq "1")
 $offlineExternalDependencies = $false
+$withSuperpowers = $false
+$superpowersOnly = $false
 $installScope = "user"
 $installerArgs = @()
 
@@ -26,6 +28,16 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $externalDependencyMode = "plan"
   } elseif ($arg -eq "--offline-external-dependencies") {
     $offlineExternalDependencies = $true
+  } elseif (($arg -eq "--with-superpowers") -or ($arg -eq "-WithSuperpowers")) {
+    $withSuperpowers = $true
+  } elseif ($arg -eq "--check-superpowers") {
+    $withSuperpowers = $true
+    $superpowersOnly = $true
+    $externalDependencyMode = "check"
+  } elseif ($arg -eq "--plan-superpowers-install") {
+    $withSuperpowers = $true
+    $superpowersOnly = $true
+    $externalDependencyMode = "plan"
   } elseif (($arg -eq "--scope") -or ($arg -eq "-Scope")) {
     if (($i + 1) -ge $args.Count) {
       throw "--scope requires user, codex-home, or repo."
@@ -197,6 +209,12 @@ if (-not $skipExternalDependencies) {
   $bootstrapArgs = @($bootstrap, "--mode", $externalDependencyMode, "--scope", $installScope, "--format", "text")
   if ($offlineExternalDependencies) {
     $bootstrapArgs += "--offline"
+  }
+  if ($superpowersOnly) {
+    $bootstrapArgs += @("--provider", "superpowers")
+  } elseif ($withSuperpowers) {
+    $bootstrapArgs += @("--provider", "cli-anything", "--provider", "ralph-loop")
+    $bootstrapArgs += @("--provider", "superpowers")
   }
   Invoke-Python3 -PythonArgs $bootstrapArgs | Out-Null
 }

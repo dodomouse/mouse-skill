@@ -14,7 +14,7 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "description": "唯一公开任务入口：无菜单完成指令分析、策略/路径边界、恢复承接、workflow admission、delegation handoff 与 Verification Gate。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "2.30"
+      "version": "2.31"
     },
     {
       "description": "公开 Ultra modifier：映射到 canonical wuyong-habit + profile=ultra，固定声明 target 8、effective 0..8、Downshift 与持续补位。",
@@ -38,7 +38,7 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "description": "Wizard 强制 admission/state/evidence engine；提供默认 10 轮的前台有界恢复，显式调用仍作为 modifier。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
-      "version": "1.3"
+      "version": "1.4"
     },
     {
       "description": "Test Co-change Gate：固定使用 <IMPLEMENTATION_ROOT>/test，映射行为改动与测试变更，并以真实验证或用户 waiver 收口。",

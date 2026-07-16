@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-07-14T19:00:28Z",
+  "generated_at": "2026-07-16T14:56:50Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -24,17 +24,17 @@
         "explicit scaffold gate",
         "explicit publish gate",
         "commit package",
-        "push requires separate confirmation",
+        "push when not explicitly requested by the user",
         "PR creation",
         "ordinary non-interrupt desktop input requires desktop-input-authorized:<exact-input>"
       ],
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:5fdb7092302f2581aa37d71ee69ad7e38b5b36a8e1aed93d541bb43173db8852",
+      "source_hash": "sha256:cab61dd2903ed175c7ecf990cf2ea7800eb8dc41324e312a76f965ee7c0da365",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "2.30",
+      "version": "2.31",
       "wizard_branches": []
     },
     {
@@ -60,7 +60,7 @@
       "risk_level": "high",
       "role": "execution-mode",
       "runs_commands": true,
-      "source_hash": "sha256:11e3371f88fb0439d896122f2ac619198cd51d36b5b89cf75d1a6e6adaf4c8b7",
+      "source_hash": "sha256:2db370f45934797303a332d6e964156641eda615343da3acdc1dd5de92cf69ee",
       "sync_status": "PASS",
       "uses_git": true,
       "version": "0.7",
@@ -162,10 +162,10 @@
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:9bc9de3cd953e6854e668d77f56150ca480dd52b16db2391b98a564ea2b4ce94",
+      "source_hash": "sha256:08912092cbd4fe5e7829d87b90e58e56576cade9c2c2e87ae84803ec69439670",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "1.3",
+      "version": "1.4",
       "wizard_branches": [
         "code-analysis",
         "large-playdown",
@@ -230,7 +230,7 @@
       "risk_level": "medium",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:ab67b1c167a164718473a9efbb876f4076dd0747e5f00e9e3f7bc739b4617ee8",
+      "source_hash": "sha256:44f5e5da7330642c0472d926c3c815abd0bbc874ac42a514c945c5207cc9d3ab",
       "sync_status": "PASS",
       "uses_git": false,
       "version": "0.3",

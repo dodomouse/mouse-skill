@@ -33,6 +33,7 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "external-projects" / "wuyong-external-capabilities.json"
 TRUSTED_PROVIDER_IDS = ("superpowers", "cli-anything", "ralph-loop")
+DEFAULT_PROVIDER_IDS = ("cli-anything", "ralph-loop")
 TRUSTED_DOMAINS = {"github.com", "pypi.org", "clianything.cc", "developers.openai.com"}
 INSTALL_TRANSACTION_MARKER = ".wuyong-install-transaction.json"
 INSTALL_LOCK_DIRECTORY = ".wuyong-install-locks"
@@ -334,8 +335,9 @@ def validate_manifest(payload: dict[str, Any]) -> list[str]:
             problems.append("provider must be an object")
             continue
         provider_id = str(item.get("id") or "")
-        if item.get("required") is not True:
-            problems.append(f"{provider_id}: required must be true")
+        expected_required = provider_id != "superpowers"
+        if item.get("required") is not expected_required:
+            problems.append(f"{provider_id}: required must be {expected_required!r}")
         if item.get("upgrade_policy") != "never":
             problems.append(f"{provider_id}: upgrade_policy must be never")
         if item.get("overwrite_policy") != "never":
@@ -350,6 +352,10 @@ def validate_manifest(payload: dict[str, Any]) -> list[str]:
         identity = item.get("canonical_identity") if isinstance(item.get("canonical_identity"), dict) else {}
         source = item.get("source") if isinstance(item.get("source"), dict) else {}
         if provider_id == "superpowers":
+            if item.get("activation_policy") != "explicit-or-opt-in":
+                problems.append("superpowers: activation_policy must be explicit-or-opt-in")
+            if item.get("runtime_default") != "disabled-unless-explicitly-selected":
+                problems.append("superpowers: runtime_default must disable implicit selection")
             if item.get("audited_versions") != {
                 "codex-plugin": TRUSTED_SUPERPOWERS_PLUGIN_VERSION,
                 "legacy-official-clone": TRUSTED_SUPERPOWERS_LEGACY_VERSION,
@@ -2166,7 +2172,7 @@ class ExternalDependencyManager:
         return True, ""
 
     def ensure(self, provider_ids: list[str] | None = None, *, offline: bool = False) -> dict[str, Any]:
-        selected = provider_ids or list(TRUSTED_PROVIDER_IDS)
+        selected = provider_ids or list(DEFAULT_PROVIDER_IDS)
         unknown = [provider_id for provider_id in selected if provider_id not in self.providers]
         if unknown:
             raise ValueError(f"unknown provider: {unknown[0]}")
@@ -2401,7 +2407,7 @@ class ExternalDependencyManager:
                 "exit_code": 0,
                 "reason": "repo scope cannot mutate user-level external providers",
             }
-        selected = provider_ids or list(TRUSTED_PROVIDER_IDS)
+        selected = provider_ids or list(DEFAULT_PROVIDER_IDS)
         if mode == "ensure":
             return self.ensure(selected, offline=offline)
         detected = [self.detect(provider_id, offline=offline) for provider_id in selected]

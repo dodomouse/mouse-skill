@@ -29,13 +29,13 @@ Windows 使用 `$env:WUYONG_TASK_CONTEXT_ROOT` 作为父目录时解析到 `$env
 - `ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`
 - `KNOWLEDGE_ROOT` 继续使用 explicit contract、`KNOWLEDGE_ROOT` 环境变量或 global root-defaults
 
-使用 `$wuyong-task-wizard` 时，任务正文上下文写入目标是硬约束：`CONTEXT_ROOT` 必须等于当前工程 `<IMPLEMENTATION_ROOT>/codex_context`。`TASK_CONTEXT_ROOT` 只保存全局轻量索引、resume 摘要、shared-memory 摘要和 path links，不是任务正文上下文主体。
+只有 Managed Workflow、resume/takeover、bounded loop 或用户明确要求持久化时，任务正文上下文写入目标才是硬约束：`CONTEXT_ROOT` 必须等于当前工程 `<IMPLEMENTATION_ROOT>/codex_context`。普通 Direct Execution 不创建任务正文上下文。
 
 wizard activation / resume / preflight / checkpoint / closeout 中，`CONTEXT_ROOT` / `ARTIFACT_ROOT` 的写入解析固定为当前工程 `IMPLEMENTATION_ROOT` 下的项目级默认，策略标记为 `project-local-only-no-context-artifact-fallback`；`CONTEXT_ROOT` / `ARTIFACT_ROOT` 环境变量、legacy global `context_root` / `artifact_root`、`CODEX_HOME`、`TASK_CONTEXT_ROOT` 或显式外部 context/artifact root 都不能把 wizard 写入目标带离当前工程。低层 helper 仍可显示这些 legacy / explicit 值用于诊断或 standalone compatibility；但一旦进入 wizard 写入路径，若缺少 `IMPLEMENTATION_ROOT` 或解析出的 roots 不是 `<IMPLEMENTATION_ROOT>/codex_context` / `<IMPLEMENTATION_ROOT>/codex_artifact`，必须返回 blocked / needs_user_decision，不得写入外部 context/artifact root。
 
 只要使用 wizard，当前工程 `codex_context` / `codex_artifact` 必须被创建或更新并记录执行状态；缺少 `IMPLEMENTATION_ROOT` 时 context/artifact root 保持 missing / blocked，环境变量和 legacy global context/artifact 只能作为 ignored diagnostics 显示，不得作为 fallback 或持久化证据。
 
-启动 `wuyong-task-wizard` 或其内置 habit 执行段时，只要 `IMPLEMENTATION_ROOT` 已确认，必须通过 deterministic helper 非破坏性创建或更新 `codex_context` / `codex_artifact`，写入 wizard activation / runtime-output-sync / artifact manifest 状态，并只在 README.md / AGENTS.md 缺失时补写最小治理文件。不得默认创建 `codex_knowledge`。
+只有持久化 route 激活时，才通过 deterministic helper 非破坏性创建或更新 `codex_context` / `codex_artifact`。Direct Execution 不调用 helper，也不因这些目录缺失而阻断。不得默认创建 `codex_knowledge`。
 
 ```bash
 python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py resolve-runtime-roots \
@@ -98,7 +98,7 @@ TASK_CONTEXT_ROOT/
 
 - `TASK_CONTEXT_ROOT` 只保存全局任务编号、path links、参数快照、resume 摘要、状态、route skill 状态、closeout footer 和 redacted task summary。
 - `TASK_CONTEXT_ROOT` 是全局轻量索引，不是项目上下文主体；具体 handoff、run summary、evidence manifest、artifact links、task-kb、closeout sync report 和 knowledge proposal 必须写入项目级 `CONTEXT_ROOT/<project_slug>/tasks/<task_id>/`。
-- 使用 `$wuyong-task-wizard` 时，上述项目级 `CONTEXT_ROOT` 必须解析为当前工程 `<IMPLEMENTATION_ROOT>/codex_context`；不得把任务正文上下文写入全局 `TASK_CONTEXT_ROOT`、legacy global context root、`CODEX_HOME` 或其他外部 context root。
+- 持久化 wizard route 中，项目级 `CONTEXT_ROOT` 必须解析为当前工程 `<IMPLEMENTATION_ROOT>/codex_context`；不得把任务正文上下文写入全局 `TASK_CONTEXT_ROOT`、legacy global context root、`CODEX_HOME` 或其他外部 context root。
 - `TASK_CONTEXT_ROOT` 不保存 raw logs、截图、trace、terminal transcript、secret、大型二进制证据或未授权项目材料。
 - 存在敏感资料、secret、raw evidence 或未授权写入风险时，未确认授权的 `TASK_CONTEXT_ROOT` 只能写 redacted stub、阻塞或降级当前对话输出。
 - 任务编号恢复不是公开菜单项；`$wuyong-task-wizard 123456` 直接进入 resume protocol。

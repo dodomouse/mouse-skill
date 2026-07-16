@@ -22,10 +22,16 @@
     "codex_context",
     "codex_artifact"
   ],
+  "policy_decision": {
+    "decision": "allow"
+  },
   "primary_goal": "Plan a host-mediated loop until the generic stop condition is reached.",
   "primary_output": "Loop state, iteration plan, loop delegation packet, evaluation and summary artifacts.",
   "slice_id": "slice-loop-planner-selftest",
   "status": "pending",
   "stop_when": "stop_signal true in an iteration result",
+  "test_oracle_contract": {
+    "status": "pass"
+  },
   "verification_command": "bash wuyong-workflow-runtime/scripts/self-test.sh"
 }

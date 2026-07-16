@@ -8,7 +8,7 @@
 
 `wuyong-workflow-runtime` 不再拥有独立底层 runner。底层 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives 统一来自 `wuyong-runtime-foundation`。
 
-v0.3 增加 deterministic workflow orchestration helper；v0.4 增加 compile-only Workflow Pattern Compiler；v0.5 增加 finding-level verification、evidence ledger、conflict matrix 和更严格 synthesis / closeout；v0.6 增加 Host-Mediated Execution Bridge、workflow status / next-action、closeout finding gate 和默认跨 work_unit dedupe；v0.6.1 稳定 CLI exit status；v0.7 增加 readonly ref matrix；v0.8 增加 host-mediated loop planner；v0.9 增加 state integrity/resume；v1.0 增加 Wizard Route UX Bridge；v1.1 增加 Explicit Auto Workflow Mode；当前 v1.3 兼容面增加 additive autonomous recovery v2：
+v0.3 增加 deterministic workflow orchestration helper；v0.4 增加 compile-only Workflow Pattern Compiler；v0.5 增加 finding-level verification、evidence ledger、conflict matrix 和更严格 synthesis / closeout；v0.6 增加 Host-Mediated Execution Bridge、workflow status / next-action、closeout finding gate 和默认跨 work_unit dedupe；v0.6.1 稳定 CLI exit status；v0.7 增加 readonly ref matrix；v0.8 增加 host-mediated loop planner；v0.9 增加 state integrity/resume；v1.0 增加 Wizard Route UX Bridge；v1.1 增加 Explicit Auto Workflow Mode；v1.3 增加 additive autonomous recovery v2；当前 v1.4 将 runtime 收口为按需 Managed Workflow，普通任务由 Direct Execution 绕过 admission：
 
 ```text
 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py
@@ -61,7 +61,7 @@ legacy_alias_used: true
 - 不适合：wizard blank startup、removed-menu compatibility input、clarification、plan-only、小型单文件 bugfix、publish-only。
 - 无真实 subagent delegation evidence 时，只能 partial 或 blocked，不能声称 workflow 已执行。
 
-## v0.4 / v0.5 / v0.6 / v0.7 / v0.8 / v0.9 / v1.0 / v1.1 / 当前 v1.3 用法
+## v0.4 / v0.5 / v0.6 / v0.7 / v0.8 / v0.9 / v1.0 / v1.1 / v1.3 / 当前 v1.4 用法
 
 1. wizard required workflow control 可先用 `workflow_wizard_bridge.py classify-route` / `recommend-pattern` / `build-wizard-route-packet` 生成 context-safe route decision；public menu removed，workflow-runtime 不变成 public menu。v1.0 final hardening route packet 可记录 provided refs / work_units / max_iterations 路径摘要、`branch_inference_status` 和 `wizard_next_action_record`，但不嵌入这些输入的原文。
 2. `compile-from-wizard` 或 `compile-from-slice` / `compile-ref-matrix-analysis` / `compile-from-work-units` 生成 Workflow Runtime Contract。
@@ -84,7 +84,7 @@ legacy_alias_used: true
 19. v1.1 显式 auto workflow 只在用户选择 workflow skill、workflow-runtime route 或 wizard Instruction Analysis 判定可执行 workflow route 时启用；`prepare-auto-workflow` 生成 auto packet 并 run-dry，`start-auto-workflow` 可调用 `auto-run` 或 background runtime。
 20. `workflowd.py` 是 project-local background runtime，不是旧 Supervisor / broker / bridge；没有 HTTP server、browser UI、tmux worker pool，不 commit、不 push。
 21. `auto_agent_driver.py --driver auto-host-readonly` 没有真实 backend 时返回 `host_capability_required`，不得 fake evidence；`external-agent-driver-gated` 默认 blocked。
-22. 当前 v1.3 普通 executable final-goal route 由 `autonomous_dispatcher.py initialize-from-wizard` 消费 provider-aware route decision并写入绑定 Slice/Policy/Oracle/Verifier 的状态；状态机上限 10 轮、无进展 2 轮或同因失败 3 次熔断。dispatcher 只做 admission/state/persistence/host handoff，不执行命令，不启动后台 daemon。状态 authority 与 runner telemetry authority 使用不同 host-only keys；admission 同时固定 implementation root/cwd、绝对 executable path/hash，handoff 给出 absolute cancellation deadline 和预留整树终止时间的命令 timeout。Windows Job Object 与 POSIX process group 都在正常/异常返回清理 descendants；POSIX 边界不等于防 `setsid()` 的 kernel sandbox。receipt 分开记录取消请求、进程终止与证据完成；只有截止前已请求取消的 overrun timeout 可作为 `unknown_outcome` 接纳，绝不能成为 completion candidate。usage/test counts 只接受签名 telemetry 与 canonical structured result，不接受 maker 自报。当前 bundled producer 无法提供整轮 token/cost，也不能为 behavior-write 独立生成 workspace diff，因此完整多轮执行固定 `host_capability_required`；admitted 只表示状态机合同成立。
+22. 当前 v1.4 只有显式 workflow/loop、多阶段长任务、持久化恢复或多个确需协调的 work units 才由 `autonomous_dispatcher.py initialize-from-wizard` 消费 route decision 并写入绑定 Slice/Policy/Oracle/Verifier 的状态；普通 Direct Execution 不进入该路径。状态机上限 10 轮、无进展 2 轮或同因失败 3 次熔断。dispatcher 只做 admission/state/persistence/host handoff，不执行命令，不启动后台 daemon。状态 authority 与 runner telemetry authority 使用不同 host-only keys；admission 同时固定 implementation root/cwd、绝对 executable path/hash，handoff 给出 absolute cancellation deadline 和预留整树终止时间的命令 timeout。Windows Job Object 与 POSIX process group 都在正常/异常返回清理 descendants；POSIX 边界不等于防 `setsid()` 的 kernel sandbox。receipt 分开记录取消请求、进程终止与证据完成；只有截止前已请求取消的 overrun timeout 可作为 `unknown_outcome` 接纳，绝不能成为 completion candidate。usage/test counts 只接受签名 telemetry 与 canonical structured result，不接受 maker 自报。当前 bundled producer 无法提供整轮 token/cost，也不能为 behavior-write 独立生成 workspace diff，因此完整多轮执行固定 `host_capability_required`；admitted 只表示状态机合同成立。
 23. 每个 attempt 绑定 action digest/hash；host result 与 reconciliation evidence 必须匹配 attempt/action。crash/timeout 的 unknown outcome 先通过 Runtime Observation reconciliation；非幂等未知副作用、Git/publish、凭据/生产 mutation、安全/Policy/Path block 均不自动 replay。maker/checker 通过仍只形成 Verification Gate candidate。
 
 `run-dry` 仍只是 plan + worker prompt emission，不是真实 workflow executed。真实 delegation 仍由 host-mediated route 执行；没有真实 agent evidence 时不能声明 workflow executed / completed。
@@ -95,7 +95,7 @@ v0.9 resume packet 只是继续执行指南；repair 只恢复已存在 artifact
 
 v1.0 wizard route packet 只是 UX bridge artifact；它不执行 workflow、不启动 agents、不初始化 foundation，除非 Policy Decision、Slice Contract 和 execution gate 允许。v1.0 final hardening 中 `compile-from-wizard --run-dry` 会先检查 foundation code root；缺失时返回 `planning_required`，不会假装 run-dry 成功。route packet / workflow contract 输出默认只写 `--runtime-root` 下的 runtime artifact root；显式 override 仍不能写 `codex_context`、`.git`、skill source 或 repo source paths。unknown task kind 默认输出 `needs-instruction-analysis` 或 `takeover`，不代表自动 takeover 执行。route packet、resume packet、checkpoint summary、cache result 和 loop stop 都不能替代 Verification Gate。
 
-v1.1 forced wizard workflow mode 不恢复 task-wizard 菜单：普通 instruction-analysis route 默认进入 `managed-auto-readonly` 准备态，`workflow_auto_authorization_source=wizard-forced-workflow-runtime`，`auto_background_runtime=false`，`auto_agent_execution=false`。`wuyong-workflow-runtime` 不变成 public menu item，`wuyong-runtime-foundation` 也不是 public menu item。managed-auto-within-contract 只在用户额外明确允许时启用，写任务仍受 Slice Contract、Policy Decision、allowed_files、no_touch、verification_command 和 Verification Gate 约束。workflow done 仍必须经过 Verification Gate evidence。
+V8.4 起普通 instruction-analysis route 使用 Direct Execution，不调用 workflow runtime。显式 modifier、多阶段长任务、持久化恢复或 bounded loop 才进入 Managed Workflow；新记录使用 `workflow_auto_authorization_source=explicit-workflow-skill|route_modifier-workflow-runtime|explicit-user-confirmation`。`wuyong-workflow-runtime` 不变成 public menu item；写任务仍受 Slice Contract、Policy Decision、allowed files/no-touch、verification command 和 Verification Gate 约束。
 
 ## v0.3 / v0.4 / v0.5 / v0.6 流程
 

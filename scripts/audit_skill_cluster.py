@@ -2570,51 +2570,33 @@ def check_healthcheck_coverage(problems: list[dict[str, str]]) -> None:
 
         "wuyong-task-wizard/SKILL.md": (
 
-            "请选择健康检查范围",
+            "healthcheck",
 
-            "wuyong-task-context",
+            "Direct Execution：默认路径",
 
-            "wuyong-context-budgeter",
+            "不创建 workflow runtime artifact",
 
-            "wuyong-correction-memory",
-
-            "conditional-pending",
-
-            "Healthcheck Result Matrix",
-
-            "final_healthcheck_decision",
+            "未实际运行验证命令，不得声称通过",
 
         ),
 
         "wuyong-task-wizard/references/routing-matrix.md": (
 
-            "healthcheck.quick",
+            "`healthcheck`",
 
-            "healthcheck.current-install",
+            "Direct Execution",
 
-            "healthcheck.full",
-
-            "healthcheck.full-install",
-
-            "--include-current-install",
-
-            "--check-installed",
-
-            "Healthcheck Result Matrix",
+            "native Codex verification",
 
         ),
 
         "wuyong-task-wizard/templates/task-wizard-output-template.md": (
 
-            "Healthcheck Result Matrix",
+            "结果",
 
-            "selected_healthcheck_mode",
+            "验证结果",
 
-            "final_healthcheck_decision",
-
-            "installed_skill_count",
-
-            "partial_or_unverified_items",
+            "unverified",
 
         ),
 
@@ -2644,13 +2626,11 @@ def check_healthcheck_coverage(problems: list[dict[str, str]]) -> None:
 
         "prompt-packs/task-wizard.md": (
 
-            "healthcheck.current-install",
+            "healthcheck",
 
-            "Healthcheck Result Matrix",
+            "Direct Execution",
 
-            "selected_healthcheck_mode",
-
-            "final_healthcheck_decision",
+            "真实命令输出和 exit code",
 
         ),
 
@@ -2724,7 +2704,7 @@ def check_slice_first_cluster_coverage(problems: list[dict[str, str]]) -> None:
 
     components still exist as internal support, but the default public protocol is
 
-    now Slice Contract first.
+    now native-first Direct Execution with a lightweight internal slice.
 
     """
 
@@ -2796,39 +2776,29 @@ def check_slice_first_cluster_coverage(problems: list[dict[str, str]]) -> None:
 
         "wuyong-task-wizard/SKILL.md": (
 
-            "Slice Contract",
+            "普通任务使用轻量内部 slice",
 
-            "Playdown Pipeline",
+            "Direct Execution：默认路径",
 
-            "Execution Gate",
+            "Managed Workflow：按需路径",
 
             "Verification Gate",
 
-            "Result Status",
+            "default_method_provider: native-codex",
 
-            "Next Action",
-
-            "只有当前 slice 状态为 done",
-
-            "6. 承接已有 Codex / 无上下文任务",
+            "explicit-user-engineering-request",
 
         ),
 
         "wuyong-task-wizard/templates/task-wizard-output-template.md": (
 
-            "Current Understanding",
+            "结果",
 
-            "Slice Contract",
-
-            "Playdown Pipeline",
-
-            "Execution Gate",
+            "主要修改",
 
             "Verification Gate",
 
-            "Result Status",
-
-            "Next Action",
+            "剩余风险",
 
         ),
 
@@ -2836,23 +2806,13 @@ def check_slice_first_cluster_coverage(problems: list[dict[str, str]]) -> None:
 
             "route slice template",
 
-            "Slice Contract",
+            "native Codex",
 
-            "Repro / Failure Signal",
+            "Direct Execution",
 
-            "Minimal Fix",
+            "Managed Workflow",
 
-            "Verification Command",
-
-            "analysis target",
-
-            "one primary output",
-
-            "plan-only first",
-
-            "playdown pipeline",
-
-            "default pipeline",
+            "Verification Gate",
 
         ),
 
@@ -2910,9 +2870,9 @@ def check_slice_first_cluster_coverage(problems: list[dict[str, str]]) -> None:
 
             "long/playdown execution",
 
-            "用户明确确认",
+            "用户原始工程请求已经授权",
 
-            "slice pipeline",
+            "Managed Workflow",
 
             "baseline target preference",
 
@@ -2940,13 +2900,15 @@ def check_slice_first_cluster_coverage(problems: list[dict[str, str]]) -> None:
 
         "scripts/run_task_wizard_selftest.py": (
 
-            "ambiguous-task-must-create-slice-contract",
+            "native-codex-default-provider",
 
-            "multi-goal-task-must-split",
+            "direct-execution-default",
+
+            "engineering-request-is-write-authorization",
+
+            "optional-superpowers-does-not-own-completion",
 
             "no-verification-no-done",
-
-            "over-change-budget-must-stop",
 
             "business-decision-must-ask-user",
 
@@ -2958,7 +2920,7 @@ def check_slice_first_cluster_coverage(problems: list[dict[str, str]]) -> None:
 
             "habit-lite-requires-two-adaptive-agents",
 
-            "full-requires-plan-only-and-user-confirmation",
+            "full-uses-original-engineering-authorization",
 
             "full-requires-four-adaptive-agents",
 
@@ -3235,7 +3197,7 @@ def check_internal_safety_coverage(problems: list[dict[str, str]]) -> None:
 
             "must not be in default wizard template",
 
-            "Slice Contract",
+            "轻量内部 slice",
 
         ),
 

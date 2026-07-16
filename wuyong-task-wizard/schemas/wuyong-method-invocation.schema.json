@@ -3,37 +3,56 @@
   "additionalProperties": false,
   "properties": {
     "compatibility_status": {"type": "string"},
-    "decision": {"enum": ["use-provider", "use-fallback", "blocked"]},
+    "decision": {
+      "enum": [
+        "external-selected",
+        "external-unavailable-native-fallback",
+        "blocked-by-risk-policy",
+        "use-provider",
+        "use-fallback",
+        "blocked"
+      ]
+    },
     "effective_permissions": {"items": {"type": "string"}, "type": "array"},
     "execution_claim": {"const": "not_executed"},
-    "fallback": {
-      "additionalProperties": false,
-      "properties": {
-        "module": {"type": "string"},
-        "reason": {"type": "string"},
-        "status": {"enum": ["standby", "ready", "not_started"]}
-      },
-      "required": ["module", "reason", "status"],
-      "type": "object"
-    },
+    "fallback": {"$ref": "#/$defs/nativeFallback"},
     "forbidden_actions": {"items": {"type": "string"}, "type": "array"},
     "host_catalog_digest": {"pattern": "^[0-9a-f]{64}$", "type": "string"},
     "input_ref": {"type": "string"},
-    "invocation_mode": {"enum": ["external_primary", "legacy_fallback", "blocked"]},
+    "invocation_mode": {
+      "enum": [
+        "external_selected",
+        "native_fallback",
+        "blocked_by_risk_policy",
+        "external_primary",
+        "legacy_fallback",
+        "blocked"
+      ]
+    },
     "invocation_status": {"enum": ["ready_for_host", "not_started"]},
     "method_invocation_id": {"pattern": "^mi-[0-9a-f]{16}$", "type": "string"},
+    "native_fallback": {"$ref": "#/$defs/nativeFallback"},
     "phase": {"type": "string"},
     "policy_decision_id": {"minLength": 1, "type": "string"},
     "provider_evidence": {"items": {"type": "string"}, "type": "array"},
-    "provider_id": {"const": "superpowers"},
+    "provider_id": {"minLength": 1, "type": "string"},
     "provider_install_kind": {"type": "string"},
     "provider_observation_sha256": {"pattern": "^(?:|[0-9a-f]{64})$", "type": "string"},
     "provider_receipt_path": {"type": "string"},
     "provider_receipt_sha256": {"pattern": "^(?:|[0-9a-f]{64})$", "type": "string"},
-    "provider_skill": {"pattern": "^superpowers:", "type": "string"},
+    "provider_selection_status": {
+      "enum": [
+        "native-primary",
+        "external-selected",
+        "external-unavailable-native-fallback",
+        "not-required",
+        "blocked-by-risk-policy"
+      ]
+    },
+    "provider_skill": {"minLength": 1, "type": "string"},
     "provider_status": {"type": "string"},
     "provider_version": {"type": "string"},
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"enum": ["1.0", "2.0"]},
     "wuyong_envelope": {
       "additionalProperties": false,
       "properties": {
@@ -57,6 +76,18 @@
       "type": "object"
     }
   },
+  "$defs": {
+    "nativeFallback": {
+      "additionalProperties": false,
+      "properties": {
+        "module": {"type": "string"},
+        "reason": {"type": "string"},
+        "status": {"enum": ["standby", "ready", "not_started"]}
+      },
+      "required": ["module", "reason", "status"],
+      "type": "object"
+    }
+  },
   "required": [
     "schema_version",
     "method_invocation_id",
@@ -71,6 +102,7 @@
     "provider_status",
     "compatibility_status",
     "decision",
+    "provider_selection_status",
     "invocation_mode",
     "invocation_status",
     "input_ref",
@@ -78,11 +110,11 @@
     "host_catalog_digest",
     "provider_evidence",
     "wuyong_envelope",
-    "fallback",
+    "native_fallback",
     "effective_permissions",
     "forbidden_actions",
     "execution_claim"
   ],
-  "title": "Wuyong MethodInvocation",
+  "title": "Wuyong Provider-Neutral MethodInvocation",
   "type": "object"
 }

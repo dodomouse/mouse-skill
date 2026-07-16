@@ -41,13 +41,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/scripts/self-test.sh"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-bugfix-discipline",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "Bugfix 治理薄桥：通用 debugging/TDD 委派给 Superpowers，Wuyong 保留 Policy、Path、Test Oracle、evidence、Verification 与 fallback。"
+        "Native Codex bugfix：稳定复现、根因、最小修复、回归测试、验证和影响检查。"
       ]
     },
     {
@@ -263,7 +263,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/self-test.sh"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-closeout-sync",
         "该能力与当前任务无关"
@@ -317,7 +317,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "when_not_to_load": [
         "没有 diff、PR、branch、commit 或用户提供 review target",
         "用户只要 code map、接口地图或测试覆盖地图",
@@ -497,13 +497,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/scripts/self-test.sh"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-diagnose-loop",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "诊断治理薄桥：通用 root-cause 方法使用 superpowers:systematic-debugging，Wuyong 保留 Runtime Observation、Path/Policy、failure evidence 与 fallback。"
+        "Native Codex 诊断循环：复现、最小化、证据假设、根因、最小修复与回归。"
       ]
     },
     {
@@ -767,13 +767,13 @@
       "validation_commands": [
         "python3 wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/scripts/self-test.py"
       ],
-      "version": "0.2",
+      "version": "0.3",
       "when_not_to_load": [
         "纯问答且不执行工程方法",
         "provider 与 fallback 均不相关"
       ],
       "when_to_load": [
-        "任务 phase 需要 Superpowers debugging、TDD、planning、review 或 verification 方法，并且必须保留 Wuyong 治理 envelope 时。"
+        "用户显式选择 Superpowers 等外部方法 provider，并保留 Wuyong 治理与 native fallback 时。"
       ]
     },
     {
@@ -1245,7 +1245,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
         "该能力与当前任务无关"
@@ -1539,7 +1539,7 @@
     {
       "module_id": "wuyong-task-context",
       "owner": "wuyong-task-wizard",
-      "version": "0.14",
+      "version": "0.15",
       "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "capability": "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
@@ -1640,13 +1640,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/self-test.sh"
       ],
-      "version": "5.8",
+      "version": "5.9",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-task-playdown",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "当用户需要把大型工程、迁移、验证或长期推进任务拆成前后关联的小任务，并通过 Supervisor、one-shot Worker、三阶段执行、gate、blocker、wave、recovery task、ARTIFACT_ROOT 证据分流和 final_summary 进行可审计、可恢复、可收口的多轮串行任务编排时使用。"
+        "多阶段长任务、持久化恢复或多个 work units 需要 native Codex Managed Workflow 编排时使用。"
       ]
     },
     {
@@ -1686,13 +1686,13 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-tdd-slice/scripts/self-test.sh"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-tdd-slice",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "TDD 治理薄桥：通用 RED/GREEN 使用 superpowers:test-driven-development，Wuyong 保留 Test Oracle、Test Co-change、路径、artifact 与 Verification handoff。"
+        "协议、算法、数据转换、状态机、兼容和复杂边界适合 native risk-adaptive TDD 时使用。"
       ]
     },
     {
@@ -1788,7 +1788,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/scripts/self-test.sh"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-verification-orchestrator",
         "该能力与当前任务无关"
@@ -1834,7 +1834,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.sh"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-vertical-slice-planner",
         "该能力与当前任务无关"

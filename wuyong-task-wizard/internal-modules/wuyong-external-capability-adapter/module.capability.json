@@ -11,10 +11,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/VERSION"
     },
-    "version": "0.2"
+    "version": "0.3"
   },
   "notes": {
-    "human_summary": "复验 Superpowers canonical live observation，生成 MethodInvocation，并保留 Wuyong 治理 envelope 与 fallback。",
+    "human_summary": "显式选择外部方法 provider 时复验 identity/trust，生成 provider-neutral MethodInvocation v2；默认路径不加载并保留 native Codex fallback。",
     "manual_review_required": false,
     "unknowns": []
   },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate supervisor flags are not part of default slice-first wizard output."""
+"""Validate removed Supervisor flags are absent from native-first output."""
 
 from __future__ import annotations
 
@@ -13,9 +13,11 @@ def main() -> int:
     wizard = (ROOT / "wuyong-task-wizard" / "SKILL.md").read_text(encoding="utf-8")
     template = (ROOT / "wuyong-task-wizard" / "templates" / "task-wizard-output-template.md").read_text(encoding="utf-8")
     problems: list[str] = []
-    for needle in ("Slice Contract", "Execution Gate", "Verification Gate", "Result Status", "Next Action"):
+    for needle in ("Direct Execution：默认路径", "Verification Gate", "结果", "主要修改", "验证结果"):
         if needle not in wizard + template:
-            problems.append(f"missing slice-first marker {needle}")
+            problems.append(f"missing native-first marker {needle}")
+    if "blocked-control-plane-removed" not in wizard:
+        problems.append("missing removed Supervisor compatibility marker")
     for forbidden in ("Supervisor Mode Status", "Worker Cohort Status"):
         if forbidden in template:
             problems.append(f"default template should not expose {forbidden}")

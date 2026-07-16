@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Validate slice-first task-wizard contracts.
+"""Validate native-first task-wizard contracts.
 
 This selftest intentionally checks deterministic source contracts and a small
 state machine instead of role-playing a wizard run. The default behavior must be
-instruction-analysis first, no public menu, slice-first, verification-gated, and
-governed by the adaptive habit floor policy.
+instruction-analysis first, no public menu, Direct Execution by default,
+risk-driven confirmation, verification-gated, and governed by the adaptive
+habit preference policy.
 
 Healthcheck coverage markers retained for cluster audit:
 --include-current-install
@@ -146,11 +147,15 @@ def run_state_machine_cases(problems: list[str]) -> None:
 
     full_contract = {
         "pipeline_mode": "full-auto-playdown",
-        "plan_only_done": True,
-        "user_confirmed": False,
+        "authorization_source": "explicit-user-engineering-request",
+        "high_risk_action": False,
     }
-    full_allowed = full_contract["pipeline_mode"] == "full-auto-playdown" and full_contract["plan_only_done"] and full_contract["user_confirmed"]
-    assert_equal(full_allowed, False, "full-requires-plan-only-and-user-confirmation", problems)
+    full_allowed = (
+        full_contract["pipeline_mode"] == "full-auto-playdown"
+        and full_contract["authorization_source"] == "explicit-user-engineering-request"
+        and not full_contract["high_risk_action"]
+    )
+    assert_equal(full_allowed, True, "engineering-request-authorizes-managed-execution", problems)
 
 
 def main() -> int:
@@ -194,10 +199,9 @@ def main() -> int:
         combined_wizard,
         [
             "explicit optional gate",
-            "plan-only",
-            "写入授权",
-            "Publish Package Gate",
-            "push 必须 separate confirmation",
+            "原始指令就是相应授权",
+            "force push 始终禁止",
+            "风险驱动 Policy Decision",
         ],
         "explicit-optional-gates",
         problems,
@@ -205,14 +209,7 @@ def main() -> int:
 
     contains(
         combined_wizard,
-        [
-            "Slice Contract",
-            "Current Understanding",
-            "Execution Gate",
-            "Verification Gate",
-            "Result Status",
-            "Next Action",
-        ],
+        ["结果", "主要修改", "验证结果", "剩余风险", "Verification Gate"],
         "wizard-output-structure",
         problems,
     )
@@ -231,23 +228,33 @@ def main() -> int:
     )
 
     scenarios = {
-        "ambiguous-task-must-create-slice-contract": ["模糊", "Slice Contract", "不直接执行"],
-        "multi-goal-task-must-split": ["多个目标", "拆成多个 slices"],
-        "no-verification-no-done": ["没有 verification_command", "最多只能是 `unverified`"],
-        "over-change-budget-must-stop": ["超过 `max_change_budget`", "`out_of_scope`"],
-        "business-decision-must-ask-user": ["业务判断", "`blocked`"],
+        "native-codex-default-provider": [
+            "default_method_provider: native-codex",
+            "superpowers_default_enabled: false",
+            "superpowers_required: false",
+        ],
+        "direct-execution-default": [
+            "Direct Execution：默认路径",
+            "不要求 Workflow Admission",
+            "不创建 workflow runtime artifact",
+        ],
+        "engineering-request-is-write-authorization": [
+            "explicit-user-engineering-request",
+            "current-repository-only",
+            "默认连续执行",
+        ],
+        "optional-superpowers-does-not-own-completion": [
+            "只有用户明确写出“使用 Superpowers”",
+            "回退 native Codex",
+            "不能取得 Verification Gate",
+        ],
+        "no-verification-no-done": ["未运行验证命令时写 `unverified`", "Verification Gate"],
+        "business-decision-must-ask-user": ["业务冲突", "最小问题原则"],
         "readonly-slices-can-auto-continue": ["read-only", "auto-readonly"],
         "write-slice-requires-contract": ["write slices", "allowed_files", "verification_command"],
         "failed-verification-stops-pipeline": ["验证失败", "停止"],
-        "slice-lifecycle-must-print-full-list": [
-            "Slice Progress Ledger",
-            "slice_start",
-            "slice_complete",
-            "完整 `slices` 列表",
-            "current_slice_index",
-            "total_slice_count",
-        ],
-        "healthcheck-command-not-run-no-pass": ["没有实际运行命令", "不能把结果写成 PASS"],
+        "direct-output-is-four-sections": ["结果", "主要修改", "验证结果", "剩余风险"],
+        "healthcheck-command-not-run-no-pass": ["未实际运行验证命令，不得声称通过", "exit code"],
         "habit-lite-requires-two-adaptive-agents": [
             "canonical_skill: wuyong-habit",
             "forced_profile: lite",
@@ -260,7 +267,10 @@ def main() -> int:
             "baseline_is_preference_not_hard_floor: true",
             "cleanup_previous_slice_agents_before_spawn: true",
         ],
-        "full-requires-plan-only-and-user-confirmation": ["plan-only", "用户明确确认"],
+        "full-uses-original-engineering-authorization": [
+            "用户原始工程请求已经授权",
+            "不要求先完成 plan-only 或再次确认",
+        ],
         "full-requires-four-adaptive-agents": [
             "canonical_skill: wuyong-habit",
             "forced_profile: full",
@@ -294,18 +304,19 @@ def main() -> int:
         ],
     }
     source_by_case = {
-        "ambiguous-task-must-create-slice-contract": combined_wizard,
-        "multi-goal-task-must-split": combined_wizard,
+        "native-codex-default-provider": combined_wizard,
+        "direct-execution-default": combined_wizard,
+        "engineering-request-is-write-authorization": combined_wizard,
+        "optional-superpowers-does-not-own-completion": combined_wizard,
         "no-verification-no-done": combined_wizard,
-        "over-change-budget-must-stop": combined_wizard,
         "business-decision-must-ask-user": combined_wizard,
         "readonly-slices-can-auto-continue": combined_pipeline,
         "write-slice-requires-contract": combined_pipeline,
         "failed-verification-stops-pipeline": combined_pipeline,
-        "slice-lifecycle-must-print-full-list": "\n".join([combined_wizard, combined_pipeline, template]),
+        "direct-output-is-four-sections": "\n".join([combined_wizard, template]),
         "healthcheck-command-not-run-no-pass": combined_wizard,
         "habit-lite-requires-two-adaptive-agents": canonical_habit + "\n" + canonical_habit_config + "\n" + lite + "\n" + lite_config,
-        "full-requires-plan-only-and-user-confirmation": full + "\n" + full_config,
+        "full-uses-original-engineering-authorization": full + "\n" + full_config,
         "full-requires-four-adaptive-agents": canonical_habit + "\n" + canonical_habit_config + "\n" + full + "\n" + full_config,
         "ultra-requires-eight-adaptive-agents": canonical_habit + "\n" + canonical_habit_config + "\n" + ultra + "\n" + ultra_config,
         "all-habit-modes-adaptive-no-static-cap": combined_habits,

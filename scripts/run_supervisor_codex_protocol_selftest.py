@@ -15,9 +15,13 @@ def main() -> int:
         print("FAIL supervisor codex protocol selftest")
         print("- supervisor status must not be in default wizard template")
         return 1
-    if "Slice Contract" not in wizard:
+    if "blocked-control-plane-removed" not in wizard:
         print("FAIL supervisor codex protocol selftest")
-        print("- wizard missing Slice Contract marker")
+        print("- wizard missing removed Supervisor compatibility marker")
+        return 1
+    if "轻量内部 slice" not in wizard:
+        print("FAIL supervisor codex protocol selftest")
+        print("- wizard missing 轻量内部 slice boundary marker")
         return 1
     print("PASS supervisor codex protocol selftest")
     return 0

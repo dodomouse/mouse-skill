@@ -54,6 +54,7 @@ def _normalized_v2_intent(
     authorization_source = str(base_decision.get("workflow_auto_authorization_source") or "")
     authorized_sources = {
         "wizard-forced-workflow-runtime",
+        "explicit-workflow-skill",
         "legacy-direct-call-normalized-to-route-modifier",
         "route_modifier-workflow-runtime",
         "explicit-user-confirmation",

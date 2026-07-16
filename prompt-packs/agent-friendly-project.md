@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Guide the `wuyong-task-wizard` agent-friendly scaffold explicit optional gate through a safe plan-only or scaffold-authorized project start.
+Guide the `wuyong-task-wizard` agent-friendly scaffold explicit optional gate through a risk-driven, scaffold-authorized project start; plan-only is used only when explicitly requested or when a material safety boundary is unresolved.
 
 ## Use When
 
@@ -57,13 +57,12 @@ CI 需求：
 
 执行规则：
 
-1. 最多先问 5 个关键问题，优先确认项目目标、目标目录、技术栈、allowed/no-touch、validation commands。
-2. 默认 `plan-only`，只输出计划，不写文件。
-3. 只有目标目录、写入授权、文件清单、allowed/no-touch 和 validation commands 都确认后，才进入 `scaffold-authorized`。
+1. 用户明确请求 scaffold 且目标目录、范围和验收可从请求或仓库约定确定时，原始请求就是相应写入授权，直接进入 `scaffold-authorized`。
+2. 只有目标目录不明、仓库外写入、no-touch 冲突或业务目标冲突会实质影响正确性/风险时才提出最小问题；不要为普通技术栈或文件细节重复确认。
+3. 仅用户明确选择 `plan-only` 或高风险边界未解决时保持只读；不得把它作为所有 scaffold 的默认停点。
 4. 不覆盖已有文件。
-5. 不初始化 git。
-6. 不 commit。
-7. 不 push。
+5. 不自动 git init。
+6. 不自动 commit / push。
 8. 不创建 PR。
 9. 不写敏感凭据或 private session material。
 10. raw evidence 不进入 Markdown context。

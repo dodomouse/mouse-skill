@@ -101,13 +101,13 @@ require_file "scripts/auto_agent_driver.py"
 require_file "../scripts/run_workflow_runtime_release_readiness.py"
 
 version="$(tr -d '\r\n' < "$skill_dir/VERSION")"
-[[ "$version" == "1.3" ]] || fail "VERSION must be 1.3"
+[[ "$version" == "1.4" ]] || fail "VERSION must be 1.4"
 
 cd "$repo_dir"
 python3 scripts/validate_skill_capabilities.py --schema >/dev/null
 
 require_contains "SKILL.md" "name: wuyong-workflow-runtime"
-require_contains "SKILL.md" "强制 admission/control engine"
+require_contains "SKILL.md" "Direct Execution 不要求一次"
 require_contains "SKILL.md" "不创建独立 lifecycle"
 require_contains "SKILL.md" "admission-before-artifact"
 require_contains "SKILL.md" "no-runtime-artifact"
@@ -116,21 +116,14 @@ require_contains "SKILL.md" "full-runtime"
 require_contains "SKILL.md" "active_slice_limit: 1"
 require_contains "SKILL.md" "requested_habit_profile: lite | full | ultra | auto"
 require_contains "SKILL.md" "habit_profile_authority: wuyong-habit"
-require_contains "SKILL.md" 'canonical `wuyong-habit` 是 sole authority'
-require_contains "SKILL.md" "effective_target_agent_count:"
-require_contains "SKILL.md" "wuyong-runtime-foundation"
-require_contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation"
-require_contains "SKILL.md" "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime"
-require_contains "SKILL.md" "runtime_agent_id"
-require_contains "SKILL.md" "host_capability_required"
-require_contains "SKILL.md" "workflow_wizard_bridge.py"
-require_contains "SKILL.md" "workflow_orchestrator.py"
-require_contains "SKILL.md" "workflow_pattern_compiler.py"
-require_contains "SKILL.md" "## Bounded Loop"
-require_contains "SKILL.md" "## Resume / Recovery"
-require_contains "SKILL.md" "completion_candidate: completed | partial | blocked | unverified"
+require_contains "SKILL.md" "wuyong-runtime-foundation.spawn-driver"
+require_contains "SKILL.md" "runtime_agent_id|spawn_call_id"
+require_contains "SKILL.md" "role checklist"
+require_contains "SKILL.md" "## Bounded Recovery"
+require_contains "SKILL.md" "## Resume 与 Evidence"
+require_contains "SKILL.md" "partial|blocked|unverified"
 require_contains "SKILL.md" "completion_authority: Verification Gate"
-require_contains "SKILL.md" "不在 control-only 生成 runtime artifact"
+require_contains "SKILL.md" "兼容/显式检查，不创建 artifact"
 require_contains "references/runtime-contract.md" "Role-only plans, same-session role play"
 require_contains "references/runtime-contract.md" "finding_index_path"
 require_contains "references/runtime-contract.md" "host_delegation_packet_path"
@@ -141,8 +134,8 @@ require_contains "references/workflow-patterns.md" "finding-level verifier"
 require_contains "references/workflow-patterns.md" "cross-work-unit"
 require_contains "references/workflow-patterns.md" "ref matrix"
 require_contains "references/workflow-patterns.md" "loop planner"
-require_contains "references/wizard-integration.md" "不是 public entry 或 menu item"
-require_contains "references/wizard-integration.md" "wizard_next_action_record"
+require_contains "references/wizard-integration.md" "Managed Workflow modifier"
+require_contains "references/wizard-integration.md" "Direct Execution"
 require_contains "references/wizard-integration.md" "workflow_wizard_bridge.py"
 require_contains "scripts/workflow_pattern_compiler.py" "compile-ref-matrix-analysis"
 require_contains "scripts/workflow_pattern_compiler.py" "loop_planner_supported"
@@ -178,15 +171,30 @@ require_contains "scripts/workflow_orchestrator.py" "export-checkpoint-summary"
 require_contains "templates/workflow-runtime-contract.json" "\"canonical_habit_skill\": \"wuyong-habit\""
 
 tmp_root="$(mktemp -d)"
+tmp_root="$(cd "$tmp_root" && pwd -P)"
 trap 'rm -rf "$tmp_root"' EXIT
 refs_plain="$tmp_root/sample-refs.json"
 refs_list_plain="$tmp_root/sample-refs-list.json"
 contract_plain="$tmp_root/sample-workflow-contract.txt"
 work_units_plain="$tmp_root/sample-work-units.txt"
+wizard_intent_analysis_ready="$tmp_root/sample-wizard-intent-analysis-ready.json"
 cp "$skill_dir/selftests/sample-refs.json" "$refs_plain"
 cp "$skill_dir/selftests/sample-refs-list.json" "$refs_list_plain"
 cp "$skill_dir/selftests/sample-workflow-contract.json" "$contract_plain"
 cp "$skill_dir/selftests/sample-work-units.json" "$work_units_plain"
+python3 - "$skill_dir/selftests/sample-wizard-intent-analysis.json" "$work_units_plain" "$wizard_intent_analysis_ready" <<'PY'
+import json, sys
+intent = json.load(open(sys.argv[1], encoding="utf-8"))
+work_units = json.load(open(sys.argv[2], encoding="utf-8"))["work_units"]
+intent["materialized_work_units"] = work_units
+intent["canonical_habit_resolution"] = {
+    "canonical_habit_skill": "wuyong-habit",
+    "habit_profile": "full",
+}
+with open(sys.argv[3], "w", encoding="utf-8") as fh:
+    json.dump(intent, fh, ensure_ascii=False, sort_keys=True, indent=2)
+    fh.write("\n")
+PY
 
 impl="$tmp_root/project"
 context_root="$impl/codex_context"
@@ -329,7 +337,7 @@ if missing:
 current_features = {
     "admission-before-artifact",
     "control-only-no-runtime-artifact",
-    "required-executable-route-admission-control",
+    "direct-execution-bypasses-workflow-admission",
     "public-workflow-modifier",
     "canonical-habit-profile-authority",
     "implicit-auto-profile-resolution",
@@ -950,6 +958,10 @@ PY
 python3 - "$tmp_root/wizard-intent-unknown.json" <<'PY'
 import json,sys
 payload={
+  "canonical_habit_resolution": {
+    "canonical_habit_skill": "wuyong-habit",
+    "habit_profile": "full"
+  },
   "has_materialized_work_units": False,
   "has_refs": False,
   "preferred_pattern": "",
@@ -1134,7 +1146,7 @@ assert data["wizard_next_action_record"]["executes_workflow"] is False, data
 PY
 python3 "$wizard_bridge" build-wizard-route-packet \
   --slice-contract "$slice_contract" \
-  --intent "$wizard_intent_analysis" \
+  --intent "$wizard_intent_analysis_ready" \
   --implementation-root "$impl" \
   --runtime-root "$runtime_root" \
   --output-root "$wizard_output_root" \
@@ -1208,9 +1220,10 @@ python3 "$wizard_bridge" build-wizard-route-packet \
 python3 - "$tmp_root/wizard-route-packet-none.json" <<'PY'
 import json,sys
 data=json.load(open(sys.argv[1]))
-assert data["route_recommendation"] == "no-workflow", data
-assert data["route_modifier"] == "none", data
-assert data["optional_route_skills"] == [], data
+assert data["status"] == "not_applicable_non_executable", data
+assert data["workflow_control_status"] == "not-required", data
+assert data["route_packet_created"] is False, data
+assert data["artifact_paths"] == {}, data
 PY
 python3 "$wizard_bridge" build-wizard-route-packet \
   --slice-contract "$ref_slice_contract" \
@@ -1354,8 +1367,8 @@ data=json.load(open(sys.argv[1]))
 assert data["status"] == "wizard_workflow_run_dry_ready", data
 assert data["execution_claim"] == "not_executed", data
 assert data["workflow_execution_mode"] == "managed-auto-readonly", data
-assert data["workflow_auto_authorization_source"] == "wizard-forced-workflow-runtime", data
-assert data["auto_agent_execution"] is False, data
+assert data["workflow_auto_authorization_source"] == "explicit-workflow-skill", data
+assert data["auto_agent_execution"] is True, data
 assert data["host_delegation_packet_path"], data
 assert data["result_intake_manifest_path"], data
 record=data["wizard_next_action_record"]
@@ -1366,6 +1379,10 @@ PY
 python3 - "$tmp_root/auto-workflow-intent.json" <<'PY'
 import json,sys
 payload={
+  "canonical_habit_resolution": {
+    "canonical_habit_skill": "wuyong-habit",
+    "habit_profile": "full"
+  },
   "has_materialized_work_units": False,
   "has_refs": False,
   "preferred_pattern": "",

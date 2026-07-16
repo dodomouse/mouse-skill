@@ -191,6 +191,66 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
     def setUp(self):
         self.manifest = bootstrap.load_manifest(MANIFEST_PATH)
 
+    def test_superpowers_manifest_is_explicit_only_and_not_required(self):
+        provider = next(item for item in self.manifest["providers"] if item["id"] == "superpowers")
+
+        self.assertFalse(provider["required"])
+        self.assertEqual(
+            provider["runtime_default"],
+            "disabled-unless-explicitly-selected",
+        )
+        self.assertEqual(provider["activation_policy"], "explicit-or-opt-in")
+
+    def test_default_provider_set_excludes_superpowers(self):
+        self.assertNotIn("superpowers", bootstrap.DEFAULT_PROVIDER_IDS)
+        self.assertEqual(
+            bootstrap.DEFAULT_PROVIDER_IDS,
+            ("cli-anything", "ralph-loop"),
+        )
+
+    def test_default_check_does_not_detect_superpowers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+
+            def detected(provider_id, *, offline=False):
+                return {
+                    "provider_id": provider_id,
+                    "status": "present",
+                    "identity_status": "verified",
+                }
+
+            with mock.patch.object(manager, "detect", side_effect=detected) as detect:
+                report = manager.run(mode="check")
+
+        self.assertEqual(report["status"], "ready")
+        self.assertEqual(
+            [call.args[0] for call in detect.call_args_list],
+            ["cli-anything", "ralph-loop"],
+        )
+
+    def test_explicit_superpowers_check_still_runs_trust_aware_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+            with mock.patch.object(
+                manager,
+                "detect",
+                return_value={
+                    "provider_id": "superpowers",
+                    "status": "missing",
+                    "identity_status": "not-found",
+                },
+            ) as detect:
+                report = manager.run(mode="check", provider_ids=["superpowers"])
+
+        self.assertEqual(report["status"], "missing")
+        detect.assert_called_once_with("superpowers", offline=False)
+
     def test_provider_install_lease_is_exclusive_and_releases(self):
         with tempfile.TemporaryDirectory() as tmp:
             codex_home = Path(tmp) / "codex-home"
@@ -415,7 +475,7 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
     def test_superpowers_plugin_source_path_and_live_catalog_is_verified(self):
         command = ("codex", "plugin", "list", "--available", "--json")
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             plugin_root = root / "codex-home" / ".tmp" / "plugins" / "plugins" / "superpowers"
             anchors = self._write_superpowers_plugin_fixture(plugin_root)
             runner = FakeRunner(
@@ -461,7 +521,7 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
 
     def test_exact_clean_superpowers_clone_without_receipt_is_compatible_but_unregistered(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             clone = root / "home" / ".codex" / "superpowers"
             anchors = self._write_superpowers_clone_fixture(clone)
             responses = {
@@ -486,7 +546,7 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
 
     def test_ensure_registers_exact_clean_superpowers_clone_without_modifying_clone(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             clone = root / "home" / ".codex" / "superpowers"
             anchors = self._write_superpowers_clone_fixture(clone)
             remote = ("git", "-C", str(clone), "remote", "get-url", "origin")
@@ -714,7 +774,7 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
 
     def test_shared_superpowers_observation_validator_rehashes_live_method_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             codex_home = root / "codex-home"
             target = codex_home / "skills" / "superpowers"
             anchors, receipt = self._write_superpowers_copy_fixture(target)
@@ -836,7 +896,7 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         list_command = ("codex", "plugin", "list", "--available", "--json")
         add_command = ("codex", "plugin", "add", "superpowers@openai-curated", "--json")
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             plugin_root = root / "codex-home" / ".tmp" / "plugins" / "plugins" / "superpowers"
             responses = {
                 list_command: [

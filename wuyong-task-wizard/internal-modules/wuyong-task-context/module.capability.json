@@ -12,7 +12,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "0.14",
+    "version": "0.15",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
@@ -165,7 +165,7 @@
     }
   },
   "notes": {
-    "human_summary": "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。",
+    "human_summary": "按需任务上下文：仅持久化 workflow、bounded loop、takeover/resume 或用户明确保存时分配任务号并维护 task/run/lease；Direct Execution 不加载。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
