@@ -78,4 +78,4 @@ git diff --check
 git status --short
 ```
 
-恢复时先检查当前工作树，保留用户已有修改；不要 commit、push 或创建分支。
+恢复时先检查当前工作树，保留用户已有修改；本任务已完成，后续若有新改动再按新的用户授权处理 commit/push。

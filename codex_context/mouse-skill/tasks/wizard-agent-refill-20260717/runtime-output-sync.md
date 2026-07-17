@@ -3,7 +3,7 @@
 更新时间：2026-07-17（Asia/Shanghai）
 
 - run status：`complete`
-- source：当前 `D:\workspace\mouse-skill` 工作树与本轮内存摘要
+- source：当前 `/Users/wuyong/workspace/mouse-skill` 工作树与本轮内存摘要
 - context summary：[progress.md](./progress.md)
 - raw evidence：未写入 `codex_context`；本次未复制终端 transcript、完整 JSON dump 或原始日志
 - artifact links：暂无新增 raw artifact
