@@ -21,11 +21,11 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `2.31` | 唯一公开 facade：native-first Instruction Analysis、Direct/Managed lifecycle、风险驱动 Policy 与 Verification Gate。 |
-| `wuyong-habit-ultra` | `0.7` | 公开 Ultra modifier；canonical profile、target 8、effective 0..8、Downshift/Refill。 |
+| `wuyong-task-wizard` | `2.32` | 唯一公开 facade：native-first Instruction Analysis、Direct/Managed lifecycle、风险驱动 Policy、事件驱动 slot refill 与 Verification Gate。 |
+| `wuyong-habit-ultra` | `0.8` | 公开 Ultra modifier；canonical profile、target 8、effective 0..8、Downshift 与任一终态立即补位。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
 | `wuyong-business-map` | `0.4` | source/claim/ontology/graph/验证缺口治理。 |
-| `wuyong-workflow-runtime` | `1.4` | 显式/复杂任务的 Managed Workflow modifier；ordinary Direct Execution 绕过 admission，Verification Gate 保持完成权限。 |
+| `wuyong-workflow-runtime` | `1.5` | 显式/复杂任务的 Managed Workflow modifier；输出 event-driven host refill contract，Verification Gate 保持完成权限。 |
 | `wuyong-optimize-test` | `0.2` | 固定 `<IMPLEMENTATION_ROOT>/test` 的 Test Co-change Gate。 |
 | `wuyong-loop-task` | `0.3` | 归一化到 wizard 的 explicit bounded-loop 兼容 modifier。 |
 | `wuyong-check-version` | `0.2` | 无 habit 的只读 equal/ahead/behind/diverged 版本审计。 |
@@ -51,7 +51,7 @@
 | wuyong-external-reference-intake | 0.2 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/MODULE.md` |
 | wuyong-external-capability-adapter | 0.3 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/MODULE.md` |
 | wuyong-frontend-business-map | 0.3 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/MODULE.md` |
-| wuyong-habit | 1.3 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md` |
+| wuyong-habit | 1.4 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md` |
 | wuyong-habit-full | 2.8 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit-full/MODULE.md` |
 | wuyong-habit-lite | 2.4 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit-lite/MODULE.md` |
 | wuyong-hmex-intake | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-hmex-intake/MODULE.md` |
@@ -61,7 +61,7 @@
 | wuyong-operation-guardrails | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md` |
 | wuyong-policy-enforcer | 0.5 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
 | wuyong-runtime-execution | 0.1 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md` |
-| wuyong-runtime-foundation | 0.1 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
+| wuyong-runtime-foundation | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |
 | wuyong-skill-auditor | 1.10 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
 | wuyong-slice-contract | 0.2 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |

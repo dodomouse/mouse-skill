@@ -132,7 +132,7 @@ Require-File "scripts/auto_agent_driver.py"
 Require-File "../scripts/run_workflow_runtime_release_readiness.py"
 
 $version = (Get-Content -LiteralPath (Join-Path $skillDir "VERSION") -Raw -Encoding UTF8).Trim()
-if ($version -ne "1.4") { Fail "VERSION must be 1.4" }
+if ($version -ne "1.5") { Fail "VERSION must be 1.5" }
 
 $null = Get-Content -LiteralPath (Join-Path $skillDir "skill.capability.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
@@ -334,7 +334,7 @@ if missing_features:
     Invoke-Python3 "scripts/sync_skill_capabilities.py" "--skill" "wuyong-workflow-runtime" "--check" | Out-Null
     $forbiddenPattern = 'Open' + 'Test|open' + 'test|OPEN' + '_TEST|open' + '-test'
     $matches = Get-ChildItem -LiteralPath $repoDir -Recurse -File -Force |
-        Where-Object { $_.FullName -notmatch "\\.git\\" -and $_.FullName -notmatch "__pycache__" } |
+        Where-Object { $_.FullName -notmatch "\\.git\\" -and $_.FullName -notmatch "__pycache__" -and $_.FullName -notmatch "\\codex_artifact\\" -and $_.FullName -notmatch "\\codex_context\\" } |
         Select-String -Pattern $forbiddenPattern -CaseSensitive
     if ($matches) { Fail "forbidden project-specific term found" }
 } finally {

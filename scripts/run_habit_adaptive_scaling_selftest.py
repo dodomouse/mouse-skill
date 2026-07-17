@@ -44,15 +44,15 @@ def main() -> int:
     if (
         ultra.get("declared_target_agent_count") != 8
         or ultra.get("desired_target_agent_count") != 8
-        or ultra.get("effective_target_agent_count") != 0
+        or ultra.get("effective_target_agent_count") != 8
         or ultra["spawn_delta"] != 0
         or ultra["planning_required"] is not True
     ):
-        problems.append("ultra 24 semantic shards must keep declared target 8 and not spawn unmaterialized shards")
+        problems.append("ultra active pool must count toward effective target while unmaterialized shards remain planning-required")
 
     no_ready = plan_adaptive_concurrency({"habit_mode": "full", "task_phase": "execution", "active_agent_count": 4, "runtime_spawn_capacity": 10})
-    if no_ready["desired_target_agent_count"] != 4 or no_ready["spawn_delta"] != 0 or no_ready["scale_decision"] != "planning_required":
-        problems.append("no ready work must require planning and must not scale up")
+    if no_ready["desired_target_agent_count"] != 4 or no_ready["effective_target_agent_count"] != 4 or no_ready["spawn_delta"] != 0 or no_ready["scale_decision"] != "hold":
+        problems.append("an already-full active pool with no queued work must hold instead of disappearing from target accounting")
 
     rate_limited = plan_adaptive_concurrency({"habit_mode": "full", "task_phase": "execution", "active_agent_count": 4, "runtime_spawn_capacity": 10, "ready_work_units": ready(8), "runtime_metrics": {"rate_limit_signal": True}})
     if "rate-limit signal" not in rate_limited["downshift_reasons"] or rate_limited["scale_decision"] not in {"hold", "scale_down"} or rate_limited["spawn_batch_size"] != 0:

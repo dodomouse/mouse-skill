@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-16T14:46:28Z",
+    "last_synced_at": "2026-07-17T04:23:11Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,15 +20,15 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:2db370f45934797303a332d6e964156641eda615343da3acdc1dd5de92cf69ee",
+      "aggregate": "sha256:3dbc723f341ab779671471657a89355a4bca4f4c68df9c5e83bdc8ad0df56c9b",
       "algorithm": "sha256",
       "files": {
         "prompt-packs/healthcheck.md": "sha256:924c8108271ce43c6bcc90153b5a9afb0227bb3c6206c75d5bb03aec42572091",
         "prompt-packs/task-wizard.md": "sha256:53670ad29eb800228cd17f3cc3d1b7f3379cc12a8c36f44ca95cfae25a1ddc98",
         "wuyong-habit-ultra/README.md": "sha256:ecfefd33fa6ab76a3dddb1a65256c84fab61886900d9bc85a07e7708eff97216",
-        "wuyong-habit-ultra/SKILL.md": "sha256:ed2dcef5735ce283d3660753f77dd471e97d8d1c73d9181d05ee097e7d428980",
-        "wuyong-habit-ultra/VERSION": "sha256:3b1add489f8961560bc1562f10cabcf762bce961623cca362f0128522fe1ed29",
-        "wuyong-habit-ultra/references/agent-pool.md": "sha256:eb7bb657f287a4c242e7983bc66c20cec452d1004ae134ed1abad3d9326f6440",
+        "wuyong-habit-ultra/SKILL.md": "sha256:20af462d4cfa80d8bd33cbc3b030ae780a96ed3438698a2131757dfc0a85067b",
+        "wuyong-habit-ultra/VERSION": "sha256:fdf276f0183c71742823b061f7342d581e56de0af10648339b525249e26ee94f",
+        "wuyong-habit-ultra/references/agent-pool.md": "sha256:6025c59382e2a9840a68a4744fae6fce05c92e9b4baca6ee9c45e6855837fa05",
         "wuyong-habit-ultra/references/code-map-sharding.md": "sha256:e55d197df10dd6ff5ce658a94946dda66178c58836806b7e21d7e85a11daf61c",
         "wuyong-habit-ultra/references/mode-contract.md": "sha256:16d4cb60a260dff21e37d190b95d71535c79c664b9c769e38642d5b26f9cedf5",
         "wuyong-habit-ultra/references/playdown-integration.md": "sha256:849140d87c8a4886802b8cd24637a14240069437d21d2981b89868fdf28e5126",
@@ -141,7 +141,10 @@
     "activation_priority": "likely",
     "adaptive_concurrency": true,
     "adaptive_concurrency_contract": {
+      "active_ready_pool_width_formula": "current_active_agent_count + materialized_ready_work_unit_count",
       "agent_floor_semantics": "compatibility-only-not-a-hard-gate",
+      "completion_wait_mode": "any",
+      "continuous_refill_dispatch_mode": "event-driven",
       "contract_release": "V7.4",
       "dependency_aware_waves_required": true,
       "execution_plan_status_required": true,
@@ -151,8 +154,17 @@
         "planning_required"
       ],
       "executor_must_attempt_spawn_batch_when_delegation_available": true,
+      "host_dispatch_preference": [
+        "followup_task",
+        "spawn_agent"
+      ],
       "is_runtime_scheduler": false,
       "metadata_enforcement_only": true,
+      "no_wave_barrier_before_refill": true,
+      "refill_dispatch_required_fields": [
+        "required_slots",
+        "required_work_unit_ids"
+      ],
       "required_wave_outputs": [
         "serialization_waves",
         "runnable_now",
@@ -162,14 +174,27 @@
         "spawn_batch_size"
       ],
       "slice_start_cleanup_required_before_spawn": true,
+      "slot_refill_scheduling": {
+        "enabled": true,
+        "required_slots_field": "required_slots",
+        "required_work_unit_ids_field": "required_work_unit_ids"
+      },
       "spawn_batch_size_is_launch_obligation": true,
       "spawn_shortfall_requires_downshift_reason": true,
+      "terminal_event_triggers": [
+        "completed",
+        "failed",
+        "closed",
+        "cancelled",
+        "cleaned"
+      ],
       "ultra_concurrent_pool_target": 8,
       "ultra_continuous_refill_target": 8,
       "ultra_declared_target_agent_count": 8,
       "ultra_effective_target_range": "0..8",
       "ultra_non_executable_downshift_status": "not-applicable-non-executable",
       "ultra_target_contract_version": 2,
+      "wait_for_all_before_refill": false,
       "work_unit_required_fields": [
         "work_unit_id",
         "scope",
@@ -228,7 +253,7 @@
       "version_file": "wuyong-habit-ultra/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.7"
+    "version": "0.8"
   },
   "validation": {
     "commands": [

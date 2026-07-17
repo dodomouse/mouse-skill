@@ -73,10 +73,15 @@ min(declared_target, materialized_ready_work_units, host_runtime_capacity,
 wizard executable route、显式 full / ultra / workflow 或用户要求尽可能并发时，启用 Continuous Agent Refill：
 
 - active agent 少于 effective target 且仍有 ready independent worker / verifier / auditor units 时，必须 refill。
-- worker 完成、关闭、失败、cleanup、resume、wave 边界或 Serial Critical Section 退出后重新计算。
+- refill 以 slot 为单位事件驱动；任一 worker / verifier / auditor 完成、关闭、失败或 cleanup 后立即释放 slot、重扫 ready queue 并补位，不等待同批其他 agent 或 wave barrier。
+- ready queue 未空且不存在允许降档原因时，active pool 必须恢复并维持 effective target。优先 `followup_task` 复用已终态且 idle 的 agent thread；线程不可复用时再用 `spawn_agent`，不得向仍在运行的 thread 追加新 work unit。
+- 每次 dispatch 使用唯一、宿主可核验的 `assignment_id`；`runtime_agent_id` 只表示可复用线程。ready 与 inflight 分开记账，同一线程不得同时持有两个 inflight assignments。
+- resume、wave 边界或 Serial Critical Section 退出后也必须重新计算；模型选择和模型启动延迟不能推迟已可运行的 refill。
 - 终态 unit 不得再次入队；冲突写入、依赖未满足与高风险 critical section 必须串行。
 - 无法 refill 必须记录 host capability、dependency、conflict、capacity、policy、contract 或 verification bottleneck。
 - profile 只在当前 active slice 内并发，不跨 Playdown slices 乱序执行。
+
+宿主暴露模型路由时，复杂协调、integration、synthesis 与 independent verification 优先 `gpt-5.6`；低风险、轻量、只读扫描可选择 `gpt-5.6-terra`。该选择是可用时的 scheduling hint，不改变 work-unit 边界、Verification Gate 或 refill 时序。
 
 ## Lifecycle 与 Agent Pool Continuity Gate
 
@@ -101,6 +106,7 @@ active_agent_pool:
 
 - canonical habit 负责 profile、work-unit planning、cleanup、refill 与 evidence lifecycle。
 - 真实启动只通过 `wuyong-runtime-foundation.spawn-driver`；habit 不实现外部 agent runner。
+- event-driven refill 先请求宿主对终态 agent 执行 `followup_task`；只有宿主不支持复用或没有可复用 thread 时才请求新的 `spawn_agent`。
 - spawn request 必须携带 Slice Contract 的 allowed paths、no-touch、risk 与 verification hint。
 - 写 work unit 需要 host-mediated gate；readonly unit 可按 policy 进入 readonly delegation。
 - 宿主不能真实 delegation 时：`spawn_driver_status=host_capability_required`，activation 为 partial / blocked，不得角色扮演。

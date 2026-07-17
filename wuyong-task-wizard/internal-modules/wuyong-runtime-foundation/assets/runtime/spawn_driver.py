@@ -43,14 +43,15 @@ def emit_prompts(run_id: str, output_dir: Path) -> dict:
 def ingest_result(run_id: str, result_path: Path, runtime_root: Path | None = None) -> dict:
     result = json.loads(result_path.read_text(encoding="utf-8"))
     agent_id = result.get("runtime_agent_id") or result.get("spawn_call_id")
+    delegation_id = result.get("assignment_id") or result.get("spawn_call_id") or result.get("runtime_agent_id")
     if not agent_id:
-        return {"status": "FAIL", "error_code": "missing_agent_id", "message": "runtime_agent_id or spawn_call_id is required", "recoverability": "fix-result"}
+        return {"status": "FAIL", "error_code": "missing_agent_id", "message": "runtime_agent_id or spawn_call_id is required; assignment_id is delegation uniqueness only", "recoverability": "fix-result"}
     if result.get("status") == "done" and not result.get("evidence_links"):
         return {"status": "FAIL", "error_code": "empty_evidence", "message": "done worker result requires evidence_links", "recoverability": "add-evidence"}
     db = runtime_core.init_db(runtime_root)
     try:
         with sqlite3.connect(db) as con:
-            con.execute("insert into agent_ids(run_id,agent_id) values(?,?)", (run_id, agent_id))
+            con.execute("insert into agent_ids(run_id,agent_id) values(?,?)", (run_id, delegation_id))
     except sqlite3.IntegrityError:
-        return {"status": "FAIL", "error_code": "duplicate_agent_id", "message": agent_id, "recoverability": "use-unique-id"}
-    return {"status": "OK", "run_id": run_id, "agent_id": agent_id, "worker_status": result.get("status", "unverified")}
+        return {"status": "FAIL", "error_code": "duplicate_delegation_identity", "message": delegation_id, "recoverability": "use-unique-assignment-id"}
+    return {"status": "OK", "run_id": run_id, "agent_id": agent_id, "delegation_id": delegation_id, "worker_status": result.get("status", "unverified")}

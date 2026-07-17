@@ -1114,7 +1114,35 @@ def _refill_unit_kind(units: list[dict[str, Any]]) -> str:
 
 
 def _continuous_refill_trigger(inputs: dict[str, Any], explicit_delegation_intent: bool, explicit_workflow_intent: bool, closed_agent_count: int) -> str:
-    if _as_list(inputs.get("agent_exit_events")) or closed_agent_count > 0 or int_or_none(inputs.get("completed_agent_count")) or int_or_none(inputs.get("failed_agent_count")):
+    legacy_exit_observed = False
+    for item in _as_list(inputs.get("agent_exit_events")):
+        if not isinstance(item, dict):
+            legacy_exit_observed = True
+            continue
+        legacy_status = _text(item.get("event_type") or item.get("event") or item.get("status")).lower()
+        # Legacy identity-only exits remain valid; an explicit stale observation does not release a slot.
+        if not legacy_status or legacy_status in {"completed", "failed", "closed", "cancelled", "cleaned"}:
+            legacy_exit_observed = True
+    terminal_events: list[str] = []
+    for item in _as_list(inputs.get("agent_terminal_events")):
+        if isinstance(item, dict):
+            terminal_events.append(_text(item.get("event_type") or item.get("event") or item.get("status")).lower())
+        else:
+            terminal_events.append(_text(item).lower())
+    canonical_terminal_observed = any(
+        event in {"completed", "failed", "closed", "cancelled", "cleaned"}
+        for event in terminal_events
+    )
+    terminal_count_observed = any(
+        int_or_none(inputs.get(key))
+        for key in (
+            "completed_agent_count",
+            "failed_agent_count",
+            "cancelled_agent_count",
+            "cleaned_agent_count",
+        )
+    )
+    if legacy_exit_observed or canonical_terminal_observed or closed_agent_count > 0 or terminal_count_observed:
         return "agent_exit"
     if _serial_critical_section_status(inputs) == "completed":
         return "post_critical_section"
@@ -1175,6 +1203,25 @@ def plan_pool_refill(inputs: dict[str, Any]) -> dict[str, Any]:
             refill_reason = "ready work units exhausted"
         else:
             refill_reason = "continuous refill not required"
+    refill_dispatchable = status in {"refill_required", "refill_ready"}
+    required_slots = min(refill_batch_size, len(refill_units)) if refill_dispatchable else 0
+    required_work_unit_ids = [
+        _text(unit.get("work_unit_id"))
+        for unit in refill_units[:required_slots]
+        if _text(unit.get("work_unit_id"))
+    ]
+    if refill_dispatchable:
+        host_action = "dispatch-refill-now"
+    elif status in {"not_required", "exhausted"} and current_active > 0:
+        host_action = "wait-for-any-terminal-event"
+    elif status == "exhausted":
+        host_action = "stop-refill"
+    elif status == "host_capability_required":
+        host_action = "record-downshift"
+    elif status == "blocked":
+        host_action = "wait-for-blocker-resolution"
+    else:
+        host_action = "not-required"
     return {
         "enabled": enabled,
         "status": status,
@@ -1190,6 +1237,24 @@ def plan_pool_refill(inputs: dict[str, Any]) -> dict[str, Any]:
         "refill_reason": refill_reason,
         "no_refill_reasons": no_refill_reasons,
         "maintain_until_exhausted": bool(inputs.get("maintain_until_exhausted") or enabled),
+        "host_dispatch_contract": {
+            "strategy": "event-driven-slot-refill",
+            "completion_wait_mode": "any-agent-terminal-event",
+            "wait_for_all_before_refill": False,
+            "terminal_events": ["completed", "failed", "closed", "cancelled", "cleaned"],
+            "stale_event_action": "cleanup-or-reattach-before-slot-release",
+            "rerun_continuity_gate_after_each_terminal_event": True,
+            "dispatch_preference": ["followup_task", "spawn_agent"],
+            "reuse_just_idled_agent_first": True,
+            "assignment_identity_required": True,
+            "assignment_identity_field": "assignment_id",
+            "followup_requires_unique_assignment_id": True,
+            "required_slots": required_slots,
+            "required_work_unit_ids": required_work_unit_ids,
+            "host_action": host_action,
+            "refill_until": "ready-and-inflight-work-units-exhausted",
+            "contract_generator_invokes_collaboration_tools": False,
+        },
     }
 
 
@@ -1274,6 +1339,34 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     ready_units_summary = _summarize_work_units(normalized_ready_units)
     valid_units = ready_units_summary["valid_units"]
     contract_violations = ready_units_summary["contract_violations"]
+    active_context_units: list[dict[str, Any]] = []
+    seen_active_context_ids: set[str] = set()
+    for source_key in ("active_work_units", "inflight_work_units"):
+        for raw_unit in _as_list(inputs.get(source_key)):
+            if not isinstance(raw_unit, dict):
+                continue
+            work_unit_id = _text(raw_unit.get("work_unit_id"))
+            if not work_unit_id or work_unit_id in seen_active_context_ids:
+                continue
+            unit = dict(raw_unit)
+            unit["work_unit_id"] = work_unit_id
+            unit["_scope_key"] = _scope_key(unit)
+            unit["_write_paths"] = _write_paths(unit)
+            active_context_units.append(unit)
+            seen_active_context_ids.add(work_unit_id)
+    for raw_agent in _as_list(inputs.get("active_agents")):
+        if not isinstance(raw_agent, dict):
+            continue
+        raw_unit = raw_agent.get("work_unit") if isinstance(raw_agent.get("work_unit"), dict) else raw_agent
+        work_unit_id = _text(raw_unit.get("work_unit_id"))
+        if not work_unit_id or work_unit_id in seen_active_context_ids:
+            continue
+        unit = dict(raw_unit)
+        unit["work_unit_id"] = work_unit_id
+        unit["_scope_key"] = _scope_key(unit)
+        unit["_write_paths"] = _write_paths(unit)
+        active_context_units.append(unit)
+        seen_active_context_ids.add(work_unit_id)
     task_agent_ceiling = int_or_none(inputs.get("task_agent_ceiling"))
     closed_agent_count = int_or_none(inputs.get("closed_agent_count")) or 0
     remaining_readonly_verifier_units = int_or_none(inputs.get("remaining_readonly_verifier_units")) or 0
@@ -1414,20 +1507,35 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     contract_blocked = bool(blocking_contract_violations)
     dependency_blocked = bool(dependency_blockers)
     executable_units = [] if contract_blocked or dependency_blocked else executable_candidates
-    active_or_inflight_ids = {
+    active_or_inflight_ids = set(seen_active_context_ids)
+    active_or_inflight_ids.update(
         _text(item)
         for key in ("active_work_unit_ids", "inflight_work_unit_ids")
         for item in _as_list(inputs.get(key))
         if _text(item)
-    }
+    )
     active_conflict_waiting_units: list[dict[str, Any]] = []
     active_conflict_deferred_units: list[dict[str, Any]] = []
     active_dependency_waiting_units: list[dict[str, Any]] = []
     active_dependency_deferred_units: list[dict[str, Any]] = []
     inflight_deferred_units: list[dict[str, Any]] = []
     if executable_units and active_or_inflight_ids:
+        active_context_by_id = {
+            _text(unit.get("work_unit_id")): unit
+            for unit in active_context_units
+            if _text(unit.get("work_unit_id"))
+        }
+        # Runtime-observed active descriptors are authoritative over stale ready copies.
+        conflict_units = [active_context_by_id.get(_text(unit.get("work_unit_id")), unit) for unit in executable_units]
+        conflict_unit_ids = {_text(unit.get("work_unit_id")) for unit in conflict_units}
+        conflict_units.extend(unit for unit in active_context_units if _text(unit.get("work_unit_id")) not in conflict_unit_ids)
+        conflict_unit_ids.update(_text(unit.get("work_unit_id")) for unit in conflict_units)
+        conflict_units.extend(
+            {"work_unit_id": work_unit_id, "resource_class": "readonly", "scope_key": work_unit_id, "_write_paths": []}
+            for work_unit_id in sorted(active_or_inflight_ids - conflict_unit_ids)
+        )
         _, _, active_conflict_graph = _conflicts(
-            executable_units,
+            conflict_units,
             _as_list(inputs.get("conflict_edges")),
             high_risk=high_risk_serial,
         )
@@ -1494,6 +1602,42 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
             dependency_summary["active_or_inflight_conflict_blockers"] = sorted(active_conflict_blocked_ids)
         if active_dependency_blocked_ids:
             dependency_summary["active_or_inflight_dependency_blockers"] = sorted(active_dependency_blocked_ids)
+    active_boundary_missing_count = max(0, current_active - len(active_context_units))
+    active_boundary_waiting_units: list[dict[str, Any]] = []
+    active_boundary_deferred_units: list[dict[str, Any]] = []
+    if active_boundary_missing_count and executable_units:
+        unsafe_resources = {"write_candidate", "review", "integration", "control", "handoff", "release"}
+        active_boundary_waiting_units = [
+            unit
+            for unit in executable_units
+            if (
+                _is_write_unit(unit)
+                or _resource_class(unit) in unsafe_resources
+                or (
+                    _resource_class(unit) == "verification"
+                    and (
+                        bool(unit.get("shared_mutable_db"))
+                        or bool(_text(unit.get("mutable_db_id") or unit.get("database_id") or unit.get("db_session_id")))
+                        or bool(_text(unit.get("browser_session_id")))
+                    )
+                )
+            )
+        ]
+        active_boundary_deferred_units = [
+            _unit_descriptor(unit, index, "active_boundary_unknown")
+            for index, unit in enumerate(active_boundary_waiting_units)
+        ]
+        active_boundary_ids = {
+            _text(unit.get("work_unit_id"))
+            for unit in active_boundary_waiting_units
+            if _text(unit.get("work_unit_id"))
+        }
+        executable_units = [unit for unit in executable_units if _text(unit.get("work_unit_id")) not in active_boundary_ids]
+        dependency_layers = [
+            [unit for unit in layer if _text(unit.get("work_unit_id")) not in active_boundary_ids]
+            for layer in dependency_layers
+        ]
+        dependency_layers = [layer for layer in dependency_layers if layer]
     serial_deferred_units: list[dict[str, Any]] = []
     if serial_critical_active and executable_units:
         serial_deferred_units = [
@@ -1524,7 +1668,7 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     runtime_blockers = _runtime_flagged_blocker(runtime_metrics)
     limits, limit_reasons, resource_slots = _finite_capacity_limits(inputs, task_agent_ceiling)
     materialized_count = len(executable_units)
-    active_materialized_count = min(current_active, len(inflight_deferred_units))
+    active_materialized_count = current_active
     preliminary_serialization_waves = (
         _build_dependency_aware_waves(dependency_layers, conflict_graph, resource_slots, high_risk=high_risk_serial)
         if not contract_blocked and not dependency_blocked and not no_spawn_phase
@@ -1544,13 +1688,13 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         and ready_count >= (1 if habit_profile == "ultra" else 2)
         and host_delegation_capability != "available"
     )
-    materialized_shortfall = not no_spawn_phase and desired > materialized_count
+    materialized_shortfall = not no_spawn_phase and desired > materialized_pool_width_for_target
     planning_required = bool(
         not contract_blocked
         and not dependency_blocked
         and (
-            (not no_spawn_phase and desired > 0 and materialized_count == 0)
-            or (semantic_shards and semantic_shards > materialized_count)
+            (not no_spawn_phase and desired > 0 and materialized_pool_width_for_target == 0)
+            or (semantic_shards and semantic_shards > materialized_pool_width_for_target)
         )
     )
     capacity_limit_reasons: list[str] = []
@@ -1624,8 +1768,8 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         if runtime_blockers:
             capacity_limit_reasons.extend(runtime_blockers)
             effective = min(effective, max(current_active, 1 if desired else 0))
-        if materialized_count < effective:
-            effective = materialized_count
+        if materialized_pool_width_for_target < effective:
+            effective = materialized_pool_width_for_target
             if materialized_shortfall:
                 capacity_limit_reasons.append("materialized ready_work_units cap effective target")
     if high_risk_serial:
@@ -1691,6 +1835,7 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         *inflight_deferred_units,
         *active_conflict_deferred_units,
         *active_dependency_deferred_units,
+        *active_boundary_deferred_units,
         *serial_deferred_units,
     ]
     for violation in contract_violations:
@@ -1821,13 +1966,20 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     ]
     remaining_ready_work_units.extend(
         _unit_descriptor(unit, index)
-        for index, unit in enumerate([*active_conflict_waiting_units, *active_dependency_waiting_units])
+        for index, unit in enumerate(
+            [
+                *active_conflict_waiting_units,
+                *active_dependency_waiting_units,
+                *active_boundary_waiting_units,
+            ]
+        )
     )
     refill_candidate_units = list(runnable_now)
     remaining_pool_units = [
         *executable_units,
         *active_conflict_waiting_units,
         *active_dependency_waiting_units,
+        *active_boundary_waiting_units,
     ]
     remaining_worker_units = sum(1 for unit in remaining_pool_units if _work_unit_kind(unit) == "worker")
     remaining_verifier_units = sum(1 for unit in remaining_pool_units if _work_unit_kind(unit) == "verifier")
@@ -1844,6 +1996,8 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         no_refill_reasons.append("active_or_inflight_conflict")
     if active_dependency_waiting_units:
         no_refill_reasons.append("active_or_inflight_dependency")
+    if active_boundary_waiting_units:
+        no_refill_reasons.append("active_boundary_unknown")
     if contract_blocked:
         no_refill_reasons.append("work_unit_contract_violation")
     if dependency_blocked:
@@ -1876,6 +2030,8 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     )
     if runtime_refill_enabled and continuous_refill["status"] in {"refill_required", "refill_ready"}:
         pool_continuity_status = continuous_refill["status"]
+    if continuous_refill["status"] == "blocked":
+        pool_continuity_status = "blocked"
     if continuous_refill["status"] == "host_capability_required":
         pool_continuity_status = "host_capability_required"
         spawn_driver_status = "host_capability_required"

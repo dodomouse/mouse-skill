@@ -147,6 +147,8 @@ runtime root 解析优先级：
 - `cache lookup --cache-key <cache_key> --format json`
 - `cache store --result <worker-result.json> --format json`
 - `cache invalidate --scope <scope> --reason <reason> --format json`
+
+`runtime_agent_id` 表示可复用的宿主线程，`assignment_id` 表示一次真实派发。串行 `followup_task` 可以复用同一 `runtime_agent_id`，但每个 work unit 必须绑定唯一、可由宿主核验的 `assignment_id`；同一线程不得同时持有两个 inflight assignment。`spawn ingest-result` 优先按 `assignment_id` 去重，旧结果缺少该字段时才回退到 `spawn_call_id` / `runtime_agent_id`。
 - `worktree plan --repo <repo_path> --refs <refs.json> --mode read-only --format json`
 - `worktree create-readonly --repo <repo_path> --ref <commit_or_branch> --artifact-root <ARTIFACT_ROOT> --policy-decision allow --format json`
 - `worktree cleanup-plan --worktree-id <worktree_id> --format json`

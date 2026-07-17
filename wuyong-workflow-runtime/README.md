@@ -1,5 +1,13 @@
 # wuyong-workflow-runtime
 
+## V1.5 assignment 状态合同
+
+- ready：没有已摄取结果，也没有阻塞其再次派发的最新 assignment；仅这类 work unit 可进入 delegation packet。
+- inflight：真实派发已记录，必须同时具有唯一 `assignment_id` 与 `runtime_agent_id` 或 `spawn_call_id`；同一 runtime thread 不得同时持有两个 inflight assignments。
+- awaiting-result：最新 assignment 为 `inflight|completed|stale` 且结果尚未摄取；它保留在 intake manifest 中，但不会重新进入 ready。
+- assignment 状态为 `inflight|completed|failed|closed|cancelled|cleaned|stale`，并由 `result_ingested` 与 `requeue_allowed` 区分已回收、等待结果和允许重排队。只有 `completed|failed|closed|cancelled|cleaned` 是 slot-release 事件；`stale` 必须先 cleanup/reattach。
+- `status` / delegation packet 分别公开 `ready_work_unit_ids`、`inflight_work_unit_ids` 与 `awaiting_worker_results`。派发前先生成 assignment-bound prompt，派发成功后记录 assignment event，再刷新 packet；`assignment_id` 不能替代真实 agent identity。
+
 `wuyong-workflow-runtime` 是 repo-managed 动态工作流编排 skill，用于在当前 active slice 内生成可审查的 Workflow Runtime Contract，并把复杂任务拆成 work units、execution waves、verifier waves、synthesis 和 verification gate。
 
 它是 explicit advanced skill，也是 task-wizard executable route 的 required workflow controller，不是 task-wizard 公开菜单项。`wuyong-task-wizard` 仍是唯一公开任务入口，且 public menu removed：`public_menu_count: 0`。
@@ -8,7 +16,7 @@
 
 `wuyong-workflow-runtime` 不再拥有独立底层 runner。底层 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives 统一来自 `wuyong-runtime-foundation`。
 
-v0.3 增加 deterministic workflow orchestration helper；v0.4 增加 compile-only Workflow Pattern Compiler；v0.5 增加 finding-level verification、evidence ledger、conflict matrix 和更严格 synthesis / closeout；v0.6 增加 Host-Mediated Execution Bridge、workflow status / next-action、closeout finding gate 和默认跨 work_unit dedupe；v0.6.1 稳定 CLI exit status；v0.7 增加 readonly ref matrix；v0.8 增加 host-mediated loop planner；v0.9 增加 state integrity/resume；v1.0 增加 Wizard Route UX Bridge；v1.1 增加 Explicit Auto Workflow Mode；v1.3 增加 additive autonomous recovery v2；当前 v1.4 将 runtime 收口为按需 Managed Workflow，普通任务由 Direct Execution 绕过 admission：
+v0.3 增加 deterministic workflow orchestration helper；v0.4 增加 compile-only Workflow Pattern Compiler；v0.5 增加 finding-level verification、evidence ledger、conflict matrix 和更严格 synthesis / closeout；v0.6 增加 Host-Mediated Execution Bridge、workflow status / next-action、closeout finding gate 和默认跨 work_unit dedupe；v0.6.1 稳定 CLI exit status；v0.7 增加 readonly ref matrix；v0.8 增加 host-mediated loop planner；v0.9 增加 state integrity/resume；v1.0 增加 Wizard Route UX Bridge；v1.1 增加 Explicit Auto Workflow Mode；v1.3 增加 additive autonomous recovery v2；v1.4 将 runtime 收口为按需 Managed Workflow；当前 v1.5 增加 event-driven host refill contract，普通任务仍由 Direct Execution 绕过 admission：
 
 ```text
 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py
@@ -61,7 +69,7 @@ legacy_alias_used: true
 - 不适合：wizard blank startup、removed-menu compatibility input、clarification、plan-only、小型单文件 bugfix、publish-only。
 - 无真实 subagent delegation evidence 时，只能 partial 或 blocked，不能声称 workflow 已执行。
 
-## v0.4 / v0.5 / v0.6 / v0.7 / v0.8 / v0.9 / v1.0 / v1.1 / v1.3 / 当前 v1.4 用法
+## v0.4 / v0.5 / v0.6 / v0.7 / v0.8 / v0.9 / v1.0 / v1.1 / v1.3 / v1.4 / 当前 v1.5 用法
 
 1. wizard required workflow control 可先用 `workflow_wizard_bridge.py classify-route` / `recommend-pattern` / `build-wizard-route-packet` 生成 context-safe route decision；public menu removed，workflow-runtime 不变成 public menu。v1.0 final hardening route packet 可记录 provided refs / work_units / max_iterations 路径摘要、`branch_inference_status` 和 `wizard_next_action_record`，但不嵌入这些输入的原文。
 2. `compile-from-wizard` 或 `compile-from-slice` / `compile-ref-matrix-analysis` / `compile-from-work-units` 生成 Workflow Runtime Contract。
@@ -69,7 +77,7 @@ legacy_alias_used: true
 4. `plan` 生成 workflow state 和 primitive contracts。
 5. ref workflow 可选运行 `build-ref-matrix`、`plan-ref-worktrees`、`build-ref-cache-manifest`；worktree plan 只做 read-only plan，不创建 worktree；cache lookup 只产生 evidence input 状态，不能标记 workflow done。
 6. `emit-worker-prompts` 生成 host-mediated worker prompt packets。
-7. `export-host-delegation-packet` / `export-result-intake-manifest` 导出 pending prompts、result 放置路径、schema 和 ingest 命令；`.json` 面向 automation / host ingest，`.md` 面向 wizard / human 审查。
+7. `export-host-delegation-packet` / `export-result-intake-manifest` 导出 ready prompts、独立的 inflight assignment、result 放置路径、schema 和 ingest 命令；host 每次真实派发后必须调用 `record-worker-assignment-event` 绑定唯一 `assignment_id`，再刷新 packet。`.json` 面向 automation / host ingest，`.md` 面向 wizard / human 审查。
 8. `status` / `next-action` 查询 workflow 正在等待 worker、verifier、synthesis、Verification Gate 还是 closeout。
 9. `ingest-worker-result` 摄取 worker findings；ref worker result 也通过同一命令摄取。
 10. `build-finding-index` 生成 finding index / dedupe groups；默认 dedupe 是跨 work_unit，不把 `work_unit_id` 作为 key 材料，除非 contract 显式启用。
@@ -84,7 +92,7 @@ legacy_alias_used: true
 19. v1.1 显式 auto workflow 只在用户选择 workflow skill、workflow-runtime route 或 wizard Instruction Analysis 判定可执行 workflow route 时启用；`prepare-auto-workflow` 生成 auto packet 并 run-dry，`start-auto-workflow` 可调用 `auto-run` 或 background runtime。
 20. `workflowd.py` 是 project-local background runtime，不是旧 Supervisor / broker / bridge；没有 HTTP server、browser UI、tmux worker pool，不 commit、不 push。
 21. `auto_agent_driver.py --driver auto-host-readonly` 没有真实 backend 时返回 `host_capability_required`，不得 fake evidence；`external-agent-driver-gated` 默认 blocked。
-22. 当前 v1.4 只有显式 workflow/loop、多阶段长任务、持久化恢复或多个确需协调的 work units 才由 `autonomous_dispatcher.py initialize-from-wizard` 消费 route decision 并写入绑定 Slice/Policy/Oracle/Verifier 的状态；普通 Direct Execution 不进入该路径。状态机上限 10 轮、无进展 2 轮或同因失败 3 次熔断。dispatcher 只做 admission/state/persistence/host handoff，不执行命令，不启动后台 daemon。状态 authority 与 runner telemetry authority 使用不同 host-only keys；admission 同时固定 implementation root/cwd、绝对 executable path/hash，handoff 给出 absolute cancellation deadline 和预留整树终止时间的命令 timeout。Windows Job Object 与 POSIX process group 都在正常/异常返回清理 descendants；POSIX 边界不等于防 `setsid()` 的 kernel sandbox。receipt 分开记录取消请求、进程终止与证据完成；只有截止前已请求取消的 overrun timeout 可作为 `unknown_outcome` 接纳，绝不能成为 completion candidate。usage/test counts 只接受签名 telemetry 与 canonical structured result，不接受 maker 自报。当前 bundled producer 无法提供整轮 token/cost，也不能为 behavior-write 独立生成 workspace diff，因此完整多轮执行固定 `host_capability_required`；admitted 只表示状态机合同成立。
+22. 当前 v1.5 只有显式 workflow/loop、多阶段长任务、持久化恢复或多个确需协调的 work units 才由 `autonomous_dispatcher.py initialize-from-wizard` 消费 route decision 并写入绑定 Slice/Policy/Oracle/Verifier 的状态；普通 Direct Execution 不进入该路径。host delegation packet 使用 event-driven slot refill：任一 agent 终态后立即重跑 continuity gate，优先 `followup_task` 复用 idle thread，再 fallback `spawn_agent`，不等待整批完成；`worker_assignments` ledger 将 ready 与 inflight 分开，并用唯一 `assignment_id` 允许线程串行复用而阻止重复派发。Python 只生成 host contract，不直接调用 collaboration tools。状态机上限 10 轮、无进展 2 轮或同因失败 3 次熔断。dispatcher 只做 admission/state/persistence/host handoff，不执行命令，不启动后台 daemon。状态 authority 与 runner telemetry authority 使用不同 host-only keys；admission 同时固定 implementation root/cwd、绝对 executable path/hash，handoff 给出 absolute cancellation deadline 和预留整树终止时间的命令 timeout。Windows Job Object 与 POSIX process group 都在正常/异常返回清理 descendants；POSIX 边界不等于防 `setsid()` 的 kernel sandbox。receipt 分开记录取消请求、进程终止与证据完成；只有截止前已请求取消的 overrun timeout 可作为 `unknown_outcome` 接纳，绝不能成为 completion candidate。usage/test counts 只接受签名 telemetry 与 canonical structured result，不接受 maker 自报。当前 bundled producer 无法提供整轮 token/cost，也不能为 behavior-write 独立生成 workspace diff，因此完整多轮执行固定 `host_capability_required`；admitted 只表示状态机合同成立。
 23. 每个 attempt 绑定 action digest/hash；host result 与 reconciliation evidence 必须匹配 attempt/action。crash/timeout 的 unknown outcome 先通过 Runtime Observation reconciliation；非幂等未知副作用、Git/publish、凭据/生产 mutation、安全/Policy/Path block 均不自动 replay。maker/checker 通过仍只形成 Verification Gate candidate。
 
 `run-dry` 仍只是 plan + worker prompt emission，不是真实 workflow executed。真实 delegation 仍由 host-mediated route 执行；没有真实 agent evidence 时不能声明 workflow executed / completed。
@@ -105,7 +113,7 @@ V8.4 起普通 instruction-analysis route 使用 Direct Execution，不调用 wo
 4. `plan` 调 foundation `runtime init-run` 并生成 primitive plan。
 5. `emit-worker-prompts` 生成 host-mediated worker prompt packets。
 6. `export-host-delegation-packet` / `export-result-intake-manifest` 给当前 Codex host 提供 pending prompts、result schema 和 ingest 命令；v0.6.1 同时生成 context-safe Markdown 摘要，只列 path、command 和 policy，不粘贴 prompt 全文或 raw result。
-7. 当前 Codex host 执行真实 delegation。
+7. 当前 Codex host 执行真实 delegation，并用 `record-worker-assignment-event` 回写逐次派发身份；同一 idle thread 可串行复用，但不能同时承载两个 inflight work units。
 8. `ingest-worker-result` 写入 worker result，并调用 foundation cache。
 9. `build-finding-index` / `build-verifier-wave` / `ingest-verifier-result` 完成 finding-level verifier wave。
 10. `build-evidence-ledger` / `build-conflict-matrix` 生成证据账本和冲突矩阵。

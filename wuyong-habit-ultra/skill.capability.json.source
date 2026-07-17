@@ -141,8 +141,11 @@
     "activation_priority": "likely",
     "adaptive_concurrency": true,
     "adaptive_concurrency_contract": {
+      "active_ready_pool_width_formula": "current_active_agent_count + materialized_ready_work_unit_count",
       "agent_floor_semantics": "compatibility-only-not-a-hard-gate",
+      "completion_wait_mode": "any",
       "contract_release": "V7.4",
+      "continuous_refill_dispatch_mode": "event-driven",
       "dependency_aware_waves_required": true,
       "execution_plan_status_required": true,
       "execution_plan_status_values": [
@@ -151,8 +154,17 @@
         "planning_required"
       ],
       "executor_must_attempt_spawn_batch_when_delegation_available": true,
+      "host_dispatch_preference": [
+        "followup_task",
+        "spawn_agent"
+      ],
       "is_runtime_scheduler": false,
       "metadata_enforcement_only": true,
+      "no_wave_barrier_before_refill": true,
+      "refill_dispatch_required_fields": [
+        "required_slots",
+        "required_work_unit_ids"
+      ],
       "required_wave_outputs": [
         "serialization_waves",
         "runnable_now",
@@ -162,14 +174,27 @@
         "spawn_batch_size"
       ],
       "slice_start_cleanup_required_before_spawn": true,
+      "slot_refill_scheduling": {
+        "enabled": true,
+        "required_slots_field": "required_slots",
+        "required_work_unit_ids_field": "required_work_unit_ids"
+      },
       "spawn_batch_size_is_launch_obligation": true,
       "spawn_shortfall_requires_downshift_reason": true,
+      "terminal_event_triggers": [
+        "completed",
+        "failed",
+        "closed",
+        "cancelled",
+        "cleaned"
+      ],
       "ultra_concurrent_pool_target": 8,
       "ultra_continuous_refill_target": 8,
       "ultra_declared_target_agent_count": 8,
       "ultra_effective_target_range": "0..8",
       "ultra_non_executable_downshift_status": "not-applicable-non-executable",
       "ultra_target_contract_version": 2,
+      "wait_for_all_before_refill": false,
       "work_unit_required_fields": [
         "work_unit_id",
         "scope",
@@ -228,7 +253,7 @@
       "version_file": "wuyong-habit-ultra/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.7"
+    "version": "0.8"
   },
   "validation": {
     "commands": [

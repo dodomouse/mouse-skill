@@ -206,26 +206,53 @@ def attach_workflow(workflow_state: Path, runtime_root: Path, driver: str) -> di
     }
 
 
-def pending_prompt_items(workflow_state: dict[str, Any], state_file: Path) -> list[dict[str, str]]:
+def pending_prompt_items(
+    workflow_state: dict[str, Any],
+    state_file: Path,
+    delegation_packet: dict[str, Any],
+) -> list[dict[str, str]]:
     root = Path(workflow_state.get("workflow_root") or state_file.parent)
     items: list[dict[str, str]] = []
     worker_results = workflow_state.get("worker_results", {})
     worker_results = worker_results if isinstance(worker_results, dict) else {}
+    latest_assignments: dict[str, dict[str, Any]] = {}
+    assignments = workflow_state.get("worker_assignments", {})
+    if isinstance(assignments, dict):
+        for assignment in assignments.values():
+            if not isinstance(assignment, dict):
+                continue
+            work_unit_id = str(assignment.get("work_unit_id") or "")
+            sequence = int(assignment.get("sequence") or 0)
+            if work_unit_id and (work_unit_id not in latest_assignments or sequence >= int(latest_assignments[work_unit_id].get("sequence") or 0)):
+                latest_assignments[work_unit_id] = assignment
+    packet_workers = {
+        str(item.get("work_unit_id") or ""): item
+        for item in delegation_packet.get("pending_worker_prompts", [])
+        if isinstance(item, dict) and str(item.get("work_unit_id") or "")
+    }
     for unit in workflow_state.get("work_units", []):
         if not isinstance(unit, dict):
             continue
         work_unit_id = str(unit.get("work_unit_id") or "")
         if not work_unit_id or work_unit_id in worker_results:
             continue
-        prompt = workflow_state.get("worker_prompts", {}).get(work_unit_id) if isinstance(workflow_state.get("worker_prompts"), dict) else ""
-        if prompt:
+        assignment = latest_assignments.get(work_unit_id, {})
+        assignment_status = str(assignment.get("status") or "")
+        if assignment and (assignment.get("result_ingested") or assignment_status in {"inflight", "completed", "stale"} or not assignment.get("requeue_allowed")):
+            continue
+        packet_item = packet_workers.get(work_unit_id, {})
+        prompt = str(packet_item.get("prompt_path") or "")
+        assignment_id = str(packet_item.get("assignment_id") or "")
+        if prompt and assignment_id:
             items.append(
                 {
                     "kind": "worker",
                     "work_unit_id": work_unit_id,
-                    "prompt": str(prompt),
-                    "expected_result": str(root / "incoming" / "workers" / f"{work_unit_id}.json"),
+                    "assignment_id": assignment_id,
+                    "prompt": prompt,
+                    "expected_result": str(packet_item.get("result_destination_path") or root / "incoming" / "worker_results" / f"{work_unit_id}.json"),
                     "schema": "worker-result",
+                    "prompt_contract": "assignment-bound",
                 }
             )
     verifier_results = workflow_state.get("verifier_results", {})
@@ -276,8 +303,7 @@ def maybe_emit_prompts(workflow_state_path: Path, workflow_state: dict[str, Any]
 
 
 def auto_execute_prompt(item: dict[str, str], driver: str, runtime_root: Path) -> dict[str, Any]:
-    return run_json(
-        [
+    command = [
             sys.executable,
             str(auto_driver_path()),
             "run-prompt",
@@ -293,8 +319,43 @@ def auto_execute_prompt(item: dict[str, str], driver: str, runtime_root: Path) -
             str(runtime_root),
             "--format",
             "json",
-        ]
-    )[1]
+    ]
+    if item.get("kind") == "worker" and item.get("assignment_id"):
+        command.extend(["--expected-assignment-id", item["assignment_id"]])
+    return run_json(command)[1]
+
+
+def record_dispatched_assignment(workflow_state_path: Path, item: dict[str, str]) -> dict[str, Any]:
+    try:
+        result = load_json(Path(item["expected_result"]))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"status": "FAIL", "error_code": "worker_result_identity_unavailable", "message": str(exc)}
+    if not isinstance(result, dict):
+        return {"status": "FAIL", "error_code": "worker_result_identity_unavailable", "message": "worker result must be an object"}
+    command = [
+        sys.executable,
+        str(orchestrator_path()),
+        "record-worker-assignment-event",
+        "--workflow-state",
+        str(workflow_state_path),
+        "--event",
+        "dispatched",
+        "--work-unit-id",
+        item["work_unit_id"],
+        "--assignment-id",
+        item["assignment_id"],
+        "--dispatch-method",
+        "auto-driver",
+        "--format",
+        "json",
+    ]
+    runtime_agent_id = str(result.get("runtime_agent_id") or "")
+    spawn_call_id = str(result.get("spawn_call_id") or "")
+    if runtime_agent_id:
+        command.extend(["--runtime-agent-id", runtime_agent_id])
+    if spawn_call_id:
+        command.extend(["--spawn-call-id", spawn_call_id])
+    return run_json(command)[1]
 
 
 def ingest_ready_result(workflow_state_path: Path, item: dict[str, str]) -> dict[str, Any]:
@@ -316,9 +377,14 @@ def ingest_ready_result(workflow_state_path: Path, item: dict[str, str]) -> dict
 
 def deterministic_state_step(workflow_state_path: Path, workflow_state: dict[str, Any]) -> dict[str, Any] | None:
     status = str(workflow_state.get("status") or "")
-    if status in {"worker_results_collected", "worker_results_partial"} and not workflow_state.get("verifier_targets_path"):
+    worker_results = workflow_state.get("worker_results", {})
+    work_units = workflow_state.get("work_units", [])
+    worker_results = worker_results if isinstance(worker_results, dict) else {}
+    work_units = work_units if isinstance(work_units, list) else []
+    workers_complete = len(worker_results) == len(work_units)
+    if workers_complete and status == "worker_results_collected" and not workflow_state.get("finding_index_path"):
         return run_json([sys.executable, str(orchestrator_path()), "build-finding-index", "--workflow-state", str(workflow_state_path), "--format", "json"])[1]
-    if workflow_state.get("finding_index_path") and not workflow_state.get("verifier_prompts"):
+    if workers_complete and workflow_state.get("finding_index_path") and not workflow_state.get("verifier_prompts"):
         return run_json([sys.executable, str(orchestrator_path()), "build-verifier-wave", "--workflow-state", str(workflow_state_path), "--format", "json"])[1]
     if status in {"verifier_results_collected", "verifier_results_partial"} and not workflow_state.get("synthesis_path"):
         run_json([sys.executable, str(orchestrator_path()), "build-evidence-ledger", "--workflow-state", str(workflow_state_path), "--format", "json"])
@@ -364,14 +430,25 @@ def run_once(workflow_state_path: Path, runtime_root: Path, driver: str) -> dict
     emitted = maybe_emit_prompts(workflow_state_path, workflow_state)
     if emitted:
         workflow_state = load_json(workflow_state_path)
-    prompt_items = pending_prompt_items(workflow_state, workflow_state_path)
+    packet_rc, delegation_packet = run_json(
+        [sys.executable, str(orchestrator_path()), "export-host-delegation-packet", "--workflow-state", str(workflow_state_path), "--format", "json"]
+    )
+    if packet_rc != 0:
+        delegation_packet = {}
+    prompt_items = pending_prompt_items(workflow_state, workflow_state_path, delegation_packet)
     driver_results: list[dict[str, Any]] = []
     ingested_results: list[dict[str, Any]] = []
+    assignment_events: list[dict[str, Any]] = []
     blocked_reason = ""
     for item in prompt_items:
         result = auto_execute_prompt(item, driver, runtime_root)
         driver_results.append({"work_unit_id": item["work_unit_id"], "kind": item["kind"], "driver_result": result})
         if result.get("status") == "agent_result_ready":
+            if item["kind"] == "worker":
+                assignment_event = record_dispatched_assignment(workflow_state_path, item)
+                assignment_events.append({"work_unit_id": item["work_unit_id"], "assignment_event": assignment_event})
+                if assignment_event.get("status") != "assignment_event_recorded":
+                    continue
             ingested_results.append(ingest_ready_result(workflow_state_path, item))
         elif result.get("status") in {"host_capability_required", "agent_execution_blocked"} and not blocked_reason:
             blocked_reason = str(result.get("status"))
@@ -388,6 +465,7 @@ def run_once(workflow_state_path: Path, runtime_root: Path, driver: str) -> dict
         "pending_agents": len(prompt_items),
         "pending_results": count_pending_results(workflow_state),
         "ingested_results": ingested_results,
+        "assignment_events": assignment_events,
         "driver_results": driver_results,
         "deterministic_step": deterministic or {},
         "loop_step": loop or {},

@@ -277,7 +277,7 @@ def check_legitimate_ultra_downshift_gate() -> None:
                 "runtime_spawn_capacity": 8,
                 "current_active_agent_count": count,
                 "continuous_refill": True,
-                "ready_work_units": [ready(index) for index in range(count)],
+                "ready_work_units": [],
             },
         )
         assert result["effective_target_agent_count"] == count, result["concurrency_plan"]

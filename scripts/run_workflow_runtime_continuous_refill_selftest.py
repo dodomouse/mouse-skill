@@ -17,6 +17,8 @@ from habit_concurrency import plan_adaptive_concurrency
 BRIDGE = ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_wizard_bridge.py"
 COMPILER = ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_pattern_compiler.py"
 ORCHESTRATOR = ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_orchestrator.py"
+WORKFLOWD = ROOT / "wuyong-workflow-runtime" / "scripts" / "workflowd.py"
+FOUNDATION_CTL = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-runtime-foundation" / "assets" / "runtime" / "foundationctl.py"
 REQUIRED_WORK_UNIT_FIELDS = {
     "work_unit_id",
     "scope_key",
@@ -31,7 +33,7 @@ REQUIRED_WORK_UNIT_FIELDS = {
 
 
 def run_json(cmd: list[str]) -> tuple[int, dict[str, Any]]:
-    proc = subprocess.run(cmd, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    proc = subprocess.run(cmd, cwd=ROOT, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
     try:
         payload = json.loads(proc.stdout) if proc.stdout.strip() else {}
     except json.JSONDecodeError:
@@ -663,10 +665,786 @@ def check_compiler_profile_matrix(problems: list[str]) -> None:
             expect(rc != 0 and invalid.get("status") == "FAIL", f"{label} compiler input must be rejected: {invalid}", problems)
             expect(not invalid_output.exists(), f"{label} must not create a runnable contract", problems)
 
+def check_foundation_assignment_identity(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="foundation-assignment-") as tmp:
+        root = Path(tmp)
+        runtime_root = root / "runtime"
+        results: list[Path] = []
+        for index, assignment_id in enumerate(("assignment-a", "assignment-b", "assignment-a"), start=1):
+            result_path = root / f"result-{index}.json"
+            write_json(
+                result_path,
+                {
+                    "assignment_id": assignment_id,
+                    "runtime_agent_id": "agent-reused",
+                    "work_unit_id": f"wu-{index}",
+                    "scope": f"scope-{index}",
+                    "status": "done",
+                    "one_line_result": "ok",
+                    "findings": [],
+                    "evidence_links": [f"artifact://assignment/{index}"],
+                },
+            )
+            results.append(result_path)
+        payloads: list[dict[str, Any]] = []
+        return_codes: list[int] = []
+        for result_path in results:
+            rc, payload = run_json(
+                [
+                    sys.executable,
+                    str(FOUNDATION_CTL),
+                    "--runtime-root",
+                    str(runtime_root),
+                    "spawn",
+                    "ingest-result",
+                    "--run-id",
+                    "run-assignment-selftest",
+                    "--result",
+                    str(result_path),
+                    "--format",
+                    "json",
+                ]
+            )
+            return_codes.append(rc)
+            payloads.append(payload)
+        expect(
+            return_codes[:2] == [0, 0] and [item.get("delegation_id") for item in payloads[:2]] == ["assignment-a", "assignment-b"],
+            f"one runtime thread must ingest two serial unique assignments: {payloads}",
+            problems,
+        )
+        expect(
+            payloads[2].get("error_code") == "duplicate_delegation_identity",
+            f"duplicate assignment identity must still be rejected: {payloads[2]}",
+            problems,
+        )
+
+
+        assignment_only_path = root / "result-assignment-only.json"
+        write_json(
+            assignment_only_path,
+            {
+                "assignment_id": "assignment-without-real-agent",
+                "work_unit_id": "wu-assignment-only",
+                "scope": "scope-assignment-only",
+                "status": "done",
+                "one_line_result": "must fail",
+                "findings": [],
+                "evidence_links": ["artifact://assignment/without-agent"],
+            },
+        )
+        rc, assignment_only = run_json(
+            [
+                sys.executable,
+                str(FOUNDATION_CTL),
+                "--runtime-root",
+                str(runtime_root),
+                "spawn",
+                "ingest-result",
+                "--run-id",
+                "run-assignment-selftest",
+                "--result",
+                str(assignment_only_path),
+                "--format",
+                "json",
+            ]
+        )
+        expect(
+            rc != 0 and assignment_only.get("error_code") == "missing_agent_id",
+            f"assignment identity must not replace real runtime agent evidence: {assignment_only}",
+            problems,
+        )
+
+def check_assignment_ledger_and_partial_barrier(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflow-refill-ledger-") as tmp:
+        root = Path(tmp)
+        state_path = root / "workflow-state.json"
+        work_unit_ids = ["wu-done", "wu-inflight", "wu-ready", "wu-other"]
+        prompts: dict[str, str] = {}
+        for work_unit_id in work_unit_ids:
+            prompt = root / f"{work_unit_id}.md"
+            prompt.write_text(f"# {work_unit_id}\n", encoding="utf-8")
+            prompts[work_unit_id] = str(prompt)
+        contract_path = root / "contract.json"
+        write_json(
+            contract_path,
+            {
+                "allowed_reads": work_unit_ids,
+                "allowed_files": [],
+                "no_touch": [],
+                "finding_dedupe_policy": {},
+                "finding_verification_policy": "all-findings",
+            },
+        )
+        done_result_path = root / "wu-done-result.json"
+        write_json(
+            done_result_path,
+            {
+                "assignment_id": "assignment-done",
+                "runtime_agent_id": "agent-reuse",
+                "work_unit_id": "wu-done",
+                "scope": "wu-done",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "already done",
+                "findings": [],
+                "evidence_links": ["artifact://ledger/done"],
+            },
+        )
+        state = {
+            "workflow_id": "wf-ledger-selftest",
+            "run_id": "run-ledger-selftest",
+            "workflow_root": str(root),
+            "workflow_state_path": str(state_path),
+            "status": "worker_results_partial",
+            "completion_decision": "unverified",
+            "finding_gate_status": "not_ready",
+            "continuous_refill": {"enabled": True},
+            "contract_path": str(contract_path),
+            "foundation_ctl": str(FOUNDATION_CTL),
+            "runtime_root": str(root / "runtime"),
+            "work_units": [{"work_unit_id": item, "role": "reader", "scope": item, "allowed_paths": [item]} for item in work_unit_ids],
+            "worker_prompts": prompts,
+            "worker_results": {"wu-done": str(done_result_path)},
+            "worker_assignments": {
+                "assignment-done": {
+                    "assignment_id": "assignment-done",
+                    "sequence": 1,
+                    "work_unit_id": "wu-done",
+                    "runtime_agent_id": "agent-reuse",
+                    "status": "completed",
+                    "result_ingested": True,
+                    "requeue_allowed": False,
+                },
+                "assignment-inflight": {
+                    "assignment_id": "assignment-inflight",
+                    "sequence": 2,
+                    "work_unit_id": "wu-inflight",
+                    "runtime_agent_id": "agent-active",
+                    "status": "inflight",
+                    "result_ingested": False,
+                    "requeue_allowed": False,
+                },
+            },
+            "assignment_sequence": 2,
+            "verifier_prompts": {},
+            "verifier_results": {},
+            "verifier_targets_path": "",
+            "finding_index_path": "",
+            "synthesis_json_path": "",
+        }
+        write_json(state_path, state)
+        rc, status = run_json([sys.executable, str(ORCHESTRATOR), "status", "--workflow-state", str(state_path), "--format", "json"])
+        expect(rc == 0 and status.get("status") == "workflow_status", f"ledger status command failed: {status}", problems)
+        expect(set(status.get("ready_work_unit_ids", [])) == {"wu-ready", "wu-other"}, f"only genuinely ready units may be delegated: {status}", problems)
+        expect(status.get("inflight_work_unit_ids") == ["wu-inflight"], f"inflight work must be reported separately: {status}", problems)
+        expect(
+            [item.get("work_unit_id") for item in status.get("awaiting_worker_results", [])] == ["wu-inflight"],
+            f"dispatched work must remain visible to result intake without becoming ready again: {status}",
+            problems,
+        )
+        expect(status.get("counts", {}).get("ready_worker_results") == 2, f"ready worker count must exclude inflight work: {status}", problems)
+        expect(status.get("counts", {}).get("awaiting_worker_results") == 1, f"awaiting worker count must include inflight work: {status}", problems)
+        expect(status.get("next_action") == "host_delegate_workers", f"ready work must refill without re-dispatching inflight work: {status}", problems)
+        rc, packet = run_json([sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"])
+        expect(rc == 0 and packet.get("status") == "host_delegation_packet_ready", f"delegation packet failed: {packet}", problems)
+        pending_by_unit = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+        ready_assignment_id = str(pending_by_unit.get("wu-ready", {}).get("assignment_id") or "")
+        other_assignment_id = str(pending_by_unit.get("wu-other", {}).get("assignment_id") or "")
+        expect(bool(ready_assignment_id and other_assignment_id), f"ready work must receive stable pre-dispatch assignment ids: {packet}", problems)
+        rc, repeated_packet = run_json([sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"])
+        repeated_by_unit = {str(item.get("work_unit_id") or ""): item for item in repeated_packet.get("pending_worker_prompts", [])}
+        expect(
+            rc == 0 and str(repeated_by_unit.get("wu-ready", {}).get("assignment_id") or "") == ready_assignment_id,
+            f"pre-dispatch assignment id must remain stable across packet refreshes: {repeated_packet}",
+            problems,
+        )
+        worker_result_template = json.loads((ROOT / "wuyong-workflow-runtime" / "templates" / "worker-result.json").read_text(encoding="utf-8"))
+        expect("assignment_id" in worker_result_template, f"worker result template must expose assignment_id: {worker_result_template}", problems)
+        intake_manifest_path = Path(str(packet.get("result_intake_manifest_path") or ""))
+        intake_manifest = json.loads(intake_manifest_path.read_text(encoding="utf-8")) if intake_manifest_path.is_file() else {}
+        expect("assignment_id" in intake_manifest.get("worker_required_fields", []), f"result intake contract must require assignment_id: {intake_manifest}", problems)
+        ready_prompt_path = Path(str(pending_by_unit.get("wu-ready", {}).get("prompt_path") or ""))
+        ready_prompt = ready_prompt_path.read_text(encoding="utf-8") if ready_prompt_path.is_file() else ""
+        expect(f"assignment_id: {ready_assignment_id}" in ready_prompt, f"assignment-bound prompt must inject exact assignment id: {ready_prompt}", problems)
+        expect("runtime_agent_id or spawn_call_id" in ready_prompt, f"assignment-bound prompt must still require real agent identity: {ready_prompt}", problems)
+        expect(
+            f"--assignment-id {ready_assignment_id}" in str(pending_by_unit.get("wu-ready", {}).get("assignment_event_command") or ""),
+            f"dispatch event command must use the pre-bound assignment id: {pending_by_unit.get('wu-ready')}",
+            problems,
+        )
+
+        rc, missing_dispatch_agent = run_json(
+            [
+                sys.executable,
+                str(ORCHESTRATOR),
+                "record-worker-assignment-event",
+                "--workflow-state",
+                str(state_path),
+                "--event",
+                "dispatched",
+                "--work-unit-id",
+                "wu-ready",
+                "--assignment-id",
+                ready_assignment_id,
+                "--dispatch-method",
+                "followup_task",
+                "--format",
+                "json",
+            ]
+        )
+        expect(
+            rc != 0 and missing_dispatch_agent.get("error_code") == "missing_agent_id",
+            f"dispatch ledger must require real host agent evidence: {missing_dispatch_agent}",
+            problems,
+        )
+
+        rc, reuse = run_json(
+            [
+                sys.executable,
+                str(ORCHESTRATOR),
+                "record-worker-assignment-event",
+                "--workflow-state",
+                str(state_path),
+                "--event",
+                "dispatched",
+                "--work-unit-id",
+                "wu-ready",
+                "--assignment-id",
+                ready_assignment_id,
+                "--runtime-agent-id",
+                "agent-reuse",
+                "--dispatch-method",
+                "followup_task",
+                "--format",
+                "json",
+            ]
+        )
+        expect(reuse.get("status") == "assignment_event_recorded", f"terminal agent thread must be reusable with a new assignment: {reuse}", problems)
+        rc, duplicate_active = run_json(
+            [
+                sys.executable,
+                str(ORCHESTRATOR),
+                "record-worker-assignment-event",
+                "--workflow-state",
+                str(state_path),
+                "--event",
+                "dispatched",
+                "--work-unit-id",
+                "wu-other",
+                "--assignment-id",
+                other_assignment_id,
+                "--runtime-agent-id",
+                "agent-reuse",
+                "--dispatch-method",
+                "followup_task",
+                "--format",
+                "json",
+            ]
+        )
+        expect(duplicate_active.get("error_code") == "runtime_agent_already_inflight", f"one runtime thread must not receive two simultaneous assignments: {duplicate_active}", problems)
+        wrong_assignment_result_path = root / "wu-ready-wrong-assignment.json"
+        write_json(
+            wrong_assignment_result_path,
+            {
+                "assignment_id": "assignment-wrong",
+                "runtime_agent_id": "agent-reuse",
+                "work_unit_id": "wu-ready",
+                "scope": "wu-ready",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "must fail with wrong assignment",
+                "findings": [],
+                "evidence_links": ["artifact://ledger/wrong-assignment"],
+            },
+        )
+        rc, wrong_assignment_result = run_json(
+            [sys.executable, str(ORCHESTRATOR), "ingest-worker-result", "--workflow-state", str(state_path), "--result", str(wrong_assignment_result_path), "--format", "json"]
+        )
+        expect(
+            rc != 0 and wrong_assignment_result.get("error_code") == "assignment_not_found",
+            f"workflow intake must reject a real agent result bound to the wrong assignment: {wrong_assignment_result}",
+            problems,
+        )
+        assignment_only_result_path = root / "wu-ready-assignment-only.json"
+        write_json(
+            assignment_only_result_path,
+            {
+                "assignment_id": ready_assignment_id,
+                "work_unit_id": "wu-ready",
+                "scope": "wu-ready",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "must fail without real agent",
+                "findings": [],
+                "evidence_links": ["artifact://ledger/assignment-only"],
+            },
+        )
+        rc, assignment_only_result = run_json(
+            [sys.executable, str(ORCHESTRATOR), "ingest-worker-result", "--workflow-state", str(state_path), "--result", str(assignment_only_result_path), "--format", "json"]
+        )
+        expect(
+            rc != 0 and assignment_only_result.get("error_code") == "missing_worker_result_fields",
+            f"workflow intake must reject assignment-only result evidence: {assignment_only_result}",
+            problems,
+        )
+
+        valid_result_path = root / "wu-ready-valid.json"
+        write_json(
+            valid_result_path,
+            {
+                "assignment_id": ready_assignment_id,
+                "runtime_agent_id": "agent-reuse",
+                "work_unit_id": "wu-ready",
+                "scope": "wu-ready",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "assignment-bound result accepted",
+                "findings": [],
+                "evidence_links": ["artifact://ledger/valid"],
+            },
+        )
+        rc, valid_result = run_json(
+            [sys.executable, str(ORCHESTRATOR), "ingest-worker-result", "--workflow-state", str(state_path), "--result", str(valid_result_path), "--format", "json"]
+        )
+        expect(rc == 0 and valid_result.get("status") == "worker_results_partial", f"assignment plus real agent evidence must ingest end to end: {valid_result}", problems)
+        updated_state = json.loads(state_path.read_text(encoding="utf-8"))
+        updated_assignment = updated_state.get("worker_assignments", {}).get(ready_assignment_id, {})
+        expect(updated_assignment.get("result_ingested") is True, f"successful intake must close the exact assignment ledger record: {updated_assignment}", problems)
+        rc, verifier = run_json([sys.executable, str(ORCHESTRATOR), "build-verifier-wave", "--workflow-state", str(state_path), "--format", "json"])
+        expect(verifier.get("error_code") == "worker_results_partial", f"partial worker results must not enter verifier wave: {verifier}", problems)
+
+
+def write_assignment_fixture(root: Path, work_unit_ids: list[str]) -> Path:
+    state_path = root / "workflow-state.json"
+    prompts: dict[str, str] = {}
+    for work_unit_id in work_unit_ids:
+        prompt = root / f"{work_unit_id}.md"
+        prompt.write_text(
+            f"# Worker Prompt\nwork_unit_id: {work_unit_id}\nrole: reader\nscope: {work_unit_id}\n",
+            encoding="utf-8",
+        )
+        prompts[work_unit_id] = str(prompt)
+    contract_path = root / "contract.json"
+    write_json(
+        contract_path,
+        {
+            "allowed_reads": work_unit_ids,
+            "allowed_files": [],
+            "no_touch": [],
+            "finding_dedupe_policy": {},
+            "finding_verification_policy": "all-findings",
+        },
+    )
+    write_json(
+        state_path,
+        {
+            "workflow_id": "wf-assignment-fixture",
+            "run_id": "run-assignment-fixture",
+            "workflow_root": str(root),
+            "workflow_state_path": str(state_path),
+            "status": "worker_prompts_ready",
+            "completion_decision": "unverified",
+            "finding_gate_status": "not_ready",
+            "continuous_refill": {"enabled": True},
+            "contract_path": str(contract_path),
+            "foundation_ctl": str(FOUNDATION_CTL),
+            "runtime_root": str(root / "runtime"),
+            "work_units": [
+                {"work_unit_id": item, "role": "reader", "scope": item, "allowed_paths": [item]}
+                for item in work_unit_ids
+            ],
+            "worker_prompts": prompts,
+            "worker_results": {},
+            "worker_assignments": {},
+            "assignment_sequence": 0,
+            "verifier_prompts": {},
+            "verifier_results": {},
+            "verifier_targets_path": "",
+            "finding_index_path": "",
+            "synthesis_json_path": "",
+        },
+    )
+    return state_path
+
+
+def assignment_event_command(
+    state_path: Path,
+    *,
+    event: str,
+    work_unit_id: str,
+    assignment_id: str,
+    runtime_agent_id: str = "",
+    spawn_call_id: str = "",
+) -> list[str]:
+    command = [
+        sys.executable,
+        str(ORCHESTRATOR),
+        "record-worker-assignment-event",
+        "--workflow-state",
+        str(state_path),
+        "--event",
+        event,
+        "--work-unit-id",
+        work_unit_id,
+        "--assignment-id",
+        assignment_id,
+        "--format",
+        "json",
+    ]
+    if runtime_agent_id:
+        command.extend(["--runtime-agent-id", runtime_agent_id])
+    if spawn_call_id:
+        command.extend(["--spawn-call-id", spawn_call_id])
+    return command
+
+
+def check_stale_recovery_and_result_binding(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflow-stale-recovery-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-stale", "wu-ready"])
+        rc, packet = run_json(
+            [sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"]
+        )
+        pending = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+        stale_assignment_id = str(pending.get("wu-stale", {}).get("assignment_id") or "")
+        ready_assignment_id = str(pending.get("wu-ready", {}).get("assignment_id") or "")
+        expect(rc == 0 and stale_assignment_id and ready_assignment_id, f"stale fixture packet failed: {packet}", problems)
+
+        rc, dispatched = run_json(
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id="wu-stale",
+                assignment_id=stale_assignment_id,
+                runtime_agent_id="runtime-thread-a",
+            )
+        )
+        expect(rc == 0 and dispatched.get("slot_released") is False, f"dispatch event failed: {dispatched}", problems)
+        rc, stale = run_json(
+            assignment_event_command(
+                state_path,
+                event="stale",
+                work_unit_id="wu-stale",
+                assignment_id=stale_assignment_id,
+            )
+        )
+        expect(rc == 0 and stale.get("slot_released") is False, f"stale must keep occupying its slot: {stale}", problems)
+        rc, repeated_stale = run_json(
+            assignment_event_command(
+                state_path,
+                event="stale",
+                work_unit_id="wu-stale",
+                assignment_id=stale_assignment_id,
+            )
+        )
+        expect(
+            rc == 0 and repeated_stale.get("idempotent") is True and repeated_stale.get("slot_released") is False,
+            f"repeated stale event must be idempotent: {repeated_stale}",
+            problems,
+        )
+        rc, status = run_json([sys.executable, str(ORCHESTRATOR), "status", "--workflow-state", str(state_path), "--format", "json"])
+        expect(status.get("next_action") == "cleanup_or_reattach_stale_assignment", f"stale recovery must outrank ready refill: {status}", problems)
+        expect(status.get("counts", {}).get("stale_worker_results") == 1, f"stale count missing: {status}", problems)
+        expect(status.get("counts", {}).get("slot_occupying_worker_results") == 1, f"stale assignment must count as slot occupying: {status}", problems)
+        expect(status.get("stale_work_unit_ids") == ["wu-stale"], f"stale status fields missing: {status}", problems)
+
+        rc, stale_redispatch = run_json(
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id="wu-stale",
+                assignment_id=stale_assignment_id,
+                runtime_agent_id="runtime-thread-a",
+            )
+        )
+        expect(
+            rc != 0 and stale_redispatch.get("error_code") == "stale_assignment_requires_reattached_event",
+            f"stale assignment must require explicit reattached event: {stale_redispatch}",
+            problems,
+        )
+        rc, wrong_reattach = run_json(
+            assignment_event_command(
+                state_path,
+                event="reattached",
+                work_unit_id="wu-stale",
+                assignment_id=stale_assignment_id,
+                runtime_agent_id="runtime-thread-other",
+            )
+        )
+        expect(
+            rc != 0 and wrong_reattach.get("error_code") == "assignment_agent_identity_mismatch",
+            f"reattach must bind to the original real runtime thread: {wrong_reattach}",
+            problems,
+        )
+        rc, reattached = run_json(
+            assignment_event_command(
+                state_path,
+                event="reattached",
+                work_unit_id="wu-stale",
+                assignment_id=stale_assignment_id,
+                spawn_call_id="runtime-thread-a",
+            )
+        )
+        expect(
+            rc == 0 and reattached.get("slot_released") is False and reattached.get("assignment", {}).get("status") == "inflight",
+            f"cross-field same real identity must restore stale assignment to inflight: {reattached}",
+            problems,
+        )
+        rc, cross_field_duplicate = run_json(
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id="wu-ready",
+                assignment_id=ready_assignment_id,
+                spawn_call_id="runtime-thread-a",
+            )
+        )
+        expect(
+            rc != 0 and cross_field_duplicate.get("error_code") == "runtime_agent_already_inflight",
+            f"cross-field real identity collision must reject a second inflight assignment: {cross_field_duplicate}",
+            problems,
+        )
+
+        wrong_unit_path = root / "wrong-unit.json"
+        write_json(
+            wrong_unit_path,
+            {
+                "assignment_id": stale_assignment_id,
+                "spawn_call_id": "runtime-thread-a",
+                "work_unit_id": "wu-ready",
+                "scope": "wu-ready",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "wrong work unit",
+                "findings": [],
+                "evidence_links": ["artifact://stale/wrong-unit"],
+            },
+        )
+        before_wrong_unit = state_path.read_text(encoding="utf-8")
+        rc, wrong_unit = run_json(
+            [sys.executable, str(ORCHESTRATOR), "ingest-worker-result", "--workflow-state", str(state_path), "--result", str(wrong_unit_path), "--format", "json"]
+        )
+        expect(rc != 0 and wrong_unit.get("error_code") == "assignment_work_unit_mismatch", f"assignment/work-unit mismatch must fail: {wrong_unit}", problems)
+        expect(state_path.read_text(encoding="utf-8") == before_wrong_unit, "rejected wrong-unit result must not mutate workflow state", problems)
+
+        missing_path = root / "missing-fields.json"
+        write_json(
+            missing_path,
+            {
+                "assignment_id": stale_assignment_id,
+                "spawn_call_id": "runtime-thread-a",
+                "work_unit_id": "wu-stale",
+                "scope": "wu-stale",
+                "status": "done",
+                "one_line_result": "missing role",
+                "findings": [],
+                "evidence_links": ["artifact://stale/missing"],
+            },
+        )
+        before_missing = state_path.read_text(encoding="utf-8")
+        rc, missing = run_json(
+            [sys.executable, str(ORCHESTRATOR), "ingest-worker-result", "--workflow-state", str(state_path), "--result", str(missing_path), "--format", "json"]
+        )
+        expect(rc != 0 and missing.get("error_code") == "missing_worker_result_fields", f"declared worker fields must be enforced: {missing}", problems)
+        expect(state_path.read_text(encoding="utf-8") == before_missing, "rejected incomplete result must not mutate workflow state", problems)
+
+        wrong_identity_path = root / "wrong-identity.json"
+        write_json(
+            wrong_identity_path,
+            {
+                "assignment_id": stale_assignment_id,
+                "runtime_agent_id": "runtime-thread-other",
+                "work_unit_id": "wu-stale",
+                "scope": "wu-stale",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "wrong identity",
+                "findings": [],
+                "evidence_links": ["artifact://stale/wrong-identity"],
+            },
+        )
+        before_wrong_identity = state_path.read_text(encoding="utf-8")
+        rc, wrong_identity = run_json(
+            [sys.executable, str(ORCHESTRATOR), "ingest-worker-result", "--workflow-state", str(state_path), "--result", str(wrong_identity_path), "--format", "json"]
+        )
+        expect(rc != 0 and wrong_identity.get("error_code") == "assignment_agent_identity_mismatch", f"result identity must match assignment identity: {wrong_identity}", problems)
+        expect(state_path.read_text(encoding="utf-8") == before_wrong_identity, "rejected wrong-identity result must not mutate workflow state", problems)
+
+        valid_path = root / "valid-cross-field.json"
+        write_json(
+            valid_path,
+            {
+                "assignment_id": stale_assignment_id,
+                "spawn_call_id": "runtime-thread-a",
+                "work_unit_id": "wu-stale",
+                "scope": "wu-stale",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "cross-field identity accepted",
+                "findings": [],
+                "evidence_links": ["artifact://stale/valid"],
+            },
+        )
+        rc, valid = run_json(
+            [sys.executable, str(ORCHESTRATOR), "ingest-worker-result", "--workflow-state", str(state_path), "--result", str(valid_path), "--format", "json"]
+        )
+        expect(rc == 0 and valid.get("status") == "worker_results_partial", f"reattached assignment must accept original real thread result: {valid}", problems)
+
+
+def check_concurrent_assignment_state_updates(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflow-assignment-race-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-race-a", "wu-race-b"])
+        rc, packet = run_json(
+            [sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"]
+        )
+        pending = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+        expect(rc == 0 and len(pending) == 2, f"concurrent fixture packet failed: {packet}", problems)
+        commands = [
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id=work_unit_id,
+                assignment_id=str(pending.get(work_unit_id, {}).get("assignment_id") or ""),
+                runtime_agent_id=f"runtime-{work_unit_id}",
+            )
+            for work_unit_id in ("wu-race-a", "wu-race-b")
+        ]
+        processes = [
+            subprocess.Popen(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            for command in commands
+        ]
+        outcomes: list[tuple[int, dict[str, Any]]] = []
+        for process in processes:
+            stdout, stderr = process.communicate(timeout=30)
+            try:
+                payload = json.loads(stdout)
+            except json.JSONDecodeError:
+                payload = {"status": "FAIL", "stdout": stdout, "stderr": stderr}
+            outcomes.append((process.returncode, payload))
+        expect(all(code == 0 and payload.get("status") == "assignment_event_recorded" for code, payload in outcomes), f"concurrent assignment events failed: {outcomes}", problems)
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        assignments = list(state.get("worker_assignments", {}).values())
+        expect(len(assignments) == 2, f"concurrent state updates must preserve both assignment records: {assignments}", problems)
+        expect(sorted(int(item.get("sequence") or 0) for item in assignments) == [1, 2], f"assignment sequence must remain unique and monotonic: {assignments}", problems)
+        expect(not list(root.glob("*.update.lock")), f"workflow state update lock must be cleaned after concurrent writes: {list(root.glob('*.update.lock'))}", problems)
+
+
+def check_workflowd_assignment_bound_auto_path(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflowd-assignment-bound-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-auto"])
+        runtime_root = root / "runtime"
+        fake_agent = root / "fake_agent.py"
+        fake_agent.write_text(
+            """import json
+import re
+import sys
+from pathlib import Path
+
+prompt = Path(sys.argv[1]).read_text(encoding="utf-8")
+output = Path(sys.argv[2])
+
+def field(name):
+    match = re.search(rf"(?m)^{name}:\\s*(.+)$", prompt)
+    return match.group(1).strip() if match else ""
+
+assignment_id = field("assignment_id")
+if not assignment_id:
+    raise SystemExit(7)
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(json.dumps({
+    "assignment_id": assignment_id,
+    "runtime_agent_id": "workflowd-real-agent",
+    "work_unit_id": field("work_unit_id"),
+    "scope": field("scope"),
+    "role": field("role"),
+    "status": "done",
+    "one_line_result": "assignment-bound workflowd result",
+    "findings": [],
+    "evidence_links": ["artifact://workflowd/assignment-bound"]
+}, sort_keys=True), encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
+        policy_path = runtime_root / "workflowd" / "agent-driver-policy.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(
+            policy_path,
+            {
+                "allow_command_template_driver": True,
+                "agent_command_templates": [
+                    {"command": [sys.executable, str(fake_agent), "{prompt}", "{expected_result}"]}
+                ],
+                "timeout_seconds": 30,
+            },
+        )
+        rc, result = run_json(
+            [
+                sys.executable,
+                str(WORKFLOWD),
+                "run-once",
+                "--workflow-state",
+                str(state_path),
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+        )
+        expect(rc == 0 and result.get("status") == "workflowd_run_once_complete", f"workflowd assignment-bound run failed: {result}", problems)
+        assignment_events = result.get("assignment_events", [])
+        expect(
+            len(assignment_events) == 1 and assignment_events[0].get("assignment_event", {}).get("status") == "assignment_event_recorded",
+            f"workflowd must record dispatched before intake: {assignment_events}",
+            problems,
+        )
+        expect(
+            result.get("ingested_results", [{}])[0].get("status") == "worker_results_collected",
+            f"workflowd must ingest only after assignment event succeeds: {result.get('ingested_results')}",
+            problems,
+        )
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        assignments = list(state.get("worker_assignments", {}).values())
+        expect(len(assignments) == 1 and assignments[0].get("dispatch_method") == "auto-driver", f"workflowd assignment ledger missing auto-driver dispatch: {assignments}", problems)
+        expect(assignments[0].get("result_ingested") is True, f"workflowd result must close the exact assignment: {assignments}", problems)
+        stored_result = json.loads(Path(state.get("worker_results", {}).get("wu-auto", "")).read_text(encoding="utf-8"))
+        expect(stored_result.get("assignment_id") == assignments[0].get("assignment_id"), f"workflowd result must preserve bound assignment id: {stored_result}", problems)
+
+
 def check_orchestrator_markers(problems: list[str]) -> None:
     text = read_text(ORCHESTRATOR)
-    for marker in ("continuous_refill", "next_refill_action", "refill_behavior", "remaining_work_units"):
+    for marker in (
+        "continuous_refill",
+        "next_refill_action",
+        "refill_behavior",
+        "remaining_work_units",
+        "host_refill_event_contract",
+        '"strategy": "event-driven-slot-refill"',
+        '"completion_wait_mode": "any-agent-terminal-event"',
+        '"wait_for_all_before_refill": False',
+        '"rerun_continuity_gate_after_each_terminal_event": True',
+        '"refill_dispatch_order": ["followup_task", "spawn_agent"]',
+        '"reuse_just_idled_agent_first": True',
+        '"assignment_identity_required": True',
+        '"worker_assignments": {}',
+        'awaiting_worker_result_items',
+        'record-worker-assignment-event',
+        '"contract_generator_invokes_collaboration_tools": False',
+    ):
         expect(marker in text, f"orchestrator missing marker: {marker}", problems)
+    expect(
+        '"next_action": "build-verifier-wave" if collected == total else "host_delegate_workers"' in text,
+        "partial worker result must continue host delegation instead of starting verifier wave",
+        problems,
+    )
+    expect(
+        '"next_action": "build-verifier-wave" if collected else "host_delegate_workers"' not in text,
+        "truthy collected count must not act as an all-workers barrier",
+        problems,
+    )
 
 
 def main() -> int:
@@ -674,6 +1452,11 @@ def main() -> int:
     check_compiler_profile_matrix(problems)
     check_ultra_workflow_fallback_materialization(problems)
     check_bridge_and_contract(problems)
+    check_foundation_assignment_identity(problems)
+    check_assignment_ledger_and_partial_barrier(problems)
+    check_stale_recovery_and_result_binding(problems)
+    check_concurrent_assignment_state_updates(problems)
+    check_workflowd_assignment_bound_auto_path(problems)
     check_orchestrator_markers(problems)
     status = "PASS" if not problems else "FAIL"
     print(json.dumps({"status": status, "problems": problems}, ensure_ascii=False, indent=2))

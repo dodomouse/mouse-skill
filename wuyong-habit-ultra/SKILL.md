@@ -42,7 +42,10 @@ cleanup_previous_slice_agents_before_spawn: true
 
 - 显式 ultra 是 strong delegation intent。完成 Context Budget、Context Compression、Slice Contract、Policy Decision 与授权边界后，必须按 semantic sharding 物化 worker / verifier / auditor units，并请求真实 delegation。
 - 真实启动统一交给 `wuyong-runtime-foundation.spawn-driver`；本 modifier 不维护 planner、runner 或 profile authority。
-- 只要仍有 ready independent work units 且 active 数低于 effective target，就执行 Continuous Agent Refill / continuous refill；agent 完成、关闭、失败、cleanup、resume 或 Serial Critical Section 退出后都重新计算。
+- Continuous Agent Refill / continuous refill 按 slot 事件驱动：任一 agent 完成、关闭、失败或 cleanup 进入终态时立即重算并补位，不等待其余 cohort 或 wave 结束。
+- 只要仍有 ready independent work units、active 数低于 effective target 且不存在允许降档原因，就必须把 active pool 补回 effective target；优先 `followup_task` 复用已结束的 idle agent thread，复用不可用时 fallback 到 `spawn_agent`。
+- 每次 refill 派发必须有唯一 `assignment_id`；`runtime_agent_id` 可串行复用，但同一线程不得同时承载两个 inflight assignments，active/inflight work units 必须继续参与 conflict/dependency gate。
+- 宿主支持模型路由时，复杂协调、集成和验证优先 `gpt-5.6`，轻量只读扫描可用 `gpt-5.6-terra`；模型路由不可用或延迟不得成为 refill barrier。
 - ultra 只增强当前 active slice 内并发，不让不同 Playdown slices 无序并发，不恢复 Supervisor、broker、bridge、tmux、browser UI 或旧 worktree scheduler。
 - role-only checklist、同会话角色扮演、重复 id、空 evidence 或 partial spawn 不是 `agent_evidence`。真实 evidence 必须含唯一 `runtime_agent_id` 或 `spawn_call_id`。
 - 缺失 floor agents 的运行不得写成 satisfied；同时不得把 declared target 误写成无条件物理硬 floor。应报告实际 effective 数量与证据。

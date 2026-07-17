@@ -838,7 +838,7 @@
     {
       "module_id": "wuyong-habit",
       "owner": "wuyong-task-wizard",
-      "version": "1.3",
+      "version": "1.4",
       "path": "wuyong-task-wizard/internal-modules/wuyong-habit",
       "entry": "wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md",
       "capability": "wuyong-task-wizard/internal-modules/wuyong-habit/module.capability.json",
@@ -1367,7 +1367,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh"
       ],
-      "version": "0.1",
+      "version": "0.2",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-runtime-foundation",
         "普通任务不需要 runtime state、spawn、cache、worktree 或 primitive planning",

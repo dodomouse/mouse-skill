@@ -85,6 +85,100 @@ def check_evidence_rejections(problems: list[str]) -> None:
     expect(duplicate_runtime_result.get("duplicate_runtime_ids") == ["agent-1"], "duplicate runtime id must be reported", problems)
     expect(duplicate_runtime_result.get("activation_status") != "satisfied", "duplicate runtime id must block", problems)
 
+    serial_reuse = [evidence("wu-reuse-a", "agent-reuse"), evidence("wu-reuse-b", "agent-reuse")]
+    serial_reuse[0]["assignment_id"] = "assignment-a"
+    serial_reuse[1]["assignment_id"] = "assignment-b"
+    serial_reuse_result = evaluate_habit_gate("wuyong-habit-full", 2, serial_reuse, "satisfied", "execution", cleanup_result=cleanup_ok())
+    expect(serial_reuse_result.get("duplicate_runtime_ids") == [], "serial thread reuse with unique assignments must not look duplicated", problems)
+    expect("runtime ids must be unique" not in " ".join(serial_reuse_result.get("agent_evidence_problems", [])), "unique assignment identities must permit serial thread reuse", problems)
+
+    serial_reuse[0]["role"] = "Planning / Scope / Boundary"
+    serial_reuse[1]["role"] = "Implementation / Tests / Evidence"
+    spawn_results = [
+        {
+            "assignment_id": item["assignment_id"],
+            "runtime_agent_id": item["runtime_agent_id"],
+            "work_unit_id": item["work_unit_id"],
+            "status": "completed",
+            "provenance_source": "wuyong-runtime-foundation.spawn-driver",
+        }
+        for item in serial_reuse
+    ]
+
+    def verify_serial_reuse(claim: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "status": "verified",
+            "verifier_source": "codex_host_runtime",
+            "matched_runtime_ids": claim.get("expected_runtime_ids", []),
+            "matched_runtime_work_units": claim.get("expected_runtime_work_units", []),
+        }
+
+    serial_reuse_provenance = evaluate_habit_gate(
+        "wuyong-habit-full",
+        2,
+        serial_reuse,
+        "satisfied",
+        "execution",
+        cleanup_result=cleanup_ok(),
+        task_agent_ceiling=2,
+        provenance_verifier=verify_serial_reuse,
+        concurrency_inputs={
+            "habit_mode": "wuyong-habit-full",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "active_agent_count": 2,
+            "runtime_spawn_capacity": 2,
+            "ready_work_units": [ready_unit("wu-reuse-a"), ready_unit("wu-reuse-b")],
+            "spawn_driver_results": spawn_results,
+            "runtime_inventory": {
+                "status": "observed",
+                "source": "host_runtime_inventory",
+                "agent_ids": ["agent-reuse"],
+            },
+        },
+    )
+    expect(serial_reuse_provenance.get("activation_status") == "satisfied", f"serial runtime reuse must satisfy the full provenance chain: {serial_reuse_provenance}", problems)
+    expect(serial_reuse_provenance.get("agent_evidence_provenance_ok") is True, f"assignment to runtime to work-unit provenance must verify: {serial_reuse_provenance}", problems)
+    expect(serial_reuse_provenance.get("duplicate_runtime_ids") == [], f"unique assignments must remain distinct delegation evidence: {serial_reuse_provenance}", problems)
+    tampered_spawn_results = [dict(item) for item in spawn_results]
+    tampered_spawn_results[1]["runtime_agent_id"] = "agent-tampered"
+    tampered_provenance = evaluate_habit_gate(
+        "wuyong-habit-full",
+        2,
+        serial_reuse,
+        "satisfied",
+        "execution",
+        cleanup_result=cleanup_ok(),
+        task_agent_ceiling=2,
+        provenance_verifier=verify_serial_reuse,
+        concurrency_inputs={
+            "habit_mode": "wuyong-habit-full",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "active_agent_count": 2,
+            "runtime_spawn_capacity": 2,
+            "ready_work_units": [ready_unit("wu-reuse-a"), ready_unit("wu-reuse-b")],
+            "spawn_driver_results": tampered_spawn_results,
+            "runtime_inventory": {
+                "status": "observed",
+                "source": "host_runtime_inventory",
+                "agent_ids": ["agent-reuse"],
+            },
+        },
+    )
+    expect(tampered_provenance.get("agent_evidence_provenance_ok") is False, f"assignment identity must not hide a mismatched runtime thread: {tampered_provenance}", problems)
+    expect(
+        "assignment-b" in tampered_provenance.get("provenance_runtime_thread_mismatch_ids", []),
+        f"runtime thread mismatch must identify the affected assignment: {tampered_provenance}",
+        problems,
+    )
+
+
+    duplicate_assignment = [evidence("wu-assignment-a", "agent-1"), evidence("wu-assignment-b", "agent-2")]
+    duplicate_assignment[0]["assignment_id"] = duplicate_assignment[1]["assignment_id"] = "assignment-duplicate"
+    duplicate_assignment_result = evaluate_habit_gate("wuyong-habit-full", 2, duplicate_assignment, "satisfied", "execution", cleanup_result=cleanup_ok())
+    expect(duplicate_assignment_result.get("duplicate_runtime_ids") == ["assignment-duplicate"], "duplicate assignment identity must block", problems)
+
     duplicate_work = [evidence("wu-a", "agent-1"), evidence("wu-a", "agent-2")]
     duplicate_work_result = evaluate_habit_gate("wuyong-habit-full", 2, duplicate_work, "satisfied", "execution", cleanup_result=cleanup_ok())
     expect(duplicate_work_result.get("duplicate_work_unit_ids") == ["wu-a"], "duplicate work_unit_id must be reported", problems)
@@ -109,6 +203,8 @@ def check_evidence_rejections(problems: list[str]) -> None:
     expect("runtime_agent_id or spawn_call_id" in " ".join(missing_runtime_result.get("agent_evidence_problems", [])), "missing runtime id problem must be explicit", problems)
 
     closed = [evidence("wu-a", "closed-agent"), evidence("wu-b", "active-agent")]
+    closed[0]["assignment_id"] = "assignment-closed"
+    closed[1]["assignment_id"] = "assignment-active"
     closed_result = evaluate_habit_gate(
         "wuyong-habit-full",
         2,

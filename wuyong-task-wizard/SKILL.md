@@ -145,7 +145,9 @@ raw log、trace、截图、视频、JSON dump 和二进制只进 ARTIFACT_ROOT�
 
 canonical `wuyong-habit` 是 profile authority。显式 Ultra 声明 target 8，effective 由 ready work units、host capacity、冲突、风险和验证能力限制为 0..8。只有真实 delegation 才能声称 agent used；证据需包含 `runtime_agent_id` 或 `spawn_call_id`。不能 spawn 时记录 Downshift Record，不用 role-play 伪造。
 
-显式 habit profile 在 work unit 完成后执行 `continuous_refill`；若宿主无真实委派能力则记录 `host_capability_required`，并以 `no_refill_requires_downshift_record` 保持降档可审计。
+显式 habit profile 使用事件驱动 `continuous_refill`。任一 agent 完成、失败、关闭、取消或 cleanup 进入终态时，立即释放 slot、重扫 ready queue 并补位，不等待其他 agent 或整个 wave；`stale` 必须先确认 cleanup / reattach，不能直接释放 slot。ready independent work 未耗尽且无允许降档原因时，active 数必须回到 effective target；优先用 `followup_task` 复用已结束的 idle agent thread，复用不可用时再用 `spawn_agent`。每次派发必须绑定唯一、宿主可核验的 `assignment_id`，并在 active/inflight ledger 中登记；同一线程只允许串行复用。若宿主无真实委派能力则记录 `host_capability_required`，并以 `no_refill_requires_downshift_record` 保持降档可审计。
+
+宿主支持模型路由时，复杂协调、集成与独立验证优先 `gpt-5.6`，轻量只读扫描可选 `gpt-5.6-terra`。这是调度偏好，不是 agent evidence；模型不可用或路由延迟不得阻塞本可立即执行的补位。
 
 ## Verification Gate 与完成权限
 

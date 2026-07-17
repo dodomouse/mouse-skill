@@ -1,5 +1,9 @@
 # Ultra Agent Role Catalog
 
+## V0.8 slot 与 handoff 合同
+
+只有 `completed|failed|closed|cancelled|cleaned` 会释放并发 slot；`stale` 必须先 cleanup 或 reattach。任一 slot 释放后立即重扫 ready queue，优先 `followup_task` 复用 idle thread，再 fallback 到 `spawn_agent`。每个 handoff 至少包含 `assignment_id`、`runtime_agent_id` 或 `spawn_call_id`、`role`、`work_unit_id`、`scope`、`scope_key`、`status`、`one_line_result` 与 `evidence_links`；`assignment_id` 只保证逐次派发唯一，不能替代真实 agent identity。
+
 这些 roles 是职责模板，不是固定 agent 队列，也不是完成证据。role catalog 可以跨多个 semantic shards 复用；每个 role 只有在有真实 `spawn_agent` / runtime agent evidence、唯一 work unit、独立 scope、handoff 和 evidence links 时才算参与。
 
 | # | role | default_scope | expected_output | forbidden_behavior | evidence_required | handoff_fields |
@@ -25,6 +29,8 @@
 | 19 | Risk/No-touch Agent | no-touch paths、permission hazards、large changes | risk/no-touch report | 越权建议修改 | policy docs、path list | blocked_paths, risk_flags |
 | 20 | Independent Verifier Agent | integration summary、evidence gaps、unknowns | independent verification summary | 只复述汇总、不独立检查 | shard evidence and manifests | verified, unverified, evidence_gaps |
 
-首批 8 个 agents 建议覆盖 Orchestrator / Scope、Boundary / Risk、Integration / Synthesis、Independent Verifier 和至少 4 个不同 Semantic Shard scopes。超过 8 后可继续增加 shard 或 specialist agents，但不得因为本目录有固定编号就把编号数量当成上限。
+Ultra 任一时刻的 active agent 硬上限是 8；role catalog 的 20 个编号只是可选职责模板，绝不表示可以同时启动超过 8 个 agents。首批最多 8 个 agents 建议覆盖 Orchestrator / Scope、Boundary / Risk、Integration / Synthesis、Independent Verifier 和至少 4 个不同 Semantic Shard scopes。任一 agent 完成、失败或关闭后立即释放一个 slot，不等待整批结束；ready independent work 仍存在且无允许降档原因时，优先用 `followup_task` 复用该 idle thread，复用不可用时再用 `spawn_agent`，把 active pool 补回 effective target。
+
+宿主支持模型路由时，复杂协调、integration、synthesis 与 independent verification 优先 `gpt-5.6`；低风险轻量只读扫描可用 `gpt-5.6-terra`。模型路由只是 scheduling hint，不得延迟 slot refill，也不得作为 agent evidence。
 
 每个 handoff 至少包含 `role`、`spawn_call_id_or_runtime_agent_id`、`work_unit_id`、`scope`、`scope_key`、`status`、`one_line_result`、`evidence_links`。

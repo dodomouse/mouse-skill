@@ -12,7 +12,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-habit",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "1.3",
+    "version": "1.4",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-habit/VERSION",
@@ -24,15 +24,35 @@
     "activation_priority": "required",
     "adaptive_concurrency": true,
     "adaptive_concurrency_contract": {
+      "active_ready_pool_width_formula": "current_active_agent_count + materialized_ready_work_unit_count",
+      "completion_wait_mode": "any",
+      "continuous_refill_dispatch_mode": "event-driven",
       "downshift_reasons_required": true,
       "explicit_full_ultra_requires_materialization_attempt": true,
+      "host_dispatch_preference": [
+        "followup_task",
+        "spawn_agent"
+      ],
+      "no_wave_barrier_before_refill": true,
+      "refill_dispatch_required_fields": [
+        "required_slots",
+        "required_work_unit_ids"
+      ],
+      "terminal_event_triggers": [
+        "completed",
+        "failed",
+        "closed",
+        "cancelled",
+        "cleaned"
+      ],
       "ultra_target_contract_version": 2,
       "ultra_declared_target_agent_count": 8,
       "ultra_concurrent_pool_target": 8,
       "ultra_continuous_refill_target": 8,
       "ultra_effective_target_range": "0..8",
       "ultra_non_executable_downshift_status": "not-applicable-non-executable",
-      "agent_floor_semantics": "compatibility-only-not-a-hard-gate"
+      "agent_floor_semantics": "compatibility-only-not-a-hard-gate",
+      "wait_for_all_before_refill": false
     },
     "agent_floor": 0,
     "baseline_target_agents": {

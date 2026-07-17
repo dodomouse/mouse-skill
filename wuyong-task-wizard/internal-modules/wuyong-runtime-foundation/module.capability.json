@@ -18,7 +18,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION"
     },
-    "version": "0.1"
+    "version": "0.2"
   },
   "risk": {
     "forbidden_operations": [
@@ -117,6 +117,7 @@
     "intent_signatures": [
       "runtime core",
       "spawn driver",
+      "assignment identity",
       "worktree adapter",
       "agent result cache",
       "runner primitives",

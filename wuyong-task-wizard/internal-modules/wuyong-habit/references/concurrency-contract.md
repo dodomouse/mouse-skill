@@ -22,13 +22,17 @@ Role names, unassigned shards, planning notes, same-session personas and checkli
 
 Re-run Agent Pool Continuity Gate:
 
-- before and after every worker wave
-- after worker close / cleanup
+- on every agent terminal event (`completed|failed|closed|cancelled|cleaned`), immediately after the slot is released; `stale` requires cleanup or reattach confirmation before it can release a slot
+- before and after every worker wave, without using the wave boundary as a refill barrier
 - before entering and after exiting a Serial Critical Section
 - on resume / re-entry
 - before closeout claims that mention active agents
 
-Active Agent Pool Record must include runtime ids or spawn call ids, active / completed / closed / stale work units, verifier / auditor availability, evidence links and invalid evidence reasons. Missing host support is `host_capability_required`, not silent single-agent success.
+Active Agent Pool Record must include runtime ids, a unique host-verified `assignment_id` for every dispatch, active / completed / closed / stale work units, verifier / auditor availability, evidence links and invalid evidence reasons. A reused runtime thread may execute serial assignments, but the same runtime id cannot hold two inflight assignments. Missing host support is `host_capability_required`, not silent single-agent success.
+
+Refill is per-slot and event-driven. When `ready_independent_work_units > 0` and `active_agent_count < effective_target_agent_count`, the next ready unit must be delegated immediately instead of waiting for sibling agents or a wave barrier. Prefer `followup_task` on the just-finished idle agent thread; if reuse is unsupported or unavailable, use `spawn_agent`. Never append a second work unit to a still-running thread. Continue until the ready queue is exhausted or an allowed dependency, conflict, policy, capacity, host-capability or verification downshift reason applies.
+
+If the host supports model routing, use `gpt-5.6` for complex coordination, synthesis and verification; `gpt-5.6-terra` may handle low-risk lightweight read-only scans. Model routing is a scheduling hint only and its availability or latency cannot defer an otherwise runnable refill.
 
 ## Critical Section And Downshift
 

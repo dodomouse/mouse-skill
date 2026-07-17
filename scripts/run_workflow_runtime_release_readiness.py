@@ -16,7 +16,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = ROOT / "wuyong-workflow-runtime"
-EXPECTED_VERSION = "1.4"
+EXPECTED_VERSION = "1.5"
 
 
 def read_text(path: Path) -> str:
@@ -81,6 +81,8 @@ def generated_context_artifacts(root: Path) -> list[str]:
     context_root = root / "codex_context"
     if not context_root.exists():
         return []
+    foundation_code_root = context_root / "wuyong-runtime-foundation"
+    foundation_source_root = root / "wuyong-task-wizard" / "internal-modules" / "wuyong-runtime-foundation"
     generated_markers = (
         "wizard_workflow_route_packet",
         "workflow-contract",
@@ -94,6 +96,20 @@ def generated_context_artifacts(root: Path) -> list[str]:
     )
     matches: list[str] = []
     for path in context_root.rglob("*"):
+        try:
+            foundation_relative = path.relative_to(foundation_code_root)
+        except ValueError:
+            foundation_relative = None
+        is_static_foundation_source = (
+            foundation_relative is not None
+            and foundation_relative.parts
+            and foundation_relative.parts[0] in {"schemas", "selftests", "templates"}
+            and (foundation_source_root / foundation_relative).is_file()
+            and path.is_file()
+            and path.read_text(encoding="utf-8") == (foundation_source_root / foundation_relative).read_text(encoding="utf-8")
+        )
+        if is_static_foundation_source:
+            continue
         if path.is_file() and any(marker in path.name for marker in generated_markers):
             matches.append(path.relative_to(root).as_posix())
     return matches

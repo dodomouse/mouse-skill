@@ -480,6 +480,9 @@
         "adaptive_concurrency_contract": {
           "type": "object"
         },
+        "event_driven_slot_refill": {
+          "type": "object"
+        },
         "agent_floor": {
           "minimum": 0,
           "type": "integer"

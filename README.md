@@ -31,7 +31,7 @@ $wuyong-task-wizard $wuyong-loop-task <task>
 - “修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”即授权当前目标仓库内普通修改与本地验证，不逐阶段重复确认；仓库外、生产、凭据、不可逆迁移、付费服务和未授权发布仍受风险 gate 约束。
 - 用户给出最终目标并授权执行时，wizard 默认自主设计并连续推进；autonomous recovery v2 已实现最多 10 轮、同因失败 3 次或无进展 2 次熔断的前台状态机。admission 绑定 absolute implementation root/cwd、可执行路径与 SHA-256；Windows Job Object 和 POSIX process group 会在正常/异常返回都清理进程树。当前仓内 producer 仍只能做只读 verification，不能测量整轮模型 token/cost，行为写入也没有受信 workspace diff provider，因此端到端自动多轮执行仍为 `host_capability_required`；不得把“合同已 admission”写成“10 轮生产执行已可用”。Git/发布/凭据/生产写入始终不自动循环。
 - CLI-Anything 只在系统或 harness 调试需要时 lazy-load。provider 安装/身份、目标 contract 与 quarantine handoff 已集成；当前仓库没有可达的生产级内核沙箱 backend，因此自主执行保持 `host_capability_required`，不会把单测注入后端冒充为已可用能力。Ralph Loop 当前只作兼容 provider，不接管 Codex 执行。
-- canonical `wuyong-habit` 是唯一 profile authority。Ultra 的 declared/concurrent/refill target 固定表达为 8，effective target 为 0..8；低于 8、no-spawn 或 refill 失败必须有 Downshift Record。
+- canonical `wuyong-habit` 是唯一 profile authority。Ultra 的 declared/concurrent/refill target 固定表达为 8，effective target 为 0..8。并发池只按 `completed|failed|closed|cancelled|cleaned` slot-release 事件逐 slot 补位，不等待整批或 wave；`stale` 必须先 cleanup/reattach，不能直接释放 slot。ready 队列未空且无合法降档原因时保持 effective target，优先用 `followup_task` 复用已结束线程，再以 `spawn_agent` 补充新线程。每次派发必须同时有唯一 `assignment_id` 与真实 `runtime_agent_id` 或 `spawn_call_id`，ready、inflight 与 awaiting-result 分开记录，active/inflight work unit 继续参与冲突检查；低于 8、no-spawn 或 refill 失败必须有 Downshift Record。
 - Test Co-change Gate 固定使用 `<IMPLEMENTATION_ROOT>/test`；只有 `confirmed_native_location` 可做 runner adapter，`detected-only` 不能 pass。
 - 版本历史与架构叙事留在本 README、[WUYONG_SKILL_CLUSTER.md](./WUYONG_SKILL_CLUSTER.md) 和 release notes；活跃 `SKILL.md` / `MODULE.md` 只保留当前执行合同。
 
@@ -82,6 +82,7 @@ python3 scripts/sync_codex_prompts.py --dry-run
 ├── RELEASE_NOTES_V8.2.md
 ├── RELEASE_NOTES_V8.3.md
 ├── RELEASE_NOTES_V8.4.md
+├── RELEASE_NOTES_V8.5.md
 ├── .github/
 ├── install.sh
 ├── install.ps1
@@ -369,7 +370,7 @@ V5.8 起，旧 Supervisor 浏览器界面、公开 HTTP server、browser-facing 
 
 Deterministic execution modules：release/V5.7 起，关键规则不再只靠 Markdown / prompt 解释。Task Wizard activation 解析由 `scripts/parse_task_wizard_activation.py` 统一提供；路由唯一性和二级 skill status matrix 由 `scripts/wuyong_route_engine.py` 提供；健康检查命令计划由 `scripts/healthcheck_plan.py` 提供；habit activation hard gate 由 `scripts/habit_gate.py` 提供；habit full closeout 输出契约由 `scripts/habit_closeout_contract.py` 提供；same-task / verification command guard 由 `scripts/command_guard_engine.py` 提供；Policy Decision JSON 由 `scripts/policy_decision_engine.py` 提供；allowed/no-touch 命令排除由 `scripts/path_boundary.py` 提供；Verification Gate completion decision 由 `scripts/verification_gate.py` 提供；Supervisor gate 由 `wuyong-task-wizard/supervisor/protocol.py` 生成；session 计数、完成率、最终状态和 ready tasks 由 `wuyong-task-wizard/supervisor/session_summary.py` 计算；manual worker result ingest 的敏感内容和路径校验由 `wuyong-task-wizard/supervisor/safety.py` 提供。Markdown 文档仍是说明和 fallback guidance，不再是唯一执行源。对应 selftest 已接入 quick/default：`scripts/run_activation_parser_selftest.py`、`scripts/run_route_engine_selftest.py`、`scripts/run_healthcheck_plan_selftest.py`、`scripts/run_habit_gate_selftest.py`、`scripts/run_habit_closeout_contract_selftest.py`、`scripts/run_command_guard_engine_selftest.py`、`scripts/run_policy_decision_engine_selftest.py`、`scripts/run_path_boundary_selftest.py`、`scripts/run_verification_gate_selftest.py`、`scripts/run_task_context_unique_id_selftest.py`、`scripts/run_supervisor_safety_selftest.py`、`scripts/run_supervisor_gate_protocol_selftest.py`、`scripts/run_session_summary_selftest.py`、`scripts/run_no_web_surface_selftest.py`。
 
-Wizard lifecycle hardening：一旦当前 Codex 进程触发 `$wuyong-task-wizard`，后续同一进程默认保持 wizard 会话锁存，直到用户明确要求退出向导。所有 wizard 分支先生成 Slice Contract；每段任务开始重新检查 allowed files、no-touch、change budget、verification 和 stop_when。canonical `wuyong-habit` 内部 profile 为 lite/full/ultra；Ultra declared/concurrent/refill target 固定为 8、effective 为 0..8，lite/full 仍按 adaptive capacity 收窄。超过约 30 秒的工作必须持续打印进度。
+Wizard lifecycle hardening：一旦当前 Codex 进程触发 `$wuyong-task-wizard`，后续同一进程默认保持 wizard 会话锁存，直到用户明确要求退出向导。所有 wizard 分支先生成 Slice Contract；每段任务开始重新检查 allowed files、no-touch、change budget、verification 和 stop_when。canonical `wuyong-habit` 内部 profile 为 lite/full/ultra；Ultra declared/concurrent/refill target 固定为 8、effective 为 0..8，lite/full 仍按 adaptive capacity 收窄。V8.5 的 Agent Pool Continuity 改为事件驱动 slot refill：任一 agent 完成、失败或关闭后立即重算并补一个可运行 work unit，不等待 cohort barrier；ready 队列未耗尽时持续维持 effective target。超过约 30 秒的工作必须持续打印进度。
 
 V7.3 adaptive concurrency 是 contract / gate / metadata planner 和 bounded wave plan，不是恢复旧 Supervisor / broker，也不是实际 runtime scheduler。ready work 必须 materialize 成带 `work_unit_id`、scope、路径边界、依赖、风险和验收提示的 work unit；planner 只把它们整理为 conflict-free `serialization_waves`、当前可跑的 `runnable_now`、推迟的 `deferred_work_units`、`runnable_width`、有限 `desired_target_agent_count` / `effective_target_agent_count` 和可选 `task_agent_ceiling`。no static cap 不等于无限 spawn；当前可立即分配的 batch 仍受 bounded wave、runtime capacity、风险、冲突和 task ceiling 约束。
 

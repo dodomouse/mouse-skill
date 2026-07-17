@@ -102,7 +102,7 @@ def evidence_present(result: dict[str, Any]) -> bool:
     return False
 
 
-def validate_result(result_path: Path, schema: str, runtime_root: Path) -> tuple[bool, str]:
+def validate_result(result_path: Path, schema: str, runtime_root: Path, expected_assignment_id: str = "") -> tuple[bool, str]:
     if not result_path.exists():
         return False, "expected_result_missing"
     try:
@@ -118,7 +118,10 @@ def validate_result(result_path: Path, schema: str, runtime_root: Path) -> tuple
     if result.get("status") == "done" and not evidence_present(result):
         return False, "done_result_requires_evidence_links_or_source_refs"
     if schema == "worker-result":
-        required = ("work_unit_id", "scope", "role", "status", "one_line_result", "findings")
+        required = ("assignment_id", "work_unit_id", "scope", "role", "status", "one_line_result", "findings")
+        actual_assignment_id = str(result.get("assignment_id") or "")
+        if expected_assignment_id and actual_assignment_id != expected_assignment_id:
+            return False, "assignment_id_mismatch"
     elif schema == "verifier-result":
         required = ("verifier_id", "target_work_unit_id", "status", "challenge_summary", "evidence_review")
     else:
@@ -163,6 +166,7 @@ def run_template(
     expected_result: Path,
     result_schema: str,
     runtime_root: Path,
+    expected_assignment_id: str = "",
 ) -> dict[str, Any]:
     if policy.get("allow_command_template_driver") is not True:
         return {
@@ -214,7 +218,7 @@ def run_template(
             "agent_driver_log": str(log_path),
             "verified_completion": False,
         }
-    ok, reason = validate_result(expected_result, result_schema, runtime_root)
+    ok, reason = validate_result(expected_result, result_schema, runtime_root, expected_assignment_id)
     if not ok:
         return {
             "status": "result_schema_invalid",
@@ -295,7 +299,14 @@ def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
             "verified_completion": False,
             "raw_evidence_policy": "artifact-root-only",
         }
-    return run_template(load_policy(runtime_root), prompt, expected_result, args.result_schema, runtime_root)
+    return run_template(
+        load_policy(runtime_root),
+        prompt,
+        expected_result,
+        args.result_schema,
+        runtime_root,
+        str(args.expected_assignment_id or ""),
+    )
 
 
 def main() -> int:
@@ -315,6 +326,7 @@ def main() -> int:
     run.add_argument("--result-schema", choices=sorted(SCHEMAS), required=True)
     run.add_argument("--driver", choices=sorted(DRIVERS), required=True)
     run.add_argument("--runtime-root", required=True)
+    run.add_argument("--expected-assignment-id", default="")
     args = parser.parse_args(argv)
     try:
         if args.cmd == "run-prompt":

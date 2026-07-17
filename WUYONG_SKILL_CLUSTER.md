@@ -4,11 +4,15 @@ Wuyong Skill Cluster turns this repository from two execution habits into a smal
 
 Current default architecture is native-first and risk-driven: ordinary work uses a lightweight in-memory slice and Direct Execution; only explicit/long/resumable work enters Managed Workflow and its persisted control plane.
 
+V8.5 slot 合同以 `completed|failed|closed|cancelled|cleaned` 为可释放 slot 的事件；`stale` 只表示宿主观察失鲜，必须先 cleanup 或 reattach，不能直接释放 slot。每次 refill 派发同时绑定唯一 `assignment_id` 与真实 `runtime_agent_id` / `spawn_call_id`，并把 ready、inflight、awaiting-result 分开记账。
+
 ## V8.0 Skill 边界
 
 当前 Codex 可发现的 repo-managed Skill 为 8 个。集群只有一个公开任务入口 `wuyong-task-wizard` 和三个显式 modifier：`wuyong-workflow-runtime`、`wuyong-habit-ultra`、`wuyong-loop-task`。普通任务使用 native Codex Direct Execution，不强制 workflow、task context 或 runtime artifact；显式 workflow/loop、多阶段长任务和恢复任务才进入 Managed Workflow。canonical `wuyong-habit` 是唯一 profile authority，Ultra target 8、effective 0..8。
 
 V8.4 provider architecture 以 native Codex 为默认方法执行者；Superpowers 默认禁用、安装可选，仅显式选择时进入 adapter/trust/MethodInvocation，失败时默认 native fallback。Wuyong Verification Gate 始终拥有完成权限。普通 final-goal route 仅在需要时获得有界恢复状态机；CLI-Anything 与 Ralph Loop 继续保持各自的 no-vendor、identity 和 sandbox 边界。
+
+V8.5 将 Habit Agent Pool Continuity 收口为事件驱动 slot refill：任一 agent 进入终态后立即重扫 ready queue，不等待整批或 wave 结束；优先通过 `followup_task` 复用已结束的 agent thread，复用不可用时才调用 `spawn_agent`。只要 ready independent work 仍存在且没有合法 Downshift 原因，active pool 就维持 effective target。宿主支持模型路由时，复杂协调/验证优先 `gpt-5.6`，轻量只读扫描可用 `gpt-5.6-terra`；模型路由延迟不能成为 refill barrier。
 
 ## Cluster Rules
 
@@ -24,8 +28,8 @@ V8.4 provider architecture 以 native Codex 为默认方法执行者；Superpowe
 - High-risk or critical content, including diffs, interfaces, protocol fields, database fields, configs, business rules, test assertions, security policy, review evidence and project-specific business chains, must not be replaced by ordinary summaries; use indexes plus artifact/source recall.
 - Multi-agent shared context belongs under `TASK_CONTEXT_ROOT/shared-memory/` as summaries, indexes, manifests, links and metadata only. Raw evidence still belongs in `ARTIFACT_ROOT`.
 - RTK-inspired observation helpers are internal Runtime Output Sync / Evidence Guardian / Task Context support only. Gain reads metadata events only, rewrite planning is suggest-only, and the observe wrapper is explicit-only under Policy Decision / Resume Gate. No RTK hook install, telemetry, default auto rewrite or Rust CLI product shape is adopted.
-- Wizard activation latches for the current Codex process until explicit exit. Direct Execution does not require a habit cohort or runtime status artifact. When a Managed Workflow or explicit habit modifier activates delegation, canonical `wuyong-habit` resolves lite/full/ultra, cleans visible habit-managed runtime subagents from the prior segment and materializes the current slice's fresh cohort.
-- Adaptive concurrency is a contract/gate planner, not an old control plane. Ultra has an explicit ceiling: declared/concurrent/refill target 8 and effective range 0..8; every profile still requires finite, conflict-free, capacity-bounded waves.
+- Wizard activation latches for the current Codex process until explicit exit. Direct Execution does not require a habit cohort or runtime status artifact. When a Managed Workflow or explicit habit modifier activates delegation, canonical `wuyong-habit` resolves lite/full/ultra, cleans visible habit-managed runtime subagents from the prior segment and materializes the current slice's fresh cohort. Agent terminal events immediately release and refill individual slots; they do not wait for a cohort barrier.
+- Adaptive concurrency is a contract/gate planner, not an old control plane. Ultra has an explicit ceiling: declared/concurrent/refill target 8 and effective range 0..8; every profile still requires finite, conflict-free, capacity-bounded waves. Within the active wave, keep the pool at effective target while ready independent work remains, preferring thread reuse before a fresh spawn.
 - All user-visible generated output must be Simplified Chinese unless a proper noun or fidelity-preserving literal text must remain in its original form. This applies to menus, status sections, progress updates, reports and final answers.
 - Runtime Output Sync writes raw evidence / full output to `ARTIFACT_ROOT` and compressed observations, ledgers, summaries, manifests and links to `CONTEXT_ROOT`. Knowledge defaults to a `CONTEXT_ROOT` proposal artifact; `KNOWLEDGE_ROOT` receives proposal index / metadata only when authorized and remains proposal-first.
 - Commit / push / publish in wizard mode requires a Publish Package Gate. An explicit user instruction to commit, push, or commit-and-push counts as authorization for the named action(s); ask again only when scope, package contents, or action boundaries are unclear. Raw `ARTIFACT_ROOT` evidence is not automatically committed.
@@ -559,6 +563,10 @@ It freezes:
 
 Release notes:
 
+- `RELEASE_NOTES_V8.5.md`
+- `RELEASE_NOTES_V8.4.md`
+- `RELEASE_NOTES_V8.3.md`
+- `RELEASE_NOTES_V8.2.md`
 - `RELEASE_NOTES_V7.5.md`
 - `RELEASE_NOTES_V7.4.md`
 - `RELEASE_NOTES_V7.3.md`

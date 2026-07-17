@@ -120,7 +120,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "Public Managed Workflow modifier for explicit workflow/loop, multi-stage, persistence/resume and coordinated work; ordinary Direct Execution does not load it.",
+    "human_summary": "Public Managed Workflow modifier for explicit workflow/loop, multi-stage, persistence/resume and coordinated work; ordinary Direct Execution does not load it. Host-mediated concurrency refills slots on any agent terminal event without waiting for a full wave, preferring followup_task reuse with spawn_agent fallback; scripts only emit this host contract.",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -392,6 +392,7 @@
       "export-result-intake-manifest",
       "status",
       "next-action",
+      "record-worker-assignment-event",
       "ingest-worker-result",
       "build-finding-index",
       "build-verifier-wave",
@@ -490,6 +491,35 @@
       "lite": 2,
       "ultra": 8
     },
+    "event_driven_slot_refill": {
+      "completion_wait_mode": "any-agent-terminal-event",
+      "contract_generator_invokes_collaboration_tools": false,
+      "dispatch_preference": [
+        "followup_task",
+        "spawn_agent"
+      ],
+      "assignment_identity_required": true,
+      "assignment_identity_field": "assignment_id",
+      "assignment_prepared_before_dispatch": true,
+      "host_mediated_contract_only": true,
+      "new_agent_fallback": "spawn_agent",
+      "real_agent_identity_required": true,
+      "real_agent_identity_fields": [
+        "runtime_agent_id",
+        "spawn_call_id"
+      ],
+      "record_assignment_event_before_packet_refresh": true,
+      "stale_event_action": "cleanup-or-reattach-before-slot-release",
+      "terminal_event_triggers": [
+        "completed",
+        "failed",
+        "closed",
+        "cancelled",
+        "cleaned"
+      ],
+      "reuse_just_idled_agent_first": true,
+      "wait_for_all_before_refill": false
+    },
     "compatible_skills": [
       "wuyong-runtime-foundation",
       "wuyong-runtime-execution",
@@ -561,7 +591,7 @@
       "version_file": "wuyong-workflow-runtime/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.4"
+    "version": "1.5"
   },
   "validation": {
     "commands": [

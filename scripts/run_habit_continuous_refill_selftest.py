@@ -123,6 +123,8 @@ def check_serial_critical_section_refill_rules(problems: list[str]) -> None:
             "host_delegation_capability": "available",
             "runtime_spawn_capacity": 4,
             "current_active_agent_count": 1,
+            "active_work_unit_ids": ["active-reader"],
+            "active_work_units": [{"work_unit_id": "active-reader", "resource_class": "readonly", "scope_key": "active:reader"}],
             "closed_agent_count": 3,
             "serial_critical_section_status": "active",
             "continuous_refill": True,
@@ -384,6 +386,39 @@ def check_ultra_lifecycle_refill_events(problems: list[str]) -> None:
             problems,
         )
 
+    for terminal_event in ("completed", "failed", "closed", "cancelled", "cleaned"):
+        plan = plan_adaptive_concurrency(
+            {
+                "requested_skill": "wuyong-habit-ultra",
+                "task_phase": "execution",
+                "host_delegation_capability": "available",
+                "runtime_spawn_capacity": 3,
+                "current_active_agent_count": 2,
+                "continuous_refill": True,
+                "agent_terminal_events": [{"event_type": terminal_event}],
+                "ready_work_units": [ready_unit(f"terminal-{terminal_event}")],
+            }
+        )
+        refill = plan.get("continuous_refill", {})
+        expect(refill.get("trigger") == "agent_exit", f"{terminal_event} must release one slot: {refill}", problems)
+        expect(refill.get("status") == "refill_required", f"{terminal_event} must require immediate refill: {refill}", problems)
+        expect(plan.get("spawn_batch_size") == 1, f"{terminal_event} must fill exactly one freed slot: {plan}", problems)
+
+    stale = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 3,
+            "agent_exit_events": [{"event_type": "stale"}],
+            "continuous_refill": True,
+            "agent_terminal_events": [{"event_type": "stale"}],
+            "ready_work_units": [ready_unit("stale-must-not-release")],
+        }
+    )
+    expect(stale.get("continuous_refill", {}).get("trigger") != "agent_exit", f"stale must require cleanup or reattach before slot release: {stale}", problems)
+
     exhausted = plan_adaptive_concurrency(
         {
             "requested_skill": "wuyong-habit-ultra",
@@ -440,6 +475,221 @@ def check_ultra_refill_counts_active_pool_once(problems: list[str]) -> None:
     expect(runnable_ids.isdisjoint(active_ids), f"active work units must not be scheduled again: {plan}", problems)
 
 
+def check_ultra_tail_refill_with_separate_active_pool(problems: list[str]) -> None:
+    tail = ready_unit("tail-last", scope="tail:last")
+    plan = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 2,
+            "completed_agent_count": 1,
+            "agent_exit_events": [{"runtime_agent_id": "finished-agent"}],
+            "continuous_refill": True,
+            "ready_work_units": [tail],
+        }
+    )
+    refill = plan.get("continuous_refill", {})
+    dispatch = refill.get("host_dispatch_contract", {})
+    expect(plan.get("effective_target_agent_count") == 3, f"2 active + 1 ready must retain capacity-three target: {plan}", problems)
+    expect(plan.get("spawn_batch_size") == 1, f"freed slot must dispatch the tail unit immediately: {plan}", problems)
+    expect(refill.get("status") == "refill_required", f"agent exit with a tail unit must require refill: {refill}", problems)
+    expect(dispatch.get("completion_wait_mode") == "any-agent-terminal-event", f"refill must wait for any terminal event: {dispatch}", problems)
+    expect(dispatch.get("wait_for_all_before_refill") is False, f"refill must not wait for the full wave: {dispatch}", problems)
+    expect(dispatch.get("dispatch_preference") == ["followup_task", "spawn_agent"], f"refill must reuse the idle thread before spawning: {dispatch}", problems)
+    expect(dispatch.get("terminal_events") == ["completed", "failed", "closed", "cancelled", "cleaned"], f"terminal events must use the canonical slot-release enum: {dispatch}", problems)
+    expect(dispatch.get("stale_event_action") == "cleanup-or-reattach-before-slot-release", f"stale must not release a slot directly: {dispatch}", problems)
+    expect(dispatch.get("assignment_identity_required") is True, f"thread reuse must require a unique assignment identity: {dispatch}", problems)
+    expect(dispatch.get("required_slots") == 1, f"tail refill must request one slot: {dispatch}", problems)
+    expect(dispatch.get("required_work_unit_ids") == ["tail-last"], f"tail refill must name the queued unit: {dispatch}", problems)
+    expect(dispatch.get("host_action") == "dispatch-refill-now", f"tail refill must require immediate host dispatch: {dispatch}", problems)
+
+
+def check_ultra_async_slot_refill_sequence(problems: list[str]) -> None:
+    queued = ready_units(8, prefix="async")
+    active: list[str] = []
+    dispatched: list[str] = []
+
+    initial = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 0,
+            "continuous_refill": True,
+            "ready_work_units": queued,
+        }
+    )
+    first_ids = [str(unit.get("work_unit_id") or "") for unit in initial.get("runnable_now", [])]
+    expect(initial.get("spawn_batch_size") == 3, f"capacity-three initial wave must dispatch three units: {initial}", problems)
+    expect(initial.get("continuous_refill", {}).get("host_dispatch_contract", {}).get("required_slots") == 3, f"initial dispatch contract must fill three slots: {initial}", problems)
+    active.extend(first_ids)
+    dispatched.extend(first_ids)
+    queued = [unit for unit in queued if str(unit.get("work_unit_id") or "") not in set(first_ids)]
+
+    while queued:
+        finished = active.pop(0)
+        plan = plan_adaptive_concurrency(
+            {
+                "requested_skill": "wuyong-habit-ultra",
+                "requested_profile": "ultra",
+                "task_phase": "execution",
+                "host_delegation_capability": "available",
+                "runtime_spawn_capacity": 3,
+                "current_active_agent_count": len(active),
+                "completed_agent_count": 1,
+                "completed_work_unit_ids": [finished],
+                "agent_exit_events": [{"runtime_agent_id": f"agent-{finished}"}],
+                "continuous_refill": True,
+                "ready_work_units": queued,
+            }
+        )
+        refill = plan.get("continuous_refill", {})
+        dispatch = refill.get("host_dispatch_contract", {})
+        next_ids = [str(unit.get("work_unit_id") or "") for unit in plan.get("runnable_now", [])]
+        expected_target = min(3, len(active) + len(queued))
+        expect(plan.get("effective_target_agent_count") == expected_target, f"rolling refill must count active + queued pool width: {plan}", problems)
+        expect(plan.get("spawn_batch_size") == 1, f"each asynchronous completion must refill exactly one freed slot: {plan}", problems)
+        expect(dispatch.get("completion_wait_mode") == "any-agent-terminal-event", f"rolling refill must consume any completion: {dispatch}", problems)
+        expect(dispatch.get("wait_for_all_before_refill") is False, f"rolling refill must not introduce a wave barrier: {dispatch}", problems)
+        expect(dispatch.get("required_slots") == 1 and dispatch.get("required_work_unit_ids") == next_ids, f"dispatch contract must bind the next unique unit: {dispatch}", problems)
+        active.extend(next_ids)
+        dispatched.extend(next_ids)
+        next_id_set = set(next_ids)
+        queued = [unit for unit in queued if str(unit.get("work_unit_id") or "") not in next_id_set]
+
+    expect(len(dispatched) == 8 and len(set(dispatched)) == 8, f"rolling refill must dispatch all eight units exactly once: {dispatched}", problems)
+    expect(len(active) == 3, f"pool must remain saturated until the ready queue is exhausted: {active}", problems)
+
+
+def check_active_inflight_conflict_safety(problems: list[str]) -> None:
+    active = ready_unit("active-write", "write_candidate", scope="shared:write", write_path="src/shared.py")
+    active["state"] = "inflight"
+    queued = ready_unit("queued-write", "write_candidate", scope="queued:write", write_path="src/shared.py")
+    plan = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 1,
+            "active_work_units": [active],
+            "active_work_unit_ids": ["active-write"],
+            "continuous_refill": True,
+            "ready_work_units": [queued],
+        }
+    )
+    expect(plan.get("spawn_batch_size") == 0, f"overlapping active write must block refill: {plan}", problems)
+    expect(
+        any(item.get("work_unit_id") == "queued-write" and item.get("deferred_reason") == "active_or_inflight_conflict" for item in plan.get("deferred_work_units", [])),
+        f"overlapping write must record active_or_inflight_conflict: {plan}",
+        problems,
+    )
+
+    stale_ready_copy = ready_unit("active-authoritative", "readonly", scope="stale:readonly")
+    authoritative_active = ready_unit("active-authoritative", "write_candidate", scope="active:write", write_path="src/authoritative.py")
+    queued_authoritative_conflict = ready_unit("queued-authoritative-conflict", "write_candidate", scope="queued:write", write_path="src/authoritative.py")
+    authoritative = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 1,
+            "active_work_units": [authoritative_active],
+            "active_work_unit_ids": ["active-authoritative"],
+            "continuous_refill": True,
+            "ready_work_units": [stale_ready_copy, queued_authoritative_conflict],
+        }
+    )
+    expect(authoritative.get("spawn_batch_size") == 0, f"authoritative active descriptor must override a stale ready copy: {authoritative}", problems)
+    expect(
+        any(item.get("work_unit_id") == "queued-authoritative-conflict" and item.get("deferred_reason") == "active_or_inflight_conflict" for item in authoritative.get("deferred_work_units", [])),
+        f"authoritative active writes must block overlapping queued writes: {authoritative}",
+        problems,
+    )
+
+    explicit = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 1,
+            "active_work_unit_ids": ["active-a"],
+            "conflict_edges": [["active-a", "queued-b"]],
+            "continuous_refill": True,
+            "ready_work_units": [ready_unit("queued-b")],
+        }
+    )
+    expect(explicit.get("spawn_batch_size") == 0, f"identity-only active conflict edge must block refill: {explicit}", problems)
+
+    unknown_boundary = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 1,
+            "continuous_refill": True,
+            "ready_work_units": [ready_unit("unsafe-write", "write_candidate", write_path="src/unsafe.py")],
+        }
+    )
+    expect(unknown_boundary.get("spawn_batch_size") == 0, f"write refill must fail closed when the active boundary is unknown: {unknown_boundary}", problems)
+    expect(
+        any(item.get("deferred_reason") == "active_boundary_unknown" for item in unknown_boundary.get("deferred_work_units", [])),
+        f"unknown active boundary must be auditable: {unknown_boundary}",
+        problems,
+    )
+
+    expect(work_unit_ids(unknown_boundary.get("remaining_ready_work_units", [])) == {"unsafe-write"}, f"blocked boundary work must remain queued: {unknown_boundary}", problems)
+    expect(unknown_boundary.get("continuous_refill", {}).get("status") == "blocked", f"unknown active boundary must not report exhausted: {unknown_boundary}", problems)
+    expect(unknown_boundary.get("pool_continuity_status") == "blocked", f"pool continuity must expose the boundary blocker: {unknown_boundary}", problems)
+
+    boundary_cleared = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 3,
+            "current_active_agent_count": 0,
+            "continuous_refill": True,
+            "ready_work_units": [ready_unit("unsafe-write", "write_candidate", write_path="src/unsafe.py")],
+        }
+    )
+    expect(boundary_cleared.get("spawn_batch_size") == 1, f"queued work must become runnable after the unknown boundary clears: {boundary_cleared}", problems)
+
+    for unsafe_unit in (
+        ready_unit("unknown-review", "review", scope="review:serial"),
+        {
+            **ready_unit("unknown-shared-verification", "verification", scope="verification:shared"),
+            "shared_mutable_db": True,
+            "mutable_db_id": "db-shared",
+        },
+    ):
+        unsafe_plan = plan_adaptive_concurrency(
+            {
+                "requested_skill": "wuyong-habit-ultra",
+                "task_phase": "execution",
+                "host_delegation_capability": "available",
+                "runtime_spawn_capacity": 3,
+                "current_active_agent_count": 1,
+                "continuous_refill": True,
+                "ready_work_units": [unsafe_unit],
+            }
+        )
+        expect(unsafe_plan.get("spawn_batch_size") == 0, f"unknown active boundary must fail closed for serial/shared resources: {unsafe_plan}", problems)
+        expect(
+            any(item.get("work_unit_id") == unsafe_unit.get("work_unit_id") and item.get("deferred_reason") == "active_boundary_unknown" for item in unsafe_plan.get("deferred_work_units", [])),
+            f"unsafe unknown-boundary deferral must remain auditable: {unsafe_plan}",
+            problems,
+        )
+
+
 def main() -> int:
     problems: list[str] = []
     check_full_refill_after_agent_exit(problems)
@@ -456,6 +706,9 @@ def main() -> int:
     check_ultra_single_unit_downshift_reason(problems)
     check_ultra_lifecycle_refill_events(problems)
     check_ultra_refill_counts_active_pool_once(problems)
+    check_ultra_tail_refill_with_separate_active_pool(problems)
+    check_ultra_async_slot_refill_sequence(problems)
+    check_active_inflight_conflict_safety(problems)
     status = "PASS" if not problems else "FAIL"
     print(json.dumps({"status": status, "problems": problems}, ensure_ascii=False, indent=2))
     return 0 if not problems else 1
