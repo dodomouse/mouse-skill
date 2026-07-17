@@ -2,7 +2,7 @@
 
 更新时间：2026-07-17（Asia/Shanghai）
 
-状态：实现与 Verification Gate 已完成，正在执行已授权的 Publish Package Gate（提交并 push，包含 `codex_context/`）。
+状态：已完成并推送。Verification Gate、Change Impact Review、提交与 push 均已通过。
 
 ## 目标与授权
 
@@ -32,7 +32,7 @@
 
 ## 当前未收口事项
 
-1. 将本进度与运行输出同步提交并 push（包含 `codex_context/`，不包含 raw artifact）。
+- 无。代码、测试、文档及本任务 `codex_context/` 已提交并推送到 `main`。
 
 ## 已有验证摘要
 
@@ -60,7 +60,8 @@
 - ultra declared target：8；host capacity：4；effective target：4（主线程 + 3 个真实子代理），原因仅为宿主并发容量。
 - assignment IDs：`rerun-20260717-quick-final-017`、`rerun-20260717-race-recheck-021`、`rerun-20260717-posix-selftest-020`、`rerun-20260717-capability-final-022`、`rerun-20260717-quick-postselftest-023`。
 - 争用审查最初发现 lock symlink/hardlink path-boundary P1；已加入 `O_NOFOLLOW`、regular/owner/mode/inode/link-count 校验与 symlink/hardlink canary 负向回归。
-- full/quick 已通过；当前仍未提交、未 push，下一步执行包含上下文的 commit 与 push。
+- 首次提交：`eca77a5`（代码、测试、文档与 `codex_context/`），已成功 push 到 `origin/main`。
+- 二次上下文收口提交将在本文件更新后生成并 push；该提交仅更新最终 closeout 状态。
 
 ## 恢复顺序
 
