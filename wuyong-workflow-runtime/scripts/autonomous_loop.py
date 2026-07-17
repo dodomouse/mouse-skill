@@ -2209,7 +2209,7 @@ def validate_gate_acceptance_contract(
         raise ValueError("Verification Gate acceptance contract done_when is invalid")
     if not isinstance(criteria, list) or len(criteria) != len(done_when):
         raise ValueError("Verification Gate acceptance contract criteria count mismatch")
-    for index, (criterion, expected) in enumerate(zip(criteria, done_when, strict=True)):
+    for index, (criterion, expected) in enumerate(zip(criteria, done_when)):
         if not isinstance(criterion, Mapping):
             raise ValueError("Verification Gate acceptance contract criterion must be an object")
         if criterion.get("id") != f"criterion-{index + 1}" or criterion.get("criterion") != expected:

@@ -2,11 +2,11 @@
 
 更新时间：2026-07-17（Asia/Shanghai）
 
-- run status：`partial / unverified`
+- run status：`publish-package-ready`
 - source：当前 `D:\workspace\mouse-skill` 工作树与本轮内存摘要
 - context summary：[progress.md](./progress.md)
 - raw evidence：未写入 `codex_context`；本次未复制终端 transcript、完整 JSON dump 或原始日志
 - artifact links：暂无新增 raw artifact
-- verification sync：仅同步已实际观察到的命令结论；较早 quick 结果已明确标为不覆盖最新 diff
-- publish package policy：默认排除 `codex_context/` 与 `codex_artifact/`
-- completion claim：无；等待专项、quick、full 与 Change Impact Review
+- verification sync：已同步专项、workflow-runtime、dispatcher、行为套件、quick、capability、manifest、lock-boundary 与 P1 修复后的 full 结果；full 为 161 PASS / 2 SKIP / 0 FAIL，quick 为 76 PASS / 0 SKIP / 0 FAIL
+- publish package policy：用户已明确授权本任务提交并 push `codex_context/`；raw `codex_artifact/` 仍排除
+- completion claim：Verification Gate 与 Change Impact Review 已通过；待本上下文随代码一并 commit/push，raw `codex_artifact/` 不纳入提交

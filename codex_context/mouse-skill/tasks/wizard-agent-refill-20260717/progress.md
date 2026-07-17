@@ -2,13 +2,13 @@
 
 更新时间：2026-07-17（Asia/Shanghai）
 
-状态：开发中，`partial / unverified`。尚未通过最新 diff 的完整 Verification Gate。
+状态：实现与 Verification Gate 已完成，正在执行已授权的 Publish Package Gate（提交并 push，包含 `codex_context/`）。
 
 ## 目标与授权
 
 - 目标：优化 `$wuyong-task-wizard $wuyong-habit-ultra` 的并发调度，使任一 agent 释放 slot 后立即补入新的 ready work unit，不等待整批或整个 wave。
 - 用户已明确授权当前仓库内的代码、文档、测试和本地验证修改。
-- 未授权 commit、push、PR 或 publish；禁止 force push。
+- 用户已明确授权 commit、push，并明确要求将 `codex_context/` 一并提交和 push；不创建分支、不执行 PR/publish，禁止 force push。
 - Ultra declared target 为 8；当前宿主总并发容量为 4（主 agent + 3 个子 agent），所以本轮 effective target 为 4。低于 8 的原因是 host capacity，不伪造 agent evidence。
 
 ## 已完成的实现
@@ -20,7 +20,7 @@
 5. worker result intake 已要求 assignment/work-unit/真实 agent identity 强绑定；拒绝缺失字段、错误 work unit、错误真实线程及不接受结果的 assignment 状态。
 6. workflow state assignment event 与 result intake 已加入项目本地 update lock，状态写入使用临时文件 + `os.replace`，避免并发 load/mutate/save 覆盖。
 7. `workflowd.py` 已改为消费 delegation packet 中的 assignment-bound prompt；自动 driver 返回结果后先记录 `dispatched --dispatch-method auto-driver`，成功后才进入 intake。
-8. 已补充 stale 恢复、跨字段 identity 冲突、结果拒绝不改状态、并发 assignment sequence、workflowd 自动链路等回归测试；这些新增用例仍需完成最新一轮执行。
+8. 已补充 stale 恢复、跨字段 identity 冲突、结果拒绝不改状态、并发 assignment sequence、workflowd 自动链路等回归测试；专项与完整 workflow-runtime 自测已通过。
 9. 版本草案已更新：task-wizard 2.32、Ultra 0.8、workflow-runtime 1.5、canonical habit 1.4、runtime foundation 0.2，并新增 `RELEASE_NOTES_V8.5.md`。
 
 ## 关键设计边界
@@ -32,20 +32,19 @@
 
 ## 当前未收口事项
 
-1. 重新运行 `scripts/run_workflow_runtime_continuous_refill_selftest.py`，修复新增测试或实现中的剩余失败。
-2. 完成独立 P1/P2 审查，重点核对 state lock 所有权、assignment terminal transition、workflowd packet export 失败语义和 identity 交集规则。
-3. 同步 `wuyong-workflow-runtime/README.md`、根 README、AGENTS、V8.5 release notes 与 capability 字段：stale/reattached、四个状态输出字段、state update lock、result identity、workflowd assignment-bound 自动路径。
-4. 重新同步所有 capability source hash，并重建 skill/internal-module registries。
-5. 冻结工作树后执行专项测试、Windows workflow self-test、版本/registry 检查、protected quick 和 protected full。
-6. 执行 Change Impact Review 与最终 Verification Gate；当前不能写为 done/pass。
+1. 将本进度与运行输出同步提交并 push（包含 `codex_context/`，不包含 raw artifact）。
 
 ## 已有验证摘要
 
-- 最新代码的 `py_compile`：`workflow_orchestrator.py`、`workflowd.py`、`auto_agent_driver.py` 与持续补位 selftest 均已通过语法编译。
-- `git diff --check`：对最新 workflow 三个核心文件执行时通过。
-- 较早一版 protected quick：74 PASS / 2 SKIP / 0 FAIL；由于之后继续修改了 workflow lock、intake 和 workflowd，此结果不能覆盖当前 diff。
-- 最新持续补位 selftest 的一次执行在更新断言前报告 2 个预期错误码差异；断言与新增用例已更新，但后续执行被会话中断，必须重跑。
-- 完整 full：尚未针对当前 diff 执行，状态为 `unverified`。
+- `python3 scripts/run_workflow_runtime_continuous_refill_selftest.py`：PASS，包含 symlink/hardlink lock boundary negative cases。
+- `python3 scripts/run_workflow_runtime_selftest.py`：PASS。
+- `python3 test/test_autonomous_dispatcher.py`：23 项，1 skipped，PASS。
+- `WUYONG_SKIP_EXTERNAL_DEPENDENCIES=1 python3 -m unittest discover -s test -p 'test_behavior_suites.py'`：22 项，PASS。
+- `python3 wuyong-optimize-test/scripts/optimize_test.py check ... --strict`：`cochange_present`，无 gaps，PASS。
+- quick 全检：76 PASS / 0 FAIL / 0 SKIP / 0 partial、blocked、timeout、unverified。
+- P1 修复后的 full 全检：161 PASS / 2 SKIP / 0 FAIL / 0 partial、blocked、timeout、unverified；163 项检查中仅 `chrome-access-selftest` 与 `install-scope-windows-selftest` 因当前 macOS 环境 SKIP。
+- capability validate/sync/schema/registry、版本 verify、manifest source/generated、`bash -n`、`py_compile`、`git diff --check`：均 PASS；最新 capability source hash 为 `sha256:36178ab0a9a2d1dae84b9207f6ef4380f35b408bf814610e61ee8536be809df9`。
+- Change Impact Review：已完成。变更限定在持续补位状态机、跨进程锁边界、packet/result 原子 intake、workflowd fail-closed、兼容性修复、回归测试、能力注册表、发布说明与本任务上下文；未发现超出用户授权范围的文件或 raw artifact。
 
 ## 并发与降档记录
 
@@ -55,6 +54,13 @@
 - refill_attempted：是；主线程曾保持主 agent + 3 个真实子 agent。
 - 最近一次 refill：3 个子 agent 因宿主响应流断开退出；已尝试立即重建，但在用户追加保存上下文指令时再次结束。
 - evidence policy：只承认真实 `runtime_agent_id` / `spawn_call_id`，不把同会话角色扮演计为 agent。
+
+## 本轮执行与审查记录
+
+- ultra declared target：8；host capacity：4；effective target：4（主线程 + 3 个真实子代理），原因仅为宿主并发容量。
+- assignment IDs：`rerun-20260717-quick-final-017`、`rerun-20260717-race-recheck-021`、`rerun-20260717-posix-selftest-020`、`rerun-20260717-capability-final-022`、`rerun-20260717-quick-postselftest-023`。
+- 争用审查最初发现 lock symlink/hardlink path-boundary P1；已加入 `O_NOFOLLOW`、regular/owner/mode/inode/link-count 校验与 symlink/hardlink canary 负向回归。
+- full/quick 已通过；当前仍未提交、未 push，下一步执行包含上下文的 commit 与 push。
 
 ## 恢复顺序
 

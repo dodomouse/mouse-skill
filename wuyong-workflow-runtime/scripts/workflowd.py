@@ -433,8 +433,31 @@ def run_once(workflow_state_path: Path, runtime_root: Path, driver: str) -> dict
     packet_rc, delegation_packet = run_json(
         [sys.executable, str(orchestrator_path()), "export-host-delegation-packet", "--workflow-state", str(workflow_state_path), "--format", "json"]
     )
-    if packet_rc != 0:
-        delegation_packet = {}
+    packet_status = str(delegation_packet.get("status") or "") if isinstance(delegation_packet, dict) else ""
+    if packet_rc != 0 or packet_status != "host_delegation_packet_ready":
+        return {
+            "status": "workflowd_packet_export_failed",
+            "error_code": "host_delegation_packet_export_failed",
+            "message": str(delegation_packet.get("message") or "host delegation packet export failed") if isinstance(delegation_packet, dict) else "host delegation packet export failed",
+            "recoverability": str(delegation_packet.get("recoverability") or "inspect-workflow-state-and-retry") if isinstance(delegation_packet, dict) else "inspect-workflow-state-and-retry",
+            "workflow_state": str(workflow_state_path),
+            "driver": driver,
+            "packet_exit_code": packet_rc,
+            "packet_status": packet_status,
+            "packet_error_code": str(delegation_packet.get("error_code") or "") if isinstance(delegation_packet, dict) else "",
+            "pending_agents": 0,
+            "pending_results": count_pending_results(workflow_state),
+            "ingested_results": [],
+            "assignment_events": [],
+            "driver_results": [],
+            "deterministic_step": {},
+            "loop_step": {},
+            "blocked_reason": "workflowd_packet_export_failed",
+            "next_action": "retry-host-delegation-packet-export",
+            "recommended_command": "",
+            "raw_evidence_policy": RAW_EVIDENCE_POLICY,
+            "verified_completion": False,
+        }
     prompt_items = pending_prompt_items(workflow_state, workflow_state_path, delegation_packet)
     driver_results: list[dict[str, Any]] = []
     ingested_results: list[dict[str, Any]] = []
@@ -578,22 +601,30 @@ def tick(runtime_root: Path, driver: str) -> dict[str, Any]:
     payload = read_daemon_state(runtime_root)
     results: list[dict[str, Any]] = []
     blocked_reason = ""
+    failed_result: dict[str, Any] | None = None
     for item in active_paths(payload):
         result = run_once(Path(item), runtime_root, driver or str(payload.get("driver") or DEFAULT_DRIVER))
         results.append(result)
         if result.get("blocked_reason") and not blocked_reason:
             blocked_reason = str(result.get("blocked_reason"))
+        if result.get("status") == "workflowd_packet_export_failed":
+            failed_result = result
+            break
     payload["last_tick"] = time.time()
     payload["blocked_reason"] = blocked_reason
     payload["driver"] = driver or payload.get("driver") or DEFAULT_DRIVER
     save_daemon_state(runtime_root, payload)
     return {
-        "status": "workflowd_tick_complete",
+        "status": "workflowd_tick_failed" if failed_result else "workflowd_tick_complete",
+        "error_code": str((failed_result or {}).get("error_code") or ""),
+        "message": str((failed_result or {}).get("message") or ""),
+        "recoverability": str((failed_result or {}).get("recoverability") or ""),
         "runtime_root": str(runtime_root),
         "active_workflows": active_paths(payload),
         "results": results,
         "blocked_reason": blocked_reason,
         "raw_evidence_policy": RAW_EVIDENCE_POLICY,
+        "verified_completion": False,
     }
 
 

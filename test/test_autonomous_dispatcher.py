@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -156,7 +157,10 @@ class AutonomousDispatcherTests(unittest.TestCase):
             root = Path(tmp)
             artifact_root = root / "artifact"
             contract = slice_contract()
-            contract["verification_command"] = "py -3 test/test_a.py"
+            executable = Path(sys.executable).resolve().as_posix()
+            contract["verification_command"] = (
+                f"{shlex.quote(executable)} -3 test/test_a.py"
+            )
             initialized = dispatcher.initialize_from_wizard(
                 base_decision=BASE_DECISION,
                 intent=intent(),
@@ -740,6 +744,12 @@ class AutonomousDispatcherTests(unittest.TestCase):
         review_evidence.write_text("independent verifier: pass\n", encoding="utf-8")
         contract_payload = slice_contract()
         evidence_paths = [test_evidence, review_evidence]
+        evidence_requirements = contract_payload["evidence_required"]
+        self.assertEqual(
+            len(evidence_paths),
+            len(evidence_requirements),
+            "each gate evidence path must map to exactly one Slice Contract evidence requirement",
+        )
         manifest_path = artifact_root / "evidence" / "manifest.json"
         write_json(
             manifest_path,
@@ -751,9 +761,7 @@ class AutonomousDispatcherTests(unittest.TestCase):
                         "sha256": file_sha256(path),
                         "evidence_requirement": requirement,
                     }
-                    for path, requirement in zip(
-                        evidence_paths, contract_payload["evidence_required"], strict=True
-                    )
+                    for path, requirement in zip(evidence_paths, evidence_requirements)
                 ],
             },
         )

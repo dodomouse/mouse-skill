@@ -33,7 +33,12 @@
       "last_result": "pass",
       "source_change": [
         "scripts/run_workflow_runtime_release_readiness.py",
+        "scripts/run_workflow_runtime_continuous_refill_selftest.py",
+        "test/test_autonomous_dispatcher.py",
+        "test/test_behavior_suites.py",
+        "wuyong-workflow-runtime/scripts/autonomous_loop.py",
         "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+        "wuyong-workflow-runtime/scripts/workflowd.py",
         "wuyong-workflow-runtime/scripts/linux/self-test.sh",
         "wuyong-optimize-test/scripts/linux/install.sh",
         "wuyong-optimize-test/scripts/macos/install.sh",
@@ -50,7 +55,23 @@
         },
         {
           "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "wuyong-workflow-runtime/scripts/autonomous_loop.py",
+          "test_files": [
+            "test/test_autonomous_dispatcher.py"
+          ],
+          "verification_command": "python3 test/test_autonomous_dispatcher.py"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
           "source_file": "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
+          "source_file": "wuyong-workflow-runtime/scripts/workflowd.py",
           "test_files": [
             "test/test_behavior_suites.py"
           ],

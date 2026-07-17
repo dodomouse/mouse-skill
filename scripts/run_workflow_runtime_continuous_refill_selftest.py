@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +44,28 @@ def run_json(cmd: list[str]) -> tuple[int, dict[str, Any]]:
         payload.setdefault("status", "FAIL")
         payload.setdefault("stderr", proc.stderr.strip())
     return proc.returncode, payload
+
+
+def collect_json_process(process: subprocess.Popen[str], *, timeout: float = 30.0) -> tuple[int, dict[str, Any]]:
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        stdout, stderr = process.communicate()
+        return -1, {
+            "status": "FAIL",
+            "error_code": "process_timeout",
+            "stdout": stdout,
+            "stderr": stderr,
+        }
+    try:
+        payload = json.loads(stdout) if stdout.strip() else {}
+    except json.JSONDecodeError:
+        payload = {"status": "FAIL", "stdout": stdout, "stderr": stderr}
+    if process.returncode != 0:
+        payload.setdefault("status", "FAIL")
+        payload.setdefault("stderr", stderr.strip())
+    return int(process.returncode or 0), payload
 
 
 def write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -1291,6 +1315,114 @@ def check_stale_recovery_and_result_binding(problems: list[str]) -> None:
         expect(rc == 0 and valid.get("status") == "worker_results_partial", f"reattached assignment must accept original real thread result: {valid}", problems)
 
 
+def check_stale_terminal_transition_barrier(problems: list[str]) -> None:
+    for event in ("completed", "failed", "closed", "cancelled"):
+        with tempfile.TemporaryDirectory(prefix=f"workflow-stale-{event}-") as tmp:
+            root = Path(tmp)
+            work_unit_id = f"wu-stale-{event}"
+            state_path = write_assignment_fixture(root, [work_unit_id])
+            rc, packet = run_json(
+                [sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"]
+            )
+            pending = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+            assignment_id = str(pending.get(work_unit_id, {}).get("assignment_id") or "")
+            expect(rc == 0 and bool(assignment_id), f"{event} stale transition fixture packet failed: {packet}", problems)
+            rc, dispatched = run_json(
+                assignment_event_command(
+                    state_path,
+                    event="dispatched",
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                    runtime_agent_id=f"runtime-stale-{event}",
+                )
+            )
+            expect(rc == 0 and dispatched.get("slot_released") is False, f"{event} stale fixture dispatch failed: {dispatched}", problems)
+            rc, stale = run_json(
+                assignment_event_command(
+                    state_path,
+                    event="stale",
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                )
+            )
+            expect(rc == 0 and stale.get("slot_released") is False, f"{event} stale fixture did not enter stale state: {stale}", problems)
+            state_before_forbidden_transition = state_path.read_text(encoding="utf-8")
+            rc, forbidden = run_json(
+                assignment_event_command(
+                    state_path,
+                    event=event,
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                )
+            )
+            expect(
+                rc != 0 and forbidden.get("slot_released") is False,
+                f"stale assignment must reject direct {event} without releasing its slot: {forbidden}",
+                problems,
+            )
+            expect(
+                state_path.read_text(encoding="utf-8") == state_before_forbidden_transition,
+                f"rejected stale->{event} transition must leave workflow state byte-for-byte unchanged",
+                problems,
+            )
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            assignment = state.get("worker_assignments", {}).get(assignment_id, {})
+            expect(assignment.get("status") == "stale", f"rejected stale->{event} transition must preserve stale status: {assignment}", problems)
+            rc, status = run_json([sys.executable, str(ORCHESTRATOR), "status", "--workflow-state", str(state_path), "--format", "json"])
+            expect(
+                rc == 0 and status.get("counts", {}).get("slot_occupying_worker_results") == 1,
+                f"rejected stale->{event} transition must keep the slot occupied: {status}",
+                problems,
+            )
+
+    with tempfile.TemporaryDirectory(prefix="workflow-stale-cleaned-") as tmp:
+        root = Path(tmp)
+        work_unit_id = "wu-stale-cleaned"
+        state_path = write_assignment_fixture(root, [work_unit_id])
+        rc, packet = run_json(
+            [sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"]
+        )
+        pending = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+        assignment_id = str(pending.get(work_unit_id, {}).get("assignment_id") or "")
+        expect(rc == 0 and bool(assignment_id), f"cleaned stale transition fixture packet failed: {packet}", problems)
+        run_json(
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id=work_unit_id,
+                assignment_id=assignment_id,
+                runtime_agent_id="runtime-stale-cleaned",
+            )
+        )
+        run_json(
+            assignment_event_command(
+                state_path,
+                event="stale",
+                work_unit_id=work_unit_id,
+                assignment_id=assignment_id,
+            )
+        )
+        rc, cleaned = run_json(
+            assignment_event_command(
+                state_path,
+                event="cleaned",
+                work_unit_id=work_unit_id,
+                assignment_id=assignment_id,
+            )
+        )
+        expect(
+            rc == 0 and cleaned.get("slot_released") is True and cleaned.get("assignment", {}).get("status") == "cleaned",
+            f"stale->cleaned must be the explicit slot-releasing cleanup transition: {cleaned}",
+            problems,
+        )
+        rc, status = run_json([sys.executable, str(ORCHESTRATOR), "status", "--workflow-state", str(state_path), "--format", "json"])
+        expect(
+            rc == 0 and status.get("counts", {}).get("slot_occupying_worker_results") == 0,
+            f"cleaned stale assignment must no longer occupy a slot: {status}",
+            problems,
+        )
+
+
 def check_concurrent_assignment_state_updates(problems: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="workflow-assignment-race-") as tmp:
         root = Path(tmp)
@@ -1327,7 +1459,328 @@ def check_concurrent_assignment_state_updates(problems: list[str]) -> None:
         assignments = list(state.get("worker_assignments", {}).values())
         expect(len(assignments) == 2, f"concurrent state updates must preserve both assignment records: {assignments}", problems)
         expect(sorted(int(item.get("sequence") or 0) for item in assignments) == [1, 2], f"assignment sequence must remain unique and monotonic: {assignments}", problems)
-        expect(not list(root.glob("*.update.lock")), f"workflow state update lock must be cleaned after concurrent writes: {list(root.glob('*.update.lock'))}", problems)
+        reacquire = subprocess.Popen(
+            assignment_event_command(
+                state_path,
+                event="completed",
+                work_unit_id="wu-race-a",
+                assignment_id=str(pending.get("wu-race-a", {}).get("assignment_id") or ""),
+            ),
+            cwd=ROOT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        rc, reacquired = collect_json_process(reacquire, timeout=5)
+        expect(
+            rc == 0 and reacquired.get("status") == "assignment_event_recorded" and reacquired.get("slot_released") is True,
+            f"workflow state lock must be released for immediate reacquisition after concurrent writes: {reacquired}",
+            problems,
+        )
+        expected_lock = state_path.with_name(f"{state_path.name}.update.lock")
+        lock_files = list(root.glob("*.update.lock"))
+        expect(
+            expected_lock in lock_files
+            and expected_lock.is_file()
+            and not expected_lock.is_symlink()
+            and expected_lock.stat().st_nlink == 1,
+            f"persistent advisory lock must exist as the expected regular file: expected={expected_lock} actual={lock_files}",
+            problems,
+        )
+
+
+def check_lock_path_boundary(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflow-lock-boundary-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-lock-boundary"])
+        lock_path = state_path.with_name(f"{state_path.name}.update.lock")
+        victim = root / "outside-canary.txt"
+        victim.write_bytes(b"DO-NOT-TOUCH\n")
+        before = victim.read_bytes()
+        for kind in ("symlink", "hardlink"):
+            if lock_path.exists() or lock_path.is_symlink():
+                lock_path.unlink()
+            if kind == "symlink":
+                lock_path.symlink_to(victim)
+            else:
+                os.link(victim, lock_path)
+            rc, payload = run_json(
+                [
+                    sys.executable,
+                    str(ORCHESTRATOR),
+                    "export-host-delegation-packet",
+                    "--workflow-state",
+                    str(state_path),
+                    "--format",
+                    "json",
+                ]
+            )
+            expect(
+                rc != 0 and payload.get("status") == "FAIL",
+                f"{kind} lock path must fail closed: {payload}",
+                problems,
+            )
+            expect(
+                victim.read_bytes() == before,
+                f"{kind} lock path must not modify an outside canary",
+                problems,
+            )
+        if lock_path.exists() or lock_path.is_symlink():
+            lock_path.unlink()
+
+
+def run_blocked_packet_state_race(
+    root: Path,
+    state_path: Path,
+    concurrent_command: list[str],
+    *,
+    label: str,
+) -> tuple[tuple[int, dict[str, Any]], tuple[int, dict[str, Any]], bool]:
+    wrapper = root / f"packet-race-{label}.py"
+    signal_path = root / f"packet-race-{label}.ready"
+    release_path = root / f"packet-race-{label}.release"
+    wrapper.write_text(
+        """import importlib.util
+import json
+import sys
+import time
+from pathlib import Path
+
+orchestrator_path = Path(sys.argv[1])
+state_path = Path(sys.argv[2])
+signal_path = Path(sys.argv[3])
+release_path = Path(sys.argv[4])
+spec = importlib.util.spec_from_file_location("workflow_orchestrator_packet_race", orchestrator_path)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+original_write_text = module.write_text
+
+def blocking_write_text(path, text):
+    path = Path(path)
+    if path.name == "host_delegation_packet.md":
+        signal_path.write_text("packet-state-loaded", encoding="utf-8")
+        deadline = time.monotonic() + 20.0
+        while not release_path.exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("packet race release timed out")
+            time.sleep(0.01)
+    return original_write_text(path, text)
+
+module.write_text = blocking_write_text
+try:
+    payload = module.host_delegation_packet(state_path)
+    print(json.dumps(payload, sort_keys=True))
+    raise SystemExit(0 if payload.get("status") == "host_delegation_packet_ready" else 1)
+except Exception as exc:
+    print(json.dumps({"status": "FAIL", "error_code": "packet_race_wrapper_failed", "message": str(exc)}, sort_keys=True))
+    raise SystemExit(1)
+""",
+        encoding="utf-8",
+    )
+    packet_process = subprocess.Popen(
+        [sys.executable, str(wrapper), str(ORCHESTRATOR), str(state_path), str(signal_path), str(release_path)],
+        cwd=ROOT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    signal_deadline = time.monotonic() + 20.0
+    while not signal_path.exists() and packet_process.poll() is None and time.monotonic() < signal_deadline:
+        time.sleep(0.01)
+    if not signal_path.exists():
+        packet_outcome = collect_json_process(packet_process, timeout=2)
+        return packet_outcome, (-1, {"status": "FAIL", "error_code": "packet_race_signal_missing", "label": label}), False
+
+    contender_wrapper = root / f"packet-race-contender-{label}.py"
+    contender_signal = root / f"packet-race-contender-{label}.ready"
+    contender_wrapper.write_text(
+        """import errno
+import importlib.util
+import json
+import os
+import sys
+from pathlib import Path
+
+command = json.loads(sys.argv[1])
+signal_path = Path(sys.argv[2])
+orchestrator_path = Path(sys.argv[3]).resolve()
+if len(command) < 3 or Path(command[1]).resolve() != orchestrator_path:
+    raise SystemExit("contender command does not target the expected orchestrator")
+
+contention_errnos = {errno.EACCES, errno.EAGAIN, errno.EDEADLK}
+if os.name == "nt":
+    import msvcrt
+
+    original_locking = msvcrt.locking
+
+    def observing_locking(fd, mode, nbytes):
+        try:
+            return original_locking(fd, mode, nbytes)
+        except OSError as exc:
+            if exc.errno in contention_errnos:
+                signal_path.write_text("lock-contended", encoding="utf-8")
+            raise
+
+    msvcrt.locking = observing_locking
+else:
+    import fcntl
+
+    original_flock = fcntl.flock
+
+    def observing_flock(fd, operation):
+        try:
+            return original_flock(fd, operation)
+        except OSError as exc:
+            if exc.errno in contention_errnos:
+                signal_path.write_text("lock-contended", encoding="utf-8")
+            raise
+
+    fcntl.flock = observing_flock
+
+spec = importlib.util.spec_from_file_location("workflow_orchestrator_contender", orchestrator_path)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+sys.argv = [str(orchestrator_path), *command[2:]]
+raise SystemExit(module.main())
+""",
+        encoding="utf-8",
+    )
+    concurrent_process = subprocess.Popen(
+        [
+            sys.executable,
+            str(contender_wrapper),
+            json.dumps(concurrent_command),
+            str(contender_signal),
+            str(ORCHESTRATOR),
+        ],
+        cwd=ROOT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    contender_deadline = time.monotonic() + 20.0
+    while not contender_signal.exists() and concurrent_process.poll() is None and time.monotonic() < contender_deadline:
+        time.sleep(0.01)
+    # The handshake is emitted only after the real contender receives EACCES/EAGAIN
+    # from its first non-blocking advisory-lock attempt. The packet owner still holds
+    # the lock here, so a live contender proves the state update is actually blocked.
+    blocked_before_release = contender_signal.exists() and concurrent_process.poll() is None
+    release_path.write_text("release", encoding="utf-8")
+    packet_outcome = collect_json_process(packet_process, timeout=30)
+    concurrent_outcome = collect_json_process(concurrent_process, timeout=30)
+    return packet_outcome, concurrent_outcome, blocked_before_release
+
+
+def check_concurrent_packet_export_state_updates(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflow-packet-state-race-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-packet-assignment", "wu-packet-result"])
+        rc, packet = run_json(
+            [sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"]
+        )
+        pending = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+        assignment_id = str(pending.get("wu-packet-assignment", {}).get("assignment_id") or "")
+        result_assignment_id = str(pending.get("wu-packet-result", {}).get("assignment_id") or "")
+        expect(rc == 0 and assignment_id and result_assignment_id, f"packet state race fixture failed: {packet}", problems)
+
+        rc, result_dispatched = run_json(
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id="wu-packet-result",
+                assignment_id=result_assignment_id,
+                runtime_agent_id="runtime-packet-result",
+            )
+        )
+        expect(rc == 0 and result_dispatched.get("status") == "assignment_event_recorded", f"packet/result race setup failed: {result_dispatched}", problems)
+
+        packet_outcome, assignment_outcome, assignment_blocked = run_blocked_packet_state_race(
+            root,
+            state_path,
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id="wu-packet-assignment",
+                assignment_id=assignment_id,
+                runtime_agent_id="runtime-packet-assignment",
+            ),
+            label="assignment",
+        )
+        expect(assignment_blocked, "assignment contender must be observed blocked before packet release", problems)
+        expect(
+            packet_outcome[0] == 0 and packet_outcome[1].get("status") == "host_delegation_packet_ready",
+            f"concurrent packet export failed during assignment race: {packet_outcome}",
+            problems,
+        )
+        expect(
+            assignment_outcome[0] == 0 and assignment_outcome[1].get("status") == "assignment_event_recorded",
+            f"assignment event failed during packet export race: {assignment_outcome}",
+            problems,
+        )
+        state_after_assignment_race = json.loads(state_path.read_text(encoding="utf-8"))
+        expect(
+            assignment_id in state_after_assignment_race.get("worker_assignments", {}),
+            f"packet export must not overwrite a concurrent assignment state update: {state_after_assignment_race.get('worker_assignments')}",
+            problems,
+        )
+
+        result_path = root / "wu-packet-result.json"
+        write_json(
+            result_path,
+            {
+                "assignment_id": result_assignment_id,
+                "runtime_agent_id": "runtime-packet-result",
+                "work_unit_id": "wu-packet-result",
+                "scope": "wu-packet-result",
+                "role": "reader",
+                "status": "done",
+                "one_line_result": "packet export race result",
+                "findings": [],
+                "evidence_links": ["artifact://packet-race/result"],
+            },
+        )
+        packet_outcome, result_outcome, result_blocked = run_blocked_packet_state_race(
+            root,
+            state_path,
+            [
+                sys.executable,
+                str(ORCHESTRATOR),
+                "ingest-worker-result",
+                "--workflow-state",
+                str(state_path),
+                "--result",
+                str(result_path),
+                "--format",
+                "json",
+            ],
+            label="result",
+        )
+        expect(result_blocked, "result contender must be observed blocked before packet release", problems)
+        expect(
+            packet_outcome[0] == 0 and packet_outcome[1].get("status") == "host_delegation_packet_ready",
+            f"concurrent packet export failed during result race: {packet_outcome}",
+            problems,
+        )
+        expect(
+            result_outcome[0] == 0 and result_outcome[1].get("status") == "worker_results_partial",
+            f"worker result intake failed during packet export race: {result_outcome}",
+            problems,
+        )
+        final_state = json.loads(state_path.read_text(encoding="utf-8"))
+        final_result_assignment = final_state.get("worker_assignments", {}).get(result_assignment_id, {})
+        expect(
+            "wu-packet-result" in final_state.get("worker_results", {}) and final_result_assignment.get("result_ingested") is True,
+            f"packet export must not overwrite a concurrent result intake state update: results={final_state.get('worker_results')} assignment={final_result_assignment}",
+            problems,
+        )
 
 
 def check_workflowd_assignment_bound_auto_path(problems: list[str]) -> None:
@@ -1414,6 +1867,277 @@ output.write_text(json.dumps({
         expect(stored_result.get("assignment_id") == assignments[0].get("assignment_id"), f"workflowd result must preserve bound assignment id: {stored_result}", problems)
 
 
+def check_workflowd_packet_export_failure_barrier(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflowd-packet-export-failure-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-packet-failure"])
+        runtime_root = root / "runtime"
+        verifier_prompt = root / "verifier-packet-failure.md"
+        verifier_prompt.write_text(
+            "# Verifier Prompt\nverifier_id: verifier-packet-failure\ntarget_work_unit_id: wu-packet-failure\n",
+            encoding="utf-8",
+        )
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["verifier_prompts"] = {"verifier-packet-failure": str(verifier_prompt)}
+        write_json(state_path, state)
+
+        driver_sentinel = runtime_root / "workflowd" / "packet-export-failure-driver-ran"
+        fake_agent = root / "fake_packet_failure_agent.py"
+        fake_agent.write_text(
+            """import json
+import sys
+from pathlib import Path
+
+output = Path(sys.argv[2])
+sentinel = Path(sys.argv[3])
+sentinel.parent.mkdir(parents=True, exist_ok=True)
+sentinel.write_text("driver-ran", encoding="utf-8")
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(json.dumps({
+    "verifier_id": "verifier-packet-failure",
+    "runtime_agent_id": "workflowd-packet-failure-agent",
+    "target_work_unit_id": "wu-packet-failure",
+    "target_scope": "work_unit_summary",
+    "status": "insufficient_evidence",
+    "challenge_summary": "packet export failure must prevent this execution",
+    "evidence_review": [],
+    "required_followup": []
+}, sort_keys=True), encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
+        policy_path = runtime_root / "workflowd" / "agent-driver-policy.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(
+            policy_path,
+            {
+                "allow_command_template_driver": True,
+                "agent_command_templates": [
+                    {
+                        "command": [
+                            sys.executable,
+                            str(fake_agent),
+                            "{prompt}",
+                            "{expected_result}",
+                            str(driver_sentinel),
+                        ]
+                    }
+                ],
+                "timeout_seconds": 30,
+            },
+        )
+
+        # A directory at the packet file path deterministically makes packet export fail
+        # after manifest preparation, without relying on platform-specific chmod behavior.
+        (root / "host_delegation_packet.json").mkdir()
+        rc, result = run_json(
+            [
+                sys.executable,
+                str(WORKFLOWD),
+                "run-once",
+                "--workflow-state",
+                str(state_path),
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+        )
+        expect(
+            rc != 0
+            and result.get("status") == "workflowd_packet_export_failed"
+            and result.get("error_code") == "host_delegation_packet_export_failed",
+            f"workflowd packet export failure must be a non-zero hard barrier: {result}",
+            problems,
+        )
+        expect(not result.get("driver_results"), f"packet export failure must prevent all driver results: {result}", problems)
+        expect(not result.get("assignment_events"), f"packet export failure must prevent assignment events: {result}", problems)
+        expect(not result.get("ingested_results"), f"packet export failure must prevent result intake: {result}", problems)
+        expect(not driver_sentinel.exists(), "packet export failure must not invoke the configured agent driver", problems)
+        expect(
+            not (root / "incoming" / "verifiers" / "verifier-packet-failure.json").exists(),
+            "packet export failure must not create an auto-driver result",
+            problems,
+        )
+        final_state = json.loads(state_path.read_text(encoding="utf-8"))
+        expect(final_state.get("worker_assignments") == {}, f"packet export failure must not record worker assignments: {final_state}", problems)
+        expect(final_state.get("worker_results") == {}, f"packet export failure must not ingest worker results: {final_state}", problems)
+        expect(final_state.get("verifier_results") == {}, f"packet export failure must not ingest verifier results: {final_state}", problems)
+
+
+def check_workflowd_tick_packet_export_failure_barrier(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflowd-tick-packet-export-failure-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-tick-packet-failure"])
+        runtime_root = root / "runtime"
+        verifier_prompt = root / "verifier-tick-packet-failure.md"
+        verifier_prompt.write_text(
+            "# Verifier Prompt\nverifier_id: verifier-tick-packet-failure\ntarget_work_unit_id: wu-tick-packet-failure\n",
+            encoding="utf-8",
+        )
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["verifier_prompts"] = {"verifier-tick-packet-failure": str(verifier_prompt)}
+        write_json(state_path, state)
+
+        driver_sentinel = runtime_root / "workflowd" / "tick-packet-export-failure-driver-ran"
+        fake_agent = root / "fake_tick_packet_failure_agent.py"
+        fake_agent.write_text(
+            """import json
+import sys
+from pathlib import Path
+
+output = Path(sys.argv[2])
+sentinel = Path(sys.argv[3])
+sentinel.parent.mkdir(parents=True, exist_ok=True)
+sentinel.write_text("driver-ran", encoding="utf-8")
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(json.dumps({
+    "verifier_id": "verifier-tick-packet-failure",
+    "runtime_agent_id": "workflowd-tick-packet-failure-agent",
+    "target_work_unit_id": "wu-tick-packet-failure",
+    "target_scope": "work_unit_summary",
+    "status": "insufficient_evidence",
+    "challenge_summary": "tick packet export failure must prevent this execution",
+    "evidence_review": [],
+    "required_followup": []
+}, sort_keys=True), encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
+        policy_path = runtime_root / "workflowd" / "agent-driver-policy.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(
+            policy_path,
+            {
+                "allow_command_template_driver": True,
+                "agent_command_templates": [
+                    {
+                        "command": [
+                            sys.executable,
+                            str(fake_agent),
+                            "{prompt}",
+                            "{expected_result}",
+                            str(driver_sentinel),
+                        ]
+                    }
+                ],
+                "timeout_seconds": 30,
+            },
+        )
+        rc, attached = run_json(
+            [
+                sys.executable,
+                str(WORKFLOWD),
+                "attach",
+                "--workflow-state",
+                str(state_path),
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+        )
+        expect(rc == 0 and attached.get("status") == "attached", f"workflowd tick failure fixture attach failed: {attached}", problems)
+        (root / "host_delegation_packet.json").mkdir()
+        rc, result = run_json(
+            [
+                sys.executable,
+                str(WORKFLOWD),
+                "tick",
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+        )
+        inner_results = result.get("results", []) if isinstance(result.get("results"), list) else []
+        inner = inner_results[0] if inner_results and isinstance(inner_results[0], dict) else {}
+        expect(
+            rc != 0
+            and result.get("status") == "workflowd_tick_failed"
+            and result.get("error_code") == "host_delegation_packet_export_failed"
+            and result.get("blocked_reason") == "workflowd_packet_export_failed",
+            f"workflowd tick must propagate packet export failure as a non-zero top-level result: {result}",
+            problems,
+        )
+        expect(
+            inner.get("status") == "workflowd_packet_export_failed"
+            and inner.get("error_code") == "host_delegation_packet_export_failed",
+            f"workflowd tick failure must retain the diagnosable inner run-once result: {inner}",
+            problems,
+        )
+        expect(not inner.get("driver_results"), f"failed workflowd tick must not expose driver results: {inner}", problems)
+        expect(not inner.get("assignment_events"), f"failed workflowd tick must not record assignment events: {inner}", problems)
+        expect(not inner.get("ingested_results"), f"failed workflowd tick must not intake results: {inner}", problems)
+        expect(not driver_sentinel.exists(), "failed workflowd tick must not invoke the configured agent driver", problems)
+        expect(
+            not (root / "incoming" / "verifiers" / "verifier-tick-packet-failure.json").exists(),
+            "failed workflowd tick must not create an auto-driver result",
+            problems,
+        )
+        final_state = json.loads(state_path.read_text(encoding="utf-8"))
+        expect(final_state.get("worker_assignments") == {}, f"failed workflowd tick must not record worker assignments: {final_state}", problems)
+        expect(final_state.get("worker_results") == {}, f"failed workflowd tick must not ingest worker results: {final_state}", problems)
+        expect(final_state.get("verifier_results") == {}, f"failed workflowd tick must not ingest verifier results: {final_state}", problems)
+
+
+def check_auto_run_packet_export_failure_barrier(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="auto-run-packet-export-failure-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-auto-run-packet-failure"])
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["workflow_execution_mode"] = "managed-auto-readonly"
+        write_json(state_path, state)
+        (root / "host_delegation_packet.json").mkdir()
+
+        rc, result = run_json(
+            [
+                sys.executable,
+                str(ORCHESTRATOR),
+                "auto-run",
+                "--workflow-state",
+                str(state_path),
+                "--driver",
+                "auto-host-readonly",
+                "--max-ticks",
+                "1",
+                "--format",
+                "json",
+            ]
+        )
+        tick_results = result.get("tick_results", []) if isinstance(result.get("tick_results"), list) else []
+        inner = tick_results[0] if tick_results and isinstance(tick_results[0], dict) else {}
+        expect(
+            rc != 0
+            and result.get("status") == "auto_run_failed"
+            and result.get("error_code") == "host_delegation_packet_export_failed"
+            and result.get("blocked_reason") == "workflowd_packet_export_failed",
+            f"auto-run must propagate packet export failure as a non-zero hard failure: {result}",
+            problems,
+        )
+        expect(
+            inner.get("status") == "workflowd_packet_export_failed"
+            and inner.get("error_code") == "host_delegation_packet_export_failed",
+            f"auto-run failure must retain the diagnosable workflowd result: {inner}",
+            problems,
+        )
+        final_state = json.loads(state_path.read_text(encoding="utf-8"))
+        expect(
+            final_state.get("auto_agent_driver_status") != "workflowd_packet_export_failed",
+            f"packet export failure must not be misclassified as agent-driver capability: {final_state.get('auto_agent_driver_status')}",
+            problems,
+        )
+        expect(final_state.get("worker_assignments") == {}, f"failed auto-run must not record assignments: {final_state}", problems)
+        expect(final_state.get("worker_results") == {}, f"failed auto-run must not ingest worker results: {final_state}", problems)
+        expect(final_state.get("verifier_results") == {}, f"failed auto-run must not ingest verifier results: {final_state}", problems)
+
+
 def check_orchestrator_markers(problems: list[str]) -> None:
     text = read_text(ORCHESTRATOR)
     for marker in (
@@ -1455,8 +2179,14 @@ def main() -> int:
     check_foundation_assignment_identity(problems)
     check_assignment_ledger_and_partial_barrier(problems)
     check_stale_recovery_and_result_binding(problems)
+    check_stale_terminal_transition_barrier(problems)
     check_concurrent_assignment_state_updates(problems)
+    check_lock_path_boundary(problems)
+    check_concurrent_packet_export_state_updates(problems)
     check_workflowd_assignment_bound_auto_path(problems)
+    check_workflowd_packet_export_failure_barrier(problems)
+    check_workflowd_tick_packet_export_failure_barrier(problems)
+    check_auto_run_packet_export_failure_barrier(problems)
     check_orchestrator_markers(problems)
     status = "PASS" if not problems else "FAIL"
     print(json.dumps({"status": status, "problems": problems}, ensure_ascii=False, indent=2))

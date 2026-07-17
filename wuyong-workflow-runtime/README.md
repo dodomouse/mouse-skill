@@ -8,6 +8,14 @@
 - assignment 状态为 `inflight|completed|failed|closed|cancelled|cleaned|stale`，并由 `result_ingested` 与 `requeue_allowed` 区分已回收、等待结果和允许重排队。只有 `completed|failed|closed|cancelled|cleaned` 是 slot-release 事件；`stale` 必须先 cleanup/reattach。
 - `status` / delegation packet 分别公开 `ready_work_unit_ids`、`inflight_work_unit_ids` 与 `awaiting_worker_results`。派发前先生成 assignment-bound prompt，派发成功后记录 assignment event，再刷新 packet；`assignment_id` 不能替代真实 agent identity。
 
+## V1.5 状态事务与自动执行合同
+
+- 以下列明的 refill-critical operations 使用与 workflow state 文件相邻的项目本地 update lock：delegation packet 导出、result intake manifest 导出、assignment event 记录，以及 worker / verifier result intake。这些操作内的 state 写入先生成同目录临时文件并完成 flush，再以原子 replace 提交；锁超时必须返回失败，不得绕过锁继续写入。
+- 上述 packet / manifest export、assignment event 与 result intake 共享同一锁所有权，避免并发时把 ready、inflight 或 awaiting-result 写回旧快照。此合同只覆盖列明的 refill-critical operations，不表示 orchestrator 的所有 `save_state` 路径都已全局串行化。
+- `stale` 继续占用 slot，不能直接 redispatch、摄取结果或释放；只有原 runtime identity 成功 `reattached` 后恢复为 inflight，或显式 `cleaned` 后才释放 slot 并允许按合同重排队。
+- worker result 必须匹配最新 `assignment_id`、`work_unit_id` 和已绑定的真实 runtime identity。任一 assignment / agent identity 冲突都 fail closed，拒绝摄取且 workflow state、assignment ledger、result ledger 保持不变。
+- `workflowd` 自动路径只消费 delegation packet 中的 assignment-bound prompt 与预生成 `assignment_id`；真实 agent result ready 后先记录 dispatched assignment，再摄取同一 assignment 的 result。packet export 非零退出或返回失败时，本轮立即失败，不得以空 packet 继续 driver、result ingest 或后续状态推进。
+
 `wuyong-workflow-runtime` 是 repo-managed 动态工作流编排 skill，用于在当前 active slice 内生成可审查的 Workflow Runtime Contract，并把复杂任务拆成 work units、execution waves、verifier waves、synthesis 和 verification gate。
 
 它是 explicit advanced skill，也是 task-wizard executable route 的 required workflow controller，不是 task-wizard 公开菜单项。`wuyong-task-wizard` 仍是唯一公开任务入口，且 public menu removed：`public_menu_count: 0`。

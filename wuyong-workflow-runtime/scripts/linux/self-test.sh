@@ -101,7 +101,7 @@ require_file "scripts/auto_agent_driver.py"
 require_file "../scripts/run_workflow_runtime_release_readiness.py"
 
 version="$(tr -d '\r\n' < "$skill_dir/VERSION")"
-[[ "$version" == "1.4" ]] || fail "VERSION must be 1.4"
+[[ "$version" == "1.5" ]] || fail "VERSION must be 1.5"
 
 cd "$repo_dir"
 python3 scripts/validate_skill_capabilities.py --schema >/dev/null
@@ -222,6 +222,135 @@ wizard_intent_analysis="$skill_dir/selftests/sample-wizard-intent-analysis.json"
 wizard_intent_ref="$skill_dir/selftests/sample-wizard-intent-ref-analysis.json"
 wizard_intent_loop="$skill_dir/selftests/sample-wizard-intent-loop.json"
 wizard_intent_none="$skill_dir/selftests/sample-wizard-intent-no-workflow.json"
+
+ingest_worker_fixture_with_assignment() {
+  local workflow_state_path="$1"
+  local fixture_result_path="$2"
+  local ingest_output_path="$3"
+  python3 - "$orchestrator" "$workflow_state_path" "$fixture_result_path" "$ingest_output_path" <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+orchestrator, workflow_state_arg, fixture_result_arg, ingest_output_arg = sys.argv[1:5]
+workflow_state = Path(workflow_state_arg).resolve()
+fixture_result = Path(fixture_result_arg).resolve()
+ingest_output = Path(ingest_output_arg).resolve()
+
+
+def run_orchestrator(*args):
+    proc = subprocess.run(
+        [sys.executable, orchestrator, *args, "--format", "json"],
+        text=True,
+        capture_output=True,
+    )
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(
+            f"orchestrator returned invalid JSON for {' '.join(args)}: "
+            f"returncode={proc.returncode} stdout={proc.stdout!r} stderr={proc.stderr!r}"
+        ) from exc
+    if proc.returncode != 0 or payload.get("status") == "FAIL":
+        raise SystemExit(
+            f"orchestrator command failed for {' '.join(args)}: "
+            f"returncode={proc.returncode} payload={payload!r} stderr={proc.stderr!r}"
+        )
+    return payload, proc.stdout
+
+
+packet, _ = run_orchestrator(
+    "export-host-delegation-packet",
+    "--workflow-state",
+    str(workflow_state),
+)
+fixture = json.load(open(fixture_result, encoding="utf-8"))
+work_unit_id = str(fixture.get("work_unit_id") or "").strip()
+matches = [
+    item
+    for item in packet.get("pending_worker_prompts", [])
+    if str(item.get("work_unit_id") or "") == work_unit_id
+]
+if len(matches) != 1:
+    raise SystemExit(
+        f"expected exactly one pending assignment for {work_unit_id!r}, found {len(matches)}"
+    )
+assignment = matches[0]
+assignment_id = str(assignment.get("assignment_id") or "").strip()
+if not assignment_id:
+    raise SystemExit(f"pending assignment for {work_unit_id!r} has no assignment_id")
+
+state = json.load(open(workflow_state, encoding="utf-8"))
+workflow_root = Path(state["workflow_root"]).resolve()
+runtime_root = Path(state["runtime_root"]).resolve()
+result_destination = Path(assignment["result_destination_path"]).resolve()
+try:
+    result_destination.relative_to(workflow_root)
+    result_destination.relative_to(runtime_root)
+except ValueError as exc:
+    raise SystemExit(
+        f"worker fixture result destination escaped the temporary workflow artifact root: "
+        f"{result_destination}"
+    ) from exc
+if result_destination.parent.name != "worker_results" or result_destination.parent.parent.name != "incoming":
+    raise SystemExit(f"unexpected worker fixture intake destination: {result_destination}")
+
+fixture["assignment_id"] = assignment_id
+runtime_agent_id = str(fixture.get("runtime_agent_id") or "").strip()
+spawn_call_id = str(fixture.get("spawn_call_id") or "").strip()
+if not runtime_agent_id and not spawn_call_id:
+    raise SystemExit(
+        f"worker fixture for {work_unit_id!r} must provide runtime_agent_id or spawn_call_id"
+    )
+result_destination.parent.mkdir(parents=True, exist_ok=True)
+with tempfile.NamedTemporaryFile(
+    "w",
+    encoding="utf-8",
+    dir=result_destination.parent,
+    delete=False,
+) as fh:
+    json.dump(fixture, fh, ensure_ascii=False, sort_keys=True, indent=2)
+    fh.write("\n")
+    staged_result = Path(fh.name)
+os.replace(staged_result, result_destination)
+
+assignment_args = [
+    "record-worker-assignment-event",
+    "--workflow-state",
+    str(workflow_state),
+    "--event",
+    "dispatched",
+    "--work-unit-id",
+    work_unit_id,
+    "--assignment-id",
+    assignment_id,
+    "--dispatch-method",
+    "spawn_agent",
+]
+if runtime_agent_id:
+    assignment_args.extend(["--runtime-agent-id", runtime_agent_id])
+if spawn_call_id:
+    assignment_args.extend(["--spawn-call-id", spawn_call_id])
+assignment_event, _ = run_orchestrator(*assignment_args)
+if assignment_event.get("status") != "assignment_event_recorded":
+    raise SystemExit(f"worker fixture dispatch was not recorded: {assignment_event!r}")
+
+ingest_payload, ingest_stdout = run_orchestrator(
+    "ingest-worker-result",
+    "--workflow-state",
+    str(workflow_state),
+    "--result",
+    str(result_destination),
+)
+if ingest_payload.get("status") not in {"worker_results_partial", "worker_results_collected"}:
+    raise SystemExit(f"unexpected worker fixture intake status: {ingest_payload!r}")
+ingest_output.parent.mkdir(parents=True, exist_ok=True)
+ingest_output.write_text(ingest_stdout, encoding="utf-8")
+PY
+}
 
 python3 - "$skill_dir/skill.capability.json" "$compiler" "$orchestrator" "$wizard_bridge" "$workflowd" "$auto_agent_driver" <<'PY'
 import json
@@ -530,7 +659,50 @@ assert data["ref_cache_manifest_path"], data
 assert data["host_policy"]["worktree_decision_deferred"] is True, data
 assert data["pending_worker_prompts"][0]["role"] == "readonly-ref-analyzer", data
 PY
-python3 "$orchestrator" ingest-worker-result --workflow-state "$ref_workflow_state" --result "$skill_dir/selftests/sample-ref-result.json" --format json >"$tmp_root/ingest-ref-worker.json"
+ref_feature_fixture="$ref_workflow_root/incoming/fixture_sources/ref-feature-example.json"
+python3 - "$skill_dir/selftests/sample-ref-result.json" "$ref_workflow_root/host_delegation_packet.json" "$ref_feature_fixture" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+source_path, packet_path, output_path = map(Path, sys.argv[1:4])
+payload = json.load(open(source_path, encoding="utf-8"))
+packet = json.load(open(packet_path, encoding="utf-8"))
+source_work_unit_id = str(payload.get("work_unit_id") or "")
+targets = [
+    item
+    for item in packet.get("pending_worker_prompts", [])
+    if str(item.get("work_unit_id") or "") != source_work_unit_id
+]
+if len(targets) != 1:
+    raise SystemExit(f"expected one additional readonly ref fixture target, found {len(targets)}")
+target = targets[0]
+ref_id = str(target.get("ref_id") or "ref-feature-example")
+source_ref = str(target.get("source_ref") or target.get("scope") or ref_id)
+evidence_link = f"ARTIFACT_ROOT/aiskill-runtime/runs/synthetic/evidence/{ref_id}.json"
+payload.update(
+    {
+        "behavior_observations": [],
+        "commit_sha": "",
+        "evidence_links": [evidence_link],
+        "findings": [],
+        "one_line_result": f"Analyzed readonly ref {source_ref}.",
+        "ref": source_ref,
+        "ref_id": ref_id,
+        "role": str(target.get("role") or "readonly-ref-analyzer"),
+        "runtime_agent_id": f"agent-{ref_id}",
+        "scope": str(target.get("scope") or source_ref),
+        "spawn_call_id": f"spawn-{ref_id}",
+        "work_unit_id": str(target["work_unit_id"]),
+    }
+)
+output_path.parent.mkdir(parents=True, exist_ok=True)
+with open(output_path, "w", encoding="utf-8") as fh:
+    json.dump(payload, fh, ensure_ascii=False, sort_keys=True, indent=2)
+    fh.write("\n")
+PY
+ingest_worker_fixture_with_assignment "$ref_workflow_state" "$skill_dir/selftests/sample-ref-result.json" "$tmp_root/ingest-ref-worker.json"
+ingest_worker_fixture_with_assignment "$ref_workflow_state" "$ref_feature_fixture" "$tmp_root/ingest-ref-feature-worker.json"
 python3 "$orchestrator" build-finding-index --workflow-state "$ref_workflow_state" --format json >"$tmp_root/ref-finding-index.json"
 python3 "$orchestrator" build-verifier-wave --workflow-state "$ref_workflow_state" --format json >"$tmp_root/ref-verifier-wave.json"
 python3 "$orchestrator" synthesize-ref-history --workflow-state "$ref_workflow_state" --format json >"$tmp_root/ref-history-synthesis.json"
@@ -839,8 +1011,8 @@ assert packet["host_policy"]["worker_commit_allowed"] is False, packet
 assert "ingest-worker-result" in packet["pending_worker_prompts"][0]["ingest_command"], packet
 PY
 
-python3 "$orchestrator" ingest-worker-result --workflow-state "$workflow_state" --result "$skill_dir/selftests/sample-worker-result-multiple-findings.json" --format json >"$tmp_root/ingest-worker-multiple.json"
-python3 "$orchestrator" ingest-worker-result --workflow-state "$workflow_state" --result "$skill_dir/selftests/sample-worker-result-duplicate-finding.json" --format json >"$tmp_root/ingest-worker-duplicate.json"
+ingest_worker_fixture_with_assignment "$workflow_state" "$skill_dir/selftests/sample-worker-result-multiple-findings.json" "$tmp_root/ingest-worker-multiple.json"
+ingest_worker_fixture_with_assignment "$workflow_state" "$skill_dir/selftests/sample-worker-result-duplicate-finding.json" "$tmp_root/ingest-worker-duplicate.json"
 python3 "$orchestrator" build-finding-index --workflow-state "$workflow_state" --format json >"$tmp_root/finding-index.json"
 require_file_abs "$workflow_root/finding_index.json"
 python3 - "$workflow_root/finding_index.json" <<'PY'
@@ -1669,6 +1841,7 @@ import json,sys
 data=json.load(open(sys.argv[1]))
 data["workflow_id"]="wf-selftest-clean-unverified"
 data["source_run_id"]="run-workflow-selftest-clean-unverified"
+data["work_units"]=[unit for unit in data["work_units"] if unit["work_unit_id"] == "wu-read-docs"]
 json.dump(data, open(sys.argv[2],"w"), ensure_ascii=False, sort_keys=True, indent=2)
 PY
 python3 "$orchestrator" plan --contract "$tmp_root/clean-unverified-contract.txt" --implementation-root "$impl" --runtime-root "$runtime_root" --format json >"$tmp_root/plan-clean-unverified.json"
@@ -1683,7 +1856,7 @@ print(json.load(open(sys.argv[1]))["workflow_root"])
 PY
 )"
 python3 "$orchestrator" emit-worker-prompts --workflow-state "$workflow_state_unverified" --format json >"$tmp_root/emit-clean-unverified.json"
-python3 "$orchestrator" ingest-worker-result --workflow-state "$workflow_state_unverified" --result "$skill_dir/selftests/sample-worker-result.json" --format json >"$tmp_root/ingest-clean-unverified.json"
+ingest_worker_fixture_with_assignment "$workflow_state_unverified" "$skill_dir/selftests/sample-worker-result.json" "$tmp_root/ingest-clean-unverified.json"
 python3 "$orchestrator" build-finding-index --workflow-state "$workflow_state_unverified" --format json >"$tmp_root/finding-clean-unverified.json"
 python3 "$orchestrator" build-verifier-wave --workflow-state "$workflow_state_unverified" --format json >"$tmp_root/verifier-clean-unverified.json"
 python3 "$orchestrator" synthesize --workflow-state "$workflow_state_unverified" --format json >"$tmp_root/synthesize-clean-unverified.json"
@@ -1707,6 +1880,7 @@ import json,sys
 data=json.load(open(sys.argv[1]))
 data["workflow_id"]="wf-selftest-clean-done"
 data["source_run_id"]="run-workflow-selftest-clean-done"
+data["work_units"]=[unit for unit in data["work_units"] if unit["work_unit_id"] == "wu-read-docs"]
 json.dump(data, open(sys.argv[2],"w"), ensure_ascii=False, sort_keys=True, indent=2)
 PY
 python3 "$orchestrator" plan --contract "$tmp_root/clean-done-contract.txt" --implementation-root "$impl" --runtime-root "$runtime_root" --format json >"$tmp_root/plan-clean-done.json"
@@ -1721,7 +1895,7 @@ print(json.load(open(sys.argv[1]))["workflow_root"])
 PY
 )"
 python3 "$orchestrator" emit-worker-prompts --workflow-state "$workflow_state_done" --format json >"$tmp_root/emit-clean-done.json"
-python3 "$orchestrator" ingest-worker-result --workflow-state "$workflow_state_done" --result "$skill_dir/selftests/sample-worker-result.json" --format json >"$tmp_root/ingest-clean-done.json"
+ingest_worker_fixture_with_assignment "$workflow_state_done" "$skill_dir/selftests/sample-worker-result.json" "$tmp_root/ingest-clean-done.json"
 python3 "$orchestrator" build-finding-index --workflow-state "$workflow_state_done" --format json >"$tmp_root/finding-clean-done.json"
 python3 "$orchestrator" build-verifier-wave --workflow-state "$workflow_state_done" --format json >"$tmp_root/verifier-clean-done.json"
 python3 "$orchestrator" ingest-verifier-result --workflow-state "$workflow_state_done" --result "$skill_dir/selftests/sample-verifier-result.json" --format json >"$tmp_root/ingest-clean-done-verifier.json"

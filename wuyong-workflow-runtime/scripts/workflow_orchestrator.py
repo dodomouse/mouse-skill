@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -136,76 +138,96 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 WORKFLOW_STATE_LOCK_TIMEOUT_SECONDS = 30.0
-WORKFLOW_STATE_LOCK_STALE_SECONDS = 900.0
-WORKFLOW_STATE_LOCK_MALFORMED_GRACE_SECONDS = 5.0
 
 
-def process_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
+def _validate_workflow_state_lock_descriptor(lock_path: Path, fd: int) -> None:
+    """Reject symlink/reparse, non-regular, foreign, or multiply-linked locks."""
+
+    path_lstat = lock_path.lstat()
+    descriptor_stat = os.fstat(fd)
+    if stat.S_ISLNK(path_lstat.st_mode) or not stat.S_ISREG(descriptor_stat.st_mode):
+        raise ValueError(f"workflow state lock is indirect or non-regular: {lock_path}")
+    path_stat = lock_path.stat()
+    if (path_stat.st_dev, path_stat.st_ino) != (descriptor_stat.st_dev, descriptor_stat.st_ino):
+        raise ValueError(f"workflow state lock path changed during open: {lock_path}")
+    if descriptor_stat.st_nlink != 1:
+        raise ValueError(f"workflow state lock must have exactly one link: {lock_path}")
+    if os.name != "nt":
+        if descriptor_stat.st_uid != os.geteuid():
+            raise ValueError(f"workflow state lock owner mismatch: {lock_path}")
+        if stat.S_IMODE(descriptor_stat.st_mode) & 0o022:
+            raise ValueError(f"workflow state lock is writable by others: {lock_path}")
+
+
+def _open_workflow_state_lock(lock_path: Path) -> int:
+    flags = os.O_RDWR | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
+        fd = os.open(str(lock_path), flags | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        fd = os.open(str(lock_path), flags)
+    try:
+        _validate_workflow_state_lock_descriptor(lock_path, fd)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 @contextmanager
 def workflow_state_update_lock(state_path: Path):
     lock_path = state_path.with_name(f"{state_path.name}.update.lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = _open_workflow_state_lock(lock_path)
     deadline = time.monotonic() + WORKFLOW_STATE_LOCK_TIMEOUT_SECONDS
-    fd: int | None = None
     owner_token = f"{os.getpid()}-{time.time_ns()}"
-    while fd is None:
-        try:
-            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            payload = {"pid": os.getpid(), "created_at": time.time(), "owner_token": owner_token}
-            os.write(fd, json.dumps(payload, sort_keys=True).encode("utf-8"))
-            os.fsync(fd)
-        except FileExistsError:
-            stale = False
-            try:
-                data = json.loads(lock_path.read_text(encoding="utf-8"))
-                pid = int(data.get("pid") or -1)
-                stale = not process_alive(pid)
-            except (OSError, TypeError, ValueError, json.JSONDecodeError):
-                try:
-                    age = max(0.0, time.time() - lock_path.stat().st_mtime)
-                except OSError:
-                    age = 0.0
-                stale = age > WORKFLOW_STATE_LOCK_MALFORMED_GRACE_SECONDS
-            if stale:
-                try:
-                    lock_path.unlink()
-                    continue
-                except FileNotFoundError:
-                    continue
-                except OSError:
-                    pass
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"workflow state lock timeout: {lock_path}")
-            time.sleep(0.01)
+    acquired = False
     try:
+        _validate_workflow_state_lock_descriptor(lock_path, fd)
+        if os.fstat(fd).st_size == 0:
+            os.write(fd, b"\0")
+            os.fsync(fd)
+        while not acquired:
+            try:
+                os.lseek(fd, 0, os.SEEK_SET)
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+            except OSError as exc:
+                if exc.errno not in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
+                    raise
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"workflow state lock timeout: {lock_path}") from exc
+                time.sleep(0.01)
+        _validate_workflow_state_lock_descriptor(lock_path, fd)
+        payload = {"pid": os.getpid(), "acquired_at": time.time(), "owner_token": owner_token}
+        encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(fd, encoded)
+        os.ftruncate(fd, len(encoded))
+        os.fsync(fd)
         yield
     finally:
-        if fd is not None:
+        if acquired:
             try:
-                os.close(fd)
+                os.lseek(fd, 0, os.SEEK_SET)
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_UN)
             finally:
-                try:
-                    current = json.loads(lock_path.read_text(encoding="utf-8"))
-                except (FileNotFoundError, OSError, json.JSONDecodeError):
-                    current = {}
-                if str(current.get("owner_token") or "") == owner_token:
-                    try:
-                        lock_path.unlink()
-                    except FileNotFoundError:
-                        pass
+                os.close(fd)
+        else:
+            os.close(fd)
 
 
 def write_text(path: Path, text: str) -> None:
@@ -2733,8 +2755,7 @@ def ingest_loop_event(state_path: Path, event_path: Path) -> dict[str, Any]:
         "execution_claim": "not_executed",
     }
 
-def loop_status_payload(state_path: Path) -> dict[str, Any]:
-    state = load_state(state_path)
+def _loop_status_payload_from_state(state: dict[str, Any]) -> dict[str, Any]:
     loop_state = load_loop_state(state)
     if not loop_state:
         return {
@@ -2773,6 +2794,10 @@ def loop_status_payload(state_path: Path) -> dict[str, Any]:
         "next_action": loop_state.get("next_action", ""),
         "loop_state_path": state.get("loop_state_path", ""),
     }
+
+
+def loop_status_payload(state_path: Path) -> dict[str, Any]:
+    return _loop_status_payload_from_state(load_state(state_path))
 
 
 def loop_summary_markdown(payload: dict[str, Any]) -> str:
@@ -3097,12 +3122,29 @@ def _record_worker_assignment_event_locked(
             "slot_released": False,
             "next_action": "cleanup-or-reattach" if event == "stale" else "rerun-continuity-gate",
         }
-    if previous_status in {"failed", "closed", "cancelled", "cleaned"}:
+    if previous_status == "stale" and event != "cleaned":
+        return {
+            "status": "FAIL",
+            "error_code": "stale_assignment_requires_cleanup_or_reattach",
+            "message": f"{previous_status}->{event}",
+            "slot_released": False,
+            "recoverability": "record-cleaned-or-reattach-original-runtime-thread",
+        }
+    if previous_status in ASSIGNMENT_SLOT_RELEASE_EVENTS:
         return {
             "status": "FAIL",
             "error_code": "invalid_assignment_transition",
             "message": f"{previous_status}->{event}",
+            "slot_released": False,
             "recoverability": "prepare-a-new-assignment-after-explicit-requeue",
+        }
+    if previous_status not in {"inflight", "stale"}:
+        return {
+            "status": "FAIL",
+            "error_code": "invalid_assignment_transition",
+            "message": f"{previous_status}->{event}",
+            "slot_released": False,
+            "recoverability": "inspect-assignment-state",
         }
     slot_released = previous_status in {"inflight", "stale"} and event in ASSIGNMENT_SLOT_RELEASE_EVENTS
     existing["status"] = event
@@ -3283,8 +3325,11 @@ def result_intake_manifest_markdown(payload: dict[str, Any]) -> str:
     )
 
 
-def result_intake_manifest(state_path: Path, output: Path | None = None) -> dict[str, Any]:
-    state = load_state(state_path)
+def _result_intake_manifest_locked(
+    state_path: Path,
+    state: dict[str, Any],
+    output: Path | None = None,
+) -> dict[str, Any]:
     root = Path(state["workflow_root"])
     incoming_dir = root / "incoming"
     (incoming_dir / "worker_results").mkdir(parents=True, exist_ok=True)
@@ -3329,8 +3374,23 @@ def result_intake_manifest(state_path: Path, output: Path | None = None) -> dict
     state["workflow_state_path"] = str(state_path)
     state["result_intake_manifest_path"] = str(path)
     state["result_intake_manifest_md_path"] = str(md_path)
-    save_state(state_path, state)
     return payload
+
+
+def result_intake_manifest(state_path: Path, output: Path | None = None) -> dict[str, Any]:
+    try:
+        with workflow_state_update_lock(state_path):
+            state = load_state(state_path)
+            payload = _result_intake_manifest_locked(state_path, state, output)
+            save_state(state_path, state)
+            return payload
+    except TimeoutError as exc:
+        return {
+            "status": "FAIL",
+            "error_code": "workflow_state_lock_timeout",
+            "message": str(exc),
+            "recoverability": "retry-result-intake-manifest-export",
+        }
 
 
 def host_refill_event_contract() -> dict[str, Any]:
@@ -3357,8 +3417,7 @@ def host_refill_event_contract() -> dict[str, Any]:
     }
 
 
-def workflow_status_payload(state_path: Path) -> dict[str, Any]:
-    state = load_state(state_path)
+def _workflow_status_payload_from_state(state_path: Path, state: dict[str, Any]) -> dict[str, Any]:
     incoming_dir = Path(state["workflow_root"]) / "incoming"
     pending_workers = pending_worker_items(state, state_path, incoming_dir)
     pending_verifiers = pending_verifier_items(state, state_path, incoming_dir)
@@ -3371,7 +3430,7 @@ def workflow_status_payload(state_path: Path) -> dict[str, Any]:
     audit_path = state.get("workflow_audit_path")
     if audit_path and Path(audit_path).exists():
         audit_payload = load_json(Path(audit_path))
-    loop_payload = loop_status_payload(state_path) if state.get("loop_policy") else {}
+    loop_payload = _loop_status_payload_from_state(state) if state.get("loop_policy") else {}
     if workflow_status.startswith("closed_"):
         next_action = "none"
         waiting_for = "complete"
@@ -3501,6 +3560,10 @@ def workflow_status_payload(state_path: Path) -> dict[str, Any]:
         "evidence_ledger_path": state.get("evidence_ledger_path", ""),
         "conflict_matrix_path": state.get("conflict_matrix_path", ""),
     }
+
+
+def workflow_status_payload(state_path: Path) -> dict[str, Any]:
+    return _workflow_status_payload_from_state(state_path, load_state(state_path))
 
 
 def next_action_payload(state_path: Path) -> dict[str, Any]:
@@ -3680,15 +3743,16 @@ def host_delegation_packet_markdown(payload: dict[str, Any]) -> str:
 
 
 def host_delegation_packet(state_path: Path, output: Path | None = None) -> dict[str, Any]:
-    state = load_state(state_path)
-    root = Path(state["workflow_root"])
-    manifest = result_intake_manifest(state_path)
-    state = load_state(state_path)
-    status_payload = workflow_status_payload(state_path)
-    incoming_dir = root / "incoming"
-    path = output or root / "host_delegation_packet.json"
-    md_path = path.with_suffix(".md")
-    payload = {
+    try:
+        with workflow_state_update_lock(state_path):
+            state = load_state(state_path)
+            root = Path(state["workflow_root"])
+            manifest = _result_intake_manifest_locked(state_path, state)
+            status_payload = _workflow_status_payload_from_state(state_path, state)
+            incoming_dir = root / "incoming"
+            path = output or root / "host_delegation_packet.json"
+            md_path = path.with_suffix(".md")
+            payload = {
         "status": "host_delegation_packet_ready",
         "workflow_id": state["workflow_id"],
         "run_id": state["run_id"],
@@ -3757,13 +3821,20 @@ def host_delegation_packet(state_path: Path, output: Path | None = None) -> dict
         "execution_claim": "not_executed",
         "host_delegation_packet_path": str(path),
         "host_delegation_packet_md_path": str(md_path),
-    }
-    write_json(path, payload)
-    write_text(md_path, host_delegation_packet_markdown(payload))
-    state["host_delegation_packet_path"] = str(path)
-    state["host_delegation_packet_md_path"] = str(md_path)
-    save_state(state_path, state)
-    return payload
+            }
+            write_json(path, payload)
+            write_text(md_path, host_delegation_packet_markdown(payload))
+            state["host_delegation_packet_path"] = str(path)
+            state["host_delegation_packet_md_path"] = str(md_path)
+            save_state(state_path, state)
+            return payload
+    except TimeoutError as exc:
+        return {
+            "status": "FAIL",
+            "error_code": "workflow_state_lock_timeout",
+            "message": str(exc),
+            "recoverability": "retry-host-delegation-packet-export",
+        }
 
 
 def _ingest_worker_result_locked_impl(
@@ -4021,7 +4092,7 @@ Challenge false positive, path boundary violation, evidence gap, missing negativ
     }
 
 
-def ingest_verifier_result(state_path: Path, result_path: Path) -> dict[str, Any]:
+def _ingest_verifier_result_locked(state_path: Path, result_path: Path) -> dict[str, Any]:
     state = load_state(state_path)
     result = load_json(result_path)
     if not state.get("finding_index_path") or not Path(state.get("finding_index_path", "")).exists():
@@ -4076,6 +4147,19 @@ def ingest_verifier_result(state_path: Path, result_path: Path) -> dict[str, Any
         "conflict_matrix_path": matrix.get("conflict_matrix_path", ""),
         "verified_completion": False,
     }
+
+
+def ingest_verifier_result(state_path: Path, result_path: Path) -> dict[str, Any]:
+    try:
+        with workflow_state_update_lock(state_path):
+            return _ingest_verifier_result_locked(state_path, result_path)
+    except TimeoutError as exc:
+        return {
+            "status": "FAIL",
+            "error_code": "workflow_state_lock_timeout",
+            "message": str(exc),
+            "recoverability": "retry-verifier-result-intake",
+        }
 
 
 def evaluate_finding_gate(state_path: Path) -> dict[str, Any]:
@@ -4655,6 +4739,7 @@ def expected_state_artifact_paths(state_path: Path, state: dict[str, Any]) -> li
 
 def artifact_index_payload(state_path: Path, state: dict[str, Any]) -> dict[str, Any]:
     workflow_root = Path(state["workflow_root"])
+    update_lock_path = state_path.with_name(f"{state_path.name}.update.lock").resolve()
     expected_paths = expected_state_artifact_paths(state_path, state)
     expected_set = {str(path.resolve()) for path in expected_paths}
     artifacts: list[dict[str, Any]] = []
@@ -4663,6 +4748,8 @@ def artifact_index_payload(state_path: Path, state: dict[str, Any]) -> dict[str,
     unexpected: list[dict[str, Any]] = []
     if workflow_root.exists():
         for path in sorted(item for item in workflow_root.rglob("*") if item.is_file()):
+            if path.resolve() == update_lock_path:
+                continue
             rel = relative_path(path, workflow_root)
             kind = artifact_kind_for(rel)
             raw_payload = kind in RAW_ARTIFACT_KINDS or any(token in path.name.lower() for token in ("raw", "transcript", "result-dump"))
@@ -5201,6 +5288,7 @@ def auto_run(state_path: Path, driver: str, max_ticks: int) -> dict[str, Any]:
     pending_agents = 0
     ingested_results: list[Any] = []
     blocked_reason = ""
+    hard_failure: dict[str, Any] | None = None
     for _ in range(max(1, max_ticks)):
         result = run_workflowd(
             [
@@ -5220,8 +5308,34 @@ def auto_run(state_path: Path, driver: str, max_ticks: int) -> dict[str, Any]:
         ingested_results.extend(as_list(result.get("ingested_results")))
         if result.get("blocked_reason") and not blocked_reason:
             blocked_reason = str(result.get("blocked_reason"))
+        if (
+            result.get("status") == "workflowd_packet_export_failed"
+            or result.get("error_code") == "host_delegation_packet_export_failed"
+        ):
+            hard_failure = result
+            break
         if result.get("status") in {"auto_agent_driver_required", "host_capability_required"}:
             break
+    if hard_failure:
+        return {
+            "status": "auto_run_failed",
+            "auto_run_status": "auto_run_failed",
+            "error_code": str(hard_failure.get("error_code") or "workflowd_run_once_failed"),
+            "message": str(hard_failure.get("message") or "workflowd run-once failed"),
+            "recoverability": str(hard_failure.get("recoverability") or "inspect-workflow-state-and-retry"),
+            "workflow_state": str(state_path),
+            "workflow_execution_mode": state.get("workflow_execution_mode", "manual"),
+            "driver": driver,
+            "ticks": len(ticks),
+            "tick_results": ticks,
+            "pending_agents": pending_agents,
+            "ingested_results": ingested_results,
+            "blocked_reason": blocked_reason or str(hard_failure.get("status") or "workflowd_run_once_failed"),
+            "next_action": str(hard_failure.get("next_action") or "inspect-workflow-state-and-retry"),
+            "recommended_command": str(hard_failure.get("recommended_command") or ""),
+            "execution_claim": "not_executed",
+            "verified_completion": False,
+        }
     next_action = next_action_payload(state_path)
     status_value = "auto_agent_driver_required" if blocked_reason else "auto_run_ready"
     if blocked_reason == "host_capability_required":

@@ -66,6 +66,7 @@ SUITES = (
         suite_id="workflow_runtime_continuous_refill_selftest",
         argv=(sys.executable, "scripts/run_workflow_runtime_continuous_refill_selftest.py"),
         timeout_seconds=240,
+        required_output=('"status": "PASS"',),
     ),
     BehaviorSuite(
         suite_id="workflow_runtime_loop_contract_selftest",
