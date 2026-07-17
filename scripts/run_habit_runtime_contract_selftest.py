@@ -15,6 +15,7 @@ PROCESS_NAME = "main-codex"
 def agent(role: str, index: int) -> dict[str, Any]:
     return {
         "role": role,
+        "assignment_id": f"assignment-{index}",
         "spawn_call_id": f"spawn-{index}",
         "status": "completed",
         "one_line_result": "ok",
@@ -37,6 +38,7 @@ def provenance_inputs(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "spawn_driver_results": [
             {
+                "assignment_id": row.get("assignment_id"),
                 "status": "OK",
                 "provenance_source": "wuyong-runtime-foundation.spawn-driver",
                 "runtime_agent_id": row.get("runtime_agent_id"),
@@ -60,6 +62,7 @@ def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
     matched = sorted(
         [
             {
+                "assignment_id": str(item.get("assignment_id") or ""),
                 "runtime_agent_id": str(item.get("runtime_agent_id") or item.get("spawn_call_id") or ""),
                 "work_unit_id": str(item.get("work_unit_id") or ""),
                 "status": str(item.get("status") or "").lower(),
@@ -67,7 +70,7 @@ def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
             for item in claim.get("evidence", [])
             if isinstance(item, dict)
         ],
-        key=lambda item: item["runtime_agent_id"],
+        key=lambda item: item["assignment_id"],
     )
     return {
         "status": "verified",

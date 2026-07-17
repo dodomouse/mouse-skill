@@ -3113,6 +3113,22 @@ def _record_worker_assignment_event_locked(
         return {"status": "assignment_event_recorded", "idempotent": False, "slot_released": False, "assignment": assignment}
     if not isinstance(existing, dict) or str(existing.get("work_unit_id") or "") != work_unit_id:
         return {"status": "FAIL", "error_code": "assignment_not_found", "message": assignment_id}
+    if not real_agent_identity_values(candidate_identity):
+        return {
+            "status": "FAIL",
+            "error_code": "missing_agent_id",
+            "message": "runtime_agent_id or spawn_call_id required for terminal assignment event",
+            "slot_released": False,
+            "recoverability": "report-event-from-assigned-runtime-agent",
+        }
+    if assignment_agent_identity_mismatch(existing, candidate_identity):
+        return {
+            "status": "FAIL",
+            "error_code": "assignment_agent_identity_mismatch",
+            "message": assignment_id,
+            "slot_released": False,
+            "recoverability": "report-event-from-assigned-runtime-agent",
+        }
     previous_status = str(existing.get("status") or "")
     if previous_status == event:
         return {

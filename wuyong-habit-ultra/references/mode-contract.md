@@ -25,7 +25,8 @@
 
 - `baseline_target_agents: 8`
 - `baseline_is_preference_not_hard_floor: true`
-- `mode_hard_ceiling: null`
+- `mode_hard_ceiling: 8`
+- `no_static_agent_ceiling: false`
 - `static_agent_cap_enabled: false`
 - `target_agents_code_map: adaptive`
 - `target_agents_playdown_worker_code_map: adaptive`
@@ -33,6 +34,8 @@
 - `executor_must_attempt_spawn_batch_when_delegation_available: true`
 - `spawn_batch_size_is_launch_obligation: true`
 - `spawn_shortfall_requires_downshift_reason: true`
+
+Ultra 使用 adaptive pool，而不是 fixed static pool。`static_agent_cap_enabled: false` 表示 effective target 必须继续按当前已物化 work units、宿主容量、冲突、风险和 verification capacity 收窄；`mode_hard_ceiling: 8` 只是一条同时运行的安全上限，不把 effective target 固定成 8。因为该 safety ceiling 客观存在，`no_static_agent_ceiling` 为 `false`。
 
 `agent_spawn_status=satisfied` 需要当前 wave 所需的真实 `agent_evidence`。缺失真实 spawn evidence 时必须写 partial / blocked。
 

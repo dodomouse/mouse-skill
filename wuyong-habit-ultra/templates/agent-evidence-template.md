@@ -7,8 +7,9 @@
   "desired_target_agent_count": 8,
   "effective_target_agent_count": 8,
   "task_agent_ceiling": null,
-  "mode_hard_ceiling": null,
-  "no_static_agent_ceiling": true,
+  "mode_hard_ceiling": 8,
+  "no_static_agent_ceiling": false,
+  "static_agent_cap_enabled": false,
   "spawned_agent_count": 0,
   "current_active_agent_count": 0,
   "target_attainment": "blocked|partial|reached",
@@ -18,6 +19,7 @@
   "agent_evidence": [
     {
       "role": "",
+      "assignment_id": "",
       "runtime_agent_id": "",
       "spawn_call_id": "",
       "work_unit_id": "",
@@ -39,8 +41,10 @@
 }
 ```
 
+`mode_hard_ceiling: 8` 是 Ultra 的同时运行安全上限；`static_agent_cap_enabled: false` 表示 agent pool 仍按 ready work、容量、冲突、风险与验证能力自适应计算，不是固定始终运行 8 个 agent 的 static pool。因为 Ultra 确实存在 mode safety ceiling，`no_static_agent_ceiling` 必须为 `false`。
+
 Markdown summary:
 
-| role | runtime_agent_id / spawn_call_id | work_unit_id | status | scope | scope_key | resource_class | one_line_result | evidence_links |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
+| role | assignment_id | runtime_agent_id / spawn_call_id | work_unit_id | status | scope | scope_key | resource_class | one_line_result | evidence_links |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |  |  |  |  |

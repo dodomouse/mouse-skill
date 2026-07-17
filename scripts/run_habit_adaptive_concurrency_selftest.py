@@ -300,9 +300,9 @@ def main() -> int:
     if (
         ultra.get("mode_hard_ceiling") != 8
         or ultra.get("no_static_agent_ceiling") is not False
-        or ultra.get("static_agent_cap_enabled") is not True
+        or ultra.get("static_agent_cap_enabled") is not False
     ):
-        problems.append("Ultra v2 must expose a static simultaneous-agent ceiling of 8")
+        problems.append("Ultra v2 must expose adaptive pool semantics with a mode safety ceiling of 8")
     if ultra["spawn_delta"] != 0 or ultra["runnable_now"] or ultra["planning_required"] is not True:
         problems.append("semantic shards without materialized work units must require planning and must not spawn")
     ultra_concurrent_pool = plan_adaptive_concurrency(

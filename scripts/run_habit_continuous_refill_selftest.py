@@ -690,6 +690,70 @@ def check_active_inflight_conflict_safety(problems: list[str]) -> None:
         )
 
 
+def check_awaiting_result_ledger_and_dependency_barrier(problems: list[str]) -> None:
+    awaiting = ready_unit("awaiting-described", scope="awaiting:described")
+    awaiting["state"] = "awaiting-result"
+    awaiting["assignment_id"] = "assignment-awaiting-described"
+    awaiting["runtime_agent_id"] = "runtime-awaiting-described"
+    dependent = ready_unit("depends-on-described", scope="depends:described")
+    dependent["depends_on"] = ["awaiting-described"]
+    transitive = ready_unit("depends-transitively", scope="depends:transitive")
+    transitive["depends_on"] = ["depends-on-described"]
+    id_only_dependent = ready_unit("depends-on-id-only", scope="depends:id-only")
+    id_only_dependent["depends_on"] = ["awaiting-id-only"]
+    independent = ready_unit("independent-ready", scope="independent:ready")
+    plan = plan_adaptive_concurrency(
+        {
+            "requested_skill": "wuyong-habit-ultra",
+            "task_phase": "execution",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 4,
+            "current_active_agent_count": 0,
+            "continuous_refill": True,
+            "awaiting_result_work_units": [awaiting],
+            "awaiting_result_work_unit_ids": ["awaiting-id-only"],
+            "ready_work_units": [
+                ready_unit("awaiting-described", scope="awaiting:described"),
+                ready_unit("awaiting-id-only", scope="awaiting:id-only"),
+                dependent,
+                transitive,
+                id_only_dependent,
+                independent,
+            ],
+        }
+    )
+    runnable_ids = work_unit_ids(plan.get("runnable_now", []))
+    refill_ids = work_unit_ids(plan.get("continuous_refill", {}).get("refill_work_units", []))
+    deferred_reasons = {
+        str(item.get("work_unit_id") or ""): str(item.get("deferred_reason") or "")
+        for item in plan.get("deferred_work_units", [])
+        if isinstance(item, dict)
+    }
+    expected_awaiting_ids = ["awaiting-described", "awaiting-id-only"]
+    expect(runnable_ids == {"independent-ready"}, f"awaiting-result work and its dependency closure must not be runnable: {plan}", problems)
+    expect(refill_ids == {"independent-ready"}, f"awaiting-result work and dependents must not enter refill dispatch: {plan}", problems)
+    expect(deferred_reasons.get("awaiting-described") == "awaiting_result", f"described awaiting-result unit must be auditable: {plan}", problems)
+    expect(deferred_reasons.get("awaiting-id-only") == "awaiting_result", f"id-only awaiting-result unit must be auditable: {plan}", problems)
+    expect(deferred_reasons.get("depends-on-described") == "awaiting_result_dependency", f"direct awaiting-result dependency must remain blocked: {plan}", problems)
+    expect(deferred_reasons.get("depends-transitively") == "awaiting_result_dependency", f"transitive awaiting-result dependency must remain blocked: {plan}", problems)
+    expect(deferred_reasons.get("depends-on-id-only") == "awaiting_result_dependency", f"id-only awaiting-result dependency must remain blocked: {plan}", problems)
+    expect(plan.get("awaiting_result_work_unit_ids") == expected_awaiting_ids, f"top-level awaiting-result ids must be stable and auditable: {plan}", problems)
+    expect(plan.get("awaiting_result_work_unit_count") == 2, f"top-level awaiting-result count must include both input forms: {plan}", problems)
+    expect(
+        [item.get("work_unit_id") for item in plan.get("awaiting_result_work_units", [])] == expected_awaiting_ids,
+        f"top-level awaiting-result ledger must preserve both input forms: {plan}",
+        problems,
+    )
+    pool = plan.get("active_agent_pool_record", {})
+    expect(pool.get("awaiting_result_work_unit_ids") == expected_awaiting_ids, f"pool record must expose awaiting-result ids: {pool}", problems)
+    expect(pool.get("awaiting_result_work_unit_count") == 2, f"pool record must expose awaiting-result count: {pool}", problems)
+    expect(
+        [item.get("work_unit_id") for item in pool.get("awaiting_result_work_units", [])] == expected_awaiting_ids,
+        f"pool record must expose the awaiting-result ledger: {pool}",
+        problems,
+    )
+
+
 def main() -> int:
     problems: list[str] = []
     check_full_refill_after_agent_exit(problems)
@@ -709,6 +773,7 @@ def main() -> int:
     check_ultra_tail_refill_with_separate_active_pool(problems)
     check_ultra_async_slot_refill_sequence(problems)
     check_active_inflight_conflict_safety(problems)
+    check_awaiting_result_ledger_and_dependency_barrier(problems)
     status = "PASS" if not problems else "FAIL"
     print(json.dumps({"status": status, "problems": problems}, ensure_ascii=False, indent=2))
     return 0 if not problems else 1

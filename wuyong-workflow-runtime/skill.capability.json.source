@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-13T21:41:45Z",
+    "last_synced_at": "2026-07-17T12:50:50Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,39 +20,46 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:7755042a5b958a48bade1016858ebd03159fbe7a218f962fa0dbbe3a3a1a7233",
+      "aggregate": "sha256:557744cd5e426423d54e953cc0facce7b2bcadbcfc518f1a9c82b651ccccbba1",
       "algorithm": "sha256",
       "files": {
-        "prompt-packs/task-wizard.md": "sha256:e0ec5c595433f4c69b7fdb92764691b8e359d8352b48a39e06115eed5ad5bfc4",
-        "wuyong-workflow-runtime/README.md": "sha256:590eb897e807750ea16df26c874e4223324742856c0e2d56ee8903dcbbb952f0",
-        "wuyong-workflow-runtime/SKILL.md": "sha256:73a93f555ea2a12bb60bcc7050b5412d0962767645a0c09ae8853830d28883da",
-        "wuyong-workflow-runtime/VERSION": "sha256:b6403da9b22abe355ad17208a336e658322c5d1d7ff646ca7b9229237ba4aef4",
+        "prompt-packs/task-wizard.md": "sha256:53670ad29eb800228cd17f3cc3d1b7f3379cc12a8c36f44ca95cfae25a1ddc98",
+        "wuyong-workflow-runtime/README.md": "sha256:7890d77e34aa2cec469e4e06f9b165e6337c11d3305afa477e80b15fdcbb3f7e",
+        "wuyong-workflow-runtime/SKILL.md": "sha256:bbae8ed40ad793bcd12a1d805cecfd5182c44f72ae2c2740c19801a9712bece6",
+        "wuyong-workflow-runtime/VERSION": "sha256:03c76d47c407b24353b3121bd96490373bd6c5de05f6b3d32bd420c4810f1160",
+        "wuyong-workflow-runtime/references/autonomous-recovery-v2.md": "sha256:4c5038f9c4d71fbd9f664af64cabc604447134ce572a28033a48498de9ae8d76",
         "wuyong-workflow-runtime/references/pattern-compiler.md": "sha256:90534307c23f0f2b3d7c1a27b1d027bed595a4c87cbadb8c025e74759fe69b57",
-        "wuyong-workflow-runtime/references/runner-contract.md": "sha256:4bb6b89dfc47facb827cb720907dbaa3001c645d8560ebcbfc58bbf5f22b2645",
-        "wuyong-workflow-runtime/references/runtime-contract.md": "sha256:9b6fd25cf2810517f316587754ddbb8df8c7b34581c7bf905ba30f4fa85db534",
-        "wuyong-workflow-runtime/references/wizard-integration.md": "sha256:bf16ce9b93b1852b8091a3a4716dee9c501e1d617462ae42d393b4a633a1b70e",
-        "wuyong-workflow-runtime/references/workflow-patterns.md": "sha256:c800050de8f4b5e956813d1ec1eba6006af961434dbacfa18a5f6da41416a197",
-        "wuyong-workflow-runtime/scripts/auto_agent_driver.py": "sha256:2fc778f384ccda7dd5a115023d2153a57fddf5383b2cfbfeaf0a174bf98db6f9",
+        "wuyong-workflow-runtime/references/runner-contract.md": "sha256:3a1281ec650ef0a8dac5ae4d977752b21b6981dc74b18f351db0953a1163081e",
+        "wuyong-workflow-runtime/references/runtime-contract.md": "sha256:1ed91ebd055703d9347a0f592f71cc206a73ff59771e841f3b4a83ce0029cc6c",
+        "wuyong-workflow-runtime/references/wizard-integration.md": "sha256:0af7c03b9e77da9ac88364ed0b829513e38943178a4345955677b51e2f0c26f5",
+        "wuyong-workflow-runtime/references/workflow-patterns.md": "sha256:9ca1046babef759fddc9070df2ced7b14ec40b7f661194ba8a9456b985fd261c",
+        "wuyong-workflow-runtime/scripts/auto_agent_driver.py": "sha256:15ea77637f55bd12e103286f069236adbf44bb4a032d53ab8b977f0532547ec2",
+        "wuyong-workflow-runtime/scripts/autonomous_dispatcher.py": "sha256:ca1c870b18475e82c8980fb62e43211ff2ac9e8683e8857752613b0f656f239f",
+        "wuyong-workflow-runtime/scripts/autonomous_host_runner.py": "sha256:e6442fd69bdc5feb9a1330e478f73e16913747a617318e7c6e27ecbbcdfa30e4",
+        "wuyong-workflow-runtime/scripts/autonomous_loop.py": "sha256:68e33c8a0ec1be84849eb8820aaf82b204c30601ecce5b0b352e400ea08e7438",
+        "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py": "sha256:181b4c100f87aa4623f27d55878ff764a57e629d37ff63f731006f6c422f2c33",
         "wuyong-workflow-runtime/scripts/install.ps1": "sha256:5e3f96005438d676e59ff92daea06342e94770f6969948afd174697ee61f490e",
         "wuyong-workflow-runtime/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-workflow-runtime/scripts/linux/install.sh": "sha256:3dfc091cf6a03b266c351400f7cbde098a1e020ab5e1e90f4d1ee5e10ac9bf0a",
-        "wuyong-workflow-runtime/scripts/linux/self-test.sh": "sha256:1942c9d2ab3304b3c110dae97da07ead54e5ce985eb968b237396a6cb7351077",
+        "wuyong-workflow-runtime/scripts/linux/self-test.sh": "sha256:6b94085e8eb33897300494c421f43b8f612fe1148a5a01d5b883712f2fc32791",
         "wuyong-workflow-runtime/scripts/macos/install.sh": "sha256:8e9dce2cdf84f34d14c6e942dd95eb783476574ebe889efbe49fc33758944b3d",
         "wuyong-workflow-runtime/scripts/macos/self-test.sh": "sha256:e95f11b05767ad7c79e0ce108ed7d8bbddb68374d26e8291adb7522c0e500c37",
         "wuyong-workflow-runtime/scripts/self-test.ps1": "sha256:23e97d7a5b72dde4c5be7a6bb07a1b7497f2885f9ad6d9858478082952737f9d",
         "wuyong-workflow-runtime/scripts/self-test.sh": "sha256:523c531cfcdeafdbaec85b2a726a5d2d5f48b28fe126851e3981b7c4fc140299",
         "wuyong-workflow-runtime/scripts/windows/install.ps1": "sha256:5e15bd18f625d0882ba3beed7eb221c59f05aa16e1aed26fa191651ab17ec85e",
-        "wuyong-workflow-runtime/scripts/windows/self-test.ps1": "sha256:207cb5d4bd0303584ceb2177cb0d712f22b7c4123f37db562567731ebaf35c3b",
-        "wuyong-workflow-runtime/scripts/workflow_orchestrator.py": "sha256:fb87fffcf10ed527126856a5117922e52fab803ab1007ca43535a3b9cd8a1ee1",
+        "wuyong-workflow-runtime/scripts/windows/self-test.ps1": "sha256:dc0e3fb6bce765350287cbf941bdb6a58f8d0b47a9b6ce080e0420f6bfdd1a88",
+        "wuyong-workflow-runtime/scripts/workflow_orchestrator.py": "sha256:98c66204129603c485b319356c4482c12a1f4ddd220e55a60f82dec3aba2aee0",
         "wuyong-workflow-runtime/scripts/workflow_pattern_compiler.py": "sha256:f94e2cbf7a62b841fd32e8bf7dd62b94a784ff584238c92a57fa94aa8943335b",
-        "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py": "sha256:91cd7cfd974e43390d0226fc1b6a304fe48ade4fe04bad7e5f2b48c47d7c87c8",
-        "wuyong-workflow-runtime/scripts/workflowd.py": "sha256:d5630da68cfd2dbb8dbe2e46b2e3c5cf344d711c12d1edc83e87fd75f2f943cf",
+        "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py": "sha256:de55f7c1a2d21862bb407542d413f4a42e6dbea975f79e08c468b9c510b97196",
+        "wuyong-workflow-runtime/scripts/workflowd.py": "sha256:02ea3f8ab64f343f38bf767cbaa30ca4f41c96a722f03171b934829c8f2342a2",
         "wuyong-workflow-runtime/templates/artifact-index.schema.json": "sha256:045a015ae4b834d2add2873251fcce49d2b282c2326731656a2afbec30054392",
         "wuyong-workflow-runtime/templates/artifact-index.schema.json.source": "sha256:045a015ae4b834d2add2873251fcce49d2b282c2326731656a2afbec30054392",
         "wuyong-workflow-runtime/templates/auto-agent-driver-policy.schema.json": "sha256:f99aa79a65ca45c1bccadfb213d4ee21f6057b2a7a0dc5eaa8c799eaa2a067f2",
         "wuyong-workflow-runtime/templates/auto-agent-driver-policy.schema.json.source": "sha256:f99aa79a65ca45c1bccadfb213d4ee21f6057b2a7a0dc5eaa8c799eaa2a067f2",
         "wuyong-workflow-runtime/templates/auto-workflow-packet.schema.json": "sha256:f733c9de74619934315889ef834f01ec38e2180b70811c36595dcdf39bd44bc1",
         "wuyong-workflow-runtime/templates/auto-workflow-packet.schema.json.source": "sha256:f733c9de74619934315889ef834f01ec38e2180b70811c36595dcdf39bd44bc1",
+        "wuyong-workflow-runtime/templates/autonomous-loop-state.schema.json": "sha256:b643cf95c8f30d4b977327c3ef140eb90f10c720a44c2436fa3ab37e03c81bbe",
+        "wuyong-workflow-runtime/templates/autonomous-loop-state.schema.json.source": "sha256:b643cf95c8f30d4b977327c3ef140eb90f10c720a44c2436fa3ab37e03c81bbe",
         "wuyong-workflow-runtime/templates/background-runtime-state.schema.json": "sha256:1cd3f52f47b1ddb77a184c8342c6a7f78fc34320ac2928160b97002a13f378f4",
         "wuyong-workflow-runtime/templates/background-runtime-state.schema.json.source": "sha256:1cd3f52f47b1ddb77a184c8342c6a7f78fc34320ac2928160b97002a13f378f4",
         "wuyong-workflow-runtime/templates/checkpoint-summary.schema.json": "sha256:80eb3b5042c6977bf954c336b6a769edd0b70da77a168d2b7ebf779e935af56a",
@@ -93,13 +100,13 @@
         "wuyong-workflow-runtime/templates/verifier-prompt.md": "sha256:7852e6cb837f8c15ab9d60b497dc9d360c7e77c184a374f95992075ae93eed77",
         "wuyong-workflow-runtime/templates/verifier-result.json": "sha256:5f41a159d81e2d35066f25cffd6f98266ecc14945e26a564311a75fbf8f99d35",
         "wuyong-workflow-runtime/templates/verifier-result.json.source": "sha256:5f41a159d81e2d35066f25cffd6f98266ecc14945e26a564311a75fbf8f99d35",
-        "wuyong-workflow-runtime/templates/wizard-workflow-intent.schema.json": "sha256:8edea8a2b79e11508d230fa4f1758b3f6ec635936cf3cc42e06e2b2a2622acbd",
-        "wuyong-workflow-runtime/templates/wizard-workflow-intent.schema.json.source": "sha256:8edea8a2b79e11508d230fa4f1758b3f6ec635936cf3cc42e06e2b2a2622acbd",
+        "wuyong-workflow-runtime/templates/wizard-workflow-intent.schema.json": "sha256:72da8b4375e4a1e63304f339a7cba1cd89d9b7fd2bed7bef5118774ca26b5ef0",
+        "wuyong-workflow-runtime/templates/wizard-workflow-intent.schema.json.source": "sha256:72da8b4375e4a1e63304f339a7cba1cd89d9b7fd2bed7bef5118774ca26b5ef0",
         "wuyong-workflow-runtime/templates/work-unit.json": "sha256:b6cf839d00f38bfb3e48ebc78a0bee288f7be64ea236ce08fdca9b26584076e0",
         "wuyong-workflow-runtime/templates/work-unit.md": "sha256:bf216286d8e6d7eb6999cf44510735bb39a367c99a79ac34e86ecf6fafdb36f4",
         "wuyong-workflow-runtime/templates/worker-prompt.md": "sha256:4b0d9fe7d00c8161e252c5360128c3b52178c2455161db454cf280c8e70e5bb1",
-        "wuyong-workflow-runtime/templates/worker-result.json": "sha256:ec122d4393042aa103f53ea93314149c9352ced066e79ceb86937c487f15b17d",
-        "wuyong-workflow-runtime/templates/worker-result.json.source": "sha256:ec122d4393042aa103f53ea93314149c9352ced066e79ceb86937c487f15b17d",
+        "wuyong-workflow-runtime/templates/worker-result.json": "sha256:d97573283a1c464078edc27e8386bebb67f0dafb9d7f22914c0ba321574b3288",
+        "wuyong-workflow-runtime/templates/worker-result.json.source": "sha256:d97573283a1c464078edc27e8386bebb67f0dafb9d7f22914c0ba321574b3288",
         "wuyong-workflow-runtime/templates/workflow-audit.schema.json": "sha256:3f3e5189633d6187dcb8cca9e78b0509e7ae05b6fdb32c6bc18480a7d30c5ca5",
         "wuyong-workflow-runtime/templates/workflow-audit.schema.json.source": "sha256:3f3e5189633d6187dcb8cca9e78b0509e7ae05b6fdb32c6bc18480a7d30c5ca5",
         "wuyong-workflow-runtime/templates/workflow-control-decision.schema.json": "sha256:b69e08d4c89ca43d4d114e87b0af56cce8ef02154ed235b48244812081c8cf5f",
@@ -120,7 +127,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "Public Managed Workflow modifier for explicit workflow/loop, multi-stage, persistence/resume and coordinated work; ordinary Direct Execution does not load it. Host-mediated concurrency refills slots on any agent terminal event without waiting for a full wave, preferring followup_task reuse with spawn_agent fallback; scripts only emit this host contract.",
+    "human_summary": "Public workflow modifier and required admission/control facade; admitted final-goal slices may use foreground host-mediated recovery capped at ten attempts with circuit breakers and unknown-outcome reconciliation. Host-mediated concurrency uses event-driven slot refill after any slot-release terminal event, without a full-wave barrier; it prefers followup_task reuse and falls back to spawn_agent, while scripts only emit the contract and Verification Gate remains completion authority. Listed refill-critical packet/manifest export, assignment event, and worker/verifier result intake operations share a project-local per-workflow-state lock and use atomic replace; this does not claim global serialization of every orchestrator save_state path. Identity conflicts preserve state, and workflowd fails closed when assignment-bound packet export fails.",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -176,7 +183,7 @@
     "direct_activation": {
       "allowed": true,
       "normalization_target": "task-wizard+route_modifier=workflow-runtime",
-      "reason": "public Managed Workflow modifier; direct calls normalize into the task-wizard lifecycle",
+      "reason": "public workflow modifier plus required executable-route admission/control; direct calls normalize into the task-wizard lifecycle",
       "syntax": [
         "使用 $wuyong-workflow-runtime",
         "$wuyong-workflow-runtime workflow-runtime",
@@ -187,6 +194,7 @@
     "public_menu_visible": false,
     "public_modifier": true,
     "references": [
+      "wuyong-workflow-runtime/references/autonomous-recovery-v2.md",
       "wuyong-workflow-runtime/references/pattern-compiler.md",
       "wuyong-workflow-runtime/references/runner-contract.md",
       "wuyong-workflow-runtime/references/runtime-contract.md",
@@ -249,6 +257,7 @@
       "wuyong-workflow-runtime/selftests/sample-workflow-contract.json",
       "wuyong-workflow-runtime/selftests/sample-workflow-contract.json.source",
       "wuyong-workflow-runtime/selftests/sample-workflow-runtime-contract.md",
+      "wuyong-workflow-runtime/selftests/test_workflow_admission_contracts.py",
       "wuyong-workflow-runtime/selftests/workflow-control-cases.json",
       "wuyong-workflow-runtime/selftests/workflow-control-cases.json.source"
     ],
@@ -259,6 +268,8 @@
       "wuyong-workflow-runtime/templates/auto-agent-driver-policy.schema.json.source",
       "wuyong-workflow-runtime/templates/auto-workflow-packet.schema.json",
       "wuyong-workflow-runtime/templates/auto-workflow-packet.schema.json.source",
+      "wuyong-workflow-runtime/templates/autonomous-loop-state.schema.json",
+      "wuyong-workflow-runtime/templates/autonomous-loop-state.schema.json.source",
       "wuyong-workflow-runtime/templates/background-runtime-state.schema.json",
       "wuyong-workflow-runtime/templates/background-runtime-state.schema.json.source",
       "wuyong-workflow-runtime/templates/checkpoint-summary.schema.json",
@@ -331,13 +342,10 @@
   },
   "runtime": {
     "auto_agent_driver": "wuyong-workflow-runtime/scripts/auto_agent_driver.py",
-    "bundled_autonomous_producer_status": "host_capability_required",
-    "canonical_runner": "wuyong-workflow-runtime/scripts/autonomous_dispatcher.py",
-    "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
-    "shared_process_containment": "wuyong-task-wizard/scripts/wuyong_process_containment.py",
     "blocked_by_default_drivers": [
       "external-agent-driver-gated"
     ],
+    "canonical_runner": "wuyong-workflow-runtime/scripts/autonomous_dispatcher.py",
     "current_features": [
       "admission-before-artifact",
       "control-only-no-runtime-artifact",
@@ -346,20 +354,16 @@
       "canonical-habit-profile-authority",
       "implicit-auto-profile-resolution",
       "bounded-autonomous-recovery-v2",
-      "contract-state-machine-only-until-trusted-host-providers",
       "runner-private-key-public-key-separation",
       "foreground-hard-deadline-process-tree-cancel",
-      "admission-bound-cwd-and-executable-identity",
-      "windows-job-object-success-and-timeout-tree-cleanup",
       "artifact-root-only",
       "verification-gate-completion-authority"
     ],
     "default_auto_driver": "auto-host-readonly",
     "default_driver": "host-mediated",
     "default_foundation": "wuyong-runtime-foundation",
+    "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
     "raw_evidence_policy": "artifact-root-only",
-    "trusted_budget_telemetry_provider": "required-not-bundled",
-    "trusted_workspace_diff_provider": "required-not-bundled-for-behavior-writes",
     "runtime_artifact_root_template": "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime",
     "runtime_code_root_kind": "project_context_root",
     "runtime_code_root_template": "<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation",
@@ -392,7 +396,6 @@
       "export-result-intake-manifest",
       "status",
       "next-action",
-      "record-worker-assignment-event",
       "ingest-worker-result",
       "build-finding-index",
       "build-verifier-wave",
@@ -422,11 +425,6 @@
       "closeout",
       "run-dry",
       "auto-run",
-      "initialize-from-wizard",
-      "start-attempt",
-      "record-result",
-      "reconcile",
-      "apply-verification-gate",
       "start-background-runtime",
       "stop-background-runtime",
       "background-runtime-status"
@@ -449,23 +447,16 @@
       "compile-from-wizard",
       "resume-from-wizard",
       "prepare-auto-workflow",
-      "start-auto-workflow",
-      "initialize-from-wizard",
-      "start-attempt",
-      "record-result",
-      "reconcile",
-      "apply-verification-gate"
+      "start-auto-workflow"
     ],
     "wizard_bridge": {
       "bounded_loop_state_machine": "wuyong-workflow-runtime/scripts/autonomous_loop.py",
       "canonical_execution_dispatcher": "wuyong-workflow-runtime/scripts/autonomous_dispatcher.py",
-      "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
-      "bundled_producer_status": "host_capability_required",
-      "runnable_scope": "contract-state-machine-only",
       "compatibility_classifier": "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py",
-      "provider_aware_classifier": "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py",
       "delegation_decision_hint": true,
+      "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
       "no_spawn_requires_downshift_record": true,
+      "provider_aware_classifier": "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py",
       "runtime_execution_bridge_call": "aiskill.runtime_bridge.execute(work_unit)",
       "runtime_execution_layer_hook": true,
       "runtime_execution_skill": "wuyong-runtime-execution",
@@ -491,35 +482,6 @@
       "lite": 2,
       "ultra": 8
     },
-    "event_driven_slot_refill": {
-      "completion_wait_mode": "any-agent-terminal-event",
-      "contract_generator_invokes_collaboration_tools": false,
-      "dispatch_preference": [
-        "followup_task",
-        "spawn_agent"
-      ],
-      "assignment_identity_required": true,
-      "assignment_identity_field": "assignment_id",
-      "assignment_prepared_before_dispatch": true,
-      "host_mediated_contract_only": true,
-      "new_agent_fallback": "spawn_agent",
-      "real_agent_identity_required": true,
-      "real_agent_identity_fields": [
-        "runtime_agent_id",
-        "spawn_call_id"
-      ],
-      "record_assignment_event_before_packet_refresh": true,
-      "stale_event_action": "cleanup-or-reattach-before-slot-release",
-      "terminal_event_triggers": [
-        "completed",
-        "failed",
-        "closed",
-        "cancelled",
-        "cleaned"
-      ],
-      "reuse_just_idled_agent_first": true,
-      "wait_for_all_before_refill": false
-    },
     "compatible_skills": [
       "wuyong-runtime-foundation",
       "wuyong-runtime-execution",
@@ -535,11 +497,59 @@
       "cross-slice parallel execution",
       "commit or push from worker agents"
     ],
+    "event_driven_slot_refill": {
+      "assignment_identity_field": "assignment_id",
+      "assignment_identity_required": true,
+      "assignment_prepared_before_dispatch": true,
+      "completion_wait_mode": "any-agent-terminal-event",
+      "contract_generator_invokes_collaboration_tools": false,
+      "dispatch_preference": [
+        "followup_task",
+        "spawn_agent"
+      ],
+      "host_mediated_contract_only": true,
+      "new_agent_fallback": "spawn_agent",
+      "real_agent_identity_fields": [
+        "runtime_agent_id",
+        "spawn_call_id"
+      ],
+      "real_agent_identity_required": true,
+      "record_assignment_event_before_packet_refresh": true,
+      "reuse_just_idled_agent_first": true,
+      "stale_event_action": "cleanup-or-reattach-before-slot-release",
+      "state_update_contract": {
+        "coverage": "listed-refill-critical-operations-only",
+        "global_save_state_serialization": false,
+        "identity_conflict_action": "reject-without-state-change",
+        "lock_scope": "project-local-per-workflow-state",
+        "shared_lock_operations": [
+          "export-host-delegation-packet",
+          "export-result-intake-manifest",
+          "record-worker-assignment-event",
+          "ingest-worker-result",
+          "ingest-verifier-result"
+        ],
+        "write_mode": "atomic-replace-within-listed-operations"
+      },
+      "terminal_event_triggers": [
+        "completed",
+        "failed",
+        "closed",
+        "cancelled",
+        "cleaned"
+      ],
+      "wait_for_all_before_refill": false,
+      "workflowd_auto_path": {
+        "assignment_event_order": "record-before-result-intake",
+        "packet_export_failure_action": "fail-closed-before-driver-or-state-step",
+        "prompt_contract": "assignment-bound"
+      }
+    },
     "habit_mode_requirement": "wuyong-habit",
     "intent_signatures": [
       "$wuyong-workflow-runtime",
       "workflow runtime",
-      "wizard-managed-workflow-runtime",
+      "wizard-forced-workflow-runtime",
       "动态工作流",
       "workflow harness",
       "runtime contract",
@@ -552,7 +562,7 @@
       "全仓 code-map",
       "repository-wide analysis",
       "ultra semantic sharding",
-      "wizard managed route requires workflow runtime control",
+      "wizard executable route requires workflow runtime control",
       "no-menu instruction analysis route",
       "continuous refill workflow control"
     ],
@@ -572,7 +582,7 @@
       "parallelizing across Playdown slices is forbidden; runtime only controls the current active slice"
     ],
     "when_to_use": [
-      "Use for explicit workflow/loop, multi-stage, persistent/resume or coordinated-work-unit routes; control-only produces no runtime artifact.",
+      "Use for admission/control on every executable wuyong-task-wizard route; control-only produces no runtime artifact.",
       "Use contract/runtime state only after admission returns contract-required or full-runtime and boundaries are satisfied.",
       "Use when the user explicitly requests wuyong-workflow-runtime, workflow harness, runtime contract, adversarial verification, tournament, or loop until done.",
       "Use when the wizard active slice needs code-map, repository-wide analysis, parallel verification, adversarial review, continuous refill, or ultra/workflow style orchestration.",
@@ -637,7 +647,7 @@
         "plan-only without a Slice Contract"
       ],
       "should_trigger": [
-        "wizard managed route requires workflow runtime control",
+        "wizard executable route requires workflow runtime control",
         "use $wuyong-task-wizard and workflow runtime to split work units",
         "use $wuyong-workflow-runtime"
       ]

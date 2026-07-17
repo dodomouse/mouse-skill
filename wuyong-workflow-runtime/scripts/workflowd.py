@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
+import stat
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +58,7 @@ def emit(payload: dict[str, Any], fmt: str) -> int:
         "attached",
         "workflowd_tick_complete",
         "workflowd_run_once_complete",
+        "workflowd_run_once_busy",
         "auto_agent_driver_required",
         "host_capability_required",
         "planning_required",
@@ -80,6 +84,162 @@ def pid_path(runtime_root: Path) -> Path:
 
 def lock_path(runtime_root: Path) -> Path:
     return workflowd_dir(runtime_root) / "workflowd.lock"
+
+
+def workflow_run_lock_path(workflow_state: Path) -> Path:
+    return workflow_state.with_name(f"{workflow_state.name}.workflowd.run.lock")
+
+
+def _lock_is_busy(exc: OSError) -> bool:
+    if exc.errno in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
+        return True
+    return os.name == "nt" and int(getattr(exc, "winerror", 0) or 0) in {33, 36}
+
+
+def _validate_workflow_run_parent_descriptor(path: Path, fd: int) -> None:
+    parent = path.parent
+    parent_lstat = parent.lstat()
+    descriptor_stat = os.fstat(fd)
+    if stat.S_ISLNK(parent_lstat.st_mode) or not stat.S_ISDIR(descriptor_stat.st_mode):
+        raise ValueError(f"workflow run lock parent is indirect or non-directory: {parent}")
+    parent_stat = parent.stat()
+    if (parent_stat.st_dev, parent_stat.st_ino) != (descriptor_stat.st_dev, descriptor_stat.st_ino):
+        raise ValueError(f"workflow run lock parent changed during open: {parent}")
+    if descriptor_stat.st_uid != os.geteuid():
+        raise ValueError(f"workflow run lock parent owner mismatch: {parent}")
+    if stat.S_IMODE(descriptor_stat.st_mode) & 0o022:
+        raise ValueError(f"workflow run lock parent is writable by others: {parent}")
+
+
+def _open_workflow_run_parent(path: Path) -> int:
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(path.parent), flags)
+    try:
+        _validate_workflow_run_parent_descriptor(path, fd)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _validate_workflow_run_lock_descriptor(path: Path, fd: int) -> None:
+    path_lstat = path.lstat()
+    descriptor_stat = os.fstat(fd)
+    if stat.S_ISLNK(path_lstat.st_mode) or not stat.S_ISREG(descriptor_stat.st_mode):
+        raise ValueError(f"workflow run lock is indirect or non-regular: {path}")
+    path_stat = path.stat()
+    if (path_stat.st_dev, path_stat.st_ino) != (descriptor_stat.st_dev, descriptor_stat.st_ino):
+        raise ValueError(f"workflow run lock path changed during open: {path}")
+    if descriptor_stat.st_nlink != 1:
+        raise ValueError(f"workflow run lock must have exactly one link: {path}")
+    if os.name != "nt":
+        if descriptor_stat.st_uid != os.geteuid():
+            raise ValueError(f"workflow run lock owner mismatch: {path}")
+        if stat.S_IMODE(descriptor_stat.st_mode) & 0o022:
+            raise ValueError(f"workflow run lock is writable by others: {path}")
+
+
+def _open_workflow_run_lock(path: Path) -> int:
+    flags = os.O_RDWR | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        fd = os.open(str(path), flags)
+    try:
+        _validate_workflow_run_lock_descriptor(path, fd)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+@contextmanager
+def workflow_single_run_claim(workflow_state: Path):
+    path = workflow_run_lock_path(workflow_state)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    parent_fd: int | None = None
+    fd: int | None = None
+    parent_acquired = False
+    acquired = False
+    release_errors: list[BaseException] = []
+    try:
+        if os.name != "nt":
+            import fcntl
+
+            parent_fd = _open_workflow_run_parent(path)
+            try:
+                fcntl.flock(parent_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                parent_acquired = True
+            except OSError as exc:
+                if not _lock_is_busy(exc):
+                    raise
+            if not parent_acquired:
+                yield False
+                return
+            _validate_workflow_run_parent_descriptor(path, parent_fd)
+        fd = _open_workflow_run_lock(path)
+        if os.fstat(fd).st_size == 0:
+            os.write(fd, b"\0")
+            os.fsync(fd)
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            acquired = True
+        except OSError as exc:
+            if not _lock_is_busy(exc):
+                raise
+        if acquired:
+            _validate_workflow_run_lock_descriptor(path, fd)
+        yield acquired
+    finally:
+        active_error = sys.exc_info()[0] is not None
+        if acquired and fd is not None:
+            try:
+                _validate_workflow_run_lock_descriptor(path, fd)
+            except BaseException as exc:  # noqa: BLE001 - preserve cleanup of both advisory locks.
+                release_errors.append(exc)
+            try:
+                os.lseek(fd, 0, os.SEEK_SET)
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except BaseException as exc:  # noqa: BLE001 - continue releasing the parent claim.
+                release_errors.append(exc)
+        if fd is not None:
+            try:
+                os.close(fd)
+            except BaseException as exc:  # noqa: BLE001 - continue releasing the parent claim.
+                release_errors.append(exc)
+        if parent_acquired and parent_fd is not None:
+            try:
+                _validate_workflow_run_parent_descriptor(path, parent_fd)
+            except BaseException as exc:  # noqa: BLE001 - still unlock and close the descriptor.
+                release_errors.append(exc)
+            try:
+                import fcntl
+
+                fcntl.flock(parent_fd, fcntl.LOCK_UN)
+            except BaseException as exc:  # noqa: BLE001 - still close the descriptor.
+                release_errors.append(exc)
+        if parent_fd is not None:
+            try:
+                os.close(parent_fd)
+            except BaseException as exc:  # noqa: BLE001 - report after all cleanup attempts.
+                release_errors.append(exc)
+        if release_errors and not active_error:
+            raise release_errors[0]
 
 
 def stop_path(runtime_root: Path) -> Path:
@@ -375,6 +535,40 @@ def ingest_ready_result(workflow_state_path: Path, item: dict[str, str]) -> dict
     )[1]
 
 
+def retry_awaiting_worker_results(
+    workflow_state_path: Path,
+    delegation_packet: dict[str, Any],
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    ingested: list[dict[str, Any]] = []
+    awaiting = delegation_packet.get("awaiting_worker_results", [])
+    if not isinstance(awaiting, list):
+        return ingested, None
+    for raw_item in awaiting:
+        if not isinstance(raw_item, dict):
+            continue
+        assignment_status = str(raw_item.get("assignment_status") or "")
+        if assignment_status == "stale" or assignment_status not in {"inflight", "completed"}:
+            continue
+        result_path = Path(str(raw_item.get("result_destination_path") or ""))
+        if not result_path.is_file():
+            continue
+        intake_result = ingest_ready_result(
+            workflow_state_path,
+            {
+                "kind": "worker",
+                "expected_result": str(result_path),
+            },
+        )
+        ingested.append(intake_result)
+        if intake_result.get("status") == "FAIL":
+            return ingested, {
+                "status": "workflowd_result_intake_failed",
+                "failed_step": "retry-awaiting-worker-result",
+                "result": intake_result,
+            }
+    return ingested, None
+
+
 def deterministic_state_step(workflow_state_path: Path, workflow_state: dict[str, Any]) -> dict[str, Any] | None:
     status = str(workflow_state.get("status") or "")
     worker_results = workflow_state.get("worker_results", {})
@@ -424,6 +618,69 @@ def run_once(workflow_state_path: Path, runtime_root: Path, driver: str) -> dict
             "message": str(workflow_state_path),
             "recoverability": "plan-or-run-dry-workflow-first",
         }
+    claimed_execution_started = False
+    try:
+        with workflow_single_run_claim(workflow_state_path) as acquired:
+            if not acquired:
+                return {
+                    "status": "workflowd_run_once_busy",
+                    "error_code": "workflow_single_run_claim_busy",
+                    "message": str(workflow_state_path),
+                    "recoverability": "retry-after-active-run",
+                    "workflow_state": str(workflow_state_path),
+                    "workflow_run_lock": str(workflow_run_lock_path(workflow_state_path)),
+                    "driver": driver,
+                    "pending_agents": 0,
+                    "pending_results": 0,
+                    "ingested_results": [],
+                    "assignment_events": [],
+                    "driver_results": [],
+                    "deterministic_step": {},
+                    "loop_step": {},
+                    "blocked_reason": "workflow_single_run_claim_busy",
+                    "next_action": "retry-after-active-run",
+                    "recommended_command": "",
+                    "raw_evidence_policy": RAW_EVIDENCE_POLICY,
+                    "verified_completion": False,
+                }
+            claimed_execution_started = True
+            return _run_once_claimed(workflow_state_path, runtime_root, driver)
+    except (OSError, ValueError) as exc:
+        if claimed_execution_started:
+            raise
+        return {
+            "status": "workflowd_run_once_claim_failed",
+            "error_code": "workflow_single_run_claim_failed",
+            "message": str(exc),
+            "recoverability": "repair-workflow-run-lock-and-retry",
+            "workflow_state": str(workflow_state_path),
+            "workflow_run_lock": str(workflow_run_lock_path(workflow_state_path)),
+            "driver": driver,
+            "pending_agents": 0,
+            "pending_results": 0,
+            "ingested_results": [],
+            "assignment_events": [],
+            "driver_results": [],
+            "deterministic_step": {},
+            "loop_step": {},
+            "blocked_reason": "workflow_single_run_claim_failed",
+            "next_action": "repair-workflow-run-lock-and-retry",
+            "recommended_command": "",
+            "raw_evidence_policy": RAW_EVIDENCE_POLICY,
+            "verified_completion": False,
+        }
+
+
+def _run_once_claimed(workflow_state_path: Path, runtime_root: Path, driver: str) -> dict[str, Any]:
+    runtime_root = runtime_root.resolve()
+    workflow_state_path = workflow_state_path.resolve()
+    if not workflow_state_path.exists():
+        return {
+            "status": "planning_required",
+            "error_code": "workflow_state_missing",
+            "message": str(workflow_state_path),
+            "recoverability": "plan-or-run-dry-workflow-first",
+        }
     workflow_state = load_json(workflow_state_path)
     if not isinstance(workflow_state, dict):
         return {"status": "planning_required", "error_code": "workflow_state_invalid", "message": str(workflow_state_path)}
@@ -458,11 +715,15 @@ def run_once(workflow_state_path: Path, runtime_root: Path, driver: str) -> dict
             "raw_evidence_policy": RAW_EVIDENCE_POLICY,
             "verified_completion": False,
         }
-    prompt_items = pending_prompt_items(workflow_state, workflow_state_path, delegation_packet)
     driver_results: list[dict[str, Any]] = []
     ingested_results: list[dict[str, Any]] = []
     assignment_events: list[dict[str, Any]] = []
     blocked_reason = ""
+    retried_results, step_failure = retry_awaiting_worker_results(workflow_state_path, delegation_packet)
+    ingested_results.extend(retried_results)
+    if retried_results:
+        workflow_state = load_json(workflow_state_path)
+    prompt_items = pending_prompt_items(workflow_state, workflow_state_path, delegation_packet) if step_failure is None else []
     for item in prompt_items:
         result = auto_execute_prompt(item, driver, runtime_root)
         driver_results.append({"work_unit_id": item["work_unit_id"], "kind": item["kind"], "driver_result": result})
@@ -471,11 +732,48 @@ def run_once(workflow_state_path: Path, runtime_root: Path, driver: str) -> dict
                 assignment_event = record_dispatched_assignment(workflow_state_path, item)
                 assignment_events.append({"work_unit_id": item["work_unit_id"], "assignment_event": assignment_event})
                 if assignment_event.get("status") != "assignment_event_recorded":
-                    continue
-            ingested_results.append(ingest_ready_result(workflow_state_path, item))
+                    step_failure = {
+                        "status": "workflowd_assignment_event_failed",
+                        "failed_step": "record-worker-assignment-event",
+                        "result": assignment_event,
+                    }
+                    break
+            intake_result = ingest_ready_result(workflow_state_path, item)
+            ingested_results.append(intake_result)
+            if intake_result.get("status") == "FAIL":
+                step_failure = {
+                    "status": "workflowd_result_intake_failed",
+                    "failed_step": "ingest-worker-result" if item["kind"] == "worker" else "ingest-verifier-result",
+                    "result": intake_result,
+                }
+                break
         elif result.get("status") in {"host_capability_required", "agent_execution_blocked"} and not blocked_reason:
             blocked_reason = str(result.get("status"))
     workflow_state = load_json(workflow_state_path)
+    if step_failure:
+        failure_result = step_failure.get("result") if isinstance(step_failure.get("result"), dict) else {}
+        failure_status = str(step_failure.get("status") or "workflowd_run_once_failed")
+        return {
+            "status": failure_status,
+            "error_code": str(failure_result.get("error_code") or "workflowd_step_failed"),
+            "message": str(failure_result.get("message") or step_failure.get("failed_step") or "workflowd step failed"),
+            "recoverability": str(failure_result.get("recoverability") or "inspect-failed-step-and-retry"),
+            "failed_step": str(step_failure.get("failed_step") or ""),
+            "workflow_state": str(workflow_state_path),
+            "driver": driver,
+            "pending_agents": len(prompt_items),
+            "pending_results": count_pending_results(workflow_state),
+            "ingested_results": ingested_results,
+            "assignment_events": assignment_events,
+            "driver_results": driver_results,
+            "deterministic_step": {},
+            "loop_step": {},
+            "blocked_reason": failure_status,
+            "next_action": "repair-awaiting-result-and-retry" if step_failure.get("failed_step") == "retry-awaiting-worker-result" else "inspect-failed-step-and-retry",
+            "recommended_command": "",
+            "raw_evidence_policy": RAW_EVIDENCE_POLICY,
+            "verified_completion": False,
+        }
     deterministic = deterministic_state_step(workflow_state_path, workflow_state)
     workflow_state = load_json(workflow_state_path)
     loop = loop_step(workflow_state_path, workflow_state)
@@ -607,7 +905,7 @@ def tick(runtime_root: Path, driver: str) -> dict[str, Any]:
         results.append(result)
         if result.get("blocked_reason") and not blocked_reason:
             blocked_reason = str(result.get("blocked_reason"))
-        if result.get("status") == "workflowd_packet_export_failed":
+        if str(result.get("status") or "").endswith("_failed"):
             failed_result = result
             break
     payload["last_tick"] = time.time()

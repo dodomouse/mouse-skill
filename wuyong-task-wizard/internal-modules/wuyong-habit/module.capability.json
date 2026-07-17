@@ -25,9 +25,11 @@
     "adaptive_concurrency": true,
     "adaptive_concurrency_contract": {
       "active_ready_pool_width_formula": "current_active_agent_count + materialized_ready_work_unit_count",
+      "awaiting_result_ledger_required": true,
       "completion_wait_mode": "any",
       "continuous_refill_dispatch_mode": "event-driven",
       "downshift_reasons_required": true,
+      "duplicate_dispatch_prevention_required": true,
       "explicit_full_ultra_requires_materialization_attempt": true,
       "host_dispatch_preference": [
         "followup_task",
@@ -36,7 +38,9 @@
       "no_wave_barrier_before_refill": true,
       "refill_dispatch_required_fields": [
         "required_slots",
-        "required_work_unit_ids"
+        "required_work_unit_ids",
+        "assignment_id",
+        "runtime_agent_id_or_spawn_call_id"
       ],
       "terminal_event_triggers": [
         "completed",

@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from habit_concurrency import CANONICAL_HABIT_SKILL, plan_adaptive_concurrency, resolve_habit_request
+from habit_gate import evaluate_habit_gate
 
 
 ALLOWED_ALIAS_DIFFS = {
@@ -95,6 +96,73 @@ def main() -> int:
     expect(ultra_plan_only.get("spawn_decision") == "no_spawn", f"plan-only Ultra must not spawn: {ultra_plan_only}", problems)
     expect(ultra_plan_only.get("continuous_refill", {}).get("status") == "not_required", f"plan-only Ultra refill must be not_required: {ultra_plan_only}", problems)
     expect(ultra_plan_only.get("downshift_record", {}).get("status") == "not-applicable-non-executable", f"plan-only Ultra downshift must be not applicable: {ultra_plan_only}", problems)
+
+    ultra_plan_only_gate = evaluate_habit_gate(
+        "wuyong-habit-ultra",
+        0,
+        [],
+        "not_required",
+        "plan-only",
+        cleanup_result={
+            "agent_cleanup_status": "not_needed",
+            "agent_inventory_status": "provided",
+            "inventory_source": "visible_runtime_scan",
+            "cleanup_blockers": [],
+        },
+        concurrency_inputs={
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "plan-only",
+        },
+    )
+    expect(
+        ultra_plan_only_gate.get("downshift_record_required") is False,
+        f"non-executable not-applicable downshift must remain not required at the gate: {ultra_plan_only_gate}",
+        problems,
+    )
+    expect(
+        ultra_plan_only_gate.get("downshift_record_ok") is True,
+        f"non-executable not-applicable downshift must satisfy the gate without fabricated reasons: {ultra_plan_only_gate}",
+        problems,
+    )
+
+    execution_no_spawn_override = evaluate_habit_gate(
+        "wuyong-habit-ultra",
+        0,
+        [],
+        "blocked",
+        "execution",
+        cleanup_result={
+            "agent_cleanup_status": "not_needed",
+            "agent_inventory_status": "provided",
+            "inventory_source": "visible_runtime_scan",
+            "cleanup_blockers": [],
+        },
+        concurrency_inputs={
+            "requested_skill": "wuyong-habit-ultra",
+            "requested_profile": "ultra",
+            "task_phase": "execution",
+            "spawn_decision": "no_spawn",
+            "host_delegation_capability": "available",
+            "runtime_spawn_capacity": 8,
+            "ready_work_units": ready(1),
+        },
+    )
+    expect(
+        execution_no_spawn_override.get("activation_status") != "satisfied",
+        f"execution input spawn_decision=no_spawn must not satisfy Ultra without evidence: {execution_no_spawn_override}",
+        problems,
+    )
+    expect(
+        execution_no_spawn_override.get("concurrency_plan", {}).get("spawn_decision") != "no_spawn",
+        f"execution input spawn_decision=no_spawn must not override the canonical runnable plan: {execution_no_spawn_override}",
+        problems,
+    )
+    expect(
+        execution_no_spawn_override.get("downshift_record", {}).get("status") != "not-applicable-non-executable",
+        f"execution input spawn_decision=no_spawn must not masquerade as a non-executable phase: {execution_no_spawn_override}",
+        problems,
+    )
 
 
 

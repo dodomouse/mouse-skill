@@ -28,6 +28,7 @@ def evidence(count: int) -> list[dict[str, Any]]:
     return [
         {
             "role": roles[index % len(roles)],
+            "assignment_id": f"ultra-assignment-{index}",
             "runtime_agent_id": f"ultra-{index}",
             "status": "completed",
             "one_line_result": "ok",
@@ -194,6 +195,7 @@ def legitimate_downshift_evidence(count: int) -> list[dict[str, Any]]:
     return [
         {
             "role": roles[index],
+            "assignment_id": f"downshift-assignment-{count}-{index}",
             "runtime_agent_id": f"downshift-{count}-{index}",
             "status": "completed",
             "one_line_result": "artifact-linked downshift work complete",
@@ -206,26 +208,47 @@ def legitimate_downshift_evidence(count: int) -> list[dict[str, Any]]:
     ]
 
 
-def provenance_inputs(rows: list[dict[str, Any]]) -> dict[str, Any]:
+def active_pool(prefix: str, count: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "assignment_id": f"{prefix}-live-assignment-{index}",
+            "runtime_agent_id": f"{prefix}-live-agent-{index}",
+            "work_unit_id": f"{prefix}-live-work-{index}",
+            "status": "inflight",
+            "evidence_links": [f"artifact://{prefix}/live/{index}"],
+        }
+        for index in range(count)
+    ]
+
+
+def provenance_inputs(
+    rows: list[dict[str, Any]],
+    active_agents: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     runtime_ids = [
         str(row.get("runtime_agent_id") or row.get("spawn_call_id") or "")
         for row in rows
+    ]
+    live_runtime_ids = [
+        str(row.get("runtime_agent_id") or row.get("spawn_call_id") or "")
+        for row in (active_agents or [])
     ]
     return {
         "spawn_driver_results": [
             {
                 "status": "OK",
                 "provenance_source": "wuyong-runtime-foundation.spawn-driver",
+                "assignment_id": row.get("assignment_id"),
                 "runtime_agent_id": row.get("runtime_agent_id"),
                 "spawn_call_id": row.get("spawn_call_id"),
                 "work_unit_id": row.get("work_unit_id"),
             }
-            for row in rows
+            for row in [*rows, *(active_agents or [])]
         ],
         "runtime_inventory": {
             "status": "observed",
             "source": "host_runtime_inventory",
-            "agent_ids": runtime_ids,
+            "agent_ids": runtime_ids + live_runtime_ids,
         },
     }
 
@@ -234,6 +257,7 @@ def host_provenance_result(rows: list[dict[str, Any]]) -> dict[str, Any]:
     runtime_work_units = sorted(
         [
             {
+                "assignment_id": str(row.get("assignment_id") or ""),
                 "runtime_agent_id": str(row.get("runtime_agent_id") or row.get("spawn_call_id") or ""),
                 "work_unit_id": str(row.get("work_unit_id") or ""),
                 "status": str(row.get("status") or "").lower(),
@@ -241,7 +265,7 @@ def host_provenance_result(rows: list[dict[str, Any]]) -> dict[str, Any]:
             for row in rows
             if isinstance(row, dict)
         ],
-        key=lambda item: item["runtime_agent_id"],
+        key=lambda item: item["assignment_id"],
     )
     return {
         "status": "verified",
@@ -252,14 +276,41 @@ def host_provenance_result(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
-    return host_provenance_result(
+    result = host_provenance_result(
         [item for item in claim.get("evidence", []) if isinstance(item, dict)]
     )
+    matched_active = sorted(
+        [
+            {
+                "assignment_id": str(item.get("assignment_id") or ""),
+                "runtime_agent_id": str(item.get("runtime_agent_id") or item.get("spawn_call_id") or ""),
+                "work_unit_id": str(item.get("work_unit_id") or ""),
+                "status": str(item.get("status") or "").lower(),
+                **{
+                    field: str(item.get(field) or "")
+                    for field in ("task_id", "run_id", "slice_id", "wave_id")
+                    if str(item.get(field) or "")
+                },
+            }
+            for item in claim.get("active_agents", [])
+            if isinstance(item, dict)
+        ],
+        key=lambda item: item["assignment_id"],
+    )
+    result.update(
+        {
+            "matched_active_assignment_ids": [item["assignment_id"] for item in matched_active],
+            "matched_active_runtime_ids": sorted(item["runtime_agent_id"] for item in matched_active),
+            "matched_active_runtime_work_units": matched_active,
+        }
+    )
+    return result
 
 
 def check_legitimate_ultra_downshift_gate() -> None:
     for count in (1, 3):
         rows = legitimate_downshift_evidence(count)
+        live_agents = active_pool(f"downshift-{count}", count)
         result = evaluate_habit_gate(
             "ultra",
             count,
@@ -269,13 +320,14 @@ def check_legitimate_ultra_downshift_gate() -> None:
             cleanup_result=cleanup_ok(),
             provenance_verifier=host_provenance_verifier,
             concurrency_inputs={
-                **provenance_inputs(rows),
+                **provenance_inputs(rows, live_agents),
                 "requested_skill": "wuyong-habit-ultra",
                 "requested_profile": "ultra",
                 "task_phase": "execution",
                 "host_delegation_capability": "available",
                 "runtime_spawn_capacity": 8,
                 "current_active_agent_count": count,
+                "active_agents": live_agents,
                 "continuous_refill": True,
                 "ready_work_units": [],
             },
@@ -363,7 +415,7 @@ def check_legitimate_ultra_downshift_gate() -> None:
     )
     assert mismatched["agent_evidence_provenance_ok"] is False, mismatched
     assert mismatched["activation_status"] != "satisfied", mismatched
-    assert mismatched["provenance_work_unit_mismatch_runtime_ids"] == ["downshift-1-0"], mismatched
+    assert mismatched["provenance_work_unit_mismatch_runtime_ids"] == ["downshift-assignment-1-0"], mismatched
 
     trusted_host_rows = legitimate_downshift_evidence(1)
     forged_work_unit_rows = [dict(trusted_host_rows[0], work_unit_id="caller-forged-work-unit")]
@@ -440,7 +492,7 @@ def check_legitimate_ultra_downshift_gate() -> None:
         },
     )
     assert status_alias["agent_evidence_provenance_ok"] is False, status_alias
-    assert status_alias["host_status_mismatch_runtime_ids"] == ["downshift-1-0"], status_alias
+    assert status_alias["host_status_mismatch_runtime_ids"] == ["downshift-assignment-1-0"], status_alias
     assert status_alias["activation_status"] != "satisfied", status_alias
 
     extra_spawn_inputs = provenance_inputs(trusted_host_rows)
@@ -448,6 +500,7 @@ def check_legitimate_ultra_downshift_gate() -> None:
         {
             "status": "OK",
             "provenance_source": "wuyong-runtime-foundation.spawn-driver",
+            "assignment_id": "unclaimed-extra-assignment",
             "runtime_agent_id": "unclaimed-extra-runtime",
             "work_unit_id": "unclaimed-extra-work-unit",
         }
@@ -473,7 +526,7 @@ def check_legitimate_ultra_downshift_gate() -> None:
         },
     )
     assert extra_spawn["agent_evidence_provenance_ok"] is False, extra_spawn
-    assert extra_spawn["provenance_unclaimed_spawn_runtime_ids"] == ["unclaimed-extra-runtime"], extra_spawn
+    assert extra_spawn["provenance_unclaimed_spawn_runtime_ids"] == ["unclaimed-extra-assignment"], extra_spawn
     assert extra_spawn["activation_status"] != "satisfied", extra_spawn
 
 
@@ -487,7 +540,21 @@ def main() -> int:
         problems.append("ultra 7 agents must not satisfy floor 8")
 
     eight_rows = evidence(8)
-    eight = evaluate_habit_gate("ultra", 8, eight_rows, "satisfied", "execution", cleanup_result=cleanup_ok(), provenance_verifier=host_provenance_verifier, concurrency_inputs=provenance_inputs(eight_rows))
+    eight_live_agents = active_pool("eight", 8)
+    eight = evaluate_habit_gate(
+        "ultra",
+        8,
+        eight_rows,
+        "satisfied",
+        "execution",
+        cleanup_result=cleanup_ok(),
+        provenance_verifier=host_provenance_verifier,
+        concurrency_inputs={
+            **provenance_inputs(eight_rows, eight_live_agents),
+            "active_agent_count": 8,
+            "active_agents": eight_live_agents,
+        },
+    )
     if eight["activation_status"] != "satisfied" or eight["agent_floor"] != 8:
         problems.append("ultra 8 valid agents must satisfy")
     if eight["role_group_distinct_coverage_ok"] is not True or len(eight["ultra_semantic_shard_scopes"]) < 4:
@@ -495,12 +562,26 @@ def main() -> int:
     if (
         eight.get("mode_hard_ceiling") != 8
         or eight.get("no_static_agent_ceiling") is not False
-        or eight.get("static_agent_cap_enabled") is not True
+        or eight.get("static_agent_cap_enabled") is not False
     ):
-        problems.append("Ultra v2 must report a static simultaneous-agent ceiling of 8")
+        problems.append("Ultra v2 must report hard ceiling 8 without enabling a static agent cap")
 
     thirty_two_rows = evidence(32)
-    thirty_two = evaluate_habit_gate("ultra", 32, thirty_two_rows, "satisfied", "execution", cleanup_result=cleanup_ok(), provenance_verifier=host_provenance_verifier, concurrency_inputs=provenance_inputs(thirty_two_rows))
+    thirty_two_live_agents = active_pool("thirty-two-history", 8)
+    thirty_two = evaluate_habit_gate(
+        "ultra",
+        32,
+        thirty_two_rows,
+        "satisfied",
+        "execution",
+        cleanup_result=cleanup_ok(),
+        provenance_verifier=host_provenance_verifier,
+        concurrency_inputs={
+            **provenance_inputs(thirty_two_rows, thirty_two_live_agents),
+            "active_agent_count": 8,
+            "active_agents": thirty_two_live_agents,
+        },
+    )
     if thirty_two["activation_status"] != "satisfied":
         problems.append("Ultra 32 cumulative evidence entries must remain valid because evidence history is not simultaneous pool width")
 

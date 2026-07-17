@@ -1091,6 +1091,128 @@ def write_assignment_fixture(root: Path, work_unit_ids: list[str]) -> Path:
     return state_path
 
 
+def check_terminal_assignment_identity_binding(problems: list[str]) -> None:
+    for event in ("completed", "failed", "closed", "cancelled", "cleaned", "stale"):
+        with tempfile.TemporaryDirectory(prefix=f"workflow-{event}-identity-") as tmp:
+            root = Path(tmp)
+            work_unit_id = f"wu-{event}-identity"
+            owner_identity = f"runtime-{event}-owner"
+            state_path = write_assignment_fixture(root, [work_unit_id])
+            rc, packet = run_json(
+                [sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"]
+            )
+            pending = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+            assignment_id = str(pending.get(work_unit_id, {}).get("assignment_id") or "")
+            expect(rc == 0 and bool(assignment_id), f"{event} identity fixture packet failed: {packet}", problems)
+            rc, dispatched = run_json(
+                assignment_event_command(
+                    state_path,
+                    event="dispatched",
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                    runtime_agent_id=owner_identity,
+                )
+            )
+            expect(rc == 0 and dispatched.get("slot_released") is False, f"{event} identity fixture dispatch failed: {dispatched}", problems)
+
+            before_missing = state_path.read_text(encoding="utf-8")
+            rc, missing = run_json(
+                assignment_event_command(
+                    state_path,
+                    event=event,
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                )
+            )
+            expect(
+                rc != 0 and missing.get("error_code") == "missing_agent_id" and missing.get("slot_released") is False,
+                f"{event} must require the assigned real runtime identity: {missing}",
+                problems,
+            )
+            expect(
+                state_path.read_text(encoding="utf-8") == before_missing,
+                f"missing {event} identity must not mutate workflow state",
+                problems,
+            )
+
+            before_wrong = state_path.read_text(encoding="utf-8")
+            rc, wrong = run_json(
+                assignment_event_command(
+                    state_path,
+                    event=event,
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                    runtime_agent_id=f"runtime-{event}-impostor",
+                )
+            )
+            expect(
+                rc != 0 and wrong.get("error_code") == "assignment_agent_identity_mismatch" and wrong.get("slot_released") is False,
+                f"{event} must reject a different real runtime identity: {wrong}",
+                problems,
+            )
+            expect(
+                state_path.read_text(encoding="utf-8") == before_wrong,
+                f"wrong {event} identity must not mutate workflow state",
+                problems,
+            )
+
+            rc, terminal = run_json(
+                assignment_event_command(
+                    state_path,
+                    event=event,
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                    spawn_call_id=owner_identity,
+                )
+            )
+            expected_slot_released = event != "stale"
+            expect(
+                rc == 0
+                and terminal.get("slot_released") is expected_slot_released
+                and terminal.get("assignment", {}).get("status") == event,
+                f"matching cross-field {event} identity must record the event with correct slot state: {terminal}",
+                problems,
+            )
+
+            before_wrong_repeat = state_path.read_text(encoding="utf-8")
+            rc, wrong_repeat = run_json(
+                assignment_event_command(
+                    state_path,
+                    event=event,
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                    runtime_agent_id=f"runtime-{event}-impostor",
+                )
+            )
+            expect(
+                rc != 0
+                and wrong_repeat.get("error_code") == "assignment_agent_identity_mismatch"
+                and wrong_repeat.get("slot_released") is False,
+                f"idempotent {event} check must reject a different real runtime identity: {wrong_repeat}",
+                problems,
+            )
+            expect(
+                state_path.read_text(encoding="utf-8") == before_wrong_repeat,
+                f"wrong repeated {event} identity must not mutate workflow state",
+                problems,
+            )
+
+            rc, repeated = run_json(
+                assignment_event_command(
+                    state_path,
+                    event=event,
+                    work_unit_id=work_unit_id,
+                    assignment_id=assignment_id,
+                    spawn_call_id=owner_identity,
+                )
+            )
+            expect(
+                rc == 0 and repeated.get("idempotent") is True and repeated.get("slot_released") is False,
+                f"matching repeated {event} identity must remain idempotent without releasing another slot: {repeated}",
+                problems,
+            )
+
+
 def assignment_event_command(
     state_path: Path,
     *,
@@ -1150,6 +1272,7 @@ def check_stale_recovery_and_result_binding(problems: list[str]) -> None:
                 event="stale",
                 work_unit_id="wu-stale",
                 assignment_id=stale_assignment_id,
+                runtime_agent_id="runtime-thread-a",
             )
         )
         expect(rc == 0 and stale.get("slot_released") is False, f"stale must keep occupying its slot: {stale}", problems)
@@ -1159,6 +1282,7 @@ def check_stale_recovery_and_result_binding(problems: list[str]) -> None:
                 event="stale",
                 work_unit_id="wu-stale",
                 assignment_id=stale_assignment_id,
+                spawn_call_id="runtime-thread-a",
             )
         )
         expect(
@@ -1343,6 +1467,7 @@ def check_stale_terminal_transition_barrier(problems: list[str]) -> None:
                     event="stale",
                     work_unit_id=work_unit_id,
                     assignment_id=assignment_id,
+                    runtime_agent_id=f"runtime-stale-{event}",
                 )
             )
             expect(rc == 0 and stale.get("slot_released") is False, f"{event} stale fixture did not enter stale state: {stale}", problems)
@@ -1353,6 +1478,7 @@ def check_stale_terminal_transition_barrier(problems: list[str]) -> None:
                     event=event,
                     work_unit_id=work_unit_id,
                     assignment_id=assignment_id,
+                    spawn_call_id=f"runtime-stale-{event}",
                 )
             )
             expect(
@@ -1400,6 +1526,7 @@ def check_stale_terminal_transition_barrier(problems: list[str]) -> None:
                 event="stale",
                 work_unit_id=work_unit_id,
                 assignment_id=assignment_id,
+                runtime_agent_id="runtime-stale-cleaned",
             )
         )
         rc, cleaned = run_json(
@@ -1408,6 +1535,7 @@ def check_stale_terminal_transition_barrier(problems: list[str]) -> None:
                 event="cleaned",
                 work_unit_id=work_unit_id,
                 assignment_id=assignment_id,
+                spawn_call_id="runtime-stale-cleaned",
             )
         )
         expect(
@@ -1465,6 +1593,7 @@ def check_concurrent_assignment_state_updates(problems: list[str]) -> None:
                 event="completed",
                 work_unit_id="wu-race-a",
                 assignment_id=str(pending.get("wu-race-a", {}).get("assignment_id") or ""),
+                runtime_agent_id="runtime-wu-race-a",
             ),
             cwd=ROOT,
             text=True,
@@ -1867,6 +1996,517 @@ output.write_text(json.dumps({
         expect(stored_result.get("assignment_id") == assignments[0].get("assignment_id"), f"workflowd result must preserve bound assignment id: {stored_result}", problems)
 
 
+def check_workflowd_single_run_claim(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflowd-single-run-claim-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-single-run"])
+        runtime_root = root / "runtime"
+        invocations = root / "driver-invocations.log"
+        release = root / "release-driver"
+        fake_agent = root / "fake_single_run_agent.py"
+        fake_agent.write_text(
+            """import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+prompt = Path(sys.argv[1]).read_text(encoding="utf-8")
+output = Path(sys.argv[2])
+invocations = Path(sys.argv[3])
+release = Path(sys.argv[4])
+
+def field(name):
+    match = re.search(rf"(?m)^{name}:\\s*(.+)$", prompt)
+    return match.group(1).strip() if match else ""
+
+invocations.parent.mkdir(parents=True, exist_ok=True)
+with invocations.open("a", encoding="utf-8") as handle:
+    handle.write(f"{os.getpid()}\\n")
+    handle.flush()
+    os.fsync(handle.fileno())
+deadline = time.time() + 10
+while not release.exists() and time.time() < deadline:
+    time.sleep(0.01)
+if not release.exists():
+    raise SystemExit(9)
+payload = {
+    "assignment_id": field("assignment_id"),
+    "runtime_agent_id": f"workflowd-single-run-{os.getpid()}",
+    "work_unit_id": field("work_unit_id"),
+    "scope": field("scope"),
+    "role": field("role"),
+    "status": "done",
+    "one_line_result": "single-run claim result",
+    "findings": [],
+    "evidence_links": ["artifact://workflowd/single-run"],
+}
+output.parent.mkdir(parents=True, exist_ok=True)
+staged = output.with_name(f"{output.name}.{os.getpid()}.tmp")
+staged.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+os.replace(staged, output)
+""",
+            encoding="utf-8",
+        )
+        policy_path = runtime_root / "workflowd" / "agent-driver-policy.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(
+            policy_path,
+            {
+                "allow_command_template_driver": True,
+                "agent_command_templates": [
+                    {
+                        "command": [
+                            sys.executable,
+                            str(fake_agent),
+                            "{prompt}",
+                            "{expected_result}",
+                            str(invocations),
+                            str(release),
+                        ]
+                    }
+                ],
+                "timeout_seconds": 30,
+            },
+        )
+        command = [
+            sys.executable,
+            str(WORKFLOWD),
+            "run-once",
+            "--workflow-state",
+            str(state_path),
+            "--runtime-root",
+            str(runtime_root),
+            "--driver",
+            "command-template-gated",
+            "--format",
+            "json",
+        ]
+        first = subprocess.Popen(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        first_started_deadline = time.monotonic() + 5
+        while time.monotonic() < first_started_deadline:
+            if invocations.exists() and invocations.read_text(encoding="utf-8").splitlines():
+                break
+            if first.poll() is not None:
+                break
+            time.sleep(0.01)
+        first_started = invocations.exists() and len(invocations.read_text(encoding="utf-8").splitlines()) == 1
+        expect(first_started, "first workflowd run must enter the driver before contention", problems)
+
+        second = subprocess.Popen(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        second_busy_deadline = time.monotonic() + 2
+        while second.poll() is None and time.monotonic() < second_busy_deadline:
+            time.sleep(0.01)
+        second_returned_while_first_held = second.poll() is not None
+        release.write_text("release\n", encoding="utf-8")
+        first_outcome = collect_json_process(first, timeout=20)
+        second_outcome = collect_json_process(second, timeout=20)
+        outcomes = [first_outcome, second_outcome]
+        statuses = [str(payload.get("status") or "") for _, payload in outcomes]
+        invocation_ids = invocations.read_text(encoding="utf-8").splitlines() if invocations.exists() else []
+        expect(second_returned_while_first_held, f"contending workflowd run must return busy without waiting for the driver: {outcomes}", problems)
+        expect(len(invocation_ids) == 1, f"single-run claim must allow exactly one driver invocation: {invocation_ids}", problems)
+        expect(
+            statuses.count("workflowd_run_once_complete") == 1 and statuses.count("workflowd_run_once_busy") == 1,
+            f"concurrent run-once calls must produce one complete and one busy result: {outcomes}",
+            problems,
+        )
+        busy_payloads = [payload for _, payload in outcomes if payload.get("status") == "workflowd_run_once_busy"]
+        expect(
+            len(busy_payloads) == 1
+            and busy_payloads[0].get("pending_agents") == 0
+            and not busy_payloads[0].get("driver_results"),
+            f"busy workflowd run must report no driver execution: {busy_payloads}",
+            problems,
+        )
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        expect(len(state.get("worker_assignments", {})) == 1, f"single-run claim must create exactly one assignment: {state.get('worker_assignments')}", problems)
+        expect(len(state.get("worker_results", {})) == 1, f"single-run claim must ingest exactly one result: {state.get('worker_results')}", problems)
+        run_lock = state_path.with_name(f"{state_path.name}.workflowd.run.lock")
+        expect(
+            run_lock.is_file() and not run_lock.is_symlink() and run_lock.stat().st_nlink == 1,
+            f"workflowd single-run claim must use a persistent regular single-link lock: {run_lock}",
+            problems,
+        )
+
+    if os.name != "nt":
+        with tempfile.TemporaryDirectory(prefix="workflowd-single-run-lock-replacement-") as tmp:
+            root = Path(tmp)
+            state_path = write_assignment_fixture(root, ["wu-lock-replacement"])
+            runtime_root = root / "runtime"
+            invocations = root / "driver-invocations.log"
+            release = root / "release-driver"
+            fake_agent = root / "fake_lock_replacement_agent.py"
+            fake_agent.write_text(
+                """import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+prompt = Path(sys.argv[1]).read_text(encoding="utf-8")
+output = Path(sys.argv[2])
+invocations = Path(sys.argv[3])
+release = Path(sys.argv[4])
+
+def field(name):
+    match = re.search(rf"(?m)^{name}:\\s*(.+)$", prompt)
+    return match.group(1).strip() if match else ""
+
+with invocations.open("a", encoding="utf-8") as handle:
+    handle.write(f"{os.getpid()}\\n")
+    handle.flush()
+    os.fsync(handle.fileno())
+deadline = time.time() + 10
+while not release.exists() and time.time() < deadline:
+    time.sleep(0.01)
+if not release.exists():
+    raise SystemExit(9)
+payload = {
+    "assignment_id": field("assignment_id"),
+    "runtime_agent_id": f"workflowd-lock-replacement-{os.getpid()}",
+    "work_unit_id": field("work_unit_id"),
+    "scope": field("scope"),
+    "role": field("role"),
+    "status": "done",
+    "one_line_result": "lock replacement result",
+    "findings": [],
+    "evidence_links": ["artifact://workflowd/lock-replacement"],
+}
+output.parent.mkdir(parents=True, exist_ok=True)
+staged = output.with_name(f"{output.name}.{os.getpid()}.tmp")
+staged.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+os.replace(staged, output)
+""",
+                encoding="utf-8",
+            )
+            policy_path = runtime_root / "workflowd" / "agent-driver-policy.json"
+            policy_path.parent.mkdir(parents=True, exist_ok=True)
+            write_json(
+                policy_path,
+                {
+                    "allow_command_template_driver": True,
+                    "agent_command_templates": [
+                        {
+                            "command": [
+                                sys.executable,
+                                str(fake_agent),
+                                "{prompt}",
+                                "{expected_result}",
+                                str(invocations),
+                                str(release),
+                            ]
+                        }
+                    ],
+                    "timeout_seconds": 30,
+                },
+            )
+            command = [
+                sys.executable,
+                str(WORKFLOWD),
+                "run-once",
+                "--workflow-state",
+                str(state_path),
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+            first = subprocess.Popen(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            first_started_deadline = time.monotonic() + 5
+            while time.monotonic() < first_started_deadline:
+                if invocations.exists() and invocations.read_text(encoding="utf-8").splitlines():
+                    break
+                if first.poll() is not None:
+                    break
+                time.sleep(0.01)
+            expect(
+                invocations.exists() and len(invocations.read_text(encoding="utf-8").splitlines()) == 1,
+                "lock replacement fixture must enter the first driver before replacing the lock path",
+                problems,
+            )
+
+            run_lock = state_path.with_name(f"{state_path.name}.workflowd.run.lock")
+            run_lock.unlink()
+            replacement_fd = os.open(run_lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                os.write(replacement_fd, b"\0")
+            finally:
+                os.close(replacement_fd)
+            contender = subprocess.Popen(command, cwd=ROOT, text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            contender_deadline = time.monotonic() + 2
+            while contender.poll() is None and time.monotonic() < contender_deadline:
+                if invocations.exists() and len(invocations.read_text(encoding="utf-8").splitlines()) > 1:
+                    break
+                time.sleep(0.01)
+            contender_returned_while_first_held = contender.poll() is not None
+            invocation_ids_while_held = invocations.read_text(encoding="utf-8").splitlines() if invocations.exists() else []
+            release.write_text("release\n", encoding="utf-8")
+            first_outcome = collect_json_process(first, timeout=20)
+            contender_outcome = collect_json_process(contender, timeout=20)
+            expect(
+                contender_returned_while_first_held,
+                f"replacement-lock contender must return busy while the stable parent claim is held: {contender_outcome}",
+                problems,
+            )
+            expect(
+                len(invocation_ids_while_held) == 1,
+                f"replacing the POSIX lock path must not permit a second driver invocation: {invocation_ids_while_held}",
+                problems,
+            )
+            expect(
+                contender_outcome[0] == 0 and contender_outcome[1].get("status") == "workflowd_run_once_busy",
+                f"replacement-lock contender must report busy without executing the driver: {contender_outcome}",
+                problems,
+            )
+            expect(
+                first_outcome[0] != 0
+                and first_outcome[1].get("error_code") == "workflowd_exception"
+                and "workflow run lock path changed" in str(first_outcome[1].get("message") or ""),
+                f"lock owner must detect replacement before releasing its claim: {first_outcome}",
+                problems,
+            )
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            expect(len(state.get("worker_results", {})) == 1, f"lock replacement must still permit exactly one result intake: {first_outcome}", problems)
+
+    with tempfile.TemporaryDirectory(prefix="workflowd-single-run-lock-boundary-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-lock-boundary"])
+        runtime_root = root / "runtime"
+        run_lock = state_path.with_name(f"{state_path.name}.workflowd.run.lock")
+        victim = root / "outside-canary.txt"
+        victim.write_bytes(b"DO-NOT-TOUCH\n")
+        before = victim.read_bytes()
+        tested = 0
+        for kind in ("symlink", "hardlink"):
+            if run_lock.exists() or run_lock.is_symlink():
+                run_lock.unlink()
+            try:
+                if kind == "symlink":
+                    run_lock.symlink_to(victim)
+                else:
+                    os.link(victim, run_lock)
+            except OSError:
+                continue
+            tested += 1
+            rc, result = run_json(
+                [
+                    sys.executable,
+                    str(WORKFLOWD),
+                    "run-once",
+                    "--workflow-state",
+                    str(state_path),
+                    "--runtime-root",
+                    str(runtime_root),
+                    "--driver",
+                    "auto-host-readonly",
+                    "--format",
+                    "json",
+                ]
+            )
+            expect(
+                rc != 0
+                and result.get("status") == "workflowd_run_once_claim_failed"
+                and result.get("error_code") == "workflow_single_run_claim_failed",
+                f"workflowd must fail closed for an unsafe {kind} run lock: {result}",
+                problems,
+            )
+            expect(victim.read_bytes() == before, f"unsafe {kind} run lock must not mutate its target", problems)
+        expect(tested >= 1, "workflowd run-lock boundary test requires symlink or hardlink support", problems)
+
+
+def check_workflowd_step_failure_propagation(problems: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="workflowd-assignment-event-failure-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-active", "wu-assignment-fail"])
+        runtime_root = root / "runtime"
+        rc, packet = run_json(
+            [sys.executable, str(ORCHESTRATOR), "export-host-delegation-packet", "--workflow-state", str(state_path), "--format", "json"]
+        )
+        pending = {str(item.get("work_unit_id") or ""): item for item in packet.get("pending_worker_prompts", [])}
+        active_assignment_id = str(pending.get("wu-active", {}).get("assignment_id") or "")
+        expect(rc == 0 and bool(active_assignment_id), f"assignment failure fixture packet failed: {packet}", problems)
+        rc, active = run_json(
+            assignment_event_command(
+                state_path,
+                event="dispatched",
+                work_unit_id="wu-active",
+                assignment_id=active_assignment_id,
+                runtime_agent_id="workflowd-duplicate-runtime",
+            )
+        )
+        expect(rc == 0 and active.get("status") == "assignment_event_recorded", f"assignment failure fixture dispatch failed: {active}", problems)
+        fake_agent = root / "fake_assignment_failure_agent.py"
+        fake_agent.write_text(
+            """import json
+import re
+import sys
+from pathlib import Path
+
+prompt = Path(sys.argv[1]).read_text(encoding="utf-8")
+output = Path(sys.argv[2])
+def field(name):
+    match = re.search(rf"(?m)^{name}:\\s*(.+)$", prompt)
+    return match.group(1).strip() if match else ""
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(json.dumps({
+    "assignment_id": field("assignment_id"),
+    "runtime_agent_id": "workflowd-duplicate-runtime",
+    "work_unit_id": field("work_unit_id"),
+    "scope": field("scope"),
+    "role": field("role"),
+    "status": "done",
+    "one_line_result": "assignment event must fail",
+    "findings": [],
+    "evidence_links": ["artifact://workflowd/assignment-failure"],
+}, sort_keys=True), encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
+        policy_path = runtime_root / "workflowd" / "agent-driver-policy.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(
+            policy_path,
+            {
+                "allow_command_template_driver": True,
+                "agent_command_templates": [{"command": [sys.executable, str(fake_agent), "{prompt}", "{expected_result}"]}],
+                "timeout_seconds": 30,
+            },
+        )
+        rc, result = run_json(
+            [
+                sys.executable,
+                str(WORKFLOWD),
+                "run-once",
+                "--workflow-state",
+                str(state_path),
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+        )
+        expect(
+            rc != 0
+            and result.get("status") == "workflowd_assignment_event_failed"
+            and result.get("error_code") == "runtime_agent_already_inflight",
+            f"assignment event failure must propagate as a non-zero workflowd result: {result}",
+            problems,
+        )
+        expect(not result.get("ingested_results"), f"failed assignment event must prevent result intake: {result}", problems)
+
+    with tempfile.TemporaryDirectory(prefix="workflowd-result-intake-failure-") as tmp:
+        root = Path(tmp)
+        state_path = write_assignment_fixture(root, ["wu-intake-fail"])
+        runtime_root = root / "runtime"
+        fake_agent = root / "fake_intake_failure_agent.py"
+        fake_agent.write_text(
+            """import json
+import re
+import sys
+from pathlib import Path
+
+prompt = Path(sys.argv[1]).read_text(encoding="utf-8")
+output = Path(sys.argv[2])
+def field(name):
+    match = re.search(rf"(?m)^{name}:\\s*(.+)$", prompt)
+    return match.group(1).strip() if match else ""
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(json.dumps({
+    "assignment_id": field("assignment_id"),
+    "runtime_agent_id": "workflowd-intake-runtime",
+    "work_unit_id": field("work_unit_id"),
+    "scope": field("scope"),
+    "role": "wrong-role",
+    "status": "done",
+    "one_line_result": "result intake must fail",
+    "findings": [],
+    "evidence_links": ["artifact://workflowd/intake-failure"],
+}, sort_keys=True), encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
+        policy_path = runtime_root / "workflowd" / "agent-driver-policy.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(
+            policy_path,
+            {
+                "allow_command_template_driver": True,
+                "agent_command_templates": [{"command": [sys.executable, str(fake_agent), "{prompt}", "{expected_result}"]}],
+                "timeout_seconds": 30,
+            },
+        )
+        rc, result = run_json(
+            [
+                sys.executable,
+                str(WORKFLOWD),
+                "run-once",
+                "--workflow-state",
+                str(state_path),
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+        )
+        expect(
+            rc != 0
+            and result.get("status") == "workflowd_result_intake_failed"
+            and result.get("error_code") == "worker_role_mismatch",
+            f"result intake failure must propagate as a non-zero workflowd result: {result}",
+            problems,
+        )
+        expect(
+            len(result.get("assignment_events", [])) == 1
+            and result.get("assignment_events", [{}])[0].get("assignment_event", {}).get("status") == "assignment_event_recorded",
+            f"intake failure fixture must record assignment before intake fails: {result}",
+            problems,
+        )
+        result_path = Path(str(result.get("driver_results", [{}])[0].get("driver_result", {}).get("expected_result") or ""))
+        repaired_result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.is_file() else {}
+        repaired_result["role"] = "reader"
+        write_json(result_path, repaired_result)
+        rc, recovered = run_json(
+            [
+                sys.executable,
+                str(WORKFLOWD),
+                "run-once",
+                "--workflow-state",
+                str(state_path),
+                "--runtime-root",
+                str(runtime_root),
+                "--driver",
+                "command-template-gated",
+                "--format",
+                "json",
+            ]
+        )
+        recovered_state = json.loads(state_path.read_text(encoding="utf-8"))
+        recovered_assignments = list(recovered_state.get("worker_assignments", {}).values())
+        expect(
+            rc == 0
+            and recovered.get("status") == "workflowd_run_once_complete"
+            and len(recovered.get("ingested_results", [])) == 1,
+            f"corrected awaiting worker result must be retried and ingested on the next run: {recovered}",
+            problems,
+        )
+        expect(
+            len(recovered_assignments) == 1
+            and recovered_assignments[0].get("result_ingested") is True
+            and "wu-intake-fail" in recovered_state.get("worker_results", {}),
+            f"successful intake retry must close the original assignment: {recovered_state}",
+            problems,
+        )
+
+
 def check_workflowd_packet_export_failure_barrier(problems: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="workflowd-packet-export-failure-") as tmp:
         root = Path(tmp)
@@ -2178,12 +2818,15 @@ def main() -> int:
     check_bridge_and_contract(problems)
     check_foundation_assignment_identity(problems)
     check_assignment_ledger_and_partial_barrier(problems)
+    check_terminal_assignment_identity_binding(problems)
     check_stale_recovery_and_result_binding(problems)
     check_stale_terminal_transition_barrier(problems)
     check_concurrent_assignment_state_updates(problems)
     check_lock_path_boundary(problems)
     check_concurrent_packet_export_state_updates(problems)
     check_workflowd_assignment_bound_auto_path(problems)
+    check_workflowd_single_run_claim(problems)
+    check_workflowd_step_failure_propagation(problems)
     check_workflowd_packet_export_failure_barrier(problems)
     check_workflowd_tick_packet_export_failure_barrier(problems)
     check_auto_run_packet_export_failure_barrier(problems)

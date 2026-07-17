@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-13T21:35:45Z",
+    "last_synced_at": "2026-07-17T12:50:50Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,18 +20,18 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:11e3371f88fb0439d896122f2ac619198cd51d36b5b89cf75d1a6e6adaf4c8b7",
+      "aggregate": "sha256:7a2eeb1adefdb36bd4ff5337ae2bebfa440611617c2aba16e95a15b958cad007",
       "algorithm": "sha256",
       "files": {
         "prompt-packs/healthcheck.md": "sha256:924c8108271ce43c6bcc90153b5a9afb0227bb3c6206c75d5bb03aec42572091",
-        "prompt-packs/task-wizard.md": "sha256:e0ec5c595433f4c69b7fdb92764691b8e359d8352b48a39e06115eed5ad5bfc4",
+        "prompt-packs/task-wizard.md": "sha256:53670ad29eb800228cd17f3cc3d1b7f3379cc12a8c36f44ca95cfae25a1ddc98",
         "wuyong-habit-ultra/README.md": "sha256:ecfefd33fa6ab76a3dddb1a65256c84fab61886900d9bc85a07e7708eff97216",
-        "wuyong-habit-ultra/SKILL.md": "sha256:ed2dcef5735ce283d3660753f77dd471e97d8d1c73d9181d05ee097e7d428980",
-        "wuyong-habit-ultra/VERSION": "sha256:3b1add489f8961560bc1562f10cabcf762bce961623cca362f0128522fe1ed29",
-        "wuyong-habit-ultra/references/agent-pool.md": "sha256:eb7bb657f287a4c242e7983bc66c20cec452d1004ae134ed1abad3d9326f6440",
+        "wuyong-habit-ultra/SKILL.md": "sha256:20af462d4cfa80d8bd33cbc3b030ae780a96ed3438698a2131757dfc0a85067b",
+        "wuyong-habit-ultra/VERSION": "sha256:fdf276f0183c71742823b061f7342d581e56de0af10648339b525249e26ee94f",
+        "wuyong-habit-ultra/references/agent-pool.md": "sha256:6025c59382e2a9840a68a4744fae6fce05c92e9b4baca6ee9c45e6855837fa05",
         "wuyong-habit-ultra/references/code-map-sharding.md": "sha256:e55d197df10dd6ff5ce658a94946dda66178c58836806b7e21d7e85a11daf61c",
-        "wuyong-habit-ultra/references/mode-contract.md": "sha256:16d4cb60a260dff21e37d190b95d71535c79c664b9c769e38642d5b26f9cedf5",
-        "wuyong-habit-ultra/references/playdown-integration.md": "sha256:849140d87c8a4886802b8cd24637a14240069437d21d2981b89868fdf28e5126",
+        "wuyong-habit-ultra/references/mode-contract.md": "sha256:c59f145283b7cc2242800ac7f869befa5ff4c2260a0a8129595608cc6445300f",
+        "wuyong-habit-ultra/references/playdown-integration.md": "sha256:3f5a757ff882e210084b305b965d9db7495a62ff03efb4b520237bf2e02d1af2",
         "wuyong-habit-ultra/scripts/install.ps1": "sha256:97357578c58e5fc7d37840ab4b22083b38ced5674c2d76e0357d4d2b68054737",
         "wuyong-habit-ultra/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-habit-ultra/scripts/linux/install.sh": "sha256:88edd9a0bece523bdc90c88a9320b44a322f022b1881aa25c87c084f6dfc195b",
@@ -42,7 +42,7 @@
         "wuyong-habit-ultra/scripts/self-test.sh": "sha256:e69cc74cd6502fbfc8783072220c18375d1619d410b147fd543499238ce13462",
         "wuyong-habit-ultra/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-habit-ultra/scripts/windows/self-test.ps1": "sha256:d284b268bfd6fb31f67f99635c77a72b698394f1b9d2366a79668562ec54bcbf",
-        "wuyong-habit-ultra/templates/agent-evidence-template.md": "sha256:3fe267bdfc1f81332d0c5bffa75dc1b5aac9ebd610bb704b7806c27ece621f98",
+        "wuyong-habit-ultra/templates/agent-evidence-template.md": "sha256:0369591ae5da4ae25c37e9ab4e1daa31298d0c86fa74b763874a3b0c564583e0",
         "wuyong-habit-ultra/templates/code-map-output-template.md": "sha256:95e4cf2c734e58ce8b6fe3460f19a9839108cb4c75b867e2d06c13e0d60979f3"
       }
     },
@@ -143,10 +143,12 @@
     "adaptive_concurrency_contract": {
       "active_ready_pool_width_formula": "current_active_agent_count + materialized_ready_work_unit_count",
       "agent_floor_semantics": "compatibility-only-not-a-hard-gate",
+      "awaiting_result_ledger_required": true,
       "completion_wait_mode": "any",
-      "contract_release": "V7.4",
       "continuous_refill_dispatch_mode": "event-driven",
+      "contract_release": "V7.4",
       "dependency_aware_waves_required": true,
+      "duplicate_dispatch_prevention_required": true,
       "execution_plan_status_required": true,
       "execution_plan_status_values": [
         "allowed",
@@ -163,7 +165,9 @@
       "no_wave_barrier_before_refill": true,
       "refill_dispatch_required_fields": [
         "required_slots",
-        "required_work_unit_ids"
+        "required_work_unit_ids",
+        "assignment_id",
+        "runtime_agent_id_or_spawn_call_id"
       ],
       "required_wave_outputs": [
         "serialization_waves",

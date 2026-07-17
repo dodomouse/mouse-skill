@@ -26,8 +26,9 @@
     "desired_target_agent_count": 8,
     "effective_target_agent_count": 8,
     "task_agent_ceiling": null,
-    "mode_hard_ceiling": null,
-    "no_static_agent_ceiling": true,
+    "mode_hard_ceiling": 8,
+    "no_static_agent_ceiling": false,
+    "static_agent_cap_enabled": false,
     "spawned_agent_count": 0,
     "current_active_agent_count": 0,
     "agent_spawn_status": "blocked|partial|satisfied",
@@ -42,5 +43,7 @@
   }
 }
 ```
+
+这里的 `mode_hard_ceiling: 8` 是同时运行安全上限，不是 fixed static pool。playdown Worker 仍必须自适应计算 `effective_target_agent_count`；不能因为 `static_agent_cap_enabled: false` 而忽略 safety ceiling，也不能因为 safety ceiling 为 8 就强行维持 8 个 agent。
 
 缺少真实 `agent_evidence` 时，`agent_spawn_status` 不能写 `satisfied`。

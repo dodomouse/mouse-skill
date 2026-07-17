@@ -118,6 +118,164 @@
     },
     {
       "acceptance": [
+        "A slot-release event refills the active pool before unrelated active assignments finish, while stale assignments remain non-releasable until cleanup or reattach.",
+        "Every refill dispatch binds one unique assignment_id and one real runtime_agent_id or spawn_call_id, and awaiting-result work cannot be dispatched again.",
+        "Concurrent refill-critical state updates preserve assignment and result ledgers, and identity conflicts fail without mutating workflow state.",
+        "workflowd uses the assignment-bound delegation packet and fails closed when packet export fails.",
+        "Completed and live assignments require exact spawn-driver, host, inventory, and optional task/run/slice/wave ownership provenance."
+      ],
+      "case_id": "v85-agent-pool-refill-contract-20260717",
+      "command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'",
+      "evidence": "codex_artifact/test-evidence/v85-agent-pool-refill-behavior-suite-20260717.txt",
+      "last_result": "pass",
+      "source_change": [
+        "codexmgr/backend/codexmgr/services/runtime_db.py",
+        "scripts/habit_concurrency.py",
+        "scripts/habit_gate.py",
+        "scripts/run_codexmgr_adaptive_habit_selftest.py",
+        "scripts/run_habit_adaptive_concurrency_selftest.py",
+        "scripts/run_habit_agent_pool_continuity_selftest.py",
+        "scripts/run_habit_continuous_refill_selftest.py",
+        "scripts/run_habit_gate_selftest.py",
+        "scripts/run_habit_profile_resolution_selftest.py",
+        "scripts/run_habit_runtime_contract_selftest.py",
+        "scripts/run_habit_ultra_gate_selftest.py",
+        "scripts/run_task_wizard_delegation_continuity_selftest.py",
+        "scripts/run_workflow_runtime_continuous_refill_selftest.py",
+        "test/test_behavior_suites.py",
+        "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+        "wuyong-workflow-runtime/scripts/workflowd.py"
+      ],
+      "source_test_mappings": [
+        {
+          "case_type": "regression",
+          "source_file": "scripts/habit_concurrency.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/habit_gate.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "wuyong-workflow-runtime/scripts/workflowd.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "codexmgr/backend/codexmgr/services/runtime_db.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_codexmgr_adaptive_habit_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_habit_adaptive_concurrency_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_habit_agent_pool_continuity_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_habit_continuous_refill_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_habit_gate_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_habit_profile_resolution_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_habit_runtime_contract_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_habit_ultra_gate_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_task_wizard_delegation_continuity_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/run_workflow_runtime_continuous_refill_selftest.py",
+          "test_files": [
+            "test/test_behavior_suites.py"
+          ],
+          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+        }
+      ],
+      "test_files": [
+        "test/test_behavior_suites.py"
+      ],
+      "type": "regression",
+      "updated_at": "2026-07-17T21:39:01+08:00"
+    },
+    {
+      "acceptance": [
         "Mapping JSON cannot create actual test updates",
         "Strict conditional-pending is nonzero",
         "Waived-by-user requires scope reason and confirmation",

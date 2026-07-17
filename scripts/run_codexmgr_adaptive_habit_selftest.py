@@ -100,7 +100,7 @@ def main() -> int:
             or disabled_ultra.get("effective_target_agent_count") != 8
             or disabled_ultra_plan.get("mode_hard_ceiling") != 8
             or disabled_ultra_plan.get("no_static_agent_ceiling") is not False
-            or disabled_ultra_plan.get("static_agent_cap_enabled") is not True
+            or disabled_ultra_plan.get("static_agent_cap_enabled") is not False
             or disabled_ultra_plan.get("ultra_target_contract_version") != 2
         ):
             problems.append(f"disabled Ultra path must preserve canonical target/ceiling 8: {disabled_ultra}")
@@ -469,7 +469,7 @@ def main() -> int:
             or ultra_plan.get("baseline_target_agent_count") != 8
             or ultra_plan.get("mode_hard_ceiling") != 8
             or ultra_plan.get("no_static_agent_ceiling") is not False
-            or ultra_plan.get("static_agent_cap_enabled") is not True
+            or ultra_plan.get("static_agent_cap_enabled") is not False
             or ultra_plan.get("adaptive_concurrency_enabled") is not True
             or ultra_plan.get("task_agent_ceiling") != 32
             or ultra_plan.get("serialized_groups") != []

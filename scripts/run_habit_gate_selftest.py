@@ -44,6 +44,7 @@ def evidence(mode: str, count: int) -> list[dict[str, Any]]:
         rows.append(
             {
                 "role": role,
+                "assignment_id": f"{mode}-assignment-{index}",
                 "runtime_agent_id": f"{mode}-agent-{index}",
                 "status": "completed",
                 "one_line_result": "ok",
@@ -56,17 +57,25 @@ def evidence(mode: str, count: int) -> list[dict[str, Any]]:
     return rows
 
 
-def provenance_inputs(rows: list[dict[str, Any]]) -> dict[str, Any]:
+def provenance_inputs(
+    rows: list[dict[str, Any]],
+    active_agents: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    live_runtime_ids = [
+        str(row.get("runtime_agent_id") or row.get("spawn_call_id") or "")
+        for row in (active_agents or [])
+    ]
     return {
         "spawn_driver_results": [
             {
                 "status": "OK",
                 "provenance_source": "wuyong-runtime-foundation.spawn-driver",
+                "assignment_id": row.get("assignment_id"),
                 "runtime_agent_id": row.get("runtime_agent_id"),
                 "spawn_call_id": row.get("spawn_call_id"),
                 "work_unit_id": row.get("work_unit_id"),
             }
-            for row in rows
+            for row in [*rows, *(active_agents or [])]
         ],
         "runtime_inventory": {
             "status": "observed",
@@ -74,7 +83,7 @@ def provenance_inputs(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "agent_ids": [
                 str(row.get("runtime_agent_id") or row.get("spawn_call_id") or "")
                 for row in rows
-            ],
+            ] + live_runtime_ids,
         },
     }
 
@@ -83,6 +92,7 @@ def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
     matched = sorted(
         [
             {
+                "assignment_id": str(item.get("assignment_id") or ""),
                 "runtime_agent_id": str(item.get("runtime_agent_id") or item.get("spawn_call_id") or ""),
                 "work_unit_id": str(item.get("work_unit_id") or ""),
                 "status": str(item.get("status") or "").lower(),
@@ -90,13 +100,34 @@ def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
             for item in claim.get("evidence", [])
             if isinstance(item, dict)
         ],
-        key=lambda item: item["runtime_agent_id"],
+        key=lambda item: item["assignment_id"],
+    )
+    matched_active = sorted(
+        [
+            {
+                "assignment_id": str(item.get("assignment_id") or ""),
+                "runtime_agent_id": str(item.get("runtime_agent_id") or item.get("spawn_call_id") or ""),
+                "work_unit_id": str(item.get("work_unit_id") or ""),
+                "status": str(item.get("status") or "").lower(),
+                **{
+                    field: str(item.get(field) or "")
+                    for field in ("task_id", "run_id", "slice_id", "wave_id")
+                    if str(item.get(field) or "")
+                },
+            }
+            for item in claim.get("active_agents", [])
+            if isinstance(item, dict)
+        ],
+        key=lambda item: item["assignment_id"],
     )
     return {
         "status": "verified",
         "verifier_source": "codex_host_runtime",
         "matched_runtime_ids": [item["runtime_agent_id"] for item in matched],
         "matched_runtime_work_units": matched,
+        "matched_active_assignment_ids": [item["assignment_id"] for item in matched_active],
+        "matched_active_runtime_ids": sorted(item["runtime_agent_id"] for item in matched_active),
+        "matched_active_runtime_work_units": matched_active,
     }
 
 
@@ -128,8 +159,22 @@ def ready_unit(work_unit_id: str, scope: str, scope_key: str) -> dict[str, objec
     }
 
 
+def active_pool(prefix: str, count: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "assignment_id": f"{prefix}-live-assignment-{index}",
+            "runtime_agent_id": f"{prefix}-live-agent-{index}",
+            "work_unit_id": f"{prefix}:live-work-{index}",
+            "status": "inflight",
+            "evidence_links": [f"artifact://{prefix}/live/{index}"],
+        }
+        for index in range(count)
+    ]
+
+
 def gate(mode: str, count: int, *, spawn_status: str = "satisfied", task_agent_ceiling: int | None = None) -> dict[str, Any]:
     rows = evidence(mode, count)
+    live_agents = active_pool(mode, count)
     return evaluate_habit_gate(
         mode,
         count,
@@ -141,10 +186,11 @@ def gate(mode: str, count: int, *, spawn_status: str = "satisfied", task_agent_c
         provenance_verifier=host_provenance_verifier,
         task_agent_ceiling=task_agent_ceiling,
         concurrency_inputs={
-            **provenance_inputs(rows),
+            **provenance_inputs(rows, live_agents),
             "habit_mode": mode,
             "task_phase": "execution",
             "active_agent_count": count,
+            "active_agents": live_agents,
             "runtime_spawn_capacity": 64,
             "ready_work_units": [
                 ready_unit(f"{mode}:ready-{index}", f"{mode}/ready-{index}", f"{mode}:ready-{index}")
@@ -235,13 +281,13 @@ def main() -> int:
             if (
                 result["mode_hard_ceiling"] != 8
                 or result["no_static_agent_ceiling"] is not False
-                or result["static_agent_cap_enabled"] is not True
+                or result["static_agent_cap_enabled"] is not False
             ):
-                problems.append("Ultra cumulative evidence may exceed 8 but its simultaneous pool ceiling must remain 8")
+                problems.append("Ultra must use an adaptive pool while its simultaneous mode safety ceiling remains 8")
         elif result["mode_hard_ceiling"] is not None or result["no_static_agent_ceiling"] is not True:
             problems.append(f"{mode} must report no static mode ceiling")
-        if len(result["agent_evidence_runtime_ids"]) != count or len(result["agent_evidence_work_unit_ids"]) != count:
-            problems.append(f"{mode} above-floor evidence must preserve unique runtime/work unit ids")
+        if len(result["agent_evidence_delegation_ids"]) != count or len(result["agent_evidence_work_unit_ids"]) != count:
+            problems.append(f"{mode} above-floor evidence must preserve unique assignment/work unit ids")
 
     ceiling_null = gate("wuyong-habit-full", 4)
     if ceiling_null["task_agent_ceiling"] is not None or ceiling_null["concurrency_plan"]["task_ceiling_status"] != "not_set":
@@ -253,11 +299,88 @@ def main() -> int:
         if result["activation_status"] != "satisfied" or result["concurrency_plan"]["task_ceiling_status"] != "set":
             problems.append(f"{mode} task ceiling below baseline must be legal downshift")
 
-    duplicate_runtime = evidence("wuyong-habit-full", 4)
-    duplicate_runtime[1]["runtime_agent_id"] = duplicate_runtime[0]["runtime_agent_id"]
-    bad_runtime = evaluate_habit_gate("wuyong-habit-full", 4, duplicate_runtime, "satisfied", "execution", cleanup_result=cleanup_ok())
-    if bad_runtime["activation_status"] == "satisfied" or not bad_runtime["duplicate_runtime_ids"]:
-        problems.append("duplicate runtime id must block")
+    reused_runtime = evidence("wuyong-habit-full", 4)
+    reused_runtime[1]["runtime_agent_id"] = reused_runtime[0]["runtime_agent_id"]
+    reused_runtime_result = evaluate_habit_gate("wuyong-habit-full", 4, reused_runtime, "satisfied", "execution", cleanup_result=cleanup_ok())
+    if reused_runtime_result["duplicate_assignment_ids"] or reused_runtime_result["reused_runtime_thread_ids"] != [reused_runtime[0]["runtime_agent_id"]]:
+        problems.append("serial runtime thread reuse with unique assignment ids must remain structurally valid")
+
+    missing_assignment = evidence("wuyong-habit-full", 4)
+    missing_assignment[1].pop("assignment_id")
+    missing_assignment_result = evaluate_habit_gate(
+        "wuyong-habit-full", 4, missing_assignment, "satisfied", "execution", cleanup_result=cleanup_ok()
+    )
+    if (
+        missing_assignment_result["activation_status"] == "satisfied"
+        or missing_assignment_result["missing_assignment_id_indexes"] != [1]
+        or "assignment_id" not in " ".join(missing_assignment_result["agent_evidence_problems"])
+    ):
+        problems.append("missing assignment_id must block v2 agent evidence")
+
+    for legacy_schema in (1, "legacy"):
+        legacy_rows = evidence("wuyong-habit-lite", 2)
+        for row in legacy_rows:
+            row.pop("assignment_id")
+        legacy_result = evaluate_habit_gate(
+            "wuyong-habit-lite",
+            2,
+            legacy_rows,
+            "satisfied",
+            "execution",
+            cleanup_result=cleanup_ok(),
+            provenance_verifier=host_provenance_verifier,
+            concurrency_inputs={
+                **provenance_inputs(legacy_rows),
+                "agent_evidence_schema_version": legacy_schema,
+                "habit_mode": "wuyong-habit-lite",
+                "task_phase": "execution",
+                "active_agent_count": 2,
+                "runtime_spawn_capacity": 2,
+                "ready_work_units": [
+                    ready_unit(str(row["work_unit_id"]), str(row["scope"]), str(row["scope_key"]))
+                    for row in legacy_rows
+                ],
+            },
+        )
+        if (
+            legacy_result["activation_status"] != "satisfied"
+            or legacy_result.get("agent_evidence_schema_version") != "legacy"
+            or legacy_result.get("legacy_agent_evidence") is not True
+            or legacy_result.get("agent_evidence_delegation_ids")
+            != [str(row["runtime_agent_id"]) for row in legacy_rows]
+        ):
+            problems.append(f"explicit agent evidence schema {legacy_schema!r} must allow unique legacy runtime identity fallback")
+
+    legacy_reused_runtime = evidence("wuyong-habit-lite", 2)
+    for row in legacy_reused_runtime:
+        row.pop("assignment_id")
+    legacy_reused_runtime[1]["runtime_agent_id"] = legacy_reused_runtime[0]["runtime_agent_id"]
+    legacy_reused_result = evaluate_habit_gate(
+        "wuyong-habit-lite",
+        2,
+        legacy_reused_runtime,
+        "satisfied",
+        "execution",
+        cleanup_result=cleanup_ok(),
+        concurrency_inputs={"agent_evidence_schema_version": "legacy"},
+    )
+    if (
+        legacy_reused_result["activation_status"] == "satisfied"
+        or legacy_reused_result.get("duplicate_runtime_ids") != [legacy_reused_runtime[0]["runtime_agent_id"]]
+        or "legacy agent_evidence runtime ids must be unique" not in " ".join(legacy_reused_result["agent_evidence_problems"])
+    ):
+        problems.append("legacy agent evidence must reject same-run runtime identity reuse")
+
+    duplicate_assignment = evidence("wuyong-habit-full", 4)
+    duplicate_assignment[1]["assignment_id"] = duplicate_assignment[0]["assignment_id"]
+    duplicate_assignment_result = evaluate_habit_gate(
+        "wuyong-habit-full", 4, duplicate_assignment, "satisfied", "execution", cleanup_result=cleanup_ok()
+    )
+    if (
+        duplicate_assignment_result["activation_status"] == "satisfied"
+        or duplicate_assignment_result["duplicate_assignment_ids"] != [duplicate_assignment[0]["assignment_id"]]
+    ):
+        problems.append("duplicate assignment_id must block v2 agent evidence")
 
     duplicate_work = evidence("wuyong-habit-full", 4)
     duplicate_work[1]["work_unit_id"] = duplicate_work[0]["work_unit_id"]
@@ -315,6 +438,7 @@ def main() -> int:
         problems.append("ultra with fewer than 4 distinct semantic shard scopes must block")
 
     target_partial_rows = evidence("wuyong-habit-full", 4)
+    target_partial_live_agents = active_pool("target-partial", 4)
     target_partial = evaluate_habit_gate(
         "wuyong-habit-full",
         4,
@@ -324,10 +448,11 @@ def main() -> int:
         cleanup_result=cleanup_ok(),
         provenance_verifier=host_provenance_verifier,
         concurrency_inputs={
-            **provenance_inputs(target_partial_rows),
+            **provenance_inputs(target_partial_rows, target_partial_live_agents),
             "habit_mode": "wuyong-habit-full",
             "task_phase": "execution",
             "active_agent_count": 4,
+            "active_agents": target_partial_live_agents,
             "runtime_spawn_capacity": 6,
             "ready_work_units": [
                 ready_unit(f"wu-{index}", f"scope-{index}", f"scope-{index}")
@@ -349,6 +474,7 @@ def main() -> int:
     batch_evidence = evidence("wuyong-habit-full", 6)
     batch_evidence[4]["work_unit_id"] = "wu-0"
     batch_evidence[5]["work_unit_id"] = "wu-1"
+    target_partial_batch_live_agents = active_pool("target-partial-batch", 4)
     target_partial_batch_started = evaluate_habit_gate(
         "wuyong-habit-full",
         6,
@@ -358,10 +484,11 @@ def main() -> int:
         cleanup_result=cleanup_ok(),
         provenance_verifier=host_provenance_verifier,
         concurrency_inputs={
-            **provenance_inputs(batch_evidence),
+            **provenance_inputs(batch_evidence, target_partial_batch_live_agents),
             "habit_mode": "wuyong-habit-full",
             "task_phase": "execution",
             "active_agent_count": 4,
+            "active_agents": target_partial_batch_live_agents,
             "runtime_spawn_capacity": 6,
             "ready_work_units": [
                 ready_unit(f"wu-{index}", f"scope-{index}", f"scope-{index}")

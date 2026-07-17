@@ -37,6 +37,7 @@ def ready_unit(work_unit_id: str, resource_class: str = "readonly", *, write_pat
 def evidence(work_unit_id: str, runtime_agent_id: str) -> dict[str, Any]:
     return {
         "role": "Primary Specialist / Investigation",
+        "assignment_id": f"assignment:{work_unit_id}",
         "runtime_agent_id": runtime_agent_id,
         "status": "completed",
         "one_line_result": "ok",
@@ -251,11 +252,135 @@ def check_downshift_record_validation(problems: list[str]) -> None:
     expect(result.get("activation_status") != "satisfied", "host unknown downshift cannot satisfy execution", problems)
 
 
+def check_active_assignment_identity_validation(problems: list[str]) -> None:
+    def active_agent(
+        work_unit_id: str,
+        runtime_agent_id: str,
+        assignment_id: str | None,
+        *,
+        status: str = "inflight",
+    ) -> dict[str, Any]:
+        item: dict[str, Any] = {
+            "runtime_agent_id": runtime_agent_id,
+            "work_unit_id": work_unit_id,
+            "status": status,
+            "evidence_links": [f"artifact://{work_unit_id}"],
+            "work_unit": ready_unit(work_unit_id),
+        }
+        if assignment_id is not None:
+            item["assignment_id"] = assignment_id
+        return item
+
+    def evaluate(
+        active_agents: list[dict[str, Any]],
+        *,
+        current_active: int | None = None,
+    ) -> dict[str, Any]:
+        active_count = len(active_agents) if current_active is None else current_active
+        return evaluate_habit_gate(
+            "wuyong-habit-lite",
+            0,
+            [],
+            "blocked",
+            "execution",
+            cleanup_result=cleanup_ok(),
+            concurrency_inputs={
+                "habit_mode": "wuyong-habit-lite",
+                "task_phase": "execution",
+                "host_delegation_capability": "available",
+                "explicit_delegation_intent": True,
+                "active_agent_count": active_count,
+                "runtime_spawn_capacity": 2,
+                "active_agents": active_agents,
+                "ready_work_units": [ready_unit(str(item["work_unit_id"])) for item in active_agents],
+            },
+        )
+
+    valid = evaluate(
+        [
+            active_agent("active-a", "runtime-a", "assignment-a"),
+            active_agent("active-b", "runtime-b", "assignment-b"),
+        ]
+    )
+    expect(valid.get("pool_continuity_ok") is True, f"unique active assignment ids must satisfy pool continuity: {valid}", problems)
+
+    missing_live_pool = evaluate([], current_active=2)
+    expect(
+        missing_live_pool.get("pool_continuity_ok") is False,
+        "explicit execution with current_active>0 must require active_agents records",
+        problems,
+    )
+    expect(
+        "active_agents" in " ".join(missing_live_pool.get("pool_continuity_problems", [])),
+        f"missing live active pool must be reported explicitly: {missing_live_pool}",
+        problems,
+    )
+
+    count_mismatch = evaluate(
+        [active_agent("active-a", "runtime-a", "assignment-a")],
+        current_active=2,
+    )
+    expect(
+        count_mismatch.get("pool_continuity_ok") is False,
+        "active_agents count must match current_active_agent_count",
+        problems,
+    )
+    expect(
+        "current_active_agent_count" in " ".join(count_mismatch.get("pool_continuity_problems", [])),
+        f"active count mismatch must be reported explicitly: {count_mismatch}",
+        problems,
+    )
+
+    completed_as_active = evaluate(
+        [
+            active_agent("active-a", "runtime-a", "assignment-a", status="completed"),
+            active_agent("active-b", "runtime-b", "assignment-b"),
+        ]
+    )
+    expect(
+        completed_as_active.get("pool_continuity_ok") is False,
+        "completed historical evidence must not count as a live active agent",
+        problems,
+    )
+    expect(
+        "live status" in " ".join(completed_as_active.get("pool_continuity_problems", [])),
+        f"non-live active record must be reported explicitly: {completed_as_active}",
+        problems,
+    )
+
+    missing = evaluate(
+        [
+            active_agent("active-a", "runtime-a", None),
+            active_agent("active-b", "runtime-b", "assignment-b"),
+        ]
+    )
+    expect(missing.get("pool_continuity_ok") is False, "missing active assignment_id must block pool continuity", problems)
+    expect(
+        "missing assignment_id" in " ".join(missing.get("pool_continuity_problems", [])),
+        f"missing active assignment_id must be reported explicitly: {missing}",
+        problems,
+    )
+
+    duplicate = evaluate(
+        [
+            active_agent("active-a", "runtime-a", "assignment-duplicate"),
+            active_agent("active-b", "runtime-b", "assignment-duplicate"),
+        ]
+    )
+    expect(duplicate.get("pool_continuity_ok") is False, "duplicate active assignment_id must block pool continuity", problems)
+    expect(
+        "active assignment_id values must be unique" in " ".join(duplicate.get("pool_continuity_problems", [])),
+        f"duplicate active assignment_id must be reported explicitly: {duplicate}",
+        problems,
+    )
+
+
 def main() -> int:
     problems: list[str] = []
     check_planner_pool_continuity(problems)
     check_closed_worker_evidence_rejected(problems)
     check_downshift_record_validation(problems)
+    check_active_assignment_identity_validation(problems)
     status = "PASS" if not problems else "FAIL"
     print(json.dumps({"status": status, "problems": problems}, ensure_ascii=False, indent=2))
     return 0 if not problems else 1

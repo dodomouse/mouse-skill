@@ -941,6 +941,19 @@ def _unit_descriptor(unit: dict[str, Any], index: int, reason: str | None = None
     return item
 
 
+def _awaiting_result_descriptor(unit: dict[str, Any], index: int) -> dict[str, Any]:
+    item = _unit_descriptor(unit, index)
+    item["state"] = "awaiting-result"
+    for field in ("assignment_id", "runtime_agent_id", "spawn_call_id", "status"):
+        value = _text(unit.get(field))
+        if value:
+            item[field] = value
+    evidence_links = [link for link in _as_list(unit.get("evidence_links")) if _text(link)]
+    if evidence_links:
+        item["evidence_links"] = evidence_links
+    return item
+
+
 def _execution_candidates(
     units: list[dict[str, Any]],
     contract_violations: list[dict[str, Any]],
@@ -1289,21 +1302,63 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     risk_level = _text(inputs.get("risk_level")).lower()
     global_allowed_paths = _as_list(inputs.get("allowed_paths"))
     global_no_touch_paths = _as_list(inputs.get("no_touch_paths"))
+    awaiting_result_by_id: dict[str, dict[str, Any]] = {}
+    for raw_unit in _as_list(inputs.get("awaiting_result_work_units")):
+        if not isinstance(raw_unit, dict):
+            continue
+        work_unit_id = _text(raw_unit.get("work_unit_id"))
+        if not work_unit_id or work_unit_id in awaiting_result_by_id:
+            continue
+        unit = dict(raw_unit)
+        unit["work_unit_id"] = work_unit_id
+        unit["state"] = "awaiting-result"
+        unit["_scope_key"] = _scope_key(unit)
+        unit["_write_paths"] = _write_paths(unit)
+        awaiting_result_by_id[work_unit_id] = unit
+    for raw_work_unit_id in _as_list(inputs.get("awaiting_result_work_unit_ids")):
+        work_unit_id = _text(raw_work_unit_id)
+        if not work_unit_id or work_unit_id in awaiting_result_by_id:
+            continue
+        awaiting_result_by_id[work_unit_id] = {
+            "work_unit_id": work_unit_id,
+            "state": "awaiting-result",
+            "resource_class": "readonly",
+            "_scope_key": "",
+            "_write_paths": [],
+        }
+    awaiting_result_work_unit_ids = list(awaiting_result_by_id)
+    awaiting_result_id_set = set(awaiting_result_work_unit_ids)
+    awaiting_result_work_units = [
+        _awaiting_result_descriptor(unit, index)
+        for index, unit in enumerate(awaiting_result_by_id.values())
+    ]
+    awaiting_result_ready_deferred_units: list[dict[str, Any]] = []
+    awaiting_result_ready_deferred_ids: set[str] = set()
     raw_ready_units: list[Any] = []
     seen_raw_work_unit_ids: set[str] = set()
     for source_key in ("ready_work_units", "remaining_ready_work_units"):
-        for raw_unit in _as_list(inputs.get(source_key)):
+        for index, raw_unit in enumerate(_as_list(inputs.get(source_key))):
             if isinstance(raw_unit, dict):
                 work_unit_id = _text(raw_unit.get("work_unit_id"))
+                if work_unit_id in awaiting_result_id_set:
+                    if work_unit_id not in awaiting_result_ready_deferred_ids:
+                        awaiting_result_ready_deferred_units.append(_unit_descriptor(raw_unit, index, "awaiting_result"))
+                        awaiting_result_ready_deferred_ids.add(work_unit_id)
+                    continue
                 if work_unit_id:
                     if work_unit_id in seen_raw_work_unit_ids:
                         continue
                     seen_raw_work_unit_ids.add(work_unit_id)
             raw_ready_units.append(raw_unit)
-    for raw_unit in _as_list(inputs.get("deferred_work_units")):
+    for index, raw_unit in enumerate(_as_list(inputs.get("deferred_work_units"))):
         if not isinstance(raw_unit, dict) or _text(raw_unit.get("state")).lower() != "ready":
             continue
         work_unit_id = _text(raw_unit.get("work_unit_id"))
+        if work_unit_id in awaiting_result_id_set:
+            if work_unit_id not in awaiting_result_ready_deferred_ids:
+                awaiting_result_ready_deferred_units.append(_unit_descriptor(raw_unit, index, "awaiting_result"))
+                awaiting_result_ready_deferred_ids.add(work_unit_id)
+            continue
         if work_unit_id:
             if work_unit_id in seen_raw_work_unit_ids:
                 continue
@@ -1430,9 +1485,17 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
             "workflow_route_requested": workflow_route_requested,
             "host_delegation_capability": host_delegation_capability,
             "spawn_driver_status": "blocked",
+            "awaiting_result_work_unit_count": len(awaiting_result_work_units),
+            "awaiting_result_work_unit_ids": awaiting_result_work_unit_ids,
+            "awaiting_result_work_units": awaiting_result_work_units,
+            "awaiting_result_dependency_blockers": [],
             "active_agent_pool_record": {
                 "current_active_agent_count": current_active,
                 "closed_agent_count": closed_agent_count,
+                "awaiting_result_work_unit_count": len(awaiting_result_work_units),
+                "awaiting_result_work_unit_ids": awaiting_result_work_unit_ids,
+                "awaiting_result_work_units": awaiting_result_work_units,
+                "awaiting_result_dependency_blockers": [],
                 "remaining_readonly_verifier_units": remaining_readonly_verifier_units,
                 "remaining_readonly_auditor_units": remaining_readonly_auditor_units,
             },
@@ -1471,7 +1534,7 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
 
     floor = int(policy["agent_floor"])
     baseline = int(policy["baseline_target"])
-    no_spawn_phase = task_phase in NO_SPAWN_PHASES or _text(inputs.get("spawn_decision")).lower() == "no_spawn"
+    no_spawn_phase = task_phase in NO_SPAWN_PHASES
     semantic_shards = int_or_none(inputs.get("semantic_shard_count")) or 0
     additional_specialists = int_or_none(inputs.get("additional_specialist_count")) or 0
     explicit_counts = [
@@ -1499,14 +1562,60 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     high_risk_serial = high_risk and not (habit_profile == "ultra" and explicit_risk_allowed_parallel_width is not None)
     executable_candidates, invalid_deferred_units = _execution_candidates(valid_units, contract_violations)
     blocking_contract_violations = list(contract_violations)
+    awaiting_result_dependency_waiting_units: list[dict[str, Any]] = []
+    awaiting_result_dependency_deferred_units: list[dict[str, Any]] = []
+    awaiting_result_dependency_blockers: list[dict[str, Any]] = []
+    dependency_candidates = list(executable_candidates)
+    if not blocking_contract_violations and awaiting_result_id_set:
+        awaiting_dependency_ids: set[str] = set()
+        changed = True
+        while changed:
+            changed = False
+            dependency_barrier_ids = awaiting_result_id_set | awaiting_dependency_ids
+            for unit in executable_candidates:
+                work_unit_id = _text(unit.get("work_unit_id"))
+                dependencies = {_text(item) for item in unit.get("_depends_on", []) if _text(item)}
+                if work_unit_id and work_unit_id not in awaiting_dependency_ids and dependencies & dependency_barrier_ids:
+                    awaiting_dependency_ids.add(work_unit_id)
+                    changed = True
+        awaiting_result_dependency_waiting_units = [
+            unit
+            for unit in executable_candidates
+            if _text(unit.get("work_unit_id")) in awaiting_dependency_ids
+        ]
+        awaiting_result_dependency_deferred_units = [
+            _unit_descriptor(unit, index, "awaiting_result_dependency")
+            for index, unit in enumerate(awaiting_result_dependency_waiting_units)
+        ]
+        awaiting_result_dependency_blockers = [
+            {
+                "work_unit_id": _text(unit.get("work_unit_id")),
+                "reason": "awaiting_result_dependency",
+                "dependency_ids": sorted(
+                    {
+                        _text(item)
+                        for item in unit.get("_depends_on", [])
+                        if _text(item) in (awaiting_result_id_set | awaiting_dependency_ids)
+                    }
+                ),
+            }
+            for unit in awaiting_result_dependency_waiting_units
+        ]
+        dependency_candidates = [
+            unit
+            for unit in executable_candidates
+            if _text(unit.get("work_unit_id")) not in awaiting_dependency_ids
+        ]
     dependency_layers: list[list[dict[str, Any]]] = []
     dependency_summary: dict[str, Any] = {"dependency_status": "not_evaluated", "dependency_edge_count": 0, "dependency_blockers": []}
     dependency_blockers: list[dict[str, Any]] = []
     if not blocking_contract_violations:
-        dependency_layers, dependency_summary, dependency_blockers = _dependency_layers(executable_candidates, inputs)
+        dependency_layers, dependency_summary, dependency_blockers = _dependency_layers(dependency_candidates, inputs)
+        if awaiting_result_dependency_blockers:
+            dependency_summary["awaiting_result_dependency_blockers"] = awaiting_result_dependency_blockers
     contract_blocked = bool(blocking_contract_violations)
     dependency_blocked = bool(dependency_blockers)
-    executable_units = [] if contract_blocked or dependency_blocked else executable_candidates
+    executable_units = [] if contract_blocked or dependency_blocked else dependency_candidates
     active_or_inflight_ids = set(seen_active_context_ids)
     active_or_inflight_ids.update(
         _text(item)
@@ -1832,6 +1941,8 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     deferred_work_units = [
         *invalid_deferred_units,
         *terminal_deferred_units,
+        *awaiting_result_ready_deferred_units,
+        *awaiting_result_dependency_deferred_units,
         *inflight_deferred_units,
         *active_conflict_deferred_units,
         *active_dependency_deferred_units,
@@ -1968,6 +2079,7 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         _unit_descriptor(unit, index)
         for index, unit in enumerate(
             [
+                *awaiting_result_dependency_waiting_units,
                 *active_conflict_waiting_units,
                 *active_dependency_waiting_units,
                 *active_boundary_waiting_units,
@@ -1977,6 +2089,7 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
     refill_candidate_units = list(runnable_now)
     remaining_pool_units = [
         *executable_units,
+        *awaiting_result_dependency_waiting_units,
         *active_conflict_waiting_units,
         *active_dependency_waiting_units,
         *active_boundary_waiting_units,
@@ -1998,6 +2111,8 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         no_refill_reasons.append("active_or_inflight_dependency")
     if active_boundary_waiting_units:
         no_refill_reasons.append("active_boundary_unknown")
+    if awaiting_result_dependency_waiting_units:
+        no_refill_reasons.append("awaiting_result_dependency")
     if contract_blocked:
         no_refill_reasons.append("work_unit_contract_violation")
     if dependency_blocked:
@@ -2137,6 +2252,10 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         "completed_agent_count": int(int_or_none(inputs.get("completed_agent_count")) or 0),
         "failed_agent_count": int(int_or_none(inputs.get("failed_agent_count")) or 0),
         "active_agents": _as_list(inputs.get("active_agents")),
+        "awaiting_result_work_unit_count": len(awaiting_result_work_units),
+        "awaiting_result_work_unit_ids": awaiting_result_work_unit_ids,
+        "awaiting_result_work_units": awaiting_result_work_units,
+        "awaiting_result_dependency_blockers": awaiting_result_dependency_blockers,
         "materialized_ready_work_units": [_unit_descriptor(unit, index) for index, unit in enumerate(executable_units)],
         "remaining_ready_work_units": remaining_ready_work_units,
         "remaining_worker_units": int(remaining_worker_units),
@@ -2238,11 +2357,16 @@ def plan_adaptive_concurrency(inputs: dict[str, Any]) -> dict[str, Any]:
         "estimated_bottleneck": estimated_bottleneck,
         "agent_role_plan": agent_role_plan,
         "no_static_agent_ceiling": habit_profile != "ultra",
-        "static_agent_cap_enabled": habit_profile == "ultra",
+        # Ultra remains adaptive; its mode_hard_ceiling is a safety bound, not a fixed-size pool.
+        "static_agent_cap_enabled": False,
         "adaptive_concurrency_enabled": True,
         "adaptive_concurrency_status": execution_plan_status,
         "task_ceiling_status": "set" if task_agent_ceiling is not None else "not_set",
         "ready_work_unit_count": len(valid_units),
+        "awaiting_result_work_unit_count": len(awaiting_result_work_units),
+        "awaiting_result_work_unit_ids": awaiting_result_work_unit_ids,
+        "awaiting_result_work_units": awaiting_result_work_units,
+        "awaiting_result_dependency_blockers": awaiting_result_dependency_blockers,
         "materialized_ready_work_units": [_unit_descriptor(unit, index) for index, unit in enumerate(executable_units)],
         "remaining_ready_work_units": remaining_ready_work_units,
         "remaining_worker_units": int(remaining_worker_units),

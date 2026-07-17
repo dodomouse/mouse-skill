@@ -52,6 +52,51 @@ SUITES = (
         required_executable="bash",
     ),
     BehaviorSuite(
+        suite_id="habit_adaptive_concurrency_selftest",
+        argv=(sys.executable, "scripts/run_habit_adaptive_concurrency_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
+        suite_id="habit_agent_pool_continuity_selftest",
+        argv=(sys.executable, "scripts/run_habit_agent_pool_continuity_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
+        suite_id="habit_continuous_refill_selftest",
+        argv=(sys.executable, "scripts/run_habit_continuous_refill_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
+        suite_id="habit_gate_selftest",
+        argv=(sys.executable, "scripts/run_habit_gate_selftest.py"),
+        required_output=("PASS habit gate selftest",),
+    ),
+    BehaviorSuite(
+        suite_id="habit_profile_resolution_selftest",
+        argv=(sys.executable, "scripts/run_habit_profile_resolution_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
+        suite_id="habit_runtime_contract_selftest",
+        argv=(sys.executable, "scripts/run_habit_runtime_contract_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
+        suite_id="habit_ultra_gate_selftest",
+        argv=(sys.executable, "scripts/run_habit_ultra_gate_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
+        suite_id="task_wizard_delegation_continuity_selftest",
+        argv=(sys.executable, "scripts/run_task_wizard_delegation_continuity_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
+        suite_id="codexmgr_adaptive_habit_selftest",
+        argv=(sys.executable, "scripts/run_codexmgr_adaptive_habit_selftest.py"),
+        required_output=('"status": "PASS"',),
+    ),
+    BehaviorSuite(
         suite_id="workflow_runtime_release_readiness",
         argv=(sys.executable, "scripts/run_workflow_runtime_release_readiness.py"),
         timeout_seconds=240,

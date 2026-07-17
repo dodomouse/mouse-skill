@@ -613,7 +613,7 @@ def _disabled_concurrency_plan(
         "estimated_bottleneck": "adaptive_concurrency_disabled",
         "agent_role_plan": [],
         "no_static_agent_ceiling": not is_ultra,
-        "static_agent_cap_enabled": is_ultra,
+        "static_agent_cap_enabled": False,
         "adaptive_concurrency_enabled": False,
         "adaptive_concurrency_status": "disabled",
         "canonical_habit_mode": canonical_mode,
