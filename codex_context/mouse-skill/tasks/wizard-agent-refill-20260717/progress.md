@@ -61,7 +61,7 @@
 - assignment IDs：`rerun-20260717-quick-final-017`、`rerun-20260717-race-recheck-021`、`rerun-20260717-posix-selftest-020`、`rerun-20260717-capability-final-022`、`rerun-20260717-quick-postselftest-023`。
 - 争用审查最初发现 lock symlink/hardlink path-boundary P1；已加入 `O_NOFOLLOW`、regular/owner/mode/inode/link-count 校验与 symlink/hardlink canary 负向回归。
 - 首次提交：`eca77a5`（代码、测试、文档与 `codex_context/`），已成功 push 到 `origin/main`。
-- 二次上下文收口提交将在本文件更新后生成并 push；该提交仅更新最终 closeout 状态。
+- 二次上下文收口提交已生成并 push；该提交仅更新最终 closeout 状态。
 
 ## 恢复顺序
 
