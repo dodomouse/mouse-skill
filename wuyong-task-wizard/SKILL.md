@@ -147,6 +147,8 @@ canonical `wuyong-habit` 是 profile authority。显式 Ultra 声明 target 8，
 
 显式 habit profile 使用事件驱动 `continuous_refill`。任一 agent 完成、失败、关闭、取消或 cleanup 进入终态时，立即释放 slot、重扫 ready queue 并补位，不等待其他 agent 或整个 wave；`stale` 必须先确认 cleanup / reattach，不能直接释放 slot。ready independent work 未耗尽且无允许降档原因时，active 数必须回到 effective target；优先用 `followup_task` 复用已结束的 idle agent thread，复用不可用时再用 `spawn_agent`。每次派发必须绑定唯一、宿主可核验的 `assignment_id`，并在 active/inflight ledger 中登记；同一线程只允许串行复用。若宿主无真实委派能力则记录 `host_capability_required`，并以 `no_refill_requires_downshift_record` 保持降档可审计。
 
+execution、resume、resume-preflight、re-entry 与 takeover 阶段还必须通过 Full Load Gate。门禁必须消费受信 Codex host observer 返回的 capacity/inventory checkpoint，精确核验 planner capacity、当前 task/run/slice/Slice Contract/lease ownership、live assignment/runtime/work unit、唯一且非负 epoch 的 dispatch ACK、checkpoint nonce、单调递增 inventory watermark 与 terminal→replacement ACK→post-dispatch inventory 序列；任一项缺失、过期或不一致都 fail closed。无效/重复 inventory 不得继续派发；普通有效 deficit 才进入 `refill_pending`，未解析 `stale` 只允许 cleanup/reattach 与库存刷新。不能用已完成 agent、计划、调用方自报容量/计数或未确认的 dispatch request 冒充 live 槽位。仓库的 runtime foundation 只生成 delegation contract，不是 Codex host observer；宿主未提供可信 connector 时必须返回 `host_capability_required`。该门禁只证明宿主可观察调度检查点达到 effective target；若宿主不证明原子终态切换或 hot standby，`physical_always_full_guaranteed=false`。
+
 宿主支持模型路由时，复杂协调、集成与独立验证优先 `gpt-5.6`，轻量只读扫描可选 `gpt-5.6-terra`。这是调度偏好，不是 agent evidence；模型不可用或路由延迟不得阻塞本可立即执行的补位。
 
 ## Verification Gate 与完成权限

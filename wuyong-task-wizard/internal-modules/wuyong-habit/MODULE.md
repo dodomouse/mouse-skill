@@ -81,6 +81,8 @@ wizard executable route、显式 full / ultra / workflow 或用户要求尽可�
 - 无法 refill 必须记录 host capability、dependency、conflict、capacity、policy、contract 或 verification bottleneck。
 - profile 只在当前 active slice 内并发，不跨 Playdown slices 乱序执行。
 
+Full Load Gate 在 execution、resume、resume-preflight、re-entry 与 takeover 阶段 fail closed：受信 host observer 必须提供与 planner 完全一致的 capacity snapshot，并精确核验当前 task/run/slice/Slice Contract/lease ownership、live assignment/runtime/work unit、唯一 dispatch ACK、checkpoint nonce、单调 inventory watermark 和 terminal→replacement ACK→post-dispatch inventory 链。identity/inventory 无效时禁止继续派发；未解析 `stale` 只允许 cleanup/reattach 与库存刷新。任何 deficit 或证据缺口都禁止非允许动作；已完成 evidence、调用方容量/计数和 driver request 不能代替 live assignment。runtime foundation 不承担真实 Codex host observer；connector 缺失时输出 `host_capability_required`。该保证仅覆盖宿主可观察的调度检查点，物理零空窗需要宿主原子 handoff 或 hot standby，缺失时必须明确不可证明。
+
 宿主暴露模型路由时，复杂协调、integration、synthesis 与 independent verification 优先 `gpt-5.6`；低风险、轻量、只读扫描可选择 `gpt-5.6-terra`。该选择是可用时的 scheduling hint，不改变 work-unit 边界、Verification Gate 或 refill 时序。
 
 ## Lifecycle 与 Agent Pool Continuity Gate

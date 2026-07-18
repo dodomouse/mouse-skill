@@ -66,9 +66,9 @@ EXPECTED_MODIFIERS = {
 }
 
 TARGET_VERSIONS = {
-    "wuyong-task-wizard": "2.32",
+    "wuyong-task-wizard": "2.33",
     "wuyong-workflow-runtime": "1.5",
-    "wuyong-habit-ultra": "0.8",
+    "wuyong-habit-ultra": "0.9",
     "wuyong-loop-task": "0.3",
     "wuyong-optimize-test": "0.2",
     "wuyong-check-version": "0.2",
@@ -471,8 +471,8 @@ def validate_versions(registry: dict[str, Any]) -> list[str]:
         habit_capability.get("module", {}).get("version"),
         habit_registry_version,
     )
-    if habit_actual != ("1.4", "1.4", "1.4"):
-        problems.append(f"wuyong-habit: target version 1.4, found {habit_actual!r}")
+    if habit_actual != ("1.5", "1.5", "1.5"):
+        problems.append(f"wuyong-habit: target version 1.5, found {habit_actual!r}")
     return problems
 
 

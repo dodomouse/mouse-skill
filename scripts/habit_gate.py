@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 from typing import Any, Callable
+from habit_full_load_gate import ENFORCED_PHASES, validate_full_load_gate
 
 from habit_concurrency import (
     CANONICAL_HABIT_SKILL,
@@ -93,6 +94,21 @@ PREFLIGHT_ALLOWED_ACTIONS = [
 
 BATCH_BLOCKED_ACTIONS_WHEN_PENDING = [
     "solo implementation while real spawn batch pending",
+    "source search for implementation",
+    "shell/test/typecheck/build/browser execution",
+    "file writes",
+    "completed claim",
+    "PASS claim",
+]
+
+FULL_LOAD_BLOCKED_ACTIONS_WHEN_PENDING = [
+    "source search for implementation",
+    "shell/test/typecheck/build/browser execution",
+    "file writes",
+    "non-refill orchestration while live pool is below effective target",
+    "completed claim",
+    "PASS claim",
+    "solo implementation while full-load gate is pending",
     "source search for implementation",
     "shell/test/typecheck/build/browser execution",
     "file writes",
@@ -463,7 +479,7 @@ def _validate_agent_evidence_provenance(
             "work_unit_id": str(item.get("work_unit_id") or "").strip(),
             "status": str(item.get("status") or "").strip().lower(),
         }
-        for field in ("task_id", "run_id", "slice_id", "wave_id"):
+        for field in ("task_id", "run_id", "slice_id", "wave_id", "slice_contract_hash", "lease_epoch"):
             value = str(item.get(field) or "").strip()
             if value:
                 claim[field] = value
@@ -593,7 +609,7 @@ def _validate_agent_evidence_provenance(
             work_unit_mismatches.append(runtime_id)
         ownership_fields = {
             field
-            for field in ("task_id", "run_id", "slice_id", "wave_id")
+            for field in ("task_id", "run_id", "slice_id", "wave_id", "slice_contract_hash", "lease_epoch")
             if field in evidence_claim or field in spawn_claim
         }
         if any(evidence_claim.get(field, "") != spawn_claim.get(field, "") for field in ownership_fields):
@@ -617,7 +633,7 @@ def _validate_agent_evidence_provenance(
             active_work_unit_mismatches.append(assignment_id)
         ownership_fields = {
             field
-            for field in ("task_id", "run_id", "slice_id", "wave_id")
+            for field in ("task_id", "run_id", "slice_id", "wave_id", "slice_contract_hash", "lease_epoch")
             if field in active_claim or field in spawn_claim
         }
         if any(active_claim.get(field, "") != spawn_claim.get(field, "") for field in ownership_fields):
@@ -641,6 +657,7 @@ def _validate_agent_evidence_provenance(
     host_verified_active_runtime_ids: list[str] = []
     host_verified_active_runtime_work_units: list[dict[str, str]] = []
     host_active_claim_mismatch_assignment_ids: list[str] = []
+    host_full_load_checkpoint: dict[str, Any] = {}
     if claimed_assignment_ids and provenance_verifier is None:
         problems.append("trusted host provenance verifier is required; caller JSON attestation is insufficient")
     elif claimed_assignment_ids:
@@ -657,6 +674,12 @@ def _validate_agent_evidence_provenance(
             "active_agents": [item for item in active_agents if isinstance(item, dict)],
             "spawn_driver_results": spawn_results,
             "runtime_inventory": runtime_inventory,
+            "full_load_ownership": concurrency_inputs.get("full_load_ownership"),
+            "full_load_checkpoint_nonce": concurrency_inputs.get("full_load_checkpoint_nonce"),
+            "last_accepted_full_load_inventory_epoch": concurrency_inputs.get("last_accepted_full_load_inventory_epoch"),
+            "runtime_spawn_capacity": concurrency_inputs.get("runtime_spawn_capacity"),
+            "agent_terminal_events": concurrency_inputs.get("agent_terminal_events", []),
+            "full_load_refill_chain": concurrency_inputs.get("full_load_refill_chain", {}),
             "expected_assignment_ids": sorted(
                 _runtime_id(item)
                 for item in evidence_by_id.values()
@@ -685,6 +708,9 @@ def _validate_agent_evidence_provenance(
             host_status = str(host_result.get("status") or "").strip().lower()
             host_verifier_source = str(host_result.get("verifier_source") or "").strip()
             raw_matched = host_result.get("matched_runtime_ids")
+            raw_full_load_checkpoint = host_result.get("full_load_checkpoint")
+            if isinstance(raw_full_load_checkpoint, dict):
+                host_full_load_checkpoint = raw_full_load_checkpoint
             if evidence_by_id:
                 if isinstance(raw_matched, list):
                     host_verified_runtime_ids = sorted(str(item).strip() for item in raw_matched if str(item).strip())
@@ -746,7 +772,7 @@ def _validate_agent_evidence_provenance(
                     host_status_mismatch_runtime_ids.append(runtime_id)
                 ownership_fields = {
                     field
-                    for field in ("task_id", "run_id", "slice_id", "wave_id")
+                    for field in ("task_id", "run_id", "slice_id", "wave_id", "slice_contract_hash", "lease_epoch")
                     if field in evidence_claim or field in spawn_claim or field in host_claim
                 }
                 if any(
@@ -877,6 +903,7 @@ def _validate_agent_evidence_provenance(
         "host_verified_active_runtime_work_units": host_verified_active_runtime_work_units,
         "host_active_claim_mismatch_assignment_ids": host_active_claim_mismatch_assignment_ids,
         "provenance_runtime_thread_mismatch_ids": runtime_thread_mismatches,
+        "host_full_load_checkpoint": host_full_load_checkpoint,
         "host_verified_runtime_work_units": host_verified_runtime_work_units,
         "host_work_unit_mismatch_runtime_ids": host_work_unit_mismatch_runtime_ids,
         "host_status_mismatch_runtime_ids": host_status_mismatch_runtime_ids,
@@ -904,7 +931,7 @@ def _validate_pool_continuity(
         concurrency_plan.get("explicit_delegation_intent")
         or concurrency_plan.get("explicit_workflow_intent")
     )
-    live_active_pool_required = task_phase == "execution" and explicit_intent and current_active > 0
+    live_active_pool_required = task_phase in ENFORCED_PHASES and explicit_intent and current_active > 0
     remaining_verifiers = int(record.get("remaining_readonly_verifier_units") or concurrency_plan.get("remaining_readonly_verifier_units") or 0)
     verifier_wave_required = bool(concurrency_plan.get("verifier_wave_required") or record.get("verifier_wave_required"))
     roles = [str(role).lower() for role in evidence_validation.get("agent_evidence_roles", [])]
@@ -1029,6 +1056,7 @@ def _validate_pool_continuity(
         "active_agent_count_matches": active_agent_count_matches,
         "active_assignment_ids": assignment_ids,
         "active_runtime_ids": runtime_ids,
+        "active_work_unit_ids": work_unit_ids,
         "active_runtime_identity_count_matches": active_runtime_identity_count_matches,
         "active_assignment_identity_count_matches": active_assignment_identity_count_matches,
         "active_runtime_inventory_check_required": active_runtime_inventory_check_required,
@@ -1086,7 +1114,7 @@ def _validate_downshift_record(concurrency_plan: dict[str, Any]) -> dict[str, An
     }
 
 
-def _real_spawn_batch_status(concurrency_plan: dict[str, Any], evidence_work_unit_ids: list[str]) -> dict[str, Any]:
+def _real_spawn_batch_status(concurrency_plan: dict[str, Any], started_work_unit_ids: list[str]) -> dict[str, Any]:
     runnable_now = concurrency_plan.get("runnable_now")
     required_ids: list[str] = []
     if isinstance(runnable_now, list):
@@ -1101,9 +1129,9 @@ def _real_spawn_batch_status(concurrency_plan: dict[str, Any], evidence_work_uni
     except (TypeError, ValueError):
         required_count = 0
     required_ids = required_ids[:required_count]
-    evidence_id_set = {str(item) for item in evidence_work_unit_ids if str(item)}
-    started_ids = [work_unit_id for work_unit_id in required_ids if work_unit_id in evidence_id_set]
-    pending_ids = [work_unit_id for work_unit_id in required_ids if work_unit_id not in evidence_id_set]
+    started_id_set = {str(item) for item in started_work_unit_ids if str(item)}
+    started_ids = [work_unit_id for work_unit_id in required_ids if work_unit_id in started_id_set]
+    pending_ids = [work_unit_id for work_unit_id in required_ids if work_unit_id not in started_id_set]
     started_count = len(started_ids)
     pending_count = max(0, required_count - started_count)
     execution_plan_status = str(concurrency_plan.get("execution_plan_status") or "").strip().lower()
@@ -1126,13 +1154,13 @@ def _real_spawn_batch_status(concurrency_plan: dict[str, Any], evidence_work_uni
         reason = "no real spawn batch required"
     elif started_count == required_count:
         status = "satisfied"
-        reason = "all runnable batch work units have matching agent_evidence"
+        reason = "all runnable batch work units have matching completed or live host-verified assignments"
     elif started_count > 0:
         status = "partial"
-        reason = "some runnable batch work units have matching agent_evidence"
+        reason = "some runnable batch work units have matching completed or live host-verified assignments"
     else:
         status = "not_started"
-        reason = "no runnable batch work units have matching agent_evidence"
+        reason = "no runnable batch work units have matching completed or live host-verified assignments"
 
     return {
         "real_spawn_batch_start_status": status,
@@ -1146,6 +1174,18 @@ def _real_spawn_batch_status(concurrency_plan: dict[str, Any], evidence_work_uni
         "real_spawn_batch_launch_obligation": required_count > 0,
         "real_spawn_batch_blocks_solo_execution": status not in {"satisfied", "not_applicable"},
     }
+
+
+def _validate_full_load_gate(
+    concurrency_plan: dict[str, Any],
+    provenance_validation: dict[str, Any],
+    pool_validation: dict[str, Any],
+    task_phase: str,
+    concurrency_inputs: dict[str, Any],
+) -> dict[str, Any]:
+    return validate_full_load_gate(
+        concurrency_plan, provenance_validation, pool_validation, task_phase, concurrency_inputs
+    )
 
 
 def evaluate_habit_gate(
@@ -1245,6 +1285,7 @@ def evaluate_habit_gate(
         phase,
         plan_inputs,
     )
+    current_active_count = int(concurrency_plan.get("current_active_agent_count") or 0)
     downshift_validation = _validate_downshift_record(concurrency_plan)
     adaptive_status = concurrency_plan.get("adaptive_concurrency_status", "unknown")
     effective_target_count = int(concurrency_plan.get("effective_target_agent_count") or 0)
@@ -1289,8 +1330,24 @@ def evaluate_habit_gate(
             "role_group_coverage_ok_after_downshift": True,
             "role_group_downshift_reason": role_group_downshift_reason,
         }
+    explicit_live_execution = bool(
+        phase == "execution"
+        and (
+            concurrency_plan.get("explicit_delegation_intent")
+            or concurrency_plan.get("explicit_workflow_intent")
+        )
+        and current_active_count > 0
+    )
+    live_active_evidence_ok = bool(
+        explicit_live_execution
+        and current_active_count >= required_active_count
+        and pool_validation["pool_continuity_ok"]
+        and provenance_validation["active_agent_provenance_ok"]
+        and downshift_validation["downshift_record_ok"]
+    )
     evidence_ok = (
         (no_spawn_ok and pool_validation["pool_continuity_ok"] and downshift_validation["downshift_record_ok"])
+        or live_active_evidence_ok
         or (
             evidence_non_empty
             and evidence_count_explainable
@@ -1301,7 +1358,18 @@ def evaluate_habit_gate(
         )
     )
     spawn_status_ok = no_spawn_ok or spawn_status_ok
-    real_batch = _real_spawn_batch_status(concurrency_plan, evidence_validation["agent_evidence_work_unit_ids"])
+    started_work_unit_ids = list(
+        dict.fromkeys(
+            [
+                *evidence_validation["agent_evidence_work_unit_ids"],
+                *pool_validation["active_work_unit_ids"],
+            ]
+        )
+    )
+    real_batch = _real_spawn_batch_status(concurrency_plan, started_work_unit_ids)
+    full_load_gate = _validate_full_load_gate(
+        concurrency_plan, provenance_validation, pool_validation, phase, plan_inputs
+    )
     activation_status = _activation_status(
         count_ok=count_ok,
         evidence_ok=evidence_ok,
@@ -1311,21 +1379,26 @@ def evaluate_habit_gate(
     )
     satisfied = activation_status == "satisfied"
     batch_ready = real_batch["real_spawn_batch_start_status"] in {"satisfied", "not_applicable"}
-    execution_ready = satisfied and batch_ready
+    full_load_ready = full_load_gate["full_load_gate_ok"]
+    execution_ready = satisfied and batch_ready and full_load_ready
     if not satisfied:
         blocked_actions = list(BLOCKED_ACTIONS_WHEN_UNSATISFIED)
     elif not batch_ready:
         blocked_actions = list(BATCH_BLOCKED_ACTIONS_WHEN_PENDING)
+    elif not full_load_ready:
+        blocked_actions = list(FULL_LOAD_BLOCKED_ACTIONS_WHEN_PENDING)
     else:
         blocked_actions = []
     if execution_ready:
         next_actions = ["implementation may proceed through normal policy gates"]
     elif satisfied and not batch_ready:
         next_actions = ["spawn pending real batch agents", "record downshift reason if spawn is unavailable"]
+    elif satisfied and not full_load_ready:
+        next_actions = ["dispatch refill only", "refresh trusted host inventory and provenance"]
     else:
         next_actions = list(PREFLIGHT_ALLOWED_ACTIONS)
     evidence_explanation = ""
-    if not evidence_non_empty:
+    if not evidence_non_empty and not live_active_evidence_ok:
         evidence_explanation = "agent_evidence is empty"
     elif not evidence_count_matches:
         evidence_explanation = "agent_evidence count differs from spawned_agent_count; accepted only when both satisfy the requested floor"
@@ -1385,6 +1458,8 @@ def evaluate_habit_gate(
         "real_spawn_batch_status_reason": real_batch["real_spawn_batch_status_reason"],
         "real_spawn_batch_launch_obligation": real_batch["real_spawn_batch_launch_obligation"],
         "real_spawn_batch_blocks_solo_execution": real_batch["real_spawn_batch_blocks_solo_execution"],
+        "started_work_unit_ids": started_work_unit_ids,
+        **full_load_gate,
         "concurrency_plan": concurrency_plan,
         "active_agent_pool_record": concurrency_plan.get("active_agent_pool_record"),
         "pool_continuity_status": pool_validation["pool_continuity_status"],
@@ -1395,6 +1470,7 @@ def evaluate_habit_gate(
         "active_agent_count_matches": pool_validation["active_agent_count_matches"],
         "active_assignment_ids": pool_validation["active_assignment_ids"],
         "active_runtime_ids": pool_validation["active_runtime_ids"],
+        "active_work_unit_ids": pool_validation["active_work_unit_ids"],
         "active_runtime_identity_count_matches": pool_validation["active_runtime_identity_count_matches"],
         "active_assignment_identity_count_matches": pool_validation["active_assignment_identity_count_matches"],
         "active_runtime_inventory_check_required": pool_validation["active_runtime_inventory_check_required"],
@@ -1492,12 +1568,14 @@ def evaluate_habit_gate(
         "activation_status": activation_status,
         "count_status": "satisfied" if count_ok else "blocked",
         "evidence_status": "satisfied" if evidence_ok else "blocked",
+        "live_active_evidence_ok": live_active_evidence_ok,
         "agent_spawn_status_required": "satisfied-current-runnable-plan",
         "real_spawn_batch_start_status_required": "satisfied-or-not_applicable-before-solo-execution",
+        "full_load_gate_status_required": "satisfied-or-not_applicable-before-non-refill-work",
         "codex_process_name_required_before_spawn": False,
         "single_session_execution_allowed": execution_ready,
         "continuation_allowed": execution_ready,
-        "execution_ready_after_parallel_spawn_gate": execution_ready,
+        "execution_ready_after_parallel_spawn_and_full_load_gates": execution_ready,
         "blocked_actions": blocked_actions,
         "allowed_next_actions": next_actions,
         "preflight_resume_phase_allows_only": list(PREFLIGHT_ALLOWED_ACTIONS) if phase in {"preflight", "resume", "resume-preflight"} and not execution_ready else [],

@@ -94,6 +94,44 @@ def check_ultra_refill_until_exhausted(problems: list[str]) -> None:
     expect(plan.get("spawn_batch_size") == 5, f"ultra refill spawn_batch_size must be 5: {plan.get('spawn_batch_size')}", problems)
     expect(refill.get("maintain_until_exhausted") is True, "ultra refill must maintain until exhausted", problems)
     expect(refill.get("remaining_ready_work_unit_count", 0) > 0, "ultra refill must report remaining ready units", problems)
+    dispatch_contract = refill.get("host_dispatch_contract", {})
+    expect(dispatch_contract.get("host_inventory_required") is True, "full-load refill must require host inventory", problems)
+    expect(dispatch_contract.get("dispatch_ack_required") is True, "full-load refill must require dispatch acknowledgement", problems)
+    expect(
+        dispatch_contract.get("terminal_event_host_confirmation_required") is True,
+        "full-load refill must require host-confirmed terminal events",
+        problems,
+    )
+    expect(dispatch_contract.get("full_load_gate_required") is True, "full-load gate must be mandatory for an active target", problems)
+    expect(
+        dispatch_contract.get("full_load_scope") == "effective_target_agent_count",
+        "full-load scope must be the bounded effective target",
+        problems,
+    )
+    expect(dispatch_contract.get("physical_zero_gap_guarantee") is False, "planner must not claim impossible zero-gap physics", problems)
+    expect(dispatch_contract.get("host_capacity_snapshot_required") is True, "full-load refill must require trusted host capacity", problems)
+    expect(dispatch_contract.get("host_observer_in_repository") is False, "repository planner must not impersonate a Codex host observer", problems)
+    expect(
+        dispatch_contract.get("ownership_fields_required")
+        == ["task_id", "run_id", "slice_id", "slice_contract_hash", "lease_epoch"],
+        "full-load refill must bind current task/run/slice ownership",
+        problems,
+    )
+    expect(
+        dispatch_contract.get("full_load_enforced_phases")
+        == ["execution", "resume", "resume-preflight", "re-entry", "takeover"],
+        "full-load gate must cover resume and takeover paths",
+        problems,
+    )
+    expect(dispatch_contract.get("post_dispatch_inventory_epoch_required") is True, "dispatch ACK must be followed by a fresh inventory epoch", problems)
+    expect(dispatch_contract.get("checkpoint_nonce_required") is True, "full-load checkpoint must bind a request nonce", problems)
+    expect(dispatch_contract.get("inventory_epoch_monotonic_required") is True, "full-load inventory must reject replayed epochs", problems)
+    expect(dispatch_contract.get("dispatch_ack_epoch_nonnegative") is True, "dispatch ACK epoch must be nonnegative", problems)
+    expect(dispatch_contract.get("dispatch_ack_identity_unique") is True, "dispatch ACK identity must be unique", problems)
+    expect(dispatch_contract.get("invalid_inventory_blocks_dispatch") is True, "invalid inventory must block another dispatch", problems)
+    expect(
+        dispatch_contract.get("unresolved_stale_allowed_actions") == ["cleanup-or-reattach-stale", "refresh-host-inventory"],
+        "unresolved stale may only cleanup/reattach and refresh inventory", problems)
 
 
 def check_lite_refill_to_two(problems: list[str]) -> None:

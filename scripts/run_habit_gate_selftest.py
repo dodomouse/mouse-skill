@@ -10,6 +10,14 @@ from habit_gate import BLOCKED_ACTIONS_WHEN_UNSATISFIED, evaluate_habit_gate
 
 
 HABIT_PROCESS_NAME = "main-codex"
+DEFAULT_OWNERSHIP = {
+    "task_id": "task-100001",
+    "run_id": "run-1",
+    "slice_id": "slice-1",
+    "slice_contract_hash": "sha256:selftest-slice",
+    "lease_epoch": 1,
+}
+
 
 
 ROLE_SETS = {
@@ -66,6 +74,9 @@ def provenance_inputs(
         for row in (active_agents or [])
     ]
     return {
+        **DEFAULT_OWNERSHIP,
+        "full_load_checkpoint_nonce": "nonce-selftest",
+        "last_accepted_full_load_inventory_epoch": 9,
         "spawn_driver_results": [
             {
                 "status": "OK",
@@ -74,6 +85,11 @@ def provenance_inputs(
                 "runtime_agent_id": row.get("runtime_agent_id"),
                 "spawn_call_id": row.get("spawn_call_id"),
                 "work_unit_id": row.get("work_unit_id"),
+                **{
+                    field: row.get(field)
+                    for field in ("task_id", "run_id", "slice_id", "slice_contract_hash", "lease_epoch")
+                    if row.get(field) not in (None, "")
+                },
             }
             for row in [*rows, *(active_agents or [])]
         ],
@@ -84,6 +100,12 @@ def provenance_inputs(
                 str(row.get("runtime_agent_id") or row.get("spawn_call_id") or "")
                 for row in rows
             ] + live_runtime_ids,
+        },
+        "full_load_ownership": {
+            **DEFAULT_OWNERSHIP,
+            "allowed_work_unit_ids": [
+                str(row.get("work_unit_id") or "") for row in (active_agents or [])
+            ],
         },
     }
 
@@ -110,9 +132,16 @@ def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
                 "work_unit_id": str(item.get("work_unit_id") or ""),
                 "status": str(item.get("status") or "").lower(),
                 **{
-                    field: str(item.get(field) or "")
-                    for field in ("task_id", "run_id", "slice_id", "wave_id")
-                    if str(item.get(field) or "")
+                    field: str(item.get(field))
+                    for field in (
+                        "task_id",
+                        "run_id",
+                        "slice_id",
+                        "wave_id",
+                        "slice_contract_hash",
+                        "lease_epoch",
+                    )
+                    if item.get(field) not in (None, "")
                 },
             }
             for item in claim.get("active_agents", [])
@@ -120,6 +149,28 @@ def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
         ],
         key=lambda item: item["assignment_id"],
     )
+    ownership = dict(claim.get("full_load_ownership") or {})
+    capacity = int(claim.get("runtime_spawn_capacity") or 0)
+    inventory_epoch = 10
+    active_checkpoint_rows = [
+        {
+            **item,
+            "dispatch_ack_id": f"ack-{item['assignment_id']}",
+            "dispatch_ack_epoch": inventory_epoch - 1,
+            "observed_inventory_epoch": inventory_epoch,
+        }
+        for item in matched_active
+    ]
+    terminal_events = [
+        dict(item)
+        for item in claim.get("agent_terminal_events", [])
+        if isinstance(item, dict)
+    ]
+    latest_terminal = max([int(item.get("event_seq") or 0) for item in terminal_events] or [0])
+    supplied_chain = claim.get("full_load_refill_chain")
+    resolved_terminal = latest_terminal
+    if isinstance(supplied_chain, dict) and "latest_resolved_terminal_event_seq" in supplied_chain:
+        resolved_terminal = int(supplied_chain.get("latest_resolved_terminal_event_seq") or 0)
     return {
         "status": "verified",
         "verifier_source": "codex_host_runtime",
@@ -128,6 +179,27 @@ def host_provenance_verifier(claim: dict[str, Any]) -> dict[str, Any]:
         "matched_active_assignment_ids": [item["assignment_id"] for item in matched_active],
         "matched_active_runtime_ids": sorted(item["runtime_agent_id"] for item in matched_active),
         "matched_active_runtime_work_units": matched_active,
+        "full_load_checkpoint": {
+            "status": "verified",
+            "verifier_source": "codex_host_runtime",
+            "checkpoint_id": f"checkpoint-{inventory_epoch}",
+            "checkpoint_nonce": str(claim.get("full_load_checkpoint_nonce") or ""),
+            "ownership": ownership,
+            "host_capacity_snapshot": {
+                "status": "verified",
+                "snapshot_id": f"capacity-{inventory_epoch}",
+                "inventory_epoch": inventory_epoch,
+                "max_worker_slots": capacity,
+                "atomic_handoff_or_hot_standby_verified": False,
+            },
+            "active_assignments": active_checkpoint_rows,
+            "refill_chain": {
+                "latest_terminal_event_seq": latest_terminal,
+                "latest_resolved_terminal_event_seq": resolved_terminal,
+                "latest_post_dispatch_inventory_epoch": inventory_epoch,
+                "terminal_events": terminal_events,
+            },
+        },
     }
 
 
@@ -167,6 +239,7 @@ def active_pool(prefix: str, count: int) -> list[dict[str, Any]]:
             "work_unit_id": f"{prefix}:live-work-{index}",
             "status": "inflight",
             "evidence_links": [f"artifact://{prefix}/live/{index}"],
+            **DEFAULT_OWNERSHIP,
         }
         for index in range(count)
     ]
@@ -188,6 +261,7 @@ def gate(mode: str, count: int, *, spawn_status: str = "satisfied", task_agent_c
         concurrency_inputs={
             **provenance_inputs(rows, live_agents),
             "habit_mode": mode,
+            **DEFAULT_OWNERSHIP,
             "task_phase": "execution",
             "active_agent_count": count,
             "active_agents": live_agents,
@@ -462,6 +536,10 @@ def main() -> int:
     )
     if target_partial["activation_status"] != "satisfied" or target_partial["target_attainment"] != "partial":
         problems.append("floor satisfied with lower-than-desired target must remain activation satisfied + target partial")
+    if target_partial["full_load_gate_status"] != "refill_pending":
+        problems.append("under-target live pool must keep full-load gate refill_pending")
+    if target_partial["full_load_current_active_agent_count"] != 4 or target_partial["full_load_effective_target_agent_count"] != 6:
+        problems.append("full-load gate must expose the exact 4/6 saturation deficit")
     if target_partial["real_spawn_batch_start_status"] != "not_started":
         problems.append("floor satisfied + target partial must expose batch not_started separately")
     if target_partial["real_spawn_batch_required_count"] != 2:
@@ -474,7 +552,7 @@ def main() -> int:
     batch_evidence = evidence("wuyong-habit-full", 6)
     batch_evidence[4]["work_unit_id"] = "wu-0"
     batch_evidence[5]["work_unit_id"] = "wu-1"
-    target_partial_batch_live_agents = active_pool("target-partial-batch", 4)
+    target_partial_batch_live_agents = active_pool("target-partial-batch", 6)
     target_partial_batch_started = evaluate_habit_gate(
         "wuyong-habit-full",
         6,
@@ -487,7 +565,7 @@ def main() -> int:
             **provenance_inputs(batch_evidence, target_partial_batch_live_agents),
             "habit_mode": "wuyong-habit-full",
             "task_phase": "execution",
-            "active_agent_count": 4,
+            "active_agent_count": 6,
             "active_agents": target_partial_batch_live_agents,
             "runtime_spawn_capacity": 6,
             "ready_work_units": [
@@ -496,14 +574,41 @@ def main() -> int:
             ],
         },
     )
-    if target_partial_batch_started["activation_status"] != "satisfied" or target_partial_batch_started["target_attainment"] != "partial":
-        problems.append("started batch must preserve activation satisfied + target partial")
+    if target_partial_batch_started["activation_status"] != "satisfied" or target_partial_batch_started["target_attainment"] != "reached":
+        problems.append("refilled live pool must reach the effective target")
     if target_partial_batch_started["real_spawn_batch_start_status"] != "satisfied":
-        problems.append("started runnable batch must satisfy real spawn batch status")
-    if target_partial_batch_started["real_spawn_batch_started_work_unit_ids"] != ["wu-0", "wu-1"]:
-        problems.append("started runnable batch work units must match runnable_now")
+        problems.append("target-reached live pool must satisfy real spawn batch status")
+    if target_partial_batch_started["full_load_gate_status"] != "satisfied":
+        problems.append("host-verified 6/6 live pool must satisfy full-load gate")
     if target_partial_batch_started["continuation_allowed"] is not True:
-        problems.append("started runnable batch should allow continuation through normal gates")
+        problems.append("host-verified full live pool should allow continuation through normal gates")
+
+    active_only_agents = active_pool("active-only", 4)
+    active_only = evaluate_habit_gate(
+        "wuyong-habit-full",
+        4,
+        [],
+        "satisfied",
+        "execution",
+        cleanup_result=cleanup_ok(),
+        provenance_verifier=host_provenance_verifier,
+        concurrency_inputs={
+            **provenance_inputs([], active_only_agents),
+            "habit_mode": "wuyong-habit-full",
+            "task_phase": "execution",
+            "active_agent_count": 4,
+            "active_agents": active_only_agents,
+            "runtime_spawn_capacity": 4,
+            "ready_work_units": [
+                ready_unit(f"active-only-ready-{index}", f"scope-{index}", f"scope-{index}")
+                for index in range(4)
+            ],
+        },
+    )
+    if active_only["live_active_evidence_ok"] is not True:
+        problems.append("trusted active assignments must be first-class live execution evidence")
+    if active_only["full_load_gate_status"] != "satisfied" or active_only["continuation_allowed"] is not True:
+        problems.append("active-only 4/4 trusted live pool must satisfy full-load continuation")
 
     missing_cleanup = evaluate_habit_gate("wuyong-habit-full", 4, evidence("wuyong-habit-full", 4), "satisfied", "execution")
     if missing_cleanup["activation_status"] == "satisfied" or missing_cleanup["cleanup_gate_blocks_activation"] is not True:

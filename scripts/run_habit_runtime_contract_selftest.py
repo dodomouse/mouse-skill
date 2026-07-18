@@ -8,6 +8,11 @@ from typing import Any
 
 from habit_agent_cleanup_gate import evaluate_cleanup_gate
 from habit_gate import evaluate_habit_gate
+from run_habit_gate_selftest import (
+    active_pool as strict_active_pool,
+    host_provenance_verifier as strict_host_provenance_verifier,
+    provenance_inputs as strict_provenance_inputs,
+)
 
 PROCESS_NAME = "main-codex"
 
@@ -89,6 +94,17 @@ def verified_gate(
     concurrency_inputs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     rows = evidence(mode, count)
+    live_agents = strict_active_pool(f"runtime-{mode}", count)
+    strict_inputs = {
+        **strict_provenance_inputs(rows, live_agents),
+        "habit_mode": mode,
+        "task_phase": phase,
+        "active_agent_count": count,
+        "active_agents": live_agents,
+        "runtime_spawn_capacity": count,
+    }
+    if concurrency_inputs:
+        strict_inputs.update(concurrency_inputs)
     return evaluate_habit_gate(
         mode,
         count,
@@ -97,8 +113,8 @@ def verified_gate(
         phase,
         cleanup_result=cleanup_result,
         codex_process_name=PROCESS_NAME,
-        provenance_verifier=host_provenance_verifier,
-        concurrency_inputs={**provenance_inputs(rows), **(concurrency_inputs or {})},
+        provenance_verifier=strict_host_provenance_verifier,
+        concurrency_inputs=strict_inputs,
     )
 
 

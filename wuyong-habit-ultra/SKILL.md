@@ -49,6 +49,8 @@ cleanup_previous_slice_agents_before_spawn: true
 - ultra 只增强当前 active slice 内并发，不让不同 Playdown slices 无序并发，不恢复 Supervisor、broker、bridge、tmux、browser UI 或旧 worktree scheduler。
 - role-only checklist、同会话角色扮演、重复 id、空 evidence 或 partial spawn 不是 `agent_evidence`。真实 evidence 必须含唯一 `runtime_agent_id` 或 `spawn_call_id`。
 - 缺失 floor agents 的运行不得写成 satisfied；同时不得把 declared target 误写成无条件物理硬 floor。应报告实际 effective 数量与证据。
+- execution、resume、resume-preflight、re-entry 与 takeover 阶段启用 fail-closed Full Load Gate：受信宿主 capacity snapshot 必须与 planner runtime capacity 完全一致，live assignments 必须绑定当前 task/run/slice/Slice Contract/lease、唯一 assignment/runtime/work unit、唯一 dispatch ACK、checkpoint nonce 和单调递增 inventory watermark。普通有效 deficit 才允许补位；identity/inventory 无效时禁止继续派发，未解析 `stale` 只允许 cleanup/reattach。低于 `effective_target_agent_count`、checkpoint 重放或 terminal→replacement ACK→更新后 inventory 链未闭合时，状态只能是 `refill_pending|stale_checkpoint|host_capacity_mismatch|ownership_unverified|refill_chain_unverified|host_capability_required|live_pool_unverified`，并阻断非允许动作。
+- “端到端满载”只允许表述为 `host-observable scheduling checkpoints within effective target`。本仓库不包含真实 Codex host observer；宿主 connector 缺失时必须 fail closed。没有宿主原子 terminal→dispatch 或 hot standby 证明时，`physical_always_full_guaranteed=false`；不得承诺物理时间上绝无瞬时空槽。
 
 ## 允许降级原因与补位
 

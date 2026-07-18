@@ -146,6 +146,9 @@
       "awaiting_result_ledger_required": true,
       "completion_wait_mode": "any",
       "continuous_refill_dispatch_mode": "event-driven",
+      "dispatch_ack_required": true,
+      "dispatch_ack_epoch_nonnegative": true,
+      "dispatch_ack_identity_unique": true,
       "contract_release": "V7.4",
       "dependency_aware_waves_required": true,
       "duplicate_dispatch_prevention_required": true,
@@ -160,9 +163,37 @@
         "followup_task",
         "spawn_agent"
       ],
+      "host_inventory_required": true,
+      "full_load_gate": "fail-closed-effective-target",
+      "full_load_enforced_phases": [
+        "execution",
+        "resume",
+        "resume-preflight",
+        "re-entry",
+        "takeover"
+      ],
+      "full_load_guarantee_scope": "host-observable-scheduling-checkpoints",
+      "host_capacity_snapshot_required": true,
+      "checkpoint_nonce_required": true,
+      "host_observer_in_repository": false,
+      "inventory_epoch_monotonic_required": true,
+      "invalid_inventory_blocks_dispatch": true,
+      "ownership_fields_required": [
+        "task_id",
+        "run_id",
+        "slice_id",
+        "slice_contract_hash",
+        "lease_epoch"
+      ],
+      "post_dispatch_inventory_epoch_required": true,
+      "unresolved_stale_allowed_actions": [
+        "cleanup-or-reattach-stale",
+        "refresh-host-inventory"
+      ],
       "is_runtime_scheduler": false,
       "metadata_enforcement_only": true,
       "no_wave_barrier_before_refill": true,
+      "physical_zero_gap_guarantee": false,
       "refill_dispatch_required_fields": [
         "required_slots",
         "required_work_unit_ids",
@@ -178,6 +209,7 @@
         "spawn_batch_size"
       ],
       "slice_start_cleanup_required_before_spawn": true,
+      "terminal_event_host_confirmation_required": true,
       "slot_refill_scheduling": {
         "enabled": true,
         "required_slots_field": "required_slots",
@@ -257,7 +289,7 @@
       "version_file": "wuyong-habit-ultra/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.8"
+    "version": "0.9"
   },
   "validation": {
     "commands": [

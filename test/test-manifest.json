@@ -434,6 +434,63 @@
         "CI reserves enough job time to run both full and full-install protected gates without changing their internal semantic timeouts."
       ],
       "updated_at": "2026-07-15T00:00:00Z"
+    },
+    {
+      "acceptance": [
+        "Full Load Gate fails closed unless a trusted host checkpoint proves planner capacity, current task/run/slice ownership, exact live identities, unique dispatch ACKs, and a fresh inventory epoch.",
+        "Execution, resume, re-entry, and takeover cannot continue below the effective target; invalid inventories cannot dispatch more agents, and unresolved stale assignments allow only cleanup or reattach.",
+        "Terminal refill requires host-confirmed event details, replacement dispatch ACK, and a strictly newer post-dispatch inventory before the effective target is verified.",
+        "Checkpoint nonce and monotonic inventory watermark reject replay, while missing host observer capability remains host_capability_required and never becomes a physical zero-gap claim."
+      ],
+      "case_id": "v86-habit-full-load-host-checkpoint-20260718",
+      "command": "python3 scripts/run_habit_full_load_gate_selftest.py",
+      "last_result": "pass",
+      "source_change": [
+        "scripts/habit_concurrency.py",
+        "scripts/habit_full_load_gate.py",
+        "scripts/habit_gate.py",
+        "scripts/run_habit_continuous_refill_selftest.py",
+        "scripts/run_habit_full_load_gate_selftest.py",
+        "scripts/run_habit_gate_selftest.py",
+        "scripts/run_habit_runtime_contract_selftest.py"
+      ],
+      "source_test_mappings": [
+        {
+          "case_type": "regression",
+          "source_file": "scripts/habit_concurrency.py",
+          "test_files": [
+            "scripts/run_habit_continuous_refill_selftest.py",
+            "scripts/run_habit_full_load_gate_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_habit_continuous_refill_selftest.py && python3 scripts/run_habit_full_load_gate_selftest.py"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/habit_full_load_gate.py",
+          "test_files": [
+            "scripts/run_habit_full_load_gate_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_habit_full_load_gate_selftest.py"
+        },
+        {
+          "case_type": "regression",
+          "source_file": "scripts/habit_gate.py",
+          "test_files": [
+            "scripts/run_habit_full_load_gate_selftest.py",
+            "scripts/run_habit_gate_selftest.py",
+            "scripts/run_habit_runtime_contract_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_habit_full_load_gate_selftest.py && python3 scripts/run_habit_gate_selftest.py && python3 scripts/run_habit_runtime_contract_selftest.py"
+        }
+      ],
+      "test_files": [
+        "scripts/run_habit_continuous_refill_selftest.py",
+        "scripts/run_habit_full_load_gate_selftest.py",
+        "scripts/run_habit_gate_selftest.py",
+        "scripts/run_habit_runtime_contract_selftest.py"
+      ],
+      "type": "regression",
+      "updated_at": "2026-07-18T00:00:00Z"
     }
   ],
   "generated_case_count": 11274,

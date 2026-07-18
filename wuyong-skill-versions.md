@@ -14,13 +14,13 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "description": "唯一公开任务入口：无菜单完成指令分析、策略/路径边界、恢复承接、workflow admission、delegation handoff 与 Verification Gate。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "2.32"
+      "version": "2.33"
     },
     {
       "description": "公开 Ultra modifier：映射到 canonical wuyong-habit + profile=ultra，固定声明 target 8、effective 0..8、Downshift 与持续补位。",
       "name": "wuyong-habit-ultra",
       "path": "wuyong-habit-ultra",
-      "version": "0.8"
+      "version": "0.9"
     },
     {
       "description": "确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与 evidence provenance，并审查静态图谱。",

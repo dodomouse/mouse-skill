@@ -43,6 +43,8 @@ desired target 建议按 `reserved_control_agents + semantic_shard_count + addit
 
 当前 wave 的 `spawn_batch_size` 是真实 launch obligation；当 delegation 能力可用、work units 互不冲突且容量允许时，必须尽量并发启动该 batch。少于该 batch 时必须输出 pending work unit ids、`real_spawn_batch_start_status` 和 downshift reason，且不得把单会话执行写成 ultra satisfied execution。
 
+Full Load Gate 是比 batch start 更严格的宿主证据门禁：`real_spawn_batch_start_status=satisfied` 只说明批次有真实派发，不能单独允许继续。execution、resume、re-entry 与 takeover 都必须使用同一宿主 checkpoint 核验 capacity、当前 ownership、live identity、dispatch ACK、inventory epoch 和 terminal→replacement→post-dispatch inventory 链；只有 `full_load_gate_status=satisfied` 后才允许非补位工作。仓库内没有真实 Codex host observer，宿主 connector 缺失时必须 `host_capability_required`。若宿主无法证明原子 handoff/hot standby，只能证明宿主可观察检查点满载，必须输出 `physical_always_full_guaranteed=false`。
+
 ## Evidence / Verification
 
 Agent evidence 是 activation 和 coverage evidence，不是完成证明。完成仍必须通过 Verification Gate。raw evidence 只进入显式 `ARTIFACT_ROOT`；缺失时 blocked。
