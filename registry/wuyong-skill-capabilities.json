@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-07-18T03:26:03Z",
+  "generated_at": "2026-07-25T18:29:38Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -21,20 +21,18 @@
       "public_entry": true,
       "public_modifier": false,
       "requires_user_confirmation": [
-        "explicit scaffold gate",
-        "explicit publish gate",
-        "commit package",
-        "push when not explicitly requested by the user",
-        "PR creation",
-        "ordinary non-interrupt desktop input requires desktop-input-authorized:<exact-input>"
+        "material business decision",
+        "repository-external or production boundary",
+        "credential, irreversible migration, paid service or destructive data boundary",
+        "Git or publish action not already requested by the user"
       ],
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:b20910d905f806f9f526bc225a2c8f287ff021e48c0d5bfe879786a204c4e4fe",
+      "source_hash": "sha256:4d5b09518afb145b680cd38f28dc3cd016b64ecfe805d25cbf5e637767d5b245",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "2.33",
+      "version": "3.0",
       "wizard_branches": []
     },
     {
@@ -60,10 +58,10 @@
       "risk_level": "high",
       "role": "execution-mode",
       "runs_commands": true,
-      "source_hash": "sha256:32c7cb86a5d499ab4397cfba1a291450a4c4d3310b02c8d8c8f18a9a4ae5f0ff",
+      "source_hash": "sha256:0e874407c911ce456912438506f04652108620f9e697487fd55b0535fdb7a86a",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "0.9",
+      "version": "1.0",
       "wizard_branches": [
         "code-analysis",
         "large-playdown"
@@ -91,7 +89,7 @@
       "risk_level": "medium",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:703222e26b3cfb8f6719543048f6be067f2d07d683437134c0948fa741d36252",
+      "source_hash": "sha256:4d46f1dcd9b851eb938cd92d760bc41be8a35081cacc3973b0118e1679dc15bd",
       "sync_status": "PASS",
       "uses_git": false,
       "version": "0.9",
@@ -139,7 +137,7 @@
       ]
     },
     {
-      "activation_priority": "required",
+      "activation_priority": "conditional",
       "capability_path": "wuyong-workflow-runtime/skill.capability.json",
       "direct_activation_allowed": true,
       "discoverable": true,
@@ -162,49 +160,15 @@
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:557744cd5e426423d54e953cc0facce7b2bcadbcfc518f1a9c82b651ccccbba1",
+      "source_hash": "sha256:96f055e4e91632033bba20d6b2ae59190e08620f95a22a95bb4fdb006cde7edd",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "1.5",
+      "version": "2.0",
       "wizard_branches": [
         "code-analysis",
         "large-playdown",
         "takeover",
         "small-task"
-      ]
-    },
-    {
-      "activation_priority": "conditional",
-      "capability_path": "wuyong-optimize-test/skill.capability.json",
-      "direct_activation_allowed": true,
-      "discoverable": true,
-      "may_access_credentials": false,
-      "may_access_network": false,
-      "may_commit": false,
-      "may_push": false,
-      "name": "wuyong-optimize-test",
-      "normalization_target": "task-wizard+route_modifier=test-cochange",
-      "path": "wuyong-optimize-test",
-      "public_entry": false,
-      "public_modifier": false,
-      "requires_user_confirmation": [
-        "before waiving tests",
-        "before writing outside <IMPLEMENTATION_ROOT>/test",
-        "before changing runner configuration",
-        "before commit or push"
-      ],
-      "risk_level": "medium",
-      "role": "execution-support",
-      "runs_commands": true,
-      "source_hash": "sha256:e4e0a284ea98bcd1a6bbca63e5d45dea5f515effdc990ac245515b00f6a8d9f2",
-      "sync_status": "PASS",
-      "uses_git": false,
-      "version": "0.2",
-      "wizard_branches": [
-        "bugfix",
-        "small-task",
-        "large-playdown.vertical-slice",
-        "publish.push"
       ]
     },
     {
@@ -230,7 +194,7 @@
       "risk_level": "medium",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:44f5e5da7330642c0472d926c3c815abd0bbc874ac42a514c945c5207cc9d3ab",
+      "source_hash": "sha256:bc52e60c1ae39587c32d07648011b0385cea099a23e7e2d767cd3cfc5f117125",
       "sync_status": "PASS",
       "uses_git": false,
       "version": "0.3",

@@ -1,7 +1,12 @@
 {
   "work_units": [
     {
-      "allowed_paths": [
+      "acceptance": [
+        "returns a structured summary"
+      ],
+      "dependencies": [],
+      "integration_owner": "integration-owner",
+      "owned_paths": [
         "."
       ],
       "expected_output": "summary",

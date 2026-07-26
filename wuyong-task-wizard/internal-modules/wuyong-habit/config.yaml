@@ -1,66 +1,48 @@
 canonical_skill: wuyong-habit
-profiles:
-  lite:
-    baseline_target_agents: 2
-  full:
-    baseline_target_agents: 4
-  ultra:
-    baseline_target_agents: 8
 
 compatibility_entries:
   wuyong-habit-lite:
-    forced_profile: lite
-    compatibility_entry: true
+    normalized_profile_hint: lite
   wuyong-habit-full:
-    forced_profile: full
-    compatibility_entry: true
+    normalized_profile_hint: full
   wuyong-habit-ultra:
-    forced_profile: ultra
-    compatibility_entry: true
+    normalized_profile_hint: ultra
 
-adaptive_concurrency:
-  enabled: true
-  static_agent_cap_enabled: false
-  mode_hard_ceiling: null
-  baseline_is_preference_not_hard_floor: true
-  legal_downshift_below_baseline: true
-  execution_plan_status_values:
-    - allowed
-    - blocked
-    - planning_required
-  spawn_decision_values:
-    - spawn
-    - no_spawn
-    - blocked
-    - planning_required
+delegation:
+  parallel_only_for_independent_work_units: true
+  default_when_host_unavailable: single_agent_fallback
+  block_when_host_unavailable_only_if_real_parallel_required: true
+  required_assignment_fields:
+    - assignment_id
+    - runtime_agent_id_or_spawn_call_id
+    - work_unit_id
+    - status
+    - result_reference
+  required_work_unit_fields:
+    - work_unit_id
+    - owned_paths
+    - dependencies
+    - acceptance
 
-lifecycle:
-  cleanup_previous_slice_agents_before_spawn: true
-  cleanup_status_required:
-    - satisfied
-    - not_needed
-  fresh_cohort_per_slice: true
-  previous_slice_evidence_satisfies_next_slice: false
+conflict_control:
+  owned_path_overlap_serializes: true
+  shared_mutable_state_serializes: true
+  dependency_must_be_satisfied_before_dispatch: true
+  inflight_assignment_remains_in_conflict_checks: true
+
+worktree:
+  default: current-workspace
+  optional_when:
+    - concurrent writes
+    - large high-risk change
+    - dirty workspace requires isolation
 
 evidence:
-  agent_pool_continuity_gate: true
-  active_agent_pool_record_required: true
-  downshift_record_required_when_explicit_delegation_no_spawn: true
-  serial_critical_section_requires_followup_verifier_wave: true
   roleplay_evidence_allowed: false
   real_subagent_evidence_required_for_spawn_claims: true
+  worker_result_is_evidence_input_only: true
 
 publish_boundary:
-  publish_intent_values:
-    - none
-    - commit
-    - commit_and_push
-  commit_authorization_values:
-    - pending
-    - confirmed
-  push_authorization_values:
-    - pending
-    - confirmed
   worker_agents_commit: false
   worker_agents_push: false
   force_push_allowed: false

@@ -26,7 +26,6 @@ NORMALIZATION_TARGETS = {
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
     "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),
     "wuyong-workflow-runtime": ("task-wizard+route_modifier=workflow-runtime", "workflow-runtime", None),
-    "wuyong-optimize-test": ("task-wizard+route_modifier=test-cochange", "test-cochange", None),
     "wuyong-loop-task": ("task-wizard+route_modifier=bounded-loop", "bounded-loop", None),
     "wuyong-habit-ultra": ("task-wizard+habit_profile=ultra", None, "ultra"),
 }

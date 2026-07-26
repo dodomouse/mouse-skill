@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/verification-evidence.schema.json",
+  "title": "Wizard Verification Evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "acceptance_criteria",
+    "command_results",
+    "evidence"
+  ],
+  "properties": {
+    "acceptance_criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "criterion",
+          "status"
+        ],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "criterion": {"type": "string", "minLength": 1},
+          "status": {
+            "enum": [
+              "pass",
+              "partial",
+              "blocked",
+              "unverified",
+              "waived_by_user"
+            ]
+          },
+          "command_ids": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": true
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": true
+          },
+          "waiver": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scope", "reason", "authorized_by"],
+            "properties": {
+              "scope": {"type": "string", "minLength": 1},
+              "reason": {"type": "string", "minLength": 1},
+              "authorized_by": {"const": "user"}
+            }
+          }
+        }
+      }
+    },
+    "command_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "command",
+          "returncode",
+          "output_checked"
+        ],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "command": {
+            "oneOf": [
+              {"type": "string", "minLength": 1},
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "string", "minLength": 1}
+              }
+            ]
+          },
+          "returncode": {"type": "integer"},
+          "output_checked": {"const": true}
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source_type",
+          "command_id",
+          "reference",
+          "sha256"
+        ],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "source_type": {"const": "command_output"},
+          "command_id": {"type": "string", "minLength": 1},
+          "reference": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "changed_files": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "allowed_paths": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  }
+}

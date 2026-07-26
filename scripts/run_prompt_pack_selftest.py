@@ -40,16 +40,17 @@ PACK_REQUIRED_MARKERS = {
         "py -3 scripts\\run_all_checks.py",
     ),
     "task-wizard": (
-        "public menu removed",
-        "public_menu_count: 0",
+        "唯一公开任务入口",
+        "不显示固定菜单",
         "Instruction Analysis",
         "Direct Execution",
-        "Managed Workflow",
-        "default_method_provider: native-codex",
-        "superpowers_default_enabled: false",
-        "explicit-user-engineering-request",
-        "current-repository-only",
-        "Policy Decision",
+        "Optional Runtime Admission",
+        "minimum_model_class: strong-agentic-coding-model",
+        "weak_model_compatibility: best-effort",
+        "零可见/持久化计划",
+        "零例行确认",
+        "普通 repo-scoped 工程请求内部允许",
+        "Authorization Boundary",
         "Verification Gate",
         "约每 30 秒",
         "结果",
@@ -141,6 +142,27 @@ PACK_REQUIRED_MARKERS = {
         "verified / likely / unverified",
     ),
 }
+
+PACK_REQUIRED_MARKERS["task-wizard"] = (
+    "唯一公开任务入口",
+    "不显示固定菜单",
+    "Instruction Analysis",
+    "Direct Execution",
+    "Optional Runtime Admission",
+    "minimum_model_class: strong-agentic-coding-model",
+    "weak_model_compatibility: best-effort",
+    "零可见/持久化计划",
+    "零例行确认",
+    "普通 repo-scoped 工程请求内部允许",
+    "Authorization Boundary",
+    "Verification Gate",
+    "约每 30 秒",
+    "结果",
+    "主要修改",
+    "验证结果",
+    "剩余风险",
+    "force push 永久阻断",
+)
 
 
 def read_text(path: Path) -> str:

@@ -1,0 +1,14 @@
+# Risk Matrix
+
+仅在需要展开 Wizard 的执行决策时读取本文件；普通 Direct Execution 不在启动时加载。
+
+| 信号 | Testing | Review | Isolation |
+| --- | --- | --- | --- |
+| 文档、静态配置、局部低风险修改 | verify | self | current-workspace |
+| 稳定 Bug、普通业务逻辑 | regression | self | current-workspace |
+| 协议、算法、状态机、公共 API | tdd / contract | independent | risk-driven |
+| 安全、认证、权限、迁移 | negative / rollback | independent | worktree |
+| 跨模块大重构、并发、资源生命周期 | regression / integration | independent | worktree |
+| UI 视觉、硬件集成 | render / E2E / HIL | risk-driven | risk-driven |
+
+只有不同选择会改变业务结果、触及高风险授权边界或缺少必要业务规则时才询问用户。技术实现存在多个合理选择时，由模型自主选择并在结果中说明关键取舍。

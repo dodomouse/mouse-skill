@@ -111,6 +111,11 @@ CREATE TABLE IF NOT EXISTS habit_runs (
   ended_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  real_parallel_required INTEGER NOT NULL DEFAULT 0,
+  delegation_mode TEXT NOT NULL DEFAULT 'single_agent_fallback'
+    CHECK(delegation_mode IN ('single_agent_fallback', 'parallel_independent')),
+  delegation_status TEXT NOT NULL DEFAULT 'allowed'
+    CHECK(delegation_status IN ('allowed', 'blocked')),
   FOREIGN KEY(process_id) REFERENCES codex_processes(process_id)
 );
 
@@ -143,6 +148,12 @@ CREATE TABLE IF NOT EXISTS habit_agents (
   evidence_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  assignment_id TEXT,
+  owned_paths_json TEXT NOT NULL DEFAULT '[]',
+  dependencies_json TEXT NOT NULL DEFAULT '[]',
+  acceptance_json TEXT NOT NULL DEFAULT '[]',
+  integration_owner TEXT,
+  result_reference TEXT,
   FOREIGN KEY(habit_run_id) REFERENCES habit_runs(habit_run_id),
   FOREIGN KEY(process_id) REFERENCES codex_processes(process_id)
 );
@@ -155,6 +166,10 @@ ON habit_agents(process_id);
 
 CREATE INDEX IF NOT EXISTS idx_habit_agents_work_unit
 ON habit_agents(habit_run_id, work_unit_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_agents_assignment
+ON habit_agents(habit_run_id, assignment_id)
+WHERE assignment_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_habit_agents_scope_key
 ON habit_agents(habit_run_id, scope_key, status);

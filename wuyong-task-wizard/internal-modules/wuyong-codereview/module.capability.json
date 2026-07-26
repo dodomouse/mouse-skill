@@ -102,8 +102,6 @@
   "scheduling": {
     "activation_priority": "likely",
     "compatible_skills": [
-      "wuyong-change-impact-reviewer",
-      "wuyong-verification-orchestrator",
       "wuyong-knowledge-router",
       "wuyong-knowledge-distiller",
       "wuyong-closeout-sync"

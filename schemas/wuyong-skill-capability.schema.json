@@ -61,6 +61,37 @@
       ],
       "type": "object"
     },
+    "model_compatibility": {
+      "additionalProperties": false,
+      "properties": {
+        "minimum_model_class": {
+          "const": "strong-agentic-coding-model",
+          "type": "string"
+        },
+        "optimized_for": {
+          "items": {
+            "enum": [
+              "gpt-5.6-sol",
+              "stronger-successor-models"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "weak_model_compatibility": {
+          "const": "best-effort",
+          "type": "string"
+        }
+      },
+      "required": [
+        "minimum_model_class",
+        "optimized_for",
+        "weak_model_compatibility"
+      ],
+      "type": "object"
+    },
     "notes": {
       "additionalProperties": false,
       "properties": {
@@ -480,27 +511,40 @@
         "adaptive_concurrency_contract": {
           "type": "object"
         },
-        "event_driven_slot_refill": {
-          "type": "object"
-        },
-        "agent_floor": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "baseline_target_agents": {
-          "oneOf": [
-            {
-              "minimum": 0,
+        "bounded_recovery": {
+          "additionalProperties": false,
+          "properties": {
+            "evidence_links_required": {
+              "type": "boolean"
+            },
+            "failure_fingerprint_required": {
+              "type": "boolean"
+            },
+            "max_iterations": {
+              "minimum": 1,
               "type": "integer"
             },
-            {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "type": "object"
+            "no_progress_limit": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "same_failure_limit": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "unknown_outcome_reconciliation_required": {
+              "type": "boolean"
             }
-          ]
+          },
+          "required": [
+            "max_iterations",
+            "same_failure_limit",
+            "no_progress_limit",
+            "failure_fingerprint_required",
+            "unknown_outcome_reconciliation_required",
+            "evidence_links_required"
+          ],
+          "type": "object"
         },
         "compatible_modules": {
           "items": {
@@ -521,10 +565,167 @@
           "type": "array"
         },
         "delegation_decision_gate": {
+          "additionalProperties": false,
+          "properties": {
+            "assignment_identity_required": {
+              "type": "boolean"
+            },
+            "default_without_real_delegation": {
+              "const": "single_agent_fallback",
+              "type": "string"
+            },
+            "one_inflight_assignment_per_runtime": {
+              "type": "boolean"
+            },
+            "owned_paths_required": {
+              "type": "boolean"
+            },
+            "path_conflict_action": {
+              "enum": [
+                "serialize",
+                "block"
+              ],
+              "type": "string"
+            },
+            "real_identity_fields": {
+              "items": {
+                "enum": [
+                  "runtime_agent_id",
+                  "spawn_call_id"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "real_parallel_required_without_host": {
+              "const": "blocked",
+              "type": "string"
+            },
+            "worker_result_is_completion_evidence": {
+              "const": false,
+              "type": "boolean"
+            },
+            "work_unit_independence_required": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "work_unit_independence_required",
+            "owned_paths_required",
+            "assignment_identity_required",
+            "real_identity_fields",
+            "one_inflight_assignment_per_runtime",
+            "path_conflict_action",
+            "default_without_real_delegation",
+            "real_parallel_required_without_host",
+            "worker_result_is_completion_evidence"
+          ],
+          "type": "object"
+        },
+        "delegation": {
+          "additionalProperties": false,
+          "properties": {
+            "block_only_when": {
+              "const": "real_parallel_required",
+              "type": "string"
+            },
+            "host_unavailable_default": {
+              "const": "single_agent_fallback",
+              "type": "string"
+            },
+            "parallel_only_when": {
+              "items": {
+                "enum": [
+                  "independent_work_units",
+                  "no_shared_write_state",
+                  "no_path_conflict",
+                  "dependencies_satisfied"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "required_identity": {
+              "items": {
+                "enum": [
+                  "assignment_id",
+                  "runtime_agent_id_or_spawn_call_id"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "parallel_only_when",
+            "required_identity",
+            "host_unavailable_default",
+            "block_only_when"
+          ],
           "type": "object"
         },
         "evidence_cache": {
           "type": "string"
+        },
+        "execution_defaults": {
+          "additionalProperties": false,
+          "properties": {
+            "delegation": {
+              "enum": [
+                "single-agent",
+                "parallel-independent"
+              ],
+              "type": "string"
+            },
+            "isolation": {
+              "enum": [
+                "current-workspace",
+                "worktree"
+              ],
+              "type": "string"
+            },
+            "mode": {
+              "enum": [
+                "direct",
+                "managed"
+              ],
+              "type": "string"
+            },
+            "plan_visibility": {
+              "enum": [
+                "internal-by-default",
+                "brief-visible"
+              ],
+              "type": "string"
+            },
+            "runtime_artifacts": {
+              "enum": [
+                "none",
+                "persisted-managed"
+              ],
+              "type": "string"
+            },
+            "user_confirmations": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "mode",
+            "isolation",
+            "delegation",
+            "plan_visibility",
+            "runtime_artifacts",
+            "user_confirmations"
+          ],
+          "type": "object"
         },
         "habit_mode_requirement": {
           "enum": [

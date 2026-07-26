@@ -129,10 +129,10 @@ Require-File "scripts/workflow_orchestrator.py"
 Require-File "scripts/workflow_wizard_bridge.py"
 Require-File "scripts/workflowd.py"
 Require-File "scripts/auto_agent_driver.py"
-Require-File "../scripts/run_workflow_runtime_release_readiness.py"
+Require-File "scripts/release_readiness.py"
 
 $version = (Get-Content -LiteralPath (Join-Path $skillDir "VERSION") -Raw -Encoding UTF8).Trim()
-if ($version -ne "1.5") { Fail "VERSION must be 1.5" }
+if ($version -ne "2.0") { Fail "VERSION must be 2.0" }
 
 $null = Get-Content -LiteralPath (Join-Path $skillDir "skill.capability.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
@@ -144,12 +144,18 @@ Require-Contains "SKILL.md" "no-runtime-artifact"
 Require-Contains "SKILL.md" "contract-required"
 Require-Contains "SKILL.md" "full-runtime"
 Require-Contains "SKILL.md" "active_slice_limit: 1"
-Require-Contains "SKILL.md" "requested_habit_profile: lite | full | ultra | auto"
-Require-Contains "SKILL.md" "habit_profile_authority: wuyong-habit"
 Require-Contains "SKILL.md" "wuyong-runtime-foundation.spawn-driver"
 Require-Contains "SKILL.md" "runtime_agent_id|spawn_call_id"
 Require-Contains "SKILL.md" "role checklist"
+Require-Contains "SKILL.md" "delegation_decision: single_agent_fallback"
+Require-Contains "SKILL.md" "real_parallel_required=true"
 Require-Contains "SKILL.md" "## Bounded Recovery"
+Require-Contains "SKILL.md" "max_iterations: 10"
+Require-Contains "SKILL.md" "same_failure_limit: 3"
+Require-Contains "SKILL.md" "no_progress_limit: 2"
+Require-Contains "SKILL.md" "failure fingerprint"
+Require-Contains "SKILL.md" "unknown-outcome reconciliation"
+Require-Contains "SKILL.md" "evidence links"
 Require-Contains "SKILL.md" "## Resume 与 Evidence"
 Require-Contains "SKILL.md" "partial|blocked|unverified"
 Require-Contains "SKILL.md" "completion_authority: Verification Gate"
@@ -236,7 +242,7 @@ Require-Contains "skill.capability.json" "current_features"
 Require-Contains "skill.capability.json" "admission-before-artifact"
 Require-Contains "skill.capability.json" "workflowd"
 Require-Contains "skill.capability.json" "auto_agent_driver"
-Require-Contains "../scripts/run_workflow_runtime_release_readiness.py" "workflow-runtime-release"
+Require-Contains "scripts/release_readiness.py" "workflow-runtime-release-readiness-v2"
 Require-Contains "templates/wizard-workflow-intent.schema.json" "selected_menu_branch"
 Require-Contains "templates/wizard-workflow-intent.schema.json" '"1"'
 Require-Contains "templates/wizard-workflow-intent.schema.json" '"6"'
@@ -332,11 +338,6 @@ if missing_features:
         Remove-Item -LiteralPath $metadataCheckPath -Force -ErrorAction SilentlyContinue
     }
     Invoke-Python3 "scripts/sync_skill_capabilities.py" "--skill" "wuyong-workflow-runtime" "--check" | Out-Null
-    $forbiddenPattern = 'Open' + 'Test|open' + 'test|OPEN' + '_TEST|open' + '-test'
-    $matches = Get-ChildItem -LiteralPath $repoDir -Recurse -File -Force |
-        Where-Object { $_.FullName -notmatch "\\.git\\" -and $_.FullName -notmatch "__pycache__" -and $_.FullName -notmatch "\\codex_artifact\\" -and $_.FullName -notmatch "\\codex_context\\" } |
-        Select-String -Pattern $forbiddenPattern -CaseSensitive
-    if ($matches) { Fail "forbidden project-specific term found" }
 } finally {
     Pop-Location
 }

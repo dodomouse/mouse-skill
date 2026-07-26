@@ -4,6 +4,9 @@
     "readonly": "auto-host-readonly",
     "write": "host-mediated-gated"
   },
+  "host_unavailable_default": "single_agent_fallback",
+  "real_parallel_required_without_host": "blocked",
+  "worktree_isolation_policy": "risk-driven",
   "forbidden_operations": [
     "force push",
     "worker agents commit",

@@ -2,7 +2,15 @@
 
 ## Purpose
 
-`$wuyong-task-wizard` 是唯一公开任务入口。public menu removed；`public_menu_count: 0`。先做 Instruction Analysis，再默认使用 native Codex 连续执行。外部方法 provider、Managed Workflow 和持久化均按需启用。
+`$wuyong-task-wizard` 是唯一公开任务入口。用户直接描述任务；Wizard 面向原生强 Agent 编码模型，不显示固定菜单。
+
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
+```
 
 Canonical calls：
 
@@ -15,7 +23,7 @@ $wuyong-task-wizard $wuyong-loop-task <task>
 
 ## Use When
 
-用户通过唯一公开入口描述仓库分析、bugfix、功能实现、重构、测试、长任务、恢复或显式发布动作时使用。普通任务 Direct Execution；只有显式或确有必要时进入 Managed Workflow。
+用户通过唯一公开入口描述仓库分析、bugfix、功能实现、重构、测试、长任务、恢复或显式发布动作时使用。普通任务 Direct Execution；只有显式或确有必要时进入 Optional Runtime Admission。
 
 ## Variables
 
@@ -26,28 +34,32 @@ $wuyong-task-wizard $wuyong-loop-task <task>
 
 ## Prompt
 
-1. 解析目标、仓库、分支、范围、交付物、显式 modifier、读写意图与高风险信号。不要显示固定菜单。
+Wizard 只承担以下六项职责：
+
+1. Instruction Analysis
+2. Risk Classification
+3. Authorization Boundary
+4. Optional Runtime Admission
+5. Verification Gate
+6. Final Reporting
+
+执行时遵守：
+
+1. 解析目标、仓库、范围、交付物、显式 modifier、读写意图、验收标准和高风险信号。不要显示固定菜单。
 2. 工程动词“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”视为当前仓库内普通读写和本地验证授权，不二次确认。
-3. 只读分析、healthcheck、单 bug、小功能、单模块/文档/测试修改和依赖明确的中等任务走 Direct Execution：调查 → 修改 → 验证 → 输出。不得强制 workflow artifact、任务号、context/artifact root 或 closeout copy。
-4. 只有显式 `$wuyong-workflow-runtime`、`$wuyong-loop-task`、多阶段长任务、持久化恢复、bounded recovery 或多个确需协调的 work units 才走 Managed Workflow。执行 `admission-before-artifact`。
-5. 默认方法配置：
+3. 只读分析、healthcheck、单 bug、小功能、单模块、文档、测试和依赖明确的中等任务走 Direct Execution：调查 → 修改 → 验证 → 报告。
+4. Direct Execution 固定为零可见/持久化计划、零例行确认、零 runtime artifact；不分配任务号，不创建 context/artifact root，不写 closeout copy，默认单 Agent 连续执行。
+5. 技术分析、内部计划、实现、调试、测试和普通自审由原生模型完成，不建立新的 Wizard 职责或认知型 module。
+6. 只有显式 Workflow/Loop、跨会话恢复、多阶段持久化、有界恢复，或多个依赖满足、无共享写状态且路径不冲突的独立 work unit 才通过 Optional Runtime Admission。
+7. work-unit 拆分和调度只发生在准入后。宿主支持真实 subagent 时并发独立 work unit；不支持时回退单 Agent 连续执行。只有用户把真实并行设为硬前提时才阻断。
+8. 测试发现复用项目原生结构与 runner，包括 `tests/`、`test/`、语言惯例、构建配置和项目测试工程；不规定统一测试目录。行为修改必须关联测试、有效替代验证或明确 waiver。
+9. 稳定 bug 需要回归用例；协议、算法、状态机适合 TDD；安全、认证、权限需要 Negative Case；UI、配置、硬件和文档使用能证明行为的原生验证。
+10. 普通小改动由实施者自审。只有公共接口/协议/持久化、安全/权限、并发/资源生命周期、数据迁移、大范围跨模块重构、发布/合并准备或用户明确要求时，强制独立 Review。
+11. 普通 repo-scoped 工程请求内部允许。仓库外写入、凭据/系统配置、生产、不可逆变化、大规模数据删除、付费服务、目标范围无法确定和未授权发布动作才显示 `needs_user_decision|block`；force push 永久阻断。
+12. Verification Gate 是 completion authority。每项 Acceptance 必须映射到真实命令、完整退出码和可定位 Evidence；无法证明时写 `partial|blocked|unverified|waived_by_user`，不得写 `pass`。
+13. 长任务约每 30 秒输出简短进度，不输出大段控制面状态。
 
-```yaml
-default_method_provider: native-codex
-external_method_provider_policy: explicit-or-opt-in
-superpowers_default_enabled: false
-superpowers_required: false
-```
-
-6. 默认不生成 Superpowers `MethodInvocation`、不查 host catalog/trust、不加载 external adapter、不在 `required_route_skills` 加 `superpowers`。只有显式“使用 Superpowers”、具体 `superpowers:*`、`superpowers_enabled=true` 或兼容 modifier 才选择 adapter。
-7. 显式 provider 不可用时简短说明并 native fallback；只有“必须使用，否则不要继续”才 block。provider 无完成或发布权限。
-8. 普通 repo-scoped Policy Decision 内部记为 `allow / explicit-user-engineering-request / current-repository-only`。仓库外写入、凭据/系统配置、生产、不可逆迁移、大规模数据删除、付费服务、目标仓库不明和未授权发布动作才显示 `needs_user_decision|block`。force push 永久 block。
-9. 简单行为修改使用轻量 acceptance/regression/verification；复杂协议、迁移、安全、状态机使用完整 Test Oracle。Bugfix 要稳定复现、根因、最小修复和回归验证，但不机械强制完整 TDD。
-10. 仅跨模块/接口/协议/持久化/并发/资源/安全/大 diff/发布或用户要求时强制独立 review。
-11. Verification Gate 是 completion authority：只有真实命令输出和 exit code 可支持 pass；无法验证写 `unverified|partial|blocked`。
-12. 长任务约每 30 秒输出简短进度，不输出大段 gate 状态。
-
-scaffold、commit、push、PR 与 publish 只作为 explicit optional gate；用户已经明确请求相应动作时不重复询问。
+scaffold、commit、push、PR 与 publish 只作为 explicit optional gate；用户已明确请求相应动作时不重复询问。
 
 ### Default Output Shape
 
@@ -58,4 +70,4 @@ scaffold、commit、push、PR 与 publish 只作为 explicit optional gate；用
 剩余风险（仅存在时）
 ```
 
-详细机器状态仅在 Managed Workflow 的 JSON/artifact 中保存，不作为普通用户输出。默认不 commit、不 push、不创建 PR；用户原始请求已明确相应动作时不重复询问。
+默认不 commit、不 push、不创建 PR。最终报告必须列出实际修改文件、实际运行的验证命令及结果。

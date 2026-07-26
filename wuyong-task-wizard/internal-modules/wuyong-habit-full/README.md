@@ -1,17 +1,5 @@
 # wuyong-habit-full
 
-Compatibility entry for:
+这是 `wuyong-habit` 的旧输入兼容模块。它只提供 `normalized_profile_hint: full`，不定义固定 Agent 数、角色覆盖或强制满载。
 
-```yaml
-canonical_skill: wuyong-habit
-forced_profile: full
-compatibility_entry: true
-```
-
-Use `$wuyong-habit-full` only as an explicit legacy alias. The canonical implementation is shared with `wuyong-habit + profile=full`.
-
-## 自检
-
-```bash
-bash wuyong-task-wizard/internal-modules/wuyong-habit-full/scripts/self-test.sh
-```
+长任务是否进入 Managed Workflow，由 Wizard 根据恢复、持久化与真实独立 Work Unit 决定。

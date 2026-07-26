@@ -7,34 +7,14 @@ import json
 from typing import Any
 
 from command_guard_engine import classify_user_command
-from habit_concurrency import habit_policy
 
 
 def stable(data: dict[str, Any]) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def assert_habit_policy(mode: str, expected_floor: int, problems: list[str], *, expected_ceiling: int | None = None) -> None:
-    policy = habit_policy(mode)
-    if policy is None:
-        problems.append(f"{mode} habit policy must exist")
-        return
-    if policy.get("agent_floor") != expected_floor:
-        problems.append(f"{mode} agent floor must be {expected_floor}")
-    if policy.get("baseline_target") != expected_floor:
-        problems.append(f"{mode} baseline target must be {expected_floor}")
-    if policy.get("adaptive_concurrency") is not True:
-        problems.append(f"{mode} must use adaptive concurrency")
-    if policy.get("mode_hard_ceiling") != expected_ceiling:
-        problems.append(f"{mode} mode hard ceiling must be {expected_ceiling!r}")
-
-
 def main() -> int:
     problems: list[str] = []
-
-    assert_habit_policy("wuyong-habit-lite", 2, problems)
-    assert_habit_policy("wuyong-habit-full", 4, problems)
-    assert_habit_policy("wuyong-habit-ultra", 8, problems, expected_ceiling=8)
 
     run_tests = classify_user_command("跑测试", active_task_no="123456")
     if run_tests["same_task_command_guard_status"] != "blocked_until_resume_gate":
@@ -45,19 +25,19 @@ def main() -> int:
         problems.append("verification command must require a Pollable Verification Plan")
     if run_tests["codex_process_name_status"] != "optional":
         problems.append("same-task command must treat Codex process name as optional metadata")
-    if run_tests["next_habit_mode"] != "wuyong-habit" or run_tests["next_habit_profile"] != "lite" or run_tests["next_agent_floor"] != 2:
-        problems.append("same-task command must default to canonical habit profile lite baseline 2")
+    if run_tests["next_habit_mode"] != "wuyong-habit" or run_tests["next_habit_profile"] != "lite" or run_tests["next_agent_floor"] is not None:
+        problems.append("same-task command must preserve profile metadata without a fixed agent floor")
 
     pytest_case = classify_user_command("pytest", wizard_session_active=True)
     if pytest_case["verification_command_guard_status"] != "blocked_until_resume_gate":
         problems.append("pytest in active wizard session must block until resume gate")
     if pytest_case["habit_gate_required"] is not True or pytest_case["next_habit_mode"] != "wuyong-habit" or pytest_case["next_habit_profile"] != "lite":
         problems.append("active wizard command must require canonical lite habit gate by default")
-    if pytest_case["next_agent_floor"] != 2:
-        problems.append("active wizard command must use lite baseline 2")
+    if pytest_case["next_agent_floor"] is not None:
+        problems.append("active wizard command must not create a fixed agent floor")
 
     inherited_full = classify_user_command("pytest", active_task_no="123456", inherited_habit_mode="wuyong-habit-full")
-    if inherited_full["next_habit_mode"] != "wuyong-habit" or inherited_full["next_habit_profile"] != "full" or inherited_full["next_agent_floor"] != 4:
+    if inherited_full["next_habit_mode"] != "wuyong-habit" or inherited_full["next_habit_profile"] != "full" or inherited_full["next_agent_floor"] is not None:
         problems.append("same-task command must preserve inherited full habit profile")
     if inherited_full["habit_gate_args"].get("inherited_habit_mode") != "wuyong-habit-full":
         problems.append("same-task command must emit habit_gate_args with inherited full mode")
@@ -67,9 +47,9 @@ def main() -> int:
         explicit_full["habit_gate_required"] is not True
         or explicit_full["next_habit_mode"] != "wuyong-habit"
         or explicit_full["next_habit_profile"] != "full"
-        or explicit_full["next_agent_floor"] != 4
+        or explicit_full["next_agent_floor"] is not None
     ):
-        problems.append("explicit full text must require canonical habit gate even without active task")
+        problems.append("explicit full text must preserve profile metadata without a fixed agent floor")
     if explicit_full["habit_gate_args"].get("requested_mode") != "wuyong-habit-full":
         problems.append("explicit full text must set habit_gate_args.requested_mode")
     if explicit_full["codex_process_name_status"] != "optional":
@@ -80,11 +60,15 @@ def main() -> int:
         explicit_ultra["habit_gate_required"] is not True
         or explicit_ultra["next_habit_mode"] != "wuyong-habit"
         or explicit_ultra["next_habit_profile"] != "ultra"
-        or explicit_ultra["next_agent_floor"] != 8
+        or explicit_ultra["next_agent_floor"] is not None
     ):
-        problems.append("explicit ultra text must require habit gate with ultra baseline 8")
+        problems.append("explicit ultra text must preserve profile metadata without a fixed agent floor")
     if explicit_ultra["habit_gate_args"].get("requested_mode") != "wuyong-habit-ultra":
         problems.append("explicit ultra text must set habit_gate_args.requested_mode")
+    if explicit_ultra["habit_gate_args"].get("delegation_mode") != "single_agent_fallback":
+        problems.append("command guard must default to single_agent_fallback")
+    if explicit_ultra["habit_gate_args"].get("fixed_agent_target_status") != "not_applicable":
+        problems.append("command guard must mark fixed agent targets not applicable")
 
     explain = classify_user_command("解释一下", active_task_no="123456")
     if explain["same_task_command_guard_status"] != "blocked_until_resume_gate":

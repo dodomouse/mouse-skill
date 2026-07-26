@@ -1,273 +1,242 @@
 # AGENTS.md
 
-## Repository role
+## 仓库定位
 
-This repository is an AI-readable and AI-maintained personal Codex skill source repository. It maintains Wu Yong's repo-managed `wuyong-*` skill source and the local control plane around those skills.
+本仓库是面向 AI 读取和维护的个人 Codex skill 源码仓库，维护吴勇自管理的根级 `wuyong-*` skill 源码及其所需的本地运行支持。
 
-`README.md` remains the entry and navigation document. This file is the short project-level execution rule file for Codex and general agents.
+`README.md` 始终是 AI 入口和导航文档，必须先读。本文件包含 Codex 和通用 agent 的简短项目级执行规则。仅在通过 Claude Code 操作或需要 Claude 专属指导时读取 `CLAUDE.md`。
 
-## First file to read
+## 设计基线
 
-Always read `README.md` first when asked to use this repository, install skills from this repository, or understand Wu Yong's skills.
+本仓库面向强自主工程模型设计：
 
-After README, read this file for execution constraints. Read `CLAUDE.md` only when operating through Claude Code or when Claude-specific workflow guidance is needed.
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
+```
 
-## Public entry
+不得为了兼容弱模型而保留会增加默认强模型成本的低颗粒认知流程。普通工程任务不要求预写实现计划、重复解释阶段、逐步骤确认、每个微小任务分配一个 agent 或重复形式化 review。
 
-The only public task entry is `wuyong-task-wizard`.
+## 公开入口与 Wizard 合同
 
-## Output language policy
+唯一公开任务入口是：
 
-All user-visible outputs must use Simplified Chinese by default. This includes narration, menus, numbered choices, status sections, progress updates, reports, closeout summaries, review findings, and final answers. Only proper nouns and text that must remain exact for fidelity may stay in the original form, such as code identifiers, file paths, commands, API names, field names, quoted user input, and raw evidence excerpts. Do not switch generated prose to English unless the user explicitly requests an English output for that turn.
+```text
+$wuyong-task-wizard <task>
+```
 
-`wuyong-task-wizard` does not display a fixed public menu. The user describes the task directly; the wizard performs Instruction Analysis, then selects an internal route template. Agent-friendly scaffold and commit / push / PR / publish are explicit optional routes / gates that require a direct user request and their own authorization checks. Do not turn `wuyong-task-context`, `wuyong-closeout-sync`, `wuyong-correction-memory`, `wuyong-policy-enforcer`, or other internal support skills into user-facing required choices. Users should not need to remember internal skill names.
+用户直接描述目标。不得展示固定公开菜单、要求 route id，或把内部支持名称变成面向用户的选择。显式 workflow、bounded loop 或 habit 输入由 Wizard 归一化，不建立另一个公开生命周期。
 
-Internal skills are lazy-loaded by route and phase. Do not load every skill at startup.
+Wizard 恰好承担六项职责：
 
-Native Codex is the default method executor. Superpowers is disabled and not required unless the user explicitly requests Superpowers, calls a concrete `superpowers:*` skill, sets `superpowers_enabled=true`, or uses a compatible explicit modifier. Default routes must not inspect the Superpowers host catalog/trust state, generate a Superpowers MethodInvocation, or add `superpowers` to `required_route_skills`. An unavailable explicitly selected provider falls back to native Codex unless the user explicitly requires it as a hard precondition.
+1. Instruction Analysis
+2. Risk Classification
+3. Authorization Boundary
+4. Optional Runtime Admission
+5. Verification Gate
+6. Final Reporting
 
-Ordinary readonly analysis, healthcheck, single bugfix, small feature, single-module/document/test changes and clear medium work use Direct Execution: inspect, change, verify, report. They do not require Workflow Admission, task numbers, `codex_context`, `codex_artifact`, closeout reports or final artifact copies. Managed Workflow is reserved for explicit workflow/loop modifiers, multi-stage long work, persistence/resume/takeover, bounded recovery or genuinely coordinated work units.
+原生 `GPT-5.6 Sol+` 执行是默认执行者。Wizard 不规定模型如何思考、写计划、写代码或逐行调试，也不要求每个任务都创建文档、workflow、agent 或 worktree。
 
-Engineering verbs such as 修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造 authorize related reads, writes and local validation inside the current target repository. Do not ask again for routine design, file edits, tests or phase continuation. Ask only for missing information that materially changes correctness or crosses a high-risk boundary.
+## 输出语言
 
-Multi-process Supervisor / broker / bridge / worktree control-plane skills have been removed from this repository. `-s` / `--supervisor` may remain parse-compatible, but it must report `blocked-control-plane-removed`, must not output broker console commands, must not launch or attach workers, and must fall back to ordinary slice-first task-wizard routes when multi-process collaboration is not available.
+所有面向用户的叙述、状态更新、报告、review 和最终答复默认使用简体中文。为保持准确性，代码标识符、命令、路径、API 名、配置键、专有名词、引用输入和原始证据摘录可保留原文。仅在用户明确要求时使用英文说明。
 
-No `-s` / `--supervisor` means non-supervisor mode: `supervisor_requested=false`, `worker_mode_required=false`, `worker_cohort_required=false`, `supervisor_worker_mode=not-required`, and `supervisor_worker_gate_status=not-required`. Do not infer or auto-upgrade to Supervisor mode from task size, 第 5 项 route, playdown, previous context, or internal decomposition; task size only chooses the ordinary wizard route, habit mode, playdown plan/full execution, or a recommendation to restart with `-s` / `--supervisor`.
+## 不可弱化的强约束
 
-Wizard lifecycle is latched for the current Codex process after `$wuyong-task-wizard` activation until the user explicitly exits wizard mode. Direct Execution may remain single-agent and artifact-free. Managed Workflow or an explicit habit modifier resolves canonical `wuyong-habit` with a lite / full / ultra profile only when runnable work units exist; then clean up visible habit-managed runtime subagents from the prior segment and ask `wuyong-runtime-foundation.spawn-driver` for real delegation. lite / full / ultra use baseline preferences 2 / 4 / 8, not unconditional hard floors; actual effective count is bounded by materialized work units, runtime capacity, risk, conflict, task ceiling and verification capacity. Refill is event-driven: any managed agent producing a slot-release event (`completed`, `failed`, `closed`, `cancelled`, or `cleaned`) releases one slot and must immediately trigger a ready-queue rescan without waiting for the rest of its batch or wave. `stale` is not a slot-release event; cleanup or reattach must succeed before that slot can be reused. While ready independent work remains and no allowed downshift reason exists, keep the active pool at the effective target; prefer `followup_task` to reuse the completed idle agent thread, then fall back to `spawn_agent` when reuse is unavailable. Every dispatch must bind a unique host-verified `assignment_id` and a real `runtime_agent_id` or `spawn_call_id`: assignment identifies one delegation, while runtime identity proves the real agent thread. One runtime thread may be reused serially, but it must never hold two inflight assignments, and active / inflight work units must remain in conflict checks until their slot-release event is recorded. If the host cannot provide real subagent delegation, report `spawn_driver_status=host_capability_required` and mark activation partial / blocked; do not represent same-session role play or checklist output as real agent evidence. When the host exposes model routing, prefer `gpt-5.6` for complex coordination and verification and allow `gpt-5.6-terra` for lightweight read-only scans; routing availability or latency must not delay an otherwise runnable refill. Long-running wizard / habit work must print progress about every 30 seconds.
+- 禁止在浏览器中启动 OpenTest。处理 OpenTest、AutoTest 或 `opentest` 相关项目时，不得通过 Browser、Playwright、Chrome、Edge、`browser_navigate`、`start http://127.0.0.1:9010...` 或同类入口打开 OpenTest 页面。只能使用已运行的桌面客户端、用户明确指定的 `OpenTest.exe`、既有 REST/gRPC/CDP 连接或项目后端 adapter；只确认状态时先检查现有进程、端口和健康状态。此限制不阻止按任务需要验证 AutoTest 管理前端和运行中心。
+- 永久禁止“诊断门禁”。不得在产品、构建、启动、存储准入或运行时路径中增加仅由诊断探针、诊断工具、私有符号可用性或环境标记决定的阻断门禁。诊断只能采集和报告证据，不得改变产品状态、替代必需测试或被计作验收 PASS。
+- 未经用户明确命令，不得创建新 Git 分支。不得因功能开发、修复、隔离、计划、提交、推送或 PR 自行创建分支。
+- 不得运行 force push，不得把 secret、token、cookie、密码、私钥或私有 session 材料写入仓库。
 
+## 默认直接执行（Direct Execution）
 
-On Windows, use `py -3 scripts/codex_tui_keymap_guard.py --format json` to check whether the current Codex profile disables the `Ctrl+T` transcript overlay. Repository Windows installation (`.\install.ps1` / `.\platform\windows\install.ps1`) runs this check in check-only mode by default and does not write `config.toml`; use `--fix-codex-tui-keymap` only when the user explicitly wants the installer to write the keymap fix, or `--skip-codex-tui-keymap-check` to skip the guard. Outside the install route, writing the user `config.toml` still requires explicit `--fix`.
+普通只读分析、healthcheck、单个 bugfix、小功能、单模块或文档修改、普通测试工作，以及依赖清楚的中等任务使用 Direct Execution：
 
-V5.8 removed the former Supervisor browser UI, public HTTP server, browser-facing endpoints, and browser-launch shortcut surface from task-wizard. The user has explicitly authorized one narrow replacement: `wuyong-task-wizard` may auto-open a local Wizard management page for Task Queue Gate input. This page may use a localhost-only, token-gated task queue API that writes only the resolved `task-queue.json`; it must not expose Supervisor Web UI, LAN/public HTTP, arbitrary file writes, browser automation for execution, tmux / terminal / browser control, worker launch, commit, push, or PR actions. Supervisor evidence and session inspection still stays in CLI, session files, final reports, evidence index, and broker console commands. Manual worker result validate/stage/ingest/repair remains a CLI capability and must not be routed through any browser facade.
+```text
+Instruction Analysis
+→ Risk Classification / Authorization Boundary
+→ Native Execution
+→ Verification Gate
+→ Final Reporting
+```
 
-### V8.0 Runtime Foundation Policy
+Direct Execution 默认：
 
-`wuyong-runtime-foundation` is the new shared infrastructure layer for runtime core, spawn driver, worktree adapter, agent result cache and runner primitives. It is not a restoration of the old Supervisor / broker / bridge / worktree scheduler.
+- 只在内部形成必要计划；不显示、不持久化，也不要求用户批准；
+- 不创建任务编号、`codex_context`、`codex_artifact`、runtime ledger 或其他 artifact；
+- 不进入 Managed Workflow，不启动 reviewer agent，也不创建 worktree；
+- 连续执行当前仓库内的调查、修改、测试和验证，0 次额外确认；
+- 只有真实业务歧义或实质风险边界才暂停询问。
 
-Foundation components may be used only through Slice Contract, Policy Decision, Path Boundary, Runtime Observation Contract, Verification Gate and the relevant publish / ownership gates. `worktree-adapter` is a feature-gated Git isolation adapter. `spawn-driver` is a feature-gated agent delegation adapter. `agent-result-cache` stores evidence inputs, not completion claims. `runner-primitives` are fixed deterministic primitives; do not run AI-generated arbitrary scripts by default.
+修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造等工程动词，授权在当前目标仓库内执行相关读取、写入和本地验证。不得为常规设计、编辑、测试或阶段继续重复询问。
 
-`runtime-core` writes raw artifacts only to `ARTIFACT_ROOT`. The project-local runtime foundation code root is `<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation`; raw runtime artifacts are under `<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime`. Worker agents do not commit or push, and force push remains forbidden.
+仅在用户明确要求计划、工作跨仓库或复杂模块边界、必须披露高风险步骤、必须定义真实并行 ownership、需要跨会话恢复，或长任务需要方向性进度时展示短计划。存在多个合理技术方案本身不是中断执行的理由。
 
-## Local source boundary
+## 托管工作流（Managed Workflow）与委派
 
-The local source boundary is the root-level `wuyong-*` skill directories registered in the fenced JSON registry inside `wuyong-skill-versions.md`.
+仅在以下情况使用 Managed Workflow：用户显式要求 workflow、bounded loop 或持久化；多阶段工作需要跨会话恢复；存在多个真实、独立且需要协调的 work units；或需要带持久化证据的有界恢复。
 
-Do not look for, restore, generate, or maintain non-`wuyong-*` local skill source in this repository.
+Managed Workflow 保留：
 
-When deciding versions or repo-managed skill paths, read `wuyong-skill-versions.md` first, then read each skill's `VERSION` file if needed. `registry/wuyong-skill-capabilities.json` is derived capability metadata, not the version source of truth.
+```yaml
+max_iterations: 10
+same_failure_limit: 3
+no_progress_limit: 2
+```
 
-## Do not vendor third-party skills
+持久化路径使用：
 
-Third-party skills are not vendored here. Record third-party skill information only in `EXTERNAL_SKILLS.md`, `upstream-audits/`, or `external-projects/`.
+```text
+CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context
+ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact
+```
 
-Do not copy third-party source, generated wrappers, or external skill installers into this repository unless the user explicitly authorizes a local maintenance change.
+`CONTEXT_ROOT` 存储摘要、handoff、manifest 和 artifact links。原始日志、trace、截图、视频、JSON dump 和二进制证据进入 `ARTIFACT_ROOT`。Direct Execution 不创建这两个根目录。
 
-## Required files and registries
+`TASK_CONTEXT_ROOT` 只保存全局轻量任务索引、resume、lease、registry、snapshot 和链接。持久化 Managed Workflow 的 `CONTEXT_ROOT` 与 `ARTIFACT_ROOT` 必须位于当前 `<IMPLEMENTATION_ROOT>`；不得回退到旧全局 context/artifact。`KNOWLEDGE_ROOT` 仍是全局、proposal-first，未经治理和用户确认不得把 proposal 宣称为 verified knowledge。
 
-Every repo-managed `wuyong-*` skill must have:
+初始化项目运行根时使用：
+
+```bash
+python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py init-project-runtime-roots --implementation-root <IMPLEMENTATION_ROOT> --project-slug <project_slug> --format json
+```
+
+该命令不得覆盖已有 `README.md` 或 `AGENTS.md`，不得分配任务号、写入原始证据或创建项目级 `codex_knowledge`。
+
+并发只允许用于没有共享写状态或路径冲突的独立 work units。每次派发必须绑定唯一 ownership、验收条件、`assignment_id`，以及真实的 `runtime_agent_id` 或 `spawn_call_id`。一个 runtime thread 不得同时持有两个 inflight assignments。
+
+没有真实 delegation 能力时，自动由单 agent 继续执行，不得阻断普通任务。只有用户明确把真实并行设为硬前提时才报告 `blocked`。不得把角色扮演、checklist 或同会话模拟表示为真实 subagent 证据。Worker agent 不 commit、不 push，其输出也不能替代 Verification Gate 证据。
+
+Runtime Foundation 只提供运行核心、Worktree Adapter、真实委派合同、Agent Result Cache 和固定 Runner Primitives。它必须受 Slice Contract、Policy Decision、Path Boundary、Runtime Observation Contract、Verification Gate 和发布/ownership gate 控制；不得恢复旧 Supervisor、broker、bridge 或 worktree scheduler。Runtime 原始产物只写 `ARTIFACT_ROOT`，项目内实现位于 `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/`。
+
+## 工程规则
+
+### 缺陷修复（Bugfix）
+
+先复现 bug 或建立可信失败信号。收集证据、定位最可能的根因、每次验证一个主要假设、完成最小安全修复，并运行回归验证。同一失败指纹连续三次失败后，停止叠加补丁并重新评估架构、环境或假设。
+
+### 原生测试发现
+
+发现并复用项目原生测试结构，不强制统一的 `test/` 根目录。例如：
+
+- `tests/` 或 `test/`
+- `src/test/java/` 或 `src/test/kotlin/`
+- `*.spec.ts` 或 `*.test.ts`
+- `*_test.go`
+- Rust inline tests
+- CMake test targets
+- `*.Tests` projects
+
+根据风险选择测试方法：稳定 bug 使用回归测试；协议、算法和状态机在适合时使用 TDD；公共 API 使用契约测试；安全、认证和权限使用 negative cases；迁移使用正向、边界和回滚验证；普通逻辑使用行为测试；UI 使用 render 或 E2E 证据；配置使用 build、启动或解析检查。
+
+行为修改必须有 source/test mapping、有效替代验证或明确的 `waived_by_user` 范围。Waiver 不是 verified 证据。
+
+### 评审（Review）
+
+普通小改动由实施者检查 diff、相关测试和明显影响。以下情况必须进行独立 review：
+
+- 公共接口、协议或持久化格式；
+- 安全、权限或认证；
+- 并发或资源生命周期；
+- 数据迁移；
+- 大范围跨模块重构；
+- 合并或发布准备；
+- 用户明确要求。
+
+接受、修改或反驳 review 意见前，先根据仓库事实进行验证。
+
+## Superpowers 遗留输入
+
+`Superpowers` 只作为遗留输入标记处理：
+
+```yaml
+legacy_request: superpowers
+normalized_to: wizard-strict-execution
+external_provider_called: false
+```
+
+归一化后按当前 Wizard 合同执行，不建立独立的 Superpowers 执行路径或依赖。
+
+## 仓库边界
+
+本地源码边界是 `wuyong-skill-versions.md` fenced JSON registry 中登记的根级 `wuyong-*` 目录。不得在本仓库创建、恢复或维护非 `wuyong-*` 本地 skill 源码，也不得 vendor 第三方 skill 源码。
+
+每个 repo-managed skill 必须包含：
 
 - `SKILL.md`
 - `VERSION`
 - `skill.capability.json`
-- an entry in the fenced JSON registry in `wuyong-skill-versions.md`
+- `wuyong-skill-versions.md` 中的登记项
 
-Capability registry rules:
+版本 registry 是 source of truth，其次是各 skill 的 `VERSION`。`registry/wuyong-skill-capabilities.json` 是生成的 metadata，不是版本权威。修改 skill 时遵循 `CUSTOM_SKILL_SPEC.md`。
 
-- Per-skill metadata lives in each `skill.capability.json`.
-- `registry/wuyong-skill-capabilities.json` is generated and checked by scripts.
-- Do not edit generated capability registry content as the source of truth.
-- `wuyong-optimize-test` is a repo-managed Test Co-change Gate / execution-support skill. It may be explicitly called or lazy-loaded by task-wizard, but it must not become a public wizard menu item.
+编辑必须保持范围明确。不得把 README 的入口角色移入本文件或 `CLAUDE.md`。不得向仓库文件写入 secret 或私有 session 材料。
 
-## Common commands
+## 验证与证据
 
-Use the root healthcheck first for repository-level validation:
+按变更范围运行验证。根级文档 healthcheck 通常是：
+
+```bash
+python3 scripts/run_all_checks.py --mode quick
+```
+
+更广泛的 skill、registry、prompt pack 或验证逻辑变更还可能需要：
 
 ```bash
 python3 scripts/validate_skills.py
 python3 scripts/docs_list.py
-python3 scripts/run_all_checks.py --mode quick
-python3 scripts/run_validate_skills_selftest.py
-python3 scripts/run_docs_list_selftest.py
-python3 scripts/run_safe_commit_selftest.py
-python3 scripts/run_codereview_selftest.py
-python3 scripts/run_sync_codex_prompts_selftest.py
-python3 scripts/run_communication_artifact_gate_selftest.py
-python3 scripts/run_human_ownership_gate_selftest.py
-python3 scripts/run_security_review_trigger_selftest.py
-python3 scripts/run_test_oracle_contract_selftest.py
-python3 scripts/run_runtime_observation_contract_selftest.py
-python3 scripts/run_aiskill_effectiveness_metrics_selftest.py
-python3 scripts/run_all_checks.py --mode full --format json --summary-only
-python3 scripts/run_all_checks.py --include-install
-python3 scripts/run_all_checks.py --include-current-install
 python3 scripts/wuyong_skill_versions.py verify
-python3 scripts/wuyong_skill_versions.py verify --check-installed
 python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_skill_capability_registry.py --check
 python3 scripts/run_trigger_eval_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
+python3 scripts/run_all_checks.py --mode full --format json --summary-only
 ```
 
-On a Windows host where SafeNet-style protected bytes make
-`scripts/run_tracked_python.py` repeatedly inspect repo-local `.pyc` files,
-use `py -3 scripts/run_all_checks_protected.py <same arguments>`. This is a
-thin environment launcher for the canonical `run_all_checks.py`; it disables
-implicit bytecode writes and uses a random external owner directory plus a
-nested pycache. POSIX owner/mode and both post-creation identities are checked;
-prefix tampering after claim fails closed. Normal and child-failure exits remove
-the complete claimed directory; recovery only removes the fixed path or a
-directly relocated same-identity child of the fixed temp root. Deeper/escaped
-relocations are ownership-ambiguous and preserved instead of recursively scanned.
-Setup runs no child/plugin code;
-an active same-identity actor racing the initial `mkdir`/identity read is outside
-this compatibility launcher's threat model and must not be described as covered.
-Because protected Windows Git tests can legitimately exceed the
-canonical 300-second outer watchdog, the launcher supplies the existing
-`--check-timeout-seconds 600` option unless the caller already set a CLI or
-environment override (including an unambiguous argparse abbreviation). It does
-not change internal test timeouts, the check plan, or completion rules. Normal UTF-8 workspaces may continue to use
-`run_all_checks.py` directly.
+Windows 主机如果因 SafeNet 类保护字节导致普通检查重复扫描 repo-local `.pyc`，使用：
 
-## Validation policy
+```powershell
+py -3 scripts/run_all_checks_protected.py <与 canonical run_all_checks.py 相同的参数>
+```
 
-Run validation that matches the change scope. For documentation-only changes to root agent rules and README navigation, `python3 scripts/run_all_checks.py --mode quick` is normally sufficient.
+该入口只建立仓库外随机 owner/pycache 目录并委派 canonical 检查，不放宽内部测试、超时或完成标准。正常 UTF-8 工作区继续使用 `run_all_checks.py`。
 
-If you change capability metadata, generated registry files, prompt packs, skill files, version registration, or validation scripts, run the relevant checks listed above. For broad skill or registry changes, prefer `python3 scripts/run_all_checks.py --mode full --format json --summary-only`; write full JSON to an artifact/log file when detailed tails are needed.
+在 Windows 上检查当前 Codex profile 是否禁用 `Ctrl+T` transcript overlay：
 
-Do not write `partial`, `blocked`, or `unverified` as `pass`. Completion claims require actual command evidence or an explicit `unverified` statement.
+```powershell
+py -3 scripts/codex_tui_keymap_guard.py --format json
+```
 
-## Editing rules
+安装器默认只检查、不写 `config.toml`；只有用户明确要求时才使用 `--fix-codex-tui-keymap`，显式跳过时使用 `--skip-codex-tui-keymap-check`。
 
-Keep edits scoped to the requested files and the repository's existing structure. Do not move README's entry role into AGENTS or CLAUDE. Keep release history and architecture narrative in README and `WUYONG_SKILL_CLUSTER.md`.
+Verification evidence 来自实际运行相关测试、lint、typecheck、build 或其他验收命令，并检查其输出和退出状态。计划、cache、worker 报告、自审和 checklist 不能替代证据。不得把 `partial`、`blocked`、`unverified` 或 `waived_by_user` 标为 `pass`。
 
-When adding or modifying a skill, follow `CUSTOM_SKILL_SPEC.md`. New repo-managed skills must be named `wuyong-*`, live at the repository root, and update `wuyong-skill-versions.md`.
+存在 diff 时，在最终收口前执行 Change Impact Review。Direct Execution 可在内存中维护 acceptance matrix 和完成决定，不得仅为证明 gate 已发生而创建 artifact。
 
-Do not write secrets, tokens, cookies, passwords, private keys, or private session material into repository files.
+Runtime Observation Contract 只允许受控的只读日志、healthcheck、console、network trace、进程、端口和脱敏只读数据观察。任何会改变状态的观察、写凭据或生产动作仍需独立 Policy Decision 与用户授权；原始观察必须留在 `ARTIFACT_ROOT`。
 
-## Path and evidence policy
+## Git 策略
 
-Raw evidence, raw logs, traces, terminal transcripts, screenshots, videos, JSON dumps, and binary artifacts must not be written into Markdown-only context.
+默认不 commit、不 push。除非用户直接要求创建分支，否则不得创建分支。不得 force push。
 
-`TASK_CONTEXT_ROOT` remains a global lightweight task index for task numbers, resume, leases, registry, snapshots, and links. Do not make it project-level.
+用户直接要求 commit、push 或两者，即只授权所点名的动作和范围。仅在 package 含义不清、包含允许范围外路径，或请求的动作未获授权时再次询问。用户指定 release branch 时留在该分支。
 
-For persisted Managed Workflow, resume/takeover, bounded loop or explicit context-saving tasks, `CONTEXT_ROOT` must be `<IMPLEMENTATION_ROOT>/codex_context` and `ARTIFACT_ROOT` must be `<IMPLEMENTATION_ROOT>/codex_artifact`. Direct Execution does not create them. Existing global `context_root` / `artifact_root`, environment values, and explicit external roots are ignored diagnostics for persisted wizard state.
-
-When task-wizard initializes project runtime roots, use `python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py init-project-runtime-roots --implementation-root <IMPLEMENTATION_ROOT> --project-slug <project_slug> --format json` or the task/run form with `--task-id <task_id> --run-id <run_id>`. This is an internal Root Layout Decision Option action, not an additional task-wizard menu item. It must be non-destructive, must not overwrite existing `README.md` / `AGENTS.md`, must not allocate a task number, must not write raw evidence, and must not create `codex_knowledge`.
-
-`CONTEXT_ROOT` contains Markdown summaries, handoffs, manifests, compressed observations, and artifact links only.
-
-`ARTIFACT_ROOT` contains raw evidence and artifact manifests.
-
-`KNOWLEDGE_ROOT` remains a global long-term knowledge root and is proposal-first by default. Do not create project `codex_knowledge` by default, and do not promote a knowledge proposal into verified knowledge without the relevant governance and user confirmation.
-
-RTK-inspired observation capabilities are internal support under Runtime Output Sync Gate, Evidence Guardian, and Task Context; they do not create a new public entry and do not add an additional task-wizard menu item. Raw command / worker / test evidence must go to `ARTIFACT_ROOT`; compressed observations, ledgers, summaries, manifests, and links may go to `CONTEXT_ROOT`. Gain reports may only read local event metadata and must not perform network calls or telemetry. Rewrite planning is suggest-only. `scripts/wuyong_observe.py` is an explicit wrapper only and may run only after the relevant Policy Decision / Resume Gate. Do not absorb RTK hook install, telemetry, default automatic rewrite, or Rust CLI product shape. Preserve errors, traceback, exit code, and full-output recovery before optimizing token savings.
-
-Using task-wizard alone does not authorize or require runtime persistence. Only a persisted route creates or updates current-project `codex_context` / `codex_artifact`; if such a route cannot determine or write the implementation root, that persisted route is blocked. Direct Execution may continue without these roots. Knowledge remains proposal-first and verified promotion still requires governance and user confirmation.
-
-## Git policy
-
-Default behavior is no commit and no push.
-
-Do not create a new branch unless the user gives a direct branch-creation command. If the user asks to work on a specific release branch, stay on that release branch; do not create a protective or scoped branch by default.
-
-Do not run force push.
-
-Commit and push are allowed after explicit user confirmation. A direct user instruction such as `提交`、`commit`、`push`、`提交并push` counts as confirmation for the named action(s); do not ask for an extra numbered confirmation only to repeat the same intent. Treat commit and push as separate authorization scopes only when the user did not explicitly request both, when the package scope is ambiguous, or when the action would affect paths outside the allowed package. Force push remains prohibited.
-
-Inside wizard mode, any commit / push / publish request must first pass Publish Package Gate: Closeout Sync Report, Runtime Output Sync Gate, Change Impact Review, Verification Gate, and allowed-path package review. Commit packages exclude `codex_context/` and `codex_artifact/` by default; include context/artifact only when the user explicitly authorizes committing context/artifact and the files are reviewed and inside allowed paths. Raw `ARTIFACT_ROOT` evidence is not automatically committed.
-
-`main` is an allowed commit and push target when the user explicitly authorizes committing and pushing `main`. Do not create a branch only to avoid working on `main`; branch creation still requires a direct branch-creation command. For release-specific work, stay on the user-specified release branch unless the user directly instructs you to create or switch to another branch.
-
-When a fix or update is based on an older `release/V*` branch, obey the Forward Sync Gate before touching higher release branches:
+从旧 `release/V*` 向前同步时，先执行：
 
 ```bash
 python3 scripts/wuyong_forward_sync.py plan --base <Vx.y>
 ```
 
-Without explicit user confirmation, do not checkout, cherry-pick, write worktrees, commit, or push higher-version release branches. Only after confirmation may the apply command be used:
+未经明确授权，不得 checkout、cherry-pick、创建 worktree、commit 或 push 更高版本 release branch。
 
-```bash
-python3 scripts/wuyong_forward_sync.py apply --base <Vx.y> --commit <sha> --confirmed
-```
+## 完成标准
 
-When commit is authorized, prefer `python3 scripts/safe_commit.py "message" file1 file2 ...`. It clears staged state and stages only explicit paths; never pass `.`.
+最终输出必须列出变更文件、概述实际修改、列出验证命令及结果，并在存在时说明剩余风险。未运行验证时，必须写明 `unverified` 并解释原因。
 
-## Skill creation policy
+## 不确定时
 
-Use `CUSTOM_SKILL_SPEC.md` as the contract for all new `wuyong-*` skills.
-
-Do not create non-`wuyong-*` skill directories. Do not vendor third-party skills. Do not change install logic unless the user explicitly asks for an install behavior change.
-
-## Task wizard policy
-
-`wuyong-task-wizard` is the only public entry. It uses no-menu Instruction Analysis: the user directly describes the task, and the wizard selects one internal route template such as healthcheck, bugfix, code-analysis, small-task, large-playdown, or takeover. These route templates are internal execution choices, not user-facing required menu items.
-
-Agent-friendly scaffold and commit / push / PR / publish remain explicit optional routes / gates, not public menu branches.
-
-When a writable bugfix, small-task, formal vertical-slice, test-complement slice, or publish package contains behavior-related code changes, task-wizard may route through `wuyong-optimize-test` as a Test Co-change Gate. Existing `test/` roots are reused, missing project-level `test/` roots may be created non-destructively inside the current `IMPLEMENTATION_ROOT`, and waived test scope must remain `waived_by_user` rather than verified.
-
-Requests to continue a six-digit task number must enter task context resume / preflight before execution. Do not bypass resume checks by treating the request as a normal shell, browser, tmux, git, or file-edit command.
-
-## Deterministic rule modules
-
-For release/V5.7 and later, deterministic Python modules are the execution source for rules that can be code-enforced. Markdown remains explanation and fallback guidance.
-
-- Activation parsing: `scripts/parse_task_wizard_activation.py`
-- Route uniqueness: `scripts/wuyong_route_engine.py`
-- Healthcheck command plan: `scripts/healthcheck_plan.py`
-- Habit activation gate: `scripts/habit_gate.py`
-- Habit sub-agent reattach gate: `scripts/habit_subagent_reattach_gate.py`
-- Habit agent cleanup gate: `scripts/habit_agent_cleanup_gate.py`
-- Habit full closeout output contract: `scripts/habit_closeout_contract.py`
-- Token economy command-before-output gate: `scripts/token_economy_gate.py`
-- Same-task and verification command guard: `scripts/command_guard_engine.py`
-- Policy decision JSON: `scripts/policy_decision_engine.py`
-- Path boundary exclusions: `scripts/path_boundary.py`
-- Verification completion gate: `scripts/verification_gate.py`
-- Communication artifact reviewability gate: `scripts/communication_artifact_gate.py`
-- Human ownership publish gate: `scripts/human_ownership_gate.py`
-- Security review trigger: `scripts/security_review_trigger.py`
-- Test oracle contract: `scripts/test_oracle_contract.py`
-- Runtime observation contract: `scripts/runtime_observation_contract.py`
-- Aiskill effectiveness metrics helper: `scripts/aiskill_effectiveness_metrics.py`
-- Concurrent task number allocation: `wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py`
-- manual ingest safety: `wuyong-task-wizard/supervisor/safety.py`
-- Supervisor gate model: `wuyong-task-wizard/supervisor/protocol.py`
-- Session summary and ready tasks: `wuyong-task-wizard/supervisor/session_summary.py`
-
-When changing these areas, add or update the matching selftest and keep it wired into `scripts/run_all_checks.py`. Do not reintroduce duplicate prompt-only parsers for task numbers, supervisor flags, healthcheck commands, safety scans, or session status.
-
-## Control plane policy
-
-Policy Decision may be implicit for ordinary repo-scoped engineering work: `allow / explicit-user-engineering-request / current-repository-only`. Only `needs_user_decision` and `block` are user-visible. Repository-external writes, credentials/system configuration, production, irreversible migration, large user-data deletion, paid services, ambiguous target repository/branch and unrequested publish actions remain high-risk boundaries; force push remains blocked.
-
-Human-facing reports, handoffs, review requests, PR / publish summaries and closeout summaries must pass Communication Artifact Gate before being written into Markdown context or used as completion evidence. Oversized AI-generated longform should be compressed and linked, not pasted wholesale.
-
-Commit / push / publish routes must pass Human Ownership Gate: the human owner must be able to explain what changed, why, how it was verified, the risks, and rollback or next steps. Unknown AI-generated code, unreviewed diff, or unreviewed tests cannot be claimed ready to publish.
-
-Security-sensitive diffs touching auth, session, token, permission, sanitizer, parser, regex, crypto, webhook, OAuth, JWT, RBAC or admin areas must pass Security Review Trigger and any required security / negative-test review before completion claims.
-
-Simple behavior changes use lightweight acceptance/regression/verification criteria. Complex protocol, migration, security or state-machine work uses the full Test Oracle Contract. A user waiver is allowed only as waived scope; it must not be reported as verified.
-
-For behavior-related code diffs, Test Co-change Gate should map changed source files to updated tests, a manifest entry, or an explicit waiver. Bugfixes need regression cases, and security / auth / parser / migration changes should include negative cases where applicable. Without test evidence or waiver, final status cannot be fully verified or `done`.
-
-Reviewer contexts should default to `fresh-minimal`: task spec, approved plan, diff summary, changed files, acceptance matrix, validation results, known risks and evidence links are included; full chat history, worker reasoning, raw logs unless needed and unreviewed AI longform are excluded.
-
-Runtime Observation Contract permits controlled read-only observations such as logs, healthchecks, browser console, network trace, process status, port checks and redacted readonly DB probes. Mutating observations or write credentials remain blocked unless a separate Policy Decision and explicit user authorization allow that action; raw observations stay in `ARTIFACT_ROOT`.
-
-Before any completed claim, there must be a Verification Gate with an acceptance matrix and completion decision. Direct Execution may perform it in memory without a closeout artifact.
-
-If there is a diff, perform a Change Impact Review before final closeout. If there is no diff, mark it not applicable.
-
-Runtime claims such as `used`, `satisfied`, `verified`, or `completed` require evidence. Do not represent role play or a checklist as real subagent evidence.
-
-## Completion standard
-
-Final output must name the changed files, summarize the actual change, list the validation commands that were run, and state their results.
-
-If validation was not run, say `unverified` and explain why. If validation failed or was blocked, report that status directly.
-
-## When unsure
-
-Default to read-only inspection, then ask for the smallest missing decision. Prefer README, `WUYONG_SKILL_CLUSTER.md`, `CUSTOM_SKILL_SPEC.md`, `wuyong-skill-versions.md`, and the relevant `SKILL.md` over assumptions.
+默认先只读检查，再询问最小必要决策。优先依据 `README.md`、`WUYONG_SKILL_CLUSTER.md`、`CUSTOM_SKILL_SPEC.md`、`wuyong-skill-versions.md` 和相关 `SKILL.md`，不得凭空假设。

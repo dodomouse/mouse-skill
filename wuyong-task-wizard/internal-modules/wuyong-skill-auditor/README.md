@@ -37,11 +37,10 @@
 - Prompt pack / runbook 审计使用 `scripts/render_prompt_pack.py` 和 `scripts/run_prompt_pack_selftest.py`。
 - Profile / path contract 审计使用 `scripts/validate_profile.py` 和 `scripts/run_profile_selftest.py`。
 - One-command healthcheck / CI 审计使用 `scripts/run_all_checks.py` 和 `.github/workflows/ci.yml`。
-- v0.8 执行期 skill 审计覆盖 `wuyong-tdd-slice`、`wuyong-diagnose-loop`、`wuyong-operation-guardrails`、`wuyong-knowledge-distiller` 的 install scripts、self-tests、templates、no-vendor、dangerous command guardrail context 和 prompt pack coverage。
+- v0.8 执行支持审计覆盖保留的 `wuyong-operation-guardrails`、`wuyong-knowledge-distiller` 以及 Wizard 内建 Bug/Test/Verification 规则。
 - v0.9 synthetic execution flow 审计使用 `scripts/run_execution_flow_selftest.py` 和 `scripts/audit_skill_cluster.py --include-execution-flow-selftest`。
 - v1.1 interactive task wizard 审计使用 `scripts/run_task_wizard_selftest.py`，并检查 question bank、task classification、routing matrix、output template、task-wizard prompt pack 和 task wizard selftest。
 - v1.2 conversation-first task wizard 审计检查空白激活、首轮问题、缺失信息、任务分级、不直接执行，以及不要求用户自己渲染 prompt。
-- v1.3 bugfix discipline 审计覆盖 `wuyong-bugfix-discipline`，检查 bug 修复纪律、surgical diff、reproduction、success criteria、prompt pack 和 selftest。
 - v1.4 unified public entry 审计覆盖 `wuyong-task-wizard`，检查 5 项主菜单、中文编号选项、bugfix/healthcheck/takeover 合并入口、当前对话内继续执行，以及不要求用户选择内部 skill 名称。
 - v1.5 orphan takeover 审计覆盖 `wuyong-task-wizard`，检查第 5 菜单、takeover protocol、takeover report template、no-context selftest，以及 takeover 默认只读。
 - v1.5 default closeout sync 审计覆盖 closeout hook、`wuyong-closeout-sync`、task wizard 默认收尾、prompt pack、selftest 和 no extra public menu。
@@ -74,14 +73,12 @@ python3 scripts/run_prompt_pack_selftest.py
 python3 scripts/run_profile_selftest.py
 python3 scripts/run_execution_flow_selftest.py
 python3 scripts/run_task_wizard_selftest.py
-python3 scripts/run_bugfix_discipline_selftest.py
 python3 scripts/run_closeout_sync_selftest.py
 python3 scripts/audit_skill_cluster.py --include-flow-selftest
 python3 scripts/audit_skill_cluster.py --include-flow-selftest --include-prompt-pack-selftest
 python3 scripts/audit_skill_cluster.py --include-flow-selftest --include-prompt-pack-selftest --include-profile-selftest
 python3 scripts/audit_skill_cluster.py --include-execution-flow-selftest
 python3 scripts/audit_skill_cluster.py --include-task-wizard-selftest
-python3 scripts/audit_skill_cluster.py --include-bugfix-discipline-selftest
 python3 scripts/audit_skill_cluster.py --include-closeout-sync-selftest
 python3 scripts/audit_skill_cluster.py --include-all-checks
 find . -path './wuyong-*/scripts/self-test.sh' -print -exec bash {} \;
@@ -101,14 +98,12 @@ python3 scripts/run_prompt_pack_selftest.py
 python3 scripts/run_profile_selftest.py
 python3 scripts/run_execution_flow_selftest.py
 python3 scripts/run_task_wizard_selftest.py
-python3 scripts/run_bugfix_discipline_selftest.py
 python3 scripts/run_closeout_sync_selftest.py
 python3 scripts/audit_skill_cluster.py --include-flow-selftest
 python3 scripts/audit_skill_cluster.py --include-flow-selftest --include-prompt-pack-selftest
 python3 scripts/audit_skill_cluster.py --include-flow-selftest --include-prompt-pack-selftest --include-profile-selftest
 python3 scripts/audit_skill_cluster.py --include-execution-flow-selftest
 python3 scripts/audit_skill_cluster.py --include-task-wizard-selftest
-python3 scripts/audit_skill_cluster.py --include-bugfix-discipline-selftest
 python3 scripts/audit_skill_cluster.py --include-closeout-sync-selftest
 find . -path './wuyong-*/scripts/self-test.sh' -print -exec bash {} \;
 ```

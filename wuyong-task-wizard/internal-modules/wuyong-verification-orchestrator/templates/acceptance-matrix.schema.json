@@ -1,7 +1,0 @@
-{
-  "type": "object",
-  "required": [
-    "acceptance_matrix",
-    "completion_decision"
-  ]
-}

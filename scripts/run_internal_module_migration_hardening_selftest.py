@@ -24,6 +24,15 @@ RECENT_MIGRATED_OR_RETIRED_NAMES = (
     "wuyong-runtime-execution",
     "wuyong-novel-writer",
 )
+INTERNALIZED_VISIBLE_NAMES = (
+    "wuyong-bugfix-discipline",
+    "wuyong-change-impact-reviewer",
+    "wuyong-diagnose-loop",
+    "wuyong-external-capability-adapter",
+    "wuyong-optimize-test",
+    "wuyong-tdd-slice",
+    "wuyong-verification-orchestrator",
+)
 MODULES_REQUIRING_LOAD_POLICY = (
     "wuyong-chrome-access",
     "wuyong-habit",
@@ -106,6 +115,13 @@ def assert_check_installed_reports_migrated_visible_skills() -> None:
         fail("wuyong_skill_versions.py --check-installed must report migrated visible skill leftovers")
 
 
+def assert_internalized_visible_names_are_cleanup_targets() -> None:
+    text = read("scripts/migrate_visible_skills.py")
+    for name in INTERNALIZED_VISIBLE_NAMES:
+        if name not in text:
+            fail(f"visible-skill migration must clean internalized name: {name}")
+
+
 def _migration_env(tmp: Path) -> dict[str, str]:
     env = os.environ.copy()
     env["AISKILL_SKILLS_ROOT"] = str(tmp / "user-skills")
@@ -180,12 +196,16 @@ def assert_migration_guard_real_scenarios() -> None:
         tmp = Path(raw_tmp)
         user_root = tmp / "user-skills"
         copy_habit = user_root / "wuyong-habit"
+        copy_internalized = user_root / "wuyong-optimize-test"
         _write_managed_marker(copy_habit, "dodomouse/aiskill")
+        _write_managed_marker(copy_internalized, "dodomouse/aiskill")
         result = _run_migration_cli(tmp, "--apply", "--format", "json")
         if result.returncode != 0:
             fail(f"copy-installed migrated visible skill marker must be auto-removable: {result.stderr.strip()}")
         if copy_habit.exists():
             fail("copy-installed wuyong-habit with repository=dodomouse/aiskill was not removed")
+        if copy_internalized.exists():
+            fail("copy-installed internalized wuyong-optimize-test was not removed")
 
     with tempfile.TemporaryDirectory(prefix="aiskill-install-hardening-") as raw_tmp:
         tmp = Path(raw_tmp)
@@ -289,6 +309,7 @@ def main() -> int:
     assert_internal_module_installers_block_visible_install()
     assert_top_level_install_runs_migration_guard()
     assert_check_installed_reports_migrated_visible_skills()
+    assert_internalized_visible_names_are_cleanup_targets()
     assert_migration_guard_real_scenarios()
     assert_legacy_invocation_map_covers_recent_migrations()
     assert_internal_module_load_policy_is_not_blank()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Detect and install missing external method providers without vendoring them.
+"""Detect and install missing external tool dependencies without vendoring them.
 
 The manifest is data, not an executable command registry.  This module keeps a
 small built-in trust anchor and constructs every subprocess argv itself.
@@ -32,9 +32,9 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "external-projects" / "wuyong-external-capabilities.json"
-TRUSTED_PROVIDER_IDS = ("superpowers", "cli-anything", "ralph-loop")
+TRUSTED_PROVIDER_IDS = ("cli-anything", "ralph-loop")
 DEFAULT_PROVIDER_IDS = ("cli-anything", "ralph-loop")
-TRUSTED_DOMAINS = {"github.com", "pypi.org", "clianything.cc", "developers.openai.com"}
+TRUSTED_DOMAINS = {"github.com", "pypi.org", "clianything.cc"}
 INSTALL_TRANSACTION_MARKER = ".wuyong-install-transaction.json"
 INSTALL_LOCK_DIRECTORY = ".wuyong-install-locks"
 
@@ -86,20 +86,6 @@ def _load_process_containment() -> Any:
 
 
 _PROCESS_CONTAINMENT = _load_process_containment()
-TRUSTED_PLUGIN_ID = _PROVIDER_TRUST.TRUSTED_PLUGIN_ID
-TRUSTED_SUPERPOWERS_REMOTE = _PROVIDER_TRUST.TRUSTED_SUPERPOWERS_REMOTE
-TRUSTED_SUPERPOWERS_PLUGIN_VERSION = (
-    _PROVIDER_TRUST.TRUSTED_SUPERPOWERS_PLUGIN_VERSION
-)
-TRUSTED_SUPERPOWERS_LEGACY_VERSION = (
-    _PROVIDER_TRUST.TRUSTED_SUPERPOWERS_LEGACY_VERSION
-)
-TRUSTED_SUPERPOWERS_VERSION = _PROVIDER_TRUST.TRUSTED_SUPERPOWERS_VERSION
-TRUSTED_SUPERPOWERS_COMMIT = _PROVIDER_TRUST.TRUSTED_SUPERPOWERS_COMMIT
-TRUSTED_SUPERPOWERS_METHOD_SHA256 = _PROVIDER_TRUST.TRUSTED_SUPERPOWERS_METHOD_SHA256
-TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256 = (
-    _PROVIDER_TRUST.TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256
-)
 TRUSTED_CLI_REMOTE = _PROVIDER_TRUST.TRUSTED_CLI_REMOTE
 TRUSTED_CLI_VERSION = _PROVIDER_TRUST.TRUSTED_CLI_VERSION
 TRUSTED_CLI_REF = _PROVIDER_TRUST.TRUSTED_CLI_REF
@@ -335,9 +321,8 @@ def validate_manifest(payload: dict[str, Any]) -> list[str]:
             problems.append("provider must be an object")
             continue
         provider_id = str(item.get("id") or "")
-        expected_required = provider_id != "superpowers"
-        if item.get("required") is not expected_required:
-            problems.append(f"{provider_id}: required must be {expected_required!r}")
+        if item.get("required") is not True:
+            problems.append(f"{provider_id}: required must be True")
         if item.get("upgrade_policy") != "never":
             problems.append(f"{provider_id}: upgrade_policy must be never")
         if item.get("overwrite_policy") != "never":
@@ -351,32 +336,7 @@ def validate_manifest(payload: dict[str, Any]) -> list[str]:
                     problems.append(f"{provider_id}: untrusted official URL {url!r}")
         identity = item.get("canonical_identity") if isinstance(item.get("canonical_identity"), dict) else {}
         source = item.get("source") if isinstance(item.get("source"), dict) else {}
-        if provider_id == "superpowers":
-            if item.get("activation_policy") != "explicit-or-opt-in":
-                problems.append("superpowers: activation_policy must be explicit-or-opt-in")
-            if item.get("runtime_default") != "disabled-unless-explicitly-selected":
-                problems.append("superpowers: runtime_default must disable implicit selection")
-            if item.get("audited_versions") != {
-                "codex-plugin": TRUSTED_SUPERPOWERS_PLUGIN_VERSION,
-                "legacy-official-clone": TRUSTED_SUPERPOWERS_LEGACY_VERSION,
-                "legacy-official-copy": TRUSTED_SUPERPOWERS_LEGACY_VERSION,
-            } or "audited_version" in item:
-                problems.append("superpowers: audited versions by install kind mismatch")
-            if identity.get("plugin_id") != TRUSTED_PLUGIN_ID or source.get("plugin_id") != TRUSTED_PLUGIN_ID:
-                problems.append("superpowers: canonical plugin id mismatch")
-            if identity.get("legacy_git_remote") != TRUSTED_SUPERPOWERS_REMOTE:
-                problems.append("superpowers: legacy remote mismatch")
-            if identity.get("method_skill_sha256") != TRUSTED_SUPERPOWERS_METHOD_SHA256:
-                problems.append("superpowers: audited method catalog mismatch")
-            if identity.get("plugin_method_skill_sha256") != TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256:
-                problems.append("superpowers: audited plugin method catalog mismatch")
-            if source.get("git_url") != TRUSTED_SUPERPOWERS_REMOTE:
-                problems.append("superpowers: fallback git URL mismatch")
-            if not re.fullmatch(r"[0-9a-f]{40}", str(source.get("git_commit") or "")):
-                problems.append("superpowers: fallback git_commit must be a full SHA-1")
-            elif source.get("git_commit") != TRUSTED_SUPERPOWERS_COMMIT:
-                problems.append("superpowers: audited git_commit mismatch")
-        elif provider_id == "cli-anything":
+        if provider_id == "cli-anything":
             if item.get("audited_version") != TRUSTED_CLI_VERSION:
                 problems.append("cli-anything: audited version mismatch")
             if source.get("git_url") != TRUSTED_CLI_REMOTE:
@@ -775,44 +735,10 @@ def validate_cli_provider_receipt(
     )
 
 
-def _superpowers_skill_path(root: Path, install_kind: str, method: str) -> Path:
-    return _PROVIDER_TRUST.superpowers_skill_path(root, install_kind, method)
-
-
-def _validate_superpowers_plugin(root_value: Any, *, codex_home: Path) -> dict[str, Any]:
-    return _PROVIDER_TRUST.validate_superpowers_plugin(
-        root_value,
-        codex_home=codex_home,
-        anchors=TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256,
-    )
-
-
-def _validate_superpowers_receipt(
-    receipt_path: Path,
-    *,
-    expected_root: Path,
-    install_kind: str,
-) -> dict[str, Any]:
-    return _PROVIDER_TRUST.validate_superpowers_receipt(
-        receipt_path,
-        expected_root=expected_root,
-        install_kind=install_kind,
-        anchors=TRUSTED_SUPERPOWERS_METHOD_SHA256,
-    )
-
-
 def _build_cli_provider_receipt(root: Path) -> dict[str, Any]:
     return _PROVIDER_TRUST.build_cli_provider_receipt(
         root,
         anchors=TRUSTED_CLI_SENTINEL_SHA256,
-    )
-
-
-def _build_superpowers_provider_receipt(root: Path, install_kind: str) -> dict[str, Any]:
-    return _PROVIDER_TRUST.build_superpowers_provider_receipt(
-        root,
-        install_kind,
-        anchors=TRUSTED_SUPERPOWERS_METHOD_SHA256,
     )
 
 
@@ -1018,10 +944,6 @@ class ExternalDependencyManager:
                 self.context.codex_home / "skills" / "cli-anything",
                 self.context.codex_home / "skills",
             ),
-            "superpowers": (
-                self.context.codex_home / "skills" / "superpowers",
-                self.context.codex_home / "skills",
-            ),
             "ralph-loop": (
                 _ralph_environment_paths(self.context.codex_home, self.context.platform)[0],
                 self.context.codex_home / "external-providers" / "ralph-loop",
@@ -1048,14 +970,6 @@ class ExternalDependencyManager:
         }
         return ownership
 
-    def _record_pending_plugin_preservation(self, provider_id: str) -> None:
-        if provider_id != "superpowers":
-            raise ValueError(f"provider has no plugin preservation contract: {provider_id}")
-        self._pending_install_rollbacks[provider_id] = {
-            "kind": "codex-plugin-ownership-unproven",
-            "plugin_id": TRUSTED_PLUGIN_ID,
-        }
-
     def _rollback_pending_install(self, provider_id: str) -> tuple[str, str]:
         transaction = self._pending_install_rollbacks.pop(provider_id, None)
         if not isinstance(transaction, dict):
@@ -1078,14 +992,6 @@ class ExternalDependencyManager:
             except (OSError, ValueError) as exc:
                 return "failed", f"new provider footprint rollback failed: {exc}"
             return "completed", ""
-        if (
-            kind == "codex-plugin-ownership-unproven"
-            and transaction.get("plugin_id") == TRUSTED_PLUGIN_ID
-        ):
-            return (
-                "ownership-unproven-preserved",
-                "Codex plugin ownership cannot be attributed to this add call; plugin was preserved",
-            )
         return "failed", "pending provider rollback transaction is invalid"
 
     def _finalize_pending_install(self, provider_id: str) -> tuple[bool, str]:
@@ -1093,18 +999,17 @@ class ExternalDependencyManager:
         if not isinstance(transaction, dict):
             return True, ""
         kind = str(transaction.get("kind") or "")
-        if kind == "owned-path":
-            ownership = transaction.get("ownership")
-            if not isinstance(ownership, _InstallTargetOwnership):
-                return False, "provider finalization ownership record is invalid"
-            if not _install_ownership_matches(ownership):
-                return False, "provider transaction ownership changed before finalization"
-            try:
-                ownership.marker.unlink()
-            except OSError as exc:
-                return False, f"provider transaction marker finalization failed: {exc}"
-        elif kind != "codex-plugin-ownership-unproven":
+        if kind != "owned-path":
             return False, "pending provider finalization transaction is invalid"
+        ownership = transaction.get("ownership")
+        if not isinstance(ownership, _InstallTargetOwnership):
+            return False, "provider finalization ownership record is invalid"
+        if not _install_ownership_matches(ownership):
+            return False, "provider transaction ownership changed before finalization"
+        try:
+            ownership.marker.unlink()
+        except OSError as exc:
+            return False, f"provider transaction marker finalization failed: {exc}"
         self._pending_install_rollbacks.pop(provider_id, None)
         return True, ""
 
@@ -1128,8 +1033,6 @@ class ExternalDependencyManager:
     def detect(self, provider_id: str, *, offline: bool = False) -> dict[str, Any]:
         if provider_id not in self.providers:
             raise ValueError(f"unknown provider: {provider_id}")
-        if provider_id == "superpowers":
-            return self._detect_superpowers(offline=offline)
         if provider_id == "cli-anything":
             return self._detect_cli_anything()
         return self._detect_ralph_loop()
@@ -1145,419 +1048,11 @@ class ExternalDependencyManager:
             "install_attempted": False,
             "warnings": [],
             "evidence": [],
-            "plugin_available": False,
-            "plugin_policy_status": "unknown",
-            "plugin_query_status": "not-run",
             "provider_observation_receipt_path": "",
             "provider_observation_receipt_sha256": "",
         }
         if provider_id == "cli-anything":
             result.update({"provider_receipt_path": "", "provider_receipt_sha256": ""})
-        if provider_id == "superpowers":
-            result.update(
-                {
-                    "provider_root": "",
-                    "registration_required": False,
-                    "registration_attempted": False,
-                    "registration_status": "not-required",
-                }
-            )
-        return result
-
-    def _verify_superpowers_clone(self, clone_root: Path) -> str:
-        try:
-            root = _PROVIDER_TRUST.assert_no_path_indirection(
-                clone_root, "Superpowers official clone"
-            ).resolve(strict=True)
-        except (OSError, ValueError) as exc:
-            return str(exc)
-        if not root.is_dir():
-            return "Superpowers official clone is not a directory"
-        git = self.context.executables.get("git") or "git"
-        remote = self._run([git, "-C", str(root), "remote", "get-url", "origin"])
-        head = self._run([git, "-C", str(root), "rev-parse", "HEAD"])
-        clean = self._run(
-            [git, "-C", str(root), "status", "--porcelain", "--untracked-files=all"]
-        )
-        if remote.returncode != 0 or _normal_remote(remote.stdout) != _normal_remote(
-            TRUSTED_SUPERPOWERS_REMOTE
-        ):
-            return "Superpowers clone origin did not match the audited official remote"
-        if head.returncode != 0 or head.stdout.strip() != TRUSTED_SUPERPOWERS_COMMIT:
-            return "Superpowers clone HEAD did not match the audited commit"
-        if clean.returncode != 0 or clean.stdout.strip():
-            return "Superpowers clone is not a clean audited worktree"
-        return ""
-
-    def _register_compatible_superpowers_clone(
-        self, detected: dict[str, Any]
-    ) -> tuple[Path | None, str, str]:
-        """Register one already-compatible official clone without changing it."""
-
-        if (
-            detected.get("status") != "present-compatible"
-            or detected.get("identity_status") != "verified-compatible-unregistered"
-            or detected.get("install_kind") != "legacy-official-clone"
-            or detected.get("registration_required") is not True
-        ):
-            return None, "Superpowers registration input is not a compatible unregistered clone", "not-recorded"
-        clone_root = Path(str(detected.get("provider_root") or "")).expanduser().absolute()
-        allowed_roots = {
-            candidate.expanduser().absolute().resolve(strict=False)
-            for candidate in (
-                self.context.codex_home / "superpowers",
-                self.context.home / ".codex" / "superpowers",
-            )
-        }
-        if clone_root.resolve(strict=False) not in allowed_roots:
-            return None, "Superpowers registration root is not a fixed legacy clone candidate", "not-recorded"
-        receipt_path = clone_root.parent / f".{clone_root.name}.wuyong-provider.json"
-        if _lexists(receipt_path):
-            return None, "Superpowers registration receipt already exists; overwrite_policy=never", "not-recorded"
-        verification_error = self._verify_superpowers_clone(clone_root)
-        if verification_error:
-            return None, verification_error, "not-recorded"
-        try:
-            receipt = _build_superpowers_provider_receipt(
-                clone_root, "legacy-official-clone"
-            )
-            _write_json_atomic_new(receipt_path, receipt)
-        except (OSError, UnicodeError, ValueError) as exc:
-            return None, f"Superpowers compatible clone registration failed: {exc}", "not-recorded"
-        try:
-            _validate_superpowers_receipt(
-                receipt_path,
-                expected_root=clone_root,
-                install_kind="legacy-official-clone",
-            )
-        except (OSError, UnicodeError, ValueError) as exc:
-            try:
-                _remove_new_target(receipt_path, expected_parent=clone_root.parent)
-            except (OSError, ValueError) as rollback_exc:
-                return (
-                    None,
-                    f"Superpowers registration validation failed: {exc}; sidecar rollback failed: {rollback_exc}",
-                    "failed",
-                )
-            return None, f"Superpowers registration validation failed: {exc}", "completed"
-        return receipt_path, "", "not-required"
-
-    def _detect_superpowers(self, *, offline: bool = False) -> dict[str, Any]:
-        result = self._base_result("superpowers")
-        copied_root = self.context.codex_home / "skills" / "superpowers"
-        if _lexists(copied_root):
-            receipt_path = copied_root / ".wuyong-provider.json"
-            try:
-                observation = _validate_superpowers_receipt(
-                    receipt_path,
-                    expected_root=copied_root,
-                    install_kind="legacy-official-copy",
-                )
-            except (OSError, UnicodeError, ValueError) as exc:
-                result.update(
-                    {
-                        "status": "identity-conflict",
-                        "identity_status": "canonical-identity-mismatch",
-                        "install_kind": "legacy-official-copy",
-                    }
-                )
-                result["warnings"].append(f"unverified Superpowers target-root footprint: {exc}")
-                return result
-            result.update(
-                {
-                    "status": "present",
-                    "identity_status": "verified",
-                    "installed_version": TRUSTED_SUPERPOWERS_LEGACY_VERSION,
-                    "version_status": "audited-equal",
-                    "install_kind": "legacy-official-copy",
-                    "evidence": [
-                        str(_superpowers_skill_path(copied_root, "legacy-official-copy", method))
-                        for method in TRUSTED_SUPERPOWERS_METHOD_SHA256
-                    ] + [str(observation["receipt_path"])],
-                    "provider_observation_receipt_path": str(observation["receipt_path"]),
-                    "provider_observation_receipt_sha256": observation["receipt_sha256"],
-                }
-            )
-            return result
-
-        clone_candidates = [
-            self.context.codex_home / "superpowers",
-            self.context.home / ".codex" / "superpowers",
-        ]
-        checked: set[Path] = set()
-        for clone_root in clone_candidates:
-            root_key = clone_root.resolve(strict=False)
-            if root_key in checked:
-                continue
-            checked.add(root_key)
-            if not _lexists(clone_root):
-                continue
-            # The observation receipt stays beside the clone so that the
-            # audited Git worktree itself can remain byte-for-byte clean.
-            receipt_path = clone_root.parent / f".{clone_root.name}.wuyong-provider.json"
-            if _lexists(receipt_path):
-                try:
-                    observation = _validate_superpowers_receipt(
-                        receipt_path,
-                        expected_root=clone_root,
-                        install_kind="legacy-official-clone",
-                    )
-                except (OSError, UnicodeError, ValueError) as exc:
-                    result.update(
-                        {
-                            "status": "identity-conflict",
-                            "identity_status": "present-unverified",
-                            "install_kind": "legacy-official-clone",
-                            "provider_root": str(clone_root.resolve(strict=False)),
-                        }
-                    )
-                    result["warnings"].append(f"unverified Superpowers clone footprint: {exc}")
-                    return result
-            else:
-                verification_error = self._verify_superpowers_clone(clone_root)
-                if verification_error:
-                    result.update(
-                        {
-                            "status": "identity-conflict",
-                            "identity_status": "canonical-identity-mismatch",
-                            "install_kind": "legacy-official-clone",
-                            "provider_root": str(clone_root.resolve(strict=False)),
-                        }
-                    )
-                    result["warnings"].append(verification_error)
-                    return result
-                try:
-                    observation_receipt = _build_superpowers_provider_receipt(
-                        clone_root, "legacy-official-clone"
-                    )
-                except (OSError, UnicodeError, ValueError) as exc:
-                    result.update(
-                        {
-                            "status": "identity-conflict",
-                            "identity_status": "present-unverified",
-                            "install_kind": "legacy-official-clone",
-                            "provider_root": str(clone_root.resolve(strict=False)),
-                        }
-                    )
-                    result["warnings"].append(
-                        f"Superpowers clone method catalog validation failed: {exc}"
-                    )
-                    return result
-                result.update(
-                    {
-                        "status": "present-compatible",
-                        "identity_status": "verified-compatible-unregistered",
-                        "installed_version": TRUSTED_SUPERPOWERS_LEGACY_VERSION,
-                        "version_status": "audited-equal",
-                        "install_kind": "legacy-official-clone",
-                        "provider_root": str(clone_root.resolve(strict=False)),
-                        "registration_required": True,
-                        "registration_status": "required",
-                        "evidence": [
-                            str(clone_root.resolve(strict=False)),
-                            "git-clean-worktree",
-                            "audited-method-catalog",
-                            "registration-sidecar-missing",
-                        ],
-                        "provider_observation": observation_receipt,
-                    }
-                )
-                return result
-            verification_error = self._verify_superpowers_clone(clone_root)
-            if verification_error:
-                result.update(
-                    {
-                        "status": "identity-conflict",
-                        "identity_status": "canonical-identity-mismatch",
-                        "install_kind": "legacy-official-clone",
-                        "provider_root": str(clone_root.resolve(strict=False)),
-                    }
-                )
-                result["warnings"].append(verification_error)
-                return result
-            result.update(
-                {
-                    "status": "present",
-                    "identity_status": "verified",
-                    "installed_version": TRUSTED_SUPERPOWERS_LEGACY_VERSION,
-                    "version_status": "audited-equal",
-                    "install_kind": "legacy-official-clone",
-                    "provider_root": str(clone_root.resolve(strict=False)),
-                    "evidence": [str(clone_root), "git-clean-worktree", str(observation["receipt_path"])],
-                    "provider_observation_receipt_path": str(observation["receipt_path"]),
-                    "provider_observation_receipt_sha256": observation["receipt_sha256"],
-                }
-            )
-            return result
-
-        legacy_link = self.context.home / ".agents" / "skills" / "superpowers"
-        if _lexists(legacy_link):
-            result.update(
-                {
-                    "status": "identity-conflict",
-                    "identity_status": "present-unverified",
-                    "install_kind": "legacy-skill-footprint",
-                }
-            )
-            result["warnings"].append(f"unverified Superpowers skill footprint: {legacy_link}")
-            return result
-
-        if offline:
-            plugin_root = (
-                self.context.codex_home
-                / ".tmp"
-                / "plugins"
-                / "plugins"
-                / "superpowers"
-            )
-            if _lexists(plugin_root):
-                try:
-                    observation = _validate_superpowers_plugin(
-                        plugin_root,
-                        codex_home=self.context.codex_home,
-                    )
-                except (OSError, UnicodeError, ValueError) as exc:
-                    result.update(
-                        {
-                            "status": "identity-conflict",
-                            "identity_status": "present-unverified",
-                            "install_kind": "codex-plugin",
-                            "plugin_query_status": "offline-local-only",
-                        }
-                    )
-                    result["warnings"].append(
-                        f"unverified offline Codex plugin observation: {exc}"
-                    )
-                    return result
-                result.update(
-                    {
-                        "status": "present",
-                        "identity_status": "verified",
-                        "installed_version": TRUSTED_SUPERPOWERS_PLUGIN_VERSION,
-                        "version_status": "audited-equal",
-                        "install_kind": "codex-plugin",
-                        "plugin_query_status": "offline-local-only",
-                        "evidence": [
-                            "fixed-local-plugin-root",
-                            str(observation["root"]),
-                            str(observation["receipt_path"]),
-                        ],
-                        "provider_observation_receipt_path": str(
-                            observation["receipt_path"]
-                        ),
-                        "provider_observation_receipt_sha256": observation[
-                            "receipt_sha256"
-                        ],
-                        "provider_observation": observation["observation"],
-                    }
-                )
-                return result
-            result["plugin_query_status"] = "offline-local-only"
-            result["warnings"].append(
-                "offline mode skipped Codex marketplace discovery"
-            )
-            return result
-
-        query_failure = ""
-        codex = self.context.executables.get("codex")
-        if codex:
-            command = [codex, "plugin", "list", "--available", "--json"]
-            observed = self._run(command)
-            if observed.returncode == 0:
-                result["plugin_query_status"] = "available-list-read"
-                try:
-                    payload = json.loads(observed.stdout)
-                    entries = list(payload.get("installed") or []) + list(payload.get("available") or [])
-                    for item in entries:
-                        if not isinstance(item, dict) or item.get("pluginId") != TRUSTED_PLUGIN_ID:
-                            continue
-                        install_policy = str(item.get("installPolicy") or "UNKNOWN")
-                        result["plugin_policy_status"] = install_policy
-                        result["plugin_available"] = install_policy == "AVAILABLE"
-                        if item.get("installed") is True or item in list(payload.get("installed") or []):
-                            source = item.get("source") if isinstance(item.get("source"), dict) else {}
-                            try:
-                                if str(item.get("version") or "") != TRUSTED_SUPERPOWERS_PLUGIN_VERSION:
-                                    raise ValueError("Superpowers plugin list version is not the audited version")
-                                observation = _validate_superpowers_plugin(
-                                    source.get("path"),
-                                    codex_home=self.context.codex_home,
-                                )
-                            except (OSError, UnicodeError, ValueError) as exc:
-                                result.update(
-                                    {
-                                        "status": "identity-conflict",
-                                        "identity_status": "present-unverified",
-                                        "installed_version": str(item.get("version") or ""),
-                                        "version_status": _version_status(
-                                            str(item.get("version") or ""),
-                                            TRUSTED_SUPERPOWERS_PLUGIN_VERSION,
-                                        ),
-                                        "install_kind": "codex-plugin",
-                                        "evidence": ["codex-plugin-list-metadata-only"],
-                                    }
-                                )
-                                result["warnings"].append(f"unverified Codex plugin live observation: {exc}")
-                                return result
-                            result.update(
-                                {
-                                    "status": "present",
-                                    "identity_status": "verified",
-                                    "installed_version": str(item.get("version") or ""),
-                                    "version_status": _version_status(
-                                        str(item.get("version") or ""),
-                                        TRUSTED_SUPERPOWERS_PLUGIN_VERSION,
-                                    ),
-                                    "install_kind": "codex-plugin",
-                                    "evidence": [
-                                        "codex-plugin-list-source.path",
-                                        str(observation["root"]),
-                                        str(observation["receipt_path"]),
-                                    ],
-                                    "provider_observation_receipt_path": str(observation["receipt_path"]),
-                                    "provider_observation_receipt_sha256": observation["receipt_sha256"],
-                                    "provider_observation": observation["observation"],
-                                }
-                            )
-                            return result
-                        if install_policy != "AVAILABLE":
-                            result["status"] = "policy-blocked"
-                            result["identity_status"] = "policy-restricted"
-                            result["warnings"].append(
-                                f"Codex plugin policy does not allow {TRUSTED_PLUGIN_ID}: {install_policy}"
-                            )
-                            return result
-                    result["plugin_query_status"] = (
-                        "marketplace-available"
-                        if result["plugin_available"]
-                        else "marketplace-missing"
-                    )
-                except (TypeError, ValueError) as exc:
-                    result["plugin_query_status"] = "query-failed"
-                    query_failure = f"cannot parse Codex plugin list: {exc}"
-                    result["warnings"].append(query_failure)
-            else:
-                error_text = (observed.stderr or observed.stdout).lower()
-                if "unknown command" in error_text or "unrecognized" in error_text:
-                    result["plugin_query_status"] = "plugin-cli-unsupported"
-                    result["warnings"].append(
-                        "Codex plugin command is unsupported; checking official legacy install"
-                    )
-                elif "codextool shim has no active profile" in error_text:
-                    result["plugin_query_status"] = "host-profile-unavailable"
-                    result["warnings"].append(
-                        "Codex host profile is unavailable; checking the pinned official legacy install"
-                    )
-                else:
-                    result["plugin_query_status"] = "query-failed"
-                    query_failure = "Codex plugin list failed; new legacy installation is blocked"
-                    result["warnings"].append(query_failure)
-        else:
-            result["plugin_query_status"] = "codex-cli-missing"
-
-        if query_failure:
-            result["status"] = "provider-query-failed"
-            result["identity_status"] = "unverified-query-failure"
         return result
 
     def _detect_cli_anything(self) -> dict[str, Any]:
@@ -1716,33 +1211,13 @@ class ExternalDependencyManager:
         self,
         provider_id: str,
         *,
-        install_kind: str | None = None,
         staging_root: Path | None = None,
     ) -> dict[str, Any]:
         if provider_id not in self.providers:
             raise ValueError(f"unknown provider: {provider_id}")
         commands: list[list[str]]
         metadata: dict[str, Any] = {}
-        if provider_id == "superpowers":
-            if install_kind == "legacy-official-copy":
-                source = self.providers[provider_id]["source"]
-                base = Path(staging_root or tempfile.gettempdir()).resolve(strict=False)
-                checkout = base / f"superpowers-{str(source['git_commit'])[:12]}"
-                git = self.context.executables.get("git") or "git"
-                commands = [
-                    [git, "clone", "--no-checkout", str(source["git_url"]), str(checkout)],
-                    [git, "-C", str(checkout), "checkout", "--detach", str(source["git_commit"])],
-                ]
-                metadata = {
-                    "checkout": str(checkout),
-                    "expected_commit": str(source["git_commit"]),
-                    "target": str(self.context.codex_home / "skills" / "superpowers"),
-                    "install_kind": "legacy-official-copy",
-                }
-            else:
-                codex = self.context.executables.get("codex") or "codex"
-                commands = [[codex, "plugin", "add", TRUSTED_PLUGIN_ID, "--json"]]
-        elif provider_id == "cli-anything":
+        if provider_id == "cli-anything":
             source = self.providers[provider_id]["source"]
             base = Path(staging_root or tempfile.gettempdir()).resolve(strict=False)
             checkout = base / f"cli-anything-{source['git_ref']}"
@@ -1836,7 +1311,6 @@ class ExternalDependencyManager:
         cli_installer_relative = ""
         cli_private_home: Path | None = None
         cli_staged_target: Path | None = None
-        superpowers_target: Path | None = None
         ralph_environment_root: Path | None = None
         if provider_id == "cli-anything":
             cli_target = self.context.codex_home / "skills" / "cli-anything"
@@ -1885,20 +1359,6 @@ class ExternalDependencyManager:
                 expected_install = [bash, str(cli_installer)]
             if commands != [expected_clone, expected_install]:
                 return False, "CLI-Anything plan contains a non-canonical command"
-        if provider_id == "superpowers" and plan.get("install_kind") == "legacy-official-copy":
-            superpowers_target = Path(str(plan.get("target") or "")).absolute()
-            expected_target = (self.context.codex_home / "skills" / "superpowers").absolute()
-            if superpowers_target.resolve(strict=False) != expected_target.resolve(strict=False):
-                return False, "Superpowers target escaped the fixed Codex skill root"
-            if _lexists(superpowers_target):
-                return False, "Superpowers target already exists; overwrite_policy=never"
-        elif provider_id == "superpowers":
-            codex = self.context.executables.get("codex") or "codex"
-            expected_plugin_install = [
-                [codex, "plugin", "add", TRUSTED_PLUGIN_ID, "--json"]
-            ]
-            if commands != expected_plugin_install:
-                return False, "Superpowers plugin plan contains a non-canonical command"
         if provider_id == "ralph-loop":
             ralph_environment_root = Path(str(plan.get("environment_root") or "")).resolve(strict=False)
             expected_root, _, _, _ = _ralph_environment_paths(self.context.codex_home, self.context.platform)
@@ -1994,12 +1454,6 @@ class ExternalDependencyManager:
                     return fail(f"CLI-Anything checkout pinning failed: {exc}")
             else:
                 if (
-                    provider_id == "superpowers"
-                    and plan.get("install_kind") != "legacy-official-copy"
-                    and index == 0
-                ):
-                    self._record_pending_plugin_preservation(provider_id)
-                if (
                     provider_id == "ralph-loop"
                     and index == int(plan.get("download_command_count") or 0)
                     and ralph_environment_root is not None
@@ -2078,52 +1532,6 @@ class ExternalDependencyManager:
                 _write_json_atomic(receipt_path, receipt)
             except OSError as exc:
                 return fail(f"Ralph Loop receipt write failed: {exc}")
-        if provider_id == "superpowers" and plan.get("install_kind") == "legacy-official-copy":
-            checkout = Path(plan["checkout"]).resolve(strict=False)
-            target = Path(plan["target"]).resolve(strict=False)
-            git = self.context.executables.get("git") or "git"
-            revision = self._run([git, "-C", str(checkout), "rev-parse", "HEAD"], env=env)
-            if revision.returncode != 0 or revision.stdout.strip() != plan["expected_commit"]:
-                return fail("Superpowers checkout commit did not match audited commit")
-            clean = self._run(
-                [git, "-C", str(checkout), "status", "--porcelain", "--untracked-files=all"],
-                env=env,
-            )
-            if clean.returncode != 0 or clean.stdout.strip():
-                return fail("Superpowers checkout is not a clean audited worktree")
-            try:
-                _build_superpowers_provider_receipt(checkout, "legacy-official-clone")
-            except (OSError, UnicodeError, ValueError) as exc:
-                return fail(str(exc))
-            source_skills = checkout / "skills"
-            if _lexists(target):
-                return fail("Superpowers target already exists; overwrite_policy=never")
-            try:
-                self._claim_pending_path_install(
-                    "superpowers",
-                    target=target,
-                    expected_parent=self.context.codex_home / "skills",
-                )
-                shutil.copytree(source_skills, target, dirs_exist_ok=True)
-            except (OSError, ValueError) as exc:
-                return fail(str(exc))
-            try:
-                receipt = _build_superpowers_provider_receipt(target, "legacy-official-copy")
-            except (OSError, UnicodeError, ValueError) as exc:
-                return fail(str(exc))
-            receipt_path = target / ".wuyong-provider.json"
-            try:
-                _write_json_atomic(receipt_path, receipt)
-            except OSError as exc:
-                return fail(f"Superpowers receipt write failed: {exc}")
-            try:
-                _validate_superpowers_receipt(
-                    receipt_path,
-                    expected_root=target,
-                    install_kind="legacy-official-copy",
-                )
-            except (OSError, UnicodeError, ValueError) as exc:
-                return fail(f"Superpowers canonical receipt validation failed: {exc}")
         return True, ""
 
     def _verify_existing_ralph_runtime(self, detected: dict[str, Any]) -> tuple[bool, str]:
@@ -2220,55 +1628,6 @@ class ExternalDependencyManager:
             self._last_install_rollback_status = ""
             self._last_install_rollback_error = ""
             detected = self.detect(provider_id, offline=offline)
-            if provider_id == "superpowers" and detected["status"] == "present-compatible":
-                receipt_path, registration_error, registration_rollback = (
-                    self._register_compatible_superpowers_clone(detected)
-                )
-                if receipt_path is None:
-                    detected.update(
-                        {
-                            "status": "registration-failed",
-                            "registration_attempted": True,
-                            "registration_status": "failed",
-                            "rollback_status": registration_rollback,
-                            "error": registration_error,
-                        }
-                    )
-                    results.append(detected)
-                    failed = True
-                    continue
-                verified = self.detect(provider_id, offline=offline)
-                if verified["status"] != "present" or verified.get("identity_status") != "verified":
-                    try:
-                        _remove_new_target(receipt_path, expected_parent=receipt_path.parent)
-                        rollback_status = "completed"
-                        rollback_error = ""
-                    except (OSError, ValueError) as exc:
-                        rollback_status = "failed"
-                        rollback_error = f"; sidecar rollback failed: {exc}"
-                    verified.update(
-                        {
-                            "status": "registration-verification-failed",
-                            "install_attempted": False,
-                            "registration_attempted": True,
-                            "registration_status": "failed",
-                            "rollback_status": rollback_status,
-                            "error": "registered Superpowers clone failed post-registration verification"
-                            + rollback_error,
-                        }
-                    )
-                    results.append(verified)
-                    failed = True
-                    continue
-                verified.update(
-                    {
-                        "install_attempted": False,
-                        "registration_attempted": True,
-                        "registration_status": "completed",
-                    }
-                )
-                results.append(verified)
-                continue
             if detected["status"] == "present":
                 if provider_id == "ralph-loop":
                     runtime_ok, runtime_error = self._verify_existing_ralph_runtime(detected)
@@ -2304,24 +1663,6 @@ class ExternalDependencyManager:
                 with tempfile.TemporaryDirectory(prefix="wuyong-ralph-loop-") as temp_dir:
                     plan = self.plan_install(provider_id, staging_root=Path(temp_dir))
                     ok, error = self._execute_plan(provider_id, plan)
-            elif (
-                provider_id == "superpowers"
-                and not bool(detected.get("plugin_available"))
-                and detected.get("plugin_query_status")
-                in {
-                    "plugin-cli-unsupported",
-                    "marketplace-missing",
-                    "codex-cli-missing",
-                    "host-profile-unavailable",
-                }
-            ):
-                with tempfile.TemporaryDirectory(prefix="wuyong-superpowers-") as temp_dir:
-                    plan = self.plan_install(
-                        provider_id,
-                        install_kind="legacy-official-copy",
-                        staging_root=Path(temp_dir),
-                    )
-                    ok, error = self._execute_plan(provider_id, plan)
             else:
                 plan = self.plan_install(provider_id)
                 ok, error = self._execute_plan(provider_id, plan)
@@ -2332,12 +1673,6 @@ class ExternalDependencyManager:
                 results.append(detected)
                 failed = True
                 continue
-            if provider_id == "superpowers" and plan.get("install_kind") != "legacy-official-copy":
-                # Codex does not expose a transaction identity that proves an
-                # installed plugin belongs to this exact add call.  Preserve
-                # the live plugin on verification failure instead of risking
-                # removal of a concurrent install.
-                self._record_pending_plugin_preservation(provider_id)
             detect_error = ""
             try:
                 verified = self.detect(provider_id, offline=offline)
@@ -2413,11 +1748,8 @@ class ExternalDependencyManager:
         detected = [self.detect(provider_id, offline=offline) for provider_id in selected]
         missing = [item for item in detected if item["status"] != "present"]
         if mode == "check":
-            registration_only = bool(missing) and all(
-                item["status"] == "present-compatible" for item in missing
-            )
             return {
-                "status": "registration-required" if registration_only else ("missing" if missing else "ready"),
+                "status": "missing" if missing else "ready",
                 "mode": mode,
                 "providers": detected,
                 "exit_code": 2 if missing else 0,
@@ -2434,40 +1766,9 @@ class ExternalDependencyManager:
                 }
             plans: list[dict[str, Any]] = []
             for item in missing:
-                if item["status"] == "present-compatible":
-                    provider_root = Path(str(item.get("provider_root") or "")).resolve(strict=False)
-                    plans.append(
-                        {
-                            "provider_id": "superpowers",
-                            "action": "register-compatible-provider",
-                            "install_kind": "legacy-official-clone",
-                            "provider_root": str(provider_root),
-                            "receipt_path": str(
-                                provider_root.parent / f".{provider_root.name}.wuyong-provider.json"
-                            ),
-                            "commands": [],
-                            "shell": False,
-                            "upgrade": False,
-                            "overwrite": False,
-                        }
-                    )
-                    continue
                 if item["status"] != "missing":
                     continue
-                if (
-                    item["provider_id"] == "superpowers"
-                    and not bool(item.get("plugin_available"))
-                    and item.get("plugin_query_status")
-                    in {
-                        "plugin-cli-unsupported",
-                        "marketplace-missing",
-                        "codex-cli-missing",
-                        "host-profile-unavailable",
-                    }
-                ):
-                    plans.append(self.plan_install("superpowers", install_kind="legacy-official-copy"))
-                else:
-                    plans.append(self.plan_install(item["provider_id"]))
+                plans.append(self.plan_install(item["provider_id"]))
             return {
                 "status": "planned" if missing else "ready",
                 "mode": mode,
@@ -2504,7 +1805,6 @@ def build_context(args: argparse.Namespace) -> BootstrapContext:
     platform = "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
     versions, entry_points = _local_python_distributions()
     executables = {
-        "codex": shutil.which("codex"),
         "git": shutil.which("git"),
         "pipx": shutil.which("pipx"),
         "python": sys.executable,

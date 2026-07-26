@@ -31,16 +31,30 @@ from codexmgr.services.safety import (
     validate_verification_status,
 )
 from habit_agent_cleanup_gate import STATUS_VALUES as CLEANUP_STATUS_VALUES
-from habit_concurrency import (
-    CANONICAL_HABIT_SKILL,
-    RESOURCE_CLASS_VALUES,
-    habit_policy,
-    habit_profile_for,
-    legacy_habit_mode_for_profile,
-    normalize_habit_mode,
-    plan_adaptive_concurrency,
-)
-from habit_gate import evaluate_habit_gate
+
+
+CANONICAL_HABIT_SKILL = "wuyong-habit"
+HABIT_PROFILES = ("lite", "full", "ultra")
+HABIT_MODE_ALIASES = {
+    "wuyong-habit-lite": "lite",
+    "wuyong-habit-full": "full",
+    "wuyong-habit-ultra": "ultra",
+    "wuyong-habit": "lite",
+    "$wuyong-habit-lite": "lite",
+    "$wuyong-habit-full": "full",
+    "$wuyong-habit-ultra": "ultra",
+    "$wuyong-habit": "lite",
+}
+RESOURCE_CLASS_VALUES = {
+    "readonly",
+    "write_candidate",
+    "verification",
+    "review",
+    "integration",
+    "control",
+    "handoff",
+    "release",
+}
 
 
 SOURCE_RANKS = {
@@ -118,6 +132,9 @@ HABIT_RUN_ADAPTIVE_COLUMNS = {
     "scale_down_event_count": "INTEGER NOT NULL DEFAULT 0",
     "count_floor_status": "TEXT NOT NULL DEFAULT 'pending'",
     "evidence_gate_status": "TEXT NOT NULL DEFAULT 'pending'",
+    "real_parallel_required": "INTEGER NOT NULL DEFAULT 0",
+    "delegation_mode": "TEXT NOT NULL DEFAULT 'single_agent_fallback'",
+    "delegation_status": "TEXT NOT NULL DEFAULT 'allowed'",
 }
 HABIT_AGENT_METADATA_COLUMNS = {
     "work_unit_id": "TEXT",
@@ -128,6 +145,12 @@ HABIT_AGENT_METADATA_COLUMNS = {
     "candidate_id": "TEXT",
     "worktree_id": "TEXT",
     "dedupe_key": "TEXT",
+    "assignment_id": "TEXT",
+    "owned_paths_json": "TEXT NOT NULL DEFAULT '[]'",
+    "dependencies_json": "TEXT NOT NULL DEFAULT '[]'",
+    "acceptance_json": "TEXT NOT NULL DEFAULT '[]'",
+    "integration_owner": "TEXT",
+    "result_reference": "TEXT",
 }
 HABIT_RESOURCE_CLASS_VALUES = set(RESOURCE_CLASS_VALUES)
 ACTIVE_AGENT_STATUSES = {"spawned", "running", "waiting", "partial"}
@@ -216,22 +239,22 @@ def ensure_adaptive_schema_tx(conn: Any) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_habit_agents_work_unit ON habit_agents(habit_run_id, work_unit_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_habit_agents_scope_key ON habit_agents(habit_run_id, scope_key, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_habit_agents_write_worktree ON habit_agents(habit_run_id, resource_class, worktree_id, status)")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_agents_assignment "
+        "ON habit_agents(habit_run_id, assignment_id) WHERE assignment_id IS NOT NULL"
+    )
 
 
 def _canonical_habit_mode(value: str) -> str:
-    normalized = normalize_habit_mode(value)
-    if normalized == CANONICAL_HABIT_SKILL:
-        normalized = legacy_habit_mode_for_profile("lite")
-    if habit_policy(normalized) is None:
+    raw = str(value or "").strip().lower()
+    profile = HABIT_MODE_ALIASES.get(raw, raw)
+    if profile not in HABIT_PROFILES:
         raise ValueError("mode must be lite, full, or ultra")
-    return normalized
+    return f"{CANONICAL_HABIT_SKILL}-{profile}"
 
 
 def _db_habit_mode(value: str) -> str:
-    profile = habit_profile_for(_canonical_habit_mode(value))
-    if not profile:
-        raise ValueError("mode must be lite, full, or ultra")
-    return profile
+    return _canonical_habit_mode(value).removeprefix(f"{CANONICAL_HABIT_SKILL}-")
 
 
 def _db_habit_mode_or_none(value: str | None) -> str | None:
@@ -249,7 +272,7 @@ def _habit_identity(value: str | None, *, plan: dict[str, Any] | None = None) ->
     raw = str(value or "").strip()
     try:
         canonical_mode = _canonical_habit_mode(raw)
-        profile = habit_profile_for(canonical_mode)
+        profile = _db_habit_mode(canonical_mode)
     except Exception:
         return {
             "canonical_habit_skill": "",
@@ -444,6 +467,12 @@ def _habit_agent_rows_to_evidence(rows: list[Any]) -> list[dict[str, Any]]:
                 "one_line_result": row["one_line_result"],
                 "evidence_links": _agent_evidence_links(evidence_json),
                 "resource_class": row["resource_class"],
+                "assignment_id": row["assignment_id"],
+                "owned_paths": _decode(row["owned_paths_json"]) or [],
+                "dependencies": _decode(row["dependencies_json"]) or [],
+                "acceptance": _decode(row["acceptance_json"]) or [],
+                "integration_owner": row["integration_owner"],
+                "result_reference": row["result_reference"],
             }
         )
     return evidence
@@ -473,30 +502,55 @@ def _habit_agent_rows_runtime_inventory(rows: list[Any]) -> dict[str, Any]:
     }
 
 
-def _habit_gate_from_rows(run: Any, rows: list[Any]) -> dict[str, Any]:
-    canonical_mode = _canonical_habit_mode_from_db(run["mode"])
-    cleanup_result = {
-        "agent_cleanup_status": "not_needed",
-        "agent_inventory_status": "provided",
-        "inventory_source": "codexmgr_db_agent_rows",
-        "cleanup_blockers": [],
-    }
-    return evaluate_habit_gate(
-        canonical_mode,
-        len(rows),
-        {"agents": _habit_agent_rows_to_evidence(rows)},
-        "satisfied",
-        "execution",
-        cleanup_result=cleanup_result,
-        concurrency_inputs={
-            "spawn_driver_results": _habit_agent_rows_to_spawn_driver_results(rows),
-            "runtime_inventory": _habit_agent_rows_runtime_inventory(rows),
-            "habit_mode": canonical_mode,
-            "task_phase": "execution",
-            "active_agent_count": len([row for row in rows if row["status"] in ACTIVE_AGENT_STATUSES]),
-        },
-        task_agent_ceiling=run["task_agent_ceiling"],
+def _delegation_evidence_from_rows(run: Any, rows: list[Any]) -> dict[str, Any]:
+    problems: list[str] = []
+    inflight_runtime_ids: list[str] = []
+    assignment_ids: list[str] = []
+    for row in rows:
+        runtime_id = _runtime_agent_identity(row)
+        assignment_id = str(row["assignment_id"] or "").strip()
+        if not runtime_id:
+            problems.append(f"{row['habit_agent_id']}: missing runtime_agent_id or spawn_call_id")
+        elif row["status"] in ACTIVE_AGENT_STATUSES:
+            inflight_runtime_ids.append(runtime_id)
+        if not assignment_id:
+            problems.append(f"{row['habit_agent_id']}: missing assignment_id")
+        else:
+            assignment_ids.append(assignment_id)
+        if not str(row["work_unit_id"] or "").strip():
+            problems.append(f"{row['habit_agent_id']}: missing work_unit_id")
+        if not str(row["scope_key"] or row["scope"] or "").strip():
+            problems.append(f"{row['habit_agent_id']}: missing owned path scope")
+        if row["status"] in {"completed", "closed"} and not str(row["result_reference"] or "").strip():
+            problems.append(f"{row['habit_agent_id']}: missing result_reference")
+
+    duplicate_runtime_ids = sorted(
+        runtime_id
+        for runtime_id in set(inflight_runtime_ids)
+        if inflight_runtime_ids.count(runtime_id) > 1
     )
+    duplicate_assignment_ids = sorted(
+        assignment_id for assignment_id in set(assignment_ids) if assignment_ids.count(assignment_id) > 1
+    )
+    if duplicate_runtime_ids:
+        problems.append(f"duplicate runtime identities: {duplicate_runtime_ids}")
+    if duplicate_assignment_ids:
+        problems.append(f"duplicate assignment identities: {duplicate_assignment_ids}")
+
+    required = bool(run["real_parallel_required"])
+    has_real_delegation = bool(rows) and not problems
+    blocked = required and not has_real_delegation
+    return {
+        "delegation_mode": "parallel_independent" if has_real_delegation or required else "single_agent_fallback",
+        "delegation_status": "blocked" if blocked else "allowed",
+        "evidence_status": "blocked" if blocked else "satisfied" if has_real_delegation else "not_required",
+        "agent_evidence_count": len(rows),
+        "agent_evidence_problems": problems,
+        "duplicate_runtime_ids": duplicate_runtime_ids,
+        "duplicate_assignment_ids": duplicate_assignment_ids,
+        "single_agent_fallback": not has_real_delegation and not required,
+        "real_parallel_required": required,
+    }
 
 
 def _active_habit_agent_runtime_ids(rows: list[Any]) -> tuple[list[str], list[str]]:
@@ -524,6 +578,33 @@ def _completion_cleanup_gate(run: Any, active_agent_ids: list[str], missing_iden
     stored_blockers = [str(item) for item in (_decode(run["cleanup_blockers_json"]) or []) if str(item)]
     blockers = list(stored_blockers)
 
+    real_parallel_required = bool(run["real_parallel_required"])
+    terminal_delegation_evidence_satisfied = (
+        str(run["delegation_status"] or "").strip() == "allowed"
+        and str(run["evidence_gate_status"] or "").strip() == "satisfied"
+    )
+    if (
+        (not real_parallel_required or terminal_delegation_evidence_satisfied)
+        and not active_agent_ids
+        and not missing_identity_agent_ids
+        and not remaining_current_run_agent_ids
+        and not blockers
+    ):
+        return {
+            "completion_allowed": True,
+            "agent_cleanup_status": cleanup_status or "not_needed",
+            "agent_inventory_status": inventory_status or "not_needed",
+            "inventory_source": inventory_source
+            or ("delegation_evidence" if terminal_delegation_evidence_satisfied else "single_agent_fallback"),
+            "current_run_agent_ids": sorted(dict.fromkeys(current_run_agent_ids)),
+            "remaining_current_run_agent_ids": [],
+            "active_agent_runtime_ids": [],
+            "missing_identity_agent_ids": [],
+            "cleanup_blockers": [],
+        }
+
+    if real_parallel_required and not terminal_delegation_evidence_satisfied:
+        blockers.append("real_parallel_required needs real delegated agent evidence before completion")
     if cleanup_status not in COMPLETION_ALLOWED_CLEANUP_STATUSES:
         allowed = ", ".join(sorted(COMPLETION_ALLOWED_CLEANUP_STATUSES))
         blockers.append(f"agent_cleanup_status must be one of {allowed} before completion")
@@ -557,163 +638,50 @@ def _completion_cleanup_gate(run: Any, active_agent_ids: list[str], missing_iden
     }
 
 
-def _disabled_concurrency_plan(
-    *,
-    canonical_mode: str,
-    db_mode: str,
-    agent_floor: int,
-    baseline: int,
-    active_agent_count: int,
-    target_agents: int | None,
-    task_agent_ceiling: int | None,
-) -> dict[str, Any]:
-    is_ultra = habit_profile_for(canonical_mode) == "ultra"
-    desired = 8 if is_ultra else int(target_agents or baseline)
-    effective = desired
-    if is_ultra:
-        effective = min(effective, 8)
-    if task_agent_ceiling is not None:
-        effective = min(effective, int(task_agent_ceiling))
-    effective = max(0, effective)
-    spawn_delta = max(0, effective - int(active_agent_count))
-    downshift_reasons = ["adaptive_concurrency_disabled_by_caller"]
-    if is_ultra and effective < 8:
-        downshift_reasons.append("effective_target_below_declared_target")
-    return {
-        "schema": "wuyong.habit_adaptive_concurrency.v1",
-        "habit_mode": canonical_mode,
-        "agent_floor": int(agent_floor),
-        "baseline_target_agent_count": int(baseline),
-        "declared_target_agent_count": 8 if is_ultra else None,
-        "concurrent_pool_target": 8 if is_ultra else None,
-        "continuous_refill_target": 8 if is_ultra else None,
-        "target_expression_required": is_ultra,
-        "maintain_until_ready_work_exhausted": is_ultra,
-        "target_shortfall": max(0, 8 - effective) if is_ultra else 0,
-        "target_shortfall_status": ("present" if effective < 8 else "none") if is_ultra else "not-applicable",
-        "mode_hard_ceiling": 8 if is_ultra else None,
-        "ultra_target_contract_version": 2 if is_ultra else None,
-        "task_agent_ceiling": task_agent_ceiling,
-        "desired_target_agent_count": desired,
-        "effective_target_agent_count": effective,
-        "current_active_agent_count": int(active_agent_count),
-        "available_runtime_slots": None,
-        "spawn_delta": spawn_delta,
-        "spawn_batch_size": 0,
-        "activation_floor_satisfied": int(active_agent_count) >= min(int(agent_floor), effective),
-        "target_attainment": "disabled",
-        "scale_decision": "hold",
-        "upshift_reasons": [],
-        "downshift_reasons": downshift_reasons,
-        "capacity_limit_reasons": [],
-        "parallel_groups": [],
-        "serialized_groups": [],
-        "resource_slots": {},
-        "conflict_summary": {},
-        "estimated_bottleneck": "adaptive_concurrency_disabled",
-        "agent_role_plan": [],
-        "no_static_agent_ceiling": not is_ultra,
-        "static_agent_cap_enabled": False,
-        "adaptive_concurrency_enabled": False,
-        "adaptive_concurrency_status": "disabled",
-        "canonical_habit_mode": canonical_mode,
-        "db_habit_mode": db_mode,
-    }
-
-
-def _planner_observation_inputs(concurrency_plan: dict[str, Any] | None) -> dict[str, Any]:
-    observations, _omitted = _caller_concurrency_observations(concurrency_plan)
-    if not observations:
-        return {}
-    canonical_output_keys = {
-        "schema",
-        "habit_mode",
-        "canonical_habit_mode",
-        "db_habit_mode",
-        "agent_floor",
-        "baseline_target_agent_count",
-        "desired_target_agent_count",
-        "effective_target_agent_count",
-        "current_active_agent_count",
-        "task_agent_ceiling",
-        "optional_task_agent_ceiling",
-        "mode_hard_ceiling",
-        "adaptive_concurrency_enabled",
-        "adaptive_concurrency_status",
-        "target_attainment",
-        "scale_decision",
-        "spawn_delta",
-        "spawn_batch_size",
-        "activation_floor_satisfied",
-        "no_static_agent_ceiling",
-        "static_agent_cap_enabled",
-        "requested_skill",
-        "requested_profile",
-        "requested_mode",
-        "requested_habit_profile",
-        "habit_profile",
-        "profile",
-        "activation_text",
-        "inherited_habit_mode",
-        "canonical_habit_skill",
-        "legacy_alias_used",
-    }
-    return {key: value for key, value in observations.items() if key not in canonical_output_keys}
-
-
 def _canonical_plan_for_run(
     *,
     run: Any,
     desired_target_agent_count: int | None = None,
     task_agent_ceiling: int | None = None,
     concurrency_plan: dict[str, Any] | None = None,
+    real_parallel_required: bool | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     canonical_mode = _canonical_habit_mode_from_db(run["mode"])
-    db_mode = canonical_mode.replace("wuyong-habit-", "")
-    floor = int(run["agent_floor"])
-    baseline = int(run["baseline_target_agent_count"] or floor)
-    ceiling = int(task_agent_ceiling) if task_agent_ceiling is not None else run["task_agent_ceiling"]
-    if ceiling is not None:
-        ceiling = int(ceiling)
-    target = int(desired_target_agent_count) if desired_target_agent_count is not None else int(run["desired_target_agent_count"] or baseline)
-    if bool(run["adaptive_concurrency_enabled"]):
-        planner_inputs = {
-            **_planner_observation_inputs(concurrency_plan),
-            "habit_mode": canonical_mode,
-            "task_phase": "execution",
-            "active_agent_count": int(run["current_active_agent_count"] or 0),
-            "target_agents": target,
-            "task_agent_ceiling": ceiling,
-        }
-        computed_plan = plan_adaptive_concurrency(planner_inputs)
-    else:
-        computed_plan = _disabled_concurrency_plan(
-            canonical_mode=canonical_mode,
-            db_mode=db_mode,
-            agent_floor=floor,
-            baseline=baseline,
-            active_agent_count=int(run["current_active_agent_count"] or 0),
-            target_agents=target,
-            task_agent_ceiling=ceiling,
-        )
-    computed_plan["agent_floor"] = floor
-    computed_plan["baseline_target_agent_count"] = baseline
-    desired_value = computed_plan.get("desired_target_agent_count")
-    effective_value = computed_plan.get("effective_target_agent_count")
-    preserves_zero_effective = int(computed_plan.get("ultra_target_contract_version") or 0) >= 2
-    desired = max(0, int(baseline if desired_value is None else desired_value))
-    effective = max(0, int(baseline if effective_value is None or (effective_value == 0 and not preserves_zero_effective) else effective_value))
-    if ceiling is not None:
-        effective = min(effective, ceiling)
-    computed_plan["desired_target_agent_count"] = desired
-    computed_plan["effective_target_agent_count"] = effective
-    computed_plan["task_agent_ceiling"] = ceiling
-    computed_plan["adaptive_concurrency_enabled"] = bool(run["adaptive_concurrency_enabled"])
+    required = bool(run["real_parallel_required"]) if real_parallel_required is None else bool(real_parallel_required)
+    computed_plan = {
+        "schema": "codexmgr.strong_model_delegation.v1",
+        "habit_mode": canonical_mode,
+        "real_parallel_required": required,
+        "delegation_mode": "parallel_independent" if required else "single_agent_fallback",
+        "delegation_status": "blocked" if required and not int(run["current_active_agent_count"] or 0) else "allowed",
+        "single_agent_fallback": not required,
+        "legacy_scheduling_fields": "compatibility_only_not_admission_or_completion",
+        "agent_floor": 0,
+        "baseline_target_agent_count": 0,
+        "desired_target_agent_count": 0,
+        "effective_target_agent_count": 0,
+        "task_agent_ceiling": None,
+        "adaptive_concurrency_enabled": False,
+        "adaptive_concurrency_status": "retired",
+        "target_attainment": "not_applicable",
+    }
+    observations: dict[str, Any] = {}
+    if desired_target_agent_count is not None:
+        observations["requested_desired_target_agent_count"] = int(desired_target_agent_count)
+    if task_agent_ceiling is not None:
+        observations["requested_task_agent_ceiling"] = int(task_agent_ceiling)
+    if observations:
+        computed_plan["legacy_caller_observations"] = observations
     computed_plan = _attach_caller_concurrency_observations(computed_plan, concurrency_plan)
     return computed_plan, {
-        "desired_target_agent_count": desired,
-        "effective_target_agent_count": effective,
-        "task_agent_ceiling": ceiling,
+        "baseline_target_agent_count": 0,
+        "desired_target_agent_count": 0,
+        "effective_target_agent_count": 0,
+        "task_agent_ceiling": None,
+        "adaptive_concurrency_enabled": 0,
+        "real_parallel_required": 1 if required else 0,
+        "delegation_mode": computed_plan["delegation_mode"],
+        "delegation_status": computed_plan["delegation_status"],
     }
 
 
@@ -2024,6 +1992,7 @@ def create_habit_run(
     adaptive_concurrency: bool = True,
     concurrency_plan: dict[str, Any] | None = None,
     concurrency_state: dict[str, Any] | None = None,
+    real_parallel_required: bool = False,
 ) -> dict[str, Any]:
     canonical_mode = _canonical_habit_mode(mode)
     db_mode = _db_habit_mode(mode)
@@ -2031,45 +2000,36 @@ def create_habit_run(
         raise ValueError("spawned_agent_count is derived from habit_agents rows; use add-habit-agent")
     if str(agent_spawn_status or "pending").strip() not in {"", "pending"}:
         raise ValueError("agent_spawn_status is derived from canonical habit_agents evidence")
-    policy = habit_policy(canonical_mode) or {}
-    canonical_floor = int(policy["agent_floor"])
-    resolved_floor = canonical_floor if agent_floor is None else int(agent_floor)
-    if resolved_floor < canonical_floor:
-        raise ValueError(f"agent_floor {resolved_floor} is below canonical {db_mode} floor {canonical_floor}")
-    baseline = max(int(policy["baseline_target"]), resolved_floor)
-    if adaptive_concurrency:
-        computed_plan = plan_adaptive_concurrency(
-            {
-                "habit_mode": canonical_mode,
-                "task_phase": "execution",
-                "active_agent_count": 0,
-                "target_agents": target_agents,
-                "task_agent_ceiling": task_agent_ceiling,
-            }
-        )
-    else:
-        computed_plan = _disabled_concurrency_plan(
-            canonical_mode=canonical_mode,
-            db_mode=db_mode,
-            agent_floor=resolved_floor,
-            baseline=baseline,
-            active_agent_count=0,
-            target_agents=target_agents,
-            task_agent_ceiling=task_agent_ceiling,
-        )
-    computed_plan["agent_floor"] = resolved_floor
-    computed_plan["baseline_target_agent_count"] = baseline
-    desired_value = computed_plan.get("desired_target_agent_count")
-    effective_value = computed_plan.get("effective_target_agent_count")
-    preserves_zero_effective = int(computed_plan.get("ultra_target_contract_version") or 0) >= 2
-    desired_target = max(0, int(baseline if desired_value is None else desired_value))
-    effective_target = max(0, int(baseline if effective_value is None or (effective_value == 0 and not preserves_zero_effective) else effective_value))
-    if task_agent_ceiling is not None:
-        effective_target = min(effective_target, int(task_agent_ceiling))
-    computed_plan["desired_target_agent_count"] = desired_target
-    computed_plan["effective_target_agent_count"] = effective_target
-    computed_plan["task_agent_ceiling"] = task_agent_ceiling
-    computed_plan["adaptive_concurrency_enabled"] = bool(adaptive_concurrency)
+    required = bool(real_parallel_required)
+    legacy_observations = {
+        key: value
+        for key, value in {
+            "requested_agent_floor": agent_floor,
+            "requested_target_agents": target_agents,
+            "requested_task_agent_ceiling": task_agent_ceiling,
+            "requested_adaptive_concurrency": bool(adaptive_concurrency),
+        }.items()
+        if value is not None
+    }
+    computed_plan = {
+        "schema": "codexmgr.strong_model_delegation.v1",
+        "habit_mode": canonical_mode,
+        "real_parallel_required": required,
+        "delegation_mode": "parallel_independent" if required else "single_agent_fallback",
+        "delegation_status": "blocked" if required else "allowed",
+        "single_agent_fallback": not required,
+        "legacy_scheduling_fields": "compatibility_only_not_admission_or_completion",
+        "agent_floor": 0,
+        "baseline_target_agent_count": 0,
+        "desired_target_agent_count": 0,
+        "effective_target_agent_count": 0,
+        "task_agent_ceiling": None,
+        "adaptive_concurrency_enabled": False,
+        "adaptive_concurrency_status": "retired",
+        "target_attainment": "not_applicable",
+    }
+    if legacy_observations:
+        computed_plan["legacy_caller_observations"] = legacy_observations
     computed_plan = _attach_caller_concurrency_observations(computed_plan, concurrency_plan)
     state = concurrency_state or {}
     scan_metadata({"concurrency_plan": computed_plan, "concurrency_state": state})
@@ -2086,9 +2046,10 @@ def create_habit_run(
                     baseline_target_agent_count, desired_target_agent_count, effective_target_agent_count,
                     task_agent_ceiling, adaptive_concurrency_enabled, concurrency_plan_json, concurrency_state_json,
                     current_active_agent_count, peak_active_agent_count, spawned_agent_count, agent_spawn_status,
-                    started_at, created_at, updated_at
+                    started_at, created_at, updated_at,
+                    real_parallel_required, delegation_mode, delegation_status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     habit_run_id,
@@ -2097,66 +2058,55 @@ def create_habit_run(
                     run_id,
                     db_mode,
                     status,
-                    resolved_floor,
-                    baseline,
-                    desired_target,
-                    effective_target,
-                    task_agent_ceiling,
-                    1 if adaptive_concurrency else 0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    None,
+                    0,
                     json_dumps(computed_plan),
                     json_dumps(state),
                     0,
                     0,
                     0,
-                    "pending",
+                    "blocked" if required else "single_agent_fallback",
                     timestamp,
                     timestamp,
                     timestamp,
+                    1 if required else 0,
+                    computed_plan["delegation_mode"],
+                    computed_plan["delegation_status"],
                 ),
             )
             event_body = {
                 "habit_run_id": habit_run_id,
                 "mode": db_mode,
                 "canonical_mode": canonical_mode,
-                "agent_floor": resolved_floor,
-                "baseline_target_agent_count": baseline,
-                "desired_target_agent_count": desired_target,
-                "effective_target_agent_count": effective_target,
-                "task_agent_ceiling": task_agent_ceiling,
-                "scale_decision": computed_plan.get("scale_decision"),
+                "agent_floor": 0,
+                "baseline_target_agent_count": 0,
+                "desired_target_agent_count": 0,
+                "effective_target_agent_count": 0,
+                "task_agent_ceiling": None,
+                "delegation_mode": computed_plan["delegation_mode"],
+                "delegation_status": computed_plan["delegation_status"],
                 "target_attainment": computed_plan.get("target_attainment"),
             }
             add_event_tx(conn, "habit_run_created", process_id=process_id, task_no=task_no, run_id=run_id, body=event_body)
-            add_event_tx(conn, "habit_concurrency_planned", process_id=process_id, task_no=task_no, run_id=run_id, body=event_body)
-            if computed_plan.get("capacity_limit_reasons"):
-                add_event_tx(
-                    conn,
-                    "habit_concurrency_capacity_limited",
-                    process_id=process_id,
-                    task_no=task_no,
-                    run_id=run_id,
-                    body={"habit_run_id": habit_run_id, "reasons": computed_plan.get("capacity_limit_reasons")},
-                )
-            if computed_plan.get("serialized_groups"):
-                add_event_tx(
-                    conn,
-                    "habit_concurrency_conflict_serialized",
-                    process_id=process_id,
-                    task_no=task_no,
-                    run_id=run_id,
-                    body={"habit_run_id": habit_run_id, "serialized_groups": computed_plan.get("serialized_groups")},
-                )
+            add_event_tx(conn, "habit_delegation_policy_created", process_id=process_id, task_no=task_no, run_id=run_id, body=event_body)
     return {
         "status": "ok",
         "habit_run_id": habit_run_id,
         "mode": db_mode,
         **_habit_identity(db_mode, plan=computed_plan),
-        "agent_floor": resolved_floor,
-        "baseline_target_agent_count": baseline,
-        "desired_target_agent_count": desired_target,
-        "effective_target_agent_count": effective_target,
-        "task_agent_ceiling": task_agent_ceiling,
-        "adaptive_concurrency_enabled": bool(adaptive_concurrency),
+        "agent_floor": 0,
+        "baseline_target_agent_count": 0,
+        "desired_target_agent_count": 0,
+        "effective_target_agent_count": 0,
+        "task_agent_ceiling": None,
+        "adaptive_concurrency_enabled": False,
+        "real_parallel_required": required,
+        "delegation_mode": computed_plan["delegation_mode"],
+        "delegation_status": computed_plan["delegation_status"],
         "concurrency_plan": computed_plan,
     }
 
@@ -2188,25 +2138,23 @@ def _refresh_habit_run_agent_summary_tx(conn: Any, habit_run_id: str, timestamp:
             (habit_run_id,),
         ).fetchone()[0]
     )
-    floor = int(run["agent_floor"])
-    count_floor_status = "satisfied" if total_spawned_count >= floor else "pending"
-    gate = _habit_gate_from_rows(run, rows)
+    count_floor_status = "not_applicable"
+    gate = _delegation_evidence_from_rows(run, rows)
     evidence_gate_status = gate.get("evidence_status", "blocked")
     if blocked_count:
         agent_spawn_status = "partial"
+    elif gate["delegation_status"] == "blocked":
+        agent_spawn_status = "blocked"
+    elif gate["single_agent_fallback"]:
+        agent_spawn_status = "single_agent_fallback"
     elif evidence_gate_status == "satisfied":
         agent_spawn_status = "satisfied"
-    elif count_floor_status == "satisfied":
-        agent_spawn_status = "partial"
     else:
         agent_spawn_status = "pending"
     previous_peak = int(run["peak_active_agent_count"] or 0)
     peak_count = max(previous_peak, active_count)
     scale_up_events = int(run["scale_up_event_count"] or 0)
     scale_down_events = int(run["scale_down_event_count"] or 0)
-    effective_target = int(run["effective_target_agent_count"] or 0)
-    target_was_reached = previous_active_count >= effective_target if effective_target else False
-    target_is_reached = active_count >= effective_target if effective_target else False
     if active_count > previous_active_count:
         scale_up_events += 1
         add_event_tx(
@@ -2219,7 +2167,7 @@ def _refresh_habit_run_agent_summary_tx(conn: Any, habit_run_id: str, timestamp:
                 "habit_run_id": habit_run_id,
                 "previous_active_agent_count": previous_active_count,
                 "current_active_agent_count": active_count,
-                "effective_target_agent_count": effective_target,
+                "delegation_mode": gate["delegation_mode"],
             },
         )
     elif active_count < previous_active_count:
@@ -2234,23 +2182,15 @@ def _refresh_habit_run_agent_summary_tx(conn: Any, habit_run_id: str, timestamp:
                 "habit_run_id": habit_run_id,
                 "previous_active_agent_count": previous_active_count,
                 "current_active_agent_count": active_count,
-                "effective_target_agent_count": effective_target,
+                "delegation_mode": gate["delegation_mode"],
             },
-        )
-    if target_is_reached and not target_was_reached:
-        add_event_tx(
-            conn,
-            "habit_concurrency_target_reached",
-            process_id=run["process_id"],
-            task_no=run["task_no"],
-            run_id=run["run_id"],
-            body={"habit_run_id": habit_run_id, "effective_target_agent_count": effective_target, "current_active_agent_count": active_count},
         )
     conn.execute(
         """
         UPDATE habit_runs
         SET spawned_agent_count=?, current_active_agent_count=?, agent_spawn_status=?, peak_active_agent_count=?,
-            scale_up_event_count=?, scale_down_event_count=?, count_floor_status=?, evidence_gate_status=?, updated_at=?
+            scale_up_event_count=?, scale_down_event_count=?, count_floor_status=?, evidence_gate_status=?,
+            delegation_mode=?, delegation_status=?, updated_at=?
         WHERE habit_run_id=?
         """,
         (
@@ -2262,6 +2202,8 @@ def _refresh_habit_run_agent_summary_tx(conn: Any, habit_run_id: str, timestamp:
             scale_down_events,
             count_floor_status,
             evidence_gate_status,
+            gate["delegation_mode"],
+            gate["delegation_status"],
             timestamp,
             habit_run_id,
         ),
@@ -2279,8 +2221,10 @@ def _refresh_habit_run_agent_summary_tx(conn: Any, habit_run_id: str, timestamp:
         "agent_evidence_count": gate.get("agent_evidence_count", total_spawned_count),
         "agent_evidence_problems": gate.get("agent_evidence_problems", []),
         "duplicate_runtime_ids": gate.get("duplicate_runtime_ids", []),
-        "missing_role_groups": gate.get("missing_role_groups", []),
-        "role_group_distinct_coverage_ok": gate.get("role_group_distinct_coverage_ok"),
+        "duplicate_assignment_ids": gate.get("duplicate_assignment_ids", []),
+        "delegation_mode": gate["delegation_mode"],
+        "delegation_status": gate["delegation_status"],
+        "single_agent_fallback": gate["single_agent_fallback"],
     }
 
 
@@ -2293,7 +2237,13 @@ def add_habit_agent(
     process_id: str | None = None,
     runtime_agent_id: str | None = None,
     spawn_call_id: str | None = None,
+    assignment_id: str | None = None,
     work_unit_id: str | None = None,
+    owned_paths: list[Any] | None = None,
+    dependencies: list[Any] | None = None,
+    acceptance: list[Any] | None = None,
+    integration_owner: str | None = None,
+    result_reference: str | None = None,
     scope: str | None = None,
     scope_key: str | None = None,
     parallel_group: str | None = None,
@@ -2313,9 +2263,15 @@ def add_habit_agent(
         "role": role,
         "runtime_agent_id": runtime_agent_id,
         "spawn_call_id": spawn_call_id,
+        "assignment_id": assignment_id,
         "status": status,
         "one_line_result": one_line_result,
         "work_unit_id": work_unit_id,
+        "owned_paths": owned_paths or [],
+        "dependencies": dependencies or [],
+        "acceptance": acceptance or [],
+        "integration_owner": integration_owner,
+        "result_reference": result_reference,
         "scope": scope,
         "scope_key": scope_key,
         "parallel_group": parallel_group,
@@ -2339,11 +2295,16 @@ def add_habit_agent(
                 raise ValueError(f"habit_run is already completed: {habit_run_id}")
             if runtime_identity:
                 for existing in conn.execute(
-                    "SELECT runtime_agent_id, spawn_call_id FROM habit_agents WHERE habit_run_id=?",
-                    (habit_run_id,),
+                    f"""
+                    SELECT runtime_agent_id, spawn_call_id FROM habit_agents
+                    WHERE habit_run_id=? AND status IN ({",".join("?" for _ in ACTIVE_AGENT_STATUSES)})
+                    """,
+                    (habit_run_id, *sorted(ACTIVE_AGENT_STATUSES)),
                 ).fetchall():
                     if _runtime_agent_identity(existing) == runtime_identity:
-                        raise ValueError(f"duplicate runtime_agent_id or spawn_call_id for habit run: {runtime_identity}")
+                        raise ValueError(
+                            f"runtime_agent_id or spawn_call_id already has an inflight assignment: {runtime_identity}"
+                        )
             if work_unit_id:
                 duplicate = conn.execute(
                     "SELECT habit_agent_id FROM habit_agents WHERE habit_run_id=? AND work_unit_id=? LIMIT 1",
@@ -2385,10 +2346,12 @@ def add_habit_agent(
                 """
                 INSERT INTO habit_agents(
                     habit_agent_id, habit_run_id, process_id, runtime_agent_id, spawn_call_id,
-                    work_unit_id, scope, scope_key, parallel_group, resource_class, candidate_id, worktree_id, dedupe_key,
+                    assignment_id, work_unit_id, owned_paths_json, dependencies_json, acceptance_json,
+                    integration_owner, result_reference,
+                    scope, scope_key, parallel_group, resource_class, candidate_id, worktree_id, dedupe_key,
                     role, status, one_line_result, started_at, evidence_json, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     habit_agent_id,
@@ -2396,7 +2359,13 @@ def add_habit_agent(
                     process_id,
                     runtime_agent_id,
                     spawn_call_id,
+                    assignment_id,
                     work_unit_id,
+                    json_dumps(owned_paths or _scope_paths(scope, scope_key)),
+                    json_dumps(dependencies or []),
+                    json_dumps(acceptance or []),
+                    integration_owner,
+                    result_reference,
                     scope,
                     scope_key,
                     parallel_group,
@@ -2458,6 +2427,7 @@ def update_habit_run(
     task_agent_ceiling: int | None = None,
     concurrency_plan: dict[str, Any] | None = None,
     concurrency_state: dict[str, Any] | None = None,
+    real_parallel_required: bool | None = None,
 ) -> dict[str, Any]:
     metadata = {
         "current_run_agent_ids": current_run_agent_ids or [],
@@ -2490,7 +2460,10 @@ def update_habit_run(
     if cleanup_blockers is not None:
         updates["cleanup_blockers_json"] = json_dumps(cleanup_blockers)
     if effective_target_agent_count is not None:
-        raise ValueError("effective_target_agent_count is derived from the canonical adaptive concurrency planner")
+        concurrency_plan = {
+            **(concurrency_plan or {}),
+            "requested_effective_target_agent_count": int(effective_target_agent_count),
+        }
     if concurrency_state is not None:
         updates["concurrency_state_json"] = json_dumps(concurrency_state)
     with connection(database, init=True) as conn:
@@ -2499,8 +2472,13 @@ def update_habit_run(
             run = conn.execute("SELECT * FROM habit_runs WHERE habit_run_id=?", (habit_run_id,)).fetchone()
             if run is None:
                 raise ValueError(f"unknown habit_run_id: {habit_run_id}")
-            floor = int(run["agent_floor"])
-            plan_updated = concurrency_plan is not None or desired_target_agent_count is not None or task_agent_ceiling is not None
+            plan_updated = (
+                concurrency_plan is not None
+                or desired_target_agent_count is not None
+                or effective_target_agent_count is not None
+                or task_agent_ceiling is not None
+                or real_parallel_required is not None
+            )
             stored_plan: dict[str, Any] | None = None
             if plan_updated:
                 stored_plan, canonical_fields = _canonical_plan_for_run(
@@ -2508,6 +2486,7 @@ def update_habit_run(
                     desired_target_agent_count=desired_target_agent_count,
                     task_agent_ceiling=task_agent_ceiling,
                     concurrency_plan=concurrency_plan,
+                    real_parallel_required=real_parallel_required,
                 )
                 updates.update(canonical_fields)
                 updates["concurrency_plan_json"] = json_dumps(stored_plan)
@@ -2526,36 +2505,19 @@ def update_habit_run(
             if stored_plan is not None:
                 add_event_tx(
                     conn,
-                    "habit_concurrency_planned",
+                    "habit_delegation_policy_updated",
                     process_id=run["process_id"],
                     task_no=run["task_no"],
                     run_id=run["run_id"],
                     body={
                         "habit_run_id": habit_run_id,
-                        "scale_decision": stored_plan.get("scale_decision"),
+                        "delegation_mode": stored_plan.get("delegation_mode"),
+                        "delegation_status": stored_plan.get("delegation_status"),
                         "target_attainment": stored_plan.get("target_attainment"),
                         "desired_target_agent_count": stored_plan.get("desired_target_agent_count"),
                         "effective_target_agent_count": stored_plan.get("effective_target_agent_count"),
                     },
                 )
-                if stored_plan.get("capacity_limit_reasons"):
-                    add_event_tx(
-                        conn,
-                        "habit_concurrency_capacity_limited",
-                        process_id=run["process_id"],
-                        task_no=run["task_no"],
-                        run_id=run["run_id"],
-                        body={"habit_run_id": habit_run_id, "reasons": stored_plan.get("capacity_limit_reasons")},
-                    )
-                if stored_plan.get("serialized_groups"):
-                    add_event_tx(
-                        conn,
-                        "habit_concurrency_conflict_serialized",
-                        process_id=run["process_id"],
-                        task_no=run["task_no"],
-                        run_id=run["run_id"],
-                        body={"habit_run_id": habit_run_id, "serialized_groups": stored_plan.get("serialized_groups")},
-                    )
     return {"status": "ok", "habit_run_id": habit_run_id}
 
 

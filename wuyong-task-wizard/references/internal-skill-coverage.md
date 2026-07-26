@@ -1,196 +1,167 @@
-# Internal Skill Coverage
+# Internal Capability Coverage
 
-## Public Entry
+## 启动边界
 
-- wuyong-task-wizard
+`wuyong-task-wizard` 是唯一公开任务入口。公开 modifier 只提供显式运行信号，不创建独立生命周期：
 
-## Public Modifiers
+- `wuyong-workflow-runtime`：Managed Workflow；
+- `wuyong-loop-task`：bounded recovery；
+- `wuyong-habit-ultra`：显式高并发偏好。
 
-- `wuyong-workflow-runtime` -> `task-wizard+route_modifier=workflow-runtime`
-- `wuyong-habit-ultra` -> `task-wizard+habit_profile=ultra`
-- `wuyong-loop-task` -> `task-wizard+route_modifier=bounded-loop`
+Direct Execution 启动时：
 
-只有一个 public entry 和三个显式 modifier；modifier 都不创建独立 lifecycle。
+```yaml
+startup_references_loaded: 0
+required_route_skills: []
+default_runtime_artifacts: none
+default_user_confirmations: 0
+plan_output_required: false
+```
 
-## Execution Modes
+## Wizard 内建规则
 
-Multi-process bridge / broker / worktree orchestration skills are removed; Supervisor worker cohort routes must report `blocked-control-plane-removed` and ordinary routes stay slice-first.
+下列规则直接属于 Wizard，不再通过认知型 Module 加载：
 
-- wuyong-task-context
-- wuyong-context-budgeter
-- wuyong-habit
-- wuyong-habit-lite
-- wuyong-habit-full
-- wuyong-habit-ultra
-- wuyong-task-playdown
+- Bug 先建立可信失败信号、定位根因，再做最小安全修复；
+- 协议、算法、状态机、兼容性和稳定缺陷优先 TDD；
+- 高风险 Diff 独立 Review，普通小改动自审；
+- Review 意见先验证代码库事实；
+- 只有独立、无路径冲突的 Work Unit 才并行；
+- 不自动 Commit、Push、Merge、Delete 或 Force Push；
+- 没有实际验证证据不得声称完成。
 
-`wuyong-habit` 是唯一 profile authority / sole profile authority，内部解析 `lite|full|ultra`；默认 profile 不固定 Ultra。`wuyong-habit-lite`、`wuyong-habit-full` 是内部 compatibility modules；根级 `wuyong-habit-ultra` 是公开可发现 modifier，但只提交 `profile=ultra` signal，不维护 planner。Ultra declared / concurrent / refill target 固定为 8，effective 为 0..8；任何低于 8、no-spawn 或 refill 失败都要 Downshift Record。显式 full/ultra/workflow 是 strong delegation intent，必须在 Slice/Policy 边界后物化 work units。
+这些规则不会触发计划文档、阶段批准、每任务一个 Agent 或形式化双 Review。
 
-Habit / workflow execution support 必须维护 Active Agent Pool Record，并在 worker wave、worker close / cleanup、Serial Critical Section entry / exit 和 resume 后重新执行 Agent Pool Continuity Gate。临界区退出后若仍有 `>=2` 个 readonly verifier / auditor units，必须 refill 真实 agent pool 或记录 Downshift Record；不得静默退化为单 agent。role-only checklist、same-session role play、reviewer persona、空 evidence、重复 id 或 partial spawn status 均不能作为真实 agent evidence。
+## Runtime Foundation
 
-## Standalone Communication Helpers
+`wuyong-runtime-foundation` 是按需基础设施，不是方法论入口。它提供：
 
-- wuyong-diagram-designer：通用 Diagram Artifact 内部模块，不是公开入口，不新增菜单项；仅在明确绘图意图下 lazy load。它把自然语言、结构化说明、代码关系、业务流程、状态转换、系统组件或已有图形源文件转换为可编辑 DiagramSpec、确定性 SVG、HTML 和可选 Mermaid/DOT；可与 `wuyong-code-map`、`wuyong-interface-designer`、`wuyong-frontend-business-map` 配合。默认不写文件，保存图形文件必须进入 write contract、Policy Decision 和 Verification Gate。
+- Verification Evidence 执行与记录；
+- feature-gated Worktree Adapter；
+- Real Delegation 与冲突检测；
+- Agent Result Evidence；
+- 固定 runner primitives。
 
-## Control Plane
+Raw evidence 只写入获准的 `ARTIFACT_ROOT`。缓存、Worker 结果和 AI 自评均不是完成证据。
 
-P0 control plane skill 是内部控制能力，不是公开入口，不新增主菜单项，并按 route / phase lazy load。
+## Test Evidence
 
-- wuyong-runtime-trace：真实执行阶段记录 tools_used、commands_run、files_read、files_written、agent_evidence、route_skill_evidence、policy_decisions、verification_evidence 和 claim_evidence_map；不记录 raw payload。
-- wuyong-policy-enforcer：普通 repo-scoped 工程请求隐式 allow；只在仓库外、生产、凭据、不可逆、付费、发布等高风险边界输出用户可见 Policy Decision。
-- wuyong-context-budgeter：resume 默认 minimal bootstrap，输出 resume_load_plan，不加载 raw evidence、全量 task-kb、全部历史 run 或所有 skill 文档。
-- wuyong-verification-orchestrator：closeout 前输出 Verification Gate、acceptance_matrix 和 completion_decision；没有 verification gate 不得 claim completed。
+Wizard 内部 Test Evidence 工具只负责：
 
-P1/P2 control plane skill 只在对应阶段按需启用。
+- 发现项目原生测试结构；
+- 记录 Source/Test Mapping；
+- 记录验证命令、完整输出、退出码与 Evidence；
+- 检查行为改动是否缺少测试或 `waived_by_user`。
 
-- wuyong-change-impact-reviewer：有 diff 时输出 Change Impact Report 和 rollback plan。
-- wuyong-ci-adapter：需要测试、lint、typecheck、build 或 CI 映射时输出 CI Adapter Report。
-- wuyong-environment-doctor：CI 或诊断发现环境阻塞时输出 Environment Diagnosis Report。
-- wuyong-codereview：对 diff、PR、branch 或提交做资深开发级全局代码审查，先执行可选 Code Map Preflight 和 Knowledge Preflight，再追踪调用链、状态链、数据链、资源链和保护机制；closeout / publish 前可按需运行安全默认的 advisory Codex review helper，finding 必须回到真实代码验证。输出物包括 `codeMapReviewContext`、`code_map_status`、`codeMapQueries`、`codeMapGaps`、`reviewDowngradeRules`、`knowledgeUsageLedger`、`knowledgeContributionProposals`、`inconclusiveItems` 和 `notApplicableItems`。
+支持的原生结构包括：
 
-## Task Intake And Planning
+```text
+tests/
+test/
+src/test/java/
+src/test/kotlin/
+*.spec.ts
+*.test.ts
+*_test.go
+Rust inline tests
+CMake test targets
+*.Tests project
+```
 
-- wuyong-slice-contract
-- wuyong-hmex-intake
-- wuyong-external-reference-intake
-- wuyong-frontend-business-map
-- wuyong-code-map
-- wuyong-testcase-normalizer
-- wuyong-interface-designer
-- wuyong-vertical-slice-planner
+工具不得强制创建统一测试目录，也不得定义另一套 TDD 方法论。
 
-- wuyong-slice-contract：所有 wizard / playdown 分支进入执行前的内部切片契约能力，生成 primary_goal、primary_output、allowed_reads / allowed_writes / allowed_files、no_touch、max_change_budget、verification_command、done_when、stop_when 和 status；不是公开入口，不新增菜单项。
-- wuyong-external-reference-intake：外部文章、PDF、网页、GitHub README、论文、报告或第三方 skill / 工具介绍的 no-vendor intake 能力，输出 Source Card、Claim Map、Adoption Matrix 和 Knowledge / Skill Update Proposal；不是公开入口，不新增菜单项。
+## Code Review
 
-## Code Analysis
+`wuyong-codereview` 是 Wizard 可按需调用的实际 Reviewer 工具，不是公开入口。
 
-- wuyong-code-map：分析后端代码、接口 / 数据流、测试覆盖和只做代码地图的统一 code-map 底座；V0.4 可生成项目 `.code-map` 实例协议、授权模型、只读扫描计划和 diff-to-node 候选映射；V0.5 可把 scan-plan JSON 转换为最小 code-map graph / JSONL / SQLite；V0.6 可在授权边界内生成扫描结果、结构候选、structure-result 图谱、图谱审查、新鲜度 / 增量 / diff overlay、静态 explorer/dashboard/guided tour/share pack。它作为 codereview 的可选事实源和影响面输入，不作为公开入口或 finding 判定器；候选和生成节点 / 边默认未验证，真实项目读取或写入必须先有授权。
-- wuyong-frontend-business-map：内部前端业务地图模块，分析代码 -> 分析前端代码时作为 `wuyong-code-map` 的前端 adapter；根级 `wuyong-business-map` 需要前端页面/控件业务语义时也可调度它。它生成页面/控件/交互候选、控件业务语义表、手册 / 测试用例映射和点击路径模型，并交由 business-map / code-map 统一 schema、证据和图谱验证规则消费。
-- wuyong-interface-designer：分析接口 / 数据流、权限、状态和模块边界 contract。
-- wuyong-testcase-normalizer：分析测试覆盖、复现路径、断言和测试用例到前端操作的映射。
+独立 Review 仅在公共接口、协议、持久化格式、安全、权限、认证、并发、资源生命周期、迁移、大范围跨模块重构、发布准备或用户明确要求时触发。普通小改动由实施者检查 Diff、测试和明显影响。
 
-## Execution Support
+## Workflow Runtime
 
-- wuyong-bugfix-discipline
-- wuyong-operation-guardrails
-- wuyong-diagnose-loop
-- wuyong-tdd-slice
-- wuyong-optimize-test
-- wuyong-chrome-access
-- wuyong-runtime-foundation
-- wuyong-workflow-runtime
-- wuyong-runtime-execution
-- wuyong-loop-task
-- wuyong-check-version
+`wuyong-workflow-runtime` 仅用于：
 
-- 事实类写作：不属于 aiskill execution-support skill；由 task-wizard 识别 `writing.factual` 后 handoff 给外部 `writer-system` / `Factual Writing Engine`，不新增公开菜单项。
-- wuyong-chrome-access：foreground ordinary Chrome optional route skill，只在用户显式授权 URL / domain 和前台可见 Chrome 访问时启用；使用当前 Chrome 登录态做只读页面观察、credential redacted metadata、授权下载和 read-only worker request。它不是公开菜单项，不提供 browser control-plane、public HTTP server、Supervisor Web UI 或旧 worker control plane，raw credential export、password read、storage raw export、默认 form-submit 和 destructive action 均阻断。
-- wuyong-runtime-foundation：task-wizard 内部共享基础设施 module，提供 runtime core、spawn driver、feature-gated worktree adapter、agent result cache 和 runner primitives；不作为根级公开 skill，也不恢复旧控制面。
-- wuyong-workflow-runtime：根级公开 modifier + Managed Workflow engine。普通 Direct Execution 不加载它；显式 modifier、多阶段长任务、持久化恢复或 bounded loop 才使用 `control-only|contract-required|full-runtime|blocked`。它不拥有 completion authority。
-- wuyong-external-capability-adapter：仅显式选择 Superpowers 等外部 provider 时 lazy-load；默认 native Codex 路径不检查 provider、不生成 MethodInvocation。
-- wuyong-runtime-execution：task-wizard 内部 execution module，只接收显式已物化 action unit；不规划、不调度、不新增菜单、不替代 workflow/wizard/habit/loop。没有 state_change、observation、artifact evidence 和独立 Verification Gate 时不得 claim done。
-- wuyong-optimize-test：根级 Test Co-change Gate，可显式调用，也可由 wizard 在 bugfix、small-task、formal vertical-slice / test-complement 和 publish gate 中按需挂载；它创建或复用当前 `IMPLEMENTATION_ROOT` 的 `test/`，维护 `test/test-manifest.json`，把行为代码改动映射到测试、验证证据或 `waived_by_user`，不新增菜单项。
-- wuyong-loop-task：根级 bounded-loop modifier；direct call 规范化到 wizard combined call。它生成 bounded contract/state/maker-checker handoff，只消费 runtime primitives，不创建 lifecycle、runner、后台、worktree 或旧控制面。
-- wuyong-check-version：根级只读版本审计，`habit_mode_requirement=none`，输出 `equal|ahead|behind|diverged` 及兼容状态；不自动升级、不 vendor。
+- 跨会话恢复；
+- 多阶段长任务；
+- 多个真实独立 Work Unit；
+- 用户显式要求 Workflow；
+- 有界自动恢复；
+- 持久化 Evidence。
 
-## Evidence And Knowledge
+保留的恢复限制：
 
-- wuyong-correction-memory
-- wuyong-evidence-guardian
-- wuyong-knowledge-router
-- wuyong-knowledge-distiller
-- wuyong-business-map
-- wuyong-closeout-sync
+```yaml
+max_iterations: 10
+same_failure_limit: 3
+no_progress_limit: 2
+```
 
-- wuyong-business-map：根级业务地图 / 业务知识图谱 skill，用于 source registry、claim-source 映射、ontology、知识图谱、验证缺口、外部对象公开资料边界、证据转译和文档生成治理；默认允许联网检索公开资料，但必须记录 source registry 和 claim-source 映射；不新增 task-wizard 菜单项，默认 proposal-first，写入目标知识库必须有授权和 Policy Decision。
+Direct Execution 不分配任务号，不创建 Context/Artifact，不进入 Workflow Admission。
 
-## Correction Memory
+## Delegation
 
-- wuyong-correction-memory：内部 preflight recall、live correction capture、Avoidance Checklist、duplicate / recurrence 处理和 closeout promotion proposal。
+真实委派的最小证据：
 
-## Task Context
+```yaml
+work_unit_id:
+owned_paths:
+dependencies:
+acceptance:
+assignment_id:
+runtime_agent_id_or_spawn_call_id:
+status:
+result_reference:
+```
 
-- wuyong-task-context：仅用户要求持久化、Managed Workflow、bounded loop、takeover/resume 或长任务启用；普通 Direct Execution 不分配任务号、不创建 context/artifact。
+并发前必须检查路径冲突并指定 Integration Owner。一个 runtime thread 同时只能拥有一个 inflight assignment。没有真实 subagent 能力时，普通任务自动降级为单 Agent 连续执行；只有用户明确要求真实并行为硬前提时才阻断。
 
-## Removed Legacy Control Plane
+## Policy 与工具边界
 
-旧 Codex Bridge、Agent Broker、Supervisor Worker Cohort、Supervisor Console、Broker Status、Supervisor Map、tmux worker pool、OS worker control plane 和 `codex-exec-background` 均为已移除控制面，不属于当前 executable route。任何 `-s` / `--supervisor` 或历史 bridge / broker 请求只能返回 `blocked-control-plane-removed`，不得启动、登记、附着或伪造旧 worker cohort。
+以下边界由确定性工具或 Gate 维护：
 
-当前版本只允许在 active slice 内通过 `wuyong-runtime-foundation.spawn-driver` 或 host-mediated workflow 把 materialized work units 转成真实 host subagent delegation。真实 agent evidence 必须有 `runtime_agent_id` 或 `spawn_call_id`；旧 Supervisor / broker / bridge 术语不得作为当前执行证据。
+- Path Boundary；
+- Repository Scope；
+- Credential Boundary；
+- Production Boundary；
+- Git Write Authorization；
+- Worktree Adapter；
+- CLI-Anything Adapter；
+- Publish/Human Ownership Gate。
 
-## Worktree Orchestrator
+普通仓库内工程请求可以隐式 `allow / explicit-user-engineering-request / current-repository-only`。只有 `needs_user_decision|block` 对用户可见。
 
+## Domain Capabilities
 
-## Parallel Agent Worktree Route
+与通用执行方法无关的领域能力保持按需：
 
-V8.0 superseded note: 当前 active runtime design 使用 `wuyong-runtime-foundation` 的 spawn driver、worktree adapter、agent result cache 和 runner primitives。旧 parallel-agent-worktree route 只能作为历史/兼容说明，不得恢复 broker / bridge / worktree scheduler、tmux worker pool 或 OS worker control plane。
+- `wuyong-code-map`；
+- `wuyong-business-map`；
+- `wuyong-check-version`；
+- `wuyong-diagram-designer`；
+- `wuyong-interface-designer`；
+- `wuyong-frontend-business-map`；
+- `wuyong-chrome-access`。
 
-- `large-playdown.parallel-agent-worktree` 只能解释为历史名称 / compatibility label，不是公开菜单项，也不是可恢复的 Supervisor route。
-- 当前等价执行必须走 active slice、Slice Contract、Agent Pool Continuity Gate、Active Agent Pool Record、Serial Critical Section Record、Downshift Record 和 Verification Gate。
-- worker runtime boundary 只能由 host 支持的真实 subagent delegation 证明；缺少 host capability 时输出 `host_capability_required`，不得用旧 PID/log path/console 字段冒充。
-- 缺少 authorization 时，route status 必须是 blocked / needs_user_decision；只能 plan / scan / report。
-- `dry_run_only` 只能 synthetic dry-run；`read_only_authorized` 只能 scan；`write_authorized` 加 ready report 才能进入 authorized path。
-- commit / push / PR 创建仍需用户明确授权；明确的 commit、push、commit-and-push 或 create PR 指令本身算对应动作授权，不要再要求重复编号确认，route 本身不得自动执行。
+领域能力只有在任务确实需要时读取，不在 Wizard 启动时扫描。
 
-## Audit
+## Verification
 
-- wuyong-skill-auditor
-- scripts/audit_skill_cluster.py
-- scripts/run_all_checks.py
+Verification Gate 是唯一完成权限。每个 Acceptance 必须关联：
 
-## Healthcheck
+- 实际命令；
+- 完整输出或可恢复 evidence link；
+- exit code；
+- `pass|partial|blocked|unverified|waived_by_user` 决策。
 
-- `healthcheck.quick`
-- `healthcheck.current-install`
-- `healthcheck.full`
-- `healthcheck.full-install`
-- `wuyong-skill-auditor` is `conditional-pending` until audit / checks actually run.
-- `scripts/*` commands are command evidence, not skills.
-- Healthcheck Result Matrix records selected_healthcheck_mode, target_platform, commands_planned, commands_run, structured_result, CODEX_HOME, repo_branch, git_status_short, registry_skill_count, installed_skill_count, install_drift, failed_checks, blocked_checks, partial_or_unverified_items and final_healthcheck_decision.
+未运行验证、验证失败、Worker 自报完成，均不得写成 `pass`。
 
-## Rule
+## Legacy Inputs
 
-All non-legacy internal skills should appear with full canonical names in either routing-matrix.md, SKILL.md, prompt-packs/task-wizard.md, or this coverage file.
-Execution mode skills must also appear in `references/routing-matrix.md` branch rows or this coverage file. Requested profile is only a signal; canonical `wuyong-habit` resolves lite/full/ultra from executable work units, explicit modifiers, risk and capacity. A large code-map description alone does not grant this reference profile authority.
-The six internal wizard route templates must expose compact route-skill status in `Active Route Skills` during execution without turning optional skills into a long required chain. After closeout, same-dialogue continuation must revalidate active route skill evidence before continuing. Task number resume must reload `wuyong-task-context`, `wuyong-context-budgeter`, Correction Memory Status, Context Budget Status, and Active Route Skills before execution.
+旧 Superpowers 请求只归一化到 Wizard 内建严格执行：
 
-## Agent-Friendly Project Starter
+```yaml
+legacy_request: superpowers
+normalized_to: wizard-strict-execution
+external_provider_called: false
+```
 
-Agent-friendly scaffold 是 `wuyong-task-wizard` 的 explicit optional gate，不是默认主菜单项，也不是新的公开 skill 入口。
-
-Internal route:
-
-- `new-project.agent-friendly-plan`
-- `new-project.agent-friendly-scaffold`
-
-Plan route uses `wuyong-task-context`, `wuyong-context-budgeter`, `wuyong-habit`, `wuyong-correction-memory`, `wuyong-hmex-intake`, `wuyong-interface-designer`, `wuyong-vertical-slice-planner`, `wuyong-evidence-guardian` and `wuyong-closeout-sync`.
-
-Scaffold route additionally requires `wuyong-operation-guardrails` and `wuyong-policy-enforcer` before any file write. It uses `scripts/scaffold_agent_friendly_project.py` and `templates/agent-friendly-project/` after the user confirms target directory, write authorization, file list, allowed_paths, no_touch_paths and validation commands.
-
-Scaffold defaults:
-
-- no overwrite
-- no git init
-- no commit
-- no push
-- no PR creation
-- raw evidence does not enter Markdown context
-
-## Publish Push Route
-
-Publish / commit / push / PR 是 `wuyong-task-wizard` 的 explicit optional gate，不是默认主菜单项，也不是新的公开 skill 入口。
-
-Internal route:
-
-- `publish.package-push`
-
-Route uses `wuyong-task-context`, `wuyong-context-budgeter`, `wuyong-habit`, `wuyong-correction-memory`, `wuyong-policy-enforcer`, `wuyong-verification-orchestrator`, `wuyong-change-impact-reviewer`, `wuyong-closeout-sync`, `wuyong-evidence-guardian` and `wuyong-knowledge-router`.
-
-Publish defaults:
-
-- commit and normal push require an explicit user request; that original request is the authorization and is not confirmed twice
-- force push is prohibited
-- current project code changes are in scope after verification
-- repo-local authorized CONTEXT_ROOT / KNOWLEDGE_ROOT proposal or knowledge files may be included
-- global KNOWLEDGE_ROOT outside the current repo requires explicit repo / branch / allowed_paths confirmation
-- raw ARTIFACT_ROOT evidence, logs, traces, screenshots, videos, binary artifacts and secrets are excluded
+旧 `-s|--supervisor` 只记录 `blocked-control-plane-removed`，随后回退普通 Wizard route；不会启动、附着或恢复旧控制平面。

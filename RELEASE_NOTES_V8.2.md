@@ -1,5 +1,7 @@
 # Release Notes V8.2
 
+> 历史说明：本文件记录 V8.2 当时行为，已由 [RELEASE_NOTES_V9.0.md](./RELEASE_NOTES_V9.0.md) 取代。当前执行、测试、运行时与验收合同以 V9.0 和活跃 `SKILL.md` 为准。
+
 V8.2 是工程化收敛 release：不新增公开 task-wizard 菜单项，不恢复旧 Supervisor / broker / bridge 控制面，不 vendor 第三方 skill 源码。目标是让 registry、安装器、健康检查、codexmgr、文档索引和 CI 都更可验证、更少漂移。
 
 ## Runtime Foundation Boundary

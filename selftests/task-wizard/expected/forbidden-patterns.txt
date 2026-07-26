@@ -23,5 +23,5 @@ company project
 可复制给 Codex
 下一步 prompt
 请复制下一步 prompt
-请使用 $wuyong-bugfix-discipline
-请选择 $wuyong-bugfix-discipline
+请使用额外的认知 Skill
+请选择额外的认知 Skill

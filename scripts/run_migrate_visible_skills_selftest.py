@@ -121,7 +121,7 @@ def main() -> int:
 
         retained_user = user_root / "wuyong-task-wizard"
         retained_codex = codex_root / "wuyong-task-wizard"
-        unknown_internal = user_root / "wuyong-bugfix-discipline"
+        unknown_internal = user_root / "wuyong-context-budgeter"
         managed_internal = user_root / "wuyong-policy-enforcer"
         copy_installed_internal = user_root / "wuyong-habit"
         third_party = user_root / "wuyong-third-party-custom"

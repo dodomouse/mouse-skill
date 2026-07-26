@@ -5,9 +5,19 @@
 ## 适用范围
 
 - 仅适用于本仓库内以 `wuyong-` 开头的个人自维护 skill。
-- 当前保留的本地 skill 以 `wuyong-skill-versions.md` 为准，当前至少包括 `wuyong-habit-lite`、`wuyong-habit-full` 和 `wuyong-task-playdown`。
+- 当前保留的本地 skill 以 `wuyong-skill-versions.md` 的 fenced JSON 注册表为准，不在本文维护可能漂移的名称示例。
 - 新增本地 skill 时，目录必须放在仓库根目录，且名称必须以 `wuyong-` 开头。
 - 外部第三方 skill 只维护说明、来源链接和安装命令，不放源码目录。
+
+只有依赖以下一种或多种真实能力时，才应新增或保留 Skill：
+
+- 边界清晰、需要专门材料支撑的领域能力；
+- 必须调用真实工具、脚本、协议或外部系统的工具能力；
+- 必须持久化、恢复、对账或约束生命周期的状态能力；
+- 必须执行授权、路径、凭据、生产或发布控制的权限能力；
+- 必须采集、保存、映射或验证真实 evidence 的证据能力。
+
+模型能够可靠完成的分析、计划、实现、调试、审查等认知方法不建立 Skill 或 Module；一句话能够表达的工程规则也不建立 Module。此类内容应直接由强 Agent 编码模型执行，或写入已有公开入口和确定性规则，不得为了形式完整而包装新的认知流程。
 
 ## 目录规范
 
@@ -61,6 +71,18 @@ description: 当用户需要...
 - 完成前必须产出的验证证据，以及哪些状态只能写成 `unverified` / `blocked` / `partial`。
 - 禁止行为，例如越权写入、伪造 evidence、把内部 support skill 变成公开入口。
 
+每个 Skill 还必须在正文前部声明强模型基线；除非仓库级基线明确更新，否则使用以下字段和值：
+
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
+```
+
+这些字段描述执行基线，不得把弱模型兼容所需的冗长认知脚手架重新包装成 Skill 或 Module。
+
 正文建议结构：
 
 ```markdown
@@ -102,27 +124,6 @@ description: 当用户需要...
 - 通过、失败、partial、blocked 和 unverified 的判定方式
 ```
 
-建议增加下面这些可审查章节；等价标题可以接受，但语义不能缺失：
-
-```markdown
-## 反合理化规则
-
-| 常见跳步理由 | 必须遵守的现实约束 |
-| --- | --- |
-| “这个很简单，不用验证” | 完成声明必须有证据；否则只能写 unverified |
-
-## 红旗
-
-- 触发范围过宽，导致普通任务也会误触发。
-- 没有禁止行为或安全边界。
-- 验证命令为空，或没有说明失败如何报告。
-
-## 验证证据
-
-- 命令、文件、diff、报告或人工确认中哪些算 evidence。
-- 哪些只是计划、推测、角色扮演或 checklist，不能算 evidence。
-```
-
 ## 资源拆分
 
 `references/` 适合放：
@@ -160,7 +161,7 @@ description: 当用户需要...
 - 引用其他 skill、README、AGENTS、脚本、registry 或模板时，必须说明依赖方向、触发条件和优先级。
 - 不要复制另一份相同规则来造成漂移；能引用 canonical 文件时引用 canonical 文件。
 - 不得形成循环触发，例如 A 要求先读 B，B 又要求先读 A。
-- 不得把 `wuyong-task-context`、`wuyong-closeout-sync`、`wuyong-policy-enforcer`、`wuyong-verification-orchestrator` 等内部 support skill 写成用户必须直接选择的公开入口。
+- 不得把内部 support component 写成用户必须直接选择的公开入口。
 - 第三方 skill 只能作为外部参考记录到 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`；不得把上游 `SKILL.md` 原文改名放进本地 `wuyong-*`。
 
 ## README 定位
@@ -255,7 +256,7 @@ Skill governance metadata 用于 owner/version/scope/tools/never/review/retire/m
 
 现有 skill 不要求一次性手工补满所有 metrics；新 skill 应提供治理模板或声明 `not-yet-measured`。Usage metrics 必须来自 runtime trace、review、verification 或 closeout 证据，不得用主观印象补数。
 
-## 反合理化与红旗
+## 审查红旗
 
 新增或维护 skill 时，下面情况必须退回修改：
 

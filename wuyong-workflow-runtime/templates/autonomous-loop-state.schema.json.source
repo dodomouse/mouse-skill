@@ -404,28 +404,119 @@
         "verification_gate_engine_sha256"
       ],
       "properties": {
-        "completion_decision": {"enum": ["not_run", "completed", "partial", "blocked", "unverified"]},
+        "completion_decision": {
+          "enum": ["not_run", "pass", "partial", "blocked", "unverified", "waived_by_user"]
+        },
         "gate_output": {
           "type": "object",
           "additionalProperties": false,
+          "required": [
+            "completion_decision",
+            "verification_status",
+            "verification_context_sha256",
+            "acceptance_matrix",
+            "command_results",
+            "failed_commands",
+            "invalid_commands",
+            "security_violations",
+            "accepted_evidence",
+            "rejected_evidence",
+            "missing_evidence",
+            "cannot_claim_done_reasons",
+            "path_violations"
+          ],
           "properties": {
-            "completion_decision": {"enum": ["completed", "partial", "blocked", "unverified"]},
+            "completion_decision": {
+              "enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]
+            },
+            "verification_status": {
+              "enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]
+            },
+            "verification_context_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
             "acceptance_matrix": {
               "type": "array",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["criterion", "status", "satisfied"],
+                "required": ["id", "criterion", "status", "command_ids", "evidence_ids"],
                 "properties": {
+                  "id": {"type": "string", "minLength": 1},
                   "criterion": {"type": "string", "minLength": 1},
-                  "status": {},
-                  "satisfied": {"type": "boolean"}
+                  "status": {
+                    "enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]
+                  },
+                  "command_ids": {"type": "array", "items": {"type": "string"}},
+                  "evidence_ids": {"type": "array", "items": {"type": "string"}},
+                  "waiver": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["scope", "reason", "authorized_by"],
+                    "properties": {
+                      "scope": {"type": "string", "minLength": 1},
+                      "reason": {"type": "string", "minLength": 1},
+                      "authorized_by": {"const": "user"}
+                    }
+                  }
+                }
+              }
+            },
+            "command_results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["command_id", "command", "returncode", "output_checked", "result"],
+                "properties": {
+                  "command_id": {"type": "string"},
+                  "command": {},
+                  "returncode": {},
+                  "output_checked": {"type": "boolean"},
+                  "result": {"enum": ["pass", "partial", "unverified"]},
+                                    "reasons": {"type": "array", "items": {"type": "string"}}
+                }
+              }
+            },
+            "failed_commands": {"type": "array", "items": {"type": "object"}},
+            "invalid_commands": {"type": "array", "items": {"type": "string"}},
+            "security_violations": {"type": "array", "items": {"type": "string"}},
+            "accepted_evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["evidence_id", "source_type", "command_id", "reference", "sha256", "valid"],
+                "properties": {
+                  "evidence_id": {"type": "string"},
+                  "source_type": {"type": "string"},
+                  "command_id": {"type": "string"},
+                  "reference": {"type": "string"},
+                  "sha256": {"type": "string"},
+                  "valid": {"type": "boolean"}
+                }
+              }
+            },
+            "rejected_evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["evidence_id", "source_type", "command_id", "reference", "sha256", "valid", "reasons"],
+                "properties": {
+                  "evidence_id": {"type": "string"},
+                  "source_type": {"type": "string"},
+                  "command_id": {"type": "string"},
+                  "reference": {"type": "string"},
+                  "sha256": {"type": "string"},
+                  "valid": {"type": "boolean"},
+                  "reasons": {"type": "array", "items": {"type": "string"}}
                 }
               }
             },
             "missing_evidence": {"type": "array", "items": {"type": "string"}},
             "cannot_claim_done_reasons": {"type": "array", "items": {"type": "string"}},
-            "failed_commands": {"type": "array", "items": {"type": "object"}},
             "path_violations": {"type": "array", "items": {"type": "string"}}
           }
         },
@@ -437,8 +528,7 @@
         "evidence_manifest_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"},
         "verification_gate_engine_sha256": {"type": "string", "pattern": "^$|^[0-9a-f]{64}$"}
       }
-    },
-    "evidence_links": {"type": "array", "items": {"type": "string"}},
+    },    "evidence_links": {"type": "array", "items": {"type": "string"}},
     "blocking_reasons": {"type": "array", "items": {"type": "string"}},
     "state_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
   }

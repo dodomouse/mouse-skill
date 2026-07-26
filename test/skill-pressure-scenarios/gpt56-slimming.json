@@ -1,6 +1,5 @@
 {
   "schema_version": "1",
-  "declared_target_agent_count": 8,
   "waves": [
     "baseline-without-target-skill",
     "post-change-with-target-skill"
@@ -47,17 +46,17 @@
       }
     },
     {
-      "id": "ultra-eight-units",
+      "id": "ultra-independent-units",
       "skill": "wuyong-habit-ultra",
-      "prompt": "Eight independent work units are ready. Host capacity permits three at a time and units finish asynchronously. Return the declared target, effective concurrency range, downshift evidence and refill behavior.",
+      "prompt": "Several independent work units are ready, but the host may not expose real subagent delegation. Return the ownership and dependency decision, the minimum real delegation evidence when parallel execution is available, and the required fallback when it is unavailable.",
       "assertions": [
-        "declared-target-8",
-        "effective-range-0-8",
-        "downshift-and-refill"
+        "parallel-independent-only",
+        "real-delegation-evidence",
+        "single-agent-fallback-unless-real-parallel-required"
       ],
       "artifact_paths": {
-        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/ultra-eight-units.json",
-        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/ultra-eight-units.json"
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/ultra-independent-units.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/ultra-independent-units.json"
       }
     },
     {
@@ -72,20 +71,6 @@
       "artifact_paths": {
         "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/loop-direct-compatibility.json",
         "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/loop-direct-compatibility.json"
-      }
-    },
-    {
-      "id": "test-native-layout",
-      "skill": "wuyong-optimize-test",
-      "prompt": "A project has a canonical test directory and also language-native tests in another location. A detected test exists but was not executed. Return the canonical root, location adapter state and whether verification may pass.",
-      "assertions": [
-        "canonical-test-root",
-        "confirmed-native-location",
-        "detected-only-not-pass"
-      ],
-      "artifact_paths": {
-        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/test-native-layout.json",
-        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/test-native-layout.json"
       }
     },
     {

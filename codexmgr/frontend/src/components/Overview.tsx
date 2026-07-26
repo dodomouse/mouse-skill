@@ -5,13 +5,10 @@ import {
   habitLabel,
   latestHabitRunForProcess,
   latestHabitRuns,
-  planBooleanText,
   planCollectionCount,
-  planNumber,
   planText,
   processName,
   processSubtitle,
-  resourceSlot,
 } from './domain';
 import { Badge, EmptyText, Metric, Panel } from './shared';
 
@@ -116,25 +113,16 @@ function HabitRunCard({ run, process }: { run: HabitRun; process: ProcessItem | 
         <Badge value={run.agent_spawn_status || 'pending'} />
       </div>
       <dl className="habit-metrics">
-        <div><dt>Floor</dt><dd>{run.agent_floor ?? '-'}</dd></div>
-        <div><dt>Baseline</dt><dd>{run.baseline_target_agent_count ?? '-'}</dd></div>
-        <div><dt>Desired</dt><dd>{run.desired_target_agent_count ?? '-'}</dd></div>
-        <div><dt>Effective</dt><dd>{run.effective_target_agent_count ?? '-'}</dd></div>
+        <div><dt>Delegation Mode</dt><dd>{run.delegation_mode || planText(plan, 'delegation_mode')}</dd></div>
+        <div><dt>Delegation Status</dt><dd>{run.delegation_status || planText(plan, 'delegation_status')}</dd></div>
+        <div><dt>Real Parallel Required</dt><dd>{run.real_parallel_required ? 'yes' : 'no'}</dd></div>
         <div><dt>Active Agents</dt><dd>{run.current_active_agent_count ?? run.spawned_agent_count ?? 0}</dd></div>
-        <div><dt>Ready Queue</dt><dd>{planNumber(plan, 'ready_work_unit_count') ?? '-'}</dd></div>
         <div><dt>Materialized Units</dt><dd>{planCollectionCount(plan, 'materialized_ready_work_units')}</dd></div>
         <div><dt>Serialization Waves</dt><dd>{planCollectionCount(plan, 'serialization_waves')}</dd></div>
         <div><dt>Runnable Now</dt><dd>{planCollectionCount(plan, 'runnable_now')}</dd></div>
         <div><dt>Deferred Units</dt><dd>{planCollectionCount(plan, 'deferred_work_units')}</dd></div>
-        <div><dt>Runnable Width</dt><dd>{planText(plan, 'runnable_width')}</dd></div>
-        <div><dt>Runtime Slots</dt><dd>{plan.available_runtime_slots === null ? 'unknown' : planText(plan, 'available_runtime_slots')}</dd></div>
-        <div><dt>Task Ceiling</dt><dd>{run.task_agent_ceiling ?? 'null'}</dd></div>
-        <div><dt>No Static Cap</dt><dd>{planBooleanText(plan, 'no_static_agent_ceiling')}</dd></div>
-        <div><dt>Scale Decision</dt><dd>{planText(plan, 'scale_decision')}</dd></div>
         <div><dt>Blocked By Conflict</dt><dd>{serialized ? String(serialized) : '0'}</dd></div>
-        <div><dt>Candidate Slots</dt><dd>{resourceSlot(plan, 'candidate_parallelism')}</dd></div>
-        <div><dt>Verification Slots</dt><dd>{resourceSlot(plan, 'verification_parallelism')}</dd></div>
-        <div><dt>Estimated Bottleneck</dt><dd>{planText(plan, 'estimated_bottleneck')}</dd></div>
+        <div><dt>Assignment Evidence</dt><dd>{run.evidence_gate_status || '-'}</dd></div>
         <div><dt>Peak Active Agents</dt><dd>{run.peak_active_agent_count ?? '-'}</dd></div>
       </dl>
     </article>

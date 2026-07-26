@@ -104,16 +104,24 @@ export type HabitRun = {
   legacy_alias_used?: boolean | null;
   habit_identity_status?: string | null;
   status?: string | null;
+  /** @deprecated Database compatibility only; never a scheduling or admission rule. */
   agent_floor?: number | null;
+  /** @deprecated Database compatibility only; never a scheduling target. */
   baseline_target_agent_count?: number | null;
+  /** @deprecated Database compatibility only; never a scheduling target. */
   desired_target_agent_count?: number | null;
+  /** @deprecated Database compatibility only; never a scheduling target. */
   effective_target_agent_count?: number | null;
+  real_parallel_required?: number | boolean | null;
+  delegation_mode?: 'single_agent_fallback' | 'parallel_independent' | null;
+  delegation_status?: 'allowed' | 'blocked' | null;
   task_agent_ceiling?: number | null;
   adaptive_concurrency_enabled?: number | boolean | null;
   concurrency_plan_json?: Record<string, unknown> | null;
   current_active_agent_count?: number | null;
   spawned_agent_count?: number | null;
   agent_spawn_status?: string | null;
+  /** @deprecated Database compatibility only; not a completion gate. */
   count_floor_status?: string | null;
   evidence_gate_status?: string | null;
   agent_cleanup_status?: string | null;

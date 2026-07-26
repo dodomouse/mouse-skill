@@ -1,17 +1,5 @@
 # wuyong-habit-lite
 
-Compatibility entry for:
+这是 `wuyong-habit` 的旧输入兼容模块。它只提供 `normalized_profile_hint: lite`，不定义固定 Agent 数或独立执行流程。
 
-```yaml
-canonical_skill: wuyong-habit
-forced_profile: lite
-compatibility_entry: true
-```
-
-Use `$wuyong-habit-lite` only as an explicit legacy alias. The canonical implementation is shared with `wuyong-habit + profile=lite`.
-
-## 自检
-
-```bash
-bash wuyong-task-wizard/internal-modules/wuyong-habit-lite/scripts/self-test.sh
-```
+普通任务默认由当前 Agent 连续完成；仅真实独立 Work Unit 才可并行。

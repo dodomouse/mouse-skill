@@ -143,10 +143,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--process-id", required=True)
     p.add_argument("--mode", required=True, choices=("wuyong-habit", "lite", "full", "ultra", "wuyong-habit-lite", "wuyong-habit-full", "wuyong-habit-ultra"))
     p.add_argument("--habit-profile", choices=("lite", "full", "ultra"), default="")
-    p.add_argument("--agent-floor", type=int)
-    p.add_argument("--target-agents", type=int)
-    p.add_argument("--task-agent-ceiling", type=int)
-    p.add_argument("--adaptive-concurrency", default="true", choices=("true", "false"))
+    p.add_argument("--agent-floor", type=int, help="deprecated compatibility observation; not an admission floor")
+    p.add_argument("--target-agents", type=int, help="deprecated compatibility observation; not a scheduling target")
+    p.add_argument("--task-agent-ceiling", type=int, help="deprecated compatibility observation; not a scheduling ceiling")
+    p.add_argument("--adaptive-concurrency", default="true", choices=("true", "false"), help="deprecated compatibility observation")
+    p.add_argument("--real-parallel-required", action="store_true")
     p.add_argument("--concurrency-plan-json", default="")
     p.add_argument("--concurrency-state-json", default="")
     p.add_argument("--task-no", default="")
@@ -162,7 +163,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--process-id", default="")
     p.add_argument("--runtime-agent-id", default="")
     p.add_argument("--spawn-call-id", default="")
+    p.add_argument("--assignment-id", default="")
     p.add_argument("--work-unit-id", default="")
+    p.add_argument("--owned-paths-json", default="")
+    p.add_argument("--dependencies-json", default="")
+    p.add_argument("--acceptance-json", default="")
+    p.add_argument("--integration-owner", default="")
+    p.add_argument("--result-reference", default="")
     p.add_argument("--scope", default="")
     p.add_argument("--scope-key", default="")
     p.add_argument("--parallel-group", default="")
@@ -187,10 +194,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--remaining-current-run-agent-ids-json", default="")
     p.add_argument("--cleanup-blockers-json", default="")
     p.add_argument("--desired-target-agent-count", type=int)
-    p.add_argument("--effective-target-agent-count", type=int, help="derived planner output; direct updates are rejected")
+    p.add_argument("--effective-target-agent-count", type=int, help="deprecated compatibility observation")
     p.add_argument("--task-agent-ceiling", type=int)
     p.add_argument("--concurrency-plan-json", default="")
     p.add_argument("--concurrency-state-json", default="")
+    p.add_argument("--real-parallel-required", action=argparse.BooleanOptionalAction, default=None)
 
     p = sub.add_parser("complete-habit-run")
     add_common(p)
@@ -362,6 +370,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             adaptive_concurrency=args.adaptive_concurrency == "true",
             concurrency_plan=parse_json_arg(args.concurrency_plan_json, default=None),
             concurrency_state=parse_json_arg(args.concurrency_state_json, default=None),
+            real_parallel_required=args.real_parallel_required,
             task_no=args.task_no or None,
             run_id=args.run_id or None,
             status=args.status,
@@ -376,7 +385,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             process_id=args.process_id or None,
             runtime_agent_id=args.runtime_agent_id or None,
             spawn_call_id=args.spawn_call_id or None,
+            assignment_id=args.assignment_id or None,
             work_unit_id=args.work_unit_id or None,
+            owned_paths=parse_json_arg(args.owned_paths_json, default=[]),
+            dependencies=parse_json_arg(args.dependencies_json, default=[]),
+            acceptance=parse_json_arg(args.acceptance_json, default=[]),
+            integration_owner=args.integration_owner or None,
+            result_reference=args.result_reference or None,
             scope=args.scope or None,
             scope_key=args.scope_key or None,
             parallel_group=args.parallel_group or None,
@@ -406,6 +421,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             task_agent_ceiling=args.task_agent_ceiling,
             concurrency_plan=parse_json_arg(args.concurrency_plan_json, default=None),
             concurrency_state=parse_json_arg(args.concurrency_state_json, default=None),
+            real_parallel_required=args.real_parallel_required,
         )
     if args.command == "complete-habit-run":
         return runtime_db.complete_habit_run(

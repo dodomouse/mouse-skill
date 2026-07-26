@@ -1,6 +1,6 @@
 # Workflow Runtime Contract
 
-Workflow Runtime Contract 是当前 active slice 内、经过 `Workflow Admission / Control` 后的动态工作流协议。它不是跨 slice scheduler，不替代 task-wizard、Slice Contract、canonical habit 或 Verification Gate；`control-only` admission 不创建本 contract。
+Workflow Runtime Contract 是当前 active slice 内、经过 `Workflow Admission / Control` 后的动态工作流协议。它不是跨 slice scheduler，不替代 task-wizard、Slice Contract 或 Verification Gate；`control-only` admission 不创建本 contract。
 
 ## Required Fields
 
@@ -41,16 +41,9 @@ pattern_plan:
   primitive_sequence: []
   skeleton_only: false
   automatic_loop_execution:
-canonical_habit_skill: wuyong-habit
-habit_profile_authority: wuyong-habit
-requested_habit_profile: lite | full | ultra | auto
-resolved_habit_profile:
-declared_target_agent_count:
 execution_plan_status: allowed | blocked | planning_required
-spawn_decision: spawn | no_spawn | blocked | partial
-desired_target_agent_count:
-effective_target_agent_count:
-downshift_reasons: []
+delegation_decision: real_delegation | single_agent_fallback | blocked
+real_parallel_required: false
 materialized_ready_work_unit_count:
 work_units: []
 serialization_waves: []
@@ -97,6 +90,8 @@ Agent evidence must include:
 - evidence links or artifact links
 
 Role-only plans, same-session role play, empty evidence, duplicate ids, raw transcripts, or unlinked claims are not valid evidence.
+
+没有真实 subagent 能力时不伪造上述 Agent evidence；workflow 记录 `single_agent_fallback`，由当前 owner 串行执行 work units，并用真实命令与 artifact links 形成普通执行证据。只有 `real_parallel_required=true` 才因宿主缺少真实 delegation 而阻断。
 
 ## Artifact Policy
 

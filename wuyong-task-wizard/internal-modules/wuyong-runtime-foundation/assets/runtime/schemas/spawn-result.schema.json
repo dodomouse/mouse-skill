@@ -1,8 +1,66 @@
 {
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "spawn_requests": {
+      "items": {
+        "properties": {
+          "acceptance": {
+            "type": "array"
+          },
+          "assignment_id": {
+            "type": "string"
+          },
+          "dependencies": {
+            "type": "array"
+          },
+          "integration_owner": {
+            "type": "string"
+          },
+          "owned_paths": {
+            "type": "array"
+          },
+          "result_reference": {
+            "type": "string"
+          },
+          "runtime_agent_id": {
+            "type": "string"
+          },
+          "spawn_call_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "work_unit_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_unit_id",
+          "owned_paths",
+          "dependencies",
+          "acceptance",
+          "integration_owner",
+          "assignment_id",
+          "runtime_agent_id",
+          "spawn_call_id",
+          "status",
+          "result_reference"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "status": {
+      "type": "string"
+    }
+  },
   "required": [
     "run_id",
     "status",
     "spawn_requests"
   ],
-  "schema_version": "1.0"
+  "schema_version": "1.1"
 }

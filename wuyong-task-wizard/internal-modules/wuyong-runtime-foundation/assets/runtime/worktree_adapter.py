@@ -9,6 +9,14 @@ from pathlib import Path
 import runtime_core
 
 
+WORKTREE_RISK_SIGNALS = {
+    "dirty-workspace",
+    "parallel-writes",
+    "high-risk-change",
+    "explicit-isolation",
+}
+
+
 def _git_available() -> bool:
     return shutil.which("git") is not None
 
@@ -25,6 +33,21 @@ def _load_refs(path: Path) -> list:
         refs = data.get("refs", [])
         return refs if isinstance(refs, list) else []
     return []
+
+
+def decide_isolation(write_candidate: bool, risk_signals: list[str]) -> dict:
+    normalized = sorted({signal for signal in risk_signals if signal})
+    recognized = sorted(set(normalized) & WORKTREE_RISK_SIGNALS)
+    isolation = "worktree" if write_candidate and recognized else "current-workspace"
+    return {
+        "status": "OK",
+        "write_candidate": write_candidate,
+        "risk_signals": normalized,
+        "recognized_risk_signals": recognized,
+        "isolation": isolation,
+        "worktree_required": isolation == "worktree",
+        "reason": "risk-driven-isolation" if recognized else "ordinary-write-candidate",
+    }
 
 
 def plan(repo: Path, refs_path: Path, mode: str) -> dict:

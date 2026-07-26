@@ -1,5 +1,7 @@
 # Release Notes V8.3
 
+> 历史说明：本文件记录 V8.3 当时行为，已由 [RELEASE_NOTES_V9.0.md](./RELEASE_NOTES_V9.0.md) 取代。当前执行、测试、运行时与验收合同以 V9.0 和活跃 `SKILL.md` 为准。
+
 ## 状态
 
 V8.3 面向 GPT-5.6 收口活跃 skill 指令：减少重复编排与历史叙事，把确定性规则留给脚本/reference，把任务生命周期、profile authority 和完成权限收敛到单一责任点。

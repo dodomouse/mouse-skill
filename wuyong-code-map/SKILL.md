@@ -79,7 +79,7 @@ artifact_links:
 residual_risks:
 ```
 
-`wuyong-frontend-business-map` 只提供前端页面/控件/交互与测试映射候选；`wuyong-change-impact-reviewer`、`wuyong-evidence-guardian`、knowledge modules 按需消费，不在本 skill 复制规则。
+`wuyong-frontend-business-map` 只提供前端页面/控件/交互与测试映射候选；`wuyong-codereview`、`wuyong-evidence-guardian`、knowledge modules 按需消费，不在本 skill 复制规则。
 
 ## 按需读取与验证
 

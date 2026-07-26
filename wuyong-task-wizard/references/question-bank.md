@@ -10,6 +10,8 @@
 - 是否批准普通设计方案；
 - 是否允许修改任务范围内的源文件或测试；
 - 是否允许运行本地 format、lint、typecheck、build 或测试；
+- 是否先批准计划或创建设计文档；
+- 是否创建任务编号、CONTEXT_ROOT 或 ARTIFACT_ROOT；
 - 是否继续下一阶段。
 
 多个合理实现不构成提问理由。采用仓库现有约定、兼容性最好且变更最小的实现，并在最终结果中记录重要假设。
@@ -66,7 +68,7 @@ force push 始终 block，不提供确认绕过。
 
 ## Managed Workflow / Resume 补充
 
-显式 workflow、bounded loop、六位任务号 resume 或 takeover 可询问缺失的恢复身份、冲突状态或 lease 所有权。普通 Direct Execution 不询问 task number、CONTEXT_ROOT、ARTIFACT_ROOT、完整 Slice Contract 或 workflow admission。
+显式 workflow、bounded loop、六位任务号 resume 或 takeover 先读取现有状态并尝试确定恢复身份、冲突状态或 lease 所有权。证据足以确定且继续执行仍在授权边界内时直接继续；只有真实冲突无法消解、lease 所有权不明或风险边界需要新授权时才提出一个最小问题。普通 Direct Execution 不询问 task number、CONTEXT_ROOT、ARTIFACT_ROOT、完整 Slice Contract 或 workflow admission。
 
 ## 输出约束
 

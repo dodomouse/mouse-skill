@@ -7,7 +7,7 @@
 | `path-boundary` | Path guessing, missing root, wrong root, unauthorized write | `wuyong-task-wizard`, `wuyong-operation-guardrails`, `wuyong-evidence-guardian` |
 | `context-miss` | Failed to read README, AGENTS, docs, prior summary, handoff | `wuyong-code-map`, `wuyong-task-wizard` |
 | `execution-drift` | Did not follow confirmed plan or selected route | `wuyong-habit-lite`, `wuyong-habit-full`, `wuyong-task-playdown` |
-| `verification-gap` | Claimed pass or completion without fresh verification | `wuyong-tdd-slice`, `wuyong-diagnose-loop` |
+| `verification-gap` | Claimed pass or completion without fresh verification | `wuyong-task-wizard`（内建 Bug/Test 规则与 Verification Gate） |
 | `evidence-gap` | Evidence missing, insufficient, or routed incorrectly | `wuyong-evidence-guardian` |
 | `safety-boundary` | commit, push, delete, reset, secret, sensitive material risk | `wuyong-operation-guardrails` |
 | `interaction-contract` | Did not use numbered options, re-asked answered questions, stopped at wrong point | `wuyong-task-wizard` |

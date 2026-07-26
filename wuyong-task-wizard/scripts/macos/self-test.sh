@@ -7,70 +7,92 @@ skill_dir="$(cd "$script_dir/../.." && pwd)"
 required_files=(
   "SKILL.md"
   "VERSION"
-  "README.md"
   "references/routing-matrix.md"
   "references/internal-skill-coverage.md"
+  "references/legacy-input-normalization.md"
   "templates/task-wizard-output-template.md"
-  "scripts/install.sh"
-  "scripts/self-test.sh"
+  "scripts/parse_task_wizard_activation.py"
 )
-
 for relative in "${required_files[@]}"; do
   test -f "$skill_dir/$relative"
 done
 
-grep -Eq "^name:[[:space:]]+wuyong-task-wizard[[:space:]]*$" "$skill_dir/SKILL.md"
-grep -Fq "public_menu_count: 0" "$skill_dir/SKILL.md"
-grep -Fq "selected_route_source" "$skill_dir/SKILL.md"
-grep -Fq "not_applicable_menu_removed" "$skill_dir/SKILL.md"
-grep -Fq "explicit optional gate" "$skill_dir/SKILL.md"
-grep -Fq "default_method_provider: native-codex" "$skill_dir/SKILL.md"
-grep -Fq "Direct Execution：默认路径" "$skill_dir/SKILL.md"
-grep -Fq "Managed Workflow：按需路径" "$skill_dir/SKILL.md"
-grep -Fq "结果" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "主要修改" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "Verification Gate" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "验证结果" "$skill_dir/templates/task-wizard-output-template.md"
-grep -Fq "剩余风险（仅存在时）" "$skill_dir/templates/task-wizard-output-template.md"
+line_count="$(wc -l < "$skill_dir/SKILL.md")"
+if (( line_count > 300 )); then
+  echo "SKILL.md exceeds 300 lines: $line_count" >&2
+  exit 1
+fi
 
-for item in \
-  "healthcheck-slice" \
-  "bugfix-slice" \
-  "readonly-analysis-slice" \
-  "vertical-slice" \
-  "playdown-plan-slice" \
-  "takeover-readonly-slice"; do
-  if ! grep -Fq "$item" "$skill_dir/SKILL.md" "$skill_dir/references/routing-matrix.md"; then
-    echo "missing route template marker: $item" >&2
+combined="$skill_dir/SKILL.md $skill_dir/references/routing-matrix.md $skill_dir/references/internal-skill-coverage.md"
+for marker in \
+  "minimum_model_class: strong-agentic-coding-model" \
+  "gpt-5.6-sol" \
+  "weak_model_compatibility: best-effort" \
+  "Direct Execution" \
+  "Managed Workflow" \
+  "Verification Gate" \
+  "startup_references_loaded: 0" \
+  "default_runtime_artifacts: none" \
+  "default_user_confirmations: 0"; do
+  if ! grep -Fq "$marker" $combined; then
+    echo "missing strong-model marker: $marker" >&2
     exit 1
   fi
 done
 
-removed_menu_markers=(
-  "1. 健康检查"
-  "2. 修 bug"
-  "4. 开发小项目 / 小任务"
-  "5. 开发大项目 / 长任务"
-)
-removed_project_marker="7. ""创建 agent ""友好的新项目"
-removed_publish_marker="8. ""提交并 push ""当前工程与知识库"
-removed_eight_menu_marker="主菜单固定为 ""8 ""项"
-for forbidden in "${removed_menu_markers[@]}" "$removed_project_marker" "$removed_publish_marker" "$removed_eight_menu_marker"; do
-  if grep -Fq "$forbidden" "$skill_dir/SKILL.md"; then
-    echo "forbidden menu marker remains: $forbidden" >&2
+for marker in \
+  "wuyong-bugfix-discipline" \
+  "wuyong-diagnose-loop" \
+  "wuyong-tdd-slice" \
+  "wuyong-change-impact-reviewer" \
+  "wuyong-verification-orchestrator" \
+  "wuyong-external-capability-adapter" \
+  "wuyong-optimize-test" \
+  "Full Load Gate"; do
+  if grep -Fq "$marker" $combined; then
+    echo "removed marker remains: $marker" >&2
     exit 1
   fi
 done
 
-grep -Fq "Direct Execution" "$skill_dir/references/routing-matrix.md"
-grep -Fq "Managed Workflow" "$skill_dir/references/routing-matrix.md"
-grep -Fq "native-primary" "$skill_dir/references/routing-matrix.md"
-grep -Fq "public_menu_count: 0" "$skill_dir/references/routing-matrix.md"
-grep -Fq "bugfix-slice" "$skill_dir/references/routing-matrix.md"
-grep -Fq "readonly-analysis-slice" "$skill_dir/references/routing-matrix.md"
-grep -Fq "playdown-plan-slice" "$skill_dir/references/routing-matrix.md"
-grep -Fq "wuyong-slice-contract" "$skill_dir/references/internal-skill-coverage.md"
+python3 - "$skill_dir/scripts/parse_task_wizard_activation.py" <<'PY'
+import importlib.util
+import sys
 
-python3 "$skill_dir/internal-modules/wuyong-external-capability-adapter/scripts/self-test.py" >/dev/null
+path = sys.argv[1]
+spec = importlib.util.spec_from_file_location("installed_wizard_activation", path)
+assert spec and spec.loader
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+result = module.parse_activation_text("使用 Superpowers 完成任务")
+assert result["legacy_request"] == "superpowers"
+assert result["normalized_to"] == "wizard-strict-execution"
+assert result["external_provider_called"] is False
+assert "支持已移除" in result["legacy_notice"]
+
+supervisor = module.parse_activation_text("$wuyong-task-wizard -s 修复问题")
+assert supervisor["supervisor_requested"] is True
+assert supervisor["activation_flag"] == "-s"
+assert supervisor["external_provider_called"] is False
+PY
+
+for marker in \
+  "supervisor_compatibility_status: blocked-control-plane-removed" \
+  "worker_mode_required: false" \
+  "worker_cohort_required: false" \
+  "solo_execution_allowed: true" \
+  "普通任务继续使用 Direct Execution"; do
+  grep -Fq "$marker" "$skill_dir/references/legacy-input-normalization.md"
+done
+
+for marker in \
+  "无真实 Subagent 能力时默认降级为单 Agent 连续执行" \
+  "只有用户明确把真实并行设为硬前提时才阻断"; do
+  grep -Fq "$marker" "$skill_dir/SKILL.md"
+done
+
+for marker in "结果" "主要修改" "验证结果" "剩余风险"; do
+  grep -Fq "$marker" "$skill_dir/templates/task-wizard-output-template.md"
+done
 
 echo "wuyong-task-wizard self-test passed."

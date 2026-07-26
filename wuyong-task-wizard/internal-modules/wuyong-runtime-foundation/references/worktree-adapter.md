@@ -10,4 +10,4 @@ Read-only worktree scan is for branch, commit, tag, PR and commit range analysis
 
 Cleanup is two-step: `cleanup-plan` reports the recorded path and recommended git command; `cleanup --policy-decision allow` may remove only recorded worktrees under `<runtime_root>/worktrees/`.
 
-Candidate patch worktree is gated and only allowed for explicitly authorized write tasks. Worker agents do not commit or push. Auto merge is forbidden. Force push is forbidden.
+Worktree 隔离由风险驱动。多 agent 写、脏工作区、高风险改动或用户明确要求隔离时才建议 worktree；普通 `write_candidate` 默认使用 current workspace。Candidate patch worktree 仍受写授权约束。Worker agents 不 commit、不 push；auto merge 和 force push 禁止。

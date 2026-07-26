@@ -13,16 +13,11 @@ playdown-worker-one-shot
 evidence-review
 knowledge-update-review
 skill-audit
-tdd-slice
-bugfix-discipline
-diagnose-loop
 operation-guardrails
 knowledge-distill
 execution-flow-dry-run
 runtime-trace
 policy-enforcer
 context-budgeter
-verification-orchestrator
-change-impact-reviewer
 ci-adapter
 environment-doctor

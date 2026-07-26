@@ -1,5 +1,7 @@
 # Release Notes V8.5
 
+> 历史说明：本文件记录 V8.5 当时行为，已由 [RELEASE_NOTES_V9.0.md](./RELEASE_NOTES_V9.0.md) 取代。当前并发只针对真实独立 work unit；无真实 subagent 能力时默认回退单 Agent，当前合同以 V9.0 和活跃 `SKILL.md` 为准。
+
 ## Event-Driven Agent Pool Refill
 
 Slot-release 事件固定为 `completed|failed|closed|cancelled|cleaned`。`stale` 不直接释放 slot，必须先完成 cleanup 或 reattach；每次新派发还必须同时记录唯一 `assignment_id` 和真实 `runtime_agent_id` / `spawn_call_id`。

@@ -455,12 +455,18 @@
       "compatibility_classifier": "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py",
       "delegation_decision_hint": true,
       "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
-      "no_spawn_requires_downshift_record": true,
-      "provider_aware_classifier": "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py",
+      "no_real_delegation_default": "single_agent_fallback",
+      "path_conflict_required": true,
+      "real_assignment_identity_fields": [
+        "assignment_id",
+        "runtime_agent_id|spawn_call_id"
+      ],
+      "real_parallel_required_without_host": "blocked",
       "runtime_execution_bridge_call": "aiskill.runtime_bridge.execute(work_unit)",
       "runtime_execution_layer_hook": true,
       "runtime_execution_skill": "wuyong-runtime-execution",
-      "suggested_work_units_for_multideliverable": true
+      "suggested_work_units_for_multideliverable": true,
+      "worker_result_requires_verification_gate": true
     },
     "workflow_artifact_root_template": "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>",
     "workflow_execution_modes": [
@@ -475,18 +481,24 @@
     "workflowd": "wuyong-workflow-runtime/scripts/workflowd.py"
   },
   "scheduling": {
-    "activation_priority": "required",
+    "activation_priority": "conditional",
     "adaptive_concurrency": true,
-    "baseline_target_agents": {
-      "full": 4,
-      "lite": 2,
-      "ultra": 8
+    "adaptive_concurrency_contract": {
+      "capacity_is_upper_bound_not_target": true,
+      "count_policy": "ready-independent-work-units",
+      "depends_on_ready_independent_work_units": true,
+      "shared_write_state_parallelism": false
+    },
+    "bounded_recovery": {
+      "evidence_links_required": true,
+      "failure_fingerprint_required": true,
+      "max_iterations": 10,
+      "no_progress_limit": 2,
+      "same_failure_limit": 3,
+      "unknown_outcome_reconciliation_required": true
     },
     "compatible_skills": [
       "wuyong-runtime-foundation",
-      "wuyong-runtime-execution",
-      "wuyong-habit",
-      "wuyong-habit-ultra",
       "wuyong-task-wizard",
       "wuyong-code-map"
     ],
@@ -497,55 +509,21 @@
       "cross-slice parallel execution",
       "commit or push from worker agents"
     ],
-    "event_driven_slot_refill": {
-      "assignment_identity_field": "assignment_id",
+    "delegation_decision_gate": {
       "assignment_identity_required": true,
-      "assignment_prepared_before_dispatch": true,
-      "completion_wait_mode": "any-agent-terminal-event",
-      "contract_generator_invokes_collaboration_tools": false,
-      "dispatch_preference": [
-        "followup_task",
-        "spawn_agent"
-      ],
-      "host_mediated_contract_only": true,
-      "new_agent_fallback": "spawn_agent",
-      "real_agent_identity_fields": [
+      "default_without_real_delegation": "single_agent_fallback",
+      "one_inflight_assignment_per_runtime": true,
+      "owned_paths_required": true,
+      "path_conflict_action": "serialize",
+      "real_identity_fields": [
         "runtime_agent_id",
         "spawn_call_id"
       ],
-      "real_agent_identity_required": true,
-      "record_assignment_event_before_packet_refresh": true,
-      "reuse_just_idled_agent_first": true,
-      "stale_event_action": "cleanup-or-reattach-before-slot-release",
-      "state_update_contract": {
-        "coverage": "listed-refill-critical-operations-only",
-        "global_save_state_serialization": false,
-        "identity_conflict_action": "reject-without-state-change",
-        "lock_scope": "project-local-per-workflow-state",
-        "shared_lock_operations": [
-          "export-host-delegation-packet",
-          "export-result-intake-manifest",
-          "record-worker-assignment-event",
-          "ingest-worker-result",
-          "ingest-verifier-result"
-        ],
-        "write_mode": "atomic-replace-within-listed-operations"
-      },
-      "terminal_event_triggers": [
-        "completed",
-        "failed",
-        "closed",
-        "cancelled",
-        "cleaned"
-      ],
-      "wait_for_all_before_refill": false,
-      "workflowd_auto_path": {
-        "assignment_event_order": "record-before-result-intake",
-        "packet_export_failure_action": "fail-closed-before-driver-or-state-step",
-        "prompt_contract": "assignment-bound"
-      }
+      "real_parallel_required_without_host": "blocked",
+      "worker_result_is_completion_evidence": false,
+      "work_unit_independence_required": true
     },
-    "habit_mode_requirement": "wuyong-habit",
+    "habit_mode_requirement": "none",
     "intent_signatures": [
       "$wuyong-workflow-runtime",
       "workflow runtime",
@@ -563,8 +541,7 @@
       "repository-wide analysis",
       "ultra semantic sharding",
       "wizard executable route requires workflow runtime control",
-      "no-menu instruction analysis route",
-      "continuous refill workflow control"
+      "no-menu instruction analysis route"
     ],
     "menu_branches": [
       "code-analysis",
@@ -578,14 +555,14 @@
       "wizard blank startup, removed-menu compatibility input, clarification, question, or plan-only stage does not enter admission",
       "control-only admission must not create runtime artifacts",
       "missing Slice/Path/Policy boundaries returns blocked rather than compiling a contract",
-      "real subagent runtime unavailable requires host_capability_required instead of fake evidence",
+      "real subagent runtime unavailable defaults to single_agent_fallback unless real_parallel_required is explicit",
       "parallelizing across Playdown slices is forbidden; runtime only controls the current active slice"
     ],
     "when_to_use": [
-      "Use for admission/control on every executable wuyong-task-wizard route; control-only produces no runtime artifact.",
+      "Use only after Wizard admits a persisted or genuinely coordinated managed route.",
       "Use contract/runtime state only after admission returns contract-required or full-runtime and boundaries are satisfied.",
       "Use when the user explicitly requests wuyong-workflow-runtime, workflow harness, runtime contract, adversarial verification, tournament, or loop until done.",
-      "Use when the wizard active slice needs code-map, repository-wide analysis, parallel verification, adversarial review, continuous refill, or ultra/workflow style orchestration.",
+      "Use when the wizard active slice needs persisted code-map, repository-wide analysis, parallel verification, adversarial review, or bounded recovery.",
       "Use to materialize active-slice work units from allowed_reads, allowed_writes, allowed_files, no_touch, verification_command, done_when, and stop_when."
     ]
   },
@@ -601,7 +578,7 @@
       "version_file": "wuyong-workflow-runtime/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.5"
+    "version": "2.0"
   },
   "validation": {
     "commands": [
@@ -635,8 +612,6 @@
     "required_markers": [
       "admission-before-artifact",
       "no-runtime-artifact",
-      "requested_habit_profile: lite | full | ultra | auto",
-      "habit_profile_authority: wuyong-habit",
       "artifact-root-only",
       "completion_authority: Verification Gate"
     ],

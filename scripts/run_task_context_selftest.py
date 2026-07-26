@@ -35,6 +35,12 @@ REQUIRED_MARKERS = (
     "release-lease",
     "not legacy_task_context_compat_requested(args)",
 )
+FORBIDDEN_DELEGATION_MARKERS = (
+    "from habit_concurrency import",
+    "habit_agent_floor",
+    "next_agent_floor",
+    "respawn-required",
+)
 
 
 def run_tool(args: list[str], *, env: dict[str, str] | None = None) -> dict[str, object]:
@@ -45,6 +51,8 @@ def run_tool(args: list[str], *, env: dict[str, str] | None = None) -> dict[str,
         env=env,
         check=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
     )
     return json.loads(completed.stdout)
@@ -278,21 +286,151 @@ def test_legacy_global_context_artifact_do_not_override_project_defaults() -> No
         )
 
 
+def write_delegation_contract(
+    base: Path,
+    *,
+    real_parallel_required: bool = False,
+    delegation_evidence: list[dict[str, str]] | None = None,
+) -> Path:
+    implementation_root = base / "workspace" / "product"
+    implementation_root.mkdir(parents=True, exist_ok=True)
+    contract = {
+        "task_context_root_authorized": True,
+        "identity": {
+            "project_slug": "delegation-contract",
+            "task_title": "Task Context delegation contract",
+            "task_goal": "Exercise fallback and real-parallel boundaries.",
+        },
+        "safety_boundary": {
+            "raw_evidence_policy": "artifact-root-only",
+            "write_policy": "authorized-roots-only",
+        },
+        "roots": {
+            "implementation_root": str(implementation_root),
+            "knowledge_root": str(base / "knowledge"),
+        },
+        "path_contract": {
+            "allowed_paths": [str(implementation_root)],
+            "no_touch_paths": [],
+        },
+        "wizard_state": {
+            "active_route_id": "small-task",
+            "real_parallel_required": real_parallel_required,
+            "delegation_evidence": delegation_evidence or [],
+        },
+        "acceptance": {"criteria": ["delegation decision is evidence-backed"]},
+    }
+    path = base / "delegation-contract.json"
+    path.write_text(json.dumps(contract), encoding="utf-8")
+    return path
+
+
+def create_release_resume(
+    base: Path,
+    *,
+    real_parallel_required: bool = False,
+    delegation_evidence: list[dict[str, str]] | None = None,
+) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
+    task_context_parent = base / "task-context-parent"
+    created = run_tool(
+        [
+            "--root",
+            str(task_context_parent),
+            "create",
+            "--contract",
+            str(
+                write_delegation_contract(
+                    base,
+                    real_parallel_required=real_parallel_required,
+                    delegation_evidence=delegation_evidence,
+                )
+            ),
+        ]
+    )
+    task_no = str(created["global_task_no"])
+    run_id = str(created["run_id"])
+    task_record = Path(str(created["task_record"]))
+    run_record_path = task_record.parent / "runs" / run_id / "run-record.json"
+    run_record = json.loads(run_record_path.read_text(encoding="utf-8"))
+    run_tool(
+        [
+            "--root",
+            str(task_context_parent),
+            "release-lease",
+            task_no,
+            "--run-id",
+            run_id,
+        ]
+    )
+    resumed = run_tool(["--root", str(task_context_parent), "resume", task_no])
+    return created, run_record, resumed
+
+
+def test_delegation_reentry_is_evidence_based() -> None:
+    with tempfile.TemporaryDirectory(prefix="wuyong-task-context-delegation-fallback-") as tmp:
+        _created, run_record, resumed = create_release_resume(Path(tmp))
+        gate = run_record["habit_reentry_gate"]
+        assert_equal(gate["delegation_decision"], "single_agent_fallback", "new run fallback")
+        assert_equal(gate["compatibility_agent_count"], 0, "legacy agent count")
+        assert_equal(gate["compatibility_agent_target"], "not_applicable", "legacy agent target")
+        assert_equal(gate["continuation_allowed"], True, "fallback run continuation")
+        assert_equal(resumed["continuation_allowed"], True, "fallback resume continuation")
+        assert_true(bool(resumed["new_run_id"]), "fallback resume must materialize a new run")
+
+    with tempfile.TemporaryDirectory(prefix="wuyong-task-context-delegation-required-") as tmp:
+        _created, run_record, resumed = create_release_resume(
+            Path(tmp),
+            real_parallel_required=True,
+        )
+        gate = run_record["habit_reentry_gate"]
+        assert_equal(gate["delegation_decision"], "blocked", "required parallel without identity")
+        assert_equal(gate["continuation_allowed"], False, "required parallel run continuation")
+        assert_equal(resumed["continuation_allowed"], False, "required parallel resume continuation")
+        assert_equal(resumed["new_run_id"], "", "blocked resume must not materialize a run")
+
+    with tempfile.TemporaryDirectory(prefix="wuyong-task-context-delegation-evidence-") as tmp:
+        evidence = [
+            {
+                "assignment_id": "assignment-1",
+                "runtime_agent_id": "runtime-agent-1",
+                "work_unit_id": "unit-1",
+                "status": "completed",
+                "result_reference": "artifact://unit-1",
+            }
+        ]
+        _created, run_record, resumed = create_release_resume(
+            Path(tmp),
+            real_parallel_required=True,
+            delegation_evidence=evidence,
+        )
+        gate = run_record["habit_reentry_gate"]
+        assert_equal(gate["delegation_decision"], "real_delegation", "real delegation decision")
+        assert_equal(gate["delegation_evidence"], evidence, "real delegation evidence")
+        assert_equal(resumed["continuation_allowed"], True, "evidence-backed resume continuation")
+
+
 def main() -> int:
     py_compile.compile(str(TOOL), doraise=True)
     text = TOOL.read_text(encoding="utf-8")
     problems = [needle for needle in REQUIRED_MARKERS if needle not in text]
+    forbidden = [needle for needle in FORBIDDEN_DELEGATION_MARKERS if needle in text]
     if problems:
         print("FAIL task-context selftest")
         print("scope: smoke-only; full runtime behavior is covered by separate tests when present")
         for needle in problems:
             print(f"- missing {needle}")
         return 1
+    if forbidden:
+        print("FAIL task-context selftest")
+        for needle in forbidden:
+            print(f"- retired delegation marker remains: {needle}")
+        return 1
     try:
         test_project_runtime_roots_prefer_implementation_root()
         test_context_artifact_env_never_fallback_without_implementation_root()
         test_explicit_context_artifact_overrides_stay_project_local()
         test_legacy_global_context_artifact_do_not_override_project_defaults()
+        test_delegation_reentry_is_evidence_based()
     except Exception as exc:
         print("FAIL task-context selftest")
         print(f"- {exc}")

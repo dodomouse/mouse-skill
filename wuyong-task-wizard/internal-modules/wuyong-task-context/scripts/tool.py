@@ -31,13 +31,6 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 from process_liveness import pid_alive
 import shared_memory_tool
 
-try:
-    from habit_concurrency import habit_policy, normalize_habit_mode
-except Exception:  # pragma: no cover - installed standalone fallback
-    habit_policy = None  # type: ignore[assignment]
-    normalize_habit_mode = None  # type: ignore[assignment]
-
-
 SCHEMA_VERSION = "0.1"
 TASK_NO_RE = re.compile(r"^\d{6}$")
 DEFAULT_LEASE_TTL_SECONDS = 8 * 60 * 60
@@ -74,7 +67,6 @@ DEFAULT_ON_DEMAND_SECTIONS = (
 DEFAULT_COMMON_ROUTE_SKILLS = (
     "wuyong-task-context",
     "wuyong-context-budgeter",
-    "wuyong-habit-lite",
     "wuyong-correction-memory",
 )
 GLOBAL_ROOT_DEFAULT_KEYS = ("knowledge_root",)
@@ -94,25 +86,76 @@ ROOT_SCOPES = {
 }
 
 
-def habit_agent_floor(mode: str | None) -> int:
-    value = str(mode or "wuyong-habit-lite").strip() or "wuyong-habit-lite"
-    if habit_policy is not None and normalize_habit_mode is not None:
-        normalized = normalize_habit_mode(value)
-        policy = habit_policy(normalized)
-        if policy:
-            return int(policy["agent_floor"])
-    fallback = {
-        "lite": 2,
-        "$wuyong-habit-lite": 2,
-        "wuyong-habit-lite": 2,
-        "full": 4,
-        "$wuyong-habit-full": 4,
-        "wuyong-habit-full": 4,
-        "ultra": 8,
-        "$wuyong-habit-ultra": 8,
-        "wuyong-habit-ultra": 8,
+def contract_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    return str(value or "").strip().casefold() in {"1", "true", "yes", "required"}
+
+
+def real_delegation_evidence(wizard_state: dict[str, Any]) -> list[dict[str, str]]:
+    raw = wizard_state.get("delegation_evidence", [])
+    candidates = [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+    evidence: list[dict[str, str]] = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        assignment_id = str(candidate.get("assignment_id", "")).strip()
+        runtime_agent_id = str(candidate.get("runtime_agent_id", "")).strip()
+        spawn_call_id = str(candidate.get("spawn_call_id", "")).strip()
+        combined_runtime_id = str(
+            candidate.get("runtime_agent_id_or_spawn_call_id", "")
+        ).strip()
+        if not assignment_id or not (runtime_agent_id or spawn_call_id or combined_runtime_id):
+            continue
+        item = {"assignment_id": assignment_id}
+        if runtime_agent_id:
+            item["runtime_agent_id"] = runtime_agent_id
+        if spawn_call_id:
+            item["spawn_call_id"] = spawn_call_id
+        if combined_runtime_id:
+            item["runtime_agent_id_or_spawn_call_id"] = combined_runtime_id
+        for key in ("work_unit_id", "status", "result_reference"):
+            value = str(candidate.get(key, "")).strip()
+            if value:
+                item[key] = value
+        evidence.append(item)
+    return evidence
+
+
+def delegation_reentry_gate(record: dict[str, Any]) -> dict[str, Any]:
+    wizard_state = record.get("wizard_state", {})
+    if not isinstance(wizard_state, dict):
+        wizard_state = {}
+    evidence = real_delegation_evidence(wizard_state)
+    real_parallel_required = contract_bool(wizard_state.get("real_parallel_required"))
+    if evidence:
+        delegation_decision = "real_delegation"
+        parallel_mode = "parallel_independent"
+        reentry_action = "reuse-confirmed"
+    elif real_parallel_required:
+        delegation_decision = "blocked"
+        parallel_mode = "parallel_independent"
+        reentry_action = "blocked-real-parallel-required"
+    else:
+        delegation_decision = "single_agent_fallback"
+        parallel_mode = "single_agent"
+        reentry_action = "continue-single-agent"
+    return {
+        "habit_reentry_required": bool(evidence),
+        "previous_habit_status_reusable": bool(evidence),
+        "parallel_mode": parallel_mode,
+        "real_parallel_required": real_parallel_required,
+        "delegation_decision": delegation_decision,
+        "delegation_evidence": evidence,
+        "compatibility_agent_count": 0,
+        "compatibility_agent_target": "not_applicable",
+        "reentry_action": reentry_action,
+        "continuation_allowed": delegation_decision != "blocked",
     }
-    return fallback.get(value, 2)
+
+
 LISTABLE_STATUSES = {
     "active",
     "paused",
@@ -1125,7 +1168,9 @@ def task_record_defaults(root: Path, task_no: str, run_id: str) -> dict[str, Any
         "wizard_state": {
             "active_route_id": "small-task",
             "execution_mode": "lite",
-            "habit_mode": "wuyong-habit-lite",
+            "habit_mode": "not-required",
+            "real_parallel_required": False,
+            "delegation_evidence": [],
             "required_route_skills": list(DEFAULT_COMMON_ROUTE_SKILLS),
             "active_route_skills": list(DEFAULT_COMMON_ROUTE_SKILLS),
         },
@@ -1522,14 +1567,7 @@ def make_run_record(record: dict[str, Any], run_id: str, parent_run_id: str = ""
             "no_touch_paths_checked": True,
         },
         "effective_config": effective_config(record),
-        "habit_reentry_gate": {
-            "habit_reentry_required": True,
-            "previous_habit_status_reusable": False,
-            "next_habit_mode": record["wizard_state"].get("habit_mode", "wuyong-habit-lite"),
-            "next_agent_floor": habit_agent_floor(record["wizard_state"].get("habit_mode", "wuyong-habit-lite")),
-            "reentry_action": "respawn-required",
-            "continuation_allowed": False,
-        },
+        "habit_reentry_gate": delegation_reentry_gate(record),
         "closeout": {"printed_task_no": False, "closeout_footer_path": ""},
     }
 
@@ -1967,14 +2005,31 @@ def resume_task(root: Path, task_no: str) -> dict[str, Any]:
     lease_status, lease = current_lease_status(root, task_no)
     safe = lease_status in {"none", "released", "superseded"}
     completed = record.get("status") in {"completed", "archived"}
-    recommended = "completed-review" if completed else ("resume-execution" if safe else "needs-user-decision")
     latest_run_id = str(latest.get("run_id", ""))
-    new_run_id = materialize_resume_run(root, record, latest_run_id) if safe and not completed else ""
     load_plan = resume_load_plan(record)
     renewal_status = session_renewal_resume_status(record, lease_status, load_plan)
+    delegation_gate = delegation_reentry_gate(record)
+    delegation_blocked = delegation_gate["delegation_decision"] == "blocked"
+    renewal_blocked = renewal_status["status"] in {"blocked", "detected"}
+    continuation_allowed = safe and not completed and not renewal_blocked and not delegation_blocked
+    new_run_id = (
+        materialize_resume_run(root, record, latest_run_id)
+        if continuation_allowed
+        else ""
+    )
+    recommended = (
+        "completed-review"
+        if completed
+        else "resume-execution"
+        if continuation_allowed
+        else "needs-user-decision"
+    )
     resume_safety = "safe-to-read" if safe else ("stale-lease" if lease_status == "stale" else "lease-active")
-    if renewal_status["status"] in {"blocked", "detected"}:
+    if renewal_blocked:
         resume_safety = "session-renewal-readonly"
+    delegation_gate["continuation_allowed"] = continuation_allowed
+    if not continuation_allowed and not delegation_blocked:
+        delegation_gate["reentry_action"] = "blocked-by-runtime-state"
     return {
         "status": "loaded",
         "global_task_no": task_no,
@@ -1996,16 +2051,9 @@ def resume_task(root: Path, task_no: str) -> dict[str, Any]:
         "lease": lease or {},
         "resume_safety": resume_safety,
         "recommended_mode": recommended,
-        "continuation_allowed": False,
+        "continuation_allowed": continuation_allowed,
         "loaded_context": loaded_context(record, tdir),
-        "habit_reentry_gate": {
-            "habit_reentry_required": True,
-            "previous_habit_status_reusable": False,
-            "next_habit_mode": record.get("wizard_state", {}).get("habit_mode", "wuyong-habit-lite"),
-            "next_agent_floor": habit_agent_floor(record.get("wizard_state", {}).get("habit_mode", "wuyong-habit-lite")),
-            "reentry_action": "respawn-required" if safe and not completed else "blocked",
-            "continuation_allowed": False,
-        },
+        "habit_reentry_gate": delegation_gate,
         "active_route_skills": record.get("wizard_state", {}).get("active_route_skills", []),
         "correction_memory": record.get("correction_memory", {}),
         "self_improving_preflight": self_improving_preflight(root, record),

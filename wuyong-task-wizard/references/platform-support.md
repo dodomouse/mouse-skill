@@ -12,11 +12,13 @@
 
 ## Command Rules
 
+- 运行任何平台专用命令前，先从当前宿主事实检测平台，例如 Python 的 `sys.platform`、PowerShell 的 `$IsWindows` / `$IsLinux` / `$IsMacOS`，或已有运行时元数据；不得仅因用户未写平台就立即提问。
 - If the user says macOS, output bash / `.sh` / `python3` commands.
 - If the user says Linux, output bash / `.sh` / `python3` commands.
 - If the user says Windows 11, output PowerShell / `.ps1` / `py -3` commands.
 - If the user says multiple platforms, output each requested command set with clear labels.
-- If the target platform is unknown and a command must be run, ask for platform with Chinese numbered options before execution.
+- 如果用户指定的目标平台与当前宿主不同，仅输出或检查目标平台命令，不把当前宿主误报为目标平台。
+- 只有本机检测不可用、用户也未指定平台，并且平台差异会改变实际写入或执行结果时，才提出一个最小问题。
 - Do not give POSIX-only commands as the only answer for Windows 11.
 - Do not give PowerShell-only commands as the only answer for macOS or Linux.
 

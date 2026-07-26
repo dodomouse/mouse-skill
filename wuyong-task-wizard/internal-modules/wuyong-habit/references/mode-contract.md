@@ -1,13 +1,10 @@
 # Mode Contract
 
-`wuyong-habit` separates skill identity from execution profile.
+`wuyong-habit-lite`、`wuyong-habit-full`、`wuyong-habit-ultra` 只作为旧输入兼容别名：
 
 ```yaml
 canonical_habit_skill: wuyong-habit
-habit_profile: lite | full | ultra
-requested_skill: wuyong-habit | wuyong-habit-lite | wuyong-habit-full | wuyong-habit-ultra
-activation_source: explicit-skill | explicit-profile | wizard-route | playdown-route | inherited
-legacy_alias_used: true | false
+normalized_profile_hint: lite | full | ultra
 ```
 
-Legacy entries are compatibility shims only. They must call the canonical resolver and must not maintain independent planner, cleanup, evidence, lifecycle, or publish logic.
+这些别名不定义 Agent 数量、角色、Review 轮次、Worktree、计划格式或 Workflow Admission。Wizard 根据实际 Work Unit、风险与工具能力决定是否委派。

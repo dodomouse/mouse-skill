@@ -1,62 +1,6 @@
 {
   "providers": [
     {
-      "audited_versions": {
-        "codex-plugin": "5.1.3",
-        "legacy-official-clone": "6.1.1",
-        "legacy-official-copy": "6.1.1"
-      },
-      "canonical_identity": {
-        "legacy_git_remote": "https://github.com/obra/superpowers.git",
-        "method_skill_sha256": {
-          "brainstorming": "e14914605f640e0841758e45d0ab2a53243b59b921f929e47921c99668f2e61d",
-          "finishing-a-development-branch": "e6d4a812de900d33c6eacfb40747f99427f25c304a7b7099120f9373b115a47f",
-          "receiving-code-review": "647036bbdab7bf2317e14e079595e984c9030f64295e2b4c0fb57dbeb48f25dd",
-          "requesting-code-review": "1017ccdd5bc61fab67c654cf118cbdb520464b313073a0a6b9a6b9aa647a3ad6",
-          "subagent-driven-development": "41ab239a6ad1c487cd839fdac972a8c9cf0f5e90efa59a63f963767864f0df4c",
-          "systematic-debugging": "3b20719eca4f0461cb51a195221320d775dcf03b6859271066a03a5132a6ce7a",
-          "test-driven-development": "b5b4717b8b761cce15a6cfe9022e33fd959e0894c0c39d72c9cb49c23486c10e",
-          "using-superpowers": "55379fe7c1c473a02c61961c822996bff30e1320d6921d9062509bc508482c05",
-          "verification-before-completion": "ea52d15aabaf72bc6b558efe2c126f161b53961090ddcd712000273bfe8c7b6c",
-          "writing-plans": "272e1af349f5062c28dc282b3e21b220d58d683a7314a10c455b7432ec91d845",
-          "writing-skills": "6b8d08fe863318be8480ae8428e169640309fa9208df84bb0510012764454146"
-        },
-        "plugin_method_skill_sha256": {
-          "brainstorming": "bba47904a7f6bbee3bf8a107ebbe84e65d392be683bbb898ded736b29e415f90",
-          "finishing-a-development-branch": "5c8d4b59aedb14c94e2f5d787a3265e858e8f53d4ceffe7ff1c15878a52b0e91",
-          "receiving-code-review": "c9382e92b8f32363566068ecfed19d3b2651eaf40d3942b24840f839dedfc406",
-          "requesting-code-review": "5a3a44a3667800e2dc836829c6b92fada51e6dc58ac144ec05fe59f47d6bcd84",
-          "subagent-driven-development": "905a2b9be59b734dbe166525ad31dcaaf712a75926135adee1f554557aba5744",
-          "systematic-debugging": "4999cb851360485eca5074e727bbdd62ef20549c5d5b01216fcbf5831badb473",
-          "test-driven-development": "7dee67b4af6bdccc7a914ca34533184d64592d0f5b23aeae631538168db14994",
-          "using-superpowers": "316e29381219adf0cac62190c67aeabf427d6e6e5f2735541d502b3d339be7aa",
-          "verification-before-completion": "ea52d15aabaf72bc6b558efe2c126f161b53961090ddcd712000273bfe8c7b6c",
-          "writing-plans": "4fd4627d2c02367879c0307d7249270bed633317ff9be82e926a6d57bf5d331b",
-          "writing-skills": "38ba648975ae6ba512d6695676f146163db61a496b867f716f4bdfb0ee3aca3e"
-        },
-        "plugin_id": "superpowers@openai-curated",
-        "sentinel": "skills/using-superpowers/SKILL.md"
-      },
-      "id": "superpowers",
-      "activation_policy": "explicit-or-opt-in",
-      "install_scope": "codex-home",
-      "kind": "codex-plugin",
-      "official_urls": [
-        "https://github.com/obra/superpowers",
-        "https://developers.openai.com/codex/plugins"
-      ],
-      "overwrite_policy": "never",
-      "required": false,
-      "runtime_default": "disabled-unless-explicitly-selected",
-      "source": {
-        "git_commit": "d884ae04edebef577e82ff7c4e143debd0bbec99",
-        "git_url": "https://github.com/obra/superpowers.git",
-        "marketplace": "openai-curated",
-        "plugin_id": "superpowers@openai-curated"
-      },
-      "upgrade_policy": "never"
-    },
-    {
       "audited_version": "0.4.0",
       "canonical_identity": {
           "frontmatter_name": "cli-anything",

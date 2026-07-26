@@ -16,7 +16,8 @@ STRUCTURED_TASK_NO_RE = re.compile(
     r"\b(?P<key>task_no|yongcodex_task_no|aiskill_task_no)\s*[:=：]\s*(?P<value>\d{6})\b"
 )
 STRUCTURED_VALUE_RE = re.compile(
-    r"\b(?P<key>authority|task_context_authority|legacy_aiskill_task_context_status|yongcodex_supervised)\s*[:=：]\s*(?P<value>[^；;\s]+)"
+    r"\b(?P<key>authority|task_context_authority|legacy_aiskill_task_context_status|yongcodex_supervised)"
+    r"\s*[:=：]\s*(?P<value>[^，,\s]+)"
 )
 SUPERVISOR_FLAGS = ("-s", "--supervisor")
 OPEN_TASK_QUEUE_FLAGS = ("-w", "--open-task-queue")
@@ -27,12 +28,30 @@ ACTIVATION_TARGETS = {
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map", None),
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
     "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),
-    "wuyong-workflow-runtime": ("task-wizard+route_modifier=workflow-runtime", "workflow-runtime", None),
-    "wuyong-optimize-test": ("task-wizard+route_modifier=test-cochange", "test-cochange", None),
+    "wuyong-workflow-runtime": (
+        "task-wizard+route_modifier=workflow-runtime",
+        "workflow-runtime",
+        None,
+    ),
     "wuyong-loop-task": ("task-wizard+route_modifier=bounded-loop", "bounded-loop", None),
     "wuyong-habit-ultra": ("task-wizard+habit_profile=ultra", None, "ultra"),
 }
 SKILL_TOKENS = set(ACTIVATION_TARGETS) | {f"${name}" for name in ACTIVATION_TARGETS}
+LEGACY_SUPERPOWERS_TERMS = (
+    "使用 superpowers",
+    "use superpowers",
+    "must use superpowers",
+    "$superpowers:",
+)
+NEGATIVE_LEGACY_SUPERPOWERS_TERMS = (
+    "不要使用 superpowers",
+    "不使用 superpowers",
+    "do not use superpowers",
+    "without superpowers",
+)
+LEGACY_SUPERPOWERS_NOTICE = (
+    "Superpowers 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。"
+)
 
 
 def tokenize_activation(text: str) -> list[str]:
@@ -43,22 +62,21 @@ def tokenize_activation(text: str) -> list[str]:
 
 
 def _structured_task_numbers(text: str) -> dict[str, str]:
-    values: dict[str, str] = {}
-    for match in STRUCTURED_TASK_NO_RE.finditer(text):
-        values[match.group("key")] = match.group("value")
-    return values
+    return {
+        match.group("key"): match.group("value")
+        for match in STRUCTURED_TASK_NO_RE.finditer(text)
+    }
 
 
 def _structured_values(text: str) -> dict[str, str]:
-    values: dict[str, str] = {}
-    for match in STRUCTURED_VALUE_RE.finditer(text):
-        values[match.group("key")] = match.group("value").strip()
-    return values
+    return {
+        match.group("key"): match.group("value").strip()
+        for match in STRUCTURED_VALUE_RE.finditer(text)
+    }
 
 
 def _text_without_structured_fields(text: str) -> str:
-    text = STRUCTURED_TASK_NO_RE.sub(" ", text)
-    return STRUCTURED_VALUE_RE.sub(" ", text)
+    return STRUCTURED_VALUE_RE.sub(" ", STRUCTURED_TASK_NO_RE.sub(" ", text))
 
 
 def _truthy(value: str | None) -> bool:
@@ -71,16 +89,17 @@ def _registered_skill_name(token: str) -> str | None:
 
 
 def _unique(values: list[str]) -> list[str]:
-    result: list[str] = []
-    seen: set[str] = set()
-    for value in values:
-        if value not in seen:
-            seen.add(value)
-            result.append(value)
-    return result
+    return list(dict.fromkeys(values))
 
 
-def _normalization_payload(tokens: list[str]) -> dict[str, Any]:
+def _legacy_superpowers_requested(text: str) -> bool:
+    lowered = text.lower()
+    if any(term in lowered for term in NEGATIVE_LEGACY_SUPERPOWERS_TERMS):
+        return False
+    return any(term in lowered for term in LEGACY_SUPERPOWERS_TERMS)
+
+
+def _normalization_payload(tokens: list[str], *, legacy_superpowers: bool) -> dict[str, Any]:
     requested_skills = _unique(
         [name for token in tokens if (name := _registered_skill_name(token)) is not None]
     )
@@ -98,25 +117,42 @@ def _normalization_payload(tokens: list[str]) -> dict[str, Any]:
         for profile in [ACTIVATION_TARGETS[name][2]]
         if profile is not None
     ]
-    normalized = bool(requested_skills)
-    compatibility = any(name != "wuyong-task-wizard" for name in requested_skills)
+    normalized = bool(requested_skills) or legacy_superpowers
+    compatibility = legacy_superpowers or any(
+        name != "wuyong-task-wizard" for name in requested_skills
+    )
+    records: list[dict[str, str]] = [
+        {
+            "requested_skill": name,
+            "normalization_target": ACTIVATION_TARGETS[name][0],
+            "status": "canonical" if name == "wuyong-task-wizard" else "compatibility-normalized",
+        }
+        for name in requested_skills
+    ]
+    if legacy_superpowers:
+        records.append(
+            {
+                "legacy_request": "superpowers",
+                "normalization_target": "wizard-strict-execution",
+                "status": "compatibility-normalized",
+            }
+        )
     return {
         "canonical_entry": "wuyong-task-wizard" if normalized else None,
         "normalization_status": (
-            "compatibility-normalized" if compatibility else ("canonical" if normalized else "not-requested")
+            "legacy-normalized"
+            if legacy_superpowers
+            else (
+                "compatibility-normalized"
+                if compatibility
+                else ("canonical" if normalized else "not-requested")
+            )
         ),
         "requested_skills": requested_skills,
         "requested_modifiers": requested_modifiers,
         "requested_capabilities": [],
         "requested_habit_profile": requested_profiles[-1] if requested_profiles else "not-required",
-        "normalization_records": [
-            {
-                "requested_skill": name,
-                "normalization_target": ACTIVATION_TARGETS[name][0],
-                "status": "canonical" if name == "wuyong-task-wizard" else "compatibility-normalized",
-            }
-            for name in requested_skills
-        ],
+        "normalization_records": records,
     }
 
 
@@ -151,25 +187,25 @@ def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> d
         yongcodex_task_no = positional_task_no
     aiskill_task_no = task_numbers.get("aiskill_task_no")
     if aiskill_task_no:
-        legacy_task_no = aiskill_task_no
+        task_no = aiskill_task_no
         task_no_source = "aiskill_task_no"
     elif yongcodex_supervised and yongcodex_task_no:
-        legacy_task_no = None
+        task_no = None
         task_no_source = "yongcodex_task_no"
     else:
-        legacy_task_no = positional_task_no or task_numbers.get("task_no")
-        task_no_source = "positional" if positional_task_no else ("task_no" if legacy_task_no else None)
-    normalization = _normalization_payload(tokens)
-    skill_requested = bool(normalization["requested_skills"])
+        task_no = positional_task_no or task_numbers.get("task_no")
+        task_no_source = "positional" if positional_task_no else ("task_no" if task_no else None)
 
+    legacy_superpowers = _legacy_superpowers_requested(text)
+    normalization = _normalization_payload(tokens, legacy_superpowers=legacy_superpowers)
     return {
-        "skill": normalization["canonical_entry"] if skill_requested else None,
+        "skill": normalization["canonical_entry"],
         "supervisor_requested": bool(supervisor_flags),
         "activation_flag": supervisor_flags[0] if supervisor_flags else None,
         "open_task_queue_requested": bool(open_task_queue_flags),
         "open_task_queue_disabled": bool(close_task_queue_flags),
         "open_task_queue_flag": open_task_queue_flags[0] if open_task_queue_flags else None,
-        "task_no": legacy_task_no,
+        "task_no": task_no,
         "task_no_source": task_no_source,
         "yongcodex_task_no": yongcodex_task_no,
         "aiskill_task_no": aiskill_task_no,
@@ -178,6 +214,10 @@ def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> d
         "legacy_aiskill_task_context_status": legacy_status,
         "yongcodex_supervised": yongcodex_supervised,
         "unknown_flags": unknown_flags,
+        "legacy_request": "superpowers" if legacy_superpowers else None,
+        "normalized_to": "wizard-strict-execution" if legacy_superpowers else None,
+        "external_provider_called": False,
+        "legacy_notice": LEGACY_SUPERPOWERS_NOTICE if legacy_superpowers else None,
         **normalization,
     }
 

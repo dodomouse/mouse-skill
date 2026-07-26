@@ -1,0 +1,15 @@
+{
+  "acceptance_criteria": [
+    {
+      "id": "acceptance-1",
+      "criterion": "",
+      "status": "unverified",
+      "command_ids": [],
+      "evidence_ids": []
+    }
+  ],
+  "command_results": [],
+  "evidence": [],
+  "changed_files": [],
+  "allowed_paths": []
+}

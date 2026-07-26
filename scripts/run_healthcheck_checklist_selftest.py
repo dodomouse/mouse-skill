@@ -101,6 +101,37 @@ def run_selftest() -> list[str]:
         except ValueError as exc:
             problems.append(str(exc))
 
+    retired_supervisor_checks = {
+        "task-wizard-session-renewal-selftest",
+        "task-wizard-supervisor-flag-selftest",
+        "task-wizard-supervisor-worker-mode-selftest",
+        "yongcodex-supervised-marker-selftest",
+    }
+    for label, checks in (
+        ("default Full plan", raw_default_without_current),
+        ("Full composite plan", raw_default_with_composite),
+    ):
+        plan_names = set(names(checks))
+        leaked = sorted(retired_supervisor_checks & plan_names)
+        if leaked:
+            problems.append(f"{label} retains retired Supervisor control-plane checks: {leaked}")
+        if "supervisor-removed-contract" not in plan_names:
+            problems.append(f"{label} must keep supervisor-removed-contract")
+
+    composite_command = command_for(raw_default_with_composite, "audit-with-all-selftests")
+    if not isinstance(composite_command, list):
+        problems.append("Full composite plan must contain audit-with-all-selftests argv")
+    else:
+        if "--include-supervisor-removed-contract-selftest" not in composite_command:
+            problems.append("Full composite audit must keep supervisor-removed-contract coverage")
+        retired_flags = {
+            "--include-task-wizard-supervisor-flag-selftest",
+            "--include-task-wizard-supervisor-worker-mode-selftest",
+        }
+        leaked_flags = sorted(retired_flags & set(composite_command))
+        if leaked_flags:
+            problems.append(f"Full composite audit retains retired Supervisor flags: {leaked_flags}")
+
     frontend_check_name = run_all_checks.normalize_check_spec(run_all_checks.CODEXMGR_FRONTEND_BUILD_SELFTEST).name
     if frontend_check_name in names(raw_quick):
         problems.append("quick_checks_raw must not include codexmgr frontend build")

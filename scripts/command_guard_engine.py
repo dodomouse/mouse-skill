@@ -8,7 +8,16 @@ import json
 import re
 from typing import Any
 
-from habit_concurrency import habit_policy, normalize_habit_mode as normalize_habit_mode_policy, resolve_habit_request
+CANONICAL_HABIT_SKILL = "wuyong-habit"
+HABIT_PROFILE_BY_MODE = {
+    "lite": "lite",
+    "full": "full",
+    "ultra": "ultra",
+    "wuyong-habit": "lite",
+    "wuyong-habit-lite": "lite",
+    "wuyong-habit-full": "full",
+    "wuyong-habit-ultra": "ultra",
+}
 
 
 VERIFICATION_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -95,7 +104,17 @@ RESIDUAL_PROCESS_CLEANUP_FIELDS = [
 
 
 def normalize_habit_mode(value: str | None) -> str:
-    return normalize_habit_mode_policy(value)
+    return str(value or "").strip().lower().removeprefix("$")
+
+
+def resolve_habit_request(value: str | None, *, default_profile: str = "lite") -> dict[str, Any]:
+    normalized = normalize_habit_mode(value)
+    profile = HABIT_PROFILE_BY_MODE.get(normalized, default_profile)
+    return {
+        "canonical_habit_skill": CANONICAL_HABIT_SKILL,
+        "habit_profile": profile,
+        "legacy_alias_used": bool(normalized and normalized != CANONICAL_HABIT_SKILL),
+    }
 
 
 def text_requested_habit_mode(user_text: str) -> str:
@@ -136,19 +155,10 @@ def classify_user_command(
     explicit_habit_mode = text_requested_habit_mode(text)
     normalized_inherited_habit_mode = normalize_habit_mode(inherited_habit_mode)
     requested_for_resolution = explicit_habit_mode or (normalized_inherited_habit_mode if same_task_context else "")
-    task_context = {"task_phase": "execution", "wizard_session_active": bool(wizard_session_active)}
-    if not requested_for_resolution and same_task_context:
-        task_context["wizard_route"] = "single-slice"
-    resolution = resolve_habit_request(
-        requested_for_resolution,
-        requested_profile=None,
-        activation_text=text,
-        task_context=task_context,
-    )
+    resolution = resolve_habit_request(requested_for_resolution)
     next_habit_mode = resolution["canonical_habit_skill"] if (same_task_context or explicit_habit_mode) else ""
     next_habit_profile = resolution["habit_profile"] if (same_task_context or explicit_habit_mode) else ""
-    next_policy = habit_policy(next_habit_profile)
-    next_agent_floor = next_policy.get("agent_floor") if next_policy else None
+    next_agent_floor = None
     habit_gate_required = bool(same_task_context or explicit_habit_mode)
     same_task_status = "blocked_until_resume_gate" if same_task_context else "not_required"
     if verification and same_task_context:
@@ -197,6 +207,8 @@ def classify_user_command(
             "same_task_continuation": same_task_context,
             "wizard_latched": bool(wizard_session_active),
             "codex_process_name_required": False,
+            "delegation_mode": "single_agent_fallback",
+            "fixed_agent_target_status": "not_applicable",
         } if habit_gate_required else {},
         "same_task_command_guard_status": same_task_status,
         "verification_command_guard_status": verification_status,

@@ -2,6 +2,18 @@
 
 `skill.capability.json` 是 V4.3 新增的机器可读能力 metadata。它让 registry builder、auditor、trigger eval、routing consistency selftest 和 wizard 的 Routing Decision Record 可以读取稳定字段，而不是让 wizard 在运行时从长篇 Markdown 中猜测或生成能力边界。
 
+V9.0 的 Wizard 强模型基线为：
+
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
+```
+
+这些字段描述目标模型级别，不是新的运行时审批门。弱模型只能 best-effort 执行，不能因此恢复固定菜单、认知型 helper 或无 Evidence 完成声明。
+
 ## 与现有文件的关系
 
 - `SKILL.md`：给人和模型读，描述触发场景、约束、流程和交付。
@@ -17,9 +29,9 @@
 
 - `schema_version`：当前生成版本为 `1.1`；兼容读取 legacy `1.0`。
 - `skill`：名称、版本、路径、角色、`public_entry`、`discoverable`，以及 source-of-truth 文件。
-- `scheduling`：触发意图、适用/不适用场景、菜单分支、激活优先级、habit mode 要求，以及兼容/冲突 skill。
-- `routing`：是否公开菜单可见、wizard 分支、canonical internal name、`public_modifier`、direct activation 语义、prompt packs、references、templates 和 selftests。
-- `risk`：风险等级、读写资源、是否运行命令、是否使用 git、是否可能 commit/push、是否可能访问网络或 credentials、确认门和 raw evidence 策略。
+- `scheduling`：触发意图、适用/不适用场景、内部 route template、激活优先级、habit mode 要求，以及兼容/冲突 skill。
+- `routing`：公开入口状态、内部 wizard route、canonical internal name、`public_modifier`、direct activation 语义、prompt packs、references、templates 和 selftests。
+- `risk`：风险等级、读写资源、是否运行命令、是否使用 git、是否可能 commit/push、是否可能访问网络或 credentials、授权边界和 raw evidence 策略。
 - `validation`：必需文件、必需 marker、验证命令、覆盖来源和 trigger eval cases。
 - `notes`：人类摘要、manual review 状态和未知项。
 - `metadata_sync`：同步模式、源文件 hash、人工字段、生成字段、同步时间和同步工具。
@@ -36,13 +48,21 @@
 
 ## Risk Summary
 
-`risk` 必须说明可读、可写、命令、git、commit/push、credentials 和确认门。高风险 skill 不能隐藏能力：
+`risk` 必须说明可读、可写、命令、git、commit/push、credentials 和授权边界。高风险 skill 不能隐藏能力：
 
-- `wuyong-habit-full` 必须明确 commit / push 只在编号确认后允许。
-- `wuyong-task-playdown` 默认 plan-only，正式 Worker 执行要用户确认。
+- `wuyong-habit-full` 必须明确 Worker 不 commit、不 push；发布只接受用户原始指令的对应授权。
+- `wuyong-task-playdown` 只有通过 Optional Runtime Admission 才物化 work unit；合同内普通执行不逐 slice 重复确认。
 - `wuyong-operation-guardrails` 不直接执行危险命令，只输出 allow / block / needs_user_decision。
 - `wuyong-evidence-guardian` 的 raw evidence 只能进入 artifact root，不进 Markdown-only context。
 - `wuyong-knowledge-router`、`wuyong-knowledge-distiller` 和 `wuyong-closeout-sync` 默认 proposal-only。
+
+## Wizard 与 Test Evidence
+
+Wizard 只承担六项职责：`Instruction Analysis`、`Risk Classification`、`Authorization Boundary`、`Optional Runtime Admission`、`Verification Gate` 和 `Final Reporting`。技术分析、内部计划、实现、调试、测试和普通自审由原生强模型完成，不注册为新的 skill/module。
+
+Direct Execution 默认零可见/持久化计划、零例行确认、零 runtime artifact。只有通过 Optional Runtime Admission 后，runtime tools 才物化和调度独立 work unit；无真实 subagent 能力时默认回退单 Agent 连续执行。
+
+Test Evidence 位于 `wuyong-task-wizard/internal-runtime/test-evidence/`。它发现项目原生测试结构、runner 和配置，记录 Source/Test Mapping、命令、完整退出码、Evidence 与 waiver；不作为 discoverable skill/module，不规定统一测试目录，也不定义测试方法论。
 
 ## 新增一个 Skill
 
@@ -107,16 +127,16 @@ python3 scripts/build_skill_capability_registry.py --check
 
 ## Routing Decision Record
 
-`wuyong-task-wizard` 现在固定为 6 项公开菜单，不新增默认菜单项，除非用户明确授权扩展主菜单。Routing Decision Record 是内部解释章节，用于说明：
+`wuyong-task-wizard` 不显示固定公开菜单。Routing Decision Record 是内部解释章节，用于说明：
 
-- 选择了哪个公开菜单分支。
+- 选择了哪个内部 route template。
 - 匹配了什么 intent。
 - 任务如何分类。
-- 内部 skill chain 是什么。
+- 是否需要 Optional Runtime Admission。
 - 是否使用 capability metadata。
 - registry 状态是 pass、stale、missing 还是 invalid。
 - 匹配了哪些 capability 字段。
-- risk summary 和 approval gates。
+- risk summary 和 authorization boundary。
 - 如果 fallback，原因是什么。
 
 Capability registry 缺失、过期或校验失败时，wizard 不应中断任务，而是 fallback 到 `references/routing-matrix.md`、`SKILL.md` 和 `prompt-packs/task-wizard.md`，并写明 `fallback_reason` 与 `suggested_fix_commands`。
@@ -154,7 +174,6 @@ Wizard 不在运行时实时生成或修改 `skill.capability.json`。同步动�
 - `wuyong-business-map`：`public_modifier=false`，归一化到 `task-wizard+route_modifier=business-map`。
 - `wuyong-check-version`：`public_modifier=false`，归一化到 `task-wizard+route_modifier=check-version`。
 - `wuyong-workflow-runtime`：`public_modifier=true`，归一化到 `task-wizard+route_modifier=workflow-runtime`。
-- `wuyong-optimize-test`：`public_modifier=true`，归一化到 `task-wizard+route_modifier=test-cochange`。
 - `wuyong-loop-task`：`public_modifier=true`，归一化到 `task-wizard+route_modifier=bounded-loop`。
 - `wuyong-habit-ultra`：`public_modifier=true`，归一化到 `task-wizard+habit_profile=ultra`。
 

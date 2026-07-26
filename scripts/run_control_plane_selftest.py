@@ -35,8 +35,6 @@ CONTROL_PLANE_SKILLS = (
     "wuyong-runtime-trace",
     "wuyong-policy-enforcer",
     "wuyong-context-budgeter",
-    "wuyong-verification-orchestrator",
-    "wuyong-change-impact-reviewer",
     "wuyong-ci-adapter",
     "wuyong-environment-doctor",
 )
@@ -44,10 +42,8 @@ P0_CONTROL_PLANE_SKILLS = (
     "wuyong-runtime-trace",
     "wuyong-policy-enforcer",
     "wuyong-context-budgeter",
-    "wuyong-verification-orchestrator",
 )
 P1_P2_SKILLS = (
-    "wuyong-change-impact-reviewer",
     "wuyong-ci-adapter",
     "wuyong-environment-doctor",
 )
@@ -55,8 +51,6 @@ CONTROL_PACKS = (
     "runtime-trace",
     "policy-enforcer",
     "context-budgeter",
-    "verification-orchestrator",
-    "change-impact-reviewer",
     "ci-adapter",
     "environment-doctor",
 )
@@ -91,11 +85,6 @@ CASES = (
     "context-budgeter-defer-large-task-kb",
     "context-budgeter-no-all-skill-docs",
     "context-budgeter-max-bootstrap-files",
-    "verification-no-matrix-not-completed",
-    "verification-unverified-not-completed",
-    "verification-smoke-only-partial",
-    "verification-completed-needs-evidence",
-    "verification-diff-needs-impact-review",
 )
 LEGACY_PATTERNS = (
     "DATA" + "_CLASSIFICATION",
@@ -283,7 +272,7 @@ def case_no_extra_public_menu() -> None:
         "6. 承接已有 Codex / 无上下文任务",
     ):
         assert legacy_item not in menu, "public menu must remain removed"
-    assert "public_menu_count: 0" in menu, "task-wizard prompt must record public_menu_count: 0"
+    assert "不显示固定菜单" in menu, "task-wizard prompt must state that the fixed menu is removed"
     assert "7. " + "创建 agent 友好的新项目" not in menu, "agent-friendly scaffold must not be a public menu item"
     assert "8. " + "提交并 push 当前工程与知识库" not in menu, "publish must not be a public menu item"
     text = "\n".join(
@@ -298,13 +287,11 @@ def case_no_extra_public_menu() -> None:
 def case_lazy_load_route_contract() -> None:
     routing = read_text(ROOT / "wuyong-task-wizard" / "references" / "routing-matrix.md")
     prompt = read_text(ROOT / "prompt-packs" / "task-wizard.md")
-    coverage = read_text(ROOT / "wuyong-task-wizard" / "references" / "internal-skill-coverage.md")
-    for skill in P1_P2_SKILLS:
-        assert skill in coverage, f"{skill} must remain documented as lazy-loaded"
-    assert "按需启用" in coverage
+    wizard = read_text(ROOT / "wuyong-task-wizard" / "SKILL.md")
     assert "Direct Execution" in routing
-    assert "不得强制 workflow artifact" in prompt
-    assert "Lazy Load" in read_text(control_plane_doc("wuyong-context-budgeter"))
+    assert "Optional Runtime Admission" in prompt
+    assert "零 runtime artifact" in prompt
+    assert "按需读取" in wizard
 
 
 def case_policy_before_write() -> None:
@@ -324,22 +311,15 @@ def case_policy_before_write() -> None:
 
 
 def case_verification_before_completed() -> None:
-    combined = "\n".join(
-        read_text(path)
-        for path in (
-            control_plane_doc("wuyong-verification-orchestrator"),
-            control_plane_path("wuyong-verification-orchestrator", "templates", "acceptance-matrix-template.json"),
-            ROOT / "wuyong-task-wizard" / "templates" / "task-wizard-output-template.md",
-            ROOT / "prompt-packs" / "task-wizard.md",
-        )
-    )
-    for marker in ("Verification Gate", "acceptance_matrix", "completion_decision", "cannot_claim_done_reasons"):
-        assert marker in combined, f"verification marker missing: {marker}"
-    assert (
-        "不得声称 completed" in combined
-        or "不得声称已完成" in combined
-        or "不得声称完成" in combined
-    )
+    wizard = read_text(ROOT / "wuyong-task-wizard" / "SKILL.md")
+    for marker in (
+        "Verification Gate",
+        "Acceptance",
+        "Evidence",
+        "pass | partial | blocked | unverified | waived_by_user",
+        "不得写完成",
+    ):
+        assert marker in wizard, f"verification marker missing: {marker}"
 
 
 def case_runtime_trace_claim_map() -> None:
@@ -387,23 +367,15 @@ def case_minimal_resume_budget() -> None:
 
 
 def case_resume_before_action_gate() -> None:
-    wizard_text = "\n".join(
-        read_text(path)
-        for path in (
-            ROOT / "wuyong-task-wizard" / "SKILL.md",
-            ROOT / "wuyong-task-wizard" / "templates" / "task-wizard-output-template.md",
-            ROOT / "prompt-packs" / "task-wizard.md",
-        )
-    )
+    wizard = read_text(ROOT / "wuyong-task-wizard" / "SKILL.md")
     for marker in (
-        "Resume / Recovery",
-        "resume/preflight",
+        "Managed Workflow",
+        "resume",
         "Path Boundary",
-        "Policy Decision",
-        "lease",
-        "只有这些路径要求持久化",
+        "Authorization Boundary",
+        "持久化",
     ):
-        assert marker in wizard_text, f"resume execution gate marker missing: {marker}"
+        assert marker in wizard, f"resume execution gate marker missing: {marker}"
 
 
 def case_correction_improvement_proposal() -> None:
@@ -454,10 +426,6 @@ def policy_tool() -> Path:
 
 def budgeter_tool() -> Path:
     return control_plane_path("wuyong-context-budgeter", "scripts", "tool.py")
-
-
-def verification_tool() -> Path:
-    return control_plane_path("wuyong-verification-orchestrator", "scripts", "tool.py")
 
 
 def case_runtime_trace_claim_without_evidence_fails() -> None:
@@ -793,66 +761,6 @@ def case_context_budgeter_max_bootstrap_files() -> None:
         assert "lease.json" in plan["deferred_files"]
 
 
-def verification_matrix(tmpdir: Path, payload: dict[str, Any]) -> Path:
-    return write_json(tmpdir / "matrix.json", payload)
-
-
-def case_verification_no_matrix_not_completed() -> None:
-    with tempfile.TemporaryDirectory(prefix="verify-no-matrix-") as tmp:
-        matrix = verification_matrix(Path(tmp), {"completion_decision": "completed"})
-        payload = run_json_tool(verification_tool(), "validate", "--matrix", str(matrix), expect_pass=False)
-        assert payload["status"] == "FAIL"
-
-
-def case_verification_unverified_not_completed() -> None:
-    with tempfile.TemporaryDirectory(prefix="verify-unverified-") as tmp:
-        matrix = verification_matrix(Path(tmp), {"acceptance_matrix": [{"id": "a", "result": "unverified"}], "completion_decision": "completed"})
-        payload = run_json_tool(verification_tool(), "validate", "--matrix", str(matrix), expect_pass=False)
-        assert payload["status"] == "FAIL"
-
-
-def case_verification_smoke_only_partial() -> None:
-    with tempfile.TemporaryDirectory(prefix="verify-smoke-") as tmp:
-        matrix = verification_matrix(
-            Path(tmp),
-            {
-                "acceptance_matrix": [{"id": "a", "result": "pass", "verification_method": "smoke", "evidence": ["smoke-output"]}],
-                "runtime_trace": {"verification_evidence": ["smoke-output"]},
-            },
-        )
-        payload = run_json_tool(verification_tool(), "decide", "--matrix", str(matrix))
-        assert payload["completion_decision"] == "partial"
-
-
-def case_verification_completed_needs_evidence() -> None:
-    with tempfile.TemporaryDirectory(prefix="verify-evidence-") as tmp:
-        matrix = verification_matrix(
-            Path(tmp),
-            {
-                "acceptance_matrix": [{"id": "a", "result": "pass", "verification_method": "test", "evidence": []}],
-                "completion_decision": "completed",
-                "runtime_trace": {"verification_evidence": ["command"]},
-            },
-        )
-        payload = run_json_tool(verification_tool(), "validate", "--matrix", str(matrix), expect_pass=False)
-        assert payload["status"] == "FAIL"
-
-
-def case_verification_diff_needs_impact_review() -> None:
-    with tempfile.TemporaryDirectory(prefix="verify-diff-") as tmp:
-        matrix = verification_matrix(
-            Path(tmp),
-            {
-                "acceptance_matrix": [{"id": "a", "result": "pass", "verification_method": "test", "evidence": ["command"]}],
-                "completion_decision": "completed",
-                "changed_files": ["src/file.py"],
-                "runtime_trace": {"verification_evidence": ["command"]},
-            },
-        )
-        payload = run_json_tool(verification_tool(), "validate", "--matrix", str(matrix), expect_pass=False)
-        assert payload["status"] == "FAIL"
-
-
 CASE_FUNCS = {
     "control-plane-skill-registry": case_control_plane_skill_registry,
     "no-extra-public-menu": case_no_extra_public_menu,
@@ -884,11 +792,6 @@ CASE_FUNCS = {
     "context-budgeter-defer-large-task-kb": case_context_budgeter_defer_large_task_kb,
     "context-budgeter-no-all-skill-docs": case_context_budgeter_no_all_skill_docs,
     "context-budgeter-max-bootstrap-files": case_context_budgeter_max_bootstrap_files,
-    "verification-no-matrix-not-completed": case_verification_no_matrix_not_completed,
-    "verification-unverified-not-completed": case_verification_unverified_not_completed,
-    "verification-smoke-only-partial": case_verification_smoke_only_partial,
-    "verification-completed-needs-evidence": case_verification_completed_needs_evidence,
-    "verification-diff-needs-impact-review": case_verification_diff_needs_impact_review,
 }
 
 

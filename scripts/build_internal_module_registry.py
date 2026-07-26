@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULE_ROOT = ROOT / "wuyong-task-wizard" / "internal-modules"
 REGISTRY_PATH = MODULE_ROOT / "registry.json"
 DERIVED_PATH = ROOT / "registry" / "wuyong-internal-module-capabilities.json"
+DERIVED_SOURCE_PATH = ROOT / "registry" / "wuyong-internal-module-capabilities.json.source"
 
 
 def stable_json(data: Any) -> str:
@@ -78,23 +79,30 @@ def main() -> int:
 
     data = build_data()
     rendered = stable_json(data)
+    derived_paths = (DERIVED_PATH, DERIVED_SOURCE_PATH)
     if args.check:
-        if not DERIVED_PATH.exists():
-            result = {"status": "FAIL", "problems": [f"{DERIVED_PATH.relative_to(ROOT).as_posix()} is missing"]}
-        else:
-            existing = DERIVED_PATH.read_text(encoding="utf-8")
-            result = {
-                "status": "PASS" if existing == rendered else "FAIL",
-                "registry_path": DERIVED_PATH.relative_to(ROOT).as_posix(),
-                "modules_count": data["modules_count"],
-                "problems": [] if existing == rendered else ["generated internal module registry is stale"],
-            }
+        problems: list[str] = []
+        for path in derived_paths:
+            relative = path.relative_to(ROOT).as_posix()
+            if not path.exists():
+                problems.append(f"{relative} is missing")
+            elif path.read_text(encoding="utf-8") != rendered:
+                problems.append(f"{relative} is stale")
+        result = {
+            "status": "PASS" if not problems else "FAIL",
+            "registry_path": DERIVED_PATH.relative_to(ROOT).as_posix(),
+            "companion_path": DERIVED_SOURCE_PATH.relative_to(ROOT).as_posix(),
+            "modules_count": data["modules_count"],
+            "problems": problems,
+        }
     else:
         DERIVED_PATH.parent.mkdir(parents=True, exist_ok=True)
-        DERIVED_PATH.write_text(rendered, encoding="utf-8")
+        for path in derived_paths:
+            path.write_text(rendered, encoding="utf-8")
         result = {
             "status": "PASS",
             "registry_path": DERIVED_PATH.relative_to(ROOT).as_posix(),
+            "companion_path": DERIVED_SOURCE_PATH.relative_to(ROOT).as_posix(),
             "modules_count": data["modules_count"],
             "problems": [],
         }

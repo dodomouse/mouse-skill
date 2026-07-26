@@ -39,20 +39,39 @@ python3 codexmgr/scripts/codexmgr_client.py complete-command --task-context-root
 
 `register-process` 默认不读取 git branch / head。只有显式加 `--capture-git-env` 时才写只读环境快照中的 `git_branch` / `git_head`；这不是任务执行授权，也不会让 codexmgr 执行 git 任务。wizard / habit-enabled 进程不再要求显式提供 `--display-name`；该值只是可选显示 metadata，缺省时 codexmgr 使用自动编号，任务 / 会话命名由 `yongcodex` 或外层运行时管理。
 
-### Adaptive habit run metadata
+### Delegation evidence metadata
 
-`create-habit-run` 支持 `--mode lite|full|ultra`。`--agent-floor` 不再 required；缺省按 canonical policy 解析为 lite 2、full 4、ultra 8，显式传入低于 canonical floor 会被阻断。`--task-agent-ceiling` 可为空；非空时必须大于等于本次 floor。
+CodexMgr 只记录真实委派与冲突证据，不决定固定 Agent 数量，也不把
+`agent_floor`、`baseline_target_agent_count`、`desired_target_agent_count` 或
+`effective_target_agent_count` 用作调度、准入或完成条件。这些旧列仅为已有
+SQLite 数据库提供读取兼容。
 
-可选并发 metadata：
+真实并发 work unit 至少记录：
+
+```yaml
+work_unit_id:
+owned_paths:
+dependencies:
+acceptance:
+assignment_id:
+runtime_agent_id_or_spawn_call_id:
+integration_owner:
+status:
+result_reference:
+```
+
+只有 owned paths 无冲突、dependency 已满足的独立 work units 才能并行。
+没有真实 subagent 能力时，默认记录 `single_agent_fallback` 并继续执行；
+只有显式 `real_parallel_required=true` 才允许记录 `blocked`。
 
 ```bash
-python3 codexmgr/scripts/codexmgr_client.py create-habit-run --task-context-root <root> --process-id <process_id> --mode ultra --target-agents 24 --task-agent-ceiling 32
-python3 codexmgr/scripts/codexmgr_client.py create-habit-run --task-context-root <root> --process-id <process_id> --mode full --adaptive-concurrency true --concurrency-plan-json '{"scale_decision":"hold"}'
 python3 codexmgr/scripts/codexmgr_client.py list-habit-runs --task-context-root <root>
 python3 codexmgr/scripts/codexmgr_client.py list-habit-agents --task-context-root <root> --habit-run-id <habit_run_id>
 ```
 
-SQLite 只保存 habit / concurrency metadata，不保存 raw agent output。前端只读展示 Habit Mode、Floor、Baseline、Desired / Effective Target、Active Agents、Ready Queue、Runtime Slots、Task Ceiling、No Static Cap、Scale Decision、Conflict、Candidate / Verification Slots、Estimated Bottleneck 和 Peak Active Agents；不提供 spawn / kill agents 的执行按钮。
+SQLite 不保存 raw agent output。前端只读展示 delegation mode/status、真实
+active/peak observations、work unit、assignment evidence 和 path conflict；
+不提供 spawn / kill agents 的执行按钮。
 
 ## 启动方式
 

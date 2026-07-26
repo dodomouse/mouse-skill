@@ -1,5 +1,6 @@
 {
   "cache_key": "selftest-cache-key",
+  "assignment_id": "assignment-selftest",
   "evidence_links": [
     "artifact://selftest/result.json"
   ],
@@ -7,8 +8,11 @@
   "one_line_result": "selftest result",
   "role": "reader",
   "runtime_agent_id": "agent-1",
+  "run_id": "run-selftest",
   "scope": "selftest",
   "spawn_call_id": "",
+  "spawn_request_id": "spawn-selftest",
   "status": "done",
+  "result_reference": "artifact://selftest/result.json",
   "work_unit_id": "wu-readonly-1"
 }

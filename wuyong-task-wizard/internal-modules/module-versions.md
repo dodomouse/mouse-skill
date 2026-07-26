@@ -42,13 +42,6 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
     },
     {
       "entry": "MODULE.md",
-      "module_id": "wuyong-bugfix-discipline",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline",
-      "public_discoverable": false,
-      "version": "0.3"
-    },
-    {
-      "entry": "MODULE.md",
       "module_id": "wuyong-slice-contract",
       "path": "wuyong-task-wizard/internal-modules/wuyong-slice-contract",
       "public_discoverable": false,
@@ -98,20 +91,6 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
     },
     {
       "entry": "MODULE.md",
-      "module_id": "wuyong-tdd-slice",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-tdd-slice",
-      "public_discoverable": false,
-      "version": "0.4"
-    },
-    {
-      "entry": "MODULE.md",
-      "module_id": "wuyong-diagnose-loop",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-diagnose-loop",
-      "public_discoverable": false,
-      "version": "0.4"
-    },
-    {
-      "entry": "MODULE.md",
       "module_id": "wuyong-operation-guardrails",
       "path": "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails",
       "public_discoverable": false,
@@ -154,20 +133,6 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
     },
     {
       "entry": "MODULE.md",
-      "module_id": "wuyong-verification-orchestrator",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator",
-      "public_discoverable": false,
-      "version": "0.3"
-    },
-    {
-      "entry": "MODULE.md",
-      "module_id": "wuyong-change-impact-reviewer",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer",
-      "public_discoverable": false,
-      "version": "0.3"
-    },
-    {
-      "entry": "MODULE.md",
       "module_id": "wuyong-ci-adapter",
       "path": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter",
       "public_discoverable": false,
@@ -190,6 +155,6 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
   ],
   "owner": "wuyong-task-wizard",
   "schema_version": "1.0",
-  "updated_at": "2026-06-23"
+  "updated_at": "2026-07-25"
 }
 ```

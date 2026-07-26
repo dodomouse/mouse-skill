@@ -1,6 +1,6 @@
 # Root Storage Layout
 
-本文件定义 `wuyong-task-wizard` 在拿到项目级 `CONTEXT_ROOT`、项目级 `ARTIFACT_ROOT`、全局 `KNOWLEDGE_ROOT` 后的目录结构检测、迁移和初始化规则。任何 root 真实写入前，必须先检查 `README.md`、`AGENTS.md`、existing governance、`project_slug`、`task_id`、`run_id`、layout 状态，并用中文编号选项确认。默认先遵守已有规范，只生成 migration proposal 或初始化 proposal。
+本文件只定义持久化 route 使用的项目级 `CONTEXT_ROOT`、项目级 `ARTIFACT_ROOT` 和全局 `KNOWLEDGE_ROOT` 的检测、迁移与初始化规则。普通 Direct Execution 不读取本文件来创建持久化状态。持久化 route 写入前先检查 `README.md`、`AGENTS.md`、existing governance、`project_slug` 和已有 task/run 状态；当前仓库内、符合既有治理的非破坏性项目 root 初始化属于已授权的常规执行，不要求固定编号确认。迁移既有内容、写入仓库外 root、回灌长期知识或跨越其他高风险边界时，才请求相应的最小授权。
 
 ## TASK_CONTEXT_ROOT Layout
 
@@ -31,9 +31,7 @@ Windows 使用 `$env:WUYONG_TASK_CONTEXT_ROOT` 作为父目录时解析到 `$env
 
 只有 Managed Workflow、resume/takeover、bounded loop 或用户明确要求持久化时，任务正文上下文写入目标才是硬约束：`CONTEXT_ROOT` 必须等于当前工程 `<IMPLEMENTATION_ROOT>/codex_context`。普通 Direct Execution 不创建任务正文上下文。
 
-wizard activation / resume / preflight / checkpoint / closeout 中，`CONTEXT_ROOT` / `ARTIFACT_ROOT` 的写入解析固定为当前工程 `IMPLEMENTATION_ROOT` 下的项目级默认，策略标记为 `project-local-only-no-context-artifact-fallback`；`CONTEXT_ROOT` / `ARTIFACT_ROOT` 环境变量、legacy global `context_root` / `artifact_root`、`CODEX_HOME`、`TASK_CONTEXT_ROOT` 或显式外部 context/artifact root 都不能把 wizard 写入目标带离当前工程。低层 helper 仍可显示这些 legacy / explicit 值用于诊断或 standalone compatibility；但一旦进入 wizard 写入路径，若缺少 `IMPLEMENTATION_ROOT` 或解析出的 roots 不是 `<IMPLEMENTATION_ROOT>/codex_context` / `<IMPLEMENTATION_ROOT>/codex_artifact`，必须返回 blocked / needs_user_decision，不得写入外部 context/artifact root。
-
-只要使用 wizard，当前工程 `codex_context` / `codex_artifact` 必须被创建或更新并记录执行状态；缺少 `IMPLEMENTATION_ROOT` 时 context/artifact root 保持 missing / blocked，环境变量和 legacy global context/artifact 只能作为 ignored diagnostics 显示，不得作为 fallback 或持久化证据。
+持久化 route 的 resume / preflight / checkpoint / closeout 中，`CONTEXT_ROOT` / `ARTIFACT_ROOT` 的写入解析固定为当前工程 `IMPLEMENTATION_ROOT` 下的项目级默认，策略标记为 `project-local-only-no-context-artifact-fallback`；`CONTEXT_ROOT` / `ARTIFACT_ROOT` 环境变量、legacy global `context_root` / `artifact_root`、`CODEX_HOME`、`TASK_CONTEXT_ROOT` 或显式外部 context/artifact root 都不能把 wizard 写入目标带离当前工程。低层 helper 仍可显示这些 legacy / explicit 值用于诊断或 standalone compatibility；但一旦进入持久化 wizard 写入路径，若缺少 `IMPLEMENTATION_ROOT` 或解析出的 roots 不是 `<IMPLEMENTATION_ROOT>/codex_context` / `<IMPLEMENTATION_ROOT>/codex_artifact`，必须返回 blocked / needs_user_decision，不得写入外部 context/artifact root。
 
 只有持久化 route 激活时，才通过 deterministic helper 非破坏性创建或更新 `codex_context` / `codex_artifact`。Direct Execution 不调用 helper，也不因这些目录缺失而阻断。不得默认创建 `codex_knowledge`。
 
@@ -62,7 +60,7 @@ python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py 
   --format json
 ```
 
-写入前仍需 Policy Decision Status。命令返回 ready 前，不得声称 context/artifact ready；返回 blocked / partial 时必须显示 blocked_reason，并让用户选择：1. 修改 root 路径；2. 只读继续；3. 重新授权写入；4. 停止。
+写入前仍需 Policy Decision；当前仓库内、原任务已授权的非破坏性初始化可使用隐式 `allow / explicit-user-engineering-request / current-repository-only`，无需固定编号确认。命令返回 ready 前，不得声称 context/artifact ready；返回 blocked / partial 时必须显示 `blocked_reason`。仅当继续需要真实路径决策或新的写入授权时，才提出一个最小问题。
 
 ```text
 TASK_CONTEXT_ROOT/
@@ -102,7 +100,7 @@ TASK_CONTEXT_ROOT/
 - `TASK_CONTEXT_ROOT` 不保存 raw logs、截图、trace、terminal transcript、secret、大型二进制证据或未授权项目材料。
 - 存在敏感资料、secret、raw evidence 或未授权写入风险时，未确认授权的 `TASK_CONTEXT_ROOT` 只能写 redacted stub、阻塞或降级当前对话输出。
 - 任务编号恢复不是公开菜单项；`$wuyong-task-wizard 123456` 直接进入 resume protocol。
-- 如果 closeout 前未分配 6 位任务号，最终输出仍必须追加 `—— Wuyong Task Context ——` footer，并写明 `task_context_status: not_allocated`、`blocked_reason`、`resume_command: unavailable because no 6-digit task number was created` 和恢复限制。
+- 普通 Direct Execution 不分配 6 位任务号，也不追加 Task Context footer；只有已进入持久化 route 的任务才维护对应 footer 和恢复信息。
 
 ## CONTEXT_ROOT Layout
 
@@ -275,23 +273,12 @@ If no README.md exists:
 - 初始化 KNOWLEDGE_ROOT 时必须非破坏性创建 README.md / AGENTS.md、registry 和 projects 基础结构；README.md 必须写明：长期知识必须区分 verified / assumptions / not-knowledge / review_required，默认 proposal-first，禁止 raw evidence、task timeline、handoff 和 run summary，真实回灌需要用户编号确认。
 - 初始化 KNOWLEDGE_ROOT 不得覆盖已有 README.md / AGENTS.md；已有规范存在时只生成 migration / governance proposal。
 
-## Root Layout Decision Options
+## Root Layout Decision Policy
 
-```text
-请选择 root layout 处理方式：
+- root 已有 README / AGENTS 或治理规则：遵守现有规则，不迁移、不重写默认模板。
+- 当前工程内的空目录或无规范项目 root：持久化 route 可执行 `init-project-runtime-roots`，只创建缺失的 wizard-compatible layout；不覆盖已有文件，不创建项目级 `codex_knowledge`，也不要求固定编号确认。
+- 已有大量内容且需要结构改造：先生成 migration proposal；实际迁移须获得针对迁移范围的明确授权，不搬迁或删除历史内容。
+- 全局 `KNOWLEDGE_ROOT`：保持 proposal-first；真实回灌按其治理规则和用户确认执行。
+- root 位于当前工程外、路径不明确或 Policy Decision 为 blocked / needs_user_decision：保持只读，并提出一个最小问题。
 
-1. 遵守已有规范
-   如果 root 有 README / AGENTS 或已经初始化，优先遵守现有规则，不迁移、不重写默认模板。
-
-2. 生成迁移改造计划
-   只输出 migration proposal，不实际修改。
-
-3. 执行迁移改造
-   仅在用户确认后，按非破坏性方式新增索引和模板，不搬迁历史内容。
-
-4. 初始化新结构
-   仅适用于空目录或无规范目录；初始化项目级 CONTEXT_ROOT / ARTIFACT_ROOT 时执行 init-project-runtime-roots，创建 wizard-compatible layout，写缺失的 README.md / AGENTS.md，并只做非破坏性新增。KNOWLEDGE_ROOT 仍按全局长期知识库治理处理，默认只生成 proposal-first 记录，不创建项目级 codex_knowledge。
-
-5. 本轮只读继续
-   不写该 root。
-```
+这些是内部决策规则，不显示为固定菜单，也不要求用户重新批准已授权的常规项目内初始化。

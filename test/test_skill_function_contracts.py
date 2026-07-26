@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract matrix for all discoverable Wuyong skills."""
+"""Function contracts for discoverable Wuyong skills and runtime adapters."""
 
 from __future__ import annotations
 
@@ -13,228 +13,205 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "wuyong-skill-versions.md"
 INTERNAL_REGISTRY = ROOT / "wuyong-task-wizard" / "internal-modules" / "registry.json"
 
-
-REQUIRED_SKILLS = (
-    "wuyong-task-wizard",
-    "wuyong-habit-ultra",
-    "wuyong-code-map",
+REQUIRED_SKILLS = {
     "wuyong-business-map",
-    "wuyong-workflow-runtime",
-    "wuyong-optimize-test",
-    "wuyong-loop-task",
     "wuyong-check-version",
-)
-
-REQUIRED_INTERNAL_MODULES = (
-    "wuyong-habit",
-    "wuyong-task-context",
-    "wuyong-habit-lite",
-    "wuyong-habit-full",
-    "wuyong-chrome-access",
-    "wuyong-runtime-execution",
-)
-
-SKILL_CONTRACTS = {
-    "wuyong-task-wizard": {
-        "intent_terms": ("任务入口", "Instruction Analysis", "轻量内部 slice"),
-        "gate_terms": ("风险驱动 Policy Decision", "Verification Gate", "高风险"),
-        "forbidden_terms": ("force push", "未授权的 commit", "public menu removed"),
-        "evidence_terms": ("verification_command", "evidence", "unverified"),
-    },
-    "wuyong-habit-ultra": {
-        "intent_terms": ("canonical", "profile=ultra", "strong delegation intent"),
-        "gate_terms": ("Downshift Record", "Agent Pool Continuity Gate", "host_capability_required"),
-        "forbidden_terms": ("role-only", "Supervisor"),
-        "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
-    },
-    "wuyong-code-map": {
-        "intent_terms": ("代码地图", "code-map", "graph"),
-        "gate_terms": ("只读", "验证", "allowed"),
-        "forbidden_terms": ("AI 推断", "raw evidence", "不得单独升级"),
-        "evidence_terms": ("source", "evidence", "graph"),
-    },
-    "wuyong-business-map": {
-        "intent_terms": ("业务地图", "source registry", "claim-source"),
-        "gate_terms": ("Policy Decision", "explicit authorization", "verification"),
-        "forbidden_terms": ("unsourced claims", "login-only", "write target knowledge base without explicit authorization"),
-        "evidence_terms": ("source registry", "claim", "evidence"),
-    },
-    "wuyong-workflow-runtime": {
-        "intent_terms": ("Workflow Runtime Contract", "work_units", "wuyong-runtime-foundation"),
-        "gate_terms": ("Verification Gate", "Downshift", "host_capability_required"),
-        "forbidden_terms": ("Supervisor", "role checklist", "force push"),
-        "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
-    },
-    "wuyong-optimize-test": {
-        "intent_terms": ("Test Co-change", "test-manifest", "regression"),
-        "gate_terms": ("strict", "Verification Gate", "waiver"),
-        "forbidden_terms": ("fabricated", "claim pass", "raw evidence"),
-        "evidence_terms": ("test", "manifest", "evidence"),
-    },
-    "wuyong-loop-task": {
-        "intent_terms": ("Loop Task", "maker/checker", "workflow-runtime"),
-        "gate_terms": ("budget", "verification", "human checkpoint"),
-        "forbidden_terms": ("automatic execution", "Supervisor", "force push"),
-        "evidence_terms": ("worker result", "evidence", "state"),
-    },
-    "wuyong-check-version": {
-        "intent_terms": ("superpowers", "cli-anything", "ralph-codex"),
-        "gate_terms": ("upstream_unreachable", "not_installed", "upgrade_hint"),
-        "forbidden_terms": ("automatic upgrade", "git pull", "vendor third-party"),
-        "evidence_terms": ("local_head", "remote_head", "status"),
-    },
+    "wuyong-code-map",
+    "wuyong-habit-ultra",
+    "wuyong-loop-task",
+    "wuyong-task-wizard",
+    "wuyong-workflow-runtime",
 }
-
-INTERNAL_MODULE_CONTRACTS = {
-    "wuyong-task-context": {
-        "intent_terms": ("任务上下文", "task", "resume"),
-        "gate_terms": ("lease", "runtime roots", "format json"),
-        "forbidden_terms": ("raw evidence", "force push", "自动"),
-        "evidence_terms": ("task", "run", "resume"),
-    },
-    "wuyong-habit": {
-        "intent_terms": ("canonical", "profile", "adaptive concurrency"),
-        "gate_terms": ("Agent Pool", "Verification Gate", "Downshift"),
-        "forbidden_terms": ("role-only", "force push"),
-        "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
-    },
-    "wuyong-habit-lite": {
-        "intent_terms": ("canonical", "profile=lite", "compatibility"),
-        "gate_terms": ("normalize", "wuyong-habit", "self-test"),
-        "forbidden_terms": ("独立 planner", "role-only", "伪装"),
-        "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
-    },
-    "wuyong-habit-full": {
-        "intent_terms": ("canonical", "profile=full", "compatibility"),
-        "gate_terms": ("normalize", "wuyong-habit", "self-test"),
-        "forbidden_terms": ("独立 planner", "role-only", "空 evidence"),
-        "evidence_terms": ("runtime_agent_id", "spawn_call_id", "evidence"),
-    },
-    "wuyong-chrome-access": {
-        "intent_terms": ("Chrome", "foreground-readonly", "allowed_domains"),
-        "gate_terms": ("requires_user_confirmation", "artifact root", "download-manifest"),
-        "forbidden_terms": ("raw cookie", "password", "destructive action"),
-        "evidence_terms": ("artifact", "redacted", "manifest"),
-    },
-    "wuyong-runtime-execution": {
-        "intent_terms": ("work_unit", "aiskill.runtime_bridge.execute", "state_change"),
-        "gate_terms": ("Policy Decision", "allowed path", "artifact"),
-        "forbidden_terms": ("secret", "no_touch", "raw evidence"),
-        "evidence_terms": ("state_change", "observation", "artifact"),
-    },
+REMOVED_MODULES = {
+    "wuyong-bugfix-discipline",
+    "wuyong-change-impact-reviewer",
+    "wuyong-diagnose-loop",
+    "wuyong-external-capability-adapter",
+    "wuyong-tdd-slice",
+    "wuyong-verification-orchestrator",
+}
+SKILL_TERMS = {
+    "wuyong-task-wizard": (
+        "Instruction Analysis",
+        "Risk Classification",
+        "Authorization Boundary",
+        "Optional Runtime Admission",
+        "Verification Gate",
+        "Final Reporting",
+    ),
+    "wuyong-habit-ultra": (
+        "canonical_skill: wuyong-habit",
+        "owned_paths",
+        "assignment_id",
+        "single_agent_fallback",
+    ),
+    "wuyong-code-map": ("code-map", "graph", "evidence"),
+    "wuyong-business-map": ("source registry", "claim-source", "ontology"),
+    "wuyong-workflow-runtime": (
+        "Managed Workflow",
+        "failure fingerprint",
+        "unknown-outcome reconciliation",
+        "evidence links",
+    ),
+    "wuyong-loop-task": ("bounded-loop", "maker/checker", "workflow runtime"),
+    "wuyong-check-version": ("equal", "ahead", "behind", "diverged"),
+}
+INTERNAL_TERMS = {
+    "wuyong-habit": (
+        "owned_paths",
+        "dependencies",
+        "assignment_id",
+        "runtime_agent_id_or_spawn_call_id",
+        "result_reference",
+        "single_agent_fallback",
+    ),
+    "wuyong-habit-lite": (
+        "canonical_skill: wuyong-habit",
+        "compatibility_entry: true",
+        "single_agent_fallback",
+    ),
+    "wuyong-habit-full": (
+        "canonical_skill: wuyong-habit",
+        "compatibility_entry: true",
+        "single_agent_fallback",
+    ),
 }
 
 
-def load_version_registry() -> dict:
+def load_registry() -> dict:
     text = REGISTRY.read_text(encoding="utf-8")
-    match = re.search(r"```json\s*(\{.*?\})\s*```", text, re.S)
-    if not match:
+    match = re.search(r"```json\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if match is None:
         raise AssertionError("wuyong-skill-versions.md missing fenced JSON registry")
     return json.loads(match.group(1))
 
 
-def load_capability(skill_path: str) -> dict:
-    return json.loads((ROOT / skill_path / "skill.capability.json").read_text(encoding="utf-8-sig"))
-
-
-def skill_text(skill_path: str) -> str:
-    return (ROOT / skill_path / "SKILL.md").read_text(encoding="utf-8")
-
-
-def load_internal_registry() -> dict:
-    return json.loads(INTERNAL_REGISTRY.read_text(encoding="utf-8"))
-
-
-def load_module_capability(module_path: str) -> dict:
-    return json.loads((ROOT / module_path / "module.capability.json").read_text(encoding="utf-8-sig"))
-
-
-def module_text(module_path: str) -> str:
-    return (ROOT / module_path / "MODULE.md").read_text(encoding="utf-8")
-
-
-def assert_terms(testcase: unittest.TestCase, label: str, haystack: str, terms: tuple[str, ...]) -> None:
-    lowered = haystack.lower()
-    missing = [term for term in terms if term.lower() not in lowered]
-    testcase.assertFalse(missing, f"{label} missing terms: {missing}")
+def load_json(path: Path) -> dict:
+    value = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(value, dict):
+        raise AssertionError(f"{path.relative_to(ROOT).as_posix()} must contain an object")
+    return value
 
 
 class SkillFunctionContracts(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        registry = load_version_registry()
-        cls.skills = registry["skills"]
-        cls.by_name = {item["name"]: item for item in cls.skills}
-        internal_registry = load_internal_registry()
-        cls.internal_modules = internal_registry["modules"]
-        cls.internal_by_name = {item["module_id"]: item for item in cls.internal_modules}
+    def test_discoverable_skill_set_and_public_entry(self) -> None:
+        registry = load_registry()
+        entries = registry.get("skills")
+        self.assertIsInstance(entries, list)
+        skills = {
+            str(item.get("name") or "")
+            for item in entries
+            if isinstance(item, dict)
+        }
+        self.assertEqual(skills, REQUIRED_SKILLS)
+        self.assertEqual(registry.get("discoverable_skill_count"), 7)
+        self.assertEqual(registry.get("public_entry"), "wuyong-task-wizard")
 
-    def test_discoverable_skill_set_matches_function_contract_matrix(self) -> None:
-        self.assertEqual(tuple(self.by_name), REQUIRED_SKILLS)
-        self.assertEqual(set(SKILL_CONTRACTS), set(REQUIRED_SKILLS))
-        for name in REQUIRED_INTERNAL_MODULES:
-            self.assertNotIn(name, self.by_name)
-        retired_fiction_skill = "wuyong-" + "novel" + "-writer"
-        self.assertNotIn(retired_fiction_skill, self.by_name)
-        self.assertFalse((ROOT / retired_fiction_skill).exists())
-
-    def test_each_skill_has_intent_routing_gates_forbidden_evidence_and_selftest(self) -> None:
-        for name in REQUIRED_SKILLS:
+    def test_each_discoverable_skill_has_live_contract_and_validation(self) -> None:
+        registry = load_registry()
+        entries = {
+            str(item["name"]): item
+            for item in registry["skills"]
+            if isinstance(item, dict)
+        }
+        for name in sorted(REQUIRED_SKILLS):
             with self.subTest(skill=name):
-                item = self.by_name[name]
-                capability = load_capability(item["path"])
-                text = skill_text(item["path"])
-                combined = json.dumps(capability, ensure_ascii=False) + "\n" + text
-                contract = SKILL_CONTRACTS[name]
+                item = entries[name]
+                skill_dir = ROOT / str(item["path"])
+                skill_md = skill_dir / "SKILL.md"
+                version_path = skill_dir / "VERSION"
+                capability_path = skill_dir / "skill.capability.json"
+                self.assertTrue(skill_md.is_file())
+                self.assertTrue(version_path.is_file())
+                self.assertTrue(capability_path.is_file())
+                self.assertEqual(version_path.read_text(encoding="utf-8").strip(), item["version"])
 
-                self.assertTrue(capability["scheduling"]["intent_signatures"], f"{name} missing intent signatures")
-                self.assertIn("routing", capability, f"{name} missing routing metadata")
-                self.assertIn("risk", capability, f"{name} missing risk metadata")
-                self.assertTrue(capability["risk"]["forbidden_operations"], f"{name} missing forbidden operations")
-                self.assertTrue(capability["validation"]["commands"], f"{name} missing validation commands")
-                self.assertTrue(capability["routing"]["selftests"], f"{name} missing selftest entries")
+                text = skill_md.read_text(encoding="utf-8")
+                for term in SKILL_TERMS[name]:
+                    self.assertIn(term, text)
 
-                assert_terms(self, f"{name} intent", combined, contract["intent_terms"])
-                assert_terms(self, f"{name} gates", combined, contract["gate_terms"])
-                assert_terms(self, f"{name} forbidden", combined, contract["forbidden_terms"])
-                assert_terms(self, f"{name} evidence", combined, contract["evidence_terms"])
+                capability = load_json(capability_path)
+                skill = capability.get("skill")
+                self.assertIsInstance(skill, dict)
+                self.assertEqual(skill.get("name"), name)
+                self.assertEqual(skill.get("version"), item["version"])
+                self.assertTrue(skill.get("discoverable"))
+                routing = capability.get("routing")
+                validation = capability.get("validation")
+                self.assertIsInstance(routing, dict)
+                self.assertIsInstance(validation, dict)
+                self.assertTrue(validation.get("required_files"))
+                self.assertTrue(validation.get("commands"))
 
-    def test_public_entry_and_commit_push_policy_are_consistent(self) -> None:
-        for name in REQUIRED_SKILLS:
-            with self.subTest(skill=name):
-                item = self.by_name[name]
-                capability = load_capability(item["path"])
-                if name == "wuyong-task-wizard":
-                    self.assertTrue(capability["skill"]["public_entry"])
-                else:
-                    self.assertFalse(capability["skill"]["public_entry"])
-                    self.assertFalse(capability["routing"]["public_menu_visible"])
-                self.assertFalse(capability["risk"]["may_commit"])
-                self.assertFalse(capability["risk"]["may_push"])
+    def test_internal_module_registry_is_reduced_and_paths_are_live(self) -> None:
+        registry = load_json(INTERNAL_REGISTRY)
+        modules = registry.get("modules")
+        self.assertIsInstance(modules, list)
+        self.assertEqual(registry.get("internal_module_count"), 29)
+        self.assertEqual(len(modules), 29)
+        module_ids = {
+            str(item.get("module_id") or "")
+            for item in modules
+            if isinstance(item, dict)
+        }
+        self.assertFalse(module_ids & REMOVED_MODULES)
+        for item in modules:
+            with self.subTest(module=item.get("module_id")):
+                self.assertFalse(item.get("public_discoverable"))
+                self.assertTrue((ROOT / str(item.get("entry") or "")).is_file())
+                self.assertTrue((ROOT / str(item.get("capability") or "")).is_file())
 
-    def test_builtin_internal_module_contract_matrix(self) -> None:
-        self.assertTrue(set(REQUIRED_INTERNAL_MODULES).issubset(self.internal_by_name))
-        self.assertEqual(set(INTERNAL_MODULE_CONTRACTS), set(REQUIRED_INTERNAL_MODULES))
-        for name in REQUIRED_INTERNAL_MODULES:
-            with self.subTest(module=name):
-                item = self.internal_by_name[name]
-                capability = load_module_capability(item["path"])
-                text = module_text(item["path"])
-                combined = json.dumps(capability, ensure_ascii=False) + "\n" + text
-                contract = INTERNAL_MODULE_CONTRACTS[name]
+    def test_real_delegation_compatibility_modules_keep_minimum_evidence(self) -> None:
+        for module_id, terms in INTERNAL_TERMS.items():
+            path = (
+                ROOT
+                / "wuyong-task-wizard"
+                / "internal-modules"
+                / module_id
+                / "MODULE.md"
+            )
+            text = path.read_text(encoding="utf-8")
+            for term in terms:
+                with self.subTest(module=module_id, term=term):
+                    self.assertIn(term, text)
+            self.assertIn("Verification Gate", text)
 
-                self.assertFalse(item["public_discoverable"])
-                self.assertFalse(capability["module"]["public_discoverable"])
-                self.assertFalse(capability["routing"]["public_discoverable"])
-                self.assertFalse(capability["routing"]["public_menu_visible"])
-                self.assertTrue(capability["validation"]["commands"], f"{name} missing validation commands")
-                self.assertTrue(capability["routing"]["selftests"], f"{name} missing selftest entries")
-                self.assertIn("wuyong-task-wizard", json.dumps(capability, ensure_ascii=False))
+    def test_test_evidence_is_internal_runtime_tool(self) -> None:
+        tool = (
+            ROOT
+            / "wuyong-task-wizard"
+            / "internal-runtime"
+            / "test-evidence"
+            / "test_evidence.py"
+        )
+        selftest = tool.with_name("selftest.py")
+        self.assertTrue(tool.is_file())
+        self.assertTrue(selftest.is_file())
+        self.assertFalse((ROOT / "wuyong-optimize-test").exists())
+        wizard_capability = load_json(
+            ROOT / "wuyong-task-wizard" / "skill.capability.json"
+        )
+        required_files = wizard_capability["validation"]["required_files"]
+        self.assertIn(
+            "wuyong-task-wizard/internal-runtime/test-evidence/test_evidence.py",
+            required_files,
+        )
+        self.assertIn(
+            "wuyong-task-wizard/internal-runtime/test-evidence/selftest.py",
+            required_files,
+        )
 
-                assert_terms(self, f"{name} intent", combined, contract["intent_terms"])
-                assert_terms(self, f"{name} gates", combined, contract["gate_terms"])
-                assert_terms(self, f"{name} forbidden", combined, contract["forbidden_terms"])
-                assert_terms(self, f"{name} evidence", combined, contract["evidence_terms"])
+    def test_git_and_publish_authority_remains_human_owned(self) -> None:
+        wizard = (
+            ROOT / "wuyong-task-wizard" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        for term in (
+            "force push 始终禁止",
+            "Human Ownership Gate",
+            "Worker 不 commit、不 push",
+            "Git Write Authorization",
+        ):
+            self.assertIn(term, wizard)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION"
     },
-    "version": "0.2"
+    "version": "0.3"
   },
   "risk": {
     "forbidden_operations": [
@@ -87,6 +87,7 @@
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/windows/self-test.ps1"
     ],
     "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/assignment.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/cache-entry.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/foundation-manifest.json",
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/primitive-contract.schema.json",
@@ -95,7 +96,8 @@
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/spawn-request.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/spawn-result.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/worktree-request.schema.json",
-      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/worktree-result.schema.json"
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/worktree-result.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/work-unit.schema.json"
     ],
     "wizard_branches": [
       "code-analysis",
@@ -113,7 +115,6 @@
       "wuyong-workflow-runtime"
     ],
     "conflicting_skills": [],
-    "habit_mode_requirement": "wuyong-habit-full",
     "intent_signatures": [
       "runtime core",
       "spawn driver",

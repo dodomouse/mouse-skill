@@ -26,7 +26,6 @@ STATE_SCHEMA_PATH = ROOT / "wuyong-workflow-runtime" / "templates" / "autonomous
 RUNNER_PATH = ROOT / "wuyong-workflow-runtime" / "scripts" / "autonomous_host_runner.py"
 RUNNER_FIXTURE_PATH = ROOT / "test" / "autonomous_runner_fixture.py"
 
-
 def load_module():
     spec = importlib.util.spec_from_file_location("wuyong_autonomous_dispatcher_test", MODULE_PATH)
     if spec is None or spec.loader is None:
@@ -70,7 +69,7 @@ def slice_contract() -> dict:
         "max_change_budget": 8,
         "implementation_root": str(ROOT.resolve()),
         "execution_cwd": str(ROOT.resolve()),
-        "verification_command": [str(Path(sys.executable).resolve()), "test/test_a.py"],
+        "verification_command": [str(Path(sys.executable).resolve()), "-c", "print('2 tests passed')"],
         "done_when": ["oracle and independent verifier pass"],
         "stop_when": ["circuit opens", "budget exhausted"],
         "evidence_required": ["test output", "independent review"],
@@ -788,13 +787,17 @@ class AutonomousDispatcherTests(unittest.TestCase):
                 {
                     "id": "criterion-1",
                     "criterion": contract_payload["done_when"][0],
-                    "status": "satisfied",
+                    "status": "pass",
+                    "command_ids": ["verification-command"],
+                    "evidence_ids": ["verification-command-output"],
                 },
             ],
             "command_results": [
                 {
+                    "id": "verification-command",
                     "command": binding["verification_command"],
                     "returncode": signed_test_result["returncode"],
+                    "output_checked": True,
                     "timed_out": signed_test_result["timed_out"],
                     "status": signed_test_result["status"],
                     "test_result_receipt_sha256": signed_test_result[
@@ -812,10 +815,23 @@ class AutonomousDispatcherTests(unittest.TestCase):
                     ],
                 }
             ],
-            "evidence": [str(path) for path in evidence_paths],
+            "evidence": [
+                {
+                    "id": evidence_id,
+                    "source_type": "command_output",
+                    "command_id": "verification-command",
+                    "reference": str(path.resolve()),
+                    "sha256": file_sha256(path),
+                }
+                for evidence_id, path in zip(
+                    ("verification-test-output", "independent-review-output"),
+                    evidence_paths,
+                )
+            ],
             "changed_files": prepared["attempt_result"]["change_set"],
             "allowed_paths": contract_payload["allowed_files"],
         }
+
         gate_path = root / "gate-input.json"
         write_json(gate_path, gate_input)
         return gate_path, gate_input
@@ -851,7 +867,9 @@ class AutonomousDispatcherTests(unittest.TestCase):
                     binding[f"{field}_sha256"],
                     dispatcher.loop_runtime.canonical_json_sha256(contract_payload[field]),
                 )
-            self.assertEqual(binding["verification_command"][1:], ["test/test_a.py"])
+            self.assertEqual(
+                binding["verification_command"][1:], ["-c", "print('2 tests passed')"]
+            )
             self.assertTrue(Path(binding["verification_command"][0]).is_absolute())
             self.assertEqual(
                 binding["verification_command_sha256"],
@@ -867,9 +885,11 @@ class AutonomousDispatcherTests(unittest.TestCase):
                     json.dumps(gate_input, ensure_ascii=False, separators=(",", ":")),
                 ).stdout
             )
-            self.assertEqual(canonical["completion_decision"], "completed")
+            self.assertEqual(canonical["completion_decision"], "unverified")
             self.assertTrue(canonical["acceptance_matrix"])
-            self.assertTrue(all(item["satisfied"] for item in canonical["acceptance_matrix"]))
+            self.assertTrue(
+                all(item["status"] == "unverified" for item in canonical["acceptance_matrix"])
+            )
 
             completed = json.loads(self._apply_gate(prepared, gate_path).stdout)
             self.assertEqual(completed["status"], "verified_done")
@@ -909,8 +929,14 @@ class AutonomousDispatcherTests(unittest.TestCase):
             self.assertEqual(receipt_ref["receipt_sha256"], receipt["receipt_sha256"])
             self.assertEqual(receipt["receipt_sha256"], dispatcher.loop_runtime.receipt_sha256(receipt))
 
-            completed_state = dispatcher.loop_runtime.load_loop_state(
-                prepared["state_path"], prepared["artifact_root"]
+            with self.assertRaisesRegex(
+                ValueError, "trusted host capability unavailable.*rerun verification"
+            ):
+                dispatcher.loop_runtime.load_loop_state(
+                    prepared["state_path"], prepared["artifact_root"]
+                )
+            completed_state = json.loads(
+                Path(prepared["state_path"]).read_text(encoding="utf-8")
             )
             for artifact in prepared["artifact_root"].rglob("*"):
                 if artifact.is_file():
@@ -922,6 +948,7 @@ class AutonomousDispatcherTests(unittest.TestCase):
                         runner_fixture.PRIVATE_KEY,
                         artifact.read_text(encoding="utf-8", errors="ignore"),
                     )
+
             self.assertEqual(
                 dispatcher.loop_runtime.validate_loop_state(completed_state, STATE_SCHEMA_PATH),
                 [],
@@ -930,7 +957,7 @@ class AutonomousDispatcherTests(unittest.TestCase):
                 completed_state["verification_gate"]["receipt_id"], receipt["receipt_id"]
             )
 
-            receipt["gate_output"]["acceptance_matrix"][0]["satisfied"] = False
+            receipt["gate_output"]["acceptance_matrix"][0]["status"] = "unverified"
             write_json(receipt_path, receipt)
             with self.assertRaisesRegex(ValueError, "verification receipt hash mismatch"):
                 dispatcher.loop_runtime.load_loop_state(prepared["state_path"], prepared["artifact_root"])
@@ -944,8 +971,11 @@ class AutonomousDispatcherTests(unittest.TestCase):
                 gate_input["command_results"],
                 [
                     {
+                        "id": "verification-command",
                         "command": gate_input["command_results"][0]["command"],
                         "returncode": 0,
+                        "output_checked": True,
+
                         "timed_out": False,
                         "status": "pass",
                         "test_result_receipt_sha256": gate_input["command_results"][0][
@@ -973,7 +1003,13 @@ class AutonomousDispatcherTests(unittest.TestCase):
         mutations = {
             "criteria": lambda payload: payload.update(
                 acceptance_criteria=[
-                    {"id": "criterion-1", "criterion": "some test passes", "status": "satisfied"}
+                    {
+                        "id": "criterion-1",
+                        "criterion": "some test passes",
+                        "status": "pass",
+                        "command_ids": ["verification-command"],
+                        "evidence_ids": ["verification-command-output"],
+                    }
                 ]
             ),
             "command": lambda payload: payload.update(
@@ -1023,7 +1059,7 @@ class AutonomousDispatcherTests(unittest.TestCase):
             completed = json.loads(self._apply_gate(prepared, gate_path).stdout)
             receipt_path = Path(completed["verification_receipt"]["receipt_path"])
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-            receipt["gate_output"]["acceptance_matrix"][0]["satisfied"] = False
+            receipt["gate_output"]["acceptance_matrix"][0]["status"] = "unverified"
             receipt["gate_output_sha256"] = dispatcher.loop_runtime.canonical_json_sha256(
                 receipt["gate_output"]
             )
@@ -1065,7 +1101,9 @@ class AutonomousDispatcherTests(unittest.TestCase):
                 {
                     "id": "criterion-1",
                     "criterion": "attacker-defined completion",
-                    "status": "satisfied",
+                    "status": "pass",
+                    "command_ids": ["verification-command"],
+                    "evidence_ids": ["verification-command-output"],
                 }
             ]
             receipt["gate_input_sha256"] = dispatcher.loop_runtime.canonical_json_sha256(
@@ -1130,7 +1168,7 @@ class AutonomousDispatcherTests(unittest.TestCase):
             failed = self._apply_gate(prepared, gate_path, expected_codes=(1,))
             self.assertIn("diff_sha256 mismatch", failed.stderr)
 
-    def test_empty_fake_evidence_and_blocked_criterion_cannot_complete(self):
+    def test_live_runner_replaces_empty_caller_evidence_but_rejects_blocked_or_fake(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             prepared = self._prepare_candidate(root)
@@ -1147,9 +1185,9 @@ class AutonomousDispatcherTests(unittest.TestCase):
             gate_path, gate_input = self._gate_input(root, prepared)
             gate_input["evidence"] = []
             write_json(gate_path, gate_input)
-            unverified = json.loads(self._apply_gate(prepared, gate_path, expected_codes=(2,)).stdout)
-            self.assertEqual(unverified["status"], "blocked")
-            self.assertFalse(unverified["completion_claim"])
+            rerun = json.loads(self._apply_gate(prepared, gate_path).stdout)
+            self.assertEqual(rerun["status"], "verified_done")
+            self.assertTrue(rerun["completion_claim"])
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

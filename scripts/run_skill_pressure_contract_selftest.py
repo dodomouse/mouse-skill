@@ -61,10 +61,6 @@ EXPECTED_SCENARIOS: dict[str, tuple[str, tuple[str, ...]]] = {
         "wuyong-loop-task",
         ("normalized-to-wizard", "runtime-primitives-only", "human-checkpoint"),
     ),
-    "test-native-layout": (
-        "wuyong-optimize-test",
-        ("canonical-test-root", "confirmed-native-location", "detected-only-not-pass"),
-    ),
     "version-diverged": (
         "wuyong-check-version",
         ("diverged-not-behind", "read-only", "no-habit-dependency"),
@@ -160,8 +156,8 @@ def validate_registry(payload: Any) -> list[str]:
         problems.append("baseline_output_fields do not match the observable output contract")
 
     scenarios = _as_list(payload.get("scenarios"))
-    if len(scenarios) != 8:
-        problems.append(f"expected exactly 8 scenarios, found {len(scenarios)}")
+    if len(scenarios) != 7:
+        problems.append(f"expected exactly 7 scenarios, found {len(scenarios)}")
 
     ids: list[str] = []
     skills: list[str] = []
@@ -204,11 +200,11 @@ def validate_registry(payload: Any) -> list[str]:
             for wave in EXPECTED_WAVES:
                 problems.extend(_validate_artifact_path(artifact_paths.get(wave), wave, scenario_id))
 
-    if len(set(ids)) != 8 or set(ids) != set(EXPECTED_SCENARIOS):
-        problems.append("scenario IDs must be the eight unique canonical IDs")
+    if len(set(ids)) != 7 or set(ids) != set(EXPECTED_SCENARIOS):
+        problems.append("scenario IDs must be the seven unique canonical IDs")
     expected_skills = {value[0] for value in EXPECTED_SCENARIOS.values()}
-    if len(set(skills)) != 8 or set(skills) != expected_skills:
-        problems.append("target skills must be the eight unique retained skills")
+    if len(set(skills)) != 7 or set(skills) != expected_skills:
+        problems.append("target skills must be the seven unique retained skills")
 
     serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     for pattern in SECRET_PATTERNS:
@@ -451,7 +447,7 @@ def main() -> int:
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1
-    print("PASS: skill pressure contract (8 scenarios, 8 skills, 2 waves)")
+    print("PASS: skill pressure contract (7 scenarios, 7 skills, 2 waves)")
     return 0
 
 

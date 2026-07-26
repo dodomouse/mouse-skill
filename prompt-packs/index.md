@@ -15,7 +15,7 @@ Machine-readable index for `prompt-packs/*.md`.
     {
       "name": "task-wizard",
       "path": "prompt-packs/task-wizard.md",
-      "description": "统一公开入口：no-menu Instruction Analysis，native Codex 与 Direct Execution 默认；Managed Workflow、持久化和外部方法 provider 按需启用，agent-friendly scaffold 与 commit / push / PR / publish 只作为 explicit optional gate。",
+      "description": "统一公开入口：no-menu Instruction Analysis，强模型原生 Direct Execution 默认；仅在长任务、恢复或显式 modifier 时启用 Managed Workflow，agent-friendly scaffold 与 commit / push / PR / publish 只作为 explicit optional gate。",
       "variables": [
         "USER_REQUEST",
         "PROFILE_HINT",
@@ -197,49 +197,6 @@ Machine-readable index for `prompt-packs/*.md`.
       "variables": []
     },
     {
-      "name": "tdd-slice",
-      "path": "prompt-packs/tdd-slice.md",
-      "description": "对单个 vertical slice 执行 red-green-refactor，输出验证、证据和 handoff。",
-      "variables": [
-        "PROJECT",
-        "IMPLEMENTATION_ROOT",
-        "CONTEXT_ROOT",
-        "ARTIFACT_ROOT",
-        "KNOWLEDGE_ROOT",
-        "SLICE_GOAL",
-        "ACCEPTANCE"
-      ]
-    },
-    {
-      "name": "bugfix-discipline",
-      "path": "prompt-packs/bugfix-discipline.md",
-      "description": "约束 bugfix Worker 先确认 bug、复现、路径、允许修改范围和验收，再执行最小修复。",
-      "variables": [
-        "PROJECT",
-        "BUG_SUMMARY",
-        "IMPLEMENTATION_ROOT",
-        "CONTEXT_ROOT",
-        "ARTIFACT_ROOT",
-        "KNOWLEDGE_ROOT",
-        "KNOWN_REPRODUCTION",
-        "ALLOWED_PATHS",
-        "NO_TOUCH_PATHS",
-        "ACCEPTANCE"
-      ]
-    },
-    {
-      "name": "diagnose-loop",
-      "path": "prompt-packs/diagnose-loop.md",
-      "description": "对失败执行复现、最小化、假设、观测、修复和回归诊断循环。",
-      "variables": [
-        "PROJECT",
-        "IMPLEMENTATION_ROOT",
-        "CONTEXT_ROOT",
-        "ARTIFACT_ROOT",
-        "FAILURE_SUMMARY"
-      ]
-    },
-    {
       "name": "operation-guardrails",
       "path": "prompt-packs/operation-guardrails.md",
       "description": "执行 git/path/shell 操作前输出 allow、block 或 needs_user_decision 防护决策。",
@@ -314,33 +271,6 @@ Machine-readable index for `prompt-packs/*.md`.
         "KNOWLEDGE_ROOT",
         "ROUTE_PHASE",
         "NEXT_NEED"
-      ]
-    },
-    {
-      "name": "verification-orchestrator",
-      "path": "prompt-packs/verification-orchestrator.md",
-      "description": "内部 verification gate prompt pack：生成 acceptance matrix 和 completion_decision。",
-      "variables": [
-        "GLOBAL_TASK_NO",
-        "RUN_ID",
-        "ACCEPTANCE_CRITERIA",
-        "CHANGED_FILES",
-        "RUNTIME_TRACE",
-        "EVIDENCE_MANIFEST",
-        "AVAILABLE_COMMANDS"
-      ]
-    },
-    {
-      "name": "change-impact-reviewer",
-      "path": "prompt-packs/change-impact-reviewer.md",
-      "description": "内部 change impact prompt pack：有 diff 时生成 Change Impact Report 和 rollback plan。",
-      "variables": [
-        "CHANGED_FILES",
-        "DIFF_SUMMARY",
-        "ACCEPTANCE_CRITERIA",
-        "ALLOWED_PATHS",
-        "NO_TOUCH_PATHS",
-        "VERIFICATION_EVIDENCE"
       ]
     },
     {

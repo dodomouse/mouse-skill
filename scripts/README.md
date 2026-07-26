@@ -1,6 +1,18 @@
 # Scripts
 
-This directory contains deterministic local validation and rendering utilities for Wuyong Skill Cluster.
+本目录包含 Wuyong Skill Cluster 的确定性本地验证、渲染和运行时辅助脚本。
+
+Wizard 的脚本合同面向强 Agent 编码模型：
+
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
+```
+
+脚本只支撑 `Instruction Analysis`、`Risk Classification`、`Authorization Boundary`、`Optional Runtime Admission`、`Verification Gate` 和 `Final Reporting`。技术分析与实现仍由原生模型完成；Direct Execution 不生成计划、例行确认或 runtime artifact。
 
 Primary entry points:
 
@@ -10,9 +22,9 @@ Primary entry points:
 - `audit_skill_cluster.py`: structural audit plus optional selftest integrations.
 - `wuyong_skill_versions.py`: registry and `VERSION` consistency checks.
 - `render_prompt_pack.py`: prompt pack renderer with optional profile variables.
-- `external_dependency_bootstrap.py`: trusted external provider detect / plan / install-missing / verify for Superpowers, CLI-Anything and Ralph Loop. `check|plan` are read-only；`ensure` 仅使用固定 trust anchors，并以 provider/root 跨进程租约覆盖重新检测到复验；目录发布与回滚绑定 atomic claim + nonce + directory identity，CLI installer 只写事务私有 `CODEX_HOME`；无法归属的 plugin/目录保留并报告 `ownership-unproven-preserved`；Superpowers 按 plugin 5.1.3 与 legacy v6.1.1 分离验版；所有外部命令 timeout 都终止整棵进程树并使用固定系统工具路径；Ralph 补装逐个校验完整 wheel 闭包并写入 `$CODEX_HOME/external-providers` 隔离 venv，不使用未锁定依赖或 user-site fallback。CI/自测可显式设置 `WUYONG_SKIP_EXTERNAL_DEPENDENCIES=1`，使平台 installer 保持无网络、无 provider 写入；普通安装默认仍为 `ensure`。
-- `run_skill_slimming_selftest.py`: 在 quick 中以 2 路有界并发运行重构合同；包含外部 provider、Superpowers bridge、CLI 受控审计、安装副本与 autonomous host runner 回归。subprocess-heavy dispatcher 只跑 admission/deadline/budget/gate/resume 的 6 项 smoke，发布验证仍须单独运行完整 `py -3 test/test_autonomous_dispatcher.py`（23 项）。
-- `wuyong_method_route_bridge.py`: additive provider-aware wrapper over the protected route engine; emits MethodPlan metadata without claiming provider execution.
+- `run_skill_slimming_selftest.py`: 在 quick 中以 2 路有界并发运行精简合同，覆盖强模型 metadata、Wizard 六职责、Direct 零产物、原生测试发现、高风险 Review、独立 work unit 并发和单 Agent fallback。subprocess-heavy dispatcher 只运行 admission/deadline/budget/gate/resume smoke；发布验证仍须运行对应完整测试。
+- `run_strong_model_wizard_residual_selftest.py`: 检查活跃合同不再恢复固定菜单、认知型 helper、Direct 计划/确认/artifact 或已删除的旧方法执行链。
+- `run_verification_gate_selftest.py`: 校验 Acceptance–Evidence 映射、完整退出码判断，以及 `pass|partial|blocked|unverified|waived_by_user` 完成状态。
 
 Selftest entry points:
 
@@ -21,6 +33,8 @@ Selftest entry points:
 - `run_prompt_pack_selftest.py`: prompt pack index, structure, and rendering validation.
 - `run_profile_selftest.py`: synthetic profile schema and rendering validation.
 - `run_task_wizard_selftest.py`: synthetic task wizard classification and routing validation.
+- `run_strong_model_wizard_residual_selftest.py`: strong-model baseline、六职责、Direct 零开销、原生测试发现、风险 Review 与 runtime fallback 残留检查。
+- `run_verification_gate_selftest.py`: acceptance、命令、完整 exit code 和 evidence 的确定性完成判定。
 - `run_task_context_selftest.py`: task context root, resume, preflight, lease, and self-improving preflight validation.
 - `run_self_improving_selftest.py`: correction/error/feature/reflection logging, HOT/WARM preflight, postflight counts, duplicate promotion, and redaction validation.
 - `run_windows_platform_boundary_selftest.py`: static guard for Windows self-test Python launcher fallback and cross-platform worktree validation commands.
@@ -59,5 +73,6 @@ Context Intelligence internal helper entry points:
 - `wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/context_load_plan.py`: emits `Context Load Plan` from shared-memory and `wuyong-task-wizard/internal-modules/wuyong-context-budgeter/profiles/context-policy/*.json`.
 - `wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/evidence_compression_gate.py`: blocks high-risk summary-only claims and forbidden compression violations.
 - `wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/context_correction_proposal.py`: writes proposal-only context correction records under `TASK_CONTEXT_ROOT/self-improving/`.
+- `wuyong-task-wizard/internal-runtime/test-evidence/`: 发现项目原生 `tests/`、`test/`、语言测试惯例、构建配置和 runner，记录 Source/Test Mapping、命令、完整退出码、Evidence 与 waiver；不规定统一测试根。
 
-除明确记录的 `external_dependency_bootstrap.py --mode ensure` 安装入口外，这些脚本是离线、确定性的内部 helper，不创建公开任务入口。用户仍从 `wuyong-task-wizard` 开始任务；macOS/Linux 示例使用 `python3`，Windows 使用 `py -3`。所有 helper 都不得发布变更，并保持 raw evidence 不进入 `CONTEXT_ROOT` / `TASK_CONTEXT_ROOT`。
+这些脚本是离线、确定性的内部 helper，不创建公开任务入口。用户仍从 `wuyong-task-wizard` 开始任务；macOS/Linux 示例使用 `python3`，Windows 使用 `py -3`。所有 helper 都不得自行发布变更，并保持 raw evidence 不进入 `CONTEXT_ROOT` / `TASK_CONTEXT_ROOT`。work-unit 拆分和调度只发生在 Optional Runtime Admission 后；宿主无真实 subagent 能力时默认回退单 Agent 连续执行。

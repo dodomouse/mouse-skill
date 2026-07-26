@@ -18,13 +18,7 @@ for ((i = 0; i < ${#scan_args[@]}; i++)); do
     --check-external-dependencies)
       external_dependency_mode="check"
       ;;
-    --check-superpowers)
-      external_dependency_mode="check"
-      ;;
     --plan-external-dependencies|--dry-run-external-dependencies)
-      external_dependency_mode="plan"
-      ;;
-    --plan-superpowers-install)
       external_dependency_mode="plan"
       ;;
   esac

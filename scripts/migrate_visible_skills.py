@@ -16,6 +16,15 @@ from wuyong_skill_sets import DISCOVERABLE_SKILLS, INTERNAL_MODULES
 ROOT = Path(__file__).resolve().parent.parent
 MANAGED_MARKER = ".aiskill-managed.json"
 RETIRED_VISIBLE_SKILLS = ("wuyong-novel-writer",)
+INTERNALIZED_VISIBLE_SKILLS = (
+    "wuyong-bugfix-discipline",
+    "wuyong-change-impact-reviewer",
+    "wuyong-diagnose-loop",
+    "wuyong-external-capability-adapter",
+    "wuyong-optimize-test",
+    "wuyong-tdd-slice",
+    "wuyong-verification-orchestrator",
+)
 
 
 def stable_json(data: Any) -> str:
@@ -92,6 +101,12 @@ def classify(path: Path) -> tuple[str, str]:
     name = path.name
     if name in DISCOVERABLE_SKILLS:
         return "keep", "retained discoverable skill"
+    if name in INTERNALIZED_VISIBLE_SKILLS:
+        if link_points_to_repo(path):
+            return "remove", "internalized repo-managed skill link"
+        if marker_is_repo_managed(path):
+            return "remove", "internalized repo-managed skill marker present"
+        return "manual_review_required", "internalized skill ordinary directory source cannot be confirmed"
     if name in RETIRED_VISIBLE_SKILLS:
         if link_points_to_repo(path):
             return "remove", "retired repo-managed skill link"
@@ -148,6 +163,7 @@ def run(apply: bool) -> dict[str, Any]:
         "visible_roots": [str(root) for root in visible_roots()],
         "retained_skills": list(DISCOVERABLE_SKILLS),
         "migrated_internal_modules": list(INTERNAL_MODULES),
+        "internalized_visible_skills": list(INTERNALIZED_VISIBLE_SKILLS),
         "retired_visible_skills": list(RETIRED_VISIBLE_SKILLS),
         "duplicate_installs": duplicate_installs,
         "actions": actions,

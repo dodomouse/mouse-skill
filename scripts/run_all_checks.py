@@ -161,22 +161,6 @@ NO_WEB_SURFACE_SELFTEST = CheckSpec(
 
 )
 
-HABIT_GATE_SELFTEST = (
-
-    "habit-gate-selftest",
-
-    [sys.executable, "scripts/run_habit_gate_selftest.py"],
-
-)
-
-HABIT_FULL_LOAD_GATE_SELFTEST = (
-
-    "habit-full-load-gate-selftest",
-
-    [sys.executable, "scripts/run_habit_full_load_gate_selftest.py"],
-
-)
-
 HABIT_SUBAGENT_REATTACH_GATE_SELFTEST = (
 
     "habit-subagent-reattach-gate-selftest",
@@ -193,83 +177,11 @@ HABIT_AGENT_CLEANUP_GATE_SELFTEST = (
 
 )
 
-HABIT_RUNTIME_CONTRACT_SELFTEST = (
-
-    "habit-runtime-contract-selftest",
-
-    [sys.executable, "scripts/run_habit_runtime_contract_selftest.py"],
-
-)
-
-HABIT_ADAPTIVE_CONCURRENCY_SELFTEST = (
-
-    "habit-adaptive-concurrency-selftest",
-
-    [sys.executable, "scripts/run_habit_adaptive_concurrency_selftest.py"],
-
-)
-
-HABIT_PROFILE_RESOLUTION_SELFTEST = (
-
-    "habit-profile-resolution-selftest",
-
-    [sys.executable, "scripts/run_habit_profile_resolution_selftest.py"],
-
-)
-
-HABIT_ADAPTIVE_CONFLICT_SELFTEST = (
-
-    "habit-adaptive-conflict-selftest",
-
-    [sys.executable, "scripts/run_habit_adaptive_conflict_selftest.py"],
-
-)
-
-HABIT_ADAPTIVE_SCALING_SELFTEST = (
-
-    "habit-adaptive-scaling-selftest",
-
-    [sys.executable, "scripts/run_habit_adaptive_scaling_selftest.py"],
-
-)
-
-HABIT_CONTINUOUS_REFILL_SELFTEST = (
-
-    "habit-continuous-refill-selftest",
-
-    [sys.executable, "scripts/run_habit_continuous_refill_selftest.py"],
-
-)
-
-HABIT_MULTI_AGENT_INTENT_SELFTEST = (
-
-    "habit-multi-agent-intent-selftest",
-
-    [sys.executable, "scripts/run_habit_multi_agent_intent_selftest.py"],
-
-)
-
-HABIT_ULTRA_GATE_SELFTEST = (
-
-    "habit-ultra-gate-selftest",
-
-    [sys.executable, "scripts/run_habit_ultra_gate_selftest.py"],
-
-)
-
 HABIT_CLOSEOUT_CONTRACT_SELFTEST = (
 
     "habit-closeout-contract-selftest",
 
     [sys.executable, "scripts/run_habit_closeout_contract_selftest.py"],
-
-)
-
-HABIT_FULL_HARD_GATE_DOC_SELFTEST = (
-
-    "habit-full-hard-gate-doc-selftest",
-
-    [sys.executable, "scripts/run_habit_full_hard_gate_doc_selftest.py"],
 
 )
 
@@ -321,14 +233,6 @@ VERIFICATION_GATE_SELFTEST = (
 
 )
 
-TASK_WIZARD_SESSION_RENEWAL_SELFTEST = (
-
-    "task-wizard-session-renewal-selftest",
-
-    [sys.executable, "scripts/run_task_wizard_session_renewal_selftest.py"],
-
-)
-
 TASK_CONTEXT_SESSION_RENEWAL_SELFTEST = (
 
     "task-context-session-renewal-selftest",
@@ -342,14 +246,6 @@ SESSION_RENEWAL_LAUNCHER_REQUEST_SELFTEST = (
     "session-renewal-launcher-request-selftest",
 
     [sys.executable, "scripts/run_session_renewal_launcher_request_selftest.py"],
-
-)
-
-YONGCODEX_SUPERVISED_MARKER_SELFTEST = (
-
-    "yongcodex-supervised-marker-selftest",
-
-    [sys.executable, "scripts/run_yongcodex_supervised_marker_selftest.py"],
 
 )
 
@@ -385,17 +281,9 @@ CODEXMGR_QUEUE_SELFTEST = (
 
 )
 
-CODEXMGR_HABIT_CONNECTION_SELFTEST = (
-
-    "codexmgr-habit-connection-selftest",
-
-    [sys.executable, "scripts/run_codexmgr_habit_connection_selftest.py"],
-
-)
-
-CODEXMGR_ADAPTIVE_HABIT_SELFTEST = CheckSpec(
-    "codexmgr-adaptive-habit-selftest",
-    [sys.executable, "scripts/run_codexmgr_adaptive_habit_selftest.py"],
+CODEXMGR_DELEGATION_CONTRACT_SELFTEST = CheckSpec(
+    "codexmgr-delegation-contract-selftest",
+    [sys.executable, "codexmgr/scripts/codexmgr_delegation_contract_selftest.py"],
     parallel_safe=False,
 )
 
@@ -571,17 +459,9 @@ RUNTIME_OBSERVATION_CONTRACT_SELFTEST = CheckSpec(
 
 OPTIMIZE_TEST_GATE_SELFTEST = CheckSpec(
 
-    "optimize-test-gate-table-selftest",
+    "wizard-test-evidence-selftest",
 
     [sys.executable, "scripts/run_optimize_test_gate_selftest.py"],
-
-)
-
-OPTIMIZE_TEST_CASE_MATRIX_SELFTEST = CheckSpec(
-
-    "optimize-test-case-matrix-selftest",
-
-    [sys.executable, "wuyong-optimize-test/scripts/run_case_matrix.py"],
 
 )
 
@@ -680,14 +560,13 @@ DISCOVERABILITY_CONTRACT_SELFTEST = (
     [sys.executable, "scripts/run_discoverability_contract_selftest.py"],
 )
 
-SKILL_PRESSURE_CONTRACT_SELFTEST = (
-    "skill-pressure-contract-selftest",
-    [sys.executable, "scripts/run_skill_pressure_contract_selftest.py"],
-)
-
 SKILL_SLIMMING_SELFTEST = (
     "skill-slimming-selftest",
     [sys.executable, "scripts/run_skill_slimming_selftest.py"],
+)
+STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST = (
+    "strong-model-wizard-residual-selftest",
+    [sys.executable, "scripts/run_strong_model_wizard_residual_selftest.py"],
 )
 
 CAPABILITY_REGISTRY_CHECK = (
@@ -753,15 +632,11 @@ WORKFLOW_RUNTIME_SELFTEST = (
 )
 WORKFLOW_RUNTIME_RELEASE_READINESS = (
     "workflow-runtime-release-readiness",
-    [sys.executable, "scripts/run_workflow_runtime_release_readiness.py"],
+    [sys.executable, "wuyong-workflow-runtime/scripts/release_readiness.py"],
 )
 FORCED_WORKFLOW_SEMANTICS_SELFTEST = (
     "forced-workflow-semantics-selftest",
     [sys.executable, "scripts/run_forced_workflow_semantics_selftest.py"],
-)
-WORKFLOW_RUNTIME_CONTINUOUS_REFILL_SELFTEST = (
-    "workflow-runtime-continuous-refill-selftest",
-    [sys.executable, "scripts/run_workflow_runtime_continuous_refill_selftest.py"],
 )
 WORKFLOW_RUNTIME_LOOP_CONTRACT_SELFTEST = (
     "workflow-runtime-loop-contract-selftest",
@@ -774,14 +649,6 @@ RUNTIME_EXECUTION_SELFTEST = (
 CHROME_ACCESS_SELFTEST = (
     "chrome-access-selftest",
     [sys.executable, "scripts/run_chrome_access_selftest.py"],
-)
-WIZARD_DELEGATION_DECISION_SELFTEST = (
-    "wizard-delegation-decision-selftest",
-    [sys.executable, "scripts/run_wizard_delegation_decision_selftest.py"],
-)
-TASK_WIZARD_MULTI_AGENT_REFILL_SELFTEST = (
-    "task-wizard-multi-agent-refill-selftest",
-    [sys.executable, "scripts/run_task_wizard_multi_agent_refill_selftest.py"],
 )
 VALIDATE_SKILLS_CHECK = (
 
@@ -2135,7 +2002,6 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
     TEST_ORACLE_CONTRACT_SELFTEST,
     RUNTIME_OBSERVATION_CONTRACT_SELFTEST,
     OPTIMIZE_TEST_GATE_SELFTEST,
-    OPTIMIZE_TEST_CASE_MATRIX_SELFTEST,
     CHECK_VERSION_SKILL_SELFTEST,
     SKILL_FUNCTION_CONTRACTS_SELFTEST,
     BUSINESS_MAP_FUNCTION_CONTRACT_SELFTEST,
@@ -2156,8 +2022,8 @@ CAPABILITY_CHECKS: tuple[CheckLike, ...] = (
     ("capability-sync-validate", [sys.executable, "scripts/validate_skill_capabilities.py", "--sync"]),
     CAPABILITY_SCHEMA_SELFTEST,
     DISCOVERABILITY_CONTRACT_SELFTEST,
-    SKILL_PRESSURE_CONTRACT_SELFTEST,
     SKILL_SLIMMING_SELFTEST,
+    STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
     CAPABILITY_REGISTRY_CHECK,
     ("trigger-eval-selftest", [sys.executable, "scripts/run_trigger_eval_selftest.py"]),
     ("routing-consistency-selftest", [sys.executable, "scripts/run_routing_consistency_selftest.py"]),
@@ -2175,41 +2041,23 @@ RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     WORKFLOW_RUNTIME_SELFTEST,
     WORKFLOW_RUNTIME_RELEASE_READINESS,
     FORCED_WORKFLOW_SEMANTICS_SELFTEST,
-    WORKFLOW_RUNTIME_CONTINUOUS_REFILL_SELFTEST,
     WORKFLOW_RUNTIME_LOOP_CONTRACT_SELFTEST,
     RUNTIME_EXECUTION_SELFTEST,
     CHROME_ACCESS_SELFTEST,
-    WIZARD_DELEGATION_DECISION_SELFTEST,
-    TASK_WIZARD_MULTI_AGENT_REFILL_SELFTEST,
     ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
     ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
     ("wizard-runtime-persistence-selftest", [sys.executable, "scripts/run_wizard_runtime_persistence_selftest.py"]),
-    TASK_WIZARD_SESSION_RENEWAL_SELFTEST,
     NO_WEB_SURFACE_SELFTEST,
-    HABIT_GATE_SELFTEST,
-    HABIT_FULL_LOAD_GATE_SELFTEST,
     HABIT_SUBAGENT_REATTACH_GATE_SELFTEST,
     HABIT_AGENT_CLEANUP_GATE_SELFTEST,
-    HABIT_RUNTIME_CONTRACT_SELFTEST,
-    HABIT_ADAPTIVE_CONCURRENCY_SELFTEST,
-    HABIT_PROFILE_RESOLUTION_SELFTEST,
-    HABIT_ADAPTIVE_CONFLICT_SELFTEST,
-    HABIT_ADAPTIVE_SCALING_SELFTEST,
-    HABIT_CONTINUOUS_REFILL_SELFTEST,
-    HABIT_MULTI_AGENT_INTENT_SELFTEST,
-    HABIT_ULTRA_GATE_SELFTEST,
     HABIT_CLOSEOUT_CONTRACT_SELFTEST,
-    HABIT_FULL_HARD_GATE_DOC_SELFTEST,
-    ("task-wizard-supervisor-flag-selftest", [sys.executable, "scripts/run_task_wizard_supervisor_flag_selftest.py"]),
     ("activation-parser-selftest", [sys.executable, "scripts/run_activation_parser_selftest.py"]),
     ("supervisor-gate-protocol-selftest", [sys.executable, "scripts/run_supervisor_gate_protocol_selftest.py"]),
     ("session-summary-selftest", [sys.executable, "scripts/run_session_summary_selftest.py"]),
-    ("task-wizard-supervisor-worker-mode-selftest", [sys.executable, "scripts/run_task_wizard_supervisor_worker_mode_selftest.py"]),
     ("task-context-selftest", [sys.executable, "scripts/run_task_context_selftest.py"]),
     TASK_CONTEXT_ROOT_DEFAULTS_PROFILE_SPLIT_SELFTEST,
     TASK_CONTEXT_SESSION_RENEWAL_SELFTEST,
     SESSION_RENEWAL_LAUNCHER_REQUEST_SELFTEST,
-    YONGCODEX_SUPERVISED_MARKER_SELFTEST,
     WIZARD_TASK_QUEUE_SELFTEST,
     ("task-context-unique-id-selftest", [sys.executable, "scripts/run_task_context_unique_id_selftest.py"]),
 )
@@ -2229,8 +2077,7 @@ CODE_MAP_CHECKS: tuple[CheckLike, ...] = (
 CODEXMGR_CHECKS: tuple[CheckLike, ...] = (
     CODEXMGR_SCHEMA_SELFTEST,
     CODEXMGR_QUEUE_SELFTEST,
-    CODEXMGR_HABIT_CONNECTION_SELFTEST,
-    CODEXMGR_ADAPTIVE_HABIT_SELFTEST,
+    CODEXMGR_DELEGATION_CONTRACT_SELFTEST,
     CODEXMGR_PROCESS_MANAGEMENT_SELFTEST,
     CODEXMGR_WEB_LOCALONLY_SELFTEST,
     CODEXMGR_START_SCRIPTS_SELFTEST,
@@ -2268,7 +2115,7 @@ LEGACY_COMPAT_CHECKS: tuple[CheckLike, ...] = (
     SUPERVISOR_RESULT_INGEST_SELFTEST,
     SUPERVISOR_PROFILE_SELFTEST,
     ("supervisor-safety-selftest", [sys.executable, "scripts/run_supervisor_safety_selftest.py"]),
-    ("supervisor-codex-protocol-selftest", [sys.executable, "scripts/run_supervisor_codex_protocol_selftest.py"]),
+    ("supervisor-removed-contract", [sys.executable, "scripts/run_supervisor_removed_contract_selftest.py"]),
 )
 
 FULL_ONLY_CHECKS: tuple[CheckLike, ...] = (
@@ -2279,9 +2126,6 @@ FULL_ONLY_CHECKS: tuple[CheckLike, ...] = (
     ("prompt-pack-selftest", [sys.executable, "scripts/run_prompt_pack_selftest.py"]),
     ("profile-selftest", [sys.executable, "scripts/run_profile_selftest.py"]),
     ("forward-sync-selftest", [sys.executable, "scripts/run_forward_sync_selftest.py"]),
-    ("control-plane-selftest", [sys.executable, "scripts/run_control_plane_selftest.py"]),
-    ("long-task-simulation-selftest", [sys.executable, "scripts/run_long_task_simulation_selftest.py"]),
-    ("bugfix-discipline-selftest", [sys.executable, "scripts/run_bugfix_discipline_selftest.py"]),
     CLOSEOUT_SYNC_SELFTEST,
     WINDOWS_PLATFORM_BOUNDARY_SELFTEST,
     INSTALL_SCOPE_WINDOWS_SELFTEST,
@@ -2482,7 +2326,7 @@ def default_checks_raw(
 
         checks.append(
 
-            (
+            CheckSpec(
 
                 "audit-with-all-selftests",
 
@@ -2502,29 +2346,21 @@ def default_checks_raw(
 
                     "--include-task-wizard-selftest",
 
-                    "--include-task-wizard-supervisor-flag-selftest",
-
-                    "--include-task-wizard-supervisor-worker-mode-selftest",
-
                     "--include-task-context-selftest",
 
-                    "--include-control-plane-selftest",
-
-                    "--include-long-task-simulation-selftest",
-
                     "--include-frontend-business-map-selftest",
-
-                    "--include-bugfix-discipline-selftest",
 
                     "--include-closeout-sync-selftest",
 
                     "--include-agent-friendly-project-starter-selftest",
 
-                    "--include-supervisor-codex-protocol-selftest",
+                    "--include-supervisor-removed-contract-selftest",
 
                     "--include-v1-8",
 
                 ],
+
+                parallel_safe=False,
 
             )
 
@@ -2577,19 +2413,9 @@ def quick_checks_raw() -> list[CheckLike]:
         RUNTIME_FOUNDATION_SELFTEST,
         WORKFLOW_RUNTIME_RELEASE_READINESS,
         FORCED_WORKFLOW_SEMANTICS_SELFTEST,
-        WORKFLOW_RUNTIME_CONTINUOUS_REFILL_SELFTEST,
         WORKFLOW_RUNTIME_LOOP_CONTRACT_SELFTEST,
         RUNTIME_EXECUTION_SELFTEST,
-        WIZARD_DELEGATION_DECISION_SELFTEST,
-        TASK_WIZARD_MULTI_AGENT_REFILL_SELFTEST,
         NO_WEB_SURFACE_SELFTEST,
-        HABIT_GATE_SELFTEST,
-        HABIT_FULL_LOAD_GATE_SELFTEST,
-        HABIT_RUNTIME_CONTRACT_SELFTEST,
-        HABIT_PROFILE_RESOLUTION_SELFTEST,
-        HABIT_CONTINUOUS_REFILL_SELFTEST,
-        HABIT_MULTI_AGENT_INTENT_SELFTEST,
-        HABIT_ULTRA_GATE_SELFTEST,
         ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
         ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
         ("wizard-runtime-persistence-selftest", [sys.executable, "scripts/run_wizard_runtime_persistence_selftest.py"]),
@@ -2611,8 +2437,8 @@ def quick_checks_raw() -> list[CheckLike]:
         CAPABILITY_SYNC_CHECK,
         CAPABILITY_SCHEMA_SELFTEST,
         DISCOVERABILITY_CONTRACT_SELFTEST,
-        SKILL_PRESSURE_CONTRACT_SELFTEST,
         SKILL_SLIMMING_SELFTEST,
+        STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
         CAPABILITY_REGISTRY_CHECK,
         *CORE_RULE_SELFTESTS,
     ]

@@ -54,15 +54,10 @@ Direct Execution 不要求一次 `control-only` admission。只有 `contract-req
 
 复杂 workflow contract 至少绑定 active slice、allowed root/files、no-touch、verification command、done/stop 条件、work units、dependencies、serialization/verifier waves、evidence policy 和 `artifact_policy: artifact-root-only`。普通 planner 内容不能被猜成 executable action。
 
-workflow 只提交：
-
-```yaml
-requested_habit_profile: lite | full | ultra | auto
-habit_profile_authority: wuyong-habit
-```
-
 真实 delegation 由 `wuyong-runtime-foundation.spawn-driver` 完成；无真实 `runtime_agent_id|spawn_call_id` 不得声称 used。worker 不 commit、不 push。
 同会话角色扮演或 role checklist 不能冒充真实 delegation 或完成证据。
+
+真实 subagent 不可用时默认记录 `delegation_decision: single_agent_fallback`，由当前 owner 串行执行 ready work units；这不会降低 Verification Gate、Path Conflict 或 Evidence 要求。只有用户或 contract 明确声明 `real_parallel_required=true` 时，缺少真实 delegation 才返回 `blocked`。
 
 ## Foundation 与 Persistence
 
@@ -72,7 +67,7 @@ raw workflow state/evidence 写 ARTIFACT_ROOT；CONTEXT_ROOT 只写摘要、mani
 
 ## Bounded Recovery
 
-loop 必须有最大轮数、stop/check、independent evaluator、failure fingerprint、unknown-outcome reconciliation 和 circuit breaker。生产、凭据、不可逆操作、commit/push/publish、Path/Policy/Security block 与业务冲突不得自动重试。
+loop 默认并硬上限 `max_iterations: 10`，使用 `same_failure_limit: 3`、`no_progress_limit: 2`，并保留 stop/check、failure fingerprint、unknown-outcome reconciliation、evidence links 和 circuit breaker。生产、凭据、不可逆操作、commit/push/publish、Path/Policy/Security block 与业务冲突不得自动重试。
 
 状态机、route packet、cache、worker summary、checker 或 exit 0 只形成 verification candidate。`completion_authority: Verification Gate`。
 
@@ -95,5 +90,5 @@ raw logs、credentials、cookies、tokens 和 headers 不进入 Markdown/prompt�
 ```bash
 python3 scripts/run_forced_workflow_semantics_selftest.py
 python3 scripts/run_workflow_runtime_selftest.py
-python3 scripts/run_workflow_runtime_release_readiness.py
+py -3 wuyong-workflow-runtime/scripts/release_readiness.py
 ```

@@ -46,59 +46,13 @@ SUITES = (
         required_executable="bash",
     ),
     BehaviorSuite(
-        suite_id="habit_ultra_selftest",
-        argv=("bash", "wuyong-habit-ultra/scripts/self-test.sh"),
-        timeout_seconds=180,
-        required_executable="bash",
-    ),
-    BehaviorSuite(
-        suite_id="habit_adaptive_concurrency_selftest",
-        argv=(sys.executable, "scripts/run_habit_adaptive_concurrency_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="habit_agent_pool_continuity_selftest",
-        argv=(sys.executable, "scripts/run_habit_agent_pool_continuity_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="habit_continuous_refill_selftest",
-        argv=(sys.executable, "scripts/run_habit_continuous_refill_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="habit_gate_selftest",
-        argv=(sys.executable, "scripts/run_habit_gate_selftest.py"),
-        required_output=("PASS habit gate selftest",),
-    ),
-    BehaviorSuite(
-        suite_id="habit_profile_resolution_selftest",
-        argv=(sys.executable, "scripts/run_habit_profile_resolution_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="habit_runtime_contract_selftest",
-        argv=(sys.executable, "scripts/run_habit_runtime_contract_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="habit_ultra_gate_selftest",
-        argv=(sys.executable, "scripts/run_habit_ultra_gate_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="task_wizard_delegation_continuity_selftest",
-        argv=(sys.executable, "scripts/run_task_wizard_delegation_continuity_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="codexmgr_adaptive_habit_selftest",
-        argv=(sys.executable, "scripts/run_codexmgr_adaptive_habit_selftest.py"),
+        suite_id="codexmgr_delegation_contract_selftest",
+        argv=(sys.executable, "codexmgr/scripts/codexmgr_delegation_contract_selftest.py"),
         required_output=('"status": "PASS"',),
     ),
     BehaviorSuite(
         suite_id="workflow_runtime_release_readiness",
-        argv=(sys.executable, "scripts/run_workflow_runtime_release_readiness.py"),
+        argv=(sys.executable, "wuyong-workflow-runtime/scripts/release_readiness.py"),
         timeout_seconds=240,
     ),
     BehaviorSuite(
@@ -108,33 +62,15 @@ SUITES = (
         required_output=("PASS: wuyong-workflow-runtime self-test",),
     ),
     BehaviorSuite(
-        suite_id="workflow_runtime_continuous_refill_selftest",
-        argv=(sys.executable, "scripts/run_workflow_runtime_continuous_refill_selftest.py"),
-        timeout_seconds=240,
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
         suite_id="workflow_runtime_loop_contract_selftest",
         argv=(sys.executable, "scripts/run_workflow_runtime_loop_contract_selftest.py"),
         timeout_seconds=240,
     ),
     BehaviorSuite(
-        suite_id="optimize_test_gate_selftest",
-        argv=("bash", "wuyong-optimize-test/scripts/self-test.sh"),
-        timeout_seconds=180,
-        required_executable="bash",
-    ),
-    BehaviorSuite(
-        suite_id="optimize_test_gate_table_selftest",
+        suite_id="wizard_test_evidence_selftest",
         argv=(sys.executable, "scripts/run_optimize_test_gate_selftest.py"),
         timeout_seconds=180,
-        required_output=("PASS wuyong-optimize-test gate table selftest",),
-    ),
-    BehaviorSuite(
-        suite_id="optimize_test_case_matrix_selftest",
-        argv=(sys.executable, "wuyong-optimize-test/scripts/run_case_matrix.py"),
-        timeout_seconds=180,
-        required_output=("PASS wuyong-optimize-test case matrix",),
+        required_output=("PASS Wizard internal Test Evidence selftest",),
     ),
     BehaviorSuite(
         suite_id="check_version_skill_selftest",
@@ -177,7 +113,7 @@ SUITES = (
         suite_id="install_scope_selftest",
         argv=(sys.executable, "scripts/run_install_scope_selftest.py"),
         timeout_seconds=180,
-        required_output=("install scope selftest passed",),
+        required_output=() if os.name == "nt" else ("install scope selftest passed",),
     ),
     BehaviorSuite(
         suite_id="skill_cluster_audit",

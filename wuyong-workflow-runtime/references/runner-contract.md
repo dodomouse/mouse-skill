@@ -63,7 +63,7 @@ RUNTIME_FOUNDATION_ARTIFACT_ROOT = <ARTIFACT_ROOT>/aiskill-runtime
 
 - `dry-run`：只生成 prompt packets 和 state transition，不执行 subagents。
 - `host-mediated`：foundation 生成 prompt packets；主 Codex / host 用真实 subagent delegation 执行；foundation 负责 ingest 和 state transition。
-- `auto-host-readonly`：只读 work units 可尝试自动 delegation；host capability unknown 时返回 `host_capability_required`。
+- `auto-host-readonly`：只读 work units 可尝试自动 delegation；host capability unknown 时由 Wizard 默认归一化为 `single_agent_fallback`，只有 `real_parallel_required=true` 才阻断。
 - `command-template-gated`：只在 artifact-root policy allowlist 中配置安全 argv template、timeout、expected result path 和 result schema 后可用；默认不启用。
 - `host-mediated-gated`：写任务默认 gated。
 - `external-agent-driver-gated`：第一版 blocked_by_default。不得默认调用 `codex exec`、OpenAI API、shell worker、tmux、worktree、broker 或 Supervisor。
@@ -83,7 +83,7 @@ workflowd artifacts 固定在 artifact root：
 
 workflowd 不提供 HTTP server、browser UI、tmux worker pool、worker launch console、commit、push、force push 或任意文件写入口。raw worker result、raw logs 和 schema validation evidence 仍只能进入 ARTIFACT_ROOT，不得写入 `codex_context` 或 Markdown-only context。
 
-如果平台不支持 background subprocess，`start` 必须返回 `background_runtime_unsupported`。如果没有真实 auto agent backend，`run-once` / `tick` 必须返回 `auto_agent_driver_required` 或 `host_capability_required`，不得以同会话 role-play 或 checklist 代替 agent evidence。workflow done 仍必须通过 Verification Gate。
+如果平台不支持 background subprocess，`start` 必须返回 `background_runtime_unsupported`。如果没有真实 auto agent backend，底层 driver 可以返回 `auto_agent_driver_required` 或 `host_capability_required`，但 Wizard 默认将其归一化为 `single_agent_fallback` 并由当前 owner 串行执行；仅 `real_parallel_required=true` 时阻断。不得以同会话 role-play 或 checklist 代替 agent evidence。workflow done 仍必须通过 Verification Gate。
 
 ## CLI
 

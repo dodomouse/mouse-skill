@@ -1,131 +1,131 @@
 # CLAUDE.md
 
-## Read order
+## 读取顺序
 
-When Claude Code enters this repository, read `README.md` first. Do not skip it as a normal documentation file; it is the AI entry and navigation file for this repository.
+Claude Code 进入本仓库时先读 `README.md`，它是 AI 入口和导航文档；然后读取本文件。需要完整共享执行规则时再读 `AGENTS.md`。
 
-Then read this `CLAUDE.md`. Read `AGENTS.md` when you need the full project-level execution rules or when a rule here points to shared Codex / agent policy.
+使用短上下文并按需加载信息，不得在启动时扫描全部 `wuyong-*` skill。
 
-## Working mode
+## 模型基线
 
-Use short context and read on demand. Do not load every `wuyong-*` skill at startup.
+Claude Code 遵循与仓库相同的强模型基线：
 
-Plan first, then execute. Before editing, confirm the task scope, allowed paths, no-touch paths, validation commands, and whether the task is read-only, documentation-only, implementation, or release work.
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
+```
 
-Multi-process Supervisor / broker / bridge / worktree control-plane skills have been removed from this repository. `-s` / `--supervisor` may remain parse-compatible, but it must report `blocked-control-plane-removed`, must not output broker console commands, must not launch or attach workers, and must fall back to ordinary slice-first task-wizard routes when multi-process collaboration is not available.
+不得为了补偿弱模型而增加低颗粒认知流程。执行合同应聚焦边界、真实工具使用、证据和验证。
 
-No `-s` / `--supervisor` means non-supervisor mode: `supervisor_requested=false`, `worker_mode_required=false`, `worker_cohort_required=false`, `supervisor_worker_mode=not-required`, and `supervisor_worker_gate_status=not-required`. Do not infer or auto-upgrade to Supervisor mode from task size, 第 5 项 route, playdown, previous context, or internal decomposition; task size only chooses the ordinary wizard route, habit mode, playdown plan/full execution, or a recommendation to restart with `-s` / `--supervisor`.
+## Wizard 与默认执行
 
+`wuyong-task-wizard` 是唯一公开任务入口，恰好承担六项职责：
 
-V5.8 removes the former browser UI, HTTP server, HTML/CSS/JS assets, browser opener helpers, browser-facing endpoints, and browser-launch shortcut surface from task-wizard. Supervisor evidence and session inspection now stays in CLI, session files, final reports, evidence index, and broker console commands. Manual worker result validate/stage/ingest/repair remains a CLI capability and must not be routed through any browser facade.
+1. Instruction Analysis
+2. Risk Classification
+3. Authorization Boundary
+4. Optional Runtime Admission
+5. Verification Gate
+6. Final Reporting
 
-V8.0 adds `wuyong-runtime-foundation` as a shared infrastructure layer. It is not the old Supervisor / broker / bridge / worktree scheduler. Do not fake subagent evidence, do not write raw evidence into context, do not commit or push from worker agents, and do not claim completion without validation. Foundation raw artifacts belong under `<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime`; project-local deterministic foundation code belongs under `<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation`.
+用户直接描述目标。不得展示固定公开菜单，也不得要求内部 route 或工具名称。
 
-Deterministic rule modules are the source for code-enforceable gates. Use `scripts/habit_gate.py`, `scripts/command_guard_engine.py`, `scripts/policy_decision_engine.py`, `scripts/path_boundary.py`, `scripts/verification_gate.py`, `scripts/wuyong_route_engine.py`, `wuyong-task-wizard/supervisor/protocol.py`, `wuyong-task-wizard/supervisor/session_summary.py`, and `wuyong-task-wizard/supervisor/safety.py` before relying on prose-only discipline. Their selftests must stay wired into `scripts/run_all_checks.py`.
+原生强模型执行是默认执行者。普通只读分析、healthcheck、单个 bugfix、小功能、单模块或文档修改、普通测试工作，以及清楚的中等任务使用 Direct Execution。
 
-For large tasks, prefer plan-only first. Use `wuyong-task-playdown` when the task needs serial planning, Worker handoff, evidence gates, recovery waves, or resumable multi-step execution.
+Direct Execution 表示：
 
-When a route uses `wuyong-habit-full`, normalize to canonical `wuyong-habit + profile=full` and materialize runnable work units before any delegation. Lite / full / ultra use 2 / 4 / 8 baseline preferences, not unconditional hard floors. Actual effective count is bounded by ready work units, runtime capacity, risk, conflict, task ceiling and verification capacity. Real delegation is handled by `wuyong-runtime-foundation.spawn-driver`; if the host cannot provide real subagent evidence, mark the activation partial / blocked and do not substitute same-session role play.
+- 只在内部形成必要计划，不显示、不保存，也不请求批准；
+- 创建 0 个任务编号和 0 个 artifact，包括不创建 `codex_context`、`codex_artifact` 或 runtime ledger；
+- 连续完成仓库范围内的修改和本地验证，0 次额外确认；
+- 默认不启动 Managed Workflow、reviewer agent 或 worktree；
+- 只有真实业务歧义或实质风险边界需要用户决策时才询问。
 
-For bug fixes, reproduce the bug first or explain why reproduction is not possible. Avoid speculative fixes.
+大型工作默认也不得插入单独的执行前规划阶段。仅在用户明确要求计划、必须披露风险或跨仓库范围、必须定义真实并行 ownership、需要跨会话恢复，或长任务需要方向性进度时展示短计划。
 
-## Repository boundaries
+## 托管工作流（Managed Workflow）与 agent
 
-This repository only maintains root-level `wuyong-*` skill source registered in `wuyong-skill-versions.md`.
+仅在显式 workflow、bounded loop 或持久化请求、跨会话恢复、多个真实独立且需要协调的 work units，或带持久化证据的有界恢复中使用 Managed Workflow。Direct Execution 保持无 artifact。
 
-Do not create, restore, or search for non-`wuyong-*` local skill source. Do not vendor third-party skills. External skill information belongs in `EXTERNAL_SKILLS.md`, `upstream-audits/`, or `external-projects/`.
+并发只用于没有共享写状态或路径冲突的独立 work units。每次派发必须绑定 owned paths、dependencies、acceptance criteria、唯一 `assignment_id`，以及真实的 `runtime_agent_id` 或 `spawn_call_id`。
 
-Version source of truth is the fenced JSON registry in `wuyong-skill-versions.md`, followed by each skill's `VERSION`. `registry/wuyong-skill-capabilities.json` is derived metadata.
+没有真实 delegation 能力时，自动由单 agent 继续执行。只有用户明确把真实并行设为硬前提时才报告 `blocked`。不得把角色扮演或同会话模拟表示为真实 subagent 证据。Worker agent 不 commit、不 push。
 
-## Claude Code behavior
+## 工程行为
 
-Keep changes small and scoped. Preserve README as the first AI entry file; `AGENTS.md` and `CLAUDE.md` are short execution-rule files, not replacements for README.
+处理 bug 时，在推测修复前先复现失败或建立可信失败信号。每次验证一个主要假设，完成最小安全修复，并运行回归验证。
 
-Do not automatically commit or push. Do not run `git push --force`.
+发现并复用项目原生测试结构，不强制统一的 `test/` 根目录。原生结构可以是 `tests/`、`test/`、`src/test/java/`、`src/test/kotlin/`、`*.spec.ts`、`*.test.ts`、`*_test.go`、Rust inline tests、CMake test targets 或 `*.Tests` projects。
 
-Do not write secrets, tokens, cookies, passwords, private keys, or private session material.
+行为修改必须有 source/test mapping、有效替代验证或明确的 `waived_by_user` 范围。Waiver 不得描述为 verified。
 
-Do not put raw terminal output, terminal transcripts, screenshots, traces, raw logs, JSON dumps, or binary artifacts into Markdown context files.
+普通小改动由实施者自审 diff、相关测试和明显影响。公共接口或协议、持久化格式、安全/认证/权限、并发或资源生命周期、数据迁移、大范围跨模块重构、合并/发布准备，或用户明确要求时，必须进行独立 review。
 
-Do not present role play inside one Claude session as real subagent evidence.
+`Superpowers` 只作为遗留输入标记处理：
 
-## Commands
+```yaml
+legacy_request: superpowers
+normalized_to: wizard-strict-execution
+external_provider_called: false
+```
 
-Use the root healthcheck for repository-level validation:
+归一化后遵循当前 Wizard 合同，不建立独立的 Superpowers 执行路径或依赖。
+
+## 仓库边界
+
+本仓库只维护 `wuyong-skill-versions.md` 中登记的根级 `wuyong-*` skill 源码。不得创建、恢复或搜索非 `wuyong-*` 本地 skill 源码，也不得 vendor 第三方 skill。
+
+`wuyong-skill-versions.md` 中的 fenced JSON registry 是版本 source of truth，其次是各 skill 的 `VERSION`。`registry/wuyong-skill-capabilities.json` 是生成的 metadata。
+
+变更必须小而明确。保持 README 的第一 AI 入口角色；`AGENTS.md` 和 `CLAUDE.md` 是执行规则文件，不替代 README。不得写入 secret、credential 或私有 session 材料。
+
+原始日志、终端 transcript、trace、截图、视频、JSON dump 和二进制证据不得写入 Markdown context。持久化 route 把摘要、handoff、manifest 和链接放入 `CONTEXT_ROOT`，把原始证据放入 `ARTIFACT_ROOT`。
+
+## 验证
+
+纯文档变更使用根级 healthcheck：
 
 ```bash
 python3 scripts/run_all_checks.py --mode quick
 ```
 
-For broader validation, use the matching command:
+更广泛的变更使用匹配的检查：
 
 ```bash
-python3 scripts/run_all_checks.py --mode full --format json
+python3 scripts/validate_skills.py
 python3 scripts/wuyong_skill_versions.py verify
-python3 scripts/wuyong_skill_versions.py verify --check-installed
 python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_skill_capability_registry.py --check
 python3 scripts/run_trigger_eval_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
+python3 scripts/run_all_checks.py --mode full --format json --summary-only
 ```
 
-Only run install checks when the change or user request needs install validation:
+存在 diff 时，在最终收口前检查其影响。完成声明必须列出实际运行的命令和结果。未运行验证时写明 `unverified`；不得把 partial、blocked、failed、waived 或缺少证据描述为 pass。
 
-```bash
-python3 scripts/run_all_checks.py --include-install
-python3 scripts/run_all_checks.py --include-current-install
-```
+## Git 与 release 策略
 
-## Editing rules
+默认不 commit、不 push。除非用户直接要求创建分支，否则不得创建分支。禁止 force push。
 
-New repo-managed skills must follow `CUSTOM_SKILL_SPEC.md`: root-level `wuyong-*` directory, `SKILL.md`, `VERSION`, `skill.capability.json`, and `wuyong-skill-versions.md` registration.
+用户直接要求 commit、push 或两者，即只授权所点名的动作和范围。仅在 package 含义不清、包含未授权路径，或请求动作未获授权时再次询问。
 
-If you modify skill files, capability metadata, generated registries, prompt packs, selftests, or validation scripts, run the corresponding selftests and registry checks.
-
-When there is a diff, do a change impact review before final response. Confirm the diff is minimal, matches the user request, does not change public entry behavior, and does not broaden install or release behavior accidentally.
-
-## Validation
-
-Completion claims must include the validation commands actually run and their results.
-
-If validation was not run, state `unverified`. If validation is partial, blocked, or failed, do not call it pass.
-
-For documentation-only changes to `README.md`, `AGENTS.md`, or `CLAUDE.md`, `python3 scripts/run_all_checks.py --mode quick` is usually enough unless the content change touches registry, metadata, prompt packs, skill behavior, install logic, or selftest logic.
-
-## Evidence and context
-
-`CONTEXT_ROOT` is Markdown-only: summaries, handoffs, manifests, compressed observations, and artifact links.
-
-`ARTIFACT_ROOT` stores raw evidence.
-
-`KNOWLEDGE_ROOT` is proposal-first by default.
-
-Do not write raw evidence into Markdown context. Do not write secrets anywhere. If evidence is missing, mark the claim unverified or blocked.
-
-## Git and release branch policy
-
-Work from the requested release branch when the user names one. Do not create a new branch unless the user gives a direct branch-creation command. If the user asks to work on a specific release branch, stay on that release branch instead of creating a protective or scoped branch by default. `main` is an allowed commit and push target when the user explicitly authorizes committing and pushing `main`; do not create a branch only to avoid `main`.
-
-Default state is no commit and no push. Commit and push require explicit user authorization. A direct user instruction such as `commit`, `push`, or `commit and push main` counts as authorization for the named action(s); ask for extra confirmation only when scope is ambiguous, when commit and push were not both explicitly requested, or when the package would include unauthorized paths. Force push remains prohibited.
-
-For fixes based on a `release/V*` branch, obey the Forward Sync Gate before touching higher release branches:
+基于旧 `release/V*` 的修复在触及更高 release branch 前先运行 Forward Sync plan：
 
 ```bash
 python3 scripts/wuyong_forward_sync.py plan --base <Vx.y>
 ```
 
-Without confirmation, do not checkout, cherry-pick, write worktrees, commit, or push higher-version release branches.
+未经明确授权，不得 checkout、cherry-pick、创建 worktree、commit 或 push 更高版本 release branch。
 
-If the user asks to continue a six-digit task number, do not execute directly. First run the task context resume / preflight protocol and only proceed after the resume gate is satisfied.
+## 完成答复
 
-## Completion response
+最终答复默认使用简体中文，并包含：
 
-Final response should include:
+- 实际修改；
+- 变更文件；
+- 验证命令和结果；
+- 存在时的剩余风险或 `unverified` 项。
 
-- Summary of changes
-- Files changed
-- Validation commands and results
-- Important decisions
-- Risks / Unverified items
-
-State explicitly when README remains the AI first entry, `wuyong-task-wizard` remains the only public entry, the main menu remains the authorized six-item menu with no seventh item added, and no third-party source was vendored.
+相关时说明 README 仍是 AI 第一入口、`wuyong-task-wizard` 仍是唯一公开入口，且未 vendor 第三方源码。

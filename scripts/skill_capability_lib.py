@@ -55,7 +55,6 @@ DISCOVERABLE_CONTRACTS = {
     "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
     "wuyong-check-version": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=check-version"},
     "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
-    "wuyong-optimize-test": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=test-cochange"},
     "wuyong-loop-task": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=bounded-loop"},
     "wuyong-habit-ultra": {"public_modifier": True, "normalization_target": "task-wizard+habit_profile=ultra"},
 }
@@ -721,7 +720,7 @@ def skill_source_files(root: Path, item: dict[str, Any]) -> list[Path]:
 
             files.append(path)
 
-    for dirname in ("references", "templates", "scripts", "supervisor"):
+    for dirname in ("references", "templates", "scripts", "supervisor", "internal-runtime"):
 
         files.extend(sorted_files(root, skill_path / dirname))
 
@@ -836,6 +835,24 @@ def skill_selftest_files(root: Path, item: dict[str, Any]) -> list[str]:
 
     files.extend(sorted_files(root, skill_path / "selftests"))
 
+    internal_runtime = skill_path / "internal-runtime"
+
+    if internal_runtime.exists():
+
+        files.extend(
+            path
+            for path in sorted_files(root, internal_runtime)
+            if (
+                "selftest" in path.name.lower()
+                or "self-test" in path.name.lower()
+                or "selftests" in path.parts
+            )
+        )
+
+    if str(item.get("name") or "") == "wuyong-task-wizard":
+
+        files.append(root / "scripts" / "run_optimize_test_gate_selftest.py")
+
     return relative_existing_files(root, files)
 
 
@@ -858,6 +875,19 @@ def skill_required_files(root: Path, item: dict[str, Any]) -> list[str]:
             skill_path / "scripts" / "init_project_runtime.py",
             skill_path / "scripts" / "self-test.sh",
         ]
+        return relative_existing_files(root, required)
+
+    if str(item.get("name") or "") == "wuyong-task-wizard":
+        required = [
+            skill_path / "SKILL.md",
+            skill_path / "VERSION",
+            skill_path / CAPABILITY_FILENAME,
+            skill_path / "internal-runtime" / "test-evidence" / "test_evidence.py",
+            skill_path / "internal-runtime" / "test-evidence" / "selftest.py",
+        ]
+        readme = skill_path / "README.md"
+        if readme.exists():
+            required.append(readme)
         return relative_existing_files(root, required)
 
     required = [
@@ -887,6 +917,12 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
     skill_path = root / str(item.get("path") or "")
 
     path_value = str(item.get("path") or "")
+
+    if str(item.get("name") or "") == "wuyong-task-wizard":
+        return [
+            f"bash {path_value}/scripts/self-test.sh",
+            "python3 scripts/run_optimize_test_gate_selftest.py",
+        ]
 
     if str(item.get("name") or "") == "wuyong-workflow-runtime":
         return [

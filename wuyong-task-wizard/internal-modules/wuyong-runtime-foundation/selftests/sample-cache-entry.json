@@ -1,7 +1,13 @@
 {
   "cache_key": "selftest-cache-key",
   "result": {
-    "one_line_result": "selftest result"
+    "assignment_id": "assignment-selftest",
+    "one_line_result": "selftest result",
+    "result_reference": "artifact://selftest/result.json",
+    "run_id": "run-selftest",
+    "runtime_agent_id": "agent-1",
+    "status": "done",
+    "work_unit_id": "wu-readonly-1"
   },
   "status": "done"
 }

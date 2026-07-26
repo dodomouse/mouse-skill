@@ -11,7 +11,6 @@ EXPECTED = {
     "wuyong-business-map": (False, True, False, True, "task-wizard+route_modifier=business-map"),
     "wuyong-check-version": (False, True, False, True, "task-wizard+route_modifier=check-version"),
     "wuyong-workflow-runtime": (False, True, True, True, "task-wizard+route_modifier=workflow-runtime"),
-    "wuyong-optimize-test": (False, True, False, True, "task-wizard+route_modifier=test-cochange"),
     "wuyong-loop-task": (False, True, True, True, "task-wizard+route_modifier=bounded-loop"),
     "wuyong-habit-ultra": (False, True, True, True, "task-wizard+habit_profile=ultra"),
 }

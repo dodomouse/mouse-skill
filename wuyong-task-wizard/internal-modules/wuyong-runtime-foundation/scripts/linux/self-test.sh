@@ -45,6 +45,8 @@ require_file "$code_root/agent_result_cache.py"
 require_file "$code_root/runner_primitives.py"
 require_file "$runtime_root/runtime.sqlite"
 
+python3 "$skill_dir/selftests/test_runtime_contract.py"
+
 require_contains "$code_root/runtime.policy.json" "worker agents commit"
 require_contains "$code_root/runtime.policy.json" "old Supervisor runtime scheduler"
 require_contains "$code_root/runtime.policy.json" "raw evidence in codex_context"
@@ -75,7 +77,6 @@ import json,sys
 data=json.load(open(sys.argv[1]))
 assert data["status"] == "blocked_by_default", data
 PY
-python3 "$ctl" --runtime-root "$runtime_root" spawn ingest-result --run-id "$run_id" --result "$code_root/selftests/sample-worker-result.json" --format json >"$tmp_root/ingest.json"
 python3 "$ctl" --runtime-root "$runtime_root" cache store --result "$code_root/selftests/sample-worker-result.json" --format json >"$tmp_root/cache-store.json"
 python3 "$ctl" cache lookup --cache-key selftest-cache-key --runtime-root "$runtime_root" --format json >"$tmp_root/cache-lookup.json"
 python3 "$ctl" --runtime-root "$runtime_root" cache invalidate --scope selftest --reason selftest --format json >"$tmp_root/cache-invalidate.json"

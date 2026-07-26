@@ -207,9 +207,7 @@
       "wuyong-knowledge-router",
       "wuyong-knowledge-distiller",
       "wuyong-evidence-guardian",
-      "wuyong-policy-enforcer",
-      "wuyong-verification-orchestrator",
-      "wuyong-change-impact-reviewer"
+      "wuyong-policy-enforcer"
     ],
     "compatible_skills": [
       "wuyong-code-map"

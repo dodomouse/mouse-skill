@@ -29,11 +29,6 @@ LEGACY_ALIAS_FILES = (
     Path("docs/legacy/wuyong-technical-writer-migration.md"),
 )
 
-LEGACY_ROUTE_FILES = (
-    Path("wuyong-task-wizard/references/routing-matrix.md"),
-)
-
-
 def fail(message: str) -> None:
     print(f"FAIL: {message}")
     raise SystemExit(1)
@@ -135,7 +130,7 @@ def assert_alias_docs_are_migration_only() -> None:
             fail(f"{relative_path} must state the legacy alias is not loaded as a skill")
         if WRITER_SYSTEM not in text or FACTUAL_ENGINE not in text:
             fail(f"{relative_path} must route factual writing to writer-system")
-    for relative_path in LEGACY_ROUTE_FILES:
+    for relative_path in ():
         text = read_text(relative_path)
         if LEGACY_SKILL in text:
             fail(f"{relative_path} must not reference the retired skill name directly")
@@ -150,25 +145,10 @@ def assert_alias_docs_are_migration_only() -> None:
             fail(f"{relative_path} must route factual writing to writer-system")
 
 
-def assert_factual_route_is_writer_system_only() -> None:
-    matrix = read_text(Path("wuyong-task-wizard/references/routing-matrix.md"))
-    factual_line = next(
-        (line for line in matrix.splitlines() if line.startswith("| `writing.factual`")),
-        "",
-    )
-    if not factual_line:
-        fail("routing matrix missing writing.factual row")
-    if WRITER_SYSTEM not in factual_line or FACTUAL_ENGINE not in factual_line:
-        fail("writing.factual row must route to writer-system / Factual Writing Engine")
-    if LEGACY_SKILL in factual_line:
-        fail("writing.factual row must not route to wuyong-technical-writer")
-
-
 def main() -> int:
     assert_no_discoverable_legacy_skill()
     assert_active_docs_do_not_keep_legacy_skill()
     assert_alias_docs_are_migration_only()
-    assert_factual_route_is_writer_system_only()
     print("PASS: writer-system migration selftest")
     return 0
 

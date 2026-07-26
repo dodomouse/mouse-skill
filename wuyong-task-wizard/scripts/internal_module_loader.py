@@ -18,21 +18,15 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-skill-auditor",
-        "wuyong-verification-orchestrator",
         "wuyong-closeout-sync",
     ),
     "bugfix": (
         "wuyong-slice-contract",
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
-        "wuyong-bugfix-discipline",
-        "wuyong-diagnose-loop",
-        "wuyong-tdd-slice",
         "wuyong-operation-guardrails",
         "wuyong-policy-enforcer",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "code-analysis": (
@@ -45,8 +39,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-testcase-normalizer",
         "wuyong-evidence-guardian",
         "wuyong-knowledge-router",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-codereview",
         "wuyong-closeout-sync",
     ),
@@ -58,8 +50,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-interface-designer",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "small-task": (
@@ -70,8 +60,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-vertical-slice-planner",
         "wuyong-policy-enforcer",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "small-task.diagram": (
@@ -83,8 +71,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-policy-enforcer",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "large-playdown": (
@@ -97,8 +83,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-task-playdown",
         "wuyong-policy-enforcer",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "large-playdown.diagram": (
@@ -111,8 +95,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-policy-enforcer",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "takeover": (
@@ -122,8 +104,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-policy-enforcer",
         "wuyong-operation-guardrails",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "takeover.diagram": (
@@ -134,8 +114,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-operation-guardrails",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "closeout": (
@@ -145,29 +123,12 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-evidence-guardian",
         "wuyong-knowledge-router",
         "wuyong-knowledge-distiller",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-codereview",
         "wuyong-closeout-sync",
     ),
     "closeout.diagram": (
         "wuyong-evidence-guardian",
         "wuyong-diagram-designer",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
-        "wuyong-closeout-sync",
-    ),
-    "execution.test-cochange": (
-        "wuyong-slice-contract",
-        "wuyong-context-budgeter",
-        "wuyong-correction-memory",
-        "wuyong-policy-enforcer",
-        "wuyong-tdd-slice",
-        "wuyong-testcase-normalizer",
-        "wuyong-ci-adapter",
-        "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
     "execution.runtime": (
@@ -178,10 +139,12 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-runtime-foundation",
         "wuyong-runtime-execution",
         "wuyong-evidence-guardian",
-        "wuyong-verification-orchestrator",
-        "wuyong-change-impact-reviewer",
         "wuyong-closeout-sync",
     ),
+}
+
+INTERNAL_RUNTIME_ROUTES: dict[str, str] = {
+    "execution.test-evidence": "internal-runtime/test-evidence",
 }
 
 ROUTE_ALIASES = {
@@ -195,7 +158,7 @@ ROUTE_ALIASES = {
     "playdown": "large-playdown",
     "analysis": "code-analysis",
     "diagram": "code-analysis.diagram",
-    "test-cochange": "execution.test-cochange",
+    "test-evidence": "execution.test-evidence",
     "runtime": "execution.runtime",
 }
 
@@ -368,7 +331,7 @@ def route_declared_for(route_id: str, declared_routes: set[str]) -> bool:
         compatible.add("large-task")
     if route_id.startswith("closeout"):
         compatible.add("publish")
-    if route_id == "execution.test-cochange":
+    if route_id == "execution.test-evidence":
         compatible.update({"bugfix", "small-task", "closeout", "publish", "code-analysis", "control-plane"})
     return bool(compatible & declared_routes)
 
@@ -485,7 +448,7 @@ def validate_registry(wizard_root: Path) -> dict[str, Any]:
         unknown_declared_routes = sorted(
             route
             for route in declared_routes
-            if normalize_registry_route(route) not in ROUTE_MODULES and route not in DERIVED_OR_COMPATIBLE_REGISTRY_ROUTES
+            if normalize_registry_route(route) not in ROUTE_MODULES and normalize_registry_route(route) not in INTERNAL_RUNTIME_ROUTES and route not in DERIVED_OR_COMPATIBLE_REGISTRY_ROUTES
         )
         if unknown_declared_routes:
             problems.append(f"{module_id}: registry declares routes not covered by loader: {unknown_declared_routes}")
@@ -544,6 +507,9 @@ def validate_registry(wizard_root: Path) -> dict[str, Any]:
             topo_order(module_id, modules)
         except Exception as exc:  # noqa: BLE001
             problems.append(f"{module_id}: dependency resolution failed: {exc}")
+    for route_id, internal_runtime_rel in INTERNAL_RUNTIME_ROUTES.items():
+        if not (wizard_root / internal_runtime_rel).is_dir():
+            problems.append(f"route {route_id}: internal runtime path not found: {internal_runtime_rel}")
     for route_id, module_ids in ROUTE_MODULES.items():
         missing = [name for name in module_ids if name not in modules]
         if missing:
@@ -563,7 +529,7 @@ def validate_registry(wizard_root: Path) -> dict[str, Any]:
         "declared_internal_module_count": declared_count,
         "internal_module_count": len(modules),
         "skill_files_under_internal_modules": skill_files,
-        "route_count": len(ROUTE_MODULES),
+        "route_count": len(ROUTE_MODULES) + len(INTERNAL_RUNTIME_ROUTES),
         "problems": problems,
         "warnings": warnings,
     }
@@ -621,6 +587,25 @@ def command_resolve(wizard_root: Path, module_id: str) -> dict[str, Any]:
 
 def command_route(wizard_root: Path, route_id: str) -> dict[str, Any]:
     normalized = normalize_route(route_id)
+    internal_runtime_rel = INTERNAL_RUNTIME_ROUTES.get(normalized)
+    if internal_runtime_rel is not None:
+        internal_runtime_path = wizard_root / internal_runtime_rel
+        if not internal_runtime_path.is_dir():
+            return {
+                "status": "blocked",
+                "route_id": route_id,
+                "normalized_route_id": normalized,
+                "reason": f"internal runtime path not found: {internal_runtime_rel}",
+            }
+        return {
+            "status": "PASS",
+            "route_id": route_id,
+            "normalized_route_id": normalized,
+            "internal_runtime_path": str(internal_runtime_path),
+            "records": [],
+            "module_bodies_loaded": 0,
+            "loaded_module_count": 0,
+        }
     module_ids = list(ROUTE_MODULES.get(normalized, ()))
     if not module_ids:
         return {"status": "route_not_found", "route_id": route_id, "normalized_route_id": normalized}

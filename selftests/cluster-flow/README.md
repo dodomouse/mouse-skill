@@ -23,6 +23,6 @@ hmex-intake
 
 Generated output goes to a temporary directory unless `--keep-output` is provided.
 
-v0.8 execution skills do not enter the synthetic flow default chain. Real Worker stages can later attach `wuyong-tdd-slice`, `wuyong-diagnose-loop`, `wuyong-operation-guardrails`, and `wuyong-knowledge-distiller` after planning.
+Wizard 内建的 Bug/Test 规则不进入 synthetic flow 默认链；真实 Worker 阶段按风险使用这些规则，并仅在路由需要时加载保留的 `wuyong-operation-guardrails` 和 `wuyong-knowledge-distiller`。
 
 For `v1.0-rc1`, this selftest is part of the release healthcheck through `scripts/run_all_checks.py`.

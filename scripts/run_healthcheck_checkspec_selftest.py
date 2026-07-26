@@ -16,6 +16,21 @@ from run_all_checks import CheckSpec, normalize_check_spec, run_named_checks
 def main() -> int:
     problems: list[str] = []
 
+    quick_check_names = {
+        normalize_check_spec(check).name for check in run_all_checks.quick_checks()
+    }
+    required_task_context_checks = {
+        "task-context-selftest",
+        "internal-module-routing-selftest",
+        "strong-model-wizard-residual-selftest",
+    }
+    missing_task_context_checks = sorted(required_task_context_checks - quick_check_names)
+    if missing_task_context_checks:
+        problems.append(
+            "Quick plan must keep Task Context direct, registry reachability, and residual checks: "
+            + ", ".join(missing_task_context_checks)
+        )
+
     planned = [
         ("tuple-ok", [sys.executable, "-c", "print('tuple ok')"]),
         CheckSpec("spec-ok", [sys.executable, "-c", "print('spec ok')"], timeout_seconds=5),
@@ -50,9 +65,37 @@ def main() -> int:
     )
     if [item["name"] for item in serial] != ["serial-a", "serial-b"] or any(item["status"] != "PASS" for item in serial):
         problems.append("parallel_safe=False should still run checks sequentially and preserve order")
-    adaptive_habit = normalize_check_spec(run_all_checks.CODEXMGR_ADAPTIVE_HABIT_SELFTEST)
-    if adaptive_habit.parallel_safe:
-        problems.append("codexmgr adaptive habit selftest must run outside parallel segments")
+    delegation_contract = normalize_check_spec(run_all_checks.CODEXMGR_DELEGATION_CONTRACT_SELFTEST)
+    if delegation_contract.parallel_safe:
+        problems.append("codexmgr delegation contract selftest must run outside parallel segments")
+
+    composite_audits = [
+        normalize_check_spec(check)
+        for check in run_all_checks.default_checks_raw(
+            include_composite_audit=True,
+            include_current_install=False,
+        )
+        if normalize_check_spec(check).name == "audit-with-all-selftests"
+    ]
+    if len(composite_audits) != 1:
+        problems.append("Full plan must contain exactly one audit-with-all-selftests composite check")
+    else:
+        composite_audit = composite_audits[0]
+        if composite_audit.parallel_safe:
+            problems.append("audit-with-all-selftests must run outside parallel segments")
+        composite_command = composite_audit.command
+        if not isinstance(composite_command, list):
+            problems.append("audit-with-all-selftests command must use argv form")
+        else:
+            if "--include-supervisor-removed-contract-selftest" not in composite_command:
+                problems.append("audit-with-all-selftests must keep supervisor-removed-contract coverage")
+            retired_flags = {
+                "--include-task-wizard-supervisor-flag-selftest",
+                "--include-task-wizard-supervisor-worker-mode-selftest",
+            }
+            leaked_flags = sorted(retired_flags & set(composite_command))
+            if leaked_flags:
+                problems.append(f"audit-with-all-selftests retains retired Supervisor flags: {leaked_flags}")
 
     filtered = [
         check

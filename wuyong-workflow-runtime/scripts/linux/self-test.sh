@@ -98,10 +98,10 @@ require_file "scripts/workflow_orchestrator.py"
 require_file "scripts/workflow_wizard_bridge.py"
 require_file "scripts/workflowd.py"
 require_file "scripts/auto_agent_driver.py"
-require_file "../scripts/run_workflow_runtime_release_readiness.py"
+require_file "scripts/release_readiness.py"
 
 version="$(tr -d '\r\n' < "$skill_dir/VERSION")"
-[[ "$version" == "1.5" ]] || fail "VERSION must be 1.5"
+[[ "$version" == "2.0" ]] || fail "VERSION must be 2.0"
 
 cd "$repo_dir"
 python3 scripts/validate_skill_capabilities.py --schema >/dev/null
@@ -114,12 +114,18 @@ require_contains "SKILL.md" "no-runtime-artifact"
 require_contains "SKILL.md" "contract-required"
 require_contains "SKILL.md" "full-runtime"
 require_contains "SKILL.md" "active_slice_limit: 1"
-require_contains "SKILL.md" "requested_habit_profile: lite | full | ultra | auto"
-require_contains "SKILL.md" "habit_profile_authority: wuyong-habit"
 require_contains "SKILL.md" "wuyong-runtime-foundation.spawn-driver"
 require_contains "SKILL.md" "runtime_agent_id|spawn_call_id"
 require_contains "SKILL.md" "role checklist"
+require_contains "SKILL.md" "delegation_decision: single_agent_fallback"
+require_contains "SKILL.md" "real_parallel_required=true"
 require_contains "SKILL.md" "## Bounded Recovery"
+require_contains "SKILL.md" "max_iterations: 10"
+require_contains "SKILL.md" "same_failure_limit: 3"
+require_contains "SKILL.md" "no_progress_limit: 2"
+require_contains "SKILL.md" "failure fingerprint"
+require_contains "SKILL.md" "unknown-outcome reconciliation"
+require_contains "SKILL.md" "evidence links"
 require_contains "SKILL.md" "## Resume 与 Evidence"
 require_contains "SKILL.md" "partial|blocked|unverified"
 require_contains "SKILL.md" "completion_authority: Verification Gate"
@@ -1933,12 +1939,6 @@ fi
 if find "$runtime_root" -type f -name '*.json' -print0 | xargs -0 grep -F '"verified_completion": true' >/dev/null 2>&1; then
   fail "cache or workflow result marked verified_completion=true"
 fi
-forbidden_pattern='Open''Test|open''test|OPEN''_TEST|open''-test'
-specific_name_grep="$tmp_root/specific-name-grep.txt"
-if grep -RniE --exclude-dir=.git --exclude-dir=__pycache__ --exclude-dir=codex_artifact --exclude-dir=codex_context "$forbidden_pattern" "$repo_dir" >"$specific_name_grep" 2>/dev/null; then
-  cat "$specific_name_grep" >&2
-  fail "forbidden project-specific term found"
-fi
 if grep -R "external-agent-driver" "$workflow_root" | grep -v "external-agent-driver_enabled" >/dev/null 2>&1; then
   :
 fi
@@ -1960,6 +1960,6 @@ PY
 
 cd "$repo_dir"
 python3 scripts/sync_skill_capabilities.py --skill wuyong-workflow-runtime --check >/dev/null
-python3 scripts/run_workflow_runtime_release_readiness.py >/dev/null
+python3 wuyong-workflow-runtime/scripts/release_readiness.py >/dev/null
 
 echo "PASS: wuyong-workflow-runtime self-test"

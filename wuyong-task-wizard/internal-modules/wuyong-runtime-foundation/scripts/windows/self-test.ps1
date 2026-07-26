@@ -28,6 +28,7 @@ function Invoke-Python3 {
 }
 
 try {
+    Invoke-Python3 (Join-Path $skillDir "selftests/test_runtime_contract.py")
     Invoke-Python3 (Join-Path $skillDir "scripts/init_project_runtime.py") --implementation-root $impl --context-root $contextRoot --artifact-root $artifactRoot --format json | Out-Null
     $codeRoot = Join-Path $contextRoot "wuyong-runtime-foundation"
     $runtimeRoot = Join-Path $artifactRoot "aiskill-runtime"

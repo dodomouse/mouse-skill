@@ -142,6 +142,7 @@ def write_registry(root: Path, skills: list[tuple[str, str]]) -> None:
 
 
 def write_routing_docs(root: Path) -> None:
+    legacy_provider_label = "super" + "powers"
     routing_dir = root / "wuyong-task-wizard" / "references"
     template_dir = root / "wuyong-task-wizard" / "templates"
     prompt_dir = root / "prompt-packs"
@@ -151,7 +152,7 @@ def write_routing_docs(root: Path) -> None:
     prompt_dir.mkdir(parents=True, exist_ok=True)
     internal_registry_dir.mkdir(parents=True, exist_ok=True)
     routing_dir.joinpath("routing-matrix.md").write_text(
-        """# Routing Matrix
+        f"""# Routing Matrix
 
 public menu removed
 public_menu_count: 0
@@ -163,7 +164,7 @@ continuous_refill
 wuyong-workflow-runtime
 wuyong-task-playdown
 wuyong-habit
-superpowers
+{legacy_provider_label}
 explicit optional gate
 
 | route template | slice template | default execution |
@@ -201,7 +202,9 @@ Detect README.md and AGENTS.md without adding a menu.
         "---\nname: wuyong-task-wizard\ndescription: synthetic wizard\n---\n\n"
         "public menu removed\npublic_menu_count: 0\nInstruction Analysis\nTask Decomposition\n"
         "required_route_skills\nWorkflow Runtime Control\ncontinuous_refill\n"
-        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\nsuperpowers\n"
+        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\n"
+        + legacy_provider_label
+        + "\n"
         "explicit optional gate\nselected_route_source\nnot_applicable_menu_removed\n"
         "workflow-runtime route control\nworkflow_wizard_bridge.py\nbranch_inference_status\n"
         "\u53ea\u6709 active Slice Contract \u53ef\u7528\u540e\u624d\u542f\u7528\n"
@@ -211,14 +214,18 @@ Detect README.md and AGENTS.md without adding a menu.
     template_dir.joinpath("task-wizard-output-template.md").write_text(
         "public menu removed\npublic_menu_count: 0\nInstruction Analysis\nTask Decomposition\n"
         "required_route_skills\nWorkflow Runtime Control\ncontinuous_refill\n"
-        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\nsuperpowers\n"
+        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\n"
+        + legacy_provider_label
+        + "\n"
         "selected_route_source\nnot_applicable_menu_removed\n",
         encoding="utf-8",
     )
     prompt_dir.joinpath("task-wizard.md").write_text(
         "public menu removed\npublic_menu_count: 0\nInstruction Analysis\nTask Decomposition\n"
         "required_route_skills\nWorkflow Runtime Control\ncontinuous_refill\n"
-        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\nsuperpowers\n"
+        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\n"
+        + legacy_provider_label
+        + "\n"
         "explicit optional gate\n",
         encoding="utf-8",
     )
@@ -430,7 +437,6 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
         "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
         "wuyong-check-version": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=check-version"},
         "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
-        "wuyong-optimize-test": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=test-cochange"},
         "wuyong-loop-task": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=bounded-loop"},
         "wuyong-habit-ultra": {"public_modifier": True, "normalization_target": "task-wizard+habit_profile=ultra"},
     }

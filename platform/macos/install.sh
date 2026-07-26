@@ -9,8 +9,6 @@ if [[ "${WUYONG_SKIP_EXTERNAL_DEPENDENCIES:-0}" == "1" ]]; then
   skip_external_dependencies=true
 fi
 offline_external_dependencies=false
-with_superpowers=false
-superpowers_only=false
 install_scope="user"
 installer_args=()
 
@@ -30,22 +28,6 @@ while (($#)); do
       ;;
     --offline-external-dependencies)
       offline_external_dependencies=true
-      shift
-      ;;
-    --with-superpowers)
-      with_superpowers=true
-      shift
-      ;;
-    --check-superpowers)
-      with_superpowers=true
-      superpowers_only=true
-      external_dependency_mode="check"
-      shift
-      ;;
-    --plan-superpowers-install)
-      with_superpowers=true
-      superpowers_only=true
-      external_dependency_mode="plan"
       shift
       ;;
     --scope)
@@ -103,12 +85,6 @@ if [[ "$skip_external_dependencies" != true ]]; then
   )
   if [[ "$offline_external_dependencies" == true ]]; then
     bootstrap_args+=(--offline)
-  fi
-  if [[ "$superpowers_only" == true ]]; then
-    bootstrap_args+=(--provider superpowers)
-  elif [[ "$with_superpowers" == true ]]; then
-    bootstrap_args+=(--provider cli-anything --provider ralph-loop)
-    bootstrap_args+=(--provider superpowers)
   fi
   "$python_cmd" "${bootstrap_args[@]}"
 fi

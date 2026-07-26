@@ -248,8 +248,9 @@ def run_selftest() -> dict[str, Any]:
     required_source_markers = {
         "wizard-skill": (
             "Direct Execution",
-            "不强制 6 位任务编号",
-            "Direct Execution 不因未创建这些目录而阻断最终回复",
+            "Direct Execution 默认不输出或保存计划",
+            "不创建任务号、`codex_context`、`codex_artifact`",
+            "多阶段长任务需要持久化状态和 Evidence",
         ),
         "wizard-output-template": (
             "final_output_artifact_copies",
@@ -258,7 +259,10 @@ def run_selftest() -> dict[str, Any]:
         ),
         "task-wizard-prompt-pack": (
             "Direct Execution",
-            "不得强制 workflow artifact、任务号、context/artifact root 或 closeout copy",
+            "Direct Execution 固定为零可见/持久化计划",
+            "零 runtime artifact",
+            "不分配任务号，不创建 context/artifact root，不写 closeout copy",
+            "跨会话恢复、多阶段持久化",
         ),
         "closeout-module": (
             "Final Output Persistence Gate",

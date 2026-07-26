@@ -68,12 +68,24 @@
     "next_on_demand_reads": []
   },
   "habit_reentry_gate": {
-    "habit_reentry_required": true,
+    "habit_reentry_required": false,
     "previous_habit_status_reusable": false,
-    "next_habit_mode": "",
-    "next_agent_floor": 2,
-    "reentry_action": "reuse-confirmed | respawn-required | blocked",
-    "continuation_allowed": false
+    "parallel_mode": "single_agent | parallel_independent",
+    "real_parallel_required": false,
+    "delegation_decision": "real_delegation | single_agent_fallback | blocked",
+    "delegation_evidence": [
+      {
+        "assignment_id": "",
+        "runtime_agent_id_or_spawn_call_id": "",
+        "work_unit_id": "",
+        "status": "",
+        "result_reference": ""
+      }
+    ],
+    "compatibility_agent_count": 0,
+    "compatibility_agent_target": "not_applicable",
+    "reentry_action": "reuse-confirmed | continue-single-agent | blocked-real-parallel-required | blocked-by-runtime-state",
+    "continuation_allowed": true
   },
   "closeout": {
     "printed_task_no": false,

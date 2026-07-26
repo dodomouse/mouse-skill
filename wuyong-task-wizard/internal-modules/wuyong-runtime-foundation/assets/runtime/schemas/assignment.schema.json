@@ -1,0 +1,52 @@
+{
+  "description": "runtime_agent_id or spawn_call_id must be non-empty before an assignment becomes inflight.",
+  "properties": {
+    "acceptance": {
+      "type": "array"
+    },
+    "assignment_id": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "dependencies": {
+      "type": "array"
+    },
+    "integration_owner": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "owned_paths": {
+      "type": "array"
+    },
+    "result_reference": {
+      "type": "string"
+    },
+    "runtime_agent_id": {
+      "type": "string"
+    },
+    "spawn_call_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "work_unit_id": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "work_unit_id",
+    "owned_paths",
+    "dependencies",
+    "acceptance",
+    "integration_owner",
+    "assignment_id",
+    "runtime_agent_id",
+    "spawn_call_id",
+    "status",
+    "result_reference"
+  ],
+  "schema_version": "1.0",
+  "type": "object"
+}

@@ -4,7 +4,7 @@
 
 非 skill 的外部上游项目放在 [external-projects/](./external-projects/)。例如 TACO 不是可安装 skill，本仓只在 `external-projects/taco-observational-context-compression.md` 和 `upstream-audits/taco-observational-context-compression.md` 记录 no-vendor 采用关系。
 
-如果 AI 被要求安装外部 skill，应优先使用下面列出的官方页面、GitHub 链接或安装命令。运行 mouse-skill 根 `install.*` 默认只授权 required provider（CLI-Anything、Ralph Loop）的 detect/install-missing/verify；Superpowers 必须通过 `--with-superpowers` 显式选择。所有 provider 仍遵守固定来源、只补缺失、已安装不升级、安装后复验和 fail-closed。
+如果 AI 被要求安装外部 skill，应优先使用下面列出的官方页面、GitHub 链接或安装命令。运行 mouse-skill 根 `install.*` 只处理当前安装合同明确列出的外部依赖；已移除外部方法不属于安装、检测或执行范围。
 
 ## Claude Code Top 10 Skills
 
@@ -142,22 +142,12 @@ multica daemon status
 
 TACO 属于非 skill 外部项目：<https://github.com/multimodal-art-projection/TACO>。它只作为 observational context compression 的设计参考，不写成可安装 skill，不复制源码，不放入本文件的安装清单；维护入口见 [external-projects/](./external-projects/)。
 
-### superpowers
+### 已移除外部方法
 
-- 官方仓库：<https://github.com/obra/superpowers>
-- 类型：skills 框架 / skills 集合
-- 作用：提供 brainstorming、plans、TDD、review、workflow 等工程化 skills
-- 按 install kind 分离的审计版本：marketplace plugin `5.1.3`；legacy official copy/clone `6.1.1`，固定 commit `d884ae04edebef577e82ff7c4e143debd0bbec99`
-- Codex canonical identity：`superpowers@openai-curated`
-- 官方 marketplace 安装入口：
-
-```text
-codex plugin add superpowers@openai-curated --json
-```
-
-- 默认安装不检测、安装、注册或校验 Superpowers；显式参数为 `--with-superpowers`、`--check-superpowers`、`--plan-superpowers-install`。
-- marketplace CLI 在显式选择且宿主不可用时，安装器可从官方仓库固定 commit 安装兼容 skill tree；仍须验证 official remote、commit、`skills/using-superpowers/SKILL.md` 与 receipt，且不得覆盖已有安装。
-- 本仓使用边界：native Codex 是默认方法执行者。只有用户显式选择 Superpowers 时才加载 adapter、检查 identity/trust/host catalog 并生成 provider-neutral MethodInvocation；不可用时默认 native fallback，严格“必须使用，否则停止”才阻断。provider 不拥有 Verification/Publish 权限；“目录存在”不等于已选择或已调用。
+- GitHub official source（官方仓库，只读）：<https://github.com/obra/superpowers>
+- 本仓只把该 GitHub 仓库作为历史实现的只读审计来源，用于必要的来源追溯；它不是本仓能力、依赖或执行入口。
+- 本仓不安装、检测、调用、信任、适配或回退到该外部方法，也不记录其安装身份、安装命令、安装参数、固定版本或任何宿主集成信息。
+- 用户提及旧名称时，由当前 `wuyong-task-wizard` 合同处理输入；不得从本节推导安装、检测、调用或兼容行为。
 
 ### Ralph Loop
 

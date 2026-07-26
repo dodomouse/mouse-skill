@@ -44,13 +44,6 @@
     },
     {
       "migration_status": "migrated_to_internal_module",
-      "module_id": "wuyong-bugfix-discipline",
-      "old_skill_name": "wuyong-bugfix-discipline",
-      "owner": "wuyong-task-wizard",
-      "replacement_behavior": "Load internal module wuyong-bugfix-discipline through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-bugfix-discipline as a public Skill."
-    },
-    {
-      "migration_status": "migrated_to_internal_module",
       "module_id": "wuyong-slice-contract",
       "old_skill_name": "wuyong-slice-contract",
       "owner": "wuyong-task-wizard",
@@ -100,20 +93,6 @@
     },
     {
       "migration_status": "migrated_to_internal_module",
-      "module_id": "wuyong-tdd-slice",
-      "old_skill_name": "wuyong-tdd-slice",
-      "owner": "wuyong-task-wizard",
-      "replacement_behavior": "Load internal module wuyong-tdd-slice through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-tdd-slice as a public Skill."
-    },
-    {
-      "migration_status": "migrated_to_internal_module",
-      "module_id": "wuyong-diagnose-loop",
-      "old_skill_name": "wuyong-diagnose-loop",
-      "owner": "wuyong-task-wizard",
-      "replacement_behavior": "Load internal module wuyong-diagnose-loop through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-diagnose-loop as a public Skill."
-    },
-    {
-      "migration_status": "migrated_to_internal_module",
       "module_id": "wuyong-operation-guardrails",
       "old_skill_name": "wuyong-operation-guardrails",
       "owner": "wuyong-task-wizard",
@@ -153,20 +132,6 @@
       "old_skill_name": "wuyong-context-budgeter",
       "owner": "wuyong-task-wizard",
       "replacement_behavior": "Load internal module wuyong-context-budgeter through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-context-budgeter as a public Skill."
-    },
-    {
-      "migration_status": "migrated_to_internal_module",
-      "module_id": "wuyong-verification-orchestrator",
-      "old_skill_name": "wuyong-verification-orchestrator",
-      "owner": "wuyong-task-wizard",
-      "replacement_behavior": "Load internal module wuyong-verification-orchestrator through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-verification-orchestrator as a public Skill."
-    },
-    {
-      "migration_status": "migrated_to_internal_module",
-      "module_id": "wuyong-change-impact-reviewer",
-      "old_skill_name": "wuyong-change-impact-reviewer",
-      "owner": "wuyong-task-wizard",
-      "replacement_behavior": "Load internal module wuyong-change-impact-reviewer through wuyong-task-wizard/scripts/internal_module_loader.py; do not install or activate wuyong-change-impact-reviewer as a public Skill."
     },
     {
       "migration_status": "migrated_to_internal_module",

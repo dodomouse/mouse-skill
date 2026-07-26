@@ -47,12 +47,6 @@ case "$skill_name" in
   wuyong-context-budgeter)
     patterns=("minimal bootstrap" "resume_load_plan" "raw_evidence_loaded" "task_kb_full_loaded")
     ;;
-  wuyong-verification-orchestrator)
-    patterns=("Verification Gate" "acceptance_matrix" "completion_decision" "unverified")
-    ;;
-  wuyong-change-impact-reviewer)
-    patterns=("Change Impact Report" "Diff Purpose Map" "Rollback Plan" "Review Recommendation")
-    ;;
   wuyong-ci-adapter)
     patterns=("detected_ci" "minimal_commands" "full_commands" "ci_failure_mapping")
     ;;

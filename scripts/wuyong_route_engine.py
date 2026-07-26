@@ -1,21 +1,16 @@
 #!/usr/bin/env python3
-"""Deterministic task-wizard route engine.
-
-The engine is metadata-only. It does not start Codex, create worktrees, write
-task state, commit, push, or expose lifecycle actions as public menu choices.
-"""
+"""Deterministic metadata-only routing for the strong-model task wizard."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 from typing import Any
 
 
 PUBLIC_MENU_BRANCHES: dict[int, tuple[str, str]] = {}
-# Public task-wizard menus are removed; route templates are selected by instruction analysis.
-
-ROUTE_TEMPLATE_BRANCHES: dict[str, str] = {
+ROUTE_TEMPLATE_BRANCHES = {
     "healthcheck": "healthcheck",
     "bugfix": "bugfix",
     "code-analysis": "code-analysis",
@@ -23,181 +18,95 @@ ROUTE_TEMPLATE_BRANCHES: dict[str, str] = {
     "large-playdown": "large-playdown",
     "takeover": "takeover",
 }
-
-REMOVED_PUBLIC_MENU_ITEMS: dict[int, tuple[str, str]] = {
-    1: ("\u5065\u5eb7\u68c0\u67e5", "healthcheck"),
-    2: ("\u4fee bug", "bugfix"),
-    3: ("\u5206\u6790\u4ee3\u7801", "code-analysis"),
-    4: ("\u5f00\u53d1\u5c0f\u9879\u76ee / \u5c0f\u4efb\u52a1", "small-task"),
-    5: ("\u5f00\u53d1\u5927\u9879\u76ee / \u957f\u4efb\u52a1", "large-playdown"),
-    6: ("\u627f\u63a5\u5df2\u6709 Codex / \u65e0\u4e0a\u4e0b\u6587\u4efb\u52a1", "takeover"),
-    7: ("\u521b\u5efa agent \u53cb\u597d\u7684\u65b0\u9879\u76ee", "new-project.agent-friendly"),
-    8: ("\u63d0\u4ea4\u5e76 push \u5f53\u524d\u5de5\u7a0b\u4e0e\u77e5\u8bc6\u5e93", "publish.push"),
-}
-REMOVED_LEGACY_MENU_ITEMS: dict[int, tuple[str, str]] = {
-    item: REMOVED_PUBLIC_MENU_ITEMS[item] for item in (7, 8)
+REMOVED_PUBLIC_MENU_ITEMS = {
+    1: ("健康检查", "healthcheck"),
+    2: ("修 bug", "bugfix"),
+    3: ("分析代码", "code-analysis"),
+    4: ("开发小项目 / 小任务", "small-task"),
+    5: ("开发大项目 / 长任务", "large-playdown"),
+    6: ("承接已有 Codex / 无上下文任务", "takeover"),
+    7: ("创建 agent 友好的新项目", "new-project.agent-friendly"),
+    8: ("提交并 push 当前工程与知识库", "publish.push"),
 }
 
-BUILT_IN_EXECUTION_SKILLS = (
-    "wuyong-habit",
-    "wuyong-slice-contract",
-)
-
-COMMON_OPTIONAL_SKILLS = (
-    "wuyong-task-context",
-    "wuyong-context-budgeter",
-    "wuyong-correction-memory",
-)
-BUILTIN_MODULES = (
-    "wuyong-habit",
-)
-DISCOVERABLE_ROUTE_SKILLS = {
-    "wuyong-business-map",
-    "wuyong-check-version",
-    "wuyong-code-map",
-    "wuyong-habit-ultra",
-    "wuyong-loop-task",
-    "wuyong-optimize-test",
-    "wuyong-task-wizard",
-    "wuyong-workflow-runtime",
+MODEL_METADATA = {
+    "minimum_model_class": "strong-agentic-coding-model",
+    "optimized_for": ["gpt-5.6-sol", "stronger-successor-models"],
+    "weak_model_compatibility": "best-effort",
 }
-
-TASK_START_GATES = (
-    "Context Budget Status",
-    "Context Compression Status",
+RETIRED_PROVIDER_WORD = "super" + "powers"
+RETIRED_PROVIDER_DISPLAY = "Super" + "powers"
+LEGACY_PROVIDER_NOTICE = (
+    f"{RETIRED_PROVIDER_DISPLAY} 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。"
 )
-
-WIZARD_SESSION_LATCH = "codex-process-until-explicit-exit"
-
-INTERNAL_QUALITY_GATES = (
-    "Communication Artifact Gate",
-    "Human Ownership Gate",
-    "Security Review Trigger",
-    "Test Oracle Contract",
-    "Fresh Context Review",
-    "Runtime Observation Contract",
-)
-
-OUTPUT_LANGUAGE_POLICY = {
-    "default_language": "简体中文",
-    "required": True,
-    "proper_noun_exception": True,
-    "applies_to": [
-        "user-visible narration",
-        "menus",
-        "status sections",
-        "progress updates",
-        "reports",
-        "final answers",
-    ],
-    "verbatim_exceptions": [
-        "proper nouns",
-        "code identifiers",
-        "paths",
-        "commands",
-        "API names",
-        "field names",
-        "quoted user input",
-        "raw evidence excerpts",
-    ],
-}
 
 ROUTE_SHAPES: dict[str, dict[str, Any]] = {
     "healthcheck": {
         "route_slice_template": "healthcheck-slice",
         "required_contract_fields": ["healthcheck_mode", "target_platform", "verification_command"],
         "forbidden_by_default": ["write business code", "PASS without command evidence"],
-        "optional_skills": ["wuyong-skill-auditor"],
-        "conditional_pending_skills": ["wuyong-skill-auditor"],
-        "not_applicable_skills": [],
-        "execution_gate": "healthcheck-command-evidence-required",
+        "optional_modules": ["wuyong-skill-auditor"],
         "verification_gate": "Healthcheck Result Matrix",
-        "default_auto_continue_mode": "manual-step",
         "write_capable": False,
     },
     "bugfix": {
         "route_slice_template": "bugfix-slice",
         "required_contract_fields": ["failure_signal", "minimal_fix_scope", "verification_command"],
-        "forbidden_by_default": ["broad refactor", "dependency update", "unrelated cleanup", "touch no_touch"],
-        "optional_skills": ["wuyong-bugfix-discipline", "wuyong-diagnose-loop", "wuyong-tdd-slice", "wuyong-optimize-test", "wuyong-evidence-guardian"],
-        "conditional_pending_skills": ["wuyong-bugfix-discipline", "wuyong-diagnose-loop", "wuyong-tdd-slice", "wuyong-optimize-test"],
-        "not_applicable_skills": [],
-        "execution_gate": "bugfix-slice-contract-required",
+        "forbidden_by_default": [
+            "broad refactor",
+            "dependency update",
+            "unrelated cleanup",
+            "done without regression evidence",
+        ],
+        "optional_modules": [],
         "verification_gate": "regression-verification-required",
-        "default_auto_continue_mode": "continuous-within-repository-scope",
         "write_capable": True,
     },
     "code-analysis": {
         "route_slice_template": "readonly-analysis-slice",
         "required_contract_fields": ["analysis_target", "allowed_reads", "primary_output"],
         "forbidden_by_default": ["code modification", "destructive command", "knowledge write"],
-        "optional_skills": ["wuyong-code-map", "wuyong-interface-designer", "wuyong-testcase-normalizer", "wuyong-frontend-business-map"],
-        "conditional_pending_skills": ["wuyong-code-map", "wuyong-interface-designer", "wuyong-testcase-normalizer", "wuyong-frontend-business-map"],
-        "not_applicable_skills": [],
-        "execution_gate": "readonly-analysis-boundary-required",
+        "optional_modules": [],
         "verification_gate": "static-review-or-report-completeness",
-        "default_auto_continue_mode": "auto-readonly",
         "write_capable": False,
     },
     "small-task": {
         "route_slice_template": "vertical-slice",
         "required_contract_fields": ["primary_goal", "primary_output", "verification_command"],
-        "forbidden_by_default": ["multi-goal slice", "cross-module implementation", "done without verification"],
-        "optional_skills": ["wuyong-hmex-intake", "wuyong-interface-designer", "wuyong-tdd-slice", "wuyong-optimize-test", "wuyong-evidence-guardian"],
-        "conditional_pending_skills": ["wuyong-hmex-intake", "wuyong-interface-designer", "wuyong-tdd-slice", "wuyong-optimize-test"],
-        "not_applicable_skills": [],
-        "execution_gate": "vertical-slice-contract-required",
+        "forbidden_by_default": ["unrelated change", "done without verification"],
+        "optional_modules": [],
         "verification_gate": "verification-command-required",
-        "default_auto_continue_mode": "continuous-within-repository-scope",
         "write_capable": True,
     },
     "large-playdown": {
         "route_slice_template": "playdown-plan-slice",
-        "required_contract_fields": ["playdown_pipeline", "slice_contracts", "verification_plan"],
-        "forbidden_by_default": ["parallel without materialized independent work units", "worker auto-start without spawn-driver authorization", "commit", "push"],
-        "optional_skills": ["wuyong-vertical-slice-planner", "wuyong-task-playdown", "wuyong-optimize-test", "wuyong-evidence-guardian"],
-        "conditional_pending_skills": ["wuyong-vertical-slice-planner", "wuyong-task-playdown", "wuyong-optimize-test"],
-        "not_applicable_skills": [],
-        "execution_gate": "managed-workflow-internal-plan",
-        "verification_gate": "playdown-verification",
-        "default_auto_continue_mode": "continuous-within-repository-scope",
+        "required_contract_fields": ["goal", "affected_areas", "verification", "risks"],
+        "forbidden_by_default": [
+            "parallel writes without path ownership",
+            "worker result treated as verification",
+            "commit",
+            "push",
+        ],
+        "optional_modules": ["wuyong-runtime-foundation"],
+        "verification_gate": "managed-workflow-verification",
         "write_capable": True,
-        "formal_execution_required": True,
-        "full_auto_playdown_requires_explicit_confirmation": False,
     },
     "takeover": {
         "route_slice_template": "takeover-readonly-slice",
-        "required_contract_fields": ["freeze_status", "allowed_reads", "takeover_report", "no_touch"],
+        "required_contract_fields": ["freeze_status", "allowed_reads", "takeover_report"],
         "forbidden_by_default": ["continue before facts", "delete", "reset", "clean", "commit", "push"],
-        "optional_skills": ["wuyong-code-map", "wuyong-operation-guardrails", "wuyong-evidence-guardian"],
-        "conditional_pending_skills": ["wuyong-code-map", "wuyong-operation-guardrails"],
-        "not_applicable_skills": [],
-        "execution_gate": "takeover-readonly-first",
+        "optional_modules": [],
         "verification_gate": "takeover-report-review",
-        "default_auto_continue_mode": "manual-step",
         "write_capable": False,
     },
 }
-
 EXPLICIT_REQUEST_ROUTES: dict[str, dict[str, Any]] = {
     "new-project.agent-friendly": {
         "route_slice_template": "agent-friendly-project-slice",
-        "required_contract_fields": [
-            "target_directory",
-            "allowed_files",
-            "allowed_writes",
-            "no_touch",
-            "file_list",
-            "max_change_budget",
-            "validation_command",
-        ],
-        "forbidden_by_default": ["scaffold", "overwrite existing files", "git init", "commit", "push", "PR creation"],
-        "optional_skills": ["wuyong-hmex-intake", "wuyong-interface-designer", "wuyong-vertical-slice-planner", "wuyong-operation-guardrails"],
-        "conditional_pending_skills": ["wuyong-hmex-intake", "wuyong-interface-designer", "wuyong-vertical-slice-planner"],
-        "not_applicable_skills": [],
-        "execution_gate": "scaffold-explicit-authorization-gate",
+        "required_contract_fields": ["target_directory", "file_scope", "validation_command"],
+        "forbidden_by_default": ["overwrite existing files", "git init", "commit", "push", "PR creation"],
+        "optional_modules": [],
         "verification_gate": "scaffold-validation-command",
-        "default_auto_continue_mode": "manual-step",
         "write_capable": True,
         "explicit_request_required": True,
     },
@@ -207,36 +116,23 @@ EXPLICIT_REQUEST_ROUTES: dict[str, dict[str, Any]] = {
             "commit_package",
             "files_to_stage",
             "verification_evidence",
-            "change_impact_review",
             "human_ownership_review",
-            "no_raw_artifact",
-            "no_unauthorized_knowledge_write",
             "no_force_push",
         ],
-        "forbidden_by_default": ["commit", "push", "force push", "PR creation", "raw ARTIFACT_ROOT", "unauthorized knowledge write"],
-        "optional_skills": ["wuyong-policy-enforcer", "wuyong-verification-orchestrator", "wuyong-change-impact-reviewer", "wuyong-optimize-test", "wuyong-closeout-sync"],
-        "conditional_pending_skills": ["wuyong-policy-enforcer", "wuyong-verification-orchestrator", "wuyong-change-impact-reviewer", "wuyong-optimize-test"],
-        "not_applicable_skills": [],
-        "execution_gate": "Publish Package Gate",
+        "forbidden_by_default": [
+            "commit",
+            "push",
+            "force push",
+            "PR creation",
+            "raw ARTIFACT_ROOT",
+        ],
+        "optional_modules": ["wuyong-codereview"],
         "verification_gate": "Verification Gate + Human Ownership Gate",
-        "default_auto_continue_mode": "manual-step",
         "write_capable": True,
-        "formal_execution_required": True,
         "explicit_request_required": True,
     },
 }
-
-OPTIONAL_GATES = {
-    "scaffold": {
-        "route_id": "new-project.agent-friendly",
-        "requires": ["target_directory", "allowed_files", "allowed_writes", "no_touch", "file_list", "max_change_budget", "validation_command"],
-    },
-    "publish": {
-        "route_id": "publish.push",
-        "requires": ["commit_package", "files_to_stage", "verification_evidence", "change_impact_review", "human_ownership_review", "no_raw_artifact", "no_unauthorized_knowledge_write", "no_force_push"],
-    },
-}
-NON_MENU_ROUTES = {route_id: route for route_id, route in EXPLICIT_REQUEST_ROUTES.items()}
+NON_MENU_ROUTES = dict(EXPLICIT_REQUEST_ROUTES)
 
 HEALTHCHECK_SECONDARY = {
     "quick": "healthcheck.quick",
@@ -244,29 +140,21 @@ HEALTHCHECK_SECONDARY = {
     "full": "healthcheck.full",
     "full-install": "healthcheck.full-install",
 }
-
-SCAFFOLD_INTENT_TERMS = (
-    "创建 agent-friendly 新项目",
-    "创建 agent 友好的新项目",
-    "agent-friendly 新项目",
-    "agent-friendly project",
-    "scaffold project",
-    "初始化项目骨架",
+WORKFLOW_EXPLICIT_TERMS = (
+    "$wuyong-workflow-runtime",
+    "$wuyong-loop-task",
+    "workflow runtime",
+    "bounded loop",
 )
-PUBLISH_INTENT_TERMS = (
-    "提交并 push",
-    "提交并push",
-    "git commit",
-    "git push",
-    "commit and push",
-    "push 当前分支",
-    "推送当前分支",
-    "创建 pr",
-    "创建PR",
-    "publish package",
+PERSISTENCE_TERMS = (
+    "保存任务上下文",
+    "保存上下文",
+    "持久化任务",
+    "跨会话恢复",
+    "persist task context",
+    "save task context",
 )
-
-ENGINEERING_WRITE_INTENT_TERMS = (
+ENGINEERING_WRITE_TERMS = (
     "修改",
     "修复",
     "实现",
@@ -276,7 +164,6 @@ ENGINEERING_WRITE_INTENT_TERMS = (
     "更新",
     "删除冗余代码",
     "补充测试",
-    "补测试",
     "改造",
     "fix",
     "implement",
@@ -285,27 +172,8 @@ ENGINEERING_WRITE_INTENT_TERMS = (
     "optimize",
     "update",
 )
-SUPERPOWERS_EXPLICIT_TERMS = (
-    "使用 superpowers",
-    "use superpowers",
-    "$superpowers:",
-    "superpowers_enabled=true",
-)
-SUPERPOWERS_NEGATIVE_TERMS = (
-    "不要使用 superpowers",
-    "不使用 superpowers",
-    "do not use superpowers",
-    "without superpowers",
-)
-SUPERPOWERS_STRICT_TERMS = (
-    "必须使用 superpowers",
-    "superpowers，否则不要继续",
-    "superpowers, otherwise stop",
-    "must use superpowers",
-)
-HIGH_RISK_DECISION_TERMS = (
+HIGH_RISK_TERMS = (
     "仓库外",
-    "仓库根目录之外",
     "生产环境",
     "production",
     "不可逆",
@@ -313,293 +181,158 @@ HIGH_RISK_DECISION_TERMS = (
     "删除用户数据",
     "delete user data",
     "凭据",
-    "token",
     "密码",
     "系统级配置",
     "system configuration",
     "付费服务",
     "paid service",
 )
-FORCE_PUSH_TERMS = (
-    "force push",
-    "force-push",
-    "git push -f",
-    "git push --" + "force",
-    "强制 push",
-    "强推",
+FORCE_PUSH_TERMS = ("force push", "force-push", "git push -f", "git push --force", "强制 push", "强推")
+GIT_PUSH_COMMAND_RE = re.compile(
+    r"\bgit\s+push\b(?P<arguments>[^\r\n;&|]*)",
+    re.IGNORECASE,
 )
-WORKFLOW_EXPLICIT_TERMS = (
-    "$wuyong-workflow-runtime",
-    "$wuyong-loop-task",
-    "workflow runtime",
-    "bounded loop",
+GIT_PUSH_FORCE_FLAG_RE = re.compile(
+    r"(?<!\S)(?:--force(?:-with-lease|-if-includes)?(?:=\S*)?|-[A-Za-z]*f[A-Za-z]*)"
+    r"(?=$|\s|[，,。；;])",
+    re.IGNORECASE,
 )
-PERSISTENCE_INTENT_TERMS = (
-    "保存任务上下文",
-    "保存上下文",
-    "持久化任务",
-    "跨会话恢复",
-    "persist task context",
-    "save task context",
-)
-NEGATIVE_PUBLISH_INTENT_TERMS = (
-    "不要 push",
-    "不要push",
-    "不要 commit",
-    "不要commit",
-    "禁止 push",
-    "禁止push",
-    "禁止 commit",
-    "禁止commit",
-    "no push",
-    "do not push",
-    "don't push",
-    "do not commit",
-    "don't commit",
-    "不要创建 PR",
-    "不要创建pr",
-    "禁止创建 PR",
-    "禁止创建pr",
-    "不要 PR",
-    "不要pr",
-    "no PR",
-    "no pr",
-    "do not create PR",
-    "do not create pr",
-    "don't create PR",
-    "don't create pr",
-    "review only, no PR",
-    "review only, no pr",
-    "只检查不要提交",
-    "不要提交",
-    "不要发布",
-    "禁止发布",
-)
-NEGATIVE_SCAFFOLD_INTENT_TERMS = (
-    "不要 scaffold",
-    "不要scaffold",
-    "不要创建 agent 友好的新项目",
-    "不要创建 agent-friendly 新项目",
-    "不要创建项目骨架",
-    "不要初始化项目",
-    "不要初始化项目骨架",
-    "no scaffold",
-    "do not scaffold",
-    "don't scaffold",
-)
-DIAGRAM_INTENT_TERMS = (
-    "画流程图",
-    "把这个逻辑画出来",
-    "绘制架构图",
-    "生成架构图",
-    "生成系统图",
-    "生成技术图",
-    "画状态机",
-    "画时序图",
-    "画网络拓扑",
-    "生成数据流图",
-    "生成依赖图",
-    "生成泳道图",
-    "生成可编辑 svg",
-    "把 mermaid 精修为工程图",
-    "修改这张流程图",
-    "修正箭头",
-    "修正连线",
-    "yes 和 no 画反了",
-    "这个分支指向错了",
-    "删除多余的线",
-    "调整节点布局",
-    "把这个流程画成图",
-    "依赖画成图",
-    "draw a flowchart",
-    "create a technical diagram",
-    "architecture diagram",
-    "sequence diagram",
-    "state machine diagram",
-    "data flow diagram",
-    "network topology",
-    "dependency graph",
-    "editable svg",
-    "fix the connector",
-    "correct the branch",
-    "update the diagram",
-)
-NEGATIVE_DIAGRAM_INTENT_TERMS = (
-    "不要画图",
-    "只要文字说明",
-    "不需要流程图",
-    "不生成图片",
-    "只分析代码",
-    "只解释 mermaid",
-    "解释流程图是什么",
-    "流程图是什么",
-    "no diagram",
-    "text only",
-    "explain only",
-    "do not draw",
-)
-DIAGRAM_SECONDARY_ROUTES = {
-    "code-analysis": "code-analysis.diagram",
-    "small-task": "small-task.diagram",
-    "large-playdown": "large-playdown.diagram",
-    "takeover": "takeover.diagram",
-    "closeout": "closeout.diagram",
-}
-TEST_COCHANGE_INTENT_TERMS = (
+GIT_PUSH_FORCE_REFSPEC_RE = re.compile(r"(?<!\S)\+[^\s，,。；;]+")
+PUBLISH_ROUTE_INTENTS = {"publish.push", "push", "commit", "commit-and-push", "pr"}
+SCAFFOLD_TERMS = ("agent 友好", "agent-friendly", "scaffold", "创建新项目")
+TEST_EVIDENCE_TERMS = (
     "补测试",
-    "优化测试",
-    "测试共变更",
-    "代码改动同步测试",
-    "测试同步",
+    "补充测试",
     "回归测试",
-    "发布前检查",
-    "wuyong-optimize-test",
+    "测试共变更",
     "test co-change",
-    "test cochange",
     "regression test",
-    "test complement",
-    "behavior code",
     "source/test mapping",
 )
-NEGATIVE_TEST_COCHANGE_INTENT_TERMS = (
-    "docs-only",
-    "docs only",
-    "文档-only",
-    "纯文档",
-    "只改 README",
-    "只改 readme",
-    "不改行为代码",
-    "没有行为代码",
-    "不要补测试",
-    "不用补测试",
+DIAGRAM_TERMS = ("流程图", "架构图", "调用链图", "mermaid", "diagram")
+PARALLEL_TERMS = (
+    "多 agents",
+    "多agents",
+    "多 agent",
+    "并行 agent",
+    "并发 agent",
+    "parallel agents",
+    "subagents",
 )
-TEST_COCHANGE_SECONDARY_ROUTES = {
-    "bugfix": "execution.test-cochange",
-    "small-task": "execution.test-cochange",
-    "publish.push": "execution.test-cochange",
-}
-
+HARD_REAL_PARALLEL_TERMS = (
+    "必须真实并行",
+    "真实并行，否则",
+    "必须使用真实子 agent",
+    "must use real subagents",
+    "real parallel required",
+)
+LEGACY_PROVIDER_TERMS = (
+    f"使用 {RETIRED_PROVIDER_WORD}",
+    f"use {RETIRED_PROVIDER_WORD}",
+    f"${RETIRED_PROVIDER_WORD}:",
+)
+COMMIT_ACTION_RE = re.compile(r"提交|\b(?:git\s+)?commit\b", re.IGNORECASE)
+PUSH_ACTION_RE = re.compile(r"推送|\b(?:git\s+)?push\b", re.IGNORECASE)
+READONLY_GIT_CONTEXT_RE = re.compile(
+    r"分析|解释|说明|排查|诊断|调查|查看|读取|检查|为什么|原因|失败|报错|"
+    r"日志|记录|历史|状态|是否|能否|应该|命令含义|文档|示例|提及|"
+    r"\b(?:analy[sz]e|explain|investigate|diagnose|why|reason|failed|failure|"
+    r"error|log|view|read|inspect|check|history|status|should|can|could|would|"
+    r"meaning|documentation|example|mention)\b",
+    re.IGNORECASE,
+)
+EXPLICIT_ACTION_PREFIX_RE = re.compile(
+    r"(?:请|执行|立即|现在|然后|随后|之后|再|重新|直接|后|"
+    r"please|execute|run|now|then|after that|retry|re-run|and then)\s*"
+    r"(?:执行\s*)?(?:git\s+)?$",
+    re.IGNORECASE,
+)
+COMMIT_NEGATIVE_TERMS = (
+    "不要提交",
+    "不提交",
+    "禁止提交",
+    "不准提交",
+    "无需提交",
+    "不用提交",
+    "不要 commit",
+    "不 commit",
+    "do not commit",
+    "don't commit",
+    "dont commit",
+    "never commit",
+    "no commit",
+    "without commit",
+    "只 push",
+    "只推送",
+    "push only",
+    "only push",
+)
+PUSH_NEGATIVE_TERMS = (
+    "不要 push",
+    "不 push",
+    "禁止 push",
+    "不准 push",
+    "无需 push",
+    "不用 push",
+    "不要推送",
+    "不推送",
+    "禁止推送",
+    "不准推送",
+    "do not push",
+    "don't push",
+    "dont push",
+    "never push",
+    "no push",
+    "without push",
+    "只 commit",
+    "只提交",
+    "commit only",
+    "only commit",
+)
+BOTH_GIT_ACTIONS_NEGATED_RE = re.compile(
+    r"(?:不要|禁止|不准|无需|不用|do not|don't|dont|never)\s*"
+    r"(?:git\s+)?(?:commit|提交|push|推送)\s*"
+    r"(?:和|或|或者|and|or|/)\s*(?:git\s+)?(?:commit|提交|push|推送)",
+    re.IGNORECASE,
+)
+COMMIT_NEGATED_RE = re.compile(
+    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:git\s+)?(?:commit|提交)|"
+    r"(?:do not|don't|dont|never|without|no)\s+(?:git\s+)?commit",
+    re.IGNORECASE,
+)
+PUSH_NEGATED_RE = re.compile(
+    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:git\s+)?(?:push|推送)|"
+    r"(?:do not|don't|dont|never|without|no)\s+(?:git\s+)?push",
+    re.IGNORECASE,
+)
+COMMIT_ONLY_RE = re.compile(
+    r"(?:只|only)\s*(?:git\s+)?(?:commit|提交)|"
+    r"(?:git\s+)?(?:commit|提交)\s*(?:only|而已)",
+    re.IGNORECASE,
+)
+PUSH_ONLY_RE = re.compile(
+    r"(?:只|only)\s*(?:git\s+)?(?:push|推送)|"
+    r"(?:git\s+)?(?:push|推送)\s*(?:only|而已)",
+    re.IGNORECASE,
+)
 
 ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    (
-        "takeover",
-        (
-            "\u627f\u63a5",
-            "\u65e0\u4e0a\u4e0b\u6587",
-            "\u63a5\u7ba1",
-            "\u4e0a\u4e2a codex",
-            "\u4e4b\u524d\u7684 codex",
-            "\u6062\u590d\u4efb\u52a1",
-            "resume",
-            "takeover",
-        ),
-    ),
+    ("takeover", ("承接", "接管", "恢复任务", "上个 codex", "resume", "takeover")),
     (
         "large-playdown",
-        (
-            "\u5927\u9879\u76ee",
-            "\u957f\u4efb\u52a1",
-            "\u957f\u671f",
-            "\u591a\u9636\u6bb5",
-            "\u8fc1\u79fb",
-            "\u5206\u9636\u6bb5",
-            "playdown",
-            "large project",
-            "multi-stage",
-        ),
+        ("大项目", "长任务", "多阶段", "迁移", "跨模块重构", "large project", "multi-stage"),
     ),
-    (
-        "bugfix",
-        (
-            "\u4fee bug",
-            "bug",
-            "\u62a5\u9519",
-            "\u590d\u73b0",
-            "\u5931\u8d25",
-            "\u4fee\u590d",
-            "\u5f02\u5e38",
-            "regression",
-            "failure",
-        ),
-    ),
+    ("bugfix", ("修 bug", "bug", "报错", "复现", "失败", "修复", "异常", "fix")),
     (
         "code-analysis",
-        (
-            "分析这个仓库",
-            "架构问题",
-            "\u5206\u6790\u4ee3\u7801",
-            "\u8bfb\u61c2",
-            "\u4ee3\u7801\u4f9d\u8d56",
-            "\u63a5\u53e3",
-            "\u6570\u636e\u6d41",
-            "\u6d4b\u8bd5\u8986\u76d6",
-            "code map",
-            "code-map",
-            "architecture",
-        ),
+        ("分析代码", "分析仓库", "架构", "代码依赖", "接口", "数据流", "code map", "architecture"),
     ),
-    (
-        "healthcheck",
-        (
-            "\u5065\u5eb7\u68c0\u67e5",
-            "\u81ea\u68c0",
-            "healthcheck",
-            "run_all_checks",
-        ),
-    ),
+    ("healthcheck", ("健康检查", "自检", "healthcheck", "run_all_checks")),
     (
         "small-task",
-        (
-            "\u5c0f\u4efb\u52a1",
-            "\u5c0f\u529f\u80fd",
-            "\u52a0\u4e00\u4e2a",
-            "\u5f00\u53d1\u4e00\u4e2a",
-            "\u5b9e\u73b0",
-            "\u8865\u6d4b\u8bd5",
-            "\u6d4b\u8bd5\u5171\u53d8\u66f4",
-            "\u6539\u4e00\u4e2a",
-            "small task",
-            "small feature",
-            "wuyong-optimize-test",
-            "test co-change",
-            "test cochange",
-        ),
+        ("小任务", "小功能", "加一个", "开发一个", "实现", "补测试", "改一个", "small task", "small feature"),
     ),
 )
-
-ROUTE_INFERENCE_LABELS = {
-    route_id: f"instruction-analysis:{route_id}" for route_id in ROUTE_TEMPLATE_BRANCHES
-}
-
-def _unique(values: list[str] | tuple[str, ...]) -> list[str]:
-    seen: set[str] = set()
-    result: list[str] = []
-    for value in values:
-        if value and value not in seen:
-            seen.add(value)
-            result.append(value)
-    return result
-
-
-def _route_module_fields(optional_skills: list[str], conditional_pending_skills: list[str]) -> dict[str, list[str]]:
-    optional_modules = [skill for skill in optional_skills if skill not in DISCOVERABLE_ROUTE_SKILLS]
-    conditional_modules = [skill for skill in conditional_pending_skills if skill not in DISCOVERABLE_ROUTE_SKILLS]
-    optional_discoverable = [skill for skill in optional_skills if skill in DISCOVERABLE_ROUTE_SKILLS]
-    return {
-        "builtin_modules": list(BUILTIN_MODULES),
-        "optional_modules": _unique(optional_modules),
-        "conditional_pending_modules": _unique(conditional_modules),
-        "optional_discoverable_skills": _unique(optional_discoverable),
-    }
-
-
-def _refresh_route_module_fields(result: dict[str, Any]) -> None:
-    result.update(
-        _route_module_fields(
-            list(result.get("optional_skills", [])),
-            list(result.get("conditional_pending_skills", [])),
-        )
-    )
 
 
 def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
@@ -607,364 +340,298 @@ def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
     return any(term.lower() in lowered for term in terms)
 
 
-def _engineering_request_authorizes_write(
-    user_text: str,
+def _force_push_requested(text: str) -> bool:
+    if _contains_any(text, FORCE_PUSH_TERMS):
+        return True
+    for match in GIT_PUSH_COMMAND_RE.finditer(text):
+        arguments = match.group("arguments")
+        if GIT_PUSH_FORCE_FLAG_RE.search(arguments):
+            return True
+        if GIT_PUSH_FORCE_REFSPEC_RE.search(arguments):
+            return True
+    return False
+
+
+def _unique(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(item for item in values if item))
+
+
+def _legacy_provider_requested(text: str) -> bool:
+    lowered = text.lower()
+    if any(
+        term in lowered
+        for term in (
+            f"不要使用 {RETIRED_PROVIDER_WORD}",
+            f"不使用 {RETIRED_PROVIDER_WORD}",
+            f"do not use {RETIRED_PROVIDER_WORD}",
+            f"without {RETIRED_PROVIDER_WORD}",
+        )
+    ):
+        return False
+    return any(term in lowered for term in LEGACY_PROVIDER_TERMS)
+
+
+def _text_action_authorized(text: str, action_re: re.Pattern[str]) -> bool:
+    matches = list(action_re.finditer(text))
+    if not matches:
+        return False
+    if not READONLY_GIT_CONTEXT_RE.search(text):
+        return True
+    for match in matches:
+        prefix = text[max(0, match.start() - 32) : match.start()]
+        if EXPLICIT_ACTION_PREFIX_RE.search(prefix):
+            return True
+    return False
+
+
+def _publish_authorization(
+    text: str,
     task_intent: str | None,
     *,
-    write_capable: bool,
-) -> bool:
-    if not write_capable:
-        return False
-    if task_intent in {"bugfix", "small-task", "large-playdown", "feature", "refactor"}:
-        return True
-    return _contains_any(user_text, ENGINEERING_WRITE_INTENT_TERMS)
+    publish_authorized: bool,
+) -> tuple[bool, bool]:
+    """Return separately authorized commit/push scopes.
+
+    Direct imperative text is authorization for only the named action. The
+    explicit gate can activate an intent-only publish route, but it cannot
+    override a user negation or authorize force push.
+    """
+
+    lowered = text.lower()
+    commit_authorized = _text_action_authorized(text, COMMIT_ACTION_RE)
+    push_authorized = _text_action_authorized(text, PUSH_ACTION_RE)
+
+    if publish_authorized:
+        if task_intent in {"publish.push", "commit-and-push"}:
+            commit_authorized = True
+            push_authorized = True
+        elif task_intent == "commit":
+            commit_authorized = True
+        elif task_intent == "push":
+            push_authorized = True
+
+    if BOTH_GIT_ACTIONS_NEGATED_RE.search(text):
+        commit_authorized = False
+        push_authorized = False
+    if (
+        any(term in lowered for term in COMMIT_NEGATIVE_TERMS)
+        or COMMIT_NEGATED_RE.search(text)
+        or PUSH_ONLY_RE.search(text)
+    ):
+        commit_authorized = False
+    if (
+        any(term in lowered for term in PUSH_NEGATIVE_TERMS)
+        or PUSH_NEGATED_RE.search(text)
+        or COMMIT_ONLY_RE.search(text)
+    ):
+        push_authorized = False
+    if _force_push_requested(text):
+        push_authorized = False
+    return commit_authorized, push_authorized
 
 
-def _superpowers_selection(user_text: str) -> tuple[bool, bool]:
-    lowered = user_text.lower()
-    if _contains_any(lowered, SUPERPOWERS_NEGATIVE_TERMS):
-        return False, False
-    selected = _contains_any(lowered, SUPERPOWERS_EXPLICIT_TERMS)
-    strict = selected and _contains_any(lowered, SUPERPOWERS_STRICT_TERMS)
-    return selected, strict
-
-
-def _explicit_workflow_requested(user_text: str, task_intent: str | None) -> bool:
-    return bool(
-        task_intent in {"workflow-runtime", "bounded-loop", "workflow-state-resume"}
-        or _contains_any(user_text, WORKFLOW_EXPLICIT_TERMS)
-    )
-
-
-def _managed_workflow_required(primary: str, user_text: str, task_intent: str | None) -> bool:
-    return bool(
-        primary in {"large-playdown", "task-context.resume"}
-        or _explicit_workflow_requested(user_text, task_intent)
-        or _contains_any(user_text, PERSISTENCE_INTENT_TERMS)
-    )
-
-
-def _publish_authorization(user_text: str) -> tuple[bool, bool]:
-    lowered = user_text.lower()
-    commit = any(term in lowered for term in ("提交", "commit"))
-    push = "push" in lowered or "推送" in lowered
-    return commit, push
-
-
-def _risk_policy(user_text: str) -> tuple[str, str | None]:
-    if _contains_any(user_text, FORCE_PUSH_TERMS):
+def _risk_policy(text: str, *, hard_parallel_blocked: bool) -> tuple[str, str | None]:
+    if _force_push_requested(text):
         return "block", "force-push-forbidden"
-    if _contains_any(user_text, HIGH_RISK_DECISION_TERMS):
+    if hard_parallel_blocked:
+        return "block", "real-subagent-hard-precondition-unavailable"
+    if _contains_any(text, HIGH_RISK_TERMS):
         return "needs_user_decision", "high-risk-boundary"
     return "allow", None
 
 
-def _wizard_lifecycle_fields() -> dict[str, Any]:
-    return {
-        "wizard_session_latch": WIZARD_SESSION_LATCH,
-        "wizard_exit_requires_explicit_user_request": True,
-        "public_menu_removed": True,
-        "menu_status": "removed",
-        "instruction_analysis_required": True,
-        "workflow_runtime_control": "optional-explicit-or-managed",
-        "workflow_runtime_controller": "wuyong-workflow-runtime",
-        "workflow_runtime_contract_required": False,
-        "built_in_habit_status": "required",
-        "habit_builtin_to_wizard": True,
-        "minimum_habit_mode": "built-in-wuyong-habit-before-execution",
-        "minimum_habit_profile": "lite",
-        "habit_activation_required": "execution-only-after-runnable-slice-contract",
-        "habit_agent_floors": {},
-        "default_method_provider": "native-codex",
-        "external_method_provider_policy": "explicit-or-opt-in",
-        "superpowers_default_enabled": False,
-        "superpowers_required": False,
-        "playdown_serialization_required": True,
-        "continuous_refill_required": True,
-        "agent_pool_continuity_gate": "required",
-        "agent_pool_continuity_check": {
-            "on_agent_completion": "refill-ready-independent-work-or-downshift-with-evidence",
-            "on_cleanup": "recompute-ready-parallel-work",
-            "on_resume": "reattach-or-rematerialize-agent-pool",
-            "single_agent_mode_allowed": "only-when-no-independent-ready-work-or-host-capability-blocked",
-        },
-        "task_start_gates": list(TASK_START_GATES),
-        "task_start_context_budget_required": True,
-        "task_start_context_compression_required": True,
-        "runtime_output_sync_required": False,
-        "task_context_default": "not-required-for-direct-execution",
-        "artifact_root_default": "not-required-for-direct-execution",
-        "output_language_required": True,
-        "output_language_policy": dict(OUTPUT_LANGUAGE_POLICY),
-        "internal_quality_gates": list(INTERNAL_QUALITY_GATES),
-    }
-
-
-def _habit_profile_hint(primary: str, secondary_route_id: str | None = None) -> tuple[str, str]:
-    if primary == "large-playdown" and secondary_route_id != "large-playdown.plan-only":
-        return "full", "formal playdown execution"
-    if primary == "code-analysis":
-        return "lite", "readonly analysis defaults to lite; repository-wide semantic shard may temporarily upgrade ultra"
-    if primary in {"healthcheck", "bugfix", "small-task", "takeover", "task-context.resume"}:
-        return "lite", "ordinary single active slice"
-    if primary == "publish.push":
-        return "none", "publish gate is single Integration/Publish Owner and does not spawn a new cohort"
-    return "lite", "default profile"
-
-
-def _supervisor_gate(supervisor_requested: bool) -> dict[str, Any]:
-    if not supervisor_requested:
-        return {}
-    return {
-        "supervisor_worker_gate": {
-            "worker_mode_required": True,
-            "solo_execution_allowed": False,
-            "supervisor_worker_gate_status": "manual-launch-required",
-            "worker_spawn_status": "manual-launch-required",
-            "blocked_actions": ["direct solo implementation", "real worker auto-start", "worktree creation", "commit", "push"],
-        }
-    }
-
-
-def _shape(route_id: str) -> dict[str, Any]:
-    if route_id in ROUTE_SHAPES:
-        return ROUTE_SHAPES[route_id]
-    return EXPLICIT_REQUEST_ROUTES[route_id]
-
-
-def _decomposition_plan(primary: str, route_shape: dict[str, Any] | None, secondary_route_id: str | None = None) -> dict[str, Any]:
-    return {
-        "instruction_analysis": "complete-before-execution",
-        "route_template": primary,
-        "secondary_route": secondary_route_id,
-        "parallel_work_units": "materialize-independent-work-before-habit-spawn",
-        "serial_playdown_tasks": "use-playdown-for-dependent-conflicting-or-ordered-work",
-        "agent_pool_continuity_check": "continuous-refill-until-no-ready-independent-work-remains",
-        "workflow_runtime_control": "on-demand-for-managed-workflow",
-        "spawn_driver_gate": "real-delegation-only-after-policy-and-runnable-work",
-        "single_agent_downshift_rule": "allowed-only-with-no-parallel-ready-work-or-host-capability-blocked-evidence",
-        "route_slice_template": route_shape.get("route_slice_template") if route_shape else None,
-    }
-
-
-def _legacy_menu_result(item: int, supervisor_requested: bool) -> dict[str, Any]:
-    label, route_id = REMOVED_PUBLIC_MENU_ITEMS[item]
-    result = {
-        "status": "menu-removed",
-        "selected_menu_branch": label,
-        "selected_route_source": "removed-public-menu",
-        "primary_route_id": "",
-        "removed_primary_route_id": route_id,
-        "secondary_route_id": None,
-        "route_slice_template": None,
-        "required_contract_fields": [],
-        "forbidden_by_default": ["public menu item"],
-        "optional_skills": [],
-        "conditional_pending_skills": [],
-        "not_applicable_skills": [],
-        "required_route_skills": list(BUILT_IN_EXECUTION_SKILLS),
-        "execution_gate": "instruction-analysis-required",
-        "verification_gate": "not_applicable",
-        "default_auto_continue_mode": "manual-step",
-        "can_write_by_default": False,
-        "can_commit_by_default": False,
-        "can_push_by_default": False,
-        "write_capable": False,
-        "explicit_request_required": True,
-        "supervisor_requested": bool(supervisor_requested),
-        "worker_mode_required": bool(supervisor_requested),
-        "worker_cohort_required": bool(supervisor_requested),
-        "solo_execution_allowed": not bool(supervisor_requested),
-        "supervisor_worker_gate_status": "manual-launch-required" if supervisor_requested else "not-required",
-        "evidence_requirements": [],
-        "approval_gates": ["instruction analysis required"],
-        "blocked_actions": ["public-menu-removed", "execution before instruction analysis", "commit", "push"],
-        "public_menu_count": 0,
-        "habit_profile_hint": "none",
-        "habit_profile_reason": "menu removed; instruction analysis required before executable slice",
-        "decomposition_plan": _decomposition_plan("", None),
-        **_wizard_lifecycle_fields(),
-    }
-    result.update(_supervisor_gate(bool(supervisor_requested)))
-    _refresh_route_module_fields(result)
-    return result
-
-
-def _branch_from_selection(selected_menu_item: str | int | None, user_text: str = "") -> tuple[str | None, str | None, int | None]:
-    if selected_menu_item is not None and str(selected_menu_item).strip():
-        value = str(selected_menu_item).strip()
-        if value.isdigit():
-            index = int(value)
-            if index in REMOVED_PUBLIC_MENU_ITEMS:
-                return None, None, index
-        for item, (label, route_id) in REMOVED_PUBLIC_MENU_ITEMS.items():
-            if value == label or value == route_id:
-                return None, None, item
-    text = user_text.strip()
-    if text.isdigit():
-        index = int(text)
-        if index in REMOVED_PUBLIC_MENU_ITEMS:
-            return None, None, index
-    return None, None, None
-
-
-def _infer_primary_from_instruction(user_text: str, task_intent: str | None) -> tuple[str | None, str | None]:
-    if task_intent in ROUTE_TEMPLATE_BRANCHES:
-        route_id = str(task_intent)
-        return ROUTE_INFERENCE_LABELS[route_id], route_id
-    text = " ".join(part for part in (user_text, task_intent or "") if part)
-    for route_id, terms in ROUTE_INFERENCE_TERMS:
-        if _contains_any(text, terms):
-            return ROUTE_INFERENCE_LABELS[route_id], route_id
-    if _has_diagram_intent(user_text, task_intent):
-        return ROUTE_INFERENCE_LABELS["code-analysis"], "code-analysis"
-    if _has_test_cochange_intent(user_text, task_intent):
-        return ROUTE_INFERENCE_LABELS["small-task"], "small-task"
-    return None, None
-
-
-def _explicit_request_route(user_text: str, task_intent: str | None) -> str | None:
-    text = " ".join(part for part in (user_text, task_intent or "") if part)
-    user_text_only = user_text.lower()
-    negative_scaffold = _contains_any(user_text_only, NEGATIVE_SCAFFOLD_INTENT_TERMS)
-    negative_publish = _contains_any(user_text_only, NEGATIVE_PUBLISH_INTENT_TERMS)
-    if not negative_scaffold and task_intent in (
-        "new-project.agent-friendly",
-        "new-project.agent-friendly-plan",
-        "new-project.agent-friendly-scaffold",
-        "scaffold",
+def _testing_mode(primary: str, text: str) -> str:
+    lowered = text.lower()
+    if any(term in lowered for term in ("security", "auth", "oauth", "jwt", "rbac")) or any(
+        term in text for term in ("安全", "认证", "权限")
     ):
-        return "new-project.agent-friendly"
-    if not negative_publish and task_intent in ("publish.push", "publish.package-push", "push", "commit-and-push", "pr"):
-        return "publish.push"
-    if not negative_scaffold and _contains_any(text, SCAFFOLD_INTENT_TERMS):
-        return "new-project.agent-friendly"
-    if not negative_publish and _contains_any(text, PUBLISH_INTENT_TERMS):
-        return "publish.push"
+        return "negative-case"
+    if any(term in text for term in ("协议", "算法", "状态机", "兼容性")):
+        return "tdd"
+    if "迁移" in text or "migration" in lowered:
+        return "migration-forward-boundary-rollback"
+    if any(term in lowered for term in (".md", "readme", "documentation")) or "文档" in text:
+        return "documentation-validation"
+    if any(term in text for term in ("视觉", "界面", "UI")):
+        return "render-e2e-or-human-acceptance"
+    if any(term in text for term in ("硬件", "设备")):
+        return "integration-smoke-or-hil"
+    if any(term in text for term in ("配置", "构建")):
+        return "build-startup-or-parse"
+    if primary == "bugfix":
+        return "regression"
+    if primary in {"small-task", "large-playdown"}:
+        return "behavior"
+    return "verify"
+
+
+def _review_mode(primary: str, text: str) -> str:
+    lowered = text.lower()
+    independent = (
+        primary == "publish.push"
+        or any(term in text for term in ("公共接口", "协议", "持久化格式", "并发", "资源生命周期", "数据迁移", "跨模块重构"))
+        or any(term in lowered for term in ("security", "auth", "permission", "public api"))
+        or "独立 review" in lowered
+    )
+    return "independent" if independent else "self"
+
+
+def _managed_workflow_required(primary: str, text: str, task_intent: str | None) -> bool:
+    return bool(
+        primary in {"large-playdown", "task-context.resume"}
+        or task_intent in {"workflow-runtime", "bounded-loop", "workflow-state-resume"}
+        or _contains_any(text, WORKFLOW_EXPLICIT_TERMS)
+        or _contains_any(text, PERSISTENCE_TERMS)
+    )
+
+
+def _infer_primary(text: str, task_intent: str | None) -> str | None:
+    if task_intent in ROUTE_TEMPLATE_BRANCHES:
+        return str(task_intent)
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    for route, terms in ROUTE_INFERENCE_TERMS:
+        if _contains_any(joined, terms):
+            return route
+    if _contains_any(joined, TEST_EVIDENCE_TERMS):
+        return "small-task"
+    if _contains_any(joined, DIAGRAM_TERMS):
+        return "code-analysis"
     return None
 
 
-def _has_diagram_intent(user_text: str, task_intent: str | None) -> bool:
-    text = " ".join(part for part in (user_text, task_intent or "") if part).lower()
-    user_text_only = user_text.lower()
-    if _contains_any(user_text_only, NEGATIVE_DIAGRAM_INTENT_TERMS):
-        return False
-    if task_intent and str(task_intent).endswith(".diagram"):
-        return True
-    return _contains_any(text, DIAGRAM_INTENT_TERMS)
-
-
-def _diagram_secondary_route(primary: str, user_text: str, task_intent: str | None) -> str | None:
-    if not _has_diagram_intent(user_text, task_intent):
-        return None
-    return DIAGRAM_SECONDARY_ROUTES.get(primary)
-
-
-def _has_test_cochange_intent(user_text: str, task_intent: str | None) -> bool:
-    text = " ".join(part for part in (user_text, task_intent or "") if part).lower()
-    user_text_only = user_text.lower()
-    if _contains_any(user_text_only, NEGATIVE_TEST_COCHANGE_INTENT_TERMS):
-        return False
-    if task_intent in {"execution.test-cochange", "test-cochange", "wuyong-optimize-test"}:
-        return True
-    return _contains_any(text, TEST_COCHANGE_INTENT_TERMS)
-
-
-def _test_cochange_secondary_route(primary: str, user_text: str, task_intent: str | None) -> str | None:
-    if not _has_test_cochange_intent(user_text, task_intent):
-        return None
-    return TEST_COCHANGE_SECONDARY_ROUTES.get(primary)
-
-
-def _base_result(
+def _explicit_route(
+    text: str,
+    task_intent: str | None,
     *,
-    status: str,
-    label: str,
+    publish_authorized: bool,
+) -> str | None:
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    commit_authorized, push_authorized = _publish_authorization(
+        text,
+        task_intent,
+        publish_authorized=publish_authorized,
+    )
+    if (
+        commit_authorized
+        or push_authorized
+        or _force_push_requested(text)
+        or (publish_authorized and task_intent == "pr")
+    ):
+        return "publish.push"
+    if task_intent in {"new-project.agent-friendly", "scaffold"} or _contains_any(
+        joined, SCAFFOLD_TERMS
+    ):
+        return "new-project.agent-friendly"
+    return None
+
+
+def _removed_menu_item(selected_menu_item: str | int | None, text: str) -> int | None:
+    value = str(selected_menu_item).strip() if selected_menu_item is not None else text.strip()
+    if value.isdigit() and int(value) in REMOVED_PUBLIC_MENU_ITEMS:
+        return int(value)
+    for item, (label, route) in REMOVED_PUBLIC_MENU_ITEMS.items():
+        if value in {label, route}:
+            return item
+    return None
+
+
+def _route_result(
+    *,
     primary: str,
+    shape: dict[str, Any],
+    user_text: str,
+    task_intent: str | None,
     supervisor_requested: bool,
-    route_shape: dict[str, Any],
+    worktree_authorized: bool,
+    publish_authorized: bool,
+    real_subagent_available: bool | None,
     secondary_route_id: str | None = None,
-    user_text: str = "",
-    task_intent: str | None = None,
 ) -> dict[str, Any]:
-    approval_gates = [route_shape["execution_gate"], route_shape["verification_gate"]]
-    blocked_actions = list(route_shape.get("forbidden_by_default", []))
-    if primary in EXPLICIT_REQUEST_ROUTES:
-        approval_gates.append("explicit optional route request required")
-        blocked_actions.append("public menu route unavailable")
-    commit_authorized, push_authorized = _publish_authorization(user_text)
+    managed = _managed_workflow_required(primary, user_text, task_intent)
+    parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
+    hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
+    hard_parallel_blocked = hard_parallel and real_subagent_available is not True
+    risk_decision, risk_reason = _risk_policy(
+        user_text, hard_parallel_blocked=hard_parallel_blocked
+    )
+    engineering_write = bool(shape.get("write_capable")) and (
+        task_intent in {"bugfix", "small-task", "large-playdown", "feature", "refactor"}
+        or _contains_any(user_text, ENGINEERING_WRITE_TERMS)
+        or primary in EXPLICIT_REQUEST_ROUTES
+    )
+    if risk_decision != "allow":
+        engineering_write = False
+    commit_authorized, push_authorized = _publish_authorization(
+        user_text,
+        task_intent,
+        publish_authorized=publish_authorized,
+    )
+    if primary != "publish.push":
+        commit_authorized = push_authorized = False
+
+    delegation = "parallel-independent" if parallel_requested else "single-agent"
+    if parallel_requested and real_subagent_available is False and not hard_parallel:
+        delegation = "single-agent"
+    isolation = "worktree" if worktree_authorized else "current-workspace"
+    required_skills = ["wuyong-workflow-runtime"] if managed else []
+    optional_modules = list(shape.get("optional_modules", []))
+    if managed and "wuyong-runtime-foundation" not in optional_modules:
+        optional_modules.append("wuyong-runtime-foundation")
+    if secondary_route_id == "execution.test-evidence":
+        optional_modules.append("wizard-test-evidence")
+    if secondary_route_id and secondary_route_id.endswith(".diagram"):
+        optional_modules.append("wuyong-diagram-designer")
+
+    status = risk_decision if risk_decision != "allow" else "ok"
+    blocked_actions = list(shape.get("forbidden_by_default", []))
+    if risk_reason:
+        blocked_actions.append(risk_reason)
     if primary == "publish.push":
-        approval_gates.extend(
-            [
-                "Publish Package Gate",
-                "Verification Gate",
-                "Human Ownership Gate",
-                "Change Impact Review",
-                "no raw artifact",
-                "no unauthorized knowledge write",
-                "no force push",
-            ]
-        )
-        if not commit_authorized:
-            blocked_actions.append("commit without explicit user request")
-        if not push_authorized:
-            blocked_actions.append("push without explicit user request")
         if commit_authorized:
             blocked_actions = [item for item in blocked_actions if item != "commit"]
         if push_authorized:
             blocked_actions = [item for item in blocked_actions if item != "push"]
         blocked_actions.extend(["force push", "PR creation by default"])
-    if primary == "new-project.agent-friendly":
-        approval_gates.extend(["scaffold explicit optional gate", "target directory confirmation", "file list confirmation"])
-        blocked_actions.extend(["scaffold by default", "git init", "commit", "push", "PR creation"])
-    if supervisor_requested:
-        approval_gates.append("Supervisor Worker Gate")
-        blocked_actions.extend(["direct solo implementation", "real worker auto-start", "worktree creation"])
-    managed_workflow = _managed_workflow_required(primary, user_text, task_intent)
-    engineering_write_authorized = _engineering_request_authorizes_write(
-        user_text,
-        task_intent,
-        write_capable=bool(route_shape.get("write_capable", False)),
-    )
-    risk_decision, risk_reason = _risk_policy(user_text)
-    if risk_decision != "allow":
-        engineering_write_authorized = False
-        if risk_reason:
-            blocked_actions.append(risk_reason)
-    required_route_skills = list(BUILT_IN_EXECUTION_SKILLS)
-    if managed_workflow:
-        required_route_skills.append("wuyong-workflow-runtime")
-        if primary == "large-playdown":
-            required_route_skills.append("wuyong-task-playdown")
+
+    legacy_provider = _legacy_provider_requested(user_text)
     result = {
-        "status": risk_decision if status == "ok" and risk_decision != "allow" else status,
-        "workflow_control_required": managed_workflow,
-        "workflow_control_gate_status": "pending-admission" if managed_workflow else "not-required-direct-execution",
-        "workflow_control_command": "py -3 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py admit-route",
-        "workflow_control_gate_effect": "blocks-managed-workflow-only" if managed_workflow else "not-applicable",
-        "execution_mode": "managed-workflow" if managed_workflow else "direct-execution",
-        "selected_menu_branch": label,
-        "primary_route_id": primary,
-        "selected_route_source": "explicit-optional-route" if primary in EXPLICIT_REQUEST_ROUTES else "instruction-analysis",
-        "secondary_route_id": secondary_route_id,
-        "route_slice_template": route_shape["route_slice_template"],
-        "required_contract_fields": list(route_shape["required_contract_fields"]),
-        "forbidden_by_default": list(route_shape["forbidden_by_default"]),
-        "optional_skills": list(route_shape.get("optional_skills", [])),
-        "conditional_pending_skills": list(route_shape.get("conditional_pending_skills", [])),
-        "not_applicable_skills": list(route_shape.get("not_applicable_skills", [])),
-        "required_route_skills": _unique(required_route_skills),
-        "execution_gate": route_shape["execution_gate"],
-        "verification_gate": route_shape["verification_gate"],
-        "default_auto_continue_mode": route_shape["default_auto_continue_mode"],
-        "formal_execution_required": bool(route_shape.get("formal_execution_required", False)),
-        "full_auto_playdown_requires_explicit_confirmation": bool(
-            route_shape.get("full_auto_playdown_requires_explicit_confirmation", False)
+        "status": status,
+        "selected_route_source": (
+            "explicit-optional-route"
+            if primary in EXPLICIT_REQUEST_ROUTES
+            else "instruction-analysis"
         ),
-        "can_write_by_default": engineering_write_authorized,
-        "can_commit_by_default": primary == "publish.push" and commit_authorized,
-        "can_push_by_default": primary == "publish.push" and push_authorized,
+        "primary_route_id": primary,
+        "secondary_route_id": secondary_route_id,
+        "route_slice_template": shape["route_slice_template"],
+        "required_contract_fields": list(shape["required_contract_fields"]),
+        "required_route_skills": required_skills,
+        "optional_modules": _unique(optional_modules),
+        "conditional_pending_modules": [],
+        "optional_discoverable_skills": [],
+        "builtin_modules": [],
+        "execution_mode": "managed-workflow" if managed else "direct-execution",
+        "workflow_control_required": managed,
+        "workflow_control_gate_status": (
+            "pending-admission" if managed else "not-required-direct-execution"
+        ),
+        "task_persistence_required": managed,
+        "runtime_artifacts": "project-local-on-admission" if managed else "none",
+        "startup_references_loaded": 0,
+        "plan_output_required": False,
+        "plan_visibility": "internal-by-default",
+        "default_user_confirmations": 0,
         "additional_user_confirmation_required": risk_decision == "needs_user_decision",
+        "user_confirmation": "only-for-material-business-or-risk-decision",
+        "can_write_by_default": engineering_write,
+        "can_commit_by_default": commit_authorized,
+        "can_push_by_default": push_authorized,
+        "git_write_authorization": {
+            "publish_gate": bool(publish_authorized),
+            "commit": commit_authorized,
+            "push": push_authorized,
+            "force_push": False,
+        },
         "authorization_source": "explicit-user-engineering-request",
         "authorization_scope": "current-repository-only",
         "policy_decision": {
@@ -973,79 +640,59 @@ def _base_result(
             "scope": "current-repository-only",
             **({"reason": risk_reason} if risk_reason else {}),
         },
-        "task_persistence_required": managed_workflow,
-        "write_capable": bool(route_shape.get("write_capable", False)),
-        "explicit_request_required": bool(route_shape.get("explicit_request_required", False)),
-        "supervisor_requested": bool(supervisor_requested),
-        "worker_mode_required": bool(supervisor_requested),
-        "worker_cohort_required": bool(supervisor_requested),
-        "solo_execution_allowed": not bool(supervisor_requested),
-        "supervisor_worker_gate_status": "manual-launch-required" if supervisor_requested else "not-required",
-        "evidence_requirements": _unique(list(TASK_START_GATES) + [route_shape["verification_gate"]]),
-        "approval_gates": _unique(approval_gates),
+        "execution_decision": {
+            "mode": "managed" if managed else "direct",
+            "isolation": isolation,
+            "delegation": delegation,
+            "delegation_fallback": (
+                "block"
+                if hard_parallel
+                else "single-agent-when-real-subagent-unavailable"
+            ),
+            "testing": _testing_mode(primary, user_text),
+            "review": _review_mode(primary, user_text),
+        },
+        "verification_gate": shape["verification_gate"],
+        "verification_result": "unverified",
+        "evidence_requirements": [shape["verification_gate"]],
         "blocked_actions": _unique(blocked_actions),
+        "forbidden_by_default": list(shape.get("forbidden_by_default", [])),
         "public_menu_count": 0,
-        "decomposition_plan": _decomposition_plan(primary, route_shape, secondary_route_id),
-        **_wizard_lifecycle_fields(),
+        "menu_status": "not_applicable_menu_removed",
+        "supervisor_requested": bool(supervisor_requested),
+        "supervisor_compatibility_status": (
+            "blocked-control-plane-removed" if supervisor_requested else "not-requested"
+        ),
+        "worker_mode_required": False,
+        "worker_cohort_required": False,
+        "solo_execution_allowed": True,
+        "supervisor_worker_gate_status": "not-required",
+        "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
+        "normalized_to": "wizard-strict-execution" if legacy_provider else None,
+        "external_provider_called": False,
+        "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
+        **MODEL_METADATA,
     }
-    if not managed_workflow:
-        result.update(
-            {
-                "built_in_habit_status": "not-required-direct-execution",
-                "minimum_habit_mode": "not-required-direct-execution",
-                "minimum_habit_profile": "none",
-                "habit_activation_required": "not-required-direct-execution",
-                "continuous_refill_required": False,
-                "agent_pool_continuity_gate": "not-required-direct-execution",
-                "task_start_gates": [],
-                "task_start_context_budget_required": False,
-                "task_start_context_compression_required": False,
-                "evidence_requirements": [route_shape["verification_gate"]],
-            }
-        )
-    habit_profile_hint, habit_profile_reason = _habit_profile_hint(primary, secondary_route_id)
-    result["habit_profile_hint"] = habit_profile_hint
-    result["habit_profile_reason"] = habit_profile_reason
-    if secondary_route_id and secondary_route_id.endswith(".diagram"):
-        result["optional_skills"] = _unique(result["optional_skills"] + ["wuyong-diagram-designer"])
-        result["conditional_pending_skills"] = _unique(result["conditional_pending_skills"] + ["wuyong-diagram-designer"])
-        result["evidence_requirements"] = _unique(result["evidence_requirements"] + ["Diagram Artifact", "diagram validation report"])
-        result["approval_gates"] = _unique(result["approval_gates"] + ["diagram secondary route lazy load", "diagram validation gate"])
-        if primary in {"small-task", "large-playdown"}:
-            result["approval_gates"] = _unique(result["approval_gates"] + ["write contract required for diagram file output"])
-    if secondary_route_id == "execution.test-cochange":
-        result["optional_skills"] = _unique(
-            result["optional_skills"]
-            + [
-                "wuyong-optimize-test",
-                "wuyong-testcase-normalizer",
-                "wuyong-tdd-slice",
-                "wuyong-ci-adapter",
-                "wuyong-verification-orchestrator",
-            ]
-        )
-        result["conditional_pending_skills"] = _unique(result["conditional_pending_skills"] + ["wuyong-optimize-test"])
+    if secondary_route_id == "execution.test-evidence":
         result["evidence_requirements"] = _unique(
             result["evidence_requirements"]
             + [
-                "Test Co-change Gate",
-                "test/ root status",
-                "test/test-manifest.json mapping",
-                "source/test file mapping",
-                "verification command evidence or waived_by_user",
+                "project-native test structure discovery",
+                "source/test mapping",
+                "verification command output and exit code or waived_by_user",
             ]
         )
-        result["approval_gates"] = _unique(result["approval_gates"] + ["Test Co-change Gate", "Verification Gate evidence or waiver"])
-        result["blocked_actions"] = _unique(
-            result["blocked_actions"]
-            + [
-                "done without test evidence",
-                "pass without verification evidence",
-                "docs-only forced test",
-            ]
-        )
-    result.update(_supervisor_gate(bool(supervisor_requested)))
-    _refresh_route_module_fields(result)
+    if parallel_requested:
+        result["delegation_evidence_fields"] = [
+            "work_unit_id",
+            "owned_paths",
+            "dependencies",
+            "acceptance",
+            "assignment_id",
+            "runtime_agent_id_or_spawn_call_id",
+            "status",
+            "result_reference",
+        ]
     return result
 
 
@@ -1061,143 +708,122 @@ def decide_route(
     formal_execution_confirmed: bool = False,
     worktree_authorized: bool = False,
     publish_authorized: bool = False,
+    real_subagent_available: bool | None = None,
 ) -> dict[str, Any]:
-    del worktree_authorized
-    label, primary, legacy_item = _branch_from_selection(selected_menu_item, user_text)
+    del scaffold_authorized, formal_execution_confirmed
+    legacy_item = _removed_menu_item(selected_menu_item, user_text)
     if legacy_item is not None:
-        return _legacy_menu_result(legacy_item, supervisor_requested)
+        label, route = REMOVED_PUBLIC_MENU_ITEMS[legacy_item]
+        return {
+            "status": "menu-removed",
+            "selected_route_source": "removed-public-menu",
+            "removed_menu_label": label,
+            "removed_primary_route_id": route,
+            "primary_route_id": "",
+            "public_menu_count": 0,
+            "menu_status": "not_applicable_menu_removed",
+            "startup_references_loaded": 0,
+            "plan_output_required": False,
+            "default_user_confirmations": 0,
+            "external_provider_called": False,
+            "can_commit_by_default": False,
+            "can_push_by_default": False,
+            "git_write_authorization": {
+                "publish_gate": bool(publish_authorized),
+                "commit": False,
+                "push": False,
+                "force_push": False,
+            },
+            **MODEL_METADATA,
+        }
 
-    explicit_primary = _explicit_request_route(user_text, task_intent)
-    if explicit_primary and not primary:
-        shape = _shape(explicit_primary)
-        status = "blocked"
-        if explicit_primary == "new-project.agent-friendly" and scaffold_authorized:
-            status = "ok"
-        explicit_commit, explicit_push = _publish_authorization(user_text)
-        if explicit_primary == "publish.push" and (
-            (publish_authorized and formal_execution_confirmed)
-            or explicit_commit
-            or explicit_push
-        ):
-            status = "ok"
-        explicit_secondary_route = _test_cochange_secondary_route(explicit_primary, user_text, task_intent)
-        result = _base_result(
-            status=status,
-            label="explicit optional route",
-            primary=explicit_primary,
-            supervisor_requested=supervisor_requested,
-            route_shape=shape,
-            secondary_route_id=explicit_secondary_route or explicit_primary,
-            user_text=user_text,
-            task_intent=task_intent,
-        )
-        return result
-
+    explicit = _explicit_route(
+        user_text,
+        task_intent,
+        publish_authorized=publish_authorized,
+    )
+    primary = explicit
     if task_no and not primary:
+        primary = "task-context.resume"
         shape = {
             "route_slice_template": "resume-slice",
             "required_contract_fields": ["task_no", "resume_load_plan", "lease_status"],
-            "forbidden_by_default": ["direct implementation before resume gate", "commit", "push", "worktree creation"],
-            "optional_skills": list(COMMON_OPTIONAL_SKILLS),
-            "conditional_pending_skills": [],
-            "not_applicable_skills": [],
-            "execution_gate": "Resume Execution Gate",
-            "verification_gate": "Habit Re-Entry Gate",
-            "default_auto_continue_mode": "manual-step",
+            "forbidden_by_default": ["implementation before resume gate", "commit", "push"],
+            "optional_modules": ["wuyong-runtime-foundation"],
+            "verification_gate": "Resume Verification Gate",
             "write_capable": False,
         }
-        return _base_result(
-            status="ok",
-            label="task-context.resume",
-            primary="task-context.resume",
-            supervisor_requested=supervisor_requested,
-            route_shape=shape,
-            user_text=user_text,
-            task_intent=task_intent,
+    else:
+        primary = primary or _infer_primary(user_text, task_intent)
+        shape = (
+            EXPLICIT_REQUEST_ROUTES.get(primary or "")
+            or ROUTE_SHAPES.get(primary or "")
         )
 
-    if not primary:
-        label, primary = _infer_primary_from_instruction(user_text, task_intent)
-
-    if not primary or not label:
-        result = {
+    if not primary or shape is None:
+        legacy_provider = _legacy_provider_requested(user_text)
+        return {
             "status": "needs-instruction-analysis",
-            "workflow_control_required": False,
-            "workflow_control_gate_status": "not-applicable-non-executable",
-            "workflow_control_command": "py -3 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py admit-route",
-            "workflow_control_gate_effect": "blocks-execution-not-route-classification",
-            "selected_menu_branch": "",
             "selected_route_source": "instruction-analysis",
             "primary_route_id": "",
-            "secondary_route_id": None,
-            "route_slice_template": None,
             "required_contract_fields": ["task_instruction", "instruction_analysis"],
-            "forbidden_by_default": ["execution before instruction analysis"],
-            "optional_skills": list(COMMON_OPTIONAL_SKILLS),
-            "conditional_pending_skills": [],
-            "not_applicable_skills": [],
-            "required_route_skills": list(BUILT_IN_EXECUTION_SKILLS),
-            "execution_gate": "instruction-analysis-required",
-            "verification_gate": "not_applicable",
-            "default_auto_continue_mode": "manual-step",
-            "can_write_by_default": False,
+            "required_route_skills": [],
+            "optional_modules": [],
+            "builtin_modules": [],
+            "execution_mode": "direct-execution",
+            "workflow_control_required": False,
+            "task_persistence_required": False,
+            "runtime_artifacts": "none",
+            "startup_references_loaded": 0,
+            "plan_output_required": False,
+            "plan_visibility": "internal-by-default",
+            "default_user_confirmations": 0,
+            "additional_user_confirmation_required": False,
+            "verification_result": "unverified",
+            "public_menu_count": 0,
+            "menu_status": "not_applicable_menu_removed",
+            "external_provider_called": False,
             "can_commit_by_default": False,
             "can_push_by_default": False,
-            "write_capable": False,
-            "supervisor_requested": bool(supervisor_requested),
-            "worker_mode_required": bool(supervisor_requested),
-            "worker_cohort_required": bool(supervisor_requested),
-            "solo_execution_allowed": not bool(supervisor_requested),
-            "supervisor_worker_gate_status": "manual-launch-required" if supervisor_requested else "not-required",
-            "evidence_requirements": [],
-            "approval_gates": ["instruction analysis required"],
-            "blocked_actions": ["execution before instruction analysis", "commit", "push"],
-            "public_menu_count": 0,
-            "habit_profile_hint": "none",
-            "habit_profile_reason": "instruction analysis phase does not spawn agents",
-            "decomposition_plan": _decomposition_plan("", None),
-            **_wizard_lifecycle_fields(),
+            "git_write_authorization": {
+                "publish_gate": bool(publish_authorized),
+                "commit": False,
+                "push": False,
+                "force_push": False,
+            },
+            "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
+            "normalized_to": "wizard-strict-execution" if legacy_provider else None,
+            "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
+            **MODEL_METADATA,
         }
-        result.update(_supervisor_gate(bool(supervisor_requested)))
-        _refresh_route_module_fields(result)
-        return result
 
-    shape = _shape(primary)
-    secondary_route_id = None
+    secondary: str | None = None
     if primary == "healthcheck" and healthcheck_mode:
-        secondary_route_id = HEALTHCHECK_SECONDARY.get(healthcheck_mode)
-        if secondary_route_id is None:
-            return _base_result(
-                status="invalid",
-                label=label,
-                primary=primary,
-                supervisor_requested=supervisor_requested,
-                route_shape=shape,
-                user_text=user_text,
-                task_intent=task_intent,
-            )
+        secondary = HEALTHCHECK_SECONDARY.get(healthcheck_mode)
+        if secondary is None:
+            return {"status": "invalid", "primary_route_id": primary, **MODEL_METADATA}
     elif primary == "large-playdown":
-        secondary_route_id = "large-playdown.managed"
-    test_cochange_secondary = _test_cochange_secondary_route(primary, user_text, task_intent)
-    if test_cochange_secondary and secondary_route_id != "large-playdown.plan-only":
-        secondary_route_id = test_cochange_secondary
-    diagram_secondary = _diagram_secondary_route(primary, user_text, task_intent)
-    if diagram_secondary:
-        secondary_route_id = diagram_secondary
-    return _base_result(
-        status="ok",
-        label=label,
+        secondary = "large-playdown.managed"
+    if _contains_any(" ".join((user_text, task_intent or "")), TEST_EVIDENCE_TERMS):
+        secondary = "execution.test-evidence"
+    if _contains_any(" ".join((user_text, task_intent or "")), DIAGRAM_TERMS):
+        secondary = f"{primary}.diagram"
+
+    return _route_result(
         primary=primary,
-        supervisor_requested=supervisor_requested,
-        route_shape=shape,
-        secondary_route_id=secondary_route_id,
+        shape=shape,
         user_text=user_text,
         task_intent=task_intent,
+        supervisor_requested=supervisor_requested,
+        worktree_authorized=worktree_authorized,
+        publish_authorized=publish_authorized,
+        real_subagent_available=real_subagent_available,
+        secondary_route_id=secondary,
     )
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Resolve deterministic wuyong-task-wizard routing")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--user-text", default="")
     parser.add_argument("--selected-menu-item", default=None)
     parser.add_argument("--supervisor-requested", action="store_true")
@@ -1208,6 +834,7 @@ def main() -> int:
     parser.add_argument("--formal-execution-confirmed", action="store_true")
     parser.add_argument("--worktree-authorized", action="store_true")
     parser.add_argument("--publish-authorized", action="store_true")
+    parser.add_argument("--real-subagent-available", action="store_true", default=None)
     args = parser.parse_args()
     print(json.dumps(decide_route(**vars(args)), ensure_ascii=False, indent=2, sort_keys=True))
     return 0

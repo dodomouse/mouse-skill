@@ -10,14 +10,37 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from habit_concurrency import habit_policy, resolve_habit_request
-
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "codexmgr" / "backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from codexmgr.services import runtime_db  # noqa: E402
+
+
+HABIT_PROFILE_BY_MODE = {
+    "wuyong-habit": "lite",
+    "lite": "lite",
+    "full": "full",
+    "ultra": "ultra",
+    "wuyong-habit-lite": "lite",
+    "wuyong-habit-full": "full",
+    "wuyong-habit-ultra": "ultra",
+}
+
+
+def resolve_habit_request(mode: str, profile: str = "") -> dict[str, Any]:
+    requested = str(mode or "").strip().lower().removeprefix("$")
+    resolved_profile = str(profile or "").strip().lower() or HABIT_PROFILE_BY_MODE.get(requested, "")
+    if resolved_profile not in {"lite", "full", "ultra"}:
+        raise ValueError(f"unknown habit mode: {mode}")
+    return {
+        "canonical_habit_skill": "wuyong-habit",
+        "habit_profile": resolved_profile,
+        "requested_skill": requested,
+        "habit_mode": f"wuyong-habit-{resolved_profile}",
+        "legacy_alias_used": requested != "wuyong-habit",
+    }
 
 
 def emit(data: dict[str, Any]) -> None:
@@ -46,10 +69,6 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     resolution = resolve_habit_request(args.habit_mode, args.habit_profile)
     normalized_mode = resolution["habit_mode"]
-    policy = habit_policy(normalized_mode)
-    if policy is None:
-        raise ValueError(f"unknown habit mode: {args.habit_mode}")
-    agent_floor = int(policy["agent_floor"])
     process_name = str(args.process_name or "").strip()
     try:
         registered = runtime_db.register_process(
@@ -76,7 +95,9 @@ def main(argv: list[str] | None = None) -> int:
                 "habit_mode": normalized_mode,
                 "process_id": registered["process_id"],
                 "process_no": registered["process_no"],
-                "agent_floor": agent_floor,
+                "agent_floor": None,
+                "delegation_mode": "single_agent_fallback",
+                "fixed_agent_target_status": "not_applicable",
                 "database": registered["database"],
             }
         )
@@ -94,7 +115,9 @@ def main(argv: list[str] | None = None) -> int:
                 "legacy_alias_used": resolution["legacy_alias_used"],
                 "habit_mode": normalized_mode,
                 "process_id": "",
-                "agent_floor": agent_floor,
+                "agent_floor": None,
+                "delegation_mode": "single_agent_fallback",
+                "fixed_agent_target_status": "not_applicable",
                 "blocked_reason": f"{type(exc).__name__}: {exc}",
             }
         )

@@ -35,17 +35,17 @@ def run_selftest() -> list[str]:
             "---\nsummary: Skill reference\nread_when: [\"修改 skill 安装逻辑\"]\n---\n\n# Skill\n",
         )
         write(
-            root / "wuyong-task-wizard" / "internal-modules" / "wuyong-bugfix-discipline" / "MODULE.md",
-            "---\nsummary: Bugfix discipline module\nread_when:\n"
-            "  - \"修 bug\"\n---\n\n# Bugfix\n",
+            root / "wuyong-task-wizard" / "internal-modules" / "wuyong-policy-enforcer" / "MODULE.md",
+            "---\nsummary: Policy enforcer module\nread_when:\n"
+            "  - \"检查写入策略\"\n---\n\n# Policy\n",
         )
         write(
-            root / "wuyong-task-wizard" / "internal-modules" / "wuyong-bugfix-discipline" / "references" / "bugfix-routing.md",
-            "---\nsummary: Bugfix routing reference\nread_when: [\"bugfix route\"]\n---\n\n# Bugfix routing\n",
+            root / "wuyong-task-wizard" / "internal-modules" / "wuyong-policy-enforcer" / "references" / "policy-routing.md",
+            "---\nsummary: Policy routing reference\nread_when: [\"policy route\"]\n---\n\n# Policy routing\n",
         )
         write(
-            root / "wuyong-task-wizard" / "internal-modules" / "wuyong-bugfix-discipline" / "templates" / "report.md",
-            "---\nsummary: Bugfix report template\nread_when: [\"bugfix report\"]\n---\n\n# Template\n",
+            root / "wuyong-task-wizard" / "internal-modules" / "wuyong-policy-enforcer" / "templates" / "report.md",
+            "---\nsummary: Policy report template\nread_when: [\"policy report\"]\n---\n\n# Template\n",
         )
         write(
             root / "wuyong-task-wizard" / "internal-modules" / "registry.json",
@@ -53,17 +53,17 @@ def run_selftest() -> list[str]:
   "internal_module_count": 1,
   "modules": [
     {
-      "module_id": "wuyong-bugfix-discipline",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/MODULE.md",
+      "module_id": "wuyong-policy-enforcer",
+      "entry": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
       "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/references/bugfix-routing.md",
-        "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/references/missing.md"
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/policy-routing.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/missing.md"
       ],
       "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/templates/report.md"
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/report.md"
       ],
-      "routes": ["bugfix"],
-      "when_to_load": ["当用户需要修 bug 或 bugfix discipline 时使用。"]
+      "routes": ["control-plane"],
+      "when_to_load": ["当任务需要策略边界检查时使用。"]
     }
   ]
 }
@@ -75,11 +75,11 @@ def run_selftest() -> list[str]:
         match = docs_list.run(root, query="wizard 初始化")
         assert_true(match["docs_count"] == 1, f"expected one match, got {match}", problems)
         assert_true(match["docs"][0]["path"] == "docs/wizard.md", "match should return wizard doc", problems)
-        module_match = docs_list.run(root, query="bugfix")
+        module_match = docs_list.run(root, query="policy")
         module_paths = {item["path"] for item in module_match["docs"]}
         assert_true(
-            "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/MODULE.md" in module_paths,
-            f"bugfix match should include internal module entry, got {module_paths}",
+            "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md" in module_paths,
+            f"policy match should include internal module entry, got {module_paths}",
             problems,
         )
         assert_true(

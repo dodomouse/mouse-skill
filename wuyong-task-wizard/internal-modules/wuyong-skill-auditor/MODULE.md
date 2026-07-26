@@ -1,6 +1,6 @@
 ---
 name: wuyong-skill-auditor
-description: 当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、bugfix discipline、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。
+description: 当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。
 ---
 
 # wuyong-skill-auditor
@@ -138,8 +138,6 @@ v0.8 后，auditor 需要确认执行期 skill 具备：
 
 执行期 skill 范围：
 
-- `wuyong-tdd-slice`
-- `wuyong-diagnose-loop`
 - `wuyong-operation-guardrails`
 - `wuyong-knowledge-distiller`
 
@@ -155,7 +153,7 @@ python3 scripts/audit_skill_cluster.py --include-execution-flow-selftest
 python3 scripts/run_all_checks.py
 ```
 
-`run_execution_flow_selftest.py` 是 deterministic synthetic execution flow。它不调用 LLM、不联网、不访问真实项目，用于验证 operation guardrails、TDD slice、diagnose loop、evidence guardian、knowledge distiller 和 skill auditor 的执行期文档链路。
+`run_execution_flow_selftest.py` 是 deterministic synthetic execution flow。它不调用 LLM、不联网、不访问真实项目，用于验证保留的执行支持、evidence guardian、knowledge distiller 和 skill auditor 文档链路；Bug/Test/Verification 规则由 `wuyong-task-wizard` 内建。
 
 ## v1.1 Interactive Task Wizard
 
@@ -196,26 +194,6 @@ auditor 需要增加 task wizard conversation-first 审计覆盖，检查：
 python3 scripts/run_task_wizard_selftest.py
 python3 scripts/run_task_wizard_selftest.py --format json
 python3 scripts/audit_skill_cluster.py --include-task-wizard-selftest
-```
-
-## v1.3 Bugfix Discipline
-
-auditor 需要增加 bugfix discipline 审计覆盖，检查：
-
-- bug 修复纪律。
-- surgical diff。
-- reproduction。
-- success criteria。
-- prompt pack。
-- selftest。
-
-必跑命令：
-
-```bash
-python3 scripts/run_bugfix_discipline_selftest.py
-python3 scripts/run_bugfix_discipline_selftest.py --format json
-python3 scripts/audit_skill_cluster.py --include-bugfix-discipline-selftest
-python3 scripts/render_prompt_pack.py --name bugfix-discipline
 ```
 
 ## v1.4 Unified Public Entry
@@ -353,7 +331,6 @@ python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_skill_capability_registry.py --check
 python3 scripts/run_trigger_eval_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
-python3 scripts/run_bugfix_discipline_selftest.py
 python3 scripts/run_closeout_sync_selftest.py
 python3 scripts/wuyong_skill_versions.py verify
 ```

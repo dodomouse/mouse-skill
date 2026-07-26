@@ -1,52 +1,72 @@
 # Orphan Codex Takeover Protocol
 
-## Core Rule
+## 核心规则
 
-Do not continue execution before reconstructing state.
+先用只读证据重建状态。证据足以确定任务目标、当前进度、授权边界和安全下一步时，直接继续执行；不得机械停在固定菜单、等待批准的计划或“等待确认”状态。
 
-## Phase 1: Freeze
+## 阶段 1：冻结未知写入
 
-- no code changes
-- no delete
-- no reset
-- no clean
-- no commit
-- no push
-- no long-running jobs
+在状态尚未重建前：
 
-## Phase 2: Read-Only Snapshot
+- 不修改或删除代码；
+- 不执行 reset、clean、commit、push；
+- 不启动新的长时间运行任务；
+- 可以进行恢复所需的只读检查。
 
-Inspect:
-- git status
-- current branch
-- recent commits
-- diff stat
-- changed files
-- untracked files
-- artifact directories
-- logs
-- test outputs
-- README / AGENTS / project rules
+冻结只约束未知写入，不阻止只读调查，也不要求先创建持久化上下文。
 
-## Phase 3: Reconstruct Intent
+## 阶段 2：只读快照
 
-Output candidate task goals with evidence.
-Never claim certainty unless supported.
+按需检查：
 
-## Phase 4: Risk Classification
+- `README.md`、`AGENTS.md` 和项目规则；
+- git status、当前分支、近期提交、diff stat；
+- 已修改和未跟踪文件；
+- 已有 task/run/resume/lease 状态；
+- 已有 artifact、日志和测试结果；
+- 活跃进程或可能与后续操作冲突的任务。
 
-- clean
-- dirty-known
-- dirty-unknown
-- running-risk
-- artifact-only
-- context-missing
+只读取重建所需信息，不把历史原始日志整段灌入 Markdown context。
 
-## Phase 5: User Decision
+## 阶段 3：重建意图与进度
 
-Ask user with numbered options:
-1. only report
-2. create context
-3. plan-only
-4. continue execution
-5. stop
+用证据识别：
+
+- 用户最终目标与允许范围；
+- 已完成、进行中、未开始和失败的工作；
+- 当前变更的归属；
+- 已运行验证及其真实结果；
+- 可安全执行的下一步。
+
+不把推测写成事实。必要假设应保持显式，并优先用更多只读证据消解。
+
+## 阶段 4：冲突与风险分类
+
+使用以下状态之一：
+
+- `clean`：状态清楚且无待处理冲突；
+- `dirty-known`：已有变更归属和意图清楚；
+- `dirty-unknown`：已有变更归属或意图不明；
+- `running-risk`：现有进程、lease 或并发写入可能冲突；
+- `artifact-only`：只有证据产物，没有待续代码变更；
+- `context-missing`：持久化 route 需要的恢复材料缺失。
+
+`dirty-known` 不等于阻断；只要授权与下一步明确，应保留现有变更并继续。
+
+## 阶段 5：继续或最小提问
+
+满足以下条件时直接继续：
+
+- 目标和目标仓库可以可靠确定；
+- 下一步处于原始授权与当前仓库范围内；
+- 不会覆盖他人或未知来源的变更；
+- 不涉及新的生产、凭据、外部写入、不可逆迁移或发布授权；
+- 不存在未解决的 lease / 并发写入冲突。
+
+只有真实冲突或高风险边界无法通过只读证据消解时，提出一个最小问题，并说明已确认事实、冲突点及继续所缺的决定。不得要求用户在“只报告 / 创建 context / 只写计划 / 继续 / 停止”固定菜单中重新选择已经授权的目标。
+
+## 恢复后的执行
+
+- 普通 Direct Execution：不创建任务编号、CONTEXT_ROOT 或 ARTIFACT_ROOT，直接完成剩余工作、验证并报告。
+- 已有六位任务号或显式持久化 route：完成 resume/preflight 后沿原 route 继续，维护既有 context/artifact 链接。
+- 任何完成声明仍需真实验证证据；无法验证时明确标记 `unverified`。

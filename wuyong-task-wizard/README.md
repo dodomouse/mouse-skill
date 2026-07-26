@@ -2,7 +2,7 @@
 
 ## 定位
 
-`wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口。用户直接描述任务；wizard 先做 Instruction Analysis，再选择内部 route。它不显示固定菜单，也不要求用户记住内部 module。
+`wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口。用户直接描述任务；Wizard 由原生强 Agent 编码模型连续执行，不显示固定菜单，也不要求用户记住内部 module。
 
 ```text
 $wuyong-task-wizard <task>
@@ -11,108 +11,132 @@ $wuyong-task-wizard $wuyong-habit-ultra <task>
 $wuyong-task-wizard $wuyong-loop-task <task>
 ```
 
-已有六位任务编号时，`$wuyong-task-wizard 123456` 进入 resume/preflight。`-s|--supervisor` 仅保留解析兼容，返回 `blocked-control-plane-removed`，不会恢复旧 Supervisor 控制面。
+已有六位任务编号时，`$wuyong-task-wizard 123456` 进入 resume/preflight。`-s|--supervisor` 只保留解析兼容，返回 `blocked-control-plane-removed`，不会恢复旧控制面。
 
-## 默认架构
+## 强模型基线
 
 ```yaml
-default_method_provider: native-codex
-external_method_provider_policy: explicit-or-opt-in
-superpowers_default_enabled: false
-superpowers_required: false
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
 ```
 
-- 调试、计划、实现、测试设计、review 和 verification 默认由 Codex 原生能力与 Wuyong 原生 gate 完成。
-- 普通 route 不加载 external adapter，不生成 Superpowers `MethodInvocation`，不检查 provider catalog/trust，也不把 `superpowers` 放入 `required_route_skills`。
-- provider 在磁盘存在或已安装都不会自动启用。
-- 只有用户明确写“使用 Superpowers”、调用具体 `superpowers:*`、设置 `superpowers_enabled=true` 或使用旧的明确 modifier 时，才 lazy-load adapter 并做 trust verification。
-- 显式 provider 不可用时默认回退 native Codex；只有“必须使用，否则不要继续”才阻断。
-- provider output 只是 evidence input；Verification Gate 始终拥有完成权限。
+弱模型可按 best-effort 读取合同，但不得因为能力不足而增加固定菜单、阶段审批、冗长计划或无证据完成声明。
 
-## 原始工程请求的授权
+## Wizard 的六项职责
 
-用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”等工程动词时，原始请求已经授权当前目标仓库内的相关读取、普通写入、必要代码/测试创建和本地验证。wizard 不再逐项询问是否分析、修改文件、增加测试、运行测试或进入下一阶段。
+Wizard 只承担：
+
+1. Instruction Analysis
+2. Risk Classification
+3. Authorization Boundary
+4. Optional Runtime Admission
+5. Verification Gate
+6. Final Reporting
+
+技术分析、内部计划、实现、调试、测试和普通自审由原生模型直接完成，不构成 Wizard 的第七项职责。只有通过 Optional Runtime Admission 后，runtime tools 才能物化、拆分和调度 work unit。
+
+## 授权边界
+
+用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”等工程动词时，原始请求已经授权当前目标仓库内的相关读取、普通写入、必要代码或测试创建和本地验证。
 
 以下边界仍需 `needs_user_decision|block`：
 
-- 用户未授权的 commit、push、PR 或 publish；force push 永久禁止；
-- 仓库外写入、系统级配置、credential/secret；
-- 生产环境、不可逆迁移、大规模用户数据删除；
-- 付费或明显产生成本的外部服务；
-- 无法确认目标仓库/分支，或无法通过技术判断消解的业务冲突；
-- 明显超出原任务范围的破坏性修改。
+- 不同选择会产生不同业务结果，且缺少必要业务规则；
+- 目标仓库或范围无法确定，或需求互相冲突且无法技术裁决；
+- 仓库外写入、系统配置、credential 或 secret；
+- 生产操作、不可逆迁移或大规模用户数据删除；
+- 付费服务或明显外部成本；
+- 未授权的 commit、push、PR、publish 或明显超范围破坏性修改；
+- force push，始终阻断。
 
-用户原始请求已明确 commit 和/或 push 时，不再重复确认同一意图；发布前仍运行 Verification、Change Impact、Human Ownership 和 allowed-path package review。force push 不因任何普通授权放行。
+用户原始请求已明确 commit、push、PR 或 publish 时，该指令就是对应授权；发布前仍需通过 Verification、Human Ownership 和 allowed-path package review。
 
-## Direct Execution：默认路径
+## Direct Execution
 
-只读分析、healthcheck、单 bug、小功能、单模块/文档修改、普通测试补充和依赖清楚的中等任务默认直接执行：
+只读分析、healthcheck、单 bug、小功能、单模块、文档、测试和依赖清楚的中等任务默认直接执行：
 
 ```text
-Instruction Analysis → 调查 → 修改 → 验证 → 输出
+调查 → 修改 → 验证 → 报告
 ```
 
-Direct Execution 只在内存中维护轻量 slice：
+Direct Execution 的固定默认值为：
 
 ```yaml
-goal:
-scope:
-allowed_root:
-done_when:
-verification:
-high_risk_actions:
+visible_or_persisted_plan: none
+routine_user_confirmations: 0
+runtime_artifacts: none
+task_number: none
+delegation: single-agent
 ```
 
-它不要求 Workflow Admission，不创建 workflow runtime artifact，不分配六位任务编号，不创建 `codex_context` / `codex_artifact`，不写 Closeout Sync Report 或 final output artifact copy，也不因这些文件不存在而阻断最终回复。
+因此普通任务不进入 Managed Workflow，不创建 `codex_context`、`codex_artifact`、Closeout Sync Report 或 final output copy，不逐阶段询问是否继续，也不启动独立 Reviewer Agent。模型可在内部完成必要推理与技术取舍；只有用户明确要求计划、任务跨越高风险边界，或确需真实并行 ownership / 跨会话恢复时，才离开上述默认值。
 
-## Managed Workflow：按需路径
+## Optional Runtime Admission
 
 只有以下情况进入 Managed Workflow：
 
-- 显式 `$wuyong-workflow-runtime` 或 `$wuyong-loop-task`；
-- 多阶段长任务或多个确需协调的独立 work units；
-- 跨会话持久化、已有 workflow resume/takeover；
-- bounded recovery、lease、queue 或完整 evidence ledger。
+- 用户显式调用 `$wuyong-workflow-runtime` 或 `$wuyong-loop-task`；
+- 跨会话 resume、takeover 或持久化恢复；
+- 多阶段长任务需要状态、Evidence 或有界恢复；
+- 存在多个依赖满足、无共享写状态且路径不冲突的独立 work unit。
 
-Managed Workflow 才运行 `Workflow Admission / Control`，并按需创建 project-local runtime roots：
+Managed Workflow 才按需创建：
 
 ```text
 CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context
 ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact
 ```
 
-`wuyong-workflow-runtime` 只控制当前 active slice，`wuyong-task-playdown` 只组织依赖与 waves。原始工程请求已授权的 repo-scoped write slice 默认 `auto-within-contract` 连续推进，不需要逐 slice 再确认。完整 allowed-files、change budget、runtime observation、lease、queue、artifact manifest 和 recovery state 仅由复杂 workflow 使用。
+work unit 由 runtime tools 在准入后物化，并至少绑定 `work_unit_id`、`owned_paths`、`dependencies`、`acceptance`、`integration_owner`、`assignment_id` 和真实 runtime identity。不得为凑 Agent 数拆任务。
 
-## 原生工程纪律
+宿主具备真实 subagent 能力时，只并发派发相互独立的 work unit；无真实能力时默认回退单 Agent 连续执行。只有用户把真实并行设为硬前提时，能力缺失才阻断。Worker 不 commit、不 push，角色扮演、计划和 Worker 自报都不能冒充运行证据。
 
-Bugfix 默认遵循：稳定复现 → 收集证据 → 根因定位 → 最小安全修复 → 回归测试 → 相关验证 → 影响检查。不得把“完整 TDD 仪式”机械套到所有 bug。
+## 原生测试发现
 
-协议解析、算法、数据转换、状态机、版本兼容、稳定缺陷和复杂边界优先 TDD；UI 视觉、探索原型、构建配置、文档、临时诊断、难隔离硬件和无可行单测入口的改动不强制 RED/GREEN/REFACTOR，但仍需有效验证。
+Test Evidence 工具发现并复用项目原生测试结构和 runner，包括但不限于：
 
-简单行为修改只需轻量 acceptance/regression/verification command；复杂协议、迁移、安全和状态机使用完整 Test Oracle Contract。
+- `tests/`、`test/`；
+- `src/test/java/`、`src/test/kotlin/`；
+- `*.spec.ts`、`*.test.ts`、`*_test.go`；
+- Rust inline tests、CMake test targets；
+- `*.Tests` project 及项目配置声明的测试入口。
 
-仅跨模块重构、公共接口、协议/持久化格式、并发/资源生命周期/安全、大范围 diff、发布/合并准备或用户明确要求时强制独立 review。普通小修改执行 scoped impact review 即可。
+它只记录 Source/Test Mapping、命令、完整退出码、Evidence 和 waiver，不规定统一测试目录，也不定义测试方法论。行为修改必须映射到本次更新的测试、有效替代验证或明确 `waived_by_user`；测试存在但未运行不构成通过证据。
 
-## Habit 与真实 delegation
+测试方式按变更选择：稳定 bug 需要回归用例；协议、算法和状态机适合 TDD；安全、认证和权限需要 Negative Case；UI、配置、硬件与文档使用各自可证明行为的原生验证。
 
-canonical `wuyong-habit` 是 profile authority。lite/full/ultra 的 baseline preference 为 2/4/8，实际 effective count 受 ready work units、host capacity、冲突、风险和验证能力限制。显式 Ultra 的 declared target 为 8、effective 为 0..8；真实 delegation evidence 必须含 `runtime_agent_id|spawn_call_id`。无法真实 spawn 时记录 Downshift Record 和 `host_capability_required`，不得用角色扮演补证据。
+## 独立 Review
 
-## 持久化与恢复
+普通小改动由实施者检查 diff、相关测试和明显影响。仅以下高风险或显式场景强制独立 Review：
 
-只有用户明确要求保存上下文、Managed Workflow、bounded loop、takeover/resume，或长时间多阶段任务才加载 `wuyong-task-context` 并持久化。六位任务号继续兼容 resume/preflight；普通新 Direct Execution 不分配任务号，也不输出 task-context footer。
+- 公共接口、协议或持久化格式；
+- 安全、权限或认证；
+- 并发或资源生命周期；
+- 数据迁移；
+- 大范围跨模块重构；
+- 发布或合并准备；
+- 用户明确要求。
 
-raw log、trace、截图、视频、JSON dump 和二进制只写 `ARTIFACT_ROOT`；`CONTEXT_ROOT` 只写摘要、manifest、handoff 与 links。`KNOWLEDGE_ROOT` 继续 proposal-first，verified promotion 需要治理和用户确认。
+Review 意见必须先核对代码库事实。`wuyong-codereview` 是按需 Reviewer 工具，不拥有完成权限。
 
-## Verification 与输出
+## Verification Gate
 
-Verification Gate 是 completion authority：
+未运行能够证明 Acceptance 的实际验证，不得声称完成。每项 Acceptance 必须映射到真实命令、完整退出码和可定位 Evidence；Build、Lint、Typecheck、Test 或其他必要验证任一失败时，不得写 `pass`。
 
-- 未实际运行验证命令，不得声称通过；
-- 未检查输出与 exit code，不得声称完成；
-- 无法验证时明确标记 `unverified|partial|blocked`；
-- 有 diff 时执行与风险相称的 Change Impact Review；安全敏感 diff 触发 Security Review。
+允许的结果：
 
-普通任务默认输出：
+```text
+pass | partial | blocked | unverified | waived_by_user
+```
+
+Worker result、cache、计划、checklist、AI 自评或孤立的 `exit 0` 都只是候选输入，不能替代 Acceptance–Evidence 映射。有 diff 时执行风险相称的影响检查；安全敏感 diff 触发安全与负向测试审查。
+
+## Final Reporting
+
+普通任务默认只输出：
 
 ```text
 结果
@@ -121,25 +145,13 @@ Verification Gate 是 completion authority：
 剩余风险（仅存在时）
 ```
 
-机器状态只在 Managed Workflow JSON/artifact 中保存。长任务约每 30 秒输出简短进度，不向用户倾倒控制面 YAML。
+必须列出实际修改文件、实际运行的验证命令及结果。未运行写 `unverified`；失败或阻断必须如实报告。长任务约每 30 秒输出简短进度。
 
-## 安装与验证
-
-根安装器默认安装 repo-managed `wuyong-*` skills；Superpowers 默认不安装、不注册、不检查。需要显式处理时使用：
-
-```text
---with-superpowers
---check-superpowers
---plan-superpowers-install
-```
-
-旧 `--skip-external-dependencies` 继续兼容；CLI-Anything 和 Ralph Loop 的默认用途不变。
+## 最低验证
 
 ```bash
 python3 scripts/run_route_engine_selftest.py
-python3 test/test_external_method_adapter.py
-python3 test/test_external_dependency_bootstrap.py
-python3 scripts/run_forced_workflow_semantics_selftest.py
+python3 scripts/run_verification_gate_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
-python3 scripts/validate_skills.py
+python3 scripts/run_strong_model_wizard_residual_selftest.py
 ```

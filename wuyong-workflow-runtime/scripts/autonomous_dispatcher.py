@@ -363,7 +363,51 @@ def apply_external_verification(
     if state.get("status") != "verification_candidate":
         raise ValueError("Verification Gate can only close a verification candidate")
     bound = _validate_gate_input_binding(state, gate_input, artifact_root)
-    gate_output = verification_gate.evaluate_verification_gate(dict(gate_input))
+    trusted_gate_input = copy.deepcopy(dict(gate_input))
+    command_id = "verification-command"
+    evidence_id = "verification-command-output"
+    criteria = trusted_gate_input.get("acceptance_criteria") or []
+    if not criteria or any(
+        not isinstance(item, Mapping)
+        or item.get("command_ids") != [command_id]
+        or item.get("evidence_ids") != [evidence_id]
+        for item in criteria
+    ):
+        raise ValueError(
+            "Verification Gate criteria must bind the canonical trusted runner command and evidence"
+        )
+    runner_evidence_root = (
+        Path(artifact_root).resolve(strict=False)
+        / "aiskill-runtime"
+        / "trusted-verification"
+        / _safe_receipt_component(state["loop_id"])
+        / _safe_receipt_component(bound["attempt"]["attempt_id"])
+    )
+    live_run = verification_gate.trusted_runner.run_trusted_command(
+        verification_context_sha256_value=(
+            verification_gate.trusted_runner.verification_context_sha256(
+                trusted_gate_input
+            )
+        ),
+        command_id=command_id,
+        command=bound["binding"]["verification_command"],
+        cwd=bound["binding"]["execution_cwd"],
+        evidence_root=runner_evidence_root,
+        evidence_id=evidence_id,
+    )
+    prior_result = trusted_gate_input["command_results"][0]
+    trusted_gate_input["command_results"] = [
+        {**prior_result, **live_run.command_result}
+    ]
+    trusted_gate_input["evidence"] = [live_run.evidence]
+    live_capabilities = {command_id: live_run.capability}
+
+    def trusted_gate_evaluator(candidate: Mapping[str, Any]) -> dict[str, Any]:
+        return verification_gate.evaluate_verification_gate(
+            dict(candidate), trusted_capabilities=live_capabilities
+        )
+
+    gate_output = trusted_gate_evaluator(trusted_gate_input)
     attempt = bound["attempt"]
     attempt_result = bound["attempt_result"]
     binding = bound["binding"]
@@ -394,9 +438,9 @@ def apply_external_verification(
         "verification_executable_sha256": binding[
             "verification_executable_sha256"
         ],
-        "gate_input": dict(gate_input),
+        "gate_input": trusted_gate_input,
         "gate_output": gate_output,
-        "gate_input_sha256": loop_runtime.canonical_json_sha256(gate_input),
+        "gate_input_sha256": loop_runtime.canonical_json_sha256(trusted_gate_input),
         "gate_output_sha256": loop_runtime.canonical_json_sha256(gate_output),
         "acceptance_matrix_sha256": loop_runtime.canonical_json_sha256(
             gate_output.get("acceptance_matrix")
@@ -414,7 +458,8 @@ def apply_external_verification(
         "receipt_sha256": receipt["receipt_sha256"],
     }
     state = loop_runtime.apply_verification_gate(
-        state, gate_output, receipt_reference, artifact_root
+        state, gate_output, receipt_reference, artifact_root,
+        trusted_gate_evaluator=trusted_gate_evaluator,
     )
     loop_runtime.save_loop_state(resolved_state, state, artifact_root)
     return {

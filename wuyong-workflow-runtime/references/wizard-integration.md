@@ -7,7 +7,6 @@
 ```text
 $wuyong-task-wizard <task>
 $wuyong-task-wizard $wuyong-workflow-runtime <task>
-$wuyong-task-wizard $wuyong-habit-ultra <task>
 $wuyong-task-wizard $wuyong-loop-task <task>
 ```
 
@@ -33,9 +32,11 @@ Managed Workflow 使用 `workflow_wizard_bridge.py`，并坚持 `admission-befor
 
 contract-required/full-runtime 可记录 route template、requested modifiers、normalized call、workflow control decision、pattern、foundation/contract status、safe-to-compile/delegate、provided inputs、`branch_inference_status`、packet paths 和 `execution_claim: not_executed`。
 
-## Habit Handoff
+## Delegation Handoff
 
-workflow 只能提交 `requested_habit_profile: lite|full|ultra|auto`；`habit_profile_authority: wuyong-habit`。Ultra declared/concurrent/refill target 8，effective 0..8。没有真实 spawn evidence 时写 Downshift Record，不用 role-play 补证据。
+workflow 只描述真实 work units、owned paths、dependencies、acceptance 和 result reference，不声明 Habit profile、固定 Agent 数或 Full Load 目标。真实 delegation 由 Runtime Foundation 的 spawn driver 提供，并记录唯一 `assignment_id` 与 `runtime_agent_id|spawn_call_id`。
+
+宿主没有真实 subagent 能力时，默认 `delegation_decision: single_agent_fallback`，由当前 owner 按依赖顺序串行执行；不得伪造 Agent evidence。只有用户或 contract 明确要求 `real_parallel_required=true` 时才因缺少真实 delegation 返回 `blocked`。
 
 ## Completion
 

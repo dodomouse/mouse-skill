@@ -14,6 +14,9 @@ from wuyong_skill_sets import DISCOVERABLE_SKILLS
 
 
 ROOT = Path(__file__).resolve().parent.parent
+CWD_MODULE_ANALYSIS_CACHE = (
+    ROOT / "Microsoft" / "Windows" / "PowerShell" / "ModuleAnalysisCache"
+)
 EXPECTED_USER_FUNCTION = """function User-Skills-Root {
     if ($env:AISKILL_SKILLS_ROOT) { return $env:AISKILL_SKILLS_ROOT }
     if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".agents") "skills") }
@@ -61,6 +64,7 @@ def run_powershell(command: list[str], env: dict[str, str]) -> subprocess.Comple
 def base_env(tmpdir: Path) -> tuple[dict[str, str], Path, Path, Path, Path, Path]:
     user_profile = tmpdir / "userprofile-home"
     home = tmpdir / "home-home"
+    local_app_data = tmpdir / "local-app-data"
     explicit_user = tmpdir / "explicit-user-skills"
     codex_home = tmpdir / "codex-home"
     fallback_user_root = user_profile / ".agents" / "skills"
@@ -68,10 +72,47 @@ def base_env(tmpdir: Path) -> tuple[dict[str, str], Path, Path, Path, Path, Path
     env = os.environ.copy()
     env["USERPROFILE"] = str(user_profile)
     env["HOME"] = str(home)
+    env["LOCALAPPDATA"] = str(local_app_data)
+    env["PSModuleAnalysisCachePath"] = str(
+        local_app_data / "Microsoft" / "Windows" / "PowerShell" / "ModuleAnalysisCache"
+    )
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.pop("AISKILL_SKILLS_ROOT", None)
     env.pop("CODEX_HOME", None)
     return env, explicit_user, codex_home, fallback_user_root, fallback_codex_root, home
+
+
+def assert_no_cwd_module_analysis_cache(context: str) -> None:
+    assert_true(
+        not CWD_MODULE_ANALYSIS_CACHE.exists(),
+        (
+            f"{context}: PowerShell ModuleAnalysisCache must not be written under the "
+            f"repository cwd: {CWD_MODULE_ANALYSIS_CACHE}"
+        ),
+    )
+
+
+def case_missing_parent_localappdata_uses_external_temp(powershell: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="aiskill-localappdata-") as tmp:
+        tmpdir = Path(tmp)
+        env, *_ = base_env(tmpdir)
+        local_app_data = Path(env["LOCALAPPDATA"]).resolve()
+        cache_path = Path(env["PSModuleAnalysisCachePath"]).resolve()
+        assert_true(local_app_data.is_relative_to(tmpdir.resolve()), "LOCALAPPDATA must stay in external temp")
+        assert_true(cache_path.is_relative_to(local_app_data), "PowerShell cache must stay under LOCALAPPDATA")
+        assert_true(not local_app_data.is_relative_to(ROOT.resolve()), "LOCALAPPDATA must not use repository cwd")
+        result = run_powershell(
+            [
+                powershell,
+                "-NoProfile",
+                "-Command",
+                "Get-Module -ListAvailable | Out-Null; Write-Output $env:PSModuleAnalysisCachePath",
+            ],
+            env,
+        )
+        assert_result_ok(result, "missing-parent-LOCALAPPDATA cache smoke")
+        assert_true(str(cache_path) in result.stdout, "PowerShell child must receive the external cache path")
+        assert_no_cwd_module_analysis_cache("after missing-parent-LOCALAPPDATA cache smoke")
 
 
 def assert_result_ok(result: subprocess.CompletedProcess[str], context: str) -> None:
@@ -303,6 +344,8 @@ def main() -> int:
     if powershell is None:
         print("SKIP install scope Windows selftest: PowerShell not found")
         return 0
+    assert_no_cwd_module_analysis_cache("before Windows install-scope selftest")
+    case_missing_parent_localappdata_uses_external_temp(powershell)
     case_static_all_installers_have_same_scope_functions()
     case_internal_module_default_user_scope_is_blocked(powershell)
     case_internal_module_explicit_user_scope_is_blocked(powershell)
@@ -312,6 +355,7 @@ def main() -> int:
     case_root_installer_default_check_only_does_not_write_codex_config(powershell)
     case_root_installer_link_installs_all_skills_as_links(powershell)
     case_root_installer_link_fallback_copies_all_skills(powershell)
+    assert_no_cwd_module_analysis_cache("after Windows install-scope selftest")
     print("PASS install scope Windows selftest")
     return 0
 

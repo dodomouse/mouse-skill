@@ -1,12 +1,17 @@
 # wuyong-habit
 
-`wuyong-habit` 是 canonical habit internal module，内部提供 `lite`、`full`、`ultra` 三种 execution profile。旧的 `wuyong-habit-lite`、`wuyong-habit-full`、`wuyong-habit-ultra` 保留为兼容信号，并严格映射到 canonical module + forced profile。
+`wuyong-habit` 是 Wizard 内部的真实委派兼容层。`lite`、`full`、`ultra` 只保留为旧输入归一化信号，不再对应固定 Agent 数、角色覆盖或满载协议。
 
-核心实现位于 `scripts/habit_concurrency.py`、`scripts/habit_gate.py`、`scripts/habit_agent_cleanup_gate.py` 和 `scripts/habit_runtime_registry.py`。本目录只描述 canonical contract，不复制三套 planner。
+当前合同只保留：
 
-## 安装边界
+- 独立 Work Unit 的 `owned_paths` 与 `dependencies`；
+- 唯一 `assignment_id` 和真实 `runtime_agent_id|spawn_call_id`；
+- 路径与共享状态冲突检查；
+- Worker `result_reference`；
+- 无真实 Subagent 时默认 `single_agent_fallback`；
+- 仅 `real_parallel_required=true` 时因缺少真实并行能力阻断。
 
-本目录不作为可见 skill 安装。安装或更新请使用根级 `wuyong-task-wizard`；本 module 由 wizard 内置加载。
+实现工具由 `wuyong-runtime-foundation` 和 `wuyong-workflow-runtime` 按需提供。
 
 ## 自检
 

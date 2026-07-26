@@ -5,6 +5,7 @@
   ],
   "no_touch": [],
   "primary_goal": "foundation selftest",
+  "run_id": "run-selftest",
   "slice_id": "slice-selftest",
   "verification_command": "selftest"
 }

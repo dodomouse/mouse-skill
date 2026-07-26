@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Direct Execution skips roots and Managed Workflow gates persistence."""
+"""Validate strong-model Direct/Managed persistence admission."""
 
 from __future__ import annotations
 
@@ -10,39 +10,51 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
-    text = "\n".join(
-        [
-            (ROOT / "wuyong-task-wizard" / "SKILL.md").read_text(encoding="utf-8"),
-            (ROOT / "prompt-packs" / "task-wizard.md").read_text(encoding="utf-8"),
-        ]
-    )
+    wizard = (ROOT / "wuyong-task-wizard" / "SKILL.md").read_text(encoding="utf-8")
+    prompt = (ROOT / "prompt-packs" / "task-wizard.md").read_text(encoding="utf-8")
+    combined = f"{wizard}\n{prompt}"
     problems: list[str] = []
-    for needle in (
-        "public menu removed",
-        "public_menu_count: 0",
+
+    required = (
+        "minimum_model_class: strong-agentic-coding-model",
+        "weak_model_compatibility: best-effort",
+        "default_runtime_artifacts: none",
+        "default_user_confirmations: 0",
+        "Instruction Analysis",
+        "Risk Classification",
+        "Authorization Boundary",
+        "Optional Runtime Admission",
+        "Verification Gate",
+        "Final Reporting",
+        "Direct Execution",
+        "Managed Workflow",
+        "Direct Execution 默认不输出或保存计划",
+        "不创建任务号",
+        "codex_context",
+        "codex_artifact",
+        "跨会话恢复",
+        "多阶段长任务需要持久化状态和 Evidence",
+        "普通任务不因规模标签自动进入 Workflow",
+        "零可见/持久化计划",
+        "零例行确认",
+        "零 runtime artifact",
+    )
+    for marker in required:
+        if marker not in combined:
+            problems.append(f"missing strong-model root contract marker {marker}")
+
+    forbidden = (
+        "default public menu exactly 6",
+        "selected_menu_item: one of 1-8",
+        "selected_menu_item: one of 1-6",
+        "public_menu_count:",
         "selected_route_source",
         "not_applicable_menu_removed",
-        "explicit optional gate",
-        "Direct Execution：默认路径",
-        "不强制 6 位任务编号",
-        "Managed Workflow：按需路径",
-        "Policy Decision",
-        "CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context",
-        "ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact",
-        "只有这些路径要求持久化",
-    ):
-        if needle not in text:
-            problems.append(f"missing root gate marker {needle}")
-    for forbidden in (
-        "7. " + "创建 agent 友好的新项目",
-        "8. " + "提交并 push 当前工程与知识库",
-        "主菜单固定为 " + "8 项",
-        "default public menu exactly 6",
-        "selected_menu_item: one of 1-" + "8",
-        "selected_menu_item: one of 1-" + "6",
-    ):
-        if forbidden in text:
-            problems.append(f"wizard must not expose forbidden public menu marker {forbidden}")
+    )
+    for marker in forbidden:
+        if marker in combined:
+            problems.append(f"obsolete menu/root marker remains {marker}")
+
     if problems:
         print("FAIL task-wizard-root-init-selftest")
         for problem in problems:

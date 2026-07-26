@@ -46,7 +46,9 @@
   "wizard_state": {
     "active_route_id": "healthcheck | bugfix | code-analysis | small-task | large-playdown | takeover",
     "execution_mode": "lite | full | playdown-plan-only | playdown-execution | readonly",
-    "habit_mode": "wuyong-habit-lite | wuyong-habit-full | blocked",
+    "habit_mode": "not-required | wuyong-habit-lite | wuyong-habit-full | blocked",
+    "real_parallel_required": false,
+    "delegation_evidence": [],
     "required_route_skills": [],
     "active_route_skills": []
   },

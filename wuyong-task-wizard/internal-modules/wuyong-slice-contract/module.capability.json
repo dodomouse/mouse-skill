@@ -94,8 +94,7 @@
     "activation_priority": "required",
     "compatible_skills": [
       "wuyong-task-wizard",
-      "wuyong-task-playdown",
-      "wuyong-verification-orchestrator"
+      "wuyong-task-playdown"
     ],
     "conflicting_skills": [],
     "habit_mode_requirement": "none",

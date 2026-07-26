@@ -4,4 +4,4 @@ wuyong-habit remains the canonical profile resolver and adaptive concurrency pla
 
 Foundation spawn driver consumes materialized work units and emits spawn requests. It does not replace habit cleanup, lifecycle gates or evidence checks.
 
-If host delegation is unavailable, status is `host_capability_required`, and habit activation cannot be reported as satisfied by role play.
+无真实宿主委派能力时默认降级为 `single_agent_fallback`，不得用 role play 声称启用了 agent；只有用户明确要求真实并行时才 blocked。

@@ -13,12 +13,26 @@ import spawn_driver
 import worktree_adapter
 
 
+SUCCESS_STATUSES = {
+    "PASS",
+    "OK",
+    "planned",
+    "stored",
+    "invalidated",
+    "found",
+    "not_found",
+    "skipped-worktree-git-unavailable",
+    "blocked_by_default",
+    "single_agent_fallback",
+}
+
+
 def emit(payload: dict, fmt: str) -> int:
     if fmt == "json":
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2))
     else:
         print(payload.get("status", "UNKNOWN"))
-    return 0 if payload.get("status") in {"PASS", "OK", "planned", "stored", "invalidated", "found", "not_found", "skipped-worktree-git-unavailable", "blocked_by_default", "host_capability_required"} else 1
+    return 0 if payload.get("status") in SUCCESS_STATUSES else 1
 
 
 def fail(code: str, message: str, fmt: str, recoverability: str = "fix-input") -> int:
@@ -39,6 +53,18 @@ def _extract_global_options(argv: list[str]) -> list[str]:
         normalized.extend([option, value])
     normalized.extend(remaining)
     return normalized
+
+
+def _identity_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--runtime-agent-id", default="")
+    parser.add_argument("--spawn-call-id", default="")
+
+
+def _binding_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--spawn-request-id", required=True)
+    parser.add_argument("--assignment-id", required=True)
+    parser.add_argument("--work-unit-id", required=True)
 
 
 def main() -> int:
@@ -67,12 +93,25 @@ def main() -> int:
     spawn_plan.add_argument("--run-id", required=True)
     spawn_plan.add_argument("--work-units", required=True)
     spawn_plan.add_argument("--driver", default="auto-host-readonly")
+    spawn_plan.add_argument("--host-capability", choices=("available", "unavailable"), default="unavailable")
+    spawn_plan.add_argument("--real-parallel-required", action="store_true")
     emit_prompts = spawn_sub.add_parser("emit-prompts")
     emit_prompts.add_argument("--run-id", required=True)
     emit_prompts.add_argument("--output-dir", required=True)
+    bind = spawn_sub.add_parser("bind")
+    _binding_arguments(bind)
+    _identity_arguments(bind)
     ingest = spawn_sub.add_parser("ingest-result")
     ingest.add_argument("--run-id", required=True)
     ingest.add_argument("--result", required=True)
+    reconcile = spawn_sub.add_parser("reconcile-unknown")
+    _binding_arguments(reconcile)
+    reconcile.add_argument(
+        "--outcome",
+        choices=("still-unknown", "confirmed-not-started", "confirmed-completed"),
+        required=True,
+    )
+    reconcile.add_argument("--result-reference", default="")
 
     cache = sub.add_parser("cache")
     cache_sub = cache.add_subparsers(dest="cache_cmd")
@@ -86,6 +125,9 @@ def main() -> int:
 
     worktree = sub.add_parser("worktree")
     worktree_sub = worktree.add_subparsers(dest="worktree_cmd")
+    wt_decide = worktree_sub.add_parser("decide")
+    wt_decide.add_argument("--write-candidate", action="store_true")
+    wt_decide.add_argument("--risk-signals", default="")
     wt_plan = worktree_sub.add_parser("plan")
     wt_plan.add_argument("--repo", required=True)
     wt_plan.add_argument("--refs", required=True)
@@ -123,17 +165,56 @@ def main() -> int:
         if args.domain == "runtime" and args.runtime_cmd == "show":
             return emit(runtime_core.show(args.run_id, resolved_runtime_root), fmt)
         if args.domain == "spawn" and args.spawn_cmd == "plan":
-            return emit(spawn_driver.plan(args.run_id, Path(args.work_units), args.driver), fmt)
+            return emit(
+                spawn_driver.plan(
+                    args.run_id,
+                    Path(args.work_units),
+                    args.driver,
+                    resolved_runtime_root,
+                    args.host_capability,
+                    args.real_parallel_required,
+                ),
+                fmt,
+            )
         if args.domain == "spawn" and args.spawn_cmd == "emit-prompts":
             return emit(spawn_driver.emit_prompts(args.run_id, Path(args.output_dir)), fmt)
+        if args.domain == "spawn" and args.spawn_cmd == "bind":
+            return emit(
+                spawn_driver.bind_assignment(
+                    args.run_id,
+                    args.spawn_request_id,
+                    args.assignment_id,
+                    args.work_unit_id,
+                    args.runtime_agent_id,
+                    args.spawn_call_id,
+                    resolved_runtime_root,
+                ),
+                fmt,
+            )
         if args.domain == "spawn" and args.spawn_cmd == "ingest-result":
             return emit(spawn_driver.ingest_result(args.run_id, Path(args.result), resolved_runtime_root), fmt)
+        if args.domain == "spawn" and args.spawn_cmd == "reconcile-unknown":
+            return emit(
+                spawn_driver.reconcile_unknown(
+                    args.run_id,
+                    args.spawn_request_id,
+                    args.assignment_id,
+                    args.work_unit_id,
+                    args.outcome,
+                    args.result_reference,
+                    resolved_runtime_root,
+                ),
+                fmt,
+            )
         if args.domain == "cache" and args.cache_cmd == "lookup":
             return emit(agent_result_cache.lookup(args.cache_key, resolved_runtime_root), fmt)
         if args.domain == "cache" and args.cache_cmd == "store":
             return emit(agent_result_cache.store(Path(args.result), resolved_runtime_root), fmt)
         if args.domain == "cache" and args.cache_cmd == "invalidate":
             return emit(agent_result_cache.invalidate(args.scope, args.reason, resolved_runtime_root), fmt)
+        if args.domain == "worktree" and args.worktree_cmd == "decide":
+            signals = [item.strip() for item in args.risk_signals.split(",") if item.strip()]
+            return emit(worktree_adapter.decide_isolation(args.write_candidate, signals), fmt)
         if args.domain == "worktree" and args.worktree_cmd == "plan":
             return emit(worktree_adapter.plan(Path(args.repo), Path(args.refs), args.mode), fmt)
         if args.domain == "worktree" and args.worktree_cmd == "create-readonly":

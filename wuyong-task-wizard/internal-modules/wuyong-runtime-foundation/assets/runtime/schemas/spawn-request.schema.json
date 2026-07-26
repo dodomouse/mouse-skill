@@ -1,8 +1,47 @@
 {
+  "properties": {
+    "driver": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "work_units": {
+      "items": {
+        "properties": {
+          "acceptance": {
+            "type": "array"
+          },
+          "dependencies": {
+            "type": "array"
+          },
+          "integration_owner": {
+            "type": "string"
+          },
+          "owned_paths": {
+            "type": "array"
+          },
+          "work_unit_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_unit_id",
+          "owned_paths",
+          "dependencies",
+          "acceptance",
+          "integration_owner"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
   "required": [
     "run_id",
     "driver",
     "work_units"
   ],
-  "schema_version": "1.0"
+  "schema_version": "1.1"
 }

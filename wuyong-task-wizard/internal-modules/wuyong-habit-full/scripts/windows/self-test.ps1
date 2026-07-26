@@ -11,7 +11,7 @@ foreach ($relative in @("MODULE.md", "VERSION", "README.md", "config.yaml", "mod
 $skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "MODULE.md")
 $config = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "config.yaml")
 
-foreach ($needle in @("name: wuyong-habit-full", "canonical_skill: wuyong-habit", "forced_profile: full", "compatibility_entry: true")) {
+foreach ($needle in @("name: wuyong-habit-full", "canonical_skill: wuyong-habit", "normalized_profile_hint: full", "compatibility_entry: true", "single_agent_fallback")) {
   if (-not (($skill + "`n" + $config).Contains($needle))) { throw "Missing $needle" }
 }
 

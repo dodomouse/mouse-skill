@@ -49,8 +49,6 @@ $patternsBySkill = @{
     "wuyong-runtime-trace" = @("runtime trace", "claim_evidence_map", "tools_used", "route_skill_evidence")
     "wuyong-policy-enforcer" = @("Policy Decision", "allow / block / needs_user_decision", "allowed paths", "no-touch paths")
     "wuyong-context-budgeter" = @("minimal bootstrap", "resume_load_plan", "raw_evidence_loaded", "task_kb_full_loaded")
-    "wuyong-verification-orchestrator" = @("Verification Gate", "acceptance_matrix", "completion_decision", "unverified")
-    "wuyong-change-impact-reviewer" = @("Change Impact Report", "Diff Purpose Map", "Rollback Plan", "Review Recommendation")
     "wuyong-ci-adapter" = @("detected_ci", "minimal_commands", "full_commands", "ci_failure_mapping")
     "wuyong-environment-doctor" = @("environment_status", "runtime_versions", "missing_dependencies", "recommended_fix")
 }

@@ -50,27 +50,6 @@
       "vendor_policy": "no-vendor"
     },
     {
-      "id": "superpowers-method-provider",
-      "integration_scope": "external Codex method provider identity, pinned fallback provenance, MethodInvocation adapter metadata and no-vendor audit only",
-      "last_reviewed_at": "2026-07-14",
-      "license": "upstream license not imported; source not vendored",
-      "name": "Superpowers method provider",
-      "related_local_skills": [
-        "wuyong-task-wizard",
-        "wuyong-workflow-runtime"
-      ],
-      "update_policy": [
-        "install only when canonical identity is missing",
-        "never auto-upgrade, downgrade or overwrite a present installation",
-        "keep Wuyong governance and Verification Gate authoritative",
-        "never vendor upstream source, plugin metadata or skill trees"
-      ],
-      "upstream_audit": "upstream-audits/wuyong-external-method-providers.md",
-      "upstream_repo": "obra/superpowers",
-      "upstream_url": "https://github.com/obra/superpowers",
-      "vendor_policy": "no-vendor"
-    },
-    {
       "id": "cli-anything-debug-provider",
       "integration_scope": "external Codex skill identity, pinned installer provenance and local provider-neutral safe invocation adapter only",
       "last_reviewed_at": "2026-07-14",

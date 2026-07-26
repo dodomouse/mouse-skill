@@ -141,110 +141,33 @@
     "activation_priority": "likely",
     "adaptive_concurrency": true,
     "adaptive_concurrency_contract": {
-      "active_ready_pool_width_formula": "current_active_agent_count + materialized_ready_work_unit_count",
-      "agent_floor_semantics": "compatibility-only-not-a-hard-gate",
-      "awaiting_result_ledger_required": true,
-      "completion_wait_mode": "any",
-      "continuous_refill_dispatch_mode": "event-driven",
-      "dispatch_ack_required": true,
-      "dispatch_ack_epoch_nonnegative": true,
-      "dispatch_ack_identity_unique": true,
-      "contract_release": "V7.4",
+      "contract_release": "strong-model-core",
       "dependency_aware_waves_required": true,
       "duplicate_dispatch_prevention_required": true,
-      "execution_plan_status_required": true,
-      "execution_plan_status_values": [
-        "allowed",
-        "blocked",
-        "planning_required"
-      ],
-      "executor_must_attempt_spawn_batch_when_delegation_available": true,
-      "host_dispatch_preference": [
-        "followup_task",
-        "spawn_agent"
-      ],
-      "host_inventory_required": true,
-      "full_load_gate": "fail-closed-effective-target",
-      "full_load_enforced_phases": [
-        "execution",
-        "resume",
-        "resume-preflight",
-        "re-entry",
-        "takeover"
-      ],
-      "full_load_guarantee_scope": "host-observable-scheduling-checkpoints",
-      "host_capacity_snapshot_required": true,
-      "checkpoint_nonce_required": true,
-      "host_observer_in_repository": false,
-      "inventory_epoch_monotonic_required": true,
-      "invalid_inventory_blocks_dispatch": true,
-      "ownership_fields_required": [
-        "task_id",
-        "run_id",
-        "slice_id",
-        "slice_contract_hash",
-        "lease_epoch"
-      ],
-      "post_dispatch_inventory_epoch_required": true,
-      "unresolved_stale_allowed_actions": [
-        "cleanup-or-reattach-stale",
-        "refresh-host-inventory"
-      ],
+      "parallel_only_for_independent_work_units": true,
+      "default_when_host_unavailable": "single_agent_fallback",
+      "block_when_host_unavailable_only_if_real_parallel_required": true,
       "is_runtime_scheduler": false,
       "metadata_enforcement_only": true,
-      "no_wave_barrier_before_refill": true,
-      "physical_zero_gap_guarantee": false,
-      "refill_dispatch_required_fields": [
-        "required_slots",
-        "required_work_unit_ids",
+      "delegation_evidence_required_fields": [
         "assignment_id",
-        "runtime_agent_id_or_spawn_call_id"
+        "runtime_agent_id_or_spawn_call_id",
+        "work_unit_id",
+        "status",
+        "result_reference"
       ],
-      "required_wave_outputs": [
-        "serialization_waves",
-        "runnable_now",
-        "deferred_work_units",
-        "blocked_work_units",
-        "runnable_width",
-        "spawn_batch_size"
-      ],
-      "slice_start_cleanup_required_before_spawn": true,
-      "terminal_event_host_confirmation_required": true,
-      "slot_refill_scheduling": {
-        "enabled": true,
-        "required_slots_field": "required_slots",
-        "required_work_unit_ids_field": "required_work_unit_ids"
-      },
-      "spawn_batch_size_is_launch_obligation": true,
-      "spawn_shortfall_requires_downshift_reason": true,
-      "terminal_event_triggers": [
-        "completed",
-        "failed",
-        "closed",
-        "cancelled",
-        "cleaned"
-      ],
-      "ultra_concurrent_pool_target": 8,
-      "ultra_continuous_refill_target": 8,
-      "ultra_declared_target_agent_count": 8,
-      "ultra_effective_target_range": "0..8",
-      "ultra_non_executable_downshift_status": "not-applicable-non-executable",
-      "ultra_target_contract_version": 2,
-      "wait_for_all_before_refill": false,
       "work_unit_required_fields": [
         "work_unit_id",
-        "scope",
-        "allowed_paths",
-        "no_touch_paths",
-        "depends_on",
-        "risk_level",
-        "resource_class",
-        "verification_hint",
-        "state"
-      ]
+        "owned_paths",
+        "dependencies",
+        "acceptance"
+      ],
+      "owned_path_conflict_serializes": true,
+      "shared_mutable_state_serializes": true,
+      "inflight_assignments_remain_in_conflict_checks": true,
+      "stale_assignment_requires_reattach_ingest_or_cleanup": true,
+      "worktree_policy": "risk-driven-optional"
     },
-    "agent_floor": 0,
-    "baseline_target_agents": 8,
     "compatible_skills": [
       "wuyong-closeout-sync",
       "wuyong-code-map",
@@ -254,22 +177,19 @@
       "wuyong-policy-enforcer",
       "wuyong-runtime-trace",
       "wuyong-task-playdown",
-      "wuyong-task-wizard",
-      "wuyong-verification-orchestrator"
+      "wuyong-task-wizard"
     ],
     "conflicting_skills": [],
     "habit_mode_requirement": "wuyong-habit",
     "intent_signatures": [
       "使用 wuyong-habit-ultra",
       "公开 Ultra modifier 映射到 wuyong-habit profile=ultra",
-      "declared concurrent refill target 8 effective range 0..8"
+      "legacy ultra input normalizes to optional parallel-independent execution"
     ],
     "menu_branches": [
       "code-analysis",
       "large-playdown"
     ],
-    "mode_hard_ceiling": 8,
-    "task_specific_ceiling_allowed": true,
     "when_not_to_use": [
       "不要作为独立 planner 或 lifecycle 维护；非 executable 阶段不启动 agent。"
     ],
@@ -289,7 +209,7 @@
       "version_file": "wuyong-habit-ultra/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.9"
+    "version": "1.0"
   },
   "validation": {
     "commands": [

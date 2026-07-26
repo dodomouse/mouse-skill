@@ -24,42 +24,29 @@
     "activation_priority": "likely",
     "adaptive_concurrency": true,
     "adaptive_concurrency_contract": {
-      "contract_release": "V7.4",
+      "contract_release": "strong-model-core",
       "dependency_aware_waves_required": true,
-      "execution_plan_status_required": true,
-      "execution_plan_status_values": [
-        "allowed",
-        "blocked",
-        "planning_required"
-      ],
-      "executor_must_attempt_spawn_batch_when_delegation_available": true,
+      "parallel_only_for_independent_work_units": true,
+      "default_when_host_unavailable": "single_agent_fallback",
+      "block_when_host_unavailable_only_if_real_parallel_required": true,
       "is_runtime_scheduler": false,
       "metadata_enforcement_only": true,
-      "required_wave_outputs": [
-        "serialization_waves",
-        "runnable_now",
-        "deferred_work_units",
-        "blocked_work_units",
-        "runnable_width",
-        "spawn_batch_size"
+      "delegation_evidence_required_fields": [
+        "assignment_id",
+        "runtime_agent_id_or_spawn_call_id",
+        "work_unit_id",
+        "result_reference"
       ],
-      "slice_start_cleanup_required_before_spawn": true,
-      "spawn_batch_size_is_launch_obligation": true,
-      "spawn_shortfall_requires_downshift_reason": true,
       "work_unit_required_fields": [
         "work_unit_id",
-        "scope",
-        "allowed_paths",
-        "no_touch_paths",
-        "depends_on",
-        "risk_level",
-        "resource_class",
-        "verification_hint",
-        "state"
-      ]
+        "owned_paths",
+        "dependencies",
+        "acceptance"
+      ],
+      "owned_path_conflict_serializes": true,
+      "shared_mutable_state_serializes": true,
+      "worktree_policy": "risk-driven-optional"
     },
-    "agent_floor": 4,
-    "baseline_target_agents": 4,
     "compatible_skills": [
       "wuyong-habit",
       "wuyong-task-wizard",
@@ -74,8 +61,6 @@
     "menu_branches": [
       "large-playdown"
     ],
-    "mode_hard_ceiling": null,
-    "task_specific_ceiling_allowed": true,
     "when_not_to_use": [
       "不要作为独立 planner 实现维护；普通 task-wizard 用户不需要记住该兼容入口。"
     ],

@@ -1,59 +1,147 @@
 # Routing Matrix
 
-## Public Entry And Modifier Normalization
+## 元数据
 
-public menu removed；`public_menu_count: 0`。公开入口只有 `$wuyong-task-wizard <task>`；public modifier surface 为 workflow-runtime、habit-ultra、loop-task。路由记录 `selected_route_source`，菜单状态为 `not_applicable_menu_removed`。
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for:
+  - gpt-5.6-sol
+  - stronger-successor-models
+weak_model_compatibility: best-effort
+startup_references_loaded: 0
+default_runtime_artifacts: none
+default_user_confirmations: 0
+```
 
-下表是内部 route slice template，不是用户菜单。
+`public_menu_count: 0`，菜单状态为 `not_applicable_menu_removed`。用户直接描述任务，Wizard 通过 Instruction Analysis 记录 `selected_route_source`，不展示或要求选择内部 route。
 
-| route | 默认执行 | slice | 方法 | 持久化 |
+## 路由模板
+
+| route | 默认模式 | slice | 执行者 | 持久化 |
 | --- | --- | --- | --- | --- |
-| `healthcheck` | Direct Execution | `healthcheck-slice` | native Codex verification | 否 |
-| `bugfix` | Direct Execution | `bugfix-slice` | native Codex diagnose/fix/verify | 否 |
-| `code-analysis` | Direct Execution | `readonly-analysis-slice` | native Codex analysis | 否 |
-| `small-task` | Direct Execution | `vertical-slice` | native Codex plan/implement/verify | 否 |
-| `large-playdown` | Managed Workflow | `playdown-plan-slice` | native planner/playdown/verify | 是 |
-| `takeover` | 按状态决定 | `takeover-readonly-slice` | native Codex + task context | 已有状态时 |
-| `writing.factual` | Direct Execution | `factual-writing-slice` | `writer-system` / Factual Writing Engine | 否 |
+| `healthcheck` | Direct Execution | `healthcheck-slice` | native strong model + real command evidence | 否 |
+| `bugfix` | Direct Execution | `bugfix-slice` | native strong model diagnose/fix/verify | 否 |
+| `code-analysis` | Direct Execution | `readonly-analysis-slice` | native strong model | 否 |
+| `small-task` | Direct Execution | `vertical-slice` | native strong model implement/verify | 否 |
+| `large-playdown` | Managed Workflow | `playdown-plan-slice` | native strong model + optional runtime tools | 是 |
+| `takeover` | 按已有状态决定 | `takeover-readonly-slice` | native strong model + task context | 已有状态时 |
 
-`code-analysis` 的前端控件、接口数据流与业务语义子型可 lazy-load `wuyong-frontend-business-map`；“分析前端代码”仍是 Direct Execution 的只读分析，不自动启用 workflow 或外部 provider。
-
-历史 factual writer 名称只作为 legacy alias 迁移输入；它不是 discoverable skill，解析时不得加载为 skill，而是归一化到 `writer-system` / Factual Writing Engine。
+这些是内部分类，不是公开菜单。普通任务不加载 Reference，不生成公开计划，不创建任务号、`codex_context`、`codex_artifact` 或 reviewer agent。
 
 ## Direct Execution
 
-Instruction Analysis → 调查 → 修改 → 验证 → 输出。普通 route 的 `required_route_skills` 不含 `superpowers` 或 `wuyong-workflow-runtime`；不创建 task number、runtime artifact 或 final output copy。
+```text
+Instruction Analysis → 调查 → 修改 → 验证 → 报告
+```
+
+适用于只读分析、healthcheck、单 Bug、小功能、单模块或文档修改、测试补充和边界清楚的中等工作。
+
+- `plan_visibility: internal-by-default`
+- `plan_output_required: false`
+- `required_route_skills: []`
+- `runtime_artifacts: none`
+- `default_user_confirmations: 0`
+- 原始工程请求授权当前仓库内的常规读取、修改和本地验证。
+- 只有业务结果分歧、不可逆变化、生产、凭据、成本、发布或目标范围无法确定时才询问。
 
 ## Managed Workflow
 
-只有显式 workflow/loop modifier、多阶段长任务、持久化恢复、bounded recovery 或多个需协调的独立 work units 才进入 Workflow Admission / Control。状态仍兼容 `control-only | contract-required | full-runtime | blocked`，但 Direct Execution 不必调用 admission。`control-only` 为旧/显式兼容判断，必须 `no-runtime-artifact`。
+仅在以下情况进入 Workflow Admission：
 
-## Provider Selection
+- 用户显式调用 workflow 或 bounded-loop modifier；
+- 多阶段长任务或跨会话恢复；
+- 多个真实、独立且需要协调的 Work Unit；
+- 需要持久化 Evidence 或有界恢复。
 
-| 输入 | selection | adapter | unavailable |
-| --- | --- | --- | --- |
-| 普通 bugfix/feature/review/verification | `native-primary` | 不加载 | `not-required` |
-| “使用 Superpowers”或具体 `superpowers:*` | `external-selected` | lazy-load | native fallback |
-| 显式 provider 不可用 | `external-unavailable-native-fallback` | 审计后退出 | 继续 native |
-| “必须使用，否则停止”且不可用 | `blocked-by-risk-policy` | 审计后退出 | block |
+Managed Workflow 在 admission 后才创建项目内状态和 evidence。普通任务不会因缺少 workflow runtime 而阻断。
 
-磁盘存在或已安装不能自动选择 provider。Verification Gate 始终是 completion authority。
+## 执行决策
 
-## Authorization
+路由输出使用一个紧凑的 `execution_decision`：
 
-- 工程写入动词授权当前仓库内普通修改与测试，不需要额外确认。
-- 只读分析直接允许。
-- 仓库外、生产、凭据、系统配置、不可逆迁移、付费服务为 `needs_user_decision|block`。
-- 用户明确 commit/push 时不重复确认；force push 禁止。
+```yaml
+mode: direct | managed
+isolation: current-workspace | worktree
+delegation: single-agent | parallel-independent
+testing: verify | regression | tdd | negative-case
+review: self | independent
+```
 
-## Large Playdown Route
+Worktree 只在用户已授权隔离且风险或并发确实需要时选择。不会为了普通小改动自动创建分支或 Worktree。
 
-多阶段长任务进入 Managed Workflow，可在 current active slice 内并发无冲突 work units；跨 slice 保持依赖顺序。默认连续推进，不要求 “formal execution before approval”；风险边界仍可暂停。
+## 测试决策
+
+| 变更 | 测试方式 |
+| --- | --- |
+| 稳定 Bug | regression；适合时先失败再修 |
+| 协议、算法、状态机、兼容性 | tdd |
+| 公共 API | contract + regression |
+| 安全、认证、权限 | negative-case |
+| 数据迁移 | 正向、边界、回滚 |
+| 普通业务逻辑 | behavior |
+| UI 视觉 | render、E2E 或人工验收 |
+| 配置 | build、启动或解析 |
+| 硬件集成 | integration smoke、HIL 或测量证据 |
+| 文档 | 格式、链接或构建 |
+
+Test Evidence 工具发现并复用项目原生测试结构，记录 Source/Test Mapping、验证命令、完整输出、退出码和 Evidence。没有测试证据时只能记录明确范围的 `waived_by_user`，不能伪装为 verified。
+
+## Review 决策
+
+普通小改动由实施者检查 Diff、相关测试和明显影响。以下情况使用独立 Review：
+
+- 公共接口、协议、持久化格式；
+- 安全、权限、认证；
+- 并发、资源生命周期；
+- 数据迁移；
+- 大范围跨模块重构；
+- 发布或合并准备；
+- 用户明确要求。
+
+Review 意见必须先核对代码库事实，再接受、修改或反驳。Reviewer 结果不替代 Verification Gate。
 
 ## Delegation
 
-canonical `wuyong-habit` 是 profile authority。Ultra declared target 为 8，effective target is 0..8。只有 materialized ready work units 和包含 `runtime_agent_id|spawn_call_id` 的真实 spawn evidence 才能声称 delegation；无法补位时记录 Downshift Record 和 `continuous_refill` 状态。
+只有已物化、无共享写状态且无路径冲突的 Work Unit 才能并行。每次真实委派需要：
 
-## Explicit Optional Gate
+```yaml
+work_unit_id:
+owned_paths:
+dependencies:
+acceptance:
+assignment_id:
+runtime_agent_id_or_spawn_call_id:
+status:
+result_reference:
+```
 
-scaffold 和 publish 是 explicit optional gate。用户原始指令明确相应动作即构成授权范围；发布仍需 Verification、Change Impact、Human Ownership 和 no-force-push 检查。
+宿主没有真实 subagent 能力时自动降级为 `single-agent` 连续执行。只有用户明确把“真实并行”设为硬前提时才 `block`。Worker 不 Commit、不 Push，Worker 自报完成也不是验证证据。
+
+## Legacy Normalization
+
+“使用 Superpowers”及旧 `superpowers:*` 输入只做兼容归一化：
+
+```yaml
+legacy_request: superpowers
+normalized_to: wizard-strict-execution
+external_provider_called: false
+```
+
+用户提示：`Superpowers 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。`
+
+## Authorization
+
+- 当前仓库内普通工程读写和验证由用户原始工程请求授权。
+- commit、push、PR、publish 仅由用户原始指令授权，不重复确认。
+- force push 永久禁止。
+- 仓库外写入、生产、凭据、系统配置、不可逆迁移、付费服务进入 `needs_user_decision|block`。
+
+## Verification Gate
+
+未实际运行能够证明 Acceptance 的命令、未检查完整输出和退出码，不得声称完成。结果只能是：
+
+```text
+pass | partial | blocked | unverified | waived_by_user
+```
+
+Acceptance 必须映射到真实 Evidence；测试通过但 Build 失败不能是 `pass`。

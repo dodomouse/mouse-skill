@@ -1,6 +1,6 @@
 # wuyong-runtime-foundation
 
-当前版本 `0.2` 将可复用的 `runtime_agent_id` 与逐次派发的唯一 `assignment_id` 分离，使事件驱动 refill 可以安全复用 idle agent thread，同时保持结果去重和真实 delegation evidence。
+当前版本 `0.3` 固化最小 work unit / assignment 合同、依赖与路径冲突检查、request/result/run/work-unit 强绑定、同线程单 inflight、无宿主单 Agent 降级、风险驱动 Worktree 和 Unknown Outcome Reconciliation。worker result 与 cache 始终只是 Verification Gate 的 evidence input。
 
 wuyong-runtime-foundation 是 aiskill 的共享运行基础设施层。它提供 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives，供 wizard、habit、playdown、workflow-runtime、code-map 和 codereview 按需调用。
 

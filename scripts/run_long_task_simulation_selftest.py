@@ -25,7 +25,6 @@ INTERNAL_MODULE_ROOT = ROOT / "wuyong-task-wizard" / "internal-modules"
 CONTEXT_BUDGETER_TOOL = INTERNAL_MODULE_ROOT / "wuyong-context-budgeter" / "scripts" / "tool.py"
 POLICY_TOOL = INTERNAL_MODULE_ROOT / "wuyong-policy-enforcer" / "scripts" / "tool.py"
 RUNTIME_TRACE_TOOL = INTERNAL_MODULE_ROOT / "wuyong-runtime-trace" / "scripts" / "tool.py"
-VERIFICATION_TOOL = INTERNAL_MODULE_ROOT / "wuyong-verification-orchestrator" / "scripts" / "tool.py"
 CUSTOM_TASK_CONTEXT_DIRNAME = "wuyong-context-task"
 
 
@@ -292,7 +291,7 @@ def build_tool_chain_integration_output() -> str:
             {"kind": "file_write", "path": str(tmpdir / "impl" / "file.txt"), "status": "recorded"},
             {"kind": "command", "command": "python3 scripts/run_control_plane_selftest.py", "status": "pass"},
             {"kind": "route_skill", "skill": "wuyong-policy-enforcer", "status": "used", "evidence": ["policy decisions recorded"]},
-            {"kind": "verification", "method": "tool-chain", "status": "pass", "evidence": ["verification orchestrator decision"]},
+            {"kind": "verification", "method": "tool-chain", "status": "pass", "evidence": ["runtime simulation evidence"]},
             {"kind": "claim", "claim": "tool chain exercised", "status": "completed", "evidence": ["P0 tools returned expected decisions"]},
         ]
         for index, event in enumerate(events):
@@ -307,29 +306,6 @@ def build_tool_chain_integration_output() -> str:
         )
         assert run_json_tool(RUNTIME_TRACE_TOOL, "claim-check", "--trace", str(trace_path), "--claim", str(evidenced_claim))["status"] == "PASS"
 
-        unverified_matrix = write_json(
-            tmpdir / "unverified-matrix.json",
-            {
-                "acceptance_matrix": [{"id": "a", "result": "unverified", "verification_method": "test", "evidence": []}],
-                "runtime_trace": {"verification_evidence": []},
-            },
-        )
-        unverified = run_json_tool(VERIFICATION_TOOL, "decide", "--matrix", str(unverified_matrix))
-        assert unverified["completion_decision"] != "completed"
-        completed_matrix = write_json(
-            tmpdir / "completed-matrix.json",
-            {
-                "acceptance_matrix": [{"id": "a", "result": "pass", "verification_method": "test", "evidence": ["tool-chain pass"]}],
-                "changed_files": ["scripts/run_long_task_simulation_selftest.py"],
-                "change_impact_review": {"status": "reviewed", "evidence": ["targeted diff"]},
-                "runtime_trace": {"verification_evidence": ["tool-chain pass"]},
-            },
-        )
-        completed = run_json_tool(VERIFICATION_TOOL, "decide", "--matrix", str(completed_matrix))
-        assert completed["completion_decision"] == "completed"
-        completed_validation = run_json_tool(VERIFICATION_TOOL, "validate", "--matrix", str(completed_matrix))
-        assert completed_validation["status"] == "PASS"
-
         return "\n".join(
             [
                 "# Long Task Tool Chain Integration",
@@ -338,8 +314,8 @@ def build_tool_chain_integration_output() -> str:
                 "Context Budget Status: validate-plan PASS; mode=minimal; raw_evidence_loaded=false; task_kb_full_loaded=false; history_runs_loaded=false",
                 f"Policy Decision: allowed_write={allowed_policy['decision']}; no_touch={no_touch_policy['decision']}; git_commit={commit_policy['decision']}; force_push={force_push_policy['decision']}",
                 "Runtime Trace Status: init, append-event, validate and claim-check exercised",
-                "Verification Gate: unverified matrix not completed; complete evidence matrix completed",
-                "Change Impact Review: supplied to verification-orchestrator for changed_files",
+                "Verification Gate: contract retained; deterministic gate covered by its dedicated selftest",
+                "Change Impact Review: risk-scoped self-review recorded independently",
                 "Correction Improvement Proposal: no new correction, integration coverage added",
                 "Wuyong Task Context Footer",
                 f"任务编号: {task_no}",

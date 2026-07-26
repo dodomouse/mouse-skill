@@ -40,14 +40,6 @@ RUNTIME_FOUNDATION_ARTIFACT_ROOT = <ARTIFACT_ROOT>/aiskill-runtime
 
 禁止 raw worker transcript、raw command output、raw test output、binary evidence 或 large JSON dump 写入 codex_context；raw evidence 不得写入 Markdown-only context。
 
-supervised mode authority precedence：
-
-```text
-yongcodex > project runtime foundation > legacy aiskill task-context compatibility
-```
-
-当 `YONGCODEX_SUPERVISED=1` 且 authority 不明确时，foundation 必须输出 `needs_user_decision` / `blocked`，不要猜测 task/session ownership、artifact root 或 spawn authority。
-
 ## Runtime Foundation Components
 
 ### 1. runtime core
@@ -58,13 +50,30 @@ runtime core 不负责任意 shell 执行、直接 commit / push、启动 OS wor
 
 ### 2. spawn driver
 
-spawn driver 负责把 materialized work units 变成真实 agent delegation 请求，生成 spawn_request，记录 spawn_result，校验 runtime_agent_id / spawn_call_id 唯一性，输出 agent_evidence summary。
+spawn driver 负责把 materialized work units 变成真实 agent delegation 请求，生成 spawn_request，记录 assignment 与 result，校验路径冲突、依赖和真实 agent identity，输出 agent_evidence summary。
+
+最小 work unit / assignment 合同为：
+
+```yaml
+work_unit_id:
+owned_paths:
+dependencies:
+acceptance:
+integration_owner:
+assignment_id:
+runtime_agent_id: "" # 与 spawn_call_id 二选一；inflight 前必须有真实值
+spawn_call_id: ""
+status:
+result_reference:
+```
+
+只有依赖已满足且 `owned_paths` 不冲突的 work units 才能并行。每次派发先登记 request/run/work-unit/assignment 绑定，再由真实宿主绑定 `runtime_agent_id|spawn_call_id`；同一线程同时最多持有一个 inflight assignment。结果必须匹配完整绑定，worker result 和 cache 始终只是 Verification Gate 的 evidence input。
 
 driver 分级：
 
 - dry-run：只生成 prompt packets，不启动 agents。
 - host-mediated：foundation 生成 prompt packets，当前 Codex host 负责真实 subagent delegation，必须产生 runtime_agent_id 或 spawn_call_id evidence。
-- auto-host-readonly：只读 work units 可默认尝试自动 delegation；如果 host 不支持真实 delegation，必须返回 host_capability_required，不得伪造 evidence。
+- auto-host-readonly：只读 work units 可默认尝试自动 delegation；如果 host 不支持真实 delegation，默认返回 `single_agent_fallback`，只有用户明确要求 `real_parallel_required` 才返回 blocked。
 - host-mediated-gated：写任务默认进入 gated，必须有 Slice Contract、allowed_files / allowed_writes / no_touch、Policy Decision 和 verification_command。
 - external-agent-driver-gated：默认 blocked。不得默认调用 codex exec、OpenAI API、shell worker、tmux、worktree worker、broker 或 Supervisor。
 
@@ -77,6 +86,8 @@ read-only worktree scan 用于分析 branch / commit / tag / PR / commit range�
 `readonly-scan` 是 policy-level read-only：foundation 和调用者承诺不修改目标源码、不自动 merge、不 commit、不 push；Git worktree 本身不是 OS-level immutable sandbox，也不隔离数据库、进程、端口、环境变量、凭据或全局缓存。需要更强隔离时必须另行设计 sandbox / container gate，不能把 worktree 当安全沙箱。
 
 candidate patch worktree 只在写任务明确授权时启用。worker 可产出 patch summary / diff proposal；单一 Integration Owner 负责合并；worker 不 commit、不 push；auto merge 默认禁止。
+
+Worktree 由风险驱动：多 agent 写、跨模块高风险修改、脏工作区或用户明确要求隔离时才建议 worktree；普通 `write_candidate` 留在 current workspace，不因“可能写文件”被强制隔离。
 
 worktree adapter 输出 worktree_id、source_repo、source_ref、commit_sha、worktree_path、mode、allowed_paths、no_touch、cleanup_policy、evidence_links 和 status。
 
@@ -93,6 +104,8 @@ cache key 至少包含 repo_identity、branch / commit_sha / diff_hash、relevan
 cache 失效条件包括相关文件变更、commit/ref 变更、work_unit 变更、prompt template 变更、allowed/no_touch 变更、runtime policy 变更、tool policy 变更、previous result 是 partial / blocked / insufficient_evidence / conflict、TTL 过期。
 
 cache 不能直接代表 done、verified、ready to publish、tests passed 或 safe to merge；cache 只能作为 evidence input，最终必须通过 Verification Gate。
+
+宿主调用结果丢失时保留 Unknown Outcome Reconciliation：只有宿主确认 `confirmed-not-started` 才允许安全重试；`confirmed-completed` 进入 `awaiting_result_evidence`；仍未知时保持 `blocked_unknown_outcome`，不得盲目重放或写成完成。
 
 ### 5. runner primitives
 
@@ -142,14 +155,18 @@ runtime root 解析优先级：
 - `runtime init-run --slice-contract <slice-contract.json> --artifact-root <ARTIFACT_ROOT> --format json`
 - `runtime show --run-id <run_id> --format json`
 - `spawn plan --run-id <run_id> --work-units <work-units.json> --driver auto-host-readonly --format json`
+- `spawn plan ... --host-capability available [--real-parallel-required]`
+- `spawn bind --run-id <run_id> --spawn-request-id <request_id> --assignment-id <assignment_id> --work-unit-id <work_unit_id> --runtime-agent-id <agent_id>`
 - `spawn emit-prompts --run-id <run_id> --output-dir <ARTIFACT_ROOT>/aiskill-runtime/runs/<run_id>/prompts --format json`
 - `spawn ingest-result --run-id <run_id> --result <worker-result.json> --format json`
+- `spawn reconcile-unknown --run-id <run_id> --spawn-request-id <request_id> --assignment-id <assignment_id> --work-unit-id <work_unit_id> --outcome still-unknown|confirmed-not-started|confirmed-completed`
 - `cache lookup --cache-key <cache_key> --format json`
 - `cache store --result <worker-result.json> --format json`
 - `cache invalidate --scope <scope> --reason <reason> --format json`
 
-`runtime_agent_id` 表示可复用的宿主线程，`assignment_id` 表示一次真实派发。串行 `followup_task` 可以复用同一 `runtime_agent_id`，但每个 work unit 必须绑定唯一、可由宿主核验的 `assignment_id`；同一线程不得同时持有两个 inflight assignment。`spawn ingest-result` 优先按 `assignment_id` 去重，旧结果缺少该字段时才回退到 `spawn_call_id` / `runtime_agent_id`。
+`runtime_agent_id` 表示可复用的宿主线程，`assignment_id` 表示一次真实派发。串行 `followup_task` 可以复用同一 `runtime_agent_id`，但每个 work unit 必须绑定唯一、可由宿主核验的 `assignment_id`；同一线程不得同时持有两个 inflight assignment。`spawn ingest-result` 必须携带并匹配 `run_id`、`spawn_request_id`、`assignment_id`、`work_unit_id` 和已绑定的真实 agent identity，不接收未绑定 legacy result。
 - `worktree plan --repo <repo_path> --refs <refs.json> --mode read-only --format json`
+- `worktree decide --write-candidate [--risk-signals dirty-workspace,parallel-writes,high-risk-change,explicit-isolation]`
 - `worktree create-readonly --repo <repo_path> --ref <commit_or_branch> --artifact-root <ARTIFACT_ROOT> --policy-decision allow --format json`
 - `worktree cleanup-plan --worktree-id <worktree_id> --format json`
 - `worktree cleanup --worktree-id <worktree_id> --policy-decision allow --format json`

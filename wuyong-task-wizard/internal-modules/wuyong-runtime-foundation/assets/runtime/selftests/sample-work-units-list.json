@@ -1,5 +1,13 @@
 [
   {
+    "acceptance": [
+      "returns a structured result"
+    ],
+    "dependencies": [],
+    "integration_owner": "integration-owner",
+    "owned_paths": [
+      "README.md"
+    ],
     "work_unit_id": "wu-list-1",
     "role": "readonly-reviewer",
     "scope": "selftest",

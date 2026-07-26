@@ -67,24 +67,6 @@ class FakeRunner:
         return bootstrap.CommandResult(code, stdout, stderr)
 
 
-def plugin_payload(
-    *,
-    installed: bool,
-    install_policy: str = "AVAILABLE",
-    source_path: str = "",
-) -> str:
-    item = {
-        "pluginId": "superpowers@openai-curated",
-        "name": "superpowers",
-        "marketplaceName": "openai-curated",
-        "version": "5.1.3",
-        "installed": installed,
-        "enabled": installed,
-        "installPolicy": install_policy,
-    }
-    if source_path:
-        item["source"] = {"path": source_path}
-    return json.dumps({"installed": [item] if installed else [], "available": [item]})
 
 
 def pipx_payload(version: str | None) -> str:
@@ -191,24 +173,18 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
     def setUp(self):
         self.manifest = bootstrap.load_manifest(MANIFEST_PATH)
 
-    def test_superpowers_manifest_is_explicit_only_and_not_required(self):
-        provider = next(item for item in self.manifest["providers"] if item["id"] == "superpowers")
 
-        self.assertFalse(provider["required"])
-        self.assertEqual(
-            provider["runtime_default"],
-            "disabled-unless-explicitly-selected",
-        )
-        self.assertEqual(provider["activation_policy"], "explicit-or-opt-in")
-
-    def test_default_provider_set_excludes_superpowers(self):
-        self.assertNotIn("superpowers", bootstrap.DEFAULT_PROVIDER_IDS)
+    def test_default_provider_set_matches_required_manifest_providers(self):
         self.assertEqual(
             bootstrap.DEFAULT_PROVIDER_IDS,
             ("cli-anything", "ralph-loop"),
         )
+        self.assertEqual(
+            tuple(item["id"] for item in self.manifest["providers"]),
+            bootstrap.DEFAULT_PROVIDER_IDS,
+        )
 
-    def test_default_check_does_not_detect_superpowers(self):
+    def test_default_check_detects_only_manifest_providers(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = bootstrap.ExternalDependencyManager(
                 self.manifest,
@@ -231,25 +207,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             ["cli-anything", "ralph-loop"],
         )
 
-    def test_explicit_superpowers_check_still_runs_trust_aware_detection(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            manager = bootstrap.ExternalDependencyManager(
-                self.manifest,
-                self.context(Path(tmp), FakeRunner()),
-            )
-            with mock.patch.object(
-                manager,
-                "detect",
-                return_value={
-                    "provider_id": "superpowers",
-                    "status": "missing",
-                    "identity_status": "not-found",
-                },
-            ) as detect:
-                report = manager.run(mode="check", provider_ids=["superpowers"])
-
-        self.assertEqual(report["status"], "missing")
-        detect.assert_called_once_with("superpowers", offline=False)
 
     def test_provider_install_lease_is_exclusive_and_releases(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -360,81 +317,10 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         }
         return anchors, receipt
 
-    @staticmethod
-    def _write_superpowers_copy_fixture(target: Path) -> tuple[dict[str, str], dict[str, Any]]:
-        anchors: dict[str, str] = {}
-        live_files: dict[str, str] = {}
-        for index, method in enumerate(bootstrap.TRUSTED_SUPERPOWERS_METHOD_SHA256):
-            relative = f"{method}/SKILL.md"
-            content = f"---\nname: {method}\n---\nfixture-{index}\n"
-            path = target / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-            anchors[method] = hashlib.sha256(content.encode("utf-8")).hexdigest()
-            live_files[method] = bootstrap._sha256_file(path)
-        receipt = {
-            "schema_version": "1.0",
-            "provider_id": "superpowers",
-            "source": "https://github.com/obra/superpowers.git",
-            "commit": "d884ae04edebef577e82ff7c4e143debd0bbec99",
-            "version": "6.1.1",
-            "install_kind": "legacy-official-copy",
-            "root": str(target.resolve()),
-            "catalog_anchor_sha256": bootstrap._catalog_sha256(anchors),
-            "live_files": live_files,
-            "identity_status": "verified",
-            "upgrade_policy": "never",
-            "overwrite_policy": "never",
-        }
-        return anchors, receipt
-
-    @staticmethod
-    def _write_superpowers_clone_fixture(target: Path) -> dict[str, str]:
-        anchors: dict[str, str] = {}
-        for index, method in enumerate(bootstrap.TRUSTED_SUPERPOWERS_METHOD_SHA256):
-            content = f"---\nname: {method}\n---\nclone-fixture-{index}\n"
-            path = target / "skills" / method / "SKILL.md"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-            anchors[method] = hashlib.sha256(content.encode("utf-8")).hexdigest()
-        return anchors
-
-    @staticmethod
-    def _write_superpowers_plugin_fixture(target: Path) -> dict[str, str]:
-        anchors: dict[str, str] = {}
-        for index, method in enumerate(bootstrap.TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256):
-            content = f"---\nname: {method}\n---\nplugin-fixture-{index}\n"
-            path = target / "skills" / method / "SKILL.md"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-            anchors[method] = hashlib.sha256(content.encode("utf-8")).hexdigest()
-        manifest = {
-            "name": "superpowers",
-            "version": "5.1.3",
-            "author": {"name": "Jesse Vincent"},
-            "homepage": "https://github.com/obra/superpowers",
-            "repository": "https://github.com/obra/superpowers",
-            "skills": "./skills/",
-        }
-        manifest_path = target / ".codex-plugin" / "plugin.json"
-        manifest_path.parent.mkdir(parents=True)
-        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-        return anchors
-
     def test_manifest_has_exact_canonical_providers_and_no_upgrade_policy(self):
         self.assertEqual(bootstrap.validate_manifest(self.manifest), [])
         providers = {item["id"]: item for item in self.manifest["providers"]}
-        self.assertEqual(set(providers), {"superpowers", "cli-anything", "ralph-loop"})
-        self.assertEqual(providers["superpowers"]["canonical_identity"]["plugin_id"], "superpowers@openai-curated")
-        self.assertEqual(
-            providers["superpowers"]["audited_versions"],
-            {
-                "codex-plugin": "5.1.3",
-                "legacy-official-clone": "6.1.1",
-                "legacy-official-copy": "6.1.1",
-            },
-        )
-        self.assertNotIn("audited_version", providers["superpowers"])
+        self.assertEqual(set(providers), {"cli-anything", "ralph-loop"})
         self.assertEqual(providers["cli-anything"]["source"]["git_ref"], "v0.4.0")
         self.assertEqual(
             providers["cli-anything"]["source"]["git_commit"],
@@ -445,21 +331,13 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             providers["cli-anything"]["canonical_identity"]["sentinel_sha256"],
             bootstrap.TRUSTED_CLI_SENTINEL_SHA256,
         )
-        self.assertEqual(
-            providers["superpowers"]["canonical_identity"]["method_skill_sha256"],
-            bootstrap.TRUSTED_SUPERPOWERS_METHOD_SHA256,
-        )
-        self.assertEqual(
-            providers["superpowers"]["canonical_identity"]["plugin_method_skill_sha256"],
-            bootstrap.TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256,
-        )
         for provider in providers.values():
+            self.assertTrue(provider["required"])
             self.assertEqual(provider["upgrade_policy"], "never")
             self.assertEqual(provider["overwrite_policy"], "never")
 
     def test_manifest_cannot_replace_audited_commits_version_or_wheel_hash(self):
         mutations = (
-            ("superpowers", "git_commit", "0" * 40),
             ("cli-anything", "git_commit", "1" * 40),
             ("cli-anything", "git_ref", "v9.9.9"),
             ("ralph-loop", "version", "9.9.9"),
@@ -472,194 +350,13 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 provider_record["source"][field] = value
                 self.assertTrue(bootstrap.validate_manifest(manifest))
 
-    def test_superpowers_plugin_source_path_and_live_catalog_is_verified(self):
-        command = ("codex", "plugin", "list", "--available", "--json")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            plugin_root = root / "codex-home" / ".tmp" / "plugins" / "plugins" / "superpowers"
-            anchors = self._write_superpowers_plugin_fixture(plugin_root)
-            runner = FakeRunner(
-                {command: [(0, plugin_payload(installed=True, source_path=str(plugin_root)), "")]}
-            )
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256", anchors):
-                result = manager.detect("superpowers")
-        self.assertEqual(result["status"], "present")
-        self.assertEqual(result["identity_status"], "verified")
-        self.assertEqual(result["installed_version"], "5.1.3")
-        self.assertEqual(
-            result["provider_observation_receipt_path"],
-            str((plugin_root / ".codex-plugin" / "plugin.json").resolve()),
-        )
-        self.assertEqual(result["provider_observation"]["install_kind"], "codex-plugin")
-        self.assertEqual(result["provider_observation"]["live_files"].keys(), anchors.keys())
 
-    def test_superpowers_plugin_without_source_path_is_unverified(self):
-        command = ("codex", "plugin", "list", "--available", "--json")
-        runner = FakeRunner({command: [(0, plugin_payload(installed=True), "")]})
-        with tempfile.TemporaryDirectory() as tmp:
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(Path(tmp), runner))
-            result = manager.detect("superpowers")
-        self.assertEqual(result["status"], "identity-conflict")
-        self.assertEqual(result["identity_status"], "present-unverified")
 
-    def test_superpowers_available_only_cache_is_never_reported_installed(self):
-        command = ("codex", "plugin", "list", "--available", "--json")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            plugin_root = root / "codex-home" / ".tmp" / "plugins" / "plugins" / "superpowers"
-            anchors = self._write_superpowers_plugin_fixture(plugin_root)
-            runner = FakeRunner(
-                {command: [(0, plugin_payload(installed=False, source_path=str(plugin_root)), "")]}
-            )
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256", anchors):
-                result = manager.detect("superpowers")
-        self.assertEqual(result["status"], "missing")
-        self.assertNotEqual(result["identity_status"], "verified")
-        self.assertEqual(result["plugin_query_status"], "marketplace-available")
 
-    def test_exact_clean_superpowers_clone_without_receipt_is_compatible_but_unregistered(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            clone = root / "home" / ".codex" / "superpowers"
-            anchors = self._write_superpowers_clone_fixture(clone)
-            responses = {
-                ("git", "-C", str(clone), "remote", "get-url", "origin"): [
-                    (0, "https://github.com/obra/superpowers.git\n", "")
-                ],
-                ("git", "-C", str(clone), "rev-parse", "HEAD"): [(0, "d884ae04edebef577e82ff7c4e143debd0bbec99\n", "")],
-                ("git", "-C", str(clone), "status", "--porcelain", "--untracked-files=all"): [(0, "", "")],
-            }
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, FakeRunner(responses)))
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_METHOD_SHA256", anchors):
-                result = manager.detect("superpowers")
-            receipt = clone.parent / ".superpowers.wuyong-provider.json"
-            receipt_exists = os.path.lexists(receipt)
-        self.assertEqual(result["status"], "present-compatible")
-        self.assertEqual(result["identity_status"], "verified-compatible-unregistered")
-        self.assertEqual(result["installed_version"], "6.1.1")
-        self.assertTrue(result["registration_required"])
-        self.assertEqual(result["provider_root"], str(clone.resolve()))
-        self.assertEqual(result["provider_observation_receipt_path"], "")
-        self.assertFalse(receipt_exists)
 
-    def test_ensure_registers_exact_clean_superpowers_clone_without_modifying_clone(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            clone = root / "home" / ".codex" / "superpowers"
-            anchors = self._write_superpowers_clone_fixture(clone)
-            remote = ("git", "-C", str(clone), "remote", "get-url", "origin")
-            head = ("git", "-C", str(clone), "rev-parse", "HEAD")
-            clean = ("git", "-C", str(clone), "status", "--porcelain", "--untracked-files=all")
-            runner = FakeRunner(
-                {
-                    remote: [(0, bootstrap.TRUSTED_SUPERPOWERS_REMOTE + "\n", "")] * 3,
-                    head: [(0, bootstrap.TRUSTED_SUPERPOWERS_COMMIT + "\n", "")] * 3,
-                    clean: [(0, "", "")] * 3,
-                }
-            )
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            before = {
-                path.relative_to(clone).as_posix(): bootstrap._sha256_file(path)
-                for path in clone.rglob("*")
-                if path.is_file()
-            }
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_METHOD_SHA256", anchors):
-                report = manager.ensure(["superpowers"])
-            after = {
-                path.relative_to(clone).as_posix(): bootstrap._sha256_file(path)
-                for path in clone.rglob("*")
-                if path.is_file()
-            }
-            result = report["providers"][0]
-            receipt = clone.parent / ".superpowers.wuyong-provider.json"
-            receipt_payload = json.loads(receipt.read_text(encoding="utf-8"))
-        self.assertEqual(report["status"], "ready")
-        self.assertEqual(result["status"], "present")
-        self.assertEqual(result["identity_status"], "verified")
-        self.assertFalse(result["install_attempted"])
-        self.assertTrue(result["registration_attempted"])
-        self.assertEqual(result["registration_status"], "completed")
-        self.assertEqual(before, after)
-        self.assertEqual(receipt_payload["root"], str(clone.resolve()))
-        self.assertEqual(receipt_payload["install_kind"], "legacy-official-clone")
 
-    def test_superpowers_clone_registration_failure_removes_only_new_sidecar(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            clone = root / "home" / ".codex" / "superpowers"
-            anchors = self._write_superpowers_clone_fixture(clone)
-            receipt = clone.parent / ".superpowers.wuyong-provider.json"
-            neighbor = clone.parent / "preserve.txt"
-            neighbor.write_text("preserve", encoding="utf-8")
-            compatible = {
-                **bootstrap.ExternalDependencyManager(
-                    self.manifest, self.context(root, FakeRunner())
-                )._base_result("superpowers"),
-                "status": "present-compatible",
-                "identity_status": "verified-compatible-unregistered",
-                "install_kind": "legacy-official-clone",
-                "provider_root": str(clone.resolve()),
-                "registration_required": True,
-            }
-            invalid = {
-                **compatible,
-                "status": "identity-conflict",
-                "identity_status": "canonical-identity-mismatch",
-            }
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, FakeRunner()))
-            with mock.patch.object(manager, "detect", side_effect=[compatible, invalid]), mock.patch.object(
-                manager, "_verify_superpowers_clone", return_value=""
-            ), mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_METHOD_SHA256", anchors):
-                report = manager.ensure(["superpowers"])
-            receipt_exists = os.path.lexists(receipt)
-            neighbor_text = neighbor.read_text(encoding="utf-8")
-        result = report["providers"][0]
-        self.assertEqual(report["status"], "failed")
-        self.assertEqual(result["status"], "registration-verification-failed")
-        self.assertEqual(result["rollback_status"], "completed")
-        self.assertFalse(receipt_exists)
-        self.assertEqual(neighbor_text, "preserve")
 
-    def test_receiptless_superpowers_clone_with_wrong_commit_remains_identity_conflict(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            clone = root / "home" / ".codex" / "superpowers"
-            anchors = self._write_superpowers_clone_fixture(clone)
-            responses = {
-                ("git", "-C", str(clone), "remote", "get-url", "origin"): [
-                    (0, bootstrap.TRUSTED_SUPERPOWERS_REMOTE + "\n", "")
-                ],
-                ("git", "-C", str(clone), "rev-parse", "HEAD"): [(0, "0" * 40 + "\n", "")],
-                ("git", "-C", str(clone), "status", "--porcelain", "--untracked-files=all"): [(0, "", "")],
-            }
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, FakeRunner(responses)))
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_METHOD_SHA256", anchors):
-                result = manager.detect("superpowers")
-        self.assertEqual(result["status"], "identity-conflict")
-        self.assertEqual(result["identity_status"], "canonical-identity-mismatch")
 
-    def test_atomic_new_receipt_removes_final_link_when_temp_cleanup_fails(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            target = root / ".superpowers.wuyong-provider.json"
-            real_unlink = Path.unlink
-            failed_once = False
-
-            def fail_first_temp_cleanup(path: Path, *args, **kwargs):
-                nonlocal failed_once
-                if path != target and target.exists() and not failed_once:
-                    failed_once = True
-                    raise OSError("simulated temp cleanup failure")
-                return real_unlink(path, *args, **kwargs)
-
-            with mock.patch.object(Path, "unlink", autospec=True, side_effect=fail_first_temp_cleanup):
-                with self.assertRaisesRegex(OSError, "simulated temp cleanup failure"):
-                    bootstrap._write_json_atomic_new(target, {"provider_id": "superpowers"})
-            remaining = list(root.iterdir())
-        self.assertFalse(os.path.lexists(target))
-        self.assertEqual(remaining, [])
 
     def test_cli_anything_requires_commit_bound_receipt_and_file_hashes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -722,10 +419,8 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, FakeRunner()))
-            superpowers = manager.plan_install("superpowers")
             cli = manager.plan_install("cli-anything", staging_root=root / "stage")
             ralph = manager.plan_install("ralph-loop")
-        self.assertEqual(superpowers["commands"], [["codex", "plugin", "add", "superpowers@openai-curated", "--json"]])
         self.assertEqual(cli["commands"][0][:6], ["git", "clone", "--depth", "1", "--branch", "v0.4.0"])
         download_commands = [command for command in ralph["commands"] if "download" in command]
         self.assertEqual(len(download_commands), len(bootstrap.TRUSTED_RALPH_WHEELS))
@@ -733,86 +428,12 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         self.assertTrue(any("venv" in command for command in ralph["commands"]))
         self.assertTrue(any("--no-index" in command for command in ralph["commands"]))
         self.assertEqual(ralph["expected_wheels"], list(bootstrap.TRUSTED_RALPH_WHEELS))
-        for plan in (superpowers, cli, ralph):
+        for plan in (cli, ralph):
             self.assertTrue(all(isinstance(command, list) for command in plan["commands"]))
             self.assertFalse(plan["shell"])
 
-    def test_superpowers_legacy_fallback_is_pinned_and_copy_receipt_is_verified(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install(
-                "superpowers",
-                install_kind="legacy-official-copy",
-                staging_root=root / "stage",
-            )
-            target = root / "codex-home" / "skills" / "superpowers"
-            anchors, receipt = self._write_superpowers_copy_fixture(target)
-            receipt_path = target / ".wuyong-provider.json"
-            receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_METHOD_SHA256", anchors):
-                detected = manager.detect("superpowers")
-        self.assertEqual(plan["expected_commit"], "d884ae04edebef577e82ff7c4e143debd0bbec99")
-        self.assertEqual(plan["commands"][0][:3], ["git", "clone", "--no-checkout"])
-        self.assertEqual(detected["status"], "present")
-        self.assertEqual(detected["install_kind"], "legacy-official-copy")
-        self.assertEqual(detected["provider_observation_receipt_path"], str(receipt_path.resolve()))
 
-    def test_superpowers_copy_receipt_does_not_hide_tampered_method_tree(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            target = root / "codex-home" / "skills" / "superpowers"
-            anchors, receipt = self._write_superpowers_copy_fixture(target)
-            (target / ".wuyong-provider.json").write_text(json.dumps(receipt), encoding="utf-8")
-            (target / "systematic-debugging" / "SKILL.md").write_text("tampered", encoding="utf-8")
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, FakeRunner()))
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_METHOD_SHA256", anchors):
-                detected = manager.detect("superpowers")
-        self.assertEqual(detected["status"], "identity-conflict")
-        self.assertEqual(detected["identity_status"], "canonical-identity-mismatch")
 
-    def test_shared_superpowers_observation_validator_rehashes_live_method_tree(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            codex_home = root / "codex-home"
-            target = codex_home / "skills" / "superpowers"
-            anchors, receipt = self._write_superpowers_copy_fixture(target)
-            receipt_path = target / ".wuyong-provider.json"
-            receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
-            provider = {
-                "provider_id": "superpowers",
-                "status": "present",
-                "identity_status": "verified",
-                "installed_version": bootstrap.TRUSTED_SUPERPOWERS_LEGACY_VERSION,
-                "version_status": "audited-equal",
-                "install_kind": "legacy-official-copy",
-                "provider_observation_receipt_path": str(receipt_path),
-                "provider_observation_receipt_sha256": bootstrap._sha256_file(receipt_path),
-            }
-            with mock.patch.object(
-                bootstrap._PROVIDER_TRUST,
-                "TRUSTED_SUPERPOWERS_METHOD_SHA256",
-                anchors,
-            ):
-                observation = bootstrap._PROVIDER_TRUST.validate_superpowers_provider_observation(
-                    provider,
-                    codex_home=codex_home,
-                    home=root / "home",
-                )
-                (target / "systematic-debugging" / "SKILL.md").write_text(
-                    "tampered", encoding="utf-8"
-                )
-                with self.assertRaisesRegex(ValueError, "hash|content"):
-                    bootstrap._PROVIDER_TRUST.validate_superpowers_provider_observation(
-                        provider,
-                        codex_home=codex_home,
-                        home=root / "home",
-                    )
-        self.assertEqual(observation["provider_id"], "superpowers")
-        self.assertEqual(observation["install_kind"], "legacy-official-copy")
-        self.assertEqual(observation["version"], "6.1.1")
-        self.assertEqual(set(observation["live_files"]), set(anchors))
 
     def test_cli_anything_self_signed_receipt_with_arbitrary_live_hashes_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -849,18 +470,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 self.assertFalse(report["providers"][0]["install_attempted"])
                 self.assertEqual(runner.calls, [])
 
-    def test_any_superpowers_target_root_footprint_wins_over_plugin_metadata_and_blocks_install(self):
-        list_command = ("codex", "plugin", "list", "--available", "--json")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            target = root / "codex-home" / "skills" / "superpowers"
-            target.mkdir(parents=True)
-            runner = FakeRunner({list_command: [(0, plugin_payload(installed=True), "")]})
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            report = manager.ensure(["superpowers"])
-        self.assertEqual(report["providers"][0]["status"], "identity-conflict")
-        self.assertFalse(report["providers"][0]["install_attempted"])
-        self.assertFalse(any("add" in call["argv"] for call in runner.calls))
 
     def test_check_and_plan_never_execute_ralph_provider_code(self):
         list_command = ("pipx", "list", "--json")
@@ -876,10 +485,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
 
     def test_check_and_plan_modes_have_no_install_side_effects(self):
         responses = {
-            ("codex", "plugin", "list", "--available", "--json"): [
-                (0, plugin_payload(installed=False), ""),
-                (0, plugin_payload(installed=False), ""),
-            ],
             ("pipx", "list", "--json"): [(0, pipx_payload(None), ""), (0, pipx_payload(None), "")],
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -892,72 +497,10 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         forbidden = {"add", "install", "clone"}
         self.assertFalse(any(forbidden.intersection(call["argv"]) for call in runner.calls))
 
-    def test_plugin_install_then_verifiable_live_observation_succeeds(self):
-        list_command = ("codex", "plugin", "list", "--available", "--json")
-        add_command = ("codex", "plugin", "add", "superpowers@openai-curated", "--json")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            plugin_root = root / "codex-home" / ".tmp" / "plugins" / "plugins" / "superpowers"
-            responses = {
-                list_command: [
-                    (0, plugin_payload(installed=False), ""),
-                    (0, plugin_payload(installed=True, source_path=str(plugin_root)), ""),
-                ],
-                add_command: [(0, json.dumps({"status": "installed"}), "")],
-            }
-            runner = FakeRunner(responses)
-            anchors: dict[str, str] = {}
 
-            def materialize_plugin():
-                anchors.update(self._write_superpowers_plugin_fixture(plugin_root))
-
-            runner.hooks[add_command] = materialize_plugin
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            # Install materialization happens after manager construction, so
-            # manifest validation still sees the immutable audited catalog.
-            original_run = manager._run
-
-            def patched_run(argv, **kwargs):
-                observed = original_run(argv, **kwargs)
-                if tuple(argv) == add_command:
-                    patcher = mock.patch.object(
-                        bootstrap,
-                        "TRUSTED_SUPERPOWERS_PLUGIN_METHOD_SHA256",
-                        dict(anchors),
-                    )
-                    patcher.start()
-                    self.addCleanup(patcher.stop)
-                return observed
-
-            manager._run = patched_run
-            report = manager.ensure(["superpowers"])
-        result = report["providers"][0]
-        self.assertEqual(report["status"], "ready")
-        self.assertEqual(result["status"], "installed")
-        self.assertTrue(result["install_attempted"])
-        self.assertEqual([call["argv"] for call in runner.calls].count(list(add_command)), 1)
-
-    def test_install_failure_is_fail_closed(self):
-        list_command = ("codex", "plugin", "list", "--available", "--json")
-        add_command = ("codex", "plugin", "add", "superpowers@openai-curated", "--json")
-        responses = {
-            list_command: [(0, plugin_payload(installed=False), "")],
-            add_command: [(1, "", "marketplace rejected install")],
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(Path(tmp), FakeRunner(responses)))
-            report = manager.ensure(["superpowers"])
-        self.assertEqual(report["status"], "failed")
-        self.assertEqual(report["providers"][0]["status"], "install-failed")
-        self.assertEqual(
-            report["providers"][0]["rollback_status"],
-            "ownership-unproven-preserved",
-        )
-        self.assertFalse(any("remove" in call["argv"] for call in manager.context.runner.calls))
-        self.assertNotEqual(report["exit_code"], 0)
 
     def test_post_install_detect_failure_rolls_back_only_each_new_path_footprint(self):
-        cases = ("cli-anything", "superpowers", "ralph-loop")
+        cases = ("cli-anything", "ralph-loop")
         for provider_id in cases:
             with self.subTest(provider_id=provider_id), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -967,9 +510,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 if provider_id == "cli-anything":
                     parent = manager.context.codex_home / "skills"
                     target = parent / "cli-anything"
-                elif provider_id == "superpowers":
-                    parent = manager.context.codex_home / "skills"
-                    target = parent / "superpowers"
                 else:
                     target, _, _, _ = bootstrap._ralph_environment_paths(
                         manager.context.codex_home, manager.context.platform
@@ -980,8 +520,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 neighbor.write_text("preserve", encoding="utf-8")
 
                 missing = manager._base_result(provider_id)
-                if provider_id == "superpowers":
-                    missing["plugin_query_status"] = "host-profile-unavailable"
                 invalid = manager._base_result(provider_id)
                 invalid.update(
                     {
@@ -998,8 +536,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                     return True, ""
 
                 plan_payload = {"commands": []}
-                if provider_id == "superpowers":
-                    plan_payload["install_kind"] = "legacy-official-copy"
                 with mock.patch.object(manager, "detect", side_effect=[missing, invalid]), mock.patch.object(
                     manager, "plan_install", return_value=plan_payload
                 ), mock.patch.object(manager, "_execute_plan", side_effect=install_new_footprint):
@@ -1011,99 +547,9 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 self.assertFalse(os.path.lexists(target))
                 self.assertEqual(neighbor.read_text(encoding="utf-8"), "preserve")
 
-    def test_post_install_plugin_detect_failure_preserves_unattributed_plugin_and_neighbors(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            neighbor = manager.context.codex_home / "skills" / "unrelated" / "marker.txt"
-            neighbor.parent.mkdir(parents=True)
-            neighbor.write_text("preserve", encoding="utf-8")
-            missing = manager._base_result("superpowers")
-            missing.update({"plugin_available": True, "plugin_query_status": "available"})
-            invalid = manager._base_result("superpowers")
-            invalid.update(
-                {
-                    "status": "identity-conflict",
-                    "identity_status": "canonical-identity-mismatch",
-                }
-            )
 
-            def install_new_plugin(_provider_id, _plan):
-                return True, ""
 
-            with mock.patch.object(manager, "detect", side_effect=[missing, invalid]), mock.patch.object(
-                manager, "plan_install", return_value={"commands": []}
-            ), mock.patch.object(manager, "_execute_plan", side_effect=install_new_plugin):
-                report = manager.ensure(["superpowers"])
 
-            neighbor_text = neighbor.read_text(encoding="utf-8")
-
-        result = report["providers"][0]
-        self.assertEqual(result["status"], "post-install-verification-failed")
-        self.assertEqual(result["rollback_status"], "ownership-unproven-preserved")
-        self.assertEqual(runner.calls, [])
-        self.assertEqual(neighbor_text, "preserve")
-
-    def test_superpowers_admin_policy_block_never_falls_back_to_legacy_copy(self):
-        list_command = ("codex", "plugin", "list", "--available", "--json")
-        responses = {
-            list_command: [
-                (0, plugin_payload(installed=False, install_policy="BLOCKED"), "")
-            ]
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            runner = FakeRunner(responses)
-            manager = bootstrap.ExternalDependencyManager(
-                self.manifest, self.context(Path(tmp), runner)
-            )
-            report = manager.ensure(["superpowers"])
-        self.assertEqual(report["status"], "failed")
-        self.assertEqual(report["providers"][0]["status"], "policy-blocked")
-        self.assertFalse(any("clone" in call["argv"] for call in runner.calls))
-
-    def test_superpowers_query_failure_blocks_new_legacy_install(self):
-        responses = {
-            ("codex", "plugin", "list", "--available", "--json"): [
-                (1, "", "workspace plugin policy service unavailable")
-            ]
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            runner = FakeRunner(responses)
-            manager = bootstrap.ExternalDependencyManager(
-                self.manifest, self.context(Path(tmp), runner)
-            )
-            report = manager.ensure(["superpowers"])
-        self.assertEqual(report["status"], "failed")
-        self.assertEqual(report["providers"][0]["status"], "provider-query-failed")
-        self.assertFalse(any("clone" in call["argv"] for call in runner.calls))
-
-    def test_superpowers_host_profile_unavailable_uses_pinned_legacy_plan(self):
-        responses = {
-            ("codex", "plugin", "list", "--available", "--json"): [
-                (
-                    2,
-                    "",
-                    "codextool shim has no active profile; run codextool profile switch <profile> --confirm <profile>.",
-                )
-            ]
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            runner = FakeRunner(responses)
-            manager = bootstrap.ExternalDependencyManager(
-                self.manifest, self.context(Path(tmp), runner)
-            )
-            report = manager.run(mode="plan", provider_ids=["superpowers"])
-        self.assertEqual(report["status"], "planned")
-        self.assertEqual(
-            report["providers"][0]["plugin_query_status"],
-            "host-profile-unavailable",
-        )
-        self.assertEqual(report["plans"][0]["install_kind"], "legacy-official-copy")
-        self.assertEqual(
-            report["plans"][0]["expected_commit"],
-            "d884ae04edebef577e82ff7c4e143debd0bbec99",
-        )
 
     def test_plan_mode_fails_closed_for_identity_conflict(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1402,38 +848,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         self.assertTrue(observed["swap_blocked"])
         self.assertEqual(installer_after, installer_bytes)
 
-    def test_superpowers_failed_copy_removes_only_new_partial_target(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install(
-                "superpowers", install_kind="legacy-official-copy", staging_root=root / "stage"
-            )
-            checkout = Path(plan["checkout"])
-            anchors, _ = self._write_superpowers_copy_fixture(checkout / "skills")
-            target = Path(plan["target"])
-            for command in plan["commands"]:
-                runner.responses[tuple(command)] = [(0, "ok", "")]
-            runner.responses[("git", "-C", str(checkout), "rev-parse", "HEAD")] = [
-                (0, bootstrap.TRUSTED_SUPERPOWERS_COMMIT + "\n", "")
-            ]
-            runner.responses[
-                ("git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=all")
-            ] = [(0, "", "")]
-
-            def partial_copy(*args, **kwargs):
-                (target / "partial.txt").write_text("partial", encoding="utf-8")
-                raise OSError("copy failed")
-
-            with mock.patch.object(bootstrap, "TRUSTED_SUPERPOWERS_METHOD_SHA256", anchors), mock.patch.object(
-                bootstrap.shutil, "copytree", side_effect=partial_copy
-            ):
-                ok, error = manager._execute_plan("superpowers", plan)
-            target_exists_after = os.path.lexists(target)
-        self.assertFalse(ok)
-        self.assertIn("copy failed", error)
-        self.assertFalse(target_exists_after)
 
     def test_ralph_wheel_hash_mismatch_stops_before_install(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1526,13 +940,6 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         self.assertIn("timed out", error.lower())
         self.assertFalse(environment_exists_after)
 
-    def test_offline_superpowers_detection_does_not_query_marketplace(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(Path(tmp), runner))
-            report = manager.run(mode="check", provider_ids=["superpowers"], offline=True)
-        self.assertEqual(report["status"], "missing")
-        self.assertEqual(runner.calls, [])
 
     def test_repo_scope_never_installs_external_dependencies(self):
         with tempfile.TemporaryDirectory() as tmp:

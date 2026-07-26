@@ -10,10 +10,15 @@
 
 ## Current Shape
 
-- Codex 可发现、可安装的 repo-managed skill：8 个。
+- Codex 可发现、可安装的 repo-managed skill：7 个。
+- Wizard 内部 module：29 个。
 - Wizard 内部能力保留在 `wuyong-task-wizard/internal-modules/` 下，使用 `MODULE.md`，不作为可安装 skill 暴露。
 - 唯一公开任务执行入口：`wuyong-task-wizard`。三个显式 modifier 是 `wuyong-workflow-runtime`、`wuyong-habit-ultra`、`wuyong-loop-task`；direct calls 都归一化到 wizard lifecycle。
-- native Codex Direct Execution 是普通 route 默认；workflow 仅显式/长任务/恢复时进入 Managed Workflow。Superpowers 是显式可选 provider。canonical habit 是唯一 profile authority；Ultra target 固定 8、effective 0..8。optimize-test、check-version、code-map、business-map 是按需领域/执行支持能力，不新增 lifecycle。
+- Wizard 面向强 Agent 编码模型：`minimum_model_class: strong-agentic-coding-model`，优化目标为 `gpt-5.6-sol` 和 `stronger-successor-models`，弱模型兼容级别为 `best-effort`。
+- Wizard 只承担 `Instruction Analysis`、`Risk Classification`、`Authorization Boundary`、`Optional Runtime Admission`、`Verification Gate` 和 `Final Reporting`。
+- native Codex Direct Execution 是普通 route 默认，固定为零可见/持久化计划、零例行确认、零 runtime artifact；workflow 仅在显式、持久化恢复、长任务或真实独立 work unit 协调时进入 Optional Runtime Admission。
+- Test Evidence 位于 `wuyong-task-wizard/internal-runtime/test-evidence/`，发现并复用项目原生测试结构，不作为 discoverable skill 或 internal module。
+- 只有无共享写状态且 Owned Paths 不冲突的独立 work unit 才能并发；无真实 subagent 能力时默认回退单 Agent 连续执行。
 - `wuyong-runtime-foundation` 已迁入内部 module，不作为可安装 skill 暴露。
 - 内部支撑能力由 wizard 按 route / phase 懒加载。
 
@@ -21,12 +26,11 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `2.33` | 唯一公开 facade：native-first Instruction Analysis、Direct/Managed lifecycle、风险驱动 Policy、事件驱动 slot refill 与 Verification Gate。 |
-| `wuyong-habit-ultra` | `0.9` | 公开 Ultra modifier；canonical profile、target 8、effective 0..8、宿主证据 Full Load Gate、Downshift 与任一终态立即补位。 |
+| `wuyong-task-wizard` | `3.0` | 唯一公开 facade：强模型基线、六职责、Direct 零开销默认、Optional Runtime Admission 与 Verification Gate。 |
+| `wuyong-habit-ultra` | `1.0` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
 | `wuyong-business-map` | `0.4` | source/claim/ontology/graph/验证缺口治理。 |
-| `wuyong-workflow-runtime` | `1.5` | 显式/复杂任务的 Managed Workflow modifier；输出 event-driven host refill contract，Verification Gate 保持完成权限。 |
-| `wuyong-optimize-test` | `0.2` | 固定 `<IMPLEMENTATION_ROOT>/test` 的 Test Co-change Gate。 |
+| `wuyong-workflow-runtime` | `2.0` | 显式/复杂任务的 Managed Workflow modifier；物化 work unit、状态与 Evidence，Verification Gate 保持完成权限。 |
 | `wuyong-loop-task` | `0.3` | 归一化到 wizard 的 explicit bounded-loop 兼容 modifier。 |
 | `wuyong-check-version` | `0.2` | 无 habit 的只读 equal/ahead/behind/diverged 版本审计。 |
 
@@ -36,20 +40,16 @@
 
 | Module | Version | Role | Entry |
 | --- | --- | --- | --- |
-| wuyong-bugfix-discipline | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/MODULE.md` |
-| wuyong-change-impact-reviewer | 0.3 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/MODULE.md` |
 | wuyong-chrome-access | 0.2 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md` |
 | wuyong-ci-adapter | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md` |
 | wuyong-closeout-sync | 0.7 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-closeout-sync/MODULE.md` |
 | wuyong-codereview | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md` |
 | wuyong-context-budgeter | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-context-budgeter/MODULE.md` |
 | wuyong-correction-memory | 0.5 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md` |
-| wuyong-diagnose-loop | 0.6 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/MODULE.md` |
 | wuyong-diagram-designer | 0.1 | communication-artifact | `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md` |
 | wuyong-environment-doctor | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-environment-doctor/MODULE.md` |
 | wuyong-evidence-guardian | 0.8 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/MODULE.md` |
 | wuyong-external-reference-intake | 0.2 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/MODULE.md` |
-| wuyong-external-capability-adapter | 0.3 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-external-capability-adapter/MODULE.md` |
 | wuyong-frontend-business-map | 0.3 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/MODULE.md` |
 | wuyong-habit | 1.5 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md` |
 | wuyong-habit-full | 2.8 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-habit-full/MODULE.md` |
@@ -61,15 +61,13 @@
 | wuyong-operation-guardrails | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md` |
 | wuyong-policy-enforcer | 0.5 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
 | wuyong-runtime-execution | 0.1 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md` |
-| wuyong-runtime-foundation | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
+| wuyong-runtime-foundation | 0.3 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |
 | wuyong-skill-auditor | 1.10 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
 | wuyong-slice-contract | 0.2 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
 | wuyong-task-context | 0.15 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
 | wuyong-task-playdown | 5.9 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |
-| wuyong-tdd-slice | 0.6 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-tdd-slice/MODULE.md` |
 | wuyong-testcase-normalizer | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md` |
-| wuyong-verification-orchestrator | 0.5 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/MODULE.md` |
 | wuyong-vertical-slice-planner | 0.6 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md` |
 
 ## Internal Route Template Map
@@ -82,8 +80,7 @@
 | small-task | bounded implementation、documentation update、small refactor 或 local cleanup | `internal_module_loader.py route small-task` |
 | large-playdown | long-running objective、multi-slice implementation、broad migration 或 resumable Managed Workflow | `internal_module_loader.py route large-playdown` |
 | takeover | 6 位任务编号恢复、existing Codex handoff、missing context reconstruction 或 resume preflight | `internal_module_loader.py route takeover` |
-| execution.runtime | explicit runtime execution intent 或 workflow-runtime 已物化 `work_unit` | `internal_module_loader.py route execution.runtime` |
-| execution.test-cochange | behavior code/test co-change gate 或 publish 前测试映射检查 | `internal_module_loader.py route execution.test-cochange` |
+| writing.factual | factual writing request | `internal_module_loader.py route writing.factual` |
 
 ## Install Rule
 
@@ -93,5 +90,5 @@
 
 - 默认不 commit、不 push、不 force push。
 - 普通 repo-scoped 工程写入使用隐式 allow Policy Decision；只有高风险边界向用户展示 `needs_user_decision|block`。
-- 完成声明前必须经过 Verification Gate；有 diff 时必须经过 Change Impact Review。
+- 完成声明前必须经过 Verification Gate；普通 diff 由实施者做影响检查，只有高风险或用户显式要求时强制独立 Review。
 - 直接 `$wuyong-xxx` 的旧式调用必须通过 `internal-modules/legacy-invocation-map.json` 回到 wizard 路由。

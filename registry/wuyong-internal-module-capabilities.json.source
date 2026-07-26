@@ -1,42 +1,6 @@
 {
   "modules": [
     {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-bugfix-discipline/MODULE.md",
-      "module_id": "wuyong-bugfix-discipline",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "execution-support",
-      "routes": [
-        "bugfix"
-      ],
-      "version": "0.3",
-      "wizard_branches": [
-        "bugfix"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-change-impact-reviewer/MODULE.md",
-      "module_id": "wuyong-change-impact-reviewer",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "version": "0.3",
-      "wizard_branches": [
-        "closeout",
-        "control-plane"
-      ]
-    },
-    {
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md",
@@ -91,7 +55,7 @@
         "takeover",
         "execution.runtime"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "wizard_branches": [
         "bugfix",
         "closeout",
@@ -118,7 +82,7 @@
         "publish",
         "small-task"
       ],
-      "version": "0.3",
+      "version": "0.5",
       "wizard_branches": [
         "code-analysis",
         "small-task",
@@ -184,23 +148,6 @@
         "small-task",
         "takeover",
         "execution.runtime"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-diagnose-loop/MODULE.md",
-      "module_id": "wuyong-diagnose-loop",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "bugfix"
-      ],
-      "version": "0.4",
-      "wizard_branches": [
-        "bugfix"
       ]
     },
     {
@@ -331,7 +278,7 @@
         "large-playdown",
         "takeover"
       ],
-      "version": "1.2",
+      "version": "1.5",
       "wizard_branches": [
         "bugfix",
         "small-task",
@@ -501,7 +448,7 @@
         "closeout",
         "control-plane"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "wizard_branches": [
         "closeout",
         "control-plane"
@@ -539,7 +486,7 @@
         "control-plane",
         "closeout"
       ],
-      "version": "0.1",
+      "version": "0.3",
       "wizard_branches": [
         "code-analysis",
         "large-playdown",
@@ -629,7 +576,7 @@
         "large-playdown",
         "takeover"
       ],
-      "version": "0.14",
+      "version": "0.15",
       "wizard_branches": [
         "healthcheck",
         "bugfix",
@@ -651,26 +598,9 @@
       "routes": [
         "large-playdown"
       ],
-      "version": "5.8",
+      "version": "5.9",
       "wizard_branches": [
         "large-playdown"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-tdd-slice/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-tdd-slice/MODULE.md",
-      "module_id": "wuyong-tdd-slice",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "bugfix"
-      ],
-      "version": "0.4",
-      "wizard_branches": [
-        "bugfix"
       ]
     },
     {
@@ -691,25 +621,6 @@
       ]
     },
     {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-verification-orchestrator/MODULE.md",
-      "module_id": "wuyong-verification-orchestrator",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "version": "0.3",
-      "wizard_branches": [
-        "closeout",
-        "control-plane"
-      ]
-    },
-    {
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md",
@@ -722,14 +633,14 @@
         "large-playdown",
         "small-task"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": [
         "large-playdown",
         "small-task"
       ]
     }
   ],
-  "modules_count": 34,
+  "modules_count": 29,
   "schema_version": "1.0",
   "source_of_truth": {
     "registry": "wuyong-task-wizard/internal-modules/registry.json"

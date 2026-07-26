@@ -110,7 +110,10 @@ GATE_EMPTY_FIELDS = (
     "missing_evidence",
     "cannot_claim_done_reasons",
     "failed_commands",
+    "invalid_commands",
     "path_violations",
+    "rejected_evidence",
+    "security_violations",
 )
 VERIFICATION_RECEIPT_ID_FIELDS = (
     "loop_id",
@@ -2169,11 +2172,21 @@ def validate_evidence_manifest(
     declared_evidence = gate_input.get("evidence") or []
     if declared_evidence:
         if not isinstance(declared_evidence, list) or not all(
-            isinstance(item, str) and item.strip() for item in declared_evidence
+            isinstance(item, Mapping)
+            and str(item.get("reference") or "").strip()
+            for item in declared_evidence
         ):
-            raise ValueError("Verification Gate evidence must be a string array")
+            raise ValueError(
+                "Verification Gate evidence must be command-bound evidence objects"
+            )
         resolved_declared = [
-            str(_artifact_file(item, artifact_root, "Verification Gate evidence"))
+            str(
+                _artifact_file(
+                    str(item["reference"]),
+                    artifact_root,
+                    "Verification Gate evidence reference",
+                )
+            )
             for item in declared_evidence
         ]
         if resolved_declared != resolved_artifacts:
@@ -2261,10 +2274,10 @@ def validate_gate_acceptance_contract(
 def gate_output_allows_completion(gate_output: Mapping[str, Any]) -> bool:
     matrix = gate_output.get("acceptance_matrix")
     return bool(
-        gate_output.get("completion_decision") == "completed"
+        gate_output.get("completion_decision") == "pass"
         and isinstance(matrix, list)
         and matrix
-        and all(isinstance(item, Mapping) and item.get("satisfied") is True for item in matrix)
+        and all(isinstance(item, Mapping) and item.get("status") == "pass" for item in matrix)
         and all(gate_output.get(field) == [] for field in GATE_EMPTY_FIELDS)
     )
 
@@ -2274,6 +2287,7 @@ def validate_verification_receipt(
     receipt_reference: Mapping[str, Any],
     artifact_root: Path | str,
     expected_gate_output: Mapping[str, Any] | None = None,
+    trusted_gate_evaluator: Any | None = None,
 ) -> dict[str, Any]:
     """Recompute every receipt binding and reject stale or tampered closeout evidence."""
 
@@ -2345,8 +2359,13 @@ def validate_verification_receipt(
         raise ValueError("Verification Gate input allowed_paths mismatch")
     if gate_input.get("changed_files") != expected_fields["change_set"]:
         raise ValueError("Verification Gate input changed_files mismatch")
+    contract_gate_input = copy.deepcopy(dict(gate_input))
+    # Admission evidence and live command output have different trust sources.
+    # Revalidate the admitted manifest files and hashes without treating them as
+    # evidence that the trusted runner executed its command.
+    contract_gate_input["evidence"] = []
     manifest = validate_gate_acceptance_contract(
-        binding, gate_input, artifact_root, attempt_result
+        binding, contract_gate_input, artifact_root, attempt_result
     )
     if expected_gate_output is not None and dict(gate_output) != dict(expected_gate_output):
         raise ValueError("verification receipt gate output mismatch")
@@ -2366,7 +2385,14 @@ def validate_verification_receipt(
     engine_sha256 = file_sha256(VERIFICATION_GATE_ENGINE_PATH)
     if receipt.get("verification_gate_engine_sha256") != engine_sha256:
         raise ValueError("verification receipt engine hash mismatch")
-    canonical_output = evaluate_current_verification_gate(gate_input)
+    if trusted_gate_evaluator is None:
+        canonical_output = evaluate_current_verification_gate(gate_input)
+        if gate_output_allows_completion(gate_output):
+            raise ValueError(
+                "trusted host capability unavailable across process/session; rerun verification"
+            )
+    else:
+        canonical_output = trusted_gate_evaluator(gate_input)
     if canonical_output != dict(gate_output):
         raise ValueError("canonical Verification Gate output mismatch")
     if binding.get("behavior_write") is True:
@@ -2379,6 +2405,8 @@ def apply_verification_gate(
     gate_output: Mapping[str, Any],
     receipt_reference: Mapping[str, Any],
     artifact_root: Path | str,
+    *,
+    trusted_gate_evaluator: Any | None = None,
 ) -> dict[str, Any]:
     validate_admission_authority(state)
     exhausted = budget_exhaustion_reasons(state, inclusive=False)
@@ -2390,7 +2418,11 @@ def apply_verification_gate(
     if result.get("status") != "verification_candidate":
         raise ValueError("Verification Gate can only close a verification candidate")
     receipt = validate_verification_receipt(
-        result, receipt_reference, artifact_root, expected_gate_output=gate_output
+        result,
+        receipt_reference,
+        artifact_root,
+        expected_gate_output=gate_output,
+        trusted_gate_evaluator=trusted_gate_evaluator,
     )
     result["verification_gate"] = {
         "completion_decision": str(gate_output.get("completion_decision") or "unverified"),
@@ -2404,7 +2436,9 @@ def apply_verification_gate(
         "verification_gate_engine_sha256": str(receipt["verification_gate_engine_sha256"]),
     }
     result.setdefault("evidence_links", []).extend(
-        str(item) for item in receipt["gate_input"].get("evidence") or []
+        str(item["reference"])
+        for item in receipt["gate_input"].get("evidence") or []
+        if isinstance(item, Mapping) and item.get("reference")
     )
     if gate_output_allows_completion(gate_output):
         result["status"] = "verified_done"

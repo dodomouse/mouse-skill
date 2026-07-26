@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -31,10 +32,42 @@ def db_path(root: Path | None = None) -> Path:
 
 def init_db(root: Path | None = None) -> Path:
     path = db_path(root)
-    with sqlite3.connect(path) as con:
+    with contextlib.closing(sqlite3.connect(path)) as con, con:
         con.execute("create table if not exists runs(run_id text primary key, state_json text not null, created_at real not null)")
         con.execute("create table if not exists cache(cache_key text primary key, scope text, status text, result_json text, invalidated integer default 0, reason text, created_at real not null)")
         con.execute("create table if not exists agent_ids(run_id text, agent_id text, primary key(run_id, agent_id))")
+        con.execute(
+            """
+            create table if not exists assignments(
+                assignment_id text primary key,
+                spawn_request_id text not null unique,
+                run_id text not null,
+                work_unit_id text not null,
+                runtime_agent_id text not null default '',
+                spawn_call_id text not null default '',
+                status text not null,
+                request_json text not null,
+                result_reference text not null default '',
+                result_json text not null default '',
+                created_at real not null,
+                updated_at real not null
+            )
+            """
+        )
+        con.execute(
+            """
+            create unique index if not exists assignments_one_inflight_runtime_agent
+            on assignments(runtime_agent_id)
+            where runtime_agent_id <> '' and status = 'inflight'
+            """
+        )
+        con.execute(
+            """
+            create unique index if not exists assignments_unique_spawn_call
+            on assignments(spawn_call_id)
+            where spawn_call_id <> ''
+            """
+        )
         con.execute("create table if not exists worktrees(worktree_id text primary key, source_repo text, source_ref text, commit_sha text, worktree_path text, mode text, status text, created_at real not null)")
     return path
 
@@ -79,7 +112,7 @@ def init_run(slice_contract: Path, artifact_root: Path | None = None, runtime_ro
         "completion_decision": "unverified",
     }
     write_json(run_dir / "state.json", state)
-    with sqlite3.connect(init_db(resolved_runtime_root)) as con:
+    with contextlib.closing(sqlite3.connect(init_db(resolved_runtime_root))) as con, con:
         con.execute("insert or replace into runs(run_id,state_json,created_at) values(?,?,?)", (run_id, json.dumps(state, ensure_ascii=False), time.time()))
     return {"status": "OK", "run_id": run_id, "state_path": str(run_dir / "state.json"), "runtime_root": str(resolved_runtime_root), "runtime_sqlite": str(resolved_runtime_root / "runtime.sqlite")}
 
@@ -88,7 +121,7 @@ def show(run_id: str, runtime_root: Path | None = None) -> dict:
     path = db_path(runtime_root)
     if not path.exists():
         return {"status": "FAIL", "error_code": "runtime_db_missing", "message": str(path), "recoverability": "init-run"}
-    with sqlite3.connect(path) as con:
+    with contextlib.closing(sqlite3.connect(path)) as con, con:
         row = con.execute("select state_json from runs where run_id=?", (run_id,)).fetchone()
     if not row:
         return {"status": "FAIL", "error_code": "run_not_found", "message": run_id, "recoverability": "check-run-id"}
@@ -96,7 +129,7 @@ def show(run_id: str, runtime_root: Path | None = None) -> dict:
 
 
 def record_worktree(worktree: dict, runtime_root: Path | None = None) -> None:
-    with sqlite3.connect(init_db(runtime_root)) as con:
+    with contextlib.closing(sqlite3.connect(init_db(runtime_root))) as con, con:
         con.execute(
             "insert or replace into worktrees(worktree_id,source_repo,source_ref,commit_sha,worktree_path,mode,status,created_at) values(?,?,?,?,?,?,?,?)",
             (
@@ -113,7 +146,7 @@ def record_worktree(worktree: dict, runtime_root: Path | None = None) -> None:
 
 
 def load_worktree(worktree_id: str, runtime_root: Path | None = None) -> dict | None:
-    with sqlite3.connect(init_db(runtime_root)) as con:
+    with contextlib.closing(sqlite3.connect(init_db(runtime_root))) as con, con:
         row = con.execute("select worktree_id,source_repo,source_ref,commit_sha,worktree_path,mode,status from worktrees where worktree_id=?", (worktree_id,)).fetchone()
     if not row:
         return None
@@ -129,5 +162,5 @@ def load_worktree(worktree_id: str, runtime_root: Path | None = None) -> dict | 
 
 
 def update_worktree_status(worktree_id: str, status: str, runtime_root: Path | None = None) -> None:
-    with sqlite3.connect(init_db(runtime_root)) as con:
+    with contextlib.closing(sqlite3.connect(init_db(runtime_root))) as con, con:
         con.execute("update worktrees set status=? where worktree_id=?", (status, worktree_id))

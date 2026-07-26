@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "acceptance": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "dependencies": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "integration_owner": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "owned_paths": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "work_unit_id": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "work_unit_id",
+    "owned_paths",
+    "dependencies",
+    "acceptance",
+    "integration_owner"
+  ],
+  "schema_version": "1.0",
+  "type": "object"
+}
