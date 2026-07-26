@@ -40,7 +40,7 @@ non_goal:
 | `F09` | 只读判断外置能力与上游版本关系 | `wuyong-check-version` | Git relation 检查 | equal/ahead/behind/diverged 报告 | 已验证：`E-SKILL-REGISTRY`、组件测试 |
 | `F10` | 表达高并行偏好但只并发真实独立工作 | `wuyong-habit-ultra` | Wizard 归一化、work unit ownership | parallel-independent preference 或单 Agent 回退 | 已验证合同 |
 | `F11` | 让任务在 bounded loop 中推进 | `wuyong-loop-task` | Wizard + Workflow Runtime v2 | 有界恢复、失败熔断、最终 Gate | 已验证合同 |
-| `F12` | 在本机查看 Codex 进程、队列、进度和结果 metadata | CodexMgr CLI/loopback UI | FastAPI、SQLite、React/Vite | 本地 Dashboard 和 metadata | 已验证静态实现；本次未运行 smoke |
+| `F12` | 在本机查看 Codex 状态并管理 task queue metadata | CodexMgr CLI/loopback UI | FastAPI、SQLite、React/Vite | 本地 Dashboard，创建、取消和重新排队 task metadata | 已验证静态实现；本次未运行 smoke |
 | `F13` | 管理第三方能力采用而不污染本仓源码 | external reference intake | `external-projects/`、audit、no-vendor rules | source card、claim/adoption decision | 已验证：`E-EXTERNAL` |
 | `F14` | 跨 macOS/Linux/Windows 安装当前 registry Skill | 根 `install.*` | 平台 installer、各 Skill installer | 用户级或 profile-local 安装 | 已验证：`E-INSTALL` |
 | `F15` | 长期保持工程结构、逻辑和业务地图同步 | `AGENTS.md` 地图维护合同 | `docs/project-map/`、Scope Lock、Change Impact Review | 三张当前地图和逐次变更记录 | 已验证：本目录与 `AGENTS.md` |
@@ -75,9 +75,10 @@ non_goal:
   → Wizard 解析 Acceptance 与风险
   → Scope Lock 绑定写入范围和 Dirty 基线
   → 原生 Agent 调查并最小修改
-  → 运行匹配风险的验证
-  → Diff/地图影响审查
-  → 返回结果、变更文件、验证和剩余风险
+  → Diff/地图影响审查与同步
+  → 最终 Scope Audit 和风险匹配验证
+  → 若已授权则 commit/push
+  → 返回真实修改、验证、发布结果和剩余风险
 ```
 
 用户价值：低流程开销，同时防止扩围和“口头完成”。
@@ -91,11 +92,14 @@ non_goal:
   → 建立 runtime contract 和持久化 roots
   → 分解真实 work units 与 ownership
   → 有界执行、恢复、失败指纹和未知结果对账
-  → 聚合证据
-  → Verification Gate 决定完成
+  → 聚合证据和本任务 actual_changed_files
+  → 有任务 Diff：执行 Change Impact Review；Mouse Skill 本仓同步工程地图和 CHANGELOG
+  → 最终 Verification Gate：非 pass 直接报告，pass 才可按授权发布
+  → Final Reporting 汇总执行、验证和发布结果
 ```
 
 用户价值：任务可跨阶段/会话恢复，同时不让运行时状态替代最终证据。
+该场景的收口语义与主生命周期一致，不建立旁路 Verification 或发布路径。
 
 置信度：`已验证合同`；真实并行、worktree 和宿主 delegation 依运行环境。
 
@@ -152,9 +156,11 @@ Codex 进程写入 metadata
   → CodexMgr SQLite
   → loopback API
   → 本地 Dashboard 展示 process/queue/progress/result
+  → 用户可创建、取消或重新排队 task metadata
 ```
 
-用户价值：集中查看本机执行 metadata，而不把控制面变成未授权执行器。
+用户价值：集中查看本机执行 metadata 并管理任务队列状态，而不把 metadata 操作或队列项
+变成工程执行授权。
 
 置信度：`可能`（静态实现和合同完整，本次未运行服务或前端 smoke）。证据：
 `E-CODEX-MGR`。

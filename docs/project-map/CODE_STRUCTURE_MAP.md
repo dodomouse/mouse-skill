@@ -44,7 +44,7 @@ flowchart TD
 | 各 Skill/Module 的 `scripts/`、`selftests/` | 组件局部实现和回归验证 | 根级检查编排 | 组件测试事实源 | `E-TEST` | 已验证 |
 | `registry/`、`schemas/` | capability schema 和生成索引 | 路由一致性、能力发现 | 派生索引；非版本权威 | `E-CAPABILITY` | 已验证 |
 | `install.sh`、`install.ps1`、`platform/` | 按平台安装 registry 中的 Skill | 用户 skill root | 安装入口 | `E-INSTALL` | 已验证 |
-| `codexmgr/` | 本地 Codex 状态/队列 metadata 服务和只读前端 | 外部 `TASK_CONTEXT_ROOT` | 辅助控制面 | `E-CODEX-MGR` | 已验证 |
+| `codexmgr/` | 本地 Codex 状态/队列 metadata 服务和管理前端；前端可创建、取消、重新排队 task metadata，但不直接执行工程动作 | 外部 `TASK_CONTEXT_ROOT` | 辅助控制面 | `E-CODEX-MGR` | 已验证 |
 | `prompt-packs/`、`templates/`、`profiles/`、`playbooks/` | 可复用提示、模板、profile 和特定场景说明 | Wizard/internal modules | 支撑材料 | `E-WIZARD` | 已验证 |
 | `docs/`、`skill-map.md`、`WUYONG_SKILL_CLUSTER.md` | 现行架构和维护说明 | AI/维护者 | 人工同步视图 | `E-ENTRY` | 已验证 |
 | `external-projects/`、`upstream-audits/`、`EXTERNAL_SKILLS.md` | 第三方来源、审计和采纳结论 | no-vendor intake | 外部参考，不是执行源 | `E-EXTERNAL` | 已验证 |

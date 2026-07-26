@@ -14,11 +14,20 @@ flowchart LR
     SL --> ED{Execution Decision}
     ED -->|普通任务| DE[Native Direct Execution]
     ED -->|显式复杂/恢复/loop| MW[Managed Workflow]
-    DE --> VG[Verification Gate]
-    MW --> VG
-    VG --> CIR[Change Impact Review]
-    CIR --> FR[Final Reporting]
-    FR -->|用户已授权 commit/push| PG[Publish + Human Ownership Gate]
+    DE --> DIFF{本任务 actual_changed_files 非空?}
+    MW --> DIFF
+    DIFF -->|是| CIR[Change Impact Review]
+    DIFF -->|否| VG[最终 Verification Gate]
+    CIR --> TARGET{目标是 Mouse Skill 本仓?}
+    TARGET -->|是| MAP[同步工程地图 + CHANGELOG]
+    TARGET -->|否| VG
+    MAP --> VG
+    VG --> PASS{Verification decision = pass?}
+    PASS -->|否| FR[Final Reporting]
+    PASS -->|是| PA{已授权发布?}
+    PA -->|否| FR
+    PA -->|是| PG[Publish + Human Ownership Gate]
+    PG --> FR
 ```
 
 主链置信度：`已验证`。证据：`E-WIZARD`、`E-SCOPE`、`E-VERIFY`。
@@ -72,7 +81,14 @@ create-session
 ## L03：Direct Execution
 
 ```text
-调查 → 最小必要修改 → 风险匹配验证 → Diff/影响审查 → 报告
+调查 → 只读结果或最小必要修改
+  → 本任务 actual_changed_files 为空：验证只读 Acceptance → 报告
+  → 本任务 actual_changed_files 非空：Diff/影响审查
+      → 目标为 Mouse Skill 本仓：同步工程地图和 CHANGELOG
+      → 其他目标仓库：服从该仓自己的地图/文档合同
+    → 最终范围/验证 Gate
+      → 非 pass：直接报告
+      → pass：按用户授权决定是否发布 → 报告
 ```
 
 不创建任务号、持久化 context/artifact、完整 Slice Contract、worktree 或例行 reviewer；
@@ -98,8 +114,15 @@ create-session
   → Runtime Foundation 执行受限 primitives / delegation / isolation
   → 持久化状态、Failure Fingerprint、证据链接
   → 有界恢复与 unknown outcome reconciliation
-  → Verification Gate
+  → 聚合 evidence 和本任务 actual_changed_files
+  → 有任务 Diff：执行 Change Impact Review；若目标为 Mouse Skill 本仓，同步工程地图和 CHANGELOG
+  → 无任务 Diff：跳过地图写入
+  → 最终 Verification Gate
+  → 非 pass：直接 Final Reporting
+  → pass：按用户授权决定是否发布，再 Final Reporting
 ```
+
+该详细路径与本文件主生命周期使用同一套 Change Impact Review、地图同步和最终 Gate 语义。
 
 循环上限：
 
@@ -143,6 +166,10 @@ pre-verification audit-diff
 
 ## L06：Change Impact Review 与地图同步
 
+只有 Scope Session 计算出的本任务 `actual_changed_files` 非空时才进入本链；任务前已有的
+无关 Dirty Patch 不计入本任务 Diff。只读分析、无写入 healthcheck 和其他无任务 Diff 的
+任务不写地图或 `CHANGELOG.md`。
+
 ```text
 真实 Diff
   → 检查每个 hunk 是否映射 Acceptance
@@ -150,11 +177,15 @@ pre-verification audit-diff
   → 更新受影响地图
   → 无正文影响时记录理由
   → 追加 docs/project-map/CHANGELOG.md
-  → 再次 Scope Audit 和验证
+  → 最终 Scope Audit 和 Verification Gate
+  → 若已授权则执行发布
+  → Final Reporting 汇总真实结果
 ```
 
 地图只接受当前事实；静态候选、AI 推断和未运行测试不能升级为“已验证”。地图更新本身也
-必须进入 actual changed files、Scope Map 和最终 commit package。
+必须进入 actual changed files、Scope Map 和最终 commit package。本目录同步合同仅适用于
+Mouse Skill 本仓维护；Wizard 修改其他目标仓库时服从目标仓库自己的 `AGENTS.md` 或同类
+合同，不得把本仓地图路径扩展到其他仓库。
 
 置信度：`已验证`（仓库维护合同）。证据：`AGENTS.md`、本目录 `README.md`。
 
@@ -211,6 +242,7 @@ scope：
   → commit 到 main（本仓政策）
   → native git push
   → 检查本地 HEAD 与远端结果
+  → Final Reporting 汇总 commit SHA、push 结果或发布失败
 ```
 
 默认不创建分支、不 commit、不 push；本仓维护提交必须位于 `main`，除非用户显式授权其他
@@ -225,13 +257,14 @@ scope：
   → codexmgr CLI 或 loopback API
   → SQLite migrations / schema snapshot
   → process、queue、progress、result、command metadata
-  → React/Vite 只读展示
+  → React/Vite 展示状态，并创建、取消或重新排队 task metadata
 ```
 
-CodexMgr 不直接执行 shell、git、browser、write_file、test、commit 或 push；队列项不是执行
-授权。数据库不保存 raw agent output、secret、cookie、token、私钥、terminal transcript、
-trace payload 或 screenshot payload。真实 delegation authority 只能来自宿主 attestation，
-不能由 CLI/JSON/SQLite 字段伪造。
+CodexMgr 前端和 API 可以修改队列 metadata，包括创建、取消和重新排队 task；这些状态写入
+不等于执行对应任务。CodexMgr 不直接执行 shell、git、browser、write_file、test、commit
+或 push；队列项不是执行授权。数据库不保存 raw agent output、secret、cookie、token、
+私钥、terminal transcript、trace payload 或 screenshot payload。真实 delegation
+authority 只能来自宿主 attestation，不能由 CLI/JSON/SQLite 字段伪造。
 
 置信度：`已验证`（静态合同与实现存在）；本地图未执行 CodexMgr 运行 smoke。
 证据：`E-CODEX-MGR`。
