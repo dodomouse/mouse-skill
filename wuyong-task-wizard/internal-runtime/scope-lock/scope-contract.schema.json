@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/scope-contract.schema.json",
+  "title": "Wizard Lightweight Scope Lock",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "primary_goal",
+    "acceptance",
+    "expected_write_paths",
+    "no_touch",
+    "preexisting_dirty_files",
+    "changed_files",
+    "change_scope_map"
+  ],
+  "properties": {
+    "primary_goal": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+    "acceptance": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+          {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["id"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}
+            }
+          }
+        ]
+      }
+    },
+    "expected_write_paths": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "no_touch": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "preexisting_dirty_files": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "changed_files": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "change_scope_map": {
+      "type": "array",
+      "items": {"$ref": "change-scope-map.schema.json#/$defs/change_scope_entry"}
+    },
+    "change_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expected_files",
+        "expected_module_count",
+        "material_expansion_signals"
+      ],
+      "properties": {
+        "expected_files": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "expected_module_count": {"type": "integer", "minimum": 0},
+        "material_expansion_signals": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}

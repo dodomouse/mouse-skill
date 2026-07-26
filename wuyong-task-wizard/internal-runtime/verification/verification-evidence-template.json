@@ -11,5 +11,9 @@
   "command_results": [],
   "evidence": [],
   "changed_files": [],
-  "allowed_paths": []
+  "allowed_paths": [],
+  "expected_write_paths": [],
+  "no_touch": [],
+  "preexisting_dirty_files": [],
+  "change_scope_map": []
 }

@@ -5,7 +5,7 @@ description: 当内部任务需要把用户请求压缩成一个可验收的小�
 
 # wuyong-slice-contract
 
-`wuyong-slice-contract` 是 Wuyong Skill Cluster 的内部切片协议。它把任何请求先压缩成一个可验收的小目标，防止一次任务同时承担分析、设计、开发、测试、文档和知识库写入。
+`wuyong-slice-contract` 是 Wuyong Skill Cluster 的完整内部切片协议，保留给 Managed Workflow、large-playdown、takeover 和 `execution.runtime`。普通 Direct Execution 使用 Wizard 内存中的轻量 Scope Lock，不默认加载本 Module。
 
 ## 优先入口
 
@@ -62,9 +62,9 @@ description: 当内部任务需要把用户请求压缩成一个可验收的小�
 2. 如果发现多个目标，拆成多个 slice；当前 slice 只处理第一个可验收目标。
 3. 定义唯一 `primary_output`，避免同一 slice 同时交付代码、报告、测试和知识库沉淀。
 4. 明确 `allowed_reads`、`allowed_writes`、`allowed_files` 和 `no_touch`。
-5. 套用复杂度预算；默认 `max_modified_files=3`。
+5. 套用两层变更预算：记录 `expected_files`、`expected_module_count` 和 `material_expansion_signals`。文件数量只作为风险信号，不单独决定越界。
 6. 确认 `verification_command` 或可审查的 `done_when`。
-7. 执行前检查 `stop_when`：范围越界、预算越界、缺验收、业务判断和敏感路径都必须停。
+7. 执行前检查 `stop_when`：跨新业务模块、新公共合同/依赖、Schema/Migration、构建/CI/发布配置、无法映射 Acceptance 的大量文件、缺验收、业务判断和敏感路径都必须停。
 8. 执行后按证据设置状态；只有验证通过且满足 `done_when` 才能写 `done`。
 
 ## 按需读取

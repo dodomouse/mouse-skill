@@ -47,6 +47,16 @@ def payload_skeleton(root: Path) -> dict:
         "evidence": [],
         "changed_files": [str(root / "src" / "feature.py")],
         "allowed_paths": [str(root)],
+        "expected_write_paths": [str(root / "src" / "feature.py")],
+        "no_touch": [],
+        "preexisting_dirty_files": [],
+        "change_scope_map": [
+            {
+                "file": str(root / "src" / "feature.py"),
+                "acceptance_id": "criterion-1",
+                "reason": "requested_change",
+            }
+        ],
     }
 
 
@@ -106,6 +116,16 @@ def contract(root: Path, *, marker: str = "VERIFIED") -> dict:
         ],
         "changed_files": [str(root / "src" / "feature.py")],
         "allowed_paths": [str(root)],
+        "expected_write_paths": [str(root / "src" / "feature.py")],
+        "no_touch": [],
+        "preexisting_dirty_files": [],
+        "change_scope_map": [
+            {
+                "file": str(root / "src" / "feature.py"),
+                "acceptance_id": "criterion-1",
+                "reason": "requested_change",
+            }
+        ],
     }
 
 
@@ -161,6 +181,16 @@ def main() -> int:
         )
         if decision(baseline, baseline_caps) != "pass":
             problems.append("zero exit plus deterministic oracle pass must pass")
+        unmapped = deepcopy(baseline)
+        unmapped["change_scope_map"] = []
+        unmapped_result = evaluate_verification_gate(
+            unmapped, trusted_capabilities=baseline_caps
+        )
+        if (
+            unmapped_result.get("completion_decision") != "blocked"
+            or unmapped_result.get("reason") != "unmapped_changed_files"
+        ):
+            problems.append("unmapped Changed File must block pass")
         command_result = baseline["command_results"][0]
         if command_result.get("output_captured") is not True:
             problems.append("complete output must be marked captured")

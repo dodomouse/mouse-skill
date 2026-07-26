@@ -15,6 +15,13 @@ TRUSTED_RUNNER_MODULE_PATH = (
     Path(__file__).resolve().parent
     / "trusted_command_runner.py"
 )
+SCOPE_GUARD_MODULE_PATH = (
+    Path(__file__).resolve().parents[4]
+    / "internal-runtime"
+    / "scope-lock"
+    / "scope_guard.py"
+)
+SCOPE_GUARD_FALLBACK_PATH = Path(__file__).resolve().with_name("scope_guard.py")
 
 
 def _load_trusted_runner_module() -> Any:
@@ -32,6 +39,28 @@ def _load_trusted_runner_module() -> Any:
 
 
 trusted_runner = _load_trusted_runner_module()
+
+
+def _load_scope_guard_module() -> Any:
+    name = "wuyong_scope_guard"
+    existing = sys.modules.get(name)
+    if existing is not None:
+        return existing
+    module_path = (
+        SCOPE_GUARD_MODULE_PATH
+        if SCOPE_GUARD_MODULE_PATH.is_file()
+        else SCOPE_GUARD_FALLBACK_PATH
+    )
+    spec = importlib.util.spec_from_file_location(name, module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load Scope Guard: {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+scope_guard = _load_scope_guard_module()
 FINAL_STATUSES = {"pass", "partial", "blocked", "unverified", "waived_by_user"}
 COMMAND_EVIDENCE_SOURCE = "command_output"
 REJECTED_EVIDENCE_SOURCES = {
@@ -377,6 +406,29 @@ def evaluate_verification_gate(
     evidence_items = _list(payload.get("evidence"))
     changed_files = [str(item) for item in _list(payload.get("changed_files"))]
     allowed_paths = [str(item) for item in _list(payload.get("allowed_paths"))]
+    scope_payload = {
+        "primary_goal": _text(payload.get("primary_goal")) or "verification scope audit",
+        "acceptance": criteria,
+        "expected_write_paths": _list(payload.get("expected_write_paths")),
+        "no_touch": _list(payload.get("no_touch")),
+        "preexisting_dirty_files": _list(payload.get("preexisting_dirty_files")),
+        "changed_files": changed_files,
+        "change_scope_map": _list(payload.get("change_scope_map")),
+    }
+    if "change_budget" in payload:
+        scope_payload["change_budget"] = payload.get("change_budget")
+    try:
+        scope_audit = scope_guard.evaluate_scope_lock(scope_payload)
+    except (TypeError, ValueError) as exc:
+        scope_audit = {
+            "status": "blocked",
+            "reason": "invalid_scope_lock",
+            "detail": str(exc),
+            "unmapped_changed_files": [],
+            "blocked_files": changed_files,
+            "scope_expansion_required_files": [],
+            "out_of_scope_files": [],
+        }
     context_sha256 = trusted_runner.verification_context_sha256(payload)
     commands, failed, invalid_commands, security, trusted_evidence = _command_records(
         command_items,
@@ -402,9 +454,18 @@ def evaluate_verification_gate(
     path_violations = _path_violations(changed_files, allowed_paths)
     if path_violations:
         cannot_claim.append("changed_files outside allowed_paths")
+    if scope_audit.get("status") != "in_scope":
+        cannot_claim.append(
+            f"Scope Guard returned {scope_audit.get('status', 'blocked')}"
+        )
     statuses = {item["status"] for item in matrix}
     all_waived = bool(statuses) and statuses == {"waived_by_user"}
-    if path_violations or security or "blocked" in statuses:
+    if (
+        path_violations
+        or security
+        or "blocked" in statuses
+        or scope_audit.get("status") != "in_scope"
+    ):
         decision = "blocked"
     elif not command_items and not all_waived:
         decision = "unverified"
@@ -418,7 +479,21 @@ def evaluate_verification_gate(
         decision = "pass"
     else:
         decision = "unverified"
-    return {
+    if scope_audit.get("unmapped_changed_files"):
+        reason = "unmapped_changed_files"
+    elif scope_audit.get("blocked_files"):
+        reason = "scope_guard_blocked"
+    elif scope_audit.get("scope_expansion_required_files"):
+        reason = "material_scope_expansion_requires_authorization"
+    elif scope_audit.get("out_of_scope_files"):
+        reason = "out_of_scope_changed_files"
+    elif path_violations:
+        reason = "changed_files_outside_allowed_paths"
+    elif security:
+        reason = "invalid_or_untrusted_verification_evidence"
+    else:
+        reason = ""
+    result = {
         "completion_decision": decision,
         "verification_status": decision,
         "verification_context_sha256": context_sha256,
@@ -436,7 +511,11 @@ def evaluate_verification_gate(
         ],
         "cannot_claim_done_reasons": cannot_claim,
         "path_violations": path_violations,
+        "scope_audit": scope_audit,
     }
+    if reason:
+        result["reason"] = reason
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:

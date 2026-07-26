@@ -163,6 +163,7 @@ weak_model_compatibility: best-effort
 - 不得形成循环触发，例如 A 要求先读 B，B 又要求先读 A。
 - 不得把内部 support component 写成用户必须直接选择的公开入口。
 - 第三方 skill 只能作为外部参考记录到 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`；不得把上游 `SKILL.md` 原文改名放进本地 `wuyong-*`。
+- Skill 或 Module 不得把相关改进解释为当前任务写入授权。所有写任务必须有 Acceptance 和 Changed File 范围映射；无法映射的相邻改进只允许报告。
 
 ## README 定位
 

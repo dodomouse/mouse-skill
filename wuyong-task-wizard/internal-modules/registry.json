@@ -1050,7 +1050,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
         "该能力与当前任务无关"
@@ -1170,7 +1170,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-runtime-foundation",
         "普通任务不需要 runtime state、spawn、cache、worktree 或 primitive planning",
@@ -1302,11 +1302,8 @@
       "risk_level": "low",
       "role": "task-intake",
       "routes": [
-        "bugfix",
-        "code-analysis",
-        "healthcheck",
         "large-playdown",
-        "small-task",
+        "managed-workflow",
         "takeover",
         "execution.runtime"
       ],
@@ -1328,14 +1325,15 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.sh"
       ],
-      "version": "0.2",
+      "version": "0.3",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-slice-contract",
+        "普通 Direct Execution 的 bugfix、code-analysis、healthcheck 或 small-task 使用轻量 Scope Lock",
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "wizard 或 playdown 需要把用户请求压缩成一个 primary_goal / primary_output 的可验收 slice",
-        "写操作前需要确认 allowed_files、no_touch、max_change_budget 和 verification_command"
+        "Managed Workflow、large-playdown、takeover 或 execution.runtime 需要完整持久化 Slice Contract",
+        "复杂执行需要确认 allowed_files、no_touch、两层 change budget、Changed File scope mapping 和 verification_command"
       ]
     },
     {

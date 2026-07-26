@@ -80,6 +80,54 @@
     "command_results": {"type": "array", "maxItems": 0},
     "evidence": {"type": "array", "maxItems": 0},
     "changed_files": {"type": "array", "items": {"type": "string"}},
-    "allowed_paths": {"type": "array", "items": {"type": "string"}}
-  }
+    "allowed_paths": {"type": "array", "items": {"type": "string"}},
+    "primary_goal": {"type": "string"},
+    "expected_write_paths": {"type": "array", "items": {"type": "string"}},
+    "no_touch": {"type": "array", "items": {"type": "string"}},
+    "preexisting_dirty_files": {"type": "array", "items": {"type": "string"}},
+    "change_scope_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "acceptance_id", "reason"],
+        "properties": {
+          "file": {"type": "string", "minLength": 1},
+          "acceptance_id": {"type": "string", "minLength": 1},
+          "reason": {
+            "enum": [
+              "requested_change",
+              "required_support",
+              "test_for_requested_behavior"
+            ]
+          }
+        }
+      }
+    },
+    "change_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expected_files": {"type": "array", "items": {"type": "string"}},
+        "expected_module_count": {"type": "integer", "minimum": 0},
+        "material_expansion_signals": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {"changed_files": {"minItems": 1}},
+        "required": ["changed_files"]
+      },
+      "then": {
+        "required": [
+          "expected_write_paths",
+          "no_touch",
+          "preexisting_dirty_files",
+          "change_scope_map"
+        ]
+      }
+    }
+  ]
 }

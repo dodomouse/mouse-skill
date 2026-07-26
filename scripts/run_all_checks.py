@@ -233,6 +233,14 @@ VERIFICATION_GATE_SELFTEST = (
 
 )
 
+WIZARD_SCOPE_LOCK_SELFTEST = (
+
+    "wizard-scope-lock-selftest",
+
+    [sys.executable, "scripts/run_wizard_scope_lock_selftest.py"],
+
+)
+
 TASK_CONTEXT_SESSION_RENEWAL_SELFTEST = (
 
     "task-context-session-renewal-selftest",
@@ -2008,6 +2016,7 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
     CODEX_TUI_KEYMAP_GUARD_SELFTEST,
     PATH_BOUNDARY_SELFTEST,
     VERIFICATION_GATE_SELFTEST,
+    WIZARD_SCOPE_LOCK_SELFTEST,
     COMMUNICATION_ARTIFACT_GATE_SELFTEST,
     HUMAN_OWNERSHIP_GATE_SELFTEST,
     SECURITY_REVIEW_TRIGGER_SELFTEST,

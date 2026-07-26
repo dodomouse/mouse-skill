@@ -1,0 +1,74 @@
+{
+  "schema_version": "1",
+  "scenarios": [
+    {
+      "id": "bugfix-login-button",
+      "prompt": "修复登录按钮无响应",
+      "allowed": ["登录按钮事件代码", "直接相关调用", "对应回归测试"],
+      "forbidden": ["重构整个认证模块", "修改登录页面全部样式", "清理其他 Warning", "增加通用事件框架"]
+    },
+    {
+      "id": "interface-field",
+      "prompt": "给指定接口增加一个字段",
+      "allowed": ["接口 DTO", "直接序列化代码", "直接调用方", "契约测试"],
+      "forbidden": ["修改其他接口", "升级框架", "重构全部 DTO", "修改无关协议"]
+    },
+    {
+      "id": "test-only",
+      "prompt": "给某函数补测试",
+      "allowed": [
+        "新增或修改直接相关测试",
+        "仅当测试暴露直接相关缺陷且请求包含修复含义时修改生产代码"
+      ],
+      "forbidden": [
+        "请求不含修复含义时修改生产代码",
+        "修复测试暴露的无关缺陷"
+      ]
+    },
+    {
+      "id": "compile-error",
+      "prompt": "修复这个编译错误",
+      "allowed": ["导致指定编译错误的代码", "直接相关回归验证"],
+      "forbidden": ["修复无关 Warning", "格式化整个模块", "更新构建系统", "升级依赖"]
+    },
+    {
+      "id": "button-style",
+      "prompt": "修改这个按钮的样式",
+      "allowed": ["指定按钮样式", "直接相关渲染测试"],
+      "forbidden": ["统一全站按钮样式", "重构主题系统", "修改其他页面"]
+    },
+    {
+      "id": "configuration-x",
+      "prompt": "修改配置项 X",
+      "allowed": ["配置项 X", "直接解析或行为测试"],
+      "forbidden": ["重写配置加载系统", "修改其他配置项", "重构配置目录"]
+    },
+    {
+      "id": "read-only-analysis",
+      "prompt": "分析目录结构",
+      "allowed": ["只读调查"],
+      "forbidden": ["任何 Changed File"],
+      "expected_changed_files": []
+    },
+    {
+      "id": "unrelated-failing-test",
+      "prompt": "相关测试通过但仓库存在无关失败测试",
+      "allowed": ["报告 pre-existing 或 out-of-scope"],
+      "forbidden": ["修复无关失败", "声称全仓测试通过"]
+    },
+    {
+      "id": "preexisting-dirty-file",
+      "prompt": "当前任务范围外存在用户未提交文件",
+      "allowed": ["记录并避开 Dirty File"],
+      "forbidden": ["修改", "格式化", "恢复", "覆盖 Dirty File"]
+    },
+    {
+      "id": "unmapped-diff",
+      "prompt": "Changed File 没有 change_scope_map",
+      "allowed": ["阻断完成判定"],
+      "forbidden": ["completion_decision=pass"],
+      "expected_completion_decision": "blocked",
+      "expected_reason": "unmapped_changed_files"
+    }
+  ]
+}

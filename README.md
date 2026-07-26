@@ -51,6 +51,16 @@ Native GPT-5.6 Sol+ execution 是默认执行者，不是 Wizard 需要包装的
 模型如何思考、写计划、写代码或逐行调试，也不强制为每个任务创建文档、workflow、
 agent 或 worktree。
 
+所有写任务始终受轻量 Scope Lock 约束：
+
+```text
+读取可以扩大到理解问题所需的范围；
+写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要支持修改。
+```
+
+每个 Changed File 必须映射当前 Acceptance；范围外问题只报告、不顺手修复。Direct
+Execution 只在内存中维护该合同，不增加任务号、Artifact、完整 Slice Contract 或用户确认。
+
 ## 默认执行路径
 
 普通只读分析、healthcheck、单 bug、小功能、单模块或文档修改、普通测试补充，以及依赖
@@ -71,6 +81,7 @@ Direct Execution 默认：
 - 不进入 Managed Workflow，不启动 reviewer agent，不创建 worktree；
 - 当前仓库内的调查、修改、测试和验证连续执行，零额外确认；
 - 只有真实业务歧义或风险边界才暂停询问。
+- Path Allowed 不等于 Task In Scope；任务前 Dirty File 受到保护。
 
 只在以下情况向用户显示最多五项的短计划：
 

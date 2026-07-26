@@ -92,6 +92,13 @@
       }
     },
     "changed_files": {"type": "array", "items": {"type": "string"}},
-    "allowed_paths": {"type": "array", "items": {"type": "string"}}
+    "allowed_paths": {"type": "array", "items": {"type": "string"}},
+    "expected_write_paths": {"type": "array", "items": {"type": "string"}},
+    "no_touch": {"type": "array", "items": {"type": "string"}},
+    "preexisting_dirty_files": {"type": "array", "items": {"type": "string"}},
+    "change_scope_map": {
+      "type": "array",
+      "items": {"$ref": "../scope-lock/change-scope-map.schema.json#/$defs/change_scope_entry"}
+    }
   }
 }

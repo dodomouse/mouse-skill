@@ -438,7 +438,7 @@
         "closeout",
         "control-plane"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": [
         "closeout",
         "control-plane"
@@ -476,7 +476,7 @@
         "control-plane",
         "closeout"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "wizard_branches": [
         "code-analysis",
         "large-playdown",
@@ -530,21 +530,15 @@
       "risk_level": "low",
       "role": "task-intake",
       "routes": [
-        "bugfix",
-        "code-analysis",
-        "healthcheck",
         "large-playdown",
-        "small-task",
+        "managed-workflow",
         "takeover",
         "execution.runtime"
       ],
-      "version": "0.2",
+      "version": "0.3",
       "wizard_branches": [
-        "bugfix",
-        "code-analysis",
-        "healthcheck",
         "large-playdown",
-        "small-task",
+        "managed-workflow",
         "takeover",
         "execution.runtime"
       ]

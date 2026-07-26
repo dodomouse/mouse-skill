@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/change-scope-map.schema.json",
+  "title": "Wizard Changed File Scope Map",
+  "$defs": {
+    "change_scope_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "acceptance_id", "reason"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "acceptance_id": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+        "reason": {
+          "enum": [
+            "requested_change",
+            "required_support",
+            "test_for_requested_behavior"
+          ]
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["change_scope_map"],
+  "properties": {
+    "change_scope_map": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/change_scope_entry"}
+    }
+  }
+}

@@ -29,14 +29,13 @@ Wizard 只承担六项职责：Instruction Analysis、Risk Classification、Auth
 
 解析目标、仓库、范围、交付物、读写意图、显式 modifier、验收标准和高风险边界。多个合理技术方案不等于需要询问；模型应选择合适方案，并在结果中说明关键取舍。
 
-下列工程动词授权当前目标仓库内的读取、修改、必要测试和本地验证：
+下列工程动词只授权当前目标仓库内完成明确目标所不可缺少的最小读取、写入、必要测试和本地验证：
 
 ```text
 修改|修复|实现|开发|重构|优化|更新|删除冗余代码|补充测试|改造
 ```
 
-授权不自动扩展到仓库外写入、凭据、生产、不可逆迁移、付费服务、commit、push、PR、publish 或 force push。
-
+该授权不包括相邻问题修复、未请求的清理/格式化/重构、依赖/构建/CI/文档/发布调整、未来扩展抽象或任何无法映射到当前 Acceptance 的修改；所有写入必须通过 Scope Lock。授权也不自动扩展到仓库外写入、凭据、生产、不可逆迁移、付费服务、commit、push、PR、publish 或 force push。
 旧输入“使用 Superpowers 完成任务”只做兼容归一化：
 
 ```yaml
@@ -45,6 +44,72 @@ normalized_to: wizard-strict-execution
 external_provider_called: false
 notice: Superpowers 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。
 ```
+## Scope Lock / 禁止支线任务
+
+Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效。核心原则是：
+
+```text
+读取可以扩大到理解问题所需的范围；
+写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要支持修改。
+```
+读取范围可以覆盖理解任务所需的调用链、依赖、配置和测试，但读取权限不能自动转化为写入权限。只允许实施用户明确要求的结果和不可缺少的最小支持修改。每个 Changed File 必须映射到当前任务的一项 Acceptance；无法映射的修改属于 `out_of_scope`。相邻问题、旧问题、Warning、技术债和改进机会只能报告，不得自动转化为当前任务，也不得以最佳实践、一致性、未来扩展或代码整洁为理由扩大写入。
+
+### 轻量内存合同
+
+所有写任务在第一次写入前必须在内存中形成：
+
+```yaml
+scope_lock:
+  primary_goal:
+  explicit_deliverables: []
+  acceptance: []
+  expected_write_paths: []
+  allowed_change_kinds:
+    - requested_change
+    - required_support
+    - test_for_requested_behavior
+  no_touch: []
+  preexisting_dirty_files: []
+  expansion_policy: stop-before-material-expansion
+  out_of_scope_policy: report-only
+change_budget:
+  expected_files: []
+  expected_module_count:
+  material_expansion_signals: []
+```
+Direct Execution 不把合同写入文件，不分配任务号，不向用户展示，也不因 Scope Lock 进入 Managed Workflow、创建 Artifact 或 Worktree。文件数量只作为风险信号，不能单独决定越界；重点检查是否跨业务模块、引入新合同/依赖，或把局部修改变成架构改造。
+开始写入前读取 `git status --short`、`git diff --name-only` 和 `git diff --cached --name-only`，记录 `preexisting_dirty_files`。不得覆盖、格式化、还原或删除无关 Dirty File。任务必须修改同一 Dirty File 时，只有能安全保留用户改动才可继续；无法安全区分时请求一次最小决策。撤销本任务的越界修改只能撤销本任务新增部分，不得用整文件 restore/checkout 清除用户改动。
+### `required_support`
+
+只有同时满足以下条件才可归类为 `required_support`：
+
+1. 不修改它就无法满足当前明确 Acceptance，或当前请求会因此无法编译、运行或通过直接相关测试；
+2. 修改位于当前目标的同一直接因果链；
+3. 不引入新业务行为、公共 API、依赖、数据库 Schema/Migration、构建/CI/发布配置或新业务模块；
+4. 不是为了整洁、一致性、最佳实践、未来扩展、降低技术债、提升质量或改善架构。
+
+“顺手优化”“顺手清理”“附近也有问题”“这样更优雅/统一”“为了以后扩展”“提升质量”等理由不能归类为 `required_support`。
+
+### 写入前 Scope Expansion Gate
+
+准备修改 `expected_write_paths` 之外的文件时先判定：
+
+- 仅当修改纯机械、范围小、与 Acceptance 有直接因果关系、不增加行为/公共合同/依赖，且不涉及构建、CI、数据库、发布或跨业务模块时，才可自动加入 Scope Lock，并记录 `file`、`acceptance_id`、`reason` 和 `classification: required_support`。
+- 新模块、新业务行为、新公共 API/依赖、Schema/Migration、构建/CI/发布配置、跨业务域、文件范围明显异常、改变原需求边界或修改未授权 Dirty File，属于 Material Scope Expansion。必须在写入前停止，并只请求一次最小授权：
+
+```yaml
+scope_expansion_request:
+  blocked_acceptance:
+  required_additional_scope:
+  files_or_modules:
+  reason:
+  risk:
+```
+
+- 非必要额外改动不询问、不实施，加入 `out_of_scope_findings`，只在确有价值时于最终报告中简短说明。
+
+除非用户明确要求或 Acceptance 明确包含，否则不得修复无关 Bug/失败测试、清理全部 Warning、仓库级格式化、批量重命名/移动目录、重构相邻模块、增加公共抽象/通用工具/Fallback/兼容层/扩展点/日志监控、做性能优化或安全加固、更新依赖/锁文件/构建/CI/发布配置/README/架构文档/知识库/Changelog/Release Notes，或删除无关死代码。测试文件可为当前行为修改，但只能覆盖当前 Acceptance。只读任务必须保持 `changed_files == []`。
+
 ## Execution Decision
 
 每个任务只需内部形成：
@@ -179,6 +244,16 @@ result_reference:
 
 未运行能够证明 Acceptance 的实际验证，不得写完成。每项 Acceptance 必须映射到真实命令、完整退出码和可定位 Evidence；Build、Lint、Typecheck、Test 或其他必要验证任一失败时，不得写 pass。
 
+Verification Gate 同时接收 `changed_files` 与 `change_scope_map`，并调用 `internal-runtime/scope-lock/` 做 Diff Scope Audit。必须满足：
+
+```text
+changed_files - mapped_files == empty
+```
+
+否则输出 `completion_decision: blocked`、`reason: unmapped_changed_files`。Changed File 缺少 Acceptance、命中 `no_touch`、属于未授权任务前 Dirty File、reason 不属于 `requested_change|required_support|test_for_requested_behavior`、存在未授权 Material Scope Expansion，或 Scope Guard 返回 `scope_expansion_required|out_of_scope|blocked` 时均不得 `pass`。
+
+`allowed_paths` 或 Path Boundary 只回答“能不能访问”，不回答“该不该修改”；整个允许目录不能被视为任务范围。Path Boundary 与 Scope Lock 必须同时满足。
+
 允许的结果：
 
 ```text
@@ -198,9 +273,10 @@ Worker result、cache、计划、checklist、AI 自评或单独的 exit 0 都只
 主要修改
 验证结果
 剩余风险（仅存在时）
+范围外发现（仅存在且确有价值时）
 ```
 
-必须列出实际修改文件、实际运行的验证命令及结果。未运行写 `unverified`；失败或阻断必须如实报告。长任务约每 30 秒给出简短进度。
+必须列出实际修改文件、实际运行的验证命令及结果。未运行写 `unverified`；失败或阻断必须如实报告。只有存在范围外发现时才列出发现内容、未处理原因和是否建议另开任务；范围外发现不属于当前任务未完成工作。普通任务不输出冗长 Scope Contract。长任务约每 30 秒给出简短进度。
 
 ## 按需读取
 
@@ -208,6 +284,7 @@ Worker result、cache、计划、checklist、AI 自评或单独的 exit 0 都只
 - `references/managed-workflow-trigger.md`：Managed Workflow、恢复或持久化边界需要展开时读取。
 - `references/legacy-input-normalization.md`：遇到已移除入口或旧调用语法时读取。
 - `internal-runtime/test-evidence/`：行为 Diff 需要测试映射和 Evidence Gate 时调用。
+- `internal-runtime/scope-lock/`：所有写任务在写入前和有 Diff 的 Verification Gate 中调用。
 - `internal-runtime/verification/`：需要稳定 Schema 或确定性验证判定时调用。
 - `internal-modules/wuyong-runtime-foundation/`：需要真实 Worktree、委派、冲突或结果 Evidence 时调用。
 - `../wuyong-workflow-runtime/`：仅 Managed Workflow 启用。

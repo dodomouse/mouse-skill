@@ -18,7 +18,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION"
     },
-    "version": "0.4"
+    "version": "0.5"
   },
   "risk": {
     "forbidden_operations": [

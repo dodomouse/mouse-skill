@@ -11,10 +11,10 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
   "schema_version": "2.0",
   "skills": [
     {
-      "description": "唯一公开任务入口：无菜单完成指令分析、策略/路径边界、恢复承接、workflow admission、delegation handoff 与 Verification Gate。",
+      "description": "唯一公开任务入口：无菜单完成指令分析、轻量 Scope Lock、策略/路径边界、按需 workflow admission 与范围/证据 Verification Gate。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "3.0"
+      "version": "3.1"
     },
     {
       "description": "公开 Ultra 兼容 modifier：映射到 canonical wuyong-habit + profile=ultra，只表达 parallel-independent preference。",
@@ -53,6 +53,6 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "version": "0.2"
     }
   ],
-  "updated_at": "2026-07-25"
+  "updated_at": "2026-07-26"
 }
 ```

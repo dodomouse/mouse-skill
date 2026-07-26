@@ -40,7 +40,7 @@ Wizard 只承担：
 
 ## 授权边界
 
-用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”等工程动词时，原始请求已经授权当前目标仓库内的相关读取、普通写入、必要代码或测试创建和本地验证。
+用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”等工程动词时，只授权当前目标仓库内完成明确目标所不可缺少的最小读取、写入、必要代码或测试创建和本地验证。相邻问题、未请求清理/格式化/重构、依赖/构建/CI/文档/发布调整、未来扩展抽象和无法映射到当前 Acceptance 的修改不在授权内。
 
 以下边界仍需 `needs_user_decision|block`：
 
@@ -73,6 +73,8 @@ delegation: single-agent
 ```
 
 因此普通任务不进入 Managed Workflow，不创建 `codex_context`、`codex_artifact`、Closeout Sync Report 或 final output copy，不逐阶段询问是否继续，也不启动独立 Reviewer Agent。模型可在内部完成必要推理与技术取舍；只有用户明确要求计划、任务跨越高风险边界，或确需真实并行 ownership / 跨会话恢复时，才离开上述默认值。
+
+所有写任务仍始终使用轻量 Scope Lock：读取可扩展到理解问题需要的调用链、依赖、配置和测试，写入只覆盖明确结果与不可缺少的最小支持修改。Scope Lock 只在内存中维护 Acceptance、预计写入文件、`no_touch`、任务前 Dirty File 和三类合法修改原因，不生成任务号、Artifact、Worktree 或完整 Slice Contract。
 
 ## Optional Runtime Admission
 
@@ -134,6 +136,8 @@ pass | partial | blocked | unverified | waived_by_user
 
 Worker result、cache、计划、checklist、AI 自评或孤立的 `exit 0` 都只是候选输入，不能替代 Acceptance–Evidence 映射。有 diff 时执行风险相称的影响检查；安全敏感 diff 触发安全与负向测试审查。
 
+每个 Changed File 还必须通过 `change_scope_map` 映射到当前 Acceptance，reason 只允许 `requested_change`、`required_support`、`test_for_requested_behavior`。未映射、命中 `no_touch`、修改未授权 Dirty File或存在未授权 Material Scope Expansion 时，完成判定为 `blocked`。`allowed_paths` 不等于 Task In Scope。
+
 ## Final Reporting
 
 普通任务默认只输出：
@@ -143,6 +147,7 @@ Worker result、cache、计划、checklist、AI 自评或孤立的 `exit 0` 都�
 主要修改
 验证结果
 剩余风险（仅存在时）
+范围外发现（仅存在且确有价值时）
 ```
 
 必须列出实际修改文件、实际运行的验证命令及结果。未运行写 `unverified`；失败或阻断必须如实报告。长任务约每 30 秒输出简短进度。

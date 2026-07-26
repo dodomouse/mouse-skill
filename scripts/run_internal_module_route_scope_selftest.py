@@ -27,6 +27,8 @@ EXPECTED_ROUTES = {
 }
 DIRECT_ROUTES = ("healthcheck", "bugfix", "code-analysis", "small-task")
 HEAVY_MODULES = set(EXPECTED_ROUTES)
+SCOPE_MODULE = "wuyong-slice-contract"
+SLICED_ROUTES = ("managed-workflow", "large-playdown", "takeover", "execution.runtime")
 EXPECTED_EXPLICIT_LOADS = {
     "managed-workflow": {"wuyong-closeout-sync"},
     "resume": {"wuyong-closeout-sync"},
@@ -78,6 +80,10 @@ def run_selftest() -> dict[str, Any]:
             problems.append(
                 f"{route}: Direct Execution must not default-load {unexpected}"
             )
+        if SCOPE_MODULE in loaded:
+            problems.append(
+                f"{route}: Direct Execution must use lightweight Scope Lock, not full Slice Contract"
+            )
 
     explicit_route_modules: dict[str, list[str]] = {}
     for route, expected in EXPECTED_EXPLICIT_LOADS.items():
@@ -94,6 +100,16 @@ def run_selftest() -> dict[str, Any]:
                 f"{route}: heavy modules must be exactly {sorted(expected)}; "
                 f"found {sorted(actual_heavy)}"
             )
+
+    for route in SLICED_ROUTES:
+        result = loader.command_route(wizard_root, route)
+        loaded = {
+            str(item.get("module_id") or "")
+            for item in result.get("records", [])
+            if isinstance(item, dict)
+        }
+        if SCOPE_MODULE not in loaded:
+            problems.append(f"{route}: full Slice Contract must remain available")
 
     return {
         "status": "FAIL" if problems else "PASS",

@@ -634,6 +634,12 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             "evidence",
             "changed_files",
             "allowed_paths",
+            "primary_goal",
+            "expected_write_paths",
+            "no_touch",
+            "preexisting_dirty_files",
+            "change_scope_map",
+            "change_budget",
         },
         "contract",
     )
@@ -682,12 +688,26 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
                 raise VerificationRuntimeError(
                     f"acceptance_criteria[{index}].{field} must be a unique non-empty string array"
                 )
-    for field in ("changed_files", "allowed_paths"):
+    for field in (
+        "changed_files",
+        "allowed_paths",
+        "expected_write_paths",
+        "no_touch",
+        "preexisting_dirty_files",
+    ):
         value = contract.get(field, [])
         if not isinstance(value, list) or not all(
             isinstance(item, str) for item in value
         ):
             raise VerificationRuntimeError(f"{field} must be a string array")
+    change_scope_map = contract.get("change_scope_map", [])
+    if not isinstance(change_scope_map, list) or not all(
+        isinstance(item, Mapping) for item in change_scope_map
+    ):
+        raise VerificationRuntimeError("change_scope_map must be an object array")
+    change_budget = contract.get("change_budget")
+    if change_budget is not None and not isinstance(change_budget, Mapping):
+        raise VerificationRuntimeError("change_budget must be an object")
     caller_results = contract.get("command_results")
     caller_evidence = contract.get("evidence")
     if "command_results" in contract and caller_results != []:
@@ -698,13 +718,23 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
         raise VerificationRuntimeError(
             "run-and-evaluate rejects caller-supplied evidence"
         )
-    return {
+    payload = {
         "acceptance_criteria": deepcopy(criteria),
         "command_results": [],
         "evidence": [],
         "changed_files": deepcopy(contract.get("changed_files") or []),
         "allowed_paths": deepcopy(contract.get("allowed_paths") or []),
+        "primary_goal": str(contract.get("primary_goal") or "").strip(),
+        "expected_write_paths": deepcopy(contract.get("expected_write_paths") or []),
+        "no_touch": deepcopy(contract.get("no_touch") or []),
+        "preexisting_dirty_files": deepcopy(
+            contract.get("preexisting_dirty_files") or []
+        ),
+        "change_scope_map": deepcopy(change_scope_map),
     }
+    if change_budget is not None:
+        payload["change_budget"] = deepcopy(change_budget)
+    return payload
 
 
 def _mark_temporary_evidence_cleaned(result: dict[str, Any]) -> None:

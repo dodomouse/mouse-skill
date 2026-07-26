@@ -2,7 +2,7 @@
 
 ## 定位
 
-把用户请求整理为一个小而可验收的 Slice Contract，用于 `wuyong-task-wizard` 和 `wuyong-task-playdown` 的默认执行协议。
+把复杂或持久化请求整理为一个小而可验收的完整 Slice Contract，用于 Managed Workflow、large-playdown、takeover 和 `execution.runtime`。普通 Direct Execution 使用 Wizard 的轻量内存 Scope Lock，不加载本 Module。
 
 ## 适用场景
 
@@ -10,10 +10,12 @@
 - 多目标任务需要拆成多个顺序 slices。
 - 写代码前需要确认 allowed files、no-touch、change budget 和 verification command。
 - 大任务需要形成 sequential playdown pipeline。
+- Managed Workflow、takeover 或 runtime execution 需要持久化的完整边界。
 
 ## 不适用场景
 
 - 已经有完整、单目标、可验证且边界明确的 slice。
+- 普通 bugfix、code-analysis、healthcheck 或 small-task 仍处于 Direct Execution。
 - 用户只问一个无需持久化的简单事实。
 
 ## 输入

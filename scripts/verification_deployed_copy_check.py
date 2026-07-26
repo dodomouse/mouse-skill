@@ -115,6 +115,13 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     deployed.mkdir()
     for source in source_runtime.glob("*.py"):
         shutil.copy2(source, deployed / source.name)
+    scope_guard_source = (
+        source_runtime.parents[3]
+        / "internal-runtime"
+        / "scope-lock"
+        / "scope_guard.py"
+    )
+    shutil.copy2(scope_guard_source, deployed / "scope_guard.py")
     direct_import = subprocess.run(
         [
             sys.executable,

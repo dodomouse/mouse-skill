@@ -61,6 +61,12 @@ Direct Execution 的默认合同：
 - 只有缺少会改变正确性的业务信息，或触及凭据、生产、不可逆数据、仓库外写入、
   未授权 Git 发布等高风险边界时才暂停询问。
 
+所有写任务在第一次写入前还要在内存中形成轻量 Scope Lock。读取范围可覆盖理解任务
+需要的调用链、依赖、配置和测试，写入只覆盖明确交付与不可缺少的最小支持修改。每个
+Changed File 必须映射 Acceptance，修改原因只允许 `requested_change`、
+`required_support`、`test_for_requested_behavior`。相邻问题、Warning、技术债和改进
+机会只报告。该合同不创建任务号、Artifact、Worktree 或完整 Slice Contract。
+
 仅当用户明确要求计划、任务跨仓库或多模块且边界复杂、存在高风险步骤、需要真实并行
 ownership、需要跨会话恢复，或长任务需要方向同步时，才显示简短计划。
 
@@ -204,10 +210,17 @@ pass | partial | blocked | unverified | waived_by_user
 - worker 结果、缓存、计划、自评和 checklist 不能替代验证；
 - 测试通过但要求的 Build 失败，整体不能是 pass；
 - 每项 acceptance 都必须映射 evidence，缺失项直接报告。
+- 每个 Changed File 都必须通过 `change_scope_map` 映射到 acceptance；未映射、
+  `no_touch`、未授权任务前 Dirty File、非法 reason 或未授权 Material Scope Expansion
+  均阻断 `pass`。
 
 有 diff 时，最终收口前还必须执行 Change Impact Review；无 diff 时标记不适用。最终报告
 列出结果、变更文件、主要修改、实际验证命令及结果，并仅在存在时列出剩余风险。未验证
 必须明确写 `unverified` 和原因。
+
+Path Boundary 只决定能否访问，Scope Lock 决定是否应当修改；允许整个目录不表示目录中
+任意文件都属于当前任务。完整 Slice Contract 仅用于 Managed Workflow、large-playdown、
+takeover 和 `execution.runtime`，普通 Direct Execution 不默认加载。
 
 ## 仓库与发布边界
 

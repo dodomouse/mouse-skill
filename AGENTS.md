@@ -72,7 +72,11 @@ Direct Execution 默认：
 - 连续执行当前仓库内的调查、修改、测试和验证，0 次额外确认；
 - 只有真实业务歧义或实质风险边界才暂停询问。
 
-修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造等工程动词，授权在当前目标仓库内执行相关读取、写入和本地验证。不得为常规设计、编辑、测试或阶段继续重复询问。
+修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造等工程动词，只授权在当前目标仓库内完成明确目标所不可缺少的最小读取、写入和本地验证。不得为常规设计、编辑、测试或阶段继续重复询问。
+
+所有写任务始终使用轻量 Scope Lock：读取可以扩展到理解任务所需范围，写入只能覆盖用户明确要求的结果和不可缺少的最小支持修改。每个 Changed File 必须映射到当前 Acceptance，reason 只允许 `requested_change`、`required_support`、`test_for_requested_behavior`。相邻问题、旧问题、Warning、技术债和改进机会只报告，不实施。Direct Execution 的 Scope Lock 只在内存中形成，不创建任务号、Artifact、完整 Slice Contract 或 Worktree。
+
+写入前必须记录 `git status --short`、`git diff --name-only`、`git diff --cached --name-only` 中的任务前 Dirty File；不得覆盖、格式化、还原或删除无关用户修改。Path Allowed 不等于 Task In Scope。Material Scope Expansion 必须在写入前请求一次最小授权；非必要扩展不询问，只记录为范围外发现。
 
 仅在用户明确要求计划、工作跨仓库或复杂模块边界、必须披露高风险步骤、必须定义真实并行 ownership、需要跨会话恢复，或长任务需要方向性进度时展示短计划。存在多个合理技术方案本身不是中断执行的理由。
 
@@ -214,6 +218,8 @@ py -3 scripts/codex_tui_keymap_guard.py --format json
 安装器默认只检查、不写 `config.toml`；只有用户明确要求时才使用 `--fix-codex-tui-keymap`，显式跳过时使用 `--skip-codex-tui-keymap-check`。
 
 Verification evidence 来自实际运行相关测试、lint、typecheck、build 或其他验收命令，并检查其输出和退出状态。计划、cache、worker 报告、自审和 checklist 不能替代证据。不得把 `partial`、`blocked`、`unverified` 或 `waived_by_user` 标为 `pass`。
+
+有 Diff 时，Verification Gate 还必须检查 `change_scope_map`，满足 `changed_files - mapped_files == empty`。未映射 Changed File、`no_touch`、未授权任务前 Dirty File、非法 reason 或未授权 Material Scope Expansion 均阻断 `pass`。
 
 存在 diff 时，在最终收口前执行 Change Impact Review。Direct Execution 可在内存中维护 acceptance matrix 和完成决定，不得仅为证明 gate 已发生而创建 artifact。
 

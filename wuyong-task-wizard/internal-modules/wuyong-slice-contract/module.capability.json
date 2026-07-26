@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/VERSION"
     },
-    "version": "0.2"
+    "version": "0.3"
   },
   "notes": {
-    "human_summary": "内部 Slice Contract 协议：把用户请求压缩成一个可验收小切片，明确 primary_goal、primary_output、allowed/no-touch、change budget、verification、stop_when 和状态推进规则。",
+    "human_summary": "Managed Workflow 完整 Slice Contract：明确 primary_goal、primary_output、allowed/no-touch、两层 change budget、Changed File 范围映射、verification、stop_when 和状态推进规则；普通 Direct Execution 使用轻量内存 Scope Lock。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -81,11 +81,8 @@
       "wuyong-task-wizard/internal-modules/wuyong-slice-contract/templates/slice-contract-template.md"
     ],
     "wizard_branches": [
-      "bugfix",
-      "code-analysis",
-      "healthcheck",
       "large-playdown",
-      "small-task",
+      "managed-workflow",
       "takeover",
       "execution.runtime"
     ]
@@ -104,20 +101,18 @@
       "需要检查 allowed_files、no_touch、verification_command 或 change budget"
     ],
     "menu_branches": [
-      "bugfix",
-      "code-analysis",
-      "healthcheck",
       "large-playdown",
-      "small-task",
+      "managed-workflow",
       "takeover"
     ],
     "when_not_to_use": [
       "用户只是询问公开入口时不要要求选择 wuyong-slice-contract",
+      "普通 Direct Execution 的 bugfix、code-analysis、healthcheck 或 small-task 使用轻量 Scope Lock",
       "该能力与当前任务无关"
     ],
     "when_to_use": [
-      "wizard 或 playdown 需要把用户请求压缩成一个 primary_goal / primary_output 的可验收 slice",
-      "写操作前需要确认 allowed_files、no_touch、max_change_budget 和 verification_command"
+      "Managed Workflow、large-playdown、takeover 或 execution.runtime 需要完整持久化 Slice Contract",
+      "复杂执行需要确认 allowed_files、no_touch、两层 change budget、Changed File scope mapping 和 verification_command"
     ]
   },
   "schema_version": "1.0",

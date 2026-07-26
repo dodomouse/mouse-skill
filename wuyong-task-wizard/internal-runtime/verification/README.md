@@ -41,6 +41,15 @@ python foundationctl.py \
 - opaque capability 只存在于执行和 Gate 所在的同一进程；JSON、artifact、worker、cache、自评和跨进程恢复不能携带完成权限。
 - 裸 `evaluate_verification_gate(payload)` 与根级 JSON Gate CLI 只能重新判定为 `unverified`，不能复用旧结果获得 `pass`。
 - Python `bool` 不能作为退出码；waiver 必须记录范围、原因和 `authorized_by=user`。
+- 有 Changed File 时必须同时提供 `expected_write_paths`、`no_touch`、
+  `preexisting_dirty_files` 与 `change_scope_map`。每个 Changed File 必须映射当前
+  Acceptance，reason 只允许 `requested_change`、`required_support`、
+  `test_for_requested_behavior`。
+- Verification Gate 调用 `../scope-lock/scope_guard.py` 做 Diff Scope Audit。
+  未映射文件输出 `completion_decision=blocked`、`reason=unmapped_changed_files`；
+  `no_touch`、未授权任务前 Dirty File、非法 reason、未授权 Material Scope Expansion
+  以及 `out_of_scope|blocked` Scope Guard 状态均不能返回 `pass`。
+- `allowed_paths` 是访问边界，不是任务范围；允许一个目录不授权修改该目录任意文件。
 
 文件：
 

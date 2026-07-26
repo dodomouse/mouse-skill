@@ -14,13 +14,11 @@ from typing import Any
 
 ROUTE_MODULES: dict[str, tuple[str, ...]] = {
     "healthcheck": (
-        "wuyong-slice-contract",
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-skill-auditor",
     ),
     "bugfix": (
-        "wuyong-slice-contract",
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-operation-guardrails",
@@ -28,7 +26,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-evidence-guardian",
     ),
     "code-analysis": (
-        "wuyong-slice-contract",
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-runtime-foundation",
@@ -39,7 +36,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-knowledge-router",
     ),
     "code-analysis.diagram": (
-        "wuyong-slice-contract",
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-policy-enforcer",
@@ -48,7 +44,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-evidence-guardian",
     ),
     "small-task": (
-        "wuyong-slice-contract",
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-hmex-intake",
@@ -57,7 +52,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-evidence-guardian",
     ),
     "small-task.diagram": (
-        "wuyong-slice-contract",
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-hmex-intake",
@@ -106,6 +100,7 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-evidence-guardian",
     ),
     "managed-workflow": (
+        "wuyong-slice-contract",
         "wuyong-closeout-sync",
     ),
     "resume": (

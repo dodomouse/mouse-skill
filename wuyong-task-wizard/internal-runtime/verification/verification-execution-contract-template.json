@@ -23,5 +23,15 @@
     }
   ],
   "changed_files": [],
-  "allowed_paths": []
+  "allowed_paths": [],
+  "primary_goal": "",
+  "expected_write_paths": [],
+  "no_touch": [],
+  "preexisting_dirty_files": [],
+  "change_scope_map": [],
+  "change_budget": {
+    "expected_files": [],
+    "expected_module_count": 0,
+    "material_expansion_signals": []
+  }
 }
