@@ -1,6 +1,12 @@
 # wuyong-runtime-foundation
 
-当前版本 `0.6` 提供同进程 Verification、真实 Git Scope Session、命令前后 Diff Audit、确定性输出 oracle 与不可覆盖 evidence。worker result、调用者 Changed File Claim 和 cache 都不能替代实际 Git 事实或 Verification Gate。
+当前版本 `0.6` 提供同进程 Verification、真实 Git Scope Session、命令前后稳定
+`task_diff_sha256` 审计、确定性输出 oracle 与不可覆盖 evidence。验证命令即使只继续改写
+同一个已授权文件也会被阻断；写任务缺少任一侧指纹时 fail closed。worker result、
+调用者 Changed File Claim 和 cache 都不能替代实际 Git 事实或 Verification Gate。
+Material Expansion 路径和 receipt 只从实时 Scope Session 审计透传，execution contract
+不能预加载；同进程 capability context 同时绑定 Scope Contract、Diff、Dirty 授权、
+Scope Map 与 Change Budget。
 
 wuyong-runtime-foundation 是 aiskill 的共享运行基础设施层。它提供 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives，供 wizard、habit、playdown、workflow-runtime、code-map 和 codereview 按需调用。
 

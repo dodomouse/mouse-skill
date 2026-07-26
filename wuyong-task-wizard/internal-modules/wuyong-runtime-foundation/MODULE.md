@@ -42,7 +42,13 @@ RUNTIME_FOUNDATION_ARTIFACT_ROOT = <ARTIFACT_ROOT>/aiskill-runtime
 
 初始化后的 code root 必须包含与 Wizard canonical Hash 一致的 `scope_guard.py` 和
 `git_scope.py`。Verification 在命令前后使用同一临时 Scope Session 审计真实 Git Diff；
-部署 Runtime 不得回退导入 Mouse Skill 源目录，也不得相信调用者自报 Changed Files。
+写任务必须比较两次审计的稳定 `actual_diff.task_diff_sha256`，任一侧缺失或值变化都阻断，
+因此同一 Changed File 被验证命令继续改写也不能通过。只读任务没有 Changed Files 时
+兼容缺少该指纹。Material Expansion 路径与授权 receipt 只能由该 Scope Session 审计
+提供，不能由 execution contract 预加载；Verification capability context 必须绑定
+Session、Contract、Diff、actual/claimed Files、路径限制、Dirty 授权、扩权 receipt、
+Scope Map 和 Change Budget。部署 Runtime 不得回退导入 Mouse Skill 源目录，也不得
+相信调用者自报 Changed Files。
 
 ## Runtime Foundation Components
 

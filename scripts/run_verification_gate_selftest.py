@@ -48,6 +48,10 @@ def payload_skeleton(root: Path) -> dict:
         "actual_changed_files": ["src/feature.py"],
         "claimed_changed_files": ["src/feature.py"],
         "actual_diff_source": "git_scope_session",
+        "scope_session_id": "1" * 32,
+        "scope_contract_sha256": "2" * 64,
+        "task_diff_sha256": "3" * 64,
+        "baseline_head_sha": "4" * 40,
         "repository_root": str(root),
         "allowed_paths": [str(root)],
         "expected_write_paths": ["src/feature.py"],
@@ -180,6 +184,30 @@ def main() -> int:
         )
         if decision(baseline, baseline_caps) != "pass":
             problems.append("zero exit plus deterministic oracle pass must pass")
+        required_scope_bindings = {
+            "scope_session_id": ("scope_session_required", "A" * 32),
+            "scope_contract_sha256": ("scope_contract_hash_required", "A" * 64),
+            "task_diff_sha256": ("task_diff_fingerprint_required", "A" * 64),
+            "baseline_head_sha": ("baseline_head_required", "A" * 40),
+        }
+        for field, (expected_reason, malformed_value) in (
+            required_scope_bindings.items()
+        ):
+            for label, value in (("missing", ""), ("malformed", malformed_value)):
+                invalid_binding = deepcopy(baseline)
+                invalid_binding[field] = value
+                invalid_result = evaluate_verification_gate(
+                    invalid_binding,
+                    trusted_capabilities=baseline_caps,
+                )
+                if (
+                    invalid_result.get("completion_decision") != "blocked"
+                    or invalid_result.get("reason") != expected_reason
+                ):
+                    problems.append(
+                        f"write verification with {label} {field} must block "
+                        f"with {expected_reason}"
+                    )
         unmapped = deepcopy(baseline)
         unmapped["change_scope_map"] = []
         unmapped_result = evaluate_verification_gate(

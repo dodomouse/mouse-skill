@@ -9,6 +9,8 @@ Direct Execution 只创建仓库外临时 Scope Session，不创建任务号、`
 ```text
 create-session
   → 真实 Git Scope Baseline
+authorize-expansion
+  → 显式用户授权后，在既有 Session 中记录可信 Material Expansion
 authorize-path
   → 首次修改预期路径外文件前授权
 audit-diff
@@ -49,7 +51,10 @@ causal_evidence:
 
 普通生产源码不能仅凭 `required_support` 自动扩展。预期文件外只自动识别确定性测试伴随
 文件和真实 rename pair；其他源码、公共合同、配置、新模块、依赖、构建、CI、数据库、
-协议与发布文件必须在写入前获得 Material Scope Expansion 授权。
+协议与发布文件必须在写入前获得 Material Scope Expansion 授权。创建 Session 时
+`authorized_scope_expansions` 必须为空；不得让模型在初始合同中预填“已授权”。用户明确
+授权后调用 `authorize-expansion`，提供非空 `authorization_reference`，授权记录写入既有
+Session。随后 `authorize-path` 和 `audit-diff` 只信任 Session 中的扩围记录。
 
 `change_budget.expected_files` 必须与初始文件集合一致；
 `expected_module_roots`、`expected_module_count` 和 Material signals 都实际参与判定。
@@ -61,6 +66,9 @@ causal_evidence:
 python3 scope_guard.py create-session \
   --repository-root <repo> --input-file <scope-lock.json>
 
+python3 scope_guard.py authorize-expansion \
+  --scope-session-id <id> --input-file <scope-expansion-authorization.json>
+
 python3 scope_guard.py authorize-path \
   --scope-session-id <id> --input-file <path-authorization.json>
 
@@ -68,7 +76,9 @@ python3 scope_guard.py audit-diff \
   --scope-session-id <id> --input-file <diff-claim.json>
 ```
 
-`authorize-path` 会检查目标是否已经发生变化，禁止“先修改、后补授权”。
+`authorize-expansion` 输入 `file`、`acceptance_id` 和可追溯的
+`authorization_reference`，并检查目标是否已经发生变化，禁止“先修改、后补授权”。
+扩围授权成功后仍须在实际写入前调用 `authorize-path`；后者同样检查目标是否已经变化。
 `audit-diff` 比较 `actual_changed_files` 与 `claimed_changed_files`；不一致返回
 `changed_file_claim_mismatch` 以及漏报和虚报文件。最终或 Verification 后审计会清理
 临时 Session，关闭后的 session id 不能复用。

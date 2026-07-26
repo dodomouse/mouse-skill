@@ -99,6 +99,15 @@ def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _lower_hex(value: Any, lengths: set[int]) -> bool:
+    text = _text(value)
+    return (
+        len(text) in lengths
+        and text == text.lower()
+        and all(character in "0123456789abcdef" for character in text)
+    )
+
+
 def _command(value: Any) -> str | list[str]:
     if isinstance(value, str):
         return value.strip()
@@ -419,6 +428,9 @@ def evaluate_verification_gate(
         "authorized_scope_expansions": _list(
             payload.get("authorized_scope_expansions")
         ),
+        "scope_expansion_authorizations": _list(
+            payload.get("scope_expansion_authorizations")
+        ),
         "actual_changed_files": actual_changed_files,
         "claimed_changed_files": claimed_changed_files,
         "change_scope_map": _list(payload.get("change_scope_map")),
@@ -453,6 +465,23 @@ def evaluate_verification_gate(
             "reason": "untrusted_actual_diff_source",
             "blocked_files": actual_changed_files,
         }
+    if actual_changed_files:
+        binding_reason = ""
+        if not _lower_hex(payload.get("scope_session_id"), {32}):
+            binding_reason = "scope_session_required"
+        elif not _lower_hex(payload.get("scope_contract_sha256"), {64}):
+            binding_reason = "scope_contract_hash_required"
+        elif not _lower_hex(payload.get("task_diff_sha256"), {64}):
+            binding_reason = "task_diff_fingerprint_required"
+        elif not _lower_hex(payload.get("baseline_head_sha"), {40, 64}):
+            binding_reason = "baseline_head_required"
+        if binding_reason:
+            scope_audit = {
+                **scope_audit,
+                "status": "blocked",
+                "reason": binding_reason,
+                "blocked_files": actual_changed_files,
+            }
     context_sha256 = trusted_runner.verification_context_sha256(payload)
     commands, failed, invalid_commands, security, trusted_evidence = _command_records(
         command_items,

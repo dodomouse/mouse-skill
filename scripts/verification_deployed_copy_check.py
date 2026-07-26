@@ -128,12 +128,20 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     (root / "src").mkdir()
     (root / "src" / "feature.py").write_text("value = 'baseline'\n", encoding="utf-8")
     (root / "src" / "other.py").write_text("value = 'baseline'\n", encoding="utf-8")
+    (root / "src" / "same-file.py").write_text(
+        "value = 'baseline'\n", encoding="utf-8"
+    )
+    for name in ("expanded.py", "forged-expansion.py", "missing-receipt.py"):
+        (root / "src" / name).write_text(
+            "value = 'baseline'\n", encoding="utf-8"
+        )
     (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
     (root / "snapshots").mkdir()
     (root / "snapshots" / "button.snap").write_text("baseline\n", encoding="utf-8")
     (root / ".gitignore").write_text(
-        "codex_context/\ncodex_artifact/\n", encoding="utf-8"
+        "codex_context/\ncodex_artifact/\nlegacy.config\n", encoding="utf-8"
     )
+    (root / "legacy.config").write_text("preexisting\n", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=root, check=True)
     subprocess.run(["git", "commit", "-m", "baseline"], cwd=root, check=True)
     initializer = source_runtime.parents[1] / "scripts" / "init_project_runtime.py"
@@ -187,6 +195,108 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             f"deployed Verification Gate direct import failed: {direct_import.stderr}"
         )
         return problems
+    diff_fingerprint_policy = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import json,sys;"
+                f"sys.path.insert(0,{str(deployed)!r});"
+                "import verification_runtime as runtime;"
+                "stable='a'*64;"
+                "base={'status':'in_scope','actual_changed_files':['src/a.py'],"
+                "'actual_diff':{'task_diff_sha256':stable}};"
+                "payload={};"
+                "runtime._apply_audit_to_payload(payload,"
+                "{'scope_contract':{},'case_sensitive':False,'actual_diff':{}});"
+                "print(json.dumps(["
+                "runtime._verification_command_modified_scope(base,base),"
+                "runtime._verification_command_modified_scope("
+                "{'status':'in_scope','actual_changed_files':['src/a.py']},base),"
+                "runtime._verification_command_modified_scope("
+                "{'status':'in_scope','actual_changed_files':[]},"
+                "{'status':'in_scope','actual_changed_files':[]}),"
+                "payload.get('case_sensitive')"
+                "]))"
+            ),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        diff_fingerprint_policy_result = json.loads(
+            diff_fingerprint_policy.stdout
+        )
+    except json.JSONDecodeError:
+        diff_fingerprint_policy_result = None
+    if (
+        diff_fingerprint_policy.returncode != 0
+        or diff_fingerprint_policy_result != [False, True, False, False]
+    ):
+        problems.append(
+            "deployed task diff fingerprint fail-closed/read-only policy failed: "
+            + diff_fingerprint_policy.stdout
+            + diff_fingerprint_policy.stderr
+        )
+    context_binding_script = (
+        "from copy import deepcopy\n"
+        "import json,sys\n"
+        f"sys.path.insert(0,{str(deployed)!r})\n"
+        "import trusted_command_runner as runner\n"
+        "base={\n"
+        "'primary_goal':'goal',\n"
+        "'acceptance_criteria':[{'id':'a','criterion':'criterion',"
+        "'command_ids':['c'],'evidence_ids':['e']}],\n"
+        "'repository_root':'/repo','scope_session_id':'1'*32,\n"
+        "'scope_contract_sha256':'2'*64,'baseline_head_sha':'3'*40,\n"
+        "'baseline_dirty_snapshot_hash':'4'*64,\n"
+        "'actual_diff_source':'git_scope_session','task_diff_sha256':'5'*64,\n"
+        "'actual_changed_files':['src/a.py'],'claimed_changed_files':['src/a.py'],\n"
+        "'allowed_paths':['src/a.py'],'expected_write_paths':['src/a.py'],\n"
+        "'expected_write_roots':[],'no_touch':['vendor/'],\n"
+        "'preexisting_dirty_files':['notes.txt'],\n"
+        "'authorized_dirty_files':['notes.txt'],\n"
+        "'authorized_dirty_file_reason':{'notes.txt':'user'},\n"
+        "'authorized_scope_expansions':['src/a.py'],\n"
+        "'scope_expansion_authorizations':[{'file':'src/a.py',"
+        "'acceptance_id':'a','authorization_reference':'user-1'}],\n"
+        "'change_scope_map':[{'file':'src/a.py','acceptance_id':'a'}],\n"
+        "'change_budget':{'expected_files':['src/a.py']},\n"
+        "'path_authorizations':['src/a.py'],\n"
+        "'path_authorization_records':[{'file':'src/a.py',"
+        "'acceptance_id':'a','prewrite_fingerprint':'clean'}],\n"
+        "'dirty_patch_preservation':{'notes.txt':{'preserved':True}},\n"
+        "'renamed_files':[{'old':'src/old.py','new':'src/a.py'}],\n"
+        "'case_sensitive':True,\n"
+        "}\n"
+        "mutations={key:('changed' if isinstance(value,str) else "
+        "False if isinstance(value,bool) else ['changed'] if isinstance(value,list) "
+        "else {'changed':True}) for key,value in base.items()}\n"
+        "baseline=runner.verification_context_sha256(base)\n"
+        "missing=[]\n"
+        "for key,value in mutations.items():\n"
+        "    candidate=deepcopy(base); candidate[key]=value\n"
+        "    if runner.verification_context_sha256(candidate)==baseline:\n"
+        "        missing.append(key)\n"
+        "print(json.dumps(missing))\n"
+    )
+    context_binding = subprocess.run(
+        [sys.executable, "-c", context_binding_script],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        unbound_context_fields = json.loads(context_binding.stdout)
+    except json.JSONDecodeError:
+        unbound_context_fields = None
+    if context_binding.returncode != 0 or unbound_context_fields != []:
+        problems.append(
+            "deployed verification context omitted Scope Lock fields: "
+            + context_binding.stdout
+            + context_binding.stderr
+        )
     bounded_timeout_script = (
         "import pathlib,sys\n"
         f"sys.path.insert(0,{str(deployed)!r})\n"
@@ -332,6 +442,161 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             raise RuntimeError(created.stdout or created.stderr)
         return json.loads(created.stdout)
 
+    def authorize_scope_expansion(
+        session: dict,
+        file: str,
+        authorization_reference: str,
+    ) -> bool:
+        expansion = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "scope_guard.py"),
+                "authorize-expansion",
+                "--scope-session-id",
+                session["scope_session_id"],
+                "--session-root",
+                str(session_root),
+                "--input-json",
+                json.dumps(
+                    {
+                        "file": file,
+                        "acceptance_id": "deployed",
+                        "authorization_reference": authorization_reference,
+                    }
+                ),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        if expansion.returncode != 0:
+            problems.append(
+                "deployed Scope Guard rejected a valid expansion receipt: "
+                + expansion.stdout
+                + expansion.stderr
+            )
+            return False
+        path_authorization = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "scope_guard.py"),
+                "authorize-path",
+                "--scope-session-id",
+                session["scope_session_id"],
+                "--session-root",
+                str(session_root),
+                "--input-json",
+                json.dumps(
+                    {
+                        "file": file,
+                        "acceptance_id": "deployed",
+                        "reason": "requested_change",
+                        "authorization_source": "authorized_scope_expansion",
+                        "causal_evidence": {
+                            "type": "authorized_scope_expansion",
+                            "reference": authorization_reference,
+                        },
+                    }
+                ),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        if path_authorization.returncode != 0:
+            problems.append(
+                "deployed Scope Guard rejected a path backed by an expansion "
+                "receipt: "
+                + path_authorization.stdout
+                + path_authorization.stderr
+            )
+            return False
+        return True
+
+    legacy_session = create_scope_session([])
+    legacy_session_mutation = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import pathlib,sys;"
+                f"sys.path.insert(0,{str(deployed)!r});"
+                "import scope_guard as guard;"
+                f"session_root=pathlib.Path({str(session_root)!r});"
+                f"session_id={legacy_session['scope_session_id']!r};"
+                "session=guard.git_scope.load_scope_session("
+                "session_id,session_root);"
+                "baseline=session['scope_baseline'];"
+                "baseline.pop('ignored_files',None);"
+                "baseline.pop('audit_coverage',None);"
+                "baseline['preexisting_dirty_files']=[path for path in "
+                "baseline['preexisting_dirty_files'] if path!='legacy.config'];"
+                "baseline['file_states'].pop('legacy.config',None);"
+                "guard.git_scope.update_scope_session(session,session_root)"
+            ),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=scope_environment,
+    )
+    if legacy_session_mutation.returncode != 0:
+        problems.append(
+            "could not construct a legacy ignored-file baseline: "
+            + legacy_session_mutation.stderr
+        )
+    else:
+        legacy_contract = json.loads(json.dumps(contract))
+        legacy_contract.update(
+            {
+                "scope_session_id": legacy_session["scope_session_id"],
+                "scope_contract_sha256": legacy_session[
+                    "scope_contract_sha256"
+                ],
+            }
+        )
+        legacy_path = contract_root / "legacy-ignored-baseline.json"
+        legacy_path.write_text(json.dumps(legacy_contract), encoding="utf-8")
+        legacy_run = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "foundationctl.py"),
+                "verification",
+                "run-and-evaluate",
+                "--contract",
+                str(legacy_path),
+                "--repository-root",
+                str(root),
+                "--cwd",
+                str(root),
+                "--format",
+                "json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        legacy_result = json.loads(legacy_run.stdout)
+        legacy_coverage = (
+            (legacy_result.get("scope_audit") or {})
+            .get("actual_diff", {})
+            .get("audit_coverage", {})
+        )
+        if (
+            legacy_run.returncode == 0
+            or legacy_result.get("completion_decision") == "pass"
+            or legacy_coverage.get("ignored_nonvolatile")
+            != "legacy_baseline_unavailable"
+        ):
+            problems.append(
+                "Verification converted incomplete legacy ignored-file coverage "
+                "into pass: "
+                + legacy_run.stdout
+            )
+
     scoped_session = create_scope_session(["src/feature.py"])
     (root / "src" / "feature.py").write_text("value = 'fixed'\n", encoding="utf-8")
     scoped_contract = json.loads(json.dumps(contract))
@@ -377,6 +642,298 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         or json.loads(scoped_run.stdout).get("completion_decision") != "pass"
     ):
         problems.append("initialized runtime did not enforce and pass real scoped Git diff: " + scoped_run.stdout)
+
+    expansion_session = create_scope_session([])
+    expansion_reference = "user-expansion-deployed"
+    if authorize_scope_expansion(
+        expansion_session,
+        "src/expanded.py",
+        expansion_reference,
+    ):
+        (root / "src" / "expanded.py").write_text(
+            "value = 'expanded'\n", encoding="utf-8"
+        )
+        expansion_contract = json.loads(json.dumps(contract))
+        expansion_contract.update(
+            {
+                "scope_session_id": expansion_session["scope_session_id"],
+                "scope_contract_sha256": expansion_session[
+                    "scope_contract_sha256"
+                ],
+                "claimed_changed_files": ["src/expanded.py"],
+                "change_scope_map": [
+                    {
+                        "file": "src/expanded.py",
+                        "acceptance_id": "deployed",
+                        "reason": "requested_change",
+                        "authorization_source": "authorized_scope_expansion",
+                        "causal_evidence": {
+                            "type": "authorized_scope_expansion",
+                            "reference": expansion_reference,
+                        },
+                    }
+                ],
+            }
+        )
+        expansion_path = contract_root / "authorized-expansion-contract.json"
+        expansion_path.write_text(
+            json.dumps(expansion_contract), encoding="utf-8"
+        )
+        expansion_run = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "foundationctl.py"),
+                "verification",
+                "run-and-evaluate",
+                "--contract",
+                str(expansion_path),
+                "--repository-root",
+                str(root),
+                "--cwd",
+                str(root),
+                "--format",
+                "json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        expansion_result = json.loads(expansion_run.stdout)
+        if (
+            expansion_run.returncode != 0
+            or expansion_result.get("completion_decision") != "pass"
+            or expansion_result.get("task_diff_sha256") is None
+        ):
+            problems.append(
+                "Verification Gate rejected a valid session expansion receipt: "
+                + expansion_run.stdout
+            )
+
+    forged_session = create_scope_session([])
+    forged_reference = "user-expansion-forged-check"
+    if authorize_scope_expansion(
+        forged_session,
+        "src/forged-expansion.py",
+        forged_reference,
+    ):
+        (root / "src" / "forged-expansion.py").write_text(
+            "value = 'forged'\n", encoding="utf-8"
+        )
+        forged_contract = json.loads(json.dumps(contract))
+        forged_contract.update(
+            {
+                "scope_session_id": forged_session["scope_session_id"],
+                "scope_contract_sha256": forged_session[
+                    "scope_contract_sha256"
+                ],
+                "claimed_changed_files": ["src/forged-expansion.py"],
+                "change_scope_map": [
+                    {
+                        "file": "src/forged-expansion.py",
+                        "acceptance_id": "deployed",
+                        "reason": "requested_change",
+                        "authorization_source": "authorized_scope_expansion",
+                        "causal_evidence": {
+                            "type": "authorized_scope_expansion",
+                            "reference": "forged-user-reference",
+                        },
+                    }
+                ],
+            }
+        )
+        forged_path = contract_root / "forged-expansion-contract.json"
+        forged_path.write_text(json.dumps(forged_contract), encoding="utf-8")
+        forged_run = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "foundationctl.py"),
+                "verification",
+                "run-and-evaluate",
+                "--contract",
+                str(forged_path),
+                "--repository-root",
+                str(root),
+                "--cwd",
+                str(root),
+                "--format",
+                "json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        forged_result = json.loads(forged_run.stdout)
+        if (
+            forged_run.returncode == 0
+            or forged_result.get("completion_decision") != "blocked"
+        ):
+            problems.append(
+                "Verification Gate accepted a forged expansion receipt: "
+                + forged_run.stdout
+            )
+
+    missing_receipt_session = create_scope_session([])
+    (root / "src" / "missing-receipt.py").write_text(
+        "value = 'missing'\n", encoding="utf-8"
+    )
+    missing_receipt_contract = json.loads(json.dumps(contract))
+    missing_receipt_contract.update(
+        {
+            "scope_session_id": missing_receipt_session["scope_session_id"],
+            "scope_contract_sha256": missing_receipt_session[
+                "scope_contract_sha256"
+            ],
+            "claimed_changed_files": ["src/missing-receipt.py"],
+            "change_scope_map": [
+                {
+                    "file": "src/missing-receipt.py",
+                    "acceptance_id": "deployed",
+                    "reason": "requested_change",
+                    "authorization_source": "authorized_scope_expansion",
+                    "causal_evidence": {
+                        "type": "authorized_scope_expansion",
+                        "reference": "receipt-does-not-exist",
+                    },
+                }
+            ],
+        }
+    )
+    missing_receipt_path = contract_root / "missing-expansion-receipt.json"
+    missing_receipt_path.write_text(
+        json.dumps(missing_receipt_contract), encoding="utf-8"
+    )
+    missing_receipt_run = subprocess.run(
+        [
+            sys.executable,
+            str(deployed / "foundationctl.py"),
+            "verification",
+            "run-and-evaluate",
+            "--contract",
+            str(missing_receipt_path),
+            "--repository-root",
+            str(root),
+            "--cwd",
+            str(root),
+            "--format",
+            "json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=scope_environment,
+    )
+    missing_receipt_result = json.loads(missing_receipt_run.stdout)
+    if (
+        missing_receipt_run.returncode == 0
+        or missing_receipt_result.get("completion_decision") != "blocked"
+    ):
+        problems.append(
+            "Verification Gate accepted an expansion without a session receipt: "
+            + missing_receipt_run.stdout
+        )
+
+    preloaded_contract = json.loads(json.dumps(contract))
+    preloaded_contract["authorized_scope_expansions"] = ["src/expanded.py"]
+    preloaded_path = contract_root / "preloaded-expansion-contract.json"
+    preloaded_path.write_text(json.dumps(preloaded_contract), encoding="utf-8")
+    preloaded_run = subprocess.run(
+        [
+            sys.executable,
+            str(deployed / "foundationctl.py"),
+            "verification",
+            "run-and-evaluate",
+            "--contract",
+            str(preloaded_path),
+            "--repository-root",
+            str(root),
+            "--cwd",
+            str(root),
+            "--format",
+            "json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    preloaded_result = json.loads(preloaded_run.stdout)
+    if (
+        preloaded_run.returncode == 0
+        or preloaded_result.get("completion_decision") != "blocked"
+    ):
+        problems.append(
+            "Verification contract accepted preloaded scope expansion paths: "
+            + preloaded_run.stdout
+        )
+
+    same_file_session = create_scope_session(["src/same-file.py"])
+    (root / "src" / "same-file.py").write_text(
+        "value = 'fixed'\n", encoding="utf-8"
+    )
+    same_file_contract = json.loads(json.dumps(contract))
+    same_file_contract.update(
+        {
+            "scope_session_id": same_file_session["scope_session_id"],
+            "scope_contract_sha256": same_file_session["scope_contract_sha256"],
+            "claimed_changed_files": ["src/same-file.py"],
+            "change_scope_map": [
+                {
+                    "file": "src/same-file.py",
+                    "acceptance_id": "deployed",
+                    "reason": "requested_change",
+                    "authorization_source": "initial_scope_lock",
+                }
+            ],
+        }
+    )
+    same_file_contract["commands"][0]["argv"] = [
+        sys.executable,
+        str(root / "verification_fixture.py"),
+        "MUTATE",
+        str(root / "src" / "same-file.py"),
+    ]
+    same_file_contract["commands"][0]["oracle"] = {
+        "type": "output_contains",
+        "all": ["MUTATED"],
+    }
+    same_file_path = contract_root / "same-file-mutation-contract.json"
+    same_file_path.write_text(json.dumps(same_file_contract), encoding="utf-8")
+    same_file_run = subprocess.run(
+        [
+            sys.executable,
+            str(deployed / "foundationctl.py"),
+            "verification",
+            "run-and-evaluate",
+            "--contract",
+            str(same_file_path),
+            "--repository-root",
+            str(root),
+            "--cwd",
+            str(root),
+            "--format",
+            "json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=scope_environment,
+    )
+    same_file_result = json.loads(same_file_run.stdout)
+    if (
+        same_file_run.returncode == 0
+        or same_file_result.get("reason")
+        != "verification_command_modified_scope"
+        or not same_file_result.get("pre_verification_task_diff_sha256")
+        or not same_file_result.get("post_verification_task_diff_sha256")
+        or same_file_result["pre_verification_task_diff_sha256"]
+        == same_file_result["post_verification_task_diff_sha256"]
+    ):
+        problems.append(
+            "verification mutation of an already changed file escaped task diff "
+            "fingerprint enforcement: "
+            + same_file_run.stdout
+        )
 
     mismatch_session = create_scope_session(["src/other.py"])
     (root / "src" / "other.py").write_text("value = 'fixed'\n", encoding="utf-8")

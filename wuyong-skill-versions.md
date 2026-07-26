@@ -11,10 +11,10 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
   "schema_version": "2.0",
   "skills": [
     {
-      "description": "唯一公开任务入口：无菜单完成指令分析、真实 Git Scope Session、写入前授权、策略/路径边界与范围/证据 Verification Gate。",
+      "description": "唯一公开任务入口：面向 GPT-5.6 Sol+ 完成指令分析、Session 化写入授权、完整 Diff 范围审计与证据 Verification Gate。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "3.2"
+      "version": "3.3"
     },
     {
       "description": "公开 Ultra 兼容 modifier：映射到 canonical wuyong-habit + profile=ultra，只表达 parallel-independent preference。",

@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
+import subprocess
+import tempfile
 
 from scope_guard import (
     ALLOWED_AUTHORIZATION_SOURCES,
@@ -11,7 +14,12 @@ from scope_guard import (
     FORBIDDEN_AUTHORIZATION_SOURCES,
     FORBIDDEN_REASONS,
     ScopeGuardError,
+    audit_diff,
+    authorize_expansion,
+    authorize_path,
+    create_session,
     evaluate_scope_lock,
+    git_scope,
 )
 
 
@@ -151,10 +159,27 @@ def main() -> int:
     if evaluate_scope_lock(budget)["status"] != "blocked":
         problems.append("change_budget.expected_files mismatch must block")
 
+    empty_budget_files = deepcopy(base())
+    empty_budget_files["change_budget"]["expected_files"] = []
+    if evaluate_scope_lock(empty_budget_files)["status"] != "blocked":
+        problems.append("empty budget expected_files must not bypass initial paths")
+
+    no_budget = deepcopy(base())
+    no_budget.pop("change_budget")
+    if evaluate_scope_lock(no_budget)["status"] != "in_scope":
+        problems.append("omitted change_budget must retain legacy compatibility")
+
     module = deepcopy(base())
     module["actual_changed_files"] = ["other/module.py"]
     module["claimed_changed_files"] = ["other/module.py"]
     module["authorized_scope_expansions"] = ["other/module.py"]
+    module["scope_expansion_authorizations"] = [
+        {
+            "file": "other/module.py",
+            "acceptance_id": "A1",
+            "authorization_reference": "user authorization",
+        }
+    ]
     module["path_authorizations"] = ["other/module.py"]
     module["change_scope_map"] = [
         {
@@ -168,8 +193,33 @@ def main() -> int:
             },
         }
     ]
-    if evaluate_scope_lock(module)["status"] != "scope_expansion_required":
-        problems.append("module root budget must execute")
+    if evaluate_scope_lock(module)["status"] != "in_scope":
+        problems.append("authorized expansion must override the initial module budget")
+
+    receipt_missing = deepcopy(module)
+    receipt_missing.pop("scope_expansion_authorizations")
+    if evaluate_scope_lock(receipt_missing)["status"] != "scope_expansion_required":
+        problems.append("caller expansion path without Session receipt must not pass")
+
+    wrong_receipt_acceptance = deepcopy(module)
+    wrong_receipt_acceptance["scope_expansion_authorizations"][0][
+        "acceptance_id"
+    ] = "A2"
+    if (
+        evaluate_scope_lock(wrong_receipt_acceptance)["status"]
+        != "scope_expansion_required"
+    ):
+        problems.append("Session receipt must bind the mapped Acceptance")
+
+    wrong_receipt_reference = deepcopy(module)
+    wrong_receipt_reference["scope_expansion_authorizations"][0][
+        "authorization_reference"
+    ] = "different user authorization"
+    if (
+        evaluate_scope_lock(wrong_receipt_reference)["status"]
+        != "scope_expansion_required"
+    ):
+        problems.append("Session receipt must bind the causal evidence reference")
 
     disguised_ci = deepcopy(base())
     disguised_ci["actual_changed_files"] = [".github/workflows/ci.yml"]
@@ -200,6 +250,337 @@ def main() -> int:
     dirty["dirty_patch_preservation"] = {"src/login/button.py": False}
     if evaluate_scope_lock(dirty)["status"] != "needs_user_decision":
         problems.append("unproven Dirty Patch preservation needs user decision")
+
+    with tempfile.TemporaryDirectory(prefix="wizard-scope-expansion-") as raw_tmp:
+        temp_root = Path(raw_tmp)
+        repository = temp_root / "repository"
+        session_root = temp_root / "sessions"
+        repository.mkdir()
+        subprocess.run(
+            ["git", "init", "-q"],
+            cwd=repository,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.email", "scope@example.invalid"],
+            cwd=repository,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "Scope Selftest"],
+            cwd=repository,
+            check=True,
+        )
+        source = repository / "src" / "login" / "button.py"
+        source.parent.mkdir(parents=True)
+        source.write_text("enabled = True\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=repository, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "baseline"],
+            cwd=repository,
+            check=True,
+        )
+        contract = {
+            key: deepcopy(value)
+            for key, value in base().items()
+            if key
+            not in {
+                "actual_changed_files",
+                "claimed_changed_files",
+                "change_scope_map",
+                "case_sensitive",
+            }
+        }
+        contract["no_touch"] = ["vendor/"]
+        preloaded = deepcopy(contract)
+        preloaded["authorized_scope_expansions"] = ["other/module.py"]
+        try:
+            create_session(repository, preloaded, session_root=session_root)
+        except ScopeGuardError:
+            pass
+        else:
+            problems.append("create-session must reject preloaded expansion claims")
+
+        invalid_contracts = [
+            (
+                {
+                    key: value
+                    for key, value in contract.items()
+                    if key != "primary_goal"
+                },
+                "missing required contract field",
+            ),
+            ({**contract, "acceptance": []}, "empty Acceptance"),
+            (
+                {**contract, "acceptance": [{"acceptance_id": "A1"}]},
+                "legacy-only Acceptance object",
+            ),
+            ({**contract, "caller_claimed_trust": True}, "unknown contract field"),
+            (
+                {**contract, "change_budget": {"expected_files": []}},
+                "partial change budget",
+            ),
+        ]
+        for invalid_contract, label in invalid_contracts:
+            try:
+                create_session(
+                    repository,
+                    invalid_contract,
+                    session_root=session_root,
+                )
+            except ScopeGuardError:
+                pass
+            else:
+                problems.append(f"create-session accepted {label}")
+
+        created = create_session(repository, contract, session_root=session_root)
+        session_id = str(created["scope_session_id"])
+        session_case_sensitive = bool(
+            git_scope.load_scope_session(
+                session_id, session_root
+            )["scope_baseline"].get("case_sensitive", True)
+        )
+        reference = "user-turn:scope-expansion-selftest"
+        expansion = authorize_expansion(
+            session_id,
+            {
+                "file": "other/module.py",
+                "acceptance_id": "A1",
+                "authorization_reference": reference,
+            },
+            session_root=session_root,
+        )
+        repeated_expansion = authorize_expansion(
+            session_id,
+            {
+                "file": "other/module.py",
+                "acceptance_id": "A1",
+                "authorization_reference": reference,
+            },
+            session_root=session_root,
+        )
+        conflicting_expansion = authorize_expansion(
+            session_id,
+            {
+                "file": "other/module.py",
+                "acceptance_id": "A1",
+                "authorization_reference": "user-turn:conflict",
+            },
+            session_root=session_root,
+        )
+        unknown_acceptance = authorize_expansion(
+            session_id,
+            {
+                "file": "other/unknown.py",
+                "acceptance_id": "unknown",
+                "authorization_reference": "user-turn:unknown",
+            },
+            session_root=session_root,
+        )
+        no_touch_expansion = authorize_expansion(
+            session_id,
+            {
+                "file": "vendor/generated.py",
+                "acceptance_id": "A1",
+                "authorization_reference": "user-turn:no-touch",
+            },
+            session_root=session_root,
+        )
+        mapping = {
+            "file": "other/module.py",
+            "acceptance_id": "A1",
+            "reason": "required_support",
+            "authorization_source": "authorized_scope_expansion",
+            "causal_evidence": {
+                "type": "authorized_scope_expansion",
+                "reference": reference,
+            },
+        }
+        mismatched_mapping = deepcopy(mapping)
+        mismatched_mapping["causal_evidence"]["reference"] = "wrong-reference"
+        mismatched_authorization = authorize_path(
+            session_id,
+            mismatched_mapping,
+            session_root=session_root,
+        )
+        path_authorization = authorize_path(
+            session_id,
+            mapping,
+            session_root=session_root,
+        )
+        if expansion["status"] != "in_scope":
+            problems.append("existing session must accept explicit expansion")
+        if (
+            repeated_expansion["status"] != "in_scope"
+            or repeated_expansion.get("reason")
+            != "scope_expansion_already_authorized"
+        ):
+            problems.append("identical repeated expansion must be idempotent")
+        if (
+            conflicting_expansion["status"] != "blocked"
+            or conflicting_expansion.get("reason")
+            != "conflicting_scope_expansion_authorization"
+        ):
+            problems.append("conflicting repeated expansion must be blocked")
+        if (
+            unknown_acceptance["status"] != "blocked"
+            or unknown_acceptance.get("reason") != "unknown_acceptance_id"
+        ):
+            problems.append("expansion must bind a known Acceptance")
+        if (
+            no_touch_expansion["status"] != "blocked"
+            or no_touch_expansion.get("reason") != "no_touch"
+        ):
+            problems.append("authorize-expansion must not bypass no_touch")
+        if mismatched_authorization["status"] != "scope_expansion_required":
+            problems.append("path authorization must match the Session reference")
+        if path_authorization["status"] != "in_scope":
+            problems.append("expanded path must pass prewrite path authorization")
+        serialized_session = git_scope.load_scope_session(
+            session_id, session_root
+        )
+        serialized_expansion = serialized_session.get(
+            "scope_expansion_authorizations", {}
+        ).get("other/module.py")
+        serialized_path = serialized_session.get(
+            "path_authorizations", {}
+        ).get("other/module.py")
+        if (
+            not isinstance(serialized_expansion, dict)
+            or serialized_expansion.get("authorization_reference") != reference
+            or not isinstance(serialized_path, dict)
+            or serialized_path.get("authorization_source")
+            != "authorized_scope_expansion"
+            or len(
+                str(serialized_session.get("session_integrity_sha256") or "")
+            )
+            != 64
+        ):
+            problems.append(
+                "Session serialization lost expansion/path authorization evidence"
+            )
+        expanded_file = repository / "other" / "module.py"
+        expanded_file.parent.mkdir(parents=True)
+        expanded_file.write_text("value = 1\n", encoding="utf-8")
+        audit = audit_diff(
+            session_id,
+            claimed_changed_files=["other/module.py"],
+            change_scope_map=[mapping],
+            phase="final",
+            session_root=session_root,
+        )
+        if audit["status"] != "in_scope":
+            problems.append("session-authorized expansion must pass final audit")
+        if audit.get("case_sensitive") is not session_case_sensitive:
+            problems.append("audit must expose the trusted repository case semantics")
+
+        late_created = create_session(
+            repository, contract, session_root=session_root
+        )
+        late_session_id = str(late_created["scope_session_id"])
+        late_file = repository / "late.py"
+        late_file.write_text("too_late = True\n", encoding="utf-8")
+        late = authorize_expansion(
+            late_session_id,
+            {
+                "file": "late.py",
+                "acceptance_id": "A1",
+                "authorization_reference": "user-turn:too-late",
+            },
+            session_root=session_root,
+        )
+        if (
+            late["status"] != "blocked"
+            or late.get("reason")
+            != "path_already_changed_before_scope_expansion_authorization"
+        ):
+            problems.append("authorize-expansion must reject post-write authorization")
+        audit_diff(
+            late_session_id,
+            claimed_changed_files=["late.py"],
+            change_scope_map=[],
+            phase="final",
+            session_root=session_root,
+        )
+
+        close_created = create_session(
+            repository, contract, session_root=session_root
+        )
+        close_session_id = str(close_created["scope_session_id"])
+        original_close = git_scope.close_scope_session
+
+        def fail_concurrent_close(session, root=None) -> None:
+            raise git_scope.GitScopeError("scope session concurrent close detected")
+
+        git_scope.close_scope_session = fail_concurrent_close
+        try:
+            close_result = audit_diff(
+                close_session_id,
+                claimed_changed_files=[],
+                change_scope_map=[],
+                phase="final",
+                session_root=session_root,
+            )
+        finally:
+            git_scope.close_scope_session = original_close
+        if (
+            close_result["status"] != "blocked"
+            or close_result.get("reason") != "scope_session_concurrent_close"
+        ):
+            problems.append("concurrent Session close must fail closed")
+        original_close(
+            git_scope.load_scope_session(close_session_id, session_root),
+            session_root,
+        )
+
+        legacy_created = create_session(
+            repository, contract, session_root=session_root
+        )
+        legacy_session_id = str(legacy_created["scope_session_id"])
+        legacy_session = git_scope.load_scope_session(
+            legacy_session_id, session_root
+        )
+        legacy_session["scope_baseline"].pop("ignored_files", None)
+        git_scope.update_scope_session(legacy_session, session_root)
+        legacy_expansion = authorize_expansion(
+            legacy_session_id,
+            {
+                "file": "legacy-expanded.py",
+                "acceptance_id": "A1",
+                "authorization_reference": "user-turn:legacy",
+            },
+            session_root=session_root,
+        )
+        legacy_path = authorize_path(
+            legacy_session_id,
+            {
+                "file": "src/login/button.py",
+                "acceptance_id": "A1",
+                "reason": "requested_change",
+                "authorization_source": "initial_scope_lock",
+            },
+            session_root=session_root,
+        )
+        legacy_result = audit_diff(
+            legacy_session_id,
+            claimed_changed_files=[],
+            change_scope_map=[],
+            phase="final",
+            session_root=session_root,
+        )
+        if (
+            legacy_expansion["status"] != "blocked"
+            or legacy_expansion.get("reason")
+            != "ignored_baseline_unavailable"
+            or legacy_path["status"] != "blocked"
+            or legacy_path.get("reason") != "ignored_baseline_unavailable"
+        ):
+            problems.append("legacy ignored coverage must block write authorization")
+        if (
+            legacy_result["status"] != "blocked"
+            or legacy_result.get("reason") != "ignored_baseline_unavailable"
+        ):
+            problems.append("legacy ignored coverage must fail closed")
 
     if problems:
         print("Wizard Scope Lock internal selftest: FAIL")

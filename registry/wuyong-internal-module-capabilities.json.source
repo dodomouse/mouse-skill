@@ -438,7 +438,7 @@
         "closeout",
         "control-plane"
       ],
-      "version": "0.7",
+      "version": "0.8",
       "wizard_branches": [
         "closeout",
         "control-plane"

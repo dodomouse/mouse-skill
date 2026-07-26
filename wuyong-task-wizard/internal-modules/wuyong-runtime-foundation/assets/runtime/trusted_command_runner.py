@@ -99,7 +99,7 @@ def file_sha256(path: Path | str) -> str:
 
 
 def verification_context_sha256(payload: Mapping[str, Any]) -> str:
-    """Bind a live execution to criteria and path scope, not caller results."""
+    """Bind a live execution to acceptance and the audited Scope Lock context."""
 
     criteria: list[dict[str, Any]] = []
     raw_criteria = payload.get("acceptance_criteria")
@@ -115,8 +115,14 @@ def verification_context_sha256(payload: Mapping[str, Any]) -> str:
                             or raw.get("id")
                             or f"criterion-{index}"
                         ),
+                        "status": str(raw.get("status") or ""),
                         "command_ids": list(raw.get("command_ids") or []),
                         "evidence_ids": list(raw.get("evidence_ids") or []),
+                        "waiver": (
+                            dict(raw["waiver"])
+                            if isinstance(raw.get("waiver"), Mapping)
+                            else {}
+                        ),
                     }
                 )
             else:
@@ -124,16 +130,71 @@ def verification_context_sha256(payload: Mapping[str, Any]) -> str:
                     {
                         "id": f"criterion-{index}",
                         "criterion": str(raw),
+                        "status": "",
                         "command_ids": [],
                         "evidence_ids": [],
+                        "waiver": {},
                     }
                 )
     return canonical_json_sha256(
         {
+            "primary_goal": str(payload.get("primary_goal") or ""),
             "acceptance_criteria": criteria,
-            "changed_files": list(payload.get("changed_files") or []),
-            "allowed_paths": list(payload.get("allowed_paths") or []),
             "repository_root": str(payload.get("repository_root") or ""),
+            "scope_session_id": str(payload.get("scope_session_id") or ""),
+            "scope_contract_sha256": str(
+                payload.get("scope_contract_sha256") or ""
+            ),
+            "baseline_head_sha": str(payload.get("baseline_head_sha") or ""),
+            "baseline_dirty_snapshot_hash": str(
+                payload.get("baseline_dirty_snapshot_hash") or ""
+            ),
+            "actual_diff_source": str(payload.get("actual_diff_source") or ""),
+            "task_diff_sha256": str(payload.get("task_diff_sha256") or ""),
+            "actual_changed_files": list(
+                payload.get("actual_changed_files") or []
+            ),
+            "claimed_changed_files": list(
+                payload.get("claimed_changed_files") or []
+            ),
+            "allowed_paths": list(payload.get("allowed_paths") or []),
+            "expected_write_paths": list(
+                payload.get("expected_write_paths") or []
+            ),
+            "expected_write_roots": list(
+                payload.get("expected_write_roots") or []
+            ),
+            "no_touch": list(payload.get("no_touch") or []),
+            "preexisting_dirty_files": list(
+                payload.get("preexisting_dirty_files") or []
+            ),
+            "authorized_dirty_files": list(
+                payload.get("authorized_dirty_files") or []
+            ),
+            "authorized_dirty_file_reason": payload.get(
+                "authorized_dirty_file_reason"
+            )
+            or {},
+            "authorized_scope_expansions": list(
+                payload.get("authorized_scope_expansions") or []
+            ),
+            "scope_expansion_authorizations": list(
+                payload.get("scope_expansion_authorizations") or []
+            ),
+            "change_scope_map": list(payload.get("change_scope_map") or []),
+            "change_budget": payload.get("change_budget") or {},
+            "path_authorizations": list(
+                payload.get("path_authorizations") or []
+            ),
+            "path_authorization_records": list(
+                payload.get("path_authorization_records") or []
+            ),
+            "dirty_patch_preservation": payload.get(
+                "dirty_patch_preservation"
+            )
+            or {},
+            "renamed_files": list(payload.get("renamed_files") or []),
+            "case_sensitive": payload.get("case_sensitive", True),
         }
     )
 

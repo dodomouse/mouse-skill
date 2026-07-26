@@ -416,8 +416,480 @@ def git_session_tests(guard: Any, root: Path, problems: list[str]) -> None:
         rename_audit.get("reason") != "changed_file_claim_mismatch"
         or set(rename_audit.get("actual_changed_files") or [])
         != {"src/login/button.py", "src/login/renamed_button.py"}
+        or not (rename_audit.get("actual_diff") or {}).get("task_diff_sha256")
+        or set(
+            ((rename_audit.get("actual_diff") or {}).get(
+                "task_changed_file_states"
+            ) or {})
+        )
+        != {"src/login/button.py", "src/login/renamed_button.py"}
     ):
         problems.append("rename hid its deletion/addition pair from actual Git Diff")
+
+    delete_repo = root / "delete-fingerprint"
+    delete_sessions = root / "delete-fingerprint-sessions"
+    repository(delete_repo)
+    delete_created = guard.create_session(
+        delete_repo, contract(), session_root=delete_sessions
+    )
+    (delete_repo / "src/login/button.py").unlink()
+    delete_audit = guard.audit_diff(
+        delete_created["scope_session_id"],
+        claimed_changed_files=["src/login/button.py"],
+        change_scope_map=[mapping("src/login/button.py")],
+        session_root=delete_sessions,
+    )
+    delete_diff = delete_audit.get("actual_diff") or {}
+    if (
+        delete_audit.get("status") != "in_scope"
+        or not delete_diff.get("task_diff_sha256")
+        or delete_diff.get("deleted_files") != ["src/login/button.py"]
+        or "src/login/button.py"
+        not in (delete_diff.get("task_changed_file_states") or {})
+    ):
+        problems.append("tracked deletion was not bound into task_diff_sha256")
+
+    fingerprint_repo = root / "task-diff-fingerprint"
+    fingerprint_sessions = root / "task-diff-fingerprint-sessions"
+    repository(fingerprint_repo)
+    fingerprint_created = guard.create_session(
+        fingerprint_repo, contract(), session_root=fingerprint_sessions
+    )
+    write(fingerprint_repo, "src/login/button.py", "button = 'first'\n")
+    first_audit = guard.audit_diff(
+        fingerprint_created["scope_session_id"],
+        claimed_changed_files=["src/login/button.py"],
+        change_scope_map=[mapping("src/login/button.py")],
+        session_root=fingerprint_sessions,
+    )
+    write(fingerprint_repo, "src/login/button.py", "button = 'second'\n")
+    second_audit = guard.audit_diff(
+        fingerprint_created["scope_session_id"],
+        claimed_changed_files=["src/login/button.py"],
+        change_scope_map=[mapping("src/login/button.py")],
+        session_root=fingerprint_sessions,
+    )
+    first_fingerprint = (first_audit.get("actual_diff") or {}).get(
+        "task_diff_sha256"
+    )
+    second_fingerprint = (second_audit.get("actual_diff") or {}).get(
+        "task_diff_sha256"
+    )
+    if (
+        first_audit.get("status") != "in_scope"
+        or second_audit.get("status") != "in_scope"
+        or not first_fingerprint
+        or first_fingerprint == second_fingerprint
+    ):
+        problems.append("same-file second rewrite did not change task_diff_sha256")
+
+    untracked_fingerprint_repo = root / "untracked-fingerprint"
+    untracked_fingerprint_sessions = root / "untracked-fingerprint-sessions"
+    repository(untracked_fingerprint_repo)
+    untracked_fingerprint_contract = contract()
+    untracked_fingerprint_contract["expected_write_paths"] = ["src/new.py"]
+    untracked_fingerprint_contract["change_budget"]["expected_files"] = [
+        "src/new.py"
+    ]
+    untracked_fingerprint_contract["change_budget"]["expected_module_roots"] = [
+        "src"
+    ]
+    untracked_fingerprint_created = guard.create_session(
+        untracked_fingerprint_repo,
+        untracked_fingerprint_contract,
+        session_root=untracked_fingerprint_sessions,
+    )
+    write(untracked_fingerprint_repo, "src/new.py", "value = 1\n")
+    first_untracked_audit = guard.audit_diff(
+        untracked_fingerprint_created["scope_session_id"],
+        claimed_changed_files=["src/new.py"],
+        change_scope_map=[mapping("src/new.py")],
+        session_root=untracked_fingerprint_sessions,
+    )
+    first_untracked_fingerprint = (
+        first_untracked_audit.get("actual_diff") or {}
+    ).get("task_diff_sha256")
+    write(untracked_fingerprint_repo, "src/new.py", "value = 2\n")
+    second_untracked_audit = guard.audit_diff(
+        untracked_fingerprint_created["scope_session_id"],
+        claimed_changed_files=["src/new.py"],
+        change_scope_map=[mapping("src/new.py")],
+        session_root=untracked_fingerprint_sessions,
+    )
+    second_untracked_fingerprint = (
+        second_untracked_audit.get("actual_diff") or {}
+    ).get("task_diff_sha256")
+    if (
+        first_untracked_audit.get("status") != "in_scope"
+        or second_untracked_audit.get("status") != "in_scope"
+        or not first_untracked_fingerprint
+        or first_untracked_fingerprint == second_untracked_fingerprint
+    ):
+        problems.append("untracked same-file rewrite escaped task_diff_sha256")
+
+    ignored_repo = root / "ignored-files"
+    ignored_sessions = root / "ignored-file-sessions"
+    repository(ignored_repo)
+    write(
+        ignored_repo,
+        ".gitignore",
+        ".env.local\ngenerated-source/\ncache/\nbuild/\n",
+    )
+    git(ignored_repo, "add", ".gitignore")
+    git(ignored_repo, "commit", "-m", "ignore runtime files")
+    ignored_contract = contract()
+    ignored_contract["expected_write_paths"] = [
+        ".env.local",
+        "generated-source/module.py",
+    ]
+    ignored_contract["change_budget"]["expected_files"] = list(
+        ignored_contract["expected_write_paths"]
+    )
+    ignored_contract["change_budget"]["expected_module_roots"] = [
+        ".env.local",
+        "generated-source",
+    ]
+    ignored_contract["change_budget"]["expected_module_count"] = 2
+    ignored_created = guard.create_session(
+        ignored_repo, ignored_contract, session_root=ignored_sessions
+    )
+    write(ignored_repo, ".env.local", "TOKEN=task-value\n")
+    write(ignored_repo, "generated-source/module.py", "value = 1\n")
+    write(ignored_repo, "cache/compiler.bin", "volatile cache\n")
+    write(ignored_repo, "build/generated.txt", "volatile build\n")
+    ignored_claims = [".env.local", "generated-source/module.py"]
+    ignored_maps = [
+        mapping(".env.local"),
+        mapping("generated-source/module.py"),
+    ]
+    ignored_audit = guard.audit_diff(
+        ignored_created["scope_session_id"],
+        claimed_changed_files=ignored_claims,
+        change_scope_map=ignored_maps,
+        session_root=ignored_sessions,
+    )
+    ignored_diff = ignored_audit.get("actual_diff") or {}
+    ignored_coverage = ignored_diff.get("audit_coverage") or {}
+    first_ignored_fingerprint = ignored_diff.get("task_diff_sha256")
+    write(ignored_repo, ".env.local", "TOKEN=second-task-value\n")
+    changed_ignored_audit = guard.audit_diff(
+        ignored_created["scope_session_id"],
+        claimed_changed_files=ignored_claims,
+        change_scope_map=ignored_maps,
+        session_root=ignored_sessions,
+    )
+    second_ignored_fingerprint = (
+        changed_ignored_audit.get("actual_diff") or {}
+    ).get("task_diff_sha256")
+    if (
+        ignored_audit.get("status") != "in_scope"
+        or changed_ignored_audit.get("status") != "in_scope"
+        or ignored_diff.get("actual_changed_files") != ignored_claims
+        or ignored_diff.get("ignored_files") != ignored_claims
+        or not first_ignored_fingerprint
+        or first_ignored_fingerprint == second_ignored_fingerprint
+        or ignored_coverage.get("ignored_nonvolatile") != "complete"
+        or ignored_coverage.get("enumeration")
+        != "git_directory_pruned_then_nonvolatile_walk"
+        or set(ignored_coverage.get("excluded_volatile_ignored_paths") or [])
+        != {"build/", "cache/"}
+    ):
+        problems.append(
+            "ignored config was not audited or volatile cache/build paths caused noise"
+        )
+
+    ignored_symlink_repo = root / "ignored-symlink"
+    ignored_symlink_sessions = root / "ignored-symlink-sessions"
+    repository(ignored_symlink_repo)
+    write(ignored_symlink_repo, ".gitignore", "private.link\n")
+    git(ignored_symlink_repo, "add", ".gitignore")
+    git(ignored_symlink_repo, "commit", "-m", "ignore private symlink")
+    symlink_contract = contract()
+    symlink_contract["expected_write_paths"] = ["private.link"]
+    symlink_contract["change_budget"]["expected_files"] = ["private.link"]
+    symlink_contract["change_budget"]["expected_module_roots"] = ["private.link"]
+    symlink_created = guard.create_session(
+        ignored_symlink_repo,
+        symlink_contract,
+        session_root=ignored_symlink_sessions,
+    )
+    symlink_path = ignored_symlink_repo / "private.link"
+    os.symlink("first-target", symlink_path)
+    first_symlink_audit = guard.audit_diff(
+        symlink_created["scope_session_id"],
+        claimed_changed_files=["private.link"],
+        change_scope_map=[mapping("private.link")],
+        session_root=ignored_symlink_sessions,
+    )
+    first_symlink_fingerprint = (
+        first_symlink_audit.get("actual_diff") or {}
+    ).get("task_diff_sha256")
+    symlink_path.unlink()
+    os.symlink("second-target", symlink_path)
+    second_symlink_audit = guard.audit_diff(
+        symlink_created["scope_session_id"],
+        claimed_changed_files=["private.link"],
+        change_scope_map=[mapping("private.link")],
+        session_root=ignored_symlink_sessions,
+    )
+    second_symlink_diff = second_symlink_audit.get("actual_diff") or {}
+    symlink_state = (second_symlink_diff.get("task_changed_file_states") or {}).get(
+        "private.link"
+    ) or {}
+    if (
+        first_symlink_audit.get("status") != "in_scope"
+        or second_symlink_audit.get("status") != "in_scope"
+        or symlink_state.get("entry_kind") != "symlink"
+        or not first_symlink_fingerprint
+        or first_symlink_fingerprint == second_symlink_diff.get("task_diff_sha256")
+    ):
+        problems.append("ignored symlink retarget was not audited safely")
+
+    ignored_no_touch_repo = root / "ignored-no-touch"
+    ignored_no_touch_sessions = root / "ignored-no-touch-sessions"
+    repository(ignored_no_touch_repo)
+    write(ignored_no_touch_repo, ".gitignore", "build/\n")
+    git(ignored_no_touch_repo, "add", ".gitignore")
+    git(ignored_no_touch_repo, "commit", "-m", "ignore build")
+    git(ignored_no_touch_repo, "config", "core.ignorecase", "true")
+    ignored_no_touch_contract = contract()
+    ignored_no_touch_contract["no_touch"] = ["BUILD/"]
+    ignored_no_touch_created = guard.create_session(
+        ignored_no_touch_repo,
+        ignored_no_touch_contract,
+        session_root=ignored_no_touch_sessions,
+    )
+    write(ignored_no_touch_repo, "build/forbidden.txt", "forbidden\n")
+    ignored_no_touch_audit = guard.audit_diff(
+        ignored_no_touch_created["scope_session_id"],
+        claimed_changed_files=["build/forbidden.txt"],
+        change_scope_map=[mapping("build/forbidden.txt")],
+        session_root=ignored_no_touch_sessions,
+    )
+    no_touch_rows = ignored_no_touch_audit.get("file_results") or []
+    if (
+        ignored_no_touch_audit.get("status") != "blocked"
+        or ignored_no_touch_audit.get("actual_changed_files")
+        != ["build/forbidden.txt"]
+        or not no_touch_rows
+        or no_touch_rows[0].get("reason") != "no_touch"
+    ):
+        problems.append("volatile ignored file bypassed recursive no_touch")
+
+    ignored_expected_repo = root / "ignored-expected-build"
+    ignored_expected_sessions = root / "ignored-expected-build-sessions"
+    repository(ignored_expected_repo)
+    write(ignored_expected_repo, ".gitignore", "build/\n")
+    git(ignored_expected_repo, "add", ".gitignore")
+    git(ignored_expected_repo, "commit", "-m", "ignore expected build")
+    ignored_expected_contract = contract()
+    ignored_expected_contract["expected_write_paths"] = ["build/result.txt"]
+    ignored_expected_contract["change_budget"]["expected_files"] = [
+        "build/result.txt"
+    ]
+    ignored_expected_contract["change_budget"]["expected_module_roots"] = ["build"]
+    ignored_expected_created = guard.create_session(
+        ignored_expected_repo,
+        ignored_expected_contract,
+        session_root=ignored_expected_sessions,
+    )
+    write(ignored_expected_repo, "build/result.txt", "expected result\n")
+    ignored_expected_audit = guard.audit_diff(
+        ignored_expected_created["scope_session_id"],
+        claimed_changed_files=["build/result.txt"],
+        change_scope_map=[mapping("build/result.txt")],
+        session_root=ignored_expected_sessions,
+    )
+    expected_coverage = (ignored_expected_audit.get("actual_diff") or {}).get(
+        "audit_coverage"
+    ) or {}
+    if (
+        ignored_expected_audit.get("status") != "in_scope"
+        or ignored_expected_audit.get("actual_changed_files")
+        != ["build/result.txt"]
+        or expected_coverage.get("forced_ignored_paths") != ["build/result.txt"]
+    ):
+        problems.append("explicit expected ignored build file stayed invisible")
+
+    existing_ignored_repo = root / "existing-ignored"
+    existing_ignored_sessions = root / "existing-ignored-sessions"
+    repository(existing_ignored_repo)
+    write(existing_ignored_repo, ".gitignore", "private.config\n")
+    git(existing_ignored_repo, "add", ".gitignore")
+    git(existing_ignored_repo, "commit", "-m", "ignore private config")
+    write(existing_ignored_repo, "private.config", "user baseline\n")
+    existing_ignored_contract = contract()
+    existing_ignored_contract["expected_write_paths"] = ["private.config"]
+    existing_ignored_contract["change_budget"]["expected_files"] = [
+        "private.config"
+    ]
+    existing_ignored_contract["change_budget"]["expected_module_roots"] = [
+        "private.config"
+    ]
+    existing_ignored_created = guard.create_session(
+        existing_ignored_repo,
+        existing_ignored_contract,
+        session_root=existing_ignored_sessions,
+    )
+    write(existing_ignored_repo, "private.config", "task overwrite\n")
+    existing_ignored_audit = guard.audit_diff(
+        existing_ignored_created["scope_session_id"],
+        claimed_changed_files=["private.config"],
+        change_scope_map=[mapping("private.config")],
+        session_root=existing_ignored_sessions,
+    )
+    if (
+        existing_ignored_audit.get("status") not in {"blocked", "needs_user_decision"}
+        or existing_ignored_audit.get("reason")
+        not in {None, "unauthorized_preexisting_dirty_file"}
+    ):
+        problems.append("modified preexisting ignored file was not protected")
+
+    legacy_repo = root / "legacy-ignored-baseline"
+    legacy_sessions = root / "legacy-ignored-baseline-sessions"
+    repository(legacy_repo)
+    write(legacy_repo, ".gitignore", "legacy.config\n")
+    git(legacy_repo, "add", ".gitignore")
+    git(legacy_repo, "commit", "-m", "ignore legacy config")
+    write(legacy_repo, "legacy.config", "preexisting\n")
+    legacy_created = guard.create_session(
+        legacy_repo, contract(), session_root=legacy_sessions
+    )
+    legacy_session = guard.git_scope.load_scope_session(
+        legacy_created["scope_session_id"], legacy_sessions
+    )
+    legacy_baseline = legacy_session["scope_baseline"]
+    legacy_baseline.pop("ignored_files", None)
+    legacy_baseline.pop("audit_coverage", None)
+    legacy_baseline["preexisting_dirty_files"] = [
+        path
+        for path in legacy_baseline["preexisting_dirty_files"]
+        if path != "legacy.config"
+    ]
+    legacy_baseline["file_states"].pop("legacy.config", None)
+    guard.git_scope.update_scope_session(legacy_session, legacy_sessions)
+    legacy_audit = guard.audit_diff(
+        legacy_created["scope_session_id"],
+        claimed_changed_files=[],
+        change_scope_map=[],
+        session_root=legacy_sessions,
+    )
+    legacy_coverage = (legacy_audit.get("actual_diff") or {}).get(
+        "audit_coverage"
+    ) or {}
+    if (
+        legacy_audit.get("status") != "blocked"
+        or legacy_audit.get("reason") != "ignored_baseline_unavailable"
+        or legacy_audit.get("actual_changed_files") != []
+        or legacy_coverage.get("ignored_nonvolatile")
+        != "legacy_baseline_unavailable"
+    ):
+        problems.append("legacy ignored baseline did not fail closed without false diff")
+    (legacy_repo / "legacy.config").unlink()
+    legacy_delete_audit = guard.audit_diff(
+        legacy_created["scope_session_id"],
+        claimed_changed_files=[],
+        change_scope_map=[],
+        session_root=legacy_sessions,
+    )
+    if (
+        legacy_delete_audit.get("status") != "blocked"
+        or legacy_delete_audit.get("reason") != "ignored_baseline_unavailable"
+        or legacy_delete_audit.get("actual_changed_files") != []
+        or (legacy_delete_audit.get("actual_diff") or {}).get("ignored_files") != []
+    ):
+        problems.append("legacy ignored deletion bypassed fail-closed coverage")
+
+    legacy_new_repo = root / "legacy-new-ignored"
+    legacy_new_sessions = root / "legacy-new-ignored-sessions"
+    repository(legacy_new_repo)
+    write(legacy_new_repo, ".gitignore", "new-legacy.config\n")
+    git(legacy_new_repo, "add", ".gitignore")
+    git(legacy_new_repo, "commit", "-m", "ignore future legacy config")
+    legacy_new_created = guard.create_session(
+        legacy_new_repo, contract(), session_root=legacy_new_sessions
+    )
+    legacy_new_session = guard.git_scope.load_scope_session(
+        legacy_new_created["scope_session_id"], legacy_new_sessions
+    )
+    legacy_new_session["scope_baseline"].pop("ignored_files", None)
+    legacy_new_session["scope_baseline"].pop("audit_coverage", None)
+    guard.git_scope.update_scope_session(legacy_new_session, legacy_new_sessions)
+    write(legacy_new_repo, "new-legacy.config", "created after baseline\n")
+    legacy_new_audit = guard.audit_diff(
+        legacy_new_created["scope_session_id"],
+        claimed_changed_files=[],
+        change_scope_map=[],
+        session_root=legacy_new_sessions,
+    )
+    if (
+        legacy_new_audit.get("status") != "blocked"
+        or legacy_new_audit.get("reason") != "ignored_baseline_unavailable"
+        or legacy_new_audit.get("actual_changed_files") != []
+        or (legacy_new_audit.get("actual_diff") or {}).get("ignored_files")
+        != ["new-legacy.config"]
+    ):
+        problems.append("legacy ignored addition bypassed fail-closed coverage")
+
+    cas_repo = root / "session-cas"
+    cas_sessions = root / "session-cas-sessions"
+    repository(cas_repo)
+    cas_created = guard.create_session(
+        cas_repo, contract(), session_root=cas_sessions
+    )
+    first_writer = guard.git_scope.load_scope_session(
+        cas_created["scope_session_id"], cas_sessions
+    )
+    stale_writer = guard.git_scope.load_scope_session(
+        cas_created["scope_session_id"], cas_sessions
+    )
+    first_writer["path_authorizations"]["first"] = {
+        "file": "tests/login/test_button.py"
+    }
+    cas_session_path = guard.git_scope._session_path(
+        cas_created["scope_session_id"], cas_sessions
+    )
+    cas_lock_path = cas_session_path.with_suffix(".lock")
+    cas_lock_path.write_text("held by test\n", encoding="utf-8")
+    original_lock_timeout = guard.git_scope.SESSION_LOCK_TIMEOUT_SECONDS
+    guard.git_scope.SESSION_LOCK_TIMEOUT_SECONDS = 0.02
+    lock_timeout_rejected = False
+    try:
+        guard.git_scope.update_scope_session(first_writer, cas_sessions)
+    except guard.git_scope.GitScopeError as exc:
+        lock_timeout_rejected = "lock timeout" in str(exc)
+    finally:
+        guard.git_scope.SESSION_LOCK_TIMEOUT_SECONDS = original_lock_timeout
+        cas_lock_path.unlink()
+    guard.git_scope.update_scope_session(first_writer, cas_sessions)
+    stale_writer["path_authorizations"]["stale"] = {
+        "file": "src/notes.py"
+    }
+    stale_rejected = False
+    try:
+        guard.git_scope.update_scope_session(stale_writer, cas_sessions)
+    except guard.git_scope.GitScopeError as exc:
+        stale_rejected = "concurrent update" in str(exc)
+    persisted_session = guard.git_scope.load_scope_session(
+        cas_created["scope_session_id"], cas_sessions
+    )
+    stale_close_rejected = False
+    try:
+        guard.git_scope.close_scope_session(stale_writer, cas_sessions)
+    except guard.git_scope.GitScopeError as exc:
+        stale_close_rejected = "concurrent close" in str(exc)
+    still_active = guard.git_scope.load_scope_session(
+        cas_created["scope_session_id"], cas_sessions
+    )
+    if (
+        not lock_timeout_rejected
+        or not stale_rejected
+        or not stale_close_rejected
+        or set(persisted_session["path_authorizations"]) != {"first"}
+        or set(still_active["path_authorizations"]) != {"first"}
+    ):
+        problems.append("Scope Session CAS lost a concurrent authorization record")
+    guard.git_scope.close_scope_session(first_writer, cas_sessions)
 
     special_repo = root / "special-filenames"
     special_sessions = root / "special-sessions"

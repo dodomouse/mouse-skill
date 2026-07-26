@@ -97,6 +97,31 @@ class ScopeGuardError(ValueError):
     """Raised for a malformed or untrusted Scope Lock contract."""
 
 
+SCOPE_CONTRACT_FIELDS = {
+    "primary_goal",
+    "acceptance",
+    "expected_write_paths",
+    "expected_write_roots",
+    "no_touch",
+    "authorized_dirty_files",
+    "authorized_dirty_file_reason",
+    "authorized_scope_expansions",
+    "change_budget",
+}
+REQUIRED_SCOPE_CONTRACT_FIELDS = {
+    "primary_goal",
+    "acceptance",
+    "expected_write_paths",
+    "no_touch",
+}
+REQUIRED_CHANGE_BUDGET_FIELDS = {
+    "expected_files",
+    "expected_module_roots",
+    "expected_module_count",
+    "material_expansion_signals",
+}
+
+
 def _load_git_scope() -> Any:
     name = "wuyong_git_scope"
     existing = sys.modules.get(name)
@@ -398,8 +423,60 @@ def _rename_companion(
     return False
 
 
+def _scope_expansion_authorizations(
+    payload: Mapping[str, Any],
+    *,
+    case_sensitive: bool,
+) -> dict[str, dict[str, str]]:
+    records: dict[str, dict[str, str]] = {}
+    for index, raw in enumerate(
+        _list(
+            payload.get("scope_expansion_authorizations"),
+            "scope_expansion_authorizations",
+        ),
+        start=1,
+    ):
+        if not isinstance(raw, Mapping):
+            raise ScopeGuardError(
+                f"scope_expansion_authorizations[{index}] must be an object"
+            )
+        allowed_fields = {
+            "file",
+            "acceptance_id",
+            "authorization_reference",
+            "authorized_at",
+            "prewrite_fingerprint",
+        }
+        unexpected = set(raw) - allowed_fields
+        if unexpected:
+            raise ScopeGuardError(
+                "scope_expansion_authorizations"
+                f"[{index}] has unknown fields: {sorted(unexpected)}"
+            )
+        file = normalize_path(raw.get("file"))
+        key = _path_key(file, case_sensitive=case_sensitive)
+        acceptance_id = _text(raw.get("acceptance_id"))
+        authorization_reference = _text(raw.get("authorization_reference"))
+        if not acceptance_id or not authorization_reference:
+            raise ScopeGuardError(
+                "scope expansion authorization requires acceptance_id "
+                "and authorization_reference"
+            )
+        if key in records:
+            raise ScopeGuardError(
+                f"duplicate scope expansion authorization: {file}"
+            )
+        records[key] = {
+            "file": file,
+            "acceptance_id": acceptance_id,
+            "authorization_reference": authorization_reference,
+        }
+    return records
+
+
 def _authorized_expansion(
     file: str,
+    mapping: Mapping[str, Any],
     payload: Mapping[str, Any],
     *,
     case_sensitive: bool,
@@ -409,7 +486,21 @@ def _authorized_expansion(
         "authorized_scope_expansions",
         case_sensitive=case_sensitive,
     )
-    return _path_key(file, case_sensitive=case_sensitive) in allowed
+    key = _path_key(file, case_sensitive=case_sensitive)
+    if key not in allowed:
+        return False
+    records = _scope_expansion_authorizations(
+        payload, case_sensitive=case_sensitive
+    )
+    record = records.get(key)
+    evidence = mapping.get("causal_evidence")
+    if record is None or not isinstance(evidence, Mapping):
+        return False
+    return (
+        record["acceptance_id"] == _text(mapping.get("acceptance_id"))
+        and _text(evidence.get("type")) == "authorized_scope_expansion"
+        and record["authorization_reference"] == _text(evidence.get("reference"))
+    )
 
 
 def _mapping_authorized(
@@ -435,7 +526,7 @@ def _mapping_authorized(
     ):
         return True, "deterministic_test_companion"
     if source == "authorized_scope_expansion" and _authorized_expansion(
-        file, payload, case_sensitive=case_sensitive
+        file, mapping, payload, case_sensitive=case_sensitive
     ):
         return True, "authorized_scope_expansion"
     if _rename_companion(
@@ -635,7 +726,7 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
             budget.get("expected_files"), "change_budget.expected_files"
         )
     ]
-    if budget_expected:
+    if payload.get("change_budget") is not None:
         budget_keys = {
             _path_key(item, case_sensitive=case_sensitive)
             for item in budget_expected
@@ -695,6 +786,7 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
     ):
         raise ScopeGuardError("change_budget.expected_module_count must be >= 0")
     touched_modules: set[str] = set()
+    budget_counted_modules: set[str] = set()
     for row in rows:
         file = str(row["file"])
         matching = [
@@ -703,18 +795,23 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
             if _path_inside(file, root, case_sensitive=case_sensitive)
         ]
         if matching:
-            touched_modules.add(max(matching, key=len))
-        elif row.get("reason") not in {
+            module_root = max(matching, key=len)
+            touched_modules.add(module_root)
+            budget_counted_modules.add(module_root)
+        else:
+            module_root = PurePosixPath(file).parts[0]
+            touched_modules.add(module_root)
+        if not matching and row.get("reason") not in {
             "deterministic_test_companion",
             "authorized_rename_pair",
-        }:
-            touched_modules.add(PurePosixPath(file).parts[0])
+        } and row.get("authorization_source") != "authorized_scope_expansion":
+            budget_counted_modules.add(module_root)
             if row["status"] == "in_scope":
                 row["status"] = "scope_expansion_required"
                 row["reason"] = "outside_expected_module_roots"
     if (
         expected_module_count is not None
-        and len(touched_modules) > expected_module_count
+        and len(budget_counted_modules) > expected_module_count
     ):
         for row in rows:
             if row["status"] == "in_scope":
@@ -778,18 +875,58 @@ def create_session(
     *,
     session_root: Path | None = None,
 ) -> dict[str, Any]:
+    if not isinstance(contract, Mapping):
+        raise ScopeGuardError("scope contract must be an object")
+    unexpected = set(contract) - SCOPE_CONTRACT_FIELDS
+    if unexpected:
+        raise ScopeGuardError(
+            f"scope contract has unknown fields: {sorted(unexpected)}"
+        )
+    missing = REQUIRED_SCOPE_CONTRACT_FIELDS - set(contract)
+    if missing:
+        raise ScopeGuardError(
+            f"scope contract is missing required fields: {sorted(missing)}"
+        )
+    if not _text(contract.get("primary_goal")):
+        raise ScopeGuardError("primary_goal must be a non-empty string")
     normalized = dict(contract)
     case_sensitive = git_scope.capture_git_snapshot(repository_root).get(
         "case_sensitive", True
     )
     normalized["case_sensitive"] = case_sensitive
-    _acceptance_ids(normalized)
+    for index, raw_acceptance in enumerate(
+        _list(normalized.get("acceptance"), "acceptance"),
+        start=1,
+    ):
+        if isinstance(raw_acceptance, Mapping) and "id" not in raw_acceptance:
+            raise ScopeGuardError(
+                f"acceptance[{index}] object must contain id"
+            )
+    if not _acceptance_ids(normalized):
+        raise ScopeGuardError("acceptance must contain at least one item")
     _paths(normalized, "expected_write_paths", case_sensitive=case_sensitive)
     _no_touch_entries(normalized, case_sensitive=case_sensitive)
     _paths(normalized, "authorized_dirty_files", case_sensitive=case_sensitive)
-    _paths(
+    dirty_reasons = normalized.get("authorized_dirty_file_reason")
+    if dirty_reasons is not None:
+        if not isinstance(dirty_reasons, Mapping):
+            raise ScopeGuardError(
+                "authorized_dirty_file_reason must be an object"
+            )
+        for raw_path, raw_reason in dirty_reasons.items():
+            normalize_path(raw_path)
+            if not _text(raw_reason):
+                raise ScopeGuardError(
+                    "authorized_dirty_file_reason values must be non-empty strings"
+                )
+    initial_expansions = _paths(
         normalized, "authorized_scope_expansions", case_sensitive=case_sensitive
     )
+    if initial_expansions:
+        raise ScopeGuardError(
+            "authorized_scope_expansions cannot be preloaded at create-session; "
+            "use authorize-expansion after explicit user authorization"
+        )
     expected = list(
         _paths(
             normalized, "expected_write_paths", case_sensitive=case_sensitive
@@ -797,10 +934,182 @@ def create_session(
     )
     _expected_roots(normalized, expected)
     budget = _change_budget(normalized)
-    for field in ("expected_files", "expected_module_roots"):
-        for item in _list(budget.get(field), f"change_budget.{field}"):
-            normalize_path(item, allow_directory=field == "expected_module_roots")
+    if "change_budget" in normalized:
+        missing_budget = REQUIRED_CHANGE_BUDGET_FIELDS - set(budget)
+        if missing_budget:
+            raise ScopeGuardError(
+                "change_budget is missing required fields: "
+                f"{sorted(missing_budget)}"
+            )
+        for field in ("expected_files", "expected_module_roots"):
+            seen: set[str] = set()
+            for item in _list(budget.get(field), f"change_budget.{field}"):
+                path = normalize_path(
+                    item, allow_directory=field == "expected_module_roots"
+                )
+                key = path if case_sensitive else path.casefold()
+                if key in seen:
+                    raise ScopeGuardError(
+                        f"change_budget.{field} contains duplicate path: {path}"
+                    )
+                seen.add(key)
+        expected_module_count = budget.get("expected_module_count")
+        if (
+            isinstance(expected_module_count, bool)
+            or not isinstance(expected_module_count, int)
+            or expected_module_count < 0
+        ):
+            raise ScopeGuardError(
+                "change_budget.expected_module_count must be >= 0"
+            )
+        material_signals = _list(
+            budget.get("material_expansion_signals"),
+            "change_budget.material_expansion_signals",
+        )
+        if any(not _text(item) for item in material_signals):
+            raise ScopeGuardError(
+                "change_budget.material_expansion_signals "
+                "must contain non-empty strings"
+            )
+        if len(material_signals) != len(set(material_signals)):
+            raise ScopeGuardError(
+                "change_budget.material_expansion_signals "
+                "must not contain duplicates"
+            )
     return git_scope.create_scope_session(repository_root, normalized, session_root)
+
+
+def _session_scope_expansion_records(
+    session: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    raw = session.get("scope_expansion_authorizations")
+    if not isinstance(raw, Mapping):
+        return []
+    return [dict(item) for item in raw.values() if isinstance(item, Mapping)]
+
+
+def _legacy_ignored_baseline(actual_diff: Mapping[str, Any]) -> bool:
+    audit_coverage = actual_diff.get("audit_coverage")
+    return bool(
+        isinstance(audit_coverage, Mapping)
+        and audit_coverage.get("ignored_nonvolatile")
+        == "legacy_baseline_unavailable"
+    )
+
+
+def _legacy_ignored_block(actual_diff: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "status": "blocked",
+        "reason": "ignored_baseline_unavailable",
+        "actual_changed_files": list(
+            actual_diff.get("actual_changed_files") or []
+        ),
+        "audit_coverage": dict(actual_diff.get("audit_coverage") or {}),
+    }
+
+
+def authorize_expansion(
+    scope_session_id: str,
+    request: Mapping[str, Any],
+    *,
+    session_root: Path | None = None,
+) -> dict[str, Any]:
+    allowed_fields = {"file", "acceptance_id", "authorization_reference"}
+    unexpected = set(request) - allowed_fields
+    if unexpected:
+        raise ScopeGuardError(
+            f"authorize-expansion has unknown fields: {sorted(unexpected)}"
+        )
+    try:
+        session = git_scope.load_scope_session(scope_session_id, session_root)
+        contract = dict(session["scope_contract"])
+        actual_diff = git_scope.calculate_actual_diff(session)
+    except git_scope.GitScopeError as exc:
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_session",
+            "detail": str(exc),
+        }
+    if actual_diff.get("status") != "available":
+        return dict(actual_diff)
+    if _legacy_ignored_baseline(actual_diff):
+        return _legacy_ignored_block(actual_diff)
+    file = normalize_path(request.get("file"))
+    acceptance_id = _text(request.get("acceptance_id"))
+    authorization_reference = _text(request.get("authorization_reference"))
+    if not authorization_reference:
+        return {
+            "status": "blocked",
+            "reason": "authorization_reference_required",
+            "file": file,
+        }
+    acceptance_ids = _acceptance_ids(contract)
+    if acceptance_id not in acceptance_ids:
+        return {
+            "status": "blocked",
+            "reason": "unknown_acceptance_id",
+            "file": file,
+        }
+    case_sensitive = bool(session["scope_baseline"].get("case_sensitive", True))
+    key = _path_key(file, case_sensitive=case_sensitive)
+    expected = _paths(
+        contract, "expected_write_paths", case_sensitive=case_sensitive
+    )
+    if key in expected:
+        return {
+            "status": "blocked",
+            "reason": "path_is_already_in_initial_scope",
+            "file": file,
+        }
+    no_touch = _no_touch_entries(contract, case_sensitive=case_sensitive)
+    if _matches_no_touch(file, no_touch, case_sensitive=case_sensitive):
+        return {"status": "blocked", "reason": "no_touch", "file": file}
+    actual_keys = {
+        _path_key(item, case_sensitive=case_sensitive)
+        for item in actual_diff["actual_changed_files"]
+    }
+    if key in actual_keys:
+        return {
+            "status": "blocked",
+            "reason": "path_already_changed_before_scope_expansion_authorization",
+            "file": file,
+        }
+    records = session.setdefault("scope_expansion_authorizations", {})
+    existing = records.get(key)
+    if isinstance(existing, Mapping):
+        if (
+            _text(existing.get("acceptance_id")) == acceptance_id
+            and _text(existing.get("authorization_reference"))
+            == authorization_reference
+        ):
+            return {
+                "status": "in_scope",
+                "reason": "scope_expansion_already_authorized",
+                **dict(existing),
+            }
+        return {
+            "status": "blocked",
+            "reason": "conflicting_scope_expansion_authorization",
+            "file": file,
+        }
+    record = {
+        "file": file,
+        "acceptance_id": acceptance_id,
+        "authorization_reference": authorization_reference,
+        "authorized_at": git_scope._now(),
+        "prewrite_fingerprint": (
+            actual_diff.get("current_file_states", {})
+            .get(file, {})
+            .get("fingerprint", "clean")
+        ),
+    }
+    records[key] = record
+    git_scope.update_scope_session(session, session_root)
+    return {
+        "status": "in_scope",
+        "reason": "scope_expansion_authorized",
+        **record,
+    }
 
 
 def authorize_path(
@@ -817,6 +1126,8 @@ def authorize_path(
         return {"status": "blocked", "reason": "invalid_scope_session", "detail": str(exc)}
     if actual_diff.get("status") != "available":
         return dict(actual_diff)
+    if _legacy_ignored_baseline(actual_diff):
+        return _legacy_ignored_block(actual_diff)
     file = normalize_path(request.get("file"))
     case_sensitive = bool(session["scope_baseline"].get("case_sensitive", True))
     key = _path_key(file, case_sensitive=case_sensitive)
@@ -835,6 +1146,12 @@ def authorize_path(
         }
     payload = {
         **contract,
+        "authorized_scope_expansions": [
+            item["file"] for item in _session_scope_expansion_records(session)
+        ],
+        "scope_expansion_authorizations": _session_scope_expansion_records(
+            session
+        ),
         "actual_changed_files": [file],
         "claimed_changed_files": [file],
         "change_scope_map": [dict(request)],
@@ -894,6 +1211,12 @@ def audit_diff(
     case_sensitive = bool(session["scope_baseline"].get("case_sensitive", True))
     payload = {
         **contract,
+        "authorized_scope_expansions": [
+            item["file"] for item in _session_scope_expansion_records(session)
+        ],
+        "scope_expansion_authorizations": _session_scope_expansion_records(
+            session
+        ),
         "actual_changed_files": actual_diff["actual_changed_files"],
         "claimed_changed_files": claimed_changed_files,
         "change_scope_map": change_scope_map,
@@ -920,15 +1243,27 @@ def audit_diff(
             ],
             "scope_contract_sha256": session["scope_contract_sha256"],
             "scope_contract": contract,
+            "case_sensitive": case_sensitive,
             "scope_audit_path_authorizations": list(
                 session["path_authorizations"].values()
+            ),
+            "scope_audit_expansion_authorizations": (
+                _session_scope_expansion_records(session)
             ),
             "actual_diff": actual_diff,
             "audit_phase": phase,
         }
     )
+    if _legacy_ignored_baseline(actual_diff):
+        result["status"] = "blocked"
+        result["reason"] = "ignored_baseline_unavailable"
     if phase in {"post_verification", "final"}:
-        git_scope.close_scope_session(session, session_root)
+        try:
+            git_scope.close_scope_session(session, session_root)
+        except git_scope.GitScopeError as exc:
+            result["status"] = "blocked"
+            result["reason"] = "scope_session_concurrent_close"
+            result["detail"] = str(exc)
     return result
 
 
@@ -946,7 +1281,13 @@ def _read_payload(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("evaluate", "create-session", "authorize-path", "audit-diff"):
+    for name in (
+        "evaluate",
+        "create-session",
+        "authorize-expansion",
+        "authorize-path",
+        "audit-diff",
+    ):
         command = sub.add_parser(name)
         source = command.add_mutually_exclusive_group(required=True)
         source.add_argument("--input-file")
@@ -955,7 +1296,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--format", choices=("json", "text"), default="json")
         if name == "create-session":
             command.add_argument("--repository-root", required=True)
-        elif name in {"authorize-path", "audit-diff"}:
+        elif name in {"authorize-expansion", "authorize-path", "audit-diff"}:
             command.add_argument("--scope-session-id", required=True)
     args = parser.parse_args(argv)
     try:
@@ -966,6 +1307,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "create-session":
             result = create_session(
                 Path(args.repository_root),
+                payload,
+                session_root=root,
+            )
+        elif args.command == "authorize-expansion":
+            result = authorize_expansion(
+                args.scope_session_id,
                 payload,
                 session_root=root,
             )

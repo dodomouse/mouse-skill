@@ -24,6 +24,8 @@ weak_model_compatibility: best-effort
 ```
 
 弱模型可按 best-effort 读取合同，但不得因为能力不足而增加固定菜单、阶段审批、冗长计划或无证据完成声明。
+本 Skill 不安装、不调用、不探测也不依赖外部工程方法 Skill；GPT-5.6 Sol+ 的原生工程
+能力是默认执行者，确定性 Runtime 只负责权限、范围、状态和 Evidence。
 
 ## Wizard 的六项职责
 
@@ -74,7 +76,12 @@ delegation: single-agent
 
 因此普通任务不进入 Managed Workflow，不创建 `codex_context`、`codex_artifact`、Closeout Sync Report 或 final output copy，不逐阶段询问是否继续，也不启动独立 Reviewer Agent。模型可在内部完成必要推理与技术取舍；只有用户明确要求计划、任务跨越高风险边界，或确需真实并行 ownership / 跨会话恢复时，才离开上述默认值。
 
-所有写任务仍使用轻量 Scope Lock：第一次写入前从真实 Git 状态创建仓库外临时 Session，预期文件外首次写入执行 `authorize-path`，最终从实际 Diff 计算 Changed Files。调用者漏报不能绕过 Guard，普通源码不能仅凭 `required_support` 自动扩展。Direct Execution 不生成任务号、Artifact、Worktree 或完整 Slice Contract。
+所有写任务仍使用轻量 Scope Lock：第一次写入前从真实 Git 状态创建仓库外临时 Session，
+预期文件外首次写入执行 `authorize-path`；Material Expansion 经用户批准后必须通过
+`authorize-expansion` 原子记录到既有 Session，不能预加载伪授权。最终从实际 Git 与
+非 volatile ignored 文件状态计算 Changed Files 和完整任务 Diff 指纹。调用者漏报不能
+绕过 Guard，普通源码不能仅凭 `required_support` 自动扩展。Direct Execution 不生成
+任务号、Artifact、Worktree 或完整 Slice Contract。
 
 ## Optional Runtime Admission
 
@@ -136,7 +143,11 @@ pass | partial | blocked | unverified | waived_by_user
 
 Worker result、cache、计划、checklist、AI 自评或孤立的 `exit 0` 都只是候选输入，不能替代 Acceptance–Evidence 映射。有 diff 时执行风险相称的影响检查；安全敏感 diff 触发安全与负向测试审查。
 
-Verification 命令前后都执行真实 Git Diff Audit。`actual_changed_files` 与 Claim 不一致、未映射、目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization source、未授权 Material Expansion 或验证命令生成的新 Diff 时均为 `blocked`。`allowed_paths` 不等于 Task In Scope。
+Verification 命令前后都执行真实 Diff Audit，并比较 `task_diff_sha256`。即使 Changed
+File 集合不变，只要验证命令继续改写同一文件也必须阻断。`actual_changed_files` 与 Claim
+不一致、未映射、目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization
+source、未授权 Material Expansion 或验证命令生成的新 Diff 时均为 `blocked`。
+`allowed_paths` 不等于 Task In Scope。
 
 ## Final Reporting
 

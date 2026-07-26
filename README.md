@@ -49,7 +49,8 @@ Wizard 只承担六项职责：
 
 Native GPT-5.6 Sol+ execution 是默认执行者，不是 Wizard 需要包装的方法论。Wizard 不教
 模型如何思考、写计划、写代码或逐行调试，也不强制为每个任务创建文档、workflow、
-agent 或 worktree。
+agent 或 worktree。本仓不安装、不调用也不依赖外部工程方法 Skill；旧名称只用于识别
+历史输入并归一化到当前 Wizard 合同。
 
 所有写任务始终受轻量 Scope Lock 约束：
 
@@ -58,9 +59,11 @@ agent 或 worktree。
 写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要支持修改。
 ```
 
-每个真实 Git Changed File 必须映射当前 Acceptance；范围外问题只报告、不顺手修复。
-Scope Session 位于仓库外临时目录，写入前执行 `authorize-path`，Verification 前后重新
-审计 Git Diff；Direct Execution 不增加任务号、Artifact、完整 Slice Contract 或用户确认。
+每个真实 Changed File 必须映射当前 Acceptance；范围外问题只报告、不顺手修复。
+Scope Session 位于仓库外临时目录，写入前执行 `authorize-path`，Material Expansion
+必须经 `authorize-expansion` 写入当前 Session 的授权记录，Verification 前后重新审计
+完整任务 Diff 指纹；Direct Execution 不增加任务号、Artifact、完整 Slice Contract 或
+固定用户确认。
 
 ## 默认执行路径
 

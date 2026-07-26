@@ -704,6 +704,11 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
         value = contract.get(field, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise VerificationRuntimeError(f"{field} must be a string array")
+    if contract.get("authorized_scope_expansions"):
+        raise VerificationRuntimeError(
+            "authorized_scope_expansions cannot be preloaded; "
+            "it is derived from the Scope Session authorization receipts"
+        )
     change_scope_map = contract.get("change_scope_map", [])
     if not isinstance(change_scope_map, list) or not all(
         isinstance(item, Mapping) for item in change_scope_map
@@ -796,6 +801,46 @@ def _scope_unverified_result(
     }
 
 
+def _task_diff_sha256(audit: Mapping[str, Any] | None) -> str:
+    if not isinstance(audit, Mapping):
+        return ""
+    actual_diff = audit.get("actual_diff")
+    if not isinstance(actual_diff, Mapping):
+        return ""
+    value = actual_diff.get("task_diff_sha256")
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(character not in "0123456789abcdef" for character in value)
+    ):
+        return ""
+    return value
+
+
+def _verification_command_modified_scope(
+    pre_audit: Mapping[str, Any] | None,
+    post_audit: Mapping[str, Any],
+) -> bool:
+    pre_files = list((pre_audit or {}).get("actual_changed_files") or [])
+    post_files = list(post_audit.get("actual_changed_files") or [])
+    pre_task_diff_sha256 = _task_diff_sha256(pre_audit)
+    post_task_diff_sha256 = _task_diff_sha256(post_audit)
+    write_diff_present = bool(pre_files or post_files)
+    return bool(
+        post_audit.get("status") != "in_scope"
+        or pre_files != post_files
+        or (
+            write_diff_present
+            and not (pre_task_diff_sha256 and post_task_diff_sha256)
+        )
+        or (
+            pre_task_diff_sha256
+            and post_task_diff_sha256
+            and pre_task_diff_sha256 != post_task_diff_sha256
+        )
+    )
+
+
 def _apply_audit_to_payload(
     payload: dict[str, Any],
     audit: Mapping[str, Any],
@@ -803,6 +848,24 @@ def _apply_audit_to_payload(
     contract = audit.get("scope_contract")
     if not isinstance(contract, Mapping):
         contract = {}
+    raw_expansion_authorizations = audit.get(
+        "scope_audit_expansion_authorizations"
+    )
+    if not isinstance(raw_expansion_authorizations, list):
+        raw_expansion_authorizations = []
+    expansion_authorizations = [
+        deepcopy(dict(item))
+        for item in raw_expansion_authorizations
+        if isinstance(item, Mapping)
+    ]
+    raw_path_authorizations = audit.get("scope_audit_path_authorizations")
+    if not isinstance(raw_path_authorizations, list):
+        raw_path_authorizations = []
+    path_authorization_records = [
+        deepcopy(dict(item))
+        for item in raw_path_authorizations
+        if isinstance(item, Mapping)
+    ]
     payload.update(
         {
             "scope_session_id": audit.get("scope_session_id", ""),
@@ -811,8 +874,10 @@ def _apply_audit_to_payload(
                 "baseline_dirty_snapshot_hash", ""
             ),
             "scope_contract_sha256": audit.get("scope_contract_sha256", ""),
+            "case_sensitive": audit.get("case_sensitive", True),
             "actual_changed_files": list(audit.get("actual_changed_files") or []),
             "actual_diff_source": "git_scope_session",
+            "task_diff_sha256": _task_diff_sha256(audit),
             "expected_write_paths": deepcopy(
                 contract.get("expected_write_paths") or []
             ),
@@ -829,9 +894,12 @@ def _apply_audit_to_payload(
             "authorized_dirty_file_reason": deepcopy(
                 contract.get("authorized_dirty_file_reason") or {}
             ),
-            "authorized_scope_expansions": deepcopy(
-                contract.get("authorized_scope_expansions") or []
-            ),
+            "authorized_scope_expansions": [
+                item["file"]
+                for item in expansion_authorizations
+                if isinstance(item.get("file"), str) and item["file"]
+            ],
+            "scope_expansion_authorizations": expansion_authorizations,
             "change_budget": deepcopy(contract.get("change_budget") or {}),
             "dirty_patch_preservation": deepcopy(
                 audit.get("actual_diff", {}).get("dirty_patch_preservation") or {}
@@ -841,9 +909,10 @@ def _apply_audit_to_payload(
             ),
             "path_authorizations": [
                 item.get("file")
-                for item in audit.get("scope_audit_path_authorizations", [])
-                if isinstance(item, Mapping) and item.get("file")
+                for item in path_authorization_records
+                if item.get("file")
             ],
+            "path_authorization_records": path_authorization_records,
         }
     )
 
@@ -909,6 +978,11 @@ def _execute(
                 pre_audit,
             )
         _apply_audit_to_payload(payload, pre_audit)
+        if payload["actual_changed_files"] and not payload["task_diff_sha256"]:
+            return _scope_blocked_result(
+                "task_diff_fingerprint_required",
+                pre_audit,
+            )
     context_sha256 = gate.trusted_runner.verification_context_sha256(payload)
     capabilities: dict[str, object] = {}
     for spec in specs:
@@ -940,19 +1014,25 @@ def _execute(
         )
         pre_files = list((pre_audit or {}).get("actual_changed_files") or [])
         post_files = list(post_audit.get("actual_changed_files") or [])
-        if post_audit.get("status") != "in_scope" or pre_files != post_files:
+        pre_task_diff_sha256 = _task_diff_sha256(pre_audit)
+        post_task_diff_sha256 = _task_diff_sha256(post_audit)
+        if _verification_command_modified_scope(pre_audit, post_audit):
             result = _scope_blocked_result(
                 "verification_command_modified_scope",
                 post_audit,
             )
             result["pre_verification_actual_changed_files"] = pre_files
             result["post_verification_actual_changed_files"] = post_files
+            result["pre_verification_task_diff_sha256"] = pre_task_diff_sha256
+            result["post_verification_task_diff_sha256"] = post_task_diff_sha256
             return result
     result = gate.evaluate_verification_gate(
         payload,
         trusted_capabilities=capabilities,
     )
     result["status"] = result["completion_decision"].upper()
+    if payload.get("task_diff_sha256"):
+        result["task_diff_sha256"] = payload["task_diff_sha256"]
     if auto_session:
         result["scope_session_lifecycle"] = "temporary-closed"
     return result

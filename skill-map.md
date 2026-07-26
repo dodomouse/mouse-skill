@@ -26,7 +26,7 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.2` | 唯一公开 facade：强模型基线、六职责、真实 Git Scope Session、写入前授权、Direct 低开销默认与范围/证据 Verification Gate。 |
+| `wuyong-task-wizard` | `3.3` | 唯一公开 facade：GPT-5.6 Sol+ 基线、六职责、Session 化写入授权、完整 Diff 范围审计、Direct 低开销默认与证据 Verification Gate。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
 | `wuyong-business-map` | `0.4` | source/claim/ontology/graph/验证缺口治理。 |
@@ -59,7 +59,7 @@
 | wuyong-knowledge-distiller | 0.3 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/MODULE.md` |
 | wuyong-knowledge-router | 0.6 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-knowledge-router/MODULE.md` |
 | wuyong-operation-guardrails | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md` |
-| wuyong-policy-enforcer | 0.7 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
+| wuyong-policy-enforcer | 0.8 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
 | wuyong-runtime-execution | 0.1 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md` |
 | wuyong-runtime-foundation | 0.6 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |

@@ -43,10 +43,22 @@ python foundationctl.py \
 - Python `bool` 不能作为退出码；waiver 必须记录范围、原因和 `authorized_by=user`。
 - 有写入时合同提供 `scope_session_id`、Scope Contract Hash、
   `claimed_changed_files` 与扩展后的 `change_scope_map`；调用者不得提供
-  `actual_changed_files`。实际文件来自 Scope Session 的 Git Diff。
+  `actual_changed_files`。实际文件来自 Scope Session 的 Git Diff。Gate 对写任务要求
+  32 位小写十六进制 Session ID、64 位小写 Scope Contract / task diff Hash，以及合法
+  baseline HEAD；任一缺失或格式非法都 fail closed。
+- execution contract 中的 `authorized_scope_expansions` 必须为空；授权路径与
+  `scope_expansion_authorizations` receipt 只能来自同一 Scope Session 的真实审计。
+  Verification Gate 会核对 receipt 中的文件、Acceptance 与用户授权引用，缺失或伪造
+  receipt 均阻断。
 - 命令执行前先调用部署 Runtime 中的 `scope_guard.py audit-diff`；范围失败时不运行
-  验证命令。命令后重新审计，新增 Lock File、Snapshot、生成代码或其他文件时返回
-  `verification_command_modified_scope`。
+  验证命令。命令后重新审计并比较稳定的 `actual_diff.task_diff_sha256`，新增 Lock File、
+  Snapshot、生成代码，或继续改写同一个已授权文件时均返回
+  `verification_command_modified_scope`。写任务任一侧缺少合法 SHA-256 时 fail closed；
+  没有 Changed Files 的只读验证兼容不提供该字段的 Runtime。
+- opaque capability 的 Verification Context Hash 绑定 Scope Session、Scope Contract、
+  baseline HEAD、`task_diff_sha256`、actual/claimed Changed Files、预期路径、`no_touch`、
+  Dirty 授权、扩权 receipt、Scope Map 与 Change Budget；修改其中任一项都不能复用
+  capability。
 - `actual_changed_files` 与 Claim 不一致返回 `changed_file_claim_mismatch`。未映射、
   目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization source、未授权
   Material Expansion 或非 `in_scope` Guard 状态均不能返回 `pass`。

@@ -111,7 +111,8 @@
     },
     "authorized_scope_expansions": {
       "type": "array",
-      "items": {"type": "string"}
+      "maxItems": 0,
+      "description": "Must remain empty. Authorized expansion paths and receipts are derived from the trusted Scope Session audit."
     },
     "change_scope_map": {
       "type": "array",

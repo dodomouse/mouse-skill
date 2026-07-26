@@ -69,6 +69,8 @@
     },
     "authorized_scope_expansions": {
       "type": "array",
+      "maxItems": 0,
+      "description": "Must be empty at create-session; trusted expansion authorization is added later through authorize-expansion.",
       "uniqueItems": true,
       "items": {"$ref": "#/$defs/repo_path"}
     },

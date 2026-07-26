@@ -74,7 +74,7 @@ Direct Execution 默认：
 
 修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造等工程动词，只授权在当前目标仓库内完成明确目标所不可缺少的最小读取、写入和本地验证。不得为常规设计、编辑、测试或阶段继续重复询问。
 
-所有写任务始终使用轻量 Scope Lock：读取可以扩展到理解任务所需范围，写入只能覆盖用户明确结果和不可缺少的最小修改。第一次写入前必须由 `scope_guard.py create-session` 从真实 Git `-z` 状态记录 HEAD、Dirty Patch 和临时 Scope Session；预期文件外首次写入必须先通过 `authorize-path`。Direct Execution 不因此创建任务号、Artifact、完整 Slice Contract 或 Worktree。
+所有写任务始终使用轻量 Scope Lock：读取可以扩展到理解任务所需范围，写入只能覆盖用户明确结果和不可缺少的最小修改。第一次写入前必须由 `scope_guard.py create-session` 从真实 Git `-z` 状态记录 HEAD、Dirty Patch 和临时 Scope Session；预期文件外首次写入必须先执行 `authorize-path`，其中 Material Expansion，以及除确定性测试伴随文件和工具证明的真实 rename pair 外的普通生产文件或非确定性支持文件，还必须先把用户授权通过 `authorize-expansion` 绑定到当前 Session。不得在创建 Session 时预加载扩围，也不得在文件变化后补授权。Direct Execution 不因此创建任务号、Artifact、完整 Slice Contract 或 Worktree。
 
 所有 Scope 路径必须是仓库相对 POSIX 路径。Path Allowed 不等于 Task In Scope；普通源码不能仅凭 `required_support` 自动扩展。任务前 Dirty File 默认阻断，只有明确目标且能证明原 Patch 保留时才允许。Material Scope Expansion 必须在写入前请求一次最小授权；非必要扩展不询问，只记录为范围外发现。
 
@@ -219,7 +219,7 @@ py -3 scripts/codex_tui_keymap_guard.py --format json
 
 Verification evidence 来自实际运行相关测试、lint、typecheck、build 或其他验收命令，并检查其输出和退出状态。计划、cache、worker 报告、自审和 checklist 不能替代证据。不得把 `partial`、`blocked`、`unverified` 或 `waived_by_user` 标为 `pass`。
 
-有 Diff 时，Verification Gate 必须在命令前后从真实 Git 状态计算 `actual_changed_files`，并与 `claimed_changed_files` 和 `change_scope_map` 比较。漏报/虚报、未映射文件、目录级 `no_touch`、未授权 Dirty File、非法 reason/authorization source、未授权 Material Expansion 或验证命令生成的新 Diff 均阻断 `pass`。
+有 Diff 时，Verification Gate 必须在命令前后从真实 Git 状态计算 `actual_changed_files` 和绑定文件状态的 `task_diff_sha256`，并与 `claimed_changed_files` 和 `change_scope_map` 比较。漏报/虚报、未映射文件、目录级 `no_touch`、未授权 Dirty File、非法 reason/authorization source、未授权 Material Expansion，或验证命令生成新文件、删除/重命名、改写同一已授权文件，均阻断 `pass`。
 
 存在 diff 时，在最终收口前执行 Change Impact Review。Direct Execution 可在内存中维护 acceptance matrix 和完成决定，不得仅为证明 gate 已发生而创建 artifact。
 

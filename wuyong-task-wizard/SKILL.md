@@ -19,6 +19,10 @@ default_user_confirmations: 0
 plan_visibility: internal-by-default
 completion_authority: verification-gate
 ```
+
+本 Skill 直接为 GPT-5.6 Sol 及更强后继模型优化，不安装、不调用、不探测也不依赖任何
+外部工程方法 Skill。不得为了弱模型兼容恢复固定菜单、微步骤 Skill、强制阶段审批、
+角色式 review 流程或外部 provider。
 ## 唯一职责
 
 Wizard 只承担六项职责：Instruction Analysis、Risk Classification、Authorization Boundary、Optional Runtime Admission、Verification Gate、Final Reporting。
@@ -90,7 +94,10 @@ Session 只在宿主内存或仓库外系统临时目录存在，结束即清理
 调用 `authorize-path`；目标已经变化时拒绝补授权。仅确定性测试伴随文件、真实 rename
 pair、已由工具证明且处于用户授权集合内的伴随文件可以自动加入。普通生产源码、公共
 接口、配置、新模块或跨域文件即使声明 `required_support` 也返回
-`scope_expansion_required`，必须在写入前请求一次最小 Material Expansion 授权。
+`scope_expansion_required`，必须在写入前请求一次最小 Material Expansion 授权。用户
+批准后调用 `authorize-expansion`，把授权 reference 与目标路径原子绑定到当前 Session，
+再获得 prewrite path authorization。禁止在 `create-session` 合同中预加载非空
+`authorized_scope_expansions`，也禁止用新建 Session 冒充用户授权。
 
 Scope Map 的 reason 仍只允许
 `requested_change|required_support|test_for_requested_behavior`，并必须增加
@@ -112,20 +119,23 @@ Material Expansion 判定。`expected_files` 必须与初始文件集合一致�
 `expected_module_roots` 和 `expected_module_count` 必须实际执行，文件数量不能单独决定
 越界。
 
+Git Scope 还审计被 `.gitignore` 排除但不属于明确 cache/build volatile roots 的文件；
+普通 ignored 配置、源码或新文件不能因 Git 忽略规则绕过 Changed File 审计。明确缓存、
+依赖和构建输出只作为运行噪声排除，不获得任务写授权。
+
+Scope Guard 的确定性边界是路径、Git/文件状态、授权记录和 Diff 指纹，不替代强模型对
+文件内语义的判断。原生模型在最终审计前必须检查实际 Diff 的每个 hunk，确认都能映射到
+Acceptance；同一已授权文件内的顺手清理、无关重构和未来扩展仍属于范围扩大。宿主没有
+原生写工具拦截能力时，Guard 不能伪称文件系统 sandbox；任何先写后审计的越界改动必须
+阻断完成并明确报告，不得静默保留后声称 `pass`。
+
 非 Git 项目必须返回 `scope_baseline_status: unavailable`；有写入且宿主不能提供可信
 变化列表时最终最多 `unverified`。范围外发现不询问、不实施，只在确有价值时报告。
 
 ## Execution Decision
 
-每个任务只需内部形成：
-
-```yaml
-mode: direct | managed
-isolation: current-workspace | worktree
-delegation: single-agent | parallel-independent
-testing: verify | regression | tdd
-review: self | independent
-```
+每个任务只需在内部确定 direct/managed、current-workspace/worktree、
+single-agent/parallel-independent、测试方式与 self/independent review。
 
 ### Direct Execution
 
@@ -139,15 +149,9 @@ Direct Execution 默认不输出或保存计划，不创建任务号、`codex_co
 
 ### 何时显示简短计划
 
-只在用户明确要求、跨仓库或多模块边界复杂、存在高风险步骤、需要真实并行 Ownership、需要跨会话恢复，或长任务确需方向披露时显示：
-
-```yaml
-goal:
-approach:
-affected_areas:
-verification:
-risks:
-```
+只在用户明确要求、跨仓库或多模块边界复杂、存在高风险步骤、需要真实并行 Ownership、
+需要跨会话恢复，或长任务确需方向披露时，显示 goal、approach、affected areas、
+verification 和 risks。
 
 计划不预写完整代码，不拆成分钟级步骤，不要求逐项批准。
 
@@ -194,18 +198,10 @@ no_progress_limit: 2
 
 ### Test
 
-| 变更类型 | 测试方式 |
-| --- | --- |
-| 稳定 Bug | 回归测试；适合时先失败再修 |
-| 协议、算法、状态机 | TDD |
-| 公共 API、兼容性 | 契约测试和回归测试 |
-| 安全、认证、权限 | Negative Case |
-| 数据迁移 | 正向、边界和回滚验证 |
-| 普通业务逻辑 | 行为测试 |
-| UI 视觉 | Render、E2E 或人工验收 |
-| 配置 | Build、启动或解析验证 |
-| 硬件集成 | Integration Smoke、HIL 或测量证据 |
-| 文档 | 格式、链接或构建验证 |
+稳定 Bug 用回归测试；协议、算法、状态机适合时用 TDD；公共 API 与兼容性用契约和回归
+测试；安全、认证和权限用 Negative Case；迁移覆盖正向、边界与回滚；普通业务逻辑用
+行为测试；UI 用 Render/E2E/人工验收；配置用 Build/启动/解析；硬件用 Integration
+Smoke/HIL/测量证据；文档检查格式、链接或构建。
 
 Test Evidence 工具发现并复用项目原生结构，包括 `tests/`、`test/`、`src/test/java/`、`src/test/kotlin/`、`*.spec.ts`、`*.test.ts`、`*_test.go`、Rust inline tests、CMake test targets 和 `*.Tests` project。它只记录 Source/Test Mapping、命令、退出码、Evidence 和 waiver，不规定统一测试目录，也不定义测试方法论。
 
@@ -249,12 +245,14 @@ result_reference:
 
 未运行能够证明 Acceptance 的实际验证，不得写完成。每项 Acceptance 必须映射到真实命令、
 完整退出码和 Evidence。Verification Context
-Hash 必须绑定 `scope_session_id`、基线 HEAD、actual/claimed Changed Files、Scope Map、
-expected paths、`no_touch` 和授权 Dirty Files。
+Hash 必须绑定 `scope_session_id`、基线 HEAD、actual/claimed Changed Files、
+`task_diff_sha256`、Scope Map、expected paths、`no_touch`、授权 Dirty Files、
+Material Expansion receipts、path authorizations 和仓库大小写语义。
 
 运行验证命令前先执行真实 `audit-diff`；非 `in_scope` 时不运行昂贵 Full Test。命令结束
-后重新读取 Git Diff，防止格式化、代码生成、Lock File、Snapshot 或测试输出修改源码。
-前后 Diff 不一致时返回 `completion_decision: blocked`、
+后重新读取 Git Diff，并比较绑定文件状态的 `task_diff_sha256`，防止格式化、代码生成、
+Lock File、Snapshot、测试输出或同一个已授权文件的二次改写。前后完整任务 Diff 指纹
+不一致时返回 `completion_decision: blocked`、
 `reason: verification_command_modified_scope`。Changed File claim 不一致返回
 `changed_file_claim_mismatch`；未映射文件、`no_touch`、未授权 Dirty File、非法 reason/
 authorization source、未授权 Material Expansion 同样不得 `pass`。

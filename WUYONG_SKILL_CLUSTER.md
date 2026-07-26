@@ -62,8 +62,12 @@ Direct Execution 的默认合同：
   未授权 Git 发布等高风险边界时才暂停询问。
 
 所有写任务在第一次写入前创建仓库外临时 Scope Session，从真实 Git `-z` 状态记录
-HEAD、Dirty Patch 和初始范围；预期文件外首次写入先执行 `authorize-path`。最终
-Changed File 从实际 Git Diff 计算并映射 Acceptance，调用者 Claim 不能替代事实。
+HEAD、Dirty Patch 和初始范围；预期文件外首次写入先执行 `authorize-path`，其中
+Material Expansion，以及除确定性测试伴随文件和工具证明的真实 rename pair 外的普通
+生产文件或非确定性支持文件，还必须先用 `authorize-expansion` 把用户授权绑定到当前
+Session。禁止预加载或事后补授权。最终
+Changed File 和绑定文件状态的 `task_diff_sha256` 从实际 Git Diff 计算并映射
+Acceptance，调用者 Claim 不能替代事实。
 普通 `required_support` 不自动扩展生产源码。该合同不创建任务号、Artifact、Worktree
 或完整 Slice Contract。
 
@@ -210,9 +214,9 @@ pass | partial | blocked | unverified | waived_by_user
 - worker 结果、缓存、计划、自评和 checklist 不能替代验证；
 - 测试通过但要求的 Build 失败，整体不能是 pass；
 - 每项 acceptance 都必须映射 evidence，缺失项直接报告。
-- Verification 命令前后都从 Git 重新审计 actual diff；Claim 不一致、未映射、
+- Verification 命令前后都从 Git 重新审计 actual diff 和 `task_diff_sha256`；Claim 不一致、未映射、
   目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization source、未授权
-  Material Expansion 或命令生成的新文件均阻断 `pass`。
+  Material Expansion，或命令生成新文件、删除/重命名、改写同一已授权文件均阻断 `pass`。
 
 有 diff 时，最终收口前还必须执行 Change Impact Review；无 diff 时标记不适用。最终报告
 列出结果、变更文件、主要修改、实际验证命令及结果，并仅在存在时列出剩余风险。未验证
