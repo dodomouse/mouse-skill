@@ -6,6 +6,39 @@
 
 `README.md` 始终是 AI 入口和导航文档，必须先读。本文件包含 Codex 和通用 agent 的简短项目级执行规则。仅在通过 Claude Code 操作或需要 Claude 专属指导时读取 `CLAUDE.md`。
 
+## 工程地图维护合同
+
+工程地图位于 [`docs/project-map/`](./docs/project-map/README.md)，用于长期维护当前工程的
+代码结构、核心逻辑和业务功能。任何准备写入本仓库的 agent，在完成 `README.md` 和本文件
+的入口读取后，必须读取地图索引以及与本次变更有关的地图：
+
+- [`CODE_STRUCTURE_MAP.md`](./docs/project-map/CODE_STRUCTURE_MAP.md)：目录、模块、入口、
+  依赖方向和事实源；
+- [`CODE_LOGIC_MAP.md`](./docs/project-map/CODE_LOGIC_MAP.md)：关键执行链、状态流、授权流和
+  验证流；
+- [`BUSINESS_FUNCTION_MAP.md`](./docs/project-map/BUSINESS_FUNCTION_MAP.md)：用户目标、
+  公开能力、内部支撑能力、业务对象和边界；
+- [`CHANGELOG.md`](./docs/project-map/CHANGELOG.md)：每次仓库变更的地图影响审查记录。
+
+这是仓库级持续维护要求：
+
+1. 每次修改源码、Skill、Module、脚本、测试、配置、CI、安装器或规范文档，都必须在
+   第一次写入前把 `docs/project-map/CHANGELOG.md` 和受影响的地图文件纳入初始
+   Scope Lock。
+2. 目录拓扑、组件职责、入口、依赖或事实源变化时，同一提交更新代码结构地图。
+3. 执行路径、状态机、数据流、授权边界、失败语义或 Verification Gate 变化时，同一提交
+   更新代码逻辑地图。
+4. 用户可见能力、使用场景、业务对象、公开入口、能力边界或验证缺口变化时，同一提交更新
+   业务功能地图。
+5. 即使三张地图正文均不受影响，也必须在 `CHANGELOG.md` 记录审查范围、`无地图正文变化`
+   的理由、验证命令和提交引用；不得用只改日期或时间戳冒充地图同步。
+6. 地图只描述当前有效事实。历史变化进入 `CHANGELOG.md`；推断和未验证信息必须明确标注，
+   不得覆盖 registry、源码、测试和运行证据这些更高优先级事实源。
+
+用户在本合同中已明确授权把上述地图同步作为以后每次仓库变更的必要伴随修改；它应进入
+任务的初始 Scope Lock，而不是在写入后补授权。最终报告必须说明地图影响判定和实际更新的
+地图文件。
+
 ## 设计基线
 
 本仓库面向强自主工程模型设计：

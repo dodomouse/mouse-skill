@@ -1,0 +1,199 @@
+# 业务功能地图
+
+本地图从用户价值和业务行为角度描述 Mouse Skill。这里的“业务”是个人 Codex 能力治理与
+工程执行，不是商业销售承诺。静态源码只能证明能力实现存在，不能自动证明所有运行环境和
+外部集成均已验证。
+
+## 产品定位
+
+```yaml
+product: Mouse Skill
+owner_model: 吴勇个人自维护
+primary_users:
+  - 使用 Codex 完成工程任务的维护者
+  - 读取和维护本仓库的 AI agent
+primary_value:
+  - 用唯一任务入口完成安全、可验证的工程执行
+  - 治理可安装的 wuyong-* 领域能力
+  - 为复杂任务提供按需恢复、证据和运行支撑
+public_entry: wuyong-task-wizard
+non_goal:
+  - 固定菜单式弱模型工作流
+  - 第三方 Skill 源码仓库
+  - 自动获得生产、凭据或 Git 发布权限
+```
+
+置信度：`已验证`。证据：`E-ENTRY`、`E-SKILL-REGISTRY`。
+
+## 能力总览
+
+| ID | 用户目标 | 公开入口/触发方式 | 实现支撑 | 主要输出 | 状态/证据 |
+| --- | --- | --- | --- | --- | --- |
+| `F01` | 直接描述任意工程任务并获得结果 | `$wuyong-task-wizard <task>` | Wizard 六职责、route engine | 修改、分析或报告及真实验证结果 | 已验证：`E-WIZARD` |
+| `F02` | 低流程成本完成普通任务 | Wizard 默认 Direct Execution | Scope Lock、原生执行、Verification | 最小范围修改和简短收口 | 已验证：`E-WIZARD`、`E-SCOPE` |
+| `F03` | 长任务可持久化、恢复和有界重试 | 显式 workflow/loop/resume | `wuyong-workflow-runtime`、Runtime Foundation | context、artifact links、work unit 状态、最终证据 | 已验证合同；宿主能力依环境 |
+| `F04` | 防止 AI 顺手扩围或破坏 Dirty Patch | 所有写任务自动进入 | Scope Session、authorize、audit-diff | 可复算的范围判定和 Diff 指纹 | 已验证：`E-SCOPE` |
+| `F05` | 用真实命令而非 AI 自评判定完成 | 所有任务收口 | Test Evidence、Verification Gate、Change Impact Review | `pass/partial/blocked/unverified/waived_by_user` | 已验证：`E-VERIFY` |
+| `F06` | 创建、维护、安装和校验个人 Skill | registry + install + validation | 7 个根级 Skill、跨平台 installer、capability metadata | 可发现 Skill、版本一致性、安装结果 | 已验证：`E-SKILL-REGISTRY`、`E-INSTALL` |
+| `F07` | 建立代码图谱并查询影响/行为 | `wuyong-code-map` | scan/extract/graph/review/query 脚本 | 图谱、影响查询、置信度和证据缺口 | 已验证实现存在：`E-CODE-MAP` |
+| `F08` | 治理业务知识、来源、claim 和验证缺口 | `wuyong-business-map` | source/claim/ontology/graph validator | 可追溯业务知识与缺口 | 已验证实现存在：`E-BUSINESS-MAP` |
+| `F09` | 只读判断外置能力与上游版本关系 | `wuyong-check-version` | Git relation 检查 | equal/ahead/behind/diverged 报告 | 已验证：`E-SKILL-REGISTRY`、组件测试 |
+| `F10` | 表达高并行偏好但只并发真实独立工作 | `wuyong-habit-ultra` | Wizard 归一化、work unit ownership | parallel-independent preference 或单 Agent 回退 | 已验证合同 |
+| `F11` | 让任务在 bounded loop 中推进 | `wuyong-loop-task` | Wizard + Workflow Runtime v2 | 有界恢复、失败熔断、最终 Gate | 已验证合同 |
+| `F12` | 在本机查看 Codex 进程、队列、进度和结果 metadata | CodexMgr CLI/loopback UI | FastAPI、SQLite、React/Vite | 本地 Dashboard 和 metadata | 已验证静态实现；本次未运行 smoke |
+| `F13` | 管理第三方能力采用而不污染本仓源码 | external reference intake | `external-projects/`、audit、no-vendor rules | source card、claim/adoption decision | 已验证：`E-EXTERNAL` |
+| `F14` | 跨 macOS/Linux/Windows 安装当前 registry Skill | 根 `install.*` | 平台 installer、各 Skill installer | 用户级或 profile-local 安装 | 已验证：`E-INSTALL` |
+| `F15` | 长期保持工程结构、逻辑和业务地图同步 | `AGENTS.md` 地图维护合同 | `docs/project-map/`、Scope Lock、Change Impact Review | 三张当前地图和逐次变更记录 | 已验证：本目录与 `AGENTS.md` |
+
+## 业务对象
+
+| 对象 | 含义 | 关键关系 | 事实源 |
+| --- | --- | --- | --- |
+| `Repository` | Mouse Skill 源仓库 | 包含 Skill、Module、脚本、测试和地图 | Git、`README.md` |
+| `DiscoverableSkill` | Codex 可发现、可安装的根级 `wuyong-*` | 登记于 Skill Registry；由 installer 部署 | `wuyong-skill-versions.md` |
+| `InternalModule` | Wizard 按 route/phase 懒加载的内部能力 | 属于 Wizard；不公开 discoverable | internal module registry |
+| `Task` | 用户希望 AI 完成的目标 | 进入 Wizard；产生 Acceptance 和结果 | 用户请求、Wizard |
+| `ScopeSession` | 写任务的临时授权和 Git 基线 | 约束 Changed File；供 Verification 使用 | Scope Lock runtime |
+| `WorkUnit` | Managed Workflow 中可独立执行的工作单元 | 有 ownership、依赖、assignment identity | Workflow Runtime |
+| `Evidence` | 测试、日志、trace、静态扫描或人工确认 | 支撑 claim、review 和 Verification | tests、ARTIFACT_ROOT、source |
+| `VerificationDecision` | 对 Acceptance 的最终证据判定 | 控制 Final Reporting 和发布 | Verification Gate |
+| `CapabilityMetadata` | Skill/Module 的路由、风险和工具描述 | 生成 registry 索引 | `*.capability.json` |
+| `Installation` | Skill 源码到用户可见根的 link/copy | 消费 Skill Registry | installer |
+| `ExternalCapability` | 本仓之外的 Skill、工具或项目 | 只保存来源与采用结论，不 vendor | external registries/audits |
+| `RuntimeContext` | 长任务摘要、resume、manifest、links | 指向 raw artifact，不替代源码 | CONTEXT_ROOT |
+| `ProjectMap` | 当前工程的结构/逻辑/业务投影 | 每次变更必须审查并记录 | `docs/project-map/` |
+
+置信度：`已验证`。证据：`E-WIZARD`、`E-SKILL-REGISTRY`、`E-MODULE-REGISTRY`、
+`E-CAPABILITY`。
+
+## 核心业务场景
+
+### B01：完成普通工程修改
+
+```text
+维护者描述目标
+  → Wizard 解析 Acceptance 与风险
+  → Scope Lock 绑定写入范围和 Dirty 基线
+  → 原生 Agent 调查并最小修改
+  → 运行匹配风险的验证
+  → Diff/地图影响审查
+  → 返回结果、变更文件、验证和剩余风险
+```
+
+用户价值：低流程开销，同时防止扩围和“口头完成”。
+
+置信度：`已验证`。证据：`E-WIZARD`、`E-SCOPE`、`E-VERIFY`。
+
+### B02：完成复杂、可恢复任务
+
+```text
+维护者显式要求 workflow/loop/resume
+  → 建立 runtime contract 和持久化 roots
+  → 分解真实 work units 与 ownership
+  → 有界执行、恢复、失败指纹和未知结果对账
+  → 聚合证据
+  → Verification Gate 决定完成
+```
+
+用户价值：任务可跨阶段/会话恢复，同时不让运行时状态替代最终证据。
+
+置信度：`已验证合同`；真实并行、worktree 和宿主 delegation 依运行环境。
+
+### B03：维护并安装个人 Skill
+
+```text
+新增或修改 wuyong-* 能力
+  → 同步 SKILL.md / VERSION / capability / registry
+  → 运行 skill、版本、capability、route 和 trigger 校验
+  → 根 installer 从 registry 发现 Skill
+  → 安装到用户 root
+  → current-install 校验
+```
+
+用户价值：Skill 源码、版本、发现、安装和能力索引保持一致。
+
+置信度：`已验证`。证据：`E-SKILL-REGISTRY`、`E-CAPABILITY`、`E-INSTALL`。
+
+### B04：评估代码变更影响
+
+```text
+授权项目与路径
+  → 静态扫描/结构提取
+  → 构建带 evidence/confidence 的候选图
+  → freshness 和 graph review
+  → deterministic impact / behavior query
+  → 把测试候选和缺口交给 Change Impact / Verification
+```
+
+用户价值：跨层依赖和业务行为影响可复算，并明确事实、候选和缺口。
+
+置信度：`已验证实现存在`；真实项目结论必须由对应项目证据验证。
+
+### B05：治理业务知识
+
+```text
+指定知识库 root 和边界
+  → source registry
+  → claim-source review
+  → ontology/page
+  → graph build/validate
+  → verification gaps
+  → 受 usage scope 控制的输出
+```
+
+用户价值：业务陈述能追溯来源，静态代码、业务确认和运行验证不会混为一谈。
+
+置信度：`已验证实现存在`；具体业务 claim 取决于目标知识库证据。
+
+### B06：本地观察 Codex 工作
+
+```text
+Codex 进程写入 metadata
+  → CodexMgr SQLite
+  → loopback API
+  → 本地 Dashboard 展示 process/queue/progress/result
+```
+
+用户价值：集中查看本机执行 metadata，而不把控制面变成未授权执行器。
+
+置信度：`可能`（静态实现和合同完整，本次未运行服务或前端 smoke）。证据：
+`E-CODEX-MGR`。
+
+## 能力边界与非能力
+
+| 边界 | 业务含义 |
+| --- | --- |
+| 唯一公开入口 | 用户不需要选择固定菜单或 internal module；所有任务回到 Wizard |
+| 授权不继承 | 写仓库不自动授权凭据、生产、付费服务、commit、push、PR 或 publish |
+| 无 force push | 任何任务都不能强推 |
+| 不自动创建分支 | 本仓维护默认 `main`；分支必须由用户明确授权 |
+| no-vendor | 第三方源码、prompt、installer、plugin metadata 不进入本仓 |
+| Worker 无完成权 | 并发结果、cache、计划、地图和 CodexMgr metadata 都不能替代 Verification |
+| 诊断不改变产品状态 | 诊断只采集和报告证据，不能成为产品/构建/启动准入门禁 |
+| OpenTest 浏览器禁用 | OpenTest/AutoTest 相关任务不得通过浏览器启动 OpenTest |
+| 证据分层 | static code、runtime、business、hardware、public/internal source 不得互相冒充 |
+| 地图非事实源 | 工程地图帮助导航和影响审查，但冲突时回到源码、registry 和测试 |
+
+置信度：`已验证`。证据：`E-ENTRY`、`E-WIZARD`、`E-CODEX-MGR`、`E-EXTERNAL`。
+
+## 验证缺口
+
+| Gap ID | 当前证据 | 缺少的证据 | 风险 | 建议验证 |
+| --- | --- | --- | --- | --- |
+| `G01` CodexMgr 运行态 | 静态源码、README、selftest 存在 | 本次没有启动 API/UI smoke | 地图不能声称当前服务可运行 | CodexMgr 变更时运行 backend/API/frontend 对应 selftest |
+| `G02` 真实宿主 delegation | 合同、adapter 和测试 fixture | 当前宿主是否签发真实 attestation | 不能声称真实并行始终可用 | 在真实宿主执行 delegation integration |
+| `G03` 所有 Skill 的真实外部场景 | registry 和组件 selftest | 每个目标工程/外部系统的运行证据 | 静态实现不等于所有环境验证 | 按目标任务运行组件验收，不做全局泛化 |
+| `G04` 地图持续同步 | 初始合同和 bootstrap 记录 | 未来提交是否持续遵守 | 地图可能陈旧 | 每次变更强制追加 CHANGELOG，review 时检查 |
+
+这些缺口不阻断当前工程地图 bootstrap，但限制相应 claim 的置信度。
+
+## 业务地图更新触发器
+
+发生以下任一变化时必须更新本文件：
+
+- 新增、删除、重命名公开 Skill、modifier、用户入口或主要用户场景；
+- 用户可见输出、成功标准、失败状态或授权边界变化；
+- Skill/Module 的职责变化导致用户能力增减；
+- 安装、版本治理、外部能力治理或 CodexMgr 的用户价值/限制变化；
+- 新增或关闭重要业务验证缺口；
+- 工程定位、主要用户或 non-goal 变化。
