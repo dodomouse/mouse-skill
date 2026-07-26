@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -92,6 +93,10 @@ def main() -> int:
         (runtime_artifact_root / sub).mkdir(parents=True, exist_ok=True)
     copy_tree(ASSETS, code_root, args.force, copied, skipped)
     init_db(runtime_artifact_root / "runtime.sqlite")
+    scope_guard = code_root / "scope_guard.py"
+    git_scope = code_root / "git_scope.py"
+    if not scope_guard.is_file() or not git_scope.is_file():
+        raise RuntimeError("deployed runtime is missing Scope Guard Git audit files")
 
     manifest = {
         "status": "PASS",
@@ -103,6 +108,8 @@ def main() -> int:
         "skipped_count": len(skipped),
         "force": args.force,
         "raw_evidence_policy": "artifact-root-only",
+        "scope_guard_sha256": hashlib.sha256(scope_guard.read_bytes()).hexdigest(),
+        "git_scope_sha256": hashlib.sha256(git_scope.read_bytes()).hexdigest(),
     }
     if args.format == "json":
         print(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2))

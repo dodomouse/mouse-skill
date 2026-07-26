@@ -241,6 +241,16 @@ WIZARD_SCOPE_LOCK_SELFTEST = (
 
 )
 
+
+SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
+
+    "scope-guard-runtime-sync-check",
+
+    [sys.executable, "scripts/sync_scope_guard_runtime.py", "--check"],
+
+)
+
+
 TASK_CONTEXT_SESSION_RENEWAL_SELFTEST = (
 
     "task-context-session-renewal-selftest",
@@ -2017,6 +2027,7 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
     PATH_BOUNDARY_SELFTEST,
     VERIFICATION_GATE_SELFTEST,
     WIZARD_SCOPE_LOCK_SELFTEST,
+    SCOPE_GUARD_RUNTIME_SYNC_CHECK,
     COMMUNICATION_ARTIFACT_GATE_SELFTEST,
     HUMAN_OWNERSHIP_GATE_SELFTEST,
     SECURITY_REVIEW_TRIGGER_SELFTEST,

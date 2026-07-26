@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 from verification_gate import trusted_runner
@@ -111,17 +112,61 @@ def check_live_trust_boundary(
 
 def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     problems: list[str] = []
-    deployed = root / "deployed-runtime"
-    deployed.mkdir()
-    for source in source_runtime.glob("*.py"):
-        shutil.copy2(source, deployed / source.name)
-    scope_guard_source = (
-        source_runtime.parents[3]
-        / "internal-runtime"
-        / "scope-lock"
-        / "scope_guard.py"
+    root = root / "deployed-business-project"
+    root.mkdir()
+    subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "runtime@example.invalid"],
+        cwd=root,
+        check=True,
     )
-    shutil.copy2(scope_guard_source, deployed / "scope_guard.py")
+    subprocess.run(
+        ["git", "config", "user.name", "Runtime Test"],
+        cwd=root,
+        check=True,
+    )
+    (root / "src").mkdir()
+    (root / "src" / "feature.py").write_text("value = 'baseline'\n", encoding="utf-8")
+    (root / "src" / "other.py").write_text("value = 'baseline'\n", encoding="utf-8")
+    (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
+    (root / "snapshots").mkdir()
+    (root / "snapshots" / "button.snap").write_text("baseline\n", encoding="utf-8")
+    (root / ".gitignore").write_text(
+        "codex_context/\ncodex_artifact/\n", encoding="utf-8"
+    )
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-m", "baseline"], cwd=root, check=True)
+    initializer = source_runtime.parents[1] / "scripts" / "init_project_runtime.py"
+    initialized = subprocess.run(
+        [
+            sys.executable,
+            str(initializer),
+            "--implementation-root",
+            str(root),
+            "--context-root",
+            str(root / "codex_context"),
+            "--artifact-root",
+            str(root / "codex_artifact"),
+            "--format",
+            "json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if initialized.returncode != 0:
+        return [f"real init_project_runtime.py failed: {initialized.stderr}"]
+    init_manifest = json.loads(initialized.stdout)
+    deployed = Path(init_manifest["runtime_code_root"])
+    for name in ("scope_guard.py", "git_scope.py"):
+        source = source_runtime / name
+        target = deployed / name
+        if (
+            not target.is_file()
+            or hashlib.sha256(source.read_bytes()).digest()
+            != hashlib.sha256(target.read_bytes()).digest()
+        ):
+            problems.append(f"initialized runtime {name} hash mismatch")
     direct_import = subprocess.run(
         [
             sys.executable,
@@ -195,7 +240,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 },
             }
         ],
-        "changed_files": [],
+        "claimed_changed_files": [],
         "allowed_paths": [],
     }
     (root / "verification_fixture.py").write_text(
@@ -208,6 +253,10 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             "    time.sleep(30)\n"
             "elif mode == 'DANGEROUS_OUTPUT':\n"
             "    print('1 passed\\\\n1 failed')\n"
+            "elif mode == 'MUTATE':\n"
+            "    import pathlib\n"
+            "    pathlib.Path(sys.argv[2]).write_text('mutated\\n', encoding='utf-8')\n"
+            "    print('MUTATED')\n"
             "else:\n"
             "    print(mode)\n"
         ),
@@ -243,6 +292,187 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         if result.get("completion_decision") != "pass":
             problems.append("copied runtime did not produce pass")
 
+    session_root = root.parent / "deployed-scope-sessions"
+    contract_root = root.parent / "deployed-contracts"
+    contract_root.mkdir()
+    scope_environment = dict(os.environ)
+    scope_environment["WUYONG_SCOPE_SESSION_ROOT"] = str(session_root)
+
+    def create_scope_session(expected: list[str]) -> dict:
+        scope_contract = {
+            "primary_goal": "deployed Scope Guard audit",
+            "acceptance": [{"id": "deployed"}],
+            "expected_write_paths": expected,
+            "no_touch": ["vendor/"],
+            "change_budget": {
+                "expected_files": expected,
+                "expected_module_roots": ["src"] if expected else [],
+                "expected_module_count": 1 if expected else 0,
+                "material_expansion_signals": [],
+            },
+        }
+        created = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "scope_guard.py"),
+                "create-session",
+                "--repository-root",
+                str(root),
+                "--session-root",
+                str(session_root),
+                "--input-json",
+                json.dumps(scope_contract),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        if created.returncode != 0:
+            raise RuntimeError(created.stdout or created.stderr)
+        return json.loads(created.stdout)
+
+    scoped_session = create_scope_session(["src/feature.py"])
+    (root / "src" / "feature.py").write_text("value = 'fixed'\n", encoding="utf-8")
+    scoped_contract = json.loads(json.dumps(contract))
+    scoped_contract.update(
+        {
+            "scope_session_id": scoped_session["scope_session_id"],
+            "scope_contract_sha256": scoped_session["scope_contract_sha256"],
+            "claimed_changed_files": ["src/feature.py"],
+            "change_scope_map": [
+                {
+                    "file": "src/feature.py",
+                    "acceptance_id": "deployed",
+                    "reason": "requested_change",
+                    "authorization_source": "initial_scope_lock",
+                }
+            ],
+        }
+    )
+    scoped_path = contract_root / "deployed-scoped-contract.json"
+    scoped_path.write_text(json.dumps(scoped_contract), encoding="utf-8")
+    scoped_run = subprocess.run(
+        [
+            sys.executable,
+            str(deployed / "foundationctl.py"),
+            "verification",
+            "run-and-evaluate",
+            "--contract",
+            str(scoped_path),
+            "--repository-root",
+            str(root),
+            "--cwd",
+            str(root),
+            "--format",
+            "json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=scope_environment,
+    )
+    if (
+        scoped_run.returncode != 0
+        or json.loads(scoped_run.stdout).get("completion_decision") != "pass"
+    ):
+        problems.append("initialized runtime did not enforce and pass real scoped Git diff: " + scoped_run.stdout)
+
+    mismatch_session = create_scope_session(["src/other.py"])
+    (root / "src" / "other.py").write_text("value = 'fixed'\n", encoding="utf-8")
+    (root / "src" / "hidden.py").write_text("hidden = True\n", encoding="utf-8")
+    mismatch_contract = json.loads(json.dumps(contract))
+    mismatch_contract.update(
+        {
+            "scope_session_id": mismatch_session["scope_session_id"],
+            "scope_contract_sha256": mismatch_session["scope_contract_sha256"],
+            "claimed_changed_files": ["src/other.py"],
+            "change_scope_map": [
+                {
+                    "file": "src/other.py",
+                    "acceptance_id": "deployed",
+                    "reason": "requested_change",
+                    "authorization_source": "initial_scope_lock",
+                }
+            ],
+        }
+    )
+    mismatch_path = contract_root / "deployed-mismatch-contract.json"
+    mismatch_path.write_text(json.dumps(mismatch_contract), encoding="utf-8")
+    mismatch_run = subprocess.run(
+        [
+            sys.executable,
+            str(deployed / "foundationctl.py"),
+            "verification",
+            "run-and-evaluate",
+            "--contract",
+            str(mismatch_path),
+            "--repository-root",
+            str(root),
+            "--cwd",
+            str(root),
+            "--format",
+            "json",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=scope_environment,
+    )
+    mismatch_result = json.loads(mismatch_run.stdout)
+    if (
+        mismatch_run.returncode == 0
+        or mismatch_result.get("reason") != "changed_file_claim_mismatch"
+    ):
+        problems.append("initialized runtime accepted an omitted actual Git Changed File")
+
+    for target in ("package-lock.json", "snapshots/button.snap"):
+        mutation_session = create_scope_session([])
+        mutation_contract = json.loads(json.dumps(contract))
+        mutation_contract["scope_session_id"] = mutation_session["scope_session_id"]
+        mutation_contract["scope_contract_sha256"] = mutation_session[
+            "scope_contract_sha256"
+        ]
+        mutation_contract["commands"][0]["argv"] = [
+            sys.executable,
+            str(root / "verification_fixture.py"),
+            "MUTATE",
+            str(root / target),
+        ]
+        mutation_contract["commands"][0]["oracle"] = {
+            "type": "output_contains",
+            "all": ["MUTATED"],
+        }
+        mutation_path = contract_root / f"mutation-{target.replace('/', '-')}.json"
+        mutation_path.write_text(json.dumps(mutation_contract), encoding="utf-8")
+        mutation_run = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "foundationctl.py"),
+                "verification",
+                "run-and-evaluate",
+                "--contract",
+                str(mutation_path),
+                "--repository-root",
+                str(root),
+                "--cwd",
+                str(root),
+                "--format",
+                "json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        mutation_result = json.loads(mutation_run.stdout)
+        if (
+            mutation_run.returncode == 0
+            or mutation_result.get("reason")
+            != "verification_command_modified_scope"
+        ):
+            problems.append(f"verification mutation escaped Scope Guard: {target}: " + mutation_run.stdout)
+
     artifact_root = root / "codex_artifact"
     evidence_root = artifact_root / "verification"
     persistent_argv = [
@@ -270,7 +500,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         persistent_argv, check=False, capture_output=True, text=True
     )
     if first.returncode or second.returncode:
-        problems.append("repeated persistent verification failed")
+        problems.append("repeated persistent verification failed: " + first.stdout + second.stdout)
     else:
         first_result = json.loads(first.stdout)
         second_result = json.loads(second.stdout)
@@ -447,8 +677,15 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     time.sleep(1.5)
     if leader_exit_run.returncode == 0:
         problems.append("leader-first exit with live descendants must not pass")
-    if leader_exit_elapsed >= 1.1:
-        problems.append("leader-first exit did not honor the shared deadline")
+    # The end-to-end path now includes real Git audits before and after the
+    # bounded command. The marker below proves that the 1.2 second descendant
+    # did not survive; this outer limit only catches a hung integration path
+    # and deliberately tolerates loaded Windows CI process startup.
+    if leader_exit_elapsed >= 10.0:
+        problems.append(
+            "leader-first exit did not honor the shared deadline: "
+            f"{leader_exit_elapsed:.3f}s"
+        )
     if leader_exit_marker.exists():
         problems.append("leader-first exit grandchild escaped tree cleanup")
 
@@ -637,3 +874,26 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         if invalid_run.returncode == 0:
             problems.append(f"{label} must be rejected")
     return problems
+
+def main() -> int:
+    source_runtime = (
+        Path(__file__).resolve().parents[1]
+        / "wuyong-task-wizard"
+        / "internal-modules"
+        / "wuyong-runtime-foundation"
+        / "assets"
+        / "runtime"
+    )
+    with tempfile.TemporaryDirectory(prefix="verification-deployed-") as temporary:
+        problems = check_deployed_copy(source_runtime, Path(temporary))
+    if problems:
+        print("Verification deployed runtime check: FAIL")
+        for problem in problems:
+            print(f"- {problem}")
+        return 1
+    print("Verification deployed runtime check: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

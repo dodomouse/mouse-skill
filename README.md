@@ -58,8 +58,9 @@ agent 或 worktree。
 写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要支持修改。
 ```
 
-每个 Changed File 必须映射当前 Acceptance；范围外问题只报告、不顺手修复。Direct
-Execution 只在内存中维护该合同，不增加任务号、Artifact、完整 Slice Contract 或用户确认。
+每个真实 Git Changed File 必须映射当前 Acceptance；范围外问题只报告、不顺手修复。
+Scope Session 位于仓库外临时目录，写入前执行 `authorize-path`，Verification 前后重新
+审计 Git Diff；Direct Execution 不增加任务号、Artifact、完整 Slice Contract 或用户确认。
 
 ## 默认执行路径
 
@@ -81,7 +82,7 @@ Direct Execution 默认：
 - 不进入 Managed Workflow，不启动 reviewer agent，不创建 worktree；
 - 当前仓库内的调查、修改、测试和验证连续执行，零额外确认；
 - 只有真实业务歧义或风险边界才暂停询问。
-- Path Allowed 不等于 Task In Scope；任务前 Dirty File 受到保护。
+- Path Allowed 不等于 Task In Scope；任务前 Dirty Patch 受到确定性保护。
 
 只在以下情况向用户显示最多五项的短计划：
 

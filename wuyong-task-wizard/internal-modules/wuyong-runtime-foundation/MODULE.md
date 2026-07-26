@@ -40,6 +40,10 @@ RUNTIME_FOUNDATION_ARTIFACT_ROOT = <ARTIFACT_ROOT>/aiskill-runtime
 
 禁止 raw worker transcript、raw command output、raw test output、binary evidence 或 large JSON dump 写入 codex_context；raw evidence 不得写入 Markdown-only context。
 
+初始化后的 code root 必须包含与 Wizard canonical Hash 一致的 `scope_guard.py` 和
+`git_scope.py`。Verification 在命令前后使用同一临时 Scope Session 审计真实 Git Diff；
+部署 Runtime 不得回退导入 Mouse Skill 源目录，也不得相信调用者自报 Changed Files。
+
 ## Runtime Foundation Components
 
 ### 1. runtime core

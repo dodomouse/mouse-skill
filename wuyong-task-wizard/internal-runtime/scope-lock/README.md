@@ -1,59 +1,89 @@
 # Scope Lock Runtime
 
-本目录是 `wuyong-task-wizard` 的确定性范围守卫，不是 Skill、公开入口或新的认知方法。
+本目录是 `wuyong-task-wizard` 的确定性范围守卫，不是 Skill、公开入口或认知方法。
+Direct Execution 只创建仓库外临时 Scope Session，不创建任务号、`codex_context`、
+`codex_artifact`、Slice Contract 或 Worktree。
 
-Scope Lock 遵循一个边界：
-
-```text
-读取可以扩大到理解问题所需的范围；
-写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要支持修改。
-```
-
-Direct Execution 在第一次写入前只需在内存中形成轻量 Scope Lock，不创建任务号、
-`codex_context`、`codex_artifact`、Slice Contract 或 Worktree。Managed Workflow
-仍可使用完整 Slice Contract，并在收口时把 Changed File 交给同一个 Scope Guard。
-
-## 输入与输出
-
-`scope_guard.py` 接收 JSON Scope Lock，核心输入为：
-
-- `primary_goal`
-- `acceptance`
-- `expected_write_paths`
-- `no_touch`
-- `preexisting_dirty_files`
-- `changed_files`
-- `change_scope_map`
-
-`change_scope_map` 的 `reason` 只允许：
+## 事实链
 
 ```text
-requested_change
-required_support
-test_for_requested_behavior
+create-session
+  → 真实 Git Scope Baseline
+authorize-path
+  → 首次修改预期路径外文件前授权
+audit-diff
+  → 真实 Git Diff、Claim、Acceptance、Dirty Patch 和预算审计
+Verification Gate
+  → 命令前审计 → 执行 → 命令后重新审计
 ```
 
-输出状态为：
+`git_scope.py` 使用无 Shell 拼接的 Git argv 和 `-z` 输出，记录仓库根、HEAD、staged、
+unstaged、untracked、rename/delete 和任务前 Patch 指纹。所有合同路径必须是仓库相对
+POSIX 路径；绝对路径和 `..` 被拒绝。大小写语义来自仓库 `core.ignorecase` 或平台，
+`no_touch` 的 `vendor/` 形式递归匹配全部子路径。
+
+最终 `actual_changed_files` 由当前 Git 状态与基线指纹计算。任务前 Dirty File 未变化时
+不算本任务 Diff；被修改时默认阻断。明确目标 Dirty File只有在授权原因存在、基线
+Patch 原子仍是最终 Patch 的子集时才能通过，否则返回 `needs_user_decision`。
+
+## 修改授权
+
+Scope Map 仅允许三种 reason：
 
 ```text
-in_scope | scope_expansion_required | out_of_scope | blocked
+requested_change | required_support | test_for_requested_behavior
 ```
 
-优先级为 `blocked`、`scope_expansion_required`、`out_of_scope`、`in_scope`。
-命中 `no_touch` 或未授权的任务前 Dirty File 时阻断；缺少 Acceptance 映射或 reason
-非法时判为 `out_of_scope`；未授权的物质范围扩展判为
-`scope_expansion_required`。
+每项还必须声明：
 
-`expected_write_paths` 是当前任务预计修改的具体文件集合，不是目录级通行证。
-`allowed_paths` 只回答“能否访问”，Scope Lock 回答“是否应该修改”，二者必须同时满足。
+```text
+authorization_source:
+  explicit_user_scope
+  initial_scope_lock
+  deterministic_test_companion
+  authorized_scope_expansion
+causal_evidence:
+  type:
+  reference:
+```
 
-## 命令
+普通生产源码不能仅凭 `required_support` 自动扩展。预期文件外只自动识别确定性测试伴随
+文件和真实 rename pair；其他源码、公共合同、配置、新模块、依赖、构建、CI、数据库、
+协议与发布文件必须在写入前获得 Material Scope Expansion 授权。
+
+`change_budget.expected_files` 必须与初始文件集合一致；
+`expected_module_roots`、`expected_module_count` 和 Material signals 都实际参与判定。
+文件数量本身仍只作为风险信号。
+
+## CLI
 
 ```bash
-python3 wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py \
-  --input-file scope-lock.json
+python3 scope_guard.py create-session \
+  --repository-root <repo> --input-file <scope-lock.json>
+
+python3 scope_guard.py authorize-path \
+  --scope-session-id <id> --input-file <path-authorization.json>
+
+python3 scope_guard.py audit-diff \
+  --scope-session-id <id> --input-file <diff-claim.json>
 ```
 
+`authorize-path` 会检查目标是否已经发生变化，禁止“先修改、后补授权”。
+`audit-diff` 比较 `actual_changed_files` 与 `claimed_changed_files`；不一致返回
+`changed_file_claim_mismatch` 以及漏报和虚报文件。最终或 Verification 后审计会清理
+临时 Session，关闭后的 session id 不能复用。
+
+## Runtime 部署
+
+canonical 文件是本目录的 `scope_guard.py` 和 `git_scope.py`。Runtime Foundation 中的
+同名文件由 `scripts/sync_scope_guard_runtime.py` 物化；`--check` 必须验证 SHA-256
+完全一致。`init_project_runtime.py` 复制 Runtime assets，并在 manifest 返回两个 Hash。
+
+最低验证：
+
 ```bash
-python3 wuyong-task-wizard/internal-runtime/scope-lock/selftest.py
+python3 scripts/sync_scope_guard_runtime.py --check
+python3 scripts/run_wizard_scope_lock_selftest.py
+python3 test/test_wizard_scope_lock.py
+python3 scripts/verification_deployed_copy_check.py
 ```

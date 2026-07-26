@@ -12,6 +12,11 @@ Acceptance 修改。`allowed_paths=src/` 不授权修改 `src/` 下任意文件�
 或 `test_for_requested_behavior`。命中 `no_touch` 或未授权任务前 Dirty File 时即使路径
 允许也必须阻断。
 
+Scope 路径必须是仓库相对 POSIX 路径；拒绝绝对路径和 `..`。`no_touch` 中以 `/`
+结尾的项目递归覆盖全部子路径。预期文件外的首次写入必须先通过 `authorize-path`；
+最终以真实 Git `actual_changed_files` 为事实，调用者 Claim、同一 Acceptance 或
+`required_support` 标签均不能扩大 Path Scope。
+
 缺少 IMPLEMENTATION_ROOT、TASK_CONTEXT_ROOT、CONTEXT_ROOT、ARTIFACT_ROOT、KNOWLEDGE_ROOT、allowed paths 或 no-touch paths 时，默认 readonly、block 或 needs_user_decision。
 
 禁止越权写 no-touch paths；禁止 raw evidence 进入 Markdown context。

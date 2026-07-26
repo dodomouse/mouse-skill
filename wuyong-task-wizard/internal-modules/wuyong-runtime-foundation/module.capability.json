@@ -18,7 +18,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION"
     },
-    "version": "0.5"
+    "version": "0.6"
   },
   "risk": {
     "forbidden_operations": [
@@ -150,13 +150,18 @@
       "python3 scripts/validate_internal_modules.py",
       "python3 scripts/build_internal_module_registry.py --check",
       "python3 scripts/run_internal_module_routing_selftest.py",
-      "python3 scripts/run_routing_consistency_selftest.py"
+      "python3 scripts/run_routing_consistency_selftest.py",
+      "python3 scripts/sync_scope_guard_runtime.py --check",
+      "python3 scripts/verification_deployed_copy_check.py"
     ],
     "required_files": [
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/README.md",
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md",
       "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION",
-      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/module.capability.json"
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/scope_guard.py",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/git_scope.py",
+      "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/init_project_runtime.py"
     ],
     "required_markers": [
       "name:",

@@ -632,12 +632,18 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             "commands",
             "command_results",
             "evidence",
+            "claimed_changed_files",
             "changed_files",
             "allowed_paths",
             "primary_goal",
+            "scope_session_id",
+            "scope_contract_sha256",
             "expected_write_paths",
+            "expected_write_roots",
             "no_touch",
-            "preexisting_dirty_files",
+            "authorized_dirty_files",
+            "authorized_dirty_file_reason",
+            "authorized_scope_expansions",
             "change_scope_map",
             "change_budget",
         },
@@ -680,25 +686,23 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             if (
                 not isinstance(value, list)
                 or not value
-                or not all(
-                    isinstance(item, str) and item.strip() for item in value
-                )
+                or not all(isinstance(item, str) and item.strip() for item in value)
                 or len(value) != len(set(value))
             ):
                 raise VerificationRuntimeError(
                     f"acceptance_criteria[{index}].{field} must be a unique non-empty string array"
                 )
     for field in (
+        "claimed_changed_files",
         "changed_files",
         "allowed_paths",
         "expected_write_paths",
         "no_touch",
-        "preexisting_dirty_files",
+        "authorized_dirty_files",
+        "authorized_scope_expansions",
     ):
         value = contract.get(field, [])
-        if not isinstance(value, list) or not all(
-            isinstance(item, str) for item in value
-        ):
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise VerificationRuntimeError(f"{field} must be a string array")
     change_scope_map = contract.get("change_scope_map", [])
     if not isinstance(change_scope_map, list) or not all(
@@ -718,24 +722,37 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
         raise VerificationRuntimeError(
             "run-and-evaluate rejects caller-supplied evidence"
         )
+    claimed = contract.get("claimed_changed_files")
+    if claimed is None:
+        claimed = contract.get("changed_files") or []
     payload = {
         "acceptance_criteria": deepcopy(criteria),
         "command_results": [],
         "evidence": [],
-        "changed_files": deepcopy(contract.get("changed_files") or []),
+        "claimed_changed_files": deepcopy(claimed),
         "allowed_paths": deepcopy(contract.get("allowed_paths") or []),
         "primary_goal": str(contract.get("primary_goal") or "").strip(),
+        "scope_session_id": str(contract.get("scope_session_id") or "").strip(),
+        "scope_contract_sha256": str(
+            contract.get("scope_contract_sha256") or ""
+        ).strip(),
         "expected_write_paths": deepcopy(contract.get("expected_write_paths") or []),
+        "expected_write_roots": deepcopy(contract.get("expected_write_roots") or []),
         "no_touch": deepcopy(contract.get("no_touch") or []),
-        "preexisting_dirty_files": deepcopy(
-            contract.get("preexisting_dirty_files") or []
+        "authorized_dirty_files": deepcopy(
+            contract.get("authorized_dirty_files") or []
+        ),
+        "authorized_dirty_file_reason": deepcopy(
+            contract.get("authorized_dirty_file_reason") or {}
+        ),
+        "authorized_scope_expansions": deepcopy(
+            contract.get("authorized_scope_expansions") or []
         ),
         "change_scope_map": deepcopy(change_scope_map),
     }
     if change_budget is not None:
         payload["change_budget"] = deepcopy(change_budget)
     return payload
-
 
 def _mark_temporary_evidence_cleaned(result: dict[str, Any]) -> None:
     for field in ("accepted_evidence", "rejected_evidence"):
@@ -749,6 +766,88 @@ def _mark_temporary_evidence_cleaned(result: dict[str, Any]) -> None:
     result["evidence_lifecycle"] = "temporary-cleaned"
 
 
+def _scope_blocked_result(
+    reason: str,
+    audit: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "status": "BLOCKED",
+        "completion_decision": "blocked",
+        "verification_status": "blocked",
+        "reason": reason,
+        "scope_audit": dict(audit or {}),
+        "command_results": [],
+        "accepted_evidence": [],
+    }
+
+
+def _scope_unverified_result(
+    reason: str,
+    audit: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "status": "UNVERIFIED",
+        "completion_decision": "unverified",
+        "verification_status": "unverified",
+        "reason": reason,
+        "scope_audit": dict(audit or {}),
+        "command_results": [],
+        "accepted_evidence": [],
+    }
+
+
+def _apply_audit_to_payload(
+    payload: dict[str, Any],
+    audit: Mapping[str, Any],
+) -> None:
+    contract = audit.get("scope_contract")
+    if not isinstance(contract, Mapping):
+        contract = {}
+    payload.update(
+        {
+            "scope_session_id": audit.get("scope_session_id", ""),
+            "baseline_head_sha": audit.get("baseline_head_sha", ""),
+            "baseline_dirty_snapshot_hash": audit.get(
+                "baseline_dirty_snapshot_hash", ""
+            ),
+            "scope_contract_sha256": audit.get("scope_contract_sha256", ""),
+            "actual_changed_files": list(audit.get("actual_changed_files") or []),
+            "actual_diff_source": "git_scope_session",
+            "expected_write_paths": deepcopy(
+                contract.get("expected_write_paths") or []
+            ),
+            "expected_write_roots": deepcopy(
+                contract.get("expected_write_roots") or []
+            ),
+            "no_touch": deepcopy(contract.get("no_touch") or []),
+            "preexisting_dirty_files": list(
+                audit.get("preexisting_dirty_files") or []
+            ),
+            "authorized_dirty_files": deepcopy(
+                contract.get("authorized_dirty_files") or []
+            ),
+            "authorized_dirty_file_reason": deepcopy(
+                contract.get("authorized_dirty_file_reason") or {}
+            ),
+            "authorized_scope_expansions": deepcopy(
+                contract.get("authorized_scope_expansions") or []
+            ),
+            "change_budget": deepcopy(contract.get("change_budget") or {}),
+            "dirty_patch_preservation": deepcopy(
+                audit.get("actual_diff", {}).get("dirty_patch_preservation") or {}
+            ),
+            "renamed_files": deepcopy(
+                audit.get("actual_diff", {}).get("renamed_files") or []
+            ),
+            "path_authorizations": [
+                item.get("file")
+                for item in audit.get("scope_audit_path_authorizations", [])
+                if isinstance(item, Mapping) and item.get("file")
+            ],
+        }
+    )
+
+
 def _execute(
     contract: dict[str, Any],
     repository_root: Path,
@@ -759,6 +858,57 @@ def _execute(
     specs = _execution_specs(contract)
     payload = _gate_payload(contract)
     payload["repository_root"] = str(repository_root)
+    session_id = str(payload.get("scope_session_id") or "")
+    auto_session = False
+    if not session_id:
+        if payload["claimed_changed_files"]:
+            snapshot = gate.scope_guard.git_scope.capture_git_snapshot(
+                repository_root
+            )
+            if snapshot.get("scope_baseline_status") != "available":
+                return _scope_unverified_result(
+                    "non_git_changed_files_cannot_be_verified",
+                    snapshot,
+                )
+            return _scope_blocked_result("scope_session_required_for_changed_files")
+        created = gate.scope_guard.create_session(
+            repository_root,
+            {
+                "primary_goal": payload["primary_goal"] or "read-only verification",
+                "acceptance": payload["acceptance_criteria"],
+                "expected_write_paths": [],
+                "no_touch": [],
+                "change_budget": {
+                    "expected_files": [],
+                    "expected_module_roots": [],
+                    "expected_module_count": 0,
+                    "material_expansion_signals": [],
+                },
+            },
+        )
+        if created.get("scope_baseline_status") == "available":
+            session_id = str(created["scope_session_id"])
+            payload["scope_session_id"] = session_id
+            payload["scope_contract_sha256"] = created["scope_contract_sha256"]
+            auto_session = True
+        else:
+            payload["actual_changed_files"] = []
+            payload["actual_diff_source"] = "non_git_read_only"
+    pre_audit: dict[str, Any] | None = None
+    if session_id:
+        pre_audit = gate.scope_guard.audit_diff(
+            session_id,
+            claimed_changed_files=list(payload["claimed_changed_files"]),
+            change_scope_map=list(payload["change_scope_map"]),
+            scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
+            phase="pre_verification",
+        )
+        if pre_audit.get("status") != "in_scope":
+            return _scope_blocked_result(
+                str(pre_audit.get("reason") or "scope_audit_failed"),
+                pre_audit,
+            )
+        _apply_audit_to_payload(payload, pre_audit)
     context_sha256 = gate.trusted_runner.verification_context_sha256(payload)
     capabilities: dict[str, object] = {}
     for spec in specs:
@@ -780,13 +930,32 @@ def _execute(
         payload["command_results"].append(run.command_result)
         payload["evidence"].append(run.evidence)
         capabilities[spec["id"]] = run.capability
+    if session_id:
+        post_audit = gate.scope_guard.audit_diff(
+            session_id,
+            claimed_changed_files=list(payload["claimed_changed_files"]),
+            change_scope_map=list(payload["change_scope_map"]),
+            scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
+            phase="post_verification",
+        )
+        pre_files = list((pre_audit or {}).get("actual_changed_files") or [])
+        post_files = list(post_audit.get("actual_changed_files") or [])
+        if post_audit.get("status") != "in_scope" or pre_files != post_files:
+            result = _scope_blocked_result(
+                "verification_command_modified_scope",
+                post_audit,
+            )
+            result["pre_verification_actual_changed_files"] = pre_files
+            result["post_verification_actual_changed_files"] = post_files
+            return result
     result = gate.evaluate_verification_gate(
         payload,
         trusted_capabilities=capabilities,
     )
     result["status"] = result["completion_decision"].upper()
+    if auto_session:
+        result["scope_session_lifecycle"] = "temporary-closed"
     return result
-
 
 def run_and_evaluate(
     contract_path: Path,

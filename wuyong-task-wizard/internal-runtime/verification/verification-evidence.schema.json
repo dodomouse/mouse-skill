@@ -91,11 +91,15 @@
         }
       }
     },
-    "changed_files": {"type": "array", "items": {"type": "string"}},
+    "actual_changed_files": {"type": "array", "items": {"type": "string"}},
+    "claimed_changed_files": {"type": "array", "items": {"type": "string"}},
     "allowed_paths": {"type": "array", "items": {"type": "string"}},
+    "scope_session_id": {"type": "string"},
+    "baseline_head_sha": {"type": "string"},
     "expected_write_paths": {"type": "array", "items": {"type": "string"}},
     "no_touch": {"type": "array", "items": {"type": "string"}},
     "preexisting_dirty_files": {"type": "array", "items": {"type": "string"}},
+    "authorized_dirty_files": {"type": "array", "items": {"type": "string"}},
     "change_scope_map": {
       "type": "array",
       "items": {"$ref": "../scope-lock/change-scope-map.schema.json#/$defs/change_scope_entry"}

@@ -16,7 +16,7 @@ description: 内部统一权限闸门：在写文件、shell、git、browser、t
 ## 核心约束
 
 - Lazy Load：只有当前 route / phase 需要时才读取本 module 的 `MODULE.md`、references 或 templates。
-- 用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”等工程动词时，只授权当前目标仓库内完成该明确目标所不可缺少的最小读取、写入和验证。该授权不包括相邻问题修复，未请求的清理、格式化或重构，依赖、构建、CI、文档或发布调整，为未来扩展增加抽象，或无法映射到当前 Acceptance 的修改。所有写入必须通过当前 Scope Lock；普通范围判断不需要逐项二次确认。
+- 用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”等工程动词时，只授权当前目标仓库内完成该明确目标所不可缺少的最小读取、写入和验证。该授权不包括相邻修复、清理/格式化、依赖/构建/CI/文档/发布、未来抽象或无法映射 Acceptance 的修改。所有写入必须通过真实 Git Scope Baseline、写入前文件授权和实际 Diff Audit；模型声明 `required_support` 不构成授权。
 - 普通允许决策可仅内部记录：`decision=allow`、`authorization_source=explicit-user-engineering-request`、`scope=current-repository-minimum-required-only`。
 - 只有仓库外写入、凭据/系统配置、生产、不可逆迁移、大规模数据删除、付费服务、目标仓库不明、业务冲突或未授权发布动作需要用户决策。force push 始终 block。
 - 用户已明确 commit/push 时，该原始指令就是对应动作授权；仍需 Verification、范围与 no-force-push 检查，但不重复询问同一意图。

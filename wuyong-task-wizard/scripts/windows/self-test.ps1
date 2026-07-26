@@ -76,6 +76,24 @@ foreach ($marker in @(
 
 $parserPath = Join-Path $skillDir "scripts\parse_task_wizard_activation.py"
 $launcher = Get-Command py -ErrorAction SilentlyContinue
+$previousPythonIoEncoding = $env:PYTHONIOENCODING
+try {
+  $env:PYTHONIOENCODING = "gbk"
+  $encodingProbe = [string][char]0xFFFD
+  if ($launcher) {
+    & $launcher.Source -3 $parserPath $encodingProbe | Out-Null
+  } else {
+    $python = Get-Command python -ErrorAction Stop
+    & $python.Source $parserPath $encodingProbe | Out-Null
+  }
+  if ($LASTEXITCODE -ne 0) { throw "Activation parser failed under a GBK stdout locale" }
+} finally {
+  if ($null -eq $previousPythonIoEncoding) {
+    Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue
+  } else {
+    $env:PYTHONIOENCODING = $previousPythonIoEncoding
+  }
+}
 if ($launcher) {
   $legacyJson = & $launcher.Source -3 $parserPath "use Superpowers to complete task"
 } else {

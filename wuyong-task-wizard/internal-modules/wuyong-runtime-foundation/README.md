@@ -1,6 +1,6 @@
 # wuyong-runtime-foundation
 
-当前版本 `0.4` 在既有真实委派、冲突控制、Worktree 和恢复能力上，新增同进程 Verification 生产入口、确定性输出 oracle、不可覆盖 evidence 与严格 execution contract。worker result 与 cache 始终只是 Verification Gate 的 evidence input。
+当前版本 `0.6` 提供同进程 Verification、真实 Git Scope Session、命令前后 Diff Audit、确定性输出 oracle 与不可覆盖 evidence。worker result、调用者 Changed File Claim 和 cache 都不能替代实际 Git 事实或 Verification Gate。
 
 wuyong-runtime-foundation 是 aiskill 的共享运行基础设施层。它提供 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives，供 wizard、habit、playdown、workflow-runtime、code-map 和 codereview 按需调用。
 
@@ -21,6 +21,7 @@ python3 wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/in
 - code root：`<IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/`
 - artifact root：`<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/`
 - CLI：`python3 <IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/foundationctl.py <subcommand>`
+- Scope Guard：初始化 manifest 必须返回 `scope_guard.py`、`git_scope.py` 的 SHA-256；部署 Hash 与 canonical 源必须一致。
 
 建议所有非 init 命令显式传入统一 runtime root：
 
@@ -36,6 +37,8 @@ python3 <IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/foundation
 
 ```bash
 bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh
+python3 scripts/sync_scope_guard_runtime.py --check
+python3 scripts/verification_deployed_copy_check.py
 python3 scripts/validate_skills.py
 python3 scripts/wuyong_skill_versions.py verify
 python3 scripts/validate_skill_capabilities.py

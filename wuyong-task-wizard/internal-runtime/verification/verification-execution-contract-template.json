@@ -22,15 +22,20 @@
       }
     }
   ],
-  "changed_files": [],
+  "scope_session_id": "",
+  "scope_contract_sha256": "",
+  "claimed_changed_files": [],
   "allowed_paths": [],
   "primary_goal": "",
   "expected_write_paths": [],
   "no_touch": [],
-  "preexisting_dirty_files": [],
+  "authorized_dirty_files": [],
+  "authorized_dirty_file_reason": {},
+  "authorized_scope_expansions": [],
   "change_scope_map": [],
   "change_budget": {
     "expected_files": [],
+    "expected_module_roots": [],
     "expected_module_count": 0,
     "material_expansion_signals": []
   }

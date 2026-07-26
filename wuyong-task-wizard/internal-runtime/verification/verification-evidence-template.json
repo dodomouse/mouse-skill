@@ -10,10 +10,14 @@
   ],
   "command_results": [],
   "evidence": [],
-  "changed_files": [],
+  "scope_session_id": "",
+  "baseline_head_sha": "",
+  "actual_changed_files": [],
+  "claimed_changed_files": [],
   "allowed_paths": [],
   "expected_write_paths": [],
   "no_touch": [],
   "preexisting_dirty_files": [],
+  "authorized_dirty_files": [],
   "change_scope_map": []
 }

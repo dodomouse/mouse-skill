@@ -46,69 +46,74 @@ notice: Superpowers 支持已移除，本任务使用 Wizard 内建的严格工�
 ```
 ## Scope Lock / 禁止支线任务
 
-Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效。核心原则是：
+Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效：
 
 ```text
 读取可以扩大到理解问题所需的范围；
-写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要支持修改。
+写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要修改。
 ```
-读取范围可以覆盖理解任务所需的调用链、依赖、配置和测试，但读取权限不能自动转化为写入权限。只允许实施用户明确要求的结果和不可缺少的最小支持修改。每个 Changed File 必须映射到当前任务的一项 Acceptance；无法映射的修改属于 `out_of_scope`。相邻问题、旧问题、Warning、技术债和改进机会只能报告，不得自动转化为当前任务，也不得以最佳实践、一致性、未来扩展或代码整洁为理由扩大写入。
 
-### 轻量内存合同
+读取权限、Path Allowed 和目录访问权都不等于 Task In Scope。每个实际 Changed File
+必须通过 `change_scope_map` 映射当前 Acceptance；相邻问题、旧失败、Warning、技术债、清理、最佳实践和未来
+扩展只报告，不转成当前任务。
 
-所有写任务在第一次写入前必须在内存中形成：
+### 真实 Git 基线与临时 Session
+
+第一次写入前必须调用 `internal-runtime/scope-lock/scope_guard.py create-session`。它以无
+Shell 拼接的 Git argv 和 `-z` 输出记录仓库根、HEAD、staged、unstaged、untracked、
+rename/delete、任务前 Dirty File 与 Patch 指纹，并绑定随机 `scope_session_id`。
 
 ```yaml
 scope_lock:
   primary_goal:
-  explicit_deliverables: []
   acceptance: []
   expected_write_paths: []
-  allowed_change_kinds:
-    - requested_change
-    - required_support
-    - test_for_requested_behavior
+  expected_write_roots: []       # 仅显式 recursive=true 时使用
   no_touch: []
-  preexisting_dirty_files: []
-  expansion_policy: stop-before-material-expansion
-  out_of_scope_policy: report-only
+  authorized_dirty_files: []
+  authorized_dirty_file_reason: {}
 change_budget:
   expected_files: []
+  expected_module_roots: []
   expected_module_count:
   material_expansion_signals: []
 ```
-Direct Execution 不把合同写入文件，不分配任务号，不向用户展示，也不因 Scope Lock 进入 Managed Workflow、创建 Artifact 或 Worktree。文件数量只作为风险信号，不能单独决定越界；重点检查是否跨业务模块、引入新合同/依赖，或把局部修改变成架构改造。
-开始写入前读取 `git status --short`、`git diff --name-only` 和 `git diff --cached --name-only`，记录 `preexisting_dirty_files`。不得覆盖、格式化、还原或删除无关 Dirty File。任务必须修改同一 Dirty File 时，只有能安全保留用户改动才可继续；无法安全区分时请求一次最小决策。撤销本任务的越界修改只能撤销本任务新增部分，不得用整文件 restore/checkout 清除用户改动。
-### `required_support`
 
-只有同时满足以下条件才可归类为 `required_support`：
+所有合同路径必须是仓库相对 POSIX 路径；拒绝绝对路径、`..` 和未规范化路径。路径大小写
+按实际仓库/平台语义判断；`no_touch: [vendor/]` 阻止全部子路径。Direct Execution 的
+Session 只在宿主内存或仓库外系统临时目录存在，结束即清理；不创建任务号、Artifact、
+完整 Slice Contract、Worktree 或 Managed Workflow。
 
-1. 不修改它就无法满足当前明确 Acceptance，或当前请求会因此无法编译、运行或通过直接相关测试；
-2. 修改位于当前目标的同一直接因果链；
-3. 不引入新业务行为、公共 API、依赖、数据库 Schema/Migration、构建/CI/发布配置或新业务模块；
-4. 不是为了整洁、一致性、最佳实践、未来扩展、降低技术债、提升质量或改善架构。
+### 写入前授权
 
-“顺手优化”“顺手清理”“附近也有问题”“这样更优雅/统一”“为了以后扩展”“提升质量”等理由不能归类为 `required_support`。
+`expected_write_paths` 是具体文件集合，不是目录通行证。首次准备修改集合外文件时必须先
+调用 `authorize-path`；目标已经变化时拒绝补授权。仅确定性测试伴随文件、真实 rename
+pair、已由工具证明且处于用户授权集合内的伴随文件可以自动加入。普通生产源码、公共
+接口、配置、新模块或跨域文件即使声明 `required_support` 也返回
+`scope_expansion_required`，必须在写入前请求一次最小 Material Expansion 授权。
 
-### 写入前 Scope Expansion Gate
+Scope Map 的 reason 仍只允许
+`requested_change|required_support|test_for_requested_behavior`，并必须增加
+`authorization_source`。允许来源仅为
+`explicit_user_scope|initial_scope_lock|deterministic_test_companion|authorized_scope_expansion`。
+`required_support` 还必须有非空、可验证的 `causal_evidence`；模型文本、同一 Acceptance、
+“相关修改”、整洁或最佳实践不能作为授权。
 
-准备修改 `expected_write_paths` 之外的文件时先判定：
+任务前 Dirty File 默认阻断。只有它是用户明确目标、确实必须修改、保存了基线 Patch
+Hash、最终能确定性证明原 Patch 仍保留且没有整文件 restore/checkout/覆盖时才可授权；
+否则返回 `needs_user_decision`。禁止 `git reset --hard`，也不得自动 restore/checkout。
 
-- 仅当修改纯机械、范围小、与 Acceptance 有直接因果关系、不增加行为/公共合同/依赖，且不涉及构建、CI、数据库、发布或跨业务模块时，才可自动加入 Scope Lock，并记录 `file`、`acceptance_id`、`reason` 和 `classification: required_support`。
-- 新模块、新业务行为、新公共 API/依赖、Schema/Migration、构建/CI/发布配置、跨业务域、文件范围明显异常、改变原需求边界或修改未授权 Dirty File，属于 Material Scope Expansion。必须在写入前停止，并只请求一次最小授权：
+### 实际 Diff 与预算
 
-```yaml
-scope_expansion_request:
-  blocked_acceptance:
-  required_additional_scope:
-  files_or_modules:
-  reason:
-  risk:
-```
+最终调用 `audit-diff`，从真实 Git 状态计算 `actual_changed_files`，并与调用者的
+`claimed_changed_files` 精确比较。漏报或虚报返回 `changed_file_claim_mismatch`。
+Guard 只以 actual diff 做 `no_touch`、Dirty、Acceptance、reason、授权来源、模块根和
+Material Expansion 判定。`expected_files` 必须与初始文件集合一致；
+`expected_module_roots` 和 `expected_module_count` 必须实际执行，文件数量不能单独决定
+越界。
 
-- 非必要额外改动不询问、不实施，加入 `out_of_scope_findings`，只在确有价值时于最终报告中简短说明。
-
-除非用户明确要求或 Acceptance 明确包含，否则不得修复无关 Bug/失败测试、清理全部 Warning、仓库级格式化、批量重命名/移动目录、重构相邻模块、增加公共抽象/通用工具/Fallback/兼容层/扩展点/日志监控、做性能优化或安全加固、更新依赖/锁文件/构建/CI/发布配置/README/架构文档/知识库/Changelog/Release Notes，或删除无关死代码。测试文件可为当前行为修改，但只能覆盖当前 Acceptance。只读任务必须保持 `changed_files == []`。
+非 Git 项目必须返回 `scope_baseline_status: unavailable`；有写入且宿主不能提供可信
+变化列表时最终最多 `unverified`。范围外发现不询问、不实施，只在确有价值时报告。
 
 ## Execution Decision
 
@@ -242,27 +247,21 @@ result_reference:
 
 ## Verification Gate
 
-未运行能够证明 Acceptance 的实际验证，不得写完成。每项 Acceptance 必须映射到真实命令、完整退出码和可定位 Evidence；Build、Lint、Typecheck、Test 或其他必要验证任一失败时，不得写 pass。
+未运行能够证明 Acceptance 的实际验证，不得写完成。每项 Acceptance 必须映射到真实命令、
+完整退出码和 Evidence。Verification Context
+Hash 必须绑定 `scope_session_id`、基线 HEAD、actual/claimed Changed Files、Scope Map、
+expected paths、`no_touch` 和授权 Dirty Files。
 
-Verification Gate 同时接收 `changed_files` 与 `change_scope_map`，并调用 `internal-runtime/scope-lock/` 做 Diff Scope Audit。必须满足：
+运行验证命令前先执行真实 `audit-diff`；非 `in_scope` 时不运行昂贵 Full Test。命令结束
+后重新读取 Git Diff，防止格式化、代码生成、Lock File、Snapshot 或测试输出修改源码。
+前后 Diff 不一致时返回 `completion_decision: blocked`、
+`reason: verification_command_modified_scope`。Changed File claim 不一致返回
+`changed_file_claim_mismatch`；未映射文件、`no_touch`、未授权 Dirty File、非法 reason/
+authorization source、未授权 Material Expansion 同样不得 `pass`。
 
-```text
-changed_files - mapped_files == empty
-```
-
-否则输出 `completion_decision: blocked`、`reason: unmapped_changed_files`。Changed File 缺少 Acceptance、命中 `no_touch`、属于未授权任务前 Dirty File、reason 不属于 `requested_change|required_support|test_for_requested_behavior`、存在未授权 Material Scope Expansion，或 Scope Guard 返回 `scope_expansion_required|out_of_scope|blocked` 时均不得 `pass`。
-
-`allowed_paths` 或 Path Boundary 只回答“能不能访问”，不回答“该不该修改”；整个允许目录不能被视为任务范围。Path Boundary 与 Scope Lock 必须同时满足。
-
-允许的结果：
-
-```text
-pass | partial | blocked | unverified | waived_by_user
-```
-
-`pass` 表示所有 Acceptance 均有真实通过证据；`partial` 表示只证明部分 Acceptance；`blocked` 表示权限、路径、环境或外部状态阻断；`unverified` 表示未运行或证据不足；`waived_by_user` 只标记用户明确豁免的范围，不等于验证通过。
-
-Worker result、cache、计划、checklist、AI 自评或单独的 exit 0 都只是候选输入，不能替代 Acceptance-Evidence 映射。有 Diff 时做风险相称的影响检查；安全敏感 Diff 触发安全与负向测试审查。
+允许结果是 `pass|partial|blocked|unverified|waived_by_user`。Path Boundary 只回答能否
+访问，Scope Lock 回答是否应该修改，两者必须同时通过。Worker、cache、计划、checklist、
+AI 自评或单独 exit 0 不能替代 Acceptance-Evidence 映射。
 
 ## Final Reporting
 

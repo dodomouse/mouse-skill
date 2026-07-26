@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sys
 from typing import Any, Mapping
 
@@ -15,13 +15,7 @@ TRUSTED_RUNNER_MODULE_PATH = (
     Path(__file__).resolve().parent
     / "trusted_command_runner.py"
 )
-SCOPE_GUARD_MODULE_PATH = (
-    Path(__file__).resolve().parents[4]
-    / "internal-runtime"
-    / "scope-lock"
-    / "scope_guard.py"
-)
-SCOPE_GUARD_FALLBACK_PATH = Path(__file__).resolve().with_name("scope_guard.py")
+SCOPE_GUARD_MODULE_PATH = Path(__file__).resolve().with_name("scope_guard.py")
 
 
 def _load_trusted_runner_module() -> Any:
@@ -46,14 +40,10 @@ def _load_scope_guard_module() -> Any:
     existing = sys.modules.get(name)
     if existing is not None:
         return existing
-    module_path = (
-        SCOPE_GUARD_MODULE_PATH
-        if SCOPE_GUARD_MODULE_PATH.is_file()
-        else SCOPE_GUARD_FALLBACK_PATH
-    )
+    module_path = SCOPE_GUARD_MODULE_PATH
     spec = importlib.util.spec_from_file_location(name, module_path)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load Scope Guard: {module_path}")
+        raise RuntimeError(f"cannot load colocated Scope Guard: {module_path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -81,18 +71,24 @@ def _inside(path: Path, base: Path) -> bool:
         return False
 
 
-def _path_violations(changed_files: list[str], allowed_paths: list[str]) -> list[str]:
+def _path_violations(
+    changed_files: list[str],
+    allowed_paths: list[str],
+    repository_root: str,
+) -> list[str]:
     if not allowed_paths:
         return []
-    allowed = [Path(path) for path in allowed_paths]
-    return [
-        raw
-        for raw in changed_files
-        if not any(
-            Path(raw).resolve() == base.resolve() or _inside(Path(raw), base)
-            for base in allowed
-        )
+    root = Path(repository_root).resolve() if repository_root else Path.cwd().resolve()
+    allowed = [
+        path.resolve() if path.is_absolute() else (root / path).resolve()
+        for path in (Path(raw) for raw in allowed_paths)
     ]
+    violations: list[str] = []
+    for raw in changed_files:
+        candidate = (root / Path(*PurePosixPath(raw).parts)).resolve()
+        if not any(candidate == base or _inside(candidate, base) for base in allowed):
+            violations.append(raw)
+    return violations
 
 
 def _list(value: Any) -> list[Any]:
@@ -404,16 +400,32 @@ def evaluate_verification_gate(
     criteria = _list(payload.get("acceptance_criteria"))
     command_items = _list(payload.get("command_results"))
     evidence_items = _list(payload.get("evidence"))
-    changed_files = [str(item) for item in _list(payload.get("changed_files"))]
+    actual_changed_files = [
+        str(item) for item in _list(payload.get("actual_changed_files"))
+    ]
+    claimed_changed_files = [
+        str(item) for item in _list(payload.get("claimed_changed_files"))
+    ]
     allowed_paths = [str(item) for item in _list(payload.get("allowed_paths"))]
     scope_payload = {
         "primary_goal": _text(payload.get("primary_goal")) or "verification scope audit",
         "acceptance": criteria,
         "expected_write_paths": _list(payload.get("expected_write_paths")),
+        "expected_write_roots": _list(payload.get("expected_write_roots")),
         "no_touch": _list(payload.get("no_touch")),
         "preexisting_dirty_files": _list(payload.get("preexisting_dirty_files")),
-        "changed_files": changed_files,
+        "authorized_dirty_files": _list(payload.get("authorized_dirty_files")),
+        "authorized_dirty_file_reason": payload.get("authorized_dirty_file_reason") or {},
+        "authorized_scope_expansions": _list(
+            payload.get("authorized_scope_expansions")
+        ),
+        "actual_changed_files": actual_changed_files,
+        "claimed_changed_files": claimed_changed_files,
         "change_scope_map": _list(payload.get("change_scope_map")),
+        "dirty_patch_preservation": payload.get("dirty_patch_preservation") or {},
+        "renamed_files": _list(payload.get("renamed_files")),
+        "path_authorizations": _list(payload.get("path_authorizations")),
+        "case_sensitive": payload.get("case_sensitive", True),
     }
     if "change_budget" in payload:
         scope_payload["change_budget"] = payload.get("change_budget")
@@ -425,9 +437,21 @@ def evaluate_verification_gate(
             "reason": "invalid_scope_lock",
             "detail": str(exc),
             "unmapped_changed_files": [],
-            "blocked_files": changed_files,
+            "blocked_files": actual_changed_files,
             "scope_expansion_required_files": [],
             "out_of_scope_files": [],
+            "unreported_actual_files": [],
+            "claimed_but_unchanged_files": [],
+        }
+    if (
+        actual_changed_files
+        and payload.get("actual_diff_source") != "git_scope_session"
+    ):
+        scope_audit = {
+            **scope_audit,
+            "status": "blocked",
+            "reason": "untrusted_actual_diff_source",
+            "blocked_files": actual_changed_files,
         }
     context_sha256 = trusted_runner.verification_context_sha256(payload)
     commands, failed, invalid_commands, security, trusted_evidence = _command_records(
@@ -451,9 +475,13 @@ def evaluate_verification_gate(
         cannot_claim.append("command_results missing")
     cannot_claim.extend(f"invalid command evidence: {item}" for item in invalid_commands)
     cannot_claim.extend(f"invalid evidence: {item}" for item in invalid_evidence)
-    path_violations = _path_violations(changed_files, allowed_paths)
+    path_violations = _path_violations(
+        actual_changed_files,
+        allowed_paths,
+        _text(payload.get("repository_root")),
+    )
     if path_violations:
-        cannot_claim.append("changed_files outside allowed_paths")
+        cannot_claim.append("actual_changed_files outside allowed_paths")
     if scope_audit.get("status") != "in_scope":
         cannot_claim.append(
             f"Scope Guard returned {scope_audit.get('status', 'blocked')}"
@@ -479,16 +507,18 @@ def evaluate_verification_gate(
         decision = "pass"
     else:
         decision = "unverified"
-    if scope_audit.get("unmapped_changed_files"):
+    if scope_audit.get("reason") == "changed_file_claim_mismatch":
+        reason = "changed_file_claim_mismatch"
+    elif scope_audit.get("unmapped_changed_files"):
         reason = "unmapped_changed_files"
     elif scope_audit.get("blocked_files"):
-        reason = "scope_guard_blocked"
+        reason = scope_audit.get("reason") or "scope_guard_blocked"
     elif scope_audit.get("scope_expansion_required_files"):
         reason = "material_scope_expansion_requires_authorization"
     elif scope_audit.get("out_of_scope_files"):
         reason = "out_of_scope_changed_files"
     elif path_violations:
-        reason = "changed_files_outside_allowed_paths"
+        reason = "actual_changed_files_outside_allowed_paths"
     elif security:
         reason = "invalid_or_untrusted_verification_evidence"
     else:
@@ -497,6 +527,8 @@ def evaluate_verification_gate(
         "completion_decision": decision,
         "verification_status": decision,
         "verification_context_sha256": context_sha256,
+        "scope_session_id": _text(payload.get("scope_session_id")),
+        "baseline_head_sha": _text(payload.get("baseline_head_sha")),
         "acceptance_matrix": matrix,
         "command_results": list(commands.values()),
         "failed_commands": failed,
@@ -505,18 +537,19 @@ def evaluate_verification_gate(
         "accepted_evidence": list(evidence.values()),
         "rejected_evidence": rejected,
         "missing_evidence": [
-            reason
-            for reason in cannot_claim
-            if "missing" in reason or "no command_ids" in reason or "no evidence_ids" in reason
+            item
+            for item in cannot_claim
+            if "missing" in item or "no command_ids" in item or "no evidence_ids" in item
         ],
         "cannot_claim_done_reasons": cannot_claim,
         "path_violations": path_violations,
+        "actual_changed_files": actual_changed_files,
+        "claimed_changed_files": claimed_changed_files,
         "scope_audit": scope_audit,
     }
     if reason:
         result["reason"] = reason
     return result
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate verification gate JSON")

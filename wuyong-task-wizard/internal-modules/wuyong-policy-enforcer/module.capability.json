@@ -24,7 +24,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/VERSION"
     },
-    "version": "0.6"
+    "version": "0.7"
   },
   "notes": {
     "human_summary": "风险驱动 Policy Decision：工程动词只授权明确 Acceptance 的最小必要修改，所有写入还须通过 Scope Lock；仅仓库外、生产、凭据、不可逆、付费、未授权发布或 Material Scope Expansion 等边界询问或阻断。",

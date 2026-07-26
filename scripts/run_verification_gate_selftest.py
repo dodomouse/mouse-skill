@@ -45,16 +45,21 @@ def payload_skeleton(root: Path) -> dict:
         ],
         "command_results": [],
         "evidence": [],
-        "changed_files": [str(root / "src" / "feature.py")],
+        "actual_changed_files": ["src/feature.py"],
+        "claimed_changed_files": ["src/feature.py"],
+        "actual_diff_source": "git_scope_session",
+        "repository_root": str(root),
         "allowed_paths": [str(root)],
-        "expected_write_paths": [str(root / "src" / "feature.py")],
+        "expected_write_paths": ["src/feature.py"],
         "no_touch": [],
         "preexisting_dirty_files": [],
+        "authorized_dirty_files": [],
         "change_scope_map": [
             {
-                "file": str(root / "src" / "feature.py"),
+                "file": "src/feature.py",
                 "acceptance_id": "criterion-1",
                 "reason": "requested_change",
+                "authorization_source": "initial_scope_lock",
             }
         ],
     }
@@ -114,18 +119,12 @@ def contract(root: Path, *, marker: str = "VERIFIED") -> dict:
                 "timeout_seconds": 10,
             }
         ],
-        "changed_files": [str(root / "src" / "feature.py")],
+        "claimed_changed_files": [],
         "allowed_paths": [str(root)],
-        "expected_write_paths": [str(root / "src" / "feature.py")],
+        "expected_write_paths": [],
         "no_touch": [],
-        "preexisting_dirty_files": [],
-        "change_scope_map": [
-            {
-                "file": str(root / "src" / "feature.py"),
-                "acceptance_id": "criterion-1",
-                "reason": "requested_change",
-            }
-        ],
+        "authorized_dirty_files": [],
+        "change_scope_map": [],
     }
 
 

@@ -230,7 +230,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Parse a wuyong-task-wizard activation string")
     parser.add_argument("activation_text", help="Activation text to parse")
     args = parser.parse_args()
-    print(json.dumps(parse_activation_text(args.activation_text), ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            parse_activation_text(args.activation_text),
+            ensure_ascii=True,
+            indent=2,
+        )
+    )
     return 0
 
 

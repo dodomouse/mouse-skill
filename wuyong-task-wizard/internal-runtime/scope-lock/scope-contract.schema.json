@@ -8,11 +8,15 @@
     "primary_goal",
     "acceptance",
     "expected_write_paths",
-    "no_touch",
-    "preexisting_dirty_files",
-    "changed_files",
-    "change_scope_map"
+    "no_touch"
   ],
+  "$defs": {
+    "repo_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/|[A-Za-z]:|\\.\\.?/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    }
+  },
   "properties": {
     "primary_goal": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
     "acceptance": {
@@ -35,32 +39,45 @@
     "expected_write_paths": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"type": "string", "minLength": 1}
+      "items": {"$ref": "#/$defs/repo_path"}
+    },
+    "expected_write_roots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "recursive"],
+        "properties": {
+          "path": {"$ref": "#/$defs/repo_path"},
+          "recursive": {"const": true}
+        }
+      }
     },
     "no_touch": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"type": "string", "minLength": 1}
+      "items": {"$ref": "#/$defs/repo_path"}
     },
-    "preexisting_dirty_files": {
+    "authorized_dirty_files": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"type": "string", "minLength": 1}
+      "items": {"$ref": "#/$defs/repo_path"}
     },
-    "changed_files": {
+    "authorized_dirty_file_reason": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "authorized_scope_expansions": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"type": "string", "minLength": 1}
-    },
-    "change_scope_map": {
-      "type": "array",
-      "items": {"$ref": "change-scope-map.schema.json#/$defs/change_scope_entry"}
+      "items": {"$ref": "#/$defs/repo_path"}
     },
     "change_budget": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "expected_files",
+        "expected_module_roots",
         "expected_module_count",
         "material_expansion_signals"
       ],
@@ -68,7 +85,12 @@
         "expected_files": {
           "type": "array",
           "uniqueItems": true,
-          "items": {"type": "string", "minLength": 1}
+          "items": {"$ref": "#/$defs/repo_path"}
+        },
+        "expected_module_roots": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/repo_path"}
         },
         "expected_module_count": {"type": "integer", "minimum": 0},
         "material_expansion_signals": {

@@ -14,6 +14,7 @@ from verification_gate_core import (  # noqa: E402
     REJECTED_EVIDENCE_SOURCES,
     evaluate_verification_gate,
     main,
+    scope_guard,
 )
 
 
@@ -23,5 +24,6 @@ __all__ = [
     "REJECTED_EVIDENCE_SOURCES",
     "evaluate_verification_gate",
     "main",
+    "scope_guard",
     "trusted_runner",
 ]

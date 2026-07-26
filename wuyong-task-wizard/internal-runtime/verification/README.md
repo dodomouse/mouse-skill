@@ -15,7 +15,7 @@ python foundationctl.py verification run-and-evaluate \
 
 该入口在同一受信任 Python 进程中严格校验 execution contract、执行 planned `argv`、采集完整输出、运行显式确定性 oracle、复验 evidence hash，并调用 Verification Gate。入口拒绝未知的顶层或 command 字段、`command` alias，以及调用方预填的 `command_results` 或 `evidence`。
 
-Direct Execution 不传 `--evidence-root`，入口使用系统临时目录，并在 Gate 判定和 hash 复验完成后删除 evidence。输出标记 `evidence_lifecycle=temporary-cleaned`，不声称临时路径仍可访问。
+Direct Execution 不传 `--evidence-root`，入口使用系统临时目录，并在 Gate 判定和 hash 复验完成后删除 evidence。Scope Session 同样位于仓库外临时目录并在命令后审计时清理，不进入项目源码或 Git。
 
 Managed Workflow 需要保留原始 evidence 时，必须同时传入受控边界：
 
@@ -41,14 +41,15 @@ python foundationctl.py \
 - opaque capability 只存在于执行和 Gate 所在的同一进程；JSON、artifact、worker、cache、自评和跨进程恢复不能携带完成权限。
 - 裸 `evaluate_verification_gate(payload)` 与根级 JSON Gate CLI 只能重新判定为 `unverified`，不能复用旧结果获得 `pass`。
 - Python `bool` 不能作为退出码；waiver 必须记录范围、原因和 `authorized_by=user`。
-- 有 Changed File 时必须同时提供 `expected_write_paths`、`no_touch`、
-  `preexisting_dirty_files` 与 `change_scope_map`。每个 Changed File 必须映射当前
-  Acceptance，reason 只允许 `requested_change`、`required_support`、
-  `test_for_requested_behavior`。
-- Verification Gate 调用 `../scope-lock/scope_guard.py` 做 Diff Scope Audit。
-  未映射文件输出 `completion_decision=blocked`、`reason=unmapped_changed_files`；
-  `no_touch`、未授权任务前 Dirty File、非法 reason、未授权 Material Scope Expansion
-  以及 `out_of_scope|blocked` Scope Guard 状态均不能返回 `pass`。
+- 有写入时合同提供 `scope_session_id`、Scope Contract Hash、
+  `claimed_changed_files` 与扩展后的 `change_scope_map`；调用者不得提供
+  `actual_changed_files`。实际文件来自 Scope Session 的 Git Diff。
+- 命令执行前先调用部署 Runtime 中的 `scope_guard.py audit-diff`；范围失败时不运行
+  验证命令。命令后重新审计，新增 Lock File、Snapshot、生成代码或其他文件时返回
+  `verification_command_modified_scope`。
+- `actual_changed_files` 与 Claim 不一致返回 `changed_file_claim_mismatch`。未映射、
+  目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization source、未授权
+  Material Expansion 或非 `in_scope` Guard 状态均不能返回 `pass`。
 - `allowed_paths` 是访问边界，不是任务范围；允许一个目录不授权修改该目录任意文件。
 
 文件：

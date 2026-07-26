@@ -3,12 +3,37 @@
   "$id": "https://dodomouse.local/schemas/change-scope-map.schema.json",
   "title": "Wizard Changed File Scope Map",
   "$defs": {
+    "causal_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reference"],
+      "properties": {
+        "type": {
+          "enum": [
+            "compiler_or_test_dependency",
+            "deterministic_test_companion",
+            "authorized_scope_expansion",
+            "rename_pair"
+          ]
+        },
+        "reference": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}
+      }
+    },
     "change_scope_entry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "acceptance_id", "reason"],
+      "required": [
+        "file",
+        "acceptance_id",
+        "reason",
+        "authorization_source"
+      ],
       "properties": {
-        "file": {"type": "string", "minLength": 1},
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/|[A-Za-z]:|\\.\\.?/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        },
         "acceptance_id": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
         "reason": {
           "enum": [
@@ -16,8 +41,26 @@
             "required_support",
             "test_for_requested_behavior"
           ]
+        },
+        "authorization_source": {
+          "enum": [
+            "explicit_user_scope",
+            "initial_scope_lock",
+            "deterministic_test_companion",
+            "authorized_scope_expansion"
+          ]
+        },
+        "causal_evidence": {"$ref": "#/$defs/causal_evidence"}
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {"reason": {"const": "required_support"}},
+            "required": ["reason"]
+          },
+          "then": {"required": ["causal_evidence"]}
         }
-      }
+      ]
     }
   },
   "type": "object",
