@@ -122,7 +122,7 @@ v0.9 的 resume / audit / repair / checkpoint 能力适用于所有 pattern 生�
 
 普通 `$wuyong-task-wizard` route 默认使用 Direct Execution，不调用 workflow pattern。显式 workflow skill、`route_modifier=workflow-runtime`、多阶段长任务、resume 或 `user_requested_auto_workflow=true` 才进入 Managed Workflow；新记录使用 `explicit-workflow-skill` 等 provider-neutral authorization source。
 
-`managed-auto-readonly` 可通过 `auto-run` 或 project-local `workflowd run-once/tick` 推进当前 active slice 内的 read-only work_units、verifier prompts、ref matrix workers 和 loop iteration workers。没有真实 agent driver backend 时，Wizard 默认记录 `single_agent_fallback` 并由当前 owner 串行执行，不得 fake evidence 或声明 completed；只有 `real_parallel_required=true` 才返回 blocked。
+`managed-auto-readonly` 可通过 `auto-run` 或 project-local `workflowd run-once/tick` 推进当前 active slice 内的 read-only work_units、verifier prompts、ref matrix workers 和 loop iteration workers。没有真实 agent driver backend 时，Wizard 默认记录 `single_agent_fallback` 并由当前 owner 串行执行，不得 fake evidence 或声明 completed；只有 `real_parallel_required=true` 且无法形成或证明至少两个独立、路径无冲突、执行区间重叠的真实 assignments 时才返回 blocked，单个 Agent 不满足该条件。
 
 `managed-auto-within-contract` 只允许在 contract 内尝试 gated write；每个写任务仍需要 allowed_files、no_touch、verification_command、Policy Decision、allowed path review 和 Verification Gate。commit / push / force push 始终 forbidden。
 

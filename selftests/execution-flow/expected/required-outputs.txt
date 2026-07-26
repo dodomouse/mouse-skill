@@ -1,5 +1,5 @@
 00-guardrails/guardrail-decision.md
-10-tdd/tdd-slice-report.md
+10-test-evidence/regression-report.md
 20-diagnose/diagnosis-report.md
 30-evidence/evidence-review.md
 40-knowledge/knowledge-distillation.md

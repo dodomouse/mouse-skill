@@ -21,9 +21,7 @@ habit_profile: ultra
 requested_skill: wuyong-habit-ultra
 execution_plan_status: planning_required
 spawn_decision: no_spawn
-desired_target_agent_count: 2
-effective_target_agent_count: 0
-downshift_reasons:
+delegation_decision: single_agent_fallback
   - "sample contract only; no real runtime delegation"
 materialized_ready_work_unit_count: 2
 work_units:

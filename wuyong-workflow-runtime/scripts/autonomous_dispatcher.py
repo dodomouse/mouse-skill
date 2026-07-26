@@ -394,6 +394,7 @@ def apply_external_verification(
         cwd=bound["binding"]["execution_cwd"],
         evidence_root=runner_evidence_root,
         evidence_id=evidence_id,
+        oracle=bound["binding"]["test_oracle_contract"],
     )
     prior_result = trusted_gate_input["command_results"][0]
     trusted_gate_input["command_results"] = [

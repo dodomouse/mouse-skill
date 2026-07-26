@@ -46,25 +46,17 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
+        "managed-workflow",
+        "resume",
+        "publish",
+        "explicit-knowledge-sync"
       ],
       "version": "0.7",
       "wizard_branches": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
+        "managed-workflow",
+        "resume",
+        "publish",
+        "explicit-knowledge-sync"
       ]
     },
     {
@@ -77,16 +69,14 @@
       "risk_level": "high",
       "role": "execution-support",
       "routes": [
-        "code-analysis",
-        "large-task",
-        "publish",
-        "small-task"
+        "explicit-review",
+        "high-risk-review",
+        "publish"
       ],
       "version": "0.5",
       "wizard_branches": [
-        "code-analysis",
-        "small-task",
-        "large-task",
+        "explicit-review",
+        "high-risk-review",
         "publish"
       ]
     },
@@ -486,7 +476,7 @@
         "control-plane",
         "closeout"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "wizard_branches": [
         "code-analysis",
         "large-playdown",
@@ -525,7 +515,7 @@
       "routes": [
         "healthcheck"
       ],
-      "version": "1.10",
+      "version": "1.11",
       "wizard_branches": [
         "healthcheck"
       ]

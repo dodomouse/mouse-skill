@@ -24,15 +24,33 @@ jobs:
     timeout-minutes: 60
     env:
       CODEXMGR_REQUIRE_API_TEST_DEPS: "1"
+      CODEXMGR_REQUIRE_PACKAGE_WHEEL: "1"
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Check committed diff
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "${BASE_SHA}" && "${BASE_SHA}" != "0000000000000000000000000000000000000000" ]]; then
+            git diff --check "${BASE_SHA}" "${GITHUB_SHA}"
+          else
+            git show --check --format= --no-renames "${GITHUB_SHA}"
+          fi
+
+      - name: Upgrade Python build tooling
+        run: python -m pip install --upgrade pip setuptools wheel
 
       - name: Install codexmgr backend test dependencies
         run: python -m pip install -e "codexmgr/backend[test]"
@@ -40,11 +58,13 @@ jobs:
       - name: Validate protected-source healthcheck environment
         run: python test/test_protected_source_healthcheck.py
 
-      - name: Run deterministic full checks
-        run: python scripts/run_all_checks_protected.py --mode full --format json --summary-only
-
       - name: Run deterministic full-install checks
         run: python scripts/run_all_checks_protected.py --mode full-install --format json --summary-only
+
+      - name: Check working tree diff
+        run: |
+          git diff --check
+          git diff --exit-code
 
   frontend-build:
     strategy:

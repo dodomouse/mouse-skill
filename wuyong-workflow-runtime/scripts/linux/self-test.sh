@@ -68,6 +68,7 @@ require_file "templates/workflowd-policy.schema.json"
 require_file "templates/auto-agent-driver-policy.schema.json"
 require_file "templates/background-runtime-state.schema.json"
 require_file "templates/auto-workflow-packet.schema.json"
+require_file "templates/autonomous-loop-state.schema.json"
 require_file "selftests/sample-workflow-runtime-contract.md"
 require_file "selftests/sample-workflow-contract.json"
 require_file "selftests/sample-slice-contract.json"
@@ -101,7 +102,7 @@ require_file "scripts/auto_agent_driver.py"
 require_file "scripts/release_readiness.py"
 
 version="$(tr -d '\r\n' < "$skill_dir/VERSION")"
-[[ "$version" == "2.0" ]] || fail "VERSION must be 2.0"
+[[ "$version" == "2.1" ]] || fail "VERSION must be 2.1"
 
 cd "$repo_dir"
 python3 scripts/validate_skill_capabilities.py --schema >/dev/null
@@ -119,6 +120,10 @@ require_contains "SKILL.md" "runtime_agent_id|spawn_call_id"
 require_contains "SKILL.md" "role checklist"
 require_contains "SKILL.md" "delegation_decision: single_agent_fallback"
 require_contains "SKILL.md" "real_parallel_required=true"
+require_contains "SKILL.md" "started_at"
+require_contains "SKILL.md" "minimum_assignment_count: 2"
+require_contains "SKILL.md" "single_agent_is_not_real_parallel"
+require_contains "references/runtime-contract.md" "execution_time_overlap: true"
 require_contains "SKILL.md" "## Bounded Recovery"
 require_contains "SKILL.md" "max_iterations: 10"
 require_contains "SKILL.md" "same_failure_limit: 3"
@@ -135,6 +140,14 @@ require_contains "references/runtime-contract.md" "finding_index_path"
 require_contains "references/runtime-contract.md" "host_delegation_packet_path"
 require_contains "references/runtime-contract.md" "host_delegation_packet_md_path"
 require_contains "references/runner-contract.md" "project-local foundation code root"
+require_contains "references/runner-contract.md" "output_captured"
+require_contains "references/runner-contract.md" "output_truncated"
+require_contains "references/runner-contract.md" "oracle_status"
+require_contains "references/runner-contract.md" "oracle_type"
+require_contains "templates/autonomous-loop-state.schema.json" '"output_captured"'
+require_contains "templates/autonomous-loop-state.schema.json" '"output_truncated"'
+require_contains "templates/autonomous-loop-state.schema.json" '"oracle_status"'
+require_contains "templates/autonomous-loop-state.schema.json" '"oracle_type"'
 require_contains "references/workflow-patterns.md" "adversarial-verification"
 require_contains "references/workflow-patterns.md" "finding-level verifier"
 require_contains "references/workflow-patterns.md" "cross-work-unit"
@@ -367,6 +380,23 @@ import sys
 capability_path, compiler, orchestrator, wizard_bridge, workflowd, auto_agent_driver = sys.argv[1:7]
 capability_file = Path(capability_path).resolve()
 runtime = json.load(open(capability_file, encoding="utf-8"))["runtime"]
+expected_verification_contract = {
+    "output_field": "output_captured",
+    "truncation_field": "output_truncated",
+    "oracle_field": "oracle_status",
+    "oracle_type_field": "oracle_type",
+    "oracle_types": ["output_contains", "json_equals"],
+    "oracle_statuses": ["pass", "fail", "unverified"],
+    "pass_requires": [
+        "returncode_contract_satisfied",
+        "output_captured=true",
+        "output_truncated=false",
+        "oracle_type_nonempty",
+        "oracle_status=pass",
+    ],
+}
+if runtime.get("verification_command_result_contract") != expected_verification_contract:
+    raise SystemExit("verification command result capability contract drifted")
 declared_compiler = runtime.get("workflow_pattern_compiler", "")
 declared_compiler_path = capability_file.parent.parent / declared_compiler
 if not declared_compiler or not declared_compiler_path.exists():

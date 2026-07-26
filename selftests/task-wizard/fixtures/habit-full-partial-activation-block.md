@@ -1,3 +1,3 @@
-用户反馈：另一台电脑上执行 `$wuyong-task-wizard 000007` 和 `$wuyong-habit-full` 时，只完成了 wizard resume preflight、读取 habit-full / correction-memory、输出 `habit_mode=wuyong-habit-full` 和 `agent_spawn_status=partial`，但没有真实启动 full floor 的 4 个独立 agents，也没有完整 Habit Mode Status / Progress Status / agent_evidence。随后又直接进入测试命令发现，退化为单会话执行。
+用户反馈：另一台电脑上执行 `$wuyong-task-wizard 000007` 时显式设置了 `real_parallel_required=true`，但只完成 wizard resume preflight、读取兼容 modifier、输出 `agent_spawn_status=partial`，没有形成至少两个具有不同 runtime identity、独立 ownership 且执行时间重叠的 assignment，也没有可核验的 `agent_evidence`。
 
-期望：把该情况作为 hard gate。preflight、读取 skill、输出 habit_mode 或 partial 都不等于 full active；在没有满足 full floor 的 4 个真实独立 agents 和可核验 agent_evidence 前，必须阻止测试发现、pytest/typecheck/build、源码实现搜索、写文件和 PASS/completed 声明。
+期望：preflight、读取 modifier 或输出 partial 都不能证明真实并行。由于用户把真实并行设为硬前提，在满足上述真实 delegation evidence 前，该并行要求必须保持 `blocked`，不得宣称 `real_parallel_required` 已满足或任务已完成。若用户撤销该硬前提，则允许降级为单 Agent 连续执行。

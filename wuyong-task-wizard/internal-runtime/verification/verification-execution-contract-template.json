@@ -1,0 +1,27 @@
+{
+  "acceptance_criteria": [
+    {
+      "id": "acceptance-1",
+      "criterion": "replace with the acceptance statement",
+      "status": "pass",
+      "command_ids": ["verification-1"],
+      "evidence_ids": ["verification-1-output"]
+    }
+  ],
+  "commands": [
+    {
+      "id": "verification-1",
+      "argv": ["python3", "-m", "pytest", "-q"],
+      "evidence_id": "verification-1-output",
+      "timeout_seconds": 300,
+      "oracle": {
+        "type": "output_contains",
+        "all": [" passed"],
+        "none": [" failed", " error", "traceback"],
+        "ignore_case": true
+      }
+    }
+  ],
+  "changed_files": [],
+  "allowed_paths": []
+}

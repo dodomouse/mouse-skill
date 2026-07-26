@@ -24,11 +24,12 @@ test -f "$skill_dir/references/publish-boundary.md"
 grep -q "name: wuyong-habit" "$skill_dir/MODULE.md"
 grep -q "single_agent_fallback" "$skill_dir/MODULE.md"
 grep -q "assignment_id" "$skill_dir/MODULE.md"
+grep -q "started_at" "$skill_dir/MODULE.md"
+grep -q "single_agent_is_not_real_parallel" "$skill_dir/references/concurrency-contract.md"
+grep -q "minimum_runtime_identity_count: 2" "$skill_dir/references/concurrency-contract.md"
 grep -q "parallel_only_for_independent_work_units: true" "$skill_dir/config.yaml"
 grep -q "block_when_host_unavailable_only_if_real_parallel_required: true" "$skill_dir/config.yaml"
 
 PYTHONPATH="$repo_dir/scripts" python3 "$repo_dir/scripts/run_habit_profile_resolution_selftest.py" >/dev/null
-PYTHONPATH="$repo_dir/scripts" python3 "$repo_dir/scripts/run_habit_adaptive_concurrency_selftest.py" >/dev/null
-PYTHONPATH="$repo_dir/scripts" python3 "$repo_dir/scripts/run_habit_agent_pool_continuity_selftest.py" >/dev/null
 
 echo "wuyong-habit self-test passed."

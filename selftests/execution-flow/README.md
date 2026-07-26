@@ -1,6 +1,6 @@
 # Execution Flow Selftest
 
-This directory contains deterministic synthetic material for validating the v0.8 execution skills as a document flow.
+This directory contains deterministic synthetic material for validating the Wizard's native execution rules and supporting evidence modules as a document flow.
 
 It does not access real projects, does not modify `CONTEXT_ROOT`, does not create raw evidence, and does not run destructive shell or git actions.
 
@@ -14,8 +14,8 @@ Synthetic flow:
 
 ```text
 operation-guardrails
--> tdd-slice
--> diagnose-loop
+-> native-test-rule
+-> native-debug-rule
 -> evidence-guardian
 -> knowledge-distiller
 -> skill-auditor

@@ -1,19 +1,15 @@
-"""Execute verification commands and mint same-process opaque capabilities.
-
-Trust boundary: this module is intended to run inside the trusted host process.
-It prevents a JSON payload, environment variable, command subprocess, or a
-different process/session from manufacturing Verification Gate authority.  It
-does not attempt to defend against arbitrary Python code execution inside the
-same trusted host process.
-"""
+"""Execute verification commands and mint same-process opaque capabilities."""
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import json
+import locale
 import os
-import subprocess
-import tempfile
+import bounded_subprocess
+import secure_evidence_file
+import uuid
 import weakref
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +19,7 @@ from typing import Any, Mapping, Sequence
 PRODUCER = "wuyong-runtime-foundation-trusted-runner"
 SHA256_HEX_LENGTH = 64
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
+MAX_TIMEOUT_SECONDS = 3600.0
 _CONSTRUCTOR_SENTINEL = object()
 
 
@@ -59,7 +56,11 @@ class _RunRecord:
     command_id: str
     command: tuple[str, ...]
     returncode: int
-    output_checked: bool
+    output_captured: bool
+    output_truncated: bool
+    output_encoding: str | None
+    oracle_status: str
+    oracle_type: str
     evidence_id: str
     evidence_reference: str
     evidence_sha256: str
@@ -132,6 +133,7 @@ def verification_context_sha256(payload: Mapping[str, Any]) -> str:
             "acceptance_criteria": criteria,
             "changed_files": list(payload.get("changed_files") or []),
             "allowed_paths": list(payload.get("allowed_paths") or []),
+            "repository_root": str(payload.get("repository_root") or ""),
         }
     )
 
@@ -150,15 +152,13 @@ def _sha256(value: Any, field: str) -> str:
 def _argv(command: Sequence[str]) -> list[str]:
     if isinstance(command, (str, bytes)) or not isinstance(command, Sequence):
         raise TrustedRunnerError("trusted command must be a non-empty argv sequence")
-    argv = [item for item in command]
+    argv = list(command)
     if not argv or not all(isinstance(item, str) and item for item in argv):
         raise TrustedRunnerError("trusted command must be a non-empty argv sequence")
     return argv
 
 
 def _safe_environment() -> dict[str, str]:
-    """Do not leak host authority, credentials, or capability material."""
-
     denied_fragments = (
         "AUTHORITY",
         "COOKIE",
@@ -169,29 +169,128 @@ def _safe_environment() -> dict[str, str]:
         "SESSION",
         "TOKEN",
     )
-    return {
+    environment = {
         key: value
         for key, value in os.environ.items()
-        if not any(fragment in key.upper() for fragment in denied_fragments)
+        if not key.upper().startswith("GIT_")
+        and not any(fragment in key.upper() for fragment in denied_fragments)
     }
+    environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    environment["GIT_CONFIG_GLOBAL"] = os.devnull
+    environment["PYTHONUTF8"] = "1"
+    environment["PYTHONIOENCODING"] = "utf-8"
+    if os.name != "nt":
+        environment["LANG"] = "C.UTF-8"
+        environment["LC_ALL"] = "C.UTF-8"
+    return environment
 
 
-def _atomic_write(path: Path, payload: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=str(path.parent),
-    )
+def _write_unique_evidence(
+    evidence_root: Path,
+    context_sha256: str,
+    command_id: str,
+    payload: bytes,
+) -> Path:
+    """Create a context-bound evidence file without overwriting prior runs."""
+
+    command_hash = hashlib.sha256(command_id.encode("utf-8")).hexdigest()[:16]
+    for _ in range(10):
+        name = f"{context_sha256[:16]}-{command_hash}-{uuid.uuid4().hex}.log"
+        path = evidence_root / name
+        try:
+            descriptor = secure_evidence_file.open_private_exclusive(path)
+        except FileExistsError:
+            continue
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            return path
+        except BaseException:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            raise
+    raise TrustedRunnerError("cannot allocate a unique evidence path")
+
+
+def _decode_output(output: bytes) -> tuple[str | None, str | None]:
+    """Strictly decode UTF-8, then the single bounded host-codepage fallback."""
+
     try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary_name, path)
-    finally:
-        if os.path.exists(temporary_name):
-            os.unlink(temporary_name)
+        return output.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        pass
+    try:
+        host_encoding = codecs.lookup(locale.getpreferredencoding(False)).name
+    except LookupError:
+        return None, None
+    if host_encoding == "utf-8":
+        return None, None
+    try:
+        return output.decode(host_encoding), host_encoding
+    except UnicodeDecodeError:
+        return None, None
+
+
+def _oracle_result(
+    output: bytes, oracle: Mapping[str, Any] | None
+) -> tuple[str, str, str | None]:
+    """Evaluate an explicit deterministic oracle against strictly decoded output."""
+
+    if not isinstance(oracle, Mapping):
+        return "unverified", "", None
+    oracle_type = str(oracle.get("type") or "").strip()
+    text, output_encoding = _decode_output(output)
+    if text is None:
+        return "unverified", oracle_type, None
+
+    if oracle_type == "output_contains":
+        raw_required = oracle.get("all")
+        required = [raw_required] if isinstance(raw_required, str) else list(raw_required or [])
+        raw_forbidden = oracle.get("none")
+        forbidden = [raw_forbidden] if isinstance(raw_forbidden, str) else list(raw_forbidden or [])
+        ignore_case = oracle.get("ignore_case") is True
+        if (
+            not required
+            or not all(isinstance(item, str) and item for item in required)
+            or not all(isinstance(item, str) and item for item in forbidden)
+        ):
+            return "unverified", oracle_type, output_encoding
+        haystack = text.casefold() if ignore_case else text
+        required_comparands = [item.casefold() for item in required] if ignore_case else required
+        forbidden_comparands = [item.casefold() for item in forbidden] if ignore_case else forbidden
+        passed = all(item in haystack for item in required_comparands) and not any(
+            item in haystack for item in forbidden_comparands
+        )
+        return ("pass" if passed else "fail", oracle_type, output_encoding)
+
+
+    if oracle_type == "json_equals":
+        field = str(oracle.get("field") or "").strip()
+        if not field or "expected" not in oracle:
+            return "unverified", oracle_type, output_encoding
+        try:
+            value: Any = json.loads(text)
+            for segment in field.split("."):
+                if not isinstance(value, Mapping) or segment not in value:
+                    return "fail", oracle_type, output_encoding
+                value = value[segment]
+        except (json.JSONDecodeError, TypeError):
+            return "fail", oracle_type, output_encoding
+        return (
+            "pass" if value == oracle.get("expected") else "fail",
+            oracle_type,
+            output_encoding,
+        )
+
+    return "unverified", oracle_type, output_encoding
 
 
 def run_trusted_command(
@@ -202,9 +301,10 @@ def run_trusted_command(
     cwd: Path | str,
     evidence_root: Path | str,
     evidence_id: str,
+    oracle: Mapping[str, Any] | None = None,
     timeout_seconds: float = 300.0,
 ) -> TrustedRunResult:
-    """Actually execute argv and return a same-session Verification Gate capability."""
+    """Execute argv and return a same-process Verification Gate capability."""
 
     context_sha256 = _sha256(
         verification_context_sha256_value, "verification_context_sha256"
@@ -223,38 +323,55 @@ def run_trusted_command(
     resolved_evidence_root.mkdir(parents=True, exist_ok=True)
     if not resolved_evidence_root.is_dir():
         raise TrustedRunnerError("evidence_root must be a directory")
-    if isinstance(timeout_seconds, bool) or timeout_seconds <= 0:
-        raise TrustedRunnerError("timeout_seconds must be positive")
+    if (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not (0 < float(timeout_seconds) <= MAX_TIMEOUT_SECONDS)
+    ):
+        raise TrustedRunnerError("timeout_seconds must be positive and <= 3600")
 
-    timed_out = False
     try:
-        completed = subprocess.run(
+        completed = bounded_subprocess.run_bounded(
             argv,
             cwd=resolved_cwd,
             env=_safe_environment(),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            check=False,
-            timeout=float(timeout_seconds),
+            timeout_seconds=float(timeout_seconds),
+            max_output_bytes=MAX_OUTPUT_BYTES,
         )
-        output = completed.stdout or b""
-        returncode = completed.returncode
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        output = (exc.stdout or b"") + b"\ntrusted runner: command timed out\n"
-        returncode = 124
-
-    if type(returncode) is not int:
-        raise TrustedRunnerError("subprocess returned a non-integer returncode")
-    truncated = len(output) > MAX_OUTPUT_BYTES
+    except bounded_subprocess.BoundedSubprocessError as exc:
+        raise TrustedRunnerError(str(exc)) from exc
+    complete_output = completed.output
+    timed_out = completed.timed_out
+    truncated = completed.truncated
+    returncode = 124 if timed_out else completed.returncode
+    stored_output = complete_output
+    if timed_out:
+        marker = b"\ntrusted runner: command timed out and process tree terminated\n"
+        remaining = MAX_OUTPUT_BYTES - len(stored_output)
+        if remaining > 0:
+            stored_output += marker[:remaining]
+        if len(marker) > remaining:
+            truncated = True
+    elif truncated:
+        marker = b"\ntrusted runner: output truncated\n"
+        if len(stored_output) >= len(marker):
+            stored_output = stored_output[:-len(marker)] + marker
     if truncated:
-        output = output[:MAX_OUTPUT_BYTES] + b"\ntrusted runner: output truncated\n"
-    evidence_path = (
-        resolved_evidence_root
-        / f"{hashlib.sha256(normalized_command_id.encode('utf-8')).hexdigest()[:24]}.log"
+        oracle_status = "unverified"
+        oracle_type = str((oracle or {}).get("type") or "").strip()
+        output_encoding = "undetermined"
+    else:
+        oracle_status, oracle_type, detected_encoding = _oracle_result(complete_output, oracle)
+        output_encoding = detected_encoding or "undetermined"
+    if timed_out or returncode != 0:
+        oracle_status = "fail"
+
+    evidence_path = _write_unique_evidence(
+        resolved_evidence_root,
+        context_sha256,
+        normalized_command_id,
+        stored_output,
     )
-    _atomic_write(evidence_path, output)
     evidence_sha256 = file_sha256(evidence_path)
 
     capability = _TrustedRunCapability(_CONSTRUCTOR_SENTINEL)
@@ -263,7 +380,11 @@ def run_trusted_command(
         command_id=normalized_command_id,
         command=tuple(argv),
         returncode=returncode,
-        output_checked=True,
+        output_captured=not truncated,
+        output_truncated=truncated,
+        output_encoding=output_encoding,
+        oracle_status=oracle_status,
+        oracle_type=oracle_type,
         evidence_id=normalized_evidence_id,
         evidence_reference=str(evidence_path),
         evidence_sha256=evidence_sha256,
@@ -275,9 +396,12 @@ def run_trusted_command(
             "id": normalized_command_id,
             "command": argv,
             "returncode": returncode,
-            "output_checked": True,
-            "timed_out": timed_out,
+            "output_captured": not truncated,
             "output_truncated": truncated,
+            "output_encoding": output_encoding,
+            "oracle_status": oracle_status,
+            "oracle_type": oracle_type,
+            "timed_out": timed_out,
         },
         evidence={
             "id": normalized_evidence_id,
@@ -296,7 +420,11 @@ def verify_trusted_run_capability(
     command_id: str,
     command: Any,
     returncode: Any,
-    output_checked: Any,
+    output_captured: Any,
+    output_truncated: Any,
+    output_encoding: Any,
+    oracle_status: Any,
+    oracle_type: Any,
     evidence_items: list[Mapping[str, Any]],
 ) -> dict[str, Any]:
     """Consume only a live capability registered by this module instance."""
@@ -316,9 +444,7 @@ def verify_trusted_run_capability(
         "expected_verification_context_sha256",
     )
     supplied_command = _argv(command)
-    supplied_evidence = [
-        item for item in evidence_items if isinstance(item, Mapping)
-    ]
+    supplied_evidence = [item for item in evidence_items if isinstance(item, Mapping)]
     expected_evidence = {
         "id": record.evidence_id,
         "source_type": "command_output",
@@ -335,8 +461,16 @@ def verify_trusted_run_capability(
         mismatches.append("command")
     if record.returncode != returncode:
         mismatches.append("returncode")
-    if record.output_checked is not output_checked:
-        mismatches.append("output_checked")
+    if record.output_captured is not output_captured:
+        mismatches.append("output_captured")
+    if record.output_truncated is not output_truncated:
+        mismatches.append("output_truncated")
+    if record.output_encoding != output_encoding:
+        mismatches.append("output_encoding")
+    if record.oracle_status != oracle_status:
+        mismatches.append("oracle_status")
+    if record.oracle_type != oracle_type:
+        mismatches.append("oracle_type")
     if supplied_evidence != [expected_evidence]:
         mismatches.append("evidence")
     evidence_path = Path(record.evidence_reference)
@@ -351,7 +485,11 @@ def verify_trusted_run_capability(
         "command_id": record.command_id,
         "command": list(record.command),
         "returncode": record.returncode,
-        "output_checked": record.output_checked,
+        "output_captured": record.output_captured,
+        "output_truncated": record.output_truncated,
+        "output_encoding": record.output_encoding,
+        "oracle_status": record.oracle_status,
+        "oracle_type": record.oracle_type,
         "evidence": [
             {
                 "evidence_id": record.evidence_id,

@@ -8,7 +8,7 @@
 
 - task wizard 进入真实执行阶段。
 - 需要证明 completed / verified / used / satisfied 声明有证据。
-- closeout-sync 或 verification-orchestrator 需要读取 runtime trace summary。
+- Verification Gate 需要读取 runtime trace summary；仅 managed workflow、resume、publish 或显式 knowledge sync 路径按需交给 closeout-sync。
 
 ## Variables
 

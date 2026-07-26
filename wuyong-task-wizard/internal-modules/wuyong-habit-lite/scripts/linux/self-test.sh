@@ -18,6 +18,5 @@ grep -q "compatibility_entry: true" "$skill_dir/config.yaml"
 grep -q "single_agent_fallback" "$skill_dir/MODULE.md"
 
 PYTHONPATH="$repo_dir/scripts" python3 "$repo_dir/scripts/run_habit_profile_resolution_selftest.py" >/dev/null
-PYTHONPATH="$repo_dir/scripts" python3 "$repo_dir/scripts/run_habit_agent_pool_continuity_selftest.py" >/dev/null
 
 echo "wuyong-habit-lite compatibility self-test passed."

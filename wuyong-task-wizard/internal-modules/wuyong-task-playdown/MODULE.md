@@ -5,7 +5,7 @@ description: 当用户需要把大型工程、迁移、验证或长期推进任�
 
 # wuyong-task-playdown
 
-`wuyong-task-playdown` 是 native Codex 的 Managed Workflow slice pipeline。它只在多阶段长任务、持久化恢复或确需协调多个 work units 时加载，不接管普通 Direct Execution。进入后一次激活一个 slice，默认在已授权仓库范围内连续推进；当前 active slice 内先区分 parallel work units 与 serial tasks，能并发的优先并发，确需串行的才 playdown。
+`wuyong-task-playdown` 是 native Codex 的 Managed Workflow slice pipeline。它只在多阶段长任务、持久化恢复或确需协调多个 work units 时加载，不接管普通 Direct Execution。进入后一次激活一个 slice，默认在已授权仓库范围内连续推进；当前 active slice 内只有真实独立、无 ownership 冲突且 Host delegation capability 可用的 work units 才使用 `parallel-independent`，否则由当前 Agent 连续执行。
 
 ## 优先入口
 
@@ -21,7 +21,7 @@ description: 当用户需要把大型工程、迁移、验证或长期推进任�
 - `CONTEXT_ROOT` 只保存 Markdown 摘要、handoff、manifest 和 proposal。
 - `ARTIFACT_ROOT` 保存 raw evidence。
 - `KNOWLEDGE_ROOT` 默认只读和 proposal-first；不得自动写 verified knowledge。
-- 默认跨 slice sequential gates；sequential only by default applies across slices；当前 active slice 内 parallel-first。
+- 默认跨 slice sequential gates；sequential only by default applies across slices；当前 active slice 内并发只是 `parallel-independent preference`。
 - 默认 one active slice at a time。
 - 每次 slice 开始、完成、resume 或 checkpoint 时，必须输出完整 `Slice Progress Ledger`，列出全部 slices 和当前执行位置。
 - 默认 auto-continue 为 `auto-within-contract`；用户原始工程请求已授权的 repo-scoped write slice 不需要逐 slice 二次确认。
@@ -32,13 +32,13 @@ description: 当用户需要把大型工程、迁移、验证或长期推进任�
 - 不自动 commit；no automatic commit。
 - 不自动 push；no automatic push。
 - 不自动 knowledge write；no automatic knowledge write。
-- 多 agent、worker、broker、worktree 不能作为默认完成声明；但当前 active slice 有 2 个以上互不冲突 ready work units 时，必须优先通过 canonical `wuyong-habit` + spawn driver / workflow-runtime host-mediated route 并发执行。
-- 正式 Playdown execution 默认使用 canonical `wuyong-habit` + `profile=full`；plan-only / 只读扫描 / 上下文整理 / 需求澄清阶段不启动 agent，普通执行 slice 可回落到 `profile=lite`。
+- 多 agent、worker、broker、worktree 不能作为默认完成声明。当前 active slice 只有存在至少两个真实独立、无共享写状态且无路径冲突的 ready work units，并且 Host delegation capability 可用时，才可通过 canonical `wuyong-habit` + spawn driver / workflow-runtime host-mediated route 并行；否则使用 `single_agent_fallback`。
+- Playdown 中的 `lite` / `full` / `ultra` 只作为兼容归一化提示，不声明固定并发数或强制委派。plan-only、上下文整理和需求澄清阶段不启动 agent。
 - playdown 初始化时如果存在 `TASK_CONTEXT_ROOT`，必须初始化 `TASK_CONTEXT_ROOT/shared-memory/`，并把 `task_context_root` / `shared_memory_root` 写入 state。
 - dispatch Worker 前必须生成 Context Intelligence agent-start 包：读取 `shared-memory/hot.md`、传递已知 `dedupe_key`、标记禁压项和 recall 要求。
 - Worker 发现事实后必须写 `shared-memory/agent-findings.jsonl`；需要原文时写 `shared-memory/recall-requests.jsonl`；不得把 raw payload 写入 `TASK_CONTEXT_ROOT`。
 - Supervisor 合并 Worker result 时必须按 `dedupe_key` 合并 `evidence_refs`，保留 `conflict` 字段，并把 summary-only high risk finding 交给 evidence gate。
-- 如果当前 active slice 明确是大型全仓 code-map、接口 / 数据流全局分析、显式 ultra，或 `task.json` 指定 `execution_mode: ultra` / `parallelism_profile: adaptive-code-map`，当前单个 slice 必须进入 canonical `wuyong-habit` + `profile=ultra` planner。若无法启动或补位真实多 agents，必须输出 host capability、capacity、dependency、conflict、Serial Critical Section、verification bottleneck、contract violation 或 ready work units 不足的 Downshift Record。
+- 如果当前 active slice 明确是大型全仓 code-map、接口 / 数据流全局分析、显式 ultra，或 `task.json` 指定 `execution_mode: ultra` / `parallelism_profile: adaptive-code-map`，只把该信号归一化为 canonical `wuyong-habit` + `profile=ultra` 的 `parallel-independent preference`。无法形成真实独立 work units 或 Host delegation capability 不可用时使用 `single_agent_fallback`。
 - `wuyong-habit-lite`、`wuyong-habit-full` 是内部兼容 modules，`wuyong-habit-ultra` 是根级显式兼容入口；三者分别严格映射到 canonical `wuyong-habit` 的 `lite` / `full` / `ultra` profile，不维护独立 planner。
 - profile 升降只影响当前 active slice，不永久改变整个 pipeline；Playdown 仍然一次只激活一个 slice，只有当前 slice `done` 才可进入下一 slice。
 - ultra 不改变 one-shot Worker 和 Supervisor 单写者规则；Worker 仍只处理一个任务、写 result 后退出，且不得写 Supervisor 管理状态。
@@ -108,26 +108,26 @@ description: 当用户需要把大型工程、迁移、验证或长期推进任�
 - 不得跨 slices 并发。
 - 不得借 runner primitives 恢复旧 broker / bridge。
 - 当前 active slice 内如果用户显式调用 `$wuyong-habit-full`、`$wuyong-habit-ultra` 或 `$wuyong-workflow-runtime`，Playdown 必须把该信号交给 wizard 的 Delegation Decision Gate。
-- 当前 active slice 命中显式 `$wuyong-habit-ultra`、`execution_mode: ultra` 或 adaptive-code-map profile 时，Playdown 必须把该 slice 交给 canonical `wuyong-habit + profile=ultra` planner；若 `spawn_decision` 不是 spawn / host-mediated delegation，必须保留 Downshift Record 和原因。
-- 若 active slice 可拆成 2 个以上互不冲突 work units，必须 materialize work units，并优先交给 habit + spawn driver 或 workflow-runtime host-mediated route。
-- worker 完成、cleanup、Serial Critical Section 退出或 resume 后，如果仍有 ready independent work units，必须重新计算 continuous_refill 并补充 agent pool；不能在首个子任务结束后退化为单 agent / single agent。
-- 若最终 `no_spawn`，必须记录 Delegation Downshift Record，包括 host capability、materialized work units、effective target agent count 和 downshift reasons；不能静默退化为单 agent。
+- 当前 active slice 命中显式 `$wuyong-habit-ultra`、`execution_mode: ultra` 或 adaptive-code-map profile 时，Playdown 只把该信号交给 Delegation Decision Gate 作为 `parallel-independent preference`；不得据此强制 spawn。
+- 若 active slice 存在至少两个真实独立、无共享写状态且无路径冲突的 work units，可 materialize 后交给 habit + spawn driver 或 workflow-runtime host-mediated route；Host capability 不可用时使用 `single_agent_fallback`。
+- worker 完成、cleanup、Serial Critical Section 退出或 resume 后，如仍有 ready independent work units，可重新评估是否值得继续并行；不维持固定 pool、continuous refill 或 target agent count。
+- 若最终 `no_spawn`，只记录真实 delegation decision 与必要原因；无真实 Subagent 时默认 `single_agent_fallback`，不得伪造并发证据。
 
 ## 标准流程
 
-1. 完整分析任务指令，先拆出 parallel work units 与 serial playdown tasks。
+1. 完整分析任务指令，识别可独立执行的 work units 与必须串行的 playdown tasks。
 2. 把大任务拆成跨 slice 顺序 pipeline。
 3. 为每个 pipeline item 生成 Slice Contract。
 4. 只激活第一个 pending slice。
 5. 在每个 slice 开始前输出 `Slice Progress Ledger`，包含完整 slices 列表和当前 slice 序号 / 总数。
-6. 在 active slice 内 materialize ready independent work units，并通过 habit / workflow runtime 优先并发。
+6. 在 active slice 内只对真实独立、无冲突且 Host capability 可用的 ready work units 选择 `parallel-independent`；否则单 Agent 连续执行。
 7. 如果当前 slice 是 read-only 且 `status=done`，可按 `auto-readonly` 进入下一个 read-only slice。
 8. 进入 write slice 前，确认 `allowed_files`、`no_touch`、budget 和 verification。
 9. 执行后运行 Verification Gate。
 10. 每个 slice 完成收口后再次输出 `Slice Progress Ledger`，显示完成后的状态、是否可推进和下一 slice。
 11. 只有 `status=done` 才能推进；其他状态立即停止。
 12. closeout 只生成 proposal，除非用户单独授权写入。
-13. 若当前 Worker task 使用 ultra，必须把 `ultra_agent_summary`、真实 `agent_evidence`、downshift reason、integration summary、verification summary 和 evidence manifest 写入 result。
+13. 若当前 Worker task 发生真实委派，result 记录 `assignment_id`、真实 runtime identity、ownership、依赖、状态和 result evidence；未发生委派时不得生成伪 agent summary。
 
 ## 按需读取
 

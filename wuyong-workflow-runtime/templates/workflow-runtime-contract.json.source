@@ -1,8 +1,7 @@
 {
   "activation_source": "workflow-runtime",
   "active_slice_limit": 1,
-  "adaptive_concurrency": true,
-  "baseline_target_preference": 8,
+  "parallel_independent_preference": true,
   "canonical_habit_skill": "wuyong-habit",
   "completion_decision": "unverified",
   "conflict_matrix_required": true,

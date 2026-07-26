@@ -181,6 +181,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--one-line-result", default="")
     p.add_argument("--evidence-json", default="")
 
+    p = sub.add_parser("complete-habit-agent")
+    add_common(p)
+    p.add_argument("--habit-agent-id", required=True)
+    p.add_argument("--result-reference", required=True)
+    p.add_argument("--one-line-result", default="")
+    p.add_argument("--evidence-json", default="")
+
     p = sub.add_parser("update-habit-run")
     add_common(p)
     p.add_argument("--habit-run-id", required=True)
@@ -400,6 +407,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             worktree_id=args.worktree_id or None,
             dedupe_key=args.dedupe_key or None,
             status=args.status,
+            one_line_result=args.one_line_result or None,
+            evidence=parse_json_arg(args.evidence_json, default={}),
+        )
+    if args.command == "complete-habit-agent":
+        return runtime_db.complete_habit_agent(
+            **common,
+            habit_agent_id=args.habit_agent_id,
+            result_reference=args.result_reference,
             one_line_result=args.one_line_result or None,
             evidence=parse_json_arg(args.evidence_json, default={}),
         )

@@ -15,7 +15,7 @@ description: 内部统一权限闸门：在写文件、shell、git、browser、t
 
 ## 核心约束
 
-- Lazy Load：只有当前 route / phase 需要时才读取本 skill 的 `SKILL.md`、references 或 templates。
+- Lazy Load：只有当前 route / phase 需要时才读取本 module 的 `MODULE.md`、references 或 templates。
 - 用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”时，原始请求已授权当前目标仓库内普通读取、相关写入、创建测试与本地验证；不得为这些动作逐项二次确认。
 - 普通允许决策可仅内部记录：`decision=allow`、`authorization_source=explicit-user-engineering-request`、`scope=current-repository-only`。
 - 只有仓库外写入、凭据/系统配置、生产、不可逆迁移、大规模数据删除、付费服务、目标仓库不明、业务冲突或未授权发布动作需要用户决策。force push 始终 block。
@@ -36,7 +36,7 @@ description: 内部统一权限闸门：在写文件、shell、git、browser、t
 3. 检查是否处于 careful_mode 或 freeze_mode，并把 mode 写入 Policy Decision。
 4. 生成本 skill 的输出产物，并把产物链接写入 runtime trace 或 evidence manifest。
 5. 若输出被用于 completed / verified / used / satisfied 声明，必须在 claim_evidence_map 中列证据。
-6. closeout 前让 verification-orchestrator 或 closeout-sync 读取本 skill 产物做完成判定。
+6. 将产物交给 Verification Gate 做完成判定；仅 managed workflow、resume、publish 或显式 knowledge sync 路径按需进入 closeout-sync。
 
 ## 按需读取
 

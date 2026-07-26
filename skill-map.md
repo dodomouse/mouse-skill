@@ -27,10 +27,10 @@
 | Skill | Version | Function |
 | --- | --- | --- |
 | `wuyong-task-wizard` | `3.0` | 唯一公开 facade：强模型基线、六职责、Direct 零开销默认、Optional Runtime Admission 与 Verification Gate。 |
-| `wuyong-habit-ultra` | `1.0` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
+| `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
 | `wuyong-business-map` | `0.4` | source/claim/ontology/graph/验证缺口治理。 |
-| `wuyong-workflow-runtime` | `2.0` | 显式/复杂任务的 Managed Workflow modifier；物化 work unit、状态与 Evidence，Verification Gate 保持完成权限。 |
+| `wuyong-workflow-runtime` | `2.1` | 显式/复杂任务的 Managed Workflow modifier；物化 work unit、状态与 Evidence，Verification Gate 保持完成权限。 |
 | `wuyong-loop-task` | `0.3` | 归一化到 wizard 的 explicit bounded-loop 兼容 modifier。 |
 | `wuyong-check-version` | `0.2` | 无 habit 的只读 equal/ahead/behind/diverged 版本审计。 |
 
@@ -61,9 +61,9 @@
 | wuyong-operation-guardrails | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md` |
 | wuyong-policy-enforcer | 0.5 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
 | wuyong-runtime-execution | 0.1 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md` |
-| wuyong-runtime-foundation | 0.3 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
+| wuyong-runtime-foundation | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |
-| wuyong-skill-auditor | 1.10 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
+| wuyong-skill-auditor | 1.11 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
 | wuyong-slice-contract | 0.2 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
 | wuyong-task-context | 0.15 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
 | wuyong-task-playdown | 5.9 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |

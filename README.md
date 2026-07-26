@@ -206,7 +206,7 @@ result_reference:
 Verification Gate。
 
 Worktree 由风险、并发写入和当前工作区状态决定。普通小任务、只读分析或宿主已隔离时使用
-当前工作区；创建分支仍需用户直接授权。
+当前工作区；创建分支仍受目标仓库规则和 Git 授权边界约束。
 
 ## Verification Gate
 
@@ -267,9 +267,17 @@ legacy normalization 只保留历史源码的 GitHub 官方上游只读来源：
 
 ## Git 与发布
 
-默认不 commit、不 push，不 force push。没有用户直接要求时不得创建分支。commit、push、
-PR、publish、生产操作、凭据使用和不可逆迁移分别需要对应授权，并通过 Verification Gate
-与 Human Ownership Gate。
+默认不 commit、不 push，不 force push。维护本 Mouse Skill 源仓库时，没有用户直接要求
+不得创建分支，所有提交默认且必须落在 `main`；只有用户显式指定并授权其他分支时才可例外。
+这是本源仓库的维护政策，不会随 Wizard 安装传播到其他目标仓库。
+
+Wizard 操作其他目标仓库时，commit 默认写入目标仓库的当前分支，并服从目标仓库自己的
+`AGENTS.md` 或同类规则。用户只请求创建 PR、当前状态又确实需要新分支时，PR 请求表明
+分支意图，但不替代具体的分支创建授权；若用户尚未命名或授权，Wizard 只询问一次最小
+必要问题。用户已经明确命名或授权分支时，不重复确认。
+
+commit、push、PR、publish、生产操作、凭据使用和不可逆迁移分别需要对应授权，并通过
+Verification Gate 与 Human Ownership Gate。
 
 用户明确说 `commit`、`push` 或 `提交并 push` 时，原始指令就是已命名动作的授权；只有
 范围不清或授权不完整时才补问。

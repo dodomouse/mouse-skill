@@ -321,6 +321,55 @@
         "foreground_verification_runner": {
           "type": "string"
         },
+        "verification_command_result_contract": {
+          "additionalProperties": false,
+          "properties": {
+            "output_field": {
+              "const": "output_captured"
+            },
+            "truncation_field": {
+              "const": "output_truncated"
+            },
+            "oracle_field": {
+              "const": "oracle_status"
+            },
+            "oracle_type_field": {
+              "const": "oracle_type"
+            },
+            "oracle_types": {
+              "const": [
+                "output_contains",
+                "json_equals"
+              ]
+            },
+            "oracle_statuses": {
+              "const": [
+                "pass",
+                "fail",
+                "unverified"
+              ]
+            },
+            "pass_requires": {
+              "const": [
+                "returncode_contract_satisfied",
+                "output_captured=true",
+                "output_truncated=false",
+                "oracle_type_nonempty",
+                "oracle_status=pass"
+              ]
+            }
+          },
+          "required": [
+            "output_field",
+            "truncation_field",
+            "oracle_field",
+            "oracle_type_field",
+            "oracle_types",
+            "oracle_statuses",
+            "pass_requires"
+          ],
+          "type": "object"
+        },
         "default_mode": {
           "type": "string"
         },

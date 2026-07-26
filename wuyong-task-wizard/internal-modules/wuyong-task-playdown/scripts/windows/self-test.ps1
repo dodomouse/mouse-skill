@@ -46,7 +46,7 @@ if ((-not (Test-Path (Join-Path $skillDir "MODULE.md"))) -and (-not (Test-Path (
 $contractDoc = Join-Path $skillDir "MODULE.md"
 if (-not (Test-Path $contractDoc)) { $contractDoc = Join-Path $skillDir "SKILL.md" }
 $text = (Get-Content -Raw -Encoding UTF8 $contractDoc) + "`n" + (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "references\schema.md"))
-foreach ($needle in @("sequential only", "one active slice at a time", "auto-readonly", "auto-within-contract", "full-auto-playdown", "code-map", "interface-design", "vertical-slice", "test-complement", "closeout-proposal", "profile=ultra", "Downshift Record", "no automatic commit", "no automatic push", "no automatic knowledge write", "allowed_files", "verification_command", "failed", "blocked", "unverified", "out_of_scope")) {
+foreach ($needle in @("sequential only", "one active slice at a time", "auto-readonly", "auto-within-contract", "full-auto-playdown", "code-map", "interface-design", "vertical-slice", "test-complement", "closeout-proposal", "profile=ultra", "delegation decision", "no automatic commit", "no automatic push", "no automatic knowledge write", "allowed_files", "verification_command", "failed", "blocked", "unverified", "out_of_scope")) {
   if (-not $text.Contains($needle)) { throw "Missing $needle" }
 }
 

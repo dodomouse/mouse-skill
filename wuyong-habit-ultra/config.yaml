@@ -3,6 +3,7 @@ forced_profile: ultra
 compatibility_entry: true
 
 profile_documentation:
+  execution_preference: parallel-independent
   intended_use:
     - repository-wide code-map
     - large interface or data-flow analysis

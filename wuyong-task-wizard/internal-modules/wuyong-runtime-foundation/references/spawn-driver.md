@@ -10,4 +10,8 @@ spawn driver translates materialized work units into spawn requests. It supports
 
 每次真实派发必须先登记唯一 `assignment_id`，再通过 `spawn bind` 绑定 request/run/work-unit 和真实 `runtime_agent_id|spawn_call_id`。同一线程不得同时持有两个 inflight assignments；线程释放后可串行复用。`spawn ingest-result` 必须匹配完整绑定和 `result_reference`。role play、空证据、未绑定结果和 cache 都不是完成证据。
 
+`real_parallel_required=true` 只有在至少两个不同 assignment 与 runtime identity 对应独立、
+路径无冲突的 work units，且可信 `started_at` / `ended_at` 证明执行区间重叠时才满足。
+单个 assignment 只能证明 real delegation；同一 thread 的串行复用也不能证明 real parallel。
+
 调用结果不明时使用 `spawn reconcile-unknown`。只有确认未开始才可安全重试；确认完成仍需接收结果并经过 Verification Gate；仍未知时阻断重复执行。

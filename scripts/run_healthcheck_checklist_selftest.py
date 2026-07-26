@@ -88,6 +88,21 @@ def run_selftest() -> list[str]:
         include_current_install=False,
         require_frontend_build=True,
     )
+    policy_scope_check = "git-policy-scope-selftest"
+    if policy_scope_check not in names(raw_quick):
+        problems.append("quick_checks_raw must include the Git policy scope contract")
+    if policy_scope_check not in names(raw_default_without_current):
+        problems.append("default Full plan must include the Git policy scope contract")
+    internal_route_scope_check = "internal-module-route-scope-selftest"
+    if internal_route_scope_check not in names(raw_quick):
+        problems.append("quick_checks_raw must include the internal-module route scope contract")
+    if internal_route_scope_check not in names(raw_default_without_current):
+        problems.append("default Full plan must include the internal-module route scope contract")
+    delegation_retirement_check = "delegation-retirement-contract-selftest"
+    if delegation_retirement_check in names(raw_quick):
+        problems.append("quick_checks_raw must not include the Full-only delegation retirement contract")
+    if delegation_retirement_check not in names(raw_default_without_current):
+        problems.append("default Full plan must include the delegation retirement contract")
     for label, checks in (
         ("quick_checks_raw", raw_quick),
         ("default_checks_raw(include_composite_audit=False)", raw_default_without_current),

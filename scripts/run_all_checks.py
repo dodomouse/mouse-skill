@@ -568,6 +568,18 @@ STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST = (
     "strong-model-wizard-residual-selftest",
     [sys.executable, "scripts/run_strong_model_wizard_residual_selftest.py"],
 )
+GIT_POLICY_SCOPE_SELFTEST = (
+    "git-policy-scope-selftest",
+    [sys.executable, "scripts/run_git_policy_scope_selftest.py"],
+)
+INTERNAL_MODULE_ROUTE_SCOPE_SELFTEST = (
+    "internal-module-route-scope-selftest",
+    [sys.executable, "scripts/run_internal_module_route_scope_selftest.py"],
+)
+DELEGATION_RETIREMENT_CONTRACT_SELFTEST = (
+    "delegation-retirement-contract-selftest",
+    [sys.executable, "scripts/run_delegation_retirement_contract_selftest.py"],
+)
 
 CAPABILITY_REGISTRY_CHECK = (
 
@@ -2024,6 +2036,7 @@ CAPABILITY_CHECKS: tuple[CheckLike, ...] = (
     DISCOVERABILITY_CONTRACT_SELFTEST,
     SKILL_SLIMMING_SELFTEST,
     STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
+    GIT_POLICY_SCOPE_SELFTEST,
     CAPABILITY_REGISTRY_CHECK,
     ("trigger-eval-selftest", [sys.executable, "scripts/run_trigger_eval_selftest.py"]),
     ("routing-consistency-selftest", [sys.executable, "scripts/run_routing_consistency_selftest.py"]),
@@ -2033,6 +2046,7 @@ INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
     INTERNAL_MODULE_VALIDATE_CHECK,
     INTERNAL_MODULE_REGISTRY_CHECK,
     INTERNAL_MODULE_ROUTING_SELFTEST,
+    INTERNAL_MODULE_ROUTE_SCOPE_SELFTEST,
     DIAGRAM_DESIGNER_SELFTEST,
 )
 
@@ -2119,6 +2133,7 @@ LEGACY_COMPAT_CHECKS: tuple[CheckLike, ...] = (
 )
 
 FULL_ONLY_CHECKS: tuple[CheckLike, ...] = (
+    DELEGATION_RETIREMENT_CONTRACT_SELFTEST,
     ("subprocess-output-decoding", [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'utf8:\\xe4\\xb8\\xad\\xe6\\x96\\x87\\ninvalid:\\xff\\n')"]),
     ("cluster-audit", [sys.executable, "scripts/audit_skill_cluster.py"]),
     ("cluster-flow-selftest", [sys.executable, "scripts/run_cluster_flow_selftest.py"]),
@@ -2439,6 +2454,7 @@ def quick_checks_raw() -> list[CheckLike]:
         DISCOVERABILITY_CONTRACT_SELFTEST,
         SKILL_SLIMMING_SELFTEST,
         STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
+        GIT_POLICY_SCOPE_SELFTEST,
         CAPABILITY_REGISTRY_CHECK,
         *CORE_RULE_SELFTESTS,
     ]

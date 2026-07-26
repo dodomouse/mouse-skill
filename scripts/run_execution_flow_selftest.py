@@ -116,23 +116,23 @@ def generate_outputs(output_dir: Path) -> None:
 
     write_output(
         output_dir,
-        "10-tdd/tdd-slice-report.md",
+        "10-test-evidence/regression-report.md",
         f"""
-        # TDD Slice Report
+        # Regression Test Report
 
         ## Slice
 
         {vertical_slice}
 
-        ## RED
+        ## Failure Signal
 
         {failing_test}
 
-        ## GREEN
+        ## Minimal Fix
 
         The synthetic runner contract is changed from `missing_result` to `passed_or_failed`.
 
-        ## REFACTOR
+        ## Scope Check
 
         Names are normalized to synthetic check runner and no scope is expanded.
 
@@ -179,7 +179,7 @@ def generate_outputs(output_dir: Path) -> None:
 
         ## Classification
 
-        test-fixture for the synthetic red step; unknown for any real project behavior.
+        test-fixture for the synthetic failure signal; unknown for any real project behavior.
 
         ## Hypotheses
 
@@ -225,7 +225,7 @@ def generate_outputs(output_dir: Path) -> None:
 
         ## CONTEXT_ROOT
 
-        - `CONTEXT_ROOT/synthetic-execution-flow/10-tdd/tdd-slice-report.md`
+        - `CONTEXT_ROOT/synthetic-execution-flow/10-test-evidence/regression-report.md`
         - `CONTEXT_ROOT/synthetic-execution-flow/20-diagnose/diagnosis-report.md`
 
         ## Status Split
@@ -253,7 +253,7 @@ def generate_outputs(output_dir: Path) -> None:
 
         ## verified
 
-        - The synthetic execution flow can generate guardrail, TDD, diagnosis, evidence, knowledge, and audit documents.
+        - The synthetic execution flow can generate guardrail, regression, root-cause, evidence, knowledge, and audit documents.
         - Required output validation is deterministic.
 
         ## assumptions
@@ -297,7 +297,7 @@ def generate_outputs(output_dir: Path) -> None:
 
         ## Flow
 
-        operation-guardrails -> tdd-slice -> diagnose-loop -> evidence-guardian -> knowledge-distiller -> skill-auditor
+        operation-guardrails -> native-test-rule -> native-debug-rule -> evidence-guardian -> knowledge-distiller -> skill-auditor
 
         ## Task Card
 
@@ -308,7 +308,7 @@ def generate_outputs(output_dir: Path) -> None:
         - required outputs exist
         - forbidden patterns absent
         - guardrail decision has allowed paths, no-touch paths, and risk classification
-        - TDD report has RED, GREEN, REFACTOR, verification, evidence, and result
+        - regression report has failure signal, minimal fix, scope check, verification, evidence, and result
         - diagnosis report has reproduction, minimal case, classification, hypotheses, observations, and regression
         - evidence review separates pass, partial, blocked, and unverified
         - knowledge distillation separates verified, assumptions, and not-knowledge
@@ -381,8 +381,8 @@ def validate_outputs(output_dir: Path) -> tuple[list[str], list[str], list[str]]
     )
     require_contains(
         output_dir,
-        "10-tdd/tdd-slice-report.md",
-        ["RED", "GREEN", "REFACTOR", "Verification Commands", "Evidence", "Result"],
+        "10-test-evidence/regression-report.md",
+        ["Failure Signal", "Minimal Fix", "Scope Check", "Verification Commands", "Evidence", "Result"],
         problems,
     )
     require_contains(

@@ -6,7 +6,7 @@ skill_dir="$(cd "$script_dir/../.." && pwd)"
 skill_name="$(basename "$skill_dir")"
 
 required_files=(
-  "SKILL.md"
+  "MODULE.md"
   "VERSION"
   "README.md"
   "references/README.md"
@@ -28,12 +28,12 @@ for relative in "${required_files[@]}"; do
 done
 
 test -s "$skill_dir/VERSION"
-grep -Eq "^name:[[:space:]]+$skill_name[[:space:]]*$" "$skill_dir/SKILL.md"
-grep -Eq "^description:[[:space:]]+.+$" "$skill_dir/SKILL.md"
-grep -Fq "internal support skill" "$skill_dir/SKILL.md"
-grep -Fq "Lazy Load" "$skill_dir/SKILL.md"
-grep -Fq "核心约束" "$skill_dir/SKILL.md"
-grep -Fq "标准流程" "$skill_dir/SKILL.md"
+grep -Eq "^name:[[:space:]]+$skill_name[[:space:]]*$" "$skill_dir/MODULE.md"
+grep -Eq "^description:[[:space:]]+.+$" "$skill_dir/MODULE.md"
+grep -Fq "internal support skill" "$skill_dir/MODULE.md"
+grep -Fq "Lazy Load" "$skill_dir/MODULE.md"
+grep -Fq "核心约束" "$skill_dir/MODULE.md"
+grep -Fq "标准流程" "$skill_dir/MODULE.md"
 grep -Fq "## 适用场景" "$skill_dir/README.md"
 grep -Fq "## 自检" "$skill_dir/README.md"
 
@@ -60,7 +60,7 @@ case "$skill_name" in
 esac
 
 for pattern in "${patterns[@]}"; do
-  if ! grep -R -Fq "$pattern" "$skill_dir/SKILL.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/templates"; then
+  if ! grep -R -Fq "$pattern" "$skill_dir/MODULE.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/templates"; then
     echo "Missing required pattern for $skill_name: $pattern" >&2
     exit 1
   fi

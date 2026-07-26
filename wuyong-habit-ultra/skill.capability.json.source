@@ -49,7 +49,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "兼容入口：严格映射到 canonical wuyong-habit + profile=ultra，保留显式旧 skill 调用；planner、gate、cleanup 和 lifecycle 由 canonical implementation 共享。",
+    "human_summary": "兼容入口：映射到 canonical wuyong-habit + profile=ultra，只表达 parallel-independent preference，不声明固定并发或池化调度合同。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认",
@@ -139,34 +139,20 @@
   },
   "scheduling": {
     "activation_priority": "likely",
-    "adaptive_concurrency": true,
-    "adaptive_concurrency_contract": {
-      "contract_release": "strong-model-core",
-      "dependency_aware_waves_required": true,
-      "duplicate_dispatch_prevention_required": true,
-      "parallel_only_for_independent_work_units": true,
-      "default_when_host_unavailable": "single_agent_fallback",
-      "block_when_host_unavailable_only_if_real_parallel_required": true,
-      "is_runtime_scheduler": false,
-      "metadata_enforcement_only": true,
-      "delegation_evidence_required_fields": [
+    "adaptive_concurrency": false,
+    "delegation": {
+      "parallel_only_when": [
+        "independent_work_units",
+        "no_shared_write_state",
+        "no_path_conflict",
+        "dependencies_satisfied"
+      ],
+      "required_identity": [
         "assignment_id",
-        "runtime_agent_id_or_spawn_call_id",
-        "work_unit_id",
-        "status",
-        "result_reference"
+        "runtime_agent_id_or_spawn_call_id"
       ],
-      "work_unit_required_fields": [
-        "work_unit_id",
-        "owned_paths",
-        "dependencies",
-        "acceptance"
-      ],
-      "owned_path_conflict_serializes": true,
-      "shared_mutable_state_serializes": true,
-      "inflight_assignments_remain_in_conflict_checks": true,
-      "stale_assignment_requires_reattach_ingest_or_cleanup": true,
-      "worktree_policy": "risk-driven-optional"
+      "host_unavailable_default": "single_agent_fallback",
+      "block_only_when": "real_parallel_required"
     },
     "compatible_skills": [
       "wuyong-closeout-sync",

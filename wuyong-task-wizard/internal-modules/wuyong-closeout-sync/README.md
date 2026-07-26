@@ -2,16 +2,16 @@
 
 ## 定位
 
-`wuyong-closeout-sync` 是内部默认收尾同步能力。它在 `wuyong-task-wizard` 的任意任务分支最终输出前运行 closeout checkpoint，检查文档、上下文、artifact 和知识提案是否与本轮结果一致。
+`wuyong-closeout-sync` 是持久化 Managed Workflow、resume、publish 或显式 knowledge sync 路径的内部收尾同步能力。普通 Direct Execution 不加载它，也不要求 closeout artifact。
 
 它不是公开入口，不新增主菜单项；用户仍然只需要使用 `$wuyong-task-wizard`。
 
 ## 适用场景
 
-- 健康检查完成后输出 closeout report。
-- bug 修复完成后检查 README / AGENTS.md / docs、evidence manifest、handoff 和 knowledge proposal。
-- 小任务、TDD slice 或 playdown 阶段完成后检查 context、artifact 和 docs 同步。
-- takeover 接管报告完成后检查 handoff、summary、manifest 和 docs proposal。
+- 持久化 Managed Workflow 收尾时检查 context、artifact 和 docs 同步。
+- resume 路径结束时检查 handoff、summary、manifest 和 docs proposal。
+- publish 前检查提交包边界、Verification Gate 与 Human Ownership Gate。
+- 用户显式要求 knowledge sync 时生成 proposal-first 的知识同步结果。
 
 ## 不适用场景
 
@@ -43,7 +43,7 @@
 
 ## 与其他 wuyong skill 的关系
 
-- 由 `wuyong-task-wizard` 在所有分支最终输出前默认调用。
+- 仅由 `wuyong-task-wizard` 在 Managed Workflow、resume、publish 或显式 knowledge sync 路径按需调用。
 - 配合 `wuyong-evidence-guardian` 确保 raw evidence 只进入 ARTIFACT_ROOT 或 artifact links。
 - 配合 observational context compression 检查 raw artifact 是否保留、CONTEXT_ROOT 是否只写 compressed Markdown。
 - 配合 `wuyong-correction-memory` 汇总 context correction proposal；真实写入 `AGENTS.md` / `SKILL.md` 前必须用户确认。

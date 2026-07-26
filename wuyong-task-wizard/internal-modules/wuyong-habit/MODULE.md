@@ -19,6 +19,11 @@ description: Wizard 内部的真实委派兼容层：只维护独立工作单元
 real_parallel_required: true
 ```
 
+`real_parallel_required: true` 表示必须证明真实并行，而不只是发生过委派。满足条件至少需要
+两个不同 `assignment_id`、两个不同真实 runtime identity、彼此无依赖且
+`owned_paths` 不冲突的 work units，并由可信 `started_at` / `ended_at` 证明执行区间
+实际重叠。单个 assignment、同一 runtime thread 串行复用或无时间重叠的两次委派均不满足。
+
 此时缺少真实 Subagent 能力才允许阻断。其他情况不得因 Agent 数量、宿主 inventory、并发容量或委派工具缺失阻断任务。
 
 ## Work Unit
@@ -50,7 +55,8 @@ Worker 结果只作为 Verification Gate 的证据输入。`result_reference` �
 ## Fallback 与恢复
 
 - 宿主不支持真实委派：默认 `delegation_status: single_agent_fallback`，继续执行。
-- `real_parallel_required: true` 且宿主不支持委派：`delegation_status: blocked`，报告真实能力缺口。
+- `real_parallel_required: true` 且无法形成或证明上述至少两个并行 assignment：
+  `delegation_status: blocked`，报告具体缺少的 identity、独立性、路径或时间区间证据。
 - 已有 Managed Workflow 的 inflight assignment 在 resume 时先核对身份和结果；`stale` assignment 先 reattach、ingest 或 cleanup，避免重复派发。
 - 不维护宿主满载、库存时序或物理持续占满证明。
 

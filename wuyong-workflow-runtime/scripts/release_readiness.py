@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release readiness checks for the Workflow Runtime 2.0 contract."""
+"""Release readiness checks for the Workflow Runtime 2.1 contract."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 ROOT = SKILL_DIR.parent
-EXPECTED_VERSION = "2.0"
+EXPECTED_VERSION = "2.1"
 MARKER = "workflow-runtime-release-readiness-v2"
 
 
@@ -77,7 +77,7 @@ def main() -> int:
     missing_readme = marker_check(
         readme_text,
         (
-            "当前版本：`2.0`",
+            "当前版本：`2.1`",
             "Direct Execution 不进入 Workflow Admission",
             "max_iterations: 10",
             "same_failure_limit: 3",

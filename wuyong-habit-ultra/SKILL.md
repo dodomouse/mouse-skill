@@ -10,10 +10,11 @@ description: 公开兼容 modifier：归一化到 Wizard 的可选高并行提�
 ```yaml
 canonical_skill: wuyong-habit
 normalized_profile_hint: ultra
+execution_preference: parallel-independent
 compatibility_entry: true
 ```
 
-它只提供兼容归一化，不声明并发数量、角色清单、持续占满协议、Worktree 或 Review 波次。
+Ultra 的唯一调度语义是 `parallel-independent preference`。它只提供兼容归一化，不声明并发数量、角色清单、池化调度、Worktree 或 Review 波次。
 
 ## 执行规则
 

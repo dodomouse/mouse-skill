@@ -17,10 +17,10 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "version": "3.0"
     },
     {
-      "description": "公开 Ultra modifier：映射到 canonical wuyong-habit + profile=ultra，固定声明 target 8、effective 0..8、Downshift 与持续补位。",
+      "description": "公开 Ultra 兼容 modifier：映射到 canonical wuyong-habit + profile=ultra，只表达 parallel-independent preference。",
       "name": "wuyong-habit-ultra",
       "path": "wuyong-habit-ultra",
-      "version": "1.0"
+      "version": "1.1"
     },
     {
       "description": "确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与 evidence provenance，并审查静态图谱。",
@@ -35,10 +35,10 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "version": "0.4"
     },
     {
-      "description": "Wizard 强制 admission/state/evidence engine；提供默认 10 轮的前台有界恢复，显式调用仍作为 modifier。",
+      "description": "复杂任务的可选持久化、Resume 与有界恢复设施；并行仅采用 independent-work preference。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
-      "version": "2.0"
+      "version": "2.1"
     },
     {
       "description": "公开 bounded-loop 兼容 modifier：经 task-wizard 归一化；普通 final-goal 自动恢复由 workflow runtime v2 掌权。",

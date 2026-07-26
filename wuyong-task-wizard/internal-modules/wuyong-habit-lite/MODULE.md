@@ -21,4 +21,6 @@ compatibility_entry: true
 delegation_status: single_agent_fallback
 ```
 
-只有用户明确设置 `real_parallel_required: true` 时才阻断。Worker 结果不能替代 Verification Gate。
+只有用户明确设置 `real_parallel_required: true` 时才阻断。该字段至少要求两个不同 assignment 与 runtime identity、独立且路径无冲突的 work units，并由 `started_at` / `ended_at` 证明实际时间重叠；单个 Agent 或串行委派不能满足。Worker 结果不能替代 Verification Gate。
+
+`single_agent_is_not_real_parallel: true`

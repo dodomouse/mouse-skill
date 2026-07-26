@@ -342,7 +342,6 @@ def explicit_delegation_requested(intent: dict[str, Any]) -> bool:
         profile in {"lite", "full", "ultra"}
         or intent.get("user_requested_multi_agent")
         or intent.get("user_requested_parallel")
-        or intent.get("continuous_refill")
         or intent.get("user_requested_parallel_verification")
         or intent.get("user_requested_verifier")
         or intent.get("user_requested_tournament")
@@ -569,7 +568,6 @@ def finalize_work_unit_dependencies(units: list[dict[str, Any]]) -> list[dict[st
 
 
 
-ULTRA_WORKFLOW_DEFAULT_TARGET = 8
 ULTRA_WORKFLOW_MAX_EXPLICIT_TARGET = 16
 ULTRA_SEMANTIC_DIMENSIONS: list[tuple[str, str, str, str]] = [
     (
@@ -631,22 +629,16 @@ def positive_int(value: Any) -> int | None:
     return number if number > 0 else None
 
 
-def ultra_workflow_materialization_target(intent: dict[str, Any]) -> int:
-    target = ULTRA_WORKFLOW_DEFAULT_TARGET
-    for key in ("target_agents", "target_agent_count", "desired_target_agent_count", "requested_agent_count"):
-        requested = positive_int(intent.get(key))
-        if requested is not None:
-            target = min(requested, ULTRA_WORKFLOW_MAX_EXPLICIT_TARGET)
-            break
-    for key in ("task_agent_ceiling", "agent_ceiling", "max_agent_count"):
-        ceiling = positive_int(intent.get(key))
-        if ceiling is not None:
-            target = min(target, ceiling)
-    return max(target, 0)
+def ultra_workflow_materialization_target(_intent: dict[str, Any]) -> int:
+    """Compatibility helper; profiles no longer synthesize a unit count."""
+
+    return 0
 
 
-def should_expand_ultra_workflow_units(intent: dict[str, Any]) -> bool:
-    return requested_habit_profile(intent) == "ultra" and explicit_workflow_requested(intent)
+def should_expand_ultra_workflow_units(_intent: dict[str, Any]) -> bool:
+    """Ultra uses supplied or deliverable-derived independent units only."""
+
+    return False
 
 
 def ultra_scope_candidates(slice_contract: dict[str, Any]) -> list[str]:
@@ -890,7 +882,7 @@ def delegation_decision_hint(slice_contract: dict[str, Any], intent: dict[str, A
     units = suggested_work_units(slice_contract, intent)
     should_materialize = bool(explicit_delegation or explicit_workflow or multi_deliverable_task(intent) or len(units) >= 2)
     no_spawn_requires_downshift = bool(explicit_delegation or explicit_workflow or len(units) >= 2)
-    continuous_required = bool(explicit_delegation or explicit_workflow or intent.get("continuous_refill"))
+    continuous_required = False  # fixed-pool refill policy retired
     return {
         "explicit_delegation_intent": explicit_delegation,
         "explicit_workflow_intent": explicit_workflow,
@@ -911,26 +903,15 @@ def delegation_decision_hint(slice_contract: dict[str, Any], intent: dict[str, A
     }
 
 
-def continuous_refill_policy(intent: dict[str, Any]) -> dict[str, Any]:
-    explicit_workflow = explicit_workflow_requested(intent)
-    explicit_delegation = explicit_delegation_requested(intent)
-    requested_profile = requested_habit_profile(intent)
-    target_profile = requested_profile if requested_profile in {"lite", "full", "ultra"} else "auto" if explicit_workflow else "none"
-    baseline_refill_target = {"lite": 2, "full": 4, "ultra": 8}.get(target_profile)
-    enabled = bool(explicit_workflow or explicit_delegation or intent.get("continuous_refill"))
+def continuous_refill_policy(_intent: dict[str, Any]) -> dict[str, Any]:
+    """Parse-compatible tombstone; workflow no longer maintains an agent pool."""
+
     return {
-        "enabled": enabled,
-        "maintain_until_exhausted": enabled,
-        "refill_trigger_policy": [
-            "agent_exit",
-            "post_wave",
-            "post_cleanup",
-            "post_critical_section",
-            "resume",
-        ],
-        "target_profile": target_profile,
-        "baseline_refill_target": baseline_refill_target,
-        "no_refill_requires_downshift_record": enabled,
+        "status": "retired",
+        "enabled": False,
+        "maintain_until_exhausted": False,
+        "no_refill_requires_downshift_record": False,
+        "reason": "fixed profile targets and continuous refill are retired",
     }
 
 

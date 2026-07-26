@@ -36,7 +36,7 @@ contract-required/full-runtime 可记录 route template、requested modifiers、
 
 workflow 只描述真实 work units、owned paths、dependencies、acceptance 和 result reference，不声明 Habit profile、固定 Agent 数或 Full Load 目标。真实 delegation 由 Runtime Foundation 的 spawn driver 提供，并记录唯一 `assignment_id` 与 `runtime_agent_id|spawn_call_id`。
 
-宿主没有真实 subagent 能力时，默认 `delegation_decision: single_agent_fallback`，由当前 owner 按依赖顺序串行执行；不得伪造 Agent evidence。只有用户或 contract 明确要求 `real_parallel_required=true` 时才因缺少真实 delegation 返回 `blocked`。
+宿主没有真实 subagent 能力时，默认 `delegation_decision: single_agent_fallback`，由当前 owner 按依赖顺序串行执行；不得伪造 Agent evidence。只有用户或 contract 明确要求 `real_parallel_required=true` 时才因无法形成或证明至少两个不同 assignment/runtime identity、依赖独立、路径无冲突且执行区间重叠的真实委派返回 `blocked`；单个 Agent 不满足。
 
 ## Completion
 

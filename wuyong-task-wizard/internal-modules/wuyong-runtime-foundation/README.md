@@ -1,6 +1,6 @@
 # wuyong-runtime-foundation
 
-当前版本 `0.3` 固化最小 work unit / assignment 合同、依赖与路径冲突检查、request/result/run/work-unit 强绑定、同线程单 inflight、无宿主单 Agent 降级、风险驱动 Worktree 和 Unknown Outcome Reconciliation。worker result 与 cache 始终只是 Verification Gate 的 evidence input。
+当前版本 `0.4` 在既有真实委派、冲突控制、Worktree 和恢复能力上，新增同进程 Verification 生产入口、确定性输出 oracle、不可覆盖 evidence 与严格 execution contract。worker result 与 cache 始终只是 Verification Gate 的 evidence input。
 
 wuyong-runtime-foundation 是 aiskill 的共享运行基础设施层。它提供 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives，供 wizard、habit、playdown、workflow-runtime、code-map 和 codereview 按需调用。
 

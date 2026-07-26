@@ -18,7 +18,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/VERSION"
     },
-    "version": "0.3"
+    "version": "0.4"
   },
   "risk": {
     "forbidden_operations": [
@@ -122,6 +122,7 @@
       "worktree adapter",
       "agent result cache",
       "runner primitives",
+      "verification run-and-evaluate",
       "project runtime root"
     ],
     "menu_branches": [
@@ -136,8 +137,8 @@
       "Unrelated tasks."
     ],
     "when_to_use": [
-      "internal shared runtime foundation for runtime core, spawn driver, worktree adapter, agent result cache and runner primitives.",
-      "Use when runtime roots, real delegation planning, read-only ref scan, cache lookup/store or runner primitive planning is needed."
+      "internal shared runtime foundation for runtime core, spawn driver, worktree adapter, agent result cache, runner primitives and trusted verification.",
+      "Use when runtime roots, real delegation planning, read-only ref scan, cache, runner primitive planning or same-process verification run-and-evaluate is needed."
     ]
   },
   "schema_version": "1.0",

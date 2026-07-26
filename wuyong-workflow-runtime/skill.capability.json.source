@@ -127,7 +127,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "Public workflow modifier and required admission/control facade; admitted final-goal slices may use foreground host-mediated recovery capped at ten attempts with circuit breakers and unknown-outcome reconciliation. Host-mediated concurrency uses event-driven slot refill after any slot-release terminal event, without a full-wave barrier; it prefers followup_task reuse and falls back to spawn_agent, while scripts only emit the contract and Verification Gate remains completion authority. Listed refill-critical packet/manifest export, assignment event, and worker/verifier result intake operations share a project-local per-workflow-state lock and use atomic replace; this does not claim global serialization of every orchestrator save_state path. Identity conflicts preserve state, and workflowd fails closed when assignment-bound packet export fails.",
+    "human_summary": "Public workflow modifier and required admission/control facade; admitted final-goal slices may use foreground host-mediated recovery capped at ten attempts with circuit breakers and unknown-outcome reconciliation. Delegation is an optional parallel-independent preference for genuinely independent work units and must be backed by unique assignment and runtime identities, owned-path and dependency conflict checks, and worker result evidence; real parallel claims additionally require at least two temporally overlapping assignments. Without real delegation the workflow defaults to single-agent execution unless the user explicitly requires real parallelism. Assignment-bound packet export, assignment events, and worker/verifier result intake use project-local per-workflow-state locking and atomic replace. Identity conflicts preserve state, workflowd fails closed when assignment-bound packet export fails, and Verification Gate remains completion authority.",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -357,12 +357,35 @@
       "runner-private-key-public-key-separation",
       "foreground-hard-deadline-process-tree-cancel",
       "artifact-root-only",
-      "verification-gate-completion-authority"
+      "verification-gate-completion-authority",
+      "oracle-backed-verification-command-results"
     ],
     "default_auto_driver": "auto-host-readonly",
     "default_driver": "host-mediated",
     "default_foundation": "wuyong-runtime-foundation",
     "foreground_verification_runner": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
+    "verification_command_result_contract": {
+      "output_field": "output_captured",
+      "truncation_field": "output_truncated",
+      "oracle_field": "oracle_status",
+      "oracle_type_field": "oracle_type",
+      "oracle_types": [
+        "output_contains",
+        "json_equals"
+      ],
+      "oracle_statuses": [
+        "pass",
+        "fail",
+        "unverified"
+      ],
+      "pass_requires": [
+        "returncode_contract_satisfied",
+        "output_captured=true",
+        "output_truncated=false",
+        "oracle_type_nonempty",
+        "oracle_status=pass"
+      ]
+    },
     "raw_evidence_policy": "artifact-root-only",
     "runtime_artifact_root_template": "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime",
     "runtime_code_root_kind": "project_context_root",
@@ -482,12 +505,10 @@
   },
   "scheduling": {
     "activation_priority": "conditional",
-    "adaptive_concurrency": true,
+    "adaptive_concurrency": false,
     "adaptive_concurrency_contract": {
-      "capacity_is_upper_bound_not_target": true,
-      "count_policy": "ready-independent-work-units",
-      "depends_on_ready_independent_work_units": true,
-      "shared_write_state_parallelism": false
+      "status": "retired",
+      "replacement": "parallel-independent-preference"
     },
     "bounded_recovery": {
       "evidence_links_required": true,
@@ -578,7 +599,7 @@
       "version_file": "wuyong-workflow-runtime/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "2.0"
+    "version": "2.1"
   },
   "validation": {
     "commands": [

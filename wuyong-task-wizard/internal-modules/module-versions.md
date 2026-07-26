@@ -10,7 +10,7 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
       "module_id": "wuyong-skill-auditor",
       "path": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor",
       "public_discoverable": false,
-      "version": "1.10"
+      "version": "1.11"
     },
     {
       "entry": "MODULE.md",
@@ -144,6 +144,13 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
       "path": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor",
       "public_discoverable": false,
       "version": "0.2"
+    },
+    {
+      "entry": "MODULE.md",
+      "module_id": "wuyong-runtime-foundation",
+      "path": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation",
+      "public_discoverable": false,
+      "version": "0.4"
     },
     {
       "entry": "MODULE.md",

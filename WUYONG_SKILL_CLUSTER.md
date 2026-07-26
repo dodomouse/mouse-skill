@@ -155,9 +155,9 @@ result_reference:
 ```
 
 同一 runtime thread 同时只能持有一个 inflight assignment。所有 inflight work units 在
-slot-release event 出现前持续参与冲突检查。`completed`、`failed`、`closed`、
-`cancelled`、`cleaned` 会释放 slot 并立即重扫 ready queue；`stale` 必须先 cleanup
-或 reattach，不能直接释放 slot。
+进入终态或完成 cleanup 前持续参与冲突检查；`stale` assignment 必须先 cleanup 或
+reattach，不能直接复用 runtime identity。调度只表达 `parallel-independent preference`，
+不维护固定并发数或池化调度合同。
 
 若宿主没有真实 delegation 能力，自动降级为 single-agent 连续执行，不阻断普通任务。
 只有用户把真实并行明确设为硬前提时才报告 blocked。Worker 不 commit、不 push，其结果

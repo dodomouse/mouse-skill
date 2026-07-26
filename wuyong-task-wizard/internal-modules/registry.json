@@ -133,14 +133,10 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
+        "managed-workflow",
+        "resume",
+        "publish",
+        "explicit-knowledge-sync"
       ],
       "scripts": [
         "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/install.ps1",
@@ -168,7 +164,7 @@
         "该能力与当前任务无关"
       ],
       "when_to_load": [
-        "内部默认收尾同步能力；当任何 wizard 分支、bug 修复、TDD slice、playdown 阶段、takeover 或健康检查结束前，用于只读检查 README、AGENTS.md、docs、CONTEXT_ROOT、ARTIFACT_ROOT 和 KNOWLEDGE_ROOT proposal 是否与本轮结果一致。"
+        "持久化 Managed Workflow、resume、publish 或显式 knowledge sync 路径结束前，同步 context、artifact、文档和 knowledge proposal。"
       ]
     },
     {
@@ -191,10 +187,9 @@
       "risk_level": "high",
       "role": "execution-support",
       "routes": [
-        "code-analysis",
-        "large-task",
-        "publish",
-        "small-task"
+        "explicit-review",
+        "high-risk-review",
+        "publish"
       ],
       "scripts": [
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/code_map_review_context.py",
@@ -1175,7 +1170,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-runtime-foundation",
         "普通任务不需要 runtime state、spawn、cache、worktree 或 primitive planning",
@@ -1278,14 +1273,14 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/self-test.sh"
       ],
-      "version": "1.10",
+      "version": "1.11",
       "when_not_to_load": [
         "用户要实现业务功能",
-        "用户要选择 wizard 菜单分支",
+        "普通工程任务未请求 skill、Registry、routing 或 healthcheck 审计",
         "用户只问某个普通 Python 语法"
       ],
       "when_to_load": [
-        "当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、bugfix discipline、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。"
+        "审计本仓库 skill、upstream adoption、Registry、routing、prompt pack、CI 或强模型 Wizard 的 no-menu、Direct/Managed、按风险验证与派生 metadata 合同时使用。"
       ]
     },
     {

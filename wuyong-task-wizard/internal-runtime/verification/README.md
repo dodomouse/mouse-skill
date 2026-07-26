@@ -1,18 +1,50 @@
 # Verification Evidence
 
-本目录保存 Wizard 的确定性 Verification Gate 数据合同。它只描述真实证据与完成判定，不定义独立认知方法或公开 Skill。
+本目录保存 Wizard 的 Verification 执行合同与 evidence 数据合同，不定义独立认知方法或公开 Skill。
+
+生产入口：
+
+```bash
+python foundationctl.py verification run-and-evaluate \
+  --contract verification.json \
+  --repository-root <repository> \
+  --cwd <repository>
+```
+
+`repository_root` 由可信宿主单独提供，不属于 execution contract 的授权字段；canonical root 会绑定到同进程 opaque capability。入口只允许显式的仓库验证命令 profile，拒绝 shell、inline eval、meta-execution、Git 写入、发布/生产/凭据/系统配置和破坏性命令。
+
+该入口在同一受信任 Python 进程中严格校验 execution contract、执行 planned `argv`、采集完整输出、运行显式确定性 oracle、复验 evidence hash，并调用 Verification Gate。入口拒绝未知的顶层或 command 字段、`command` alias，以及调用方预填的 `command_results` 或 `evidence`。
+
+Direct Execution 不传 `--evidence-root`，入口使用系统临时目录，并在 Gate 判定和 hash 复验完成后删除 evidence。输出标记 `evidence_lifecycle=temporary-cleaned`，不声称临时路径仍可访问。
+
+Managed Workflow 需要保留原始 evidence 时，必须同时传入受控边界：
+
+```bash
+python foundationctl.py \
+  --artifact-root <ARTIFACT_ROOT> \
+  verification run-and-evaluate \
+  --contract verification.json \
+  --repository-root <repository> \
+  --cwd <repository> \
+  --evidence-root <ARTIFACT_ROOT/verification>
+```
+
+`artifact_root` 必须解析到 `<repository_root>/codex_artifact` 内，`evidence_root` 必须继续位于该 `artifact_root` 内；execution contract 不能授权外置 Evidence 路径。`timeout_seconds` 必须为有限正数且不超过 3600 秒。每次运行使用绑定 verification context、command id 和唯一 run nonce 的 exclusive-create 文件名，不覆盖历史 evidence。
 
 核心约束：
 
 - 完成状态只能是 `pass | partial | blocked | unverified | waived_by_user`。
-- `pass` 验收项必须绑定由 Runtime Foundation trusted runner 亲自执行的命令、整数退出码、已检查输出和 `command_output` evidence。
-- runner 在受信任宿主进程内执行 argv、采集输出、写入 evidence 文件并计算 SHA-256；随后生成仅当前模块实例可用且不可序列化的 opaque capability。
-- capability 不进入 payload、artifact、worker/model 输入或命令子进程。Gate 通过非 payload 参数在同一宿主会话消费它。
-- 裸 `evaluate_verification_gate(payload)`、JSON CLI、环境变量、序列化 receipt、worker/cache/self-report 和跨进程恢复都没有完成权限，只能重新执行验证。
-- Python `bool` 不得作为退出码；`True` 不能与 `1` 等价参与判定。
-- 空 `command_results`、无验收矩阵、缺少绑定或缺少 evidence 只能是 `unverified`。
-- waiver 必须记录范围、原因和 `authorized_by=user`；含 waiver 的结果不得改写成 `pass`。
+- `pass` 同时要求整数 `returncode=0`、完整 `output_captured=true`、`output_truncated=false` 和由 runner 计算的 `oracle_status=pass`。
+- 只支持有界的 `output_contains` 与 `json_equals` oracle。`output_contains` 必须提供 required `all`，可提供 forbidden `none`，并通过 `ignore_case` 明确大小写规则。通用正则 oracle 被禁用，避免 ReDoS。
+- 缺少、未知或配置无效的 oracle 只能阻断生产合同或得到 `unverified`。
+- 输出超过 runner 上限时会保留截断诊断文件，但 `output_captured=false`，不得 `pass`。
+- opaque capability 只存在于执行和 Gate 所在的同一进程；JSON、artifact、worker、cache、自评和跨进程恢复不能携带完成权限。
+- 裸 `evaluate_verification_gate(payload)` 与根级 JSON Gate CLI 只能重新判定为 `unverified`，不能复用旧结果获得 `pass`。
+- Python `bool` 不能作为退出码；waiver 必须记录范围、原因和 `authorized_by=user`。
 
-威胁边界是受信任宿主进程；本机制不声称抵御已能在该进程内执行任意 Python 代码的攻击者。
+文件：
 
-`scripts/verification_gate.py` 是判定实现；本目录中的 schema/template 是持久化数据合同。持久化数据本身不携带 live capability，不能单独证明 `pass`。
+- `verification-execution-contract.schema.json`：planned argv 与 oracle 输入合同。
+- `verification-execution-contract-template.json`：生产入口模板。
+- `verification-evidence.schema.json`：runner 生成的 evidence 数据合同。
+- `verification-evidence-template.json`：空的持久化结果模板。

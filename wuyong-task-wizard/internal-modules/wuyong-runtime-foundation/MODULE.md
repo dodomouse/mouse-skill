@@ -69,6 +69,11 @@ result_reference:
 
 只有依赖已满足且 `owned_paths` 不冲突的 work units 才能并行。每次派发先登记 request/run/work-unit/assignment 绑定，再由真实宿主绑定 `runtime_agent_id|spawn_call_id`；同一线程同时最多持有一个 inflight assignment。结果必须匹配完整绑定，worker result 和 cache 始终只是 Verification Gate 的 evidence input。
 
+`real_parallel_required` 的证据门槛高于 real delegation：至少两个不同
+`assignment_id` 和两个不同 runtime identity；work units 依赖独立且路径无冲突；可信
+`started_at` / `ended_at` 显示至少一对正时长执行区间重叠。单个 assignment、同一线程
+串行复用或仅有 prompt/spawn 计划均不能满足。
+
 driver 分级：
 
 - dry-run：只生成 prompt packets，不启动 agents。

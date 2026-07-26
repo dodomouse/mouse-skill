@@ -15,7 +15,7 @@ description: 内部 CI 适配器：识别项目 CI、测试、lint、typecheck�
 
 ## 核心约束
 
-- Lazy Load：只有当前 route / phase 需要时才读取本 skill 的 `SKILL.md`、references 或 templates。
+- Lazy Load：只有当前 route / phase 需要时才读取本 module 的 `MODULE.md`、references 或 templates。
 - Active Route Skills 只能列当前任务实际需要的 skill；`used` 必须有产物证据、runtime trace 或 evidence manifest 支撑。
 - 未被当前 route 使用时，状态必须是 `conditional-pending` 或 `not-applicable`。
 - 不记录、不移动、不复制 secret、cookie、token、password、private_key 或敏感材料。
@@ -29,7 +29,7 @@ description: 内部 CI 适配器：识别项目 CI、测试、lint、typecheck�
 2. 若需要，先读取本文件和最小 references/templates。
 3. 生成本 skill 的输出产物，并把产物链接写入 runtime trace 或 evidence manifest。
 4. 若输出被用于 completed / verified / used / satisfied 声明，必须在 claim_evidence_map 中列证据。
-5. closeout 前让 verification-orchestrator 或 closeout-sync 读取本 skill 产物做完成判定。
+5. 将产物交给 Verification Gate 做完成判定；仅 managed workflow、resume、publish 或显式 knowledge sync 路径按需进入 closeout-sync。
 
 ## 按需读取
 

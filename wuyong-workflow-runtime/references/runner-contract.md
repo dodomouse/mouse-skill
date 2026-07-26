@@ -4,6 +4,22 @@
 
 `scripts/autonomous_host_runner.py` 是一个更窄的例外：它不是 work-unit/foundation runner，只是 autonomous recovery 的前台 verification telemetry producer。它只接受 admission 已规范化的单一 argv-array `verification_command`；`implementation_root`、位于其内的 canonical `execution_cwd`、绝对 `verification_executable_path` 及 executable SHA-256 同时进入 admission root。CLI 的 `--cwd` 只可作为相等断言，不能覆盖 admission；runner 在执行前和签发前复验 executable digest。test/usage receipt 与 Verification Gate command result 都绑定 cwd、executable path/hash、argv、returncode、timeout、status 与 test receipt SHA。
 
+Verification command result 的稳定字段为：
+
+```yaml
+returncode: 0
+output_captured: true
+output_truncated: false
+oracle_type: output_contains | json_equals
+oracle_status: pass | fail | unverified
+```
+
+`output_captured` 只证明 runner 捕获并绑定了完整输出 evidence，不等于输出已通过语义检查。
+`oracle_status=pass` 必须来自已知测试框架的确定性解析器、结构化 Build/Lint/Test 结果、
+同进程 Host Verifier 对输出摘要及其 hash 的确认，或明确的后置条件检查。输出截断、
+parser 不可用或无法确认命令确实覆盖验收目标时必须使用 `unverified`；不得恢复把
+“已捕获”误称为“已检查”的旧字段，也不得用写出输出文件代替 oracle 判断。
+
 进程树统一经 `wuyong-task-wizard/scripts/wuyong_process_containment.py`：Windows 使用匿名 kill-on-close Job Object 与 `python -I -S -B` 受信 stdin-handshake wrapper，先完成 `AssignProcessToJobObject` + `IsProcessInJob` 验证再发送目标 argv；不能建立 nested Job 时 fail closed。leader 正常退出、非零退出、timeout 或协议失败都会 `TerminateJobObject`、确认 `ActiveProcesses=0` 后返回。POSIX 使用独立 session/process group，并在所有返回路径 `killpg`；它能清理同组 descendants，但不能冒充阻止恶意 `setsid()` 的 kernel sandbox。该差异不改变 CLI-Anything production sandbox 仍为 `host_capability_required` 的结论。
 
 producer 强制 relative timeout + absolute UTC cancellation boundary，分别记录 cancellation、process termination 与 evidence completion；过线终止只可作为 pre-deadline cancellation 后的 `unknown_outcome`，不能成为完成候选。它不启动 agent、不执行 maker edit、不后台驻留、不 commit/push。当前没有受信 workspace diff provider，所以 behavior-write 在 pre-exec 阶段固定阻断；caller 自造 diff artifact 不能成为 runner-signed actual diff。
@@ -63,7 +79,7 @@ RUNTIME_FOUNDATION_ARTIFACT_ROOT = <ARTIFACT_ROOT>/aiskill-runtime
 
 - `dry-run`：只生成 prompt packets 和 state transition，不执行 subagents。
 - `host-mediated`：foundation 生成 prompt packets；主 Codex / host 用真实 subagent delegation 执行；foundation 负责 ingest 和 state transition。
-- `auto-host-readonly`：只读 work units 可尝试自动 delegation；host capability unknown 时由 Wizard 默认归一化为 `single_agent_fallback`，只有 `real_parallel_required=true` 才阻断。
+- `auto-host-readonly`：只读 work units 可尝试自动 delegation；host capability unknown 时由 Wizard 默认归一化为 `single_agent_fallback`，只有 `real_parallel_required=true` 且无法形成或证明至少两个不同 assignment/runtime identity、依赖独立、路径无冲突且执行区间重叠的真实委派时才阻断。单个 Agent 不满足。
 - `command-template-gated`：只在 artifact-root policy allowlist 中配置安全 argv template、timeout、expected result path 和 result schema 后可用；默认不启用。
 - `host-mediated-gated`：写任务默认 gated。
 - `external-agent-driver-gated`：第一版 blocked_by_default。不得默认调用 `codex exec`、OpenAI API、shell worker、tmux、worktree、broker 或 Supervisor。

@@ -27,7 +27,7 @@ BASE_FOUNDATION_COMPONENTS = (
     "agent-result-cache",
     "runner-primitives",
 )
-HABIT_PROFILE_BASELINES = {"lite": 2, "full": 4, "ultra": 8}
+HABIT_PROFILE_BASELINES = {"lite": 0, "full": 0, "ultra": 0}  # fixed profile targets retired
 HABIT_PROFILE_BINDING_STATUSES = {"pending", "resolved", "not-required"}
 
 SKELETON_PATTERNS = {"loop-until-done-skeleton", "diagnose-fix-verify-skeleton"}
@@ -585,23 +585,16 @@ def build_contract(
         "legacy_profile_projection_authority": "none",
         "activation_source": "workflow-runtime",
         "legacy_alias_used": False,
-        "adaptive_concurrency": True,
-        "baseline_target_preference": baseline_target,
+        "adaptive_concurrency": False,
+        "adaptive_concurrency_status": "retired",
+        "parallel_policy": "parallel-independent-preference",
         "continuous_refill": {
-            "enabled": True,
-            "maintain_until_exhausted": True,
-            "refill_trigger_policy": [
-                "agent_exit",
-                "post_wave",
-                "post_cleanup",
-                "post_critical_section",
-                "resume",
-            ],
-            "target_profile": projected_profile,
-            "baseline_refill_target": baseline_target,
-            "no_refill_requires_downshift_record": True,
+            "status": "retired",
+            "enabled": False,
+            "maintain_until_exhausted": False,
+            "reason": "fixed profile targets and continuous refill are retired",
         },
-        "mode_hard_ceiling": 8 if projected_profile == "ultra" else None,
+        "mode_hard_ceiling": None,
         "static_agent_cap_enabled": False,
         "active_slice_limit": 1,
         "cross_slice_parallel": False,
@@ -616,9 +609,7 @@ def build_contract(
         "auto_push_policy": "forbidden",
         "execution_plan_status": "allowed_for_loop_planning" if pattern == "loop-until-done-skeleton" else "planning_required" if skeleton else "allowed",
         "spawn_decision": "host_mediated_required" if pattern == "loop-until-done-skeleton" else "no_spawn" if skeleton else "spawn",
-        "desired_target_agent_count": len(work_units),
-        "effective_target_agent_count": len([unit for unit in work_units if unit.get("status") == "ready"]),
-        "downshift_reasons": [],
+        "parallel_independent_work_unit_count": len([unit for unit in work_units if unit.get("status") == "ready"]),
         "materialized_ready_work_unit_count": len(work_units),
         "planner_work_unit_count": len(work_units),
         "executable_work_unit_count": len(executable_units),

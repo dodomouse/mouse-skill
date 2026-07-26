@@ -61,6 +61,25 @@ completion_candidate: completed | partial | blocked | unverified | out_of_scope
 completion_authority: Verification Gate
 ```
 
+`real_parallel_required=true` 是真实并行证据合同，不是“至少委派一次”。满足时必须有：
+
+- 至少两个不同 `assignment_id` 和两个不同 `runtime_agent_id|spawn_call_id`；
+- 对应 work units 没有直接或传递依赖；
+- `owned_paths` 无重叠且无共享可变写状态；
+- 可信 `started_at` / `ended_at` 证明至少一对正时长执行区间重叠。
+
+单个 assignment、同一 runtime thread 串行复用、只生成 delegation packet，或两次没有
+时间重叠的委派均不能满足。
+
+```yaml
+minimum_assignment_count: 2
+minimum_runtime_identity_count: 2
+owned_paths_disjoint: true
+dependency_independent: true
+execution_time_overlap: true
+single_agent_is_not_real_parallel: true
+```
+
 ## Work Unit Fields
 
 ```yaml
@@ -91,7 +110,7 @@ Agent evidence must include:
 
 Role-only plans, same-session role play, empty evidence, duplicate ids, raw transcripts, or unlinked claims are not valid evidence.
 
-没有真实 subagent 能力时不伪造上述 Agent evidence；workflow 记录 `single_agent_fallback`，由当前 owner 串行执行 work units，并用真实命令与 artifact links 形成普通执行证据。只有 `real_parallel_required=true` 才因宿主缺少真实 delegation 而阻断。
+没有真实 subagent 能力时不伪造上述 Agent evidence；workflow 记录 `single_agent_fallback`，由当前 owner 串行执行 work units，并用真实命令与 artifact links 形成普通执行证据。只有 `real_parallel_required=true` 才因无法形成或证明至少两个独立、无冲突且区间重叠的真实 assignments 而阻断。
 
 ## Artifact Policy
 

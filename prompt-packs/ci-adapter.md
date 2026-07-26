@@ -6,7 +6,7 @@
 
 ## Use When
 
-- verification-orchestrator 需要发现命令。
+- Verification Gate 需要发现能够证明 Acceptance 的项目原生命令。
 - healthcheck 或 playdown final gate 需要验证计划。
 - CI 或本地命令失败需要分类。
 

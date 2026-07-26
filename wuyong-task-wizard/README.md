@@ -52,7 +52,7 @@ Wizard 只承担：
 - 未授权的 commit、push、PR、publish 或明显超范围破坏性修改；
 - force push，始终阻断。
 
-用户原始请求已明确 commit、push、PR 或 publish 时，该指令就是对应授权；发布前仍需通过 Verification、Human Ownership 和 allowed-path package review。
+用户原始请求已明确 commit、push、PR 或 publish 时，该指令就是对应动作的授权；发布前仍需通过 Verification、Human Ownership 和 allowed-path package review。PR 授权不自动包含创建或命名分支；当前状态确实需要新分支、用户又尚未明确命名或授权时，只询问一次最小必要问题。
 
 ## Direct Execution
 

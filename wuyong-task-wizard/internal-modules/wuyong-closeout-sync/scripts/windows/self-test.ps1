@@ -5,7 +5,7 @@ $skillDir = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $skillName = Split-Path -Leaf $skillDir
 
 foreach ($relative in @(
-    "SKILL.md",
+    "MODULE.md",
     "VERSION",
     "README.md",
     "references/README.md",
@@ -34,12 +34,12 @@ foreach ($relative in @(
 $version = (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "VERSION")).Trim()
 if (-not $version) { throw "VERSION is empty" }
 
-$skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")
+$skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "MODULE.md")
 $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "README.md")
 if ($skill -notmatch "(?m)^name:\s+$([regex]::Escape($skillName))\s*$") { throw "Missing matching frontmatter name" }
 if ($skill -notmatch "(?m)^description:\s+.+$") { throw "Missing frontmatter description" }
 foreach ($pattern in @("核心约束", "标准流程")) {
-    if (-not $skill.Contains($pattern)) { throw "SKILL.md missing $pattern" }
+    if (-not $skill.Contains($pattern)) { throw "MODULE.md missing $pattern" }
 }
 foreach ($pattern in @("## 适用场景", "## 自检")) {
     if (-not $readme.Contains($pattern)) { throw "README.md missing $pattern" }
@@ -66,30 +66,22 @@ foreach ($pattern in @(
     "unchanged",
     "needs-review",
     "blocked",
-    "内部默认收尾能力",
+    "普通 Direct Execution 不加载",
     "不是公开入口",
     "不新增主菜单项",
     "Closeout Sync Report",
-    "Docs Sync Proposal",
-    "中文编号选项"
+    "Docs Sync Proposal"
 )) {
     if (-not $searchText.Contains($pattern)) { throw "Missing required pattern for ${skillName}: $pattern" }
 }
 
 $installPs1 = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "scripts/windows/install.ps1")
 foreach ($pattern in @(
-    'function User-Skills-Root',
-    'if ($env:AISKILL_SKILLS_ROOT) { return $env:AISKILL_SKILLS_ROOT }',
-    'if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".agents") "skills") }',
-    'if ($HOME) { return (Join-Path (Join-Path $HOME ".agents") "skills") }',
-    'function Codex-Home-Skills-Root',
-    'if ($env:CODEX_HOME) { return (Join-Path $env:CODEX_HOME "skills") }',
-    'if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".codex") "skills") }',
-    'if ($HOME) { return (Join-Path (Join-Path $HOME ".codex") "skills") }'
+    'INTERNAL_MODULE_INSTALL_BLOCKED',
+    'exit 2'
 )) {
-    if (-not $installPs1.Contains($pattern)) { throw "install.ps1 missing path resolver pattern: $pattern" }
+    if (-not $installPs1.Contains($pattern)) { throw "install.ps1 missing internal module guard: $pattern" }
 }
-if (-not $installPs1.Contains('Join-Path')) { throw "install.ps1 must use Join-Path" }
 if (-not $readme.Contains('powershell -ExecutionPolicy Bypass -File')) { throw "README.md missing Windows 11 PowerShell command" }
 if (-not $readme.Contains('py -3 scripts\run_closeout_sync_selftest.py')) { throw "README.md missing Windows 11 Python command" }
 

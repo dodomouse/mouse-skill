@@ -73,6 +73,22 @@ SQLite 不保存 raw agent output。前端只读展示 delegation mode/status、
 active/peak observations、work unit、assignment evidence 和 path conflict；
 不提供 spawn / kill agents 的执行按钮。
 
+### Host Delegation embedding
+
+`add-habit-agent` 和 `complete-habit-agent` CLI 只记录非权威 observation。
+CLI 参数、JSON evidence 或数据库字段不能构造 Host capability，因此这些记录
+不能满足 `real_parallel_required`。
+
+生产 embedding API 是
+`codexmgr.services.host_delegation_adapter.HostDelegationAdapter`。它只接受
+可选 native `_codex_host_delegation` Provider 创建的 binding，并要求
+`record_assignment()` / `record_result()` 分别消费真实 Host 签发的单次
+attestation。仓库本身不包含该 Provider；宿主未提供时 adapter 明确返回
+`unavailable/blocked`，不得用 Python 构造器或测试对象冒充真实 spawn。
+
+该 adapter 不是 CLI、HTTP API 或跨进程凭据格式。纯 Python 同进程对象不能
+构成针对同进程任意代码的安全边界，因此 authority 也禁止由应用代码直接构造。
+
 ## 启动方式
 
 ### 后端 API only

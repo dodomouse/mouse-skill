@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import posixpath
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,10 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from codexmgr.config import ManagerSettings, database_path_for_root, resolve_task_context_root
 from codexmgr.db import connection, immediate_transaction, init_database_path
+from codexmgr.services.host_delegation_capability import (
+    consume_assignment_capability,
+    consume_result_capability,
+)
 from codexmgr.services.safety import (
     bounded_progress,
     scan_metadata,
@@ -154,6 +159,7 @@ HABIT_AGENT_METADATA_COLUMNS = {
 }
 HABIT_RESOURCE_CLASS_VALUES = set(RESOURCE_CLASS_VALUES)
 ACTIVE_AGENT_STATUSES = {"spawned", "running", "waiting", "partial"}
+PARALLEL_EVIDENCE_STATUSES = {"completed"}
 WRITE_CONFLICT_AGENT_STATUSES = {"spawned", "running", "waiting", "blocked", "partial"}
 COMPLETION_HABIT_RUN_STATUSES = {"completed", "closed"}
 COMPLETION_ALLOWED_CLEANUP_STATUSES = {"satisfied", "not_needed"}
@@ -174,6 +180,10 @@ RAW_OUTPUT_OBSERVATION_KEYS = {
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _now_precise_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def make_id(prefix: str) -> str:
@@ -394,9 +404,26 @@ def _json_object(value: Any) -> dict[str, Any]:
 
 def _scope_path(value: str | None) -> str:
     text = str(value or "").strip().replace("\\", "/")
-    while "//" in text:
-        text = text.replace("//", "/")
-    return text.rstrip("/")
+    if not text:
+        return ""
+    normalized = posixpath.normpath(text).replace("\\", "/").casefold()
+    normalized = normalized.lstrip("/")
+    if normalized in {"", ".", ".."} or normalized.startswith("../"):
+        return "*"
+    return normalized.rstrip("/")
+
+
+def _scope_anchor(value: str) -> tuple[str, bool]:
+    normalized = _scope_path(value)
+    if not normalized or normalized == "*":
+        return normalized, normalized == "*"
+    segments = normalized.split("/")
+    anchor: list[str] = []
+    for segment in segments:
+        if any(token in segment for token in ("*", "?", "[")):
+            return "/".join(anchor) or "*", True
+        anchor.append(segment)
+    return normalized, False
 
 
 def _scope_paths(*values: str | None) -> list[str]:
@@ -409,13 +436,24 @@ def _scope_paths(*values: str | None) -> list[str]:
 
 
 def _paths_obviously_overlap(left: str, right: str) -> bool:
-    left = _scope_path(left)
-    right = _scope_path(right)
-    if not left or not right:
+    left_anchor, left_glob = _scope_anchor(left)
+    right_anchor, right_glob = _scope_anchor(right)
+    if not left_anchor or not right_anchor:
         return False
-    if left in {".", "*"} or right in {".", "*"}:
+    if left_anchor == "*" or right_anchor == "*":
         return True
-    return left == right or left.startswith(f"{right}/") or right.startswith(f"{left}/")
+    overlaps = (
+        left_anchor == right_anchor
+        or left_anchor.startswith(f"{right_anchor}/")
+        or right_anchor.startswith(f"{left_anchor}/")
+    )
+    if overlaps:
+        return True
+    if left_glob and right_anchor.startswith(f"{left_anchor}/"):
+        return True
+    if right_glob and left_anchor.startswith(f"{right_anchor}/"):
+        return True
+    return False
 
 
 def _as_clean_string_list(value: Any) -> list[str]:
@@ -451,6 +489,36 @@ def _habit_agent_rows_tx(conn: Any, habit_run_id: str) -> list[Any]:
     ).fetchall()
 
 
+_HOST_EVIDENCE_KEYS = frozenset(
+    {
+        "host_assignment_verified",
+        "host_assignment",
+        "host_result_verified",
+        "host_result",
+    }
+)
+
+
+def _sanitize_host_evidence(value: dict[str, Any] | None) -> dict[str, Any]:
+    sanitized = dict(value or {})
+    for key in _HOST_EVIDENCE_KEYS:
+        sanitized.pop(key, None)
+    return sanitized
+
+
+def _host_delegation_records(row: Any) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
+    raw = row["evidence_json"] if "evidence_json" in row.keys() else "{}"
+    decoded = _decode(raw) if isinstance(raw, str) else raw
+    evidence = dict(decoded) if isinstance(decoded, dict) else {}
+    assignment = evidence.get("host_assignment")
+    result = evidence.get("host_result")
+    return (
+        evidence,
+        dict(assignment) if isinstance(assignment, dict) else None,
+        dict(result) if isinstance(result, dict) else None,
+    )
+
+
 def _habit_agent_rows_to_evidence(rows: list[Any]) -> list[dict[str, Any]]:
     evidence: list[dict[str, Any]] = []
     for row in rows:
@@ -473,6 +541,8 @@ def _habit_agent_rows_to_evidence(rows: list[Any]) -> list[dict[str, Any]]:
                 "acceptance": _decode(row["acceptance_json"]) or [],
                 "integration_owner": row["integration_owner"],
                 "result_reference": row["result_reference"],
+                "host_assignment_verified": bool((_decode(evidence_json) or {}).get("host_assignment_verified")),
+                "host_result_verified": bool((_decode(evidence_json) or {}).get("host_result_verified")),
             }
         )
     return evidence
@@ -502,27 +572,197 @@ def _habit_agent_rows_runtime_inventory(rows: list[Any]) -> dict[str, Any]:
     }
 
 
+def _parse_agent_timestamp(value: Any) -> datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _execution_intervals_overlap(left: Any, right: Any) -> bool:
+    if (
+        str(left["status"] or "") not in PARALLEL_EVIDENCE_STATUSES
+        or str(right["status"] or "") not in PARALLEL_EVIDENCE_STATUSES
+    ):
+        return False
+    left_start = _parse_agent_timestamp(left["started_at"])
+    right_start = _parse_agent_timestamp(right["started_at"])
+    left_end = _parse_agent_timestamp(left["ended_at"])
+    right_end = _parse_agent_timestamp(right["ended_at"])
+    if None in {left_start, right_start, left_end, right_end}:
+        return False
+    assert left_start is not None and right_start is not None
+    assert left_end is not None and right_end is not None
+    if left_end <= left_start or right_end <= right_start:
+        return False
+    now = datetime.now(timezone.utc)
+    if left_start > now or right_start > now or left_end > now or right_end > now:
+        return False
+    latest_start = max(left_start, right_start)
+    return latest_start < min(left_end, right_end)
+
+
+def _execution_intervals_provably_disjoint(left: Any, right: Any) -> bool:
+    left_start = _parse_agent_timestamp(left["started_at"])
+    right_start = _parse_agent_timestamp(right["started_at"])
+    left_end = _parse_agent_timestamp(left["ended_at"])
+    right_end = _parse_agent_timestamp(right["ended_at"])
+    if left_end is not None and right_start is not None and left_end <= right_start:
+        return True
+    if right_end is not None and left_start is not None and right_end <= left_start:
+        return True
+    return False
+
+
+def _work_units_are_independent(left: Any, right: Any, dependency_graph: dict[str, set[str]]) -> bool:
+    left_id = str(left["work_unit_id"] or "").strip()
+    right_id = str(right["work_unit_id"] or "").strip()
+    if not left_id or not right_id or left_id == right_id:
+        return False
+
+    def depends_on(source: str, target: str) -> bool:
+        pending = list(dependency_graph.get(source, set()))
+        visited: set[str] = set()
+        while pending:
+            dependency = pending.pop()
+            if dependency == target:
+                return True
+            if dependency in visited:
+                continue
+            visited.add(dependency)
+            pending.extend(dependency_graph.get(dependency, set()))
+        return False
+
+    return not depends_on(left_id, right_id) and not depends_on(right_id, left_id)
+
+
+def _owned_path_list(row: Any) -> list[str]:
+    decoded = _decode(row["owned_paths_json"])
+    if not isinstance(decoded, list) or not decoded:
+        return []
+    if not all(isinstance(item, str) and item.strip() for item in decoded):
+        return []
+    return [item.strip() for item in decoded]
+
+
+def _owned_paths_are_disjoint(left: Any, right: Any) -> bool:
+    left_paths = _owned_path_list(left)
+    right_paths = _owned_path_list(right)
+    if not left_paths or not right_paths:
+        return False
+    return not any(
+        _paths_obviously_overlap(left_path, right_path)
+        for left_path in left_paths
+        for right_path in right_paths
+    )
+
+
 def _delegation_evidence_from_rows(run: Any, rows: list[Any]) -> dict[str, Any]:
     problems: list[str] = []
     inflight_runtime_ids: list[str] = []
+    runtime_ids: list[str] = []
     assignment_ids: list[str] = []
+    work_unit_ids: list[str] = []
+    dependency_graph: dict[str, set[str]] = {}
     for row in rows:
+        host_evidence, assignment_record, result_record = _host_delegation_records(row)
         runtime_id = _runtime_agent_identity(row)
         assignment_id = str(row["assignment_id"] or "").strip()
         if not runtime_id:
             problems.append(f"{row['habit_agent_id']}: missing runtime_agent_id or spawn_call_id")
-        elif row["status"] in ACTIVE_AGENT_STATUSES:
-            inflight_runtime_ids.append(runtime_id)
+        else:
+            runtime_ids.append(runtime_id)
+            if row["status"] in ACTIVE_AGENT_STATUSES:
+                inflight_runtime_ids.append(runtime_id)
         if not assignment_id:
             problems.append(f"{row['habit_agent_id']}: missing assignment_id")
         else:
             assignment_ids.append(assignment_id)
-        if not str(row["work_unit_id"] or "").strip():
+        work_unit_id = str(row["work_unit_id"] or "").strip()
+        if not work_unit_id:
             problems.append(f"{row['habit_agent_id']}: missing work_unit_id")
-        if not str(row["scope_key"] or row["scope"] or "").strip():
-            problems.append(f"{row['habit_agent_id']}: missing owned path scope")
+        else:
+            work_unit_ids.append(work_unit_id)
+            dependency_graph[work_unit_id] = set(_as_clean_string_list(_decode(row["dependencies_json"])))
+        if not _owned_path_list(row):
+            problems.append(f"{row['habit_agent_id']}: owned_paths must be a non-empty string list")
+        if _parse_agent_timestamp(row["started_at"]) is None:
+            problems.append(f"{row['habit_agent_id']}: missing or invalid started_at")
+        if row["status"] not in ACTIVE_AGENT_STATUSES and _parse_agent_timestamp(row["ended_at"]) is None:
+            problems.append(f"{row['habit_agent_id']}: terminal evidence missing or invalid ended_at")
         if row["status"] in {"completed", "closed"} and not str(row["result_reference"] or "").strip():
             problems.append(f"{row['habit_agent_id']}: missing result_reference")
+        if not host_evidence.get("host_assignment_verified") or assignment_record is None:
+            problems.append(f"{row['habit_agent_id']}: missing opaque host assignment provenance")
+        else:
+            assignment_expected = {
+                "habit_run_id": str(row["habit_run_id"]),
+                "assignment_id": str(row["assignment_id"] or "").strip(),
+                "work_unit_id": str(row["work_unit_id"] or "").strip(),
+                "runtime_agent_id": str(row["runtime_agent_id"] or "").strip() or None,
+                "spawn_call_id": str(row["spawn_call_id"] or "").strip() or None,
+                "owned_paths": _owned_path_list(row),
+                "dependencies": _as_clean_string_list(_decode(row["dependencies_json"])),
+                "started_at": str(row["started_at"] or "").strip(),
+            }
+            if assignment_record.get("host_provider") != "native:_codex_host_delegation:abi1":
+                problems.append(
+                    f"{row['habit_agent_id']}: missing verified native Host assignment provider"
+                )
+            if any(assignment_record.get(key) != value for key, value in assignment_expected.items()):
+                problems.append(f"{row['habit_agent_id']}: host assignment provenance binding mismatch")
+        if row["status"] in PARALLEL_EVIDENCE_STATUSES:
+            if not host_evidence.get("host_result_verified") or result_record is None:
+                problems.append(f"{row['habit_agent_id']}: missing opaque host worker result evidence")
+            else:
+                result_expected = {
+                    "habit_agent_id": str(row["habit_agent_id"]),
+                    "runtime_agent_id": str(row["runtime_agent_id"] or "").strip() or None,
+                    "spawn_call_id": str(row["spawn_call_id"] or "").strip() or None,
+                    "result_reference": str(row["result_reference"] or "").strip(),
+                    "status": str(row["status"] or "").strip(),
+                }
+                if result_record.get("host_provider") != "native:_codex_host_delegation:abi1":
+                    problems.append(
+                        f"{row['habit_agent_id']}: missing verified native Host result provider"
+                    )
+                if any(result_record.get(key) != value for key, value in result_expected.items()):
+                    problems.append(f"{row['habit_agent_id']}: host worker result binding mismatch")
+                evidence_digest = str(result_record.get("evidence_digest") or "")
+                if len(evidence_digest) != 64:
+                    problems.append(f"{row['habit_agent_id']}: invalid host worker evidence digest")
+
+    known_work_units = set(work_unit_ids)
+    for work_unit_id, dependencies in dependency_graph.items():
+        if work_unit_id in dependencies:
+            problems.append(f"{work_unit_id}: self dependency is not independent")
+        unknown = sorted(dependencies - known_work_units)
+        if unknown:
+            problems.append(f"{work_unit_id}: unknown dependencies: {unknown}")
+
+    def dependency_cycle(source: str, current: str, visited: set[str]) -> bool:
+        for dependency in dependency_graph.get(current, set()):
+            if dependency == source:
+                return True
+            if dependency in visited:
+                continue
+            if dependency_cycle(source, dependency, visited | {dependency}):
+                return True
+        return False
+
+    cyclic_work_units = sorted(
+        work_unit_id
+        for work_unit_id in known_work_units
+        if dependency_cycle(work_unit_id, work_unit_id, {work_unit_id})
+    )
+    if cyclic_work_units:
+        problems.append(f"dependency cycle: {cyclic_work_units}")
 
     duplicate_runtime_ids = sorted(
         runtime_id
@@ -536,18 +776,117 @@ def _delegation_evidence_from_rows(run: Any, rows: list[Any]) -> dict[str, Any]:
         problems.append(f"duplicate runtime identities: {duplicate_runtime_ids}")
     if duplicate_assignment_ids:
         problems.append(f"duplicate assignment identities: {duplicate_assignment_ids}")
+    duplicate_work_unit_ids = sorted(
+        work_unit_id for work_unit_id in set(work_unit_ids) if work_unit_ids.count(work_unit_id) > 1
+    )
+    if duplicate_work_unit_ids:
+        problems.append(f"duplicate work unit identities: {duplicate_work_unit_ids}")
 
     required = bool(run["real_parallel_required"])
-    has_real_delegation = bool(rows) and not problems
-    blocked = required and not has_real_delegation
+    participants = [
+        row
+        for row in rows
+        if str(row["assignment_id"] or "").strip()
+        and (
+            row["status"] in ACTIVE_AGENT_STATUSES
+            or row["status"] in PARALLEL_EVIDENCE_STATUSES
+        )
+    ]
+    global_owned_path_conflicts: list[list[str]] = []
+    global_dependency_conflicts: list[list[str]] = []
+    for index, left in enumerate(participants):
+        for right in participants[index + 1 :]:
+            if not _execution_intervals_provably_disjoint(left, right) and not _owned_paths_are_disjoint(left, right):
+                global_owned_path_conflicts.append(
+                    [
+                        str(left["assignment_id"]).strip(),
+                        str(right["assignment_id"]).strip(),
+                    ]
+                )
+    if global_owned_path_conflicts:
+        problems.append(
+            f"owned_paths conflict across participating assignments: {global_owned_path_conflicts}"
+        )
+    participant_by_work_unit = {
+        str(row["work_unit_id"] or "").strip(): row for row in participants
+    }
+    for row in participants:
+        work_unit_id = str(row["work_unit_id"] or "").strip()
+        row_start = _parse_agent_timestamp(row["started_at"])
+        for dependency_id in dependency_graph.get(work_unit_id, set()):
+            dependency_row = participant_by_work_unit.get(dependency_id)
+            if dependency_row is None:
+                continue
+            dependency_end = _parse_agent_timestamp(dependency_row["ended_at"])
+            dependency_satisfied_before_start = (
+                dependency_row["status"] == "completed"
+                and dependency_end is not None
+                and row_start is not None
+                and dependency_end <= row_start
+            )
+            if not dependency_satisfied_before_start:
+                global_dependency_conflicts.append(
+                    [
+                        str(row["assignment_id"]).strip(),
+                        str(dependency_row["assignment_id"]).strip(),
+                    ]
+                )
+    if global_dependency_conflicts:
+        problems.append(
+            f"dependencies overlap participating assignments: {global_dependency_conflicts}"
+        )
+    base_problems = list(problems)
+    has_real_delegation = bool(rows) and not base_problems
+    qualifying_pairs: list[list[str]] = []
+    if not base_problems:
+        eligible_rows = [
+            row for row in rows if row["status"] in PARALLEL_EVIDENCE_STATUSES
+        ]
+        for index, left in enumerate(eligible_rows):
+            for right in eligible_rows[index + 1 :]:
+                if _runtime_agent_identity(left) == _runtime_agent_identity(right):
+                    continue
+                if str(left["assignment_id"] or "").strip() == str(right["assignment_id"] or "").strip():
+                    continue
+                if not _owned_paths_are_disjoint(left, right):
+                    continue
+                if not _work_units_are_independent(left, right, dependency_graph):
+                    continue
+                if not _execution_intervals_overlap(left, right):
+                    continue
+                qualifying_pairs.append(
+                    [
+                        str(left["assignment_id"]).strip(),
+                        str(right["assignment_id"]).strip(),
+                    ]
+                )
+    has_real_parallel = bool(qualifying_pairs)
+    if required:
+        if len(set(assignment_ids)) < 2:
+            problems.append("real_parallel_required needs at least two distinct assignments")
+        if len(set(runtime_ids)) < 2:
+            problems.append("real_parallel_required needs at least two distinct runtime identities")
+        if not has_real_parallel:
+            problems.append(
+                "real_parallel_required needs two independent assignments with disjoint owned_paths "
+                "and overlapping execution intervals"
+            )
+    blocked = required and (bool(problems) or not has_real_parallel)
+    evidence_satisfied = has_real_parallel if required else has_real_delegation
     return {
         "delegation_mode": "parallel_independent" if has_real_delegation or required else "single_agent_fallback",
         "delegation_status": "blocked" if blocked else "allowed",
-        "evidence_status": "blocked" if blocked else "satisfied" if has_real_delegation else "not_required",
+        "evidence_status": "blocked" if blocked else "satisfied" if evidence_satisfied else "not_required",
         "agent_evidence_count": len(rows),
         "agent_evidence_problems": problems,
+        "assignment_identity_count": len(set(assignment_ids)),
+        "runtime_identity_count": len(set(runtime_ids)),
+        "qualifying_parallel_pairs": qualifying_pairs,
         "duplicate_runtime_ids": duplicate_runtime_ids,
         "duplicate_assignment_ids": duplicate_assignment_ids,
+        "duplicate_work_unit_ids": duplicate_work_unit_ids,
+        "global_owned_path_conflicts": global_owned_path_conflicts,
+        "global_dependency_conflicts": global_dependency_conflicts,
         "single_agent_fallback": not has_real_delegation and not required,
         "real_parallel_required": required,
     }
@@ -653,7 +992,7 @@ def _canonical_plan_for_run(
         "habit_mode": canonical_mode,
         "real_parallel_required": required,
         "delegation_mode": "parallel_independent" if required else "single_agent_fallback",
-        "delegation_status": "blocked" if required and not int(run["current_active_agent_count"] or 0) else "allowed",
+        "delegation_status": "blocked" if required else "allowed",
         "single_agent_fallback": not required,
         "legacy_scheduling_fields": "compatibility_only_not_admission_or_completion",
         "agent_floor": 0,
@@ -2220,8 +2559,12 @@ def _refresh_habit_run_agent_summary_tx(conn: Any, habit_run_id: str, timestamp:
         "scale_down_event_count": scale_down_events,
         "agent_evidence_count": gate.get("agent_evidence_count", total_spawned_count),
         "agent_evidence_problems": gate.get("agent_evidence_problems", []),
+        "assignment_identity_count": gate.get("assignment_identity_count", 0),
+        "runtime_identity_count": gate.get("runtime_identity_count", 0),
+        "qualifying_parallel_pairs": gate.get("qualifying_parallel_pairs", []),
         "duplicate_runtime_ids": gate.get("duplicate_runtime_ids", []),
         "duplicate_assignment_ids": gate.get("duplicate_assignment_ids", []),
+        "duplicate_work_unit_ids": gate.get("duplicate_work_unit_ids", []),
         "delegation_mode": gate["delegation_mode"],
         "delegation_status": gate["delegation_status"],
         "single_agent_fallback": gate["single_agent_fallback"],
@@ -2254,12 +2597,14 @@ def add_habit_agent(
     status: str = "spawned",
     one_line_result: str | None = None,
     evidence: dict[str, Any] | None = None,
+    assignment_capability: object | None = None,
 ) -> dict[str, Any]:
     resource_class_value = _normalize_resource_class(resource_class)
     if resource_class_value == "write_candidate" and not str(worktree_id or "").strip():
         raise ValueError("write_candidate habit agent metadata requires worktree_id")
     runtime_identity = _runtime_agent_identity({"runtime_agent_id": runtime_agent_id, "spawn_call_id": spawn_call_id})
     metadata = {
+        "evidence": _sanitize_host_evidence(evidence),
         "role": role,
         "runtime_agent_id": runtime_agent_id,
         "spawn_call_id": spawn_call_id,
@@ -2279,12 +2624,17 @@ def add_habit_agent(
         "candidate_id": candidate_id,
         "worktree_id": worktree_id,
         "dedupe_key": dedupe_key,
-        "evidence": evidence or {},
     }
+    if owned_paths is not None and (
+        not isinstance(owned_paths, list)
+        or not all(isinstance(item, str) and item.strip() for item in owned_paths)
+    ):
+        raise ValueError("owned_paths must be a list of non-empty strings")
     scan_metadata(metadata)
     _root, database = database_for_task_context(task_context_root, database_path)
-    timestamp = now_iso()
+    timestamp = _now_precise_iso()
     habit_agent_id = make_id("agent")
+    caller_evidence = _sanitize_host_evidence(evidence)
     with connection(database, init=True) as conn:
         with immediate_transaction(conn):
             ensure_adaptive_schema_tx(conn)
@@ -2342,6 +2692,26 @@ def add_habit_agent(
                         for existing_path in _scope_paths(conflict["scope"], conflict["scope_key"]):
                             if _paths_obviously_overlap(new_path, existing_path):
                                 raise ValueError(f"overlapping write scope is already active: {new_path}")
+            assignment_record = None
+            if assignment_capability is not None:
+                assignment_record = consume_assignment_capability(
+                    assignment_capability,
+                    habit_run_id=habit_run_id,
+                    assignment_id=str(assignment_id or ""),
+                    work_unit_id=str(work_unit_id or ""),
+                    runtime_agent_id=runtime_agent_id,
+                    spawn_call_id=spawn_call_id,
+                    owned_paths=owned_paths or _scope_paths(scope, scope_key),
+                    dependencies=dependencies or [],
+                )
+                timestamp = str(assignment_record["started_at"])
+            stored_evidence = {
+                **caller_evidence,
+                "host_assignment_verified": assignment_record is not None,
+                "host_assignment": assignment_record,
+                "host_result_verified": False,
+                "host_result": None,
+            }
             conn.execute(
                 """
                 INSERT INTO habit_agents(
@@ -2377,7 +2747,7 @@ def add_habit_agent(
                     status,
                     one_line_result,
                     timestamp,
-                    json_dumps(evidence or {}),
+                    json_dumps(stored_evidence),
                     timestamp,
                     timestamp,
                 ),
@@ -2406,6 +2776,93 @@ def add_habit_agent(
         "resource_class": resource_class_value,
         **summary,
     }
+
+
+def complete_habit_agent(
+    *,
+    task_context_root: str | None = None,
+    database_path: str | None = None,
+    habit_agent_id: str,
+    result_reference: str,
+    one_line_result: str | None = None,
+    evidence: dict[str, Any] | None = None,
+    result_capability: object | None = None,
+) -> dict[str, Any]:
+    normalized_result_reference = str(result_reference or "").strip()
+    if not normalized_result_reference:
+        raise ValueError("complete_habit_agent requires result_reference")
+    metadata = {
+        "result_reference": normalized_result_reference,
+        "one_line_result": one_line_result,
+        "evidence": _sanitize_host_evidence(evidence),
+    }
+    scan_metadata(metadata)
+    _root, database = database_for_task_context(task_context_root, database_path)
+    timestamp = _now_precise_iso()
+    with connection(database, init=True) as conn:
+        with immediate_transaction(conn):
+            ensure_adaptive_schema_tx(conn)
+            row = conn.execute(
+                "SELECT * FROM habit_agents WHERE habit_agent_id=?",
+                (habit_agent_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"unknown habit_agent_id: {habit_agent_id}")
+            if row["status"] not in {"running", "partial"}:
+                raise ValueError(
+                    "complete_habit_agent requires a running or partial assignment"
+                )
+            prior_evidence, assignment_record, _prior_result = _host_delegation_records(row)
+            result_record = None
+            if result_capability is not None:
+                result_record = consume_result_capability(
+                    result_capability,
+                    habit_agent_id=habit_agent_id,
+                    runtime_agent_id=row["runtime_agent_id"],
+                    spawn_call_id=row["spawn_call_id"],
+                    result_reference=normalized_result_reference,
+                    status="completed",
+                )
+            stored_evidence = {
+                **_sanitize_host_evidence(prior_evidence),
+                **_sanitize_host_evidence(evidence),
+                "host_assignment_verified": bool(prior_evidence.get("host_assignment_verified")),
+                "host_assignment": assignment_record,
+                "host_result_verified": result_record is not None,
+                "host_result": result_record,
+            }
+            updated = conn.execute(
+                """
+                UPDATE habit_agents
+                SET status='completed', result_reference=?, one_line_result=?,
+                    evidence_json=?, ended_at=?, updated_at=?
+                WHERE habit_agent_id=? AND status IN ('running', 'partial')
+                """,
+                (
+                    normalized_result_reference,
+                    one_line_result,
+                    json_dumps(stored_evidence),
+                    timestamp,
+                    timestamp,
+                    habit_agent_id,
+                ),
+            )
+            if updated.rowcount != 1:
+                raise ValueError(f"habit agent transition failed: {habit_agent_id}")
+            summary = _refresh_habit_run_agent_summary_tx(
+                conn, row["habit_run_id"], timestamp
+            )
+            add_event_tx(
+                conn,
+                "habit_agent_completed",
+                process_id=row["process_id"],
+                body={
+                    "habit_run_id": row["habit_run_id"],
+                    "habit_agent_id": habit_agent_id,
+                    "result_reference": normalized_result_reference,
+                },
+            )
+    return {"status": "ok", "habit_agent_id": habit_agent_id, **summary}
 
 
 def update_habit_run(
@@ -2529,7 +2986,7 @@ def complete_habit_run(
     status: str = "completed",
 ) -> dict[str, Any]:
     _root, database = database_for_task_context(task_context_root, database_path)
-    timestamp = now_iso()
+    timestamp = _now_precise_iso()
     with connection(database, init=True) as conn:
         with immediate_transaction(conn):
             ensure_adaptive_schema_tx(conn)
@@ -2541,6 +2998,18 @@ def complete_habit_run(
             active_agent_ids, missing_identity_agent_ids = _active_habit_agent_runtime_ids(rows)
             cleanup_gate = _completion_cleanup_gate(run, active_agent_ids, missing_identity_agent_ids)
             requested_status = str(status or "").strip() or "completed"
+            missing_worker_results = [
+                str(row["habit_agent_id"])
+                for row in rows
+                if row["status"] in ACTIVE_AGENT_STATUSES
+                and not str(row["result_reference"] or "").strip()
+            ]
+            if requested_status in COMPLETION_HABIT_RUN_STATUSES and missing_worker_results:
+                cleanup_gate = dict(cleanup_gate)
+                cleanup_gate["completion_allowed"] = False
+                cleanup_gate["cleanup_blockers"] = list(cleanup_gate["cleanup_blockers"]) + [
+                    f"worker result evidence missing: {missing_worker_results}"
+                ]
             if requested_status in COMPLETION_HABIT_RUN_STATUSES and not cleanup_gate["completion_allowed"]:
                 conn.execute(
                     "UPDATE habit_runs SET status=?, updated_at=? WHERE habit_run_id=?",
@@ -2582,13 +3051,23 @@ def complete_habit_run(
                 closed = conn.execute(
                     f"""
                     UPDATE habit_agents
-                    SET status='closed', ended_at=?, updated_at=?
+                    SET status=CASE
+                        WHEN status IN ('running', 'partial') THEN 'completed'
+                        ELSE 'closed'
+                    END,
+                        ended_at=?,
+                        updated_at=?
                     WHERE habit_run_id=? AND status IN ({",".join("?" for _ in ACTIVE_AGENT_STATUSES)})
                     """,
                     (timestamp, timestamp, habit_run_id, *sorted(ACTIVE_AGENT_STATUSES)),
                 )
                 closed_agent_count = int(closed.rowcount if closed.rowcount is not None else 0)
             after_cleanup = _refresh_habit_run_agent_summary_tx(conn, habit_run_id, timestamp)
+            refreshed_run = conn.execute("SELECT * FROM habit_runs WHERE habit_run_id=?", (habit_run_id,)).fetchone()
+            refreshed_rows = _habit_agent_rows_tx(conn, habit_run_id)
+            post_delegation_gate = _delegation_evidence_from_rows(refreshed_run, refreshed_rows)
+            if requested_status in COMPLETION_HABIT_RUN_STATUSES and post_delegation_gate["delegation_status"] == "blocked":
+                requested_status = "cleanup_required"
             updated = conn.execute(
                 "UPDATE habit_runs SET status=?, ended_at=?, updated_at=? WHERE habit_run_id=?",
                 (requested_status, timestamp, timestamp, habit_run_id),

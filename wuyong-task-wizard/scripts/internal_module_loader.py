@@ -18,7 +18,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-context-budgeter",
         "wuyong-correction-memory",
         "wuyong-skill-auditor",
-        "wuyong-closeout-sync",
     ),
     "bugfix": (
         "wuyong-slice-contract",
@@ -27,7 +26,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-operation-guardrails",
         "wuyong-policy-enforcer",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
     "code-analysis": (
         "wuyong-slice-contract",
@@ -39,8 +37,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-testcase-normalizer",
         "wuyong-evidence-guardian",
         "wuyong-knowledge-router",
-        "wuyong-codereview",
-        "wuyong-closeout-sync",
     ),
     "code-analysis.diagram": (
         "wuyong-slice-contract",
@@ -50,7 +46,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-interface-designer",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
     "small-task": (
         "wuyong-slice-contract",
@@ -60,7 +55,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-vertical-slice-planner",
         "wuyong-policy-enforcer",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
     "small-task.diagram": (
         "wuyong-slice-contract",
@@ -71,7 +65,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-policy-enforcer",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
     "large-playdown": (
         "wuyong-slice-contract",
@@ -83,7 +76,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-task-playdown",
         "wuyong-policy-enforcer",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
     "large-playdown.diagram": (
         "wuyong-slice-contract",
@@ -95,7 +87,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-policy-enforcer",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
     "takeover": (
         "wuyong-slice-contract",
@@ -104,7 +95,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-policy-enforcer",
         "wuyong-operation-guardrails",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
     "takeover.diagram": (
         "wuyong-slice-contract",
@@ -114,23 +104,22 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-operation-guardrails",
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
+    ),
+    "managed-workflow": (
         "wuyong-closeout-sync",
     ),
-    "closeout": (
-        "wuyong-runtime-trace",
-        "wuyong-policy-enforcer",
-        "wuyong-runtime-foundation",
-        "wuyong-evidence-guardian",
-        "wuyong-knowledge-router",
-        "wuyong-knowledge-distiller",
+    "resume": (
+        "wuyong-closeout-sync",
+    ),
+    "publish": (
         "wuyong-codereview",
         "wuyong-closeout-sync",
     ),
-    "closeout.diagram": (
-        "wuyong-evidence-guardian",
-        "wuyong-diagram-designer",
+    "explicit-knowledge-sync": (
         "wuyong-closeout-sync",
     ),
+    "explicit-review": ("wuyong-codereview",),
+    "high-risk-review": ("wuyong-codereview",),
     "execution.runtime": (
         "wuyong-slice-contract",
         "wuyong-context-budgeter",
@@ -139,7 +128,6 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-runtime-foundation",
         "wuyong-runtime-execution",
         "wuyong-evidence-guardian",
-        "wuyong-closeout-sync",
     ),
 }
 
@@ -160,17 +148,21 @@ ROUTE_ALIASES = {
     "diagram": "code-analysis.diagram",
     "test-evidence": "execution.test-evidence",
     "runtime": "execution.runtime",
+    "closeout": "publish",
+    "closeout.diagram": "publish",
 }
 
 REGISTRY_ROUTE_ALIASES = {
     "large-task": "large-playdown",
-    "publish": "closeout",
 }
-DERIVED_OR_COMPATIBLE_REGISTRY_ROUTES = {"control-plane", *REGISTRY_ROUTE_ALIASES}
+DERIVED_OR_COMPATIBLE_REGISTRY_ROUTES = {
+    "control-plane",
+    "closeout",
+    "closeout.diagram",
+    *REGISTRY_ROUTE_ALIASES,
+}
 REGISTRY_ROUTE_LOAD_ALLOWLIST: dict[tuple[str, str], str] = {
     ("wuyong-ci-adapter", "closeout"): "conditional CI/test command support, loaded only when CI evidence is needed",
-    ("wuyong-codereview", "large-task"): "advisory review route, loaded by explicit review or closeout/publish gate",
-    ("wuyong-codereview", "small-task"): "advisory review route, loaded by explicit review or closeout/publish gate",
     ("wuyong-context-budgeter", "closeout"): "already loaded at task/resume start; closeout route can request it explicitly if needed",
     ("wuyong-environment-doctor", "closeout"): "conditional environment blocker support",
     ("wuyong-external-reference-intake", "closeout"): "conditional external reference intake support",
@@ -182,7 +174,6 @@ REGISTRY_ROUTE_LOAD_ALLOWLIST: dict[tuple[str, str], str] = {
     ("wuyong-correction-memory", "execution.runtime"): "shared preflight/correction support reused by runtime execution secondary route",
     ("wuyong-chrome-access", "execution.runtime"): "conditional Chrome adapter loaded only with explicit URL/domain authorization",
     ("wuyong-evidence-guardian", "execution.runtime"): "shared evidence support reused by runtime execution secondary route",
-    ("wuyong-closeout-sync", "execution.runtime"): "shared closeout support reused by runtime execution secondary route",
     ("wuyong-habit", "bugfix"): "conditional execution profile support loaded only when a runnable slice needs habit orchestration",
     ("wuyong-habit", "small-task"): "conditional execution profile support loaded only when a runnable slice needs habit orchestration",
     ("wuyong-habit", "large-playdown"): "conditional execution profile support loaded only when a runnable slice needs habit orchestration",
@@ -196,15 +187,15 @@ REGISTRY_ROUTE_LOAD_ALLOWLIST: dict[tuple[str, str], str] = {
     ("wuyong-task-context", "small-task"): "project task context support loaded by task/resume lifecycle, not every route scan",
     ("wuyong-task-context", "large-playdown"): "project task context support loaded by task/resume lifecycle, not every route scan",
     ("wuyong-task-context", "takeover"): "project task context support loaded by task/resume lifecycle, not every route scan",
-    ("wuyong-knowledge-distiller", "bugfix"): "conditional knowledge proposal support, loaded at closeout by default",
-    ("wuyong-knowledge-distiller", "code-analysis"): "conditional knowledge proposal support, loaded at closeout by default",
-    ("wuyong-knowledge-distiller", "large-playdown"): "conditional knowledge proposal support, loaded at closeout by default",
-    ("wuyong-knowledge-distiller", "small-task"): "conditional knowledge proposal support, loaded at closeout by default",
-    ("wuyong-knowledge-distiller", "takeover"): "conditional knowledge proposal support, loaded at closeout by default",
-    ("wuyong-knowledge-router", "bugfix"): "conditional knowledge routing support, loaded at closeout by default",
-    ("wuyong-knowledge-router", "large-playdown"): "conditional knowledge routing support, loaded at closeout by default",
-    ("wuyong-knowledge-router", "small-task"): "conditional knowledge routing support, loaded at closeout by default",
-    ("wuyong-knowledge-router", "takeover"): "conditional knowledge routing support, loaded at closeout by default",
+    ("wuyong-knowledge-distiller", "bugfix"): "conditional knowledge proposal support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-distiller", "code-analysis"): "conditional knowledge proposal support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-distiller", "large-playdown"): "conditional knowledge proposal support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-distiller", "small-task"): "conditional knowledge proposal support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-distiller", "takeover"): "conditional knowledge proposal support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-router", "bugfix"): "conditional knowledge routing support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-router", "large-playdown"): "conditional knowledge routing support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-router", "small-task"): "conditional knowledge routing support, loaded only for explicit knowledge sync or managed/publish closeout",
+    ("wuyong-knowledge-router", "takeover"): "conditional knowledge routing support, loaded only for explicit knowledge sync or managed/publish closeout",
 }
 INVALID_REGISTRY_PATH_SEGMENTS = {"__pycache__", "node_modules"}
 INVALID_REGISTRY_PATH_SUFFIXES = (".pyc", ".pyo")

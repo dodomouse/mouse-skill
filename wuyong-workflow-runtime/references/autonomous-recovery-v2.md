@@ -28,7 +28,7 @@
 
 只有以下条件同时满足才可 `admitted`：显式 Managed Workflow 或 bounded recovery 授权、final goal、runnable Slice Contract、Policy Decision allow、Path Boundary、Test Oracle pass、verifier contract、canonical absolute `implementation_root`、其内的 `execution_cwd`、可解析且 hash-bound 的 executable、完整 immutable budget envelope、host-only `WUYONG_AUTONOMOUS_AUTHORITY_KEY`，以及已配置的 runner RSA public key。普通 Direct Execution 不进入本状态机。commit/push/publish、credential/production mutation、nested loop、Security/Policy/Path block、runner private key 暴露给 state 进程或需用户业务判断均拒绝。state secret 只属于 host control process，长度至少 32 bytes；runner private key 只属于 producer；二者不得写入 state、artifact、log 或 action subprocess。admission receipt 仅保存 state `authority_key_id`、runner public key/key-id、engine hashes 与 state HMAC。
 
-真实 subagent 不可用时，默认 delegation decision 是 `single_agent_fallback`；当前 owner 可按依赖顺序串行执行 work units，但不能伪造 `runtime_agent_id|spawn_call_id`。只有明确 `real_parallel_required=true` 时，缺少真实 delegation 才使 admission `blocked`。
+真实 subagent 不可用时，默认 delegation decision 是 `single_agent_fallback`；当前 owner 可按依赖顺序串行执行 work units，但不能伪造 `runtime_agent_id|spawn_call_id`。只有明确 `real_parallel_required=true` 时，无法形成或证明至少两个不同 assignment/runtime identity、依赖独立、路径无冲突且执行区间重叠的真实委派才使 admission `blocked`；单个 Agent 不满足。
 
 ## Policy
 

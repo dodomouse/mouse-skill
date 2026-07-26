@@ -28,6 +28,18 @@ default_user_confirmations: 0
 
 这些是内部分类，不是公开菜单。普通任务不加载 Reference，不生成公开计划，不创建任务号、`codex_context`、`codex_artifact` 或 reviewer agent。
 
+## 按需收尾与评审路由
+
+重型收尾和独立评审能力不属于 Direct Execution 的默认加载集合：
+
+| module | 唯一允许的加载路由 |
+| --- | --- |
+| `wuyong-closeout-sync` | `managed-workflow`、`resume`、`publish`、`explicit-knowledge-sync` |
+| `wuyong-codereview` | `explicit-review`、`high-risk-review`、`publish` |
+
+`healthcheck`、`bugfix`、`code-analysis` 和 `small-task` 不默认加载上述模块。旧内部
+`closeout` 调用只作为 `publish` 的兼容别名，不恢复普通任务的形式化收尾。
+
 ## Direct Execution
 
 ```text
@@ -132,7 +144,7 @@ external_provider_called: false
 ## Authorization
 
 - 当前仓库内普通工程读写和验证由用户原始工程请求授权。
-- commit、push、PR、publish 仅由用户原始指令授权，不重复确认。
+- commit、push、PR、publish 仅由用户原始指令授权，不重复确认对应动作。PR 授权不自动包含创建或命名分支；确实需要新分支且用户尚未明确命名或授权时，只询问一次最小必要问题。
 - force push 永久禁止。
 - 仓库外写入、生产、凭据、系统配置、不可逆迁移、付费服务进入 `needs_user_decision|block`。
 

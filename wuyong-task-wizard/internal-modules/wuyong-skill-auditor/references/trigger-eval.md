@@ -11,7 +11,7 @@ Each changed skill should have a small trigger eval note or deterministic selfte
 - at least 3 trigger prompts that should activate the skill
 - at least 3 non-trigger prompts that should not activate it
 - expected route, including canonical skill name when relevant
-- whether the user is asked for a public menu choice or the skill stays internal
+- whether the task remains Direct Execution, needs Managed Workflow, or loads this internal module only for healthcheck/audit
 - pass / partial / blocked / unverified result
 
 ## Audit Questions
@@ -19,7 +19,7 @@ Each changed skill should have a small trigger eval note or deterministic selfte
 - Does the frontmatter description say when to use the skill, not only what it does?
 - Is the trigger narrow enough to avoid stealing tasks from `wuyong-task-wizard`?
 - Is the trigger broad enough to catch realistic user phrasing?
-- Does the skill avoid asking users to choose internal skill names?
+- Does the skill preserve no-menu Instruction Analysis and avoid asking users to choose route ids or internal skill names?
 - Do examples and selftests cover both direct mentions and natural-language requests?
 - If an external upstream pattern was adopted, is it represented as local policy or test coverage rather than vendored source?
 

@@ -33,16 +33,13 @@ habit_profile: ultra
 requested_skill: wuyong-habit-ultra
 activation_source: workflow-runtime
 legacy_alias_used: true
-adaptive_concurrency: true
-baseline_target_preference: 8
+parallel_independent_preference: true
 mode_hard_ceiling: null
 static_agent_cap_enabled: false
 active_slice_limit: 1
 execution_plan_status: planning_required
 spawn_decision: no_spawn
-desired_target_agent_count: 0
-effective_target_agent_count: 0
-downshift_reasons: []
+delegation_decision: real_delegation | single_agent_fallback | blocked
 materialized_ready_work_unit_count: 0
 work_units: []
 serialization_waves: []

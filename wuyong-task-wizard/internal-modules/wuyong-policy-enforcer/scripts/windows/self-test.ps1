@@ -5,7 +5,7 @@ $skillDir = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $skillName = Split-Path -Leaf $skillDir
 
 foreach ($relative in @(
-    "SKILL.md",
+    "MODULE.md",
     "VERSION",
     "README.md",
     "references/README.md",
@@ -26,17 +26,17 @@ foreach ($relative in @(
 
 $version = (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "VERSION")).Trim()
 if (-not $version) { throw "VERSION is empty" }
-$skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")
+$module = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "MODULE.md")
 $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "README.md")
-if ($skill -notmatch "(?m)^name:\s+$([regex]::Escape($skillName))\s*$") { throw "Missing matching frontmatter name" }
-if ($skill -notmatch "(?m)^description:\s+.+$") { throw "Missing frontmatter description" }
+if ($module -notmatch "(?m)^name:\s+$([regex]::Escape($skillName))\s*$") { throw "Missing matching frontmatter name" }
+if ($module -notmatch "(?m)^description:\s+.+$") { throw "Missing frontmatter description" }
 foreach ($pattern in @("internal support skill", "Lazy Load", "Control Plane Markers")) {
-    if (-not $skill.Contains($pattern)) { throw "SKILL.md missing $pattern" }
+    if (-not $module.Contains($pattern)) { throw "MODULE.md missing $pattern" }
 }
 foreach ($pattern in @("Lazy Load Contract", "self-test")) {
     if (-not $readme.Contains($pattern)) { throw "README.md missing $pattern" }
 }
-$searchText = $skill + "`n" + $readme
+$searchText = $module + "`n" + $readme
 foreach ($dir in @("references", "templates")) {
     $path = Join-Path $skillDir $dir
     if (Test-Path $path) {

@@ -88,21 +88,6 @@ PACK_REQUIRED_MARKERS = {
         "forbidden_loads",
         "deferred_files",
     ),
-    "verification-orchestrator": (
-        "Verification Gate",
-        "acceptance_matrix",
-        "completion_decision",
-        "cannot_claim_done_reasons",
-        "smoke",
-        "scripts/tool.py",
-        "changed_files 缺 Change Impact Review",
-    ),
-    "change-impact-reviewer": (
-        "Change Impact Report",
-        "Diff Purpose Map",
-        "Rollback Plan",
-        "Review Recommendation",
-    ),
     "ci-adapter": (
         "detected_ci",
         "minimal_commands",

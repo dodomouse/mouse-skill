@@ -93,9 +93,8 @@
     ],
     "templates": [],
     "wizard_branches": [
-      "code-analysis",
-      "small-task",
-      "large-task",
+      "explicit-review",
+      "high-risk-review",
       "publish"
     ]
   },
@@ -116,9 +115,8 @@
       "检查 PR finding 是否 actionable"
     ],
     "menu_branches": [
-      "code-analysis",
-      "small-task",
-      "large-task",
+      "explicit-review",
+      "high-risk-review",
       "publish"
     ],
     "when_not_to_use": [
@@ -128,10 +126,9 @@
       "用户要求直接修复代码而不是先做 advisory review"
     ],
     "when_to_use": [
-      "对当前 diff、branch、commit 或 PR 做资深开发级全局代码审查",
-      "closeout 或 publish 前需要判断 findings 是否真实 actionable",
-      "需要结合知识库、调用链、状态链、数据链、资源链和保护机制判断风险",
-      "需要输出 knowledgeUsageLedger 和 proposal-only knowledgeContributionProposals"
+      "用户显式要求对当前 diff、branch、commit 或 PR 做独立代码审查",
+      "公共接口、协议、持久化格式、安全、权限、认证、并发、资源生命周期、数据迁移或大范围跨模块重构触发 high-risk review",
+      "publish 前需要独立判断 findings 是否真实 actionable"
     ]
   },
   "schema_version": "1.0",

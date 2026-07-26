@@ -37,7 +37,7 @@ for needle in \
   "closeout-proposal" \
   "Slice Progress Ledger" \
   "profile=ultra" \
-  "Downshift Record" \
+  "delegation decision" \
   "current_slice_index" \
   "total_slice_count" \
   "no automatic commit" \

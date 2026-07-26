@@ -1,0 +1,827 @@
+"""Single-process production entry for trusted verification execution."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+import importlib.util
+import json
+import math
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+from typing import Any, Mapping
+
+import trusted_command_runner
+
+VERIFICATION_GATE_PATH = Path(__file__).resolve().with_name(
+    "verification_gate_runtime.py"
+)
+MAX_TIMEOUT_SECONDS = 3600.0
+
+
+class VerificationRuntimeError(ValueError):
+    """The execution contract is invalid or cannot be executed."""
+
+
+_SHELLS = {
+    "bash",
+    "cmd",
+    "command",
+    "cscript",
+    "dash",
+    "fish",
+    "ksh",
+    "powershell",
+    "pwsh",
+    "sh",
+    "wscript",
+    "zsh",
+}
+_DESTRUCTIVE_TOOLS = {
+    "apt",
+    "apt-get",
+    "brew",
+    "choco",
+    "cipher",
+    "dd",
+    "del",
+    "diskpart",
+    "erase",
+    "format",
+    "launchctl",
+    "mkfs",
+    "move-item",
+    "reg",
+    "regedit",
+    "remove-item",
+    "ren",
+    "rename-item",
+    "rm",
+    "rmdir",
+    "sc",
+    "service",
+    "shutdown",
+    "systemctl",
+    "winget",
+}
+_EXTERNAL_BOUNDARY_TOOLS = {
+    "ansible",
+    "ansible-playbook",
+    "aws",
+    "az",
+    "curl",
+    "docker",
+    "gcloud",
+    "gh",
+    "helm",
+    "Invoke-RestMethod".lower(),
+    "Invoke-WebRequest".lower(),
+    "kubectl",
+    "podman",
+    "scp",
+    "ssh",
+    "terraform",
+    "wget",
+}
+_READ_ONLY_GIT = {
+    "check-ignore",
+    "diff",
+    "ls-files",
+    "rev-parse",
+    "status",
+}
+_PYTHON_MODULES = {
+    "compileall",
+    "mypy",
+    "nox",
+    "py_compile",
+    "pyright",
+    "pytest",
+    "ruff",
+    "tox",
+    "unittest",
+}
+_SAFE_COMMANDS = {
+    "cargo",
+    "cmake",
+    "ctest",
+    "dotnet",
+    "eslint",
+    "go",
+    "gradle",
+    "gradlew",
+    "make",
+    "mvn",
+    "mvnw",
+    "npm",
+    "pnpm",
+    "tsc",
+    "yarn",
+}
+_DANGEROUS_WORDS = {
+    "apply",
+    "auth",
+    "credential",
+    "delete",
+    "deploy",
+    "destroy",
+    "install",
+    "login",
+    "logout",
+    "migrate",
+    "password",
+    "production",
+    "publish",
+    "rollback",
+    "secret",
+    "token",
+    "uninstall",
+    "upgrade",
+}
+
+
+def _command_name(value: str) -> str:
+    name = Path(value).name.casefold()
+    for suffix in (".exe", ".cmd", ".bat", ".com"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+    except ValueError:
+        return False
+    return True
+
+
+def _script_is_verifier(path: Path) -> bool:
+    lowered = "/".join(part.casefold() for part in path.parts)
+    stem = path.stem.casefold()
+    return (
+        any(part in lowered.split("/") for part in ("test", "tests", "selftests"))
+        or stem.startswith(("test_", "validate_", "check_", "verify_"))
+        or stem.endswith(("_test", "_selftest"))
+        or "verification" in stem
+        or stem.startswith("run_") and "test" in stem
+        or stem in {
+            "build_skill_capability_registry",
+            "docs_list",
+            "run_all_checks",
+            "run_all_checks_protected",
+            "wuyong_skill_versions",
+        }
+    )
+
+
+def _reject_dangerous_words(argv: list[str]) -> None:
+    for value in argv[1:]:
+        normalized = value.casefold().lstrip("-/")
+        candidate = normalized.split("=", 1)[0]
+        if candidate in _DANGEROUS_WORDS or normalized in _DANGEROUS_WORDS:
+            raise VerificationRuntimeError(
+                "verification command crosses a production, credential, "
+                "package-mutation, or publish boundary"
+            )
+
+
+def _validate_path_arguments(argv: list[str], cwd: Path, root: Path) -> None:
+    for raw in argv[1:]:
+        candidate = raw.split("=", 1)[1] if raw.startswith("-") and "=" in raw else raw
+        if "://" in candidate:
+            raise VerificationRuntimeError(
+                "verification policy blocks URL/network arguments"
+            )
+        if candidate.startswith("@"):
+            raise VerificationRuntimeError(
+                "verification policy blocks indirect response/config files"
+            )
+        selector_path = candidate.split("::", 1)[0]
+        path = Path(selector_path)
+        if ".." in path.parts:
+            raise VerificationRuntimeError(
+                "verification command path may not traverse outside repository_root"
+            )
+        if path.is_absolute() and not _inside(path.resolve(strict=False), root):
+            raise VerificationRuntimeError(
+                "verification command path must be inside repository_root"
+            )
+        if (
+            not path.is_absolute()
+            and (
+                "/" in selector_path
+                or "\\" in selector_path
+                or selector_path.startswith(".")
+                or (cwd / path).exists()
+            )
+        ):
+            resolved = (cwd / path).resolve(strict=False)
+            if not _inside(resolved, root):
+                raise VerificationRuntimeError(
+                    "verification command relative path must resolve inside repository_root"
+                )
+
+
+def _validate_python(
+    argv: list[str],
+    cwd: Path,
+    repository_root: Path,
+) -> None:
+    if any(
+        item in {"--command", "-e", "--eval"}
+        or item == "-c"
+        or item.startswith("-c")
+        for item in argv[1:]
+    ):
+        raise VerificationRuntimeError(
+            "verification policy blocks interpreter inline evaluation"
+        )
+    position = 1
+    while position < len(argv) and argv[position] in {
+        "-B",
+        "-E",
+        "-I",
+        "-O",
+        "-OO",
+        "-P",
+        "-S",
+        "-s",
+        "-u",
+        "-v",
+        "-V",
+        "-x",
+        "-3",
+    }:
+        position += 1
+    if position >= len(argv):
+        raise VerificationRuntimeError("python verification target is required")
+    if argv[position] == "-m":
+        if position + 1 >= len(argv):
+            raise VerificationRuntimeError("python -m module is required")
+        module = argv[position + 1].casefold()
+        if module not in _PYTHON_MODULES:
+            raise VerificationRuntimeError(
+                f"python module is not an allowed verification tool: {module}"
+            )
+        return
+    script = Path(argv[position])
+    resolved_script = (
+        script.resolve(strict=False)
+        if script.is_absolute()
+        else (cwd / script).resolve(strict=False)
+    )
+    if (
+        resolved_script.suffix.casefold() != ".py"
+        or not _inside(resolved_script, repository_root)
+        or not _script_is_verifier(resolved_script.relative_to(repository_root))
+    ):
+        raise VerificationRuntimeError(
+            "python verification script must be a verifier inside repository_root"
+        )
+
+
+def _first_action(argv: list[str]) -> tuple[str, int]:
+    for index, item in enumerate(argv[1:], start=1):
+        if not item.startswith("-"):
+            return item.casefold(), index
+    return "", len(argv)
+
+
+def _validate_tool_action(executable: str, argv: list[str]) -> None:
+    action, position = _first_action(argv)
+    if executable in {"cargo", "go", "dotnet"}:
+        allowed = {
+            "cargo": {"build", "check", "clippy", "fmt", "nextest", "test"},
+            "go": {"build", "test", "vet"},
+            "dotnet": {"build", "format", "test"},
+        }[executable]
+        if action not in allowed:
+            raise VerificationRuntimeError(
+                f"{executable} action is not repository verification: {action}"
+            )
+        return
+    if executable in {"npm", "pnpm", "yarn"}:
+        if action == "run":
+            script = (
+                argv[position + 1].casefold()
+                if position + 1 < len(argv)
+                else ""
+            )
+            boundary = script.replace("_", "-").split(":", 1)[0]
+            if not script or boundary in _DANGEROUS_WORDS or boundary in {
+                "serve",
+                "start",
+            }:
+                raise VerificationRuntimeError(
+                    "package-manager run target is not repository verification"
+                )
+        elif action not in {"build", "check", "lint", "test"}:
+            raise VerificationRuntimeError(
+                f"{executable} action is not repository verification: {action}"
+            )
+        return
+    if executable in {"gradle", "gradlew", "make", "mvn", "mvnw"}:
+        if action not in {
+            "all",
+            "build",
+            "check",
+            "full",
+            "lint",
+            "quick",
+            "test",
+            "validate",
+            "verify",
+        }:
+            raise VerificationRuntimeError(
+                f"{executable} target is not repository verification: {action}"
+            )
+        return
+    if executable == "cmake":
+        if "-P" in argv[1:] or "-E" in argv[1:]:
+            raise VerificationRuntimeError(
+                "cmake script/meta-command mode is not allowed"
+            )
+        if "--build" not in argv[1:] and not (
+            "-S" in argv[1:] and "-B" in argv[1:]
+        ):
+            raise VerificationRuntimeError(
+                "cmake permits only explicit configure or build profiles"
+            )
+
+
+def _resolve_trusted_executable(
+    argv: list[str],
+    executable: str,
+    repository_root: Path,
+    cwd: Path,
+) -> list[str]:
+    raw = Path(argv[0])
+    explicit_path = (
+        raw.is_absolute()
+        or "/" in argv[0]
+        or "\\" in argv[0]
+    )
+    if executable in {"python", "python3"} or executable.startswith("python3."):
+        trusted_python = Path(sys.executable).resolve(strict=True)
+        if explicit_path:
+            candidate = (
+                raw.resolve(strict=True)
+                if raw.is_absolute()
+                else (cwd / raw).resolve(strict=True)
+            )
+            if candidate != trusted_python:
+                raise VerificationRuntimeError(
+                    "python executable must match the trusted host interpreter"
+                )
+        return [str(trusted_python), *argv[1:]]
+    if executable == "py":
+        if explicit_path:
+            raise VerificationRuntimeError(
+                "explicit py launcher paths are not accepted"
+            )
+    elif explicit_path:
+        if executable in {"gradlew", "mvnw"}:
+            candidate = (cwd / raw).resolve(strict=True)
+            if _inside(candidate, repository_root):
+                return [str(candidate), *argv[1:]]
+        raise VerificationRuntimeError(
+            "explicit executable paths are not accepted by verification policy"
+        )
+    resolved = shutil.which(argv[0])
+    if not resolved:
+        raise VerificationRuntimeError(
+            f"verification executable is unavailable: {argv[0]}"
+        )
+    candidate = Path(resolved).resolve(strict=True)
+    if _inside(candidate, repository_root):
+        raise VerificationRuntimeError(
+            "verification executable may not be resolved from repository_root"
+        )
+    return [str(candidate), *argv[1:]]
+
+
+def _validate_verification_argv(
+    argv: list[str],
+    cwd: Path,
+    repository_root: Path,
+) -> list[str]:
+    """Apply a deterministic, non-authorizing repository verification policy."""
+
+    executable = _command_name(argv[0])
+    if executable in _SHELLS:
+        raise VerificationRuntimeError("verification policy blocks shell execution")
+    if executable in _DESTRUCTIVE_TOOLS:
+        raise VerificationRuntimeError(
+            "verification policy blocks destructive filesystem/system commands"
+        )
+    if executable in _EXTERNAL_BOUNDARY_TOOLS:
+        raise VerificationRuntimeError(
+            "verification policy blocks production, credential, network, "
+            "container, and publish tools"
+        )
+    _validate_path_arguments(argv, cwd, repository_root)
+    _reject_dangerous_words(argv)
+    if executable == "git":
+        if any(
+            item in {"--ext-diff", "--textconv"}
+            for item in argv[1:]
+        ):
+            raise VerificationRuntimeError(
+                "verification policy blocks Git external helpers"
+            )
+        subcommand = ""
+        subcommand_index = 0
+        for index, item in enumerate(argv[1:], start=1):
+            if not item.startswith("-"):
+                subcommand = item.casefold()
+                subcommand_index = index
+                break
+        if subcommand not in _READ_ONLY_GIT:
+            raise VerificationRuntimeError(
+                "verification policy permits only read-only Git commands"
+            )
+        if subcommand == "diff":
+            argv = [
+                *argv[: subcommand_index + 1],
+                "--no-ext-diff",
+                "--no-textconv",
+                *argv[subcommand_index + 1 :],
+            ]
+        return _resolve_trusted_executable(argv, executable, repository_root, cwd)
+    if executable in {"python", "python3", "py"} or executable.startswith("python3."):
+        _validate_python(argv, cwd, repository_root)
+        return _resolve_trusted_executable(argv, executable, repository_root, cwd)
+    if executable in {"node", "perl", "php", "ruby"}:
+        raise VerificationRuntimeError(
+            "verification policy blocks general-purpose interpreter execution"
+        )
+    if executable not in _SAFE_COMMANDS:
+        raise VerificationRuntimeError(
+            f"command is not an allowed repository verification tool: {executable}"
+        )
+    _validate_tool_action(executable, argv)
+    return _resolve_trusted_executable(argv, executable, repository_root, cwd)
+
+
+def _unknown_fields(
+    value: Mapping[str, Any],
+    allowed: set[str],
+    field: str,
+) -> None:
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise VerificationRuntimeError(
+            f"{field} contains unknown fields: {', '.join(unknown)}"
+        )
+
+
+def _load_gate() -> Any:
+    sys.modules.setdefault("wuyong_trusted_command_runner", trusted_command_runner)
+    name = "wuyong_verification_gate"
+    existing = sys.modules.get(name)
+    if existing is not None:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, VERIFICATION_GATE_PATH)
+    if spec is None or spec.loader is None:
+        raise VerificationRuntimeError(
+            f"cannot load Verification Gate: {VERIFICATION_GATE_PATH}"
+        )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_contract(path: Path) -> dict[str, Any]:
+    def reject_nonstandard_number(value: str) -> None:
+        raise ValueError(f"non-standard JSON number is forbidden: {value}")
+
+    try:
+        payload = json.loads(
+            path.read_text(encoding="utf-8-sig"),
+            parse_constant=reject_nonstandard_number,
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        raise VerificationRuntimeError(f"invalid verification contract: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise VerificationRuntimeError("verification contract must be a JSON object")
+    return payload
+
+
+def _execution_specs(contract: Mapping[str, Any]) -> list[dict[str, Any]]:
+    raw_specs = contract.get("commands")
+    if not isinstance(raw_specs, list) or not raw_specs:
+        raise VerificationRuntimeError("commands must be a non-empty array")
+    specs: list[dict[str, Any]] = []
+    command_ids: set[str] = set()
+    evidence_ids: set[str] = set()
+    for index, raw in enumerate(raw_specs, start=1):
+        if not isinstance(raw, Mapping):
+            raise VerificationRuntimeError(f"commands[{index}] must be an object")
+        _unknown_fields(
+            raw,
+            {"id", "argv", "evidence_id", "oracle", "timeout_seconds"},
+            f"commands[{index}]",
+        )
+        raw_command_id = raw.get("id")
+        raw_evidence_id = raw.get("evidence_id")
+        command_id = (
+            raw_command_id.strip() if isinstance(raw_command_id, str) else ""
+        )
+        evidence_id = (
+            raw_evidence_id.strip() if isinstance(raw_evidence_id, str) else ""
+        )
+        argv = raw.get("argv")
+        oracle = raw.get("oracle")
+        timeout_seconds = raw.get("timeout_seconds", 300)
+        if not command_id or command_id in command_ids:
+            raise VerificationRuntimeError(
+                f"commands[{index}].id must be present and unique"
+            )
+        if not evidence_id or evidence_id in evidence_ids:
+            raise VerificationRuntimeError(
+                f"commands[{index}].evidence_id must be present and unique"
+            )
+        if (
+            isinstance(argv, (str, bytes))
+            or not isinstance(argv, list)
+            or not argv
+            or not all(isinstance(item, str) and item for item in argv)
+        ):
+            raise VerificationRuntimeError(
+                f"commands[{index}].argv must be a non-empty string array"
+            )
+        if not isinstance(oracle, Mapping):
+            raise VerificationRuntimeError(
+                f"commands[{index}].oracle must be an object"
+            )
+        oracle_type = str(oracle.get("type") or "").strip()
+        if oracle_type == "output_contains":
+            _unknown_fields(
+                oracle,
+                {"type", "all", "none", "ignore_case"},
+                f"commands[{index}].oracle",
+            )
+            required = oracle.get("all")
+            required_items = [required] if isinstance(required, str) else required
+            forbidden = oracle.get("none", [])
+            forbidden_items = [forbidden] if isinstance(forbidden, str) else forbidden
+            if (
+                not isinstance(required_items, list)
+                or not required_items
+                or not all(isinstance(item, str) and item for item in required_items)
+                or not isinstance(forbidden_items, list)
+                or not all(isinstance(item, str) and item for item in forbidden_items)
+                or (
+                    "ignore_case" in oracle
+                    and type(oracle.get("ignore_case")) is not bool
+                )
+            ):
+                raise VerificationRuntimeError(
+                    f"commands[{index}].oracle output_contains is invalid"
+                )
+        elif oracle_type == "json_equals":
+            _unknown_fields(
+                oracle,
+                {"type", "field", "expected"},
+                f"commands[{index}].oracle",
+            )
+            field = oracle.get("field")
+            if (
+                not isinstance(field, str)
+                or not field.strip()
+                or "expected" not in oracle
+            ):
+                raise VerificationRuntimeError(
+                    f"commands[{index}].oracle json_equals is invalid"
+                )
+        else:
+            raise VerificationRuntimeError(
+                f"commands[{index}].oracle.type is unsupported"
+            )
+        if isinstance(timeout_seconds, bool) or not isinstance(
+            timeout_seconds, (int, float)
+        ) or not math.isfinite(timeout_seconds) or not (
+            0 < timeout_seconds <= MAX_TIMEOUT_SECONDS
+        ):
+            raise VerificationRuntimeError(
+                f"commands[{index}].timeout_seconds must be finite, positive, "
+                f"and <= {MAX_TIMEOUT_SECONDS:g}"
+            )
+        command_ids.add(command_id)
+        evidence_ids.add(evidence_id)
+        specs.append(
+            {
+                "id": command_id,
+                "evidence_id": evidence_id,
+                "argv": list(argv),
+                "oracle": dict(oracle),
+                "timeout_seconds": float(timeout_seconds),
+            }
+        )
+    return specs
+
+
+def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
+    _unknown_fields(
+        contract,
+        {
+            "acceptance_criteria",
+            "commands",
+            "command_results",
+            "evidence",
+            "changed_files",
+            "allowed_paths",
+        },
+        "contract",
+    )
+    criteria = contract.get("acceptance_criteria")
+    if not isinstance(criteria, list) or not criteria:
+        raise VerificationRuntimeError(
+            "acceptance_criteria must be a non-empty array"
+        )
+    for index, criterion in enumerate(criteria, start=1):
+        if not isinstance(criterion, Mapping):
+            raise VerificationRuntimeError(
+                f"acceptance_criteria[{index}] must be an object"
+            )
+        _unknown_fields(
+            criterion,
+            {"id", "criterion", "status", "command_ids", "evidence_ids"},
+            f"acceptance_criteria[{index}]",
+        )
+        if not all(
+            key in criterion
+            for key in ("id", "criterion", "status", "command_ids", "evidence_ids")
+        ):
+            raise VerificationRuntimeError(
+                f"acceptance_criteria[{index}] is missing required fields"
+            )
+        if (
+            not isinstance(criterion.get("id"), str)
+            or not criterion["id"].strip()
+            or not isinstance(criterion.get("criterion"), str)
+            or not criterion["criterion"].strip()
+            or criterion.get("status") != "pass"
+        ):
+            raise VerificationRuntimeError(
+                f"acceptance_criteria[{index}] has invalid id, criterion, or status"
+            )
+        for field in ("command_ids", "evidence_ids"):
+            value = criterion.get(field)
+            if (
+                not isinstance(value, list)
+                or not value
+                or not all(
+                    isinstance(item, str) and item.strip() for item in value
+                )
+                or len(value) != len(set(value))
+            ):
+                raise VerificationRuntimeError(
+                    f"acceptance_criteria[{index}].{field} must be a unique non-empty string array"
+                )
+    for field in ("changed_files", "allowed_paths"):
+        value = contract.get(field, [])
+        if not isinstance(value, list) or not all(
+            isinstance(item, str) for item in value
+        ):
+            raise VerificationRuntimeError(f"{field} must be a string array")
+    caller_results = contract.get("command_results")
+    caller_evidence = contract.get("evidence")
+    if "command_results" in contract and caller_results != []:
+        raise VerificationRuntimeError(
+            "run-and-evaluate rejects caller-supplied command_results"
+        )
+    if "evidence" in contract and caller_evidence != []:
+        raise VerificationRuntimeError(
+            "run-and-evaluate rejects caller-supplied evidence"
+        )
+    return {
+        "acceptance_criteria": deepcopy(criteria),
+        "command_results": [],
+        "evidence": [],
+        "changed_files": deepcopy(contract.get("changed_files") or []),
+        "allowed_paths": deepcopy(contract.get("allowed_paths") or []),
+    }
+
+
+def _mark_temporary_evidence_cleaned(result: dict[str, Any]) -> None:
+    for field in ("accepted_evidence", "rejected_evidence"):
+        rows = result.get(field)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if isinstance(row, dict) and "reference" in row:
+                row["reference"] = "<temporary-evidence-cleaned>"
+                row["retained"] = False
+    result["evidence_lifecycle"] = "temporary-cleaned"
+
+
+def _execute(
+    contract: dict[str, Any],
+    repository_root: Path,
+    cwd: Path,
+    evidence_root: Path,
+) -> dict[str, Any]:
+    gate = _load_gate()
+    specs = _execution_specs(contract)
+    payload = _gate_payload(contract)
+    payload["repository_root"] = str(repository_root)
+    context_sha256 = gate.trusted_runner.verification_context_sha256(payload)
+    capabilities: dict[str, object] = {}
+    for spec in specs:
+        safe_argv = _validate_verification_argv(
+            spec["argv"],
+            cwd,
+            repository_root,
+        )
+        run = gate.trusted_runner.run_trusted_command(
+            verification_context_sha256_value=context_sha256,
+            command_id=spec["id"],
+            command=safe_argv,
+            cwd=cwd,
+            evidence_root=evidence_root,
+            evidence_id=spec["evidence_id"],
+            oracle=spec["oracle"],
+            timeout_seconds=spec["timeout_seconds"],
+        )
+        payload["command_results"].append(run.command_result)
+        payload["evidence"].append(run.evidence)
+        capabilities[spec["id"]] = run.capability
+    result = gate.evaluate_verification_gate(
+        payload,
+        trusted_capabilities=capabilities,
+    )
+    result["status"] = result["completion_decision"].upper()
+    return result
+
+
+def run_and_evaluate(
+    contract_path: Path,
+    repository_root: Path,
+    cwd: Path,
+    evidence_root: Path | None = None,
+    artifact_root: Path | None = None,
+) -> dict[str, Any]:
+    """Run all planned argv and evaluate their live capabilities in one process."""
+
+    resolved_contract = contract_path.resolve(strict=True)
+    resolved_repository_root = repository_root.resolve(strict=True)
+    if not resolved_repository_root.is_dir():
+        raise VerificationRuntimeError(
+            "repository_root must be an existing directory"
+        )
+    resolved_cwd = cwd.resolve(strict=True)
+    if not resolved_cwd.is_dir():
+        raise VerificationRuntimeError("cwd must be an existing directory")
+    if not _inside(resolved_cwd, resolved_repository_root):
+        raise VerificationRuntimeError("cwd must be inside repository_root")
+    contract = _load_contract(resolved_contract)
+    if evidence_root is not None:
+        if artifact_root is None:
+            raise VerificationRuntimeError(
+                "persistent evidence requires --artifact-root"
+            )
+        resolved_artifact_root = artifact_root.resolve(strict=False)
+        resolved_evidence_root = evidence_root.resolve(strict=False)
+        try:
+            artifact_relative = resolved_artifact_root.relative_to(
+                resolved_repository_root
+            )
+        except ValueError as exc:
+            raise VerificationRuntimeError(
+                "artifact_root must be inside repository_root/codex_artifact"
+            ) from exc
+        if (
+            not artifact_relative.parts
+            or artifact_relative.parts[0].casefold() != "codex_artifact"
+        ):
+            raise VerificationRuntimeError(
+                "artifact_root must be inside repository_root/codex_artifact"
+            )
+        try:
+            resolved_evidence_root.relative_to(resolved_artifact_root)
+        except ValueError as exc:
+            raise VerificationRuntimeError(
+                "evidence_root must be inside artifact_root"
+            ) from exc
+        resolved_evidence_root.mkdir(parents=True, exist_ok=True)
+        result = _execute(
+            contract,
+            resolved_repository_root,
+            resolved_cwd,
+            resolved_evidence_root,
+        )
+        result["evidence_lifecycle"] = "retained"
+        return result
+    with tempfile.TemporaryDirectory(prefix="wuyong-verification-") as temporary:
+        result = _execute(
+            contract,
+            resolved_repository_root,
+            resolved_cwd,
+            Path(temporary),
+        )
+    _mark_temporary_evidence_cleaned(result)
+    return result

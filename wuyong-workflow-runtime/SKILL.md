@@ -57,7 +57,9 @@ Direct Execution 不要求一次 `control-only` admission。只有 `contract-req
 真实 delegation 由 `wuyong-runtime-foundation.spawn-driver` 完成；无真实 `runtime_agent_id|spawn_call_id` 不得声称 used。worker 不 commit、不 push。
 同会话角色扮演或 role checklist 不能冒充真实 delegation 或完成证据。
 
-真实 subagent 不可用时默认记录 `delegation_decision: single_agent_fallback`，由当前 owner 串行执行 ready work units；这不会降低 Verification Gate、Path Conflict 或 Evidence 要求。只有用户或 contract 明确声明 `real_parallel_required=true` 时，缺少真实 delegation 才返回 `blocked`。
+真实 subagent 不可用时默认记录 `delegation_decision: single_agent_fallback`，由当前 owner 串行执行 ready work units；这不会降低 Verification Gate、Path Conflict 或 Evidence 要求。只有用户或 contract 明确声明 `real_parallel_required=true` 时，无法形成或证明真实并行才返回 `blocked`。该硬条件至少要求两个不同 assignment 和 runtime identity、依赖独立且路径无冲突的 work units，以及可信 `started_at` / `ended_at` 所证明的执行区间重叠；单个 Agent 或串行委派不满足。
+
+`minimum_assignment_count: 2`，`single_agent_is_not_real_parallel: true`。
 
 ## Foundation 与 Persistence
 
@@ -70,6 +72,12 @@ raw workflow state/evidence 写 ARTIFACT_ROOT；CONTEXT_ROOT 只写摘要、mani
 loop 默认并硬上限 `max_iterations: 10`，使用 `same_failure_limit: 3`、`no_progress_limit: 2`，并保留 stop/check、failure fingerprint、unknown-outcome reconciliation、evidence links 和 circuit breaker。生产、凭据、不可逆操作、commit/push/publish、Path/Policy/Security block 与业务冲突不得自动重试。
 
 状态机、route packet、cache、worker summary、checker 或 exit 0 只形成 verification candidate。`completion_authority: Verification Gate`。
+
+持久化的命令结果使用 `output_captured` 表示输出已被完整性受控地捕获；该字段不表示输出
+语义已经检查。只有退出码满足命令合同、`output_captured=true` 且确定性解析器或同进程
+Host Verifier 给出非空 `oracle_type` 与 `oracle_status=pass`，且
+`output_truncated=false` 时，该命令才可支持 Gate 的 `pass` 决定。截断输出、缺少 oracle
+或 `oracle_status=unverified|fail` 均不得因退出码为 0 而升级为 `pass`。
 
 ## Resume 与 Evidence
 

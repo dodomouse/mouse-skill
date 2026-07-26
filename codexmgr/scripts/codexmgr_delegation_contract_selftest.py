@@ -118,8 +118,37 @@ def main() -> int:
             integration_owner="root",
             status="running",
         )
-        if delegated.get("delegation_status") != "allowed":
-            problems.append(f"real delegation evidence must unblock required parallel run: {delegated}")
+        if delegated.get("delegation_status") != "blocked":
+            problems.append(f"one delegated assignment must not satisfy real parallel: {delegated}")
+        parallel = runtime_db.add_habit_agent(
+            database_path=str(database),
+            habit_run_id=required["habit_run_id"],
+            role="worker",
+            runtime_agent_id="runtime-real-2",
+            assignment_id="assignment-real-2",
+            work_unit_id="work-real-2",
+            owned_paths=["codexmgr/frontend"],
+            scope="codexmgr/frontend",
+            scope_key="codexmgr/frontend",
+            dependencies=[],
+            acceptance=["parallel delegation evidence"],
+            integration_owner="root",
+            status="running",
+        )
+        if parallel.get("delegation_status") != "blocked":
+            problems.append(f"open execution intervals must not satisfy real parallel: {parallel}")
+        runtime_db.complete_habit_agent(
+            database_path=str(database),
+            habit_agent_id=delegated["habit_agent_id"],
+            result_reference="evidence://real-1",
+        )
+        parallel_completed = runtime_db.complete_habit_agent(
+            database_path=str(database),
+            habit_agent_id=parallel["habit_agent_id"],
+            result_reference="evidence://real-2",
+        )
+        if parallel_completed.get("delegation_status") != "blocked":
+            problems.append(f"caller-supplied identifiers must not satisfy real parallel: {parallel_completed}")
 
         terminal_required = runtime_db.create_habit_run(
             database_path=str(database),
@@ -127,7 +156,7 @@ def main() -> int:
             mode="full",
             real_parallel_required=True,
         )
-        runtime_db.add_habit_agent(
+        terminal_first = runtime_db.add_habit_agent(
             database_path=str(database),
             habit_run_id=terminal_required["habit_run_id"],
             role="worker",
@@ -141,15 +170,54 @@ def main() -> int:
             acceptance=["terminal evidence"],
             integration_owner="root",
             result_reference="evidence://terminal-1",
-            status="completed",
+            status="running",
+        )
+        terminal_second = runtime_db.add_habit_agent(
+            database_path=str(database),
+            habit_run_id=terminal_required["habit_run_id"],
+            role="worker",
+            runtime_agent_id="runtime-terminal-2",
+            assignment_id="assignment-terminal-2",
+            work_unit_id="work-terminal-2",
+            owned_paths=["codexmgr/terminal-2"],
+            scope="codexmgr/terminal-2",
+            scope_key="codexmgr/terminal-2",
+            dependencies=[],
+            acceptance=["second terminal evidence"],
+            integration_owner="root",
+            result_reference="evidence://terminal-2",
+            status="running",
+        )
+        if terminal_second.get("delegation_status") != "blocked":
+            problems.append(f"open terminal assignments must remain blocked: {terminal_second}")
+        runtime_db.complete_habit_agent(
+            database_path=str(database),
+            habit_agent_id=terminal_first["habit_agent_id"],
+            result_reference="evidence://terminal-1",
+        )
+        terminal_parallel = runtime_db.complete_habit_agent(
+            database_path=str(database),
+            habit_agent_id=terminal_second["habit_agent_id"],
+            result_reference="evidence://terminal-2",
+        )
+        if terminal_parallel.get("delegation_status") != "blocked":
+            problems.append(
+                f"untrusted terminal records must remain blocked: {terminal_parallel}"
+            )
+        runtime_db.update_habit_run(
+            database_path=str(database),
+            habit_run_id=terminal_required["habit_run_id"],
+            agent_cleanup_status="satisfied",
+            agent_inventory_status="checked",
+            inventory_source="host-runtime",
         )
         terminal_completion = runtime_db.complete_habit_run(
             database_path=str(database),
             habit_run_id=terminal_required["habit_run_id"],
         )
-        if terminal_completion.get("completion_status") != "completed":
+        if terminal_completion.get("completion_status") != "cleanup_required":
             problems.append(
-                "real_parallel_required run with terminal delegation evidence must complete: "
+                "real_parallel_required must reject caller-supplied terminal evidence: "
                 f"{terminal_completion}"
             )
 
@@ -190,9 +258,9 @@ def main() -> int:
             integration_owner="root",
             status="running",
         )
-        if second_serial_assignment.get("delegation_status") != "allowed":
+        if second_serial_assignment.get("delegation_status") != "blocked":
             problems.append(
-                "a runtime thread must be reusable after its prior assignment is terminal: "
+                "serial reuse may be recorded but must not satisfy real parallel: "
                 f"{second_serial_assignment}"
             )
         try:
@@ -216,6 +284,129 @@ def main() -> int:
                 problems.append(f"active runtime identity conflict raised wrong error: {exc}")
         else:
             problems.append("one runtime identity must not hold two inflight assignments")
+
+        dependent = runtime_db.create_habit_run(
+            database_path=str(database),
+            process_id=process["process_id"],
+            mode="full",
+            real_parallel_required=True,
+        )
+        runtime_db.add_habit_agent(
+            database_path=str(database),
+            habit_run_id=dependent["habit_run_id"],
+            role="worker",
+            runtime_agent_id="runtime-dependent-1",
+            assignment_id="assignment-dependent-1",
+            work_unit_id="work-dependent-1",
+            owned_paths=["codexmgr/dependent/one"],
+            dependencies=[],
+            acceptance=["first"],
+            integration_owner="root",
+            status="running",
+        )
+        dependent_second = runtime_db.add_habit_agent(
+            database_path=str(database),
+            habit_run_id=dependent["habit_run_id"],
+            role="worker",
+            runtime_agent_id="runtime-dependent-2",
+            assignment_id="assignment-dependent-2",
+            work_unit_id="work-dependent-2",
+            owned_paths=["codexmgr/dependent/two"],
+            dependencies=["work-dependent-1"],
+            acceptance=["second"],
+            integration_owner="root",
+            status="running",
+        )
+        if dependent_second.get("delegation_status") != "blocked":
+            problems.append(f"dependent work units must not satisfy real parallel: {dependent_second}")
+
+        conflicting = runtime_db.create_habit_run(
+            database_path=str(database),
+            process_id=process["process_id"],
+            mode="full",
+            real_parallel_required=True,
+        )
+        runtime_db.add_habit_agent(
+            database_path=str(database),
+            habit_run_id=conflicting["habit_run_id"],
+            role="worker",
+            runtime_agent_id="runtime-conflict-1",
+            assignment_id="assignment-conflict-1",
+            work_unit_id="work-conflict-1",
+            owned_paths=["codexmgr/shared"],
+            dependencies=[],
+            acceptance=["first"],
+            integration_owner="root",
+            status="running",
+        )
+        conflict_second = runtime_db.add_habit_agent(
+            database_path=str(database),
+            habit_run_id=conflicting["habit_run_id"],
+            role="worker",
+            runtime_agent_id="runtime-conflict-2",
+            assignment_id="assignment-conflict-2",
+            work_unit_id="work-conflict-2",
+            owned_paths=["codexmgr/shared/nested"],
+            dependencies=[],
+            acceptance=["second"],
+            integration_owner="root",
+            status="running",
+        )
+        if conflict_second.get("delegation_status") != "blocked":
+            problems.append(f"overlapping owned_paths must not satisfy real parallel: {conflict_second}")
+
+        nonoverlap = runtime_db.create_habit_run(
+            database_path=str(database),
+            process_id=process["process_id"],
+            mode="full",
+            real_parallel_required=True,
+        )
+        nonoverlap_agent_ids: list[str] = []
+        for suffix in ("1", "2"):
+            added = runtime_db.add_habit_agent(
+                database_path=str(database),
+                habit_run_id=nonoverlap["habit_run_id"],
+                role="worker",
+                runtime_agent_id=f"runtime-nonoverlap-{suffix}",
+                assignment_id=f"assignment-nonoverlap-{suffix}",
+                work_unit_id=f"work-nonoverlap-{suffix}",
+                owned_paths=[f"codexmgr/nonoverlap/{suffix}"],
+                dependencies=[],
+                acceptance=[f"nonoverlap {suffix}"],
+                integration_owner="root",
+                result_reference=f"evidence://nonoverlap-{suffix}",
+                status="running",
+            )
+            nonoverlap_agent_ids.append(added["habit_agent_id"])
+        with connection(database, init=True) as conn:
+            conn.execute(
+                """
+                UPDATE habit_agents
+                SET status='closed', started_at=?, ended_at=?, updated_at=?
+                WHERE habit_agent_id=?
+                """,
+                ("2026-01-01T00:00:00+00:00", "2026-01-01T00:01:00+00:00", "2026-01-01T00:01:00+00:00", nonoverlap_agent_ids[0]),
+            )
+            conn.execute(
+                """
+                UPDATE habit_agents
+                SET status='closed', started_at=?, ended_at=?, updated_at=?
+                WHERE habit_agent_id=?
+                """,
+                ("2026-01-01T00:02:00+00:00", "2026-01-01T00:03:00+00:00", "2026-01-01T00:03:00+00:00", nonoverlap_agent_ids[1]),
+            )
+        runtime_db.update_habit_run(
+            database_path=str(database),
+            habit_run_id=nonoverlap["habit_run_id"],
+            status="running",
+        )
+        refreshed = next(
+            run
+            for run in runtime_db.list_habit_runs(database_path=str(database))["habit_runs"]
+            if run["habit_run_id"] == nonoverlap["habit_run_id"]
+        )
+        if refreshed.get("delegation_status") != "blocked":
+            problems.append(f"non-overlapping execution intervals must not satisfy real parallel: {refreshed}")
 
     runtime_source_path = ROOT / "codexmgr" / "backend" / "codexmgr" / "services" / "runtime_db.py"
     runtime_source = runtime_source_path.read_text(encoding="utf-8-sig")

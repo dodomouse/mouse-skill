@@ -23,6 +23,8 @@ def main() -> int:
         "task-context-selftest",
         "internal-module-routing-selftest",
         "strong-model-wizard-residual-selftest",
+        "git-policy-scope-selftest",
+        "internal-module-route-scope-selftest",
     }
     missing_task_context_checks = sorted(required_task_context_checks - quick_check_names)
     if missing_task_context_checks:
@@ -30,6 +32,22 @@ def main() -> int:
             "Quick plan must keep Task Context direct, registry reachability, and residual checks: "
             + ", ".join(missing_task_context_checks)
         )
+
+    full_check_names = {
+        normalize_check_spec(check).name
+        for check in run_all_checks.default_checks_raw(
+            include_composite_audit=False,
+            include_current_install=False,
+        )
+    }
+    if "git-policy-scope-selftest" not in full_check_names:
+        problems.append("Full plan must keep the Git policy scope contract")
+    if "internal-module-route-scope-selftest" not in full_check_names:
+        problems.append("Full plan must keep the internal-module route scope contract")
+    if "delegation-retirement-contract-selftest" not in full_check_names:
+        problems.append("Full plan must keep the delegation retirement contract")
+    if "delegation-retirement-contract-selftest" in quick_check_names:
+        problems.append("Quick plan must not run the Full-only delegation retirement contract")
 
     planned = [
         ("tuple-ok", [sys.executable, "-c", "print('tuple ok')"]),

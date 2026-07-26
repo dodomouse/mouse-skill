@@ -45,7 +45,7 @@ Filter by:
 ## Branch-specific recall
 
 - All branches: recall preflight correction memory before execution.
-- Bugfix: recall `verification-gap`, `evidence-gap`, `diagnose-loop`, `tdd-slice`, and `safety-boundary`.
+- Bugfix: recall `verification-gap`, `evidence-gap`, `root-cause`, `regression-test`, and `safety-boundary`.
 - Long task / playdown / full execution: recall `task-continuation`, `execution-drift`, `path-boundary`, and `verification-gap`.
 - Takeover: recall `path-boundary`, `context-miss`, `safety-boundary`, and `knowledge-quality`.
 - Root writes: recall `path-boundary`, `evidence-gap`, `safety-boundary`, and `sensitive material` related corrections.

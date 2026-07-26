@@ -6,7 +6,7 @@
 
 ## Use When
 
-- 需要确认 `operation-guardrails`、`tdd-slice`、`diagnose-loop`、`evidence-guardian`、`knowledge-distiller` 和 `skill-auditor` 的执行期链路。
+- 需要确认 `operation-guardrails`、Wizard 内建测试/调试短规则、`evidence-guardian`、`knowledge-distiller` 和 `skill-auditor` 的执行期链路。
 - 需要本地离线验证，不访问真实项目、不修改真实 context、不产生 raw evidence。
 
 ## Variables

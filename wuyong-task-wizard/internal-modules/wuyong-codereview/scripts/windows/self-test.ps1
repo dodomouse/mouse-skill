@@ -35,10 +35,10 @@ function Invoke-Python3 {
 }
 
 foreach ($relative in @(
-    "SKILL.md",
+    "MODULE.md",
     "VERSION",
     "README.md",
-    "skill.capability.json",
+    "module.capability.json",
     "agents/openai.yaml",
     "references/README.md",
     "references/senior-global-code-review.md",
@@ -61,7 +61,7 @@ foreach ($relative in @(
 $version = (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "VERSION")).Trim()
 if (-not $version) { throw "VERSION is empty" }
 
-$skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")
+$skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "MODULE.md")
 $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "README.md")
 $reference = Get-Content -Raw -Encoding UTF8 (Join-Path (Join-Path $skillDir "references") "senior-global-code-review.md")
 $helper = Get-Content -Raw -Encoding UTF8 (Join-Path (Join-Path $skillDir "scripts") "codex_review.py")
@@ -93,7 +93,29 @@ foreach ($pattern in @(
     if (-not $searchText.Contains($pattern)) { throw "Missing required pattern for ${skillName}: $pattern" }
 }
 
-$repoRoot = Split-Path -Parent $skillDir
+$capability = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "module.capability.json") | ConvertFrom-Json
+$expectedRoutes = @("explicit-review", "high-risk-review", "publish")
+$actualWizardBranches = @($capability.routing.wizard_branches | Sort-Object)
+$actualMenuBranches = @($capability.scheduling.menu_branches | Sort-Object)
+$sortedExpectedRoutes = @($expectedRoutes | Sort-Object)
+if (Compare-Object $sortedExpectedRoutes $actualWizardBranches) {
+    throw "routing.wizard_branches must be exactly explicit-review, high-risk-review, publish"
+}
+if (Compare-Object $sortedExpectedRoutes $actualMenuBranches) {
+    throw "scheduling.menu_branches must be exactly explicit-review, high-risk-review, publish"
+}
+$whenToUse = @($capability.scheduling.when_to_use)
+if ($whenToUse.Count -ne 3) {
+    throw "scheduling.when_to_use must contain exactly 3 scoped entries"
+}
+$whenToUseText = $whenToUse -join "`n"
+foreach ($marker in @("diff", "high-risk review", "publish")) {
+    if (-not $whenToUseText.Contains($marker)) {
+        throw "scheduling.when_to_use missing scoped marker: $marker"
+    }
+}
+
+$repoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $skillDir))
 Invoke-Python3 (Join-Path $repoRoot "scripts/run_codereview_selftest.py")
 Invoke-Python3 (Join-Path $repoRoot "scripts/run_codereview_code_map_integration_selftest.py")
 

@@ -468,14 +468,30 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["command_id", "command", "returncode", "output_checked", "result"],
+                "required": [
+                  "command_id",
+                  "command",
+                  "returncode",
+                  "output_captured",
+                  "output_truncated",
+                  "output_encoding",
+                  "oracle_status",
+                  "oracle_type",
+                  "result"
+                ],
                 "properties": {
                   "command_id": {"type": "string"},
                   "command": {},
                   "returncode": {},
-                  "output_checked": {"type": "boolean"},
+                  "output_captured": {"type": "boolean"},
+                  "output_truncated": {"type": "boolean"},
+                  "output_encoding": {"type": "string", "minLength": 1},
+                  "oracle_status": {"enum": ["pass", "fail", "unverified"]},
+                  "oracle_type": {
+                    "enum": ["output_contains", "json_equals"]
+                  },
                   "result": {"enum": ["pass", "partial", "unverified"]},
-                                    "reasons": {"type": "array", "items": {"type": "string"}}
+                  "reasons": {"type": "array", "items": {"type": "string"}}
                 }
               }
             },

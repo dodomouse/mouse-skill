@@ -351,13 +351,18 @@ class ProtectedSourceHealthcheckTests(unittest.TestCase):
         self.assertNotIn("--check-timeout-seconds", observed["command"])
         self.assertEqual(observed["command"][-2:], ["--check-timeout", "45"])
 
-    def test_ci_uses_protected_launcher_with_budget_for_both_full_gates(self) -> None:
+    def test_ci_uses_single_strict_full_install_gate(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         validate_job = workflow.split("  frontend-build:", 1)[0]
         full_command = "python scripts/run_all_checks_protected.py --mode full --format json --summary-only"
         full_install_command = "python scripts/run_all_checks_protected.py --mode full-install --format json --summary-only"
-        self.assertEqual(validate_job.count(full_command), 1)
+        self.assertEqual(validate_job.count(full_command), 0)
         self.assertEqual(validate_job.count(full_install_command), 1)
+        self.assertIn('CODEXMGR_REQUIRE_API_TEST_DEPS: "1"', validate_job)
+        self.assertIn('CODEXMGR_REQUIRE_PACKAGE_WHEEL: "1"', validate_job)
+        self.assertIn("python -m pip install --upgrade pip setuptools wheel", validate_job)
+        self.assertIn("git diff --check", validate_job)
+        self.assertIn("git diff --exit-code", validate_job)
         timeout_match = re.search(r"(?m)^    timeout-minutes: (\d+)$", validate_job)
         self.assertIsNotNone(timeout_match)
         self.assertEqual(int(timeout_match.group(1)), 60)

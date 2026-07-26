@@ -99,6 +99,7 @@ Require-File "templates/workflowd-policy.schema.json"
 Require-File "templates/auto-agent-driver-policy.schema.json"
 Require-File "templates/background-runtime-state.schema.json"
 Require-File "templates/auto-workflow-packet.schema.json"
+Require-File "templates/autonomous-loop-state.schema.json"
 Require-File "selftests/sample-workflow-runtime-contract.md"
 Require-File "selftests/sample-workflow-contract.json"
 Require-File "selftests/sample-slice-contract.json"
@@ -132,7 +133,7 @@ Require-File "scripts/auto_agent_driver.py"
 Require-File "scripts/release_readiness.py"
 
 $version = (Get-Content -LiteralPath (Join-Path $skillDir "VERSION") -Raw -Encoding UTF8).Trim()
-if ($version -ne "2.0") { Fail "VERSION must be 2.0" }
+if ($version -ne "2.1") { Fail "VERSION must be 2.1" }
 
 $null = Get-Content -LiteralPath (Join-Path $skillDir "skill.capability.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
@@ -149,6 +150,10 @@ Require-Contains "SKILL.md" "runtime_agent_id|spawn_call_id"
 Require-Contains "SKILL.md" "role checklist"
 Require-Contains "SKILL.md" "delegation_decision: single_agent_fallback"
 Require-Contains "SKILL.md" "real_parallel_required=true"
+Require-Contains "SKILL.md" "started_at"
+Require-Contains "SKILL.md" "minimum_assignment_count: 2"
+Require-Contains "SKILL.md" "single_agent_is_not_real_parallel"
+Require-Contains "references/runtime-contract.md" "execution_time_overlap: true"
 Require-Contains "SKILL.md" "## Bounded Recovery"
 Require-Contains "SKILL.md" "max_iterations: 10"
 Require-Contains "SKILL.md" "same_failure_limit: 3"
@@ -165,6 +170,14 @@ Require-Contains "references/runtime-contract.md" "finding_index_path"
 Require-Contains "references/runtime-contract.md" "host_delegation_packet_path"
 Require-Contains "references/runtime-contract.md" "host_delegation_packet_md_path"
 Require-Contains "references/runner-contract.md" "project-local foundation code root"
+Require-Contains "references/runner-contract.md" "output_captured"
+Require-Contains "references/runner-contract.md" "output_truncated"
+Require-Contains "references/runner-contract.md" "oracle_status"
+Require-Contains "references/runner-contract.md" "oracle_type"
+Require-Contains "templates/autonomous-loop-state.schema.json" '"output_captured"'
+Require-Contains "templates/autonomous-loop-state.schema.json" '"output_truncated"'
+Require-Contains "templates/autonomous-loop-state.schema.json" '"oracle_status"'
+Require-Contains "templates/autonomous-loop-state.schema.json" '"oracle_type"'
 Require-Contains "references/workflow-patterns.md" "adversarial-verification"
 Require-Contains "references/workflow-patterns.md" "finding-level verifier"
 Require-Contains "references/workflow-patterns.md" "cross-work-unit"
@@ -311,6 +324,23 @@ if missing:
     raise SystemExit(f"missing v1.1 commands in capability metadata: {sorted(missing)}")
 capability = json.load(open(capability_path, encoding="utf-8"))
 runtime = capability["runtime"]
+expected_verification_contract = {
+    "output_field": "output_captured",
+    "truncation_field": "output_truncated",
+    "oracle_field": "oracle_status",
+    "oracle_type_field": "oracle_type",
+    "oracle_types": ["output_contains", "json_equals"],
+    "oracle_statuses": ["pass", "fail", "unverified"],
+    "pass_requires": [
+        "returncode_contract_satisfied",
+        "output_captured=true",
+        "output_truncated=false",
+        "oracle_type_nonempty",
+        "oracle_status=pass",
+    ],
+}
+if runtime.get("verification_command_result_contract") != expected_verification_contract:
+    raise SystemExit("verification command result capability contract drifted")
 bridge_commands = set(runtime.get("supported_wizard_bridge_commands", []))
 missing_bridge = {"prepare-auto-workflow", "start-auto-workflow"} - bridge_commands
 if missing_bridge:

@@ -9,7 +9,7 @@
 - 路径与共享状态冲突检查；
 - Worker `result_reference`；
 - 无真实 Subagent 时默认 `single_agent_fallback`；
-- 仅 `real_parallel_required=true` 时因缺少真实并行能力阻断。
+- 仅 `real_parallel_required=true` 时因缺少真实并行能力阻断；单个 assignment 不构成真实并行。
 
 实现工具由 `wuyong-runtime-foundation` 和 `wuyong-workflow-runtime` 按需提供。
 

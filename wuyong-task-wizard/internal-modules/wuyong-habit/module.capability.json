@@ -22,30 +22,10 @@
   },
   "scheduling": {
     "activation_priority": "required",
-    "adaptive_concurrency": true,
+    "adaptive_concurrency": false,
     "adaptive_concurrency_contract": {
-      "parallel_only_for_independent_work_units": true,
-      "duplicate_dispatch_prevention_required": true,
-      "default_when_host_unavailable": "single_agent_fallback",
-      "block_when_host_unavailable_only_if_real_parallel_required": true,
-      "work_unit_required_fields": [
-        "work_unit_id",
-        "owned_paths",
-        "dependencies",
-        "acceptance"
-      ],
-      "delegation_evidence_required_fields": [
-        "assignment_id",
-        "runtime_agent_id_or_spawn_call_id",
-        "work_unit_id",
-        "status",
-        "result_reference"
-      ],
-      "owned_path_conflict_serializes": true,
-      "shared_mutable_state_serializes": true,
-      "inflight_assignments_remain_in_conflict_checks": true,
-      "stale_assignment_requires_reattach_ingest_or_cleanup": true,
-      "worktree_policy": "risk-driven-optional"
+      "status": "retired",
+      "replacement": "parallel-independent-preference"
     },
     "compatible_skills": [
       "wuyong-habit-lite",
@@ -155,8 +135,7 @@
       "bash wuyong-task-wizard/internal-modules/wuyong-habit/scripts/self-test.sh"
     ],
     "covered_by": [
-      "python3 scripts/run_habit_profile_resolution_selftest.py",
-      "python3 scripts/run_habit_adaptive_concurrency_selftest.py"
+      "python3 scripts/run_habit_profile_resolution_selftest.py"
     ],
     "required_files": [
       "wuyong-task-wizard/internal-modules/wuyong-habit/README.md",

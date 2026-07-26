@@ -20,10 +20,8 @@ Render with a profile:
 python3 scripts/render_prompt_pack.py --name playdown-plan-only --profile profiles/examples/local-dry-run.example.json --var BIG_TASK="Describe the goal"
 ```
 
-v0.8 execution prompt packs:
+当前 execution prompt packs 直接复用 Wizard 内建测试/调试短规则，并按需加载：
 
-- `tdd-slice`
-- `diagnose-loop`
 - `operation-guardrails`
 - `knowledge-distill`
 
@@ -47,13 +45,7 @@ python3 scripts/render_prompt_pack.py --name task-wizard --var USER_REQUEST="我
 
 After v1.1, the required prompt pack set was 17 packs.
 
-v1.3 adds the bugfix discipline prompt pack:
-
-```bash
-python3 scripts/render_prompt_pack.py --name bugfix-discipline --var PROJECT=demo --var BUG_SUMMARY="Describe the bug" --var IMPLEMENTATION_ROOT=/tmp/wuyong-prompt-pack/implementation_root --var CONTEXT_ROOT=/tmp/wuyong-prompt-pack/context_root --var ARTIFACT_ROOT=/tmp/wuyong-prompt-pack/artifact_root --var KNOWLEDGE_ROOT=/tmp/wuyong-prompt-pack/knowledge_root --var KNOWN_REPRODUCTION="Describe known reproduction" --var ALLOWED_PATHS="List allowed paths" --var NO_TOUCH_PATHS="List paths not to touch" --var ACCEPTANCE="Describe acceptance"
-```
-
-v1.6 adds the internal/default closeout sync prompt pack:
+`closeout-sync` 是 managed workflow、resume、publish 或显式 knowledge sync 路径按需使用的内部 prompt pack，不是 Direct Execution 的默认收尾：
 
 ```bash
 python3 scripts/render_prompt_pack.py --name closeout-sync --profile profiles/examples/local-dry-run.example.json --var COMPLETED_WORK="Synthetic feature completed" --var CHANGED_FILES="README.md, src/example.py" --var EVIDENCE_MANIFEST="/tmp/wuyong-synthetic/context/evidence-manifest.md" --var SYNC_SCOPE="read-only proposal"

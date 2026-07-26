@@ -79,7 +79,13 @@ def slice_contract() -> dict:
             "allowed_actions": ["execute-slice", "bounded-recovery"],
         },
         "verifier_contract": {"status": "pass", "verifier_id": "verifier-e2e"},
-        "test_oracle_contract": {"status": "pass", "oracle_id": "oracle-e2e"},
+        "test_oracle_contract": {
+            "status": "pass",
+            "oracle_id": "oracle-e2e",
+            "type": "output_contains",
+            "all": ["2 tests passed"],
+            "none": ["FAILED", "Traceback"],
+        },
         "budget_envelope": {
             "time_basis": "absolute-utc",
             "deadline_utc": "2099-01-01T00:00:00+00:00",

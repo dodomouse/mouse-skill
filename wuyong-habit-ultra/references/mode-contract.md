@@ -1,10 +1,11 @@
 # Ultra Compatibility Contract
 
-`ultra` 只作为旧输入中的高并行提示，不代表固定 Agent 数、角色目录或持续满载。
+`ultra` 只作为旧输入中的 `parallel-independent preference`，不代表固定 Agent 数、角色目录或池化调度协议。
 
 ```yaml
 canonical_skill: wuyong-habit
 normalized_profile_hint: ultra
+execution_preference: parallel-independent
 delegation: single-agent | parallel-independent
 real_parallel_required: false
 ```

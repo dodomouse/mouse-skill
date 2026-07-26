@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/VERSION"
     },
-    "version": "1.10"
+    "version": "1.11"
   },
   "notes": {
-    "human_summary": "当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、bugfix discipline、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。",
+    "human_summary": "内部审计本仓库 skill、upstream adoption、Registry、routing、prompt pack、CI 和强模型 Wizard 合同，检查 no-menu、Direct/Managed、按风险验证、no-vendor 与派生 metadata 一致性。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -100,11 +100,11 @@
     ],
     "when_not_to_use": [
       "用户要实现业务功能",
-      "用户要选择 wizard 菜单分支",
+      "普通工程任务未请求 skill、Registry、routing 或 healthcheck 审计",
       "用户只问某个普通 Python 语法"
     ],
     "when_to_use": [
-      "当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、bugfix discipline、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。"
+      "审计本仓库 skill、upstream adoption、Registry、routing、prompt pack、CI 或强模型 Wizard 的 no-menu、Direct/Managed、按风险验证与派生 metadata 合同时使用。"
     ]
   },
   "schema_version": "1.0",
@@ -130,7 +130,7 @@
     "trigger_eval_cases": {
       "should_not_trigger": [
         "用户要实现业务功能",
-        "用户要选择 wizard 菜单分支",
+        "普通工程任务未请求 skill、Registry、routing 或 healthcheck 审计",
         "用户只问某个普通 Python 语法"
       ],
       "should_trigger": [
@@ -139,7 +139,8 @@
         "检查 capability metadata / routing / trigger drift",
         "审计本仓库 skill cluster 是否存在版本、路由、trigger 或 capability metadata drift。",
         "运行 aiskill 的完整健康检查并报告失败项。",
-        "检查 prompt pack、selftest 和 registry 是否一致。"
+        "检查 prompt pack、selftest 和 registry 是否一致。",
+        "检查 Wizard 是否保持 no-menu、Direct Execution 默认路径和按风险 Managed Workflow 准入。"
       ]
     }
   }

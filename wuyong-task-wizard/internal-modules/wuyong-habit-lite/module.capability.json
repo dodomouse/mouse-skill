@@ -22,29 +22,10 @@
   },
   "scheduling": {
     "activation_priority": "required",
-    "adaptive_concurrency": true,
+    "adaptive_concurrency": false,
     "adaptive_concurrency_contract": {
-      "contract_release": "strong-model-core",
-      "dependency_aware_waves_required": true,
-      "parallel_only_for_independent_work_units": true,
-      "default_when_host_unavailable": "single_agent_fallback",
-      "block_when_host_unavailable_only_if_real_parallel_required": true,
-      "is_runtime_scheduler": false,
-      "metadata_enforcement_only": true,
-      "delegation_evidence_required_fields": [
-        "assignment_id",
-        "runtime_agent_id_or_spawn_call_id",
-        "work_unit_id",
-        "result_reference"
-      ],
-      "work_unit_required_fields": [
-        "work_unit_id",
-        "owned_paths",
-        "dependencies",
-        "acceptance"
-      ],
-      "owned_path_conflict_serializes": true,
-      "worktree_policy": "risk-driven-optional"
+      "status": "retired",
+      "replacement": "parallel-independent-preference"
     },
     "compatible_skills": [
       "wuyong-habit",

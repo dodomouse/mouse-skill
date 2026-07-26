@@ -128,6 +128,10 @@ def case_root_dotnet_test_project_ambiguity(root: Path) -> None:
     assert code == 0, payload
     assert set(payload["classifications"].values()) == {"not-applicable"}
     assert payload["coverage_status"] == "not-applicable"
+    assert payload["result"] == "not-applicable"
+    assert payload["result"] != "pass"
+    assert payload["fully_verified"] is False
+    assert payload["task_completed"] is False
 
     write(root, "Product.csproj", "<Project />\n")
     code, payload = run(
@@ -414,7 +418,11 @@ def case_special_references_and_docs(root: Path) -> None:
     )
     assert code == 0
     assert payload["status"] == "not-applicable"
-    assert payload["result"] == "pass"
+    assert payload["coverage_status"] == "not-applicable"
+    assert payload["result"] == "not-applicable"
+    assert payload["result"] != "pass"
+    assert payload["fully_verified"] is False
+    assert payload["task_completed"] is False
 
 
 def case_unknown_ui_and_waiver_scope(root: Path) -> None:

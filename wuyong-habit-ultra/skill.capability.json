@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-25T18:29:37Z",
+    "last_synced_at": "2026-07-26T02:12:32Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,28 +20,27 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:0e874407c911ce456912438506f04652108620f9e697487fd55b0535fdb7a86a",
+      "aggregate": "sha256:d02b3a31de18ac848acf8ce5bbd1f66f047fb2992b1c994fd77c4ab0d97521e3",
       "algorithm": "sha256",
       "files": {
-        "prompt-packs/healthcheck.md": "sha256:924c8108271ce43c6bcc90153b5a9afb0227bb3c6206c75d5bb03aec42572091",
-        "prompt-packs/task-wizard.md": "sha256:12f1f386b6fd7fb9590c72e7142d4f3daa4847d242cd41a1decb5697e069d4cc",
-        "wuyong-habit-ultra/README.md": "sha256:ecfefd33fa6ab76a3dddb1a65256c84fab61886900d9bc85a07e7708eff97216",
-        "wuyong-habit-ultra/SKILL.md": "sha256:195f6d9598b923a245f48a4987669d1cbed1499a0982f06744a6b8a2e579faea",
-        "wuyong-habit-ultra/VERSION": "sha256:5717e7c840171019a4eeab5b79a7f894a4986eaff93d04ec5b12c9a189f594bf",
+        "prompt-packs/task-wizard.md": "sha256:5fc68244f590b73b070965402056e20c45a14acb9848a24086283d1c8d87f311",
+        "wuyong-habit-ultra/README.md": "sha256:d5832140c4cd00011e86f8cb0d670bb297aecf2c245e432a3ad5606f5e923983",
+        "wuyong-habit-ultra/SKILL.md": "sha256:d40de4d015e45767c3e90abe78860e9e9f70d61fdfb29e17c75f24797cf5eab9",
+        "wuyong-habit-ultra/VERSION": "sha256:1523e9e982ff804c6d979e1bb2c6f3d7bae35307e8ce458bffc0d12a442b98da",
         "wuyong-habit-ultra/references/agent-pool.md": "sha256:35d1664689262c025cf3a8f9555bf269873830af1bc8848eac4e83da332fe2b6",
         "wuyong-habit-ultra/references/code-map-sharding.md": "sha256:afaca815028b642a1c0af22ac08f17fd93425937139435b668995f34e865a6bc",
-        "wuyong-habit-ultra/references/mode-contract.md": "sha256:c5d1270bba5895d1d5240985c58080b4ab3c00dcf8d4c761d4c822333488467d",
+        "wuyong-habit-ultra/references/mode-contract.md": "sha256:8a32bed4c0ab37579638c76b26bf341f019be916c269b58c0857d95ca3becbfb",
         "wuyong-habit-ultra/references/playdown-integration.md": "sha256:d112a8135b94d60d7a392a702c7ef86781c3da66772086ffe1062c543afd6515",
         "wuyong-habit-ultra/scripts/install.ps1": "sha256:97357578c58e5fc7d37840ab4b22083b38ced5674c2d76e0357d4d2b68054737",
         "wuyong-habit-ultra/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-habit-ultra/scripts/linux/install.sh": "sha256:88edd9a0bece523bdc90c88a9320b44a322f022b1881aa25c87c084f6dfc195b",
-        "wuyong-habit-ultra/scripts/linux/self-test.sh": "sha256:a5a5387bf4599388b343dbfaee411e60741386c43b0dfb185abe57f2a5c4c385",
+        "wuyong-habit-ultra/scripts/linux/self-test.sh": "sha256:c545650996a1f8e543221818f19f4c4542f9a7b482285d4f61d0076467dacfa8",
         "wuyong-habit-ultra/scripts/macos/install.sh": "sha256:88edd9a0bece523bdc90c88a9320b44a322f022b1881aa25c87c084f6dfc195b",
         "wuyong-habit-ultra/scripts/macos/self-test.sh": "sha256:e95f11b05767ad7c79e0ce108ed7d8bbddb68374d26e8291adb7522c0e500c37",
         "wuyong-habit-ultra/scripts/self-test.ps1": "sha256:2adbd069997de5f2c94b67f9fa605f56b9913866e4c879b1ef7743512517807e",
         "wuyong-habit-ultra/scripts/self-test.sh": "sha256:e69cc74cd6502fbfc8783072220c18375d1619d410b147fd543499238ce13462",
         "wuyong-habit-ultra/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
-        "wuyong-habit-ultra/scripts/windows/self-test.ps1": "sha256:494a12bc4fd3f76ac4b0e42a5d8596cb7fa9831e82c9d239b88a6f5e34e92b8b",
+        "wuyong-habit-ultra/scripts/windows/self-test.ps1": "sha256:dd1ffc5e5343c6af347dd7b1dae3b6403df9a594f21767f1e8b4e73b46a24e61",
         "wuyong-habit-ultra/templates/agent-evidence-template.md": "sha256:c3cab35f4702bb42f0f61722f2c33deb659562fd9d285772343706e8efcc7749",
         "wuyong-habit-ultra/templates/code-map-output-template.md": "sha256:95e4cf2c734e58ce8b6fe3460f19a9839108cb4c75b867e2d06c13e0d60979f3"
       }
@@ -49,7 +48,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "兼容入口：严格映射到 canonical wuyong-habit + profile=ultra，保留显式旧 skill 调用；planner、gate、cleanup 和 lifecycle 由 canonical implementation 共享。",
+    "human_summary": "兼容入口：映射到 canonical wuyong-habit + profile=ultra，只表达 parallel-independent preference，不声明固定并发或池化调度合同。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认",
@@ -139,35 +138,7 @@
   },
   "scheduling": {
     "activation_priority": "likely",
-    "adaptive_concurrency": true,
-    "adaptive_concurrency_contract": {
-      "block_when_host_unavailable_only_if_real_parallel_required": true,
-      "contract_release": "strong-model-core",
-      "default_when_host_unavailable": "single_agent_fallback",
-      "delegation_evidence_required_fields": [
-        "assignment_id",
-        "runtime_agent_id_or_spawn_call_id",
-        "work_unit_id",
-        "status",
-        "result_reference"
-      ],
-      "dependency_aware_waves_required": true,
-      "duplicate_dispatch_prevention_required": true,
-      "inflight_assignments_remain_in_conflict_checks": true,
-      "is_runtime_scheduler": false,
-      "metadata_enforcement_only": true,
-      "owned_path_conflict_serializes": true,
-      "parallel_only_for_independent_work_units": true,
-      "shared_mutable_state_serializes": true,
-      "stale_assignment_requires_reattach_ingest_or_cleanup": true,
-      "work_unit_required_fields": [
-        "work_unit_id",
-        "owned_paths",
-        "dependencies",
-        "acceptance"
-      ],
-      "worktree_policy": "risk-driven-optional"
-    },
+    "adaptive_concurrency": false,
     "compatible_skills": [
       "wuyong-closeout-sync",
       "wuyong-code-map",
@@ -180,6 +151,20 @@
       "wuyong-task-wizard"
     ],
     "conflicting_skills": [],
+    "delegation": {
+      "block_only_when": "real_parallel_required",
+      "host_unavailable_default": "single_agent_fallback",
+      "parallel_only_when": [
+        "independent_work_units",
+        "no_shared_write_state",
+        "no_path_conflict",
+        "dependencies_satisfied"
+      ],
+      "required_identity": [
+        "assignment_id",
+        "runtime_agent_id_or_spawn_call_id"
+      ]
+    },
     "habit_mode_requirement": "wuyong-habit",
     "intent_signatures": [
       "使用 wuyong-habit-ultra",
@@ -209,7 +194,7 @@
       "version_file": "wuyong-habit-ultra/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.0"
+    "version": "1.1"
   },
   "validation": {
     "commands": [

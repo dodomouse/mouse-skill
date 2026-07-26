@@ -2,9 +2,9 @@
 
 `wuyong-workflow-runtime` 是 `wuyong-task-wizard` 按需使用的 Managed Workflow 运行设施。它负责持久化状态、恢复、有界重试、真实委派合同和 Evidence Links，不是普通任务的默认执行方法，也不是新的公开任务入口。
 
-当前版本：`2.0`。
+当前版本：`2.1`。
 
-旧根级 readiness checker 已退役，不再由活动文档、test manifest 或总检查调用；唯一活动入口是本模块内的 packaged 2.0 checker。
+旧根级 readiness checker 已退役，不再由活动文档、test manifest 或总检查调用；唯一活动入口是本模块内的 packaged 2.1 checker。
 
 ## 何时启用
 
@@ -76,7 +76,7 @@ result_reference:
 delegation_decision: single_agent_fallback
 ```
 
-当前 owner 按依赖顺序串行执行，不阻断普通任务，也不伪造 agent 身份。只有用户或 contract 明确设置 `real_parallel_required: true` 时，缺少真实 delegation 才返回 `blocked`。
+当前 owner 按依赖顺序串行执行，不阻断普通任务，也不伪造 agent 身份。只有用户或 contract 明确设置 `real_parallel_required: true` 时，无法形成或证明至少两个独立、路径无冲突且执行时间重叠的真实 assignments 才返回 `blocked`；单个 Agent 不能满足该字段。
 
 ## Evidence Links 与完成规则
 

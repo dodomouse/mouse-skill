@@ -30,7 +30,14 @@
 
 健康检查二级路由未确定前，`wuyong-skill-auditor` 只能写 `conditional-pending`。真正运行 audit / checks 后，才可以把 `wuyong-skill-auditor` 标为 `used`，并必须附上命令结果证据。`scripts/*` 命令不是 skill，只能记录为 command evidence。
 
-HEALTHCHECK_HABIT_GATE_NO_BYPASS：健康检查命令也是 wizard / habit 管控下的真实执行。若 habit mode 是 lite，必须满足 `spawned_agent_count >= 2`、`agent_spawn_status=satisfied` 且 `agent_evidence` 非空；若当前消息或同任务状态要求 `wuyong-habit-full`，必须满足 full 的 4-agent floor；若要求 `wuyong-habit-ultra`，必须满足 ultra 的 8-agent floor。每个 agent 必须有唯一 `runtime_agent_id` 或 `spawn_call_id`。缺少真实 spawn evidence、cleanup inventory 缺失、cleanup gate partial / blocked 或 agent 状态不可确认时，不得执行 healthcheck shell 命令；只能输出 pending / blocked / unverified 状态和下一步。
+HEALTHCHECK_DELEGATION_POLICY：`lite`、`full` 和 `ultra` 只表达对
+`parallel-independent` work units 的并行偏好，不声明固定 agent 数量、并发 floor、full pool
+或持续补位合同。只有工作单元确实独立、ownership 无冲突且宿主提供真实 delegation 能力时
+才并行；否则自动由单 agent 连续执行 healthcheck，不得仅因缺少 subagent 或旧 cleanup /
+slot 状态而阻断。只有用户显式设置 `real_parallel_required=true` 时，缺少至少两个真实、
+独立、时间重叠且 ownership 无冲突的 assignment 才报告 `blocked`；每个 assignment 必须
+有唯一 `assignment_id` 和真实 `runtime_agent_id` 或 `spawn_call_id`。Agent evidence 只证明
+委派发生，不能替代 healthcheck 命令结果或 Verification Gate。
 
 平台未知时，先用中文编号确认：
 

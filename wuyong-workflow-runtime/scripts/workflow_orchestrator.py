@@ -6,6 +6,7 @@ import errno
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shlex
 import stat
@@ -57,7 +58,7 @@ SKELETON_PATTERNS = {"loop-until-done-skeleton", "diagnose-fix-verify-skeleton"}
 SCAN_PATTERNS = {"commit-range-scan", "branch-matrix-scan"}
 REQUIRED_FOUNDATION_COMPONENTS = {"runtime-core", "spawn-driver", "agent-result-cache", "runner-primitives"}
 KNOWN_FOUNDATION_COMPONENTS = REQUIRED_FOUNDATION_COMPONENTS | {"worktree-adapter"}
-HABIT_PROFILE_BASELINES = {"lite": 2, "full": 4, "ultra": 8}
+HABIT_PROFILE_BASELINES = {"lite": 0, "full": 0, "ultra": 0}  # fixed profile targets retired
 FINDING_SEVERITIES = {"info", "low", "medium", "high", "critical"}
 FINDING_CONFIDENCES = {"low", "medium", "high"}
 FINDING_CLAIM_TYPES = {"bug", "risk", "behavior", "coverage_gap", "design", "security", "unknown"}
@@ -471,8 +472,6 @@ def validate_habit_profile_contract(contract: dict[str, Any]) -> list[str]:
         "legacy_profile_projection_source",
         "legacy_profile_projection_authority",
         "legacy_alias_used",
-        "baseline_target_preference",
-        "continuous_refill",
     )
     for field in required:
         if field not in contract:
@@ -512,19 +511,6 @@ def validate_habit_profile_contract(contract: dict[str, Any]) -> list[str]:
             errors.append("habit_profile legacy projection must match the effective concrete profile")
         if contract.get("requested_skill") != expected_requested_skill:
             errors.append("requested_skill legacy projection must use canonical wuyong-habit except for Ultra compatibility")
-        if contract.get("baseline_target_preference") != baseline:
-            errors.append(f"baseline_target_preference must be {baseline} for effective profile {projected_profile}")
-        refill = contract.get("continuous_refill")
-        if not isinstance(refill, dict):
-            errors.append("continuous_refill must be object")
-        else:
-            if refill.get("target_profile") != projected_profile:
-                errors.append("continuous_refill.target_profile must match the effective concrete profile")
-            if refill.get("baseline_refill_target") != baseline:
-                errors.append(f"continuous_refill.baseline_refill_target must be {baseline} for effective profile {projected_profile}")
-        expected_ceiling = 8 if projected_profile == "ultra" else None
-        if contract.get("mode_hard_ceiling") != expected_ceiling:
-            errors.append(f"mode_hard_ceiling must be {expected_ceiling!r} for effective profile {projected_profile}")
     if contract.get("habit_profile_authority") != "wuyong-habit":
         errors.append("habit_profile_authority must be wuyong-habit")
     if contract.get("legacy_profile_projection_source") != projection_source:
@@ -3060,10 +3046,23 @@ def _record_worker_assignment_event_locked(
         existing["reattached_at"] = time.time()
         existing["requeue_allowed"] = False
         save_state(state_path, state)
-        return {"status": "assignment_event_recorded", "idempotent": False, "slot_released": False, "assignment": existing, "next_action": "rerun-continuity-gate"}
+        return {"status": "assignment_event_recorded", "idempotent": False, "slot_released": False, "assignment": existing, "next_action": "not-required"}
     if event == "dispatched":
         if work_unit_id in state.get("worker_results", {}):
             return {"status": "FAIL", "error_code": "work_unit_already_completed", "message": work_unit_id}
+        unit_map = {
+            str(unit.get("work_unit_id") or ""): unit
+            for unit in state.get("work_units", [])
+            if isinstance(unit, dict)
+        }
+        dispatch_ready, dispatch_reason = dispatch_unit_ready(state, unit_map.get(work_unit_id, {}), unit_map)
+        if not dispatch_ready:
+            return {
+                "status": "FAIL",
+                "error_code": "work_unit_not_independently_ready",
+                "message": dispatch_reason,
+                "recoverability": "wait-for-dependencies-or-conflicting-assignment",
+            }
         if isinstance(existing, dict):
             same_dispatch = (
                 str(existing.get("work_unit_id") or "") == work_unit_id
@@ -3136,7 +3135,7 @@ def _record_worker_assignment_event_locked(
             "idempotent": True,
             "assignment": existing,
             "slot_released": False,
-            "next_action": "cleanup-or-reattach" if event == "stale" else "rerun-continuity-gate",
+            "next_action": "cleanup-or-reattach" if event == "stale" else "not-required",
         }
     if previous_status == "stale" and event != "cleaned":
         return {
@@ -3172,7 +3171,7 @@ def _record_worker_assignment_event_locked(
         "idempotent": False,
         "assignment": existing,
         "slot_released": slot_released,
-        "next_action": "cleanup-or-reattach" if event == "stale" else "rerun-continuity-gate",
+        "next_action": "cleanup-or-reattach" if event == "stale" else "not-required",
     }
 
 
@@ -3207,6 +3206,105 @@ def record_worker_assignment_event(
             "recoverability": "retry-assignment-event",
         }
 
+def work_unit_dependencies(unit: dict[str, Any]) -> list[str]:
+    return unique_strings(string_list(unit.get("depends_on")))
+
+
+def work_unit_owned_paths(unit: dict[str, Any]) -> list[str]:
+    raw = unit.get("owned_paths")
+    if not isinstance(raw, list):
+        raw = unit.get("write_paths")
+    if not isinstance(raw, list):
+        raw = unit.get("allowed_writes")
+    result: list[str] = []
+    for value in string_list(raw):
+        normalized = posixpath.normpath(value.replace("\\", "/")).replace("\\", "/").casefold()
+        normalized = normalized.lstrip("/").rstrip("/")
+        if normalized in {"", ".", ".."} or normalized.startswith("../"):
+            normalized = "*"
+        if normalized not in result:
+            result.append(normalized)
+    resource_class = str(unit.get("resource_class") or "").strip().lower()
+    if not result and resource_class in {"write_candidate", "integration", "control", "handoff", "release"}:
+        return ["*"]
+    return result
+
+
+def delegation_scope_anchor(value: str) -> tuple[str, bool]:
+    if not value or value == "*":
+        return value, value == "*"
+    anchor: list[str] = []
+    for segment in value.split("/"):
+        if any(token in segment for token in ("*", "?", "[")):
+            return "/".join(anchor) or "*", True
+        anchor.append(segment)
+    return value, False
+
+
+def delegation_paths_overlap(left: str, right: str) -> bool:
+    left_anchor, left_glob = delegation_scope_anchor(left)
+    right_anchor, right_glob = delegation_scope_anchor(right)
+    if not left_anchor or not right_anchor:
+        return False
+    if left_anchor == "*" or right_anchor == "*":
+        return True
+    if (
+        left_anchor == right_anchor
+        or left_anchor.startswith(right_anchor + "/")
+        or right_anchor.startswith(left_anchor + "/")
+    ):
+        return True
+    if left_glob and right_anchor.startswith(left_anchor + "/"):
+        return True
+    if right_glob and left_anchor.startswith(right_anchor + "/"):
+        return True
+    return False
+
+
+def work_units_conflict(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    return any(
+        delegation_paths_overlap(left_path, right_path)
+        for left_path in work_unit_owned_paths(left)
+        for right_path in work_unit_owned_paths(right)
+    )
+
+
+def dispatch_unit_ready(
+    state: dict[str, Any],
+    unit: dict[str, Any],
+    units: dict[str, dict[str, Any]],
+    selected: list[dict[str, Any]] | None = None,
+) -> tuple[bool, str]:
+    work_unit_id = str(unit.get("work_unit_id") or "")
+    dependencies = work_unit_dependencies(unit)
+    known_ids = set(units)
+    if work_unit_id in dependencies:
+        return False, "self_dependency"
+    unknown = [dependency for dependency in dependencies if dependency not in known_ids]
+    if unknown:
+        return False, "unknown_dependency:" + ",".join(unknown)
+    missing: list[str] = []
+    for dependency in dependencies:
+        result = state.get("worker_results", {}).get(dependency)
+        if (
+            not isinstance(result, dict)
+            or str(result.get("status") or "").strip().lower() != "done"
+            or not worker_result_has_evidence(result)
+        ):
+            missing.append(dependency)
+    if missing:
+        return False, "dependency_not_satisfied:" + ",".join(missing)
+    for assignment in slot_occupying_worker_assignments(state):
+        active_id = str(assignment.get("work_unit_id") or "")
+        active_unit = units.get(active_id, {})
+        if active_id != work_unit_id and work_units_conflict(unit, active_unit):
+            return False, "owned_path_conflict:" + active_id
+    for candidate in selected or []:
+        if work_units_conflict(unit, candidate):
+            return False, "owned_path_conflict:" + str(candidate.get("work_unit_id") or "")
+    return True, "ready"
+
+
 def pending_worker_items(state: dict[str, Any], state_path: Path, incoming_dir: Path) -> list[dict[str, Any]]:
     prompts = state.get("worker_prompts", {})
     units = {unit["work_unit_id"]: unit for unit in state.get("work_units", [])}
@@ -3218,6 +3316,9 @@ def pending_worker_items(state: dict[str, Any], state_path: Path, incoming_dir: 
         if assignment_blocks_redispatch(latest_assignments.get(work_unit_id)):
             continue
         unit = units.get(work_unit_id, {})
+        ready, _reason = dispatch_unit_ready(state, unit, units, pending)
+        if not ready:
+            continue
         result_path = incoming_dir / "worker_results" / f"{safe_filename(work_unit_id)}.json"
         assignment_id = prepared_worker_assignment_id(state, work_unit_id)
         bound_prompt_path = assignment_bound_worker_prompt(str(prompt_path), assignment_id)
@@ -3227,6 +3328,8 @@ def pending_worker_items(state: dict[str, Any], state_path: Path, incoming_dir: 
                 "work_unit_id": work_unit_id,
                 "role": unit.get("role", ""),
                 "scope": unit.get("scope", ""),
+                "dependencies": work_unit_dependencies(unit),
+                "owned_paths": work_unit_owned_paths(unit),
                 "ref_id": unit.get("ref_id", ""),
                 "source_ref": unit.get("source_ref", ""),
                 "ref_label": unit.get("ref_label", ""),
@@ -3410,25 +3513,14 @@ def result_intake_manifest(state_path: Path, output: Path | None = None) -> dict
 
 
 def host_refill_event_contract() -> dict[str, Any]:
+    """Compatibility record for the retired event-driven refill policy."""
+
     return {
-        "strategy": "event-driven-slot-refill",
-        "completion_wait_mode": "any-agent-terminal-event",
-        "wait_for_all_before_refill": False,
-        "terminal_events": ["completed", "failed", "closed", "cancelled", "cleaned"],
-        "stale_event_action": "cleanup-or-reattach-before-slot-release",
-        "rerun_continuity_gate_after_each_terminal_event": True,
-        "refill_dispatch_order": ["followup_task", "spawn_agent"],
-        "reuse_just_idled_agent_first": True,
-        "new_agent_fallback": "spawn_agent",
+        "status": "retired",
+        "strategy": "not-required",
+        "enabled": False,
         "assignment_identity_required": True,
-        "assignment_identity_field": "assignment_id",
-        "assignment_prepared_before_dispatch": True,
-        "assignment_injection": "assignment-bound-worker-prompt",
         "real_agent_identity_required": True,
-        "real_agent_identity_fields": ["runtime_agent_id", "spawn_call_id"],
-        "record_assignment_event_before_packet_refresh": True,
-        "refill_until": "ready-and-inflight-work-units-exhausted",
-        "host_action_executor": "codex-host",
         "contract_generator_invokes_collaboration_tools": False,
     }
 
@@ -3539,7 +3631,7 @@ def _workflow_status_payload_from_state(state_path: Path, state: dict[str, Any])
         "remaining_work_units": [item.get("work_unit_id") for item in pending_workers],
         "remaining_verifier_units": [item.get("verifier_id") for item in pending_verifiers],
         "workflow_state_path": str(state_path),
-        "next_refill_action": "cleanup_or_reattach_stale_assignment" if stale_workers else "host_delegate_workers" if pending_workers else "wait_for_any_terminal_event" if inflight_workers else "host_delegate_verifiers" if pending_verifiers else "not_required",
+        "next_refill_action": "not_required",
         "workflow_root": state.get("workflow_root", ""),
         "host_delegation_packet_path": state.get("host_delegation_packet_path", ""),
         "host_delegation_packet_md_path": state.get("host_delegation_packet_md_path", ""),
@@ -3808,13 +3900,13 @@ def host_delegation_packet(state_path: Path, output: Path | None = None) -> dict
         },
         "host_policy": {
             "driver": "host-mediated",
-            "continuous_refill_enabled": bool(state.get("continuous_refill", {}).get("enabled", False)),
-            "maintain_until_exhausted": bool(state.get("continuous_refill", {}).get("maintain_until_exhausted", False)),
-            "refill_behavior": "refill worker/verifier prompts after agent_exit, post_wave, post_cleanup, post_critical_section, or resume until work units are exhausted",
-            "completion_wait_mode": "any-agent-terminal-event",
+            "continuous_refill_enabled": False,
+            "maintain_until_exhausted": False,
+            "refill_behavior": "retired",
+            "completion_wait_mode": "not-required",
             "wait_for_all_before_refill": False,
-            "rerun_continuity_gate_after_each_terminal_event": True,
-            "refill_dispatch_order": ["followup_task", "spawn_agent"],
+            "rerun_continuity_gate_after_each_terminal_event": False,
+            "refill_dispatch_order": [],
             "assignment_identity_required": True,
             "assignment_identity_field": "assignment_id",
             "assignment_prepared_before_dispatch": True,

@@ -1,6 +1,6 @@
 ---
 name: wuyong-skill-auditor
-description: 当用户需要审计本仓库自维护 skill、外部 upstream skill、cluster flow dry-run、synthetic execution flow、prompt pack/runbook、profile/path contract、root storage layout、canonical internal skill coverage、one-command healthcheck、CI 工作流、执行期 skill、unified public entry、orphan takeover 或 default closeout sync 覆盖，检查是否符合 CUSTOM_SKILL_SPEC.md、版本索引、no-vendor、触发描述、资源拆分和验证要求时使用。
+description: 内部审计本仓库 skill、upstream adoption、Registry、routing、prompt pack、CI 和强模型 Wizard 合同，检查 no-menu、Direct/Managed、风险验证、no-vendor 与派生 metadata 一致性。
 ---
 
 # wuyong-skill-auditor
@@ -13,7 +13,7 @@ description: 当用户需要审计本仓库自维护 skill、外部 upstream ski
 - Prompt pack 审计：`python3 scripts/run_prompt_pack_selftest.py`
 - Profile 审计：`python3 scripts/run_profile_selftest.py`
 - Task wizard 审计：`python3 scripts/run_task_wizard_selftest.py`
-- Closeout sync 审计：`python3 scripts/run_closeout_sync_selftest.py`
+- Wizard 路由审计：`python3 scripts/run_routing_consistency_selftest.py`
 - 一键健康检查：`python3 scripts/run_all_checks.py`
 - 版本一致性审计：`python3 scripts/wuyong_skill_versions.py verify`
 - 仓库规范：`CUSTOM_SKILL_SPEC.md`
@@ -155,105 +155,25 @@ python3 scripts/run_all_checks.py
 
 `run_execution_flow_selftest.py` 是 deterministic synthetic execution flow。它不调用 LLM、不联网、不访问真实项目，用于验证保留的执行支持、evidence guardian、knowledge distiller 和 skill auditor 文档链路；Bug/Test/Verification 规则由 `wuyong-task-wizard` 内建。
 
-## v1.1 Interactive Task Wizard
+## 当前强模型 Wizard 合同
 
-v1.1 后，auditor 需要检查 task wizard：
+auditor 必须把以下内容视为活跃合同：
 
-- 是否有 question bank。
-- 是否有 task classification。
-- 是否有 routing matrix。
-- 是否有 output template。
-- 是否有 task-wizard prompt pack。
-- 是否有 task wizard selftest。
-
-完整审计顺序补充：
-
-```bash
-python3 scripts/run_task_wizard_selftest.py
-python3 scripts/audit_skill_cluster.py --include-task-wizard-selftest
-python3 scripts/render_prompt_pack.py --name task-wizard
-```
-
-`run_task_wizard_selftest.py` 是 deterministic synthetic wizard selftest。它验证空白激活主菜单、bugfix 菜单、healthcheck 菜单、large/playdown plan-only、路径与资料边界编号选项，以及不要求用户选择内部 skill 名称。
-
-## v1.2 Conversation-First Task Wizard
-
-auditor 需要增加 task wizard conversation-first 审计覆盖，检查：
-
-- 空白激活。
-- 首轮问题。
-- 缺失信息。
-- 任务分级。
-- 不直接执行。
-- 不要求用户自己渲染 prompt。
-- 不输出长篇说明文档。
+- 唯一公开入口是 `wuyong-task-wizard`，用户直接描述任务；入口使用 no-menu Instruction Analysis，不要求 route id 或内部 module 名。
+- 普通任务使用 `Direct Execution`：调查、修改、验证、报告；默认不输出计划、不创建任务号或 runtime artifact、不进入 workflow、不启动 reviewer、不创建 worktree，也不增加用户确认。
+- `Managed Workflow` 只在显式 workflow/bounded loop、跨会话恢复、多个真实独立 Work Unit、持久化 evidence 或有界恢复时准入。
+- Bug、Test 和 Review 是 Wizard 的短规则，不恢复独立 cognitive discipline module。
+- 测试发现复用项目原生结构；review 按风险触发；`Verification Gate` 仍是唯一完成权限。
+- Closeout Sync 仅由 managed-workflow、resume、publish 或 explicit-knowledge-sync 路径按需加载；Direct Execution 不加载。
+- 旧名称只允许 legacy normalization，不得恢复旧执行链、固定菜单或外部 provider。
 
 必跑命令：
 
 ```bash
 python3 scripts/run_task_wizard_selftest.py
-python3 scripts/run_task_wizard_selftest.py --format json
-python3 scripts/audit_skill_cluster.py --include-task-wizard-selftest
-```
-
-## v1.4 Unified Public Entry
-
-auditor 需要增加 unified public entry 审计覆盖，检查：
-
-- task wizard 6 项主菜单。
-- 中文编号选项。
-- bugfix 合并到 task wizard。
-- healthcheck 合并到 task wizard。
-- 不要求用户选择内部 skill 名称。
-- 不输出复制 prompt。
-- 当前对话内继续执行。
-
-必跑命令：
-
-```bash
-python3 scripts/run_task_wizard_selftest.py
-python3 scripts/run_task_wizard_selftest.py --format json
-python3 scripts/audit_skill_cluster.py --include-task-wizard-selftest
-python3 scripts/render_prompt_pack.py --name task-wizard
-```
-
-## v1.5 Orphan Codex Takeover
-
-auditor 需要增加 orphan takeover 审计覆盖，检查：
-
-- wizard 第 5 菜单。
-- takeover protocol。
-- takeover report template。
-- no-context selftest。
-- takeover 默认只读，不自动 commit、push、删除、reset、clean 或回滚文件。
-
-必跑命令：
-
-```bash
-python3 scripts/run_task_wizard_selftest.py
-python3 scripts/run_task_wizard_selftest.py --format json
-python3 scripts/audit_skill_cluster.py --include-task-wizard-selftest
-python3 scripts/render_prompt_pack.py --name task-wizard
-```
-
-## Default Closeout Sync
-
-auditor 需要增加 default closeout sync 审计覆盖，检查：
-
-- closeout hook。
-- `wuyong-closeout-sync`。
-- task wizard 默认收尾。
-- closeout-sync prompt pack。
-- closeout sync selftest。
-- no extra public menu。
-
-必跑命令：
-
-```bash
-python3 scripts/run_closeout_sync_selftest.py
-python3 scripts/run_closeout_sync_selftest.py --format json
-python3 scripts/audit_skill_cluster.py --include-closeout-sync-selftest
-python3 scripts/render_prompt_pack.py --name closeout-sync --profile profiles/examples/local-dry-run.example.json --var COMPLETED_WORK="Synthetic feature completed" --var CHANGED_FILES="README.md, src/example.py" --var EVIDENCE_MANIFEST="/tmp/wuyong-synthetic/context/evidence-manifest.md" --var SYNC_SCOPE="read-only proposal"
+python3 scripts/run_routing_consistency_selftest.py
+python3 scripts/run_internal_module_route_scope_selftest.py
+python3 scripts/run_strong_model_wizard_residual_selftest.py
 ```
 
 ## Root Storage Layout
@@ -331,7 +251,6 @@ python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_skill_capability_registry.py --check
 python3 scripts/run_trigger_eval_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
-python3 scripts/run_closeout_sync_selftest.py
 python3 scripts/wuyong_skill_versions.py verify
 ```
 

@@ -6,10 +6,10 @@ skill_dir="$(cd "$script_dir/../.." && pwd)"
 skill_name="$(basename "$skill_dir")"
 
 required_files=(
-  "SKILL.md"
+  "MODULE.md"
   "VERSION"
   "README.md"
-  "skill.capability.json"
+  "module.capability.json"
   "agents/openai.yaml"
   "references/README.md"
   "references/senior-global-code-review.md"
@@ -32,8 +32,8 @@ for relative in "${required_files[@]}"; do
 done
 
 test -s "$skill_dir/VERSION"
-grep -Eq "^name:[[:space:]]+$skill_name[[:space:]]*$" "$skill_dir/SKILL.md"
-grep -Eq "^description:[[:space:]]+.+$" "$skill_dir/SKILL.md"
+grep -Eq "^name:[[:space:]]+$skill_name[[:space:]]*$" "$skill_dir/MODULE.md"
+grep -Eq "^description:[[:space:]]+.+$" "$skill_dir/MODULE.md"
 
 patterns=(
   "Knowledge Preflight"
@@ -56,13 +56,38 @@ patterns=(
 )
 
 for pattern in "${patterns[@]}"; do
-  if ! grep -R -Fq "$pattern" "$skill_dir/SKILL.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/scripts/codex_review.py"; then
+  if ! grep -R -Fq "$pattern" "$skill_dir/MODULE.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/scripts/codex_review.py"; then
     echo "Missing required pattern for $skill_name: $pattern" >&2
     exit 1
   fi
 done
 
-repo_root="$(cd "$skill_dir/.." && pwd)"
+python3 - "$skill_dir/module.capability.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+capability = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+expected = {"explicit-review", "high-risk-review", "publish"}
+for field in ("wizard_branches",):
+    actual = set(capability["routing"][field])
+    if actual != expected:
+        raise SystemExit(f"{field} must be {sorted(expected)}, found {sorted(actual)}")
+actual = set(capability["scheduling"]["menu_branches"])
+if actual != expected:
+    raise SystemExit(
+        f"scheduling.menu_branches must be {sorted(expected)}, found {sorted(actual)}"
+    )
+when_to_use = capability["scheduling"]["when_to_use"]
+if len(when_to_use) != 3:
+    raise SystemExit(f"scheduling.when_to_use must contain exactly 3 scoped entries, found {len(when_to_use)}")
+joined = "\n".join(when_to_use)
+for marker in ("diff", "high-risk review", "publish"):
+    if marker not in joined:
+        raise SystemExit(f"scheduling.when_to_use missing scoped marker: {marker}")
+PY
+
+repo_root="$(cd "$skill_dir/../../.." && pwd)"
 python3 "$repo_root/scripts/run_codereview_selftest.py"
 python3 "$repo_root/scripts/run_codereview_code_map_integration_selftest.py"
 

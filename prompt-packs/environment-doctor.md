@@ -7,8 +7,8 @@
 ## Use When
 
 - ci-adapter 发现命令不可用。
-- diagnose-loop 判断 ENV_BLOCKED。
-- verification-orchestrator 需要区分代码失败和环境阻塞。
+- Wizard 内建调试规则建立环境阻塞证据。
+- Verification Gate 需要区分代码失败和环境阻塞。
 
 ## Variables
 
@@ -22,4 +22,4 @@
 
 按需启用 `wuyong-environment-doctor`，输出 environment_status: ready / partial / blocked，以及 runtime_versions、missing_dependencies、missing_env_vars、service_startup、sandbox_differences、recommended_fix。
 
-若状态不是 ready，verification-orchestrator 必须把完成判定降为 partial / blocked / unverified，并说明 blocker 类型。
+若状态不是 ready，Verification Gate 必须把完成判定降为 partial / blocked / unverified，并说明 blocker 类型。

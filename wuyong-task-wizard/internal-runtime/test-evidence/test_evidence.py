@@ -879,7 +879,10 @@ def evaluate(
         return 0, {
             **base,
             "status": "not-applicable",
-            "result": "pass",
+            # Test Evidence is not a completion authority. A non-behavior
+            # change only makes this coverage check inapplicable; returning
+            # ``pass`` would invite callers to mistake it for task completion.
+            "result": "not-applicable",
             "coverage_status": "not-applicable",
             "verification_status": "not-applicable",
             "fully_verified": False,

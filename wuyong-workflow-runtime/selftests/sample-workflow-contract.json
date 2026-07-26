@@ -1,7 +1,7 @@
 {
   "activation_source": "workflow-runtime",
   "active_slice_limit": 1,
-  "adaptive_concurrency": true,
+  "parallel_independent_preference": true,
   "allowed_files": [
     "src",
     "tests"
@@ -12,14 +12,10 @@
   ],
   "allowed_writes": [],
   "artifact_policy": "artifact-root-only",
-  "baseline_target_preference": 8,
   "canonical_habit_skill": "wuyong-habit",
   "completion_decision": "unverified",
   "cross_slice_parallel": false,
-  "desired_target_agent_count": 2,
   "done_when": "workflow closeout is generated",
-  "downshift_reasons": [],
-  "effective_target_agent_count": 2,
   "evidence_schema": "artifact-links-only",
   "execution_plan_status": "allowed",
   "external_agent_driver_enabled": false,
