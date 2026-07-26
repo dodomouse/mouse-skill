@@ -49,7 +49,7 @@ Wizard 恰好承担六项职责：
 
 - 禁止在浏览器中启动 OpenTest。处理 OpenTest、AutoTest 或 `opentest` 相关项目时，不得通过 Browser、Playwright、Chrome、Edge、`browser_navigate`、`start http://127.0.0.1:9010...` 或同类入口打开 OpenTest 页面。只能使用已运行的桌面客户端、用户明确指定的 `OpenTest.exe`、既有 REST/gRPC/CDP 连接或项目后端 adapter；只确认状态时先检查现有进程、端口和健康状态。此限制不阻止按任务需要验证 AutoTest 管理前端和运行中心。
 - 永久禁止“诊断门禁”。不得在产品、构建、启动、存储准入或运行时路径中增加仅由诊断探针、诊断工具、私有符号可用性或环境标记决定的阻断门禁。诊断只能采集和报告证据，不得改变产品状态、替代必需测试或被计作验收 PASS。
-- 未经用户明确命令，不得创建新 Git 分支。不得因功能开发、修复、隔离、计划、提交、推送或 PR 自行创建分支。
+- 未经用户明确命令，不得创建新 Git 分支。不得因功能开发、修复、隔离、计划、提交、推送或 PR 自行创建分支。所有提交默认且必须提交到 `main`；只有用户在当前任务中显式指定并授权其他分支时，才允许在非 `main` 分支提交。
 - 不得运行 force push，不得把 secret、token、cookie、密码、私钥或私有 session 材料写入仓库。
 
 ## 默认直接执行（Direct Execution）
@@ -221,7 +221,7 @@ Runtime Observation Contract 只允许受控的只读日志、healthcheck、cons
 
 ## Git 策略
 
-默认不 commit、不 push。除非用户直接要求创建分支，否则不得创建分支。不得 force push。
+默认不 commit、不 push。除非用户直接要求创建分支，否则不得创建分支。所有提交默认且必须落在 `main`；只有用户在当前任务中显式指定其他现有分支，或明确命令创建并使用新分支时，才允许在非 `main` 分支提交。任务规模、工作区隔离、功能开发、缺陷修复、执行计划、PR 流程或工具建议均不得自行改变提交分支。不得 force push。
 
 用户直接要求 commit、push 或两者，即只授权所点名的动作和范围。仅在 package 含义不清、包含允许范围外路径，或请求的动作未获授权时再次询问。用户指定 release branch 时留在该分支。
 
