@@ -110,13 +110,19 @@ class ScopeGuardError(ValueError):
 
 SCOPE_CONTRACT_FIELDS = {
     "primary_goal",
+    "primary_output",
     "acceptance",
     "expected_write_paths",
     "expected_write_roots",
     "no_touch",
+    "in_scope",
+    "out_of_scope",
+    "constraints",
+    "assumptions",
     "authorized_dirty_files",
     "authorized_dirty_file_reason",
     "authorized_scope_expansions",
+    "resolved_decisions",
     "change_budget",
 }
 REQUIRED_SCOPE_CONTRACT_FIELDS = {
@@ -130,6 +136,22 @@ REQUIRED_CHANGE_BUDGET_FIELDS = {
     "expected_module_roots",
     "expected_module_count",
     "material_expansion_signals",
+}
+RESOLVED_DECISION_REQUEST_FIELDS = {
+    "decision_id",
+    "category",
+    "selected_option",
+    "dedupe_key",
+    "authorization_reference",
+}
+PERSISTED_RESOLVED_DECISION_FIELDS = {
+    "decision_id",
+    "category",
+    "selected_option_sha256",
+    "dedupe_key_sha256",
+    "authorization_reference",
+    "scope_session_id",
+    "resolved_at",
 }
 
 
@@ -642,6 +664,23 @@ def _mapping_authorized(
 ) -> tuple[bool, str]:
     source = str(mapping["authorization_source"])
     evidence = mapping.get("causal_evidence")
+    expansion_records = _scope_expansion_authorizations(
+        payload,
+        case_sensitive=case_sensitive,
+    )
+    key = _path_key(file, case_sensitive=case_sensitive)
+    if key in expansion_records:
+        if (
+            source == "authorized_scope_expansion"
+            and _authorized_expansion(
+                file,
+                mapping,
+                payload,
+                case_sensitive=case_sensitive,
+            )
+        ):
+            return True, "authorized_scope_expansion"
+        return False, "authorization_source_does_not_match_scope_expansion"
     if _initial_expected_target(
         file,
         expected_paths=expected_paths,
@@ -655,10 +694,6 @@ def _mapping_authorized(
         file, expected_paths, evidence, case_sensitive=case_sensitive
     ):
         return True, "deterministic_test_companion"
-    if source == "authorized_scope_expansion" and _authorized_expansion(
-        file, mapping, payload, case_sensitive=case_sensitive
-    ):
-        return True, "authorized_scope_expansion"
     if _rename_companion(
         file,
         expected_paths,
@@ -792,7 +827,14 @@ def _result_for_file(
         payload=payload,
         case_sensitive=case_sensitive,
     )
-    initial_expected = _initial_expected_target(
+    decision_expanded = (
+        key
+        in _scope_expansion_authorizations(
+            payload,
+            case_sensitive=case_sensitive,
+        )
+    )
+    initial_expected = not decision_expanded and _initial_expected_target(
         file,
         expected_paths=expected_paths,
         expected_write_roots=expected_write_roots,
@@ -1060,11 +1102,75 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
     return result
 
 
-def create_session(
+def _validate_persisted_resolved_decisions(
+    value: Any,
+    *,
+    scope_session_id: str,
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, raw in enumerate(
+        _list(value, "resolved_decisions"),
+        start=1,
+    ):
+        if not isinstance(raw, Mapping):
+            raise ScopeGuardError(
+                f"resolved_decisions[{index}] must be an object"
+            )
+        unexpected = set(raw) - PERSISTED_RESOLVED_DECISION_FIELDS
+        missing = PERSISTED_RESOLVED_DECISION_FIELDS - set(raw)
+        if unexpected or missing:
+            raise ScopeGuardError(
+                f"resolved_decisions[{index}] has invalid fields"
+            )
+        record = dict(raw)
+        for field in (
+            "decision_id",
+            "category",
+            "authorization_reference",
+            "resolved_at",
+        ):
+            record[field] = _text(record.get(field))
+            if not record[field]:
+                raise ScopeGuardError(
+                    f"resolved_decisions[{index}].{field} "
+                    "must be a non-empty string"
+                )
+        for field in ("selected_option_sha256", "dedupe_key_sha256"):
+            fingerprint = _text(record.get(field))
+            if (
+                len(fingerprint) != 64
+                or any(
+                    character not in "0123456789abcdef"
+                    for character in fingerprint
+                )
+            ):
+                raise ScopeGuardError(
+                    f"resolved_decisions[{index}].{field} "
+                    "must be a lowercase SHA-256"
+                )
+            record[field] = fingerprint
+        if record.get("scope_session_id") != scope_session_id:
+            raise ScopeGuardError(
+                f"resolved_decisions[{index}] is not bound to this Session"
+            )
+        dedupe = record["dedupe_key_sha256"]
+        if dedupe in seen:
+            raise ScopeGuardError(
+                "resolved_decisions contains duplicate dedupe keys"
+            )
+        seen.add(dedupe)
+        records.append(record)
+    return records
+
+
+def _normalize_scope_contract(
     repository_root: Path,
     contract: Mapping[str, Any],
     *,
-    session_root: Path | None = None,
+    case_sensitive: bool | None = None,
+    allow_resolved_decisions: bool = False,
+    scope_session_id: str = "",
 ) -> dict[str, Any]:
     if not isinstance(contract, Mapping):
         raise ScopeGuardError("scope contract must be an object")
@@ -1081,9 +1187,42 @@ def create_session(
     if not _text(contract.get("primary_goal")):
         raise ScopeGuardError("primary_goal must be a non-empty string")
     normalized = dict(contract)
-    case_sensitive = git_scope.capture_git_snapshot(repository_root).get(
-        "case_sensitive", True
-    )
+    if "primary_output" in normalized:
+        normalized["primary_output"] = _text(
+            normalized.get("primary_output")
+        )
+        if not normalized["primary_output"]:
+            raise ScopeGuardError(
+                "primary_output must be a non-empty string"
+            )
+    for field in (
+        "in_scope",
+        "out_of_scope",
+        "constraints",
+        "assumptions",
+    ):
+        if field not in normalized:
+            continue
+        values = [
+            _text(item)
+            for item in _list(normalized.get(field), field)
+        ]
+        if any(not item for item in values):
+            raise ScopeGuardError(
+                f"{field} must contain non-empty strings"
+            )
+        if len(values) != len(set(values)):
+            raise ScopeGuardError(
+                f"{field} must not contain duplicates"
+            )
+        normalized[field] = values
+    if case_sensitive is None:
+        case_sensitive = bool(
+            git_scope.capture_git_snapshot(repository_root).get(
+                "case_sensitive",
+                True,
+            )
+        )
     normalized["case_sensitive"] = case_sensitive
     for index, raw_acceptance in enumerate(
         _list(normalized.get("acceptance"), "acceptance"),
@@ -1118,11 +1257,27 @@ def create_session(
             "authorized_scope_expansions cannot be preloaded at create-session; "
             "use authorize-expansion after explicit user authorization"
         )
-    expected = list(
-        _paths(
-            normalized, "expected_write_paths", case_sensitive=case_sensitive
-        ).values()
+    raw_resolved = _list(
+        normalized.get("resolved_decisions"),
+        "resolved_decisions",
     )
+    if raw_resolved and not allow_resolved_decisions:
+        raise ScopeGuardError(
+            "resolved_decisions cannot be preloaded at create-session; "
+            "use update-existing-session"
+        )
+    if allow_resolved_decisions:
+        if not scope_session_id:
+            raise ScopeGuardError(
+                "resolved_decisions require an existing Scope Session"
+            )
+        if "resolved_decisions" in normalized:
+            normalized["resolved_decisions"] = (
+                _validate_persisted_resolved_decisions(
+                    raw_resolved,
+                    scope_session_id=scope_session_id,
+                )
+            )
     _expected_write_roots(normalized)
     budget = _change_budget(normalized)
     if "change_budget" in normalized:
@@ -1167,6 +1322,17 @@ def create_session(
                 "change_budget.material_expansion_signals "
                 "must not contain duplicates"
             )
+    normalized.pop("case_sensitive", None)
+    return normalized
+
+
+def create_session(
+    repository_root: Path,
+    contract: Mapping[str, Any],
+    *,
+    session_root: Path | None = None,
+) -> dict[str, Any]:
+    normalized = _normalize_scope_contract(repository_root, contract)
     return git_scope.create_scope_session(repository_root, normalized, session_root)
 
 
@@ -1465,6 +1631,24 @@ def authorize_expansion(
         }
     case_sensitive = bool(session["scope_baseline"].get("case_sensitive", True))
     key = _path_key(file, case_sensitive=case_sensitive)
+    records = session.setdefault("scope_expansion_authorizations", {})
+    existing = records.get(key)
+    if isinstance(existing, Mapping):
+        if (
+            _text(existing.get("acceptance_id")) == acceptance_id
+            and _text(existing.get("authorization_reference"))
+            == authorization_reference
+        ):
+            return {
+                "status": "in_scope",
+                "reason": "scope_expansion_already_authorized",
+                **dict(existing),
+            }
+        return {
+            "status": "blocked",
+            "reason": "conflicting_scope_expansion_authorization",
+            "file": file,
+        }
     expected = _paths(
         contract, "expected_write_paths", case_sensitive=case_sensitive
     )
@@ -1487,24 +1671,6 @@ def authorize_expansion(
             "reason": "path_already_changed_before_scope_expansion_authorization",
             "file": file,
         }
-    records = session.setdefault("scope_expansion_authorizations", {})
-    existing = records.get(key)
-    if isinstance(existing, Mapping):
-        if (
-            _text(existing.get("acceptance_id")) == acceptance_id
-            and _text(existing.get("authorization_reference"))
-            == authorization_reference
-        ):
-            return {
-                "status": "in_scope",
-                "reason": "scope_expansion_already_authorized",
-                **dict(existing),
-            }
-        return {
-            "status": "blocked",
-            "reason": "conflicting_scope_expansion_authorization",
-            "file": file,
-        }
     record = {
         "file": file,
         "acceptance_id": acceptance_id,
@@ -1522,6 +1688,359 @@ def authorize_expansion(
         "status": "in_scope",
         "reason": "scope_expansion_authorized",
         **record,
+    }
+
+
+def _normalize_resolved_decision_request(
+    value: Any,
+    *,
+    scope_session_id: str,
+) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ScopeGuardError("resolved_decision must be an object")
+    unexpected = set(value) - RESOLVED_DECISION_REQUEST_FIELDS
+    missing = RESOLVED_DECISION_REQUEST_FIELDS - set(value)
+    if unexpected or missing:
+        raise ScopeGuardError("resolved_decision has invalid fields")
+    normalized = {
+        field: _text(value.get(field))
+        for field in RESOLVED_DECISION_REQUEST_FIELDS
+    }
+    if any(not item for item in normalized.values()):
+        raise ScopeGuardError(
+            "resolved_decision fields must be non-empty strings"
+        )
+    return {
+        "decision_id": normalized["decision_id"],
+        "category": normalized["category"],
+        "selected_option_sha256": git_scope.sha256_value(
+            normalized["selected_option"]
+        ),
+        "dedupe_key_sha256": git_scope.sha256_value(
+            normalized["dedupe_key"]
+        ),
+        "authorization_reference": normalized[
+            "authorization_reference"
+        ],
+        "scope_session_id": scope_session_id,
+    }
+
+
+def _contract_default(contract: Mapping[str, Any], field: str) -> Any:
+    if field in {
+        "acceptance",
+        "expected_write_paths",
+        "expected_write_roots",
+        "no_touch",
+        "in_scope",
+        "out_of_scope",
+        "constraints",
+        "assumptions",
+        "authorized_dirty_files",
+        "authorized_scope_expansions",
+        "resolved_decisions",
+    }:
+        return list(contract.get(field) or [])
+    if field in {
+        "authorized_dirty_file_reason",
+        "change_budget",
+    }:
+        return dict(contract.get(field) or {})
+    return contract.get(field)
+
+
+def update_existing_session(
+    scope_session_id: str,
+    request: Mapping[str, Any],
+    *,
+    session_root: Path | None = None,
+) -> dict[str, Any]:
+    """Apply a decision-bound contract revision to one existing Session."""
+
+    if not isinstance(request, Mapping):
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_contract_update",
+        }
+    required = {
+        "scope_contract_sha256",
+        "updated_scope_contract",
+        "resolved_decision",
+    }
+    if set(request) != required:
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_contract_update",
+        }
+    try:
+        session = git_scope.load_scope_session(
+            scope_session_id,
+            session_root,
+        )
+    except git_scope.GitScopeError as exc:
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_session",
+            "detail": str(exc),
+        }
+    expected_hash = _text(request.get("scope_contract_sha256"))
+    current_hash = _text(session.get("scope_contract_sha256"))
+    if expected_hash != current_hash:
+        return {
+            "status": "blocked",
+            "reason": "scope_contract_hash_mismatch",
+            "scope_contract_sha256": current_hash,
+        }
+    raw_updated = request.get("updated_scope_contract")
+    if not isinstance(raw_updated, Mapping):
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_contract_update",
+        }
+    current = dict(session["scope_contract"])
+    case_sensitive = bool(
+        session["scope_baseline"].get("case_sensitive", True)
+    )
+    try:
+        resolved = _normalize_resolved_decision_request(
+            request.get("resolved_decision"),
+            scope_session_id=scope_session_id,
+        )
+        updated = _normalize_scope_contract(
+            Path(session["repository_root"]),
+            raw_updated,
+            case_sensitive=case_sensitive,
+            allow_resolved_decisions=True,
+            scope_session_id=scope_session_id,
+        )
+    except ScopeGuardError as exc:
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_contract_update",
+            "detail": str(exc),
+        }
+
+    current_decisions = list(current.get("resolved_decisions") or [])
+    updated_decisions = list(updated.get("resolved_decisions") or [])
+    if updated_decisions != current_decisions:
+        return {
+            "status": "blocked",
+            "reason": "resolved_decision_history_mismatch",
+        }
+    for existing in current_decisions:
+        if (
+            isinstance(existing, Mapping)
+            and existing.get("dedupe_key_sha256")
+            == resolved["dedupe_key_sha256"]
+        ):
+            comparable = dict(existing)
+            comparable.pop("resolved_at", None)
+            if comparable == resolved:
+                return {
+                    "status": "in_scope",
+                    "reason": "scope_session_update_already_applied",
+                    "scope_session_id": scope_session_id,
+                    "scope_contract_sha256": current_hash,
+                    "resolved_decision": dict(existing),
+                }
+            return {
+                "status": "blocked",
+                "reason": "conflicting_resolved_decision",
+            }
+
+    for field in (
+        "primary_goal",
+        "primary_output",
+        "acceptance",
+        "expected_write_roots",
+        "no_touch",
+        "constraints",
+        "assumptions",
+        "authorized_dirty_files",
+        "authorized_dirty_file_reason",
+        "authorized_scope_expansions",
+    ):
+        if _contract_default(updated, field) != _contract_default(
+            current,
+            field,
+        ):
+            return {
+                "status": "blocked",
+                "reason": "immutable_scope_contract_field_changed",
+                "field": field,
+            }
+
+    current_paths = _paths(
+        current,
+        "expected_write_paths",
+        case_sensitive=case_sensitive,
+    )
+    updated_paths = _paths(
+        updated,
+        "expected_write_paths",
+        case_sensitive=case_sensitive,
+    )
+    removed_keys = set(current_paths) - set(updated_paths)
+    if removed_keys:
+        return {
+            "status": "blocked",
+            "reason": "existing_scope_removed",
+            "files": sorted(current_paths[key] for key in removed_keys),
+        }
+    added_keys = set(updated_paths) - set(current_paths)
+    expansion_records = session.get("scope_expansion_authorizations")
+    if not isinstance(expansion_records, Mapping):
+        expansion_records = {}
+    for key in sorted(added_keys):
+        record = expansion_records.get(key)
+        if (
+            not isinstance(record, Mapping)
+            or _text(record.get("authorization_reference"))
+            != resolved["authorization_reference"]
+        ):
+            return {
+                "status": "blocked",
+                "reason": "scope_expansion_not_authorized",
+                "file": updated_paths[key],
+            }
+
+    added_files = {updated_paths[key] for key in added_keys}
+    if (
+        "in_scope" in current
+        or "out_of_scope" in current
+        or "in_scope" in updated
+        or "out_of_scope" in updated
+    ):
+        current_in_scope = set(current.get("in_scope") or [])
+        updated_in_scope = set(updated.get("in_scope") or [])
+        current_out_of_scope = set(current.get("out_of_scope") or [])
+        updated_out_of_scope = set(updated.get("out_of_scope") or [])
+        if (
+            not current_in_scope <= updated_in_scope
+            or not added_files <= updated_in_scope
+            or bool((updated_in_scope - current_in_scope) - added_files)
+            or bool(updated_out_of_scope - current_out_of_scope)
+            or bool(
+                (current_out_of_scope - updated_out_of_scope)
+                - added_files
+            )
+            or bool(added_files & updated_out_of_scope)
+        ):
+            return {
+                "status": "blocked",
+                "reason": "semantic_scope_transition_mismatch",
+            }
+
+    current_budget = _change_budget(current)
+    updated_budget = _change_budget(updated)
+    if current_budget and not updated_budget:
+        return {
+            "status": "blocked",
+            "reason": "existing_change_budget_removed",
+        }
+    if updated_budget:
+        budget_files = _paths(
+            {"files": updated_budget.get("expected_files")},
+            "files",
+            case_sensitive=case_sensitive,
+        )
+        if set(budget_files) != set(updated_paths):
+            return {
+                "status": "blocked",
+                "reason": "change_budget_expected_files_mismatch",
+            }
+        current_roots = set(
+            _list(
+                current_budget.get("expected_module_roots"),
+                "change_budget.expected_module_roots",
+            )
+        )
+        updated_roots = set(
+            _list(
+                updated_budget.get("expected_module_roots"),
+                "change_budget.expected_module_roots",
+            )
+        )
+        current_signals = set(
+            _list(
+                current_budget.get("material_expansion_signals"),
+                "change_budget.material_expansion_signals",
+            )
+        )
+        updated_signals = set(
+            _list(
+                updated_budget.get("material_expansion_signals"),
+                "change_budget.material_expansion_signals",
+            )
+        )
+        if (
+            not current_roots <= updated_roots
+            or not current_signals <= updated_signals
+            or int(updated_budget.get("expected_module_count", 0))
+            < int(current_budget.get("expected_module_count", 0))
+        ):
+            return {
+                "status": "blocked",
+                "reason": "change_budget_weakened",
+            }
+
+    try:
+        actual_diff = git_scope.calculate_actual_diff(session)
+    except git_scope.GitScopeError as exc:
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_session",
+            "detail": str(exc),
+        }
+    if actual_diff.get("status") != "available":
+        return dict(actual_diff)
+    actual_keys = {
+        _path_key(path, case_sensitive=case_sensitive)
+        for path in actual_diff.get("actual_changed_files", [])
+    }
+    changed_added = added_keys & actual_keys
+    if changed_added:
+        return {
+            "status": "blocked",
+            "reason": "path_already_changed_before_scope_contract_update",
+            "files": sorted(updated_paths[key] for key in changed_added),
+        }
+
+    bound = {
+        **resolved,
+        "resolved_at": git_scope._now(),
+    }
+    updated["resolved_decisions"] = [*current_decisions, bound]
+    try:
+        updated = _normalize_scope_contract(
+            Path(session["repository_root"]),
+            updated,
+            case_sensitive=case_sensitive,
+            allow_resolved_decisions=True,
+            scope_session_id=scope_session_id,
+        )
+        session["scope_contract"] = updated
+        session["scope_contract_sha256"] = git_scope.sha256_value(updated)
+        git_scope.update_scope_session(session, session_root)
+    except ScopeGuardError as exc:
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_contract_update",
+            "detail": str(exc),
+        }
+    except git_scope.GitScopeError as exc:
+        return {
+            "status": "blocked",
+            "reason": "scope_session_concurrent_update",
+            "detail": str(exc),
+        }
+    return {
+        "status": "in_scope",
+        "reason": "scope_session_updated",
+        "scope_session_id": scope_session_id,
+        "previous_scope_contract_sha256": current_hash,
+        "scope_contract_sha256": session["scope_contract_sha256"],
+        "resolved_decision": bound,
     }
 
 
@@ -1551,7 +2070,13 @@ def authorize_path(
     expected = _paths(
         contract, "expected_write_paths", case_sensitive=case_sensitive
     )
-    if key in actual_keys and key not in expected:
+    decision_expanded = any(
+        _path_key(record.get("file"), case_sensitive=case_sensitive) == key
+        for record in _session_scope_expansion_records(session)
+    )
+    if key in actual_keys and (
+        key not in expected or decision_expanded
+    ):
         return {
             "status": "blocked",
             "reason": "path_already_changed_before_authorization",
@@ -1718,6 +2243,7 @@ def main(argv: list[str] | None = None) -> int:
         "create-session",
         "authorize-dirty-waiver",
         "authorize-expansion",
+        "update-existing-session",
         "authorize-path",
         "audit-diff",
     ):
@@ -1732,6 +2258,7 @@ def main(argv: list[str] | None = None) -> int:
         elif name in {
             "authorize-dirty-waiver",
             "authorize-expansion",
+            "update-existing-session",
             "authorize-path",
             "audit-diff",
         }:
@@ -1756,6 +2283,12 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif args.command == "authorize-expansion":
             result = authorize_expansion(
+                args.scope_session_id,
+                payload,
+                session_root=root,
+            )
+        elif args.command == "update-existing-session":
+            result = update_existing_session(
                 args.scope_session_id,
                 payload,
                 session_root=root,

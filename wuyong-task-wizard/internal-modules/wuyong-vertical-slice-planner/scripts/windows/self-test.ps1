@@ -5,10 +5,12 @@ $skillDir = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $skillName = Split-Path -Leaf $skillDir
 
 foreach ($relative in @(
-    "SKILL.md",
+    "MODULE.md",
     "VERSION",
     "README.md",
+    "module.capability.json",
     "references/README.md",
+    "templates/vertical-slice-plan-template.md",
     "scripts/install.sh",
     "scripts/install.ps1",
     "scripts/self-test.sh",
@@ -28,30 +30,11 @@ foreach ($relative in @(
 $version = (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "VERSION")).Trim()
 if (-not $version) { throw "VERSION is empty" }
 
-$skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")
+$module = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "MODULE.md")
 $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "README.md")
-if ($skill -notmatch "(?m)^name:\s+$([regex]::Escape($skillName))\s*$") { throw "Missing matching frontmatter name" }
-if ($skill -notmatch "(?m)^description:\s+.+$") { throw "Missing frontmatter description" }
-foreach ($pattern in @("核心约束", "标准流程")) {
-    if (-not $skill.Contains($pattern)) { throw "SKILL.md missing $pattern" }
-}
-foreach ($pattern in @("## 适用场景", "## 自检")) {
-    if (-not $readme.Contains($pattern)) { throw "README.md missing $pattern" }
-}
-
-$patternsBySkill = @{
-    "wuyong-skill-auditor" = @("CUSTOM_SKILL_SPEC.md", "wuyong-skill-versions.md", "no-vendor", "pass", "partial", "blocked", "unverified")
-    "wuyong-hmex-intake" = @("Human", "Machine", "Evidence", "eXception", "work order", "exit contract")
-    "wuyong-knowledge-router" = @("CONTEXT_ROOT", "ARTIFACT_ROOT", "KNOWLEDGE_ROOT", "sensitive material", "knowledge-update-proposal")
-    "wuyong-code-map" = @("只读", "code map", "entrypoints", "boundaries", "no-touch")
-    "wuyong-testcase-normalizer" = @("normalized testcase", "traceability", "gap report", "executable", "needs_clarification")
-    "wuyong-interface-designer" = @("contract", "interface", "options", "selected design", "ADR")
-    "wuyong-vertical-slice-planner" = @("vertical slice", "task graph", "acceptance", "evidence", "rollback")
-    "wuyong-evidence-guardian" = @("ARTIFACT_ROOT", "CONTEXT_ROOT", "evidence manifest", "raw evidence", "pass", "partial", "blocked", "unverified")
-}
-
-if (-not $patternsBySkill.ContainsKey($skillName)) { throw "Unsupported support skill: $skillName" }
-$searchText = $skill + "`n" + $readme
+$capability = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "module.capability.json") | ConvertFrom-Json
+if ($capability.module.module_id -ne $skillName) { throw "module.module_id does not match module directory" }
+$searchText = $module + "`n" + $readme
 foreach ($dir in @("references", "templates")) {
     $path = Join-Path $skillDir $dir
     if (Test-Path $path) {
@@ -61,7 +44,7 @@ foreach ($dir in @("references", "templates")) {
     }
 }
 
-foreach ($pattern in $patternsBySkill[$skillName]) {
+foreach ($pattern in @("vertical slice", "acceptance", "evidence", "rollback", "blocked_by", "demo_or_verify", "business_value", "integration_owner", "dependency_status", "expand", "contract")) {
     if (-not $searchText.Contains($pattern)) { throw "Missing required pattern for ${skillName}: $pattern" }
 }
 

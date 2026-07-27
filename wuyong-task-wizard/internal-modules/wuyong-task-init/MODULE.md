@@ -13,7 +13,9 @@ task_init_action: initialize | refresh | validate
 ```
 
 本模块只负责编排项目画像、范围建议、命令目录、验证配置、领域能力请求、受管理的
-`AGENTS.md` 区域和新鲜度记录。Scope Lock 与 Verification Gate 的完成权限仍属于 Wizard。
+`AGENTS.md` 区域和新鲜度记录。项目画像可投影既有统一术语与重要决策的路径引用，但不复制
+Business Map 事实，也不创建空 `CONTEXT.md`、术语或 ADR 占位文件。Scope Lock 与
+Verification Gate 的完成权限仍属于 Wizard。
 
 ## 强模型基线
 
@@ -97,6 +99,10 @@ validate:
 - 命令只接受项目文件、CI、包管理配置或用户输入提供的证据；
 - 静态扫描、文件名、目录、import、测试候选和 Agent 解释只能是
   `possible|unverified|review_required`；
+- `domainLanguage` 与 `decisionRecords` 只引用已存在的项目证据；缺少来源时保持空引用；
+- Decision Record 只有 `durable_impact`、`real_alternatives_and_tradeoffs`、
+  `future_rationale_value` 三条件全部成立时才建议建立，并必须包含非空 Context、Decision、
+  Consequences；
 - stale 地图只提供建议，不能形成阻断级事实；
 - 初始化产物不能替代当前任务的 Scope Lock、Test Evidence 或 Verification Gate。
 
@@ -112,6 +118,8 @@ project.init-manifest.json
 
 获得独立授权后，还可编排 `.code-map/**`、`docs/knowledge/**` 和 `AGENTS.md` 受管理区域。
 JSON-compatible YAML 是无第三方依赖时的确定性落盘格式，仍是合法 YAML 1.2。
+`domainLanguage` 与 `decisionRecords` 是 `project.agent-profile.json#knowledge` 内的可选兼容字段，
+不增加第六个基础产物；旧 `schemaVersion: 1.0` 画像缺少这两个字段时仍可读取和校验。
 
 ## 执行入口
 

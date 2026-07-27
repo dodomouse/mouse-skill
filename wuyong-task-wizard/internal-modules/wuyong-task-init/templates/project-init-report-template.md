@@ -28,6 +28,8 @@
 
 - status:
 - changed sources:
+- domain language projection:
+- decision records projection:
 - refresh recommendation:
 
 ## Safety

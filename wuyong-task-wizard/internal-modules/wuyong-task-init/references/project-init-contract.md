@@ -29,6 +29,11 @@
 `validate` 的结构通过不把 domain proposal 升级为已验证；初始化 manifest 的 domain
 状态仍保留 `proposal|partial|blocked`。五个最小文件之外的写入必须映射独立授权。
 
+`knowledge.domainLanguage` 与 `knowledge.decisionRecords` 仅作为
+`project.agent-profile.json` 的可选引用投影。
+初始化和刷新不会为缺失资料创建 `CONTEXT.md`、glossary、ADR 或 decisions 占位文件，
+也不会把 Business Map claim/term 复制成平行事实源。
+
 ## 幂等与恢复
 
 - manifest 保存除自身外的 task-init-owned 文件摘要；

@@ -6,10 +6,12 @@ skill_dir="$(cd "$script_dir/../.." && pwd)"
 skill_name="$(basename "$skill_dir")"
 
 required_files=(
-  "SKILL.md"
+  "MODULE.md"
   "VERSION"
   "README.md"
+  "module.capability.json"
   "references/README.md"
+  "templates/vertical-slice-plan-template.md"
   "scripts/install.sh"
   "scripts/install.ps1"
   "scripts/self-test.sh"
@@ -27,46 +29,32 @@ for relative in "${required_files[@]}"; do
 done
 
 test -s "$skill_dir/VERSION"
-grep -Eq "^name:[[:space:]]+$skill_name[[:space:]]*$" "$skill_dir/SKILL.md"
-grep -Eq "^description:[[:space:]]+.+$" "$skill_dir/SKILL.md"
-grep -Fq "核心约束" "$skill_dir/SKILL.md"
-grep -Fq "标准流程" "$skill_dir/SKILL.md"
-grep -Fq "## 适用场景" "$skill_dir/README.md"
-grep -Fq "## 自检" "$skill_dir/README.md"
+python3 - "$skill_dir/module.capability.json" "$skill_name" <<'PY'
+import json
+import sys
+from pathlib import Path
 
-case "$skill_name" in
-  wuyong-skill-auditor)
-    patterns=("CUSTOM_SKILL_SPEC.md" "wuyong-skill-versions.md" "no-vendor" "pass" "partial" "blocked" "unverified")
-    ;;
-  wuyong-hmex-intake)
-    patterns=("Human" "Machine" "Evidence" "eXception" "work order" "exit contract")
-    ;;
-  wuyong-knowledge-router)
-    patterns=("CONTEXT_ROOT" "ARTIFACT_ROOT" "KNOWLEDGE_ROOT" "sensitive material" "knowledge-update-proposal")
-    ;;
-  wuyong-code-map)
-    patterns=("只读" "code map" "entrypoints" "boundaries" "no-touch")
-    ;;
-  wuyong-testcase-normalizer)
-    patterns=("normalized testcase" "traceability" "gap report" "executable" "needs_clarification")
-    ;;
-  wuyong-interface-designer)
-    patterns=("contract" "interface" "options" "selected design" "ADR")
-    ;;
-  wuyong-vertical-slice-planner)
-    patterns=("vertical slice" "task graph" "acceptance" "evidence" "rollback")
-    ;;
-  wuyong-evidence-guardian)
-    patterns=("ARTIFACT_ROOT" "CONTEXT_ROOT" "evidence manifest" "raw evidence" "pass" "partial" "blocked" "unverified")
-    ;;
-  *)
-    echo "Unsupported support skill: $skill_name" >&2
-    exit 1
-    ;;
-esac
+payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+if payload.get("module", {}).get("module_id") != sys.argv[2]:
+    raise SystemExit("module_id does not match module directory")
+PY
+
+patterns=(
+  "vertical slice"
+  "acceptance"
+  "evidence"
+  "rollback"
+  "blocked_by"
+  "demo_or_verify"
+  "business_value"
+  "integration_owner"
+  "dependency_status"
+  "expand"
+  "contract"
+)
 
 for pattern in "${patterns[@]}"; do
-  if ! grep -R -Fq "$pattern" "$skill_dir/SKILL.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/templates"; then
+  if ! grep -R -Fq "$pattern" "$skill_dir/MODULE.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/templates"; then
     echo "Missing required pattern for $skill_name: $pattern" >&2
     exit 1
   fi

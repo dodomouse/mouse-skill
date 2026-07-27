@@ -76,6 +76,12 @@ Scope Session 位于仓库外临时目录，写入前执行 `authorize-path`，M
 最终状态降级为 `waived_by_user`；receipt 只因该文件自身再次变化而失效，其他合法任务
 文件仍由完整任务 Diff 独立审计。
 
+轻量 Scope Contract 向后兼容地记录 `primary_output`、`in_scope`、`out_of_scope`、
+`constraints`、`assumptions` 和 `resolved_decisions`，并全部绑定
+`scope_contract_sha256`。第一次写入后不得静默改变目标、Acceptance 或非目标；获批
+扩围只能更新既有 Session，不能新建 Session 绕过原范围。已授权文件内的无关整理仍是
+范围扩大。
+
 ## 默认执行路径
 
 普通只读分析、healthcheck、单 bug、小功能、单模块或文档修改、普通测试补充，以及依赖
@@ -97,6 +103,20 @@ Direct Execution 默认：
 - 当前仓库内的调查、修改、测试和验证连续执行，零额外确认；
 - 只有真实业务歧义或风险边界才暂停询问。
 - Path Allowed 不等于 Task In Scope；任务前 Dirty Patch 受到确定性保护。
+
+关键决策协议保持：
+
+```yaml
+default_user_interactions: 0
+max_user_interactions_per_task: 10
+```
+
+提问前先查代码、测试、配置、文档、历史、地图、知识和运行证据。可从工程取得的事实、
+普通技术取舍和明显安全占优的可逆方案由模型直接决定；只有不同答案会实质改变业务结果、
+目标、Acceptance、范围或外部/不可逆风险，且无可靠工程答案和安全默认项时，才一次询问
+一个决策维度。第 11 次问题由 Decision Gate 以
+`user_interaction_limit_reached` 阻断。该计数与 Managed Workflow
+`max_iterations` 完全独立，普通任务不创建 Decision Session。
 
 只在以下情况向用户显示最多五项的短计划：
 
@@ -149,6 +169,11 @@ ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact
 `CONTEXT_ROOT` 只存摘要、handoff、manifest 和 artifact links；raw log、trace、截图、
 视频、JSON dump 和二进制证据进入 `ARTIFACT_ROOT`。Direct Execution 不创建这些目录。
 
+大任务切片从入口贯通到可独立演示或验证的结果，并显式记录 `blocked_by`、
+`demo_or_verify`、`business_value` 和 `integration_owner`；只有依赖全部完成的切片才
+执行。普通小任务不加载完整协议，也不要求用户逐片批准。无法纵向拆分的机械迁移采用
+`expand → migrate in bounded batches → contract`，每批保持可验证。
+
 ## 内部项目初始化编排
 
 用户明确要求初始化、刷新或检查项目级 Agent 开发资料时，Wizard 可在内部归一化为
@@ -169,6 +194,11 @@ task_init_action: initialize | refresh | validate
 对应写入授权；项目画像或 scope policy 只提供建议，不授予当前或未来任务写权限。它不
 修改产品源码，不自动安装依赖、`git init`、创建分支、commit、push、PR 或发布，也不改变
 “8 个 discoverable Skill、`wuyong-task-wizard` 唯一公开任务入口”的边界。
+
+项目画像可引用已有统一术语与重要决策记录。术语是业务知识或代码/用户证据的投影，不
+成为平行事实源；无来源条目标记为 proposal/unverified/review_required。只有改变成本高、
+背景外人员难理解且存在真实方案取舍时才记录重要决定。初始化不会创建空
+`CONTEXT.md`/`docs/adr/`，仍只强制生成原有五个基础产物。
 
 ## 工程规则
 
@@ -221,6 +251,12 @@ task_init_action: initialize | refresh | validate
 - 用户明确要求。
 
 Review 意见先验证代码库事实，再决定接受、修改或反驳。
+
+全局系统风险 Review 与 Task / Scope Compliance Review 独立判定。后者检查每项
+Acceptance、实现与原始目标、未请求行为/重构/依赖/配置、Changed File 映射、同文件内
+夹带修改和 `out_of_scope`。普通低风险任务由实施者轻量自检；高风险、发布准备或用户
+明确要求时使用 fresh-minimal 独立上下文。任一方向失败都不能被另一方向通过掩盖；
+缺任务合同返回 `INCONCLUSIVE`。
 
 ## 真实工具能力
 

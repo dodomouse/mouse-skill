@@ -9,6 +9,8 @@
 - 空工程的语言、framework、build/test/run 命令保持空并标记 `review_required`；
 - 不覆盖任何已有文件；
 - `AGENTS.md` 只有独立授权时才创建或合并；
+- 没有统一术语或 Decision Record 来源时只在画像中保留空引用，不创建空
+  `CONTEXT.md`、glossary、ADR 或 decisions 文件；
 - 最终仍生成与 existing-project 相同的项目画像、范围、验证、命令和 manifest。
 
 旧 agent-friendly scaffold 是兼容输入；新的 project-init 路由拥有项目约束初始化语义。

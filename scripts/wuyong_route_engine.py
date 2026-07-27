@@ -10,6 +10,15 @@ from typing import Any
 
 
 PUBLIC_MENU_BRANCHES: dict[int, tuple[str, str]] = {}
+DEFAULT_USER_INTERACTIONS = 0
+MAX_USER_INTERACTIONS_PER_TASK = 10
+DECISION_POLICY = {
+    "evidence_first": True,
+    "dominant_safe_option": "auto_resolve",
+    "business_or_risk_decision": "ask_user",
+    "technical_choice": "agent_decides",
+    "duplicate_decision": "reuse_existing",
+}
 ROUTE_TEMPLATE_BRANCHES = {
     "healthcheck": "healthcheck",
     "bugfix": "bugfix",
@@ -543,6 +552,23 @@ def _unique(values: list[str]) -> list[str]:
     return list(dict.fromkeys(item for item in values if item))
 
 
+def _decision_metadata(current_user_interactions: int = 0) -> dict[str, Any]:
+    current = max(
+        DEFAULT_USER_INTERACTIONS,
+        min(MAX_USER_INTERACTIONS_PER_TASK, int(current_user_interactions)),
+    )
+    return {
+        "interaction_policy": {
+            "default": DEFAULT_USER_INTERACTIONS,
+            "maximum": MAX_USER_INTERACTIONS_PER_TASK,
+            "current": current,
+            "remaining": MAX_USER_INTERACTIONS_PER_TASK - current,
+            "session_required": False,
+        },
+        "decision_policy": dict(DECISION_POLICY),
+    }
+
+
 def _legacy_provider_requested(text: str) -> bool:
     lowered = text.lower()
     if any(
@@ -739,6 +765,7 @@ def _route_result(
     worktree_authorized: bool,
     publish_authorized: bool,
     real_subagent_available: bool | None,
+    current_user_interactions: int,
     secondary_route_id: str | None = None,
 ) -> dict[str, Any]:
     managed = _managed_workflow_required(primary, user_text, task_intent)
@@ -885,6 +912,7 @@ def _route_result(
             if primary == "project-init"
             else {}
         ),
+        **_decision_metadata(current_user_interactions),
         **MODEL_METADATA,
     }
     if secondary_route_id == "execution.test-evidence":
@@ -923,6 +951,7 @@ def decide_route(
     worktree_authorized: bool = False,
     publish_authorized: bool = False,
     real_subagent_available: bool | None = None,
+    current_user_interactions: int = DEFAULT_USER_INTERACTIONS,
 ) -> dict[str, Any]:
     del scaffold_authorized, formal_execution_confirmed
     legacy_item = _removed_menu_item(selected_menu_item, user_text)
@@ -948,6 +977,7 @@ def decide_route(
                 "push": False,
                 "force_push": False,
             },
+            **_decision_metadata(current_user_interactions),
             **MODEL_METADATA,
         }
 
@@ -1008,6 +1038,7 @@ def decide_route(
             "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
             "normalized_to": "wizard-strict-execution" if legacy_provider else None,
             "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
+            **_decision_metadata(current_user_interactions),
             **MODEL_METADATA,
         }
 
@@ -1015,7 +1046,12 @@ def decide_route(
     if primary == "healthcheck" and healthcheck_mode:
         secondary = HEALTHCHECK_SECONDARY.get(healthcheck_mode)
         if secondary is None:
-            return {"status": "invalid", "primary_route_id": primary, **MODEL_METADATA}
+            return {
+                "status": "invalid",
+                "primary_route_id": primary,
+                **_decision_metadata(current_user_interactions),
+                **MODEL_METADATA,
+            }
     elif primary == "large-playdown":
         secondary = "large-playdown.managed"
     if _contains_any(" ".join((user_text, task_intent or "")), TEST_EVIDENCE_TERMS):
@@ -1032,6 +1068,7 @@ def decide_route(
         worktree_authorized=worktree_authorized,
         publish_authorized=publish_authorized,
         real_subagent_available=real_subagent_available,
+        current_user_interactions=current_user_interactions,
         secondary_route_id=secondary,
     )
 
@@ -1049,6 +1086,11 @@ def main() -> int:
     parser.add_argument("--worktree-authorized", action="store_true")
     parser.add_argument("--publish-authorized", action="store_true")
     parser.add_argument("--real-subagent-available", action="store_true", default=None)
+    parser.add_argument(
+        "--current-user-interactions",
+        type=int,
+        default=DEFAULT_USER_INTERACTIONS,
+    )
     args = parser.parse_args()
     print(json.dumps(decide_route(**vars(args)), ensure_ascii=False, indent=2, sort_keys=True))
     return 0

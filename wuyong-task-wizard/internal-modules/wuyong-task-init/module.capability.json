@@ -22,10 +22,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-init/VERSION"
     },
-    "version": "0.1"
+    "version": "0.2"
   },
   "notes": {
-    "human_summary": "Wizard 内部项目初始化、刷新和新鲜度检查模块；编排 code-map、business-map、Scope Lock 与 Verification，不建立第二套生命周期。",
+    "human_summary": "Wizard 内部项目初始化、刷新和新鲜度检查模块；在五个基础配置内投影既有统一术语与重要决策引用，编排 code-map、business-map、Scope Lock 与 Verification，不建立第二套生命周期或空 CONTEXT/ADR。",
     "manual_review_required": true,
     "unknowns": [
       "真实项目业务背景和运行命令必须由目标项目证据或用户确认提供",
@@ -39,6 +39,8 @@
       "write project files without the matching authorization",
       "treat project policy, code map, or business map as write authorization",
       "overwrite an existing unmanaged file",
+      "create empty CONTEXT, glossary, ADR, or decision placeholder files",
+      "copy Business Map claims or terms into a parallel project-profile fact source",
       "automatic dependency installation, git init, commit, push, PR, or publish",
       "claim static candidates as verified",
       "force push"
@@ -66,7 +68,7 @@
     "runs_commands": true,
     "uses_git": true,
     "writes": [
-      "five project-level task-init configuration files after project write authorization",
+      "five project-level task-init configuration files after project write authorization; domainLanguage and decisionRecords remain optional projection fields under project.agent-profile.json knowledge",
       ".code-map candidates only after code-map write authorization",
       "authorized knowledge root proposals only after business-map write authorization",
       "AGENTS.md managed section only after AGENTS write authorization"

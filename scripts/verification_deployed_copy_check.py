@@ -630,6 +630,35 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             raise RuntimeError(created.stdout or created.stderr)
         return json.loads(created.stdout)
 
+    def close_active_scope_session(session: dict, scenario: str) -> None:
+        session_id = session["scope_session_id"]
+        if not (session_root / f"{session_id}.json").exists():
+            return
+        closed = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import pathlib,sys;"
+                    f"sys.path.insert(0,{str(deployed)!r});"
+                    "import git_scope;"
+                    f"root=pathlib.Path({str(session_root)!r});"
+                    f"session=git_scope.load_scope_session({session_id!r},root);"
+                    "git_scope.close_scope_session(session,root)"
+                ),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        if closed.returncode != 0:
+            problems.append(
+                f"could not close deployed Scope Session after {scenario}: "
+                + closed.stdout
+                + closed.stderr
+            )
+
     (root / "src" / "waived.py").write_text(
         "value = 'preexisting-user-change'\n",
         encoding="utf-8",
@@ -753,6 +782,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "the completion decision: "
                 + waiver_run.stdout
             )
+    close_active_scope_session(waiver_session, "valid dirty patch waiver")
 
     stale_session = create_scope_session(
         ["src/waived.py"],
@@ -846,6 +876,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             + stale_authorization.stdout
             + stale_authorization.stderr
         )
+    close_active_scope_session(stale_session, "stale dirty patch waiver")
 
     def authorize_scope_expansion(
         session: dict,
@@ -1001,6 +1032,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "into pass: "
                 + legacy_run.stdout
             )
+    close_active_scope_session(legacy_session, "legacy ignored-file baseline")
 
     scoped_session = create_scope_session(["src/feature.py"])
     (root / "src" / "feature.py").write_text("value = 'fixed'\n", encoding="utf-8")
@@ -1047,6 +1079,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         or json.loads(scoped_run.stdout).get("completion_decision") != "pass"
     ):
         problems.append("initialized runtime did not enforce and pass real scoped Git diff: " + scoped_run.stdout)
+    close_active_scope_session(scoped_session, "real scoped Git diff")
 
     expansion_session = create_scope_session([])
     expansion_reference = "user-expansion-deployed"
@@ -1114,6 +1147,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "Verification Gate rejected a valid session expansion receipt: "
                 + expansion_run.stdout
             )
+    close_active_scope_session(expansion_session, "valid scope expansion")
 
     forged_session = create_scope_session([])
     forged_reference = "user-expansion-forged-check"
@@ -1178,6 +1212,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "Verification Gate accepted a forged expansion receipt: "
                 + forged_run.stdout
             )
+    close_active_scope_session(forged_session, "forged scope expansion")
 
     missing_receipt_session = create_scope_session([])
     (root / "src" / "missing-receipt.py").write_text(
@@ -1238,6 +1273,10 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             "Verification Gate accepted an expansion without a session receipt: "
             + missing_receipt_run.stdout
         )
+    close_active_scope_session(
+        missing_receipt_session,
+        "missing scope expansion receipt",
+    )
 
     preloaded_contract = json.loads(json.dumps(contract))
     preloaded_contract["authorized_scope_expansions"] = ["src/expanded.py"]
@@ -1339,6 +1378,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             "fingerprint enforcement: "
             + same_file_run.stdout
         )
+    close_active_scope_session(same_file_session, "same-file verification mutation")
 
     mismatch_session = create_scope_session(["src/other.py"])
     (root / "src" / "other.py").write_text("value = 'fixed'\n", encoding="utf-8")
@@ -1387,6 +1427,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         or mismatch_result.get("reason") != "changed_file_claim_mismatch"
     ):
         problems.append("initialized runtime accepted an omitted actual Git Changed File")
+    close_active_scope_session(mismatch_session, "omitted actual changed file")
 
     for target in ("package-lock.json", "snapshots/button.snap"):
         mutation_session = create_scope_session([])
@@ -1434,6 +1475,10 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             != "verification_command_modified_scope"
         ):
             problems.append(f"verification mutation escaped Scope Guard: {target}: " + mutation_run.stdout)
+        close_active_scope_session(
+            mutation_session,
+            f"verification mutation of {target}",
+        )
 
     artifact_root = root / "codex_artifact"
     evidence_root = artifact_root / "verification"

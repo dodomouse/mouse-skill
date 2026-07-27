@@ -130,7 +130,173 @@
       "properties": {
         "codeMapRoot": {"type": "string", "minLength": 1},
         "businessMapRoot": {"type": "string", "minLength": 1},
-        "freshness": {"type": "object"}
+        "freshness": {"type": "object"},
+        "domainLanguage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectionOnly",
+        "status",
+        "sourceOfTruth",
+        "references"
+      ],
+      "properties": {
+        "projectionOnly": {"const": true},
+        "status": {
+          "enum": [
+            "not_found",
+            "referenced",
+            "proposal",
+            "partial",
+            "ready",
+            "blocked"
+          ]
+        },
+        "sourceOfTruth": {
+          "enum": [
+            "none",
+            "project-glossary",
+            "project-domain-language",
+            "business-map"
+          ]
+        },
+        "references": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "kind", "confidence"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+              },
+              "kind": {
+                "enum": [
+                  "unified-glossary",
+                  "project-context",
+                  "domain-description",
+                  "business-map-config",
+                  "business-map-index"
+                ]
+              },
+              "confidence": {
+                "enum": ["possible", "unverified", "review_required"]
+              }
+            }
+          }
+        }
+      }
+    },
+        "decisionRecords": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "policy",
+        "mode",
+        "conditions",
+        "placeholderPolicy",
+        "roots",
+        "references",
+        "reviewRequiredCandidates"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "not_found",
+            "referenced",
+            "review_required"
+          ]
+        },
+        "policy": {"const": "three-condition-v1"},
+        "mode": {"const": "all"},
+        "conditions": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "durable_impact",
+              "real_alternatives_and_tradeoffs",
+              "future_rationale_value"
+            ]
+          }
+        },
+        "placeholderPolicy": {"const": "do_not_create"},
+        "roots": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          }
+        },
+        "references": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "title",
+              "kind",
+              "confidence",
+              "evidenceReferences"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+              },
+              "title": {"type": "string", "minLength": 1},
+              "kind": {"const": "decision-record"},
+              "confidence": {
+                "enum": ["possible", "unverified", "review_required"]
+              },
+              "evidenceReferences": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"type": "string", "minLength": 1}
+              }
+            }
+          }
+        },
+        "reviewRequiredCandidates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "missingSections", "reason"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+              },
+              "missingSections": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": ["title", "context", "decision", "consequences"]
+                }
+              },
+              "reason": {
+                "enum": ["incomplete", "unreadable"]
+              }
+            }
+          }
+        }
+      }
+    }
       }
     },
     "evidence": {

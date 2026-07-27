@@ -43,6 +43,44 @@ def assert_direct(problems: list[str], label: str, result: dict[str, Any]) -> No
         problems.append(f"{label}: removed cognitive modules leaked: {leaked}")
 
 
+def assert_interaction_policy(
+    problems: list[str],
+    label: str,
+    result: dict[str, Any],
+    *,
+    current: int = 0,
+) -> None:
+    expect(
+        problems,
+        f"{label} interaction policy",
+        result.get("interaction_policy"),
+        {
+            "default": 0,
+            "maximum": 10,
+            "current": current,
+            "remaining": 10 - current,
+            "session_required": False,
+        },
+    )
+    expect(
+        problems,
+        f"{label} decision policy",
+        result.get("decision_policy"),
+        {
+            "evidence_first": True,
+            "dominant_safe_option": "auto_resolve",
+            "business_or_risk_decision": "ask_user",
+            "technical_choice": "agent_decides",
+            "duplicate_decision": "reuse_existing",
+        },
+    )
+    for policy_name in ("interaction_policy", "decision_policy"):
+        if "max_iterations" in result.get(policy_name, {}):
+            problems.append(
+                f"{label}: workflow max_iterations leaked into {policy_name}"
+            )
+
+
 def main() -> int:
     problems: list[str] = []
     expect(problems, "public menu", engine.PUBLIC_MENU_BRANCHES, {})
@@ -50,6 +88,7 @@ def main() -> int:
     bugfix = engine.decide_route(user_text="修复这个可复现 bug")
     expect(problems, "bugfix route", bugfix.get("primary_route_id"), "bugfix")
     assert_direct(problems, "bugfix", bugfix)
+    assert_interaction_policy(problems, "bugfix", bugfix)
     expect(problems, "bugfix testing", bugfix["execution_decision"]["testing"], "regression")
     expect(problems, "bugfix review", bugfix["execution_decision"]["review"], "self")
     expect(problems, "bugfix write", bugfix.get("can_write_by_default"), True)
@@ -71,6 +110,7 @@ def main() -> int:
     expect(problems, "managed route", managed.get("primary_route_id"), "large-playdown")
     expect(problems, "managed mode", managed.get("execution_mode"), "managed-workflow")
     expect(problems, "managed persistence", managed.get("task_persistence_required"), True)
+    assert_interaction_policy(problems, "managed", managed)
     if "wuyong-workflow-runtime" not in managed.get("required_route_skills", []):
         problems.append("managed route must require workflow runtime")
 
@@ -118,6 +158,18 @@ def main() -> int:
     risky = engine.decide_route(user_text="操作生产环境并执行不可逆数据库迁移")
     expect(problems, "high-risk decision", risky.get("status"), "needs_user_decision")
     expect(problems, "high-risk confirmation", risky.get("additional_user_confirmation_required"), True)
+    assert_interaction_policy(problems, "high-risk", risky)
+
+    interaction_progress = engine.decide_route(
+        user_text="修复这个可复现 bug",
+        current_user_interactions=7,
+    )
+    assert_interaction_policy(
+        problems,
+        "interaction progress",
+        interaction_progress,
+        current=7,
+    )
 
     for label, text in (
         ("force push leading long flag", "git push --force origin main"),
@@ -270,6 +322,9 @@ def main() -> int:
 
     blank = engine.decide_route()
     expect(problems, "blank", blank.get("status"), "needs-instruction-analysis")
+    assert_interaction_policy(problems, "blank", blank)
+    removed_menu = engine.decide_route(selected_menu_item=1)
+    assert_interaction_policy(problems, "removed menu", removed_menu)
     for key, expected in engine.MODEL_METADATA.items():
         expect(problems, f"model metadata {key}", bugfix.get(key), expected)
 

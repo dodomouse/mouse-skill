@@ -67,6 +67,10 @@ python foundationctl.py \
   Dirty 授权、Dirty waiver receipt、扩权 receipt、Scope Map 与 Change Budget；修改
   其中任一项都不能复用 capability。Gate 只接受命令前、命令后 live audit 返回且仍与
   当前 Session 内容绑定的 receipt；caller-provided receipt 没有完成权限。
+- Scope Contract Hash 自然包含向后兼容的 `primary_output`、`in_scope`、
+  `out_of_scope`、`constraints`、`assumptions` 和 `resolved_decisions`。修改非目标、
+  Acceptance 或已解决决定会改变 Hash，使旧 Verification Context capability 失效；
+  获批扩围必须先更新既有 Scope Session，不能新建 Session 或只改执行合同。
 - `actual_changed_files` 与 Claim 不一致返回 `changed_file_claim_mismatch`。未映射、
   目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization source、未授权
   Material Expansion 或非 `in_scope` Guard 状态均不能返回 `pass`。

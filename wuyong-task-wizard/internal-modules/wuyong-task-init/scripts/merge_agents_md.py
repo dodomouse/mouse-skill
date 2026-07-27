@@ -13,6 +13,7 @@ from task_init_lib import (
     merge_agents_content,
     normalize_policy_list,
     normalize_project_root,
+    read_utf8_preserving_bytes,
     stable_json,
 )
 
@@ -27,7 +28,7 @@ def main() -> int:
     try:
         root = normalize_project_root(args.project_root)
         agents_path = root / "AGENTS.md"
-        existing = agents_path.read_text(encoding="utf-8-sig") if agents_path.exists() else ""
+        existing = read_utf8_preserving_bytes(agents_path) if agents_path.exists() else ""
         merged, details = merge_agents_content(existing, normalize_policy_list(args.high_risk_path))
         changed = merged != existing
         if changed and not args.write_authorized:

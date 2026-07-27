@@ -26,6 +26,8 @@ ACTIVE_TASK_CONTEXT_SOURCE = (
     "wuyong-task-context/scripts/tool.py"
 )
 RETIRED_PROVIDER_WORD = "super" + "powers"
+REFERENCE_ONLY_PROVIDER = "matt" + "pocock/skills"
+REFERENCE_ONLY_AUDIT = "upstream-audits/" + "matt" + "pocock-skills.md"
 OFFICIAL_REPOSITORY_URL = "https://github.com/obra/" + RETIRED_PROVIDER_WORD
 LEGACY_V2_SCHEMA = "wuyong-project-task-context/v2"
 LEGACY_CONTROL_BEGIN = "<!-- wuyong-task-context:json:begin -->"
@@ -80,6 +82,13 @@ RETIRED_PATHS = (
     f"test/test_{RETIRED_PROVIDER_WORD}_route_contract.py",
     f"test/test_{RETIRED_PROVIDER_WORD}_bridge_contract.py",
     f"docs/{RETIRED_PROVIDER_WORD}",
+)
+DECISION_GATE_REQUIRED_PATHS = (
+    "wuyong-task-wizard/internal-runtime/decision-gate/README.md",
+    "wuyong-task-wizard/internal-runtime/decision-gate/decision-request.schema.json",
+    "wuyong-task-wizard/internal-runtime/decision-gate/decision-session.schema.json",
+    "wuyong-task-wizard/internal-runtime/decision-gate/decision_gate.py",
+    "wuyong-task-wizard/internal-runtime/decision-gate/selftest.py",
 )
 
 READONLY_SOURCE_PREFIX = "wuyong-check-version/"
@@ -423,6 +432,18 @@ def _scan_text(relative: str, text: str) -> list[Violation]:
     folded_literals = tuple((literal, literal.casefold()) for literal in FORBIDDEN_LITERALS)
     for index, line in enumerate(lines):
         folded = line.casefold()
+        if (
+            REFERENCE_ONLY_PROVIDER in folded
+            and relative != REFERENCE_ONLY_AUDIT
+        ):
+            violations.append(
+                Violation(
+                    relative,
+                    "reference-only external skill source leaked outside its audit record",
+                    index + 1,
+                    line.strip()[:180],
+                )
+            )
         matched_literal = False
         for literal, needle in folded_literals:
             if needle in folded:
@@ -481,6 +502,11 @@ def _required_absence_violations(root: Path) -> list[Violation]:
     for relative in RETIRED_PATHS:
         if (root / relative).exists():
             violations.append(Violation(relative, "retired path must not exist"))
+    for relative in DECISION_GATE_REQUIRED_PATHS:
+        if not (root / relative).is_file():
+            violations.append(
+                Violation(relative, "required internal Decision Gate file is missing")
+            )
     return violations
 
 
@@ -527,6 +553,22 @@ def _assert_fixture(
 
 def run_internal_selftest(root: Path) -> int:
     problems: list[str] = []
+    problems.extend(
+        _assert_fixture(
+            "reference-only provider in executable source",
+            "scripts/example.py",
+            f'provider = "{REFERENCE_ONLY_PROVIDER}"\n',
+            should_fail=True,
+        )
+    )
+    problems.extend(
+        _assert_fixture(
+            "reference-only provider audit",
+            REFERENCE_ONLY_AUDIT,
+            f"# audit: {REFERENCE_ONLY_PROVIDER}\n",
+            should_fail=False,
+        )
+    )
     problems.extend(
         _assert_fixture(
             "provider flag",

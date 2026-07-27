@@ -4,6 +4,8 @@
 
 把大型需求拆成从入口到验证闭环的 vertical slice，并形成 task graph、acceptance、evidence 和 rollback 边界。
 
+普通任务不加载本 Module；它只在复杂任务确实需要形成 task graph 或有界批次时由 Wizard 按需加载。
+
 ## 适用场景
 
 - 大任务需要拆成可验证薄切片。
@@ -21,12 +23,18 @@
 - 目标、范围、约束和验收。
 - code map、interface contract 和测试要求。
 - 风险、依赖、证据和 rollback 要求。
+- 每片期望的 `business_value`、`vertical_path`、`demo_or_verify` 和 `integration_owner`。
 
 ## 输出
 
 - vertical slice 列表。
 - task graph。
-- 每片 acceptance、evidence、rollback 和 blocked 项。
+- 每片 `business_value`、`vertical_path`、`demo_or_verify`、`integration_owner`、acceptance、evidence 和 rollback。
+- 每片 `dependency_status: ready | blocked`；未就绪依赖进入 `blocked_by`。
+
+## 展开与收敛
+
+使用 `expand → bounded batches → contract`：先展开覆盖端到端价值路径的候选切片，再按依赖和变更边界收敛为有界批次，最后仅为 `dependency_status=ready` 的批次形成 contract。`expand` 不授予额外写权限，`blocked` 批次必须保留 `blocked_by`，不能进入执行。
 
 ## 与其他 wuyong skill 的关系
 

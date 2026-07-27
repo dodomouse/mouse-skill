@@ -5,10 +5,10 @@ $skillDir = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $skillName = Split-Path -Leaf $skillDir
 
 foreach ($relative in @(
-    "SKILL.md",
+    "MODULE.md",
     "VERSION",
     "README.md",
-    "skill.capability.json",
+    "module.capability.json",
     "templates/slice-contract-template.md",
     "references/complexity-budget.md",
     "scripts/install.sh",
@@ -25,11 +25,12 @@ foreach ($relative in @(
     if (-not (Test-Path (Join-Path $skillDir $relative))) { throw "Missing $relative" }
 }
 
-$skill = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")
+$module = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "MODULE.md")
 $readme = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "README.md")
-if ($skill -notmatch "(?m)^name:\s+$([regex]::Escape($skillName))\s*$") { throw "Missing matching frontmatter name" }
-foreach ($pattern in @("primary_goal", "primary_output", "allowed_reads", "allowed_writes", "allowed_files", "no_touch", "max_change_budget", "verification_command", "done_when", "stop_when", "pending", "running", "done", "partial", "blocked", "unverified", "out_of_scope")) {
-    if (-not (($skill + "`n" + $readme + "`n" + (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "templates/slice-contract-template.md")) + "`n" + (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "references/complexity-budget.md"))).Contains($pattern))) {
+$capability = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "module.capability.json") | ConvertFrom-Json
+if ($capability.module.module_id -ne $skillName) { throw "module.module_id does not match module directory" }
+foreach ($pattern in @("primary_goal", "primary_output", "allowed_reads", "allowed_writes", "allowed_files", "no_touch", "max_change_budget", "verification_command", "done_when", "stop_when", "pending", "running", "done", "partial", "blocked", "unverified", "out_of_scope", "blocked_by", "demo_or_verify", "business_value", "integration_owner", "dependency_status")) {
+    if (-not (($module + "`n" + $readme + "`n" + (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "templates/slice-contract-template.md")) + "`n" + (Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "references/complexity-budget.md"))).Contains($pattern))) {
         throw "Missing required pattern for ${skillName}: $pattern"
     }
 }

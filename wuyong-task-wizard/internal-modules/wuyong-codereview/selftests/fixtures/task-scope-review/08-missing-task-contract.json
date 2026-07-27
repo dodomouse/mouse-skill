@@ -1,0 +1,23 @@
+{
+  "expected": {
+    "combined_status": "inconclusive",
+    "compliance_status": "inconclusive",
+    "finding_types": [
+      "task_contract_unavailable"
+    ],
+    "rule_ids": [
+      "TASK_SCOPE_TASK_CONTRACT_UNAVAILABLE"
+    ],
+    "semantic_markers": []
+  },
+  "fixture_id": "missing-task-contract",
+  "input": {
+    "scope_audit": {
+      "actual_changed_files": [],
+      "changed_file_claim_matches": true,
+      "claimed_changed_files": [],
+      "file_results": [],
+      "status": "in_scope"
+    }
+  }
+}

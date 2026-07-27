@@ -21,6 +21,7 @@ from scope_guard import (
     create_session,
     evaluate_scope_lock,
     git_scope,
+    update_existing_session,
 )
 
 
@@ -391,6 +392,34 @@ def main() -> int:
             }
         }
         contract["no_touch"] = ["vendor/"]
+        semantic_contract = deepcopy(contract)
+        semantic_contract.update(
+            {
+                "primary_output": "updated login behavior",
+                "in_scope": ["src/login/button.py"],
+                "out_of_scope": ["other/module.py"],
+                "constraints": ["preserve the public API"],
+                "assumptions": ["tests describe the baseline"],
+            }
+        )
+        try:
+            semantic_created = create_session(
+                repository,
+                semantic_contract,
+                session_root=session_root,
+            )
+        except ScopeGuardError:
+            problems.append(
+                "optional semantic Scope Contract fields were rejected"
+            )
+        else:
+            git_scope.close_scope_session(
+                git_scope.load_scope_session(
+                    semantic_created["scope_session_id"],
+                    session_root,
+                ),
+                session_root,
+            )
         preloaded = deepcopy(contract)
         preloaded["authorized_scope_expansions"] = ["other/module.py"]
         try:
@@ -399,6 +428,29 @@ def main() -> int:
             pass
         else:
             problems.append("create-session must reject preloaded expansion claims")
+        preloaded_decision = deepcopy(contract)
+        preloaded_decision["resolved_decisions"] = [
+            {
+                "decision_id": "preloaded",
+                "category": "scope_boundary",
+                "selected_option": "expand",
+                "dedupe_key": "scope:preloaded",
+                "authorization_reference": "user-turn:preloaded",
+                "scope_session_id": "caller-invented",
+            }
+        ]
+        try:
+            create_session(
+                repository,
+                preloaded_decision,
+                session_root=session_root,
+            )
+        except ScopeGuardError:
+            pass
+        else:
+            problems.append(
+                "create-session must reject preloaded resolved decisions"
+            )
 
         invalid_contracts = [
             (
@@ -434,12 +486,77 @@ def main() -> int:
 
         created = create_session(repository, contract, session_root=session_root)
         session_id = str(created["scope_session_id"])
+        bypass_contract = deepcopy(contract)
+        bypass_contract["expected_write_paths"].append("other/module.py")
+        bypass_contract["change_budget"]["expected_files"].append(
+            "other/module.py"
+        )
+        bypass_contract["change_budget"][
+            "expected_module_roots"
+        ].append("other")
+        bypass_contract["change_budget"]["expected_module_count"] = 2
+        bypass = create_session(
+            repository,
+            bypass_contract,
+            session_root=session_root,
+        )
+        if (
+            bypass.get("status") != "blocked"
+            or bypass.get("reason")
+            != "existing_scope_session_requires_update"
+            or bypass.get("scope_session_id") != session_id
+        ):
+            problems.append(
+                "same-root new Session bypassed update-existing-session"
+            )
         session_case_sensitive = bool(
             git_scope.load_scope_session(
                 session_id, session_root
             )["scope_baseline"].get("case_sensitive", True)
         )
         reference = "user-turn:scope-expansion-selftest"
+        unauthorized_contract = deepcopy(contract)
+        unauthorized_contract["expected_write_paths"].append(
+            "unapproved/module.py"
+        )
+        unauthorized_contract["change_budget"]["expected_files"].append(
+            "unapproved/module.py"
+        )
+        unauthorized_contract["change_budget"][
+            "expected_module_roots"
+        ].append("unapproved")
+        unauthorized_contract["change_budget"]["expected_module_count"] = 2
+        unauthorized_update = update_existing_session(
+            session_id,
+            {
+                "scope_contract_sha256": created[
+                    "scope_contract_sha256"
+                ],
+                "updated_scope_contract": unauthorized_contract,
+                "resolved_decision": {
+                    "decision_id": "unapproved",
+                    "category": "scope_boundary",
+                    "selected_option": "expand",
+                    "dedupe_key": "scope:unapproved",
+                    "authorization_reference": "user-turn:unapproved",
+                },
+            },
+            session_root=session_root,
+        )
+        unchanged_session = git_scope.load_scope_session(
+            session_id,
+            session_root,
+        )
+        if (
+            unauthorized_update.get("status") != "blocked"
+            or unauthorized_update.get("reason")
+            != "scope_expansion_not_authorized"
+            or unchanged_session.get("scope_contract_sha256")
+            != created["scope_contract_sha256"]
+        ):
+            problems.append(
+                "unapproved update-existing-session changed Scope Contract"
+            )
         expansion = authorize_expansion(
             session_id,
             {
@@ -449,6 +566,52 @@ def main() -> int:
             },
             session_root=session_root,
         )
+        updated_contract = deepcopy(contract)
+        updated_contract["expected_write_paths"].append("other/module.py")
+        updated_contract["change_budget"]["expected_files"].append(
+            "other/module.py"
+        )
+        updated_contract["change_budget"][
+            "expected_module_roots"
+        ].append("other")
+        updated_contract["change_budget"]["expected_module_count"] = 2
+        bound_update = update_existing_session(
+            session_id,
+            {
+                "scope_contract_sha256": created[
+                    "scope_contract_sha256"
+                ],
+                "updated_scope_contract": updated_contract,
+                "resolved_decision": {
+                    "decision_id": "scope-expansion-selftest",
+                    "category": "scope_boundary",
+                    "selected_option": "include-other-module",
+                    "dedupe_key": "scope:other-module",
+                    "authorization_reference": reference,
+                },
+            },
+            session_root=session_root,
+        )
+        bound_session = git_scope.load_scope_session(
+            session_id,
+            session_root,
+        )
+        bound_decisions = (
+            bound_session.get("scope_contract", {}).get(
+                "resolved_decisions"
+            )
+            or []
+        )
+        if (
+            bound_update.get("status") != "in_scope"
+            or bound_update.get("scope_contract_sha256")
+            == created["scope_contract_sha256"]
+            or not bound_decisions
+            or bound_decisions[0].get("scope_session_id") != session_id
+        ):
+            problems.append(
+                "resolved decision was not bound to the existing Scope Session"
+            )
         repeated_expansion = authorize_expansion(
             session_id,
             {
@@ -502,6 +665,18 @@ def main() -> int:
             mismatched_mapping,
             session_root=session_root,
         )
+        expanded_file = repository / "other" / "module.py"
+        expanded_file.parent.mkdir(parents=True)
+        expanded_file.write_text(
+            "changed_before_path_authorization = True\n",
+            encoding="utf-8",
+        )
+        postwrite_path_authorization = authorize_path(
+            session_id,
+            mapping,
+            session_root=session_root,
+        )
+        expanded_file.unlink()
         path_authorization = authorize_path(
             session_id,
             mapping,
@@ -533,6 +708,14 @@ def main() -> int:
             problems.append("authorize-expansion must not bypass no_touch")
         if mismatched_authorization["status"] != "scope_expansion_required":
             problems.append("path authorization must match the Session reference")
+        if (
+            postwrite_path_authorization["status"] != "blocked"
+            or postwrite_path_authorization.get("reason")
+            != "path_already_changed_before_authorization"
+        ):
+            problems.append(
+                "updated expanded path accepted post-write path authorization"
+            )
         if path_authorization["status"] != "in_scope":
             problems.append("expanded path must pass prewrite path authorization")
         serialized_session = git_scope.load_scope_session(
@@ -558,8 +741,6 @@ def main() -> int:
             problems.append(
                 "Session serialization lost expansion/path authorization evidence"
             )
-        expanded_file = repository / "other" / "module.py"
-        expanded_file.parent.mkdir(parents=True)
         expanded_file.write_text("value = 1\n", encoding="utf-8")
         audit = audit_diff(
             session_id,

@@ -1,0 +1,68 @@
+{
+  "expected": {
+    "combined_status": "fail",
+    "compliance_status": "non_compliant",
+    "finding_types": [
+      "acceptance_partial",
+      "unrequested_behavior",
+      "out_of_scope_change"
+    ],
+    "rule_ids": [
+      "TASK_SCOPE_ACCEPTANCE_PARTIAL",
+      "TASK_SCOPE_UNREQUESTED_BEHAVIOR",
+      "TASK_SCOPE_OUT_OF_SCOPE_HUNK"
+    ],
+    "semantic_markers": [
+      "out_of_scope"
+    ]
+  },
+  "fixture_id": "global-pass-task-fail",
+  "input": {
+    "global_review_result": {
+      "findings": [],
+      "status": "pass"
+    },
+    "scope_audit": {
+      "actual_changed_files": [
+        "src/login.py"
+      ],
+      "changed_file_claim_matches": true,
+      "claimed_changed_files": [
+        "src/login.py"
+      ],
+      "file_results": [
+        {
+          "acceptance_id": "A1",
+          "file": "src/login.py",
+          "reason": "initial_scope",
+          "status": "in_scope"
+        }
+      ],
+      "status": "in_scope"
+    },
+    "semantic_hunks": [
+      {
+        "acceptance_id": "",
+        "authorized_path": true,
+        "file": "src/login.py",
+        "hunk_id": "hunk-extra-behavior",
+        "marker": "out_of_scope",
+        "summary": "Adds fallback behavior that the task did not request",
+        "tags": [
+          "unrequested_behavior"
+        ]
+      }
+    ],
+    "task_contract": {
+      "acceptance": [
+        {
+          "criterion": "Login retry succeeds and preserves the original error",
+          "id": "A1",
+          "observed_behavior": "Retry succeeds but replaces the original error",
+          "status": "partial"
+        }
+      ],
+      "primary_goal": "Fix login retry"
+    }
+  }
+}

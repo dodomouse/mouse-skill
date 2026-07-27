@@ -24,7 +24,7 @@ TEMPLATE_ROOT = MODULE_ROOT / "templates"
 MODULE_ID = "wuyong-task-init"
 MODULE_VERSION = (MODULE_ROOT / "VERSION").read_text(encoding="utf-8").strip()
 SCHEMA_VERSION = "1.0"
-MANAGED_SECTION_VERSION = "1.0"
+MANAGED_SECTION_VERSION = "1.1"
 
 PROFILE_PATH = "project.agent-profile.json"
 SCOPE_PATH = "project.scope-policy.yaml"
@@ -97,6 +97,39 @@ SOURCE_DIR_NAMES = {
     "src",
 }
 TEST_DIR_NAMES = {"test", "tests", "__tests__"}
+GLOSSARY_FILENAMES = {
+    "domain-glossary.md",
+    "domain-language.md",
+    "glossary.md",
+    "terminology.md",
+    "ubiquitous-language.md",
+}
+DOMAIN_CONTEXT_FILENAMES = {
+    "business-context.md",
+    "context.md",
+    "domain-context.md",
+    "domain-concepts.md",
+    "domain-description.md",
+    "domain-model.md",
+    "domain-overview.md",
+    "domain.md",
+    "业务术语.md",
+    "术语表.md",
+    "领域模型.md",
+    "领域概览.md",
+    "领域说明.md",
+}
+DECISION_DIRECTORY_NAMES = {
+    "adr",
+    "adrs",
+    "architecture-decision-records",
+    "decisions",
+}
+DECISION_RECORD_CONDITIONS = (
+    "durable_impact",
+    "real_alternatives_and_tradeoffs",
+    "future_rationale_value",
+)
 LANGUAGE_EXTENSIONS = {
     ".c": "C",
     ".cc": "C++",
@@ -599,6 +632,257 @@ def categorize_source(relative: str) -> str:
     return "documentation"
 
 
+def is_glossary_path(relative: str) -> bool:
+    return PurePosixPath(relative).name.lower() in GLOSSARY_FILENAMES
+
+
+def domain_language_source_kind(relative: str) -> str | None:
+    name = PurePosixPath(relative).name.lower()
+    if name in GLOSSARY_FILENAMES:
+        return "unified-glossary"
+    if name == "context.md":
+        return "project-context"
+    if name in DOMAIN_CONTEXT_FILENAMES:
+        return "domain-description"
+    return None
+
+
+def is_domain_language_source_path(relative: str) -> bool:
+    return domain_language_source_kind(relative) is not None
+
+
+def decision_record_root(relative: str) -> str | None:
+    path = PurePosixPath(relative)
+    lower_parts = [part.lower() for part in path.parts]
+    for index, part in enumerate(lower_parts[:-1]):
+        if part in DECISION_DIRECTORY_NAMES:
+            return PurePosixPath(*path.parts[: index + 1]).as_posix()
+    lower_name = path.name.lower()
+    if lower_name == "decisions.md" or re.match(r"^adr[-_.]?\d", lower_name):
+        parent = path.parent.as_posix()
+        return parent if parent != "." else "."
+    return None
+
+
+def is_decision_record_path(relative: str) -> bool:
+    return (
+        PurePosixPath(relative).suffix.lower() in {".md", ".markdown"}
+        and decision_record_root(relative) is not None
+    )
+
+
+def markdown_heading_sections(text: str) -> tuple[str, dict[str, str]]:
+    title_match = re.search(r"(?m)^#\s+(.+?)\s*$", text)
+    title = title_match.group(1).strip() if title_match else ""
+    heading_pattern = re.compile(
+        r"(?im)^#{2,6}\s+(context|decision|consequences)\s*$"
+    )
+    headings = list(heading_pattern.finditer(text))
+    sections: dict[str, str] = {}
+    any_heading = re.compile(r"(?m)^#{1,6}\s+")
+    for heading in headings:
+        tail = text[heading.end() :]
+        next_heading = any_heading.search(tail)
+        body = tail[: next_heading.start()] if next_heading else tail
+        body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL).strip()
+        sections[heading.group(1).lower()] = body
+    return title, sections
+
+
+def decision_record_required(
+    *,
+    durable_impact: bool,
+    real_alternatives_and_tradeoffs: bool,
+    future_rationale_value: bool,
+) -> bool:
+    return bool(
+        durable_impact
+        and real_alternatives_and_tradeoffs
+        and future_rationale_value
+    )
+
+
+def build_domain_language_projection(
+    project_root: Path,
+    files: list[Path],
+    business_map_root: str,
+    business_map_config: str | None = None,
+    business_integration: dict[str, Any] | None = None,
+    candidate_paths: Iterable[str] = (),
+) -> dict[str, Any]:
+    references: dict[str, dict[str, Any]] = {}
+    available_candidates = set(candidate_paths)
+    normalized_business_root = business_map_root.rstrip("/")
+    for path in files:
+        relative = relative_to_root(path, project_root)
+        source_kind = domain_language_source_kind(relative)
+        if source_kind is not None and not path_matches(relative, normalized_business_root):
+            references[relative] = {
+                "path": relative,
+                "kind": source_kind,
+                "confidence": "unverified",
+            }
+
+    config_relative = business_map_config or f"{normalized_business_root}/kb-config.yml"
+    integration_index = (
+        str(business_integration.get("index") or "")
+        if isinstance(business_integration, dict)
+        else ""
+    )
+    business_candidates = [
+        (config_relative, "business-map-config"),
+        (integration_index or f"{normalized_business_root}/README.md", "business-map-index"),
+    ]
+    business_reference_found = False
+    for relative, kind in business_candidates:
+        if not relative:
+            continue
+        try:
+            candidate = checked_project_input(project_root, relative)
+        except TaskInitError:
+            continue
+        if candidate.is_file() or relative in available_candidates:
+            references[relative] = {
+                "path": relative,
+                "kind": kind,
+                "confidence": "unverified",
+            }
+            business_reference_found = True
+
+    if business_reference_found:
+        source_of_truth = "business-map"
+        status = (
+            str(business_integration.get("status") or "referenced")
+            if isinstance(business_integration, dict)
+            else "referenced"
+        )
+    elif references:
+        source_of_truth = "project-domain-language"
+        status = "referenced"
+    else:
+        source_of_truth = "none"
+        status = "not_found"
+    return {
+        "projectionOnly": True,
+        "status": status,
+        "sourceOfTruth": source_of_truth,
+        "references": [references[path] for path in sorted(references)],
+    }
+
+
+def build_decision_records_projection(
+    project_root: Path,
+    files: list[Path],
+) -> dict[str, Any]:
+    roots: set[str] = set()
+    references: list[dict[str, Any]] = []
+    review_required: list[dict[str, Any]] = []
+    required_sections = ("context", "decision", "consequences")
+    for path in files:
+        relative = relative_to_root(path, project_root)
+        root = decision_record_root(relative)
+        if root is None or not is_decision_record_path(relative):
+            continue
+        roots.add(root)
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            review_required.append(
+                {
+                    "path": relative,
+                    "missingSections": list(required_sections),
+                    "reason": "unreadable",
+                }
+            )
+            continue
+        title, sections = markdown_heading_sections(text)
+        missing = [
+            section
+            for section in required_sections
+            if not sections.get(section, "").strip()
+        ]
+        if not title:
+            missing.insert(0, "title")
+        if missing:
+            review_required.append(
+                {
+                    "path": relative,
+                    "missingSections": missing,
+                    "reason": "incomplete",
+                }
+            )
+            continue
+        references.append(
+            {
+                "path": relative,
+                "title": title,
+                "kind": "decision-record",
+                "confidence": "unverified",
+                "evidenceReferences": [relative],
+            }
+        )
+    if review_required:
+        status = "review_required"
+    elif references:
+        status = "referenced"
+    else:
+        status = "not_found"
+    return {
+        "status": status,
+        "policy": "three-condition-v1",
+        "mode": "all",
+        "conditions": list(DECISION_RECORD_CONDITIONS),
+        "placeholderPolicy": "do_not_create",
+        "roots": sorted(roots),
+        "references": sorted(references, key=lambda item: item["path"]),
+        "reviewRequiredCandidates": sorted(
+            review_required,
+            key=lambda item: item["path"],
+        ),
+    }
+
+
+def build_profile_projection_freshness(
+    profile: dict[str, Any],
+    source_fingerprints: dict[str, str],
+    business_tree_digest: str,
+) -> dict[str, str]:
+    glossary_fingerprints = {
+        relative: digest
+        for relative, digest in source_fingerprints.items()
+        if is_domain_language_source_path(relative)
+    }
+    decision_fingerprints = {
+        relative: digest
+        for relative, digest in source_fingerprints.items()
+        if is_decision_record_path(relative)
+    }
+    knowledge = profile.get("knowledge")
+    knowledge = knowledge if isinstance(knowledge, dict) else {}
+    projections = {
+        "domainLanguage": (
+            knowledge.get("domainLanguage")
+            if isinstance(knowledge.get("domainLanguage"), dict)
+            else {}
+        ),
+        "decisionRecords": (
+            knowledge.get("decisionRecords")
+            if isinstance(knowledge.get("decisionRecords"), dict)
+            else {}
+        ),
+    }
+    return {
+        "domainLanguageSourceDigest": digest_mapping(
+            {
+                **glossary_fingerprints,
+                "@business-map": business_tree_digest,
+            }
+        ),
+        "decisionRecordsSourceDigest": digest_mapping(decision_fingerprints),
+        "profileProjectionDigest": sha256_bytes(json_bytes(projections)),
+    }
+
+
 def build_source_snapshot(project_root: Path, files: list[Path]) -> dict[str, Any]:
     fingerprints: dict[str, str] = {}
     categories: dict[str, str] = {}
@@ -847,6 +1131,8 @@ def build_project_profile(
     catalog: dict[str, Any],
     generated_at: str,
     business_map_root: str = "docs/knowledge",
+    business_map_config: str | None = None,
+    business_integration: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     languages = detect_languages(project_root, files)
     frameworks = detect_frameworks(project_root, files)
@@ -917,6 +1203,14 @@ def build_project_profile(
                 "codeMap": "unverified",
                 "businessMap": "unverified",
             },
+            "domainLanguage": build_domain_language_projection(
+                project_root,
+                files,
+                business_map_root,
+                business_map_config,
+                business_integration,
+            ),
+            "decisionRecords": build_decision_records_projection(project_root, files),
         },
         "evidence": {
             "sourceRevision": primary_revision,
@@ -1010,14 +1304,32 @@ def build_verification_profile(
 def managed_agents_section(
     high_risk_paths: list[str],
     business_map_root: str = "docs/knowledge",
+    newline: str = "\n",
 ) -> str:
     template = (TEMPLATE_ROOT / "agents-md-managed-section-template.md").read_text(encoding="utf-8")
     rendered_paths = ", ".join(f"`{item}`" for item in high_risk_paths) or "`none_detected`（review_required）"
-    return (
+    rendered = (
         template.replace("{{HIGH_RISK_PATHS}}", rendered_paths)
         .replace("{{BUSINESS_MAP_ROOT}}", business_map_root)
         .strip()
     )
+    return rendered.replace("\n", newline)
+
+
+def read_utf8_preserving_bytes(path: Path) -> str:
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def preferred_newline(content: str) -> str:
+    crlf_count = content.count("\r\n")
+    lone_lf_count = content.count("\n") - crlf_count
+    return "\r\n" if crlf_count > lone_lf_count else "\n"
+
+
+def managed_section_sha256(content: str) -> str:
+    canonical = content.replace("\r\n", "\n").replace("\r", "\n")
+    return sha256_bytes(canonical.encode("utf-8"))
 
 
 def split_managed_agents(content: str) -> tuple[str | None, str]:
@@ -1043,23 +1355,29 @@ def merge_agents_content(
     high_risk_paths: list[str],
     business_map_root: str = "docs/knowledge",
 ) -> tuple[str, dict[str, Any]]:
-    old_managed, outside = split_managed_agents(existing)
-    new_managed = managed_agents_section(high_risk_paths, business_map_root)
-    normalized_outside = f"{outside.rstrip()}\n" if outside.strip() else ""
+    old_managed, _ = split_managed_agents(existing)
+    newline = preferred_newline(existing)
+    new_managed = managed_agents_section(high_risk_paths, business_map_root, newline)
     if old_managed is None:
-        prefix = existing.rstrip()
-        merged = f"{prefix}\n\n{new_managed}\n" if prefix else f"{new_managed}\n"
+        if not existing:
+            separator = ""
+        elif existing.endswith(newline + newline):
+            separator = ""
+        elif existing.endswith(newline):
+            separator = newline
+        else:
+            separator = newline + newline
+        merged = f"{existing}{separator}{new_managed}{newline}"
     else:
         start = existing.index(AGENTS_BEGIN)
         end = existing.index(AGENTS_END) + len(AGENTS_END)
         merged = existing[:start] + new_managed + existing[end:]
-        if not merged.endswith("\n"):
-            merged += "\n"
+    _, merged_outside = split_managed_agents(merged)
     return merged, {
         "version": MANAGED_SECTION_VERSION,
         "beforeSha256": sha256_bytes(existing.encode("utf-8")),
-        "outsideSha256": sha256_bytes(normalized_outside.encode("utf-8")),
-        "managedSectionSha256": sha256_bytes(new_managed.encode("utf-8")),
+        "outsideSha256": sha256_bytes(merged_outside.encode("utf-8")),
+        "managedSectionSha256": managed_section_sha256(new_managed),
     }
 
 
@@ -1808,7 +2126,7 @@ def verify_owned_file_conflicts(
         if not path.exists():
             continue
         if relative == "AGENTS.md":
-            content = path.read_text(encoding="utf-8-sig")
+            content = read_utf8_preserving_bytes(path)
             managed, _ = split_managed_agents(content)
             if managed is None:
                 continue
@@ -1822,7 +2140,7 @@ def verify_owned_file_conflicts(
                     "existing_target_conflict",
                     "AGENTS.md contains an unmanaged task-init marker section",
                 )
-            if sha256_bytes(managed.encode("utf-8")) != expected:
+            if managed_section_sha256(managed) != expected:
                 raise TaskInitError(
                     "dirty_target_conflict",
                     "AGENTS.md managed section changed since the last manifest",
@@ -1944,6 +2262,7 @@ def initialize_or_refresh(
         catalog,
         generated_at,
         business_map_root,
+        business_map_config,
     )
     scope_policy = build_scope_policy(boundaries, no_touch)
     verification = build_verification_profile(project_root, files, catalog)
@@ -1991,6 +2310,14 @@ def initialize_or_refresh(
         "codeMap": code_integration["status"],
         "businessMap": business_integration["status"],
     }
+    profile["knowledge"]["domainLanguage"] = build_domain_language_projection(
+        project_root,
+        files,
+        business_map_root,
+        business_map_config,
+        business_integration,
+        business_artifacts,
+    )
     candidate_writes: dict[str, bytes] = {}
     if selected("project-profile"):
         candidate_writes[PROFILE_PATH] = json_bytes(profile)
@@ -2015,7 +2342,7 @@ def initialize_or_refresh(
     )
     if agents_write_authorized:
         agents_path = checked_project_input(project_root, "AGENTS.md")
-        existing_agents = agents_path.read_text(encoding="utf-8-sig") if agents_path.exists() else ""
+        existing_agents = read_utf8_preserving_bytes(agents_path) if agents_path.exists() else ""
         merged_agents, merge_info = merge_agents_content(
             existing_agents,
             boundaries["high_risk"],
@@ -2082,6 +2409,24 @@ def initialize_or_refresh(
         code_integration,
         business_integration,
     )
+    current_projection_freshness = build_profile_projection_freshness(
+        profile,
+        source_snapshot["fingerprints"],
+        str(freshness_inputs["businessMap"].get("treeDigest") or ""),
+    )
+    old_freshness = old_manifest.get("freshness") if old_manifest else {}
+    old_freshness = old_freshness if isinstance(old_freshness, dict) else {}
+    old_freshness_inputs = (
+        old_freshness.get("inputs")
+        if isinstance(old_freshness.get("inputs"), dict)
+        else {}
+    )
+    old_profile_projection = old_freshness_inputs.get("profileProjection")
+    if action == "refresh" and not selected("project-profile"):
+        if isinstance(old_profile_projection, dict):
+            freshness_inputs["profileProjection"] = old_profile_projection
+    else:
+        freshness_inputs["profileProjection"] = current_projection_freshness
     manifest = {
         "schemaVersion": SCHEMA_VERSION,
         "module": {
@@ -2375,11 +2720,11 @@ def freshness_report(project_root: Path) -> tuple[dict[str, Any], int]:
         agents_path = checked_project_input(project_root, "AGENTS.md")
         if agents_path.is_file():
             try:
-                managed, _ = split_managed_agents(agents_path.read_text(encoding="utf-8-sig"))
+                managed, _ = split_managed_agents(read_utf8_preserving_bytes(agents_path))
             except TaskInitError:
                 managed = None
             current_agents["managedSectionSha256"] = (
-                sha256_bytes(managed.encode("utf-8")) if managed else ""
+                managed_section_sha256(managed) if managed else ""
             )
         else:
             current_agents["managedSectionSha256"] = ""
@@ -2388,6 +2733,36 @@ def freshness_report(project_root: Path) -> tuple[dict[str, Any], int]:
         business_root,
         business_config,
         current_agents,
+    )
+    integrations = manifest.get("integrations")
+    integrations = integrations if isinstance(integrations, dict) else {}
+    business_integration = integrations.get("businessMap")
+    business_integration = (
+        business_integration if isinstance(business_integration, dict) else None
+    )
+    current_files = [
+        checked_project_input(project_root, relative)
+        for relative in sorted(current_fingerprints)
+    ]
+    current_projection_profile = {
+        "knowledge": {
+            "domainLanguage": build_domain_language_projection(
+                project_root,
+                current_files,
+                business_root,
+                business_config,
+                business_integration,
+            ),
+            "decisionRecords": build_decision_records_projection(
+                project_root,
+                current_files,
+            ),
+        },
+    }
+    current_domain_inputs["profileProjection"] = build_profile_projection_freshness(
+        current_projection_profile,
+        current_fingerprints,
+        str(current_domain_inputs["businessMap"].get("treeDigest") or ""),
     )
     freshness = manifest.get("freshness")
     freshness = freshness if isinstance(freshness, dict) else {}
@@ -2401,7 +2776,7 @@ def freshness_report(project_root: Path) -> tuple[dict[str, Any], int]:
         domain_changes.append("module-version")
     if agents.get("authorized") is True and agents.get("version") != MANAGED_SECTION_VERSION:
         domain_changes.append("agents-version")
-    for name in ("codeMap", "businessMap", "agents"):
+    for name in ("codeMap", "businessMap", "agents", "profileProjection"):
         if previous_domain_inputs.get(name) != current_domain_inputs.get(name):
             domain_changes.append(name)
     critical_categories = {"build", "ci", "module", "api", "schema", "tests"}
@@ -2730,13 +3105,13 @@ def validate_project_init(project_root: Path, *, strict: bool) -> tuple[dict[str
             integrity_errors.append("AGENTS.md is missing despite managed authorization")
         else:
             try:
-                managed, _ = split_managed_agents(agents_path.read_text(encoding="utf-8-sig"))
+                managed, _ = split_managed_agents(read_utf8_preserving_bytes(agents_path))
             except TaskInitError as exc:
                 integrity_errors.append(f"AGENTS.md: {exc.code}")
             else:
                 if managed is None:
                     integrity_errors.append("AGENTS.md managed section is missing")
-                elif sha256_bytes(managed.encode("utf-8")) != agents.get("managedSectionSha256"):
+                elif managed_section_sha256(managed) != agents.get("managedSectionSha256"):
                     integrity_errors.append("AGENTS.md managed section digest mismatch")
     else:
         warnings.append("AGENTS.md managed section was not authorized")

@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-07-27T07:36:03Z",
+  "generated_at": "2026-07-27T10:44:29Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -21,7 +21,7 @@
       "public_entry": true,
       "public_modifier": false,
       "requires_user_confirmation": [
-        "material business decision",
+        "material business decision that remains unresolved after evidence-first repository inspection",
         "material scope expansion outside the initial Scope Lock",
         "repository-external or production boundary",
         "credential, irreversible migration, paid service or destructive data boundary",
@@ -30,10 +30,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:0cdad9d0e59383a6817f23c33b0d6358dd911f4a521f34dd0e609c8c13b516f2",
+      "source_hash": "sha256:55f52b2f1b5cdb8b24b37bff0d3fa6d431d6875ff4e598f6cf89065f95105c72",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "3.6",
+      "version": "3.7",
       "wizard_branches": []
     },
     {

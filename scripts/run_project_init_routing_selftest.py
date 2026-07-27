@@ -52,6 +52,11 @@ def assert_project_init(
     expect(problems, f"{label} mode", result.get("project_mode"), mode)
     expect(problems, f"{label} execution", result.get("execution_mode"), "direct-execution")
     expect(problems, f"{label} public menu", result.get("public_menu_count"), 0)
+    interaction = result.get("interaction_policy", {})
+    expect(problems, f"{label} default interactions", interaction.get("default"), 0)
+    expect(problems, f"{label} maximum interactions", interaction.get("maximum"), 10)
+    expect(problems, f"{label} current interactions", interaction.get("current"), 0)
+    expect(problems, f"{label} interaction session", interaction.get("session_required"), False)
     if TASK_INIT_MODULE not in result.get("optional_modules", []):
         problems.append(f"{label}: task-init module was not selected")
 

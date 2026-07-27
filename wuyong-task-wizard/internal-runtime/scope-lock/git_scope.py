@@ -22,6 +22,7 @@ SESSION_ROOT_ENV = "WUYONG_SCOPE_SESSION_ROOT"
 SESSION_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 SESSION_LOCK_TIMEOUT_SECONDS = 1.0
 SESSION_LOCK_POLL_SECONDS = 0.01
+REPOSITORY_INDEX_SCHEMA_VERSION = 1
 VOLATILE_IGNORED_SEGMENTS = frozenset(
     {
         ".gradle",
@@ -778,6 +779,25 @@ def session_root(value: Path | None = None) -> Path:
     return raw.resolve()
 
 
+def repository_index_root() -> Path:
+    """Return the process-independent index root for canonical repositories."""
+
+    root = (
+        Path(tempfile.gettempdir()) / "wuyong-scope-repository-index"
+    ).resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        root.chmod(0o700)
+    except OSError:
+        pass
+    return root
+
+
+def _repository_index_path(repository: Path) -> Path:
+    repository_key = sha256_value(str(repository.resolve()))
+    return repository_index_root() / f"{repository_key}.json"
+
+
 def _session_path(session_id: str, root: Path | None = None) -> Path:
     if not SESSION_ID_PATTERN.fullmatch(session_id):
         raise GitScopeError("invalid scope_session_id")
@@ -890,6 +910,218 @@ def _with_integrity(session: dict[str, Any]) -> dict[str, Any]:
     return session
 
 
+def _repository_index_record(
+    path: Path,
+    repository: Path,
+) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise GitScopeError(
+            "canonical repository Scope Session index is invalid"
+        ) from exc
+    if not isinstance(payload, dict):
+        raise GitScopeError(
+            "canonical repository Scope Session index is invalid"
+        )
+    expected_fields = {
+        "schema_version",
+        "repository_root",
+        "session_id",
+        "session_root",
+        "index_integrity_sha256",
+    }
+    if set(payload) != expected_fields:
+        raise GitScopeError(
+            "canonical repository Scope Session index is invalid"
+        )
+    expected_integrity = payload.pop("index_integrity_sha256", None)
+    observed_integrity = sha256_value(payload)
+    payload["index_integrity_sha256"] = expected_integrity
+    try:
+        indexed_repository = Path(
+            str(payload.get("repository_root") or "")
+        ).resolve()
+        indexed_root = Path(
+            str(payload.get("session_root") or "")
+        ).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise GitScopeError(
+            "canonical repository Scope Session index is invalid"
+        ) from exc
+    if (
+        payload.get("schema_version") != REPOSITORY_INDEX_SCHEMA_VERSION
+        or indexed_repository != repository.resolve()
+        or not SESSION_ID_PATTERN.fullmatch(
+            str(payload.get("session_id") or "")
+        )
+        or not isinstance(expected_integrity, str)
+        or expected_integrity != observed_integrity
+    ):
+        raise GitScopeError(
+            "canonical repository Scope Session index is invalid"
+        )
+    payload["repository_root"] = str(indexed_repository)
+    payload["session_root"] = str(indexed_root)
+    return payload
+
+
+def _indexed_active_scope_session(
+    repository: Path,
+    index_path: Path,
+) -> dict[str, Any] | None:
+    record = _repository_index_record(index_path, repository)
+    if record is None:
+        return None
+    session_id = str(record["session_id"])
+    indexed_root = Path(str(record["session_root"]))
+    indexed_path = _session_path(session_id, indexed_root)
+    if not indexed_path.exists():
+        index_path.unlink()
+        return None
+    payload = _validated_session_payload(
+        indexed_path,
+        session_id,
+        require_active=False,
+    )
+    if (
+        payload.get("status") != "active"
+        or Path(str(payload.get("repository_root") or "")).resolve()
+        != repository.resolve()
+    ):
+        raise GitScopeError(
+            "canonical repository Scope Session index is invalid"
+        )
+    return payload
+
+
+def _write_repository_index(
+    repository: Path,
+    session_id: str,
+    root: Path,
+) -> None:
+    record = {
+        "schema_version": REPOSITORY_INDEX_SCHEMA_VERSION,
+        "repository_root": str(repository.resolve()),
+        "session_id": session_id,
+        "session_root": str(root.resolve()),
+    }
+    record["index_integrity_sha256"] = sha256_value(record)
+    _atomic_write_session(
+        _repository_index_path(repository),
+        record,
+    )
+
+
+def _active_scope_session_for_repository(
+    repository: Path,
+    root: Path,
+) -> dict[str, Any] | None:
+    canonical_repository = repository.resolve()
+    if not root.exists():
+        return None
+    for path in sorted(root.glob("*.json")):
+        session_id = path.stem
+        if not SESSION_ID_PATTERN.fullmatch(session_id):
+            continue
+        try:
+            payload = _validated_session_payload(
+                path,
+                session_id,
+                require_active=False,
+            )
+        except GitScopeError:
+            try:
+                untrusted = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if (
+                isinstance(untrusted, Mapping)
+                and untrusted.get("repository_root")
+                and Path(str(untrusted["repository_root"])).resolve()
+                == canonical_repository
+            ):
+                raise GitScopeError(
+                    "existing Scope Session for repository is invalid"
+                )
+            continue
+        if (
+            payload.get("status") == "active"
+            and Path(str(payload.get("repository_root") or "")).resolve()
+            == canonical_repository
+        ):
+            return payload
+    return None
+
+
+def _create_scope_session_record(
+    baseline: Mapping[str, Any],
+    repository_path: Path,
+    contract: Mapping[str, Any],
+    root: Path | None,
+) -> dict[str, Any]:
+    session_id = uuid.uuid4().hex
+    scope_fields = {
+        key: contract.get(key)
+        for key in (
+            "primary_goal",
+            "primary_output",
+            "acceptance",
+            "expected_write_paths",
+            "expected_write_roots",
+            "no_touch",
+            "in_scope",
+            "out_of_scope",
+            "constraints",
+            "assumptions",
+            "authorized_dirty_files",
+            "authorized_dirty_file_reason",
+            "authorized_scope_expansions",
+            "resolved_decisions",
+            "change_budget",
+        )
+        if key in contract
+    }
+    session = {
+        "session_id": session_id,
+        "status": "active",
+        "repository_root": str(repository_path),
+        "baseline_head_sha": baseline["head_sha"],
+        "baseline_dirty_snapshot_hash": sha256_value(
+            {
+                "dirty": baseline["preexisting_dirty_files"],
+                "states": baseline["file_states"],
+            }
+        ),
+        "baseline_patch_hashes": {
+            path: state["fingerprint"]
+            for path, state in baseline["file_states"].items()
+        },
+        "scope_baseline": dict(baseline),
+        "scope_contract": scope_fields,
+        "scope_contract_sha256": sha256_value(scope_fields),
+        "path_authorizations": {},
+        "created_at": _now(),
+        "created_by_pid": os.getpid(),
+    }
+    save_scope_session(_with_integrity(session), root)
+    return {
+        "status": "in_scope",
+        "scope_baseline_status": "available",
+        "scope_session_id": session_id,
+        "repository_root": str(repository_path),
+        "baseline_head_sha": baseline["head_sha"],
+        "baseline_dirty_snapshot_hash": session[
+            "baseline_dirty_snapshot_hash"
+        ],
+        "scope_contract_sha256": session["scope_contract_sha256"],
+        "preexisting_dirty_files": baseline["preexisting_dirty_files"],
+        "captured_at": baseline["captured_at"],
+    }
+
+
 def create_scope_session(
     repository: Path,
     contract: Mapping[str, Any],
@@ -912,56 +1144,55 @@ def create_scope_session(
         pass
     else:
         raise GitScopeError("Scope Session root must be outside the repository")
-    session_id = uuid.uuid4().hex
-    scope_fields = {
-        key: contract.get(key)
-        for key in (
-            "primary_goal",
-            "acceptance",
-            "expected_write_paths",
-            "expected_write_roots",
-            "no_touch",
-            "authorized_dirty_files",
-            "authorized_dirty_file_reason",
-            "authorized_scope_expansions",
-            "change_budget",
+    repository_index = _repository_index_path(repository_path)
+    with _session_lock(repository_index):
+        existing = _indexed_active_scope_session(
+            repository_path,
+            repository_index,
         )
-        if key in contract
-    }
-    session = {
-        "session_id": session_id,
-        "status": "active",
-        "repository_root": str(repository_path),
-        "baseline_head_sha": baseline["head_sha"],
-        "baseline_dirty_snapshot_hash": sha256_value(
-            {
-                "dirty": baseline["preexisting_dirty_files"],
-                "states": baseline["file_states"],
+        if existing is None:
+            existing = _active_scope_session_for_repository(
+                repository_path,
+                resolved_session_root,
+            )
+        if existing is not None:
+            if not repository_index.exists():
+                _write_repository_index(
+                    repository_path,
+                    str(existing["session_id"]),
+                    resolved_session_root,
+                )
+            return {
+                "status": "blocked",
+                "reason": "existing_scope_session_requires_update",
+                "scope_session_id": existing["session_id"],
+                "repository_root": str(repository_path),
+                "scope_contract_sha256": existing.get(
+                    "scope_contract_sha256"
+                ),
             }
-        ),
-        "baseline_patch_hashes": {
-            path: state["fingerprint"]
-            for path, state in baseline["file_states"].items()
-        },
-        "scope_baseline": baseline,
-        "scope_contract": scope_fields,
-        "scope_contract_sha256": sha256_value(scope_fields),
-        "path_authorizations": {},
-        "created_at": _now(),
-        "created_by_pid": os.getpid(),
-    }
-    save_scope_session(_with_integrity(session), root)
-    return {
-        "status": "in_scope",
-        "scope_baseline_status": "available",
-        "scope_session_id": session_id,
-        "repository_root": str(repository_path),
-        "baseline_head_sha": baseline["head_sha"],
-        "baseline_dirty_snapshot_hash": session["baseline_dirty_snapshot_hash"],
-        "scope_contract_sha256": session["scope_contract_sha256"],
-        "preexisting_dirty_files": baseline["preexisting_dirty_files"],
-        "captured_at": baseline["captured_at"],
-    }
+        created = _create_scope_session_record(
+            baseline,
+            repository_path,
+            contract,
+            root,
+        )
+        try:
+            _write_repository_index(
+                repository_path,
+                str(created["scope_session_id"]),
+                resolved_session_root,
+            )
+        except (GitScopeError, OSError):
+            try:
+                _session_path(
+                    str(created["scope_session_id"]),
+                    resolved_session_root,
+                ).unlink()
+            except FileNotFoundError:
+                pass
+            raise
+        return created
 
 
 def update_scope_session(session: dict[str, Any], root: Path | None = None) -> None:
@@ -999,6 +1230,20 @@ def close_scope_session(session: dict[str, Any], root: Path | None = None) -> No
         if current.get("session_integrity_sha256") != expected_integrity:
             raise GitScopeError("scope session concurrent close detected")
         path.unlink()
+    repository = Path(str(session["repository_root"])).resolve()
+    repository_index = _repository_index_path(repository)
+    with _session_lock(repository_index):
+        record = _repository_index_record(
+            repository_index,
+            repository,
+        )
+        if (
+            record is not None
+            and record.get("session_id") == session_id
+            and Path(str(record.get("session_root"))).resolve()
+            == session_root(root)
+        ):
+            repository_index.unlink()
     session["status"] = "closed"
     session["closed_at"] = _now()
     try:

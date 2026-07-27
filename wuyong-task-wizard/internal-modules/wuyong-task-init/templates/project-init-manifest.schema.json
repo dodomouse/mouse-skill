@@ -44,7 +44,37 @@
       "required": [
         "status",
         "sourceDigest"
-      ]
+      ],
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "properties": {
+            "profileProjection": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "domainLanguageSourceDigest",
+                "decisionRecordsSourceDigest",
+                "profileProjectionDigest"
+              ],
+              "properties": {
+                "domainLanguageSourceDigest": {
+                  "type": "string",
+                  "minLength": 64
+                },
+                "decisionRecordsSourceDigest": {
+                  "type": "string",
+                  "minLength": 64
+                },
+                "profileProjectionDigest": {
+                  "type": "string",
+                  "minLength": 64
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

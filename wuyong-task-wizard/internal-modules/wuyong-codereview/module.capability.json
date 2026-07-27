@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION"
     },
-    "version": "0.5"
+    "version": "0.6"
   },
   "notes": {
-    "human_summary": "Native Codex 风险驱动 review：跨模块、接口、协议、并发/资源/安全、大 diff 与发布强制独立审查；普通小改动做 scoped impact review。",
+    "human_summary": "Native Codex 风险驱动 review，并提供独立确定性的 Task/Scope Compliance preflight；两类 finding 按 union_without_suppression 合并，均不能替代 Verification Gate。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 review target、知识库路径、项目验证命令和读取授权需结合当前任务确认"
@@ -54,6 +54,7 @@
       "review-knowledge/ when present",
       "gh pr view metadata when branch base discovery is needed",
       "codex review output produced by scripts/codex_review.py",
+      "explicit task/slice contract, live Scope Guard audit, hunk semantic markers and verification audit",
       "authorized KNOWLEDGE_ROOT such as D:\\workspace\\company-knowledge"
     ],
     "requires_user_confirmation": [
@@ -89,9 +90,12 @@
       "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/macos/self-test.sh",
       "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.ps1",
       "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh",
-      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/windows/self-test.ps1"
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/windows/self-test.ps1",
+      "scripts/run_task_compliance_review_selftest.py"
     ],
-    "templates": [],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/templates/task-scope-review.schema.json"
+    ],
     "wizard_branches": [
       "explicit-review",
       "high-risk-review",
@@ -139,6 +143,7 @@
     "covered_by": [
       "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh",
       "python3 scripts/run_codereview_selftest.py",
+      "python3 scripts/run_task_compliance_review_selftest.py",
       "python3 scripts/validate_skills.py",
       "python3 scripts/validate_internal_modules.py --schema --sync",
       "python3 scripts/run_internal_module_routing_selftest.py",
@@ -149,7 +154,9 @@
       "wuyong-task-wizard/internal-modules/wuyong-codereview/README.md",
       "wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md",
       "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION",
-      "wuyong-task-wizard/internal-modules/wuyong-codereview/module.capability.json"
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/task_scope_review.py",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/templates/task-scope-review.schema.json"
     ],
     "required_markers": [
       "Knowledge Preflight",
@@ -158,7 +165,10 @@
       "CONFIRMED",
       "LIKELY_RISK",
       "INCONCLUSIVE",
-      "NOT_APPLICABLE"
+      "NOT_APPLICABLE",
+      "Task/Scope Compliance",
+      "finding_type",
+      "union_without_suppression"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

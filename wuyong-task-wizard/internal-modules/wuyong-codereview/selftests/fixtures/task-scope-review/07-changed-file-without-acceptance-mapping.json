@@ -1,0 +1,48 @@
+{
+  "expected": {
+    "combined_status": "fail",
+    "compliance_status": "non_compliant",
+    "finding_types": [
+      "scope_audit_incomplete",
+      "changed_file_without_acceptance_mapping"
+    ],
+    "rule_ids": [
+      "TASK_SCOPE_AUDIT_INCOMPLETE",
+      "TASK_SCOPE_MISSING_FILE_MAPPING"
+    ],
+    "semantic_markers": []
+  },
+  "fixture_id": "changed-file-without-acceptance-mapping",
+  "input": {
+    "scope_audit": {
+      "actual_changed_files": [
+        "src/unmapped.py"
+      ],
+      "changed_file_claim_matches": true,
+      "claimed_changed_files": [
+        "src/unmapped.py"
+      ],
+      "file_results": [
+        {
+          "file": "src/unmapped.py",
+          "reason": "missing_acceptance_mapping",
+          "status": "out_of_scope"
+        }
+      ],
+      "status": "blocked",
+      "unmapped_changed_files": [
+        "src/unmapped.py"
+      ]
+    },
+    "task_contract": {
+      "acceptance": [
+        {
+          "criterion": "Only the requested path changes",
+          "id": "A1",
+          "status": "met"
+        }
+      ],
+      "primary_goal": "Make one bounded change"
+    }
+  }
+}

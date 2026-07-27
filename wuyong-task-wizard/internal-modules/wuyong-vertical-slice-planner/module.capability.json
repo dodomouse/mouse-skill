@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/VERSION"
     },
-    "version": "0.6"
+    "version": "0.7"
   },
   "notes": {
-    "human_summary": "当用户需要把大型需求拆成从入口到验证闭环的薄切片，明确每片目标、范围、依赖、测试、证据和回滚边界时使用。",
+    "human_summary": "复杂任务按 expand → bounded batches → contract 拆成端到端薄切片，显式记录业务价值、纵向路径、依赖就绪状态、集成责任和演示或验证；普通任务不加载。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -124,7 +124,13 @@
     ],
     "required_markers": [
       "name:",
-      "description:"
+      "description:",
+      "blocked_by",
+      "business_value",
+      "demo_or_verify",
+      "dependency_status",
+      "integration_owner",
+      "vertical_path"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

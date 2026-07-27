@@ -202,14 +202,17 @@
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/macos/self-test.sh",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.ps1",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh",
+        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/task_scope_review.py",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/windows/install.ps1",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/windows/self-test.ps1"
       ],
-      "templates": [],
+      "templates": [
+        "wuyong-task-wizard/internal-modules/wuyong-codereview/templates/task-scope-review.schema.json"
+      ],
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "when_not_to_load": [
         "没有 diff、PR、branch、commit 或用户提供 review target",
         "用户只要 code map、接口地图或测试覆盖地图",
@@ -218,6 +221,7 @@
       ],
       "when_to_load": [
         "对当前 diff、branch、commit 或 PR 做资深开发级全局代码审查",
+        "需要独立核对 Acceptance、out_of_scope、Changed File mapping 和同一文件内夹带修改",
         "closeout 或 publish 前需要判断 findings 是否真实 actionable",
         "需要结合知识库、调用链、状态链、数据链、资源链和保护机制判断风险",
         "需要输出 knowledgeUsageLedger 和 proposal-only knowledgeContributionProposals"
@@ -1325,7 +1329,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.sh"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-slice-contract",
         "普通 Direct Execution 的 bugfix、code-analysis、healthcheck 或 small-task 使用轻量 Scope Lock",
@@ -1459,7 +1463,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/self-test.sh"
       ],
-      "version": "0.1",
+      "version": "0.2",
       "when_not_to_load": [
         "普通 Bug 修复、功能开发、测试、构建、只读分析或普通文档修改",
         "单独生成代码地图、单独维护业务知识库或当前任务只需要 Scope Lock"
@@ -1606,7 +1610,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.sh"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-vertical-slice-planner",
         "该能力与当前任务无关"

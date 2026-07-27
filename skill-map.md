@@ -21,6 +21,11 @@
 - Wizard 只承担 `Instruction Analysis`、`Risk Classification`、`Authorization Boundary`、`Optional Runtime Admission`、`Verification Gate` 和 `Final Reporting`。
 - native Codex Direct Execution 是普通 route 默认，固定为零可见/持久化计划、零例行确认、零 runtime artifact；workflow 仅在显式、持久化恢复、长任务或真实独立 work unit 协调时进入 Optional Runtime Admission。
 - Test Evidence 位于 `wuyong-task-wizard/internal-runtime/test-evidence/`，发现并复用项目原生测试结构，不作为 discoverable skill 或 internal module。
+- Decision Gate 位于 `wuyong-task-wizard/internal-runtime/decision-gate/`，只在真正关键问题
+  首次出现时懒加载；它不是 discoverable skill 或 internal module，用户交互上限与
+  workflow iteration 分离。
+- `wuyong-codereview` 内的 Task / Scope Compliance Review 与全局系统风险 Review 独立
+  结论，检查 Acceptance、`out_of_scope`、Changed File 映射和同文件夹带修改。
 - 只有无共享写状态且 Owned Paths 不冲突的独立 work unit 才能并发；无真实 subagent 能力时默认回退单 Agent 连续执行。
 - `wuyong-runtime-foundation` 已迁入内部 module，不作为可安装 skill 暴露。
 - 内部支撑能力由 wizard 按 route / phase 懒加载。
@@ -29,7 +34,7 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.6` | 唯一公开 facade：GPT-5.6 Sol+ 基线、六职责、Session 化写入授权、内部 project-init 编排、完整 Diff 范围审计、Direct 低开销默认与证据 Verification Gate。 |
+| `wuyong-task-wizard` | `3.7` | 唯一公开 facade：GPT-5.6 Sol+ 基线、证据优先关键决策、增强 Scope Contract、Task/Scope 合规审查、内部 project-init 编排与 Verification Gate。 |
 | `wuyong-task-resume` | `0.1` | 唯一公开工程任务恢复别名；只读恢复当前项目 canonical v4 快照并回到 Wizard resume/preflight。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
@@ -47,7 +52,7 @@
 | wuyong-chrome-access | 0.2 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md` |
 | wuyong-ci-adapter | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md` |
 | wuyong-closeout-sync | 0.7 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-closeout-sync/MODULE.md` |
-| wuyong-codereview | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md` |
+| wuyong-codereview | 0.6 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md` |
 | wuyong-context-budgeter | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-context-budgeter/MODULE.md` |
 | wuyong-correction-memory | 0.5 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md` |
 | wuyong-diagram-designer | 0.1 | communication-artifact | `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md` |
@@ -68,12 +73,12 @@
 | wuyong-runtime-foundation | 0.8 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |
 | wuyong-skill-auditor | 1.11 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
-| wuyong-slice-contract | 0.3 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
+| wuyong-slice-contract | 0.4 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
 | wuyong-task-context | 0.16 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
-| wuyong-task-init | 0.1 | project-initialization | `wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md` |
+| wuyong-task-init | 0.2 | project-initialization | `wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md` |
 | wuyong-task-playdown | 5.9 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |
 | wuyong-testcase-normalizer | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md` |
-| wuyong-vertical-slice-planner | 0.6 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md` |
+| wuyong-vertical-slice-planner | 0.7 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md` |
 
 ## Internal Route Template Map
 

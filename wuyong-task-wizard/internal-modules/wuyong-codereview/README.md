@@ -41,3 +41,44 @@ V0.3 建立 `wuyong-code-map` 到 `wuyong-codereview` 的消费协议。`scripts
 - code-map 命中不能单独产生 `CONFIRMED` 或发布拦截结论，仍需当前源码、调用链、状态链、数据链、保护机制或测试证据。
 - synthetic code map 只能用于 selftest，不能作为真实项目事实。
 - 本集成不扫描真实项目、不实现 AST、不写真实项目 `.code-map`、不新增 task-wizard 公共入口。
+
+## Task/Scope Compliance
+
+`scripts/task_scope_review.py` 在 global review 之前生成确定性的 Task/Scope Compliance
+上下文。输入必须显式提供；helper 不自行调用 Git、网络、Codex 或 Scope Guard。
+
+- 检查实际文件是否有 Acceptance mapping、是否被 Scope Guard 标记为
+  `out_of_scope` / `blocked` / `scope_expansion_required`。
+- 检查 Managed Slice `allowed_files` 与 live scope audit 的实际文件是否一致。
+- 接受 `mapped | unmapped | out_of_scope | unknown` hunk semantic marker，以识别已授权
+  文件内的顺手扩围。
+- 保留 Dirty waiver 与 verification 改写范围的失败语义。
+- 与 global review 固定按 `union_without_suppression` 合并；两类结论互不掩盖，
+  Verification Gate 仍是唯一完成权威。
+- 非空 task contract 仍须有 `primary_goal` 和至少一项完整 Acceptance；空数组或缺少
+  `id` / `criterion` / `status` 时输出 `task_contract_incomplete` /
+  `INCONCLUSIVE`。合同缺失或不完整时，即使存在实际 Changed Files，也不从不存在的
+  Acceptance 产生确定性 mapping finding；独立 live Scope / Verification finding 可
+  保留，但 task/scope 方向仍是 `inconclusive`。无明确 `reason` 和非空 `evidence` 的
+  `not_applicable` 也保持 `INCONCLUSIVE`。
+- 每个实际 Changed File 的 file result 与每个 `mapped` hunk 都必须引用 task contract
+  中存在的 Acceptance；`out_of_scope` 路径边界或 glob 直接与实际 Changed Files
+  对照。glob 中 `*` / `?` / 字符类不跨 `/`，独立 `**` 匹配零个或多个路径段；绝对、
+  盘符或含 `.` / `..` 段的边界会被拒绝。缺少实际文件的 semantic hunk 覆盖时，原本
+  可通过的结论降为 `INCONCLUSIVE`。非空但结构不完整的 live Scope audit 同样不能
+  支持 `compliant`；每个 file result 必须具有非空 `file` / `status` / `reason` /
+  `acceptance_id`，使用 Scope Guard 的合法 status/reason 配对，且 PASS 路径逐行
+  `in_scope`。空 `hunk_id`、空 `summary` 或未经路径授权的 `mapped` hunk 不计作
+  semantic 覆盖；任一非 object 或错误类型 hunk 使结果保持 `INCONCLUSIVE`，空白字符串
+  也不构成 `not_applicable` evidence。
+- `combined_review` 显式保留 global 与 task/scope 两侧结论。任一侧失败时
+  `final_status: fail`、`pass_eligible: false`；未提供 global review 时不生成虚假
+  合并 PASS。
+
+每条 finding 使用稳定 `finding_type`，覆盖 Acceptance 缺失/部分实现/实现相反、未请求
+行为/重构/依赖/构建或配置变更、Changed File 无 Acceptance mapping 和
+`out_of_scope_change`。同一个已授权文件中的额外 hunk 通过显式 `marker` / `tags`
+识别；路径已授权不代表 hunk 语义属于任务。
+
+机器输出遵循 `templates/task-scope-review.schema.json`。固定确定性 fixture 由
+`python3 scripts/run_task_compliance_review_selftest.py` 验证。

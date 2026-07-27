@@ -45,6 +45,8 @@ non_goal:
 | `F14` | 跨 macOS/Linux/Windows 安装当前 registry Skill | 根 `install.*` | 平台 installer、各 Skill installer | 用户级或 profile-local 安装 | 已验证：`E-INSTALL` |
 | `F15` | 长期保持工程结构、逻辑和业务地图同步 | `AGENTS.md` 地图维护合同 | `docs/project-map/`、Scope Lock、Change Impact Review | 三张当前地图和逐次变更记录 | 已验证：本目录与 `AGENTS.md` |
 | `F16` | 为已有或新建工程初始化、刷新或检查 Agent 开发资料 | `$wuyong-task-wizard <task>` 内部 `project-init` route | internal `wuyong-task-init`、`wuyong-code-map`、`wuyong-business-map` | 项目画像、scope policy、命令/验证配置、freshness，以及获独立授权的地图/知识资料 | 已验证合同：`E-WIZARD`、`E-MODULE-REGISTRY` |
+| `F17` | 只在必须由用户决定时暂停，普通任务保持零交互 | Wizard Instruction Analysis | internal Decision Gate、工程事实预检、10 次硬上限 | 自动解决记录或一个单维度关键问题；第 11 次确定性阻断 | 已验证实现与自测：`E-WIZARD`、`E-TEST` |
+| `F18` | 防止“做对了技术但偏离原任务” | 所有有 Diff 的任务收口；高风险/发布使用独立上下文 | Task / Scope Compliance Review + 全局系统风险 Review | 独立合规结论、finding 或 `INCONCLUSIVE` | 已验证实现与 fixture：`E-VERIFY`、`E-TEST` |
 
 ## 业务对象
 
@@ -55,6 +57,8 @@ non_goal:
 | `InternalModule` | Wizard 按 route/phase 懒加载的内部能力 | 属于 Wizard；不公开 discoverable | internal module registry |
 | `Task` | 用户希望 AI 完成的目标 | 进入 Wizard；产生 Acceptance 和结果 | 用户请求、Wizard |
 | `ScopeSession` | 写任务的临时授权和 Git 基线 | 约束 Changed File；供 Verification 使用 | Scope Lock runtime |
+| `DecisionSession` | 首次真正关键问题后的脱敏临时状态 | 去重、计数、resolved 摘要；Direct 时位于仓库外 | Decision Gate runtime |
+| `ScopeContract` | 目标、主要产物、Acceptance、范围/非目标、约束、假设和决定摘要 | Hash 绑定 Scope Session 与 Verification | Scope Lock runtime |
 | `WorkUnit` | Managed Workflow 中可独立执行的工作单元 | 有 ownership、依赖、assignment identity | Workflow Runtime |
 | `Evidence` | 测试、日志、trace、静态扫描或人工确认 | 支撑 claim、review 和 Verification | tests、ARTIFACT_ROOT、source |
 | `VerificationDecision` | 对 Acceptance 的最终证据判定 | 控制 Final Reporting 和发布 | Verification Gate |
@@ -78,10 +82,12 @@ non_goal:
 
 ```text
 维护者描述目标
-  → Wizard 解析 Acceptance 与风险
+  → Wizard 解析目标、Acceptance 与 out_of_scope
+  → 先查工程事实；明显安全占优方案自动采用
+  → 仅真正业务/范围/高风险决定才询问（最多 10 次）
   → Scope Lock 绑定写入范围和 Dirty 基线
   → 原生 Agent 调查并最小修改
-  → Diff/地图影响审查与同步
+  → Task/Scope 合规 + 系统风险 + 地图影响审查与同步
   → 最终 Scope Audit 和风险匹配验证
   → 若已授权则 commit/push
   → 返回真实修改、验证、发布结果和剩余风险
@@ -221,6 +227,12 @@ Codex 进程写入 metadata
 格式。仅有 provider 的 `passed` 字样不足以声明 ready，空图谱、空 source/claim/node、
 review-required gap、过期 revision 或伪造 `verified` 字段都会保持 partial/stale 或被
 strict validation 拒绝。`AGENTS.md` 只管理标记区，用户内容不进入模块 ownership。
+项目画像引用已有统一术语和重要决策入口：Business Map 状态沿用其治理结论；已有
+`CONTEXT.md`、`domain-glossary.md`、glossary 或领域说明时只建立
+`referenced/unverified` 投影，无来源为 `not_found`。模块只索引已有完整 Decision
+Record，不完整候选为 `review_required`；改变成本高、背景难理解且存在真实方案取舍的
+三条件只产生创建建议，不自动写 ADR。五个基础产物不增加；`AGENTS.md` 受管理区外的
+BOM、换行和原始字节保持不变。
 自定义业务知识根不得落入源码、测试、构建、生成、敏感或 no-touch/unreadable 路径；
 现有输入若含 symlink component，会在任何读取、摘要或 provider 调用之前 fail closed。
 
@@ -239,6 +251,8 @@ strict validation 拒绝。`AGENTS.md` 只管理标记区，用户内容不进�
 | Worker 无完成权 | 并发结果、cache、计划、地图和 CodexMgr metadata 都不能替代 Verification |
 | 诊断不改变产品状态 | 诊断只采集和报告证据，不能成为产品/构建/启动准入门禁 |
 | 项目资料不授权写入 | project profile、scope policy、code-map、business-map 或 freshness 只提供 evidence/建议；当前与未来写入仍需实时 Scope/Policy 授权 |
+| 关键问题不是访谈流程 | 普通任务 0 次交互；工程可查事实和明显占优技术方案由模型决定，第 11 次问题阻断且不复用 workflow iteration |
+| 两类 Review 不互相掩盖 | 全局系统风险与 Task/Scope 合规各自判定；Acceptance 缺失、额外行为或 `INCONCLUSIVE` 不能被另一方向 PASS 覆盖 |
 | OpenTest 浏览器禁用 | OpenTest/AutoTest 相关任务不得通过浏览器启动 OpenTest |
 | 证据分层 | static code、runtime、business、hardware、public/internal source 不得互相冒充 |
 | 地图非事实源 | 工程地图帮助导航和影响审查，但冲突时回到源码、registry 和测试 |
@@ -262,6 +276,7 @@ strict validation 拒绝。`AGENTS.md` 只管理标记区，用户内容不进�
 
 - 新增、删除、重命名公开 Skill、modifier、用户入口或主要用户场景；
 - 用户可见输出、成功标准、失败状态或授权边界变化；
+- 关键问题判定、用户交互上限或 Task/Scope 合规 Review 变化；
 - Skill/Module 的职责变化导致用户能力增减；
 - project-init 的 initialize/refresh/validate、领域组合、项目产物或授权边界变化；
 - 安装、版本治理、外部能力治理或 CodexMgr 的用户价值/限制变化；

@@ -11,6 +11,9 @@ weak_model_compatibility: best-effort
 startup_references_loaded: 0
 default_runtime_artifacts: none
 default_user_confirmations: 0
+default_user_interactions: 0
+max_user_interactions_per_task: 10
+dominant_safe_option: auto_resolve
 ```
 
 `public_menu_count: 0`，菜单状态为 `not_applicable_menu_removed`。用户直接描述任务，Wizard 通过 Instruction Analysis 记录 `selected_route_source`，不展示或要求选择内部 route。
@@ -83,8 +86,17 @@ Instruction Analysis → 调查 → 修改 → 验证 → 报告
 - `required_route_skills: []`
 - `runtime_artifacts: none`
 - `default_user_confirmations: 0`
+- `default_user_interactions: 0`
+- `max_user_interactions_per_task: 10`
 - 原始工程请求授权当前仓库内的常规读取、修改和本地验证。
-- 只有业务结果分歧、不可逆变化、生产、凭据、成本、发布或目标范围无法确定时才询问。
+- 先查工程事实；明显安全占优方案自动采用。只有必须由用户决定的业务结果、范围或高风险
+  边界才询问，一次一个决策维度。
+
+路由输出保留兼容字段 `default_user_confirmations` 和
+`additional_user_confirmation_required`，并提供 `interaction_policy` 与
+`decision_policy` 确定性元数据。路由引擎只报告明显风险信号，不仅凭关键词代替 Wizard
+对代码、知识和任务上下文的判断，也不创建 Decision Session。交互计数与 Managed
+Workflow `max_iterations` 完全分离。
 
 ## Managed Workflow
 
@@ -141,6 +153,10 @@ Test Evidence 工具发现并复用项目原生测试结构，记录 Source/Test
 - 用户明确要求。
 
 Review 意见必须先核对代码库事实，再接受、修改或反驳。Reviewer 结果不替代 Verification Gate。
+全局系统风险 Review 与 Task / Scope Compliance Review 各自输出结论；前者通过不能
+掩盖 Acceptance 缺失、实现偏离、未请求行为、无映射 Changed File 或
+`out_of_scope` 变更。普通低风险任务轻量自检，高风险和发布准备使用 fresh-minimal
+独立上下文；缺少任务合同返回 `INCONCLUSIVE`。
 
 ## Delegation
 

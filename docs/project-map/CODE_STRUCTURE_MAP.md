@@ -29,6 +29,7 @@ flowchart TD
     W --> DS[其他 7 个 discoverable skills]
     RES[wuyong-task-resume] --> W
     RES -. 只读校验 .-> SNAP
+    IR --> DG[Decision Gate]
     IR --> SG[Scope Lock]
     IR --> VG[Verification / Test Evidence]
     IM --> RF[Runtime Foundation]
@@ -55,7 +56,7 @@ flowchart TD
 | `README.md`、`AGENTS.md` | AI 导航、仓库级执行合同 | 所有维护任务 | 当前入口规范 | `E-ENTRY` | 已验证 |
 | `wuyong-*/` 根目录 | 8 个可发现、可安装 Skill 源码 | 安装器、registry、测试 | Skill 实现源 | `E-SKILL-REGISTRY` | 已验证 |
 | `wuyong-task-wizard/` | 唯一公开入口及内部执行支撑 | internal runtime/modules、路由、模板 | 任务生命周期实现源 | `E-WIZARD` | 已验证 |
-| `wuyong-task-wizard/internal-runtime/` | Scope Lock、Test Evidence、Verification | 所有写任务和完成判定 | 确定性 Gate 实现 | `E-SCOPE`、`E-VERIFY` | 已验证 |
+| `wuyong-task-wizard/internal-runtime/` | Decision Gate、Scope Lock、Test Evidence、Verification | 关键用户决定、所有写任务和完成判定 | 确定性 Gate 实现 | `E-WIZARD`、`E-SCOPE`、`E-VERIFY` | 已验证 |
 | `wuyong-task-wizard/internal-modules/` | 30 个按 route/phase 懒加载的内部能力 | Wizard、Managed Workflow | Module 实现源 | `E-MODULE-REGISTRY` | 已验证 |
 | `wuyong-workflow-runtime/` | admission 后的复杂任务持久化、恢复和有界循环 | Wizard、Task Context、Runtime Foundation | Managed Workflow 实现源 | `E-WIZARD` | 已验证 |
 | `scripts/` | registry、路由、安装、同步、检查和大量 selftest 入口 | 全仓验证、生成索引、CI | 根级自动化实现 | `E-VERIFY`、`E-TEST` | 已验证 |
@@ -80,7 +81,7 @@ flowchart TD
 
 | Skill | 版本 | 结构角色 | 主要实现路径 | 证据 |
 | --- | --- | --- | --- | --- |
-| `wuyong-task-wizard` | 3.6 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
+| `wuyong-task-wizard` | 3.7 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
 | `wuyong-task-resume` | 0.1 | 唯一公开工程任务恢复别名；只读归一化回 Wizard | `wuyong-task-resume/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
 | `wuyong-habit-ultra` | 1.1 | Ultra 并行偏好兼容 modifier | `wuyong-habit-ultra/` | `E-SKILL-REGISTRY` |
 | `wuyong-code-map` | 0.9 | 确定性代码图谱领域能力 | `wuyong-code-map/` | `E-CODE-MAP` |
@@ -112,7 +113,7 @@ wuyong-<name>/
 | --- | --- | --- |
 | 公开合同 | `wuyong-task-wizard/SKILL.md` | 六职责、Direct/Managed 判定、授权和完成规则 |
 | 路由与入口脚本 | `wuyong-task-wizard/scripts/`、`scripts/wuyong_route_engine.py` | route normalization、内部模块加载、平台自检 |
-| 确定性运行 Gate | `wuyong-task-wizard/internal-runtime/` | `scope-lock`、`test-evidence`、`verification` |
+| 确定性运行 Gate | `wuyong-task-wizard/internal-runtime/` | `decision-gate`、`scope-lock`、`test-evidence`、`verification` |
 | 按需内部能力 | `wuyong-task-wizard/internal-modules/` | 30 个非 discoverable Module |
 | Schema | `wuyong-task-wizard/schemas/` | Wizard 输入、验证和运行合同 |
 | 参考与模板 | `wuyong-task-wizard/references/`、`templates/` | 路由矩阵、风险、输出骨架 |
@@ -141,7 +142,7 @@ registry 及各 `module.capability.json` 为准。
 ```text
 用户目标
   → wuyong-task-wizard
-    → internal-runtime（授权/证据/完成 Gate）
+    → internal-runtime（关键决策/授权/证据/完成 Gate）
     → 按需 internal modules
       → project-init 时 internal wuyong-task-init
         → initialize / refresh / validate
@@ -177,10 +178,17 @@ internal-modules/registry.json
 
 - 生成 registry 不能反向覆盖版本 source of truth。
 - internal module 不得变成第二个公开 Skill 入口。
+- Decision Gate 位于 `internal-runtime`，不是公开 Skill 或第 31 个 Module；Direct
+  Session 只在首次真实问题时于仓库外懒加载，用户交互上限与 workflow iteration 分离。
+- Scope Contract 的目标、Acceptance、`out_of_scope` 和已解决决定进入同一摘要；
+  Task / Scope Compliance Review 在 `wuyong-codereview` 内与全局系统风险审查独立。
+- Scope Lock 的 canonical 实现位于 `internal-runtime/scope-lock/`；Runtime Foundation
+  中的 `scope_guard.py` / `git_scope.py` 是由 `scripts/sync_scope_guard_runtime.py`
+  生成并校验哈希的部署副本。
 - `wuyong-task-init` 只编排项目级 `initialize|refresh|validate`；项目画像、scope policy、
   代码地图或业务知识候选不授予当前或未来写权限，各写入目标仍需独立授权。
 - `wuyong-task-init` 的 Business Map bootstrap 从 `wuyong-business-map` 权威模板和枚举
-  动态派生，不维护第二套知识库字段；项目产物 schema 与 20 项临时目录 E2E 是其结构和
+  动态派生，不维护第二套知识库字段；项目产物 schema 与 36 项临时目录 E2E 是其结构和
   失败语义的直接事实源。
 - `wuyong-workflow-runtime` 和 modifier 必须回到 Wizard 生命周期。
 - Direct/non-managed 与 Managed `control-only` 是仅有的成功 no-op，均不得加载 Task

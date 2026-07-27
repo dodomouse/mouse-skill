@@ -10,6 +10,7 @@ manifest 至少绑定：
 - `AGENTS.md` 受管理区域版本；
 - task-init module version；
 - build/package、CI、模块目录、API/Schema 和测试结构的摘要。
+- `knowledge.domainLanguage` / `knowledge.decisionRecords` 的来源摘要与画像投影摘要。
 
 状态：
 
@@ -23,3 +24,7 @@ manifest 至少绑定：
 stale 不自动阻止普通任务，但高风险修改必须提醒使用当前源码复核。`validate --strict` 在
 stale/unknown 时不能返回完整 pass。`refresh` 只更新发生变化或显式选择的目标；无变化时
 返回 `unchanged|already_current`，不改时间戳。
+
+`freshness.inputs.profileProjection` 绑定统一术语来源、Decision Record 来源和画像投影。
+仅刷新 `freshness-record` 时必须保留旧投影基线，不能把当前来源摘要写回并洗白陈旧画像；
+需要同时刷新 `project-profile` 和 `freshness-record` 才能接受新的投影来源。

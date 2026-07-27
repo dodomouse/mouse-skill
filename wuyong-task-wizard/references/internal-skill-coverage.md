@@ -17,6 +17,8 @@ startup_references_loaded: 0
 required_route_skills: []
 default_runtime_artifacts: none
 default_user_confirmations: 0
+default_user_interactions: 0
+max_user_interactions_per_task: 10
 plan_output_required: false
 ```
 
@@ -31,6 +33,8 @@ plan_output_required: false
 - 只有独立、无路径冲突的 Work Unit 才并行；
 - 不自动 Commit、Push、Merge、Delete 或 Force Push；
 - 没有实际验证证据不得声称完成。
+- 先查工程事实；明显安全占优方案自动采用，只有真正的业务/范围/高风险决定才询问；
+- 用户交互硬上限 10，与 Managed Workflow `max_iterations` 完全分离；
 
 这些规则不会触发计划文档、阶段批准、每任务一个 Agent 或形式化双 Review。
 
@@ -72,11 +76,24 @@ CMake test targets
 
 工具不得强制创建统一测试目录，也不得定义另一套 TDD 方法论。
 
+## Decision Gate
+
+`internal-runtime/decision-gate/` 是轻量确定性 runtime，不是公开 Skill 或第 31 个内部
+Module。普通任务无关键问题时不创建 Session；第一次确需询问时才在仓库外临时目录记录
+脱敏的必要摘要、`dedupe_key` 和交互计数。缺事实检查/阻断原因、答案可从工程取得、
+已有授权或存在明显安全占优方案时拒绝发问；第 11 次返回
+`user_interaction_limit_reached`。Managed Workflow 只能把摘要同步到现有快照，不能建立
+第二套快照。
+
 ## Code Review
 
 `wuyong-codereview` 是 Wizard 可按需调用的实际 Reviewer 工具，不是公开入口。
 
 独立 Review 仅在公共接口、协议、持久化格式、安全、权限、认证、并发、资源生命周期、迁移、大范围跨模块重构、发布准备或用户明确要求时触发。普通小改动由实施者检查 Diff、测试和明显影响。
+其中全局系统风险审查与 Task / Scope Compliance Review 保持独立结论；后者检查
+Acceptance 完整度、原始目标、额外行为/重构/依赖/配置、Changed File 映射、同文件内
+夹带修改和 `out_of_scope`。任一方向失败都阻断最终 `pass`，证据不足写
+`INCONCLUSIVE`。
 
 ## Workflow Runtime
 
@@ -148,6 +165,8 @@ task_init_action: initialize | refresh | validate
 项目配置、`.code-map/**`、业务知识根和 `AGENTS.md` 受管理区域的写入授权互不替代。
 项目画像、地图、知识候选或 scope policy 都只是 evidence/建议，不授予当前或未来任务
 写权限，也不能替代 Scope Lock、Test Evidence 或 Verification Gate。
+统一术语只投影现有业务知识或可追溯代码/用户证据；重要决策入口只有在改变成本高、
+背景难理解且存在真实方案取舍时记录。不创建空术语/ADR 文件，也不增加第六个强制产物。
 
 ## Domain Capabilities
 

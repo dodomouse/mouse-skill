@@ -36,7 +36,27 @@
   "knowledge": {
     "codeMapRoot": ".code-map",
     "businessMapRoot": "docs/knowledge",
-    "freshness": {}
+    "freshness": {},
+    "domainLanguage": {
+      "projectionOnly": true,
+      "status": "not_found",
+      "sourceOfTruth": "none",
+      "references": []
+    },
+    "decisionRecords": {
+      "status": "not_found",
+      "policy": "three-condition-v1",
+      "mode": "all",
+      "conditions": [
+        "durable_impact",
+        "real_alternatives_and_tradeoffs",
+        "future_rationale_value"
+      ],
+      "placeholderPolicy": "do_not_create",
+      "roots": [],
+      "references": [],
+      "reviewRequiredCandidates": []
+    }
   },
   "evidence": {
     "sourceRevision": "",

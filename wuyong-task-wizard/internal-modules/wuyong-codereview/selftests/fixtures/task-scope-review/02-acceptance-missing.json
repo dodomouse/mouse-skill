@@ -1,0 +1,49 @@
+{
+  "expected": {
+    "combined_status": "fail",
+    "compliance_status": "non_compliant",
+    "finding_types": [
+      "acceptance_missing"
+    ],
+    "rule_ids": [
+      "TASK_SCOPE_ACCEPTANCE_MISSING"
+    ],
+    "semantic_markers": []
+  },
+  "fixture_id": "acceptance-missing",
+  "input": {
+    "scope_audit": {
+      "actual_changed_files": [
+        "src/login.py"
+      ],
+      "changed_file_claim_matches": true,
+      "claimed_changed_files": [
+        "src/login.py"
+      ],
+      "file_results": [
+        {
+          "acceptance_id": "A1",
+          "file": "src/login.py",
+          "reason": "initial_scope",
+          "status": "in_scope"
+        }
+      ],
+      "status": "in_scope"
+    },
+    "task_contract": {
+      "acceptance": [
+        {
+          "criterion": "Retry succeeds once",
+          "id": "A1",
+          "status": "met"
+        },
+        {
+          "criterion": "Retry stops after the configured limit",
+          "id": "A2",
+          "status": "missing"
+        }
+      ],
+      "primary_goal": "Fix bounded login retry"
+    }
+  }
+}

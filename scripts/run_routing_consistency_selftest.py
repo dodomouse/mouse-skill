@@ -91,6 +91,9 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         "startup_references_loaded: 0",
         "default_runtime_artifacts: none",
         "default_user_confirmations: 0",
+        "default_user_interactions: 0",
+        "max_user_interactions_per_task: 10",
+        "dominant_safe_option: auto_resolve",
         "plan_output_required: false",
         "Direct Execution",
         "Managed Workflow",
@@ -152,9 +155,17 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         '"wuyong-task-init"',
         '"task_init_action"',
         '"project_mode"',
+        '"interaction_policy"',
+        '"decision_policy"',
+        '"maximum": MAX_USER_INTERACTIONS_PER_TASK',
+        '"technical_choice": "agent_decides"',
     ):
         if marker not in engine:
             problems.append(f"project-init executable routing marker missing: {marker}")
+    if '"max_iterations"' in engine:
+        problems.append(
+            "route engine must not reuse Managed Workflow max_iterations as an interaction counter"
+        )
 
     return {
         "status": "PASS" if not problems else "FAIL",

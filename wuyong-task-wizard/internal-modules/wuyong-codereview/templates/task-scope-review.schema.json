@@ -1,0 +1,322 @@
+{
+  "$defs": {
+    "finding": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "const": "TASK_SCOPE_COMPLIANCE"
+        },
+        "changed_files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "confidence": {
+          "enum": [
+            "verified",
+            "likely",
+            "assumption"
+          ]
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "finding_type": {
+          "description": "Stable Task/Scope finding kind. Invalid file or mapped-hunk Acceptance bindings use changed_file_without_acceptance_mapping; explicit task-contract exclusions use out_of_scope_change.",
+          "enum": [
+            "acceptance_missing",
+            "acceptance_partial",
+            "implementation_mismatch",
+            "unrequested_behavior",
+            "unrequested_refactor",
+            "unrequested_dependency_change",
+            "unrequested_build_or_config_change",
+            "changed_file_without_acceptance_mapping",
+            "out_of_scope_change",
+            "task_contract_unavailable",
+            "task_contract_incomplete",
+            "acceptance_status_unknown",
+            "scope_audit_unavailable",
+            "scope_audit_incomplete",
+            "changed_file_claim_mismatch",
+            "dirty_waiver",
+            "managed_slice_file_mismatch",
+            "unmapped_hunk",
+            "semantic_mapping_unknown",
+            "semantic_hunk_evidence_incomplete",
+            "verification_mutated_scope"
+          ]
+        },
+        "how_to_verify": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^TASK_SCOPE_[A-Z0-9_]+$",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "P0",
+            "P1",
+            "P2",
+            "P3"
+          ]
+        },
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "CONFIRMED",
+            "LIKELY_RISK",
+            "INCONCLUSIVE",
+            "NOT_APPLICABLE"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "rule_id",
+        "finding_type",
+        "category",
+        "severity",
+        "verdict",
+        "title",
+        "changed_files",
+        "evidence",
+        "how_to_verify",
+        "confidence"
+      ],
+      "type": "object"
+    },
+    "semantic_hunk": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_id": {
+          "type": "string"
+        },
+        "authorized_path": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        },
+        "hunk_id": {
+          "type": "string"
+        },
+        "marker": {
+          "enum": [
+            "mapped",
+            "unmapped",
+            "out_of_scope",
+            "unknown"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "file",
+        "hunk_id",
+        "marker",
+        "authorized_path",
+        "acceptance_id",
+        "summary",
+        "tags"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://dodomouse.local/schemas/task-scope-review.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "combined_review": {
+      "additionalProperties": false,
+      "properties": {
+        "final_status": {
+          "enum": [
+            "pass",
+            "fail",
+            "inconclusive",
+            "waived_by_user",
+            "not_evaluated"
+          ]
+        },
+        "global_review_status": {
+          "enum": [
+            "pass",
+            "fail",
+            "inconclusive",
+            "waived_by_user",
+            "not_provided"
+          ]
+        },
+        "merge_policy": {
+          "const": "union_without_suppression"
+        },
+        "pass_eligible": {
+          "type": "boolean"
+        },
+        "task_scope_status": {
+          "enum": [
+            "compliant",
+            "non_compliant",
+            "inconclusive",
+            "waived_by_user"
+          ]
+        }
+      },
+      "required": [
+        "global_review_status",
+        "task_scope_status",
+        "final_status",
+        "pass_eligible",
+        "merge_policy"
+      ],
+      "type": "object"
+    },
+    "compliance_status": {
+      "description": "compliant requires a complete task contract, a structurally complete live scope audit whose file rows use valid Scope Guard status/reason pairs, valid Acceptance bindings, and well-typed semantic hunk coverage for every actual Changed File. A missing or incomplete task contract always leaves the task/scope direction inconclusive, even when independent live Scope or Verification findings are retained.",
+      "enum": [
+        "compliant",
+        "non_compliant",
+        "inconclusive",
+        "waived_by_user"
+      ]
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/finding"
+      },
+      "type": "array"
+    },
+    "fixture_id": {
+      "type": "string"
+    },
+    "gaps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "global_review_policy": {
+      "additionalProperties": false,
+      "properties": {
+        "completion_authority": {
+          "const": "verification_gate"
+        },
+        "merge_policy": {
+          "const": "union_without_suppression"
+        },
+        "relationship": {
+          "const": "independent"
+        }
+      },
+      "required": [
+        "relationship",
+        "merge_policy",
+        "completion_authority"
+      ],
+      "type": "object"
+    },
+    "review_type": {
+      "const": "task_scope_compliance"
+    },
+    "schema_version": {
+      "const": "wuyong-task-scope-review/v1"
+    },
+    "semantic_hunks": {
+      "description": "Normalized semantic evidence. A pass-eligible result requires every raw item to be a well-typed object and every actual Changed File to be represented; mapped hunks must reference an Acceptance in the task contract.",
+      "items": {
+        "$ref": "#/$defs/semantic_hunk"
+      },
+      "type": "array"
+    },
+    "source_status": {
+      "additionalProperties": false,
+      "properties": {
+        "scope_audit": {
+          "enum": [
+            "provided",
+            "not_provided"
+          ]
+        },
+        "semantic_hunks": {
+          "enum": [
+            "provided",
+            "not_provided"
+          ]
+        },
+        "slice_contract": {
+          "enum": [
+            "provided",
+            "not_provided"
+          ]
+        },
+        "task_contract": {
+          "enum": [
+            "provided",
+            "not_provided"
+          ]
+        },
+        "verification_audit": {
+          "enum": [
+            "provided",
+            "not_provided"
+          ]
+        },
+        "global_review_result": {
+          "enum": [
+            "provided",
+            "not_provided"
+          ]
+        }
+      },
+      "required": [
+        "task_contract",
+        "slice_contract",
+        "scope_audit",
+        "semantic_hunks",
+        "verification_audit",
+        "global_review_result"
+      ],
+      "type": "object"
+    },
+    "status": {
+      "const": "reviewed"
+    }
+  },
+  "required": [
+    "schema_version",
+    "status",
+    "review_type",
+    "fixture_id",
+    "compliance_status",
+    "combined_review",
+    "global_review_policy",
+    "source_status",
+    "findings",
+    "semantic_hunks",
+    "gaps"
+  ],
+  "title": "Wuyong Task/Scope Compliance Review",
+  "type": "object"
+}

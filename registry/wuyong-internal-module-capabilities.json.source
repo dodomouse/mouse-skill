@@ -73,7 +73,7 @@
         "high-risk-review",
         "publish"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": [
         "explicit-review",
         "high-risk-review",
@@ -535,7 +535,7 @@
         "takeover",
         "execution.runtime"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "wizard_branches": [
         "large-playdown",
         "managed-workflow",
@@ -582,7 +582,7 @@
       "routes": [
         "project-init"
       ],
-      "version": "0.1",
+      "version": "0.2",
       "wizard_branches": [
         "project-init"
       ]
@@ -634,7 +634,7 @@
         "large-playdown",
         "small-task"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "wizard_branches": [
         "large-playdown",
         "small-task"

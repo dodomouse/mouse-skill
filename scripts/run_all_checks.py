@@ -241,6 +241,22 @@ WIZARD_SCOPE_LOCK_SELFTEST = (
 
 )
 
+DECISION_GATE_SELFTEST = (
+
+    "decision-gate-selftest",
+
+    [sys.executable, "scripts/run_decision_gate_selftest.py"],
+
+)
+
+TASK_COMPLIANCE_REVIEW_SELFTEST = (
+
+    "task-compliance-review-selftest",
+
+    [sys.executable, "scripts/run_task_compliance_review_selftest.py"],
+
+)
+
 
 SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
 
@@ -2042,6 +2058,8 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
     PATH_BOUNDARY_SELFTEST,
     VERIFICATION_GATE_SELFTEST,
     WIZARD_SCOPE_LOCK_SELFTEST,
+    DECISION_GATE_SELFTEST,
+    TASK_COMPLIANCE_REVIEW_SELFTEST,
     SCOPE_GUARD_RUNTIME_SYNC_CHECK,
     COMMUNICATION_ARTIFACT_GATE_SELFTEST,
     HUMAN_OWNERSHIP_GATE_SELFTEST,

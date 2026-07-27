@@ -9,6 +9,8 @@ Direct Execution 只创建仓库外临时 Scope Session，不创建任务号、`
 ```text
 create-session
   → 真实 Git Scope Baseline
+update-existing-session
+  → 用户决策和扩围回执齐备后，对既有 Session 做 CAS 合同更新
 authorize-expansion
   → 显式用户授权后，在既有 Session 中记录可信 Material Expansion
 authorize-path
@@ -34,6 +36,20 @@ Patch 原子仍是最终 Patch 的子集时才能通过，否则返回 `needs_us
 持续监控根：根内后代无需逐文件补做 `authorize-path`，但每个真实 Changed File 仍须
 映射 Acceptance 并进入完整 Diff 审计。`no_touch` 始终优先，不能被父级
 `expected_write_roots` 覆盖；目录根也不是仓库外写入、Git 发布或其他风险边界的通行证。
+
+Scope Contract 可选携带 `primary_output`、`in_scope`、`out_of_scope`、`constraints`、
+`assumptions` 和 `resolved_decisions`；旧合同无需这些字段仍然有效。Session 创建后，
+`primary_goal`、`primary_output`、`acceptance`、`constraints` 和 `assumptions` 不得
+静默变化。经 `authorize-expansion` 批准的新路径只能通过
+`update-existing-session` 加入，同时把对应条目加入 `in_scope`、从 `out_of_scope`
+移除，并追加绑定当前 `scope_session_id` 的 resolved decision。该更新重算
+`scope_contract_sha256`，调用方必须用旧 Hash 做 CAS。
+
+同一 canonical repository 只允许一个 active Scope Session；仓库级临时索引独立于调用方
+选择的 `session_root`，因此改用另一个仓库外 root 也会返回
+`existing_scope_session_requires_update`，不能把扩围伪装成初始范围。关闭 Session 时会
+释放对应索引；索引指向的 Session 已不存在时按 stale 记录清理，索引或现存 Session
+损坏时 fail closed。不同 repository 使用独立锁，可以并行创建各自 Session。
 
 ## 修改授权
 
@@ -103,6 +119,9 @@ python3 scope_guard.py create-session \
 python3 scope_guard.py authorize-expansion \
   --scope-session-id <id> --input-file <scope-expansion-authorization.json>
 
+python3 scope_guard.py update-existing-session \
+  --scope-session-id <id> --input-file <scope-contract-update.json>
+
 python3 scope_guard.py authorize-path \
   --scope-session-id <id> --input-file <path-authorization.json>
 
@@ -117,6 +136,10 @@ python3 scope_guard.py audit-diff \
 `authorize-expansion` 输入 `file`、`acceptance_id` 和可追溯的
 `authorization_reference`，并检查目标是否已经发生变化，禁止“先修改、后补授权”。
 扩围授权成功后仍须在实际写入前调用 `authorize-path`；后者同样检查目标是否已经变化。
+`update-existing-session` 输入旧 `scope_contract_sha256`、完整
+`updated_scope_contract` 和 `resolved_decision`。新增文件必须逐一匹配当前 Session 的
+扩围回执及同一 `authorization_reference`；命令不创建新 Session，不接受预载 resolved
+decision，也不允许移除既有范围或静默更改核心目标。
 `audit-diff` 比较 `actual_changed_files` 与 `claimed_changed_files`；不一致返回
 `changed_file_claim_mismatch` 以及漏报和虚报文件。最终或 Verification 后审计会清理
 临时 Session，关闭后的 session id 不能复用。

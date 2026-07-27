@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/VERSION"
     },
-    "version": "0.3"
+    "version": "0.4"
   },
   "notes": {
-    "human_summary": "Managed Workflow 完整 Slice Contract：明确 primary_goal、primary_output、allowed/no-touch、两层 change budget、Changed File 范围映射、verification、stop_when 和状态推进规则；普通 Direct Execution 使用轻量内存 Scope Lock。",
+    "human_summary": "Managed Workflow 完整 Slice Contract：除 scope、change budget 与 verification 外，显式绑定业务价值、端到端纵向路径、依赖就绪状态、集成责任和演示或验证；普通任务不加载。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -134,9 +134,15 @@
     "required_markers": [
       "name:",
       "description:",
+      "blocked_by",
+      "business_value",
+      "demo_or_verify",
+      "dependency_status",
+      "integration_owner",
       "primary_goal",
       "verification_command",
-      "out_of_scope"
+      "out_of_scope",
+      "vertical_path"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

@@ -19,6 +19,69 @@
 
 ## 变更
 
+### 2026-07-27 — Wizard 3.7 关键决策与任务范围符合度
+
+```yaml
+commit: 尚未提交（用户明确禁止 commit）
+change_scope:
+  - README.md
+  - AGENTS.md
+  - WUYONG_SKILL_CLUSTER.md
+  - skill-map.md
+  - wuyong-skill-versions.md
+  - wuyong-task-wizard/SKILL.md
+  - wuyong-task-wizard/README.md
+  - wuyong-task-wizard/VERSION
+  - wuyong-task-wizard/skill.capability.json
+  - wuyong-task-wizard/references/
+  - wuyong-task-wizard/internal-runtime/decision-gate/
+  - wuyong-task-wizard/internal-runtime/scope-lock/
+  - wuyong-task-wizard/internal-runtime/verification/
+  - wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/scope_guard.py
+  - wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/git_scope.py
+  - wuyong-task-wizard/internal-modules/wuyong-codereview/
+  - wuyong-task-wizard/internal-modules/wuyong-task-init/
+  - wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/
+  - wuyong-task-wizard/internal-modules/wuyong-slice-contract/
+  - wuyong-task-wizard/internal-modules/registry.json
+  - registry/
+  - scripts/
+  - test/
+  - docs/project-map/
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: updated
+updated_maps:
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+accepted_contract:
+  - Wizard 从 3.6 升为 3.7；discoverable Skill 保持 8，唯一公开任务入口不变，internal Module 保持 30。
+  - Decision Gate 是 internal-runtime；普通任务零交互，第 1–10 次关键问题允许，第 11 次确定性阻断，且不复用 workflow max_iterations。
+  - Scope Contract 向后兼容增加主要产物、in/out scope、约束、假设和决定摘要；Hash 与 Verification 自然绑定全部字段。
+  - Task / Scope Compliance Review 与全局系统风险 Review 独立，Acceptance 缺失、额外行为、同文件夹带修改或范围外变更不能被另一方向通过掩盖。
+  - project-init 仅投影已有统一术语和重要决策入口，不建立平行知识源、不创建空术语/ADR、不增加第六个强制产物。
+  - 大任务切片记录依赖、演示/验证、业务价值和集成 owner；普通小任务不加载完整协议。
+  - Runtime Foundation 中两份 Scope Guard 文件仅为 canonical 实现的必要逐字部署副本，
+    由 sync_scope_guard_runtime.py 生成并做 SHA-256 一致性检查，不构成独立实现。
+verification:
+  - "Decision Gate、Route Engine、project-init routing、routing consistency、strong-model residual：PASS；Decision 1–10/第 11 次、证据字段、去重、临时 Session 与 max_iterations 隔离均由确定性自测覆盖。"
+  - "Task / Scope Compliance：12 个固定 fixture 与多组 adversarial PASS；覆盖九类 finding、合同/audit/hunk 缺口 INCONCLUSIVE、out_of_scope glob、双 Review 仅双 PASS 可 PASS。"
+  - "project-init E2E 与模块自测：36/36 PASS、0 failed、0 skipped；五产物、术语/决策投影、AGENTS 字节保真、freshness、未授权和幂等均覆盖。"
+  - "Scope Lock、Verification deployed runtime、Scope Guard runtime sync：PASS；跨 session_root 单 active Session、扩围写前授权与部署副本 SHA-256 一致。"
+  - "Wizard、codereview、vertical-slice-planner、slice-contract 模块自测：PASS；Wizard SKILL.md 为 300 行。"
+  - "版本、capability sync/validate、skill/internal registry、trigger、routing、skill-map：PASS；8 discoverable Skills、30 internal Modules、唯一 public_entry=wuyong-task-wizard。"
+  - "Python 3.11 quick：72 PASS、3 SKIP、0 FAIL；3 个 SKIP 为未安装可选 CodexMgr FastAPI 测试依赖，与修改前基线相同。"
+  - "Python 3.11 full：146 PASS、5 SKIP、0 FAIL；除上述 3 项外，Chrome E2E 未配置显式开关/URL、Windows installer 在 macOS 跳过，与修改前基线相同。"
+  - "validate_skills：0 error；仅 32 个 PowerShell 语法检查因当前 macOS 无 pwsh/powershell 而明确 WARN。"
+  - "独立 fresh-minimal Decision/Scope、Compliance、Project Init、路由/公开边界和最终范围复审：均 CLEAN，无 blocker/high/medium。"
+  - "git diff --check：PASS；最终 Scope audit 以实际 Changed Files 和 A1–A7 mapping 收口。"
+scope_decision: in_scope
+verification_decision: pass
+```
+
 ### 2026-07-27 — Wizard 3.6 项目初始化编排
 
 ```yaml

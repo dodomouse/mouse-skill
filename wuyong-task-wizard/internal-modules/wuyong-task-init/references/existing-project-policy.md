@@ -15,3 +15,6 @@
 产品源码、测试源码和构建配置均为只读证据。已有 task-init-owned 文件只有在 manifest
 摘要匹配时才能更新；没有所有权证据的同名文件不覆盖。无关 Dirty 文件可以保留并报告，
 目标文件冲突或不能安全合并时返回 `dirty_target_conflict|existing_target_conflict`。
+
+已有统一术语文件和完整 Decision Record 只进入项目画像引用投影；原文件保持只读。
+不完整 Decision Record 只标记 `review_required`，不得由 project-init 自动补齐。

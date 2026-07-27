@@ -8,7 +8,11 @@
 ```mermaid
 flowchart LR
     R[用户请求] --> IA[Instruction Analysis]
-    IA --> RC[Risk Classification]
+    IA --> DQ{工程证据后仍需用户决定?}
+    DQ -->|否| RC[Risk Classification]
+    DQ -->|是| DG[Decision Gate]
+    DG -->|resolved| RC
+    DG -->|第 11 次或仍阻断| FR
     RC --> AB[Authorization Boundary]
     AB --> SL[Scope Lock / read-only boundary]
     SL --> ED{Execution Decision}
@@ -44,7 +48,7 @@ flowchart LR
 | --- | --- |
 | 输入 | 用户目标、目标仓库、读写意图、显式 modifier、风险边界 |
 | 入口 | `$wuyong-task-wizard <task>` |
-| 核心步骤 | 解析目标与 Acceptance → 风险/授权判断 → Direct 或 Managed → 测试/Review/并发决策 |
+| 核心步骤 | 解析目标、Acceptance 与 `out_of_scope` → 工程事实优先的关键决策 → 风险/授权判断 → Direct 或 Managed → 测试/Review/并发决策 |
 | 默认分支 | 原生强 Agent Direct Execution |
 | 可选分支 | workflow、bounded loop、`wuyong-task-resume`/takeover、真实独立 work units |
 | 输出 | 执行范围、实际结果、验证证据、最终状态 |
@@ -55,12 +59,30 @@ flowchart LR
 
 置信度：`已验证`。证据：`E-WIZARD`、`scripts/wuyong_route_engine.py`。
 
+### L01a：关键决策与用户交互
+
+```text
+检查代码/测试/配置/文档/历史/地图/知识/运行证据
+  → 工程已有答案、用户已授权或存在明显安全占优方案：模型自动解决，0 次交互
+  → 只有业务/目标/Acceptance/范围/不可逆或外部授权且必须由用户决定：
+      懒加载仓库外 Decision Session
+      → 校验 facts/evidence insufficiency/user-only/impact/recommendation evidence
+      → dedupe_key 未解决复用；resolved 不重问
+      → 第 1–10 次允许；第 11 次 blocked/user_interaction_limit_reached
+```
+
+`default_user_interactions=0`，`max_user_interactions_per_task=10`。该计数器不读取或修改
+Managed Workflow `max_iterations`；普通任务不创建 Session，敏感原文不持久化。只要
+需要创建、读取或解决 Decision Session，就必须提供并规范化 canonical Git repository
+root；缺少该边界时 fail closed，只有完全不接触 Session 的自动解决例外。
+
 ## L02：写任务 Scope Lock
 
 ```text
 create-session
   → 捕获真实 HEAD、Git -z 状态、Dirty Patch 指纹
-  → 绑定 expected paths / recursive expected roots / no_touch / Acceptance / change budget
+  → 绑定 goal / output / Acceptance / in_scope / out_of_scope / constraints /
+     assumptions / resolved_decisions / expected paths / recursive roots / no_touch / change budget
   → 首次写入
   → 若出现预期外路径：
        普通生产/非确定性支持文件 → authorize-expansion（必须已有用户授权）
@@ -87,6 +109,12 @@ create-session
 该文件自身 fingerprint 变化即失效；其他合法任务文件变化不使 receipt 失效，但仍进入
 完整任务 Diff 与 Verification context。Verification 只接受同一进程 live Scope audit
 产生的精确 receipt 投影，调用方预载或拼装 receipt 必须 fail closed。
+上述任务合同字段进入 `scope_contract_sha256`。第一次写入后不得静默改变目标、
+Acceptance 或非目标；用户批准扩围后只能以 CAS 更新既有 Session，不能新建 Session
+绕过。Scope Lock 使用仓库外 canonical repository index 跨任意 `session_root` 维持
+单一 active Session；扩围路径一旦登记，就永久要求匹配的 expansion receipt、
+`authorized_scope_expansion` 来源和写前 `authorize-path`，不得因更新
+`expected_write_paths` 降级为初始范围。
 
 地图维护文件属于 `AGENTS.md` 已授权的持续伴随范围：后续任务必须在第一次写入前，把
 `docs/project-map/CHANGELOG.md` 和受影响地图放入初始 Scope Lock，不能事后补授权。
@@ -243,7 +271,11 @@ pre-verification audit-diff
 
 ```text
 真实 Diff
-  → 检查每个 hunk 是否映射 Acceptance
+  → Task / Scope Compliance：逐项 Acceptance、目标一致性、额外行为、同文件夹带修改、
+    Changed File 映射与 out_of_scope
+  → Global System Risk Review：调用/状态/数据/资源/保护/业务/运行影响
+  → 两个方向独立结论；combined review 只有双向 PASS 才可 PASS
+  → 合同/Acceptance/hunk 证据缺失为 INCONCLUSIVE；任一失败都不能被掩盖
   → 判断结构/逻辑/业务地图影响
   → 更新受影响地图
   → 无正文影响时记录理由
@@ -252,6 +284,12 @@ pre-verification audit-diff
   → 若已授权则执行发布
   → Final Reporting 汇总真实结果
 ```
+
+`out_of_scope` 使用受控的仓库相对边界/glob 直接对照实际 Changed Files；完整合同下，
+实际文件缺 live Scope audit、有效 Acceptance mapping 或 semantic-hunk 覆盖时不得
+PASS。`combined_review` 保留 global/task 两侧状态并使用
+`union_without_suppression`：任一侧失败为 `fail`，缺少另一侧为
+`not_evaluated`，只有双侧 PASS 才能合并 PASS。
 
 地图只接受当前事实；静态候选、AI 推断和未运行测试不能升级为“已验证”。地图更新本身也
 必须进入 actual changed files、Scope Map 和最终 commit package。本目录同步合同仅适用于
@@ -377,6 +415,14 @@ authority 只能来自宿主 attestation，不能由 CLI/JSON/SQLite 字段伪�
 `initialize` / `refresh` 只有在当前请求、目标项目路径、Scope Session 和对应
 `write-authorized` 条件同时成立时才写入。
 
+项目画像可引用现有统一术语和重要决策记录。Business Map 投影沿用其
+`proposal|partial|ready|blocked` 状态；已有 glossary、`domain-glossary.md`、
+`CONTEXT.md` 或领域说明时，`domainLanguage.status=referenced`、
+`sourceOfTruth=project-domain-language`，引用置信度仍是 `unverified`；无来源为
+`not_found`。模块只索引已有完整 Decision Record，不完整记录为 `review_required`；
+三条件只控制“建议创建”，模块本身不创建 ADR。五个基础产物数量不变，相关引用和状态
+进入 freshness。
+
 `refresh --target` 只重写被选中的产物并保留其余 ownership/集成状态；严格校验同时检查
 schema 嵌套类型、manifest ownership、受管理内容摘要和 freshness。Code Map 的空 graph
 或仅有状态字段不能提升为 ready；Business Map 必须使用权威 validator，source/claim/node
@@ -402,6 +448,7 @@ block、stale/partial、schema/参数错误分别返回稳定 JSON 和退出码�
 | 对象 | 产生者 | 消费者 | 权威边界 |
 | --- | --- | --- | --- |
 | Scope Session | `scope_guard.py create-session` | authorize/audit/Verification | 临时、仓库外；绑定真实 Git 基线、递归根、内容绑定 Dirty waiver receipt |
+| Decision Session | Decision Gate 首次真实问题 | Wizard、可选 Managed snapshot 摘要 | Direct 临时且仓库外；只存脱敏决策摘要，不建立第二套快照 |
 | Slice/Work Unit | Workflow Runtime | Runtime Foundation、Verification | 只在 Managed Workflow；不等于完成 |
 | Evidence | 测试、日志、trace、静态扫描 | Verification/Review | raw 进 ARTIFACT_ROOT，summary/context 只存链接 |
 | Verification Decision | Verification Gate | Final Reporting、Publish Gate | 唯一完成依据 |
@@ -417,6 +464,7 @@ block、stale/partial、schema/参数错误分别返回稳定 JSON 和退出码�
 
 - Wizard 六职责、Direct/Managed 分流或 route normalization 改变；
 - Scope Lock、Policy、Git Dirty、Material Expansion 或 no-touch 语义改变；
+- 关键问题判定、用户交互计数或 Decision Session 语义改变；
 - Workflow 状态、恢复上限、work unit、delegation 或 Runtime Foundation 合同改变；
 - Verification、Review、完成状态或 publish gate 改变；
 - Skill 注册、安装、生成索引或外部能力治理流程改变；

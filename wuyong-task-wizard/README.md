@@ -78,6 +78,8 @@ Direct Execution 的固定默认值为：
 ```yaml
 visible_or_persisted_plan: none
 routine_user_confirmations: 0
+default_user_interactions: 0
+max_user_interactions_per_task: 10
 runtime_artifacts: none
 task_number: none
 delegation: single-agent
@@ -85,12 +87,22 @@ delegation: single-agent
 
 因此普通任务不进入 Managed Workflow，不创建 `codex_context`、`codex_artifact`、Closeout Sync Report 或 final output copy，不逐阶段询问是否继续，也不启动独立 Reviewer Agent。模型可在内部完成必要推理与技术取舍；只有用户明确要求计划、任务跨越高风险边界，或确需真实并行 ownership / 跨会话恢复时，才离开上述默认值。
 
+提问前先查工程事实；普通技术选择和安全、可逆、不扩围的明显占优方案由模型决定。只有
+不同答案实质改变业务结果、目标、Acceptance、范围或外部/不可逆风险，且工程无可靠答案
+和安全默认项时，才一次询问一个决策维度。Decision Gate 在首次确需提问时于仓库外懒
+加载并去重；第 11 次问题返回 `user_interaction_limit_reached`。用户交互次数不复用
+Managed Workflow `max_iterations`。
+
 所有写任务仍使用轻量 Scope Lock：第一次写入前从真实 Git 状态创建仓库外临时 Session，
 预期文件外首次写入执行 `authorize-path`；Material Expansion 经用户批准后必须通过
 `authorize-expansion` 原子记录到既有 Session，不能预加载伪授权。最终从实际 Git 与
 非 volatile ignored 文件状态计算 Changed Files 和完整任务 Diff 指纹。调用者漏报不能
 绕过 Guard，普通源码不能仅凭 `required_support` 自动扩展。Direct Execution 不生成
 任务号、Artifact、Worktree 或完整 Slice Contract。
+
+Scope Contract 可选记录 `primary_output`、`in_scope`、`out_of_scope`、`constraints`、
+`assumptions` 和 `resolved_decisions`，并绑定同一摘要。第一次写入后目标、Acceptance
+和非目标不得静默变化；获批扩围只能更新既有 Session。
 
 ## 内部项目初始化
 
@@ -114,6 +126,9 @@ public_discoverable: false
 受管理区域分别需要写入授权，生成的 policy 或候选不授予当前或未来写权限。该路径不修改
 产品源码，不自动安装依赖、初始化 Git、创建分支、commit、push、PR 或发布；公开 Skill
 数量仍为 8，唯一公开任务入口仍是 Wizard。
+项目画像只引用已有统一术语与重要决策入口：术语是业务知识或可追溯证据的投影，决策
+记录仅用于改变成本高、背景难理解且存在真实方案取舍的事项。不创建空术语/ADR 文件，
+也不增加第六个强制初始化产物。
 
 ## Optional Runtime Admission
 
@@ -138,6 +153,11 @@ Wizard preflight 仍须重新检查 workspace drift、Scope/Policy/Path 与 mana
 work unit 由 runtime tools 在准入后物化，并至少绑定 `work_unit_id`、`owned_paths`、`dependencies`、`acceptance`、`integration_owner`、`assignment_id` 和真实 runtime identity。不得为凑 Agent 数拆任务。
 
 宿主具备真实 subagent 能力时，只并发派发相互独立的 work unit；无真实能力时默认回退单 Agent 连续执行。只有用户把真实并行设为硬前提时，能力缺失才阻断。Worker 不 commit、不 push，角色扮演、计划和 Worker 自报都不能冒充运行证据。
+
+大任务切片从入口贯通到可独立演示或验证的结果，并记录 `blocked_by`、
+`demo_or_verify`、`business_value` 和 `integration_owner`；依赖未完成时不得执行。
+普通小任务不加载完整切片协议，也不要求用户逐片批准。机械迁移采用
+`expand → migrate in bounded batches → contract`。
 
 ## 原生测试发现
 
@@ -166,6 +186,10 @@ Test Evidence 工具发现并复用项目原生测试结构和 runner，包括�
 - 用户明确要求。
 
 Review 意见必须先核对代码库事实。`wuyong-codereview` 是按需 Reviewer 工具，不拥有完成权限。
+
+全局系统风险 Review 与 Task / Scope Compliance Review 独立结论。后者核对
+Acceptance、原始目标、未请求行为/重构/依赖/配置、Changed File 映射、同文件内夹带
+修改与 `out_of_scope`；任一方向失败都阻断最终通过，证据不足写 `INCONCLUSIVE`。
 
 ## Verification Gate
 
@@ -203,6 +227,8 @@ source、未授权 Material Expansion 或验证命令生成的新 Diff 时均为
 
 ```bash
 python3 scripts/run_route_engine_selftest.py
+python3 scripts/run_decision_gate_selftest.py
+python3 scripts/run_task_compliance_review_selftest.py
 python3 scripts/run_verification_gate_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
 python3 scripts/run_strong_model_wizard_residual_selftest.py

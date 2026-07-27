@@ -1,0 +1,45 @@
+{
+  "expected": {
+    "combined_status": "fail",
+    "compliance_status": "non_compliant",
+    "finding_types": [
+      "implementation_mismatch"
+    ],
+    "rule_ids": [
+      "TASK_SCOPE_IMPLEMENTATION_MISMATCH"
+    ],
+    "semantic_markers": []
+  },
+  "fixture_id": "implementation-mismatch",
+  "input": {
+    "scope_audit": {
+      "actual_changed_files": [
+        "src/cache.py"
+      ],
+      "changed_file_claim_matches": true,
+      "claimed_changed_files": [
+        "src/cache.py"
+      ],
+      "file_results": [
+        {
+          "acceptance_id": "A1",
+          "file": "src/cache.py",
+          "reason": "initial_scope",
+          "status": "in_scope"
+        }
+      ],
+      "status": "in_scope"
+    },
+    "task_contract": {
+      "acceptance": [
+        {
+          "criterion": "Expired entries are rejected",
+          "id": "A1",
+          "observed_behavior": "Expired entries are now accepted",
+          "status": "contradicted"
+        }
+      ],
+      "primary_goal": "Reject expired cache entries"
+    }
+  }
+}

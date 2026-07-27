@@ -130,6 +130,30 @@ def domain_artifact_paths(root: Path) -> list[str]:
     )
 
 
+def load_profile(root: Path) -> dict:
+    return json.loads((root / "project.agent-profile.json").read_text(encoding="utf-8"))
+
+
+def projection_reference_paths(projection: dict) -> list[str]:
+    return sorted(
+        str(item["path"])
+        for item in projection.get("references", [])
+        if isinstance(item, dict) and item.get("path")
+    )
+
+
+def complete_decision_record(title: str = "Use JSON for project metadata") -> str:
+    return (
+        f"# {title}\n\n"
+        "## Context\n\n"
+        "Project metadata needs one deterministic representation.\n\n"
+        "## Decision\n\n"
+        "Use JSON-compatible project metadata.\n\n"
+        "## Consequences\n\n"
+        "Consumers can validate the same representation without optional dependencies.\n"
+    )
+
+
 def case_module_structure_and_public_boundary() -> None:
     required = (
         "MODULE.md",
@@ -217,6 +241,46 @@ def case_bundled_examples_match_schemas() -> None:
         validate_schema_value(example, schema, example_name, schema_errors)
         problems.extend(schema_errors)
     check(not problems, f"bundled example contract drift: {problems}")
+
+    profile_schema = json.loads(
+        (MODULE_ROOT / "templates" / "project-agent-profile.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    profile_example = json.loads(
+        (MODULE_ROOT / "templates" / "project-agent-profile.example.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    schema_knowledge = profile_schema.get("properties", {}).get("knowledge", {})
+    example_knowledge = profile_example.get("knowledge", {})
+    check(
+        {"domainLanguage", "decisionRecords"}
+        <= set(schema_knowledge.get("properties", {})),
+        "knowledge projection fields are missing from the schema",
+    )
+    check(
+        {"domainLanguage", "decisionRecords"} <= set(example_knowledge),
+        "knowledge projection fields are missing from the bundled example",
+    )
+    check(
+        "domainLanguage" not in profile_example and "decisionRecords" not in profile_example,
+        "knowledge projections leaked into the profile top level",
+    )
+    legacy_profile = json.loads(json.dumps(profile_example))
+    legacy_profile["knowledge"].pop("domainLanguage", None)
+    legacy_profile["knowledge"].pop("decisionRecords", None)
+    legacy_errors: list[str] = []
+    validate_schema_value(
+        legacy_profile,
+        profile_schema,
+        "legacy-project-agent-profile",
+        legacy_errors,
+    )
+    check(
+        not legacy_errors,
+        f"legacy profile without optional projections is incompatible: {legacy_errors}",
+    )
 
 
 def case_read_only_plan() -> None:
@@ -335,6 +399,543 @@ def case_greenfield() -> None:
             "agent-friendly prompt pack reuse",
         )
         check(before == set(), "greenfield fixture was not empty")
+
+
+def case_projection_keeps_five_base_artifacts() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-five-artifacts-") as temporary:
+        root = Path(temporary)
+        result = run_cli(
+            root,
+            "initialize",
+            "--mode",
+            "greenfield-project",
+            "--write-authorized",
+            expected_codes=(3,),
+        )
+        check(result["status"] == "partial", f"unexpected initialization result: {result}")
+        generated = {
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+        check(
+            generated == set(MINIMAL_ARTIFACT_PATHS),
+            f"project-init generated files beyond the five-file baseline: {sorted(generated)}",
+        )
+        planned = run_cli(root, "plan", "--mode", "greenfield-project")
+        check(
+            planned["recommendedFiles"] == list(MINIMAL_ARTIFACT_PATHS),
+            f"plan changed the five-file baseline: {planned['recommendedFiles']}",
+        )
+
+
+def case_existing_unified_glossary_is_referenced() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-domain-glossary-") as temporary:
+        root = Path(temporary)
+        glossary = root / "docs" / "GLOSSARY.md"
+        domain_glossary = root / "docs" / "domain-glossary.md"
+        glossary.parent.mkdir(parents=True)
+        glossary.write_text(
+            "# Unified Glossary\n\n"
+            "- Project baseline: the five project-init configuration files.\n",
+            encoding="utf-8",
+        )
+        domain_glossary.write_text(
+            "# Domain Glossary\n\n"
+            "- Decision record: a durable rationale with explicit tradeoffs.\n",
+            encoding="utf-8",
+        )
+        before = {
+            "docs/GLOSSARY.md": glossary.read_bytes(),
+            "docs/domain-glossary.md": domain_glossary.read_bytes(),
+        }
+        run_cli(
+            root,
+            "initialize",
+            "--write-authorized",
+            expected_codes=(3,),
+        )
+        projection = load_profile(root)["knowledge"]["domainLanguage"]
+        check(projection["projectionOnly"] is True, "domain language is not projection-only")
+        check(
+            projection["status"] == "referenced",
+            f"domain language status was not explicit/review-safe: {projection}",
+        )
+        check(
+            "docs/GLOSSARY.md" in projection_reference_paths(projection),
+            f"unified glossary was not referenced: {projection}",
+        )
+        check(
+            "docs/domain-glossary.md" in projection_reference_paths(projection),
+            f"domain-glossary.md was not referenced: {projection}",
+        )
+        check(
+            glossary.read_bytes() == before["docs/GLOSSARY.md"],
+            "existing unified glossary was modified",
+        )
+        check(
+            domain_glossary.read_bytes() == before["docs/domain-glossary.md"],
+            "existing domain glossary was modified",
+        )
+
+
+def case_existing_context_and_domain_description_are_referenced() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-domain-context-") as temporary:
+        root = Path(temporary)
+        context = root / "CONTEXT.md"
+        domain_description = root / "docs" / "领域说明.md"
+        domain_description.parent.mkdir(parents=True)
+        context.write_text(
+            "# Project Context\n\nCanonical names are maintained by the existing project.\n",
+            encoding="utf-8",
+        )
+        domain_description.write_text(
+            "# 领域说明\n\n本文件是已有项目领域语言来源。\n",
+            encoding="utf-8",
+        )
+        before = {
+            "CONTEXT.md": context.read_bytes(),
+            "docs/领域说明.md": domain_description.read_bytes(),
+        }
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        projection = load_profile(root)["knowledge"]["domainLanguage"]
+        references = projection_reference_paths(projection)
+        check(projection["projectionOnly"] is True, "domain context is not projection-only")
+        check("CONTEXT.md" in references, f"CONTEXT.md was not referenced: {projection}")
+        check(
+            "docs/领域说明.md" in references,
+            f"domain description was not referenced: {projection}",
+        )
+        check("terms" not in projection, "domain context was copied into the profile")
+        check("claims" not in projection, "domain claims were copied into the profile")
+        check(context.read_bytes() == before["CONTEXT.md"], "CONTEXT.md was modified")
+        check(
+            domain_description.read_bytes() == before["docs/领域说明.md"],
+            "domain description was modified",
+        )
+
+
+def case_business_knowledge_projection_is_reference_only() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-domain-business-map-") as temporary:
+        root = Path(temporary)
+        write_valid_domain_providers(root)
+        run_cli(
+            root,
+            "initialize",
+            "--write-authorized",
+            expected_codes=(3,),
+        )
+        projection = load_profile(root)["knowledge"]["domainLanguage"]
+        references = projection_reference_paths(projection)
+        check(projection["projectionOnly"] is True, "business domain projection claims ownership")
+        check(
+            projection["sourceOfTruth"] == "business-map",
+            f"business-map was not retained as the fact source: {projection}",
+        )
+        check(
+            any(path.startswith("docs/knowledge/") for path in references),
+            f"business-map references were not projected: {projection}",
+        )
+        check("terms" not in projection, "profile copied domain terms into a parallel fact source")
+        check("claims" not in projection, "profile copied claims into a parallel fact source")
+        serialized = json.dumps(projection, ensure_ascii=False)
+        check(
+            "GenericObject has a documented public concept page" not in serialized,
+            "profile copied Business Map claim text",
+        )
+
+
+def case_missing_glossary_creates_no_empty_files() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-no-empty-knowledge-") as temporary:
+        root = Path(temporary)
+        run_cli(
+            root,
+            "initialize",
+            "--mode",
+            "greenfield-project",
+            "--write-authorized",
+            expected_codes=(3,),
+        )
+        profile = load_profile(root)
+        check(
+            profile["knowledge"]["domainLanguage"]["references"] == [],
+            "missing glossary produced invented references: "
+            f"{profile['knowledge']['domainLanguage']}",
+        )
+        forbidden_names = {
+            "context.md",
+            "adr.md",
+            "decisions.md",
+            "glossary.md",
+            "terminology.md",
+        }
+        created = {
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file() and path.name.lower() in forbidden_names
+        }
+        check(not created, f"empty context/glossary/ADR placeholders were created: {sorted(created)}")
+
+
+def case_existing_decision_directory_is_referenced() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-decision-records-") as temporary:
+        root = Path(temporary)
+        decision_root = root / "docs" / "adr"
+        decision_root.mkdir(parents=True)
+        complete = decision_root / "0001-use-json.md"
+        incomplete = decision_root / "0002-empty-consequences.md"
+        complete.write_text(complete_decision_record(), encoding="utf-8")
+        incomplete.write_text(
+            "# Incomplete decision\n\n"
+            "## Context\n\nA context exists.\n\n"
+            "## Decision\n\nA decision exists.\n\n"
+            "## Consequences\n\n",
+            encoding="utf-8",
+        )
+        before = {
+            complete.name: complete.read_bytes(),
+            incomplete.name: incomplete.read_bytes(),
+        }
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        projection = load_profile(root)["knowledge"]["decisionRecords"]
+        check(
+            projection["status"] == "review_required",
+            f"incomplete decision evidence was not explicit/review-safe: {projection}",
+        )
+        check(
+            projection["roots"] == ["docs/adr"],
+            f"important decision root was not projected: {projection}",
+        )
+        check(
+            projection_reference_paths(projection) == ["docs/adr/0001-use-json.md"],
+            f"complete/incomplete decision filtering is wrong: {projection}",
+        )
+        candidates = projection.get("reviewRequiredCandidates", [])
+        check(
+            any(
+                isinstance(item, dict)
+                and item.get("path") == "docs/adr/0002-empty-consequences.md"
+                and item.get("missingSections") == ["consequences"]
+                for item in candidates
+            ),
+            f"incomplete decision was not retained as review-required evidence: {projection}",
+        )
+        check(complete.read_bytes() == before[complete.name], "complete decision record was modified")
+        check(
+            incomplete.read_bytes() == before[incomplete.name],
+            "incomplete decision candidate was modified",
+        )
+
+
+def case_decision_rule_requires_all_three_and_creates_nothing() -> None:
+    rule = getattr(task_init_module, "decision_record_required", None)
+    check(callable(rule), "decision_record_required helper is missing")
+    with tempfile.TemporaryDirectory(prefix="task-init-decision-rule-") as temporary:
+        root = Path(temporary)
+        for durable_impact in (False, True):
+            for real_alternatives_and_tradeoffs in (False, True):
+                for future_rationale_value in (False, True):
+                    actual = rule(
+                        durable_impact=durable_impact,
+                        real_alternatives_and_tradeoffs=real_alternatives_and_tradeoffs,
+                        future_rationale_value=future_rationale_value,
+                    )
+                    expected = (
+                        durable_impact
+                        and real_alternatives_and_tradeoffs
+                        and future_rationale_value
+                    )
+                    check(
+                        actual is expected,
+                        "decision record rule is not an ALL condition "
+                        "for "
+                        f"{(durable_impact, real_alternatives_and_tradeoffs, future_rationale_value)}",
+                    )
+        check(list(root.iterdir()) == [], "decision rule evaluation created a placeholder file")
+
+
+def case_agents_projection_rules_preserve_outside_content() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-agents-projection-") as temporary:
+        root = Path(temporary)
+        user_content = "# User Rules\n\nKeep this exact text outside managed markers.  "
+        (root / "AGENTS.md").write_text(user_content, encoding="utf-8")
+        run_cli(
+            root,
+            "initialize",
+            "--write-authorized",
+            "--agents-md-write-authorized",
+            expected_codes=(3,),
+        )
+        merged = (root / "AGENTS.md").read_text(encoding="utf-8")
+        check(
+            merged[: len(user_content)] == user_content,
+            "AGENTS.md marker-external bytes changed before the managed section",
+        )
+        check(
+            merged[len(user_content) :].startswith("\n\n" + AGENTS_BEGIN),
+            "AGENTS.md managed section did not use a non-destructive separator",
+        )
+        for required in (
+            "project.agent-profile.json#/knowledge/domainLanguage",
+            "project.agent-profile.json#/knowledge/decisionRecords",
+            "project.init-manifest.json#/freshness/inputs/profileProjection",
+            "durable_impact",
+            "real_alternatives_and_tradeoffs",
+            "future_rationale_value",
+            "Context",
+            "Decision",
+            "Consequences",
+            "不创建空 `CONTEXT.md`、`ADR.md` 或 `docs/DECISIONS.md`",
+        ):
+            check(required in merged, f"managed AGENTS projection rule is missing: {required}")
+        check(merged.count(AGENTS_BEGIN) == 1, "managed begin marker duplicated")
+        check(merged.count(AGENTS_END) == 1, "managed end marker duplicated")
+        repeated = run_cli(
+            root,
+            "initialize",
+            "--write-authorized",
+            "--agents-md-write-authorized",
+            expected_codes=(0, 3),
+        )
+        check(repeated["status"] == "unchanged", f"AGENTS merge rerun changed state: {repeated}")
+        check(
+            (root / "AGENTS.md").read_text(encoding="utf-8") == merged,
+            "AGENTS merge rerun changed marker-external bytes",
+        )
+
+
+def case_agents_merge_preserves_bom_crlf_and_marker_external_bytes() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-agents-byte-preserving-") as temporary:
+        root = Path(temporary)
+        agents = root / "AGENTS.md"
+        bom = b"\xef\xbb\xbf"
+        original_without_markers = bom + (
+            "# User Rules\r\n"
+            "\r\n"
+            "CRLF content and trailing spaces stay exact.  "
+        ).encode("utf-8")
+        agents.write_bytes(original_without_markers)
+        run_cli(
+            root,
+            "initialize",
+            "--write-authorized",
+            "--agents-md-write-authorized",
+            expected_codes=(3,),
+        )
+        first = agents.read_bytes()
+        check(
+            first.startswith(original_without_markers),
+            "first managed insertion changed BOM/CRLF/no-EOF/trailing-space bytes",
+        )
+        check(
+            b"\r\n<!-- BEGIN WUYONG TASK INIT MANAGED SECTION -->\r\n" in first,
+            "first managed insertion did not follow the existing CRLF convention",
+        )
+
+        begin_marker = AGENTS_BEGIN.encode("utf-8")
+        end_marker = AGENTS_END.encode("utf-8")
+        first_begin = first.index(begin_marker)
+        first_end = first.index(end_marker) + len(end_marker)
+        prefix = first[:first_begin]
+        suffix = b"\r\n\r\n# Tail\r\nKeep tail without EOF newline.  "
+        agents.write_bytes(first[:first_end] + suffix)
+        security = root / "security" / "policy.md"
+        security.parent.mkdir()
+        security.write_text("# Security Policy\n", encoding="utf-8")
+        run_cli(
+            root,
+            "refresh",
+            "--target",
+            "project-profile",
+            "--target",
+            "freshness-record",
+            "--write-authorized",
+            "--agents-md-write-authorized",
+            expected_codes=(3,),
+        )
+        updated = agents.read_bytes()
+        begin = updated.index(begin_marker)
+        end = updated.index(end_marker) + len(end_marker)
+        check(updated[:begin] == prefix, "managed update changed marker-external prefix bytes")
+        check(updated[end:] == suffix, "managed update changed marker-external suffix bytes")
+        check(
+            b"\r\n- " in updated[begin:end],
+            "managed update did not preserve the existing CRLF convention",
+        )
+        repeated = run_cli(
+            root,
+            "refresh",
+            "--target",
+            "project-profile",
+            "--target",
+            "freshness-record",
+            "--write-authorized",
+            "--agents-md-write-authorized",
+            expected_codes=(0, 3),
+        )
+        check(repeated["status"] == "unchanged", f"byte-preserving rerun changed state: {repeated}")
+        check(agents.read_bytes() == updated, "byte-preserving rerun changed AGENTS.md")
+
+
+def case_projection_initialize_is_idempotent() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-projection-idempotent-") as temporary:
+        root = Path(temporary)
+        (root / "docs" / "adr").mkdir(parents=True)
+        (root / "docs" / "GLOSSARY.md").write_text(
+            "# Glossary\n\n- Baseline: project metadata.\n",
+            encoding="utf-8",
+        )
+        (root / "docs" / "adr" / "0001.md").write_text(
+            complete_decision_record(),
+            encoding="utf-8",
+        )
+        arguments = [
+            "--mode",
+            "existing-project",
+            "--write-authorized",
+            "--agents-md-write-authorized",
+        ]
+        run_cli(root, "initialize", *arguments, expected_codes=(3,))
+        first_profile = load_profile(root)
+        check(
+            first_profile["knowledge"]["domainLanguage"]["references"],
+            "domain projection is empty",
+        )
+        check(
+            first_profile["knowledge"]["decisionRecords"]["references"],
+            "decision projection is empty",
+        )
+        check(
+            first_profile["knowledge"]["decisionRecords"]["status"] == "referenced",
+            "complete decision projection status was not explicit",
+        )
+        first_hashes = {
+            path.relative_to(root).as_posix(): sha256_bytes(path.read_bytes())
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+        second = run_cli(root, "initialize", *arguments, expected_codes=(0, 3))
+        second_hashes = {
+            path.relative_to(root).as_posix(): sha256_bytes(path.read_bytes())
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+        check(second["status"] == "unchanged", f"repeat initialize was not idempotent: {second}")
+        check(first_hashes == second_hashes, "repeat initialize changed projection files")
+
+
+def case_projection_freshness_cannot_be_rebased_without_profile_refresh() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-projection-freshness-") as temporary:
+        root = Path(temporary)
+        glossary = root / "docs" / "GLOSSARY.md"
+        glossary.parent.mkdir(parents=True)
+        glossary.write_text("# Glossary\n\n- Baseline: project metadata.\n", encoding="utf-8")
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        manifest = json.loads((root / "project.init-manifest.json").read_text(encoding="utf-8"))
+        inputs = manifest["freshness"]["inputs"]
+        check("profileProjection" in inputs, "profile projections are absent from freshness inputs")
+        initial_projection = inputs["profileProjection"]
+
+        glossary.write_text(
+            "# Glossary\n\n- Baseline: project metadata.\n- Slice: a bounded change.\n",
+            encoding="utf-8",
+        )
+        stale = run_cli(root, "freshness", expected_codes=(3,))
+        check(stale["status"] == "stale", f"glossary change was not stale: {stale}")
+        check(
+            "profileProjection" in stale["changedFreshnessInputs"],
+            f"projection freshness cause is missing: {stale}",
+        )
+
+        run_cli(
+            root,
+            "refresh",
+            "--target",
+            "freshness-record",
+            "--write-authorized",
+            expected_codes=(3,),
+        )
+        freshness_only_manifest = json.loads(
+            (root / "project.init-manifest.json").read_text(encoding="utf-8")
+        )
+        check(
+            freshness_only_manifest["freshness"]["inputs"]["profileProjection"]
+            == initial_projection,
+            "freshness-only refresh rebased the project-profile projection",
+        )
+        still_stale = run_cli(root, "freshness", expected_codes=(3,))
+        check(
+            still_stale["status"] == "stale",
+            f"freshness-only refresh washed stale profile evidence: {still_stale}",
+        )
+
+        run_cli(
+            root,
+            "refresh",
+            "--target",
+            "project-profile",
+            "--target",
+            "freshness-record",
+            "--write-authorized",
+            expected_codes=(3,),
+        )
+        check(
+            run_cli(root, "freshness")["status"] == "fresh",
+            "profile plus freshness refresh did not recover freshness",
+        )
+
+
+def case_unauthorized_initialization_writes_no_domain_or_decision_files() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-projection-unauthorized-") as temporary:
+        root = Path(temporary)
+        source = root / "README.md"
+        source.write_text("# Existing project\n", encoding="utf-8")
+        before = {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+        blocked = run_cli(
+            root,
+            "initialize",
+            expected_codes=(2,),
+        )
+        check(
+            blocked["reasonCode"] == "project_write_authorization_required",
+            f"unexpected authorization failure: {blocked}",
+        )
+        after = {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+        check(after == before, "unauthorized initialize wrote project files")
+
+    with tempfile.TemporaryDirectory(prefix="task-init-projection-no-domain-auth-") as temporary:
+        root = Path(temporary)
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        created = {
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+        check(
+            created == set(MINIMAL_ARTIFACT_PATHS),
+            f"project authorization created glossary or decision files: {sorted(created)}",
+        )
+        profile = load_profile(root)
+        check(
+            profile["knowledge"]["domainLanguage"]["references"] == [],
+            "unauthorized domain references invented",
+        )
+        check(
+            profile["knowledge"]["decisionRecords"]["references"] == [],
+            "unauthorized decision references invented",
+        )
+        check(
+            profile["knowledge"]["decisionRecords"]["status"] == "not_found",
+            "missing decision projection status was not explicit",
+        )
 
 
 def git(root: Path, *arguments: str) -> None:
@@ -1497,6 +2098,30 @@ CASES: list[tuple[str, Callable[[], None]]] = [
     ("existing-project-idempotency", case_existing_project_and_idempotency),
     ("agents-merge-conflict", case_agents_merge_conflict),
     ("greenfield", case_greenfield),
+    ("projection-five-base-artifacts", case_projection_keeps_five_base_artifacts),
+    ("projection-unified-glossary", case_existing_unified_glossary_is_referenced),
+    (
+        "projection-context-and-domain-description",
+        case_existing_context_and_domain_description_are_referenced,
+    ),
+    ("projection-business-map-reference-only", case_business_knowledge_projection_is_reference_only),
+    ("projection-no-empty-glossary", case_missing_glossary_creates_no_empty_files),
+    ("projection-existing-decisions", case_existing_decision_directory_is_referenced),
+    ("projection-decision-rule-all", case_decision_rule_requires_all_three_and_creates_nothing),
+    ("projection-agents-outside", case_agents_projection_rules_preserve_outside_content),
+    (
+        "projection-agents-byte-preserving",
+        case_agents_merge_preserves_bom_crlf_and_marker_external_bytes,
+    ),
+    ("projection-idempotent", case_projection_initialize_is_idempotent),
+    (
+        "projection-freshness-no-rebase",
+        case_projection_freshness_cannot_be_rebased_without_profile_refresh,
+    ),
+    (
+        "projection-unauthorized-no-domain-writes",
+        case_unauthorized_initialization_writes_no_domain_or_decision_files,
+    ),
     ("multi-repository-boundary", case_multi_repository_boundary),
     ("no-touch-unreadable", case_no_touch_and_unreadable),
     ("dirty-workspace", case_dirty_workspace),

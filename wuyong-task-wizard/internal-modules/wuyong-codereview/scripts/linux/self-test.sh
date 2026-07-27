@@ -17,6 +17,7 @@ required_files=(
   "scripts/install.ps1"
   "scripts/code_map_review_context.py"
   "scripts/codex_review.py"
+  "scripts/task_scope_review.py"
   "scripts/self-test.sh"
   "scripts/self-test.ps1"
   "scripts/macos/install.sh"
@@ -25,6 +26,7 @@ required_files=(
   "scripts/linux/self-test.sh"
   "scripts/windows/install.ps1"
   "scripts/windows/self-test.ps1"
+  "templates/task-scope-review.schema.json"
 )
 
 for relative in "${required_files[@]}"; do
@@ -53,10 +55,21 @@ patterns=(
   "select_target"
   "Code Map Review Context"
   "code_map_status"
+  "Task/Scope Compliance"
+  "finding_type"
+  "acceptance_missing"
+  "acceptance_partial"
+  "implementation_mismatch"
+  "unrequested_behavior"
+  "unrequested_refactor"
+  "unrequested_dependency_change"
+  "unrequested_build_or_config_change"
+  "changed_file_without_acceptance_mapping"
+  "out_of_scope_change"
 )
 
 for pattern in "${patterns[@]}"; do
-  if ! grep -R -Fq "$pattern" "$skill_dir/MODULE.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/scripts/codex_review.py"; then
+  if ! grep -R -Fq "$pattern" "$skill_dir/MODULE.md" "$skill_dir/README.md" "$skill_dir/references" "$skill_dir/scripts/codex_review.py" "$skill_dir/scripts/task_scope_review.py" "$skill_dir/templates/task-scope-review.schema.json"; then
     echo "Missing required pattern for $skill_name: $pattern" >&2
     exit 1
   fi
@@ -90,5 +103,6 @@ PY
 repo_root="$(cd "$skill_dir/../../.." && pwd)"
 python3 "$repo_root/scripts/run_codereview_selftest.py"
 python3 "$repo_root/scripts/run_codereview_code_map_integration_selftest.py"
+python3 "$repo_root/scripts/run_task_compliance_review_selftest.py"
 
 echo "$skill_name self-test passed."

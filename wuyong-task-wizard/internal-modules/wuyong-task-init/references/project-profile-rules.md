@@ -12,3 +12,32 @@
 - 项目根在持久文件中使用 `.`，避免写入机器特定绝对路径。
 
 `project.agent-profile.json` 是项目级约束入口，不是 Scope Lock 或完成证据。
+
+## 统一术语投影
+
+`domainLanguage` 只保存既有统一术语文件（包括 `domain-glossary.md`）、明确的
+`CONTEXT.md`、领域说明/领域模型等
+领域语言资料，或 Business Map 配置/索引的项目相对引用：
+
+- `projectionOnly: true` 明确画像不是事实源；
+- Business Map 可用时 `sourceOfTruth` 为 `business-map`，不得复制 claim、term、ontology；
+- 只有独立 glossary/terminology、`CONTEXT.md` 或领域说明类文件时，引用原文件并保持
+  `unverified`，不复制术语或结论；
+- 没有来源时 `references: []`，不得创建空 glossary 或 `CONTEXT.md`。
+
+## 重要决策投影
+
+`decisionRecords.status` 使用 `not_found|referenced|review_required`，只表达现有来源的
+投影状态，不升级为 `verified`。`decisionRecords` 只索引已存在的 Markdown 决策记录。有效记录必须有标题以及非空
+Context、Decision、Consequences；不完整文件只进入 `reviewRequiredCandidates`，模块不修改
+或补齐它。
+
+建议创建 Decision Record 的规则是三条件 `all`：
+
+1. `durable_impact`：选择具有持久或跨边界影响；
+2. `real_alternatives_and_tradeoffs`：当时确实存在多个真实方案并且需要记录实际取舍；
+3. `future_rationale_value`：理由对未来维护、回滚或重新选择有持续价值。
+
+任一条件不满足时不创建记录，更不得创建空 `ADR.md` 或 `docs/DECISIONS.md`。
+
+`knowledge.domainLanguage`、`knowledge.decisionRecords` 在 schema `1.0` 中保持可选，旧画像缺少字段仍兼容。

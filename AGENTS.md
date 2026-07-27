@@ -110,11 +110,33 @@ Direct Execution 默认：
 - 连续执行当前仓库内的调查、修改、测试和验证，0 次额外确认；
 - 只有真实业务歧义或实质风险边界才暂停询问。
 
+关键决策遵守：
+
+```yaml
+default_user_interactions: 0
+max_user_interactions_per_task: 10
+```
+
+询问前必须先查代码、测试、配置、项目文档、版本历史、代码地图、业务知识和运行证据。
+只有答案无法可靠查得、不同答案会实质改变业务结果/目标/Acceptance/范围/不可逆或外部
+风险、没有安全可逆且明显占优的默认项、模型不能按工程约定决定，并且缺少答案很可能做错
+或必须停止风险操作时，才提出一个阻断性问题。每次只问一个决策维度。普通技术选择和明显
+占优方案由模型决定；同一决定不重复计数，第 11 次问题以
+`user_interaction_limit_reached` 阻断。用户交互次数不得与 Managed Workflow
+`max_iterations` 共用字段、状态或失败原因。普通任务没有关键问题时不创建 Decision
+Session。
+
 修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造等工程动词，只授权在当前目标仓库内完成明确目标所不可缺少的最小读取、写入和本地验证。不得为常规设计、编辑、测试或阶段继续重复询问。
 
 所有写任务始终使用轻量 Scope Lock：读取可以扩展到理解任务所需范围，写入只能覆盖用户明确结果和不可缺少的最小修改。第一次写入前必须由 `scope_guard.py create-session` 从真实 Git `-z` 状态记录 HEAD、Dirty Patch 和临时 Scope Session；预期文件外首次写入必须先执行 `authorize-path`，其中 Material Expansion，以及除确定性测试伴随文件和工具证明的真实 rename pair 外的普通生产文件或非确定性支持文件，还必须先把用户授权通过 `authorize-expansion` 绑定到当前 Session。不得在创建 Session 时预加载扩围，也不得在文件变化后补授权。Direct Execution 不因此创建任务号、Artifact、完整 Slice Contract 或 Worktree。
 
 所有 Scope 路径必须是仓库相对 POSIX 路径。Path Allowed 不等于 Task In Scope；普通源码不能仅凭 `required_support` 自动扩展。任务前 Dirty File 默认阻断，只有明确目标且能证明原 Patch 保留时才允许。Material Scope Expansion 必须在写入前请求一次最小授权；非必要扩展不询问，只记录为范围外发现。
+
+轻量 Scope Contract 向后兼容地记录 `primary_output`、`in_scope`、`out_of_scope`、
+`constraints`、`assumptions` 和 `resolved_decisions`，并纳入
+`scope_contract_sha256`。第一次写入后不得静默改变目标、Acceptance 或非目标；获批扩围
+只能更新既有 Session，不能新建 Session 绕过原范围。即使路径已授权，同一文件内的无关
+整理、额外抽象或额外行为仍属于范围扩大。
 
 仅在用户明确要求计划、工作跨仓库或复杂模块边界、必须披露高风险步骤、必须定义真实并行 ownership、需要跨会话恢复，或长任务需要方向性进度时展示短计划。存在多个合理技术方案本身不是中断执行的理由。
 
@@ -150,6 +172,11 @@ python3 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py 
 该命令不得覆盖已有 `README.md` 或 `AGENTS.md`，不得分配任务号、写入原始证据或创建项目级 `codex_knowledge`。
 
 并发只允许用于没有共享写状态或路径冲突的独立 work units。每次派发必须绑定唯一 ownership、验收条件、`assignment_id`，以及真实的 `runtime_agent_id` 或 `spawn_call_id`。一个 runtime thread 不得同时持有两个 inflight assignments。
+
+大任务的切片必须形成从入口到可独立演示或验证结果的完整路径，并记录 `blocked_by`、
+`demo_or_verify`、`business_value` 和 `integration_owner`；只有依赖全部完成时才执行。
+不得按前端、后端、数据库、测试简单横切，也不要求用户逐片批准。无法纵向拆分的机械迁移
+使用 `expand → migrate in bounded batches → contract`，每批保持可验证。
 
 没有真实 delegation 能力时，自动由单 agent 继续执行，不得阻断普通任务。只有用户明确把真实并行设为硬前提时才报告 `blocked`。不得把角色扮演、checklist 或同会话模拟表示为真实 subagent 证据。Worker agent 不 commit、不 push，其输出也不能替代 Verification Gate 证据。
 
@@ -190,6 +217,13 @@ Runtime Foundation 只提供运行核心、Worktree Adapter、真实委派合同
 - 用户明确要求。
 
 接受、修改或反驳 review 意见前，先根据仓库事实进行验证。
+
+全局系统风险 Review 与 Task / Scope Compliance Review 独立判定。后者检查 Acceptance
+是否完整、实现是否符合原始目标、是否增加未请求行为/重构/依赖/构建配置、每个实际文件
+是否映射 Acceptance、同一已授权文件内是否夹带无关修改，以及是否违反
+`out_of_scope`。普通低风险改动由实施者轻量自检；高风险、发布准备或用户明确要求时使用
+fresh-minimal 独立上下文。一个方向通过不能掩盖另一个方向失败，证据不足时写
+`INCONCLUSIVE`，范围外发现只报告。
 
 ## Superpowers 遗留输入
 

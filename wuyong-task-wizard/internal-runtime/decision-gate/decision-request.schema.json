@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/decision-request.schema.json",
+  "title": "Wizard Decision Request",
+  "$comment": "repository_root is trusted runtime context, not Decision Request content. It is required whenever evaluation will access a Decision Session.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decision_id",
+    "category",
+    "question",
+    "blocking_reason",
+    "facts_checked",
+    "alternatives",
+    "recommended_option",
+    "dominant_safe_option",
+    "impact_on",
+    "interaction_index",
+    "dedupe_key",
+    "status",
+    "evidence_insufficiency",
+    "model_cannot_decide_reason",
+    "answer_impact",
+    "recommended_option_not_automatic_reason"
+  ],
+  "properties": {
+    "decision_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "category": {
+      "enum": [
+        "business_outcome",
+        "goal_clarification",
+        "acceptance_conflict",
+        "scope_boundary",
+        "workspace_conflict",
+        "external_or_irreversible_risk",
+        "authorization",
+        "publish_target",
+        "technical_choice",
+        "ordinary_engineering"
+      ]
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "blocking_reason": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "facts_checked": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": ".*\\S.*"
+      }
+    },
+    "alternatives": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": ".*\\S.*"
+      }
+    },
+    "recommended_option": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "dominant_safe_option": {"type": "boolean"},
+    "impact_on": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": ".*\\S.*"
+      }
+    },
+    "interaction_index": {"type": "integer", "minimum": 0},
+    "dedupe_key": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "status": {"const": "pending"},
+    "evidence_insufficiency": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "model_cannot_decide_reason": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "answer_impact": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "recommended_option_not_automatic_reason": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": ".*\\S.*"
+    },
+    "answer_available_in_repository": {"type": "boolean"},
+    "user_authorized": {"type": "boolean"},
+    "resolution_summary": {"type": "string"}
+  }
+}

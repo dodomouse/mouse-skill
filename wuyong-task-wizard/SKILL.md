@@ -18,6 +18,8 @@ weak_model_compatibility: best-effort
 startup_references_loaded: 0
 default_runtime_artifacts: none
 default_user_confirmations: 0
+default_user_interactions: 0
+max_user_interactions_per_task: 10
 plan_visibility: internal-by-default
 completion_authority: verification-gate
 ```
@@ -41,6 +43,13 @@ Wizard 只承担六项职责：Instruction Analysis、Risk Classification、Auth
 ```
 
 该授权不包括相邻问题、未请求的清理/重构、依赖/构建/CI/文档/发布调整或无法映射 Acceptance 的修改；所有写入必须通过 Scope Lock，且不自动扩展到仓库外、凭据、生产、不可逆迁移、付费服务、Git 写入、PR 或 publish。force push 始终禁止。
+
+### 关键决策协议
+
+普通任务默认用户交互次数为 0，单任务硬上限为 10。询问前先查代码、测试、配置、文档、历史、地图、知识和运行证据；只有答案无法可靠查得、不同答案实质改变业务结果/目标/Acceptance/范围/不可逆风险或外部授权、没有安全占优默认项、模型不能按工程约定决定，且不回答很可能做错或必须停止风险操作时，才可提出一个阻断性问题。
+明显占优、可逆、兼容且不扩围的方案直接采用；普通技术选择不得提问。每次只问一个决策维度并给出背景与推荐；推荐仍改变业务、范围或风险时说明为何不能自动采用。
+第一次确需询问时才在仓库外懒加载 `internal-runtime/decision-gate/`；问题须绑定事实检查、证据不足、用户专属决定、选项影响和推荐项不能自动采用的原因。Session JSON 不向用户展示且不存敏感原文；同 `dedupe_key` 复用，第 10 次允许，第 11 次返回 `blocked/user_interaction_limit_reached`。交互计数与 Managed Workflow `max_iterations` 完全分离。
+
 旧输入“使用 Superpowers 完成任务”只做兼容归一化：
 
 ```yaml
@@ -77,44 +86,30 @@ Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效：
 
 合同路径必须是仓库相对 POSIX 路径；拒绝绝对路径、`..` 和未规范化路径，大小写按实际平台判断，目录级 `no_touch` 阻止全部子路径。Direct Session 只在内存或仓库外临时目录。
 
+轻量 Scope Contract 向后兼容记录 `primary_output|in_scope|out_of_scope|constraints|assumptions|resolved_decisions`，并与 goal/Acceptance 一起进入 `scope_contract_sha256`；第一次写入后不得静默改变目标、验收或非目标，获批扩围只能原子更新既有 Session，不能新建 Session 绕过，Direct 不因此生成正式规格。
+
 ### 写入前授权
 
 `expected_write_paths` 是具体文件集合。修改集合外文件前调用 `authorize-path`；目标已变化时拒绝补授权。只有确定性测试伴随文件、真实 rename pair 和工具证明的授权伴随文件可自动加入。其他生产、接口、配置、新模块或跨域文件必须先取得最小 Material Expansion 授权，再由 `authorize-expansion` 将授权与路径绑定。禁止预加载 expansion 或新建 Session 冒充授权。
 
-`expected_write_roots` 只有显式 `recursive=true` 才生效，是根内全部后代的初始写授权和
-持续监控根；后代无需逐文件 `authorize-path`，但仍须逐文件映射 Acceptance 并进入实际
-Diff。`no_touch` 优先于父级 expected root，递归根不得扩大仓库外、发布或其他风险授权。
+`expected_write_roots` 只有显式 `recursive=true` 才生效，是后代的初始写授权和持续监控根；后代无需逐文件 `authorize-path`，但仍须映射 Acceptance 并进入实际 Diff。`no_touch` 优先，递归根不得扩大仓库外、发布或其他风险授权。
 
-Scope Map reason 只允许 `requested_change|required_support|test_for_requested_behavior`；
-authorization source 只允许 `explicit_user_scope|initial_scope_lock|deterministic_test_companion|authorized_scope_expansion`。
-`required_support` 必须有可验证 `causal_evidence`；模型文本或最佳实践不能作为授权。
+Scope Map reason 只允许 `requested_change|required_support|test_for_requested_behavior`；authorization source 只允许 `explicit_user_scope|initial_scope_lock|deterministic_test_companion|authorized_scope_expansion`。`required_support` 必须有可验证 `causal_evidence`，模型文本或最佳实践不是授权。
 
-任务前 Dirty File 默认阻断。只有它是用户明确目标、确实必须修改、保存了基线 Patch
-Hash、最终能确定性证明原 Patch 仍保留且没有整文件 restore/checkout/覆盖时才可授权；
-否则返回 `needs_user_decision`。禁止 `git reset --hard`，也不得自动 restore/checkout。
-用户明确接受当前完整内容为权威版本后，可调用 `authorize-dirty-waiver`；请求须精确绑定
-`file`、`acceptance_id`、授权 reference 和 `decision=accept_current_content_as_authoritative`。
-Receipt 绑定 baseline/current fingerprint，签发时 task Diff 只作 provenance；被 waiver
-文件再变化即失效，其他文件仍独立审计。该路径报告 `waived_by_user`，不得写成 `pass`。
+任务前 Dirty File 默认阻断；只有它是用户明确目标、必须修改、保存基线 Patch Hash、最终确定性证明原 Patch 保留且未整文件 restore/checkout/覆盖时才可授权，否则 `needs_user_decision`。禁止 `git reset --hard` 和自动 restore/checkout。
+用户明确接受当前完整内容为权威版本后可调用 `authorize-dirty-waiver`，精确绑定 file、Acceptance、授权 reference 和固定 decision。Receipt 绑定 baseline/current fingerprint；被 waiver 文件再变化即失效，其他文件仍独立审计。该路径报告 `waived_by_user`，不得写 `pass`。
 
 ### 实际 Diff 与预算
 
-最终 `audit-diff` 以真实 Git 状态计算 `actual_changed_files` 并精确比较 claim，漏报或
-虚报返回 `changed_file_claim_mismatch`。Guard 只用 actual diff 判定 Scope；expected
-files/module roots/count 必须实际执行，文件数量不能单独决定越界。
-具体列入初始 `expected_write_paths` 的文件和递归 `expected_write_roots` 内后代已经属于
-初始范围，不会仅因不在业务 `expected_module_roots` 下而占用 unexpected module
-budget；模块预算只约束未被任一初始目标覆盖的意外模块扩张。
+最终 `audit-diff` 从真实 Git 计算 `actual_changed_files` 并精确比较 claim，漏报/虚报返回 `changed_file_claim_mismatch`。Guard 只用 actual diff 判 Scope；expected files/module roots/count 必须实际执行，文件数不能单独决定越界。
+初始 `expected_write_paths` 和递归 roots 后代属于初始范围，不因不在业务 `expected_module_roots` 下占用 unexpected module budget；模块预算只约束未被初始目标覆盖的意外扩张。
 
-Git Scope 还审计被 `.gitignore` 排除但不属于明确 cache/build volatile roots 的文件；
-普通 ignored 配置、源码或新文件不能因 Git 忽略规则绕过 Changed File 审计。明确缓存、
-依赖和构建输出只作为运行噪声排除，不获得任务写授权。
+Git Scope 还审计被 `.gitignore` 排除但不属于明确 cache/build volatile roots 的文件；普通 ignored 配置、源码或新文件不能绕过 Changed File 审计，缓存/依赖/构建输出仅作为噪声排除，不获得写授权。
 
 Scope Guard 只确定性审计路径、Git/文件状态、授权与 Diff，不替代逐 hunk 语义判断。
 已授权文件内的顺手清理仍是扩围；无原生写拦截时不得伪称 sandbox，越界写入必须阻断。
 
-非 Git 项目必须返回 `scope_baseline_status: unavailable`；有写入且宿主不能提供可信
-变化列表时最终最多 `unverified`。范围外发现不询问、不实施，只在确有价值时报告。
+非 Git 项目返回 `scope_baseline_status: unavailable`；有写入且宿主不能提供可信变化列表时最多 `unverified`。范围外发现不询问、不实施，只在确有价值时报告。
 
 ## Execution Decision
 
@@ -138,6 +133,7 @@ Direct Execution 默认不输出或保存计划，不创建任务号、`codex_co
 普通 Bug、功能、测试、构建、只读分析、单独代码地图或单独业务知识请求不加载该 Module。它只组合 `wuyong-code-map` 与 `wuyong-business-map` 的既有合同，不复制其格式或取得其写入权限。
 项目配置、`.code-map/**`、业务知识根和 `AGENTS.md` 受管理区域的授权彼此独立；任何项目画像、scope policy、地图或知识候选都不授予当前或未来任务写权限。
 该 Module 不修改产品源码，不自动安装依赖、`git init`、创建分支、commit、push、PR 或发布；它不是公开 Skill、菜单项或 Wizard 的第七项职责。
+项目画像可引用既有统一术语和重要决策入口；术语仅投影 `wuyong-business-map` 或代码/用户证据，不成平行事实源。只有改变成本高、背景难理解且有真实方案取舍时才建议记录；不创建空 `CONTEXT.md`/ADR，不增加第六个强制文件。
 
 ### 何时显示简短计划
 
@@ -210,6 +206,12 @@ Test Evidence 工具发现并复用项目原生结构，包括 `tests/`、`test/
 
 Review 意见必须先核对代码库事实，再接受、修改或反驳。`wuyong-codereview` 是按需实际 Reviewer 工具，不拥有完成权限。
 
+全局系统风险与 Task / Scope Compliance Review 独立判定；后者核对 Acceptance、目标、额外行为/重构/依赖/配置、Changed File/hunk mapping 和 `out_of_scope`。低风险由实施者轻检，高风险/发布/用户要求用 fresh-minimal；任一失败不可被掩盖，证据不足为 `INCONCLUSIVE`，范围外只报告。
+
+## 大任务纵向切片
+
+仅 Managed Workflow 或真正大任务加载完整切片。每片从入口贯通到可独立演示/验证结果，记录 `blocked_by|demo_or_verify|business_value|integration_owner`，依赖未完成不得执行；不简单横切或逐片求批。机械迁移用 `expand → bounded batches → contract`，每批可验证。
+
 ## Delegation / Worktree
 
 只并行无共享写状态、无路径冲突且依赖满足的 Work Unit。真实委派至少记录：
@@ -280,6 +282,7 @@ AI 自评或单独 exit 0 不能替代 Acceptance-Evidence 映射。
 - `references/managed-workflow-trigger.md`：Managed Workflow、恢复或持久化边界需要展开时读取。
 - `references/legacy-input-normalization.md`：遇到已移除入口或旧调用语法时读取。
 - `internal-runtime/test-evidence/`：行为 Diff 需要测试映射和 Evidence Gate 时调用。
+- `internal-runtime/decision-gate/`：只有首次确需关键用户决定时懒加载。
 - `internal-runtime/scope-lock/`：所有写任务在写入前和有 Diff 的 Verification Gate 中调用。
 - `internal-runtime/verification/`：需要稳定 Schema 或确定性验证判定时调用。
 - `internal-modules/wuyong-runtime-foundation/`：需要真实 Worktree、委派、冲突或结果 Evidence 时调用。
@@ -289,6 +292,8 @@ AI 自评或单独 exit 0 不能替代 Acceptance-Evidence 映射。
 
 ```bash
 python3 scripts/run_route_engine_selftest.py
+python3 scripts/run_decision_gate_selftest.py
+python3 scripts/run_task_compliance_review_selftest.py
 python3 scripts/run_verification_gate_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
 python3 scripts/run_strong_model_wizard_residual_selftest.py

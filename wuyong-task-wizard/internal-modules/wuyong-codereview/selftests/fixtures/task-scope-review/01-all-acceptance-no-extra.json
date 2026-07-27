@@ -1,0 +1,58 @@
+{
+  "expected": {
+    "combined_status": "pass",
+    "compliance_status": "compliant",
+    "finding_types": [],
+    "rule_ids": [],
+    "semantic_markers": [
+      "mapped"
+    ]
+  },
+  "fixture_id": "all-acceptance-no-extra",
+  "input": {
+    "global_review_result": {
+      "findings": [],
+      "status": "pass"
+    },
+    "scope_audit": {
+      "actual_changed_files": [
+        "src/login.py"
+      ],
+      "changed_file_claim_matches": true,
+      "claimed_changed_files": [
+        "src/login.py"
+      ],
+      "file_results": [
+        {
+          "acceptance_id": "A1",
+          "file": "src/login.py",
+          "reason": "initial_scope",
+          "status": "in_scope"
+        }
+      ],
+      "status": "in_scope"
+    },
+    "semantic_hunks": [
+      {
+        "acceptance_id": "A1",
+        "authorized_path": true,
+        "file": "src/login.py",
+        "hunk_id": "hunk-1",
+        "marker": "mapped",
+        "summary": "Implements the requested retry behavior",
+        "tags": []
+      }
+    ],
+    "task_contract": {
+      "acceptance": [
+        {
+          "criterion": "Login retry succeeds once",
+          "id": "A1",
+          "observed_behavior": "One bounded retry is performed",
+          "status": "met"
+        }
+      ],
+      "primary_goal": "Fix login retry"
+    }
+  }
+}

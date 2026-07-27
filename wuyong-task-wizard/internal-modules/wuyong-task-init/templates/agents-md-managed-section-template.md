@@ -5,6 +5,11 @@
 - 项目画像：`project.agent-profile.json`
 - 代码地图：`.code-map/`（静态候选不等于已验证事实）
 - 业务知识：`{{BUSINESS_MAP_ROOT}}/`（确定结论必须可追溯 source/claim）
+- 统一术语：只读取 `project.agent-profile.json#/knowledge/domainLanguage` 引用的既有来源；画像是投影，不是平行事实源。
+- 重要决策：只读取 `project.agent-profile.json#/knowledge/decisionRecords` 引用的既有记录。
+- 投影新鲜度：`project.init-manifest.json#/freshness/inputs/profileProjection`；状态异常时重新核对当前来源并刷新项目画像。
+- Decision Record 使用 `all` 规则：`durable_impact`、`real_alternatives_and_tradeoffs`、`future_rationale_value` 三项必须同时成立。
+- Decision Record 必须包含非空 `Context`、`Decision`、`Consequences`；不创建空 `CONTEXT.md`、`ADR.md` 或 `docs/DECISIONS.md`。
 - 范围建议：`project.scope-policy.yaml`
 - 验证配置：`project.verification-profile.yaml`
 - 命令目录：`project.command-catalog.yaml`

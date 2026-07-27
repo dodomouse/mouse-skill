@@ -29,6 +29,49 @@ read_when: 执行 wuyong-codereview 审查时读取，用于约束全局影响�
 - 每次审查必须输出 `knowledgeContributionProposals`，默认 `proposal-only`。
 - 业务风险和运行风险必须分开审查。
 - review 结果是 advisory，不能盲改，不能自动 commit/push。
+- Task/Scope Compliance 与 global review 必须独立执行，最终按
+  `union_without_suppression` 合并；任一侧的 clean/compliant 都不能掩盖另一侧 finding。
+
+## Task/Scope Compliance Preflight
+
+Task/Scope Compliance Preflight 早于 Code Map Preflight。存在显式 task/slice/scope
+证据时，运行 `scripts/task_scope_review.py`：
+
+- task contract 提供 `primary_goal` 与 Acceptance；
+- Managed Slice 可提供 `allowed_files`、`no_touch` 与 slice boundary；
+- live Scope Guard audit 提供 actual/claimed Changed Files、file results、授权和 waiver；
+- hunk semantic marker 用于发现已授权文件内未映射 Acceptance 的顺手修改；
+- verification audit 用于识别 `verification_command_modified_scope`。
+- task contract 只有在 `primary_goal` 非空、Acceptance 数组非空且每项包含
+  `id` / `criterion` / `status` 时才完整；否则输出
+  `task_contract_incomplete` / `INCONCLUSIVE`。缺失或不完整合同时，不得根据不存在的
+  Acceptance 产生确定性 mapping finding；即使保留独立 live Scope / Verification
+  finding，task/scope 结论仍只能是 `inconclusive`。
+- `not_applicable` 必须带明确 reason 和非空 evidence；file result 与 `mapped` hunk
+  必须引用 task contract 中存在的 Acceptance。
+- `task_contract.out_of_scope` 的路径边界或 glob 必须与实际 Changed Files 逐项对照；
+  `*` / `?` / 字符类只匹配单一路径段，独立 `**` 匹配零个或多个路径段；拒绝绝对路径、
+  盘符以及含 `.` / `..` 段的边界。本可通过的结论若缺少任一实际文件的 semantic hunk
+  覆盖，必须改为 `INCONCLUSIVE`。live audit 若缺少 `status=in_scope`、一致的
+  actual/claimed Changed Files、`changed_file_claim_matches=true` 或逐文件
+  `file_results`，也只能是 `INCONCLUSIVE`。每个 file result 都必须是 object，具有
+  非空 `file` / `status` / `reason` / `acceptance_id`，status/reason 与当前 Scope
+  Guard 输出配对，且 PASS 路径逐行 `in_scope`。空 `hunk_id`、空 `summary` 或
+  `mapped` 但 `authorized_path=false` 不构成 semantic hunk 覆盖；raw hunk 数组中的
+  非 object、缺字段或错误类型项不得静默忽略。
+
+输出 finding 必须包含稳定 `finding_type`，至少区分 Acceptance 缺失、部分实现、实现
+相反，未请求行为、重构、依赖、构建或配置变化，Changed File 无 Acceptance mapping
+以及 `out_of_scope_change`。这些类型来自显式 Acceptance 状态或 hunk `marker` /
+`tags`，不得由 helper 猜测代码语义。
+
+helper 只产生 `TASK_SCOPE_COMPLIANCE` finding，不修改 global finding，不拥有
+Verification Gate 完成权。缺少 live audit 时必须输出 `INCONCLUSIVE`，不能把静态 task
+描述当成范围通过证据。
+
+调用方提供 global review 结果时，helper 的 `combined_review` 必须保留两侧状态，并按
+`union_without_suppression` 计算 `final_status`；任一侧失败都必须是 `fail`，
+`pass_eligible` 必须为 `false`。未提供 global review 时不能声称合并 PASS。
 
 ## Code Map Preflight
 
@@ -131,14 +174,15 @@ knowledge_status = no_relevant_knowledge
 
 ## 主审查流程
 
-0. Code Map Preflight：读取或声明 code-map 状态，生成 `codeMapReviewContext`。
-1. 改动意图识别：说明业务目标、技术目标、非目标、隐含风险。
-2. 文件系统角色识别：说明 changed files 的职责、入口、所有者、持久化边界和生命周期。
-3. 全局影响面分析：追踪调用链、状态链、数据链、资源链、测试链、配置链。
-4. 代码证据链：记录入口、状态写入、风险决策、下游使用、保护机制。
-5. 业务正确性审查：判断用户行为、业务流程、报告、采集、调试回放或测试序列是否会出错。
-6. 运行风险审查：检查内存、CPU、磁盘、异步任务、重试、并发、资源释放、listener/timer/watch/cache/session。
-7. 保护机制审查：查找已有 guard、validation、fallback、cleanup、try/finally、事务和回滚路径。
+0. Task/Scope Compliance Preflight：检查任务、Acceptance、scope audit 与 hunk semantic mapping。
+1. Code Map Preflight：读取或声明 code-map 状态，生成 `codeMapReviewContext`。
+2. 改动意图识别：说明业务目标、技术目标、非目标、隐含风险。
+3. 文件系统角色识别：说明 changed files 的职责、入口、所有者、持久化边界和生命周期。
+4. 全局影响面分析：追踪调用链、状态链、数据链、资源链、测试链、配置链。
+5. 代码证据链：记录入口、状态写入、风险决策、下游使用、保护机制。
+6. 业务正确性审查：判断用户行为、业务流程、报告、采集、调试回放或测试序列是否会出错。
+7. 运行风险审查：检查内存、CPU、磁盘、异步任务、重试、并发、资源释放、listener/timer/watch/cache/session。
+8. 保护机制审查：查找已有 guard、validation、fallback、cleanup、try/finally、事务和回滚路径。
 
 ## Verdict 规则
 
@@ -211,6 +255,7 @@ knowledge_status = no_relevant_knowledge
 ```json
 {
   "reviewTarget": "",
+  "taskScopeReview": {},
   "codeMapReviewContext": {},
   "code_map_status": "used | not_provided | unavailable | failed",
   "codeMapQueries": [],
@@ -294,6 +339,8 @@ knowledge_status = no_relevant_knowledge
 ## 最终自检清单
 
 - 是否执行了 Knowledge Preflight。
+- 是否在有显式 task/scope 证据时执行 Task/Scope Compliance Preflight。
+- 是否按 `union_without_suppression` 保留 Task/Scope 与 global review 的全部 finding。
 - 是否输出了 `knowledgeUsageLedger`。
 - 是否把当前源码放在知识库之前。
 - 是否标记了知识冲突。

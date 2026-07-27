@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/decision-session.schema.json",
+  "title": "Wizard Direct Decision Session",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "session_id",
+    "status",
+    "interaction_count",
+    "maximum_user_interactions",
+    "decision_fingerprints",
+    "dedupe_index",
+    "created_at",
+    "updated_at",
+    "session_integrity_sha256"
+  ],
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "status": {"const": "active"},
+    "interaction_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "maximum_user_interactions": {"const": 10},
+    "decision_fingerprints": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision_request_sha256",
+          "decision_id_sha256",
+          "dedupe_key_sha256",
+          "category",
+          "interaction_index",
+          "status",
+          "recorded_at"
+        ],
+        "properties": {
+          "decision_request_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "decision_id_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "dedupe_key_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "interaction_index": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "status": {
+            "enum": [
+              "needs_user_decision",
+              "resolved"
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resolution_summary_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "resolved_at": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {"status": {"const": "resolved"}}
+            },
+            "then": {
+              "required": [
+                "resolution_summary_sha256",
+                "resolved_at"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "dedupe_index": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[0-9a-f]{64}$"},
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "session_integrity_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
