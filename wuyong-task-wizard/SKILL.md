@@ -48,7 +48,7 @@ Wizard 只承担六项职责：Instruction Analysis、Risk Classification、Auth
 
 普通任务默认用户交互次数为 0，单任务硬上限为 10。询问前先查代码、测试、配置、文档、历史、地图、知识和运行证据；只有答案无法可靠查得、不同答案实质改变业务结果/目标/Acceptance/范围/不可逆风险或外部授权、没有安全占优默认项、模型不能按工程约定决定，且不回答很可能做错或必须停止风险操作时，才可提出一个阻断性问题。
 明显占优、可逆、兼容且不扩围的方案直接采用；普通技术选择不得提问。每次只问一个决策维度并给出背景与推荐；推荐仍改变业务、范围或风险时说明为何不能自动采用。
-第一次确需询问时才在仓库外懒加载 `internal-runtime/decision-gate/`；问题须绑定事实检查、证据不足、用户专属决定、选项影响和推荐项不能自动采用的原因。Session JSON 不向用户展示且不存敏感原文；同 `dedupe_key` 复用，第 10 次允许，第 11 次返回 `blocked/user_interaction_limit_reached`。交互计数与 Managed Workflow `max_iterations` 完全分离。
+第一次确需询问时才在仓库外懒加载 `internal-runtime/decision-gate/`；宿主签发的 `task_interaction_id` 与仓库身份绑定唯一 active Session，漏传 Session ID、换 `session_root` 或调用方整数都不能重置/冒充计数。问题须绑定事实检查、证据不足、用户专属决定、选项影响和推荐项不能自动采用的原因；不存敏感原文，同 `dedupe_key` 复用，第 10 次允许，第 11 次返回 `blocked/user_interaction_limit_reached`。交互计数与 Managed Workflow `max_iterations` 完全分离。
 
 旧输入“使用 Superpowers 完成任务”只做兼容归一化：
 
@@ -86,7 +86,7 @@ Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效：
 
 合同路径必须是仓库相对 POSIX 路径；拒绝绝对路径、`..` 和未规范化路径，大小写按实际平台判断，目录级 `no_touch` 阻止全部子路径。Direct Session 只在内存或仓库外临时目录。
 
-轻量 Scope Contract 向后兼容记录 `primary_output|in_scope|out_of_scope|constraints|assumptions|resolved_decisions`，并与 goal/Acceptance 一起进入 `scope_contract_sha256`；第一次写入后不得静默改变目标、验收或非目标，获批扩围只能原子更新既有 Session，不能新建 Session 绕过，Direct 不因此生成正式规格。
+轻量 Scope Contract 向后兼容记录 `primary_output|in_scope|out_of_scope|constraints|assumptions|resolved_decisions`，并与 goal/Acceptance 一起进入 `scope_contract_sha256`；v2 的 in/out 是业务语义，文件范围独立由 expected paths/roots/no_touch 管理。可信 Decision receipt 仅可在首次产品写入前更新既有 Session；写入后合同冻结，不能新建 Session 或事后补授权绕过，Direct 不因此生成正式规格。
 
 ### 写入前授权
 
@@ -133,7 +133,7 @@ Direct Execution 默认不输出或保存计划，不创建任务号、`codex_co
 普通 Bug、功能、测试、构建、只读分析、单独代码地图或单独业务知识请求不加载该 Module。它只组合 `wuyong-code-map` 与 `wuyong-business-map` 的既有合同，不复制其格式或取得其写入权限。
 项目配置、`.code-map/**`、业务知识根和 `AGENTS.md` 受管理区域的授权彼此独立；任何项目画像、scope policy、地图或知识候选都不授予当前或未来任务写权限。
 该 Module 不修改产品源码，不自动安装依赖、`git init`、创建分支、commit、push、PR 或发布；它不是公开 Skill、菜单项或 Wizard 的第七项职责。
-项目画像可引用既有统一术语和重要决策入口；术语仅投影 `wuyong-business-map` 或代码/用户证据，不成平行事实源。只有改变成本高、背景难理解且有真实方案取舍时才建议记录；不创建空 `CONTEXT.md`/ADR，不增加第六个强制文件。
+项目画像可引用既有统一术语和重要决策入口；`role/authoritySource` 区分 Business Map projection、用户维护的 authoritative input、proposal 与 none，不成平行事实源。只有改变成本高、背景难理解且有真实方案取舍时才建议记录；不创建空 `CONTEXT.md`/ADR，不增加第六个强制文件。
 
 ### 何时显示简短计划
 
@@ -206,7 +206,7 @@ Test Evidence 工具发现并复用项目原生结构，包括 `tests/`、`test/
 
 Review 意见必须先核对代码库事实，再接受、修改或反驳。`wuyong-codereview` 是按需实际 Reviewer 工具，不拥有完成权限。
 
-全局系统风险与 Task / Scope Compliance Review 独立判定；后者核对 Acceptance、目标、额外行为/重构/依赖/配置、Changed File/hunk mapping 和 `out_of_scope`。低风险由实施者轻检，高风险/发布/用户要求用 fresh-minimal；任一失败不可被掩盖，证据不足为 `INCONCLUSIVE`，范围外只报告。
+全局系统风险与 Task / Scope Compliance Review 独立判定；正式 review bundle 固定真实 Diff，把 Acceptance 绑定同一 Scope/Verification/task diff，把 semantic hunk 绑定前后 fingerprint 与内容 hash，并核对语义 out_of_scope 和独立路径审计。低风险由实施者轻检，高风险/发布/用户要求用 fresh-minimal；任一失败不可掩盖，证据不足为 `INCONCLUSIVE`，范围外只报告。
 
 ## 大任务纵向切片
 

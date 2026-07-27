@@ -5,7 +5,13 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "schema_version",
     "session_id",
+    "task_interaction_id",
+    "repository_identity_sha256",
+    "wizard_invocation_id",
+    "created_by",
+    "scope_session_id",
     "status",
     "interaction_count",
     "maximum_user_interactions",
@@ -13,14 +19,37 @@
     "dedupe_index",
     "created_at",
     "updated_at",
+    "expires_at",
     "session_integrity_sha256"
   ],
   "properties": {
+    "schema_version": {"const": 2},
     "session_id": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
-    "status": {"const": "active"},
+    "task_interaction_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "repository_identity_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "wizard_invocation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "created_by": {"const": "wizard-host-wrapper"},
+    "scope_session_id": {
+      "oneOf": [
+        {"type": "null"},
+        {"type": "string", "pattern": "^[0-9a-f]{32}$"}
+      ]
+    },
+    "status": {
+      "enum": ["active", "closed", "expired", "abandoned"]
+    },
     "interaction_count": {
       "type": "integer",
       "minimum": 0,
@@ -81,6 +110,57 @@
           "resolved_at": {
             "type": "string",
             "minLength": 1
+          },
+          "resolution_receipt": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "decision_session_id",
+              "task_interaction_id",
+              "repository_identity_sha256",
+              "decision_id_sha256",
+              "dedupe_key_sha256",
+              "selected_option_sha256",
+              "interaction_index",
+              "resolved_at",
+              "receipt_sha256"
+            ],
+            "properties": {
+              "decision_session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              "task_interaction_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              "repository_identity_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "decision_id_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "dedupe_key_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "selected_option_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "interaction_index": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              },
+              "resolved_at": {"type": "string", "minLength": 1},
+              "receipt_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
           }
         },
         "allOf": [
@@ -89,10 +169,7 @@
               "properties": {"status": {"const": "resolved"}}
             },
             "then": {
-              "required": [
-                "resolution_summary_sha256",
-                "resolved_at"
-              ]
+              "required": ["resolution_receipt"]
             }
           }
         ]
@@ -112,6 +189,10 @@
       "minLength": 1
     },
     "updated_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expires_at": {
       "type": "string",
       "minLength": 1
     },

@@ -90,8 +90,9 @@ delegation: single-agent
 提问前先查工程事实；普通技术选择和安全、可逆、不扩围的明显占优方案由模型决定。只有
 不同答案实质改变业务结果、目标、Acceptance、范围或外部/不可逆风险，且工程无可靠答案
 和安全默认项时，才一次询问一个决策维度。Decision Gate 在首次确需提问时于仓库外懒
-加载并去重；第 11 次问题返回 `user_interaction_limit_reached`。用户交互次数不复用
-Managed Workflow `max_iterations`。
+加载，按宿主签发任务身份和仓库身份找回唯一 Session 并去重；漏传 Session ID 或换目录
+不能重置，第 11 次问题返回 `user_interaction_limit_reached`。用户交互次数不复用
+Managed Workflow `max_iterations`，调用方整数仅是非权威提示。
 
 所有写任务仍使用轻量 Scope Lock：第一次写入前从真实 Git 状态创建仓库外临时 Session，
 预期文件外首次写入执行 `authorize-path`；Material Expansion 经用户批准后必须通过
@@ -108,8 +109,9 @@ Session baseline；Verification Gate 通过 same-process capability 绑定分类
 当前指纹，stateless payload 不能自报放行。
 
 Scope Contract 可选记录 `primary_output`、`in_scope`、`out_of_scope`、`constraints`、
-`assumptions` 和 `resolved_decisions`，并绑定同一摘要。第一次写入后目标、Acceptance
-和非目标不得静默变化；获批扩围只能更新既有 Session。
+`assumptions` 和 `resolved_decisions`，并绑定同一摘要。v2 的 in/out 是业务语义，
+文件范围由 expected paths/roots/no_touch 独立管理；可信 Decision receipt 仅可在首次
+产品写入前更新原 Session，写入后合同冻结。
 
 ## 内部项目初始化
 
@@ -133,7 +135,8 @@ public_discoverable: false
 受管理区域分别需要写入授权，生成的 policy 或候选不授予当前或未来写权限。该路径不修改
 产品源码，不自动安装依赖、初始化 Git、创建分支、commit、push、PR 或发布；公开 Skill
 数量仍为 8，唯一公开任务入口仍是 Wizard。
-项目画像只引用已有统一术语与重要决策入口：术语是业务知识或可追溯证据的投影，决策
+项目画像只引用已有统一术语与重要决策入口：`role/authoritySource` 区分 Business Map
+projection、用户维护的 authoritative input 与 proposal，决策
 记录仅用于改变成本高、背景难理解且存在真实方案取舍的事项。不创建空术语/ADR 文件，
 也不增加第六个强制初始化产物。
 
@@ -196,7 +199,8 @@ Review 意见必须先核对代码库事实。`wuyong-codereview` 是按需 Revi
 
 全局系统风险 Review 与 Task / Scope Compliance Review 独立结论。后者核对
 Acceptance、原始目标、未请求行为/重构/依赖/配置、Changed File 映射、同文件内夹带
-修改与 `out_of_scope`；任一方向失败都阻断最终通过，证据不足写 `INCONCLUSIVE`。
+修改与语义 `out_of_scope`。正式 bundle 将 hunk 绑定固定真实 Diff、Acceptance 绑定同一
+Verification/Scope/task diff；任一方向失败都阻断最终通过，证据不足写 `INCONCLUSIVE`。
 
 ## Verification Gate
 

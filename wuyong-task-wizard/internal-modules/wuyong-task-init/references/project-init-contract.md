@@ -30,7 +30,8 @@
 状态仍保留 `proposal|partial|blocked`。五个最小文件之外的写入必须映射独立授权。
 
 `knowledge.domainLanguage` 与 `knowledge.decisionRecords` 仅作为
-`project.agent-profile.json` 的可选引用投影。
+`project.agent-profile.json` 的可选入口。术语的 `role/authoritySource` 明确区分
+Business Map projection、用户维护的 authoritative input、proposal 与无来源状态。
 初始化和刷新不会为缺失资料创建 `CONTEXT.md`、glossary、ADR 或 decisions 占位文件，
 也不会把 Business Map claim/term 复制成平行事实源。
 

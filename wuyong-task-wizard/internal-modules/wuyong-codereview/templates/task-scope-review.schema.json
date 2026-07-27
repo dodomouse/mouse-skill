@@ -40,6 +40,7 @@
             "task_contract_unavailable",
             "task_contract_incomplete",
             "acceptance_status_unknown",
+            "acceptance_evidence_incomplete",
             "scope_audit_unavailable",
             "scope_audit_incomplete",
             "changed_file_claim_mismatch",
@@ -114,6 +115,24 @@
         "hunk_id": {
           "type": "string"
         },
+        "task_diff_sha256": {
+          "type": "string"
+        },
+        "file_before_fingerprint": {
+          "type": "string"
+        },
+        "file_after_fingerprint": {
+          "type": "string"
+        },
+        "hunk_content_sha256": {
+          "type": "string"
+        },
+        "review_source": {
+          "type": "string"
+        },
+        "out_of_scope_reference": {
+          "type": "string"
+        },
         "marker": {
           "enum": [
             "mapped",
@@ -140,6 +159,13 @@
         "acceptance_id",
         "summary",
         "tags"
+        ,
+        "task_diff_sha256",
+        "file_before_fingerprint",
+        "file_after_fingerprint",
+        "hunk_content_sha256",
+        "review_source",
+        "out_of_scope_reference"
       ],
       "type": "object"
     }
@@ -241,10 +267,10 @@
       "const": "task_scope_compliance"
     },
     "schema_version": {
-      "const": "wuyong-task-scope-review/v1"
+      "const": "wuyong-task-scope-review/v2"
     },
     "semantic_hunks": {
-      "description": "Normalized semantic evidence. A pass-eligible result requires every raw item to be a well-typed object and every actual Changed File to be represented; mapped hunks must reference an Acceptance in the task contract.",
+      "description": "Normalized semantic evidence. V2 pass eligibility requires every hunk to bind the current task diff, before/after fingerprints, hunk content hash, review source and an Acceptance when mapped.",
       "items": {
         "$ref": "#/$defs/semantic_hunk"
       },
@@ -260,6 +286,12 @@
           ]
         },
         "semantic_hunks": {
+          "enum": [
+            "provided",
+            "not_provided"
+          ]
+        },
+        "semantic_diff_evidence": {
           "enum": [
             "provided",
             "not_provided"
@@ -295,6 +327,7 @@
         "slice_contract",
         "scope_audit",
         "semantic_hunks",
+        "semantic_diff_evidence",
         "verification_audit",
         "global_review_result"
       ],

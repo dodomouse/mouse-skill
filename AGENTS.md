@@ -124,7 +124,8 @@ max_user_interactions_per_task: 10
 占优方案由模型决定；同一决定不重复计数，第 11 次问题以
 `user_interaction_limit_reached` 阻断。用户交互次数不得与 Managed Workflow
 `max_iterations` 共用字段、状态或失败原因。普通任务没有关键问题时不创建 Decision
-Session。
+Session。真实计数绑定宿主签发的 `task_interaction_id` 和仓库身份；漏传 Session ID、
+更换 `session_root` 或调用方伪报整数都不能重置或冒充权威计数。
 
 修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造等工程动词，只授权在当前目标仓库内完成明确目标所不可缺少的最小读取、写入和本地验证。不得为常规设计、编辑、测试或阶段继续重复询问。
 
@@ -134,9 +135,10 @@ Session。
 
 轻量 Scope Contract 向后兼容地记录 `primary_output`、`in_scope`、`out_of_scope`、
 `constraints`、`assumptions` 和 `resolved_decisions`，并纳入
-`scope_contract_sha256`。第一次写入后不得静默改变目标、Acceptance 或非目标；获批扩围
-只能更新既有 Session，不能新建 Session 绕过原范围。即使路径已授权，同一文件内的无关
-整理、额外抽象或额外行为仍属于范围扩大。
+`scope_contract_sha256`。v2 的 `in_scope/out_of_scope` 是业务语义，文件权限只由
+`expected_write_paths`、递归 roots、`no_touch` 与实际 Diff 管理。首次产品写入前仅接受
+同仓库同任务的可信 Decision receipt 更新既有 Session；写入后合同冻结，不能新建 Session
+或事后补授权绕过。即使路径已授权，同一文件内的无关整理、额外抽象或额外行为仍属于范围扩大。
 
 仅在用户明确要求计划、工作跨仓库或复杂模块边界、必须披露高风险步骤、必须定义真实并行 ownership、需要跨会话恢复，或长任务需要方向性进度时展示短计划。存在多个合理技术方案本身不是中断执行的理由。
 
@@ -223,7 +225,9 @@ Runtime Foundation 只提供运行核心、Worktree Adapter、真实委派合同
 是否映射 Acceptance、同一已授权文件内是否夹带无关修改，以及是否违反
 `out_of_scope`。普通低风险改动由实施者轻量自检；高风险、发布准备或用户明确要求时使用
 fresh-minimal 独立上下文。一个方向通过不能掩盖另一个方向失败，证据不足时写
-`INCONCLUSIVE`，范围外发现只报告。
+`INCONCLUSIVE`，范围外发现只报告。高风险正式审查必须从固定真实 Diff 生成 hunk
+fingerprint，并把每项通过的 Acceptance 绑定同一 Scope Session、task diff 与
+Verification command/evidence；调用方自报状态不能证明通过。
 
 ## Superpowers 遗留输入
 

@@ -13,16 +13,20 @@
 
 `project.agent-profile.json` 是项目级约束入口，不是 Scope Lock 或完成证据。
 
-## 统一术语投影
+## 统一术语权威角色
 
 `domainLanguage` 只保存既有统一术语文件（包括 `domain-glossary.md`）、明确的
 `CONTEXT.md`、领域说明/领域模型等
 领域语言资料，或 Business Map 配置/索引的项目相对引用：
 
-- `projectionOnly: true` 明确画像不是事实源；
-- Business Map 可用时 `sourceOfTruth` 为 `business-map`，不得复制 claim、term、ontology；
-- 只有独立 glossary/terminology、`CONTEXT.md` 或领域说明类文件时，引用原文件并保持
-  `unverified`，不复制术语或结论；
+- 有效 Business Map 存在时使用 `role: projection`、
+  `authoritySource: business_map`，不得复制 claim、term、ontology；
+- 用户长期维护的 glossary/terminology、`CONTEXT.md` 或领域说明类文件使用
+  `role: authoritative_input`、
+  `authoritySource: user_maintained_domain_doc`，引用仍保留来源置信度；
+- 静态扫描候选只能使用 `role: proposal` 或保持
+  `unverified/review_required`；
+- `projection` 与 `authoritative_input` 互斥，新画像不输出冲突的 legacy 字段；
 - 没有来源时 `references: []`，不得创建空 glossary 或 `CONTEXT.md`。
 
 ## 重要决策投影
@@ -40,4 +44,6 @@ Context、Decision、Consequences；不完整文件只进入 `reviewRequiredCand
 
 任一条件不满足时不创建记录，更不得创建空 `ADR.md` 或 `docs/DECISIONS.md`。
 
-`knowledge.domainLanguage`、`knowledge.decisionRecords` 在 schema `1.0` 中保持可选，旧画像缺少字段仍兼容。
+`knowledge.domainLanguage`、`knowledge.decisionRecords` 在 schema `1.0` 中保持可选。
+旧画像缺少字段或仍使用 `projectionOnly/sourceOfTruth` 时可读；刷新后迁移为
+`role/authoritySource`。

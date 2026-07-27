@@ -230,8 +230,10 @@ Codex 进程写入 metadata
 review-required gap、过期 revision 或伪造 `verified` 字段都会保持 partial/stale 或被
 strict validation 拒绝。`AGENTS.md` 只管理标记区，用户内容不进入模块 ownership。
 项目画像引用已有统一术语和重要决策入口：Business Map 状态沿用其治理结论；已有
-`CONTEXT.md`、`domain-glossary.md`、glossary 或领域说明时只建立
-`referenced/unverified` 投影，无来源为 `not_found`。模块只索引已有完整 Decision
+`CONTEXT.md`、`domain-glossary.md`、glossary 或领域说明时，以
+`role=authoritative_input/authoritySource=user_maintained_domain_doc` 引用；有效
+Business Map 使用 `role=projection/authoritySource=business_map`，静态候选只能是
+proposal/unverified，无来源为 `none/not_found`。模块只索引已有完整 Decision
 Record，不完整候选为 `review_required`；改变成本高、背景难理解且存在真实方案取舍的
 三条件只产生创建建议，不自动写 ADR。五个基础产物不增加；`AGENTS.md` 受管理区外的
 BOM、换行和原始字节保持不变。
@@ -253,8 +255,8 @@ BOM、换行和原始字节保持不变。
 | Worker 无完成权 | 并发结果、cache、计划、地图和 CodexMgr metadata 都不能替代 Verification |
 | 诊断不改变产品状态 | 诊断只采集和报告证据，不能成为产品/构建/启动准入门禁 |
 | 项目资料不授权写入 | project profile、scope policy、code-map、business-map 或 freshness 只提供 evidence/建议；当前与未来写入仍需实时 Scope/Policy 授权 |
-| 关键问题不是访谈流程 | 普通任务 0 次交互；工程可查事实和明显占优技术方案由模型决定，第 11 次问题阻断且不复用 workflow iteration |
-| 两类 Review 不互相掩盖 | 全局系统风险与 Task/Scope 合规各自判定；Acceptance 缺失、额外行为或 `INCONCLUSIVE` 不能被另一方向 PASS 覆盖 |
+| 关键问题不是访谈流程 | 普通任务 0 次交互；计数绑定可信任务/仓库身份，漏传 Session ID、换目录或调用方整数不能重置；第 11 次阻断且不复用 workflow iteration |
+| 两类 Review 不互相掩盖 | 正式 bundle 固定真实 Diff；全局系统风险与 Task/Scope 合规各自判定，Acceptance 或 hunk 缺同一 Verification/Scope/diff 证据即 `INCONCLUSIVE` |
 | OpenTest 浏览器禁用 | OpenTest/AutoTest 相关任务不得通过浏览器启动 OpenTest |
 | 证据分层 | static code、runtime、business、hardware、public/internal source 不得互相冒充 |
 | 地图非事实源 | 工程地图帮助导航和影响审查，但冲突时回到源码、registry 和测试 |

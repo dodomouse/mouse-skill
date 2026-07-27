@@ -65,25 +65,31 @@ flowchart LR
 检查代码/测试/配置/文档/历史/地图/知识/运行证据
   → 工程已有答案、用户已授权或存在明显安全占优方案：模型自动解决，0 次交互
   → 只有业务/目标/Acceptance/范围/不可逆或外部授权且必须由用户决定：
-      懒加载仓库外 Decision Session
+      宿主签发 task_interaction_id + wizard_invocation_id，绑定 repository identity
+      → 固定 active index 找回同一任务唯一仓库外 Decision Session
       → 校验 facts/evidence insufficiency/user-only/impact/recommendation evidence
       → dedupe_key 未解决复用；resolved 不重问
       → 第 1–10 次允许；第 11 次 blocked/user_interaction_limit_reached
+      → 最终报告/取消后 closed|abandoned；过期为 expired，非 active 不再接收问题
 ```
 
 `default_user_interactions=0`，`max_user_interactions_per_task=10`。该计数器不读取或修改
-Managed Workflow `max_iterations`；普通任务不创建 Session，敏感原文不持久化。只要
-需要创建、读取或解决 Decision Session，就必须提供并规范化 canonical Git repository
-root；缺少该边界时 fail closed，只有完全不接触 Session 的自动解决例外。
+Managed Workflow `max_iterations`；普通任务不创建 Session，敏感原文不持久化。计数
+不能通过漏传 Session ID、更换 `session_root` 或调用方整数重置；锁只有在持有 PID
+不存在或明确过期时原子回收。只要需要创建、读取或解决 Session，就必须提供可信任务身份
+和 canonical repository root，只有完全不接触 Session 的自动解决例外。
 
 ## L02：写任务 Scope Lock
 
 ```text
 create-session
   → 捕获真实 HEAD、Git -z 状态、Dirty Patch 指纹
-  → 绑定 goal / output / Acceptance / in_scope / out_of_scope / constraints /
-     assumptions / resolved_decisions / expected paths / recursive roots / no_touch / change budget
+  → v2 绑定 goal / output / Acceptance / semantic in_scope / semantic out_of_scope /
+     constraints / assumptions
+  → 独立绑定 expected paths / recursive roots / no_touch / excluded paths / change budget
+  → 首次产品写入前，可信 Decision receipt 可按 category 原子更新原 Session
   → 首次写入
+  → 发生任务 Diff 后合同冻结，禁止重新解释目标或事后补授权
   → 若出现预期外路径：
        普通生产/非确定性支持文件 → authorize-expansion（必须已有用户授权）
        所有预期外路径 → authorize-path（必须发生在写入前）
@@ -280,8 +286,9 @@ pre-verification audit-diff
 
 ```text
 真实 Diff
-  → Task / Scope Compliance：逐项 Acceptance、目标一致性、额外行为、同文件夹带修改、
-    Changed File 映射与 out_of_scope
+  → Review Bundle 固定真实 review target、task diff、文件 fingerprint 与 hunk hash
+  → Task / Scope Compliance：逐项 Acceptance Verification binding、目标一致性、额外行为、
+    同文件夹带修改、Changed File 映射、semantic out_of_scope 与独立路径审计
   → Global System Risk Review：调用/状态/数据/资源/保护/业务/运行影响
   → 两个方向独立结论；combined review 只有双向 PASS 才可 PASS
   → 合同/Acceptance/hunk 证据缺失为 INCONCLUSIVE；任一失败都不能被掩盖
@@ -294,9 +301,10 @@ pre-verification audit-diff
   → Final Reporting 汇总真实结果
 ```
 
-`out_of_scope` 使用受控的仓库相对边界/glob 直接对照实际 Changed Files；完整合同下，
-实际文件缺 live Scope audit、有效 Acceptance mapping 或 semantic-hunk 覆盖时不得
-PASS。`combined_review` 保留 global/task 两侧状态并使用
+v2 `out_of_scope` 是业务语义，路径越界只由 Scope Guard 的路径字段和实际 Diff 决定；
+v1 才只读兼容旧 path/glob。`pass/met` Acceptance 缺少同一 Scope Session、当前
+task diff、Verification context、command/evidence mapping，或 semantic hunk 缺真实
+Diff fingerprint/content hash 时不得 PASS。`combined_review` 保留 global/task 两侧状态并使用
 `union_without_suppression`：任一侧失败为 `fail`，缺少另一侧为
 `not_evaluated`，只有双侧 PASS 才能合并 PASS。
 
@@ -424,11 +432,13 @@ authority 只能来自宿主 attestation，不能由 CLI/JSON/SQLite 字段伪�
 `initialize` / `refresh` 只有在当前请求、目标项目路径、Scope Session 和对应
 `write-authorized` 条件同时成立时才写入。
 
-项目画像可引用现有统一术语和重要决策记录。Business Map 投影沿用其
-`proposal|partial|ready|blocked` 状态；已有 glossary、`domain-glossary.md`、
-`CONTEXT.md` 或领域说明时，`domainLanguage.status=referenced`、
-`sourceOfTruth=project-domain-language`，引用置信度仍是 `unverified`；无来源为
-`not_found`。模块只索引已有完整 Decision Record，不完整记录为 `review_required`；
+项目画像可引用现有统一术语和重要决策记录。有效 Business Map 使用
+`role=projection/authoritySource=business_map`；已有用户维护 glossary、
+`domain-glossary.md`、`CONTEXT.md` 或领域说明时使用
+`role=authoritative_input/authoritySource=user_maintained_domain_doc`；静态候选只能是
+proposal/unverified，无来源为 `none/not_found`。新画像不同时输出 legacy
+`projectionOnly/sourceOfTruth`，旧画像可读并在刷新时迁移。模块只索引已有完整 Decision
+Record，不完整记录为 `review_required`；
 三条件只控制“建议创建”，模块本身不创建 ADR。五个基础产物数量不变，相关引用和状态
 进入 freshness。
 
@@ -457,7 +467,7 @@ block、stale/partial、schema/参数错误分别返回稳定 JSON 和退出码�
 | 对象 | 产生者 | 消费者 | 权威边界 |
 | --- | --- | --- | --- |
 | Scope Session | `scope_guard.py create-session` | authorize/audit/Verification | 临时、仓库外；绑定真实 Git 基线、递归根、内容绑定 Dirty waiver receipt |
-| Decision Session | Decision Gate 首次真实问题 | Wizard、可选 Managed snapshot 摘要 | Direct 临时且仓库外；只存脱敏决策摘要，不建立第二套快照 |
+| Decision Session | 宿主可信任务身份 + Decision Gate 首次真实问题 | Wizard、可选 Managed snapshot 摘要 | Direct 仓库外；唯一 active index、10 次任务预算、closed/expired/abandoned 生命周期，只存脱敏 hash |
 | Slice/Work Unit | Workflow Runtime | Runtime Foundation、Verification | 只在 Managed Workflow；不等于完成 |
 | Evidence | 测试、日志、trace、静态扫描 | Verification/Review | raw 进 ARTIFACT_ROOT，summary/context 只存链接 |
 | Verification Decision | Verification Gate | Final Reporting、Publish Gate | 唯一完成依据 |

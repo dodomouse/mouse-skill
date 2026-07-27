@@ -75,8 +75,9 @@ max_user_interactions_per_task: 10
 
 Wizard 先查工程事实，再决定是否询问。明显安全、可逆、不扩围且符合仓库约定的占优方案
 自动采用；一次交互只解决一个真正的业务、范围或高风险决定。Decision Gate 在首次需要
-提问时才于仓库外懒加载，去重未解决问题并阻断第 11 次问题。该计数与 Managed Workflow
-`max_iterations` 完全分离。
+提问时才于仓库外懒加载，按宿主签发的任务身份和仓库身份找回唯一 active Session，
+去重未解决问题并阻断第 11 次问题；漏传 ID 或换目录不能重置。该计数与 Managed
+Workflow `max_iterations` 完全分离。
 
 所有写任务在第一次写入前创建仓库外临时 Scope Session，从真实 Git `-z` 状态记录
 HEAD、Dirty Patch 和初始范围；预期文件外首次写入先执行 `authorize-path`，其中
@@ -89,8 +90,9 @@ Acceptance，调用者 Claim 不能替代事实。
 或完整 Slice Contract。
 
 Scope Contract 可选记录 `primary_output`、`in_scope`、`out_of_scope`、`constraints`、
-`assumptions` 和 `resolved_decisions`，并绑定同一摘要。第一次写入后目标、Acceptance
-和非目标不可静默漂移；授权扩围必须更新既有 Session，不能新建 Session 绕过。
+`assumptions` 和 `resolved_decisions`，并绑定同一摘要。v2 的语义范围与
+`expected_write_paths/roots/no_touch` 文件范围分离；首次写入前只接受可信 Decision
+receipt 更新原 Session，写入后合同冻结，不能新建 Session 绕过。
 
 `expected_write_roots` 是递归初始授权和监控根，但始终服从 `no_touch`；初始具体路径
 及递归根内后代不消耗 unexpected module budget。用户明确接受某个任务前 Dirty File
@@ -179,8 +181,9 @@ reviewer 使用 fresh-minimal 上下文：任务合同、diff 摘要、变更文
 
 全局系统风险 Review 与 Task / Scope Compliance Review 分开结论。合规方向核对
 Acceptance、原始目标、未请求行为/重构/依赖/配置、Changed File 映射、同文件内夹带
-修改和 `out_of_scope`；任一方向失败都阻断最终通过，缺任务合同时写
-`INCONCLUSIVE`。
+修改和语义 `out_of_scope`；正式组合入口把 semantic hunk 绑定固定真实 Diff，
+Acceptance 绑定同一 Verification/Scope/task diff。任一方向失败都阻断最终通过，缺
+合同或证据时写 `INCONCLUSIVE`。
 
 ## 独立 Work Unit 与并发
 
@@ -253,8 +256,9 @@ Supervisor、broker、bridge、浏览器控制面或 worker pool。
 项目目录、`.code-map/**`、业务知识根与 `AGENTS.md` 受管理区域的写入授权彼此独立；
 项目初始化产物只是后续任务的 evidence/建议输入，不授予当前或未来写权限。该 Module
 不公开 discoverable、不显示为菜单项，也不改变 8 个公开 Skill 或 Wizard 唯一入口。
-项目画像可以引用既有统一术语和重要决策记录；术语只投影业务知识或可追溯代码/用户
-证据，不形成平行事实源。只有改变成本高、背景难理解且有真实方案取舍时才记录决定；
+项目画像可以引用既有统一术语和重要决策记录；`role/authoritySource` 区分 Business
+Map projection、用户维护的 authoritative input 与 proposal，不形成平行事实源。只有
+改变成本高、背景难理解且有真实方案取舍时才记录决定；
 不创建空术语/ADR 文件，也不增加第六个强制初始化产物。
 
 ## Verification Gate

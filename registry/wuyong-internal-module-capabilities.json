@@ -73,7 +73,7 @@
         "high-risk-review",
         "publish"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "wizard_branches": [
         "explicit-review",
         "high-risk-review",
@@ -582,7 +582,7 @@
       "routes": [
         "project-init"
       ],
-      "version": "0.2",
+      "version": "0.3",
       "wizard_branches": [
         "project-init"
       ]

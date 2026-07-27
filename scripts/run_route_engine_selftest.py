@@ -5,12 +5,24 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+import subprocess
+import tempfile
 from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import wuyong_route_engine as engine  # noqa: E402
+sys.path.insert(
+    0,
+    str(
+        ROOT
+        / "wuyong-task-wizard"
+        / "internal-runtime"
+        / "decision-gate"
+    ),
+)
+import decision_gate  # noqa: E402
 
 
 REMOVED_MODULES = {
@@ -49,6 +61,9 @@ def assert_interaction_policy(
     result: dict[str, Any],
     *,
     current: int = 0,
+    count_source: str = "default",
+    session_required: bool = False,
+    task_interaction_id_bound: bool = False,
 ) -> None:
     expect(
         problems,
@@ -59,7 +74,9 @@ def assert_interaction_policy(
             "maximum": 10,
             "current": current,
             "remaining": 10 - current,
-            "session_required": False,
+            "count_source": count_source,
+            "session_required": session_required,
+            "task_interaction_id_bound": task_interaction_id_bound,
         },
     )
     expect(
@@ -158,7 +175,12 @@ def main() -> int:
     risky = engine.decide_route(user_text="操作生产环境并执行不可逆数据库迁移")
     expect(problems, "high-risk decision", risky.get("status"), "needs_user_decision")
     expect(problems, "high-risk confirmation", risky.get("additional_user_confirmation_required"), True)
-    assert_interaction_policy(problems, "high-risk", risky)
+    assert_interaction_policy(
+        problems,
+        "high-risk",
+        risky,
+        session_required=True,
+    )
 
     interaction_progress = engine.decide_route(
         user_text="修复这个可复现 bug",
@@ -168,8 +190,59 @@ def main() -> int:
         problems,
         "interaction progress",
         interaction_progress,
-        current=7,
+        current=0,
+        count_source="untrusted_hint",
     )
+
+    with tempfile.TemporaryDirectory(prefix="route-decision-state-") as raw:
+        repository = Path(raw) / "repository"
+        repository.mkdir()
+        subprocess.run(
+            ["git", "init", "-q", str(repository)],
+            check=True,
+            capture_output=True,
+        )
+        identity = decision_gate.create_task_identity(
+            repository_root=repository,
+            expires_in_seconds=3600,
+        )
+        decision_gate.evaluate_decision(
+            {
+                "decision_id": "route-count",
+                "category": "business_outcome",
+                "question": "choose",
+                "blocking_reason": "changes outcome",
+                "facts_checked": ["README.md"],
+                "alternatives": ["a", "b"],
+                "recommended_option": "a",
+                "dominant_safe_option": False,
+                "impact_on": ["acceptance"],
+                "interaction_index": 1,
+                "dedupe_key": "route-count",
+                "status": "pending",
+                "evidence_insufficiency": "not in repository",
+                "model_cannot_decide_reason": "user outcome",
+                "answer_impact": "changes acceptance",
+                "recommended_option_not_automatic_reason": "business tradeoff",
+            },
+            task_interaction_id=identity["task_interaction_id"],
+            repository_root=repository,
+        )
+        trusted_progress = engine.decide_route(
+            user_text="操作生产环境并执行不可逆数据库迁移",
+            current_user_interactions=7,
+            repository_root=str(repository),
+            task_interaction_id=identity["task_interaction_id"],
+        )
+        assert_interaction_policy(
+            problems,
+            "trusted interaction progress",
+            trusted_progress,
+            current=1,
+            count_source="decision_session",
+            session_required=True,
+            task_interaction_id_bound=True,
+        )
 
     for label, text in (
         ("force push leading long flag", "git push --force origin main"),

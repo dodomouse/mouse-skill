@@ -38,10 +38,14 @@
     "businessMapRoot": "docs/knowledge",
     "freshness": {},
     "domainLanguage": {
-      "projectionOnly": true,
       "status": "not_found",
-      "sourceOfTruth": "none",
-      "references": []
+      "role": "none",
+      "authoritySource": "none",
+      "references": [],
+      "freshness": {
+        "status": "unknown",
+        "source": "none"
+      }
     },
     "decisionRecords": {
       "status": "not_found",

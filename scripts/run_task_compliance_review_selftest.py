@@ -288,7 +288,7 @@ def validate_result(
             f"{fixture_id}: result fields differ from strict schema contract: "
             f"{sorted(set(result) ^ EXPECTED_RESULT_FIELDS)}"
         )
-    if result.get("schema_version") != "wuyong-task-scope-review/v1":
+    if result.get("schema_version") != "wuyong-task-scope-review/v2":
         raise AssertionError(f"{fixture_id}: unexpected schema_version")
     if result.get("status") != "reviewed":
         raise AssertionError(f"{fixture_id}: helper status must be reviewed")
@@ -417,7 +417,7 @@ def validate_static_contracts() -> None:
         "slice": (SLICE_ROOT / "VERSION").read_text(encoding="utf-8").strip(),
     }
     expected_versions = {
-        "codereview": "0.6",
+        "codereview": "0.7",
         "planner": "0.7",
         "slice": "0.4",
     }
@@ -1006,6 +1006,180 @@ def validate_adversarial_contracts() -> None:
             )
 
 
+def validate_v2_evidence_contracts() -> None:
+    task_diff = "a" * 64
+    scope_session = "scope-session-v2"
+    before = "b" * 64
+    after = "c" * 64
+    content = "d" * 64
+    base: dict[str, Any] = {
+        "task_contract": {
+            "scope_semantics_version": 2,
+            "primary_goal": "修复重试行为",
+            "primary_output": "可验证的重试修复",
+            "in_scope": ["登录失败后的单次有界重试"],
+            "out_of_scope": ["不得改变认证协议"],
+            "acceptance": [
+                {
+                    "id": "A1",
+                    "criterion": "单次重试通过真实验证",
+                    "status": "pass",
+                }
+            ],
+        },
+        "scope_audit": {
+            "status": "in_scope",
+            "scope_session_id": scope_session,
+            "task_diff_sha256": task_diff,
+            "actual_changed_files": ["src/login.py"],
+            "claimed_changed_files": ["src/login.py"],
+            "changed_file_claim_matches": True,
+            "file_results": [
+                {
+                    "file": "src/login.py",
+                    "acceptance_id": "A1",
+                    "status": "in_scope",
+                    "reason": "initial_scope",
+                }
+            ],
+        },
+        "verification_audit": {
+            "completion_decision": "pass",
+            "verification_context_sha256": "e" * 64,
+            "scope_session_id": scope_session,
+            "task_diff_sha256": task_diff,
+            "acceptance_matrix": [
+                {
+                    "id": "A1",
+                    "status": "pass",
+                    "command_ids": ["command-1"],
+                    "evidence_ids": ["evidence-1"],
+                }
+            ],
+            "command_results": [
+                {"command_id": "command-1", "result": "pass"}
+            ],
+            "accepted_evidence": [
+                {
+                    "evidence_id": "evidence-1",
+                    "command_id": "command-1",
+                }
+            ],
+        },
+        "semantic_diff_evidence": {
+            "task_diff_sha256": task_diff,
+            "hunks": [
+                {
+                    "file": "src/login.py",
+                    "hunk_id": "hunk-1",
+                    "task_diff_sha256": task_diff,
+                    "file_before_fingerprint": before,
+                    "file_after_fingerprint": after,
+                    "hunk_content_sha256": content,
+                }
+            ],
+        },
+        "semantic_hunks": [
+            {
+                "file": "src/login.py",
+                "hunk_id": "hunk-1",
+                "task_diff_sha256": task_diff,
+                "file_before_fingerprint": before,
+                "file_after_fingerprint": after,
+                "hunk_content_sha256": content,
+                "acceptance_id": "A1",
+                "marker": "mapped",
+                "authorized_path": True,
+                "summary": "只实现单次重试",
+                "tags": [],
+                "review_source": "fresh_minimal_reviewer",
+                "out_of_scope_reference": "",
+            }
+        ],
+        "global_review_result": {"status": "pass"},
+    }
+
+    result = run_helper_payload("v2-valid-evidence", base)
+    if result["compliance_status"] != "compliant":
+        raise AssertionError(
+            f"valid v2 Verification/Diff binding should pass: {result['findings']}"
+        )
+
+    no_verification = json.loads(json.dumps(base))
+    no_verification.pop("verification_audit")
+    result = run_helper_payload("v2-self-reported-pass", no_verification)
+    if result["compliance_status"] != "inconclusive" or not any(
+        item["finding_type"] == "acceptance_evidence_incomplete"
+        for item in result["findings"]
+    ):
+        raise AssertionError(
+            "caller-reported Acceptance pass without Verification must be INCONCLUSIVE"
+        )
+
+    for fixture_id, field, value in (
+        ("v2-wrong-scope-session", "scope_session_id", "other-session"),
+        ("v2-old-task-diff", "task_diff_sha256", "f" * 64),
+    ):
+        invalid = json.loads(json.dumps(base))
+        invalid["verification_audit"][field] = value
+        result = run_helper_payload(fixture_id, invalid)
+        if result["compliance_status"] != "inconclusive":
+            raise AssertionError(
+                f"{fixture_id}: cross-session or stale Verification must be INCONCLUSIVE"
+            )
+
+    missing_binding = json.loads(json.dumps(base))
+    missing_binding["semantic_hunks"][0].pop("hunk_content_sha256")
+    result = run_helper_payload("v2-hunk-missing-binding", missing_binding)
+    if result["compliance_status"] != "inconclusive":
+        raise AssertionError("semantic hunk without real Diff binding must be INCONCLUSIVE")
+
+    mismatched_content = json.loads(json.dumps(base))
+    mismatched_content["semantic_hunks"][0]["hunk_content_sha256"] = "f" * 64
+    result = run_helper_payload("v2-hunk-content-mismatch", mismatched_content)
+    if result["compliance_status"] != "inconclusive":
+        raise AssertionError("semantic hunk content mismatch must be INCONCLUSIVE")
+
+    unrequested_refactor = json.loads(json.dumps(base))
+    unrequested_refactor["semantic_hunks"][0]["tags"] = ["unrequested_refactor"]
+    result = run_helper_payload("v2-authorized-file-extra-refactor", unrequested_refactor)
+    if result["compliance_status"] != "non_compliant":
+        raise AssertionError(
+            "authorized path may not hide an unrequested same-file refactor"
+        )
+
+    semantic_violation = json.loads(json.dumps(base))
+    semantic_violation["semantic_hunks"][0].update(
+        {
+            "marker": "out_of_scope",
+            "acceptance_id": "",
+            "out_of_scope_reference": "不得改变认证协议",
+        }
+    )
+    result = run_helper_payload("v2-semantic-out-of-scope", semantic_violation)
+    if result["compliance_status"] != "non_compliant":
+        raise AssertionError("semantic out_of_scope violation must be non-compliant")
+
+    path_violation = json.loads(json.dumps(base))
+    path_violation["scope_audit"]["status"] = "blocked"
+    path_violation["scope_audit"]["file_results"][0].update(
+        {"status": "blocked", "reason": "no_touch"}
+    )
+    result = run_helper_payload("v2-path-scope-violation", path_violation)
+    if result["compliance_status"] != "non_compliant":
+        raise AssertionError("Scope Guard path violation must remain independently fatal")
+
+    semantic_text_is_not_path = json.loads(json.dumps(base))
+    semantic_text_is_not_path["task_contract"]["out_of_scope"] = [
+        "src/login.py 不是路径规则，而是业务语义说明"
+    ]
+    result = run_helper_payload("v2-semantic-not-path-glob", semantic_text_is_not_path)
+    if result["compliance_status"] != "compliant":
+        raise AssertionError(
+            "v2 semantic out_of_scope text must not be evaluated as a path glob"
+        )
+
+
 def run_selftest() -> list[str]:
     problems: list[str] = []
     try:
@@ -1085,6 +1259,7 @@ def run_selftest() -> list[str]:
                 f"{sorted(REQUIRED_FINDING_TYPES - observed_finding_types)}"
             )
         validate_adversarial_contracts()
+        validate_v2_evidence_contracts()
         validate_static_contracts()
     except AssertionError as exc:
         problems.append(str(exc))

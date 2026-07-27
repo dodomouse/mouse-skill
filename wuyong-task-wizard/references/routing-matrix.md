@@ -96,7 +96,9 @@ Instruction Analysis → 调查 → 修改 → 验证 → 报告
 `additional_user_confirmation_required`，并提供 `interaction_policy` 与
 `decision_policy` 确定性元数据。路由引擎只报告明显风险信号，不仅凭关键词代替 Wizard
 对代码、知识和任务上下文的判断，也不创建 Decision Session。交互计数与 Managed
-Workflow `max_iterations` 完全分离。
+Workflow `max_iterations` 完全分离。`count_source` 明确为
+`default|decision_session|untrusted_hint`：未创建 Session 时 current=0；可信任务身份
+命中 active Session 时读取真实计数；调用方整数不能冒充权威状态。
 
 ## Managed Workflow
 
@@ -155,8 +157,9 @@ Test Evidence 工具发现并复用项目原生测试结构，记录 Source/Test
 Review 意见必须先核对代码库事实，再接受、修改或反驳。Reviewer 结果不替代 Verification Gate。
 全局系统风险 Review 与 Task / Scope Compliance Review 各自输出结论；前者通过不能
 掩盖 Acceptance 缺失、实现偏离、未请求行为、无映射 Changed File 或
-`out_of_scope` 变更。普通低风险任务轻量自检，高风险和发布准备使用 fresh-minimal
-独立上下文；缺少任务合同返回 `INCONCLUSIVE`。
+语义 `out_of_scope` 变更。正式 bundle 绑定固定真实 Diff 与同一 Verification/
+Scope/task diff；普通低风险任务轻量自检，高风险和发布准备使用 fresh-minimal 独立
+上下文，缺合同或证据返回 `INCONCLUSIVE`。
 
 ## Delegation
 

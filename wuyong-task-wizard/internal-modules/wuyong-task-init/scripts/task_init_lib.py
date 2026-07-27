@@ -749,24 +749,50 @@ def build_domain_language_projection(
             }
             business_reference_found = True
 
-    if business_reference_found:
-        source_of_truth = "business-map"
+    business_status = (
+        str(business_integration.get("status") or "")
+        if isinstance(business_integration, dict)
+        else ""
+    )
+    business_provider_status = (
+        str(business_integration.get("providerStatus") or "")
+        if isinstance(business_integration, dict)
+        else ""
+    )
+    business_map_authoritative = bool(
+        business_reference_found
+        and business_status in {"ready", "partial"}
+        and business_provider_status == "passed"
+    )
+    if business_map_authoritative:
+        role = "projection"
+        authority_source = "business_map"
         status = (
             str(business_integration.get("status") or "referenced")
             if isinstance(business_integration, dict)
             else "referenced"
         )
     elif references:
-        source_of_truth = "project-domain-language"
+        role = "authoritative_input"
+        authority_source = "user_maintained_domain_doc"
         status = "referenced"
     else:
-        source_of_truth = "none"
+        role = "none"
+        authority_source = "none"
         status = "not_found"
     return {
-        "projectionOnly": True,
         "status": status,
-        "sourceOfTruth": source_of_truth,
+        "role": role,
+        "authoritySource": authority_source,
         "references": [references[path] for path in sorted(references)],
+        "freshness": {
+            "status": "tracked" if references else "unknown",
+            "source": (
+                "project.init-manifest.json#/freshness/inputs/profileProjection"
+                if references
+                else "none"
+            ),
+        },
     }
 
 

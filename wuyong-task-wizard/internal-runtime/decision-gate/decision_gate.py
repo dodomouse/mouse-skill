@@ -691,6 +691,101 @@ def evaluate_decision(
     }
 
 
+# Task-bound v2 wrappers intentionally replace the legacy Session-only
+# functions above.  Keeping the legacy implementation in this file preserves
+# import/read compatibility for old snapshots while all live entry points use
+# the repository/task-bound runtime.
+import task_bound_gate as _task_bound_gate
+
+
+def create_task_identity(
+    *,
+    repository_root: Path,
+    expires_in_seconds: float = 86400.0,
+    scope_session_id: str | None = None,
+) -> dict[str, Any]:
+    return _task_bound_gate.create_task_identity(
+        repository_root=repository_root,
+        expires_in_seconds=expires_in_seconds,
+        scope_session_id=scope_session_id,
+    )
+
+
+def get_interaction_state(
+    *,
+    repository_root: Path | None,
+    task_interaction_id: str | None,
+) -> dict[str, Any]:
+    return _task_bound_gate.get_interaction_state(
+        repository_root=repository_root,
+        task_interaction_id=task_interaction_id,
+    )
+
+
+def close_decision_session(
+    *,
+    repository_root: Path | None,
+    task_interaction_id: str | None,
+    lifecycle_status: str = "closed",
+) -> dict[str, Any]:
+    return _task_bound_gate.close_decision_session(
+        repository_root=repository_root,
+        task_interaction_id=task_interaction_id,
+        lifecycle_status=lifecycle_status,
+    )
+
+
+def validate_resolution_receipt(
+    receipt: Any,
+    *,
+    repository_root: Path | None,
+    task_interaction_id: str | None,
+) -> dict[str, Any]:
+    return _task_bound_gate.validate_resolution_receipt(
+        receipt,
+        repository_root=repository_root,
+        task_interaction_id=task_interaction_id,
+    )
+
+
+def evaluate_decision(
+    request: Mapping[str, Any],
+    *,
+    task_interaction_id: str | None = None,
+    decision_session_id: str | None = None,
+    session_root: Path | None = None,
+    repository_root: Path | None = None,
+) -> dict[str, Any]:
+    return _task_bound_gate.evaluate(
+        request,
+        normalize_request=_normalize_request,
+        automatic_reason=_automatic_reason,
+        task_interaction_id=task_interaction_id,
+        decision_session_id=decision_session_id,
+        session_root=session_root,
+        repository_root=repository_root,
+    )
+
+
+def resolve_decision(
+    decision_session_id: str,
+    dedupe_key: str,
+    resolution_summary: str,
+    *,
+    task_interaction_id: str | None = None,
+    session_root: Path | None = None,
+    repository_root: Path | None = None,
+) -> dict[str, Any]:
+    del session_root
+    return _task_bound_gate.resolve(
+        decision_session_id,
+        dedupe_key,
+        resolution_summary,
+        task_interaction_id=task_interaction_id,
+        repository_root=repository_root,
+    )
+
+
 def _read_payload(args: argparse.Namespace) -> dict[str, Any]:
     if args.input_file:
         with open(args.input_file, encoding="utf-8-sig") as handle:
@@ -705,25 +800,49 @@ def _read_payload(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    create_task = sub.add_parser("create-task")
+    create_task.add_argument("--repository-root", required=True)
+    create_task.add_argument("--expires-in-seconds", type=float, default=86400.0)
+    create_task.add_argument("--scope-session-id")
     evaluate = sub.add_parser("evaluate")
     source = evaluate.add_mutually_exclusive_group(required=True)
     source.add_argument("--input-file")
     source.add_argument("--input-json")
     evaluate.add_argument("--decision-session-id")
+    evaluate.add_argument("--task-interaction-id")
     evaluate.add_argument("--session-root")
     evaluate.add_argument("--repository-root")
     resolve = sub.add_parser("resolve")
     resolve.add_argument("--decision-session-id", required=True)
     resolve.add_argument("--dedupe-key", required=True)
     resolve.add_argument("--resolution-summary", required=True)
+    resolve.add_argument("--task-interaction-id", required=True)
     resolve.add_argument("--session-root")
     resolve.add_argument("--repository-root")
+    close = sub.add_parser("close")
+    close.add_argument("--task-interaction-id", required=True)
+    close.add_argument("--repository-root", required=True)
+    close.add_argument(
+        "--lifecycle-status",
+        choices=("closed", "abandoned"),
+        default="closed",
+    )
+    state = sub.add_parser("state")
+    state.add_argument("--task-interaction-id")
+    state.add_argument("--repository-root", required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == "evaluate":
+        if args.command == "create-task":
+            result = create_task_identity(
+                repository_root=Path(args.repository_root),
+                expires_in_seconds=args.expires_in_seconds,
+                scope_session_id=args.scope_session_id,
+            )
+        elif args.command == "evaluate":
             request = _read_payload(args)
             result = evaluate_decision(
                 request,
+                task_interaction_id=args.task_interaction_id,
                 decision_session_id=args.decision_session_id,
                 session_root=(
                     Path(args.session_root) if args.session_root else None
@@ -734,11 +853,12 @@ def main(argv: list[str] | None = None) -> int:
                     else None
                 ),
             )
-        else:
+        elif args.command == "resolve":
             result = resolve_decision(
                 args.decision_session_id,
                 args.dedupe_key,
                 args.resolution_summary,
+                task_interaction_id=args.task_interaction_id,
                 session_root=(
                     Path(args.session_root) if args.session_root else None
                 ),
@@ -747,6 +867,17 @@ def main(argv: list[str] | None = None) -> int:
                     if args.repository_root
                     else None
                 ),
+            )
+        elif args.command == "close":
+            result = close_decision_session(
+                repository_root=Path(args.repository_root),
+                task_interaction_id=args.task_interaction_id,
+                lifecycle_status=args.lifecycle_status,
+            )
+        else:
+            result = get_interaction_state(
+                repository_root=Path(args.repository_root),
+                task_interaction_id=args.task_interaction_id,
             )
     except (DecisionGateError, OSError, json.JSONDecodeError) as exc:
         result = {
@@ -762,9 +893,13 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     return 0 if result.get("status") in {
+        "active",
         "auto_resolved",
         "needs_user_decision",
         "resolved",
+        "closed",
+        "abandoned",
+        "not_created",
     } else 1
 
 

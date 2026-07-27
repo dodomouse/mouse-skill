@@ -34,7 +34,7 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.8` | 唯一公开 facade：GPT-5.6 Sol+ 基线、证据优先关键决策、增强 Scope Contract、Task/Scope 合规审查、内部 project-init 编排与 Verification Gate。 |
+| `wuyong-task-wizard` | `3.9` | 唯一公开 facade：任务绑定 Decision 计数、v2 语义/路径分离 Scope Contract、正式 Review Bundle、project-init 术语权威角色与 Verification Gate。 |
 | `wuyong-task-resume` | `0.1` | 唯一公开工程任务恢复别名；只读恢复当前项目 canonical v4 快照并回到 Wizard resume/preflight。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
@@ -52,7 +52,7 @@
 | wuyong-chrome-access | 0.2 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md` |
 | wuyong-ci-adapter | 0.2 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md` |
 | wuyong-closeout-sync | 0.7 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-closeout-sync/MODULE.md` |
-| wuyong-codereview | 0.6 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md` |
+| wuyong-codereview | 0.7 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md` |
 | wuyong-context-budgeter | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-context-budgeter/MODULE.md` |
 | wuyong-correction-memory | 0.5 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md` |
 | wuyong-diagram-designer | 0.1 | communication-artifact | `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md` |
@@ -75,7 +75,7 @@
 | wuyong-skill-auditor | 1.11 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
 | wuyong-slice-contract | 0.4 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
 | wuyong-task-context | 0.16 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
-| wuyong-task-init | 0.2 | project-initialization | `wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md` |
+| wuyong-task-init | 0.3 | project-initialization | `wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md` |
 | wuyong-task-playdown | 5.9 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |
 | wuyong-testcase-normalizer | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md` |
 | wuyong-vertical-slice-planner | 0.7 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md` |

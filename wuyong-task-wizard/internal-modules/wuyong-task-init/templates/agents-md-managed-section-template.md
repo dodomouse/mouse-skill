@@ -5,7 +5,7 @@
 - 项目画像：`project.agent-profile.json`
 - 代码地图：`.code-map/`（静态候选不等于已验证事实）
 - 业务知识：`{{BUSINESS_MAP_ROOT}}/`（确定结论必须可追溯 source/claim）
-- 统一术语：只读取 `project.agent-profile.json#/knowledge/domainLanguage` 引用的既有来源；画像是投影，不是平行事实源。
+- 统一术语：读取 `project.agent-profile.json#/knowledge/domainLanguage` 的 `role`、`authoritySource` 与引用；Business Map 投影服从 Business Map，用户维护的领域文档可作为权威输入，proposal 不得当作事实。
 - 重要决策：只读取 `project.agent-profile.json#/knowledge/decisionRecords` 引用的既有记录。
 - 投影新鲜度：`project.init-manifest.json#/freshness/inputs/profileProjection`；状态异常时重新核对当前来源并刷新项目画像。
 - Decision Record 使用 `all` 规则：`durable_impact`、`real_alternatives_and_tradeoffs`、`future_rationale_value` 三项必须同时成立。

@@ -19,6 +19,54 @@
 
 ## 变更
 
+### 2026-07-27 — Wizard 3.9 Decision、Scope 与 Task Compliance 合同修复
+
+```yaml
+commit: 尚未提交（用户明确禁止 commit）
+change_scope:
+  - wuyong-task-wizard/internal-runtime/decision-gate/
+  - wuyong-task-wizard/internal-runtime/scope-lock/
+  - wuyong-task-wizard/internal-modules/wuyong-codereview/
+  - wuyong-task-wizard/internal-modules/wuyong-task-init/
+  - wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/{scope_guard.py,git_scope.py}
+  - scripts/{wuyong_route_engine.py,run_*selftest.py}
+  - test/test_wizard_scope_lock.py
+  - Wizard 合同、版本、registry、根级导航与三张工程地图
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: updated
+updated_maps:
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+accepted_contract:
+  - Decision 交互预算绑定可信 task_interaction_id 和仓库身份；漏传 Session ID、改变 session_root 或调用方伪造计数都不能重置单任务 10 次上限。
+  - Decision Session 支持 active、closed、expired、abandoned；锁只在持有进程不存在或租约过期且进程不可确认存活时原子回收。
+  - Scope Contract v2 将业务 in_scope/out_of_scope 与 expected_write_paths、expected_write_roots、no_touch 路径边界分离，同时只读兼容 v1。
+  - 可信已解决 Decision 回执可在首次产品写入前更新原 Scope Session；发生产品 Diff 后目标重解释和事后补授权均 fail closed。
+  - 正式 Code Review 入口组合 Global Review 与 Task/Scope Compliance；Acceptance 和 Semantic Hunk 必须绑定同一 Scope Session、Verification context 与真实 task Diff。
+  - Project Init 用 role 和 authoritySource 区分 Business Map 投影、用户维护权威输入与 proposal；基础初始化产物仍为五个。
+verification:
+  - "修改前 Python 3.11 full：146 PASS、5 SKIP、0 FAIL。"
+  - "Decision Gate、Route Engine、Scope Lock、Task Compliance、正式 Code Review、Routing：全部 PASS。"
+  - "Project Init E2E：37 PASS、0 FAIL、0 SKIP。"
+  - "validate_skills、版本 verify、capability validate/sync、8-skill registry 与 30-module registry：PASS。"
+  - "Python 3.11 quick：72 PASS、3 SKIP、0 FAIL。"
+  - "Python 3.11 full 最终复跑：146 PASS、5 SKIP、0 FAIL。"
+  - "SKIP 与修改前基线一致：未配置 Chrome access、未安装可选 CodexMgr fastapi 测试依赖、当前 macOS 不执行 Windows installer。"
+  - "Windows platform boundary、Scope Guard 部署副本同步与 Verification Gate 部署检查：PASS。"
+verification_decision:
+  repository_checks: PASS_WITH_BASELINE_SKIPS
+  task_result: PARTIAL
+  reason: 用户合同规定任何跳过均不得包装为 pass
+map_notes:
+  - "新增 task_bound_gate.py 和 review_bundle.py，故更新代码结构地图。"
+  - "Decision 生命周期、Scope v2 更新链、双方向 Review 合并和证据绑定发生变化，故更新代码逻辑地图。"
+  - "交互预算、任务符合度与术语权威模型属于用户可见能力边界，故更新业务功能地图。"
+```
+
 ### 2026-07-27 — Wizard 3.8 初始范围 ignored Dirty File 精确豁免
 
 ```yaml

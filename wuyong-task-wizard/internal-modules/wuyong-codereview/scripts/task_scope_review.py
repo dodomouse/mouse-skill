@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 
-SCHEMA_VERSION = "wuyong-task-scope-review/v1"
+SCHEMA_VERSION = "wuyong-task-scope-review/v2"
 GLOBAL_REVIEW_POLICY = {
     "relationship": "independent",
     "merge_policy": "union_without_suppression",
@@ -257,7 +257,12 @@ def source_status(payload: Mapping[str, Any]) -> dict[str, str]:
     } | {
         "semantic_hunks": (
             "provided" if isinstance(payload.get("semantic_hunks"), list) else "not_provided"
-        )
+        ),
+        "semantic_diff_evidence": (
+            "provided"
+            if isinstance(payload.get("semantic_diff_evidence"), Mapping)
+            else "not_provided"
+        ),
     }
 
 
@@ -280,14 +285,102 @@ def task_contract_gaps(task_contract: Mapping[str, Any]) -> list[str]:
         raw_out_of_scope = task_contract.get("out_of_scope")
         if not isinstance(raw_out_of_scope, list):
             gaps.append("out_of_scope")
-        else:
+        elif int(task_contract.get("scope_semantics_version") or 1) < 2:
             for index, boundary in enumerate(raw_out_of_scope):
                 if (
                     not isinstance(boundary, str)
                     or normalize_repo_relative_path(boundary) is None
                 ):
                     gaps.append(f"out_of_scope[{index}]")
+        elif any(
+            not isinstance(item, str) or not item.strip()
+            for item in raw_out_of_scope
+        ):
+            gaps.append("out_of_scope.semantic_strings")
     return gaps
+
+
+def lower_hex(value: Any, lengths: set[int] = {64}) -> str:
+    text = str(value or "").strip().lower()
+    if len(text) not in lengths or any(char not in "0123456789abcdef" for char in text):
+        return ""
+    return text
+
+
+def audit_task_diff_sha256(audit: Mapping[str, Any]) -> str:
+    direct = lower_hex(audit.get("task_diff_sha256"))
+    if direct:
+        return direct
+    actual_diff = as_dict(audit.get("actual_diff"))
+    return lower_hex(actual_diff.get("task_diff_sha256"))
+
+
+def acceptance_verification_gaps(
+    acceptance_id: str,
+    verification_audit: Mapping[str, Any],
+    scope_audit: Mapping[str, Any],
+) -> list[str]:
+    """Require the live Verification result, not caller-declared acceptance status."""
+
+    gaps: list[str] = []
+    scope_session_id = str(scope_audit.get("scope_session_id") or "").strip()
+    task_diff_sha256 = audit_task_diff_sha256(scope_audit)
+    if not verification_audit:
+        return ["verification_audit"]
+    if str(verification_audit.get("scope_session_id") or "").strip() != scope_session_id:
+        gaps.append("scope_session_id")
+    if lower_hex(verification_audit.get("task_diff_sha256")) != task_diff_sha256:
+        gaps.append("task_diff_sha256")
+    if not lower_hex(verification_audit.get("verification_context_sha256")):
+        gaps.append("verification_context_sha256")
+    if str(
+        verification_audit.get("completion_decision")
+        or verification_audit.get("verification_status")
+        or ""
+    ).strip().lower() != "pass":
+        gaps.append("verification_completion")
+
+    matrix = {
+        str(item.get("id") or "").strip(): item
+        for item in object_list(verification_audit.get("acceptance_matrix"))
+        if str(item.get("id") or "").strip()
+    }
+    row = matrix.get(acceptance_id)
+    if not row:
+        gaps.append("acceptance_matrix")
+        return gaps
+    if str(row.get("status") or "").strip().lower() != "pass":
+        gaps.append("acceptance_status")
+    command_ids = string_list(row.get("command_ids"))
+    evidence_ids = string_list(row.get("evidence_ids"))
+    if not command_ids:
+        gaps.append("command_ids")
+    if not evidence_ids:
+        gaps.append("evidence_ids")
+    commands = {
+        str(item.get("command_id") or item.get("id") or "").strip(): item
+        for item in object_list(verification_audit.get("command_results"))
+    }
+    evidence = {
+        str(item.get("evidence_id") or item.get("id") or "").strip(): item
+        for item in object_list(verification_audit.get("accepted_evidence"))
+    }
+    if any(
+        command_id not in commands
+        or str(commands[command_id].get("result") or "").strip().lower() != "pass"
+        for command_id in command_ids
+    ):
+        gaps.append("verified_command_ids")
+    if any(evidence_id not in evidence for evidence_id in evidence_ids):
+        gaps.append("verified_evidence_ids")
+    evidenced_commands = {
+        str(evidence[evidence_id].get("command_id") or "").strip()
+        for evidence_id in evidence_ids
+        if evidence_id in evidence
+    }
+    if any(command_id not in evidenced_commands for command_id in command_ids):
+        gaps.append("command_evidence_binding")
+    return dedupe_strings(gaps)
 
 
 def scope_audit_gaps(audit: Mapping[str, Any]) -> list[str]:
@@ -424,6 +517,22 @@ def normalize_semantic_hunks(value: Any) -> list[dict[str, Any]]:
                 ).strip(),
                 "summary": str(raw.get("summary") or "").strip(),
                 "tags": dedupe_strings(string_list(raw.get("tags"))),
+                "task_diff_sha256": str(
+                    raw.get("task_diff_sha256") or ""
+                ).strip().lower(),
+                "file_before_fingerprint": str(
+                    raw.get("file_before_fingerprint") or ""
+                ).strip().lower(),
+                "file_after_fingerprint": str(
+                    raw.get("file_after_fingerprint") or ""
+                ).strip().lower(),
+                "hunk_content_sha256": str(
+                    raw.get("hunk_content_sha256") or ""
+                ).strip().lower(),
+                "review_source": str(raw.get("review_source") or "").strip(),
+                "out_of_scope_reference": str(
+                    raw.get("out_of_scope_reference") or ""
+                ).strip(),
             }
         )
     return result
@@ -456,7 +565,13 @@ def semantic_hunk_input_gaps(value: Any) -> list[str]:
     return gaps
 
 
-def semantic_hunk_evidence_gaps(hunk: Mapping[str, Any]) -> list[str]:
+def semantic_hunk_evidence_gaps(
+    hunk: Mapping[str, Any],
+    *,
+    binding_required: bool = False,
+    task_diff_sha256: str = "",
+    semantic_diff_evidence: Mapping[str, Any] | None = None,
+) -> list[str]:
     gaps: list[str] = []
     if normalize_repo_relative_path(str(hunk.get("file") or "")) is None:
         gaps.append("file")
@@ -469,6 +584,44 @@ def semantic_hunk_evidence_gaps(hunk: Mapping[str, Any]) -> list[str]:
         and hunk.get("authorized_path") is not True
     ):
         gaps.append("authorized_path")
+    if binding_required:
+        for field in (
+            "task_diff_sha256",
+            "file_before_fingerprint",
+            "file_after_fingerprint",
+            "hunk_content_sha256",
+        ):
+            if not lower_hex(hunk.get(field)):
+                gaps.append(field)
+        if str(hunk.get("review_source") or "") not in {
+            "implementer_self_check",
+            "fresh_minimal_reviewer",
+        }:
+            gaps.append("review_source")
+        if lower_hex(hunk.get("task_diff_sha256")) != task_diff_sha256:
+            gaps.append("current_task_diff")
+        actual_hunks = object_list((semantic_diff_evidence or {}).get("hunks"))
+        actual = next(
+            (
+                item
+                for item in actual_hunks
+                if str(item.get("file") or "").strip() == str(hunk.get("file") or "")
+                and str(item.get("hunk_id") or "").strip()
+                == str(hunk.get("hunk_id") or "")
+            ),
+            None,
+        )
+        if actual is None:
+            gaps.append("real_diff_hunk")
+        else:
+            for field in (
+                "task_diff_sha256",
+                "file_before_fingerprint",
+                "file_after_fingerprint",
+                "hunk_content_sha256",
+            ):
+                if lower_hex(actual.get(field)) != lower_hex(hunk.get(field)):
+                    gaps.append(f"{field}_mismatch")
     return gaps
 
 
@@ -477,21 +630,31 @@ def review_task_scope(payload: Mapping[str, Any], *, fixture_id: str = "") -> di
     audit = as_dict(payload.get("scope_audit"))
     slice_contract = as_dict(payload.get("slice_contract"))
     verification_audit = as_dict(payload.get("verification_audit"))
+    semantic_diff_evidence = as_dict(payload.get("semantic_diff_evidence"))
     semantic_hunks = normalize_semantic_hunks(payload.get("semantic_hunks"))
     findings: list[dict[str, Any]] = []
     gaps: list[str] = []
     incomplete_fields = task_contract_gaps(task_contract) if task_contract else []
     contract_complete = bool(task_contract) and not incomplete_fields
+    semantics_v2 = int(task_contract.get("scope_semantics_version") or 1) >= 2
     acceptance_ids = {
         str(item.get("id") or "").strip()
         for item in object_list(task_contract.get("acceptance"))
         if str(item.get("id") or "").strip()
     }
-    contract_out_of_scope = [
-        normalized
-        for boundary in string_list(task_contract.get("out_of_scope"))
-        if (normalized := normalize_repo_relative_path(boundary)) is not None
-    ]
+    contract_out_of_scope = (
+        []
+        if semantics_v2
+        else [
+            normalized
+            for boundary in string_list(task_contract.get("out_of_scope"))
+            if (normalized := normalize_repo_relative_path(boundary)) is not None
+        ]
+    )
+    semantic_out_of_scope = (
+        string_list(task_contract.get("out_of_scope")) if semantics_v2 else []
+    )
+    current_task_diff_sha256 = audit_task_diff_sha256(audit)
     actual_files: list[str] = []
 
     if not task_contract:
@@ -647,6 +810,37 @@ def review_task_scope(payload: Mapping[str, Any], *, fixture_id: str = "") -> di
                         confidence="assumption",
                     )
                 )
+            elif semantics_v2 and status in {"met", "pass", "passed"}:
+                verification_gaps = acceptance_verification_gaps(
+                    acceptance_id,
+                    verification_audit,
+                    audit,
+                )
+                if verification_gaps:
+                    gaps.append(
+                        f"Acceptance {acceptance_id} 缺少同一 Scope Session 和 task diff "
+                        "的 Verification Evidence。"
+                    )
+                    findings.append(
+                        make_finding(
+                            rule_id="TASK_SCOPE_ACCEPTANCE_EVIDENCE_INCOMPLETE",
+                            finding_type="acceptance_evidence_incomplete",
+                            severity="P1",
+                            verdict="INCONCLUSIVE",
+                            title="Acceptance 自报通过但缺少可信 Verification 映射",
+                            changed_files=changed_files,
+                            evidence=evidence
+                            + [
+                                "verification_gaps="
+                                f"{stable_json(verification_gaps).strip()}"
+                            ],
+                            how_to_verify=(
+                                "用同一 Scope Session、当前 task_diff_sha256 和真实命令输出"
+                                "重新运行 Verification，并绑定 command_ids/evidence_ids。"
+                            ),
+                            confidence="assumption",
+                        )
+                    )
 
     if not audit:
         gaps.append(
@@ -772,6 +966,7 @@ def review_task_scope(payload: Mapping[str, Any], *, fixture_id: str = "") -> di
             file
             for file in actual_files
             if contract_complete
+            if not semantics_v2
             if any(path_matches(file, boundary) for boundary in contract_out_of_scope)
         ]
         if contract_excluded_files:
@@ -896,9 +1091,23 @@ def review_task_scope(payload: Mapping[str, Any], *, fixture_id: str = "") -> di
         payload.get("semantic_hunks")
     )
     incomplete_semantic_hunks = [
-        (hunk, semantic_hunk_evidence_gaps(hunk))
+        (
+            hunk,
+            semantic_hunk_evidence_gaps(
+                hunk,
+                binding_required=semantics_v2,
+                task_diff_sha256=current_task_diff_sha256,
+                semantic_diff_evidence=semantic_diff_evidence,
+            ),
+        )
         for hunk in semantic_hunks
-        if contract_complete and semantic_hunk_evidence_gaps(hunk)
+        if contract_complete
+        and semantic_hunk_evidence_gaps(
+            hunk,
+            binding_required=semantics_v2,
+            task_diff_sha256=current_task_diff_sha256,
+            semantic_diff_evidence=semantic_diff_evidence,
+        )
     ]
     incomplete_semantic_evidence = [
         (
@@ -977,7 +1186,12 @@ def review_task_scope(payload: Mapping[str, Any], *, fixture_id: str = "") -> di
     for hunk in semantic_hunks:
         if not contract_complete:
             continue
-        if semantic_hunk_evidence_gaps(hunk):
+        if semantic_hunk_evidence_gaps(
+            hunk,
+            binding_required=semantics_v2,
+            task_diff_sha256=current_task_diff_sha256,
+            semantic_diff_evidence=semantic_diff_evidence,
+        ):
             continue
         marker = hunk["marker"]
         recognized_tags = [
@@ -1023,19 +1237,38 @@ def review_task_scope(payload: Mapping[str, Any], *, fixture_id: str = "") -> di
                     )
                 )
         elif marker == "out_of_scope":
+            semantic_reference = str(
+                hunk.get("out_of_scope_reference") or ""
+            ).strip()
+            reference_valid = (
+                not semantics_v2
+                or (
+                    semantic_reference
+                    and semantic_reference in semantic_out_of_scope
+                )
+            )
             findings.append(
                 make_finding(
                     rule_id="TASK_SCOPE_OUT_OF_SCOPE_HUNK",
                     finding_type="out_of_scope_change",
                     severity="P1",
-                    verdict="CONFIRMED",
                     title="hunk semantic marker 明确标记为范围外",
                     changed_files=[hunk["file"]],
                     evidence=[
                         f"hunk_id={hunk['hunk_id']}",
                         f"summary={hunk['summary']}",
+                        (
+                            "out_of_scope_reference="
+                            f"{semantic_reference or '<missing>'}"
+                        ),
                     ],
-                    how_to_verify="移除该 hunk，或在写入前取得对应 Acceptance 与授权。",
+                    how_to_verify=(
+                        "移除该 hunk，或在写入前取得对应 Acceptance 与授权。"
+                        if reference_valid
+                        else "把 hunk 绑定到 task contract 的语义 out_of_scope 条目后重跑。"
+                    ),
+                    verdict="CONFIRMED" if reference_valid else "INCONCLUSIVE",
+                    confidence="verified" if reference_valid else "assumption",
                 )
             )
         else:
@@ -1059,7 +1292,13 @@ def review_task_scope(payload: Mapping[str, Any], *, fixture_id: str = "") -> di
     covered_semantic_files = {
         hunk["file"]
         for hunk in semantic_hunks
-        if hunk["file"] and not semantic_hunk_evidence_gaps(hunk)
+        if hunk["file"]
+        and not semantic_hunk_evidence_gaps(
+            hunk,
+            binding_required=semantics_v2,
+            task_diff_sha256=current_task_diff_sha256,
+            semantic_diff_evidence=semantic_diff_evidence,
+        )
     }
     uncovered_semantic_files = [
         file for file in actual_files if file not in covered_semantic_files

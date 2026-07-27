@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION"
     },
-    "version": "0.6"
+    "version": "0.7"
   },
   "notes": {
-    "human_summary": "Native Codex 风险驱动 review，并提供独立确定性的 Task/Scope Compliance preflight；两类 finding 按 union_without_suppression 合并，均不能替代 Verification Gate。",
+    "human_summary": "Native Codex 风险驱动 review；正式 Review Bundle 把独立 Task/Scope Compliance 绑定固定 Git Diff 与同一 Verification/Scope/task diff，两类 finding 按 union_without_suppression 合并。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 review target、知识库路径、项目验证命令和读取授权需结合当前任务确认"
@@ -54,7 +54,7 @@
       "review-knowledge/ when present",
       "gh pr view metadata when branch base discovery is needed",
       "codex review output produced by scripts/codex_review.py",
-      "explicit task/slice contract, live Scope Guard audit, hunk semantic markers and verification audit",
+      "explicit task contract, live Scope Guard audit, fixed Git Diff hunk fingerprints and verification audit",
       "authorized KNOWLEDGE_ROOT such as D:\\workspace\\company-knowledge"
     ],
     "requires_user_confirmation": [
@@ -156,6 +156,7 @@
       "wuyong-task-wizard/internal-modules/wuyong-codereview/VERSION",
       "wuyong-task-wizard/internal-modules/wuyong-codereview/module.capability.json",
       "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/task_scope_review.py",
+      "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/review_bundle.py",
       "wuyong-task-wizard/internal-modules/wuyong-codereview/templates/task-scope-review.schema.json"
     ],
     "required_markers": [

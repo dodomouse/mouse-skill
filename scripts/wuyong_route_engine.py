@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+from pathlib import Path
 import re
+import sys
 from typing import Any
 
 
@@ -552,18 +555,70 @@ def _unique(values: list[str]) -> list[str]:
     return list(dict.fromkeys(item for item in values if item))
 
 
-def _decision_metadata(current_user_interactions: int = 0) -> dict[str, Any]:
-    current = max(
-        DEFAULT_USER_INTERACTIONS,
-        min(MAX_USER_INTERACTIONS_PER_TASK, int(current_user_interactions)),
+_DECISION_GATE_MODULE: Any | None = None
+
+
+def _load_decision_gate() -> Any:
+    global _DECISION_GATE_MODULE
+    if _DECISION_GATE_MODULE is not None:
+        return _DECISION_GATE_MODULE
+    gate_root = (
+        Path(__file__).resolve().parent.parent
+        / "wuyong-task-wizard"
+        / "internal-runtime"
+        / "decision-gate"
     )
+    module_path = gate_root / "decision_gate.py"
+    if str(gate_root) not in sys.path:
+        sys.path.insert(0, str(gate_root))
+    spec = importlib.util.spec_from_file_location(
+        "wuyong_route_decision_gate",
+        module_path,
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Decision Gate module is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _DECISION_GATE_MODULE = module
+    return module
+
+
+def _decision_metadata(
+    current_user_interactions: int = 0,
+    *,
+    repository_root: str | None = None,
+    task_interaction_id: str | None = None,
+    requires_user_answer: bool = False,
+) -> dict[str, Any]:
+    hint_present = bool(current_user_interactions)
+    current = 0
+    count_source = "untrusted_hint" if hint_present else "default"
+    session_required = requires_user_answer
+    task_bound = False
+    if repository_root and task_interaction_id:
+        try:
+            state = _load_decision_gate().get_interaction_state(
+                repository_root=Path(repository_root),
+                task_interaction_id=task_interaction_id,
+            )
+        except (OSError, RuntimeError, ValueError):
+            state = {}
+        if state.get("task_interaction_id_bound") is True:
+            current = int(state.get("interaction_count") or 0)
+            count_source = str(state.get("count_source") or "default")
+            session_required = bool(
+                requires_user_answer or state.get("session_required")
+            )
+            task_bound = True
     return {
         "interaction_policy": {
             "default": DEFAULT_USER_INTERACTIONS,
             "maximum": MAX_USER_INTERACTIONS_PER_TASK,
             "current": current,
             "remaining": MAX_USER_INTERACTIONS_PER_TASK - current,
-            "session_required": False,
+            "count_source": count_source,
+            "session_required": session_required,
+            "task_interaction_id_bound": task_bound,
         },
         "decision_policy": dict(DECISION_POLICY),
     }
@@ -766,6 +821,8 @@ def _route_result(
     publish_authorized: bool,
     real_subagent_available: bool | None,
     current_user_interactions: int,
+    repository_root: str | None,
+    task_interaction_id: str | None,
     secondary_route_id: str | None = None,
 ) -> dict[str, Any]:
     managed = _managed_workflow_required(primary, user_text, task_intent)
@@ -912,7 +969,14 @@ def _route_result(
             if primary == "project-init"
             else {}
         ),
-        **_decision_metadata(current_user_interactions),
+        **_decision_metadata(
+            current_user_interactions,
+            repository_root=repository_root,
+            task_interaction_id=task_interaction_id,
+            requires_user_answer=(
+                risk_decision == "needs_user_decision"
+            ),
+        ),
         **MODEL_METADATA,
     }
     if secondary_route_id == "execution.test-evidence":
@@ -952,6 +1016,8 @@ def decide_route(
     publish_authorized: bool = False,
     real_subagent_available: bool | None = None,
     current_user_interactions: int = DEFAULT_USER_INTERACTIONS,
+    repository_root: str | None = None,
+    task_interaction_id: str | None = None,
 ) -> dict[str, Any]:
     del scaffold_authorized, formal_execution_confirmed
     legacy_item = _removed_menu_item(selected_menu_item, user_text)
@@ -977,7 +1043,11 @@ def decide_route(
                 "push": False,
                 "force_push": False,
             },
-            **_decision_metadata(current_user_interactions),
+            **_decision_metadata(
+                current_user_interactions,
+                repository_root=repository_root,
+                task_interaction_id=task_interaction_id,
+            ),
             **MODEL_METADATA,
         }
 
@@ -1038,7 +1108,11 @@ def decide_route(
             "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
             "normalized_to": "wizard-strict-execution" if legacy_provider else None,
             "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
-            **_decision_metadata(current_user_interactions),
+            **_decision_metadata(
+                current_user_interactions,
+                repository_root=repository_root,
+                task_interaction_id=task_interaction_id,
+            ),
             **MODEL_METADATA,
         }
 
@@ -1049,7 +1123,11 @@ def decide_route(
             return {
                 "status": "invalid",
                 "primary_route_id": primary,
-                **_decision_metadata(current_user_interactions),
+                **_decision_metadata(
+                    current_user_interactions,
+                    repository_root=repository_root,
+                    task_interaction_id=task_interaction_id,
+                ),
                 **MODEL_METADATA,
             }
     elif primary == "large-playdown":
@@ -1069,6 +1147,8 @@ def decide_route(
         publish_authorized=publish_authorized,
         real_subagent_available=real_subagent_available,
         current_user_interactions=current_user_interactions,
+        repository_root=repository_root,
+        task_interaction_id=task_interaction_id,
         secondary_route_id=secondary,
     )
 
@@ -1091,6 +1171,8 @@ def main() -> int:
         type=int,
         default=DEFAULT_USER_INTERACTIONS,
     )
+    parser.add_argument("--repository-root")
+    parser.add_argument("--task-interaction-id")
     args = parser.parse_args()
     print(json.dumps(decide_route(**vars(args)), ensure_ascii=False, indent=2, sort_keys=True))
     return 0

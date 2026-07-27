@@ -34,8 +34,8 @@ read_when: 执行 wuyong-codereview 审查时读取，用于约束全局影响�
 
 ## Task/Scope Compliance Preflight
 
-Task/Scope Compliance Preflight 早于 Code Map Preflight。存在显式 task/slice/scope
-证据时，运行 `scripts/task_scope_review.py`：
+Task/Scope Compliance Preflight 早于 Code Map Preflight。正式入口运行
+`scripts/review_bundle.py` 固定真实 Git Diff，再调用 `scripts/task_scope_review.py`：
 
 - task contract 提供 `primary_goal` 与 Acceptance；
 - Managed Slice 可提供 `allowed_files`、`no_touch` 与 slice boundary；
@@ -49,9 +49,11 @@ Task/Scope Compliance Preflight 早于 Code Map Preflight。存在显式 task/sl
   finding，task/scope 结论仍只能是 `inconclusive`。
 - `not_applicable` 必须带明确 reason 和非空 evidence；file result 与 `mapped` hunk
   必须引用 task contract 中存在的 Acceptance。
-- `task_contract.out_of_scope` 的路径边界或 glob 必须与实际 Changed Files 逐项对照；
-  `*` / `?` / 字符类只匹配单一路径段，独立 `**` 匹配零个或多个路径段；拒绝绝对路径、
-  盘符以及含 `.` / `..` 段的边界。本可通过的结论若缺少任一实际文件的 semantic hunk
+- v2 `task_contract.in_scope/out_of_scope` 是业务语义；路径越界由 Scope Guard 的
+  独立路径字段和真实 Diff 决定，v1 才只读兼容旧路径边界/glob。
+- `pass/met` Acceptance 必须映射同一 Scope Session、当前 task diff、Verification
+  context、command ids 与 evidence ids；semantic hunk 必须匹配固定 Diff 的 hunk id、
+  前后 fingerprint 与内容 hash。本可通过的结论若缺少任一实际文件的 semantic hunk
   覆盖，必须改为 `INCONCLUSIVE`。live audit 若缺少 `status=in_scope`、一致的
   actual/claimed Changed Files、`changed_file_claim_matches=true` 或逐文件
   `file_results`，也只能是 `INCONCLUSIVE`。每个 file result 都必须是 object，具有

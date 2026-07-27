@@ -13,8 +13,9 @@ task_init_action: initialize | refresh | validate
 ```
 
 本模块只负责编排项目画像、范围建议、命令目录、验证配置、领域能力请求、受管理的
-`AGENTS.md` 区域和新鲜度记录。项目画像可投影既有统一术语与重要决策的路径引用，但不复制
-Business Map 事实，也不创建空 `CONTEXT.md`、术语或 ADR 占位文件。Scope Lock 与
+`AGENTS.md` 区域和新鲜度记录。项目画像以互斥 `role/authoritySource` 引用既有统一术语：
+Business Map 文件只作为其投影，用户维护领域文档可作为权威输入；模块不复制 Business
+Map 事实，也不创建空 `CONTEXT.md`、术语或 ADR 占位文件。Scope Lock 与
 Verification Gate 的完成权限仍属于 Wizard。
 
 ## 强模型基线

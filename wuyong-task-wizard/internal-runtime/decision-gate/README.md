@@ -23,17 +23,28 @@ interaction_index, dedupe_key, status
 `recommended_option_not_automatic_reason` 和 `impact_on`；缺任一项均返回
 `decision_evidence_incomplete`。
 
-## Direct Decision Session
+## 可信任务身份与 Direct Decision Session
 
-只有第一次真实问题才懒创建 Session。默认根位于系统临时目录
-`wuyong-decision-sessions/`，显式 `session_root` 也必须位于项目仓库之外。Session 文件
-权限为 `0600`，只保存 Decision Request 的 SHA-256 指纹、category、交互序号和时间；
-不保存 `question`、`blocking_reason`、`alternatives` 或其他原文。
+宿主先调用 `create-task`，在仓库外的固定任务注册根生成不可由普通用户字符串冒充的
+`task_interaction_id` 和 `wizard_invocation_id`。仓库身份由 canonical repository root
+与 Git common dir 计算。第一次真实问题才懒创建 Session，并绑定：
 
-任何会创建、读取或更新 Session 的调用都必须提供可解析的 `repository_root`；Git 工程会
-归一化到真实 top-level 后再检查 Session root，避免通过省略参数或传入子目录把 Session
-写回项目。完全不访问 Session 的纯 `auto_resolved` 调用可以省略该参数。CLI 的
-`resolve` 因必然更新 Session，始终要求 `--repository-root`。
+```text
+task_interaction_id
+repository_identity_sha256
+wizard_invocation_id
+created_by=wizard-host-wrapper
+```
+
+同一任务只有一个 active Session。即使调用方漏传 `decision_session_id` 或换用另一个
+`session_root`，门禁也会从固定 active index 找回原 Session；不同任务各自计数，不同
+仓库不能复用 Session 或 resolved receipt。Session root 始终位于仓库外，文件权限为
+`0600`，只保存请求/选项/选择摘要的 SHA-256、category、交互序号和时间，不保存问题、
+答案、token、cookie、密码或其他敏感原文。
+
+Session 生命周期为 `active | closed | expired | abandoned`。Wizard 最终报告或明确取消
+后关闭；过期或关闭的 Session 不接受新问题。锁文件携带随机 owner、PID 与创建时间；
+只有确认进程不存在或锁已过期时才能原子回收，单纯等待超时不能删除仍存活的锁。
 
 同一 `dedupe_key` 只计数一次。第 1 到第 10 个唯一问题返回
 `needs_user_decision`；第 11 个返回：
@@ -48,7 +59,8 @@ interaction_index, dedupe_key, status
 这是用户交互预算，不读取、不写入也不返回 Managed Workflow 的 `max_iterations`。
 
 用户回答后必须调用 `resolve_decision`。它在原 Session 中把对应 fingerprint record
-原子更新为 `resolved`，只保存 `resolution_summary` 的 SHA-256，不保存回答原文。
+原子更新为 `resolved`，只保存摘要 Hash，并生成绑定仓库、任务、Session、Decision、
+选项与交互序号的最小内部 receipt，不保存回答原文。
 之后相同 `dedupe_key` 即使换一种问法，也返回
 `auto_resolved/reuse_resolved` 且不增加计数。若 `user_authorized=true` 用于内联解决一个
 既有未决记录，请求还必须提供 `resolution_summary`；门禁同样执行原子 resolved 更新。
@@ -56,35 +68,46 @@ interaction_index, dedupe_key, status
 ## Python 与 CLI
 
 ```python
-from decision_gate import evaluate_decision, resolve_decision
+from decision_gate import create_task_identity, evaluate_decision, resolve_decision
 
+identity = create_task_identity(repository_root=repository_root)
 result = evaluate_decision(
     request,
-    decision_session_id=prior_session_id,
+    task_interaction_id=identity["task_interaction_id"],
     session_root=temporary_session_root,
     repository_root=repository_root,
 )
 
 resolved = resolve_decision(
-    prior_session_id,
+    decision_session_id,
     dedupe_key,
     resolution_summary,
-    session_root=temporary_session_root,
+    task_interaction_id=identity["task_interaction_id"],
+    repository_root=repository_root,
 )
 ```
 
 ```bash
+python3 decision_gate.py create-task --repository-root <repo>
+
 python3 decision_gate.py evaluate \
   --input-file decision-request.json \
+  --task-interaction-id <trusted-id> \
   --repository-root <repo> \
   --session-root <temporary-root>
 
 python3 decision_gate.py resolve \
   --decision-session-id <id> \
+  --task-interaction-id <trusted-id> \
   --dedupe-key <key> \
   --resolution-summary <summary> \
   --repository-root <repo> \
   --session-root <temporary-root>
+
+python3 decision_gate.py close \
+  --task-interaction-id <trusted-id> \
+  --repository-root <repo> \
+  --lifecycle-status closed
 ```
 
 最低验证：

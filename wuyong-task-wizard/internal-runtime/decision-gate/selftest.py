@@ -5,12 +5,23 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
-from decision_gate import evaluate_decision, resolve_decision
+import task_bound_gate
+from task_bound_gate import TaskBoundDecisionError, state_lock
+from decision_gate import (
+    close_decision_session,
+    create_task_identity,
+    evaluate_decision,
+    get_interaction_state,
+    resolve_decision,
+    validate_resolution_receipt,
+)
 
 
 HERE = Path(__file__).resolve().parent
@@ -270,20 +281,30 @@ def main() -> int:
         )
 
         inside_repository = repository / "decision-sessions"
+        path_task_identity = create_task_identity(
+            repository_root=repository,
+            expires_in_seconds=3600,
+        )
         missing_repository_root = evaluate_decision(
             request(decision_id="missing-repository-root"),
+            task_interaction_id=path_task_identity[
+                "task_interaction_id"
+            ],
             session_root=inside_repository,
         )
         expect(
             problems,
             missing_repository_root.get("status") == "blocked"
             and missing_repository_root.get("reason")
-            == "decision_repository_root_required"
+            == "trusted_task_interaction_identity_required"
             and not inside_repository.exists(),
             "a question must not create a Session without repository_root",
         )
         inside_result = evaluate_decision(
             request(decision_id="inside-repository-session"),
+            task_interaction_id=path_task_identity[
+                "task_interaction_id"
+            ],
             session_root=inside_repository,
             repository_root=repository,
         )
@@ -299,6 +320,9 @@ def main() -> int:
         repository_subdirectory.mkdir()
         canonical_inside_result = evaluate_decision(
             request(decision_id="canonical-inside-repository-session"),
+            task_interaction_id=path_task_identity[
+                "task_interaction_id"
+            ],
             session_root=inside_repository,
             repository_root=repository_subdirectory,
         )
@@ -312,6 +336,24 @@ def main() -> int:
         )
 
         sessions = temp_root / "outside-sessions"
+        task_identity = create_task_identity(
+            repository_root=repository,
+            expires_in_seconds=3600,
+        )
+        task_interaction_id = task_identity.get("task_interaction_id")
+        expect(
+            problems,
+            task_identity.get("status") == "active"
+            and isinstance(task_interaction_id, str)
+            and len(task_interaction_id) == 32
+            and len(str(task_identity.get("wizard_invocation_id") or "")) == 32
+            and len(
+                str(task_identity.get("repository_identity_sha256") or "")
+            )
+            == 64
+            and task_identity.get("created_by") == "wizard-host-wrapper",
+            "Wizard wrapper did not mint a trusted task interaction identity",
+        )
         secret = "token=super-sensitive-plaintext"
         business = request(
             decision_id="business-choice",
@@ -324,6 +366,7 @@ def main() -> int:
         business["recommended_option"] = business["alternatives"][0]
         business_result = evaluate_decision(
             business,
+            task_interaction_id=task_interaction_id,
             session_root=sessions,
             repository_root=repository,
         )
@@ -351,6 +394,7 @@ def main() -> int:
         duplicate_result = evaluate_decision(
             duplicate,
             decision_session_id=session_id,
+            task_interaction_id=task_interaction_id,
             session_root=sessions,
             repository_root=repository,
         )
@@ -367,13 +411,14 @@ def main() -> int:
         missing_root_reuse_result = evaluate_decision(
             missing_root_reuse,
             decision_session_id=session_id,
+            task_interaction_id=task_interaction_id,
             session_root=sessions,
         )
         expect(
             problems,
             missing_root_reuse_result.get("status") == "blocked"
             and missing_root_reuse_result.get("reason")
-            == "decision_repository_root_required",
+            == "trusted_task_interaction_identity_required",
             "existing Decision Session access must require repository_root",
         )
 
@@ -385,13 +430,14 @@ def main() -> int:
             session_id,
             business["dedupe_key"],
             resolution_secret,
+            task_interaction_id=task_interaction_id,
             session_root=sessions,
         )
         expect(
             problems,
             missing_root_resolve.get("status") == "blocked"
             and missing_root_resolve.get("reason")
-            == "decision_repository_root_required"
+            == "trusted_task_interaction_identity_required"
             and session_path.read_text(encoding="utf-8")
             == persisted_before_missing_root_resolve,
             "resolve must not read or write a Session without repository_root",
@@ -400,6 +446,7 @@ def main() -> int:
             session_id,
             business["dedupe_key"],
             resolution_secret,
+            task_interaction_id=task_interaction_id,
             session_root=sessions,
             repository_root=repository,
         )
@@ -408,14 +455,22 @@ def main() -> int:
             problems,
             resolved.get("status") == "resolved"
             and resolved.get("interaction_count") == 1
+            and validate_resolution_receipt(
+                resolved.get("resolution_receipt"),
+                repository_root=repository,
+                task_interaction_id=task_interaction_id,
+            ).get("status")
+            == "valid"
             and resolution_secret not in resolved_persisted,
-            "resolved decision must be Session-bound without sensitive raw text",
+            "resolved decision must emit a task/repository-bound receipt without "
+            "sensitive raw text",
         )
         reuse_resolved = deepcopy(business)
         reuse_resolved["question"] = "rephrased resolved question"
         reuse_resolved_result = evaluate_decision(
             reuse_resolved,
             decision_session_id=session_id,
+            task_interaction_id=task_interaction_id,
             session_root=sessions,
             repository_root=repository,
         )
@@ -436,6 +491,7 @@ def main() -> int:
         inside_reuse = evaluate_decision(
             inside_auto_request,
             decision_session_id=session_id,
+            task_interaction_id=task_interaction_id,
             session_root=inside_repository,
             repository_root=repository,
         )
@@ -467,6 +523,7 @@ def main() -> int:
                     interaction_index=index,
                 ),
                 decision_session_id=session_id,
+                task_interaction_id=task_interaction_id,
                 session_root=sessions,
                 repository_root=repository,
             )
@@ -488,8 +545,8 @@ def main() -> int:
                 category="external_or_irreversible_risk",
                 interaction_index=11,
             ),
-            decision_session_id=session_id,
-            session_root=sessions,
+            task_interaction_id=task_interaction_id,
+            session_root=temp_root / "changed-session-root",
             repository_root=repository,
         )
         expect(
@@ -508,8 +565,8 @@ def main() -> int:
         authorized["user_authorized"] = True
         authorized_result = evaluate_decision(
             authorized,
-            decision_session_id=session_id,
-            session_root=sessions,
+            task_interaction_id=task_interaction_id,
+            session_root=temp_root / "another-session-root",
             repository_root=repository,
         )
         expect(
@@ -525,6 +582,187 @@ def main() -> int:
             "max_iterations" not in final_session,
             "workflow max_iterations leaked into Decision Session",
         )
+
+        trusted_state = get_interaction_state(
+            repository_root=repository,
+            task_interaction_id=task_interaction_id,
+        )
+        expect(
+            problems,
+            trusted_state.get("status") == "active"
+            and trusted_state.get("interaction_count") == 10
+            and trusted_state.get("remaining_user_interactions") == 0
+            and trusted_state.get("count_source") == "decision_session",
+            "trusted interaction state did not recover the active Session count",
+        )
+
+        forged_identity = evaluate_decision(
+            request(decision_id="forged-task"),
+            task_interaction_id="f" * 32,
+            session_root=temp_root / "forged-session-root",
+            repository_root=repository,
+        )
+        expect(
+            problems,
+            forged_identity.get("status") == "blocked"
+            and forged_identity.get("reason")
+            == "trusted_task_interaction_identity_required",
+            "an arbitrary caller string impersonated a trusted task identity",
+        )
+
+        second_task = create_task_identity(
+            repository_root=repository,
+            expires_in_seconds=3600,
+        )
+        second_task_result = evaluate_decision(
+            request(decision_id="second-task-question"),
+            task_interaction_id=second_task["task_interaction_id"],
+            session_root=temp_root / "second-task-sessions",
+            repository_root=repository,
+        )
+        expect(
+            problems,
+            second_task_result.get("status") == "needs_user_decision"
+            and second_task_result.get("interaction_count") == 1,
+            "different tasks in the same repository did not receive independent budgets",
+        )
+
+        other_repository = temp_root / "other-repository"
+        other_repository.mkdir()
+        subprocess.run(
+            ["git", "init", "-q", str(other_repository)],
+            check=True,
+            capture_output=True,
+        )
+        cross_repository = evaluate_decision(
+            request(decision_id="cross-repository-task"),
+            task_interaction_id=task_interaction_id,
+            session_root=temp_root / "cross-repository-sessions",
+            repository_root=other_repository,
+        )
+        expect(
+            problems,
+            cross_repository.get("status") == "blocked"
+            and cross_repository.get("reason")
+            == "trusted_task_interaction_identity_required",
+            "a trusted task identity was reused by another repository",
+        )
+        cross_receipt = validate_resolution_receipt(
+            resolved.get("resolution_receipt"),
+            repository_root=other_repository,
+            task_interaction_id=task_interaction_id,
+        )
+        expect(
+            problems,
+            cross_receipt.get("status") == "blocked",
+            "a resolved decision receipt was reused by another repository",
+        )
+        other_task_receipt = validate_resolution_receipt(
+            resolved.get("resolution_receipt"),
+            repository_root=repository,
+            task_interaction_id=second_task["task_interaction_id"],
+        )
+        expect(
+            problems,
+            other_task_receipt.get("status") == "blocked",
+            "a resolved decision receipt was reused by another task",
+        )
+
+        closed = close_decision_session(
+            repository_root=repository,
+            task_interaction_id=second_task["task_interaction_id"],
+            lifecycle_status="closed",
+        )
+        after_close = evaluate_decision(
+            request(
+                decision_id="question-after-close",
+                interaction_index=2,
+            ),
+            task_interaction_id=second_task["task_interaction_id"],
+            repository_root=repository,
+        )
+        expect(
+            problems,
+            closed.get("status") == "closed"
+            and after_close.get("status") == "blocked"
+            and after_close.get("reason") == "decision_task_closed",
+            "closed Decision Session accepted a new question",
+        )
+
+        expired_task = create_task_identity(
+            repository_root=repository,
+            expires_in_seconds=0.01,
+        )
+        time.sleep(0.02)
+        after_expiry = evaluate_decision(
+            request(decision_id="question-after-expiry"),
+            task_interaction_id=expired_task["task_interaction_id"],
+            repository_root=repository,
+        )
+        expect(
+            problems,
+            after_expiry.get("status") == "blocked"
+            and after_expiry.get("reason") == "decision_task_expired",
+            "expired Decision task accepted a new question",
+        )
+
+        previous_timeout = task_bound_gate.LOCK_TIMEOUT_SECONDS
+        task_bound_gate.LOCK_TIMEOUT_SECONDS = 0.03
+        try:
+            stale_target = temp_root / "stale-lock-target.json"
+            stale_lock = stale_target.with_suffix(".json.lock")
+            stale_lock.write_text(
+                json.dumps(
+                    {
+                        "owner_id": "stale-owner",
+                        "pid": 2_147_483_647,
+                        "created_at_epoch": time.time() - 60,
+                        "expires_at_epoch": time.time() - 30,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with state_lock(stale_target):
+                expect(
+                    problems,
+                    stale_lock.is_file(),
+                    "recovered stale lock was not atomically reacquired",
+                )
+            expect(
+                problems,
+                not stale_lock.exists(),
+                "recovered stale lock was not released",
+            )
+
+            live_target = temp_root / "live-lock-target.json"
+            live_lock = live_target.with_suffix(".json.lock")
+            live_payload = {
+                "owner_id": "live-owner",
+                "pid": os.getpid(),
+                "created_at_epoch": time.time(),
+                "expires_at_epoch": time.time() + 60,
+            }
+            live_lock.write_text(
+                json.dumps(live_payload),
+                encoding="utf-8",
+            )
+            live_blocked = False
+            try:
+                with state_lock(live_target):
+                    pass
+            except TaskBoundDecisionError:
+                live_blocked = True
+            expect(
+                problems,
+                live_blocked
+                and live_lock.is_file()
+                and json.loads(live_lock.read_text(encoding="utf-8"))
+                == live_payload,
+                "a live process lock was deleted or stolen after timeout",
+            )
+            live_lock.unlink()
+        finally:
+            task_bound_gate.LOCK_TIMEOUT_SECONDS = previous_timeout
 
     if problems:
         print("Decision Gate selftest: FAIL")

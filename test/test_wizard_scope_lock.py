@@ -1351,266 +1351,382 @@ def decision_bound_scope_update_tests(
     root: Path,
     problems: list[str],
 ) -> None:
+    decision_dir = (
+        ROOT
+        / "wuyong-task-wizard"
+        / "internal-runtime"
+        / "decision-gate"
+    )
+    if str(decision_dir) not in sys.path:
+        sys.path.insert(0, str(decision_dir))
+    decision_gate = load(
+        decision_dir / "decision_gate.py",
+        "scope_test_decision_gate",
+    )
+
+    def decision_request(
+        decision_id: str,
+        category: str,
+        interaction_index: int,
+    ) -> dict[str, Any]:
+        return {
+            "decision_id": decision_id,
+            "category": category,
+            "question": f"question for {decision_id}",
+            "blocking_reason": "the answer changes the task contract",
+            "facts_checked": ["README.md", "tests"],
+            "alternatives": ["option-a", "option-b"],
+            "recommended_option": "option-a",
+            "dominant_safe_option": False,
+            "impact_on": ["goal", "acceptance", "scope"],
+            "interaction_index": interaction_index,
+            "dedupe_key": f"scope-test:{decision_id}",
+            "status": "pending",
+            "evidence_insufficiency": "repository facts do not define user intent",
+            "model_cannot_decide_reason": "the outcome belongs to the user",
+            "answer_impact": "the answer changes the Scope Contract",
+            "recommended_option_not_automatic_reason": "the options change behavior",
+        }
+
+    def resolved_receipt(
+        repository_root: Path,
+        task_id: str,
+        *,
+        decision_id: str,
+        category: str,
+        interaction_index: int,
+    ) -> dict[str, Any]:
+        request = decision_request(
+            decision_id,
+            category,
+            interaction_index,
+        )
+        asked = decision_gate.evaluate_decision(
+            request,
+            repository_root=repository_root,
+            task_interaction_id=task_id,
+        )
+        resolved = decision_gate.resolve_decision(
+            asked["decision_session_id"],
+            request["dedupe_key"],
+            request["recommended_option"],
+            repository_root=repository_root,
+            task_interaction_id=task_id,
+        )
+        return dict(resolved["resolution_receipt"])
+
     repo = root / "decision-bound-scope"
     sessions = root / "decision-bound-sessions"
     repository(repo)
     initial_contract = contract()
     initial_contract.update(
         {
+            "scope_semantics_version": 2,
             "primary_output": "updated login behavior",
-            "in_scope": ["src/login/button.py"],
-            "out_of_scope": ["src/notes.py", "vendor/"],
+            "in_scope": ["login button behavior"],
+            "out_of_scope": ["notes reporting behavior"],
             "constraints": ["preserve the public API"],
             "assumptions": ["existing tests describe the baseline"],
         }
     )
+    identity = decision_gate.create_task_identity(
+        repository_root=repo,
+        expires_in_seconds=3600,
+    )
+    task_id = identity["task_interaction_id"]
     created = guard.create_session(
         repo,
         initial_contract,
         session_root=sessions,
+        task_interaction_id=task_id,
     )
     session_id = created["scope_session_id"]
     original_hash = created["scope_contract_sha256"]
 
-    out_of_scope_payload = {
-        **initial_contract,
-        "actual_changed_files": ["src/notes.py"],
-        "claimed_changed_files": ["src/notes.py"],
-        "change_scope_map": [mapping("src/notes.py")],
-        "case_sensitive": True,
-    }
-    out_of_scope = guard.evaluate_scope_lock(out_of_scope_payload)
-    if out_of_scope.get("status") == "in_scope":
-        problems.append("a newly proposed contract path bypassed Scope Lock")
-
-    updated_contract = deepcopy(initial_contract)
-    updated_contract["expected_write_paths"].append("src/notes.py")
-    updated_contract["change_budget"]["expected_files"].append("src/notes.py")
-    updated_contract["change_budget"]["expected_module_roots"].append("src")
-    updated_contract["change_budget"]["expected_module_count"] = 2
-    updated_contract["in_scope"].append("src/notes.py")
-    updated_contract["out_of_scope"].remove("src/notes.py")
-    resolved_decision = {
-        "decision_id": "scope-choice-1",
-        "category": "scope_boundary",
-        "selected_option": "include-src-notes",
-        "dedupe_key": "scope:src-notes",
-        "authorization_reference": "user-turn:scope-choice-1",
-    }
-    update_request = {
-        "scope_contract_sha256": original_hash,
-        "updated_scope_contract": updated_contract,
-        "resolved_decision": resolved_decision,
-    }
-
-    before_unauthorized = guard.git_scope.load_scope_session(
-        session_id,
-        sessions,
-    )
-    unauthorized = guard.update_existing_session(
-        session_id,
-        update_request,
-        session_root=sessions,
-    )
-    after_unauthorized = guard.git_scope.load_scope_session(
-        session_id,
-        sessions,
-    )
     if (
-        unauthorized.get("status") != "blocked"
-        or unauthorized.get("reason") != "scope_expansion_not_authorized"
-        or after_unauthorized.get("scope_contract_sha256") != original_hash
-        or after_unauthorized.get("scope_contract")
-        != before_unauthorized.get("scope_contract")
+        "src/login/button.py" in initial_contract["in_scope"]
+        or "src/notes.py" in initial_contract["out_of_scope"]
     ):
-        problems.append(
-            "an unapproved expansion modified the existing Scope Session"
-        )
+        problems.append("Scope v2 semantic fields still contain file paths")
 
-    bypass_contract = deepcopy(updated_contract)
-    bypass = guard.create_session(
+    goal_receipt = resolved_receipt(
         repo,
-        bypass_contract,
-        session_root=sessions,
+        task_id,
+        decision_id="goal-before-write",
+        category="goal_clarification",
+        interaction_index=1,
     )
-    if (
-        bypass.get("status") != "blocked"
-        or bypass.get("reason")
-        != "existing_scope_session_requires_update"
-        or bypass.get("scope_session_id") != session_id
-    ):
-        problems.append(
-            "a new Session in the same root bypassed update-existing-session"
-        )
-    cross_root_bypass = guard.create_session(
-        repo,
-        bypass_contract,
-        session_root=root / "decision-bound-other-sessions",
-    )
-    if (
-        cross_root_bypass.get("status") != "blocked"
-        or cross_root_bypass.get("reason")
-        != "existing_scope_session_requires_update"
-        or cross_root_bypass.get("scope_session_id") != session_id
-    ):
-        problems.append(
-            "a new Session in another root bypassed update-existing-session"
-        )
-
-    expansion = guard.authorize_expansion(
+    clarified = deepcopy(initial_contract)
+    clarified["primary_goal"] = "fix login button and preserve keyboard behavior"
+    clarified["primary_output"] = "verified login button behavior"
+    clarified["acceptance"] = [
+        {"id": "A1", "criterion": "button and keyboard behavior work"}
+    ]
+    goal_update = guard.update_existing_session(
         session_id,
         {
-            "file": "src/notes.py",
-            "acceptance_id": "A1",
-            "authorization_reference": "user-turn:scope-choice-1",
+            "scope_contract_sha256": original_hash,
+            "updated_scope_contract": clarified,
+            "decision_receipt": goal_receipt,
         },
         session_root=sessions,
     )
+    if (
+        goal_update.get("status") != "in_scope"
+        or goal_update.get("scope_contract_sha256") == original_hash
+    ):
+        problems.append(
+            "trusted goal decision did not update the original prewrite Session"
+        )
+
+    scope_receipt = resolved_receipt(
+        repo,
+        task_id,
+        decision_id="scope-before-write",
+        category="scope_boundary",
+        interaction_index=2,
+    )
+    goal_session = guard.git_scope.load_scope_session(
+        session_id,
+        sessions,
+    )
+    expanded_contract = deepcopy(goal_session["scope_contract"])
+    expanded_contract["expected_write_paths"].append("src/notes.py")
+    expanded_contract["change_budget"]["expected_files"].append("src/notes.py")
+    expanded_contract["change_budget"]["expected_module_roots"].append("src")
+    expanded_contract["change_budget"]["expected_module_count"] = 2
+    expanded_contract["in_scope"].append("notes reporting behavior")
+    expanded_contract["out_of_scope"].remove("notes reporting behavior")
+    update_request = {
+        "scope_contract_sha256": goal_update["scope_contract_sha256"],
+        "updated_scope_contract": expanded_contract,
+        "decision_receipt": scope_receipt,
+    }
+
     updated = guard.update_existing_session(
         session_id,
         update_request,
         session_root=sessions,
     )
     persisted = guard.git_scope.load_scope_session(session_id, sessions)
-    persisted_decisions = (
-        persisted.get("scope_contract", {}).get("resolved_decisions") or []
-    )
+    persisted_contract = persisted.get("scope_contract", {})
+    persisted_decisions = persisted_contract.get("resolved_decisions") or []
     if (
-        expansion.get("status") != "in_scope"
-        or updated.get("status") != "in_scope"
+        updated.get("status") != "in_scope"
         or updated.get("reason") != "scope_session_updated"
-        or updated.get("scope_contract_sha256") == original_hash
-        or persisted.get("scope_contract_sha256")
-        != updated.get("scope_contract_sha256")
         or "src/notes.py"
-        not in persisted.get("scope_contract", {}).get(
-            "expected_write_paths",
-            [],
+        not in persisted_contract.get("expected_write_paths", [])
+        or "src/notes.py" in persisted_contract.get("in_scope", [])
+        or "src/notes.py" in persisted_contract.get("out_of_scope", [])
+        or "notes reporting behavior"
+        not in persisted_contract.get("in_scope", [])
+        or len(persisted_decisions) != 2
+        or any(
+            item.get("task_interaction_id") != task_id
+            for item in persisted_decisions
         )
-        or "src/notes.py"
-        not in persisted.get("scope_contract", {}).get("in_scope", [])
-        or "src/notes.py"
-        in persisted.get("scope_contract", {}).get("out_of_scope", [])
-        or persisted.get("scope_contract", {}).get("primary_output")
-        != "updated login behavior"
-        or len(persisted_decisions) != 1
-        or persisted_decisions[0].get("scope_session_id") != session_id
-        or persisted_decisions[0].get("decision_id") != "scope-choice-1"
     ):
         problems.append(
-            "trusted update-existing-session did not bind the resolved "
-            "decision or change the Scope Contract hash"
+            "Scope v2 update did not separate semantic and path scope or "
+            f"bind trusted receipts: {updated}"
         )
+    updated_hash = str(
+        updated.get("scope_contract_sha256")
+        or persisted.get("scope_contract_sha256")
+        or ""
+    )
+
+    forged_update = guard.update_existing_session(
+        session_id,
+        {
+            "scope_contract_sha256": updated_hash,
+            "updated_scope_contract": persisted_contract,
+            "decision_receipt": {
+                **scope_receipt,
+                "selected_option_sha256": "0" * 64,
+            },
+        },
+        session_root=sessions,
+    )
+    if forged_update.get("status") != "blocked":
+        problems.append("a caller-forged resolved decision updated Scope")
 
     expanded_mapping = mapping(
         "src/notes.py",
         source="authorized_scope_expansion",
         evidence={
             "type": "authorized_scope_expansion",
-            "reference": "user-turn:scope-choice-1",
+            "reference": scope_receipt["receipt_sha256"],
         },
     )
-    write(repo, "src/notes.py", "notes = 'too early'\n")
-    postwrite_path_authorization = guard.authorize_path(
-        session_id,
-        expanded_mapping,
-        session_root=sessions,
-    )
-    write(repo, "src/notes.py", "notes = 'baseline'\n")
     path_authorization = guard.authorize_path(
         session_id,
         expanded_mapping,
         session_root=sessions,
     )
     write(repo, "src/notes.py", "notes = 'expanded task change'\n")
-    disguised_as_initial = guard.audit_diff(
-        session_id,
-        claimed_changed_files=["src/notes.py"],
-        change_scope_map=[mapping("src/notes.py")],
-        scope_contract_sha256=updated["scope_contract_sha256"],
-        session_root=sessions,
-    )
     correctly_mapped = guard.audit_diff(
         session_id,
         claimed_changed_files=["src/notes.py"],
         change_scope_map=[expanded_mapping],
-        scope_contract_sha256=updated["scope_contract_sha256"],
+        scope_contract_sha256=updated_hash,
         session_root=sessions,
     )
     if (
-        postwrite_path_authorization.get("status") != "blocked"
-        or postwrite_path_authorization.get("reason")
-        != "path_already_changed_before_authorization"
-        or
         path_authorization.get("status") != "in_scope"
-        or disguised_as_initial.get("status") == "in_scope"
         or correctly_mapped.get("status") != "in_scope"
     ):
         problems.append(
-            "an expanded path lost its expansion receipt, source, or "
-            "prewrite authorization requirement after the contract update"
+            "decision → contract update → path authorization → write "
+            "sequence did not remain in scope"
         )
 
-    silently_changed = deepcopy(persisted["scope_contract"])
-    silently_changed["primary_output"] = "a different deliverable"
-    silent_update = guard.update_existing_session(
+    late_receipt = resolved_receipt(
+        repo,
+        task_id,
+        decision_id="goal-after-write",
+        category="goal_clarification",
+        interaction_index=3,
+    )
+    late_contract = deepcopy(persisted_contract)
+    late_contract["primary_goal"] = "reinterpret the task after writing"
+    late_update = guard.update_existing_session(
         session_id,
         {
-            "scope_contract_sha256": updated[
-                "scope_contract_sha256"
-            ],
-            "updated_scope_contract": silently_changed,
-            "resolved_decision": {
-                "decision_id": "silent-primary-output",
-                "category": "business_outcome",
-                "selected_option": "different-output",
-                "dedupe_key": "business:different-output",
-                "authorization_reference": "user-turn:not-authorized",
-            },
+            "scope_contract_sha256": updated_hash,
+            "updated_scope_contract": late_contract,
+            "decision_receipt": late_receipt,
         },
         session_root=sessions,
     )
     if (
-        silent_update.get("status") != "blocked"
-        or silent_update.get("reason")
-        != "immutable_scope_contract_field_changed"
-        or silent_update.get("field") != "primary_output"
+        late_update.get("status") != "blocked"
+        or late_update.get("reason") != "scope_contract_frozen_after_write"
     ):
-        problems.append("primary_output changed without a bound authorization")
+        problems.append("primary_goal changed after the first task write")
 
-    preloaded = deepcopy(updated_contract)
-    preloaded["resolved_decisions"] = persisted_decisions
-    try:
-        guard.create_session(repo, preloaded, session_root=root / "bypass-sessions")
-    except guard.ScopeGuardError:
-        pass
-    else:
-        problems.append(
-            "a new Scope Session preloaded resolved decisions to bypass expansion"
+    other_identity = decision_gate.create_task_identity(
+        repository_root=repo,
+        expires_in_seconds=3600,
+    )
+    other_receipt = resolved_receipt(
+        repo,
+        other_identity["task_interaction_id"],
+        decision_id="other-task-decision",
+        category="scope_boundary",
+        interaction_index=1,
+    )
+    cross_task = guard.update_existing_session(
+        session_id,
+        {
+            "scope_contract_sha256": updated_hash,
+            "updated_scope_contract": persisted_contract,
+            "decision_receipt": other_receipt,
+        },
+        session_root=sessions,
+    )
+    if cross_task.get("status") != "blocked":
+        problems.append("another task's receipt updated the current Scope Session")
+
+    predecision_repo = root / "predecision-scope"
+    predecision_sessions = root / "predecision-sessions"
+    repository(predecision_repo)
+    predecision_identity = decision_gate.create_task_identity(
+        repository_root=predecision_repo,
+        expires_in_seconds=3600,
+    )
+    predecision_task = predecision_identity["task_interaction_id"]
+    predecision_receipt = resolved_receipt(
+        predecision_repo,
+        predecision_task,
+        decision_id="decision-before-scope-session",
+        category="goal_clarification",
+        interaction_index=1,
+    )
+    predecision_contract = contract()
+    predecision_contract.update(
+        {
+            "scope_semantics_version": 2,
+            "in_scope": ["clarified login behavior"],
+            "out_of_scope": ["unrelated reporting behavior"],
+        }
+    )
+    predecision_created = guard.create_session(
+        predecision_repo,
+        predecision_contract,
+        session_root=predecision_sessions,
+        task_interaction_id=predecision_task,
+        decision_bindings=[
+            {
+                "receipt": predecision_receipt,
+                "applies_to": [
+                    "primary_goal",
+                    "acceptance",
+                ],
+            }
+        ],
+    )
+    predecision_session = guard.git_scope.load_scope_session(
+        predecision_created["scope_session_id"],
+        predecision_sessions,
+    )
+    if (
+        predecision_created.get("status") != "in_scope"
+        or len(
+            predecision_session.get("scope_contract", {}).get(
+                "resolved_decisions",
+                [],
+            )
         )
+        != 1
+    ):
+        problems.append(
+            "a trusted decision resolved before Scope Session creation "
+            "was not bound to the initial contract"
+        )
+    guard.git_scope.close_scope_session(
+        predecision_session,
+        predecision_sessions,
+    )
+
+    legacy_repo = root / "legacy-semantic-contract"
+    legacy_sessions = root / "legacy-semantic-sessions"
+    repository(legacy_repo)
+    legacy_created = guard.create_session(
+        legacy_repo,
+        contract(),
+        session_root=legacy_sessions,
+    )
+    if legacy_created.get("status") != "in_scope":
+        problems.append("legacy Scope Contract stopped being readable")
+    else:
+        guard.git_scope.close_scope_session(
+            guard.git_scope.load_scope_session(
+                legacy_created["scope_session_id"],
+                legacy_sessions,
+            ),
+            legacy_sessions,
+        )
+
+    bypass_contract = deepcopy(expanded_contract)
+    bypass_contract["resolved_decisions"] = []
+    bypass = guard.create_session(
+        repo,
+        bypass_contract,
+        session_root=root / "decision-bound-other-sessions",
+        task_interaction_id=task_id,
+    )
+    if (
+        bypass.get("status") != "blocked"
+        or bypass.get("reason") != "existing_scope_session_requires_update"
+        or bypass.get("scope_session_id") != session_id
+    ):
+        problems.append("a new Session bypassed the existing Scope Session")
 
     guard.git_scope.close_scope_session(
         guard.git_scope.load_scope_session(session_id, sessions),
         sessions,
     )
-    after_close = guard.create_session(
-        repo,
-        initial_contract,
-        session_root=root / "decision-bound-after-close-sessions",
-    )
-    if after_close.get("status") != "in_scope":
-        problems.append(
-            "closing the active Session did not release the canonical "
-            "repository index"
-        )
-    else:
-        guard.git_scope.close_scope_session(
-            guard.git_scope.load_scope_session(
-                after_close["scope_session_id"],
-                root / "decision-bound-after-close-sessions",
-            ),
-            root / "decision-bound-after-close-sessions",
-        )
 
 
 def main() -> int:
@@ -1622,11 +1738,13 @@ def main() -> int:
         )
     )
     semantic_fields = {
+        "scope_semantics_version",
         "primary_output",
         "in_scope",
         "out_of_scope",
         "constraints",
         "assumptions",
+        "excluded_write_paths",
     }
     if not semantic_fields <= set(schema.get("properties") or {}):
         problems.append("Scope Contract schema lost optional semantic fields")

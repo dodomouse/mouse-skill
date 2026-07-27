@@ -22,10 +22,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-init/VERSION"
     },
-    "version": "0.2"
+    "version": "0.3"
   },
   "notes": {
-    "human_summary": "Wizard 内部项目初始化、刷新和新鲜度检查模块；在五个基础配置内投影既有统一术语与重要决策引用，编排 code-map、business-map、Scope Lock 与 Verification，不建立第二套生命周期或空 CONTEXT/ADR。",
+    "human_summary": "Wizard 内部项目初始化、刷新和新鲜度检查模块；在五个基础配置内以互斥 role/authoritySource 表达 Business Map projection、用户维护术语输入与重要决策引用。",
     "manual_review_required": true,
     "unknowns": [
       "真实项目业务背景和运行命令必须由目标项目证据或用户确认提供",
@@ -68,7 +68,7 @@
     "runs_commands": true,
     "uses_git": true,
     "writes": [
-      "five project-level task-init configuration files after project write authorization; domainLanguage and decisionRecords remain optional projection fields under project.agent-profile.json knowledge",
+      "five project-level task-init configuration files after project write authorization; domainLanguage and decisionRecords remain optional knowledge entry fields with explicit authority roles",
       ".code-map candidates only after code-map write authorization",
       "authorized knowledge root proposals only after business-map write authorization",
       "AGENTS.md managed section only after AGENTS write authorization"

@@ -80,7 +80,8 @@ CMake test targets
 
 `internal-runtime/decision-gate/` 是轻量确定性 runtime，不是公开 Skill 或第 31 个内部
 Module。普通任务无关键问题时不创建 Session；第一次确需询问时才在仓库外临时目录记录
-脱敏的必要摘要、`dedupe_key` 和交互计数。缺事实检查/阻断原因、答案可从工程取得、
+脱敏的必要摘要、`dedupe_key` 和交互计数，并绑定宿主签发任务身份与仓库身份；漏传
+Session ID、换 root 或调用方提示都不能重置。缺事实检查/阻断原因、答案可从工程取得、
 已有授权或存在明显安全占优方案时拒绝发问；第 11 次返回
 `user_interaction_limit_reached`。Managed Workflow 只能把摘要同步到现有快照，不能建立
 第二套快照。
@@ -92,7 +93,8 @@ Module。普通任务无关键问题时不创建 Session；第一次确需询问
 独立 Review 仅在公共接口、协议、持久化格式、安全、权限、认证、并发、资源生命周期、迁移、大范围跨模块重构、发布准备或用户明确要求时触发。普通小改动由实施者检查 Diff、测试和明显影响。
 其中全局系统风险审查与 Task / Scope Compliance Review 保持独立结论；后者检查
 Acceptance 完整度、原始目标、额外行为/重构/依赖/配置、Changed File 映射、同文件内
-夹带修改和 `out_of_scope`。任一方向失败都阻断最终 `pass`，证据不足写
+夹带修改和语义 `out_of_scope`。正式 bundle 固定真实 Diff，并绑定同一
+Verification/Scope/task diff；任一方向失败都阻断最终 `pass`，证据不足写
 `INCONCLUSIVE`。
 
 ## Workflow Runtime

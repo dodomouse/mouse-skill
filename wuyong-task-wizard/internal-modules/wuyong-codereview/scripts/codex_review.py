@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -151,6 +152,17 @@ def run_review_command(command: list[str], cwd: Path, output_path: Path | None) 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(output, encoding="utf-8")
     return completed.returncode, output
+
+
+def load_review_bundle_module():
+    path = Path(__file__).with_name("review_bundle.py")
+    spec = importlib.util.spec_from_file_location("wuyong_review_bundle", path)
+    if spec is None or spec.loader is None:
+        raise ReviewError(f"cannot load review bundle: {path}", 2)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def run_parallel(
@@ -351,6 +363,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--code-map-depth", type=int, default=2, help="Depth for code-map impact queries")
     parser.add_argument("--code-map-context-output", help="Write Code Map Review Context JSON to this explicit path")
     parser.add_argument("--skip-code-map-context", action="store_true", help="Do not build Code Map Review Context")
+    parser.add_argument(
+        "--review-bundle-input",
+        help=(
+            "Run formal Task/Scope Compliance against this JSON package and "
+            "merge it with the global review result"
+        ),
+    )
     yolo_group = parser.add_mutually_exclusive_group()
     yolo_group.add_argument("--yolo", action="store_true", help="Pass Codex dangerous sandbox bypass")
     yolo_group.add_argument("--no-yolo", action="store_true", help="Do not pass dangerous sandbox bypass")
@@ -397,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
         code_map_context_command=code_map_command,
     )
     if args.dry_run:
+        payload["review_bundle_input"] = args.review_bundle_input
         if args.json:
             print(json.dumps({"status": "DRY_RUN", **payload}, ensure_ascii=False, indent=2, sort_keys=True))
         else:
@@ -427,6 +447,40 @@ def main(argv: list[str] | None = None) -> int:
         review_status, review_output = run_review_command(review_command, cwd, output_path)
         tests_status = None
     has_findings = output_has_findings(review_output)
+    global_review_result = {
+        "status": (
+            "fail"
+            if review_status != 0 or has_findings
+            else "pass"
+        ),
+        "review_status": review_status,
+        "finding_status": "actionable_findings" if has_findings else "clean",
+    }
+    bundle_result: dict[str, Any] | None = None
+    if args.review_bundle_input:
+        try:
+            raw_package = json.loads(
+                Path(args.review_bundle_input).read_text(encoding="utf-8")
+            )
+            if not isinstance(raw_package, dict):
+                raise ValueError("review bundle input must be a JSON object")
+            raw_package["review_target"] = {
+                "kind": target.kind,
+                "base_ref": target.base_ref,
+                "commit_ref": target.commit_ref,
+            }
+            bundle_result = load_review_bundle_module().run_review_bundle(
+                raw_package,
+                repository_root=cwd,
+                global_review_result=global_review_result,
+            )
+        except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
+            bundle_result = {
+                "status": "inconclusive",
+                "pass_eligible": False,
+                "task_scope_helper_executed": False,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
     payload = result_payload(
         target=target,
         branch=branch,
@@ -441,7 +495,19 @@ def main(argv: list[str] | None = None) -> int:
         code_map_context_output=code_map_context_output,
         code_map_context_command=code_map_command,
     )
-    status = "FAIL" if review_status != 0 or (tests_status not in {None, 0}) or has_findings else "PASS"
+    payload["review_bundle_input"] = args.review_bundle_input
+    payload["review_bundle"] = bundle_result
+    status = (
+        "FAIL"
+        if review_status != 0
+        or (tests_status not in {None, 0})
+        or has_findings
+        or (
+            args.review_bundle_input
+            and not bool((bundle_result or {}).get("pass_eligible"))
+        )
+        else "PASS"
+    )
     if args.json:
         print(json.dumps({"status": status, **payload}, ensure_ascii=False, indent=2, sort_keys=True))
     elif status == "PASS":

@@ -24,9 +24,10 @@ reviewer context 使用 fresh-minimal：任务目标、diff summary、changed fi
 
 ## Task/Scope Compliance
 
-`scripts/task_scope_review.py` 是独立、确定性的 Task/Scope Compliance helper，只消费显式
-task contract、slice contract、live Scope Guard audit、hunk semantic marker 和
-verification audit。它不读取隐式 Git 状态、不调用网络或 Codex，也不重算 Scope Guard
+`scripts/review_bundle.py` 是正式编排器：固定真实 review target 和 Git Diff，生成文件
+fingerprint/hunk hash，再调用独立、确定性的 `scripts/task_scope_review.py`。helper
+只消费显式 task contract、live Scope Guard audit、真实 Diff 绑定的 semantic hunk 和
+verification audit；它不读取隐式 Git 状态、不调用网络或 Codex，也不重算 Scope Guard
 授权事实。
 
 每条 finding 直接输出稳定 `finding_type`。核心类型至少包括
@@ -46,11 +47,11 @@ Verification finding 可以保留，但不能越过合同不完整结论。`not_
 提供明确 `reason` 与非空 `evidence` 才可接受；否则保持 `INCONCLUSIVE`。
 
 实际 Changed File 的 file result 必须绑定 task contract 中存在的 Acceptance；声称
-`mapped` 的 hunk 也必须绑定同一集合。`task_contract.out_of_scope` 作为仓库相对路径边界
-或 glob 与实际 Changed Files 逐项比较。glob 方言固定为：`*`、`?` 和字符类只匹配单个
-路径段，独立 `**` 匹配零个或多个路径段；绝对路径、盘符路径以及包含 `.` / `..` 段的
-边界非法，并使合同保持 `INCONCLUSIVE`。若本可通过的审查缺少任一实际文件的 semantic
-hunk 覆盖，则结果为 `INCONCLUSIVE`，不能以路径已授权推断文件内部没有无关修改。
+`mapped` 的 hunk 也必须绑定同一集合。v2 `task_contract.in_scope/out_of_scope` 是业务
+语义，不是路径 glob；路径边界只信任 Scope Guard 与真实 Diff。v1 输入继续只读兼容旧
+路径规则。v2 的 `pass/met` Acceptance 必须绑定同一 Scope Session、当前 task diff、
+Verification context、命令与 evidence；semantic hunk 必须匹配正式编排器生成的当前
+Diff hunk、前后 fingerprint 与内容 hash。缺任一绑定都为 `INCONCLUSIVE`。
 `compliant` 还要求 live Scope audit 具有 `status=in_scope`、一致的 actual/claimed
 Changed Files、`changed_file_claim_matches=true` 和覆盖每个实际文件的 `file_results`。
 每个 file result 必须是 object，包含非空仓库相对 `file`、`status`、`reason` 和
@@ -71,7 +72,8 @@ completion_authority: verification_gate
 因此 Task/Scope Compliance 的 `compliant` 不能清空或降级 global review finding；
 global review 的 clean 也不能覆盖 `non_compliant`、`inconclusive` 或
 `waived_by_user`。允许文件内仍须按显式 hunk semantic marker 检查 Acceptance 映射，
-防止 Path Allowed 被误当成 Task In Scope。结果 schema 位于
+防止 Path Allowed 被误当成 Task In Scope。正式 `codex_review.py` 通过
+`--review-bundle-input` 调用该方向，组合 CLI 退出码服从 `pass_eligible`。结果 schema 位于
 `templates/task-scope-review.schema.json`。
 
 提供 `global_review_result` 时，helper 以 `combined_review` 保留两侧独立状态，并

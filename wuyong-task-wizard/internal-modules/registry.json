@@ -200,6 +200,7 @@
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/linux/self-test.sh",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/macos/install.sh",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/macos/self-test.sh",
+        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/review_bundle.py",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.ps1",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh",
         "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/task_scope_review.py",
@@ -212,7 +213,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "when_not_to_load": [
         "没有 diff、PR、branch、commit 或用户提供 review target",
         "用户只要 code map、接口地图或测试覆盖地图",
@@ -1463,7 +1464,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/self-test.sh"
       ],
-      "version": "0.2",
+      "version": "0.3",
       "when_not_to_load": [
         "普通 Bug 修复、功能开发、测试、构建、只读分析或普通文档修改",
         "单独生成代码地图、单独维护业务知识库或当前任务只需要 Scope Lock"

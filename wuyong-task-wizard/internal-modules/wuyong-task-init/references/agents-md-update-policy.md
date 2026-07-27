@@ -18,7 +18,9 @@
 - 用户修改受管理区域之外的内容时按原始 UTF-8 字节保留，包括 BOM、CRLF、尾空格和
   无尾换行；
 - 区域只放项目画像、代码地图、知识、范围、风险与验证入口，不复制背景知识全文。
-- 区域引用画像中的 `knowledge.domainLanguage` / `knowledge.decisionRecords`，明确二者只投影既有来源；
+- 区域引用画像中的 `knowledge.domainLanguage` / `knowledge.decisionRecords`；术语必须标明
+  `role` 与 `authoritySource`，Business Map projection 不成为平行事实源，用户维护文档
+  仅作为明确的 authoritative input；
 - 区域引用 `project.init-manifest.json#/freshness/inputs/profileProjection`，使术语与决策
   投影的新鲜度入口可见；
 - 区域固定声明 Decision Record 三条件 `all` 与非空 Context、Decision、Consequences；

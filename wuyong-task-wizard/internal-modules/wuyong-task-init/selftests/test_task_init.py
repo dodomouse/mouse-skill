@@ -456,7 +456,18 @@ def case_existing_unified_glossary_is_referenced() -> None:
             expected_codes=(3,),
         )
         projection = load_profile(root)["knowledge"]["domainLanguage"]
-        check(projection["projectionOnly"] is True, "domain language is not projection-only")
+        check(
+            projection["role"] == "authoritative_input",
+            f"user-maintained glossary role is incorrect: {projection}",
+        )
+        check(
+            projection["authoritySource"] == "user_maintained_domain_doc",
+            f"user-maintained glossary authority is incorrect: {projection}",
+        )
+        check(
+            "projectionOnly" not in projection and "sourceOfTruth" not in projection,
+            f"conflicting legacy authority fields remain: {projection}",
+        )
         check(
             projection["status"] == "referenced",
             f"domain language status was not explicit/review-safe: {projection}",
@@ -500,7 +511,11 @@ def case_existing_context_and_domain_description_are_referenced() -> None:
         run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
         projection = load_profile(root)["knowledge"]["domainLanguage"]
         references = projection_reference_paths(projection)
-        check(projection["projectionOnly"] is True, "domain context is not projection-only")
+        check(
+            projection["role"] == "authoritative_input"
+            and projection["authoritySource"] == "user_maintained_domain_doc",
+            f"domain context authority role is incorrect: {projection}",
+        )
         check("CONTEXT.md" in references, f"CONTEXT.md was not referenced: {projection}")
         check(
             "docs/领域说明.md" in references,
@@ -527,10 +542,17 @@ def case_business_knowledge_projection_is_reference_only() -> None:
         )
         projection = load_profile(root)["knowledge"]["domainLanguage"]
         references = projection_reference_paths(projection)
-        check(projection["projectionOnly"] is True, "business domain projection claims ownership")
         check(
-            projection["sourceOfTruth"] == "business-map",
+            projection["role"] == "projection",
+            f"business domain reference is not a projection: {projection}",
+        )
+        check(
+            projection["authoritySource"] == "business_map",
             f"business-map was not retained as the fact source: {projection}",
+        )
+        check(
+            "projectionOnly" not in projection and "sourceOfTruth" not in projection,
+            f"business projection still has conflicting authority fields: {projection}",
         )
         check(
             any(path.startswith("docs/knowledge/") for path in references),
@@ -883,6 +905,59 @@ def case_projection_freshness_cannot_be_rebased_without_profile_refresh() -> Non
             run_cli(root, "freshness")["status"] == "fresh",
             "profile plus freshness refresh did not recover freshness",
         )
+
+
+def case_legacy_domain_language_refreshes_to_authority_roles() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-legacy-domain-role-") as temporary:
+        root = Path(temporary)
+        glossary = root / "docs" / "GLOSSARY.md"
+        glossary.parent.mkdir(parents=True)
+        glossary.write_text("# Glossary\n\n- Scope: task boundary.\n", encoding="utf-8")
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        profile_path = root / "project.agent-profile.json"
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        profile["knowledge"]["domainLanguage"] = {
+            "projectionOnly": True,
+            "status": "referenced",
+            "sourceOfTruth": "project-domain-language",
+            "references": [
+                {
+                    "path": "docs/GLOSSARY.md",
+                    "kind": "unified-glossary",
+                    "confidence": "unverified",
+                }
+            ],
+        }
+        legacy_content = (
+            json.dumps(profile, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        ).encode("utf-8")
+        profile_path.write_bytes(legacy_content)
+        update_manifest_artifact(
+            root,
+            "project.agent-profile.json",
+            legacy_content,
+        )
+        run_cli(
+            root,
+            "refresh",
+            "--target",
+            "project-profile",
+            "--target",
+            "freshness-record",
+            "--write-authorized",
+            expected_codes=(3,),
+        )
+        refreshed = load_profile(root)["knowledge"]["domainLanguage"]
+        check(
+            refreshed["role"] == "authoritative_input"
+            and refreshed["authoritySource"] == "user_maintained_domain_doc",
+            f"legacy profile was not migrated on refresh: {refreshed}",
+        )
+        check(
+            "projectionOnly" not in refreshed and "sourceOfTruth" not in refreshed,
+            f"legacy conflicting fields survived refresh: {refreshed}",
+        )
+        assert_five_artifacts(root)
 
 
 def case_unauthorized_initialization_writes_no_domain_or_decision_files() -> None:
@@ -2117,6 +2192,10 @@ CASES: list[tuple[str, Callable[[], None]]] = [
     (
         "projection-freshness-no-rebase",
         case_projection_freshness_cannot_be_rebased_without_profile_refresh,
+    ),
+    (
+        "projection-legacy-authority-refresh",
+        case_legacy_domain_language_refreshes_to_authority_roles,
     ),
     (
         "projection-unauthorized-no-domain-writes",

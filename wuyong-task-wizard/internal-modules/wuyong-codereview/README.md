@@ -44,8 +44,10 @@ V0.3 建立 `wuyong-code-map` 到 `wuyong-codereview` 的消费协议。`scripts
 
 ## Task/Scope Compliance
 
-`scripts/task_scope_review.py` 在 global review 之前生成确定性的 Task/Scope Compliance
-上下文。输入必须显式提供；helper 不自行调用 Git、网络、Codex 或 Scope Guard。
+`scripts/review_bundle.py` 从固定 review target 构造真实 Git Diff、文件前后 fingerprint
+与 hunk hash，再调用 `scripts/task_scope_review.py`。`scripts/codex_review.py
+--review-bundle-input` 是正式组合入口；helper 本身仍不调用 Git、网络、Codex 或
+Scope Guard。
 
 - 检查实际文件是否有 Acceptance mapping、是否被 Scope Guard 标记为
   `out_of_scope` / `blocked` / `scope_expansion_required`。
@@ -61,10 +63,14 @@ V0.3 建立 `wuyong-code-map` 到 `wuyong-codereview` 的消费协议。`scripts
   Acceptance 产生确定性 mapping finding；独立 live Scope / Verification finding 可
   保留，但 task/scope 方向仍是 `inconclusive`。无明确 `reason` 和非空 `evidence` 的
   `not_applicable` 也保持 `INCONCLUSIVE`。
-- 每个实际 Changed File 的 file result 与每个 `mapped` hunk 都必须引用 task contract
-  中存在的 Acceptance；`out_of_scope` 路径边界或 glob 直接与实际 Changed Files
-  对照。glob 中 `*` / `?` / 字符类不跨 `/`，独立 `**` 匹配零个或多个路径段；绝对、
-  盘符或含 `.` / `..` 段的边界会被拒绝。缺少实际文件的 semantic hunk 覆盖时，原本
+- v2 合同的 `in_scope/out_of_scope` 是业务语义；路径越界只由 Scope Guard 的
+  `expected_write_paths`、`expected_write_roots`、`no_touch` 与真实 Diff 确认。v1
+  输入继续只读兼容旧路径边界/glob。
+- v2 中每项 `pass/met` Acceptance 必须绑定同一 Scope Session、当前
+  `task_diff_sha256`、`verification_context_sha256`、`command_ids` 与 `evidence_ids`；
+  调用方自报 `status: pass` 不构成证据。
+- 每个 semantic hunk 必须绑定当前真实 Diff 的 hunk id、文件前后 fingerprint、
+  `hunk_content_sha256` 和 review source。缺少实际文件的 semantic hunk 覆盖时，原本
   可通过的结论降为 `INCONCLUSIVE`。非空但结构不完整的 live Scope audit 同样不能
   支持 `compliant`；每个 file result 必须具有非空 `file` / `status` / `reason` /
   `acceptance_id`，使用 Scope Guard 的合法 status/reason 配对，且 PASS 路径逐行

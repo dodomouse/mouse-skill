@@ -19,6 +19,7 @@ from scope_guard import (
     authorize_expansion,
     authorize_path,
     create_session,
+    decision_gate,
     evaluate_scope_lock,
     git_scope,
     update_existing_session,
@@ -392,12 +393,13 @@ def main() -> int:
             }
         }
         contract["no_touch"] = ["vendor/"]
+        contract["scope_semantics_version"] = 2
         semantic_contract = deepcopy(contract)
         semantic_contract.update(
             {
                 "primary_output": "updated login behavior",
-                "in_scope": ["src/login/button.py"],
-                "out_of_scope": ["other/module.py"],
+                "in_scope": ["login button behavior"],
+                "out_of_scope": ["unrelated module behavior"],
                 "constraints": ["preserve the public API"],
                 "assumptions": ["tests describe the baseline"],
             }
@@ -484,7 +486,17 @@ def main() -> int:
             else:
                 problems.append(f"create-session accepted {label}")
 
-        created = create_session(repository, contract, session_root=session_root)
+        identity = decision_gate.create_task_identity(
+            repository_root=repository,
+            expires_in_seconds=3600,
+        )
+        task_id = identity["task_interaction_id"]
+        created = create_session(
+            repository,
+            contract,
+            session_root=session_root,
+            task_interaction_id=task_id,
+        )
         session_id = str(created["scope_session_id"])
         bypass_contract = deepcopy(contract)
         bypass_contract["expected_write_paths"].append("other/module.py")
@@ -514,7 +526,44 @@ def main() -> int:
                 session_id, session_root
             )["scope_baseline"].get("case_sensitive", True)
         )
-        reference = "user-turn:scope-expansion-selftest"
+        def receipt(
+            decision_id: str,
+            interaction_index: int,
+        ) -> dict:
+            request = {
+                "decision_id": decision_id,
+                "category": "scope_boundary",
+                "question": "expand scope?",
+                "blocking_reason": "changes write scope",
+                "facts_checked": ["repository"],
+                "alternatives": ["include", "exclude"],
+                "recommended_option": "include",
+                "dominant_safe_option": False,
+                "impact_on": ["scope"],
+                "interaction_index": interaction_index,
+                "dedupe_key": f"scope:{decision_id}",
+                "status": "pending",
+                "evidence_insufficiency": "user scope is required",
+                "model_cannot_decide_reason": "scope belongs to the user",
+                "answer_impact": "changes expected paths",
+                "recommended_option_not_automatic_reason": "changes task scope",
+            }
+            asked = decision_gate.evaluate_decision(
+                request,
+                repository_root=repository,
+                task_interaction_id=task_id,
+            )
+            resolved = decision_gate.resolve_decision(
+                asked["decision_session_id"],
+                request["dedupe_key"],
+                request["recommended_option"],
+                repository_root=repository,
+                task_interaction_id=task_id,
+            )
+            return dict(resolved["resolution_receipt"])
+
+        trusted_receipt = receipt("scope-expansion-selftest", 1)
+        reference = trusted_receipt["receipt_sha256"]
         unauthorized_contract = deepcopy(contract)
         unauthorized_contract["expected_write_paths"].append(
             "unapproved/module.py"
@@ -533,12 +582,9 @@ def main() -> int:
                     "scope_contract_sha256"
                 ],
                 "updated_scope_contract": unauthorized_contract,
-                "resolved_decision": {
-                    "decision_id": "unapproved",
-                    "category": "scope_boundary",
-                    "selected_option": "expand",
-                    "dedupe_key": "scope:unapproved",
-                    "authorization_reference": "user-turn:unapproved",
+                "decision_receipt": {
+                    **trusted_receipt,
+                    "selected_option_sha256": "0" * 64,
                 },
             },
             session_root=session_root,
@@ -550,22 +596,13 @@ def main() -> int:
         if (
             unauthorized_update.get("status") != "blocked"
             or unauthorized_update.get("reason")
-            != "scope_expansion_not_authorized"
+            != "invalid_decision_resolution_receipt"
             or unchanged_session.get("scope_contract_sha256")
             != created["scope_contract_sha256"]
         ):
             problems.append(
                 "unapproved update-existing-session changed Scope Contract"
             )
-        expansion = authorize_expansion(
-            session_id,
-            {
-                "file": "other/module.py",
-                "acceptance_id": "A1",
-                "authorization_reference": reference,
-            },
-            session_root=session_root,
-        )
         updated_contract = deepcopy(contract)
         updated_contract["expected_write_paths"].append("other/module.py")
         updated_contract["change_budget"]["expected_files"].append(
@@ -582,13 +619,7 @@ def main() -> int:
                     "scope_contract_sha256"
                 ],
                 "updated_scope_contract": updated_contract,
-                "resolved_decision": {
-                    "decision_id": "scope-expansion-selftest",
-                    "category": "scope_boundary",
-                    "selected_option": "include-other-module",
-                    "dedupe_key": "scope:other-module",
-                    "authorization_reference": reference,
-                },
+                "decision_receipt": trusted_receipt,
             },
             session_root=session_root,
         )
@@ -612,6 +643,15 @@ def main() -> int:
             problems.append(
                 "resolved decision was not bound to the existing Scope Session"
             )
+        expansion = authorize_expansion(
+            session_id,
+            {
+                "file": "other/module.py",
+                "acceptance_id": "A1",
+                "authorization_reference": reference,
+            },
+            session_root=session_root,
+        )
         repeated_expansion = authorize_expansion(
             session_id,
             {

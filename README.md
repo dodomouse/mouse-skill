@@ -78,9 +78,10 @@ Scope Session 位于仓库外临时目录，写入前执行 `authorize-path`，M
 
 轻量 Scope Contract 向后兼容地记录 `primary_output`、`in_scope`、`out_of_scope`、
 `constraints`、`assumptions` 和 `resolved_decisions`，并全部绑定
-`scope_contract_sha256`。第一次写入后不得静默改变目标、Acceptance 或非目标；获批
-扩围只能更新既有 Session，不能新建 Session 绕过原范围。已授权文件内的无关整理仍是
-范围扩大。
+`scope_contract_sha256`。v2 中 `in_scope/out_of_scope` 是业务语义，文件范围独立由
+`expected_write_paths`、`expected_write_roots`、`no_touch` 与实际 Diff 管理。可信
+Decision receipt 可在首次产品写入前更新既有 Session；写入后合同冻结，不能新建
+Session 或事后补授权绕过。已授权文件内的无关整理仍是范围扩大。
 
 ## 默认执行路径
 
@@ -116,7 +117,8 @@ max_user_interactions_per_task: 10
 目标、Acceptance、范围或外部/不可逆风险，且无可靠工程答案和安全默认项时，才一次询问
 一个决策维度。第 11 次问题由 Decision Gate 以
 `user_interaction_limit_reached` 阻断。该计数与 Managed Workflow
-`max_iterations` 完全独立，普通任务不创建 Decision Session。
+`max_iterations` 完全独立。计数绑定宿主签发的 `task_interaction_id` 与仓库身份，
+漏传 Session ID 或更换临时目录都不能重置；普通任务不创建 Decision Session。
 
 只在以下情况向用户显示最多五项的短计划：
 
@@ -195,8 +197,8 @@ task_init_action: initialize | refresh | validate
 修改产品源码，不自动安装依赖、`git init`、创建分支、commit、push、PR 或发布，也不改变
 “8 个 discoverable Skill、`wuyong-task-wizard` 唯一公开任务入口”的边界。
 
-项目画像可引用已有统一术语与重要决策记录。术语是业务知识或代码/用户证据的投影，不
-成为平行事实源；无来源条目标记为 proposal/unverified/review_required。只有改变成本高、
+项目画像可引用已有统一术语与重要决策记录；`role/authoritySource` 区分 Business Map
+projection、用户维护的 authoritative input 与 proposal，不成为平行事实源。只有改变成本高、
 背景外人员难理解且存在真实方案取舍时才记录重要决定。初始化不会创建空
 `CONTEXT.md`/`docs/adr/`，仍只强制生成原有五个基础产物。
 

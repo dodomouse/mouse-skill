@@ -23,6 +23,7 @@ dominant_safe_option: auto_resolve
 Acceptance/范围/不可逆或外部授权、没有明显安全默认项且模型不能代替用户决定时，才由
 Decision Gate 计一次交互。一次只问一个维度；相同未解决决定复用记录。第 11 次问题以
 `user_interaction_limit_reached` 阻断。该计数不得读取、修改或复用 Managed Workflow
-的 `max_iterations`。
+的 `max_iterations`，并且必须绑定宿主签发任务身份与仓库身份，不能由 Session ID、
+目录或调用方整数重置。
 
 Scope Lock 在所有风险等级始终生效。文件数量只作为风险信号，不单独判定越界；出现新业务模块、公共合同、依赖、Schema/Migration、构建、CI、发布配置或从局部修复转为架构改造时，属于 Material Scope Expansion，必须在写入前请求一次最小授权，并通过 `authorize-expansion` 把批准记录到既有 Scope Session 后再获得路径授权；禁止新建 Session 或预加载扩围冒充授权。代码整洁、Warning、技术债、相邻失败或最佳实践不构成授权理由，直接记录为范围外发现。

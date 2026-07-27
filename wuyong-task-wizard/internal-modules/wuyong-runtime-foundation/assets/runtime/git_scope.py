@@ -1061,17 +1061,24 @@ def _create_scope_session_record(
     repository_path: Path,
     contract: Mapping[str, Any],
     root: Path | None,
+    *,
+    session_id: str | None = None,
+    runtime_bindings: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    session_id = uuid.uuid4().hex
+    session_id = session_id or uuid.uuid4().hex
+    if not SESSION_ID_PATTERN.fullmatch(session_id):
+        raise GitScopeError("invalid preallocated scope_session_id")
     scope_fields = {
         key: contract.get(key)
         for key in (
+            "scope_semantics_version",
             "primary_goal",
             "primary_output",
             "acceptance",
             "expected_write_paths",
             "expected_write_roots",
             "no_touch",
+            "excluded_write_paths",
             "in_scope",
             "out_of_scope",
             "constraints",
@@ -1106,6 +1113,8 @@ def _create_scope_session_record(
         "created_at": _now(),
         "created_by_pid": os.getpid(),
     }
+    if runtime_bindings:
+        session.update(dict(runtime_bindings))
     save_scope_session(_with_integrity(session), root)
     return {
         "status": "in_scope",
@@ -1126,6 +1135,9 @@ def create_scope_session(
     repository: Path,
     contract: Mapping[str, Any],
     root: Path | None = None,
+    *,
+    session_id: str | None = None,
+    runtime_bindings: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     baseline = capture_git_snapshot(
         repository,
@@ -1176,6 +1188,8 @@ def create_scope_session(
             repository_path,
             contract,
             root,
+            session_id=session_id,
+            runtime_bindings=runtime_bindings,
         )
         try:
             _write_repository_index(

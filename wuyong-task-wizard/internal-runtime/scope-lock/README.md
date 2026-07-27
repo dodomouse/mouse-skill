@@ -43,13 +43,18 @@ capability 绑定的投影。路径比较统一为 Unicode NFC，防止规范等
 映射 Acceptance 并进入完整 Diff 审计。`no_touch` 始终优先，不能被父级
 `expected_write_roots` 覆盖；目录根也不是仓库外写入、Git 发布或其他风险边界的通行证。
 
-Scope Contract 可选携带 `primary_output`、`in_scope`、`out_of_scope`、`constraints`、
-`assumptions` 和 `resolved_decisions`；旧合同无需这些字段仍然有效。Session 创建后，
-`primary_goal`、`primary_output`、`acceptance`、`constraints` 和 `assumptions` 不得
-静默变化。经 `authorize-expansion` 批准的新路径只能通过
-`update-existing-session` 加入，同时把对应条目加入 `in_scope`、从 `out_of_scope`
-移除，并追加绑定当前 `scope_session_id` 的 resolved decision。该更新重算
-`scope_contract_sha256`，调用方必须用旧 Hash 做 CAS。
+新 Scope Contract 使用 `scope_semantics_version: 2`。`primary_goal`、
+`primary_output`、`acceptance`、`in_scope`、`out_of_scope`、`constraints` 和
+`assumptions` 描述任务语义；其中 `in_scope/out_of_scope` 不再承担文件路径授权。
+`expected_write_paths`、递归 `expected_write_roots`、`no_touch` 与可选
+`excluded_write_paths` 独立描述文件边界。没有版本字段的 v1 合同继续只读兼容。
+
+Decision Gate 的可信 resolved receipt 可在 Scope Session 创建前绑定初始决定；创建后、
+第一次产品写入前，可以按 receipt category 原子更新既有 v2 合同并重算
+`scope_contract_sha256`。receipt 必须绑定当前仓库、`task_interaction_id` 和 Decision
+Session，且只能消费一次。发生真实任务 Diff 后合同冻结：不能重新解释 goal、替换
+Acceptance 或事后补范围授权。路径扩展必须依次完成“用户决定 → 合同更新 →
+`authorize-path` → 首次写入”，不能通过新 Session 或删除语义 `out_of_scope` 条目绕过。
 
 同一 canonical repository 只允许一个 active Scope Session；仓库级临时索引独立于调用方
 选择的 `session_root`，因此改用另一个仓库外 root 也会返回
@@ -149,9 +154,11 @@ python3 scope_guard.py audit-diff \
 `authorization_reference`，并检查目标是否已经发生变化，禁止“先修改、后补授权”。
 扩围授权成功后仍须在实际写入前调用 `authorize-path`；后者同样检查目标是否已经变化。
 `update-existing-session` 输入旧 `scope_contract_sha256`、完整
-`updated_scope_contract` 和 `resolved_decision`。新增文件必须逐一匹配当前 Session 的
-扩围回执及同一 `authorization_reference`；命令不创建新 Session，不接受预载 resolved
-decision，也不允许移除既有范围或静默更改核心目标。
+`updated_scope_contract` 和 Decision Gate 签发的 `decision_receipt`；Guard 从实际
+变化字段生成 `applies_to`。命令不创建新 Session，不接受调用方拼装的
+`resolved_decisions`，也不
+允许复用 receipt。目标澄清、Acceptance 冲突和范围边界分别只能更新其允许字段；新增
+路径仍须在写入前独立执行 `authorize-path`。
 `audit-diff` 比较 `actual_changed_files` 与 `claimed_changed_files`；不一致返回
 `changed_file_claim_mismatch` 以及漏报和虚报文件。最终或 Verification 后审计会清理
 临时 Session，关闭后的 session id 不能复用。

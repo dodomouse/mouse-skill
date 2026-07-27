@@ -134,11 +134,25 @@
         "domainLanguage": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "projectionOnly",
-        "status",
-        "sourceOfTruth",
-        "references"
+      "oneOf": [
+        {
+          "required": [
+            "status",
+            "role",
+            "authoritySource",
+            "references",
+            "freshness"
+          ]
+        },
+        {
+          "description": "Read-only compatibility for project profiles generated before the authority-role split.",
+          "required": [
+            "projectionOnly",
+            "status",
+            "sourceOfTruth",
+            "references"
+          ]
+        }
       ],
       "properties": {
         "projectionOnly": {"const": true},
@@ -159,6 +173,33 @@
             "project-domain-language",
             "business-map"
           ]
+        },
+        "role": {
+          "enum": [
+            "projection",
+            "authoritative_input",
+            "proposal",
+            "none"
+          ]
+        },
+        "authoritySource": {
+          "enum": [
+            "business_map",
+            "user_maintained_domain_doc",
+            "user_confirmation",
+            "none"
+          ]
+        },
+        "freshness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "source"],
+          "properties": {
+            "status": {
+              "enum": ["tracked", "fresh", "stale", "unknown"]
+            },
+            "source": {"type": "string", "minLength": 1}
+          }
         },
         "references": {
           "type": "array",
