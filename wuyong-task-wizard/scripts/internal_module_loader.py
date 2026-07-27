@@ -99,6 +99,7 @@ ROUTE_MODULES: dict[str, tuple[str, ...]] = {
         "wuyong-diagram-designer",
         "wuyong-evidence-guardian",
     ),
+    "project-init": ("wuyong-task-init",),
     "managed-workflow": (
         "wuyong-slice-contract",
         "wuyong-closeout-sync",

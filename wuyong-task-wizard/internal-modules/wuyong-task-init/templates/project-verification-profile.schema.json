@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/project-verification-profile.schema.json",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "modules",
+    "risk_rules"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "modules": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["paths", "commands", "evidence_types", "status"],
+        "properties": {
+          "paths": {"type": "array", "items": {"type": "string"}},
+          "commands": {"type": "array", "items": {"type": "string"}},
+          "evidence_types": {"type": "array", "items": {"type": "string"}},
+          "status": {
+            "enum": ["possible", "unverified", "review_required"]
+          }
+        }
+      }
+    },
+    "risk_rules": {
+      "type": "object",
+      "required": [
+        "public_contract",
+        "state_machine",
+        "security",
+        "device_driver",
+        "data_migration"
+      ],
+      "properties": {
+        "public_contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "status", "note"],
+          "properties": {
+            "required": {"type": "array", "items": {"type": "string"}},
+            "status": {"enum": ["unverified", "review_required"]},
+            "note": {"type": "string"}
+          }
+        },
+        "state_machine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "status", "note"],
+          "properties": {
+            "required": {"type": "array", "items": {"type": "string"}},
+            "status": {"enum": ["unverified", "review_required"]},
+            "note": {"type": "string"}
+          }
+        },
+        "security": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "status", "note"],
+          "properties": {
+            "required": {"type": "array", "items": {"type": "string"}},
+            "status": {"enum": ["unverified", "review_required"]},
+            "note": {"type": "string"}
+          }
+        },
+        "device_driver": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "status", "note"],
+          "properties": {
+            "required": {"type": "array", "items": {"type": "string"}},
+            "status": {"enum": ["unverified", "review_required"]},
+            "note": {"type": "string"}
+          }
+        },
+        "data_migration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "status", "note"],
+          "properties": {
+            "required": {"type": "array", "items": {"type": "string"}},
+            "status": {"enum": ["unverified", "review_required"]},
+            "note": {"type": "string"}
+          }
+        }
+      }
+    },
+    "authority": {
+      "type": "object",
+      "properties": {
+        "verification_profile_does_not_prove_execution": {"type": "boolean"},
+        "current_task_verification_gate_required": {"type": "boolean"}
+      }
+    }
+  }
+}

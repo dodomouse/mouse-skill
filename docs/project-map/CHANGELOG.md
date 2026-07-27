@@ -19,6 +19,73 @@
 
 ## 变更
 
+### 2026-07-27 — Wizard 3.6 项目初始化编排
+
+```yaml
+commit: 尚未提交
+change_scope:
+  - README.md
+  - WUYONG_SKILL_CLUSTER.md
+  - wuyong-skill-versions.md
+  - skill-map.md
+  - wuyong-task-wizard/SKILL.md
+  - wuyong-task-wizard/README.md
+  - wuyong-task-wizard/VERSION
+  - wuyong-task-wizard/skill.capability.json
+  - wuyong-task-wizard/internal-modules/registry.json
+  - wuyong-task-wizard/internal-modules/wuyong-task-init/
+  - wuyong-task-wizard/references/internal-skill-coverage.md
+  - wuyong-task-wizard/references/routing-matrix.md
+  - wuyong-task-wizard/scripts/internal_module_loader.py
+  - prompt-packs/agent-friendly-project.md
+  - registry/wuyong-skill-capabilities.json
+  - registry/wuyong-internal-module-capabilities.json
+  - registry/wuyong-internal-module-capabilities.json.source
+  - scripts/run_all_checks.py
+  - scripts/wuyong_route_engine.py
+  - scripts/run_project_init_routing_selftest.py
+  - scripts/run_internal_module_routing_selftest.py
+  - scripts/run_routing_consistency_selftest.py
+  - scripts/run_skill_slimming_selftest.py
+  - scripts/audit_skill_cluster.py
+  - test/test_skill_function_contracts.py
+  - docs/project-map/
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: updated
+updated_maps:
+  - README.md
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+accepted_contract:
+  - wuyong-task-wizard 从 3.5 升为 3.6；discoverable Skill 数量保持 8，唯一公开任务入口不变。
+  - internal module 数量从 29 增为 30；wuyong-task-init 只由 Wizard 的 project-init route 按需加载，不成为公开 Skill 或菜单项。
+  - project-init 把用户目标归一化为 initialize、refresh 或 validate；普通 Bug、功能、测试、构建、只读分析、单独 code-map/business-map 请求不触发。
+  - initialize 建立五个项目级配置；refresh 按目标刷新；validate 只读检查结构、引用、新鲜度、范围建议、命令、验证和 Agent 说明。
+  - refresh 只更新显式 target 并保留其余 ownership；strict validation 拒绝嵌套错型、未知字段和无证据 verified 声明。
+  - freshness 绑定 revision、模块版本、命令/验证来源、Code Map、Business Map 和 AGENTS 受管理段；stale/partial 不得伪装 pass。
+  - wuyong-task-init 组合 wuyong-code-map 与 wuyong-business-map 的既有合同；Business Map bootstrap 动态读取权威模板和 source 枚举，不复制图谱、知识格式或字段副本。
+  - Code Map 空图谱不能成为 ready；Business Map 的空 source/claim/node 或 review-required gap 保持 partial。
+  - AGENTS.md 只绑定受管理段；标记外用户内容保留且可独立修改，受管理段损坏 fail closed。
+  - 项目目录、.code-map、业务知识根和 AGENTS.md 受管理区域分别要求写入授权；项目画像、scope policy、地图、知识候选和 freshness 不授予当前或未来写权限。
+  - agent-friendly prompt pack 继续保留 explicit optional gate、scaffold-authorized、写入授权、不自动 git init、不自动 commit / push、不创建 PR 自测合同。
+verification:
+  - "Python 3.9.6 与 Python 3.11.15（无 PyYAML）task-init E2E：24/24 PASS，0 failed，0 skipped；bundled examples 均可由 stdlib JSON 解析并通过对应 schema。"
+  - "路径安全负向：Business Map root 与源码/测试/敏感路径重叠时零写；项目输入 symlink 在读取前阻断且外部 sentinel 不泄露。"
+  - "Provider 副作用：恶意 PYTHONPYCACHEPREFIX 输入下 Code Map / Business Map 源码树新增 pyc 数为 0。"
+  - "python3 scripts/run_project_init_routing_selftest.py：PASS；初始化、刷新、检查正向与普通任务/code-map/business-map 负向路由均通过。"
+  - "版本、capability、skill/internal registry、trigger、routing consistency：全部 PASS；8 skills，30 modules。"
+  - "Wizard、Code Map full flow、Business Map selftest：全部 PASS。"
+  - "Python 3.11 quick：70 PASS，3 SKIP，0 FAIL；CodexMgr web-localonly/api-test-helpers/api-security 因未安装可选 fastapi test 依赖跳过，synthetic helper coverage 仍 PASS。"
+  - "Python 3.11 full：144 PASS，5 SKIP，0 FAIL；除上述 3 项外，Chrome E2E 因未设置显式 E2E 开关/URL 跳过，Windows installer 因当前为 macOS 跳过。"
+  - "git diff --check 与 JSON/Python 静态解析：PASS。"
+scope_decision: pre_verification_in_scope
+verification_decision: pass
+```
+
 ### 2026-07-27 — Scope Guard 内容绑定用户决策治理
 
 ```yaml

@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/project-agent-profile.schema.json",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schemaVersion",
+    "project",
+    "architecture",
+    "boundaries",
+    "commands",
+    "knowledge",
+    "evidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "root",
+        "repositories",
+        "primaryLanguages",
+        "frameworks"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "object",
+          "required": ["value", "confidence"],
+          "properties": {
+            "value": {
+              "enum": ["existing-project", "greenfield-project"]
+            },
+            "confidence": {
+              "enum": ["possible", "unverified", "review_required"]
+            }
+          }
+        },
+        "root": {
+          "const": "."
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "primaryLanguages": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "frameworks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "required": [
+        "layers",
+        "modules",
+        "criticalFlows",
+        "publicContracts",
+        "externalSystems",
+        "devices"
+      ],
+      "properties": {
+        "layers": {"type": "array"},
+        "modules": {"type": "array"},
+        "criticalFlows": {"type": "array"},
+        "publicContracts": {"type": "array"},
+        "externalSystems": {"type": "array"},
+        "devices": {"type": "array"},
+        "assessment": {
+          "enum": ["possible", "unverified", "review_required", "verified"]
+        }
+      }
+    },
+    "boundaries": {
+      "type": "object",
+      "required": [
+        "protectedPaths",
+        "highRiskPaths",
+        "generatedPaths",
+        "excludedPaths"
+      ],
+      "properties": {
+        "protectedPaths": {"type": "array", "items": {"type": "string"}},
+        "highRiskPaths": {"type": "array", "items": {"type": "string"}},
+        "generatedPaths": {"type": "array", "items": {"type": "string"}},
+        "excludedPaths": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "commands": {
+      "type": "object",
+      "required": [
+        "bootstrap",
+        "build",
+        "test",
+        "run",
+        "verify"
+      ],
+      "properties": {
+        "bootstrap": {"type": "array", "items": {"type": "string"}},
+        "build": {"type": "array", "items": {"type": "string"}},
+        "test": {"type": "array", "items": {"type": "string"}},
+        "run": {"type": "array", "items": {"type": "string"}},
+        "verify": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "knowledge": {
+      "type": "object",
+      "required": [
+        "codeMapRoot",
+        "businessMapRoot",
+        "freshness"
+      ],
+      "properties": {
+        "codeMapRoot": {"type": "string", "minLength": 1},
+        "businessMapRoot": {"type": "string", "minLength": 1},
+        "freshness": {"type": "object"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceRevision",
+        "generatedAt",
+        "evidenceReferences"
+      ],
+      "properties": {
+        "sourceRevision": {"type": "string"},
+        "generatedAt": {"type": "string", "minLength": 1},
+        "evidenceReferences": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "confidencePolicy": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    }
+  }
+}

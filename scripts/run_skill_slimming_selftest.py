@@ -103,9 +103,9 @@ def validate() -> list[str]:
         for item in modules
         if isinstance(item, dict)
     }
-    if len(module_ids) != 29 or module_registry.get("internal_module_count") != 29:
+    if len(module_ids) != 30 or module_registry.get("internal_module_count") != 30:
         problems.append(
-            f"internal module registry must contain 29 modules, found {len(module_ids)}"
+            f"internal module registry must contain 30 modules, found {len(module_ids)}"
         )
     residual_modules = sorted(module_ids & REMOVED_MODULES)
     if residual_modules:
@@ -148,7 +148,7 @@ def main() -> int:
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1
-    print("PASS: strong-model skill slimming contract (8 skills, 29 modules)")
+    print("PASS: strong-model skill slimming contract (8 skills, 30 modules)")
     return 0
 
 

@@ -25,7 +25,7 @@ baseline_commit: 880ca1c8323436e9cb526d0f04750096721fc4a5
 repository: mouse-skill
 public_entry: wuyong-task-wizard
 discoverable_skill_count: 8
-internal_module_count: 29
+internal_module_count: 30
 confidence_legend:
   verified: 已由当前源码、registry、测试或现行规范直接证明
   probable: 静态结构支持但缺少完整运行链证据
@@ -68,6 +68,7 @@ confidence_legend:
 | `E-CODEX-MGR` | 代码/规范 | `codexmgr/README.md`、`codexmgr/backend/`、`codexmgr/frontend/` | 本地 Codex Manager 的数据和安全边界 |
 | `E-CODE-MAP` | 代码/规范 | `wuyong-code-map/` | 代码图谱、影响查询和证据置信度治理 |
 | `E-BUSINESS-MAP` | 代码/规范 | `wuyong-business-map/` | source/claim/ontology/graph/缺口治理 |
+| `E-PROJECT-INIT` | 代码/测试/规范 | `wuyong-task-wizard/internal-modules/wuyong-task-init/` | 项目初始化产物、领域编排、严格校验、新鲜度和端到端回归 |
 | `E-EXTERNAL` | registry/审计 | `EXTERNAL_SKILLS.md`、`external-projects/`、`upstream-audits/` | 第三方能力的 no-vendor 治理 |
 
 ## 维护流程

@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "modules": {
+    "example": {
+      "paths": [],
+      "commands": [],
+      "evidence_types": [],
+      "status": "review_required"
+    }
+  },
+  "risk_rules": {
+    "public_contract": {
+      "required": [],
+      "status": "review_required",
+      "note": "Select real project evidence for public contract changes."
+    },
+    "state_machine": {
+      "required": [],
+      "status": "review_required",
+      "note": "Select real project evidence for state machine changes."
+    },
+    "security": {
+      "required": [],
+      "status": "review_required",
+      "note": "Select real project evidence for security changes."
+    },
+    "device_driver": {
+      "required": [],
+      "status": "review_required",
+      "note": "Select real project evidence for device driver changes."
+    },
+    "data_migration": {
+      "required": [],
+      "status": "review_required",
+      "note": "Select real project evidence for data migration changes."
+    }
+  }
+}

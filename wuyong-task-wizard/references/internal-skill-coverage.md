@@ -131,6 +131,24 @@ result_reference:
 
 普通仓库内工程请求可以隐式 `allow / explicit-user-engineering-request / current-repository-only`。只有 `needs_user_decision|block` 对用户可见。
 
+## Project Initialization
+
+`wuyong-task-init` 是第 30 个内部 Module，只由 Wizard 的 `project-init` route 按需加载，
+不公开 discoverable，也不增加公开菜单或生命周期。它支持：
+
+```yaml
+task_init_action: initialize | refresh | validate
+```
+
+- `initialize` 生成项目画像、scope policy、命令目录、验证配置和 init manifest；
+- `refresh` 按独立授权刷新项目资料，并组合 `wuyong-code-map` /
+  `wuyong-business-map` 的既有能力；
+- `validate` 只读检查结构、引用、新鲜度、范围建议、命令和验证配置。
+
+项目配置、`.code-map/**`、业务知识根和 `AGENTS.md` 受管理区域的写入授权互不替代。
+项目画像、地图、知识候选或 scope policy 都只是 evidence/建议，不授予当前或未来任务
+写权限，也不能替代 Scope Lock、Test Evidence 或 Verification Gate。
+
 ## Domain Capabilities
 
 与通用执行方法无关的领域能力保持按需：

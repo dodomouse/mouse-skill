@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "example",
+    "type": {
+      "value": "existing-project",
+      "confidence": "possible"
+    },
+    "root": ".",
+    "repositories": [],
+    "primaryLanguages": [],
+    "frameworks": []
+  },
+  "architecture": {
+    "layers": [],
+    "modules": [],
+    "criticalFlows": [],
+    "publicContracts": [],
+    "externalSystems": [],
+    "devices": [],
+    "assessment": "review_required"
+  },
+  "boundaries": {
+    "protectedPaths": [],
+    "highRiskPaths": [],
+    "generatedPaths": [],
+    "excludedPaths": []
+  },
+  "commands": {
+    "bootstrap": [],
+    "build": [],
+    "test": [],
+    "run": [],
+    "verify": []
+  },
+  "knowledge": {
+    "codeMapRoot": ".code-map",
+    "businessMapRoot": "docs/knowledge",
+    "freshness": {}
+  },
+  "evidence": {
+    "sourceRevision": "",
+    "generatedAt": "2026-01-01T00:00:00Z",
+    "evidenceReferences": []
+  }
+}

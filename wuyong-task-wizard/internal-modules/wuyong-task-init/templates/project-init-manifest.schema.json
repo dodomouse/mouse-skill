@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/project-init-manifest.schema.json",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schemaVersion",
+    "module",
+    "project",
+    "action",
+    "status",
+    "generatedAt",
+    "authorizations",
+    "source",
+    "artifacts",
+    "integrations",
+    "freshness",
+    "safety"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "module": {
+      "type": "object",
+      "required": [
+        "id",
+        "version"
+      ]
+    },
+    "status": {
+      "enum": [
+        "pass",
+        "partial",
+        "blocked",
+        "unverified"
+      ]
+    },
+    "artifacts": {
+      "type": "array"
+    },
+    "freshness": {
+      "type": "object",
+      "required": [
+        "status",
+        "sourceDigest"
+      ]
+    }
+  }
+}

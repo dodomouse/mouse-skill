@@ -101,6 +101,28 @@ ROUTE_SHAPES: dict[str, dict[str, Any]] = {
     },
 }
 EXPLICIT_REQUEST_ROUTES: dict[str, dict[str, Any]] = {
+    "project-init": {
+        "route_slice_template": "project-init-slice",
+        "required_contract_fields": [
+            "project_root",
+            "project_mode",
+            "task_init_action",
+            "write_authorizations",
+            "validation_command",
+        ],
+        "forbidden_by_default": [
+            "product source modification",
+            "dependency installation",
+            "git init",
+            "branch creation",
+            "commit",
+            "push",
+        ],
+        "optional_modules": ["wuyong-task-init"],
+        "verification_gate": "project-init-validation-command",
+        "write_capable": True,
+        "explicit_request_required": True,
+    },
     "new-project.agent-friendly": {
         "route_slice_template": "agent-friendly-project-slice",
         "required_contract_fields": ["target_directory", "file_scope", "validation_command"],
@@ -200,6 +222,122 @@ GIT_PUSH_FORCE_FLAG_RE = re.compile(
 GIT_PUSH_FORCE_REFSPEC_RE = re.compile(r"(?<!\S)\+[^\s，,。；;]+")
 PUBLISH_ROUTE_INTENTS = {"publish.push", "push", "commit", "commit-and-push", "pr"}
 SCAFFOLD_TERMS = ("agent 友好", "agent-friendly", "scaffold", "创建新项目")
+PROJECT_INIT_INTENTS = {
+    "project-init",
+    "project-init.initialize",
+    "project-init.refresh",
+    "project-init.validate",
+}
+PROJECT_INIT_SCOPE_TERMS = (
+    "项目画像",
+    "工程画像",
+    "项目基线",
+    "工程基线",
+    "开发基线",
+    "项目级约束",
+    "开发约束",
+    "agent 开发体系",
+    "agent 开发资料",
+    "工程资料",
+    "命令目录",
+    "验证配置",
+    "project profile",
+    "project baseline",
+    "project constraints",
+    "agent development system",
+)
+PROJECT_INIT_ACTION_TERMS = (
+    "初始化",
+    "建立",
+    "补齐",
+    "补全",
+    "刷新",
+    "更新基线",
+    "检查",
+    "校验",
+    "是否过期",
+    "initialize",
+    "bootstrap",
+    "create",
+    "set up",
+    "refresh",
+    "check",
+    "validate",
+    "stale",
+    "outdated",
+)
+PROJECT_INIT_NEGATIVE_TERMS = (
+    "不初始化",
+    "不要初始化",
+    "无需初始化",
+    "不用初始化",
+    "do not initialize",
+    "without project initialization",
+)
+PROJECT_INIT_REFRESH_TERMS = (
+    "刷新",
+    "更新基线",
+    "重新生成项目画像",
+    "refresh",
+)
+PROJECT_INIT_VALIDATE_TERMS = (
+    "检查",
+    "校验",
+    "验证项目资料",
+    "是否过期",
+    "新鲜度",
+    "validate",
+    "check",
+    "freshness",
+    "stale",
+    "outdated",
+)
+GREENFIELD_PROJECT_TERMS = (
+    "新项目",
+    "新工程",
+    "新的 agent",
+    "新的 codex",
+    "空项目",
+    "空目录",
+    "从零",
+    "greenfield",
+    "new project",
+    "new repository",
+)
+EXISTING_PROJECT_TERMS = (
+    "当前仓库",
+    "当前项目",
+    "当前工程",
+    "现有项目",
+    "已有项目",
+    "存量项目",
+    "现有工程",
+    "已有工程",
+    "existing project",
+    "existing repository",
+)
+AGENT_PROJECT_TERMS = (
+    "agent",
+    "codex",
+    "ai 开发",
+    "ai 工程",
+)
+CODE_MAP_TERMS = (
+    "$wuyong-code-map",
+    "wuyong-code-map",
+    "代码地图",
+    "代码图谱",
+    "code map",
+)
+BUSINESS_MAP_TERMS = (
+    "$wuyong-business-map",
+    "wuyong-business-map",
+    "业务知识库",
+    "业务知识",
+    "背景知识",
+    "business map",
+    "business knowledge",
+)
 TEST_EVIDENCE_TERMS = (
     "补测试",
     "补充测试",
@@ -338,6 +476,55 @@ ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
 def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
     lowered = text.lower()
     return any(term.lower() in lowered for term in terms)
+
+
+def _project_init_requested(text: str, task_intent: str | None) -> bool:
+    if task_intent in PROJECT_INIT_INTENTS:
+        return True
+    if _contains_any(text, PROJECT_INIT_NEGATIVE_TERMS):
+        return False
+    if not _contains_any(text, PROJECT_INIT_ACTION_TERMS):
+        return False
+    if _contains_any(text, PROJECT_INIT_SCOPE_TERMS):
+        return True
+    project_context = _contains_any(
+        text,
+        GREENFIELD_PROJECT_TERMS + EXISTING_PROJECT_TERMS,
+    )
+    return project_context and (
+        _contains_any(text, AGENT_PROJECT_TERMS)
+        or bool(_domain_discoverable_skills(text, task_intent))
+    )
+
+
+def _project_init_action(text: str, task_intent: str | None) -> str:
+    if task_intent == "project-init.refresh":
+        return "refresh"
+    if task_intent == "project-init.validate":
+        return "validate"
+    if task_intent == "project-init.initialize":
+        return "initialize"
+    if _contains_any(text, PROJECT_INIT_REFRESH_TERMS):
+        return "refresh"
+    if _contains_any(text, PROJECT_INIT_VALIDATE_TERMS):
+        return "validate"
+    return "initialize"
+
+
+def _project_mode(text: str) -> str:
+    if _contains_any(text, GREENFIELD_PROJECT_TERMS):
+        return "greenfield-project"
+    return "existing-project"
+
+
+def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    selected: list[str] = []
+    if _contains_any(joined, CODE_MAP_TERMS):
+        selected.append("wuyong-code-map")
+    if _contains_any(joined, BUSINESS_MAP_TERMS):
+        selected.append("wuyong-business-map")
+    return selected
 
 
 def _force_push_requested(text: str) -> bool:
@@ -496,6 +683,11 @@ def _infer_primary(text: str, task_intent: str | None) -> str | None:
         return "small-task"
     if _contains_any(joined, DIAGRAM_TERMS):
         return "code-analysis"
+    domain_skills = _domain_discoverable_skills(text, task_intent)
+    if domain_skills == ["wuyong-code-map"]:
+        return "code-analysis"
+    if domain_skills:
+        return "small-task"
     return None
 
 
@@ -518,6 +710,8 @@ def _explicit_route(
         or (publish_authorized and task_intent == "pr")
     ):
         return "publish.push"
+    if _project_init_requested(text, task_intent):
+        return "project-init"
     if task_intent in {"new-project.agent-friendly", "scaffold"} or _contains_any(
         joined, SCAFFOLD_TERMS
     ):
@@ -548,6 +742,11 @@ def _route_result(
     secondary_route_id: str | None = None,
 ) -> dict[str, Any]:
     managed = _managed_workflow_required(primary, user_text, task_intent)
+    task_init_action = (
+        _project_init_action(user_text, task_intent)
+        if primary == "project-init"
+        else None
+    )
     parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
     hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
     hard_parallel_blocked = hard_parallel and real_subagent_available is not True
@@ -559,6 +758,8 @@ def _route_result(
         or _contains_any(user_text, ENGINEERING_WRITE_TERMS)
         or primary in EXPLICIT_REQUEST_ROUTES
     )
+    if task_init_action == "validate":
+        engineering_write = False
     if risk_decision != "allow":
         engineering_write = False
     commit_authorized, push_authorized = _publish_authorization(
@@ -608,7 +809,11 @@ def _route_result(
         "required_route_skills": required_skills,
         "optional_modules": _unique(optional_modules),
         "conditional_pending_modules": [],
-        "optional_discoverable_skills": [],
+        "optional_discoverable_skills": (
+            []
+            if primary == "project-init"
+            else _domain_discoverable_skills(user_text, task_intent)
+        ),
         "builtin_modules": [],
         "execution_mode": "managed-workflow" if managed else "direct-execution",
         "workflow_control_required": managed,
@@ -671,6 +876,15 @@ def _route_result(
         "normalized_to": "wizard-strict-execution" if legacy_provider else None,
         "external_provider_called": False,
         "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
+        **(
+            {
+                "internal_module": "wuyong-task-init",
+                "task_init_action": task_init_action,
+                "project_mode": _project_mode(user_text),
+            }
+            if primary == "project-init"
+            else {}
+        ),
         **MODEL_METADATA,
     }
     if secondary_route_id == "execution.test-evidence":

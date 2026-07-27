@@ -10,7 +10,7 @@ flowchart TD
     U[用户或 Agent] --> E[README.md / AGENTS.md]
     E --> W[wuyong-task-wizard]
     W --> IR[internal-runtime]
-    W --> IM[29 个 internal modules]
+    W --> IM[30 个 internal modules]
     W --> WR[wuyong-workflow-runtime]
     WR --> TC[internal wuyong-task-context]
     W --> V9[V9 route packet]
@@ -32,6 +32,9 @@ flowchart TD
     IR --> SG[Scope Lock]
     IR --> VG[Verification / Test Evidence]
     IM --> RF[Runtime Foundation]
+    IM --> PI[wuyong-task-init]
+    PI --> CM[wuyong-code-map]
+    PI --> BM[wuyong-business-map]
     REG[wuyong-skill-versions.md] --> DS
     REG --> W
     MREG[internal-modules/registry.json] --> IM
@@ -53,7 +56,7 @@ flowchart TD
 | `wuyong-*/` 根目录 | 8 个可发现、可安装 Skill 源码 | 安装器、registry、测试 | Skill 实现源 | `E-SKILL-REGISTRY` | 已验证 |
 | `wuyong-task-wizard/` | 唯一公开入口及内部执行支撑 | internal runtime/modules、路由、模板 | 任务生命周期实现源 | `E-WIZARD` | 已验证 |
 | `wuyong-task-wizard/internal-runtime/` | Scope Lock、Test Evidence、Verification | 所有写任务和完成判定 | 确定性 Gate 实现 | `E-SCOPE`、`E-VERIFY` | 已验证 |
-| `wuyong-task-wizard/internal-modules/` | 29 个按 route/phase 懒加载的内部能力 | Wizard、Managed Workflow | Module 实现源 | `E-MODULE-REGISTRY` | 已验证 |
+| `wuyong-task-wizard/internal-modules/` | 30 个按 route/phase 懒加载的内部能力 | Wizard、Managed Workflow | Module 实现源 | `E-MODULE-REGISTRY` | 已验证 |
 | `wuyong-workflow-runtime/` | admission 后的复杂任务持久化、恢复和有界循环 | Wizard、Task Context、Runtime Foundation | Managed Workflow 实现源 | `E-WIZARD` | 已验证 |
 | `scripts/` | registry、路由、安装、同步、检查和大量 selftest 入口 | 全仓验证、生成索引、CI | 根级自动化实现 | `E-VERIFY`、`E-TEST` | 已验证 |
 | `test/`、`selftests/` | Python 契约测试、行为套件、固定 fixture | Verification Gate、CI | 测试事实源 | `E-TEST` | 已验证 |
@@ -77,7 +80,7 @@ flowchart TD
 
 | Skill | 版本 | 结构角色 | 主要实现路径 | 证据 |
 | --- | --- | --- | --- | --- |
-| `wuyong-task-wizard` | 3.5 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
+| `wuyong-task-wizard` | 3.6 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
 | `wuyong-task-resume` | 0.1 | 唯一公开工程任务恢复别名；只读归一化回 Wizard | `wuyong-task-resume/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
 | `wuyong-habit-ultra` | 1.1 | Ultra 并行偏好兼容 modifier | `wuyong-habit-ultra/` | `E-SKILL-REGISTRY` |
 | `wuyong-code-map` | 0.9 | 确定性代码图谱领域能力 | `wuyong-code-map/` | `E-CODE-MAP` |
@@ -110,7 +113,7 @@ wuyong-<name>/
 | 公开合同 | `wuyong-task-wizard/SKILL.md` | 六职责、Direct/Managed 判定、授权和完成规则 |
 | 路由与入口脚本 | `wuyong-task-wizard/scripts/`、`scripts/wuyong_route_engine.py` | route normalization、内部模块加载、平台自检 |
 | 确定性运行 Gate | `wuyong-task-wizard/internal-runtime/` | `scope-lock`、`test-evidence`、`verification` |
-| 按需内部能力 | `wuyong-task-wizard/internal-modules/` | 29 个非 discoverable Module |
+| 按需内部能力 | `wuyong-task-wizard/internal-modules/` | 30 个非 discoverable Module |
 | Schema | `wuyong-task-wizard/schemas/` | Wizard 输入、验证和运行合同 |
 | 参考与模板 | `wuyong-task-wizard/references/`、`templates/` | 路由矩阵、风险、输出骨架 |
 | 组件自检 | `wuyong-task-wizard/selftests/` | Wizard 层回归 fixture |
@@ -128,9 +131,10 @@ registry 及各 `module.capability.json` 为准。
 | `internal-support` | `wuyong-ci-adapter`、`wuyong-context-budgeter`、`wuyong-environment-doctor`、`wuyong-policy-enforcer`、`wuyong-runtime-foundation`、`wuyong-runtime-trace` |
 | `evidence-knowledge` | `wuyong-closeout-sync`、`wuyong-correction-memory`、`wuyong-evidence-guardian`、`wuyong-external-reference-intake`、`wuyong-knowledge-distiller`、`wuyong-knowledge-router` |
 | `communication-artifact` | `wuyong-diagram-designer` |
+| `project-initialization` | `wuyong-task-init` |
 | `audit` | `wuyong-skill-auditor` |
 
-置信度：`已验证`。证据：`E-MODULE-REGISTRY`。
+置信度：`已验证`。证据：`E-MODULE-REGISTRY`、`E-PROJECT-INIT`。
 
 ## 依赖方向与不可倒置关系
 
@@ -139,6 +143,9 @@ registry 及各 `module.capability.json` 为准。
   → wuyong-task-wizard
     → internal-runtime（授权/证据/完成 Gate）
     → 按需 internal modules
+      → project-init 时 internal wuyong-task-init
+        → initialize / refresh / validate
+        → 组合 wuyong-code-map / wuyong-business-map 的既有合同
     → 可选 wuyong-workflow-runtime
       → admitted persistence 时 internal wuyong-task-context
         → checkpoint admission v1 + canonical workflow state
@@ -170,6 +177,11 @@ internal-modules/registry.json
 
 - 生成 registry 不能反向覆盖版本 source of truth。
 - internal module 不得变成第二个公开 Skill 入口。
+- `wuyong-task-init` 只编排项目级 `initialize|refresh|validate`；项目画像、scope policy、
+  代码地图或业务知识候选不授予当前或未来写权限，各写入目标仍需独立授权。
+- `wuyong-task-init` 的 Business Map bootstrap 从 `wuyong-business-map` 权威模板和枚举
+  动态派生，不维护第二套知识库字段；项目产物 schema 与 20 项临时目录 E2E 是其结构和
+  失败语义的直接事实源。
 - `wuyong-workflow-runtime` 和 modifier 必须回到 Wizard 生命周期。
 - Direct/non-managed 与 Managed `control-only` 是仅有的成功 no-op，均不得加载 Task
   Context 或创建 snapshot；`blocked|route-not-ok` 是失败且零写。route 名称本身不是
@@ -214,7 +226,7 @@ install.sh / install.ps1
 ```
 
 默认安装发现来源必须是 registry，不能硬编码 Skill 数量或名称。外部依赖 bootstrap 是相邻
-流程，不改变“本工程可发现 Skill 只有 registry 中 7 项”的边界。
+流程，不改变“本工程可发现 Skill 只有 registry 中 8 项”的边界。
 
 置信度：`已验证`。证据：`E-INSTALL`、`E-SKILL-REGISTRY`、安装 selftest。
 

@@ -623,6 +623,17 @@ INTERNAL_MODULE_ROUTING_SELFTEST = (
     "internal-module-routing-selftest",
     [sys.executable, "scripts/run_internal_module_routing_selftest.py"],
 )
+PROJECT_INIT_ROUTING_SELFTEST = (
+    "project-init-routing-selftest",
+    [sys.executable, "scripts/run_project_init_routing_selftest.py"],
+)
+TASK_INIT_SELFTEST = (
+    "task-init-selftest",
+    [
+        sys.executable,
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/selftests/test_task_init.py",
+    ],
+)
 DIAGRAM_DESIGNER_SELFTEST = (
     "diagram-designer-selftest",
     [
@@ -2071,6 +2082,8 @@ INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
     INTERNAL_MODULE_VALIDATE_CHECK,
     INTERNAL_MODULE_REGISTRY_CHECK,
     INTERNAL_MODULE_ROUTING_SELFTEST,
+    PROJECT_INIT_ROUTING_SELFTEST,
+    TASK_INIT_SELFTEST,
     INTERNAL_MODULE_ROUTE_SCOPE_SELFTEST,
     DIAGRAM_DESIGNER_SELFTEST,
 )

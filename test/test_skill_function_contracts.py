@@ -153,8 +153,8 @@ class SkillFunctionContracts(unittest.TestCase):
         registry = load_json(INTERNAL_REGISTRY)
         modules = registry.get("modules")
         self.assertIsInstance(modules, list)
-        self.assertEqual(registry.get("internal_module_count"), 29)
-        self.assertEqual(len(modules), 29)
+        self.assertEqual(registry.get("internal_module_count"), 30)
+        self.assertEqual(len(modules), 30)
         module_ids = {
             str(item.get("module_id") or "")
             for item in modules

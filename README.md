@@ -149,6 +149,27 @@ ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact
 `CONTEXT_ROOT` 只存摘要、handoff、manifest 和 artifact links；raw log、trace、截图、
 视频、JSON dump 和二进制证据进入 `ARTIFACT_ROOT`。Direct Execution 不创建这些目录。
 
+## 内部项目初始化编排
+
+用户明确要求初始化、刷新或检查项目级 Agent 开发资料时，Wizard 可在内部归一化为
+`project-init` route，并按需加载非公开的 `wuyong-task-init` Module：
+
+```yaml
+task_init_action: initialize | refresh | validate
+```
+
+- `initialize` 面向已有或新建工程生成项目画像、范围建议、命令目录、验证配置和新鲜度
+  manifest；只有取得项目目录写入授权后才写入五个项目级配置。
+- `refresh` 按已授权目标刷新项目画像、命令/验证配置，以及可选的代码地图或业务知识。
+- `validate` 只读检查结构、引用、新鲜度、scope policy、命令目录、验证配置和受管理的
+  Agent 说明。
+
+该 Module 组合 `wuyong-code-map` 与 `wuyong-business-map` 的既有合同，不复制第二套
+图谱或知识格式。项目配置、`.code-map/**`、业务知识根和 `AGENTS.md` 受管理区域分别需要
+对应写入授权；项目画像或 scope policy 只提供建议，不授予当前或未来任务写权限。它不
+修改产品源码，不自动安装依赖、`git init`、创建分支、commit、push、PR 或发布，也不改变
+“8 个 discoverable Skill、`wuyong-task-wizard` 唯一公开任务入口”的边界。
+
 ## 工程规则
 
 ### Bug

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/project-scope-policy.schema.json",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "protected_paths",
+    "high_risk_paths",
+    "generated_paths",
+    "excluded_paths",
+    "default_no_touch",
+    "material_expansion",
+    "authority"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "protected_paths": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "high_risk_paths": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "generated_paths": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "excluded_paths": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "default_no_touch": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "material_expansion": {
+      "type": "object",
+      "required": [
+        "require_reason",
+        "require_acceptance_mapping",
+        "require_current_task_authorization"
+      ],
+      "properties": {
+        "require_reason": {"type": "boolean"},
+        "require_acceptance_mapping": {"type": "boolean"},
+        "require_current_task_authorization": {"type": "boolean"}
+      }
+    },
+    "authority": {
+      "type": "object",
+      "required": [
+        "current_user_task_overrides_project_suggestion",
+        "project_policy_does_not_grant_write_access",
+        "code_map_does_not_grant_write_access",
+        "business_map_does_not_grant_write_access"
+      ],
+      "properties": {
+        "current_user_task_overrides_project_suggestion": {"type": "boolean"},
+        "project_policy_does_not_grant_write_access": {"type": "boolean"},
+        "code_map_does_not_grant_write_access": {"type": "boolean"},
+        "business_map_does_not_grant_write_access": {"type": "boolean"}
+      }
+    }
+  }
+}

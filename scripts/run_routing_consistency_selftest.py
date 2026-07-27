@@ -17,6 +17,7 @@ ROUTES = (
     "small-task",
     "large-playdown",
     "takeover",
+    "project-init",
 )
 RETIRED_PROVIDER_WORD = "super" + "powers"
 REMOVED_CAPABILITIES = (
@@ -52,6 +53,7 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     route_engine_path = root / "scripts" / "wuyong_route_engine.py"
     root_parser_path = root / "scripts" / "parse_task_wizard_activation.py"
     packaged_parser_path = root / "wuyong-task-wizard" / "scripts" / "parse_task_wizard_activation.py"
+    project_init_selftest_path = root / "scripts" / "run_project_init_routing_selftest.py"
     required = (
         routing_path,
         coverage_path,
@@ -59,6 +61,7 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         route_engine_path,
         root_parser_path,
         packaged_parser_path,
+        project_init_selftest_path,
     )
     for path in required:
         if not path.is_file():
@@ -134,6 +137,24 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         problems.append("removed Supervisor compatibility marker is missing")
     if "single-agent-when-real-subagent-unavailable" not in engine:
         problems.append("route engine lacks automatic single-agent delegation fallback")
+    for marker in (
+        "route: project-init",
+        "internal_module: wuyong-task-init",
+        "task_init_action: initialize | refresh | validate",
+        "project_mode: existing-project | greenfield-project",
+        "wuyong-code-map",
+        "wuyong-business-map",
+    ):
+        if marker not in routing:
+            problems.append(f"project-init routing contract missing: {marker}")
+    for marker in (
+        '"project-init"',
+        '"wuyong-task-init"',
+        '"task_init_action"',
+        '"project_mode"',
+    ):
+        if marker not in engine:
+            problems.append(f"project-init executable routing marker missing: {marker}")
 
     return {
         "status": "PASS" if not problems else "FAIL",

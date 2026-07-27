@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "bootstrap": [],
+  "build": [],
+  "test": [],
+  "run": [],
+  "verify": [],
+  "diagnostics": [],
+  "source": [
+    {
+      "file": "package.json",
+      "evidence": "scripts.test"
+    }
+  ],
+  "confidence": {
+    "status": "review_required",
+    "note": "Commands require project-file or user evidence."
+  }
+}

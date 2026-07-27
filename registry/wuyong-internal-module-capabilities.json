@@ -571,6 +571,23 @@
       ]
     },
     {
+      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-task-init/module.capability.json",
+      "dependencies": [],
+      "entry": "wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md",
+      "module_id": "wuyong-task-init",
+      "owner": "wuyong-task-wizard",
+      "public_discoverable": false,
+      "risk_level": "medium",
+      "role": "project-initialization",
+      "routes": [
+        "project-init"
+      ],
+      "version": "0.1",
+      "wizard_branches": [
+        "project-init"
+      ]
+    },
+    {
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md",
@@ -624,7 +641,7 @@
       ]
     }
   ],
-  "modules_count": 29,
+  "modules_count": 30,
   "schema_version": "1.0",
   "source_of_truth": {
     "registry": "wuyong-task-wizard/internal-modules/registry.json"

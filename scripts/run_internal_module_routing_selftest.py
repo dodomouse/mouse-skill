@@ -13,6 +13,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 LOADER_PATH = ROOT / "wuyong-task-wizard" / "scripts" / "internal_module_loader.py"
 TASK_CONTEXT_MODULE_ID = "wuyong-task-context"
+TASK_INIT_MODULE_ID = "wuyong-task-init"
 TASK_CONTEXT_ACTIVE_SOURCE = (
     ROOT
     / "wuyong-task-wizard"
@@ -90,6 +91,7 @@ def run_selftest() -> dict[str, Any]:
         "small-task",
         "large-playdown",
         "takeover",
+        "project-init",
         "closeout",
         "execution.test-evidence",
         "execution.runtime",
@@ -104,6 +106,13 @@ def run_selftest() -> dict[str, Any]:
         leaked = sorted(REMOVED_MODULES & loaded)
         if leaked:
             problems.append(f"{route}: loads removed cognitive modules {leaked}")
+        if route == "project-init":
+            if loaded != {TASK_INIT_MODULE_ID}:
+                problems.append(
+                    "project-init: must load exactly the wuyong-task-init module"
+                )
+        elif TASK_INIT_MODULE_ID in loaded:
+            problems.append(f"{route}: ordinary route must not load wuyong-task-init")
 
     source = LOADER_PATH.read_text(encoding="utf-8")
     for module in REMOVED_MODULES:

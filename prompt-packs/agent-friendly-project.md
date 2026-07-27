@@ -2,11 +2,15 @@
 
 ## Purpose
 
-Guide the `wuyong-task-wizard` agent-friendly scaffold explicit optional gate through a risk-driven, scaffold-authorized project start; plan-only is used only when explicitly requested or when a material safety boundary is unresolved.
+Guide the `wuyong-task-wizard` agent-friendly scaffold explicit optional gate through a risk-driven, scaffold-authorized project start; plan-only is used only when explicitly requested or when a material safety boundary is unresolved. The internal `wuyong-task-init` Module reuses this no-overwrite, no-Git-side-effect contract for greenfield `initialize`; it does not create another public entry.
 
 ## Use When
 
 Use this pack when the user wants to start a new project from zero and wants the result to be easy for Codex, Claude Code, and future multi-agent workflows to maintain.
+
+For project-level `initialize|refresh|validate`, the Wizard may instead load internal
+`wuyong-task-init`. This pack supplies only the greenfield scaffold boundary: it does not grant
+project, code-map, business-map, `AGENTS.md`, product source, or Git 写入授权.
 
 ## Variables
 

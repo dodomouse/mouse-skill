@@ -213,6 +213,21 @@ Supervisor、broker、bridge、浏览器控制面或 worker pool。
 包含影响链检查、fresh-context review、安全触发检查和验证证据核对。它不是公开任务入口，
 普通低风险修改也不强制加载。
 
+### internal `wuyong-task-init`
+
+这是 30 个内部 Module 之一，只在用户明确要求项目级初始化、刷新或检查时由 Wizard 的
+`project-init` route 加载。它把请求归一化为 `initialize|refresh|validate`：
+
+- `initialize` 为已有或新建工程建立项目画像、scope policy、命令目录、验证配置和
+  freshness manifest；
+- `refresh` 按已授权目标刷新上述资料，并可组合 `wuyong-code-map` 与
+  `wuyong-business-map` 的既有能力；
+- `validate` 只读检查结构、引用、新鲜度、范围建议、命令和验证配置。
+
+项目目录、`.code-map/**`、业务知识根与 `AGENTS.md` 受管理区域的写入授权彼此独立；
+项目初始化产物只是后续任务的 evidence/建议输入，不授予当前或未来写权限。该 Module
+不公开 discoverable、不显示为菜单项，也不改变 8 个公开 Skill 或 Wizard 唯一入口。
+
 ## Verification Gate
 
 完成状态只能来自真实证据：

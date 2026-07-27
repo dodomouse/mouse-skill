@@ -44,6 +44,7 @@ non_goal:
 | `F13` | 管理第三方能力采用而不污染本仓源码 | external reference intake | `external-projects/`、audit、no-vendor rules | source card、claim/adoption decision | 已验证：`E-EXTERNAL` |
 | `F14` | 跨 macOS/Linux/Windows 安装当前 registry Skill | 根 `install.*` | 平台 installer、各 Skill installer | 用户级或 profile-local 安装 | 已验证：`E-INSTALL` |
 | `F15` | 长期保持工程结构、逻辑和业务地图同步 | `AGENTS.md` 地图维护合同 | `docs/project-map/`、Scope Lock、Change Impact Review | 三张当前地图和逐次变更记录 | 已验证：本目录与 `AGENTS.md` |
+| `F16` | 为已有或新建工程初始化、刷新或检查 Agent 开发资料 | `$wuyong-task-wizard <task>` 内部 `project-init` route | internal `wuyong-task-init`、`wuyong-code-map`、`wuyong-business-map` | 项目画像、scope policy、命令/验证配置、freshness，以及获独立授权的地图/知识资料 | 已验证合同：`E-WIZARD`、`E-MODULE-REGISTRY` |
 
 ## 业务对象
 
@@ -65,6 +66,7 @@ non_goal:
 | `CheckpointAdmission` | 把 Wizard route/admission 与持久化身份相连的 v1 envelope | 绑定 project/root/task/route/slice/intent/decision；driver 从 canonical state/admission 自动物化 workflow binding v1，再绑定 workflow/run/state | Workflow Runtime、checkpoint driver |
 | `ManagedCheckpointAuthorization` | driver v3 自动物化并校验完整 binding 后的 snapshot 写 API 回执 | `--workflow-binding` 仅作可选 exact 审计；回执不可序列化/持久化并绑定完整 identity，仅防普通误用，不是同进程 tamper-resistant capability | checkpoint driver |
 | `WorkflowState` | Managed Workflow 的 canonical raw state | canonical path、bytes digest 与顶层 workflow/run/slice 经 binding/admission/snapshot/receipt 链校验 | Workflow Runtime、Task Context |
+| `ProjectInitArtifact` | 项目级 Agent 开发资料与新鲜度记录 | 五个基础配置；可引用获独立授权的 code-map / business-map / `AGENTS.md` 受管理区域 | internal `wuyong-task-init`；只提供 evidence/建议，不授予写权限 |
 | `ProjectMap` | 当前工程的结构/逻辑/业务投影 | 每次变更必须审查并记录 | `docs/project-map/` |
 
 置信度：`已验证`。证据：`E-WIZARD`、`E-SKILL-REGISTRY`、`E-MODULE-REGISTRY`、
@@ -197,6 +199,34 @@ Codex 进程写入 metadata
 置信度：`可能`（静态实现和合同完整，本次未运行服务或前端 smoke）。证据：
 `E-CODEX-MGR`。
 
+### B07：初始化或刷新项目级 Agent 开发资料
+
+```text
+维护者描述 initialize / refresh / validate 目标
+  → Wizard 内部选择 project-init route
+  → wuyong-task-init 检测已有或新建工程，并裁剪 no-touch/unreadable 路径
+  → initialize：在项目写入授权后生成五个基础配置
+  → refresh：按目标和独立授权刷新画像、命令/验证、code-map 或 business-map
+  → validate：只读检查结构、引用、新鲜度、scope policy 和 Agent 说明
+  → Scope Audit + Verification Gate
+```
+
+用户价值：把项目画像、范围建议、可执行命令、验证方式和背景知识组织为可刷新、可检查的
+项目级资料，同时不让这些静态材料变成写入授权。代码地图复用 `wuyong-code-map` 的格式与
+可信度规则，业务知识复用 `wuyong-business-map` 的 source/claim/ontology/graph/gap
+治理；两类写入以及 `AGENTS.md` 受管理区域都需要各自授权。该场景不修改产品源码，也不
+自动安装依赖、初始化 Git、创建分支、commit、push、PR 或发布。
+
+初始化模块只从 Business Map 权威模板和枚举派生 proposal；不会创建平行 governance
+格式。仅有 provider 的 `passed` 字样不足以声明 ready，空图谱、空 source/claim/node、
+review-required gap、过期 revision 或伪造 `verified` 字段都会保持 partial/stale 或被
+strict validation 拒绝。`AGENTS.md` 只管理标记区，用户内容不进入模块 ownership。
+自定义业务知识根不得落入源码、测试、构建、生成、敏感或 no-touch/unreadable 路径；
+现有输入若含 symlink component，会在任何读取、摘要或 provider 调用之前 fail closed。
+
+置信度：`已验证合同和实现回归`；具体项目背景、命令和领域结论仍取决于目标项目证据。
+证据：`E-PROJECT-INIT`、`E-CODE-MAP`、`E-BUSINESS-MAP`、`E-TEST`。
+
 ## 能力边界与非能力
 
 | 边界 | 业务含义 |
@@ -208,6 +238,7 @@ Codex 进程写入 metadata
 | no-vendor | 第三方源码、prompt、installer、plugin metadata 不进入本仓 |
 | Worker 无完成权 | 并发结果、cache、计划、地图和 CodexMgr metadata 都不能替代 Verification |
 | 诊断不改变产品状态 | 诊断只采集和报告证据，不能成为产品/构建/启动准入门禁 |
+| 项目资料不授权写入 | project profile、scope policy、code-map、business-map 或 freshness 只提供 evidence/建议；当前与未来写入仍需实时 Scope/Policy 授权 |
 | OpenTest 浏览器禁用 | OpenTest/AutoTest 相关任务不得通过浏览器启动 OpenTest |
 | 证据分层 | static code、runtime、business、hardware、public/internal source 不得互相冒充 |
 | 地图非事实源 | 工程地图帮助导航和影响审查，但冲突时回到源码、registry 和测试 |
@@ -232,6 +263,7 @@ Codex 进程写入 metadata
 - 新增、删除、重命名公开 Skill、modifier、用户入口或主要用户场景；
 - 用户可见输出、成功标准、失败状态或授权边界变化；
 - Skill/Module 的职责变化导致用户能力增减；
+- project-init 的 initialize/refresh/validate、领域组合、项目产物或授权边界变化；
 - 安装、版本治理、外部能力治理或 CodexMgr 的用户价值/限制变化；
 - 新增或关闭重要业务验证缺口；
 - 工程定位、主要用户或 non-goal 变化。

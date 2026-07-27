@@ -11,7 +11,7 @@
 ## Current Shape
 
 - Codex 可发现、可安装的 repo-managed skill：8 个。
-- Wizard 内部 module：29 个。
+- Wizard 内部 module：30 个。
 - Wizard 内部能力保留在 `wuyong-task-wizard/internal-modules/` 下，使用 `MODULE.md`，不作为可安装 skill 暴露。
 - 唯一公开任务执行入口：`wuyong-task-wizard`。唯一公开工程任务恢复别名是
   `wuyong-task-resume`；它只读恢复项目快照并归一化回现有 Wizard lifecycle，不建立第二套执行入口。
@@ -29,7 +29,7 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.5` | 唯一公开 facade：GPT-5.6 Sol+ 基线、六职责、Session 化写入授权、内容绑定用户决策、完整 Diff 范围审计、Direct 低开销默认与证据 Verification Gate。 |
+| `wuyong-task-wizard` | `3.6` | 唯一公开 facade：GPT-5.6 Sol+ 基线、六职责、Session 化写入授权、内部 project-init 编排、完整 Diff 范围审计、Direct 低开销默认与证据 Verification Gate。 |
 | `wuyong-task-resume` | `0.1` | 唯一公开工程任务恢复别名；只读恢复当前项目 canonical v4 快照并回到 Wizard resume/preflight。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
@@ -70,6 +70,7 @@
 | wuyong-skill-auditor | 1.11 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
 | wuyong-slice-contract | 0.3 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
 | wuyong-task-context | 0.16 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
+| wuyong-task-init | 0.1 | project-initialization | `wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md` |
 | wuyong-task-playdown | 5.9 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |
 | wuyong-testcase-normalizer | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md` |
 | wuyong-vertical-slice-planner | 0.6 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md` |
@@ -84,6 +85,7 @@
 | small-task | bounded implementation、documentation update、small refactor 或 local cleanup | `internal_module_loader.py route small-task` |
 | large-playdown | long-running objective、multi-slice implementation、broad migration 或 resumable Managed Workflow | `internal_module_loader.py route large-playdown` |
 | takeover | 6 位任务编号恢复、existing Codex handoff、missing context reconstruction 或 resume preflight | `internal_module_loader.py route takeover` |
+| project-init | 初始化、刷新或检查项目级 Agent 开发约束基线 | `internal_module_loader.py route project-init` |
 | writing.factual | factual writing request | `internal_module_loader.py route writing.factual` |
 
 ## Install Rule

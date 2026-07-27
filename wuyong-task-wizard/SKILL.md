@@ -7,8 +7,7 @@ description: 唯一公开任务执行入口：面向强 Agent 编码模型执行
 
 `wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口和任务执行入口。用户直接描述任务，Wizard 默认由原生强 Agent 编码模型连续执行；所有用户可见输出默认使用简体中文。
 
-`wuyong-task-resume` 是唯一公开的工程项目恢复 alias，不是第二个任务执行入口。它只从
-显式 `project_slug` namespace 读取 canonical v4 snapshot，再归一化进入本 Wizard。
+`wuyong-task-resume` 是唯一公开的工程项目恢复 alias，不是第二个任务执行入口。它只从显式 `project_slug` namespace 读取 canonical v4 snapshot，再归一化进入本 Wizard。
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
@@ -23,8 +22,7 @@ plan_visibility: internal-by-default
 completion_authority: verification-gate
 ```
 
-本 Skill 直接为 GPT-5.6 Sol 及更强后继模型优化，不依赖外部工程方法 Skill；不得为了
-弱模型兼容恢复固定菜单、微步骤 Skill、强制阶段审批、角色式 review 或外部 provider。
+本 Skill 直接为 GPT-5.6 Sol 及更强后继模型优化，不依赖外部工程方法 Skill；不得为了弱模型兼容恢复固定菜单、微步骤 Skill、强制阶段审批、角色式 review 或外部 provider。
 
 ## 唯一职责
 
@@ -42,9 +40,7 @@ Wizard 只承担六项职责：Instruction Analysis、Risk Classification、Auth
 修改|修复|实现|开发|重构|优化|更新|删除冗余代码|补充测试|改造
 ```
 
-该授权不包括相邻问题、未请求的清理/重构、依赖/构建/CI/文档/发布调整或无法映射
-Acceptance 的修改；所有写入必须通过 Scope Lock，且不自动扩展到仓库外、凭据、生产、
-不可逆迁移、付费服务、Git 写入、PR 或 publish。force push 始终禁止。
+该授权不包括相邻问题、未请求的清理/重构、依赖/构建/CI/文档/发布调整或无法映射 Acceptance 的修改；所有写入必须通过 Scope Lock，且不自动扩展到仓库外、凭据、生产、不可逆迁移、付费服务、Git 写入、PR 或 publish。force push 始终禁止。
 旧输入“使用 Superpowers 完成任务”只做兼容归一化：
 
 ```yaml
@@ -54,8 +50,7 @@ external_provider_called: false
 notice: Superpowers 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。
 ```
 
-显式 `$wuyong-task-resume [<task_id>]` 只做恢复 alias 归一化。宿主从当前工程推导
-`implementation_root` 与 `project_slug`，并仅将它们作为内部 wrapper 参数传入：
+显式 `$wuyong-task-resume [<task_id>]` 只做恢复 alias 归一化。宿主从当前工程推导 `implementation_root` 与 `project_slug`，并仅将它们作为内部 wrapper 参数传入：
 
 ```yaml
 requested_skill: wuyong-task-resume
@@ -72,27 +67,19 @@ Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效：
 写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要修改。
 ```
 
-读取权限、Path Allowed 和目录访问权都不等于 Task In Scope。每个 Changed File 必须由
-`change_scope_map` 映射当前 Acceptance；相邻问题、旧失败和技术债只报告。
+读取权限、Path Allowed 和目录访问权都不等于 Task In Scope。每个 Changed File 必须由 `change_scope_map` 映射当前 Acceptance；相邻问题、旧失败和技术债只报告。
 
 ### 真实 Git 基线与临时 Session
 
-第一次写入前必须调用 `internal-runtime/scope-lock/scope_guard.py create-session`。它以无
-Shell 拼接的 Git argv 和 `-z` 输出记录仓库根、HEAD、staged、unstaged、untracked、
-rename/delete、任务前 Dirty File 与 Patch 指纹，并绑定随机 `scope_session_id`。
+第一次写入前必须调用 `internal-runtime/scope-lock/scope_guard.py create-session`。它以无 Shell 拼接的 Git argv 和 `-z` 输出记录仓库根、HEAD、staged、unstaged、untracked、rename/delete、任务前 Dirty File 与 Patch 指纹，并绑定随机 `scope_session_id`。
 
 完整 `scope_lock`、`change_budget` 字段与 CLI 合同见 `internal-runtime/scope-lock/README.md`，不得在调用侧另建宽松 schema。
 
-合同路径必须是仓库相对 POSIX 路径；拒绝绝对路径、`..` 和未规范化路径，大小写按实际
-平台判断，目录级 `no_touch` 阻止全部子路径。Direct Session 只在内存或仓库外临时目录。
+合同路径必须是仓库相对 POSIX 路径；拒绝绝对路径、`..` 和未规范化路径，大小写按实际平台判断，目录级 `no_touch` 阻止全部子路径。Direct Session 只在内存或仓库外临时目录。
 
 ### 写入前授权
 
-`expected_write_paths` 是具体文件集合。修改集合外文件前调用 `authorize-path`；目标已
-变化时拒绝补授权。只有确定性测试伴随文件、真实 rename pair 和工具证明的授权伴随文件
-可自动加入。其他生产、接口、配置、新模块或跨域文件必须先取得最小 Material Expansion
-授权，再由 `authorize-expansion` 将授权与路径绑定。禁止预加载 expansion 或新建 Session
-冒充授权。
+`expected_write_paths` 是具体文件集合。修改集合外文件前调用 `authorize-path`；目标已变化时拒绝补授权。只有确定性测试伴随文件、真实 rename pair 和工具证明的授权伴随文件可自动加入。其他生产、接口、配置、新模块或跨域文件必须先取得最小 Material Expansion 授权，再由 `authorize-expansion` 将授权与路径绑定。禁止预加载 expansion 或新建 Session 冒充授权。
 
 `expected_write_roots` 只有显式 `recursive=true` 才生效，是根内全部后代的初始写授权和
 持续监控根；后代无需逐文件 `authorize-path`，但仍须逐文件映射 Acceptance 并进入实际
@@ -143,6 +130,14 @@ single-agent/parallel-independent、测试方式与 self/independent review。
 ```
 
 Direct Execution 默认不输出或保存计划，不创建任务号、`codex_context`、`codex_artifact` 或 Worktree，不进入 Managed Workflow，不启动 Reviewer Agent，不询问是否继续，也不逐阶段重复解释。
+
+### 内部 `project-init` 编排
+
+用户明确要求为已有或新建工程初始化、刷新或检查项目级 Agent 开发资料时，Wizard 内部归一化为 `route=project-init`、`internal_module=wuyong-task-init`、`task_init_action=initialize|refresh|validate`。
+`initialize` 建立项目画像、scope policy、命令目录、验证配置和 freshness manifest；`refresh` 按授权目标刷新项目画像、代码地图、业务知识、命令或验证配置；`validate` 只读检查结构、引用、新鲜度、范围建议、命令目录、验证配置和 Agent 说明。
+普通 Bug、功能、测试、构建、只读分析、单独代码地图或单独业务知识请求不加载该 Module。它只组合 `wuyong-code-map` 与 `wuyong-business-map` 的既有合同，不复制其格式或取得其写入权限。
+项目配置、`.code-map/**`、业务知识根和 `AGENTS.md` 受管理区域的授权彼此独立；任何项目画像、scope policy、地图或知识候选都不授予当前或未来任务写权限。
+该 Module 不修改产品源码，不自动安装依赖、`git init`、创建分支、commit、push、PR 或发布；它不是公开 Skill、菜单项或 Wizard 的第七项职责。
 
 ### 何时显示简短计划
 

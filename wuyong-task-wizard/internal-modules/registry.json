@@ -1,5 +1,5 @@
 {
-  "internal_module_count": 29,
+  "internal_module_count": 30,
   "modules": [
     {
       "module_id": "wuyong-chrome-access",
@@ -1396,6 +1396,78 @@
         "Workflow Admission 为 control-only 或 blocked；large-playdown/takeover route 名称本身不构成写入授权",
         "用户只询问公开入口或无需任务编号、resume、lease、runtime root 状态",
         "外部 context/artifact root 试图覆盖 project-local-only policy"
+      ]
+    },
+    {
+      "capability": "wuyong-task-wizard/internal-modules/wuyong-task-init/module.capability.json",
+      "compatible_discoverable_skills": [
+        "wuyong-business-map",
+        "wuyong-code-map"
+      ],
+      "compatible_modules": [
+        "wuyong-ci-adapter",
+        "wuyong-closeout-sync",
+        "wuyong-context-budgeter",
+        "wuyong-environment-doctor"
+      ],
+      "dependencies": [],
+      "entry": "wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md",
+      "module_id": "wuyong-task-init",
+      "owner": "wuyong-task-wizard",
+      "public_discoverable": false,
+      "references": [
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/agents-md-update-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/business-map-integration.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/code-map-integration.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/constraint-derivation-rules.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/existing-project-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/greenfield-project-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/project-init-contract.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/project-profile-rules.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/refresh-and-freshness-policy.md"
+      ],
+      "risk_level": "medium",
+      "role": "project-initialization",
+      "routes": [
+        "project-init"
+      ],
+      "scripts": [
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/build_project_profile.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/check_project_freshness.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/derive_project_constraints.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/detect_project.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/merge_agents_md.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/self-test.sh",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init_lib.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/validate_project_init.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/selftests/test_task_init.py"
+      ],
+      "templates": [
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/agents-md-managed-section-template.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-agent-profile.example.json",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-agent-profile.schema.json",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-command-catalog.example.yaml",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-command-catalog.schema.json",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-init-manifest.schema.json",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-init-report-template.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-scope-policy.example.yaml",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-scope-policy.schema.json",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-verification-profile.example.yaml",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-verification-profile.schema.json"
+      ],
+      "validation_commands": [
+        "bash wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/self-test.sh"
+      ],
+      "version": "0.1",
+      "when_not_to_load": [
+        "普通 Bug 修复、功能开发、测试、构建、只读分析或普通文档修改",
+        "单独生成代码地图、单独维护业务知识库或当前任务只需要 Scope Lock"
+      ],
+      "when_to_load": [
+        "用户明确初始化已有或新工程的 AI/Agent 开发约束体系",
+        "用户明确刷新工程画像、代码地图、背景知识或项目命令/验证基线",
+        "用户明确检查项目级 Agent 开发资料是否过期"
       ]
     },
     {

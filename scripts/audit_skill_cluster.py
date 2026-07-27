@@ -14,7 +14,7 @@ from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPECTED_PUBLIC_SKILLS = 8
-EXPECTED_INTERNAL_MODULES = 29
+EXPECTED_INTERNAL_MODULES = 30
 EXPECTED_PUBLIC_ENTRY = "wuyong-task-wizard"
 EXPECTED_WIZARD_MAX_LINES = 300
 REMOVED_COGNITIVE_MODULES = {

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "protected_paths": [],
+  "high_risk_paths": [],
+  "generated_paths": [],
+  "excluded_paths": [],
+  "default_no_touch": [],
+  "material_expansion": {
+    "require_reason": true,
+    "require_acceptance_mapping": true,
+    "require_current_task_authorization": true
+  },
+  "authority": {
+    "current_user_task_overrides_project_suggestion": true,
+    "project_policy_does_not_grant_write_access": true,
+    "code_map_does_not_grant_write_access": true,
+    "business_map_does_not_grant_write_access": true
+  }
+}

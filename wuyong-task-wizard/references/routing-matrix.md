@@ -30,12 +30,33 @@ Wizard resume/preflight。
 | `small-task` | Direct Execution | `vertical-slice` | native strong model implement/verify | 否 |
 | `large-playdown` | Managed Workflow | `playdown-plan-slice` | native strong model + optional runtime tools | 是 |
 | `takeover` | 按已有状态决定 | `takeover-readonly-slice` | native strong model + task context | 已有状态时 |
+| `project-init` | Direct Execution | `project-init-slice` | native strong model + internal `wuyong-task-init` | 否 |
 
 `project-resume` 是 `takeover`/resume 的公开只读 alias modifier，不新增独立 route
 lifecycle。Alias 阶段不写 snapshot；新的 checkpoint 仍要求 fresh V9 managed route、
 workflow admission、checkpoint driver receipt 和 revision/digest CAS。
 
 这些是内部分类，不是公开菜单。普通任务不加载 Reference，不生成公开计划，不创建任务号、`codex_context`、`codex_artifact` 或 reviewer agent。
+
+## Project Init
+
+项目级初始化、刷新或检查请求按 Instruction Analysis 归一化为：
+
+```yaml
+route: project-init
+internal_module: wuyong-task-init
+task_init_action: initialize | refresh | validate
+project_mode: existing-project | greenfield-project
+```
+
+`initialize` 区分已有工程与 greenfield；`refresh` 只刷新用户点名的项目画像、命令/验证
+基线或已授权领域产物；`validate` 只读检查结构、引用、新鲜度和约束合同。旧
+agent-friendly 新工程输入兼容归一化为 `project-init + greenfield-project`，不新增公开
+入口或菜单。
+
+以下请求不进入 `project-init`：普通 Bugfix、功能/测试/构建/文档修改、普通只读分析、
+仅需要 Scope Lock、单独生成代码地图、单独维护业务知识。后两者分别按需加载
+`wuyong-code-map` 与 `wuyong-business-map`；普通任务不加载 `wuyong-task-init`。
 
 ## 按需收尾与评审路由
 

@@ -355,6 +355,48 @@ authority 只能来自宿主 attestation，不能由 CLI/JSON/SQLite 字段伪�
 
 置信度：`已验证`。证据：`E-EXTERNAL`、`E-BUSINESS-MAP`。
 
+## L12：项目级初始化、刷新与检查
+
+```text
+用户明确请求项目级 Agent 开发体系初始化/刷新/检查
+  → Wizard 归一化 route=project-init
+  → 加载 internal wuyong-task-init
+  → 选择 initialize | refresh | validate
+      → initialize：检测 existing/greenfield project，规划五个项目级配置
+      → refresh：根据 freshness/目标刷新项目画像、命令、验证或领域资料
+      → validate：只读检查结构、引用、新鲜度、scope policy、命令、验证和 Agent 说明
+  → 需要代码地图时组合 wuyong-code-map 的 scan-plan/可信度合同
+  → 需要业务知识时组合 wuyong-business-map 的 source/claim/ontology/graph/gap 合同
+  → 每类写入分别通过 Scope Lock 与对应授权
+  → Verification Gate 绑定实际命令、退出码和 Diff
+```
+
+五个基础产物为 `project.agent-profile.json`、`project.scope-policy.yaml`、
+`project.verification-profile.yaml`、`project.command-catalog.yaml` 和
+`project.init-manifest.json`。`plan`、`freshness` 和 `validate` 保持只读；
+`initialize` / `refresh` 只有在当前请求、目标项目路径、Scope Session 和对应
+`write-authorized` 条件同时成立时才写入。
+
+`refresh --target` 只重写被选中的产物并保留其余 ownership/集成状态；严格校验同时检查
+schema 嵌套类型、manifest ownership、受管理内容摘要和 freshness。Code Map 的空 graph
+或仅有状态字段不能提升为 ready；Business Map 必须使用权威 validator，source/claim/node
+计数和 review-required gap 会使结果保持 `partial`。Business Map 初始化直接读取其权威
+target-KB 模板和 source 枚举，缺少 PyYAML 时只对该受限模板使用确定性标准库解析，不复制
+通用 YAML 或第二套业务知识合同。`AGENTS.md` 只绑定受管理段摘要，用户在标记外的内容可
+独立维护。所有项目输入在读取、摘要或交给 provider 之前逐组件拒绝 symlink 并复核 resolved
+boundary；Business Map root 不能与源码、测试、构建、生成、敏感或 no-touch/unreadable
+路径重叠。Provider 子进程使用不在 provider 源码树写 bytecode 的受限环境。CLI 对 policy
+block、stale/partial、schema/参数错误分别返回稳定 JSON 和退出码。
+
+项目目录、`.code-map/**`、业务知识根和 `AGENTS.md` 受管理区域的授权互不推导；
+`project-root` 也不能扩大为父目录授权。项目画像、scope policy、代码地图、业务知识候选
+或 stale 建议都不授予当前或未来任务写权限。该链不修改产品源码，不自动安装依赖、
+`git init`、创建分支、commit、push、PR 或发布；单独 code-map/business-map 请求仍进入
+各自领域能力，不加载 `project-init`。
+
+置信度：`已验证`（合同、实现和端到端回归）。证据：`E-WIZARD`、
+`E-MODULE-REGISTRY`、`E-PROJECT-INIT`、`E-CODE-MAP`、`E-BUSINESS-MAP`、`E-TEST`。
+
 ## 核心状态与对象
 
 | 对象 | 产生者 | 消费者 | 权威边界 |
@@ -366,6 +408,7 @@ authority 只能来自宿主 attestation，不能由 CLI/JSON/SQLite 字段伪�
 | Skill Registry | `wuyong-skill-versions.md` | 安装、校验、索引生成 | 可发现 Skill 版本权威 |
 | Module Registry | `internal-modules/registry.json` | loader、能力索引 | 内部 Module 清单权威 |
 | CodexMgr metadata | CodexMgr backend | 本地 UI/CLI | 观察和队列 metadata，不授予执行权 |
+| Project Init Profile / Manifest | internal `wuyong-task-init` | 后续 Wizard 调查、freshness/validate | 项目级证据和建议；不授予写权限，不替代实时 Scope Lock |
 | 工程地图 | 当前源码/registry 的人工维护投影 | AI/维护者 | 导航与影响审查，不替代事实源 |
 
 ## 逻辑更新触发器
@@ -377,5 +420,6 @@ authority 只能来自宿主 attestation，不能由 CLI/JSON/SQLite 字段伪�
 - Workflow 状态、恢复上限、work unit、delegation 或 Runtime Foundation 合同改变；
 - Verification、Review、完成状态或 publish gate 改变；
 - Skill 注册、安装、生成索引或外部能力治理流程改变；
+- project-init 的 initialize/refresh/validate、领域组合、项目产物或授权边界改变；
 - CodexMgr 的执行/安全边界或持久化逻辑改变；
 - 新增跨组件状态流、数据流或失败语义。

@@ -14,7 +14,7 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "description": "唯一公开任务入口：面向 GPT-5.6 Sol+ 完成指令分析、Session 化写入授权、内容绑定用户决策、完整 Diff 范围审计与证据 Verification Gate。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "3.5"
+      "version": "3.6"
     },
     {
       "description": "唯一公开工程任务恢复别名：只读校验当前项目 canonical snapshot，并归一化回 task-wizard resume/preflight 生命周期。",

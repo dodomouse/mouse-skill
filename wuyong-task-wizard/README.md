@@ -92,6 +92,29 @@ delegation: single-agent
 绕过 Guard，普通源码不能仅凭 `required_support` 自动扩展。Direct Execution 不生成
 任务号、Artifact、Worktree 或完整 Slice Contract。
 
+## 内部项目初始化
+
+项目级 Agent 开发资料的初始化、刷新和检查仍从 `$wuyong-task-wizard <task>` 进入。
+Wizard 仅在用户明确提出这类目标时加载内部 `wuyong-task-init` Module：
+
+```yaml
+route: project-init
+task_init_action: initialize | refresh | validate
+public_discoverable: false
+```
+
+- `initialize` 为已有或新建工程生成五个项目级配置：项目画像、scope policy、命令目录、
+  验证配置和 init manifest。
+- `refresh` 按已授权目标刷新项目画像、代码地图、业务知识、命令目录、验证配置或
+  freshness 记录。
+- `validate` 只读检查产物结构、引用、新鲜度、范围建议、命令和验证配置。
+
+代码地图继续使用 `wuyong-code-map`，业务知识继续使用 `wuyong-business-map`；
+`wuyong-task-init` 只是编排者。项目目录、`.code-map/**`、业务知识根与 `AGENTS.md`
+受管理区域分别需要写入授权，生成的 policy 或候选不授予当前或未来写权限。该路径不修改
+产品源码，不自动安装依赖、初始化 Git、创建分支、commit、push、PR 或发布；公开 Skill
+数量仍为 8，唯一公开任务入口仍是 Wizard。
+
 ## Optional Runtime Admission
 
 只有以下情况进入 Managed Workflow：
