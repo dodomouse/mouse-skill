@@ -34,7 +34,7 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.7` | 唯一公开 facade：GPT-5.6 Sol+ 基线、证据优先关键决策、增强 Scope Contract、Task/Scope 合规审查、内部 project-init 编排与 Verification Gate。 |
+| `wuyong-task-wizard` | `3.8` | 唯一公开 facade：GPT-5.6 Sol+ 基线、证据优先关键决策、增强 Scope Contract、Task/Scope 合规审查、内部 project-init 编排与 Verification Gate。 |
 | `wuyong-task-resume` | `0.1` | 唯一公开工程任务恢复别名；只读恢复当前项目 canonical v4 快照并回到 Wizard resume/preflight。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |

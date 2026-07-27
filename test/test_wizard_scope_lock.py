@@ -834,6 +834,197 @@ def git_session_tests(guard: Any, root: Path, problems: list[str]) -> None:
             "ignored config was not audited or volatile cache/build paths caused noise"
         )
 
+    ignored_dirty_repo = root / "ignored-dirty-waiver"
+    ignored_dirty_sessions = root / "ignored-dirty-waiver-sessions"
+    repository(ignored_dirty_repo)
+    write(
+        ignored_dirty_repo,
+        ".gitignore",
+        "generated/\nprivate.env\n",
+    )
+    git(ignored_dirty_repo, "add", ".gitignore")
+    git(ignored_dirty_repo, "commit", "-m", "ignore generated files")
+    write(
+        ignored_dirty_repo,
+        "generated/bundle.js",
+        "bundle = 'baseline generated output'\n",
+    )
+    write(
+        ignored_dirty_repo,
+        "generated/cafe\u0301/secret.txt",
+        "baseline secret\n",
+    )
+    write(
+        ignored_dirty_repo,
+        "generated/obsolete.js",
+        "obsolete generated output\n",
+    )
+    write(
+        ignored_dirty_repo,
+        "private.env",
+        "TOKEN=baseline\n",
+    )
+    ignored_dirty_contract = contract()
+    ignored_dirty_contract["expected_write_roots"] = [
+        {"path": "generated/", "recursive": True},
+    ]
+    ignored_dirty_contract["no_touch"] = ["generated/café/"]
+    ignored_dirty_created = guard.create_session(
+        ignored_dirty_repo,
+        ignored_dirty_contract,
+        session_root=ignored_dirty_sessions,
+    )
+    write(
+        ignored_dirty_repo,
+        "generated/bundle.js",
+        "bundle = 'accepted generated output'\n",
+    )
+    (ignored_dirty_repo / "generated" / "obsolete.js").unlink()
+    ignored_dirty_maps = [
+        mapping(
+        "generated/bundle.js",
+        source="explicit_user_scope",
+        ),
+        mapping(
+            "generated/obsolete.js",
+            source="explicit_user_scope",
+        ),
+    ]
+    ignored_dirty_claims = [
+        "generated/bundle.js",
+        "generated/obsolete.js",
+    ]
+    ignored_dirty_before_waiver = guard.audit_diff(
+        ignored_dirty_created["scope_session_id"],
+        claimed_changed_files=ignored_dirty_claims,
+        change_scope_map=ignored_dirty_maps,
+        session_root=ignored_dirty_sessions,
+    )
+    ignored_dirty_request = {
+        "file": "generated/bundle.js",
+        "acceptance_id": "A1",
+        "authorization_reference": "user-turn:accept-generated-content",
+        "decision": "accept_current_content_as_authoritative",
+    }
+    ignored_dirty_waiver = guard.authorize_dirty_waiver(
+        ignored_dirty_created["scope_session_id"],
+        ignored_dirty_request,
+        session_root=ignored_dirty_sessions,
+    )
+    deleted_ignored_waiver = guard.authorize_dirty_waiver(
+        ignored_dirty_created["scope_session_id"],
+        {
+            **ignored_dirty_request,
+            "file": "generated/obsolete.js",
+        },
+        session_root=ignored_dirty_sessions,
+    )
+    ignored_dirty_after_waiver = guard.audit_diff(
+        ignored_dirty_created["scope_session_id"],
+        claimed_changed_files=ignored_dirty_claims,
+        change_scope_map=ignored_dirty_maps,
+        session_root=ignored_dirty_sessions,
+    )
+    outside_ignored_waiver = guard.authorize_dirty_waiver(
+        ignored_dirty_created["scope_session_id"],
+        {
+            **ignored_dirty_request,
+            "file": "private.env",
+        },
+        session_root=ignored_dirty_sessions,
+    )
+    write(
+        ignored_dirty_repo,
+        "generated/cafe\u0301/secret.txt",
+        "changed secret\n",
+    )
+    no_touch_ignored_waiver = guard.authorize_dirty_waiver(
+        ignored_dirty_created["scope_session_id"],
+        {
+            **ignored_dirty_request,
+            "file": "generated/cafe\u0301/secret.txt",
+        },
+        session_root=ignored_dirty_sessions,
+    )
+    ignored_dirty_before_rows = {
+        row.get("file"): row
+        for row in ignored_dirty_before_waiver.get("file_results") or []
+    }
+    ignored_dirty_after_rows = {
+        row.get("file"): row
+        for row in ignored_dirty_after_waiver.get("file_results") or []
+    }
+    ignored_receipts = (
+        ignored_dirty_after_waiver.get("scope_audit_dirty_patch_waivers")
+        or []
+    )
+    ignored_states = (
+        ignored_dirty_after_waiver.get("actual_diff") or {}
+    ).get("task_changed_file_states") or {}
+    forged_ignored_evaluation = guard.evaluate_scope_lock(
+        {
+            **ignored_dirty_contract,
+            "actual_changed_files": ignored_dirty_claims,
+            "claimed_changed_files": ignored_dirty_claims,
+            "change_scope_map": ignored_dirty_maps,
+            "preexisting_dirty_files": ignored_dirty_created.get(
+                "preexisting_dirty_files"
+            ),
+            "preexisting_ignored_files": ignored_dirty_created.get(
+                "preexisting_dirty_files"
+            ),
+            "dirty_patch_preservation": (
+                ignored_dirty_after_waiver.get("actual_diff") or {}
+            ).get("dirty_patch_preservation"),
+            "dirty_patch_waivers": ignored_receipts,
+            "baseline_file_fingerprints": {
+                item["file"]: item["baseline_fingerprint"]
+                for item in ignored_receipts
+            },
+            "current_file_fingerprints": {
+                file: state["fingerprint"]
+                for file, state in ignored_states.items()
+                if file in ignored_dirty_claims
+            },
+        }
+    )
+    if (
+        ignored_dirty_created.get("preexisting_dirty_files")
+        != [
+            "generated/bundle.js",
+            "generated/cafe\u0301/secret.txt",
+            "generated/obsolete.js",
+            "private.env",
+        ]
+        or ignored_dirty_before_waiver.get("status") != "blocked"
+        or ignored_dirty_before_rows.get("generated/bundle.js", {}).get("reason")
+        != "unauthorized_preexisting_dirty_file"
+        or ignored_dirty_before_rows.get("generated/obsolete.js", {}).get("reason")
+        != "unauthorized_preexisting_dirty_file"
+        or ignored_dirty_waiver.get("status") != "in_scope"
+        or deleted_ignored_waiver.get("status") != "in_scope"
+        or deleted_ignored_waiver.get("current_fingerprint") != "missing"
+        or ignored_dirty_after_waiver.get("status") != "in_scope"
+        or ignored_dirty_after_waiver.get("waived_dirty_files")
+        != ["generated/bundle.js", "generated/obsolete.js"]
+        or ignored_dirty_after_rows.get("generated/bundle.js", {}).get("reason")
+        != "dirty_patch_waived_by_user"
+        or ignored_dirty_after_rows.get("generated/obsolete.js", {}).get("reason")
+        != "dirty_patch_waived_by_user"
+        or outside_ignored_waiver.get("reason")
+        != "dirty_file_not_initial_expected_target"
+        or no_touch_ignored_waiver.get("reason") != "no_touch"
+        or forged_ignored_evaluation.get("status") != "blocked"
+        or (
+            forged_ignored_evaluation.get("file_results") or [{}]
+        )[0].get("reason")
+        != "unauthorized_preexisting_dirty_file"
+    ):
+        problems.append(
+            "explicit content waiver could not resolve an initially scoped "
+            "ignored Dirty File without weakening outside-scope or no-touch"
+        )
+
     ignored_symlink_repo = root / "ignored-symlink"
     ignored_symlink_sessions = root / "ignored-symlink-sessions"
     repository(ignored_symlink_repo)

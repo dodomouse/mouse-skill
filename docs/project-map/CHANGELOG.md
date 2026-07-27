@@ -19,6 +19,69 @@
 
 ## 变更
 
+### 2026-07-27 — Wizard 3.8 初始范围 ignored Dirty File 精确豁免
+
+```yaml
+commit: 尚未提交
+change_scope:
+  - wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py
+  - wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/scope_guard.py
+  - wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/verification_runtime.py
+  - wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/verification_gate_core.py
+  - test/test_wizard_scope_lock.py
+  - scripts/verification_deployed_copy_check.py
+  - wuyong-task-wizard/internal-runtime/scope-lock/README.md
+  - wuyong-task-wizard/SKILL.md
+  - wuyong-task-wizard/README.md
+  - wuyong-task-wizard/VERSION
+  - wuyong-task-wizard/skill.capability.json
+  - wuyong-skill-versions.md
+  - skill-map.md
+  - registry/wuyong-skill-capabilities.json
+  - docs/project-map/CODE_STRUCTURE_MAP.md
+  - docs/project-map/CODE_LOGIC_MAP.md
+  - docs/project-map/BUSINESS_FUNCTION_MAP.md
+  - docs/project-map/CHANGELOG.md
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: updated
+updated_maps:
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+accepted_contract:
+  - 初始具体路径或递归 expected_write_roots 中，Session baseline kind 为 ignored 的旧文件仍默认按 unauthorized_preexisting_dirty_file 阻断。
+  - 只有用户通过 authorize-dirty-waiver 接受当前完整内容，并形成 file、Acceptance、authorization reference、baseline/current fingerprint 绑定回执后，才可补足未预列 authorized_dirty_files 的授权。
+  - 未预列 authorized_dirty_files 的补授权例外不适用于 tracked/untracked；初始范围外、no_touch、未知 Acceptance、非当前 Changed File、过期或伪造回执继续 fail closed。
+  - ignored 文件不从监控中移除，仍进入 Changed Files、Scope Map、Acceptance、预算、task_diff_sha256 与 Verification。
+  - stateless evaluate 不信任 payload 自报的 ignored 分类；Verification Runtime/Gate 只通过 same-process live audit capability 绑定该分类、waiver 与当前指纹。
+  - Unicode NFC/NFD 等价路径统一比较，删除态使用 missing 指纹；no_touch 与内容变化继续 fail closed。
+  - Runtime Foundation 中 scope_guard.py 是 canonical 实现的逐字部署副本。
+verification:
+  - "TDD RED：新增真实 Git ignored Dirty File 场景后，旧实现唯一失败为精确 waiver 无法解除初始范围阻断。"
+  - "TDD GREEN：python3 test/test_wizard_scope_lock.py：PASS；覆盖默认阻断、live ignored waiver、删除态 missing 指纹、Unicode NFC/NFD no_touch、范围外/伪造 stateless payload fail closed。"
+  - "Scope Guard internal selftest、runtime sync --check、Wizard Scope Lock wrapper selftest：PASS。"
+  - "verification_deployed_copy_check.py、run_verification_gate_selftest.py：PASS；覆盖 live ignored 分类投影、same-process capability、caller-forged 分类/waiver 和投影篡改阻断。"
+  - "版本、skill-map、capability schema/sync、生成 registry、trigger/routing、三张工程地图：PASS；Wizard SKILL.md 为硬上限 300 行。"
+  - "Python 3.11 quick：72 PASS、3 SKIP、0 FAIL；SKIP 为未安装可选 CodexMgr API 测试依赖。"
+  - "Python 3.11 full：146 PASS、5 SKIP、0 FAIL；额外 SKIP 为未配置 Chrome access E2E 与 macOS 上的 Windows installer 测试。"
+  - "独立安全复审：stateless 伪造、Verification 断链、Unicode no_touch、删除态和 missing-reason 问题已关闭；无剩余 Critical/Important。"
+scope_decision:
+  status: in_scope
+  changed_files: 18
+  unmapped_files: 0
+  out_of_scope_files: 0
+  blocked_files: 0
+verification_decision:
+  status: PASS
+  waived_by_user: false
+  failed_checks: 0
+map_notes:
+  - "没有增加、删除、移动文件或改变模块拓扑；CODE_STRUCTURE_MAP.md 仅同步 Wizard 3.8 版本事实。"
+```
+
 ### 2026-07-27 — Wizard 3.7 关键决策与任务范围符合度
 
 ```yaml

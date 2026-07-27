@@ -259,15 +259,28 @@ def _verification_context_sha256(payload: Mapping[str, Any]) -> str:
     receipts, current_file_fingerprints, errors = _dirty_patch_waiver_context(
         payload
     )
-    if not receipts and not current_file_fingerprints and not errors:
+    preexisting_ignored_files = sorted(
+        {
+            _text(item)
+            for item in _list(payload.get("preexisting_ignored_files"))
+            if _text(item)
+        }
+    )
+    if (
+        not receipts
+        and not current_file_fingerprints
+        and not errors
+        and not preexisting_ignored_files
+    ):
         return base_sha256
     return trusted_runner.canonical_json_sha256(
         {
-            "domain": "wuyong-verification-context-dirty-patch-waiver-v1",
+            "domain": "wuyong-verification-context-dirty-patch-waiver-v2",
             "base_verification_context_sha256": base_sha256,
             "dirty_patch_waivers": receipts,
             "current_file_fingerprints": current_file_fingerprints,
             "dirty_patch_waiver_receipt_errors": errors,
+            "preexisting_ignored_files": preexisting_ignored_files,
         }
     )
 
@@ -292,7 +305,10 @@ def _live_audit_waiver_projection(
     }
     actual_diff = audit.get("actual_diff")
     current_states = (
-        actual_diff.get("current_file_states")
+        (
+            actual_diff.get("task_changed_file_states")
+            or actual_diff.get("current_file_states")
+        )
         if isinstance(actual_diff, Mapping)
         else {}
     )
@@ -325,10 +341,25 @@ def _issue_live_scope_audit_capability(
         raise ValueError("live Scope audit contract mismatch")
     receipts, fingerprints, errors = _dirty_patch_waiver_context(payload)
     audit_receipts, audit_fingerprints = _live_audit_waiver_projection(audit)
+    payload_ignored = sorted(
+        {
+            _text(item)
+            for item in _list(payload.get("preexisting_ignored_files"))
+            if _text(item)
+        }
+    )
+    audit_ignored = sorted(
+        {
+            _text(item)
+            for item in _list(audit.get("preexisting_ignored_files"))
+            if _text(item)
+        }
+    )
     if (
         errors
         or receipts != audit_receipts
         or fingerprints != audit_fingerprints
+        or payload_ignored != audit_ignored
     ):
         raise ValueError("live Scope audit waiver projection mismatch")
     capability = _LiveScopeAuditCapability(_SCOPE_AUDIT_CAPABILITY_SENTINEL)
@@ -641,13 +672,11 @@ def evaluate_verification_gate(
         current_file_fingerprints,
         dirty_patch_waiver_errors,
     ) = _dirty_patch_waiver_context(payload)
-    live_dirty_patch_waivers = bool(
-        dirty_patch_waivers
-        and _live_scope_audit_capability_valid(
-            live_scope_audit_capability,
-            payload,
-        )
+    live_scope_audit = _live_scope_audit_capability_valid(
+        live_scope_audit_capability,
+        payload,
     )
+    live_dirty_patch_waivers = bool(dirty_patch_waivers and live_scope_audit)
     scope_payload = {
         "primary_goal": _text(payload.get("primary_goal")) or "verification scope audit",
         "acceptance": criteria,
@@ -685,7 +714,14 @@ def evaluate_verification_gate(
     if "change_budget" in payload:
         scope_payload["change_budget"] = payload.get("change_budget")
     try:
-        scope_audit = scope_guard.evaluate_scope_lock(scope_payload)
+        scope_audit = scope_guard.evaluate_scope_lock(
+            scope_payload,
+            trusted_preexisting_ignored_files=(
+                _list(payload.get("preexisting_ignored_files"))
+                if live_scope_audit
+                else []
+            ),
+        )
     except (TypeError, ValueError) as exc:
         scope_audit = {
             "status": "blocked",

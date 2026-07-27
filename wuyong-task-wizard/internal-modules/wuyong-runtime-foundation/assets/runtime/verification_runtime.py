@@ -865,7 +865,10 @@ def _scope_audit_waiver_context(
     actual_diff = audit.get("actual_diff")
     if not isinstance(actual_diff, Mapping):
         actual_diff = {}
-    raw_states = actual_diff.get("current_file_states")
+    raw_states = (
+        actual_diff.get("task_changed_file_states")
+        or actual_diff.get("current_file_states")
+    )
     if not isinstance(raw_states, Mapping):
         raw_states = {}
     current_file_fingerprints: dict[str, str] = {}
@@ -938,15 +941,28 @@ def _verification_context_sha256(payload: Mapping[str, Any]) -> str:
         payload.get("current_file_fingerprints") or {}
     )
     errors = list(payload.get("dirty_patch_waiver_receipt_errors") or [])
-    if not receipts and not current_file_fingerprints and not errors:
+    preexisting_ignored_files = sorted(
+        {
+            str(item).strip()
+            for item in payload.get("preexisting_ignored_files") or []
+            if isinstance(item, str) and item.strip()
+        }
+    )
+    if (
+        not receipts
+        and not current_file_fingerprints
+        and not errors
+        and not preexisting_ignored_files
+    ):
         return base_sha256
     return trusted_command_runner.canonical_json_sha256(
         {
-            "domain": "wuyong-verification-context-dirty-patch-waiver-v1",
+            "domain": "wuyong-verification-context-dirty-patch-waiver-v2",
             "base_verification_context_sha256": base_sha256,
             "dirty_patch_waivers": receipts,
             "current_file_fingerprints": current_file_fingerprints,
             "dirty_patch_waiver_receipt_errors": errors,
+            "preexisting_ignored_files": preexisting_ignored_files,
         }
     )
 
@@ -1002,6 +1018,9 @@ def _apply_audit_to_payload(
             "no_touch": deepcopy(contract.get("no_touch") or []),
             "preexisting_dirty_files": list(
                 audit.get("preexisting_dirty_files") or []
+            ),
+            "preexisting_ignored_files": list(
+                audit.get("preexisting_ignored_files") or []
             ),
             "authorized_dirty_files": deepcopy(
                 contract.get("authorized_dirty_files") or []

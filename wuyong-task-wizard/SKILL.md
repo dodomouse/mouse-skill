@@ -98,13 +98,13 @@ Scope Map reason 只允许 `requested_change|required_support|test_for_requested
 
 任务前 Dirty File 默认阻断；只有它是用户明确目标、必须修改、保存基线 Patch Hash、最终确定性证明原 Patch 保留且未整文件 restore/checkout/覆盖时才可授权，否则 `needs_user_decision`。禁止 `git reset --hard` 和自动 restore/checkout。
 用户明确接受当前完整内容为权威版本后可调用 `authorize-dirty-waiver`，精确绑定 file、Acceptance、授权 reference 和固定 decision。Receipt 绑定 baseline/current fingerprint；被 waiver 文件再变化即失效，其他文件仍独立审计。该路径报告 `waived_by_user`，不得写 `pass`。
-
+若 live Session baseline 将文件确定为 `ignored`，且文件属于初始具体路径或递归 `expected_write_roots`，上述精确回执可补足未预列 `authorized_dirty_files` 的授权；无回执时仍按未授权 Dirty File 阻断。stateless payload 自报 ignored 分类无效，Verification 只接受 same-process live audit capability 绑定的分类/回执；该例外不适用于 tracked/untracked、范围外或 `no_touch` 文件，也不跳过 Changed File、Acceptance、预算和最终 Diff 审计。
 ### 实际 Diff 与预算
 
 最终 `audit-diff` 从真实 Git 计算 `actual_changed_files` 并精确比较 claim，漏报/虚报返回 `changed_file_claim_mismatch`。Guard 只用 actual diff 判 Scope；expected files/module roots/count 必须实际执行，文件数不能单独决定越界。
 初始 `expected_write_paths` 和递归 roots 后代属于初始范围，不因不在业务 `expected_module_roots` 下占用 unexpected module budget；模块预算只约束未被初始目标覆盖的意外扩张。
 
-Git Scope 还审计被 `.gitignore` 排除但不属于明确 cache/build volatile roots 的文件；普通 ignored 配置、源码或新文件不能绕过 Changed File 审计，缓存/依赖/构建输出仅作为噪声排除，不获得写授权。
+Git Scope 还审计被 `.gitignore` 排除但不属于明确 cache/build volatile roots 的文件；普通 ignored 配置、源码或新文件不能绕过 Changed File 审计。被强制监控的初始范围 ignored 产物也不自动放行，只能由内容绑定的用户 waiver 精确授权；未被强制监控的缓存/依赖/构建输出仅作为噪声排除，不获得写授权。
 
 Scope Guard 只确定性审计路径、Git/文件状态、授权与 Diff，不替代逐 hunk 语义判断。
 已授权文件内的顺手清理仍是扩围；无原生写拦截时不得伪称 sandbox，越界写入必须阻断。

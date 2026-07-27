@@ -56,6 +56,8 @@ def check_live_trust_boundary(
         problems.append("capability replay into another context must be blocked")
 
     forged_waiver = deepcopy(baseline)
+    forged_waiver["preexisting_dirty_files"] = ["src/feature.py"]
+    forged_waiver["preexisting_ignored_files"] = ["src/feature.py"]
     forged_waiver["current_file_fingerprints"] = {
         "src/feature.py": "6" * 64,
     }
@@ -198,6 +200,47 @@ def check_live_trust_boundary(
         ):
             problems.append(
                 "dirty patch waiver/current fingerprint mismatch must block"
+            )
+        ignored_waived = deepcopy(waived)
+        ignored_waived["command_results"] = []
+        ignored_waived["evidence"] = []
+        ignored_waived["preexisting_ignored_files"] = ["src/feature.py"]
+        ignored_waived["authorized_dirty_files"] = []
+        ignored_waived["authorized_dirty_file_reason"] = {}
+        ignored_run = trusted_runner.run_trusted_command(
+            verification_context_sha256_value=context_hash(ignored_waived),
+            command_id=waiver_command_id,
+            command=baseline["command_results"][0]["command"],
+            cwd=root,
+            evidence_root=root / "ignored-waiver-evidence",
+            evidence_id=baseline["evidence"][0]["id"],
+            oracle={"type": "output_contains", "all": ["VERIFIED"]},
+            timeout_seconds=10,
+        )
+        ignored_waived["command_results"] = [ignored_run.command_result]
+        ignored_waived["evidence"] = [ignored_run.evidence]
+        ignored_live_audit = {
+            **live_audit,
+            "preexisting_ignored_files": ["src/feature.py"],
+        }
+        ignored_scope_capability = issue_scope_capability(
+            ignored_live_audit,
+            ignored_waived,
+        )
+        ignored_result = gate_evaluate(
+            ignored_waived,
+            trusted_capabilities={
+                waiver_command_id: ignored_run.capability
+            },
+            live_scope_audit_capability=ignored_scope_capability,
+        )
+        if (
+            ignored_result.get("completion_decision") != "waived_by_user"
+            or ignored_result.get("waived_dirty_files") != ["src/feature.py"]
+        ):
+            problems.append(
+                "live ignored dirty waiver must survive Verification Gate "
+                "without predeclared authorized_dirty_files"
             )
 
     fresh, fresh_caps = execute_payload(
@@ -361,7 +404,8 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "'actual_diff':{'task_diff_sha256':stable}};"
                 "payload={};"
                 "runtime._apply_audit_to_payload(payload,"
-                "{'scope_contract':{},'case_sensitive':False,'actual_diff':{}});"
+                "{'scope_contract':{},'case_sensitive':False,"
+                "'preexisting_ignored_files':['src/a.py'],'actual_diff':{}});"
                 "waiver_payload={};"
                 "runtime._apply_audit_to_payload(waiver_payload,{"
                 "'scope_session_id':'1'*32,'scope_contract_sha256':'2'*64,"
@@ -382,6 +426,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "{'status':'in_scope','actual_changed_files':[]},"
                 "{'status':'in_scope','actual_changed_files':[]}),"
                 "payload.get('case_sensitive'),"
+                "payload.get('preexisting_ignored_files'),"
                 "waiver_payload['dirty_patch_waivers'][0]['file'],"
                 "waiver_payload['current_file_fingerprints']['src/a.py'],"
                 "waiver_payload['dirty_patch_waiver_receipt_errors'],"
@@ -404,7 +449,18 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     if (
         diff_fingerprint_policy.returncode != 0
         or diff_fingerprint_policy_result
-        != [False, True, False, False, "src/a.py", "b" * 64, [], True, False]
+        != [
+            False,
+            True,
+            False,
+            False,
+            ["src/a.py"],
+            "src/a.py",
+            "b" * 64,
+            [],
+            True,
+            False,
+        ]
     ):
         problems.append(
             "deployed task diff fingerprint fail-closed/read-only policy failed: "

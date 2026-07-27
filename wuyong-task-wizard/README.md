@@ -100,6 +100,13 @@ Managed Workflow `max_iterations`。
 绕过 Guard，普通源码不能仅凭 `required_support` 自动扩展。Direct Execution 不生成
 任务号、Artifact、Worktree 或完整 Slice Contract。
 
+初始具体路径或递归写入根中任务前已存在的 ignored 文件仍默认按 Dirty File 阻断；
+只有用户用 `authorize-dirty-waiver` 接受当前完整内容并形成 baseline/current 指纹绑定
+回执后才能继续。该窄例外不适用于 tracked/untracked、范围外或 `no_touch` 文件，且不
+跳过 Changed Files、Acceptance、预算或最终 Diff 审计。ignored 分类只来自 live
+Session baseline；Verification Gate 通过 same-process capability 绑定分类、回执和
+当前指纹，stateless payload 不能自报放行。
+
 Scope Contract 可选记录 `primary_output`、`in_scope`、`out_of_scope`、`constraints`、
 `assumptions` 和 `resolved_decisions`，并绑定同一摘要。第一次写入后目标、Acceptance
 和非目标不得静默变化；获批扩围只能更新既有 Session。

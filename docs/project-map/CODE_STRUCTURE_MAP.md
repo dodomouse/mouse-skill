@@ -81,7 +81,7 @@ flowchart TD
 
 | Skill | 版本 | 结构角色 | 主要实现路径 | 证据 |
 | --- | --- | --- | --- | --- |
-| `wuyong-task-wizard` | 3.7 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
+| `wuyong-task-wizard` | 3.8 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
 | `wuyong-task-resume` | 0.1 | 唯一公开工程任务恢复别名；只读归一化回 Wizard | `wuyong-task-resume/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
 | `wuyong-habit-ultra` | 1.1 | Ultra 并行偏好兼容 modifier | `wuyong-habit-ultra/` | `E-SKILL-REGISTRY` |
 | `wuyong-code-map` | 0.9 | 确定性代码图谱领域能力 | `wuyong-code-map/` | `E-CODE-MAP` |

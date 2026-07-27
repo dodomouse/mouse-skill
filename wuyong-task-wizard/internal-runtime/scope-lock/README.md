@@ -31,6 +31,12 @@ POSIX 路径；绝对路径和 `..` 被拒绝。大小写语义来自仓库 `cor
 最终 `actual_changed_files` 由当前 Git 状态与基线指纹计算。任务前 Dirty File 未变化时
 不算本任务 Diff；被修改时默认阻断。明确目标 Dirty File只有在授权原因存在、基线
 Patch 原子仍是最终 Patch 的子集时才能通过，否则返回 `needs_user_decision`。
+任务开始时已存在的 ignored 文件也遵循默认阻断；只有它属于初始具体路径或递归写入根，
+且用户通过 `authorize-dirty-waiver` 接受其当前完整内容后，才可按绑定指纹继续审计。
+这不是 ignored/build 全局放行，文件仍进入 Changed Files、Acceptance、预算与
+`no_touch` 检查。ignored 分类只取自 live Scope Session baseline；stateless
+`evaluate` payload 自报的分类无效，Verification Gate 也只接受 same-process live audit
+capability 绑定的投影。路径比较统一为 Unicode NFC，防止规范等价路径绕过 `no_touch`。
 
 `expected_write_roots` 的每项必须显式声明 `recursive=true`。它是递归的初始写授权和
 持续监控根：根内后代无需逐文件补做 `authorize-path`，但每个真实 Changed File 仍须
@@ -98,14 +104,20 @@ budget 或触发 `outside_expected_module_roots`。模块预算只约束未被�
 }
 ```
 
-该命令只适用于 Session baseline 已记录、合同已授权且属于初始具体路径或递归
-`expected_write_roots` 的 Dirty File；`no_touch`、未知 Acceptance、非当前 Changed File
-或未授权路径均拒绝。回执绑定 `baseline_fingerprint`、`current_fingerprint` 和
+该命令只适用于 Session baseline 已记录且属于初始具体路径或递归
+`expected_write_roots` 的 Dirty File。普通 tracked/untracked Dirty File 仍必须在合同的
+`authorized_dirty_files` 中带非空原因；baseline kind 为 `ignored` 的文件可由本命令的
+精确用户决策补足该项授权，但不能改变其 ignored 分类或跳过其他审计。
+`no_touch`、未知 Acceptance、非当前 Changed File 或初始范围外路径均拒绝。
+回执绑定 `baseline_fingerprint`、`current_fingerprint` 和
 `task_diff_sha256`，其中 task Diff 只记录签发时 provenance；只有完全相同的请求与该
-Dirty File 内容状态可以幂等重放。被 waiver 的文件内容随后变化时，旧回执立即失效并
-fail closed；当前 Session 不得覆盖旧回执，必须在新的可信任务基线中让用户基于新状态
-重新明确决策。其他任务文件变化不使本回执失效，仍由各自 Scope Map 和全局
-`task_diff_sha256` 审计。
+Dirty File 内容状态可以幂等重放。当前 fingerprint 与回执不一致期间，旧回执失效并
+fail closed；Scope Guard 是快照审计，不能证明两次 audit 之间是否出现过又恢复的中间
+状态。若当前内容不是用户已接受的精确 fingerprint，必须在新的可信任务基线中让用户
+基于新状态重新明确决策。其他任务文件变化不使本回执失效，仍由各自 Scope Map 和
+全局 `task_diff_sha256` 审计。
+删除态使用确定性的 `missing` current fingerprint，因此删除初始 ignored 目标同样可以
+被精确确认，并由后续内容变化规则约束。
 合法回执只让 Scope 审计以 `dirty_patch_waived_by_user` 继续，不证明原 Patch 被保留；
 对外和最终验收必须明确报告 `waived_by_user`，不得改写成 `pass` 或
 `original patch preserved`。

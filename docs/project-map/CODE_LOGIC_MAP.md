@@ -90,8 +90,11 @@ create-session
   → 若用户接受任务前 Dirty File 的当前内容：
        authorize-dirty-waiver
        → 绑定 file + Acceptance + authorization reference + baseline/current fingerprint
+       → baseline kind=ignored 且属于初始具体路径/递归根时，可精确补足未预列 dirty 授权
   → audit-diff
   → 比较 actual changed files、claimed files、scope map、Dirty 原子、waiver receipt 与预算
+  → Verification Runtime 投影 live baseline ignored 分类
+  → same-process capability 绑定分类、waiver、当前指纹与 Verification context 后二次审计
 ```
 
 状态与失败语义：
@@ -109,6 +112,12 @@ create-session
 该文件自身 fingerprint 变化即失效；其他合法任务文件变化不使 receipt 失效，但仍进入
 完整任务 Diff 与 Verification context。Verification 只接受同一进程 live Scope audit
 产生的精确 receipt 投影，调用方预载或拼装 receipt 必须 fail closed。
+Session baseline 为 `ignored` 的初始目标必须先保持 `unauthorized_preexisting_dirty_file`
+阻断；只有内容绑定的用户回执才解除该行阻断。tracked/untracked、初始范围外和
+`no_touch` 不共享此例外，ignored 文件也继续参与所有 Diff 与映射审计。
+stateless `evaluate` 不信任 payload 自报的 ignored 分类；Verification Gate 仅把 live
+Scope audit capability 绑定的分类传入可信参数。路径键按 Unicode NFC 比较，删除态以
+`missing` 指纹进入同一回执协议。
 上述任务合同字段进入 `scope_contract_sha256`。第一次写入后不得静默改变目标、
 Acceptance 或非目标；用户批准扩围后只能以 CAS 更新既有 Session，不能新建 Session
 绕过。Scope Lock 使用仓库外 canonical repository index 跨任意 `session_root` 维持
