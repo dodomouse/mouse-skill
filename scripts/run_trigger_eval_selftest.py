@@ -22,6 +22,7 @@ SELF_REFERENTIAL_PATTERNS = (
 
 NORMALIZATION_TARGETS = {
     "wuyong-task-wizard": ("task-wizard", None, None),
+    "wuyong-task-resume": ("task-wizard+route_modifier=project-resume", "project-resume", None),
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map", None),
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
     "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),

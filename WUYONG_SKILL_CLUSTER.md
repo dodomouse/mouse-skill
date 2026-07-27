@@ -36,6 +36,11 @@ $wuyong-task-wizard <task>
 5. Verification Gate
 6. Final Reporting
 
+唯一公开工程任务恢复别名是 `$wuyong-task-resume [<task_id>]`。它只读消费当前项目
+canonical snapshot，并归一化回 Wizard resume/preflight；不建立第二套生命周期，也不
+替代 Codex 原生 `/resume`。宿主从当前 workspace 解析内部 wrapper 的 implementation
+root 与 project slug，不把实现参数暴露为用户必须记忆的调用合同。
+
 Wizard 不规定模型如何推理、调试或编写代码，也不因任务进入 Wizard 就自动创建计划、
 任务编号、持久化目录、reviewer、worktree 或 agent cohort。
 
@@ -70,6 +75,13 @@ Changed File 和绑定文件状态的 `task_diff_sha256` 从实际 Git Diff 计�
 Acceptance，调用者 Claim 不能替代事实。
 普通 `required_support` 不自动扩展生产源码。该合同不创建任务号、Artifact、Worktree
 或完整 Slice Contract。
+
+`expected_write_roots` 是递归初始授权和监控根，但始终服从 `no_touch`；初始具体路径
+及递归根内后代不消耗 unexpected module budget。用户明确接受某个任务前 Dirty File
+的当前内容时，Scope Session 必须签发绑定该文件 baseline/current fingerprint 的正式
+receipt，Verification 只接受同一 live audit 的 receipt，并把结论降级为
+`waived_by_user`。receipt 中的全局 Diff hash 仅作签发 provenance；该文件自身后续变化
+会使 receipt 失效，其他合法任务文件继续由完整任务 Diff 独立审计。
 
 仅当用户明确要求计划、任务跨仓库或多模块且边界复杂、存在高风险步骤、需要真实并行
 ownership、需要跨会话恢复，或长任务需要方向同步时，才显示简短计划。

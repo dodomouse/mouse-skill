@@ -16,6 +16,11 @@ ACTIVATION_TARGETS = {
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map", None),
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
     "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),
+    "wuyong-task-resume": (
+        "task-wizard+route_modifier=project-resume",
+        "project-resume",
+        None,
+    ),
     "wuyong-workflow-runtime": (
         "task-wizard+route_modifier=workflow-runtime",
         "workflow-runtime",
@@ -59,6 +64,77 @@ def main() -> int:
     resume = root.parse_activation_text("$wuyong-task-wizard 123456")
     if resume.get("task_no") != "123456" or resume.get("task_no_source") != "positional":
         problems.append("six-digit resume task number was not retained")
+
+    project_resume = root.parse_activation_text("$wuyong-task-resume task-alpha")
+    if project_resume.get("requested_modifiers") != ["project-resume"]:
+        problems.append("project resume alias must normalize to project-resume")
+    if project_resume.get("canonical_entry") != "wuyong-task-wizard":
+        problems.append("project resume alias must return to the canonical wizard")
+    if project_resume.get("task_id") != "task-alpha":
+        problems.append("project resume alias must retain its explicit safe task_id")
+    if project_resume.get("task_id_source") != "project-resume-positional":
+        problems.append("project resume task_id must identify its public alias source")
+    if project_resume.get("activation_error") is not None:
+        problems.append("valid project resume syntax must not report an activation error")
+    if project_resume.get("unknown_flags") != []:
+        problems.append("public project resume alias must not require wrapper implementation flags")
+
+    numeric_project_resume = root.parse_activation_text("$wuyong-task-resume 123456")
+    if numeric_project_resume.get("task_id") != "123456":
+        problems.append("numeric project resume task_id must remain project-local")
+    for legacy_field in (
+        "task_no",
+        "task_no_source",
+        "yongcodex_task_no",
+        "aiskill_task_no",
+    ):
+        if numeric_project_resume.get(legacy_field) is not None:
+            problems.append(
+                f"numeric project resume must clear legacy field {legacy_field}"
+            )
+    if numeric_project_resume.get("requested_modifiers") != ["project-resume"]:
+        problems.append("numeric project resume must retain only project-resume routing")
+
+    implicit_project_resume = root.parse_activation_text("$wuyong-task-resume")
+    if implicit_project_resume.get("task_id") is not None:
+        problems.append("project resume alias without task_id must retain canonical selection")
+    if implicit_project_resume.get("activation_error") is not None:
+        problems.append("project resume alias without task_id must remain valid")
+
+    longest_task_id = "t" + ("a" * 79)
+    longest_project_resume = root.parse_activation_text(
+        f"$wuyong-task-resume {longest_task_id}"
+    )
+    if longest_project_resume.get("task_id") != longest_task_id:
+        problems.append("project resume alias must accept the canonical 80-character task_id")
+
+    invalid_project_resumes = {
+        "$wuyong-task-resume ../task-alpha": "project-resume-invalid-task-id",
+        "$wuyong-task-resume task-alpha.": "project-resume-invalid-task-id",
+        "$wuyong-task-resume CON": "project-resume-invalid-task-id",
+        "$wuyong-task-resume --project-slug project-alpha": (
+            "project-resume-unexpected-arguments"
+        ),
+        "$wuyong-task-resume task-alpha extra": "project-resume-unexpected-arguments",
+        "$wuyong-task-resume task-alpha $wuyong-workflow-runtime": (
+            "project-resume-unexpected-arguments"
+        ),
+    }
+    for text, expected_error in invalid_project_resumes.items():
+        invalid = root.parse_activation_text(text)
+        if invalid.get("activation_error") != expected_error:
+            problems.append(
+                f"{text!r}: expected activation_error={expected_error!r}, "
+                f"got {invalid.get('activation_error')!r}"
+            )
+        if invalid.get("canonical_entry") is not None:
+            problems.append(f"{text!r}: invalid project resume syntax must fail closed")
+        if invalid.get("task_id") is not None:
+            problems.append(f"{text!r}: invalid project resume syntax must not retain task_id")
+        if invalid.get("requested_modifiers"):
+            problems.append(f"{text!r}: invalid project resume syntax must not route a modifier")
+        if invalid.get("normalization_status") != "blocked":
+            problems.append(f"{text!r}: invalid project resume syntax must report blocked")
 
     legacy = root.parse_activation_text("使用 Superpowers 完成任务")
     expected_legacy = {

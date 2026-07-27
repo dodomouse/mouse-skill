@@ -19,6 +19,7 @@ REQUIRED_SKILLS = {
     "wuyong-code-map",
     "wuyong-habit-ultra",
     "wuyong-loop-task",
+    "wuyong-task-resume",
     "wuyong-task-wizard",
     "wuyong-workflow-runtime",
 }
@@ -38,6 +39,11 @@ SKILL_TERMS = {
         "Optional Runtime Admission",
         "Verification Gate",
         "Final Reporting",
+    ),
+    "wuyong-task-resume": (
+        "project-local-only",
+        "single-snapshot",
+        "no-global-fallback",
     ),
     "wuyong-habit-ultra": (
         "canonical_skill: wuyong-habit",
@@ -104,7 +110,7 @@ class SkillFunctionContracts(unittest.TestCase):
             if isinstance(item, dict)
         }
         self.assertEqual(skills, REQUIRED_SKILLS)
-        self.assertEqual(registry.get("discoverable_skill_count"), 7)
+        self.assertEqual(registry.get("discoverable_skill_count"), 8)
         self.assertEqual(registry.get("public_entry"), "wuyong-task-wizard")
 
     def test_each_discoverable_skill_has_live_contract_and_validation(self) -> None:

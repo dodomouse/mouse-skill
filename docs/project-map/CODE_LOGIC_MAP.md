@@ -13,7 +13,13 @@ flowchart LR
     AB --> SL[Scope Lock / read-only boundary]
     SL --> ED{Execution Decision}
     ED -->|普通任务| DE[Native Direct Execution]
-    ED -->|显式复杂/恢复/loop| MW[Managed Workflow]
+    ED -->|显式复杂/恢复/loop| MA[Managed Admission]
+    MA -->|control-only| CNO[成功 no-op / 零持久化]
+    MA -->|blocked / route-not-ok| BFAIL[失败 / 零持久化]
+    MA -->|contract-required / full-runtime| AUTH[V9 route + admission 内部回执]
+    AUTH --> MW[Managed Workflow + 单快照]
+    CNO --> FR
+    BFAIL --> FR
     DE --> DIFF{本任务 actual_changed_files 非空?}
     MW --> DIFF
     DIFF -->|是| CIR[Change Impact Review]
@@ -40,7 +46,7 @@ flowchart LR
 | 入口 | `$wuyong-task-wizard <task>` |
 | 核心步骤 | 解析目标与 Acceptance → 风险/授权判断 → Direct 或 Managed → 测试/Review/并发决策 |
 | 默认分支 | 原生强 Agent Direct Execution |
-| 可选分支 | workflow、bounded loop、resume/takeover、真实独立 work units |
+| 可选分支 | workflow、bounded loop、`wuyong-task-resume`/takeover、真实独立 work units |
 | 输出 | 执行范围、实际结果、验证证据、最终状态 |
 | 失败边界 | 真实业务歧义、仓库外写入、凭据、生产、不可逆数据、付费服务、未授权 Git/发布 |
 
@@ -54,13 +60,16 @@ flowchart LR
 ```text
 create-session
   → 捕获真实 HEAD、Git -z 状态、Dirty Patch 指纹
-  → 绑定 expected paths / no_touch / Acceptance / change budget
+  → 绑定 expected paths / recursive expected roots / no_touch / Acceptance / change budget
   → 首次写入
   → 若出现预期外路径：
        普通生产/非确定性支持文件 → authorize-expansion（必须已有用户授权）
        所有预期外路径 → authorize-path（必须发生在写入前）
+  → 若用户接受任务前 Dirty File 的当前内容：
+       authorize-dirty-waiver
+       → 绑定 file + Acceptance + authorization reference + baseline/current fingerprint
   → audit-diff
-  → 比较 actual changed files、claimed files、scope map、Dirty 原子与预算
+  → 比较 actual changed files、claimed files、scope map、Dirty 原子、waiver receipt 与预算
 ```
 
 状态与失败语义：
@@ -72,6 +81,12 @@ create-session
 | `needs_user_decision` | Dirty File 无法证明原 Patch 保留或授权不完整 |
 | `changed_file_claim_mismatch` | 调用者声明与真实 Git Diff 不一致 |
 | `blocked` | no-touch、未授权写入、非法 reason/source 或其他不变量失败 |
+
+`expected_write_roots` 递归授权并监控后代，但不能覆盖 `no_touch`；初始具体路径和递归根
+后代不消耗 unexpected module budget。Dirty waiver receipt 只对绑定文件生效：
+该文件自身 fingerprint 变化即失效；其他合法任务文件变化不使 receipt 失效，但仍进入
+完整任务 Diff 与 Verification context。Verification 只接受同一进程 live Scope audit
+产生的精确 receipt 投影，调用方预载或拼装 receipt 必须 fail closed。
 
 地图维护文件属于 `AGENTS.md` 已授权的持续伴随范围：后续任务必须在第一次写入前，把
 `docs/project-map/CHANGELOG.md` 和受影响地图放入初始 Scope Lock，不能事后补授权。
@@ -91,7 +106,8 @@ create-session
       → pass：按用户授权决定是否发布 → 报告
 ```
 
-不创建任务号、持久化 context/artifact、完整 Slice Contract、worktree 或例行 reviewer；
+不加载 `wuyong-task-context`，不创建任务号、持久化 context/artifact、
+`snapshot/current-context.md`、完整 Slice Contract、worktree 或例行 reviewer；
 不逐阶段询问是否继续。普通只读分析、healthcheck、单 bug、小功能、单模块、文档和清晰的
 中等任务走此链。
 
@@ -108,8 +124,22 @@ create-session
 
 ```text
 显式 workflow / loop / resume / 多阶段长任务 / 多个独立 work units
+  → Workflow Admission（admission-before-artifact）
+      → control-only：成功 no-op，零写并报告
+      → blocked|route-not-ok：失败、零写并报告
+      → contract-required|full-runtime 且 task_persistence_required=true：继续
   → 编译 active-slice runtime contract
-  → 在 IMPLEMENTATION_ROOT 初始化 CONTEXT_ROOT / ARTIFACT_ROOT
+  → 加载 internal wuyong-task-context
+  → bridge 生成 checkpoint admission v1（checkpoint context 四参数 all-or-none）
+  → checkpoint driver v3 从 canonical state path 安全重读并验证 state/admission
+  → driver 自动物化 workflow checkpoint binding v1，绑定 workflow/run/slice/status/admission digest
+  → 可选 --workflow-binding 仅作 exact 一致性审计
+  → driver 复验 route/admission/binding/state
+  → authorize_managed_checkpoint(...) 生成绑定全链且不可持久化的内部 receipt
+  → save_snapshot(..., authorization=receipt) 复验 v4 全部 identity binding
+  → exclusive create 首个 project-local v4 current snapshot
+  → 后续 checkpoint 使用 revision + 完整 Markdown digest bound CAS 原子替换
+  → 每次 resume/list/validate 重新打开 canonical workflow state 并复验文件与身份
   → 物化 work unit、ownership、依赖、assignment identity
   → Runtime Foundation 执行受限 primitives / delegation / isolation
   → 持久化状态、Failure Fingerprint、证据链接
@@ -122,7 +152,48 @@ create-session
   → pass：按用户授权决定是否发布，再 Final Reporting
 ```
 
+`wuyong-task-resume` 是该链的只读公开恢复别名：它只从当前
+`IMPLEMENTATION_ROOT/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md`
+读取并校验 canonical 快照，然后把 payload 交回 Wizard preflight；它不直接保存、
+迁移或修复快照，也不读取原生 Codex session。
+
 该详细路径与本文件主生命周期使用同一套 Change Impact Review、地图同步和最终 Gate 语义。
+
+唯一 current snapshot 路径为
+`<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md`。
+每个 `snapshot/` 成功保存后只保留这一份文件；raw evidence 不进入 Markdown context。
+快照缺失、损坏、CAS 冲突、安全文件原语缺失或 workspace drift 未解决时恢复 fail
+closed。`large-playdown` / `takeover` 等 route 名称不自动触发写入。
+
+低层 direct save、CLI/JSON 传入 receipt、非工厂 receipt、non-managed snapshot 或
+project/task/root/route/admission/slice/workflow/run/state 任一绑定不一致均不得写入。
+Direct/control-only 不请求 authorization receipt，只走成功 no-op；blocked/route-not-ok
+返回失败且零写。snapshot 新写 schema 为 v4；v3 仅 resume/list/validate，下一次写必须
+用新的 v1 admission、driver 自动物化的 binding/v3 receipt 与 v3
+revision/full-digest CAS 迁移为 v4。生产调用方不手工构造 binding；
+`--workflow-binding` 仅在需要时提供 exact 一致性审计断言。
+
+canonical workflow state 的项目相对路径为
+`codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`。
+每次 resume/list/validate 都以 `O_NONBLOCK|O_NOFOLLOW` anchored descriptor 重新打开
+snapshot/state，读取前后校验 regular-file 类型、descriptor/path identity 与
+size/mtime/ctime；state 另检查 16 MiB 上限并从本次 bytes 重算 SHA-256。state 顶层
+workflow/run/slice 与 canonical path/bytes digest 同时进入
+binding/admission/snapshot/receipt 校验，因此跨 namespace replay 或替换 fail closed。
+
+domain-separated SHA-256 仅提供无密钥完整性关联，不是数字签名/HMAC，也不提供
+nonce/freshness。它不能单独认证整体可改写输入的攻击者或拒绝同一 exact binding 的旧
+packet；安全边界还依赖 canonical namespace、secure revalidation、进程内 receipt 与
+CAS，外部真实性需要可信签名/attestation。
+receipt 本身只是 fail-closed API discipline / accidental-misuse guard；它不是同进程
+tamper-resistant security capability，任意 Python introspection / `object.__setattr__`
+位于信任边界内。
+
+完成态实行双重 authority。workflow runtime 必须为 `status=closed_done` /
+`completion_decision=done`；snapshot 必须是 `status=completed|closed`，同时满足
+`validation.status=pass`、`validation.completion_decision=completed`、
+`validation.pending=[]`、`blockers=[]` 且 acceptance matrix 全部 `pass`，才能形成
+完成终态；任一侧单独成立都不足够。
 
 循环上限：
 
@@ -288,7 +359,7 @@ authority 只能来自宿主 attestation，不能由 CLI/JSON/SQLite 字段伪�
 
 | 对象 | 产生者 | 消费者 | 权威边界 |
 | --- | --- | --- | --- |
-| Scope Session | `scope_guard.py create-session` | authorize/audit/Verification | 临时、仓库外；绑定真实 Git 基线 |
+| Scope Session | `scope_guard.py create-session` | authorize/audit/Verification | 临时、仓库外；绑定真实 Git 基线、递归根、内容绑定 Dirty waiver receipt |
 | Slice/Work Unit | Workflow Runtime | Runtime Foundation、Verification | 只在 Managed Workflow；不等于完成 |
 | Evidence | 测试、日志、trace、静态扫描 | Verification/Review | raw 进 ARTIFACT_ROOT，summary/context 只存链接 |
 | Verification Decision | Verification Gate | Final Reporting、Publish Gate | 唯一完成依据 |

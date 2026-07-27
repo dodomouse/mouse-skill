@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from unittest import mock
 
 from verification_gate import trusted_runner
 
@@ -53,6 +54,151 @@ def check_live_trust_boundary(
     replay["acceptance_criteria"][0]["criterion"] = "different acceptance"
     if decision(replay, capabilities) != "blocked":
         problems.append("capability replay into another context must be blocked")
+
+    forged_waiver = deepcopy(baseline)
+    forged_waiver["current_file_fingerprints"] = {
+        "src/feature.py": "6" * 64,
+    }
+    forged_waiver["dirty_patch_waivers"] = [
+        {
+            "file": "src/feature.py",
+            "acceptance_id": "criterion-1",
+            "authorization_reference": "caller-forged",
+            "decision": "accept_current_content_as_authoritative",
+            "baseline_fingerprint": "5" * 64,
+            "current_fingerprint": "6" * 64,
+            "task_diff_sha256": forged_waiver["task_diff_sha256"],
+            "authorized_at": "2026-07-27T00:00:00Z",
+        }
+    ]
+    if decision(forged_waiver, capabilities) != "blocked":
+        problems.append(
+            "caller-forged dirty patch waiver must be blocked, not upgraded"
+        )
+
+    gate_evaluate = decision.__globals__.get("evaluate_verification_gate")
+    gate_globals = getattr(gate_evaluate, "__globals__", {})
+    context_hash = gate_globals.get("_verification_context_sha256")
+    issue_scope_capability = gate_globals.get(
+        "_issue_live_scope_audit_capability"
+    )
+    gate_scope_guard = gate_globals.get("scope_guard")
+    if (
+        not callable(context_hash)
+        or not callable(issue_scope_capability)
+        or gate_scope_guard is None
+    ):
+        problems.append("dirty patch waiver verification context helper is unavailable")
+    else:
+        waived = deepcopy(baseline)
+        waived["command_results"] = []
+        waived["evidence"] = []
+        waived["preexisting_dirty_files"] = ["src/feature.py"]
+        waived["authorized_dirty_files"] = ["src/feature.py"]
+        waived["authorized_dirty_file_reason"] = {
+            "src/feature.py": "user accepted current content",
+        }
+        waived["change_scope_map"][0][
+            "authorization_source"
+        ] = "explicit_user_scope"
+        waived["dirty_patch_preservation"] = {"src/feature.py": False}
+        waived["current_file_fingerprints"] = {
+            "src/feature.py": "6" * 64,
+        }
+        waived["dirty_patch_waivers"] = [
+            {
+                "file": "src/feature.py",
+                "acceptance_id": "criterion-1",
+                "authorization_reference": "user-confirmed-current-content",
+                "decision": "accept_current_content_as_authoritative",
+                "baseline_fingerprint": "5" * 64,
+                "current_fingerprint": "6" * 64,
+                "task_diff_sha256": waived["task_diff_sha256"],
+                "authorized_at": "2026-07-27T00:00:00Z",
+            }
+        ]
+        waiver_command_id = baseline["command_results"][0]["id"]
+        waiver_run = trusted_runner.run_trusted_command(
+            verification_context_sha256_value=context_hash(waived),
+            command_id=waiver_command_id,
+            command=baseline["command_results"][0]["command"],
+            cwd=root,
+            evidence_root=root / "waiver-evidence",
+            evidence_id=baseline["evidence"][0]["id"],
+            oracle={"type": "output_contains", "all": ["VERIFIED"]},
+            timeout_seconds=10,
+        )
+        waived["command_results"] = [waiver_run.command_result]
+        waived["evidence"] = [waiver_run.evidence]
+        live_audit = {
+            "status": "in_scope",
+            "scope_session_id": waived["scope_session_id"],
+            "scope_contract_sha256": waived["scope_contract_sha256"],
+            "actual_changed_files": ["src/feature.py"],
+            "scope_audit_dirty_patch_waivers": deepcopy(
+                waived["dirty_patch_waivers"]
+            ),
+            "actual_diff": {
+                "current_file_states": {
+                    "src/feature.py": {
+                        "fingerprint": waived[
+                            "current_file_fingerprints"
+                        ]["src/feature.py"],
+                    }
+                }
+            },
+        }
+        live_scope_capability = issue_scope_capability(live_audit, waived)
+        in_scope = {
+            "status": "in_scope",
+            "actual_changed_files": ["src/feature.py"],
+            "claimed_changed_files": ["src/feature.py"],
+            "blocked_files": [],
+            "unmapped_changed_files": [],
+            "scope_expansion_required_files": [],
+            "out_of_scope_files": [],
+        }
+        with mock.patch.object(
+            gate_scope_guard,
+            "evaluate_scope_lock",
+            return_value=in_scope,
+        ):
+            waived_result = gate_evaluate(
+                waived,
+                trusted_capabilities={
+                    waiver_command_id: waiver_run.capability
+                },
+                live_scope_audit_capability=live_scope_capability,
+            )
+            mismatched = deepcopy(waived)
+            mismatched["dirty_patch_waivers"][0][
+                "current_fingerprint"
+            ] = "7" * 64
+            mismatch_result = gate_evaluate(
+                mismatched,
+                trusted_capabilities={
+                    waiver_command_id: waiver_run.capability
+                },
+                live_scope_audit_capability=live_scope_capability,
+            )
+        if (
+            waived_result.get("completion_decision") != "waived_by_user"
+            or waived_result.get("waived_dirty_files") != ["src/feature.py"]
+            or any(
+                "raw_patch" in item
+                for item in waived_result.get("dirty_patch_waivers") or []
+            )
+        ):
+            problems.append(
+                "valid live dirty patch waiver must downgrade to patch-free "
+                "waived_by_user output"
+            )
+        if (
+            mismatch_result.get("completion_decision") != "blocked"
+        ):
+            problems.append(
+                "dirty patch waiver/current fingerprint mismatch must block"
+            )
 
     fresh, fresh_caps = execute_payload(
         root / "fresh-boundary",
@@ -131,7 +277,13 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     (root / "src" / "same-file.py").write_text(
         "value = 'baseline'\n", encoding="utf-8"
     )
-    for name in ("expanded.py", "forged-expansion.py", "missing-receipt.py"):
+    for name in (
+        "expanded.py",
+        "forged-expansion.py",
+        "missing-receipt.py",
+        "waived.py",
+        "waiver-companion.py",
+    ):
         (root / "src" / name).write_text(
             "value = 'baseline'\n", encoding="utf-8"
         )
@@ -203,12 +355,25 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "import json,sys;"
                 f"sys.path.insert(0,{str(deployed)!r});"
                 "import verification_runtime as runtime;"
+                "import verification_gate_core as core;"
                 "stable='a'*64;"
                 "base={'status':'in_scope','actual_changed_files':['src/a.py'],"
                 "'actual_diff':{'task_diff_sha256':stable}};"
                 "payload={};"
                 "runtime._apply_audit_to_payload(payload,"
                 "{'scope_contract':{},'case_sensitive':False,'actual_diff':{}});"
+                "waiver_payload={};"
+                "runtime._apply_audit_to_payload(waiver_payload,{"
+                "'scope_session_id':'1'*32,'scope_contract_sha256':'2'*64,"
+                "'baseline_head_sha':'3'*40,'actual_changed_files':['src/a.py'],"
+                "'actual_diff':{'task_diff_sha256':stable,"
+                "'current_file_states':{'src/a.py':{'fingerprint':'b'*64}}},"
+                "'scope_audit_dirty_patch_waivers':[{'file':'src/a.py',"
+                "'acceptance_id':'a','authorization_reference':'user-confirmed',"
+                "'decision':'accept_current_content_as_authoritative',"
+                "'baseline_fingerprint':'c'*64,'current_fingerprint':'b'*64,"
+                "'task_diff_sha256':stable,"
+                "'authorized_at':'2026-07-27T00:00:00Z'}]});"
                 "print(json.dumps(["
                 "runtime._verification_command_modified_scope(base,base),"
                 "runtime._verification_command_modified_scope("
@@ -216,7 +381,13 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                 "runtime._verification_command_modified_scope("
                 "{'status':'in_scope','actual_changed_files':[]},"
                 "{'status':'in_scope','actual_changed_files':[]}),"
-                "payload.get('case_sensitive')"
+                "payload.get('case_sensitive'),"
+                "waiver_payload['dirty_patch_waivers'][0]['file'],"
+                "waiver_payload['current_file_fingerprints']['src/a.py'],"
+                "waiver_payload['dirty_patch_waiver_receipt_errors'],"
+                "runtime._verification_context_sha256(waiver_payload)=="
+                "core._verification_context_sha256(waiver_payload),"
+                "'raw_patch' in waiver_payload['dirty_patch_waivers'][0]"
                 "]))"
             ),
         ],
@@ -232,7 +403,8 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         diff_fingerprint_policy_result = None
     if (
         diff_fingerprint_policy.returncode != 0
-        or diff_fingerprint_policy_result != [False, True, False, False]
+        or diff_fingerprint_policy_result
+        != [False, True, False, False, "src/a.py", "b" * 64, [], True, False]
     ):
         problems.append(
             "deployed task diff fingerprint fail-closed/read-only policy failed: "
@@ -243,7 +415,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         "from copy import deepcopy\n"
         "import json,sys\n"
         f"sys.path.insert(0,{str(deployed)!r})\n"
-        "import trusted_command_runner as runner\n"
+        "import verification_gate_core as gate\n"
         "base={\n"
         "'primary_goal':'goal',\n"
         "'acceptance_criteria':[{'id':'a','criterion':'criterion',"
@@ -267,17 +439,23 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         "'path_authorization_records':[{'file':'src/a.py',"
         "'acceptance_id':'a','prewrite_fingerprint':'clean'}],\n"
         "'dirty_patch_preservation':{'notes.txt':{'preserved':True}},\n"
+        "'dirty_patch_waivers':[{'file':'notes.txt','acceptance_id':'a',"
+        "'authorization_reference':'user-confirmed','decision':"
+        "'accept_current_content_as_authoritative','baseline_fingerprint':'6'*64,"
+        "'current_fingerprint':'7'*64,'task_diff_sha256':'5'*64,"
+        "'authorized_at':'2026-07-27T00:00:00Z'}],\n"
+        "'current_file_fingerprints':{'src/a.py':'8'*64,'notes.txt':'7'*64},\n"
         "'renamed_files':[{'old':'src/old.py','new':'src/a.py'}],\n"
         "'case_sensitive':True,\n"
         "}\n"
         "mutations={key:('changed' if isinstance(value,str) else "
         "False if isinstance(value,bool) else ['changed'] if isinstance(value,list) "
         "else {'changed':True}) for key,value in base.items()}\n"
-        "baseline=runner.verification_context_sha256(base)\n"
+        "baseline=gate._verification_context_sha256(base)\n"
         "missing=[]\n"
         "for key,value in mutations.items():\n"
         "    candidate=deepcopy(base); candidate[key]=value\n"
-        "    if runner.verification_context_sha256(candidate)==baseline:\n"
+        "    if gate._verification_context_sha256(candidate)==baseline:\n"
         "        missing.append(key)\n"
         "print(json.dumps(missing))\n"
     )
@@ -408,12 +586,22 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     scope_environment = dict(os.environ)
     scope_environment["WUYONG_SCOPE_SESSION_ROOT"] = str(session_root)
 
-    def create_scope_session(expected: list[str]) -> dict:
+    def create_scope_session(
+        expected: list[str],
+        *,
+        authorized_dirty_files: list[str] | None = None,
+    ) -> dict:
+        authorized_dirty_files = list(authorized_dirty_files or [])
         scope_contract = {
             "primary_goal": "deployed Scope Guard audit",
             "acceptance": [{"id": "deployed"}],
             "expected_write_paths": expected,
             "no_touch": ["vendor/"],
+            "authorized_dirty_files": authorized_dirty_files,
+            "authorized_dirty_file_reason": {
+                file: "user accepted current content"
+                for file in authorized_dirty_files
+            },
             "change_budget": {
                 "expected_files": expected,
                 "expected_module_roots": ["src"] if expected else [],
@@ -441,6 +629,223 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         if created.returncode != 0:
             raise RuntimeError(created.stdout or created.stderr)
         return json.loads(created.stdout)
+
+    (root / "src" / "waived.py").write_text(
+        "value = 'preexisting-user-change'\n",
+        encoding="utf-8",
+    )
+    waiver_session = create_scope_session(
+        ["src/waived.py", "src/waiver-companion.py"],
+        authorized_dirty_files=["src/waived.py"],
+    )
+    (root / "src" / "waived.py").write_text(
+        "value = 'accepted-authoritative-content'\n",
+        encoding="utf-8",
+    )
+    waiver_reference = "user-confirmed-authoritative-content"
+    waiver_authorization = subprocess.run(
+        [
+            sys.executable,
+            str(deployed / "scope_guard.py"),
+            "authorize-dirty-waiver",
+            "--scope-session-id",
+            waiver_session["scope_session_id"],
+            "--session-root",
+            str(session_root),
+            "--input-json",
+            json.dumps(
+                {
+                    "file": "src/waived.py",
+                    "acceptance_id": "deployed",
+                    "authorization_reference": waiver_reference,
+                    "decision": "accept_current_content_as_authoritative",
+                }
+            ),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=scope_environment,
+    )
+    if waiver_authorization.returncode != 0:
+        problems.append(
+            "deployed Scope Guard rejected valid dirty patch waiver: "
+            + waiver_authorization.stdout
+            + waiver_authorization.stderr
+        )
+    else:
+        (root / "src" / "waiver-companion.py").write_text(
+            "value = 'changed-after-waiver-authorization'\n",
+            encoding="utf-8",
+        )
+        waiver_contract = json.loads(json.dumps(contract))
+        waiver_contract.update(
+            {
+                "scope_session_id": waiver_session["scope_session_id"],
+                "scope_contract_sha256": waiver_session[
+                    "scope_contract_sha256"
+                ],
+                "claimed_changed_files": [
+                    "src/waived.py",
+                    "src/waiver-companion.py",
+                ],
+                "change_scope_map": [
+                    {
+                        "file": "src/waived.py",
+                        "acceptance_id": "deployed",
+                        "reason": "requested_change",
+                        "authorization_source": "explicit_user_scope",
+                    },
+                    {
+                        "file": "src/waiver-companion.py",
+                        "acceptance_id": "deployed",
+                        "reason": "requested_change",
+                        "authorization_source": "initial_scope_lock",
+                    },
+                ],
+            }
+        )
+        waiver_path = contract_root / "authorized-dirty-waiver-contract.json"
+        waiver_path.write_text(json.dumps(waiver_contract), encoding="utf-8")
+        waiver_run = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "foundationctl.py"),
+                "verification",
+                "run-and-evaluate",
+                "--contract",
+                str(waiver_path),
+                "--repository-root",
+                str(root),
+                "--cwd",
+                str(root),
+                "--format",
+                "json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        waiver_result = json.loads(waiver_run.stdout)
+        cleaned_waivers = waiver_result.get("dirty_patch_waivers") or []
+        if (
+            waiver_run.returncode == 0
+            or waiver_result.get("completion_decision") != "waived_by_user"
+            or waiver_result.get("waived_dirty_files") != ["src/waived.py"]
+            or len(cleaned_waivers) != 1
+            or cleaned_waivers[0].get("authorization_reference")
+            != waiver_reference
+            or set(cleaned_waivers[0])
+            != {
+                "file",
+                "acceptance_id",
+                "authorization_reference",
+                "decision",
+                "baseline_fingerprint",
+                "current_fingerprint",
+                "task_diff_sha256",
+                "authorized_at",
+            }
+        ):
+            problems.append(
+                "Verification must expose a cleaned dirty waiver and downgrade "
+                "the completion decision: "
+                + waiver_run.stdout
+            )
+
+    stale_session = create_scope_session(
+        ["src/waived.py"],
+        authorized_dirty_files=["src/waived.py"],
+    )
+    (root / "src" / "waived.py").write_text(
+        "value = 'second-authoritative-content'\n",
+        encoding="utf-8",
+    )
+    stale_authorization = subprocess.run(
+        [
+            sys.executable,
+            str(deployed / "scope_guard.py"),
+            "authorize-dirty-waiver",
+            "--scope-session-id",
+            stale_session["scope_session_id"],
+            "--session-root",
+            str(session_root),
+            "--input-json",
+            json.dumps(
+                {
+                    "file": "src/waived.py",
+                    "acceptance_id": "deployed",
+                    "authorization_reference": "user-confirmed-second-content",
+                    "decision": "accept_current_content_as_authoritative",
+                }
+            ),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=scope_environment,
+    )
+    if stale_authorization.returncode == 0:
+        (root / "src" / "waived.py").write_text(
+            "value = 'changed-after-waiver'\n",
+            encoding="utf-8",
+        )
+        stale_contract = json.loads(json.dumps(contract))
+        stale_contract.update(
+            {
+                "scope_session_id": stale_session["scope_session_id"],
+                "scope_contract_sha256": stale_session[
+                    "scope_contract_sha256"
+                ],
+                "claimed_changed_files": ["src/waived.py"],
+                "change_scope_map": [
+                    {
+                        "file": "src/waived.py",
+                        "acceptance_id": "deployed",
+                        "reason": "requested_change",
+                        "authorization_source": "explicit_user_scope",
+                    }
+                ],
+            }
+        )
+        stale_path = contract_root / "stale-dirty-waiver-contract.json"
+        stale_path.write_text(json.dumps(stale_contract), encoding="utf-8")
+        stale_run = subprocess.run(
+            [
+                sys.executable,
+                str(deployed / "foundationctl.py"),
+                "verification",
+                "run-and-evaluate",
+                "--contract",
+                str(stale_path),
+                "--repository-root",
+                str(root),
+                "--cwd",
+                str(root),
+                "--format",
+                "json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=scope_environment,
+        )
+        stale_result = json.loads(stale_run.stdout)
+        if (
+            stale_run.returncode == 0
+            or stale_result.get("completion_decision") != "blocked"
+        ):
+            problems.append(
+                "waived file fingerprint change must invalidate its receipt: "
+                + stale_run.stdout
+            )
+    else:
+        problems.append(
+            "could not construct stale dirty waiver regression: "
+            + stale_authorization.stdout
+            + stale_authorization.stderr
+        )
 
     def authorize_scope_expansion(
         session: dict,
@@ -1356,6 +1761,21 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     unknown_top = json.loads(json.dumps(contract))
     unknown_top["caller_result"] = "pass"
     invalid_contracts.append(("unknown top-level field", unknown_top))
+    forged_dirty_waiver = json.loads(json.dumps(contract))
+    forged_dirty_waiver["dirty_patch_waivers"] = [
+        {
+            "file": "src/feature.py",
+            "decision": "accept_current_content_as_authoritative",
+        }
+    ]
+    invalid_contracts.append(("preloaded dirty patch waiver", forged_dirty_waiver))
+    forged_current_fingerprint = json.loads(json.dumps(contract))
+    forged_current_fingerprint["current_file_fingerprints"] = {
+        "src/feature.py": "f" * 64,
+    }
+    invalid_contracts.append(
+        ("preloaded current file fingerprint", forged_current_fingerprint)
+    )
     command_alias = json.loads(json.dumps(contract))
     command_alias["commands"][0]["command"] = command_alias["commands"][0].pop(
         "argv"

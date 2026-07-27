@@ -476,7 +476,7 @@
         "control-plane",
         "closeout"
       ],
-      "version": "0.6",
+      "version": "0.8",
       "wizard_branches": [
         "code-analysis",
         "large-playdown",
@@ -560,7 +560,7 @@
         "large-playdown",
         "takeover"
       ],
-      "version": "0.15",
+      "version": "0.16",
       "wizard_branches": [
         "healthcheck",
         "bugfix",

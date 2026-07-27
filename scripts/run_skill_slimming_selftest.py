@@ -21,6 +21,7 @@ EXPECTED_SKILLS = {
     "wuyong-code-map",
     "wuyong-habit-ultra",
     "wuyong-loop-task",
+    "wuyong-task-resume",
     "wuyong-task-wizard",
     "wuyong-workflow-runtime",
 }
@@ -87,8 +88,8 @@ def validate() -> list[str]:
             "discoverable skills mismatch: "
             f"expected={sorted(EXPECTED_SKILLS)!r}, actual={sorted(registered_skills)!r}"
         )
-    if skill_registry.get("discoverable_skill_count") != 7:
-        problems.append("discoverable_skill_count must be 7")
+    if skill_registry.get("discoverable_skill_count") != 8:
+        problems.append("discoverable_skill_count must be 8")
 
     try:
         module_registry = load_json(MODULE_REGISTRY)
@@ -147,7 +148,7 @@ def main() -> int:
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1
-    print("PASS: strong-model skill slimming contract (7 skills, 29 modules)")
+    print("PASS: strong-model skill slimming contract (8 skills, 29 modules)")
     return 0
 
 

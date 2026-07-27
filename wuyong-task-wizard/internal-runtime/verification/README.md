@@ -41,15 +41,22 @@ python foundationctl.py \
 - opaque capability 只存在于执行和 Gate 所在的同一进程；JSON、artifact、worker、cache、自评和跨进程恢复不能携带完成权限。
 - 裸 `evaluate_verification_gate(payload)` 与根级 JSON Gate CLI 只能重新判定为 `unverified`，不能复用旧结果获得 `pass`。
 - Python `bool` 不能作为退出码；waiver 必须记录范围、原因和 `authorized_by=user`。
+  Dirty Patch waiver 还必须来自 `authorize-dirty-waiver` 的 Session receipt，并绑定
+  `baseline_fingerprint` 和当前 `current_fingerprint`；receipt 中的
+  `task_diff_sha256` 只保留签发时 provenance，当前完整任务 Diff 由 live audit 独立
+  审计。它只表示用户接受当前完整内容，相关文件必须报告 `waived_by_user`；不得写成
+  原 Patch 已保留或 Verification `pass`。
 - 有写入时合同提供 `scope_session_id`、Scope Contract Hash、
   `claimed_changed_files` 与扩展后的 `change_scope_map`；调用者不得提供
   `actual_changed_files`。实际文件来自 Scope Session 的 Git Diff。Gate 对写任务要求
   32 位小写十六进制 Session ID、64 位小写 Scope Contract / task diff Hash，以及合法
   baseline HEAD；任一缺失或格式非法都 fail closed。
-- execution contract 中的 `authorized_scope_expansions` 必须为空；授权路径与
-  `scope_expansion_authorizations` receipt 只能来自同一 Scope Session 的真实审计。
-  Verification Gate 会核对 receipt 中的文件、Acceptance 与用户授权引用，缺失或伪造
-  receipt 均阻断。
+- execution contract 中的 `authorized_scope_expansions` 必须为空；授权路径、
+  `scope_expansion_authorizations` 和 Dirty Patch waiver receipt 只能来自同一 Scope
+  Session 的实时审计。Verification Gate 拒绝调用者预载、复制或拼装 receipt，并核对
+  文件、Acceptance、用户授权引用与被 waiver 文件的当前内容指纹；缺失、陈旧或伪造
+  receipt 均阻断。其他文件变化不使该 receipt 失效，仍由各自 Scope Map 和全局
+  `task_diff_sha256` 审计。
 - 命令执行前先调用部署 Runtime 中的 `scope_guard.py audit-diff`；范围失败时不运行
   验证命令。命令后重新审计并比较稳定的 `actual_diff.task_diff_sha256`，新增 Lock File、
   Snapshot、生成代码，或继续改写同一个已授权文件时均返回
@@ -57,12 +64,16 @@ python foundationctl.py \
   没有 Changed Files 的只读验证兼容不提供该字段的 Runtime。
 - opaque capability 的 Verification Context Hash 绑定 Scope Session、Scope Contract、
   baseline HEAD、`task_diff_sha256`、actual/claimed Changed Files、预期路径、`no_touch`、
-  Dirty 授权、扩权 receipt、Scope Map 与 Change Budget；修改其中任一项都不能复用
-  capability。
+  Dirty 授权、Dirty waiver receipt、扩权 receipt、Scope Map 与 Change Budget；修改
+  其中任一项都不能复用 capability。Gate 只接受命令前、命令后 live audit 返回且仍与
+  当前 Session 内容绑定的 receipt；caller-provided receipt 没有完成权限。
 - `actual_changed_files` 与 Claim 不一致返回 `changed_file_claim_mismatch`。未映射、
   目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization source、未授权
   Material Expansion 或非 `in_scope` Guard 状态均不能返回 `pass`。
 - `allowed_paths` 是访问边界，不是任务范围；允许一个目录不授权修改该目录任意文件。
+- `expected_write_roots` 则是显式递归初始授权与监控根，但仍服从 `no_touch`、Acceptance
+  映射和 live audit；它不能覆盖目录级禁止项。具体 initial `expected_write_paths` 和
+  递归根内后代不会仅因位于业务 module roots 之外而消耗 unexpected module budget。
 
 文件：
 

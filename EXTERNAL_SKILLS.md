@@ -155,9 +155,19 @@ TACO 属于非 skill 外部项目：<https://github.com/multimodal-art-projectio
 - 官方仓库：<https://github.com/iwebercodes/ralph>
 - canonical identity：Python distribution `ralph-loop`，console entry point `ralph`
 - 当前审计版本：`0.6.0`；wheel SHA256 `b9e40c4b70e47e7ede8832f33f8c5962db5293a898ef7ca4d91b588ef4ea2a49`
-- 自动补装入口：根安装器逐个下载 manifest 中锁定的 10 个 `py3-none-any` wheel，逐一校验 SHA256，再在 `$CODEX_HOME/external-providers/ralph-loop/0.6.0` 创建专用 venv，以 `--no-index --no-deps` 从已验证的本地 wheel 闭包安装并执行 import + `ralph --version` 烟测。不会调用未锁定传递依赖，也不使用 `pip --user` fallback。
+- `ralph-loop` 是 optional compatibility dependency。根安装器默认只做 bounded metadata
+  detect：缺失或查询不可用时报告 `optional-unavailable`，不下载 wheel、不创建 venv、
+  不执行 `ralph`，也不阻断 repo-managed skill 安装。只有显式运行
+  `python3 scripts/external_dependency_bootstrap.py --mode ensure --provider ralph-loop`
+  才逐个下载 manifest 中锁定的 10 个 `py3-none-any` wheel、校验 SHA256，并在
+  `$CODEX_HOME/external-providers/ralph-loop/0.6.0` 创建专用 venv，以
+  `--no-index --no-deps` 从已验证的本地 wheel 闭包安装并执行 import +
+  `ralph --version` 烟测。不会调用未锁定传递依赖，也不使用 `pip --user` fallback。
 
-已存在且通过真实 `--version` 烟测的 canonical pipx / Python 安装只报告 equal/outdated/newer，不自动升级或覆盖；缺失时才创建上述隔离环境。仅 PATH 上存在同名 `ralph` 命令不能证明 identity。
+在显式 `--provider ralph-loop` ensure 中，已存在且通过真实 `--version` 烟测的
+canonical pipx / Python 安装只报告 equal/outdated/newer，不自动升级或覆盖；缺失时
+才创建上述隔离环境。默认 metadata detect 不创建环境。仅 PATH 上存在同名 `ralph`
+命令不能证明 identity。
 
 当前上游主要监督 Claude Code，因此 mouse-skill 只把 Ralph Loop 作为安装身份和 compatibility evidence；自动循环执行权属于 Wuyong workflow runtime，不能把 `ralph run` 自动接管 Codex。`JH427/ralph-codex` 是另一个项目，可作为外部参考，但不是本集成的 canonical provider，也不能用于满足 `ralph-loop` identity。
 

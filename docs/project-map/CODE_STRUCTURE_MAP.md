@@ -12,7 +12,23 @@ flowchart TD
     W --> IR[internal-runtime]
     W --> IM[29 个 internal modules]
     W --> WR[wuyong-workflow-runtime]
-    W --> DS[其他 6 个 discoverable skills]
+    WR --> TC[internal wuyong-task-context]
+    W --> V9[V9 route packet]
+    WR --> ADM[Managed admission decision]
+    V9 --> CA[checkpoint admission v1]
+    ADM --> CA
+    CA --> CD[checkpoint driver v3]
+    STATE --> CD
+    CD --> WB[自动物化 workflow checkpoint binding v1]
+    CD --> AUTH[ManagedCheckpointAuthorization]
+    WB --> AUTH
+    AUTH --> TC
+    TC --> SNAP[task namespace snapshot v4/current-context.md]
+    WR --> STATE[canonical workflow-state.json]
+    SNAP -. 每次引用复验 .-> STATE
+    W --> DS[其他 7 个 discoverable skills]
+    RES[wuyong-task-resume] --> W
+    RES -. 只读校验 .-> SNAP
     IR --> SG[Scope Lock]
     IR --> VG[Verification / Test Evidence]
     IM --> RF[Runtime Foundation]
@@ -34,11 +50,11 @@ flowchart TD
 | 区域 | 主要职责 | 依赖/下游 | 权威性 | 证据 | 置信度 |
 | --- | --- | --- | --- | --- | --- |
 | `README.md`、`AGENTS.md` | AI 导航、仓库级执行合同 | 所有维护任务 | 当前入口规范 | `E-ENTRY` | 已验证 |
-| `wuyong-*/` 根目录 | 7 个可发现、可安装 Skill 源码 | 安装器、registry、测试 | Skill 实现源 | `E-SKILL-REGISTRY` | 已验证 |
+| `wuyong-*/` 根目录 | 8 个可发现、可安装 Skill 源码 | 安装器、registry、测试 | Skill 实现源 | `E-SKILL-REGISTRY` | 已验证 |
 | `wuyong-task-wizard/` | 唯一公开入口及内部执行支撑 | internal runtime/modules、路由、模板 | 任务生命周期实现源 | `E-WIZARD` | 已验证 |
 | `wuyong-task-wizard/internal-runtime/` | Scope Lock、Test Evidence、Verification | 所有写任务和完成判定 | 确定性 Gate 实现 | `E-SCOPE`、`E-VERIFY` | 已验证 |
 | `wuyong-task-wizard/internal-modules/` | 29 个按 route/phase 懒加载的内部能力 | Wizard、Managed Workflow | Module 实现源 | `E-MODULE-REGISTRY` | 已验证 |
-| `wuyong-workflow-runtime/` | 显式复杂任务的持久化、恢复和有界循环 | Wizard、Runtime Foundation | Managed Workflow 实现源 | `E-WIZARD` | 已验证 |
+| `wuyong-workflow-runtime/` | admission 后的复杂任务持久化、恢复和有界循环 | Wizard、Task Context、Runtime Foundation | Managed Workflow 实现源 | `E-WIZARD` | 已验证 |
 | `scripts/` | registry、路由、安装、同步、检查和大量 selftest 入口 | 全仓验证、生成索引、CI | 根级自动化实现 | `E-VERIFY`、`E-TEST` | 已验证 |
 | `test/`、`selftests/` | Python 契约测试、行为套件、固定 fixture | Verification Gate、CI | 测试事实源 | `E-TEST` | 已验证 |
 | 各 Skill/Module 的 `scripts/`、`selftests/` | 组件局部实现和回归验证 | 根级检查编排 | 组件测试事实源 | `E-TEST` | 已验证 |
@@ -48,7 +64,11 @@ flowchart TD
 | `prompt-packs/`、`templates/`、`profiles/`、`playbooks/` | 可复用提示、模板、profile 和特定场景说明 | Wizard/internal modules | 支撑材料 | `E-WIZARD` | 已验证 |
 | `docs/`、`skill-map.md`、`WUYONG_SKILL_CLUSTER.md` | 现行架构和维护说明 | AI/维护者 | 人工同步视图 | `E-ENTRY` | 已验证 |
 | `external-projects/`、`upstream-audits/`、`EXTERNAL_SKILLS.md` | 第三方来源、审计和采纳结论 | no-vendor intake | 外部参考，不是执行源 | `E-EXTERNAL` | 已验证 |
-| `codex_context/`、`codex_artifact/` | Managed Workflow 的 context 和 raw artifact | resume、evidence links | 运行产物 | `E-WIZARD` | 已验证 |
+| `codex_context/<project_slug>/tasks/<task_id>/snapshot/` | admitted Managed Workflow 的唯一 current snapshot | Task Context、resume | 运行产物；每任务只保留 `current-context.md` | `E-WIZARD` | 已验证 |
+| `wuyong-workflow-runtime/templates/*checkpoint*.schema.json` | checkpoint admission v1 与 workflow binding v1 exact schema | bridge、driver、Task Context | project/root/task/route/slice/intent/decision 与 workflow/run/state 绑定合同；binding 由 driver 从 canonical state/admission 自动物化 | `E-WIZARD` | 合同已验证 |
+| `ManagedCheckpointAuthorization` | checkpoint driver v3 自动物化并校验 route/admission/binding/state 后产生的 snapshot write API receipt | checkpoint driver、snapshot engine | `--workflow-binding` 仅作可选 exact 审计；receipt 不可序列化/持久化，绑定完整 identity，仅是 accidental-misuse guard，不是同进程 security capability | `E-WIZARD` | 合同已验证 |
+| `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json` | Managed Workflow 的 canonical state artifact | Task Context resume/list/validate、Workflow Runtime | 顶层 workflow/run/slice 与 path/bytes digest 经 workflow binding、admission、snapshot/receipt 链校验 | `E-WIZARD` | 合同已验证 |
+| `codex_artifact/` | Managed Workflow 的 raw evidence/artifact | Evidence Links、Verification | 原始运行产物；不得嵌入 Markdown context | `E-WIZARD` | 已验证 |
 | `RELEASE_NOTES_*`、`output/` | 历史发布和报告 | 人工追溯 | 历史材料 | `E-ENTRY` | 已验证 |
 
 ## 可发现 Skill
@@ -57,11 +77,12 @@ flowchart TD
 
 | Skill | 版本 | 结构角色 | 主要实现路径 | 证据 |
 | --- | --- | --- | --- | --- |
-| `wuyong-task-wizard` | 3.3 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
+| `wuyong-task-wizard` | 3.5 | 唯一公开任务入口 | `wuyong-task-wizard/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
+| `wuyong-task-resume` | 0.1 | 唯一公开工程任务恢复别名；只读归一化回 Wizard | `wuyong-task-resume/` | `E-SKILL-REGISTRY`、`E-WIZARD` |
 | `wuyong-habit-ultra` | 1.1 | Ultra 并行偏好兼容 modifier | `wuyong-habit-ultra/` | `E-SKILL-REGISTRY` |
 | `wuyong-code-map` | 0.9 | 确定性代码图谱领域能力 | `wuyong-code-map/` | `E-CODE-MAP` |
 | `wuyong-business-map` | 0.4 | 业务知识治理领域能力 | `wuyong-business-map/` | `E-BUSINESS-MAP` |
-| `wuyong-workflow-runtime` | 2.1 | Managed Workflow modifier | `wuyong-workflow-runtime/` | `E-SKILL-REGISTRY` |
+| `wuyong-workflow-runtime` | 2.3 | Managed Workflow modifier；Foundation assignment identity 端到端绑定 | `wuyong-workflow-runtime/` | `E-SKILL-REGISTRY` |
 | `wuyong-loop-task` | 0.3 | bounded-loop 兼容 modifier | `wuyong-loop-task/` | `E-SKILL-REGISTRY` |
 | `wuyong-check-version` | 0.2 | 外置能力版本关系只读检查 | `wuyong-check-version/` | `E-SKILL-REGISTRY` |
 
@@ -119,6 +140,15 @@ registry 及各 `module.capability.json` 为准。
     → internal-runtime（授权/证据/完成 Gate）
     → 按需 internal modules
     → 可选 wuyong-workflow-runtime
+      → admitted persistence 时 internal wuyong-task-context
+        → checkpoint admission v1 + canonical workflow state
+          → checkpoint driver v3 自动物化 workflow checkpoint binding v1
+          → 可选 --workflow-binding 只作 exact 一致性审计
+        → authorize_managed_checkpoint(...bound identities...)
+          → ManagedCheckpointAuthorization
+            → save_snapshot(..., authorization=receipt)
+        → codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md（新写 v4；v3 只读并仅可 bound CAS 迁移）
+        → codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json
       → internal wuyong-runtime-foundation
 
 wuyong-skill-versions.md
@@ -141,6 +171,34 @@ internal-modules/registry.json
 - 生成 registry 不能反向覆盖版本 source of truth。
 - internal module 不得变成第二个公开 Skill 入口。
 - `wuyong-workflow-runtime` 和 modifier 必须回到 Wizard 生命周期。
+- Direct/non-managed 与 Managed `control-only` 是仅有的成功 no-op，均不得加载 Task
+  Context 或创建 snapshot；`blocked|route-not-ok` 是失败且零写。route 名称本身不是
+  持久化授权。
+- snapshot write authority 只能由 V9 managed route + admission 生成的
+  checkpoint admission v1，以及 driver v3 从 canonical state/admission 自动物化并
+  验证的 workflow binding v1 产生的
+  `ManagedCheckpointAuthorization` 提供；CLI/JSON、低层 direct save、非工厂 receipt、
+  non-managed snapshot 或 project/task/root/route/admission/workflow/run/slice/state
+  任一绑定不一致必须拒绝。
+- `--workflow-binding` 只是可选 exact 一致性审计输入；生产调用方不负责手工构造
+  binding，提供的审计对象与 driver 派生结果不一致时 fail closed。
+- admitted Managed Workflow 每个 task 只有一份
+  `snapshot/current-context.md`；新写 v4，v3 只允许 read/list/validate，并且仅可在新
+  bound receipt + revision/full-digest CAS 下迁移成 v4；快照不拥有完成权限。
+- 每次 resume/list/validate 都用 `O_NONBLOCK|O_NOFOLLOW` anchored descriptor 重新打开
+  current snapshot 与 canonical workflow state，执行类型、读取前后 identity 复验；
+  state 另执行 16 MiB 上限和 SHA-256 重算；state 顶层 workflow/run/slice 与
+  canonical path/bytes digest 通过 binding/admission/snapshot/receipt 链防止跨
+  project/task/route/slice/workflow/run/state namespace 重放。
+- domain-separated SHA-256 是无密钥完整性绑定，不是签名/HMAC，也没有 nonce/freshness
+  语义；同一 exact binding 的旧 packet 与能整体重写输入的攻击者不由 hash 单独解决，
+  还依赖 secure revalidation、进程内 receipt、CAS 或额外可信 attestation。
+- receipt 是 fail-closed API discipline / accidental-misuse guard，不是同进程
+  tamper-resistant capability；任意同进程 Python introspection / `object.__setattr__`
+  属于信任边界内并可能绕过封装。
+- 完成态必须通过双重 authority：workflow runtime 的 `closed_done` / `done` 与 snapshot
+  `status=completed|closed`、validation pass/completed、pending 与 blockers 为空且
+  acceptance matrix 全部 pass 必须同时成立。
 - Worker、CodexMgr、cache、计划和地图都不能拥有完成权限。
 - runtime context/artifact 不得成为源码或长期业务知识的默认事实源。
 

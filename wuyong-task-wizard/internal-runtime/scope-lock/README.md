@@ -15,6 +15,8 @@ authorize-path
   → 首次修改预期路径外文件前授权
 audit-diff
   → 真实 Git Diff、Claim、Acceptance、Dirty Patch 和预算审计
+authorize-dirty-waiver
+  → 用户决定接受当前内容后，把 Dirty File 当前指纹绑定到既有 Session，并记录签发时任务 Diff
 Verification Gate
   → 命令前审计 → 执行 → 命令后重新审计
 ```
@@ -27,6 +29,11 @@ POSIX 路径；绝对路径和 `..` 被拒绝。大小写语义来自仓库 `cor
 最终 `actual_changed_files` 由当前 Git 状态与基线指纹计算。任务前 Dirty File 未变化时
 不算本任务 Diff；被修改时默认阻断。明确目标 Dirty File只有在授权原因存在、基线
 Patch 原子仍是最终 Patch 的子集时才能通过，否则返回 `needs_user_decision`。
+
+`expected_write_roots` 的每项必须显式声明 `recursive=true`。它是递归的初始写授权和
+持续监控根：根内后代无需逐文件补做 `authorize-path`，但每个真实 Changed File 仍须
+映射 Acceptance 并进入完整 Diff 审计。`no_touch` 始终优先，不能被父级
+`expected_write_roots` 覆盖；目录根也不是仓库外写入、Git 发布或其他风险边界的通行证。
 
 ## 修改授权
 
@@ -58,7 +65,34 @@ Session。随后 `authorize-path` 和 `audit-diff` 只信任 Session 中的扩�
 
 `change_budget.expected_files` 必须与初始文件集合一致；
 `expected_module_roots`、`expected_module_count` 和 Material signals 都实际参与判定。
-文件数量本身仍只作为风险信号。
+具体列入初始 `expected_write_paths` 的文件和递归 `expected_write_roots` 内的后代已经是
+初始范围；它们不会仅因不位于业务 `expected_module_roots` 下而占用 unexpected module
+budget 或触发 `outside_expected_module_roots`。模块预算只约束未被任一初始目标覆盖的
+意外模块扩张；文件数量本身仍只作为风险信号。
+
+若 Dirty Patch 无法证明保留，只有用户明确决定接受该文件的**当前完整内容**为本任务
+权威版本时，才可调用 `authorize-dirty-waiver`。请求只接受：
+
+```json
+{
+  "file": "path/to/file",
+  "acceptance_id": "A1",
+  "authorization_reference": "user-turn:...",
+  "decision": "accept_current_content_as_authoritative"
+}
+```
+
+该命令只适用于 Session baseline 已记录、合同已授权且属于初始具体路径或递归
+`expected_write_roots` 的 Dirty File；`no_touch`、未知 Acceptance、非当前 Changed File
+或未授权路径均拒绝。回执绑定 `baseline_fingerprint`、`current_fingerprint` 和
+`task_diff_sha256`，其中 task Diff 只记录签发时 provenance；只有完全相同的请求与该
+Dirty File 内容状态可以幂等重放。被 waiver 的文件内容随后变化时，旧回执立即失效并
+fail closed；当前 Session 不得覆盖旧回执，必须在新的可信任务基线中让用户基于新状态
+重新明确决策。其他任务文件变化不使本回执失效，仍由各自 Scope Map 和全局
+`task_diff_sha256` 审计。
+合法回执只让 Scope 审计以 `dirty_patch_waived_by_user` 继续，不证明原 Patch 被保留；
+对外和最终验收必须明确报告 `waived_by_user`，不得改写成 `pass` 或
+`original patch preserved`。
 
 ## CLI
 
@@ -72,6 +106,10 @@ python3 scope_guard.py authorize-expansion \
 python3 scope_guard.py authorize-path \
   --scope-session-id <id> --input-file <path-authorization.json>
 
+python3 scope_guard.py authorize-dirty-waiver \
+  --scope-session-id <id> \
+  --input-json '{"file":"path/to/file","acceptance_id":"A1","authorization_reference":"user-turn:...","decision":"accept_current_content_as_authoritative"}'
+
 python3 scope_guard.py audit-diff \
   --scope-session-id <id> --input-file <diff-claim.json>
 ```
@@ -82,6 +120,11 @@ python3 scope_guard.py audit-diff \
 `audit-diff` 比较 `actual_changed_files` 与 `claimed_changed_files`；不一致返回
 `changed_file_claim_mismatch` 以及漏报和虚报文件。最终或 Verification 后审计会清理
 临时 Session，关闭后的 session id 不能复用。
+
+`authorize-dirty-waiver` 只能在用户决策后写入当前 Session；调用者不能在 Scope
+Contract、`audit-diff` payload 或 Verification execution contract 中预载或拼装该
+回执。后续审计只信任 Session 内、与该文件实时 `current_fingerprint` 一致的回执；
+receipt 的 `task_diff_sha256` 保留签发 provenance，当前完整任务 Diff 另行审计。
 
 ## Runtime 部署
 

@@ -50,6 +50,16 @@ Session、Contract、Diff、actual/claimed Files、路径限制、Dirty 授权�
 Scope Map 和 Change Budget。部署 Runtime 不得回退导入 Mouse Skill 源目录，也不得
 相信调用者自报 Changed Files。
 
+`expected_write_roots` 是显式递归初始授权和持续监控根，不覆盖任何后代
+`no_touch`；具体 initial `expected_write_paths` 和递归根内后代不会仅因位于业务 module
+roots 外而消耗 unexpected module budget。Dirty Patch 无法证明保留时，只有用户明确
+接受当前完整内容后，Session 才能签发 content-bound `authorize-dirty-waiver` receipt；
+receipt 绑定 baseline/current fingerprint，并保留签发时 `task_diff_sha256`
+provenance；被 waiver 文件内容变化即失效，其他文件变化仍由各自 Scope Map 和全局 task
+Diff 审计。
+Verification 只信任 live audit receipts，拒绝 caller 预载或拼装；waiver 必须报告
+`waived_by_user`，不得声称原 Patch preserved 或 Verification `pass`。
+
 ## Runtime Foundation Components
 
 ### 1. runtime core
@@ -70,6 +80,8 @@ owned_paths:
 dependencies:
 acceptance:
 integration_owner:
+run_id:
+spawn_request_id:
 assignment_id:
 runtime_agent_id: "" # 与 spawn_call_id 二选一；inflight 前必须有真实值
 spawn_call_id: ""
@@ -77,7 +89,22 @@ status:
 result_reference:
 ```
 
-只有依赖已满足且 `owned_paths` 不冲突的 work units 才能并行。每次派发先登记 request/run/work-unit/assignment 绑定，再由真实宿主绑定 `runtime_agent_id|spawn_call_id`；同一线程同时最多持有一个 inflight assignment。结果必须匹配完整绑定，worker result 和 cache 始终只是 Verification Gate 的 evidence input。
+只有依赖已满足且 `owned_paths` 不冲突的 work units 才能并行。`runtime init-run`
+生成 `run_id`；持久化非 dry-run plan 生成 `spawn_request_id` /
+`assignment_id`，调用方在 bind 前登记 `result_reference`。这五个字段构成
+authoritative binding；dry-run identity 不可 bind，上层必须原样复用。每次派发先让真实宿主以严格二选一的
+`runtime_agent_id|spawn_call_id` 完成 Foundation bind，成功后才能镜像上层 ledger；
+同一线程同时最多持有一个 inflight assignment。
+
+结果必须精确匹配 `run_id`、`spawn_request_id`、`assignment_id`、`work_unit_id`、
+`result_reference` 与已绑定的唯一 runtime identity。ingest 先通过 Foundation CAS，
+成功后上层才可写 completion/cache。bind 失败时上层零执行、零镜像；ingest 失败保留
+既有 inflight assignment 供 reconciliation，但 completion/cache 零写。完全相同的
+bind replay 仅在 inflight 期间幂等；result replay 必须重放原始 incoming JSON bytes，
+不能使用加入规范化/cache 字段的存档。任一 mismatch 或 legacy unbound
+inflight/result 都 fail closed。终态后仅 `runtime_agent_id` 可串行复用，
+`spawn_call_id` 不可复用。worker result 和 cache 始终只是 Verification Gate 的
+evidence input。
 
 `real_parallel_required` 的证据门槛高于 real delegation：至少两个不同
 `assignment_id` 和两个不同 runtime identity；work units 依赖独立且路径无冲突；可信

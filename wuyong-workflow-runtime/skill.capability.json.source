@@ -127,7 +127,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "Public workflow modifier and required admission/control facade; admitted final-goal slices may use foreground host-mediated recovery capped at ten attempts with circuit breakers and unknown-outcome reconciliation. Delegation is an optional parallel-independent preference for genuinely independent work units and must be backed by unique assignment and runtime identities, owned-path and dependency conflict checks, and worker result evidence; real parallel claims additionally require at least two temporally overlapping assignments. Without real delegation the workflow defaults to single-agent execution unless the user explicitly requires real parallelism. Assignment-bound packet export, assignment events, and worker/verifier result intake use project-local per-workflow-state locking and atomic replace. Identity conflicts preserve state, workflowd fails closed when assignment-bound packet export fails, and Verification Gate remains completion authority.",
+    "human_summary": "Public Managed Workflow modifier and admission/control facade. Direct Execution, control-only and blocked admission remain zero-persistence. For contract-required/full-runtime with task_persistence_required=true, checkpoint admission v1 enters checkpoint driver v3; the driver securely revalidates canonical workflow state and automatically derives workflow checkpoint binding v1 before issuing a process-local receipt. The receipt enforces API discipline against ordinary misuse and tampering but is not a security capability against arbitrary same-process introspection. New snapshots are v4; legacy v3 remains read-only until migration under a freshly bound receipt plus revision/full-Markdown-digest CAS. Delegation still requires real assignment/runtime identity and conflict checks, while Verification Gate retains completion authority.",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -575,6 +575,8 @@
     "when_not_to_use": [
       "wizard blank startup, removed-menu compatibility input, clarification, question, or plan-only stage does not enter admission",
       "control-only admission must not create runtime artifacts",
+      "Direct Execution must not load task-context or create codex_context, codex_artifact, task number, or current snapshot",
+      "large-playdown, takeover, or another route name alone must not authorize persistence",
       "missing Slice/Path/Policy boundaries returns blocked rather than compiling a contract",
       "real subagent runtime unavailable defaults to single_agent_fallback unless real_parallel_required is explicit",
       "parallelizing across Playdown slices is forbidden; runtime only controls the current active slice"
@@ -582,6 +584,7 @@
     "when_to_use": [
       "Use only after Wizard admits a persisted or genuinely coordinated managed route.",
       "Use contract/runtime state only after admission returns contract-required or full-runtime and boundaries are satisfied.",
+      "Load task-context only when task_persistence_required=true; save or resume the sole project-local snapshot under the task namespace snapshot/ directory.",
       "Use when the user explicitly requests wuyong-workflow-runtime, workflow harness, runtime contract, adversarial verification, tournament, or loop until done.",
       "Use when the wizard active slice needs persisted code-map, repository-wide analysis, parallel verification, adversarial review, or bounded recovery.",
       "Use to materialize active-slice work units from allowed_reads, allowed_writes, allowed_files, no_touch, verification_command, done_when, and stop_when."
@@ -599,7 +602,7 @@
       "version_file": "wuyong-workflow-runtime/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "2.1"
+    "version": "2.3"
   },
   "validation": {
     "commands": [
@@ -634,18 +637,22 @@
       "admission-before-artifact",
       "no-runtime-artifact",
       "artifact-root-only",
+      "snapshot/current-context.md",
       "completion_authority: Verification Gate"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [
         "wizard blank startup",
         "removed-menu compatibility input",
-        "plan-only without a Slice Contract"
+        "plan-only without a Slice Contract",
+        "Direct Execution for an ordinary single-module task",
+        "control-only or blocked admission"
       ],
       "should_trigger": [
         "wizard executable route requires workflow runtime control",
         "use $wuyong-task-wizard and workflow runtime to split work units",
-        "use $wuyong-workflow-runtime"
+        "use $wuyong-workflow-runtime",
+        "resume an admitted Managed Workflow from its project-local current snapshot"
       ]
     }
   }

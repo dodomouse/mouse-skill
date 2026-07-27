@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +52,7 @@ def emit(payload: dict[str, Any], fmt: str) -> int:
     else:
         print(payload.get("status", "UNKNOWN"))
     ok = {
+        "agent_execution_prepared",
         "agent_result_ready",
         "host_capability_required",
         "agent_execution_blocked",
@@ -102,7 +105,13 @@ def evidence_present(result: dict[str, Any]) -> bool:
     return False
 
 
-def validate_result(result_path: Path, schema: str, runtime_root: Path, expected_assignment_id: str = "") -> tuple[bool, str]:
+def validate_result(
+    result_path: Path,
+    schema: str,
+    runtime_root: Path,
+    expected_assignment_id: str = "",
+    expected_binding: dict[str, str] | None = None,
+) -> tuple[bool, str]:
     if not result_path.exists():
         return False, "expected_result_missing"
     try:
@@ -113,15 +122,33 @@ def validate_result(result_path: Path, schema: str, runtime_root: Path, expected
         return False, "expected_result_not_object"
     if result.get("verified_completion") is True:
         return False, "verified_completion_must_be_false"
-    if not (result.get("runtime_agent_id") or result.get("spawn_call_id")):
+    runtime_agent_id = str(result.get("runtime_agent_id") or "")
+    spawn_call_id = str(result.get("spawn_call_id") or "")
+    if not runtime_agent_id and not spawn_call_id:
         return False, "missing_runtime_agent_id_or_spawn_call_id"
+    if runtime_agent_id and spawn_call_id:
+        return False, "invalid_runtime_agent_id_and_spawn_call_id"
     if result.get("status") == "done" and not evidence_present(result):
         return False, "done_result_requires_evidence_links_or_source_refs"
     if schema == "worker-result":
-        required = ("assignment_id", "work_unit_id", "scope", "role", "status", "one_line_result", "findings")
-        actual_assignment_id = str(result.get("assignment_id") or "")
-        if expected_assignment_id and actual_assignment_id != expected_assignment_id:
-            return False, "assignment_id_mismatch"
+        required = (
+            "run_id",
+            "spawn_request_id",
+            "assignment_id",
+            "work_unit_id",
+            "result_reference",
+            "scope",
+            "role",
+            "status",
+            "one_line_result",
+            "findings",
+        )
+        expected = dict(expected_binding or {})
+        if expected_assignment_id and not expected.get("assignment_id"):
+            expected["assignment_id"] = expected_assignment_id
+        for field, value in expected.items():
+            if value and str(result.get(field) or "") != str(value):
+                return False, f"{field}_mismatch"
     elif schema == "verifier-result":
         required = ("verifier_id", "target_work_unit_id", "status", "challenge_summary", "evidence_review")
     else:
@@ -139,7 +166,13 @@ def validate_result(result_path: Path, schema: str, runtime_root: Path, expected
     return True, ""
 
 
-def safe_command(template: Any, prompt: Path, expected_result: Path, result_schema: str) -> list[str] | None:
+def safe_command(
+    template: Any,
+    prompt: Path,
+    expected_result: Path,
+    result_schema: str,
+    expected_binding: dict[str, str] | None = None,
+) -> list[str] | None:
     if not isinstance(template, dict):
         return None
     command = template.get("command")
@@ -150,23 +183,33 @@ def safe_command(template: Any, prompt: Path, expected_result: Path, result_sche
         "expected_result": str(expected_result),
         "result_schema": result_schema,
     }
+    values.update(
+        {
+            str(key): str(value or "")
+            for key, value in dict(expected_binding or {}).items()
+        }
+    )
     rendered: list[str] = []
     for part in command:
         if not isinstance(part, str):
             return None
         if any(token in part for token in (";", "&&", "||", "`", "$(", "\n")):
             return None
-        rendered.append(part.format(**values))
+        try:
+            rendered.append(part.format(**values))
+        except (KeyError, ValueError):
+            return None
     return rendered
 
 
-def run_template(
+def prepare_template(
     policy: dict[str, Any],
     prompt: Path,
     expected_result: Path,
     result_schema: str,
-    runtime_root: Path,
-    expected_assignment_id: str = "",
+    expected_binding: dict[str, str] | None = None,
+    runtime_agent_id: str = "",
+    spawn_call_id: str = "",
 ) -> dict[str, Any]:
     if policy.get("allow_command_template_driver") is not True:
         return {
@@ -185,7 +228,28 @@ def run_template(
             "recoverability": "configure-agent-driver-policy",
             "verified_completion": False,
         }
-    command = safe_command(templates[0], prompt, expected_result, result_schema)
+    runtime_agent_id = str(runtime_agent_id or "").strip()
+    spawn_call_id = str(spawn_call_id or "").strip()
+    if runtime_agent_id and spawn_call_id:
+        return {
+            "status": "agent_execution_blocked",
+            "error_code": "invalid_prepared_agent_identity",
+            "message": "exactly one of runtime_agent_id or spawn_call_id is required",
+            "recoverability": "prepare-one-real-agent-identity",
+            "verified_completion": False,
+        }
+    if not runtime_agent_id and not spawn_call_id:
+        spawn_call_id = f"auto-command-{uuid.uuid4().hex}"
+    binding = dict(expected_binding or {})
+    binding["runtime_agent_id"] = runtime_agent_id
+    binding["spawn_call_id"] = spawn_call_id
+    command = safe_command(
+        templates[0],
+        prompt,
+        expected_result,
+        result_schema,
+        binding,
+    )
     if not command:
         return {
             "status": "agent_execution_blocked",
@@ -194,14 +258,64 @@ def run_template(
             "recoverability": "fix-agent-driver-policy",
             "verified_completion": False,
         }
+    return {
+        "status": "agent_execution_prepared",
+        "runtime_agent_id": runtime_agent_id,
+        "spawn_call_id": spawn_call_id,
+        "identity_source": "auto-driver-command-invocation",
+        "command": command,
+        "verified_completion": False,
+    }
+
+
+def run_template(
+    policy: dict[str, Any],
+    prompt: Path,
+    expected_result: Path,
+    result_schema: str,
+    runtime_root: Path,
+    expected_assignment_id: str = "",
+    expected_binding: dict[str, str] | None = None,
+    runtime_agent_id: str = "",
+    spawn_call_id: str = "",
+) -> dict[str, Any]:
+    prepared = prepare_template(
+        policy,
+        prompt,
+        expected_result,
+        result_schema,
+        expected_binding,
+        runtime_agent_id,
+        spawn_call_id,
+    )
+    if prepared.get("status") != "agent_execution_prepared":
+        return prepared
+    command = prepared["command"]
+    binding = dict(expected_binding or {})
+    binding["runtime_agent_id"] = str(prepared.get("runtime_agent_id") or "")
+    binding["spawn_call_id"] = str(prepared.get("spawn_call_id") or "")
     timeout = int(policy.get("timeout_seconds") or 300)
     started = time.time()
-    proc = subprocess.run(command, cwd=runtime_root, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False)
+    environment = os.environ.copy()
+    for field, value in binding.items():
+        environment[f"WUYONG_{field.upper()}"] = str(value or "")
+    proc = subprocess.run(
+        command,
+        cwd=runtime_root,
+        env=environment,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+        check=False,
+    )
     log_path = runtime_root / "workflowd" / "agent-driver-last-run.json"
     write_json(
         log_path,
         {
             "command": command,
+            "runtime_agent_id": binding["runtime_agent_id"],
+            "spawn_call_id": binding["spawn_call_id"],
             "returncode": proc.returncode,
             "stdout_tail": proc.stdout[-4000:],
             "stderr_tail": proc.stderr[-4000:],
@@ -218,7 +332,13 @@ def run_template(
             "agent_driver_log": str(log_path),
             "verified_completion": False,
         }
-    ok, reason = validate_result(expected_result, result_schema, runtime_root, expected_assignment_id)
+    ok, reason = validate_result(
+        expected_result,
+        result_schema,
+        runtime_root,
+        expected_assignment_id,
+        binding,
+    )
     if not ok:
         return {
             "status": "result_schema_invalid",
@@ -233,8 +353,95 @@ def run_template(
         "expected_result": str(expected_result),
         "result_schema": result_schema,
         "agent_driver_log": str(log_path),
+        "runtime_agent_id": binding["runtime_agent_id"],
+        "spawn_call_id": binding["spawn_call_id"],
         "verified_completion": False,
     }
+
+
+def expected_binding_from_args(args: argparse.Namespace) -> dict[str, str]:
+    return {
+        "run_id": str(getattr(args, "expected_run_id", "") or ""),
+        "spawn_request_id": str(
+            getattr(args, "expected_spawn_request_id", "") or ""
+        ),
+        "assignment_id": str(getattr(args, "expected_assignment_id", "") or ""),
+        "work_unit_id": str(getattr(args, "expected_work_unit_id", "") or ""),
+        "result_reference": str(
+            getattr(args, "expected_result_reference", "") or ""
+        ),
+    }
+
+
+def prepare_prompt(args: argparse.Namespace) -> dict[str, Any]:
+    prompt = Path(args.prompt).resolve()
+    expected_result = Path(args.expected_result).resolve()
+    runtime_root = Path(args.runtime_root).resolve()
+    runtime_root.mkdir(parents=True, exist_ok=True)
+    if args.driver not in DRIVERS:
+        return {
+            "status": "agent_execution_blocked",
+            "error_code": "unsupported_driver",
+            "message": args.driver,
+            "recoverability": "choose-supported-driver",
+            "verified_completion": False,
+        }
+    if args.result_schema not in SCHEMAS:
+        return {
+            "status": "result_schema_invalid",
+            "error_code": "unsupported_result_schema",
+            "message": args.result_schema,
+            "recoverability": "choose-supported-schema",
+            "verified_completion": False,
+        }
+    if not prompt.exists():
+        return {
+            "status": "agent_execution_blocked",
+            "error_code": "prompt_missing",
+            "message": str(prompt),
+            "recoverability": "emit-prompt-first",
+            "verified_completion": False,
+        }
+    if args.driver == "dry-run":
+        return {
+            "status": "dry_run",
+            "would_spawn": True,
+            "prompt": str(prompt),
+            "expected_result": str(expected_result),
+            "result_schema": args.result_schema,
+            "driver": args.driver,
+            "creates_result": False,
+            "verified_completion": False,
+            "raw_evidence_policy": "artifact-root-only",
+        }
+    if args.driver == "external-agent-driver-gated":
+        return {
+            "status": "agent_execution_blocked",
+            "error_code": "external_agent_driver_blocked_by_default",
+            "message": "external-agent-driver-gated requires explicit policy decision and user confirmation",
+            "recoverability": "request-policy-decision",
+            "verified_completion": False,
+        }
+    if args.driver == "auto-host-readonly":
+        return {
+            "status": "host_capability_required",
+            "error_code": "auto_host_backend_missing",
+            "message": "No real host agent execution backend is configured; same-session role play is not evidence.",
+            "recoverability": "configure-auto-agent-driver-or-use-host-delegation",
+            "prompt": str(prompt),
+            "expected_result": str(expected_result),
+            "result_schema": args.result_schema,
+            "driver": args.driver,
+            "verified_completion": False,
+            "raw_evidence_policy": "artifact-root-only",
+        }
+    return prepare_template(
+        load_policy(runtime_root),
+        prompt,
+        expected_result,
+        args.result_schema,
+        expected_binding_from_args(args),
+    )
 
 
 def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
@@ -299,6 +506,25 @@ def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
             "verified_completion": False,
             "raw_evidence_policy": "artifact-root-only",
         }
+    runtime_agent_id = str(
+        getattr(args, "expected_runtime_agent_id", "") or ""
+    ).strip()
+    spawn_call_id = str(
+        getattr(args, "expected_spawn_call_id", "") or ""
+    ).strip()
+    if bool(runtime_agent_id) == bool(spawn_call_id):
+        return {
+            "status": "agent_execution_blocked",
+            "error_code": (
+                "invalid_prepared_agent_identity"
+                if runtime_agent_id and spawn_call_id
+                else "prepared_agent_identity_required"
+            ),
+            "message": "run-prompt requires exactly one prepared runtime_agent_id or spawn_call_id",
+            "recoverability": "prepare-prompt-before-run-prompt",
+            "verified_completion": False,
+        }
+    expected_binding = expected_binding_from_args(args)
     return run_template(
         load_policy(runtime_root),
         prompt,
@@ -306,6 +532,9 @@ def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
         args.result_schema,
         runtime_root,
         str(args.expected_assignment_id or ""),
+        expected_binding,
+        runtime_agent_id,
+        spawn_call_id,
     )
 
 
@@ -320,15 +549,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="auto_agent_driver.py")
     parser.add_argument("--format", choices=("json", "text"), default="json")
     sub = parser.add_subparsers(dest="cmd")
-    run = sub.add_parser("run-prompt")
-    run.add_argument("--prompt", required=True)
-    run.add_argument("--expected-result", required=True)
-    run.add_argument("--result-schema", choices=sorted(SCHEMAS), required=True)
-    run.add_argument("--driver", choices=sorted(DRIVERS), required=True)
-    run.add_argument("--runtime-root", required=True)
-    run.add_argument("--expected-assignment-id", default="")
+    for command in ("prepare-prompt", "run-prompt"):
+        prompt_command = sub.add_parser(command)
+        prompt_command.add_argument("--prompt", required=True)
+        prompt_command.add_argument("--expected-result", required=True)
+        prompt_command.add_argument(
+            "--result-schema",
+            choices=sorted(SCHEMAS),
+            required=True,
+        )
+        prompt_command.add_argument("--driver", choices=sorted(DRIVERS), required=True)
+        prompt_command.add_argument("--runtime-root", required=True)
+        prompt_command.add_argument("--expected-run-id", default="")
+        prompt_command.add_argument("--expected-spawn-request-id", default="")
+        prompt_command.add_argument("--expected-assignment-id", default="")
+        prompt_command.add_argument("--expected-work-unit-id", default="")
+        prompt_command.add_argument("--expected-result-reference", default="")
+        prompt_command.add_argument("--expected-runtime-agent-id", default="")
+        prompt_command.add_argument("--expected-spawn-call-id", default="")
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "prepare-prompt":
+            return emit(prepare_prompt(args), args.format)
         if args.cmd == "run-prompt":
             return emit(run_prompt(args), args.format)
     except subprocess.TimeoutExpired:

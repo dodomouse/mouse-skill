@@ -1,14 +1,93 @@
 # wuyong-task-context
 
-`wuyong-task-context` 是 `wuyong-task-wizard` 的内部任务上下文管理器。它维护全局 6 位任务编号、task-record、run-record、resume-card、task-kb、lease 和恢复索引，也提供 `resolve-runtime-roots` / `init-project-runtime-roots` / `list` / `show` / `delete` / `restore` 这组轻量 standalone 管理命令。它还把默认 self-improving memory root 固定为 `TASK_CONTEXT_ROOT/self-improving/`，供 `wuyong-correction-memory` 记录和召回。
+`wuyong-task-context` 是 `wuyong-task-wizard` 在 Managed Workflow admission 后按需加载
+的内部 project-local 单快照 provider。Wizard 是唯一公开任务执行入口；本 module 不创建
+公开菜单或第二套 lifecycle。唯一公开的工程项目恢复 alias `wuyong-task-resume` 只读调用
+canonical reader，并归一化回 Wizard。
+
+当前版本：`0.16`。
+
+## 当前默认合同
+
+- Direct Execution 为零持久化：不加载本 module，不创建 `codex_context` /
+  `codex_artifact`，不要求 task number 或 snapshot。
+- Managed Workflow 先执行 `admission-before-artifact`；只有
+  `contract-required|full-runtime`、`task_persistence_required=true` 且边界满足后，
+  才创建 project-local snapshot。Direct/non-managed 与 `control-only` 是仅有的成功
+  no-op；`blocked` 或 `route-not-ok` 必须失败且零写。route 名称本身不是写入授权。
+- 写 snapshot 的唯一授权链从 `workflow_wizard_bridge admit-route` 的
+  `wuyong-checkpoint-admission/v1` 开始。checkpoint context 四参数
+  `route-packet/implementation-root/project-slug/task-id` 必须 all-or-none；v1 envelope
+  以 domain-separated canonical JSON SHA-256 绑定 root、project/task、route、
+  slice、intent 与嵌套 admission v2 decision。driver
+  `wuyong-wizard-context-checkpoint/v3` 从 canonical state path、安全重读并验证的
+  state/admission 自动物化 exact `wuyong-workflow-checkpoint-binding/v1`，绑定
+  workflow/run/slice/status 与 admission digest；`--workflow-binding` 只允许作为可选
+  exact 一致性审计输入，若提供则必须匹配派生结果，生产调用方无需手工构造。driver
+  验证完整链后才调用 `authorize_managed_checkpoint(...)` 生成仅限进程内部使用的
+  `ManagedCheckpointAuthorization`。
+  receipt 不能从 CLI/JSON 传入或由普通调用方构造；低层直接 `save`、直接调用 snapshot engine，
+  或缺少 receipt 的写请求一律 fail closed。receipt 绑定
+  project/task/root/route/admission/workflow/run/slice/status/state digest，不可
+  序列化/持久化；`save_snapshot` 必须复验 v4 managed snapshot 的全部绑定。
+  Direct/control-only 路径不请求 receipt。
+  receipt 只是 fail-closed API discipline / accidental-misuse guard，不是同进程
+  tamper-resistant security capability；可执行任意同进程 Python introspection 或
+  `object.__setattr__` 的代码属于信任边界内，可能绕过封装。
+- checkpoint driver 的实际入口是
+  `wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py`。
+  最小生产输入顺序固定为：先由 `workflow_wizard_bridge admit-route` 生成带
+  `wuyong-checkpoint-admission/v1` 的 bound admission，再准备 canonical workflow
+  state 的项目相对路径与本次读取 bytes 的 SHA-256，最后把 route、admission、state
+  path/SHA-256 和完整 snapshot 交给 driver。`--workflow-binding` 仅是可选 exact
+  审计输入；首次保存不传 CAS 条件，更新时必须同时传最近 `revision` 与完整 Markdown
+  `digest`。
+- 唯一 current snapshot 位于
+  `<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md`。
+- 首次保存用 exclusive create；更新用最近 `revision` + 完整 Markdown `digest` 做
+  CAS，经完整验证、flush/fsync 后原子替换。每个 `snapshot/` 只保留这一份 current
+  文件，不保留 backup/history。
+- 新写入的 envelope 固定为 `wuyong-project-task-context/v4`。v3 仅保持
+  resume/list/validate 兼容；要从 v3 继续写入，必须使用新的 bound v1 admission、由
+  driver 自动物化的 workflow binding/v1 与 v3 receipt，并以旧 v3 revision + 完整
+  Markdown digest 做 CAS，原子迁移为 v4。v3 不能通过旧 CLI 或无绑定 direct save
+  改写。v4 没有向下改写路径；回滚运行代码时必须原样保留 v4 快照并恢复或继续部署兼容
+  v4 读取的 Task Context 代码，禁止用旧 CLI、旧 schema 或覆盖写把 v4 降级为 v3。
+- Managed snapshot 引用的 workflow state 固定在项目相对路径
+  `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`。
+  每次 resume/list/validate 都重新打开该文件，要求大小不超过 16 MiB、regular file、
+  非 symlink、inode revalidation 通过，并对重新读取的 bytes 重算 SHA-256。state
+  顶层仍校验 `workflow_id`、`run_id`、`slice_id`，同时其 canonical path 与 bytes
+  digest 被 v1 workflow binding、v1 admission、v4 snapshot 和 receipt 链绑定；跨
+  project/task/route/slice/workflow/run/state 的替换或重放必须在写入前失败且零写。
+- snapshot/state 每次读取都必须用 `O_NONBLOCK|O_NOFOLLOW` anchored descriptor，读取前
+  校验 regular-file 类型和 descriptor/path 身份，读取后再次校验 descriptor/path
+  身份及 size/mtime/ctime；不能复用先前 stat/hash。
+- admission/binding digest 是无密钥 SHA-256，不是签名、HMAC、nonce 或 freshness
+  token；不能认证可同时重写全部输入并重算 digest 的攻击者，也不承诺阻断同一 exact
+  binding 内的旧 packet。当前 replay 边界由 canonical namespace、exact binding、
+  secure revalidation、进程内 receipt 与 bound CAS 共同提供；外部真实性需要独立可信
+  签名或 attestation。
+- `codex_context` 只保存 bounded summary/control block 和 cleaned artifact links。
+  raw evidence、transcript、trace、截图、完整 dump 与 secret 不得写入其中。
+- checkpoint/resume 不拥有完成权；Verification Gate 仍是唯一 completion authority。
+  snapshot 的 `status=completed|closed` 还要求双重 authority：snapshot 侧
+  `validation.status=pass`、
+  `validation.completion_decision=completed`、`validation.pending=[]`、`blockers=[]`
+  且 acceptance matrix 全部为 `pass`；workflow state 侧同时为 `closed_done` / `done`。
+  两侧受检映射不是字段直接等同，也不削弱 Verification Gate 的最终完成权。
+
+旧的全局 6 位任务编号、task-record、resume-card、lease、shared memory 与 standalone
+命令只保留为显式 legacy compatibility。
 
 ## 适用场景
 
-- 新任务在 wizard 中确认了路径、安全边界和验收条件后，需要创建任务编号。
-- 阶段 closeout 或最终 closeout 需要打印恢复命令。
-- 新 Codex 通过 `使用 $wuyong-task-wizard 123456` 先由 `wuyong-context-budgeter` 执行 minimal bootstrap，拿到 roots、effective_config 和 resume_load_plan 后再按需读取上下文并继续。
-- 需要避免多个 Codex 对同一任务并发写入。
-- 需要直接查看被管理任务、soft delete 某个任务或恢复已删除任务。
+- admitted Managed Workflow 需要跨边界 checkpoint、resume 或受控交接。
+- 公开恢复 alias 需要在显式 project namespace 下只读 resume/list/validate；它不保存
+  snapshot，也不取得写 authority。
+- 恢复时需要校验唯一 current snapshot、project/task binding、CAS revision/digest 和
+  workspace drift。
+- 显式 legacy compatibility 需要查看旧全局任务索引、soft delete 或恢复旧任务。
 
 ## 自检
 
@@ -44,7 +123,11 @@ py -3 scripts\run_task_context_selftest.py
 - `CONTEXT_ROOT` 保存 Markdown summary、handoff、evidence manifest 和 task-kb。
 - `ARTIFACT_ROOT` 保存 raw evidence。
 - `KNOWLEDGE_ROOT` 只接收 proposal，真实写入需要用户编号确认。
-- 每一次任务产出都要有 runtime output record：TACO cleaned summary 写入项目级 `CONTEXT_ROOT` 的 `runtime-output-ledger.md` / run `runtime-output-sync.md`，raw artifact metadata 写入项目级 `ARTIFACT_ROOT` 的 `artifact-manifest.json`，可复用结论仅在治理允许时写入全局 `KNOWLEDGE_ROOT` proposal-only 记录，否则写 blocked reason。
+- 只有 admitted Managed Workflow 的持久化产出需要 runtime output record；Direct
+  Execution 和 `control-only` 成功 no-op 不创建 runtime output artifact；blocked
+  admission 或 `route-not-ok` 失败且同样保持零写。
+  Managed 的 cleaned summary 写入项目级 `CONTEXT_ROOT`，raw artifact metadata 写入
+  `ARTIFACT_ROOT`；可复用结论仍是 proposal-first。
 - 存在敏感资料、secret 或未授权写入风险且未确认授权 root 时，只写 redacted stub 或阻塞。
 
 ## 管理命令

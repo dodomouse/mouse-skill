@@ -15,6 +15,11 @@ default_user_confirmations: 0
 
 `public_menu_count: 0`，菜单状态为 `not_applicable_menu_removed`。用户直接描述任务，Wizard 通过 Instruction Analysis 记录 `selected_route_source`，不展示或要求选择内部 route。
 
+`wuyong-task-resume` 是唯一公开的工程项目恢复 alias，而不是公开菜单或第二执行入口。
+精确调用归一化为 `task-wizard+route_modifier=project-resume`；Alias 只读访问当前
+`IMPLEMENTATION_ROOT` 与显式 `project_slug` 绑定的 canonical v4 snapshot，随后进入
+Wizard resume/preflight。
+
 ## 路由模板
 
 | route | 默认模式 | slice | 执行者 | 持久化 |
@@ -25,6 +30,10 @@ default_user_confirmations: 0
 | `small-task` | Direct Execution | `vertical-slice` | native strong model implement/verify | 否 |
 | `large-playdown` | Managed Workflow | `playdown-plan-slice` | native strong model + optional runtime tools | 是 |
 | `takeover` | 按已有状态决定 | `takeover-readonly-slice` | native strong model + task context | 已有状态时 |
+
+`project-resume` 是 `takeover`/resume 的公开只读 alias modifier，不新增独立 route
+lifecycle。Alias 阶段不写 snapshot；新的 checkpoint 仍要求 fresh V9 managed route、
+workflow admission、checkpoint driver receipt 和 revision/digest CAS。
 
 这些是内部分类，不是公开菜单。普通任务不加载 Reference，不生成公开计划，不创建任务号、`codex_context`、`codex_artifact` 或 reviewer agent。
 

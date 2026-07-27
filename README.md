@@ -38,6 +38,11 @@ $wuyong-task-wizard <task>
 显式 workflow、bounded loop 或 habit profile 仍由 Wizard 归一化，不建立另一个公开任务
 入口。用户直接描述目标，不需要选择公开菜单、route id 或内部工具名称。
 
+唯一公开工程任务恢复别名是 `$wuyong-task-resume [<task_id>]`。它只读校验当前项目
+canonical snapshot，然后回到同一 Wizard resume/preflight 生命周期；它不是第二个任务
+执行入口，也不替代 Codex 原生 `/resume`。宿主从当前 workspace 解析内部 wrapper
+所需的绝对 implementation root 与 project slug，用户无需提供实现参数。
+
 Wizard 只承担六项职责：
 
 1. Instruction Analysis
@@ -64,6 +69,12 @@ Scope Session 位于仓库外临时目录，写入前执行 `authorize-path`，M
 必须经 `authorize-expansion` 写入当前 Session 的授权记录，Verification 前后重新审计
 完整任务 Diff 指纹；Direct Execution 不增加任务号、Artifact、完整 Slice Contract 或
 固定用户确认。
+
+`expected_write_roots` 是递归初始授权和监控根，但不能覆盖 `no_touch`；初始具体路径和
+递归根内后代不消耗 unexpected module budget。若用户明确接受任务前 Dirty File 的当前
+内容为 authoritative final state，必须由当前 Scope Session 签发内容绑定 receipt，
+最终状态降级为 `waived_by_user`；receipt 只因该文件自身再次变化而失效，其他合法任务
+文件仍由完整任务 Diff 独立审计。
 
 ## 默认执行路径
 
@@ -271,6 +282,7 @@ legacy normalization 只保留历史源码的 GitHub 官方上游只读来源：
   `skill.capability.json`，并登记到 `wuyong-skill-versions.md`。
 - `registry/wuyong-skill-capabilities.json` 是派生文件，不是版本 source of truth。
 - `wuyong-task-wizard` 是唯一公开入口。
+- `wuyong-task-resume` 是唯一公开工程任务恢复别名，只读归一化回 Wizard 生命周期。
 - `wuyong-runtime-foundation` 提供真实工具设施，不定义认知方法论。
 - `wuyong-workflow-runtime` 提供复杂任务的持久化、Resume 和有界恢复，不是默认流程。
 - `wuyong-codereview` 是 Wizard 按需调用的实际 reviewer 工具，不是第二个公开入口。

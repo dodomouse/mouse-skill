@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
     "wuyong-task-wizard": (True, True, False, True, "task-wizard"),
+    "wuyong-task-resume": (False, True, False, True, "task-wizard+route_modifier=project-resume"),
     "wuyong-code-map": (False, True, False, True, "task-wizard+route_modifier=code-map"),
     "wuyong-business-map": (False, True, False, True, "task-wizard+route_modifier=business-map"),
     "wuyong-check-version": (False, True, False, True, "task-wizard+route_modifier=check-version"),

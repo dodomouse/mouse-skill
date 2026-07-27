@@ -1,6 +1,103 @@
 # Storage Layout
 
-## TASK_CONTEXT_ROOT
+## Canonical Managed Snapshot
+
+新 Managed Workflow 只有在 Workflow Admission 返回
+`contract-required|full-runtime`、`task_persistence_required=true` 且 Path/Policy
+允许写入后，才创建：
+
+```text
+<IMPLEMENTATION_ROOT>/
+  codex_context/
+    <project_slug>/
+      tasks/
+        <task_id>/
+          snapshot/
+            current-context.md
+```
+
+`snapshot/` 是 task namespace 内的专属快照子目录。每个任务只保留一份
+`current-context.md`；不保留 backup/history，不把临时文件当恢复候选。首次保存使用
+exclusive create，更新必须携带最近 `revision` 和完整 Markdown `digest` 做 CAS，并在
+同目录 flush/fsync、完整回读校验后原子替换。
+
+该路径只由显式 `IMPLEMENTATION_ROOT`、`project_slug` 和 `task_id` 决定；不得 fallback
+到 `$HOME`、`CODEX_HOME`、`TASK_CONTEXT_ROOT`、`CONTEXT_ROOT` 环境覆盖或其他项目。
+Direct/non-managed 与 `control-only` 是成功 no-op，不创建这个目录。blocked admission
+或 `route-not-ok` 是失败且零写，也不创建这个目录。
+
+目录存在或 payload 合法不等于写入授权。只有 Wizard V9 managed route packet 与
+bridge 生成的 `wuyong-checkpoint-admission/v1`，以及 checkpoint driver
+`wuyong-wizard-context-checkpoint/v3` 从 canonical state path、安全重读并验证的
+state/admission 自动物化并校验的 exact `wuyong-workflow-checkpoint-binding/v1`，才能产生
+`ManagedCheckpointAuthorization`，才能让
+`save_snapshot(..., authorization=receipt)` 创建或替换 `current-context.md`。receipt
+是绑定 project/task/root/route/admission/workflow/run/slice/status/state digest 的
+进程内 API marker，CLI/JSON 不能携带或持久化；缺少/非工厂 receipt、non-managed
+snapshot 或任一绑定不一致时必须拒绝。
+`--workflow-binding` 仅为可选 exact 一致性审计输入；若提供则必须匹配 driver 派生
+binding，生产调用方无需手工构造。
+该 marker 只是 fail-closed API discipline / accidental-misuse guard，不是同进程
+tamper-resistant security capability；任意同进程 Python introspection 或
+`object.__setattr__` 位于信任边界内，可能绕过对象封装。
+
+新保存的 control envelope 固定为 `wuyong-project-task-context/v4`，其
+`managed_workflow` 保存 binding/admission/route/root/state 关联字段。legacy v3 只允许
+resume/list/validate；v3→v4 迁移必须取得新的 v1 admission、driver 自动物化的 binding
+与 v3 receipt，并对已读取 v3 的 revision + 完整 Markdown digest 做 CAS。无 receipt 的
+direct save、旧 CLI 或覆盖式迁移都不允许。
+
+`codex_context` 仅保存 bounded Markdown summary 与清理后的 artifact links。raw logs、
+terminal transcript、trace、截图、完整 JSON dump、二进制与 secret 必须拒绝或写入
+`ARTIFACT_ROOT`；它们不能嵌入 `current-context.md`。
+
+在缺少 POSIX `dir_fd`、`O_NOFOLLOW`、directory `flock` 或 inode revalidation 的宿主上，
+安全 save/resume/list/validate 必须 fail closed；不得改用 check-then-open 或用户目录
+fallback。current snapshot 与 workflow state 的读取还必须使用
+`O_NONBLOCK|O_NOFOLLOW` anchored descriptor，读取前后核对 regular-file 类型、
+descriptor/path identity 及 size/mtime/ctime。
+
+## Canonical Workflow State
+
+Managed snapshot 引用的 workflow state 必须位于：
+
+```text
+<IMPLEMENTATION_ROOT>/
+  codex_artifact/
+    aiskill-runtime/
+      runs/
+        <run_id>/
+          workflows/
+            <workflow_id>/
+              workflow-state.json
+```
+
+其 canonical 项目相对路径是
+`codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`。
+每次 resume/list/validate 都必须重新打开并复验：文件不超过 16 MiB、是 regular file、
+不是 symlink、读取前后 inode identity 一致，并对本次读取的 bytes 重算 SHA-256。
+workflow state JSON 顶层校验 `workflow_id`、`run_id`、`slice_id`；canonical path 与
+重新读取 bytes 的 digest 还必须匹配 v1 workflow binding、v1 admission、v4 snapshot
+及 receipt。由此跨 project/task/route/slice/workflow/run/state namespace 的重放或替换
+会在 snapshot 写入前失败且零持久化。
+
+这些 digest 是 domain-separated、无密钥 SHA-256，提供一致性/完整性关联但不是数字
+签名、HMAC、nonce 或 freshness 证明。它不能认证可整体改写输入并重算 digest 的主体，
+也不能仅凭 hash 阻止同一 exact binding 内的旧 packet；当前边界还依赖 canonical
+namespace、anchored descriptor/inode revalidation、进程内 receipt 和 bound CAS。
+需要外部攻击者真实性保证时必须另加可信签名/attestation。
+
+workflow runtime 的 terminal 词汇 `status=closed_done` /
+`completion_decision=done` 不是 snapshot 字段的直接等值。完成态实行双重 authority：
+只有 workflow state 同时满足这两个 terminal 字段，且 snapshot 同时满足
+`validation.status=pass`、`validation.completion_decision=completed`、
+`validation.pending=[]`、`blockers=[]` 且 acceptance matrix 全部为 `pass` 时，才可将
+受检 runtime terminal state 映射为 snapshot 的 `status=completed|closed`。
+
+## Legacy TASK_CONTEXT_ROOT
+
+以下布局只保留给显式 legacy compatibility。它不是新 Managed Workflow 的默认 source
+of truth，也不能覆盖 canonical Managed snapshot。
 
 Root 解析规则：
 
@@ -97,6 +194,8 @@ CONTEXT_ROOT/
   <project_slug>/
     tasks/
       task-123456/
+        snapshot/
+          current-context.md
         00-task-card.md
         01-handoff.md
         02-run-summary.md
@@ -129,7 +228,9 @@ CONTEXT_ROOT/
 
 职责分层：
 
-- `TASK_CONTEXT_ROOT` 是全局轻量索引，只保存编号、resume、lease、路径链接、config snapshot、closeout footer 和 redacted summary。
+- `snapshot/current-context.md` 是新 Managed Workflow 的唯一当前恢复快照；其余
+  project task 文档是可选的治理/报告产物，不得与它并列成多个恢复 source of truth。
+- `TASK_CONTEXT_ROOT` 是 legacy 全局轻量索引，只保存编号、resume、lease、路径链接、config snapshot、closeout footer 和 redacted summary。
 - `delete` 是 soft delete：任务目录保留，task-record 状态改为 `deleted`，事件写入 `events.ndjson`，索引写入 `registry/deleted.index.jsonl`；`restore` 从该状态恢复。
 - `CONTEXT_ROOT` 是项目级 Markdown 上下文主体，保存 handoff、run summary、evidence manifest、artifact links、task-kb、closeout sync report 和 knowledge proposal。
 - `ARTIFACT_ROOT` 保存 raw evidence，例如日志、截图、trace、运行 JSON、录屏和大型生成物。

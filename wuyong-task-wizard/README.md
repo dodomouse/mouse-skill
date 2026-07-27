@@ -3,15 +3,24 @@
 ## 定位
 
 `wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口。用户直接描述任务；Wizard 由原生强 Agent 编码模型连续执行，不显示固定菜单，也不要求用户记住内部 module。
+`wuyong-task-resume` 是唯一公开的工程项目恢复 alias，不是第二个执行入口；它只读加载
+当前工程的 canonical v4 snapshot，然后回到 Wizard preflight。
 
 ```text
 $wuyong-task-wizard <task>
 $wuyong-task-wizard $wuyong-workflow-runtime <task>
 $wuyong-task-wizard $wuyong-habit-ultra <task>
 $wuyong-task-wizard $wuyong-loop-task <task>
+$wuyong-task-resume [<task_id>]
 ```
 
+用户只提供可选的 `task_id`。宿主从当前工程推导 `implementation_root` 与
+`project_slug`，再将它们作为内部 wrapper 参数传入；这两个参数不属于公开调用语法。
+
 已有六位任务编号时，`$wuyong-task-wizard 123456` 进入 resume/preflight。`-s|--supervisor` 只保留解析兼容，返回 `blocked-control-plane-removed`，不会恢复旧控制面。
+项目本地 Managed snapshot 恢复使用 `$wuyong-task-resume`；它归一化为
+`task-wizard+route_modifier=project-resume`，不替代 Codex 原生 `/resume`，也不能直接
+保存 snapshot。
 
 ## 强模型基线
 
@@ -98,6 +107,10 @@ Managed Workflow 才按需创建：
 CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context
 ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact
 ```
+
+`wuyong-task-resume` 的 alias 读取阶段保持零写。它返回 snapshot 的 revision/digest 后，
+Wizard preflight 仍须重新检查 workspace drift、Scope/Policy/Path 与 managed admission；
+只有 checkpoint driver 可执行 exclusive create 或 bound CAS。
 
 work unit 由 runtime tools 在准入后物化，并至少绑定 `work_unit_id`、`owned_paths`、`dependencies`、`acceptance`、`integration_owner`、`assignment_id` 和真实 runtime identity。不得为凑 Agent 数拆任务。
 

@@ -49,7 +49,7 @@
         "https://github.com/iwebercodes/ralph"
       ],
       "overwrite_policy": "never",
-      "required": true,
+      "required": false,
       "runtime_default": "compatibility-only-not-codex-executor",
       "source": {
         "distribution": "ralph-loop",

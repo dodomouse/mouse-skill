@@ -433,6 +433,7 @@ def run_generated_skill_metadata_cases() -> list[tuple[str, bool, str]]:
 def run_constant_contract_case() -> tuple[str, bool, str]:
     expected_contracts = {
         "wuyong-task-wizard": {"public_modifier": False, "normalization_target": "task-wizard"},
+        "wuyong-task-resume": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
         "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
         "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
         "wuyong-check-version": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=check-version"},

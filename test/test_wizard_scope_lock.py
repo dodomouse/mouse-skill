@@ -313,6 +313,241 @@ def git_session_tests(guard: Any, root: Path, problems: list[str]) -> None:
     if dirty_audit.get("status") != "in_scope":
         problems.append("authorized Dirty File with preserved Patch did not pass")
 
+    waiver_repo = root / "dirty-waiver"
+    waiver_sessions = root / "dirty-waiver-sessions"
+    repository(waiver_repo)
+    write(
+        waiver_repo,
+        "src/login/button.py",
+        "button = 'baseline'\nuser_change = True\n",
+    )
+    waiver_contract = contract(dirty=True)
+    waiver_contract["expected_write_paths"] = [
+        "src/login/button.py",
+        "src/notes.py",
+    ]
+    waiver_contract["change_budget"]["expected_files"] = list(
+        waiver_contract["expected_write_paths"]
+    )
+    waiver_created = guard.create_session(
+        waiver_repo,
+        waiver_contract,
+        session_root=waiver_sessions,
+    )
+    write(
+        waiver_repo,
+        "src/login/button.py",
+        "button = 'accepted current content'\n",
+    )
+    waiver_request = {
+        "file": "src/login/button.py",
+        "acceptance_id": "A1",
+        "authorization_reference": "user-turn:accept-current-content",
+        "decision": "accept_current_content_as_authoritative",
+    }
+    invalid_decision = guard.authorize_dirty_waiver(
+        waiver_created["scope_session_id"],
+        {**waiver_request, "decision": "accept"},
+        session_root=waiver_sessions,
+    )
+    unknown_acceptance = guard.authorize_dirty_waiver(
+        waiver_created["scope_session_id"],
+        {**waiver_request, "acceptance_id": "A2"},
+        session_root=waiver_sessions,
+    )
+    waiver = guard.authorize_dirty_waiver(
+        waiver_created["scope_session_id"],
+        waiver_request,
+        session_root=waiver_sessions,
+    )
+    replay = guard.authorize_dirty_waiver(
+        waiver_created["scope_session_id"],
+        waiver_request,
+        session_root=waiver_sessions,
+    )
+    waiver_map = mapping(
+        "src/login/button.py",
+        source="explicit_user_scope",
+    )
+    waiver_audit = guard.audit_diff(
+        waiver_created["scope_session_id"],
+        claimed_changed_files=["src/login/button.py"],
+        change_scope_map=[waiver_map],
+        session_root=waiver_sessions,
+    )
+    waiver_receipts = waiver_audit.get("scope_audit_dirty_patch_waivers") or []
+    waiver_row = (waiver_audit.get("file_results") or [{}])[0]
+    required_receipt_fields = {
+        "file",
+        "acceptance_id",
+        "authorization_reference",
+        "decision",
+        "baseline_fingerprint",
+        "current_fingerprint",
+        "task_diff_sha256",
+        "authorized_at",
+    }
+    if (
+        invalid_decision.get("reason")
+        != "invalid_dirty_patch_waiver_decision"
+        or unknown_acceptance.get("reason") != "unknown_acceptance_id"
+        or waiver.get("status") != "in_scope"
+        or replay.get("reason") != "dirty_patch_waiver_already_authorized"
+        or waiver_audit.get("status") != "in_scope"
+        or waiver_audit.get("waived_dirty_files")
+        != ["src/login/button.py"]
+        or waiver_row.get("reason") != "dirty_patch_waived_by_user"
+        or len(waiver_receipts) != 1
+        or set(waiver_receipts[0]) != required_receipt_fields
+    ):
+        problems.append("dirty waiver did not bind its exact public receipt contract")
+    write(waiver_repo, "src/notes.py", "notes = 'checkpoint update'\n")
+    notes_map = mapping("src/notes.py")
+    unmapped_notes_audit = guard.audit_diff(
+        waiver_created["scope_session_id"],
+        claimed_changed_files=["src/login/button.py", "src/notes.py"],
+        change_scope_map=[waiver_map],
+        session_root=waiver_sessions,
+    )
+    mapped_notes_audit = guard.audit_diff(
+        waiver_created["scope_session_id"],
+        claimed_changed_files=["src/login/button.py", "src/notes.py"],
+        change_scope_map=[waiver_map, notes_map],
+        session_root=waiver_sessions,
+    )
+    replay_after_notes = guard.authorize_dirty_waiver(
+        waiver_created["scope_session_id"],
+        waiver_request,
+        session_root=waiver_sessions,
+    )
+    if (
+        unmapped_notes_audit.get("status") != "out_of_scope"
+        or mapped_notes_audit.get("status") != "in_scope"
+        or mapped_notes_audit.get("waived_dirty_files")
+        != ["src/login/button.py"]
+        or replay_after_notes.get("reason")
+        != "dirty_patch_waiver_already_authorized"
+        or replay_after_notes.get("task_diff_sha256")
+        != waiver.get("task_diff_sha256")
+    ):
+        problems.append(
+            "unrelated mapped changes invalidated waiver or escaped mapping"
+        )
+    write(
+        waiver_repo,
+        "src/login/button.py",
+        "button = 'changed after waiver'\n",
+    )
+    stale_audit = guard.audit_diff(
+        waiver_created["scope_session_id"],
+        claimed_changed_files=["src/login/button.py", "src/notes.py"],
+        change_scope_map=[waiver_map, notes_map],
+        session_root=waiver_sessions,
+    )
+    stale_replay = guard.authorize_dirty_waiver(
+        waiver_created["scope_session_id"],
+        waiver_request,
+        session_root=waiver_sessions,
+    )
+    if (
+        stale_audit.get("status") != "needs_user_decision"
+        or stale_audit.get("waived_dirty_files") != []
+        or stale_replay.get("reason") != "dirty_patch_waiver_stale"
+    ):
+        problems.append("changed dirty content did not invalidate the old waiver")
+
+    no_touch_waiver_repo = root / "dirty-waiver-no-touch"
+    no_touch_waiver_sessions = root / "dirty-waiver-no-touch-sessions"
+    repository(no_touch_waiver_repo)
+    write(
+        no_touch_waiver_repo,
+        "src/login/button.py",
+        "button = 'user dirty'\n",
+    )
+    no_touch_contract = contract(dirty=True)
+    no_touch_contract["no_touch"] = ["src/login/"]
+    no_touch_created = guard.create_session(
+        no_touch_waiver_repo,
+        no_touch_contract,
+        session_root=no_touch_waiver_sessions,
+    )
+    write(
+        no_touch_waiver_repo,
+        "src/login/button.py",
+        "button = 'changed'\n",
+    )
+    no_touch_waiver = guard.authorize_dirty_waiver(
+        no_touch_created["scope_session_id"],
+        waiver_request,
+        session_root=no_touch_waiver_sessions,
+    )
+    if no_touch_waiver.get("reason") != "no_touch":
+        problems.append("dirty waiver bypassed no_touch")
+
+    clean_waiver_repo = root / "clean-waiver"
+    clean_waiver_sessions = root / "clean-waiver-sessions"
+    repository(clean_waiver_repo)
+    clean_created = guard.create_session(
+        clean_waiver_repo,
+        contract(),
+        session_root=clean_waiver_sessions,
+    )
+    write(clean_waiver_repo, "src/login/button.py", "button = 'changed'\n")
+    clean_waiver = guard.authorize_dirty_waiver(
+        clean_created["scope_session_id"],
+        waiver_request,
+        session_root=clean_waiver_sessions,
+    )
+    if clean_waiver.get("reason") != "file_not_preexisting_dirty":
+        problems.append("dirty waiver accepted a clean baseline file")
+
+    recursive_payload = {
+        "primary_goal": "maintain runtime outputs",
+        "acceptance": [{"id": "A1"}],
+        "expected_write_paths": ["README.md"],
+        "expected_write_roots": [
+            {"path": "codex_context/", "recursive": True},
+        ],
+        "no_touch": [],
+        "actual_changed_files": [
+            "README.md",
+            "codex_context/tasks/one/current.md",
+        ],
+        "claimed_changed_files": [
+            "README.md",
+            "codex_context/tasks/one/current.md",
+        ],
+        "change_scope_map": [
+            mapping("README.md"),
+            mapping("codex_context/tasks/one/current.md"),
+        ],
+        "change_budget": {
+            "expected_files": ["README.md"],
+            "expected_module_roots": ["src/login"],
+            "expected_module_count": 1,
+            "material_expansion_signals": [],
+        },
+        "case_sensitive": True,
+    }
+    recursive_result = guard.evaluate_scope_lock(recursive_payload)
+    if recursive_result.get("status") != "in_scope":
+        problems.append(
+            "initial root-level/recursive expected targets consumed module budget"
+        )
+    recursive_payload["no_touch"] = ["codex_context/tasks/"]
+    recursive_no_touch = guard.evaluate_scope_lock(recursive_payload)
+    recursive_rows = {
+        row["file"]: row for row in recursive_no_touch.get("file_results", [])
+    }
+    if (
+        recursive_no_touch.get("status") != "blocked"
+        or recursive_rows.get(
+            "codex_context/tasks/one/current.md", {}
+        ).get("reason")
+        != "no_touch"
+    ):
+        problems.append("recursive expected root bypassed no_touch")
+
     relocated_repo = root / "dirty-relocated"
     relocated_sessions = root / "dirty-relocated-sessions"
     repository(relocated_repo)

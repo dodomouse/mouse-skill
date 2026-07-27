@@ -15,6 +15,7 @@ from scope_guard import (
     FORBIDDEN_REASONS,
     ScopeGuardError,
     audit_diff,
+    authorize_dirty_waiver,
     authorize_expansion,
     authorize_path,
     create_session,
@@ -57,6 +58,62 @@ def main() -> int:
         problems.append("forbidden authorization source is allowed")
     if evaluate_scope_lock(base())["status"] != "in_scope":
         problems.append("initial expected path must be in_scope")
+
+    initial_roots = deepcopy(base())
+    initial_roots["expected_write_paths"] = ["README.md"]
+    initial_roots["expected_write_roots"] = [
+        {"path": "codex_context/", "recursive": True}
+    ]
+    initial_roots["actual_changed_files"] = [
+        "README.md",
+        "codex_context/task/current.md",
+    ]
+    initial_roots["claimed_changed_files"] = list(
+        initial_roots["actual_changed_files"]
+    )
+    initial_roots["change_scope_map"] = [
+        {
+            "file": file,
+            "acceptance_id": "A1",
+            "reason": "requested_change",
+            "authorization_source": "initial_scope_lock",
+        }
+        for file in initial_roots["actual_changed_files"]
+    ]
+    initial_roots["change_budget"] = {
+        "expected_files": ["README.md"],
+        "expected_module_roots": ["src/login"],
+        "expected_module_count": 1,
+        "material_expansion_signals": [],
+    }
+    initial_root_result = evaluate_scope_lock(initial_roots)
+    if initial_root_result["status"] != "in_scope":
+        problems.append(
+            "initial root-level paths and recursive write-root descendants "
+            "must not consume business module budget"
+        )
+    explicit_root = deepcopy(initial_roots)
+    explicit_root["change_scope_map"][1][
+        "authorization_source"
+    ] = "explicit_user_scope"
+    if evaluate_scope_lock(explicit_root)["status"] != "in_scope":
+        problems.append(
+            "recursive write-root descendants must accept explicit_user_scope"
+        )
+    blocked_root = deepcopy(initial_roots)
+    blocked_root["no_touch"] = ["codex_context/task/"]
+    blocked_root_result = evaluate_scope_lock(blocked_root)
+    blocked_root_rows = {
+        row["file"]: row for row in blocked_root_result.get("file_results", [])
+    }
+    if (
+        blocked_root_result["status"] != "blocked"
+        or blocked_root_rows.get(
+            "codex_context/task/current.md", {}
+        ).get("reason")
+        != "no_touch"
+    ):
+        problems.append("recursive expected_write_roots must not bypass no_touch")
 
     support = deepcopy(base())
     support["actual_changed_files"] = ["src/auth/framework.py"]
@@ -250,6 +307,48 @@ def main() -> int:
     dirty["dirty_patch_preservation"] = {"src/login/button.py": False}
     if evaluate_scope_lock(dirty)["status"] != "needs_user_decision":
         problems.append("unproven Dirty Patch preservation needs user decision")
+    valid_dirty_receipt = {
+        "file": "src/login/button.py",
+        "acceptance_id": "A1",
+        "authorization_reference": "user-turn:direct-evaluate",
+        "decision": "accept_current_content_as_authoritative",
+        "baseline_fingerprint": "baseline-fingerprint",
+        "current_fingerprint": "current-fingerprint",
+        "task_diff_sha256": "task-diff",
+        "authorized_at": "2026-07-27T00:00:00Z",
+    }
+    waived_dirty = deepcopy(dirty)
+    waived_dirty["dirty_patch_waivers"] = [valid_dirty_receipt]
+    waived_dirty["baseline_file_fingerprints"] = {
+        "src/login/button.py": "baseline-fingerprint"
+    }
+    waived_dirty["current_file_fingerprints"] = {
+        "src/login/button.py": "current-fingerprint"
+    }
+    waived_dirty["task_diff_sha256"] = "task-diff"
+    waived_dirty_result = evaluate_scope_lock(waived_dirty)
+    if (
+        waived_dirty_result["status"] != "in_scope"
+        or waived_dirty_result.get("waived_dirty_files")
+        != ["src/login/button.py"]
+    ):
+        problems.append("valid dirty waiver receipt must be auditable")
+    wrong_dirty_acceptance = deepcopy(waived_dirty)
+    wrong_dirty_acceptance["dirty_patch_waivers"][0]["acceptance_id"] = "A2"
+    if (
+        evaluate_scope_lock(wrong_dirty_acceptance)["status"]
+        != "needs_user_decision"
+    ):
+        problems.append("dirty waiver must bind the mapped Acceptance")
+    wrong_dirty_fingerprint = deepcopy(waived_dirty)
+    wrong_dirty_fingerprint["current_file_fingerprints"][
+        "src/login/button.py"
+    ] = "different-current-fingerprint"
+    if (
+        evaluate_scope_lock(wrong_dirty_fingerprint)["status"]
+        != "needs_user_decision"
+    ):
+        problems.append("dirty waiver must bind the current content fingerprint")
 
     with tempfile.TemporaryDirectory(prefix="wizard-scope-expansion-") as raw_tmp:
         temp_root = Path(raw_tmp)
@@ -581,6 +680,159 @@ def main() -> int:
             or legacy_result.get("reason") != "ignored_baseline_unavailable"
         ):
             problems.append("legacy ignored coverage must fail closed")
+
+        dirty_repository = temp_root / "dirty-repository"
+        dirty_repository.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=dirty_repository, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "scope@example.invalid"],
+            cwd=dirty_repository,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "Scope Selftest"],
+            cwd=dirty_repository,
+            check=True,
+        )
+        dirty_file = dirty_repository / "src" / "dirty.py"
+        dirty_file.parent.mkdir(parents=True)
+        dirty_file.write_text("value = 'baseline'\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=dirty_repository, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "baseline"],
+            cwd=dirty_repository,
+            check=True,
+        )
+        dirty_file.write_text("value = 'user'\n", encoding="utf-8")
+        dirty_contract = deepcopy(contract)
+        dirty_contract["expected_write_paths"] = [
+            "src/dirty.py",
+            "src/checkpoint.py",
+        ]
+        dirty_contract["change_budget"]["expected_files"] = list(
+            dirty_contract["expected_write_paths"]
+        )
+        dirty_contract["authorized_dirty_files"] = ["src/dirty.py"]
+        dirty_contract["authorized_dirty_file_reason"] = {
+            "src/dirty.py": "explicit user target"
+        }
+        dirty_created = create_session(
+            dirty_repository,
+            dirty_contract,
+            session_root=session_root,
+        )
+        dirty_file.write_text("value = 'accepted current'\n", encoding="utf-8")
+        dirty_request = {
+            "file": "src/dirty.py",
+            "acceptance_id": "A1",
+            "authorization_reference": "user-turn:confirmed-current-content",
+            "decision": "accept_current_content_as_authoritative",
+        }
+        wrong_decision = authorize_dirty_waiver(
+            dirty_created["scope_session_id"],
+            {**dirty_request, "decision": "accept"},
+            session_root=session_root,
+        )
+        waiver = authorize_dirty_waiver(
+            dirty_created["scope_session_id"],
+            dirty_request,
+            session_root=session_root,
+        )
+        repeated_waiver = authorize_dirty_waiver(
+            dirty_created["scope_session_id"],
+            dirty_request,
+            session_root=session_root,
+        )
+        dirty_map = {
+            "file": "src/dirty.py",
+            "acceptance_id": "A1",
+            "reason": "requested_change",
+            "authorization_source": "explicit_user_scope",
+        }
+        waived_audit = audit_diff(
+            dirty_created["scope_session_id"],
+            claimed_changed_files=["src/dirty.py"],
+            change_scope_map=[dirty_map],
+            session_root=session_root,
+        )
+        if (
+            wrong_decision.get("reason")
+            != "invalid_dirty_patch_waiver_decision"
+            or waiver.get("status") != "in_scope"
+            or repeated_waiver.get("reason")
+            != "dirty_patch_waiver_already_authorized"
+            or waived_audit.get("status") != "in_scope"
+            or waived_audit.get("waived_dirty_files") != ["src/dirty.py"]
+            or (
+                waived_audit.get("file_results", [{}])[0].get("reason")
+                != "dirty_patch_waived_by_user"
+            )
+            or len(
+                waived_audit.get("scope_audit_dirty_patch_waivers") or []
+            )
+            != 1
+        ):
+            problems.append(
+                "explicit dirty content waiver did not bind decision and receipt"
+            )
+        checkpoint_file = dirty_repository / "src" / "checkpoint.py"
+        checkpoint_file.write_text("revision = 1\n", encoding="utf-8")
+        checkpoint_map = {
+            "file": "src/checkpoint.py",
+            "acceptance_id": "A1",
+            "reason": "requested_change",
+            "authorization_source": "initial_scope_lock",
+        }
+        unmapped_checkpoint_audit = audit_diff(
+            dirty_created["scope_session_id"],
+            claimed_changed_files=["src/checkpoint.py", "src/dirty.py"],
+            change_scope_map=[dirty_map],
+            session_root=session_root,
+        )
+        checkpoint_audit = audit_diff(
+            dirty_created["scope_session_id"],
+            claimed_changed_files=["src/checkpoint.py", "src/dirty.py"],
+            change_scope_map=[checkpoint_map, dirty_map],
+            session_root=session_root,
+        )
+        replay_after_checkpoint = authorize_dirty_waiver(
+            dirty_created["scope_session_id"],
+            dirty_request,
+            session_root=session_root,
+        )
+        if (
+            unmapped_checkpoint_audit.get("status") != "out_of_scope"
+            or checkpoint_audit.get("status") != "in_scope"
+            or checkpoint_audit.get("waived_dirty_files") != ["src/dirty.py"]
+            or replay_after_checkpoint.get("reason")
+            != "dirty_patch_waiver_already_authorized"
+            or replay_after_checkpoint.get("task_diff_sha256")
+            != waiver.get("task_diff_sha256")
+        ):
+            problems.append(
+                "unrelated mapped checkpoint changes must not invalidate a "
+                "file-bound waiver or escape their own mapping"
+            )
+        dirty_file.write_text("value = 'changed again'\n", encoding="utf-8")
+        stale_audit = audit_diff(
+            dirty_created["scope_session_id"],
+            claimed_changed_files=["src/checkpoint.py", "src/dirty.py"],
+            change_scope_map=[checkpoint_map, dirty_map],
+            session_root=session_root,
+        )
+        stale_replay = authorize_dirty_waiver(
+            dirty_created["scope_session_id"],
+            dirty_request,
+            session_root=session_root,
+        )
+        if (
+            stale_audit.get("status") != "needs_user_decision"
+            or stale_audit.get("waived_dirty_files") != []
+            or stale_replay.get("reason") != "dirty_patch_waiver_stale"
+        ):
+            problems.append(
+                "dirty content changes must invalidate an earlier waiver receipt"
+            )
 
     if problems:
         print("Wizard Scope Lock internal selftest: FAIL")

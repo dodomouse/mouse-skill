@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 import importlib.util
 from pathlib import Path
@@ -22,6 +23,39 @@ SPEC = importlib.util.spec_from_file_location(
 assert SPEC and SPEC.loader
 ORCHESTRATOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ORCHESTRATOR)
+
+
+def write_fake_foundation_ctl(path: Path) -> None:
+    path.write_text(
+        """#!/usr/bin/env python3
+import json
+from pathlib import Path
+import sys
+
+args = sys.argv[1:]
+if "spawn" not in args or "plan" not in args:
+    print(json.dumps({"status": "FAIL", "error_code": "unsupported_fake_command"}))
+    raise SystemExit(1)
+run_id = args[args.index("--run-id") + 1]
+work_units_path = Path(args[args.index("--work-units") + 1])
+work_units = json.loads(work_units_path.read_text(encoding="utf-8"))["work_units"]
+requests = [
+    {
+        "run_id": run_id,
+        "spawn_request_id": f"spawn-{unit['work_unit_id']}",
+        "assignment_id": f"assignment-{unit['work_unit_id']}",
+        "work_unit_id": unit["work_unit_id"],
+        "runtime_agent_id": "",
+        "spawn_call_id": "",
+        "status": "planned",
+        "result_reference": "",
+    }
+    for unit in work_units
+]
+print(json.dumps({"status": "planned", "spawn_requests": requests}))
+""",
+        encoding="utf-8",
+    )
 
 
 def main() -> int:
@@ -52,6 +86,12 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="wuyong-workflow-independent-") as temp:
         root = Path(temp)
+        workflow_root = root / "workflow"
+        workflow_root.mkdir()
+        runtime_root = root / "runtime"
+        runtime_root.mkdir()
+        fake_foundation_ctl = root / "foundationctl.py"
+        write_fake_foundation_ctl(fake_foundation_ctl)
         prompts = {}
         for work_unit_id in ("facts", "integration", "verifier"):
             prompt = root / f"{work_unit_id}.md"
@@ -60,9 +100,13 @@ def main() -> int:
         state = {
             "run_id": "run-test",
             "workflow_id": "workflow-test",
+            "workflow_root": str(workflow_root),
+            "runtime_root": str(runtime_root),
+            "foundation_ctl": str(fake_foundation_ctl),
             "worker_prompts": prompts,
             "worker_results": {},
             "worker_assignments": {},
+            "foundation_spawn_requests": {},
             "assignment_sequence": 0,
             "work_units": [
                 {"work_unit_id": "facts", "role": "facts", "depends_on": [], "allowed_writes": []},
@@ -80,6 +124,15 @@ def main() -> int:
                 },
             ],
         }
+
+        def ensure_requests(candidate: dict, label: str) -> bool:
+            problem = ORCHESTRATOR.ensure_foundation_spawn_requests(candidate)
+            if problem is None:
+                return True
+            problems.append(f"{label} Foundation request planning failed: {problem}")
+            return False
+
+        ensure_requests(state, "initial")
         state_path = root / "workflow-state.json"
         state_path.write_text(json.dumps(state), encoding="utf-8")
         pending = ORCHESTRATOR.pending_worker_items(state, state_path, root / "incoming")
@@ -88,7 +141,17 @@ def main() -> int:
         elif "dependencies" not in pending[0] or "owned_paths" not in pending[0]:
             problems.append("delegation packet items must carry dependencies and owned_paths")
 
-        blocked_assignment = ORCHESTRATOR.prepared_worker_assignment_id(state, "integration")
+        integration_ready_state = deepcopy(state)
+        integration_ready_state["worker_results"] = {
+            "facts": {"status": "done", "evidence_links": ["artifact://facts"]}
+        }
+        ensure_requests(integration_ready_state, "integration-ready")
+        blocked_state = deepcopy(integration_ready_state)
+        blocked_state["worker_results"] = {}
+        state_path.write_text(json.dumps(blocked_state), encoding="utf-8")
+        blocked_assignment = blocked_state["foundation_spawn_requests"]["integration"][
+            "assignment_id"
+        ]
         blocked = ORCHESTRATOR._record_worker_assignment_event_locked(
             state_path,
             event="dispatched",
@@ -121,10 +184,7 @@ def main() -> int:
         if any(item["work_unit_id"] == "integration" for item in empty_pending):
             problems.append("done dependency without evidence must not release downstream work")
 
-        successful_state = dict(state)
-        successful_state["worker_results"] = {
-            "facts": {"status": "done", "evidence_links": ["artifact://facts"]}
-        }
+        successful_state = integration_ready_state
         successful_pending = ORCHESTRATOR.pending_worker_items(
             successful_state,
             state_path,
@@ -141,6 +201,9 @@ def main() -> int:
         glob_state = {
             **state,
             "worker_prompts": glob_prompts,
+            "worker_results": {},
+            "worker_assignments": {},
+            "foundation_spawn_requests": {},
             "work_units": [
                 {
                     "work_unit_id": "glob-a",
@@ -156,6 +219,7 @@ def main() -> int:
                 },
             ],
         }
+        ensure_requests(glob_state, "glob-ownership")
         glob_pending = ORCHESTRATOR.pending_worker_items(
             glob_state,
             state_path,
@@ -177,6 +241,9 @@ def main() -> int:
                     missing_id: str(missing_prompt),
                     specific_id: str(specific_prompt),
                 },
+                "worker_results": {},
+                "worker_assignments": {},
+                "foundation_spawn_requests": {},
                 "work_units": [
                     {
                         "work_unit_id": missing_id,
@@ -191,6 +258,10 @@ def main() -> int:
                     },
                 ],
             }
+            ensure_requests(
+                missing_ownership_state,
+                f"{resource_class}-missing-ownership",
+            )
             missing_ownership_pending = ORCHESTRATOR.pending_worker_items(
                 missing_ownership_state,
                 state_path,

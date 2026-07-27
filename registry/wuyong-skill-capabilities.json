@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-07-26T13:32:59Z",
+  "generated_at": "2026-07-27T05:57:32Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -30,11 +30,40 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:ba60675a7f19d3ce403258d72e81b7a28a0ada6002622d5a5605c35c445380b3",
+      "source_hash": "sha256:af5e20f9e8659ac6601c5e107fa15e465bfe6fb6e245a95d73c3d10cb92263c4",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "3.3",
+      "version": "3.5",
       "wizard_branches": []
+    },
+    {
+      "activation_priority": "manual",
+      "capability_path": "wuyong-task-resume/skill.capability.json",
+      "direct_activation_allowed": true,
+      "discoverable": true,
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-task-resume",
+      "normalization_target": "task-wizard+route_modifier=project-resume",
+      "path": "wuyong-task-resume",
+      "public_entry": false,
+      "public_modifier": false,
+      "requires_user_confirmation": [
+        "before repair, migration or noncanonical writes outside the automatic Wizard checkpoint contract",
+        "before commit or push"
+      ],
+      "risk_level": "medium",
+      "role": "task-intake",
+      "runs_commands": true,
+      "source_hash": "sha256:45816dd40790e6ca3f4b839cb302c7de3d217c71123c63d4ec57cb41a02d2b6c",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "0.1",
+      "wizard_branches": [
+        "project-resume"
+      ]
     },
     {
       "activation_priority": "likely",
@@ -161,10 +190,10 @@
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:c07dffa2a7c49829df1ef3dba08946b51974ac375e26d5b420ce19e00bf22f68",
+      "source_hash": "sha256:510a7f683a48eb04ca38c4b385b82b1af29f8ae43ff6559a649006837dbeb6a9",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "2.1",
+      "version": "2.3",
       "wizard_branches": [
         "code-analysis",
         "large-playdown",

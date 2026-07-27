@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuyong.local/schemas/workflow-checkpoint-binding.schema.json",
+  "title": "Wuyong Workflow Checkpoint Binding",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "binding_schema_version",
+    "workflow_id",
+    "run_id",
+    "slice_id",
+    "workflow_control_status",
+    "checkpoint_admission_sha256"
+  ],
+  "properties": {
+    "binding_schema_version": {
+      "const": "wuyong-workflow-checkpoint-binding/v1"
+    },
+    "workflow_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "slice_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "workflow_control_status": {
+      "enum": [
+        "contract-required",
+        "full-runtime"
+      ]
+    },
+    "checkpoint_admission_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

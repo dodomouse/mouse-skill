@@ -63,6 +63,11 @@ $wuyong-task-wizard <task>
 
 用户直接描述目标。不得展示固定公开菜单、要求 route id，或把内部支持名称变成面向用户的选择。显式 workflow、bounded loop 或 habit 输入由 Wizard 归一化，不建立另一个公开生命周期。
 
+唯一允许的工程任务恢复别名是 `$wuyong-task-resume [<task_id>]`。它只读恢复当前项目的
+canonical snapshot 并回到现有 Wizard 生命周期，不是第二个任务入口，也不得解释为
+Codex 原生 `/resume`。宿主负责从当前 workspace 解析内部 wrapper 所需的绝对
+implementation root 与 project slug；不得要求用户记忆这两个实现参数。
+
 Wizard 恰好承担六项职责：
 
 1. Instruction Analysis

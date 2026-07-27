@@ -34,6 +34,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "external-projects" / "wuyong-external-capabilities.json"
 TRUSTED_PROVIDER_IDS = ("cli-anything", "ralph-loop")
 DEFAULT_PROVIDER_IDS = ("cli-anything", "ralph-loop")
+TRUSTED_PROVIDER_REQUIRED = {
+    "cli-anything": True,
+    "ralph-loop": False,
+}
 TRUSTED_DOMAINS = {"github.com", "pypi.org", "clianything.cc"}
 INSTALL_TRANSACTION_MARKER = ".wuyong-install-transaction.json"
 INSTALL_LOCK_DIRECTORY = ".wuyong-install-locks"
@@ -321,8 +325,11 @@ def validate_manifest(payload: dict[str, Any]) -> list[str]:
             problems.append("provider must be an object")
             continue
         provider_id = str(item.get("id") or "")
-        if item.get("required") is not True:
-            problems.append(f"{provider_id}: required must be True")
+        if item.get("required") is not TRUSTED_PROVIDER_REQUIRED.get(provider_id):
+            problems.append(
+                f"{provider_id}: required must be "
+                f"{TRUSTED_PROVIDER_REQUIRED.get(provider_id)!r}"
+            )
         if item.get("upgrade_policy") != "never":
             problems.append(f"{provider_id}: upgrade_policy must be never")
         if item.get("overwrite_policy") != "never":
@@ -1040,6 +1047,7 @@ class ExternalDependencyManager:
     def _base_result(self, provider_id: str) -> dict[str, Any]:
         result = {
             "provider_id": provider_id,
+            "required": bool(self.providers[provider_id]["required"]),
             "status": "missing",
             "identity_status": "not-found",
             "installed_version": "",
@@ -1579,14 +1587,25 @@ class ExternalDependencyManager:
         ]
         return True, ""
 
-    def ensure(self, provider_ids: list[str] | None = None, *, offline: bool = False) -> dict[str, Any]:
+    def ensure(
+        self,
+        provider_ids: list[str] | None = None,
+        *,
+        offline: bool = False,
+        install_optional: bool = False,
+    ) -> dict[str, Any]:
         selected = provider_ids or list(DEFAULT_PROVIDER_IDS)
         unknown = [provider_id for provider_id in selected if provider_id not in self.providers]
         if unknown:
             raise ValueError(f"unknown provider: {unknown[0]}")
+        leased_provider_ids = [
+            provider_id
+            for provider_id in selected
+            if install_optional or bool(self.providers[provider_id]["required"])
+        ]
         leases: list[_ProviderInstallLease] = []
         try:
-            for provider_id in sorted(set(selected)):
+            for provider_id in sorted(set(leased_provider_ids)):
                 lease = _ProviderInstallLease(
                     self.context.codex_home,
                     provider_id,
@@ -1616,18 +1635,53 @@ class ExternalDependencyManager:
                 "upgrade_policy": "never",
             }
         try:
-            return self._ensure_locked(selected, offline=offline)
+            return self._ensure_locked(
+                selected,
+                offline=offline,
+                install_optional=install_optional,
+            )
         finally:
             for lease in reversed(leases):
                 lease.release()
 
-    def _ensure_locked(self, selected: list[str], *, offline: bool) -> dict[str, Any]:
+    def _ensure_locked(
+        self,
+        selected: list[str],
+        *,
+        offline: bool,
+        install_optional: bool,
+    ) -> dict[str, Any]:
         results: list[dict[str, Any]] = []
         failed = False
         for provider_id in selected:
             self._last_install_rollback_status = ""
             self._last_install_rollback_error = ""
             detected = self.detect(provider_id, offline=offline)
+            detected.setdefault(
+                "required",
+                bool(self.providers[provider_id]["required"]),
+            )
+            if not detected["required"] and not install_optional:
+                if detected["status"] == "present":
+                    detected.update(
+                        {
+                            "status": "optional-present",
+                            "install_attempted": False,
+                            "reason": "optional-provider-not-requested",
+                        }
+                    )
+                    results.append(detected)
+                    continue
+                if detected["status"] in {"missing", "provider-query-failed"}:
+                    detected.update(
+                        {
+                            "status": "optional-unavailable",
+                            "install_attempted": False,
+                            "reason": "optional-provider-not-requested",
+                        }
+                    )
+                    results.append(detected)
+                    continue
             if detected["status"] == "present":
                 if provider_id == "ralph-loop":
                     runtime_ok, runtime_error = self._verify_existing_ralph_runtime(detected)
@@ -1719,8 +1773,17 @@ class ExternalDependencyManager:
             verified["status"] = "installed"
             verified["install_attempted"] = True
             results.append(verified)
+        optional_unavailable = any(
+            item["status"] == "optional-unavailable" for item in results
+        )
         return {
-            "status": "failed" if failed else "ready",
+            "status": (
+                "failed"
+                if failed
+                else "ready-with-optional-unavailable"
+                if optional_unavailable
+                else "ready"
+            ),
             "mode": "ensure",
             "providers": results,
             "exit_code": 1 if failed else 0,
@@ -1735,6 +1798,38 @@ class ExternalDependencyManager:
         offline: bool = False,
     ) -> dict[str, Any]:
         if self.context.scope == "repo" and mode == "ensure":
+            if provider_ids is not None:
+                unknown = [
+                    provider_id
+                    for provider_id in provider_ids
+                    if provider_id not in self.providers
+                ]
+                if unknown:
+                    raise ValueError(f"unknown provider: {unknown[0]}")
+                providers: list[dict[str, Any]] = []
+                for provider_id in provider_ids:
+                    result = self._base_result(provider_id)
+                    result.update(
+                        {
+                            "status": "policy-blocked",
+                            "identity_status": "not-evaluated",
+                            "install_attempted": False,
+                            "reason": (
+                                "explicit provider ensure cannot mutate "
+                                "user-level dependencies in repo scope"
+                            ),
+                        }
+                    )
+                    providers.append(result)
+                return {
+                    "status": "blocked",
+                    "mode": mode,
+                    "providers": providers,
+                    "exit_code": 3,
+                    "reason": (
+                        "explicit provider ensure is incompatible with repo scope"
+                    ),
+                }
             return {
                 "status": "skipped-repo-scope",
                 "mode": mode,
@@ -1744,19 +1839,73 @@ class ExternalDependencyManager:
             }
         selected = provider_ids or list(DEFAULT_PROVIDER_IDS)
         if mode == "ensure":
-            return self.ensure(selected, offline=offline)
+            return self.ensure(
+                selected,
+                offline=offline,
+                install_optional=provider_ids is not None,
+            )
         detected = [self.detect(provider_id, offline=offline) for provider_id in selected]
-        missing = [item for item in detected if item["status"] != "present"]
+        for provider_id, item in zip(selected, detected):
+            item.setdefault(
+                "required",
+                bool(self.providers[provider_id]["required"]),
+            )
+        explicit_selection = provider_ids is not None
+        if not explicit_selection:
+            for item in detected:
+                if item["required"]:
+                    continue
+                if item["status"] == "present":
+                    item.update(
+                        {
+                            "status": "optional-present",
+                            "reason": "optional-provider-not-requested",
+                        }
+                    )
+                elif item["status"] in {"missing", "provider-query-failed"}:
+                    item.update(
+                        {
+                            "status": "optional-unavailable",
+                            "reason": "optional-provider-not-requested",
+                        }
+                    )
+        blocked_statuses = {
+            "identity-conflict",
+            "policy-blocked",
+            "provider-query-failed",
+        }
+        blocked = [item for item in detected if item["status"] in blocked_statuses]
+        missing = [
+            item
+            for item in detected
+            if item["status"] != "present"
+            and item["status"] != "optional-present"
+            and (
+                explicit_selection
+                or item["required"]
+                or item["status"] in blocked_statuses
+            )
+        ]
+        optional_unavailable = any(
+            item["status"] == "optional-unavailable" for item in detected
+        )
         if mode == "check":
             return {
-                "status": "missing" if missing else "ready",
+                "status": (
+                    "blocked"
+                    if blocked
+                    else "missing"
+                    if missing
+                    else "ready-with-optional-unavailable"
+                    if optional_unavailable
+                    else "ready"
+                ),
                 "mode": mode,
                 "providers": detected,
-                "exit_code": 2 if missing else 0,
+                "exit_code": 3 if blocked else 2 if missing else 0,
             }
         if mode == "plan":
-            blocked_statuses = {"identity-conflict", "policy-blocked", "provider-query-failed"}
-            if any(item["status"] in blocked_statuses for item in missing):
+            if blocked:
                 return {
                     "status": "blocked",
                     "mode": mode,
@@ -1770,7 +1919,13 @@ class ExternalDependencyManager:
                     continue
                 plans.append(self.plan_install(item["provider_id"]))
             return {
-                "status": "planned" if missing else "ready",
+                "status": (
+                    "planned"
+                    if plans
+                    else "ready-with-optional-unavailable"
+                    if optional_unavailable
+                    else "ready"
+                ),
                 "mode": mode,
                 "providers": detected,
                 "plans": plans,
@@ -1841,6 +1996,19 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def format_text_report(report: dict[str, Any]) -> str:
+    lines = [f"external_dependencies_status={report['status']}"]
+    for item in report.get("providers", []):
+        lines.append(
+            f"provider={item.get('provider_id')} status={item.get('status')} "
+            f"required={str(bool(item.get('required'))).lower()} "
+            f"identity={item.get('identity_status')} "
+            f"version={item.get('installed_version') or '-'} "
+            f"reason={item.get('reason') or '-'}"
+        )
+    return "\n".join(lines)
+
+
 def main() -> int:
     args = build_parser().parse_args()
     if args.skip_external_dependencies:
@@ -1853,12 +2021,7 @@ def main() -> int:
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2))
     else:
-        print(f"external_dependencies_status={report['status']}")
-        for item in report.get("providers", []):
-            print(
-                f"provider={item.get('provider_id')} status={item.get('status')} "
-                f"identity={item.get('identity_status')} version={item.get('installed_version') or '-'}"
-            )
+        print(format_text_report(report))
     return int(report.get("exit_code", 1))
 
 

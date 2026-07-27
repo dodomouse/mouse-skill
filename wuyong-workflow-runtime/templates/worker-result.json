@@ -19,10 +19,13 @@
     }
   ],
   "one_line_result": "",
+  "result_reference": "",
   "role": "",
+  "run_id": "",
   "runtime_agent_id": "",
   "scope": "",
   "spawn_call_id": "",
+  "spawn_request_id": "",
   "status": "unverified",
   "work_unit_id": ""
 }

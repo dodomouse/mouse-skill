@@ -133,7 +133,7 @@ Require-File "scripts/auto_agent_driver.py"
 Require-File "scripts/release_readiness.py"
 
 $version = (Get-Content -LiteralPath (Join-Path $skillDir "VERSION") -Raw -Encoding UTF8).Trim()
-if ($version -ne "2.1") { Fail "VERSION must be 2.1" }
+if ($version -ne "2.3") { Fail "VERSION must be 2.3" }
 
 $null = Get-Content -LiteralPath (Join-Path $skillDir "skill.capability.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
@@ -368,6 +368,72 @@ if missing_features:
         Remove-Item -LiteralPath $metadataCheckPath -Force -ErrorAction SilentlyContinue
     }
     Invoke-Python3 "scripts/sync_skill_capabilities.py" "--skill" "wuyong-workflow-runtime" "--check" | Out-Null
+    Invoke-Python3 (Join-Path $skillDir "selftests/test_foundation_assignment_protocol.py") | Out-Null
+
+    $cacheFixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("wuyong-workflow-runtime-cache-" + [System.Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $cacheFixtureRoot -Force | Out-Null
+    try {
+        $cacheImplementationRoot = Join-Path $cacheFixtureRoot "project"
+        $cacheContextRoot = Join-Path $cacheImplementationRoot "codex_context"
+        $cacheArtifactRoot = Join-Path $cacheImplementationRoot "codex_artifact"
+        $cacheRuntimeRoot = Join-Path $cacheArtifactRoot "aiskill-runtime"
+        New-Item -ItemType Directory -Path $cacheImplementationRoot -Force | Out-Null
+        Invoke-Python3 `
+            "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/init_project_runtime.py" `
+            "--implementation-root" $cacheImplementationRoot `
+            "--context-root" $cacheContextRoot `
+            "--artifact-root" $cacheArtifactRoot `
+            "--format" "json" | Out-Null
+
+        $cacheResultPath = Join-Path $cacheFixtureRoot "ref-cache-hit-result.json"
+        $cachePayload = [ordered]@{
+            cache_key = "ref:windows-cache-fixture"
+            run_id = "run-cache-synthetic"
+            runtime_agent_id = "agent-cache-synthetic"
+            work_unit_id = "unit-cache-synthetic"
+            assignment_id = "assignment-cache-synthetic"
+            result_reference = $cacheResultPath
+            scope = "refs/heads/cache-fixture"
+            status = "done"
+            one_line_result = "Synthetic Windows cache fixture."
+            evidence_links = @("ARTIFACT_ROOT/aiskill-runtime/runs/synthetic/evidence/cache-hit.json")
+        }
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText(
+            $cacheResultPath,
+            (($cachePayload | ConvertTo-Json -Depth 6) + [Environment]::NewLine),
+            $utf8NoBom
+        )
+
+        $foundationctl = Join-Path $cacheContextRoot "wuyong-runtime-foundation/foundationctl.py"
+        $cacheStoreRaw = Invoke-Python3 `
+            $foundationctl `
+            "--runtime-root" $cacheRuntimeRoot `
+            "cache" "store" `
+            "--result" $cacheResultPath `
+            "--format" "json"
+        $cacheStore = ($cacheStoreRaw -join "`n") | ConvertFrom-Json
+        if ($cacheStore.status -ne "stored") { Fail "Windows cache fixture was not stored" }
+        if ($cacheStore.cache_key -ne $cachePayload.cache_key) { Fail "Windows cache fixture key changed during store" }
+        if ([bool]$cacheStore.verified_completion) { Fail "cache store must not claim verified completion" }
+
+        $cacheLookupRaw = Invoke-Python3 `
+            $foundationctl `
+            "--runtime-root" $cacheRuntimeRoot `
+            "cache" "lookup" `
+            "--cache-key" $cachePayload.cache_key `
+            "--format" "json"
+        $cacheLookup = ($cacheLookupRaw -join "`n") | ConvertFrom-Json
+        if ($cacheLookup.status -ne "found") { Fail "Windows cache fixture lookup did not restore the result" }
+        if ([bool]$cacheLookup.verified_completion) { Fail "cache lookup must not claim verified completion" }
+        foreach ($field in @("run_id", "work_unit_id", "assignment_id", "result_reference")) {
+            if ($cacheLookup.result.$field -ne $cachePayload.$field) {
+                Fail "Windows cache fixture lookup changed binding field $field"
+            }
+        }
+    } finally {
+        Remove-Item -LiteralPath $cacheFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
 } finally {
     Pop-Location
 }

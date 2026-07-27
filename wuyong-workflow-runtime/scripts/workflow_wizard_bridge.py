@@ -4,7 +4,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -53,6 +56,33 @@ REQUIRED_SLICE_BOUNDARIES = (
     "stop_when",
     "evidence_required",
 )
+CHECKPOINT_ADMISSION_SCHEMA_VERSION = "wuyong-checkpoint-admission/v1"
+WORKFLOW_CHECKPOINT_BINDING_SCHEMA_VERSION = "wuyong-workflow-checkpoint-binding/v1"
+CHECKPOINT_CONTEXT_ARGUMENTS = (
+    "route_packet",
+    "implementation_root",
+    "project_slug",
+    "task_id",
+)
+CHECKPOINT_IDENTIFIER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+CHECKPOINT_PATH_IDENTIFIER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
+WINDOWS_RESERVED_NAMES = {
+    "con",
+    "prn",
+    "aux",
+    "nul",
+    *(f"com{number}" for number in range(1, 10)),
+    *(f"lpt{number}" for number in range(1, 10)),
+}
+CHECKPOINT_DIGEST_DOMAINS = {
+    "implementation_root": f"{CHECKPOINT_ADMISSION_SCHEMA_VERSION}:implementation-root",
+    "route": f"{CHECKPOINT_ADMISSION_SCHEMA_VERSION}:route",
+    "slice_contract": f"{CHECKPOINT_ADMISSION_SCHEMA_VERSION}:slice-contract",
+    "intent": f"{CHECKPOINT_ADMISSION_SCHEMA_VERSION}:intent",
+    "decision": f"{CHECKPOINT_ADMISSION_SCHEMA_VERSION}:decision",
+    "binding": f"{CHECKPOINT_ADMISSION_SCHEMA_VERSION}:binding",
+}
+MAX_CHECKPOINT_CONTROL_FILE_BYTES = 2 * 1024 * 1024
 
 
 def read_text(path: Path) -> str:
@@ -73,6 +103,444 @@ def read_text(path: Path) -> str:
 
 def load_json(path: Path) -> Any:
     return json.loads(read_text(path))
+
+
+def _require_checkpoint_object(value: Any, label: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a JSON object")
+    return value
+
+
+def _require_secure_checkpoint_read_platform() -> None:
+    missing: list[str] = []
+    for name in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK"):
+        if not hasattr(os, name):
+            missing.append(name)
+    supports_dir_fd = getattr(os, "supports_dir_fd", set())
+    supports_follow_symlinks = getattr(os, "supports_follow_symlinks", set())
+    if os.open not in supports_dir_fd:
+        missing.append("open(dir_fd)")
+    if os.stat not in supports_dir_fd:
+        missing.append("stat(dir_fd)")
+    if os.stat not in supports_follow_symlinks:
+        missing.append("stat(follow_symlinks)")
+    if missing:
+        raise ValueError(
+            "secure checkpoint control-file reads are unsupported on this platform: "
+            + ", ".join(missing)
+        )
+
+
+def _canonical_checkpoint_file_parts(
+    path: str | os.PathLike[str],
+    label: str,
+) -> tuple[str, ...]:
+    raw = os.fspath(path)
+    if not isinstance(raw, str) or not raw or "\x00" in raw:
+        raise ValueError(f"{label} path must be a non-empty filesystem path")
+    if raw.startswith("//"):
+        raise ValueError(
+            f"{label} path must use a canonical absolute path with one leading separator"
+        )
+    absolute = raw if os.path.isabs(raw) else os.path.join(os.getcwd(), raw)
+    canonical = os.path.normpath(absolute)
+    if (
+        absolute != canonical
+        or not canonical.startswith(os.sep)
+        or canonical.startswith(os.sep * 2)
+    ):
+        raise ValueError(
+            f"{label} path must use canonical absolute path syntax"
+        )
+    parts = Path(canonical).parts
+    if len(parts) < 2 or any(part in {"", ".", ".."} for part in parts[1:]):
+        raise ValueError(f"{label} path must name a canonical file")
+    return tuple(parts[1:])
+
+
+def _checkpoint_directory_open_flags() -> int:
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    return flags
+
+
+def _checkpoint_directory_identity(item: os.stat_result) -> tuple[int, int]:
+    return item.st_dev, item.st_ino
+
+
+def _checkpoint_file_identity(
+    item: os.stat_result,
+) -> tuple[int, int, int, int, int]:
+    return (
+        item.st_dev,
+        item.st_ino,
+        item.st_size,
+        item.st_mtime_ns,
+        item.st_ctime_ns,
+    )
+
+
+def _read_secure_checkpoint_control_file(
+    path: str | os.PathLike[str],
+    label: str,
+) -> str:
+    _require_secure_checkpoint_read_platform()
+    parts = _canonical_checkpoint_file_parts(path, label)
+    directory_descriptors: list[int] = []
+    directory_links: list[tuple[int, str, int, tuple[int, int]]] = []
+    file_descriptor: int | None = None
+    try:
+        root_descriptor = os.open(os.sep, _checkpoint_directory_open_flags())
+        directory_descriptors.append(root_descriptor)
+        parent_descriptor = root_descriptor
+        for part in parts[:-1]:
+            path_before = os.stat(
+                part,
+                dir_fd=parent_descriptor,
+                follow_symlinks=False,
+            )
+            child_descriptor = os.open(
+                part,
+                _checkpoint_directory_open_flags(),
+                dir_fd=parent_descriptor,
+            )
+            directory_descriptors.append(child_descriptor)
+            opened = os.fstat(child_descriptor)
+            if (
+                not stat.S_ISDIR(path_before.st_mode)
+                or not stat.S_ISDIR(opened.st_mode)
+                or _checkpoint_directory_identity(path_before)
+                != _checkpoint_directory_identity(opened)
+            ):
+                raise ValueError(
+                    f"{label} parent changed during secure open"
+                )
+            directory_links.append(
+                (
+                    parent_descriptor,
+                    part,
+                    child_descriptor,
+                    _checkpoint_directory_identity(opened),
+                )
+            )
+            parent_descriptor = child_descriptor
+
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        if hasattr(os, "O_CLOEXEC"):
+            flags |= os.O_CLOEXEC
+        file_descriptor = os.open(
+            parts[-1],
+            flags,
+            dir_fd=parent_descriptor,
+        )
+        opened_before = os.fstat(file_descriptor)
+        path_before = os.stat(
+            parts[-1],
+            dir_fd=parent_descriptor,
+            follow_symlinks=False,
+        )
+        if (
+            not stat.S_ISREG(opened_before.st_mode)
+            or not stat.S_ISREG(path_before.st_mode)
+        ):
+            raise ValueError(f"{label} must be a regular file")
+        if _checkpoint_file_identity(opened_before) != _checkpoint_file_identity(
+            path_before
+        ):
+            raise ValueError(
+                f"{label} changed or was replaced during secure open"
+            )
+        if opened_before.st_size > MAX_CHECKPOINT_CONTROL_FILE_BYTES:
+            raise ValueError(
+                f"{label} exceeds {MAX_CHECKPOINT_CONTROL_FILE_BYTES} bytes"
+            )
+
+        chunks: list[bytes] = []
+        remaining = MAX_CHECKPOINT_CONTROL_FILE_BYTES + 1
+        while remaining > 0:
+            chunk = os.read(file_descriptor, min(64 * 1024, remaining))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        encoded = b"".join(chunks)
+        if len(encoded) > MAX_CHECKPOINT_CONTROL_FILE_BYTES:
+            raise ValueError(
+                f"{label} exceeds {MAX_CHECKPOINT_CONTROL_FILE_BYTES} bytes"
+            )
+
+        opened_after = os.fstat(file_descriptor)
+        path_after = os.stat(
+            parts[-1],
+            dir_fd=parent_descriptor,
+            follow_symlinks=False,
+        )
+        if (
+            _checkpoint_file_identity(opened_before)
+            != _checkpoint_file_identity(opened_after)
+            or _checkpoint_file_identity(opened_after)
+            != _checkpoint_file_identity(path_after)
+        ):
+            raise ValueError(
+                f"{label} changed or was replaced during secure read"
+            )
+        for (
+            ancestor_descriptor,
+            part,
+            child_descriptor,
+            identity_before,
+        ) in reversed(directory_links):
+            child_after = os.fstat(child_descriptor)
+            path_after = os.stat(
+                part,
+                dir_fd=ancestor_descriptor,
+                follow_symlinks=False,
+            )
+            if (
+                not stat.S_ISDIR(child_after.st_mode)
+                or not stat.S_ISDIR(path_after.st_mode)
+                or identity_before != _checkpoint_directory_identity(child_after)
+                or identity_before != _checkpoint_directory_identity(path_after)
+            ):
+                raise ValueError(
+                    f"{label} parent changed or was replaced during secure read"
+                )
+        try:
+            return encoded.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{label} must contain valid UTF-8") from exc
+    except ValueError:
+        raise
+    except OSError as exc:
+        raise ValueError(f"cannot securely read {label}") from exc
+    finally:
+        if file_descriptor is not None:
+            os.close(file_descriptor)
+        for descriptor in reversed(directory_descriptors):
+            os.close(descriptor)
+
+
+def load_checkpoint_json_object(
+    path: str | os.PathLike[str],
+    label: str,
+) -> dict[str, Any]:
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"{label} must contain only finite JSON numbers, got {value}")
+
+    def reject_duplicate_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"{label} contains duplicate JSON key: {key}")
+            result[key] = value
+        return result
+
+    try:
+        value = json.loads(
+            _read_secure_checkpoint_control_file(path, label),
+            parse_constant=reject_constant,
+            object_pairs_hook=reject_duplicate_pairs,
+        )
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"{label} is not valid JSON at line {exc.lineno}, column {exc.colno}"
+        ) from exc
+    return _require_checkpoint_object(value, label)
+
+
+def canonical_checkpoint_json(value: Any) -> str:
+    try:
+        return json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError(
+            "checkpoint admission values must contain only finite JSON-compatible data"
+        ) from exc
+
+
+def checkpoint_digest(domain: str, value: Any) -> str:
+    if not isinstance(domain, str) or not domain:
+        raise ValueError("checkpoint digest domain must be a non-empty string")
+    material = domain.encode("utf-8") + b"\0" + canonical_checkpoint_json(value).encode(
+        "utf-8"
+    )
+    return hashlib.sha256(material).hexdigest()
+
+
+def checkpoint_context_requested(
+    route_packet: str | None,
+    implementation_root: str | None,
+    project_slug: str | None,
+    task_id: str | None,
+) -> bool:
+    values = (route_packet, implementation_root, project_slug, task_id)
+    supplied = tuple(value is not None for value in values)
+    if any(supplied) and not all(supplied):
+        missing = [
+            f"--{name.replace('_', '-')}"
+            for name, present in zip(CHECKPOINT_CONTEXT_ARGUMENTS, supplied)
+            if not present
+        ]
+        raise ValueError(
+            "checkpoint context arguments are all-or-none; missing " + ", ".join(missing)
+        )
+    return all(supplied)
+
+
+def _validate_checkpoint_identifier(
+    value: Any,
+    label: str,
+    *,
+    path_identifier: bool = False,
+) -> str:
+    pattern = (
+        CHECKPOINT_PATH_IDENTIFIER_PATTERN
+        if path_identifier
+        else CHECKPOINT_IDENTIFIER_PATTERN
+    )
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        maximum = 80 if path_identifier else 128
+        raise ValueError(
+            f"{label} must be a 1-{maximum} character safe identifier containing only "
+            "letters, digits, '.', '_' and '-'"
+        )
+    if value in {".", ".."} or value.endswith("."):
+        raise ValueError(f"{label} cannot be a traversal segment or end with '.'")
+    if path_identifier and value.casefold() in WINDOWS_RESERVED_NAMES:
+        raise ValueError(f"{label} cannot be a reserved filesystem name")
+    return value
+
+
+def _resolve_checkpoint_implementation_root(value: Any) -> Path:
+    if not isinstance(value, (str, Path)):
+        raise ValueError("implementation_root must be an explicit absolute path")
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        raise ValueError("implementation_root must be an explicit absolute path")
+    try:
+        resolved = candidate.resolve(strict=True)
+    except (FileNotFoundError, OSError) as exc:
+        raise ValueError("implementation_root must already exist and resolve safely") from exc
+    if not resolved.is_dir():
+        raise ValueError("implementation_root must be a directory")
+    return resolved
+
+
+def _validate_checkpoint_route_packet(route_packet: dict[str, Any]) -> str:
+    route_id = _validate_checkpoint_identifier(
+        route_packet.get("primary_route_id"),
+        "route primary_route_id",
+    )
+    expected = {
+        "status": "ok",
+        "execution_mode": "managed-workflow",
+        "workflow_control_required": True,
+        "workflow_control_gate_status": "pending-admission",
+        "task_persistence_required": True,
+        "runtime_artifacts": "project-local-on-admission",
+    }
+    inconsistent = [
+        field for field, value in expected.items() if route_packet.get(field) != value
+    ]
+    if inconsistent:
+        raise ValueError(
+            "checkpoint route packet is inconsistent with managed admission: "
+            + ", ".join(inconsistent)
+        )
+    return route_id
+
+
+def _validate_checkpoint_decision(decision: dict[str, Any]) -> None:
+    if decision.get("workflow_admission_version") != "v2":
+        raise ValueError("checkpoint workflow control decision must retain admission v2")
+    if decision.get("status") not in {"contract-required", "full-runtime"}:
+        raise ValueError(
+            "checkpoint workflow control decision must be contract-required or full-runtime"
+        )
+    if (
+        decision.get("boundary_status") != "satisfied"
+        or decision.get("missing_boundaries") != []
+        or decision.get("workflow_control_execution_ready") is not True
+    ):
+        raise ValueError(
+            "checkpoint workflow control decision is not ready for managed persistence"
+        )
+
+
+def build_checkpoint_admission(
+    *,
+    route_packet: dict[str, Any],
+    implementation_root: str | Path,
+    project_slug: str,
+    task_id: str,
+    slice_contract: dict[str, Any],
+    intent: dict[str, Any],
+    workflow_control_decision: dict[str, Any],
+) -> dict[str, str]:
+    route_packet = _require_checkpoint_object(route_packet, "route packet")
+    slice_contract = _require_checkpoint_object(slice_contract, "slice contract")
+    intent = _require_checkpoint_object(intent, "intent")
+    workflow_control_decision = _require_checkpoint_object(
+        workflow_control_decision,
+        "workflow control decision",
+    )
+    route_id = _validate_checkpoint_route_packet(route_packet)
+    _validate_checkpoint_decision(workflow_control_decision)
+    root = _resolve_checkpoint_implementation_root(implementation_root)
+    normalized_project_slug = _validate_checkpoint_identifier(
+        project_slug,
+        "project_slug",
+        path_identifier=True,
+    )
+    normalized_task_id = _validate_checkpoint_identifier(
+        task_id,
+        "task_id",
+        path_identifier=True,
+    )
+    slice_id = _validate_checkpoint_identifier(
+        slice_contract.get("slice_id"),
+        "slice_id",
+    )
+    binding_material = {
+        "schema_version": CHECKPOINT_ADMISSION_SCHEMA_VERSION,
+        "project_slug": normalized_project_slug,
+        "implementation_root_sha256": checkpoint_digest(
+            CHECKPOINT_DIGEST_DOMAINS["implementation_root"],
+            str(root),
+        ),
+        "task_id": normalized_task_id,
+        "route_id": route_id,
+        "route_sha256": checkpoint_digest(
+            CHECKPOINT_DIGEST_DOMAINS["route"],
+            route_packet,
+        ),
+        "slice_id": slice_id,
+        "slice_contract_sha256": checkpoint_digest(
+            CHECKPOINT_DIGEST_DOMAINS["slice_contract"],
+            slice_contract,
+        ),
+        "intent_sha256": checkpoint_digest(
+            CHECKPOINT_DIGEST_DOMAINS["intent"],
+            intent,
+        ),
+        "decision_sha256": checkpoint_digest(
+            CHECKPOINT_DIGEST_DOMAINS["decision"],
+            workflow_control_decision,
+        ),
+    }
+    return {
+        **binding_material,
+        "binding_sha256": checkpoint_digest(
+            CHECKPOINT_DIGEST_DOMAINS["binding"],
+            binding_material,
+        ),
+    }
 
 
 def write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -2045,6 +2513,10 @@ def main() -> int:
     admit = sub.add_parser("admit-route")
     admit.add_argument("--slice-contract", required=True)
     admit.add_argument("--intent", required=True)
+    admit.add_argument("--route-packet")
+    admit.add_argument("--implementation-root")
+    admit.add_argument("--project-slug")
+    admit.add_argument("--task-id")
 
     classify = sub.add_parser("classify-route")
     classify.add_argument("--slice-contract", required=True)
@@ -2100,18 +2572,46 @@ def main() -> int:
     args = parser.parse_args(argv)
     try:
         if args.cmd == "admit-route":
-            decision = workflow_control_decision(
-                load_json(Path(args.slice_contract)),
-                load_json(Path(args.intent)),
+            with_checkpoint_context = checkpoint_context_requested(
+                args.route_packet,
+                args.implementation_root,
+                args.project_slug,
+                args.task_id,
             )
+            if with_checkpoint_context:
+                slice_contract = load_checkpoint_json_object(
+                    args.slice_contract,
+                    "slice contract",
+                )
+                intent = load_checkpoint_json_object(args.intent, "intent")
+                route_packet = load_checkpoint_json_object(
+                    args.route_packet,
+                    "route packet",
+                )
+            else:
+                slice_contract = load_json(Path(args.slice_contract))
+                intent = load_json(Path(args.intent))
+                route_packet = None
+            decision = workflow_control_decision(slice_contract, intent)
+            payload = {
+                "status": "not_applicable_non_executable" if decision is None else "workflow_control_decided",
+                "workflow_control_decision": decision,
+                "executes_workflow": False,
+                "spawns_agents": False,
+                "writes_artifacts": False,
+            }
+            if with_checkpoint_context:
+                payload["checkpoint_admission"] = build_checkpoint_admission(
+                    route_packet=route_packet,
+                    implementation_root=args.implementation_root,
+                    project_slug=args.project_slug,
+                    task_id=args.task_id,
+                    slice_contract=slice_contract,
+                    intent=intent,
+                    workflow_control_decision=decision,
+                )
             return emit(
-                {
-                    "status": "not_applicable_non_executable" if decision is None else "workflow_control_decided",
-                    "workflow_control_decision": decision,
-                    "executes_workflow": False,
-                    "spawns_agents": False,
-                    "writes_artifacts": False,
-                },
+                payload,
                 args.format,
             )
         if args.cmd == "classify-route":

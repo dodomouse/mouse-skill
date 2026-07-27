@@ -150,7 +150,14 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
       "module_id": "wuyong-runtime-foundation",
       "path": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation",
       "public_discoverable": false,
-      "version": "0.4"
+      "version": "0.8"
+    },
+    {
+      "entry": "MODULE.md",
+      "module_id": "wuyong-task-context",
+      "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
+      "public_discoverable": false,
+      "version": "0.16"
     },
     {
       "entry": "MODULE.md",
@@ -162,6 +169,6 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
   ],
   "owner": "wuyong-task-wizard",
   "schema_version": "1.0",
-  "updated_at": "2026-07-25"
+  "updated_at": "2026-07-27"
 }
 ```

@@ -1,0 +1,202 @@
+{
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-07-27T04:53:06Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases"
+    ],
+    "mode": "manual",
+    "source_hashes": {
+      "aggregate": "sha256:45816dd40790e6ca3f4b839cb302c7de3d217c71123c63d4ec57cb41a02d2b6c",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-task-resume/README.md": "sha256:5f7474c9287da9ca3340d763effcd65eeabb7b900dcaf8ca30554f2f514a9e51",
+        "wuyong-task-resume/SKILL.md": "sha256:35d995551d7f3cc0a8cc2b1b36bbe02444d6e09edd39e9e71436e563fb26832e",
+        "wuyong-task-resume/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
+        "wuyong-task-resume/scripts/install.ps1": "sha256:89fdafcb6c1dd5d952dbecdede62f49be78daf5c6b462e1cba7919624b1335c5",
+        "wuyong-task-resume/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
+        "wuyong-task-resume/scripts/linux/install.sh": "sha256:b42d2c9f3101b8a74ce9a47339d2a7058762af708c69a9c5f5837664f99efe94",
+        "wuyong-task-resume/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-task-resume/scripts/macos/install.sh": "sha256:92c9f30b41e5fed9cab7e8d55b1debc35028dee258d7a491ab52d8d87e57ddcc",
+        "wuyong-task-resume/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-task-resume/scripts/resume_task.py": "sha256:a94cf5c7a4a3cf112caa014b2a463de23b5e442976ba945e9e9bbc863c175072",
+        "wuyong-task-resume/scripts/resume_task_selftest.py": "sha256:28e008436f85ed9a6868de05f7f22d7f78cc93bb8572217ccf46f576d8a2d2aa",
+        "wuyong-task-resume/scripts/self-test.ps1": "sha256:1b2bb592badc9601827bfbe25cde37c306acc77aa224cd371bdf21ca2418f691",
+        "wuyong-task-resume/scripts/self-test.sh": "sha256:89bae13c81541c01c8d7c3e7a5740bc1ac0b727155ae4bdaf518b783e2380426",
+        "wuyong-task-resume/scripts/windows/install.ps1": "sha256:a5400f2390997b38e11538bbe7aa9bcf1c25746ee26d5eb0dcb4db5d117fd49d",
+        "wuyong-task-resume/scripts/windows/self-test.ps1": "sha256:f516a8fd519eaa19a9a98e12fff3bf3a51fec22f95b65f85324e9323d7fdf3bb"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities.py"
+  },
+  "notes": {
+    "human_summary": "唯一公开的工程项目恢复别名；只读取当前 IMPLEMENTATION_ROOT 与显式 project_slug 绑定的 canonical v4 当前快照，并归一化回 task-wizard preflight。",
+    "manual_review_required": true,
+    "unknowns": [
+      "原生 Codex /resume 的私有会话存储不受本 Skill 控制。",
+      "历史验证状态必须由恢复后的 Wizard preflight 检查当前环境 drift。",
+      "project_slug 必须来自当前 Wizard route/checkpoint identity 或用户显式输入，不得扫描或猜测。",
+      "省略 task_id 时不得按时间猜测；多个未完成任务必须要求显式选择。",
+      "Windows 与缺少 POSIX dir_fd、O_NOFOLLOW、directory flock 或 anchored replace 的平台当前必须 blocked，不得弱化 fallback。"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "read HOME or CODEX_HOME task/session state",
+      "read ~/.codex native sessions",
+      "read $HOME/.wuyong/task-context",
+      "global context fallback",
+      "scan parent projects for codex_context",
+      "select latest by timestamp when multiple unfinished tasks exist",
+      "write, repair, migrate or delete snapshots",
+      "invoke snapshot save inside the read-only resume alias",
+      "use check-then-open when secure anchored snapshot primitives are unavailable",
+      "duplicate the canonical snapshot state engine",
+      "commit",
+      "push",
+      "force push"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "markdown-summary-only",
+    "reads": [
+      "<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md",
+      "<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks project-local resume inventory",
+      "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json when exactly bound by the snapshot",
+      "sibling wuyong-task-wizard canonical snapshot tool"
+    ],
+    "requires_user_confirmation": [
+      "before repair, migration or noncanonical writes outside the automatic Wizard checkpoint contract",
+      "before commit or push"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": []
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-task-resume",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=project-resume",
+      "reason": "Public project-local resume alias; direct calls normalize into the existing task-wizard lifecycle.",
+      "syntax": [
+        "$wuyong-task-resume",
+        "$wuyong-task-resume [task_id]",
+        "wuyong-task-resume",
+        "wuyong-task-resume [task_id]"
+      ]
+    },
+    "prompt_packs": [],
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [],
+    "selftests": [
+      "wuyong-task-resume/scripts/linux/self-test.sh",
+      "wuyong-task-resume/scripts/macos/self-test.sh",
+      "wuyong-task-resume/scripts/self-test.ps1",
+      "wuyong-task-resume/scripts/self-test.sh",
+      "wuyong-task-resume/scripts/windows/self-test.ps1"
+    ],
+    "templates": [],
+    "wizard_branches": [
+      "project-resume"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "manual",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-workflow-runtime"
+    ],
+    "conflicting_skills": [
+      "native /resume redirection",
+      "global task-context fallback",
+      "second snapshot state engine",
+      "snapshot save inside the read-only alias",
+      "unsafe platform fallback without anchored handles"
+    ],
+    "habit_mode_requirement": "none",
+    "intent_signatures": [
+      "$wuyong-task-resume",
+      "恢复当前工程任务",
+      "从 codex_context resume",
+      "跨账号继续工程任务"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "用户要求恢复原生 Codex transcript 或原生 /resume 会话。",
+      "当前工程没有 codex_context。",
+      "用户只是开始一个没有项目快照的新任务。",
+      "当前平台缺少 POSIX secure snapshot 原语；此时必须 blocked，不得降级恢复。"
+    ],
+    "when_to_use": [
+      "用户显式调用 wuyong-task-resume。",
+      "用户要求从当前工程 codex_context 恢复 Wizard 任务。",
+      "用户切换 Codex 账号后需要继续同一工程任务。"
+    ]
+  },
+  "schema_version": "1.1",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-task-resume",
+    "path": "wuyong-task-resume",
+    "public_entry": false,
+    "role": "task-intake",
+    "source_of_truth": {
+      "skill_md": "wuyong-task-resume/SKILL.md",
+      "version_file": "wuyong-task-resume/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1"
+  },
+  "validation": {
+    "commands": [
+      "bash wuyong-task-resume/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "wuyong-task-resume project-only delegation self-test",
+      "Wizard route create/CAS/resume E2E self-test",
+      "skill-creator quick_validate"
+    ],
+    "required_files": [
+      "wuyong-task-resume/README.md",
+      "wuyong-task-resume/SKILL.md",
+      "wuyong-task-resume/VERSION",
+      "wuyong-task-resume/skill.capability.json"
+    ],
+    "required_markers": [
+      "project-local-only",
+      "归一化回"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "用 Codex 原生 /resume 恢复昨天的聊天记录",
+        "开始一个全新的普通小任务",
+        "从用户主目录搜索所有历史任务",
+        "给 wizard 增加 wuyong-task-resume skill",
+        "不要运行 wuyong-task-resume"
+      ],
+      "should_trigger": [
+        "$wuyong-task-resume task-alpha",
+        "切换账号后从 project-alpha 的 codex_context 继续明确的工程任务 task-alpha",
+        "只从当前项目 project-alpha namespace 的 codex_context 恢复 Wizard 进度"
+      ]
+    }
+  }
+}

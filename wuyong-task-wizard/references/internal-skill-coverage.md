@@ -2,8 +2,10 @@
 
 ## 启动边界
 
-`wuyong-task-wizard` 是唯一公开任务入口。公开 modifier 只提供显式运行信号，不创建独立生命周期：
+`wuyong-task-wizard` 是唯一公开任务入口。公开恢复 alias 与 modifiers 只提供显式信号，
+不创建独立生命周期：
 
+- `wuyong-task-resume`：唯一公开的工程项目恢复 alias，只读加载当前工程 snapshot 并回到 Wizard preflight；
 - `wuyong-workflow-runtime`：Managed Workflow；
 - `wuyong-loop-task`：bounded recovery；
 - `wuyong-habit-ultra`：显式高并发偏好。

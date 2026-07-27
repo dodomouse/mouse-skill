@@ -218,6 +218,28 @@ class RuntimeContractTest(unittest.TestCase):
             runtime_root=self.runtime_root,
         )
         self.assertEqual(bound_left["status"], "OK")
+        replayed_bind = spawn_driver.bind_assignment(
+            "run-parallel",
+            left["spawn_request_id"],
+            left["assignment_id"],
+            left["work_unit_id"],
+            runtime_agent_id="agent-one",
+            runtime_root=self.runtime_root,
+        )
+        self.assertEqual(replayed_bind["status"], "OK")
+        self.assertTrue(replayed_bind["idempotent"])
+        mismatched_bind = spawn_driver.bind_assignment(
+            "run-parallel",
+            left["spawn_request_id"],
+            left["assignment_id"],
+            left["work_unit_id"],
+            runtime_agent_id="agent-other",
+            runtime_root=self.runtime_root,
+        )
+        self.assertEqual(
+            mismatched_bind["error_code"],
+            "assignment_agent_identity_mismatch",
+        )
         duplicate_inflight = spawn_driver.bind_assignment(
             "run-parallel",
             right["spawn_request_id"],
@@ -258,6 +280,28 @@ class RuntimeContractTest(unittest.TestCase):
         ingested = spawn_driver.ingest_result("run-parallel", result_path, self.runtime_root)
         self.assertEqual(ingested["status"], "OK")
         self.assertFalse(ingested["verified_completion"])
+        replayed_ingest = spawn_driver.ingest_result(
+            "run-parallel",
+            result_path,
+            self.runtime_root,
+        )
+        self.assertEqual(replayed_ingest["status"], "OK")
+        self.assertTrue(replayed_ingest["idempotent"])
+        mismatched_replay = dict(left_result)
+        mismatched_replay["result_reference"] = "artifact://left/replayed.json"
+        mismatched_replay_path = self.write(
+            "left-result-replayed.json",
+            mismatched_replay,
+        )
+        rejected_replay = spawn_driver.ingest_result(
+            "run-parallel",
+            mismatched_replay_path,
+            self.runtime_root,
+        )
+        self.assertEqual(
+            rejected_replay["error_code"],
+            "assignment_result_replay_mismatch",
+        )
         cached = agent_result_cache.store(result_path, self.runtime_root)
         self.assertEqual(cached["status"], "stored")
         lookup = agent_result_cache.lookup("left-cache", self.runtime_root)

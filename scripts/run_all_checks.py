@@ -582,6 +582,10 @@ SKILL_SLIMMING_SELFTEST = (
     "skill-slimming-selftest",
     [sys.executable, "scripts/run_skill_slimming_selftest.py"],
 )
+SKILL_PRESSURE_CONTRACT_SELFTEST = (
+    "skill-pressure-contract-selftest",
+    [sys.executable, "scripts/run_skill_pressure_contract_selftest.py"],
+)
 STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST = (
     "strong-model-wizard-residual-selftest",
     [sys.executable, "scripts/run_strong_model_wizard_residual_selftest.py"],
@@ -2055,6 +2059,7 @@ CAPABILITY_CHECKS: tuple[CheckLike, ...] = (
     CAPABILITY_SCHEMA_SELFTEST,
     DISCOVERABILITY_CONTRACT_SELFTEST,
     SKILL_SLIMMING_SELFTEST,
+    SKILL_PRESSURE_CONTRACT_SELFTEST,
     STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
     GIT_POLICY_SCOPE_SELFTEST,
     CAPABILITY_REGISTRY_CHECK,
@@ -2473,6 +2478,7 @@ def quick_checks_raw() -> list[CheckLike]:
         CAPABILITY_SCHEMA_SELFTEST,
         DISCOVERABILITY_CONTRACT_SELFTEST,
         SKILL_SLIMMING_SELFTEST,
+        SKILL_PRESSURE_CONTRACT_SELFTEST,
         STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
         GIT_POLICY_SCOPE_SELFTEST,
         CAPABILITY_REGISTRY_CHECK,

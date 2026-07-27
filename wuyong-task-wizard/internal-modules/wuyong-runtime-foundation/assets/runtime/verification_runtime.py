@@ -18,6 +18,17 @@ VERIFICATION_GATE_PATH = Path(__file__).resolve().with_name(
     "verification_gate_runtime.py"
 )
 MAX_TIMEOUT_SECONDS = 3600.0
+DIRTY_PATCH_WAIVER_DECISION = "accept_current_content_as_authoritative"
+DIRTY_PATCH_WAIVER_FIELDS = (
+    "file",
+    "acceptance_id",
+    "authorization_reference",
+    "decision",
+    "baseline_fingerprint",
+    "current_fingerprint",
+    "task_diff_sha256",
+    "authorized_at",
+)
 
 
 class VerificationRuntimeError(ValueError):
@@ -838,6 +849,105 @@ def _verification_command_modified_scope(
             and post_task_diff_sha256
             and pre_task_diff_sha256 != post_task_diff_sha256
         )
+        or _scope_audit_waiver_context(pre_audit or {})
+        != _scope_audit_waiver_context(post_audit)
+    )
+
+
+def _scope_audit_waiver_context(
+    audit: Mapping[str, Any],
+) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
+    """Project trusted live audit data without carrying patch bodies or atoms."""
+
+    errors: list[str] = []
+    actual_files = [str(item) for item in audit.get("actual_changed_files") or []]
+    actual_file_set = set(actual_files)
+    actual_diff = audit.get("actual_diff")
+    if not isinstance(actual_diff, Mapping):
+        actual_diff = {}
+    raw_states = actual_diff.get("current_file_states")
+    if not isinstance(raw_states, Mapping):
+        raw_states = {}
+    current_file_fingerprints: dict[str, str] = {}
+    for file in actual_files:
+        raw_state = raw_states.get(file)
+        fingerprint = (
+            str(raw_state.get("fingerprint") or "").strip()
+            if isinstance(raw_state, Mapping)
+            else ""
+        )
+        if not fingerprint:
+            errors.append(f"current fingerprint missing for {file}")
+            continue
+        current_file_fingerprints[file] = fingerprint
+
+    raw_receipts = audit.get("scope_audit_dirty_patch_waivers")
+    if raw_receipts is None:
+        raw_receipts = []
+    if not isinstance(raw_receipts, list):
+        return [], dict(sorted(current_file_fingerprints.items())), [
+            *errors,
+            "scope_audit_dirty_patch_waivers must be an array",
+        ]
+    receipts: list[dict[str, str]] = []
+    receipt_files: set[str] = set()
+    for index, raw in enumerate(raw_receipts, start=1):
+        if not isinstance(raw, Mapping):
+            errors.append(
+                f"scope_audit_dirty_patch_waivers[{index}] must be an object"
+            )
+            continue
+        receipt = {
+            field: str(raw.get(field) or "").strip()
+            for field in DIRTY_PATCH_WAIVER_FIELDS
+        }
+        missing = [field for field, value in receipt.items() if not value]
+        if missing:
+            errors.append(
+                f"scope_audit_dirty_patch_waivers[{index}] missing fields: "
+                + ", ".join(missing)
+            )
+            continue
+        file = receipt["file"]
+        if file in receipt_files:
+            errors.append(f"duplicate dirty patch waiver for {file}")
+            continue
+        receipt_files.add(file)
+        if receipt["decision"] != DIRTY_PATCH_WAIVER_DECISION:
+            errors.append(f"dirty patch waiver for {file} has invalid decision")
+        if file not in actual_file_set:
+            errors.append(
+                f"dirty patch waiver for {file} is not an actual changed file"
+            )
+        if (
+            current_file_fingerprints.get(file)
+            != receipt["current_fingerprint"]
+        ):
+            errors.append(
+                f"dirty patch waiver current fingerprint mismatch for {file}"
+            )
+        receipts.append(receipt)
+    receipts.sort(key=lambda item: item["file"])
+    return receipts, dict(sorted(current_file_fingerprints.items())), errors
+
+
+def _verification_context_sha256(payload: Mapping[str, Any]) -> str:
+    base_sha256 = trusted_command_runner.verification_context_sha256(payload)
+    receipts = list(payload.get("dirty_patch_waivers") or [])
+    current_file_fingerprints = dict(
+        payload.get("current_file_fingerprints") or {}
+    )
+    errors = list(payload.get("dirty_patch_waiver_receipt_errors") or [])
+    if not receipts and not current_file_fingerprints and not errors:
+        return base_sha256
+    return trusted_command_runner.canonical_json_sha256(
+        {
+            "domain": "wuyong-verification-context-dirty-patch-waiver-v1",
+            "base_verification_context_sha256": base_sha256,
+            "dirty_patch_waivers": receipts,
+            "current_file_fingerprints": current_file_fingerprints,
+            "dirty_patch_waiver_receipt_errors": errors,
+        }
     )
 
 
@@ -866,6 +976,11 @@ def _apply_audit_to_payload(
         for item in raw_path_authorizations
         if isinstance(item, Mapping)
     ]
+    (
+        dirty_patch_waivers,
+        current_file_fingerprints,
+        dirty_patch_waiver_errors,
+    ) = _scope_audit_waiver_context(audit)
     payload.update(
         {
             "scope_session_id": audit.get("scope_session_id", ""),
@@ -913,6 +1028,9 @@ def _apply_audit_to_payload(
                 if item.get("file")
             ],
             "path_authorization_records": path_authorization_records,
+            "dirty_patch_waivers": dirty_patch_waivers,
+            "current_file_fingerprints": current_file_fingerprints,
+            "dirty_patch_waiver_receipt_errors": dirty_patch_waiver_errors,
         }
     )
 
@@ -978,12 +1096,46 @@ def _execute(
                 pre_audit,
             )
         _apply_audit_to_payload(payload, pre_audit)
+        if payload.get("dirty_patch_waiver_receipt_errors"):
+            result = _scope_blocked_result(
+                "dirty_patch_waiver_receipt_mismatch",
+                pre_audit,
+            )
+            result["dirty_patch_waivers"] = list(
+                payload.get("dirty_patch_waivers") or []
+            )
+            result["current_file_fingerprints"] = dict(
+                payload.get("current_file_fingerprints") or {}
+            )
+            return result
         if payload["actual_changed_files"] and not payload["task_diff_sha256"]:
             return _scope_blocked_result(
                 "task_diff_fingerprint_required",
                 pre_audit,
             )
-    context_sha256 = gate.trusted_runner.verification_context_sha256(payload)
+    context_sha256 = _verification_context_sha256(payload)
+    live_scope_audit_capability: object | None = None
+    if payload.get("dirty_patch_waivers"):
+        gate_core = sys.modules.get(gate.evaluate_verification_gate.__module__)
+        issue_capability = getattr(
+            gate_core,
+            "_issue_live_scope_audit_capability",
+            None,
+        )
+        if not callable(issue_capability):
+            return _scope_blocked_result(
+                "dirty_patch_waiver_live_audit_capability_unavailable",
+                pre_audit,
+            )
+        try:
+            live_scope_audit_capability = issue_capability(pre_audit, payload)
+        except (TypeError, ValueError) as exc:
+            result = _scope_blocked_result(
+                "dirty_patch_waiver_live_audit_required",
+                pre_audit,
+            )
+            result["detail"] = str(exc)
+            return result
     capabilities: dict[str, object] = {}
     for spec in specs:
         safe_argv = _validate_verification_argv(
@@ -1029,6 +1181,7 @@ def _execute(
     result = gate.evaluate_verification_gate(
         payload,
         trusted_capabilities=capabilities,
+        live_scope_audit_capability=live_scope_audit_capability,
     )
     result["status"] = result["completion_decision"].upper()
     if payload.get("task_diff_sha256"):

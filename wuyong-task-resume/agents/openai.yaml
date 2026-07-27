@@ -1,0 +1,4 @@
+interface:
+  display_name: "Wuyong 工程任务恢复"
+  short_description: "从当前工程 codex_context 安全恢复 Wizard 任务"
+default_prompt: "使用 $wuyong-task-resume 从当前工程的 codex_context 恢复可唯一确定的任务。"

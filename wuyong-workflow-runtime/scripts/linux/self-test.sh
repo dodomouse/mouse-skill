@@ -102,10 +102,12 @@ require_file "scripts/auto_agent_driver.py"
 require_file "scripts/release_readiness.py"
 
 version="$(tr -d '\r\n' < "$skill_dir/VERSION")"
-[[ "$version" == "2.1" ]] || fail "VERSION must be 2.1"
+[[ "$version" == "2.3" ]] || fail "VERSION must be 2.3"
 
 cd "$repo_dir"
 python3 scripts/validate_skill_capabilities.py --schema >/dev/null
+PYTHONDONTWRITEBYTECODE=1 python3 \
+  "$skill_dir/selftests/test_foundation_assignment_protocol.py"
 
 require_contains "SKILL.md" "name: wuyong-workflow-runtime"
 require_contains "SKILL.md" "Direct Execution 不要求一次"
@@ -317,13 +319,28 @@ except ValueError as exc:
 if result_destination.parent.name != "worker_results" or result_destination.parent.parent.name != "incoming":
     raise SystemExit(f"unexpected worker fixture intake destination: {result_destination}")
 
-fixture["assignment_id"] = assignment_id
+for field in (
+    "run_id",
+    "spawn_request_id",
+    "assignment_id",
+    "work_unit_id",
+    "result_reference",
+):
+    value = str(assignment.get(field) or "").strip()
+    if not value:
+        raise SystemExit(
+            f"pending assignment for {work_unit_id!r} has no required {field}"
+        )
+    fixture[field] = value
 runtime_agent_id = str(fixture.get("runtime_agent_id") or "").strip()
 spawn_call_id = str(fixture.get("spawn_call_id") or "").strip()
 if not runtime_agent_id and not spawn_call_id:
     raise SystemExit(
         f"worker fixture for {work_unit_id!r} must provide runtime_agent_id or spawn_call_id"
     )
+if runtime_agent_id and spawn_call_id:
+    fixture.pop("spawn_call_id", None)
+    spawn_call_id = ""
 result_destination.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.NamedTemporaryFile(
     "w",
@@ -654,13 +671,17 @@ if grep -Fq "Synthetic cache payload that must not appear in markdown." "$ref_wo
 fi
 python3 - "$ref_workflow_root/ref_cache_manifest.json" "$tmp_root/ref-cache-hit-result.json" <<'PY'
 import json,sys
+from pathlib import Path
+
 data=json.load(open(sys.argv[1]))
 entry=data["entries"][0]
 payload={
   "cache_key": entry["cache_key"],
+  "run_id": data["run_id"],
   "runtime_agent_id": "agent-cache-synthetic",
-  "spawn_call_id": "spawn-cache-synthetic",
   "work_unit_id": entry["work_unit_id"],
+  "assignment_id": "assignment-cache-synthetic",
+  "result_reference": str(Path(sys.argv[2]).resolve()),
   "scope": entry["ref_id"],
   "status": "done",
   "one_line_result": "Synthetic cache payload that must not appear in markdown.",
@@ -669,6 +690,52 @@ payload={
 json.dump(payload, open(sys.argv[2],"w"), ensure_ascii=False, sort_keys=True, indent=2)
 PY
 python3 "$context_root/wuyong-runtime-foundation/foundationctl.py" --runtime-root "$runtime_root" cache store --result "$tmp_root/ref-cache-hit-result.json" --format json >"$tmp_root/ref-cache-store.json"
+python3 - \
+  "$context_root/wuyong-runtime-foundation/foundationctl.py" \
+  "$runtime_root" \
+  "$tmp_root/ref-cache-hit-result.json" \
+  "$tmp_root/ref-cache-store.json" \
+  "$tmp_root/ref-cache-lookup.json" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+foundationctl, runtime_root, result_path, store_path, lookup_path = sys.argv[1:6]
+expected = json.load(open(result_path, encoding="utf-8"))
+stored = json.load(open(store_path, encoding="utf-8"))
+assert stored["status"] == "stored", stored
+assert stored["cache_key"] == expected["cache_key"], stored
+assert stored["verified_completion"] is False, stored
+proc = subprocess.run(
+    [
+        sys.executable,
+        foundationctl,
+        "--runtime-root",
+        runtime_root,
+        "cache",
+        "lookup",
+        "--cache-key",
+        expected["cache_key"],
+        "--format",
+        "json",
+    ],
+    text=True,
+    capture_output=True,
+)
+assert proc.returncode == 0, (proc.returncode, proc.stdout, proc.stderr)
+lookup = json.loads(proc.stdout)
+assert lookup["status"] == "found", lookup
+assert lookup["verified_completion"] is False, lookup
+for field in (
+    "run_id",
+    "work_unit_id",
+    "assignment_id",
+    "result_reference",
+):
+    assert lookup["result"][field] == expected[field], (field, lookup)
+Path(lookup_path).write_text(proc.stdout, encoding="utf-8")
+PY
 python3 "$orchestrator" build-ref-cache-manifest --workflow-state "$ref_workflow_state" --format json >"$tmp_root/ref-cache-manifest-after-store.json"
 python3 - "$ref_workflow_root/ref_cache_manifest.json" <<'PY'
 import json,sys
@@ -728,7 +795,6 @@ payload.update(
         "role": str(target.get("role") or "readonly-ref-analyzer"),
         "runtime_agent_id": f"agent-{ref_id}",
         "scope": str(target.get("scope") or source_ref),
-        "spawn_call_id": f"spawn-{ref_id}",
         "work_unit_id": str(target["work_unit_id"]),
     }
 )

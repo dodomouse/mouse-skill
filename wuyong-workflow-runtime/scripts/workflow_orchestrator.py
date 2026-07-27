@@ -75,9 +75,12 @@ FINDING_STATUSES = {
 VERIFIER_STATUSES = {"confirmed", "false_positive", "insufficient_evidence", "conflict", "blocked", "out_of_scope"}
 CONFLICT_STATUSES = {"false_positive", "insufficient_evidence", "conflict", "blocked", "out_of_scope"}
 WORKER_RESULT_REQUIRED_FIELDS = [
+    "run_id",
+    "spawn_request_id",
     "assignment_id",
     "runtime_agent_id or spawn_call_id",
     "work_unit_id",
+    "result_reference",
     "scope",
     "role",
     "status",
@@ -921,6 +924,7 @@ def plan_workflow(contract_path: Path, implementation_root: Path, runtime_root: 
         "finding_dedupe_policy": contract.get("finding_dedupe_policy", {}),
         "ref_matrix_analysis": contract.get("ref_matrix_analysis", {}),
         "worker_prompts": {},
+        "foundation_spawn_requests": {},
         "worker_assignments": {},
         "assignment_sequence": 0,
         "worker_results": {},
@@ -1047,17 +1051,15 @@ path_filters: {json.dumps(unit.get('path_filters', []), ensure_ascii=False)}
 ## Required Finding Schema
 Each finding must include finding_id, title, summary, scope, severity, confidence, claim_type, evidence_links, source_refs, affected_paths, requires_verifier, dedupe_key and status. Use status=proposed for new claims. High or critical findings must include evidence_links or source_refs. If dedupe_key is empty, the orchestrator will generate one with the contract finding_dedupe_policy; the default is cross-work-unit and does not include work_unit_id.
 
-Use fresh-minimal context only. The host will add an assignment-bound section before dispatch. Return worker-result JSON with that exact assignment_id and runtime_agent_id or spawn_call_id, plus work_unit_id, scope, role, status, one_line_result, findings and evidence_links. assignment_id is delegation uniqueness only and never replaces real agent identity. Role-only checklists are not evidence. Do not commit, push, dump raw context, or write raw evidence outside ARTIFACT_ROOT.
+Use fresh-minimal context only. The host will add a Foundation assignment-bound section before dispatch. Return worker-result JSON with that exact run_id, spawn_request_id, assignment_id, work_unit_id and result_reference, plus exactly one of runtime_agent_id or spawn_call_id, scope, role, status, one_line_result, findings and evidence_links. assignment_id is delegation uniqueness only and never replaces real agent identity. Role-only checklists are not evidence. Do not commit, push, dump raw context, or write raw evidence outside ARTIFACT_ROOT.
 """
         path.write_text(text, encoding="utf-8")
         state["worker_prompts"][unit["work_unit_id"]] = str(path)
         prompt_paths.append(str(path))
-    work_units_path = root / "work_units.json"
-    ctl = Path(state["foundation_ctl"])
-    runtime_root = Path(state["runtime_root"])
-    spawn_plan = run_foundation(ctl, runtime_root, ["spawn", "plan", "--run-id", state["run_id"], "--work-units", str(work_units_path), "--driver", "host-mediated"])
+    preparation_error = ensure_foundation_spawn_requests(state)
+    if preparation_error:
+        return preparation_error
     spawn_plan_path = root / "spawn-plan.json"
-    write_json(spawn_plan_path, spawn_plan)
     state["status"] = "worker_wave_ready"
     save_state(state_path, state)
     return {
@@ -2949,14 +2951,11 @@ def real_agent_identity_values(item: dict[str, Any] | None) -> set[str]:
 
 
 def assignment_agent_identity_mismatch(assignment: dict[str, Any], result: dict[str, Any]) -> bool:
-    for field in ("runtime_agent_id", "spawn_call_id"):
-        expected = str(assignment.get(field) or "").strip()
-        actual = str(result.get(field) or "").strip()
-        if expected and actual and expected != actual:
-            return True
-    expected_values = real_agent_identity_values(assignment)
-    actual_values = real_agent_identity_values(result)
-    return not expected_values or not actual_values or not bool(expected_values & actual_values)
+    return any(
+        str(assignment.get(field) or "").strip()
+        != str(result.get(field) or "").strip()
+        for field in ("runtime_agent_id", "spawn_call_id")
+    )
 
 
 def assignment_blocks_redispatch(assignment: dict[str, Any] | None) -> bool:
@@ -2970,23 +2969,18 @@ def assignment_blocks_redispatch(assignment: dict[str, Any] | None) -> bool:
     return status in ASSIGNMENT_TERMINAL_EVENTS and not bool(assignment.get("requeue_allowed"))
 
 
-def prepared_worker_assignment_id(state: dict[str, Any], work_unit_id: str) -> str:
-    prior_attempts = sum(
-        1
-        for assignment in worker_assignment_records(state)
-        if str(assignment.get("work_unit_id") or "") == work_unit_id
-    )
-    material = f"{state.get('run_id', '')}:{state.get('workflow_id', '')}:{work_unit_id}:{prior_attempts + 1}"
-    return "assignment-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:20]
-
-
-def assignment_bound_worker_prompt(base_prompt_path: str, assignment_id: str) -> str:
+def assignment_bound_worker_prompt(base_prompt_path: str, binding: dict[str, Any]) -> str:
     base = Path(base_prompt_path)
+    assignment_id = str(binding.get("assignment_id") or "")
     bound = base.with_name(f"{base.stem}--{safe_filename(assignment_id)}{base.suffix}")
     contract = (
-        "\n## Host Assignment Contract\n"
+        "\n## Foundation Assignment Contract\n"
+        f"run_id: {binding.get('run_id', '')}\n"
+        f"spawn_request_id: {binding.get('spawn_request_id', '')}\n"
         f"assignment_id: {assignment_id}\n"
-        "Return this exact assignment_id in worker-result JSON. Also return runtime_agent_id or spawn_call_id as real host delegation evidence. "
+        f"work_unit_id: {binding.get('work_unit_id', '')}\n"
+        f"result_reference: {binding.get('result_reference', '')}\n"
+        "Return these exact five binding fields in worker-result JSON. Also return exactly one of runtime_agent_id or spawn_call_id as real host delegation evidence. "
         "assignment_id provides per-dispatch uniqueness only; it is not agent identity.\n"
     )
     rendered = base.read_text(encoding="utf-8").rstrip() + "\n" + contract
@@ -3022,6 +3016,13 @@ def _record_worker_assignment_event_locked(
         return {"status": "FAIL", "error_code": "invalid_assignment_ledger", "message": "worker_assignments must be an object"}
     existing = assignments.get(assignment_id)
     candidate_identity = {"runtime_agent_id": runtime_agent_id, "spawn_call_id": spawn_call_id}
+    if bool(runtime_agent_id) == bool(spawn_call_id):
+        return {
+            "status": "FAIL",
+            "error_code": "invalid_worker_result_identity",
+            "message": "exactly one of runtime_agent_id or spawn_call_id is required",
+            "recoverability": "report-one-real-agent-identity",
+        }
     if event == "reattached":
         if not isinstance(existing, dict) or str(existing.get("work_unit_id") or "") != work_unit_id:
             return {"status": "FAIL", "error_code": "assignment_not_found", "message": assignment_id}
@@ -3063,7 +3064,48 @@ def _record_worker_assignment_event_locked(
                 "message": dispatch_reason,
                 "recoverability": "wait-for-dependencies-or-conflicting-assignment",
             }
+        foundation_requests = state.get("foundation_spawn_requests", {})
+        foundation_request = (
+            foundation_requests.get(work_unit_id)
+            if isinstance(foundation_requests, dict)
+            else None
+        )
+        if not isinstance(foundation_request, dict):
+            return {
+                "status": "FAIL",
+                "error_code": "legacy_assignment_unbound" if isinstance(existing, dict) else "foundation_assignment_not_prepared",
+                "message": assignment_id,
+                "recoverability": "prepare-foundation-assignment-before-dispatch",
+            }
+        required_binding = ("run_id", "spawn_request_id", "assignment_id", "work_unit_id", "result_reference")
+        missing_binding = [
+            field for field in required_binding
+            if not str(foundation_request.get(field) or "").strip()
+        ]
+        if missing_binding:
+            return {
+                "status": "FAIL",
+                "error_code": "invalid_foundation_assignment",
+                "message": ", ".join(missing_binding),
+                "missing_fields": missing_binding,
+                "recoverability": "replan-foundation-assignment",
+            }
+        if assignment_id != str(foundation_request.get("assignment_id") or ""):
+            return {
+                "status": "FAIL",
+                "error_code": "unexpected_assignment_id",
+                "message": f"expected={foundation_request.get('assignment_id', '')} actual={assignment_id}",
+                "recoverability": "use-foundation-assignment-contract",
+            }
+        same_dispatch = False
         if isinstance(existing, dict):
+            if not bool(existing.get("foundation_bound")):
+                return {
+                    "status": "FAIL",
+                    "error_code": "legacy_assignment_unbound",
+                    "message": assignment_id,
+                    "recoverability": "prepare-a-new-foundation-assignment",
+                }
             same_dispatch = (
                 str(existing.get("work_unit_id") or "") == work_unit_id
                 and str(existing.get("runtime_agent_id") or "") == str(runtime_agent_id or "")
@@ -3071,32 +3113,57 @@ def _record_worker_assignment_event_locked(
             )
             if same_dispatch and str(existing.get("status") or "") == "stale":
                 return {"status": "FAIL", "error_code": "stale_assignment_requires_reattached_event", "message": assignment_id}
-            if same_dispatch:
-                return {"status": "assignment_event_recorded", "idempotent": True, "assignment": existing}
-            return {"status": "FAIL", "error_code": "duplicate_assignment_id", "message": assignment_id}
-        if not real_agent_identity_values(candidate_identity):
-            return {"status": "FAIL", "error_code": "missing_agent_id", "message": "runtime_agent_id or spawn_call_id required for dispatched assignment"}
-        expected_assignment_id = prepared_worker_assignment_id(state, work_unit_id)
-        if assignment_id != expected_assignment_id:
-            return {
-                "status": "FAIL",
-                "error_code": "unexpected_assignment_id",
-                "message": f"expected={expected_assignment_id} actual={assignment_id}",
-                "recoverability": "use-prepared-assignment-contract",
-            }
+            if not same_dispatch:
+                return {"status": "FAIL", "error_code": "duplicate_assignment_id", "message": assignment_id}
         candidate_values = real_agent_identity_values(candidate_identity)
         for active in slot_occupying_worker_assignments(state):
+            if str(active.get("assignment_id") or "") == assignment_id:
+                continue
             shared_identity = candidate_values & real_agent_identity_values(active)
             if shared_identity:
                 return {"status": "FAIL", "error_code": "runtime_agent_already_inflight", "message": sorted(shared_identity)[0]}
             if str(active.get("work_unit_id") or "") == work_unit_id:
                 return {"status": "FAIL", "error_code": "work_unit_already_inflight", "message": work_unit_id}
+        bind_args = [
+            "spawn",
+            "bind",
+            "--run-id",
+            str(foundation_request["run_id"]),
+            "--spawn-request-id",
+            str(foundation_request["spawn_request_id"]),
+            "--assignment-id",
+            assignment_id,
+            "--work-unit-id",
+            work_unit_id,
+        ]
+        if runtime_agent_id:
+            bind_args.extend(["--runtime-agent-id", runtime_agent_id])
+        else:
+            bind_args.extend(["--spawn-call-id", spawn_call_id])
+        foundation_bind = run_foundation(
+            Path(state["foundation_ctl"]),
+            Path(state["runtime_root"]),
+            bind_args,
+        )
+        if foundation_bind.get("status") != "OK":
+            return foundation_bind
+        if same_dispatch:
+            return {
+                "status": "assignment_event_recorded",
+                "idempotent": True,
+                "assignment": existing,
+                "foundation_bind": foundation_bind,
+            }
         sequence = int(state.get("assignment_sequence") or 0) + 1
         state["assignment_sequence"] = sequence
         assignment = {
+            "run_id": foundation_request["run_id"],
+            "spawn_request_id": foundation_request["spawn_request_id"],
             "assignment_id": assignment_id,
             "sequence": sequence,
             "work_unit_id": work_unit_id,
+            "result_reference": foundation_request["result_reference"],
+            "foundation_bound": True,
             "dispatch_method": dispatch_method,
             "runtime_agent_id": runtime_agent_id,
             "spawn_call_id": spawn_call_id,
@@ -3109,7 +3176,13 @@ def _record_worker_assignment_event_locked(
         }
         assignments[assignment_id] = assignment
         save_state(state_path, state)
-        return {"status": "assignment_event_recorded", "idempotent": False, "slot_released": False, "assignment": assignment}
+        return {
+            "status": "assignment_event_recorded",
+            "idempotent": False,
+            "slot_released": False,
+            "assignment": assignment,
+            "foundation_bind": foundation_bind,
+        }
     if not isinstance(existing, dict) or str(existing.get("work_unit_id") or "") != work_unit_id:
         return {"status": "FAIL", "error_code": "assignment_not_found", "message": assignment_id}
     if not real_agent_identity_values(candidate_identity):
@@ -3230,6 +3303,153 @@ def work_unit_owned_paths(unit: dict[str, Any]) -> list[str]:
     return result
 
 
+def foundation_owned_paths(unit: dict[str, Any]) -> list[str]:
+    owned_paths = work_unit_owned_paths(unit)
+    if not owned_paths and str(unit.get("resource_class") or "").strip().lower() == "readonly":
+        # Foundation requires a non-empty ownership key even though readonly work
+        # has no exclusive file ownership. Use a per-unit lease namespace so
+        # overlapping reads do not become false write conflicts.
+        return [f".workflow-readonly/{safe_filename(str(unit.get('work_unit_id') or 'unit'))}"]
+    candidates = owned_paths or unique_strings(string_list(unit.get("allowed_paths")))
+    if not candidates and str(unit.get("scope") or "").strip():
+        candidates = [str(unit["scope"])]
+    normalized: list[str] = []
+    for value in candidates:
+        candidate = posixpath.normpath(str(value).replace("\\", "/")).lstrip("/")
+        if candidate in {"", ".", ".."} or candidate.startswith("../"):
+            candidate = "*"
+        if candidate not in normalized:
+            normalized.append(candidate)
+    if normalized:
+        return normalized
+    return [f".workflow-readonly/{safe_filename(str(unit.get('work_unit_id') or 'unit'))}"]
+
+
+def foundation_acceptance(unit: dict[str, Any]) -> list[str]:
+    acceptance = unique_strings(string_list(unit.get("acceptance")))
+    if acceptance:
+        return acceptance
+    for field in ("expected_output", "verification_hint"):
+        value = str(unit.get(field) or "").strip()
+        if value:
+            return [value]
+    return ["Return a structured worker result with evidence links."]
+
+
+def foundation_work_unit(unit: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **unit,
+        "work_unit_id": str(unit.get("work_unit_id") or ""),
+        "owned_paths": foundation_owned_paths(unit),
+        # Workflow Runtime admits a unit only after its original dependencies pass.
+        "dependencies": [],
+        "acceptance": foundation_acceptance(unit),
+        "integration_owner": str(unit.get("integration_owner") or "workflow-orchestrator"),
+    }
+
+
+def ensure_foundation_spawn_requests(state: dict[str, Any]) -> dict[str, Any] | None:
+    requests = state.setdefault("foundation_spawn_requests", {})
+    if not isinstance(requests, dict):
+        return {
+            "status": "FAIL",
+            "error_code": "invalid_foundation_spawn_request_ledger",
+            "message": "foundation_spawn_requests must be an object",
+            "recoverability": "repair-workflow-state",
+        }
+    units = {
+        str(unit.get("work_unit_id") or ""): unit
+        for unit in state.get("work_units", [])
+        if isinstance(unit, dict) and str(unit.get("work_unit_id") or "")
+    }
+    latest_assignments = latest_worker_assignments_by_unit(state)
+    selected: list[dict[str, Any]] = []
+    for work_unit_id, unit in units.items():
+        if work_unit_id in state.get("worker_results", {}):
+            continue
+        latest = latest_assignments.get(work_unit_id)
+        if latest and bool(latest.get("requeue_allowed")) and not assignment_blocks_redispatch(latest):
+            requests.pop(work_unit_id, None)
+        if work_unit_id in requests or assignment_blocks_redispatch(latest):
+            continue
+        ready, _reason = dispatch_unit_ready(state, unit, units, selected)
+        if ready:
+            selected.append(unit)
+    root = Path(state["workflow_root"])
+    spawn_plan_path = root / "spawn-plan.json"
+    if not selected:
+        if not spawn_plan_path.exists():
+            write_json(
+                spawn_plan_path,
+                {
+                    "status": "planned",
+                    "run_id": state["run_id"],
+                    "driver": "host-mediated",
+                    "delegation_evidence": False,
+                    "spawn_requests": list(requests.values()),
+                    "waiting_on_dependencies": [],
+                },
+            )
+        return None
+    adapted = [foundation_work_unit(unit) for unit in selected]
+    foundation_units_path = root / "foundation-ready-work-units.json"
+    write_json(foundation_units_path, {"work_units": adapted})
+    spawn_plan = run_foundation(
+        Path(state["foundation_ctl"]),
+        Path(state["runtime_root"]),
+        [
+            "spawn",
+            "plan",
+            "--run-id",
+            state["run_id"],
+            "--work-units",
+            str(foundation_units_path),
+            "--driver",
+            "host-mediated",
+            "--host-capability",
+            "available",
+        ],
+    )
+    if spawn_plan.get("status") != "planned":
+        return {
+            "status": "FAIL",
+            "error_code": "foundation_spawn_plan_failed",
+            "message": str(spawn_plan.get("message") or spawn_plan.get("reason") or spawn_plan.get("status") or "unknown"),
+            "recoverability": str(spawn_plan.get("recoverability") or "inspect-foundation-spawn-plan"),
+            "foundation_result": spawn_plan,
+        }
+    planned_requests = spawn_plan.get("spawn_requests")
+    if not isinstance(planned_requests, list):
+        return {
+            "status": "FAIL",
+            "error_code": "invalid_foundation_spawn_plan",
+            "message": "spawn_requests must be an array",
+            "recoverability": "inspect-foundation-runtime",
+        }
+    planned_by_unit = {
+        str(item.get("work_unit_id") or ""): item
+        for item in planned_requests
+        if isinstance(item, dict) and str(item.get("work_unit_id") or "")
+    }
+    expected_ids = {str(unit["work_unit_id"]) for unit in selected}
+    if set(planned_by_unit) != expected_ids:
+        return {
+            "status": "FAIL",
+            "error_code": "foundation_spawn_plan_binding_mismatch",
+            "message": f"expected={sorted(expected_ids)} actual={sorted(planned_by_unit)}",
+            "recoverability": "reconcile-foundation-spawn-plan",
+        }
+    for work_unit_id, request in planned_by_unit.items():
+        request = dict(request)
+        request["result_reference"] = str(
+            root / "worker_results" / f"{safe_filename(work_unit_id)}.json"
+        )
+        request["foundation_authority"] = True
+        requests[work_unit_id] = request
+    write_json(spawn_plan_path, {**spawn_plan, "spawn_requests": list(requests.values())})
+    return None
+
+
 def delegation_scope_anchor(value: str) -> tuple[str, bool]:
     if not value or value == "*":
         return value, value == "*"
@@ -3286,6 +3506,11 @@ def dispatch_unit_ready(
     missing: list[str] = []
     for dependency in dependencies:
         result = state.get("worker_results", {}).get(dependency)
+        if isinstance(result, str) and result:
+            try:
+                result = load_json(Path(result))
+            except (OSError, json.JSONDecodeError):
+                result = None
         if (
             not isinstance(result, dict)
             or str(result.get("status") or "").strip().lower() != "done"
@@ -3308,6 +3533,8 @@ def dispatch_unit_ready(
 def pending_worker_items(state: dict[str, Any], state_path: Path, incoming_dir: Path) -> list[dict[str, Any]]:
     prompts = state.get("worker_prompts", {})
     units = {unit["work_unit_id"]: unit for unit in state.get("work_units", [])}
+    foundation_requests = state.get("foundation_spawn_requests", {})
+    foundation_requests = foundation_requests if isinstance(foundation_requests, dict) else {}
     latest_assignments = latest_worker_assignments_by_unit(state)
     pending: list[dict[str, Any]] = []
     for work_unit_id, prompt_path in prompts.items():
@@ -3320,12 +3547,20 @@ def pending_worker_items(state: dict[str, Any], state_path: Path, incoming_dir: 
         if not ready:
             continue
         result_path = incoming_dir / "worker_results" / f"{safe_filename(work_unit_id)}.json"
-        assignment_id = prepared_worker_assignment_id(state, work_unit_id)
-        bound_prompt_path = assignment_bound_worker_prompt(str(prompt_path), assignment_id)
+        foundation_request = foundation_requests.get(work_unit_id)
+        if not isinstance(foundation_request, dict):
+            continue
+        assignment_id = str(foundation_request.get("assignment_id") or "")
+        if not assignment_id:
+            continue
+        bound_prompt_path = assignment_bound_worker_prompt(str(prompt_path), foundation_request)
         pending.append(
             {
+                "run_id": foundation_request.get("run_id", ""),
+                "spawn_request_id": foundation_request.get("spawn_request_id", ""),
                 "assignment_id": assignment_id,
                 "work_unit_id": work_unit_id,
+                "result_reference": foundation_request.get("result_reference", ""),
                 "role": unit.get("role", ""),
                 "scope": unit.get("scope", ""),
                 "dependencies": work_unit_dependencies(unit),
@@ -3336,7 +3571,12 @@ def pending_worker_items(state: dict[str, Any], state_path: Path, incoming_dir: 
                 "base_prompt_path": prompt_path,
                 "prompt_path": bound_prompt_path,
                 "assignment_contract": {
+                    "run_id": foundation_request.get("run_id", ""),
+                    "spawn_request_id": foundation_request.get("spawn_request_id", ""),
                     "assignment_id": assignment_id,
+                    "work_unit_id": work_unit_id,
+                    "result_reference": foundation_request.get("result_reference", ""),
+                    "foundation_authority": True,
                     "prepared_before_dispatch": True,
                     "result_requires_real_agent_identity": True,
                     "real_agent_identity_fields": ["runtime_agent_id", "spawn_call_id"],
@@ -3362,11 +3602,14 @@ def awaiting_worker_result_items(state: dict[str, Any], state_path: Path, incomi
         result_path = incoming_dir / "worker_results" / f"{safe_filename(work_unit_id)}.json"
         waiting.append(
             {
+                "run_id": assignment.get("run_id", ""),
+                "spawn_request_id": assignment.get("spawn_request_id", ""),
                 "assignment_id": assignment.get("assignment_id", ""),
                 "assignment_status": assignment_status,
                 "runtime_agent_id": assignment.get("runtime_agent_id", ""),
                 "spawn_call_id": assignment.get("spawn_call_id", ""),
                 "work_unit_id": work_unit_id,
+                "result_reference": assignment.get("result_reference", ""),
                 "role": unit.get("role", ""),
                 "scope": unit.get("scope", ""),
                 "result_destination_path": str(result_path),
@@ -3450,6 +3693,9 @@ def _result_intake_manifest_locked(
     output: Path | None = None,
 ) -> dict[str, Any]:
     root = Path(state["workflow_root"])
+    preparation_error = ensure_foundation_spawn_requests(state)
+    if preparation_error:
+        return preparation_error
     incoming_dir = root / "incoming"
     (incoming_dir / "worker_results").mkdir(parents=True, exist_ok=True)
     (incoming_dir / "verifier_results").mkdir(parents=True, exist_ok=True)
@@ -3501,6 +3747,8 @@ def result_intake_manifest(state_path: Path, output: Path | None = None) -> dict
         with workflow_state_update_lock(state_path):
             state = load_state(state_path)
             payload = _result_intake_manifest_locked(state_path, state, output)
+            if payload.get("status") == "FAIL":
+                return payload
             save_state(state_path, state)
             return payload
     except TimeoutError as exc:
@@ -3856,6 +4104,8 @@ def host_delegation_packet(state_path: Path, output: Path | None = None) -> dict
             state = load_state(state_path)
             root = Path(state["workflow_root"])
             manifest = _result_intake_manifest_locked(state_path, state)
+            if manifest.get("status") == "FAIL":
+                return manifest
             status_payload = _workflow_status_payload_from_state(state_path, state)
             incoming_dir = root / "incoming"
             path = output or root / "host_delegation_packet.json"
@@ -3950,38 +4200,44 @@ def _ingest_worker_result_locked_impl(
     *,
     state: dict[str, Any],
     result: dict[str, Any],
+    result_path: Path,
     unit: dict[str, Any],
     assignment: dict[str, Any] | None,
 ) -> dict[str, Any]:
+    normalized_result = json.loads(json.dumps(result, ensure_ascii=False))
     contract = load_json(Path(state["contract_path"]))
-    if not allowed_result_scope(str(result.get("scope", "")), unit, contract):
-        return {"status": "FAIL", "error_code": "scope_out_of_bounds", "message": str(result.get("scope", "")), "recoverability": "fix-result-or-contract"}
+    if not allowed_result_scope(str(normalized_result.get("scope", "")), unit, contract):
+        return {"status": "FAIL", "error_code": "scope_out_of_bounds", "message": str(normalized_result.get("scope", "")), "recoverability": "fix-result-or-contract"}
     try:
-        result["findings"] = normalize_worker_findings(result, unit, contract)
+        normalized_result["findings"] = normalize_worker_findings(normalized_result, unit, contract)
     except ValueError as exc:
         return {"status": "FAIL", "error_code": "invalid_findings", "message": str(exc), "recoverability": "fix-result"}
-    if result.get("status") == "done" and not worker_result_has_evidence(result):
+    if normalized_result.get("status") == "done" and not worker_result_has_evidence(normalized_result):
         return {
             "status": "FAIL",
             "error_code": "empty_evidence",
             "message": "done worker result requires top-level evidence_links/source_refs or finding evidence_links/source_refs",
             "recoverability": "add-evidence",
         }
-    result["verified_completion"] = False
-    material = cache_key_material(state["workflow_id"], unit, result)
-    result["cache_key_material"] = material
-    result["cache_key"] = material["cache_key"]
-    root = Path(state["workflow_root"])
-    stored = root / "worker_results" / f"{result['work_unit_id']}.json"
-    write_json(stored, result)
     ctl = Path(state["foundation_ctl"])
     runtime_root = Path(state["runtime_root"])
-    spawn = run_foundation(ctl, runtime_root, ["spawn", "ingest-result", "--run-id", state["run_id"], "--result", str(stored)])
+    spawn = run_foundation(
+        ctl,
+        runtime_root,
+        ["spawn", "ingest-result", "--run-id", state["run_id"], "--result", str(result_path)],
+    )
     if spawn.get("status") != "OK":
         return spawn
-    cache_lookup = run_foundation(ctl, runtime_root, ["cache", "lookup", "--cache-key", result["cache_key"]])
+    normalized_result["verified_completion"] = False
+    material = cache_key_material(state["workflow_id"], unit, normalized_result)
+    normalized_result["cache_key_material"] = material
+    normalized_result["cache_key"] = material["cache_key"]
+    root = Path(state["workflow_root"])
+    stored = root / "worker_results" / f"{safe_filename(str(normalized_result['work_unit_id']))}.json"
+    write_json(stored, normalized_result)
+    cache_lookup = run_foundation(ctl, runtime_root, ["cache", "lookup", "--cache-key", normalized_result["cache_key"]])
     cache_store = run_foundation(ctl, runtime_root, ["cache", "store", "--result", str(stored)])
-    state["worker_results"][result["work_unit_id"]] = str(stored)
+    state["worker_results"][normalized_result["work_unit_id"]] = str(stored)
     if assignment:
         assignment_id = str(assignment.get("assignment_id") or "")
         assignment = state.setdefault("worker_assignments", {}).get(assignment_id, assignment)
@@ -3999,11 +4255,12 @@ def _ingest_worker_result_locked_impl(
     save_state(state_path, state)
     return {
         "status": state["status"],
-        "worker_result_status": result.get("status", "unverified"),
+        "worker_result_status": normalized_result.get("status", "unverified"),
         "finding_count": index_result.get("finding_count", 0),
         "evidence_item_count": ledger_result.get("evidence_item_count", 0),
         "cache_lookup_status": cache_lookup.get("status"),
         "cache_store_status": cache_store.get("status"),
+        "idempotent": bool(spawn.get("idempotent")),
         "verified_completion": False,
         "next_action": "build-verifier-wave" if collected == total else "host_delegate_workers",
     }
@@ -4014,9 +4271,21 @@ def validate_worker_result_required_fields(result: dict[str, Any], *, assignment
     for field in ("work_unit_id", "scope", "role", "status", "one_line_result"):
         if not str(result.get(field) or "").strip():
             missing.append(field)
-    if assignment_required and not str(result.get("assignment_id") or "").strip():
-        missing.append("assignment_id")
-    if not real_agent_identity_values(result):
+    if assignment_required:
+        for field in ("run_id", "spawn_request_id", "assignment_id", "result_reference"):
+            if not str(result.get(field) or "").strip():
+                missing.append(field)
+    runtime_agent_id = str(result.get("runtime_agent_id") or "").strip()
+    spawn_call_id = str(result.get("spawn_call_id") or "").strip()
+    if runtime_agent_id and spawn_call_id:
+        return {
+            "status": "FAIL",
+            "error_code": "invalid_worker_result_identity",
+            "message": "exactly one of runtime_agent_id or spawn_call_id is required",
+            "invalid_fields": ["runtime_agent_id", "spawn_call_id"],
+            "recoverability": "fix-result",
+        }
+    if not runtime_agent_id and not spawn_call_id:
         missing.append("runtime_agent_id or spawn_call_id")
     if "findings" not in result:
         missing.append("findings")
@@ -4048,11 +4317,65 @@ def validate_worker_result_required_fields(result: dict[str, Any], *, assignment
     return None
 
 
+def validate_worker_result_binding(
+    result: dict[str, Any],
+    assignment: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    binding_fields = (
+        "run_id",
+        "spawn_request_id",
+        "assignment_id",
+        "work_unit_id",
+        "result_reference",
+    )
+    if (
+        not isinstance(assignment, dict)
+        or not bool(assignment.get("foundation_bound"))
+        or any(not str(assignment.get(field) or "").strip() for field in binding_fields)
+    ):
+        return {
+            "status": "FAIL",
+            "error_code": "legacy_assignment_unbound",
+            "message": str((assignment or {}).get("assignment_id") or result.get("assignment_id") or ""),
+            "recoverability": "prepare-and-dispatch-a-new-foundation-assignment",
+        }
+    mismatches = {
+        field: {
+            "expected": assignment.get(field),
+            "actual": result.get(field),
+        }
+        for field in binding_fields
+        if str(assignment.get(field) or "") != str(result.get(field) or "")
+    }
+    for field in ("runtime_agent_id", "spawn_call_id"):
+        if str(assignment.get(field) or "") != str(result.get(field) or ""):
+            mismatches[field] = {
+                "expected": assignment.get(field, ""),
+                "actual": result.get(field, ""),
+            }
+    if mismatches:
+        return {
+            "status": "FAIL",
+            "error_code": "worker_result_binding_mismatch",
+            "message": "worker result does not exactly match the Foundation assignment",
+            "mismatches": mismatches,
+            "recoverability": "return-result-from-bound-assignment",
+        }
+    return None
+
+
 def ingest_worker_result(state_path: Path, result_path: Path) -> dict[str, Any]:
     try:
         with workflow_state_update_lock(state_path):
             state = load_state(state_path)
             result = load_json(result_path)
+            if not isinstance(result, dict):
+                return {
+                    "status": "FAIL",
+                    "error_code": "invalid_worker_result",
+                    "message": "worker result must be an object",
+                    "recoverability": "fix-result",
+                }
             assignments = worker_assignment_records(state)
             validation_error = validate_worker_result_required_fields(result, assignment_required="worker_assignments" in state)
             if validation_error:
@@ -4078,14 +4401,16 @@ def ingest_worker_result(state_path: Path, result_path: Path) -> dict[str, Any]:
                 assignment_status = str(assignment.get("status") or "")
                 if assignment_status not in {"inflight", "completed"}:
                     return {"status": "FAIL", "error_code": "assignment_not_accepting_results", "message": f"assignment={actual_assignment_id} status={assignment_status}", "recoverability": "redispatch-or-reattach-before-intake"}
-                if assignment_agent_identity_mismatch(assignment, result):
-                    return {"status": "FAIL", "error_code": "assignment_agent_identity_mismatch", "message": actual_assignment_id, "recoverability": "return-result-from-assigned-runtime-agent"}
+                binding_error = validate_worker_result_binding(result, assignment)
+                if binding_error:
+                    return binding_error
             if str(result.get("role") or "") != str(unit.get("role") or ""):
                 return {"status": "FAIL", "error_code": "worker_role_mismatch", "message": f"expected={unit.get('role', '')} actual={result.get('role', '')}", "recoverability": "fix-result"}
             return _ingest_worker_result_locked_impl(
                 state_path,
                 state=state,
                 result=result,
+                result_path=result_path,
                 unit=unit,
                 assignment=assignment,
             )

@@ -1170,7 +1170,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh"
       ],
-      "version": "0.6",
+      "version": "0.8",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-runtime-foundation",
         "普通任务不需要 runtime state、spawn、cache、worktree 或 primitive planning",
@@ -1339,7 +1339,7 @@
     {
       "module_id": "wuyong-task-context",
       "owner": "wuyong-task-wizard",
-      "version": "0.15",
+      "version": "0.16",
       "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "capability": "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
@@ -1387,10 +1387,13 @@
         "bash wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh"
       ],
       "when_to_load": [
-        "task-wizard 新任务、六位任务号 resume、lease、runtime roots 或 shared memory lifecycle 需要 task context 操作",
-        "需要初始化 project-local codex_context / codex_artifact root 状态"
+        "Wizard 已选择 Managed Workflow，admission 返回 contract-required 或 full-runtime，task_persistence_required=true 且 Path/Policy 边界可写",
+        "需要保存或恢复 <IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md",
+        "用户显式请求旧六位 task index、lease、runtime roots 或 shared memory 的 legacy compatibility"
       ],
       "when_not_to_load": [
+        "Direct Execution：不创建 task number、codex_context、codex_artifact 或 current snapshot",
+        "Workflow Admission 为 control-only 或 blocked；large-playdown/takeover route 名称本身不构成写入授权",
         "用户只询问公开入口或无需任务编号、resume、lease、runtime root 状态",
         "外部 context/artifact root 试图覆盖 project-local-only policy"
       ]
@@ -1543,5 +1546,5 @@
   ],
   "owner": "wuyong-task-wizard",
   "schema_version": "1.0",
-  "updated_at": "2026-07-08"
+  "updated_at": "2026-07-27"
 }

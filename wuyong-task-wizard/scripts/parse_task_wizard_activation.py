@@ -12,6 +12,7 @@ from typing import Any
 
 
 TASK_NO_RE = re.compile(r"(?<!\d)(\d{6})(?!\d)")
+TASK_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 STRUCTURED_TASK_NO_RE = re.compile(
     r"\b(?P<key>task_no|yongcodex_task_no|aiskill_task_no)\s*[:=：]\s*(?P<value>\d{6})\b"
 )
@@ -28,6 +29,11 @@ ACTIVATION_TARGETS = {
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map", None),
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
     "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),
+    "wuyong-task-resume": (
+        "task-wizard+route_modifier=project-resume",
+        "project-resume",
+        None,
+    ),
     "wuyong-workflow-runtime": (
         "task-wizard+route_modifier=workflow-runtime",
         "workflow-runtime",
@@ -52,6 +58,14 @@ NEGATIVE_LEGACY_SUPERPOWERS_TERMS = (
 LEGACY_SUPERPOWERS_NOTICE = (
     "Superpowers 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。"
 )
+WINDOWS_RESERVED_NAMES = {
+    "con",
+    "prn",
+    "aux",
+    "nul",
+    *(f"com{number}" for number in range(1, 10)),
+    *(f"lpt{number}" for number in range(1, 10)),
+}
 
 
 def tokenize_activation(text: str) -> list[str]:
@@ -86,6 +100,30 @@ def _truthy(value: str | None) -> bool:
 def _registered_skill_name(token: str) -> str | None:
     candidate = token[1:] if token.startswith("$") else token
     return candidate if candidate in ACTIVATION_TARGETS else None
+
+
+def _project_resume_arguments(tokens: list[str]) -> tuple[str | None, str | None]:
+    positions = [
+        index
+        for index, token in enumerate(tokens)
+        if _registered_skill_name(token) == "wuyong-task-resume"
+    ]
+    if not positions:
+        return None, None
+    if len(positions) != 1 or positions[0] != 0 or len(tokens) not in {1, 2}:
+        return None, "project-resume-unexpected-arguments"
+    if len(tokens) == 1:
+        return None, None
+
+    task_id = tokens[1]
+    if (
+        not TASK_ID_PATTERN.fullmatch(task_id)
+        or task_id in {".", ".."}
+        or task_id.endswith(".")
+        or task_id.casefold() in WINDOWS_RESERVED_NAMES
+    ):
+        return None, "project-resume-invalid-task-id"
+    return task_id, None
 
 
 def _unique(values: list[str]) -> list[str]:
@@ -158,6 +196,7 @@ def _normalization_payload(tokens: list[str], *, legacy_superpowers: bool) -> di
 
 def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> dict[str, Any]:
     text = raw_text if raw_text is not None else " ".join(tokens)
+    task_id, activation_error = _project_resume_arguments(tokens)
     task_numbers = _structured_task_numbers(text)
     values = _structured_values(text)
     task_context_authority = values.get("task_context_authority", "")
@@ -198,6 +237,28 @@ def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> d
 
     legacy_superpowers = _legacy_superpowers_requested(text)
     normalization = _normalization_payload(tokens, legacy_superpowers=legacy_superpowers)
+    if activation_error is not None:
+        normalization.update(
+            {
+                "canonical_entry": None,
+                "normalization_status": "blocked",
+                "requested_modifiers": [],
+                "requested_habit_profile": "not-required",
+                "normalization_records": [
+                    {**record, "status": "blocked"}
+                    for record in normalization["normalization_records"]
+                ],
+            }
+        )
+        task_no = None
+        task_no_source = None
+        yongcodex_task_no = None
+        aiskill_task_no = None
+    elif task_id is not None:
+        task_no = None
+        task_no_source = None
+        yongcodex_task_no = None
+        aiskill_task_no = None
     return {
         "skill": normalization["canonical_entry"],
         "supervisor_requested": bool(supervisor_flags),
@@ -207,6 +268,8 @@ def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> d
         "open_task_queue_flag": open_task_queue_flags[0] if open_task_queue_flags else None,
         "task_no": task_no,
         "task_no_source": task_no_source,
+        "task_id": task_id,
+        "task_id_source": "project-resume-positional" if task_id is not None else None,
         "yongcodex_task_no": yongcodex_task_no,
         "aiskill_task_no": aiskill_task_no,
         "authority": "yongcodex" if yongcodex_supervised else (authority or "legacy-aiskill"),
@@ -214,6 +277,7 @@ def parse_activation_tokens(tokens: list[str], raw_text: str | None = None) -> d
         "legacy_aiskill_task_context_status": legacy_status,
         "yongcodex_supervised": yongcodex_supervised,
         "unknown_flags": unknown_flags,
+        "activation_error": activation_error,
         "legacy_request": "superpowers" if legacy_superpowers else None,
         "normalized_to": "wizard-strict-execution" if legacy_superpowers else None,
         "external_provider_called": False,

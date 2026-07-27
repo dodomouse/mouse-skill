@@ -9,6 +9,8 @@ whose bytes remain readable through the filesystem and Git.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import subprocess
@@ -25,6 +27,25 @@ ACTIVE_TASK_CONTEXT_SOURCE = (
 )
 RETIRED_PROVIDER_WORD = "super" + "powers"
 OFFICIAL_REPOSITORY_URL = "https://github.com/obra/" + RETIRED_PROVIDER_WORD
+LEGACY_V2_SCHEMA = "wuyong-project-task-context/v2"
+LEGACY_CONTROL_BEGIN = "<!-- wuyong-task-context:json:begin -->"
+LEGACY_CONTROL_END = "<!-- wuyong-task-context:json:end -->"
+LEGACY_TASK_SNAPSHOT = re.compile(
+    r"^codex_context/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,79})/current-context\.md$"
+)
+LEGACY_V2_ENVELOPE_FIELDS = {
+    "implementation_root",
+    "implementation_root_identity",
+    "revision",
+    "saved_at",
+    "schema_version",
+    "snapshot",
+    "snapshot_sha256",
+    "task_id",
+}
+RETIRED_PROVIDER_INVENTORY_PATH = (
+    "test/test_" + RETIRED_PROVIDER_WORD + "_route_contract.py"
+)
 
 FORBIDDEN_LITERALS = (
     "TRUSTED_" + "SUPER" + "POWERS",
@@ -200,6 +221,152 @@ def _readonly_official_source_line_allowed(relative: str, line: str) -> bool:
     )
 
 
+def _canonical_json(value: object) -> str:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+
+
+def _count_exact_json_value(value: object, expected: str) -> int:
+    if isinstance(value, dict):
+        return sum(_count_exact_json_value(item, expected) for item in value.values())
+    if isinstance(value, list):
+        return sum(_count_exact_json_value(item, expected) for item in value)
+    return int(value == expected)
+
+
+def _strict_json_loads(value: str) -> object:
+    def reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result: dict[str, object] = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError(f"duplicate JSON key: {key}")
+            result[key] = item
+        return result
+
+    def reject_non_finite(token: str) -> object:
+        raise ValueError(f"non-finite JSON number: {token}")
+
+    return json.loads(
+        value,
+        object_pairs_hook=reject_duplicate_keys,
+        parse_constant=reject_non_finite,
+    )
+
+
+def _legacy_v2_inventory_allowed_lines(relative: str, text: str) -> set[int]:
+    """Allow only digest-bound retired paths in three legacy inventory fields."""
+
+    match = LEGACY_TASK_SNAPSHOT.fullmatch(relative)
+    if match is None:
+        return set()
+    lines = text.splitlines()
+    if (
+        lines.count(LEGACY_CONTROL_BEGIN) != 1
+        or lines.count(LEGACY_CONTROL_END) != 1
+    ):
+        return set()
+    begin = lines.index(LEGACY_CONTROL_BEGIN)
+    end = lines.index(LEGACY_CONTROL_END)
+    if (
+        end <= begin + 3
+        or lines[begin + 1] != "```json"
+        or lines[end - 1] != "```"
+    ):
+        return set()
+    control_text = "\n".join(lines[begin + 2 : end - 1])
+    try:
+        envelope = _strict_json_loads(control_text)
+    except (json.JSONDecodeError, UnicodeError, ValueError):
+        return set()
+    task_id = match.group(1)
+    if (
+        not isinstance(envelope, dict)
+        or set(envelope) != LEGACY_V2_ENVELOPE_FIELDS
+        or envelope.get("schema_version") != LEGACY_V2_SCHEMA
+        or envelope.get("task_id") != task_id
+        or isinstance(envelope.get("revision"), bool)
+        or not isinstance(envelope.get("revision"), int)
+        or envelope["revision"] < 1
+        or not isinstance(envelope.get("implementation_root"), str)
+        or not str(envelope["implementation_root"]).startswith("/")
+        or not isinstance(envelope.get("implementation_root_identity"), str)
+        or not re.fullmatch(
+            r"[0-9a-f]{64}",
+            str(envelope["implementation_root_identity"]),
+        )
+        or json.dumps(
+            envelope,
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        != control_text
+    ):
+        return set()
+    snapshot = envelope.get("snapshot")
+    stored_digest = envelope.get("snapshot_sha256")
+    if (
+        not isinstance(snapshot, dict)
+        or snapshot.get("task_id") != task_id
+        or not isinstance(stored_digest, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", stored_digest)
+        or hashlib.sha256(_canonical_json(snapshot).encode("utf-8")).hexdigest()
+        != stored_digest
+    ):
+        return set()
+    if (
+        text.count(f"- 快照修订号：`{envelope['revision']}`") != 1
+        or text.count(f"- Snapshot SHA-256：`{stored_digest}`") != 1
+    ):
+        return set()
+
+    changed_files = snapshot.get("changed_files")
+    workspace_state = snapshot.get("workspace_state")
+    if not isinstance(changed_files, list) or not isinstance(workspace_state, dict):
+        return set()
+    allowed_count = sum(
+        1
+        for item in changed_files
+        if isinstance(item, dict)
+        and item.get("path") == RETIRED_PROVIDER_INVENTORY_PATH
+    )
+    for field in ("generated_unreviewed", "unrelated_dirty_changes"):
+        values = workspace_state.get(field)
+        if not isinstance(values, list):
+            return set()
+        allowed_count += sum(
+            1 for value in values if value == RETIRED_PROVIDER_INVENTORY_PATH
+        )
+    if (
+        allowed_count == 0
+        or _count_exact_json_value(snapshot, RETIRED_PROVIDER_INVENTORY_PATH)
+        != allowed_count
+    ):
+        return set()
+
+    encoded = json.dumps(RETIRED_PROVIDER_INVENTORY_PATH, ensure_ascii=False)
+    allowed_renderings = {
+        encoded,
+        encoded + ",",
+        f'"path": {encoded}',
+        f'"path": {encoded},',
+    }
+    allowed_lines = {
+        line_number
+        for line_number in range(begin + 3, end)
+        if lines[line_number - 1].strip() in allowed_renderings
+    }
+    if len(allowed_lines) != allowed_count:
+        return set()
+    return allowed_lines
+
+
 def _plain_retired_provider_allowed(
     relative: str,
     lines: list[str],
@@ -249,6 +416,10 @@ def _scan_text(relative: str, text: str) -> list[Violation]:
         return []
     violations: list[Violation] = []
     lines = text.splitlines()
+    legacy_inventory_allowed_lines = _legacy_v2_inventory_allowed_lines(
+        relative,
+        text,
+    )
     folded_literals = tuple((literal, literal.casefold()) for literal in FORBIDDEN_LITERALS)
     for index, line in enumerate(lines):
         folded = line.casefold()
@@ -267,6 +438,7 @@ def _scan_text(relative: str, text: str) -> list[Violation]:
         if (
             PLAIN_RETIRED_PROVIDER.search(line)
             and not matched_literal
+            and index + 1 not in legacy_inventory_allowed_lines
             and not _plain_retired_provider_allowed(relative, lines, index)
         ):
             violations.append(
@@ -414,6 +586,125 @@ def run_internal_selftest(root: Path) -> int:
             should_fail=False,
         )
     )
+    legacy_relative = "codex_context/tasks/residual-fixture/current-context.md"
+    legacy_snapshot = {
+        "changed_files": [
+            {
+                "path": RETIRED_PROVIDER_INVENTORY_PATH,
+                "summary": "historical inventory",
+            }
+        ],
+        "workspace_state": {
+            "generated_unreviewed": [RETIRED_PROVIDER_INVENTORY_PATH],
+            "unrelated_dirty_changes": [RETIRED_PROVIDER_INVENTORY_PATH],
+        },
+        "task_id": "residual-fixture",
+    }
+
+    def legacy_fixture(
+        *,
+        snapshot: dict[str, object] | None = None,
+        schema_version: str = LEGACY_V2_SCHEMA,
+        digest: str | None = None,
+    ) -> str:
+        payload = snapshot or legacy_snapshot
+        envelope = {
+            "implementation_root": "/tmp/residual-fixture",
+            "implementation_root_identity": "1" * 64,
+            "revision": 1,
+            "saved_at": "2026-07-27T00:00:00Z",
+            "schema_version": schema_version,
+            "snapshot": payload,
+            "snapshot_sha256": digest
+            or hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest(),
+            "task_id": "residual-fixture",
+        }
+        control = json.dumps(
+            envelope,
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        return (
+            "# fixture\n\n"
+            "- 快照修订号：`1`\n"
+            f"- Snapshot SHA-256：`{envelope['snapshot_sha256']}`\n\n"
+            f"{LEGACY_CONTROL_BEGIN}\n"
+            "```json\n"
+            f"{control}\n"
+            "```\n"
+            f"{LEGACY_CONTROL_END}\n"
+        )
+
+    problems.extend(
+        _assert_fixture(
+            "digest-bound v2 historical inventory",
+            legacy_relative,
+            legacy_fixture(),
+            should_fail=False,
+        )
+    )
+    problems.extend(
+        _assert_fixture(
+            "v2 narrative remains forbidden",
+            legacy_relative,
+            f"active {RETIRED_PROVIDER_WORD} narrative\n" + legacy_fixture(),
+            should_fail=True,
+        )
+    )
+    problems.extend(
+        _assert_fixture(
+            "v2 wrong digest remains forbidden",
+            legacy_relative,
+            legacy_fixture(digest="0" * 64),
+            should_fail=True,
+        )
+    )
+    other_key_snapshot = json.loads(json.dumps(legacy_snapshot))
+    other_key_snapshot["notes"] = RETIRED_PROVIDER_INVENTORY_PATH
+    problems.extend(
+        _assert_fixture(
+            "v2 other key remains forbidden",
+            legacy_relative,
+            legacy_fixture(snapshot=other_key_snapshot),
+            should_fail=True,
+        )
+    )
+    duplicate_control = legacy_fixture() + legacy_fixture()
+    problems.extend(
+        _assert_fixture(
+            "v2 duplicate control remains forbidden",
+            legacy_relative,
+            duplicate_control,
+            should_fail=True,
+        )
+    )
+    duplicate_key = legacy_fixture().replace(
+        '  "revision": 1,\n',
+        '  "revision": 1,\n  "revision": 1,\n',
+        1,
+    )
+    problems.extend(
+        _assert_fixture(
+            "v2 duplicate JSON key remains forbidden",
+            legacy_relative,
+            duplicate_key,
+            should_fail=True,
+        )
+    )
+    for schema_version in (
+        "wuyong-project-task-context/v3",
+        "wuyong-project-task-context/v4",
+    ):
+        problems.extend(
+            _assert_fixture(
+                f"{schema_version} inventory is not legacy-allowlisted",
+                legacy_relative,
+                legacy_fixture(schema_version=schema_version),
+                should_fail=True,
+            )
+        )
     problems.extend(
         _assert_fixture(
             "readonly upstream source",

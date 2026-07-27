@@ -12,7 +12,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "0.15",
+    "version": "0.16",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
@@ -24,13 +24,15 @@
     "activation_priority": "required",
     "compatible_skills": [
       "wuyong-task-wizard",
-      "wuyong-workflow-runtime"
+      "wuyong-workflow-runtime",
+      "wuyong-task-resume"
     ],
     "conflicting_skills": [],
     "habit_mode_requirement": "wuyong-habit-lite",
     "intent_signatures": [
-      "需要使用 wuyong-task-context 的能力",
-      "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。"
+      "Managed Workflow admission 后需要 project-local current snapshot",
+      "恢复已持久化的 Managed Workflow，并校验 project/task binding、revision、digest 和 workspace drift",
+      "显式 legacy task-context compatibility"
     ],
     "menu_branches": [
       "bugfix",
@@ -41,11 +43,16 @@
       "takeover"
     ],
     "when_not_to_use": [
+      "Direct Execution 不加载本 module，也不创建 codex_context / codex_artifact",
+      "control-only 或 blocked Workflow Admission 必须保持零写",
+      "large-playdown、takeover 或其他 route 名称本身不构成持久化授权",
       "用户只是询问公开入口时不要要求选择 wuyong-task-context",
       "该能力与当前任务无关"
     ],
     "when_to_use": [
-      "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。"
+      "仅在 Wizard 已选择 Managed Workflow、admission 返回 contract-required 或 full-runtime、task_persistence_required=true 且 Path/Policy 边界可写后加载",
+      "为 admitted Managed Workflow 保存或恢复 <IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md",
+      "用户显式请求旧六位 task index、lease 或 standalone 命令的 legacy compatibility"
     ],
     "public_discoverable": false,
     "load_policy": "lazy-internal-route"
@@ -101,7 +108,8 @@
     "direct_activation_allowed": false,
     "invoked_by": [
       "wuyong-task-wizard",
-      "wuyong-workflow-runtime"
+      "wuyong-workflow-runtime",
+      "wuyong-task-resume"
     ]
   },
   "risk": {
@@ -122,7 +130,8 @@
       "README.md",
       "references/",
       "templates/",
-      "TASK_CONTEXT_ROOT"
+      "<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md",
+      "TASK_CONTEXT_ROOT only for explicit legacy compatibility"
     ],
     "requires_user_confirmation": [
       "真实写入 allowed paths 前需用户确认或已有任务授权"
@@ -131,7 +140,8 @@
     "runs_commands": true,
     "uses_git": false,
     "writes": [
-      "authorized task/context/artifact/knowledge paths only"
+      "admitted Managed Workflow 的唯一 project-local snapshot/current-context.md",
+      "显式 legacy compatibility 授权的 task/context/artifact/knowledge paths"
     ]
   },
   "validation": {
@@ -147,7 +157,9 @@
       "wuyong-task-wizard/internal-modules/wuyong-task-context/README.md",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json"
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py"
     ],
     "required_markers": [
       "name:",
@@ -155,17 +167,21 @@
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [
+        "Direct Execution 完成一个普通单文件修改",
+        "Workflow Admission 结果为 control-only 或 blocked",
         "用户只是询问公开入口时不要要求选择 wuyong-task-context",
         "该能力与当前任务无关"
       ],
       "should_trigger": [
-        "作为 wuyong-task-wizard 的内部全局任务上下文管理器，分配 6 位任务编号、维护 task/run/resume 记录、task-kb、lease、恢复协议和 closeout footer；也提供 list / show / preflight / delete / restore 这组轻量 standalone 管理命令。",
-        "继续 123456 这个任务，先检查 task record、resume card、latest run 和 lease。"
+        "Managed Workflow admission 通过后创建 project-local current snapshot。",
+        "从 project-local current-context.md 恢复这个 Managed Workflow。",
+        "公开 wuyong-task-resume alias 在显式 project namespace 下只读 resume/list/validate。",
+        "显式使用 legacy task-context compatibility 查看旧六位任务索引。"
       ]
     }
   },
   "notes": {
-    "human_summary": "按需任务上下文：仅持久化 workflow、bounded loop、takeover/resume 或用户明确保存时分配任务号并维护 task/run/lease；Direct Execution 不加载。",
+    "human_summary": "Managed Workflow checkpoint admission v1 后按需加载的 project-local 单快照 provider，并为唯一公开工程项目恢复 alias 提供无写权限的 canonical reader。checkpoint driver v3 从 canonical state/admission 自动派生并校验 workflow checkpoint binding v1，再签发仅用于普通 API 防误用和篡改检测的进程内 receipt；receipt 不构成抵御同进程任意 introspection 的 security capability。新写 snapshot v4，legacy v3 仅可在新的 bound receipt + revision/full-Markdown-digest CAS 下迁移；Direct、control-only 和 blocked 均零持久化，Verification Gate 仍拥有完成权。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"

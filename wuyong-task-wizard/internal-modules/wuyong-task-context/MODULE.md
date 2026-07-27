@@ -1,20 +1,97 @@
 ---
 name: wuyong-task-context
-description: 内部任务上下文管理器：分配 6 位任务编号，维护 task/run/resume、lease、runtime roots 和 standalone 管理命令。
+description: Managed Workflow admission 后按需启用的内部 project-local 单快照 provider；旧六位任务索引仅保留显式 legacy compatibility。
 ---
 
 # wuyong-task-context
 
-`wuyong-task-context` 是 `wuyong-task-wizard` 的内部支撑 skill。它同时负责解析 `TASK_CONTEXT_ROOT/self-improving/` 轻量记忆根，并在恢复 / 同任务命令 preflight 中输出 self-improving 加载摘要。普通任务入口仍然是：
+`wuyong-task-context` 是 `wuyong-task-wizard` 的内部支撑 module。Wizard 是唯一公开
+任务执行入口；本 module 不自行形成公开菜单或第二套 lifecycle。唯一公开的工程项目恢复
+alias `wuyong-task-resume` 只调用本 module 的 canonical reader，并归一化回 Wizard。
 
-```text
-使用 $wuyong-task-wizard
-使用 $wuyong-task-wizard 123456
-```
+## V0.16 Canonical Managed Snapshot Contract
 
-普通 Direct Execution 默认不加载本 module、不分配 6 位任务编号、不创建 `codex_context` / `codex_artifact`，也不因缺少持久化文件阻断最终回复。只有用户明确要求保存上下文、Managed Workflow、bounded loop、takeover/resume、长时间多阶段或原始证据确需归档时，才启用 task context 和 project-local persistence。
+- Direct Execution 固定为 `task_persistence_required=false`：不加载本 module、不分配任务号、
+  不创建 `codex_context` / `codex_artifact`，也不因快照不存在而阻断最终回复。
+- Managed Workflow 必须先执行 `admission-before-artifact`。只有 decision 为
+  `contract-required|full-runtime`、`task_persistence_required=true` 且 Path/Policy
+  边界可写时，才加载本 module 并创建首个快照。
+- snapshot 写权限只来自 Wizard V9 route packet 与 Managed Workflow admission
+  decision。`workflow_wizard_bridge admit-route` 仅在 `--route-packet`、
+  `--implementation-root`、`--project-slug`、`--task-id` 四项同时提供时增加
+  `wuyong-checkpoint-admission/v1`；该 envelope 以 domain-separated canonical JSON
+  SHA-256 绑定 canonical implementation root、project/task、route packet/id、Slice
+  Contract/id、intent 与嵌套 `workflow_admission_version=v2` decision。
+- checkpoint driver `wuyong-wizard-context-checkpoint/v3` 从 canonical state path、
+  安全重读并验证的 state 与 admission 自动物化 exact
+  `wuyong-workflow-checkpoint-binding/v1`，绑定 workflow/run/slice/status 与 admission
+  binding digest。`--workflow-binding` 只是可选 exact 一致性审计输入；提供时必须与
+  driver 派生结果完全一致，生产调用方无需也不得被要求手工拼装 binding。driver 复算
+  可验证 digest、校验 route/admission/workflow binding/state SHA-256 后，才调用
+  `authorize_managed_checkpoint(...)` 生成 `ManagedCheckpointAuthorization`。
+  receipt API 不接受 CLI/JSON 注入或普通调用方自造；低层 `save`、直接调用 snapshot engine，
+  或只有 schema/CAS 正确但没有该内部回执的请求，都必须拒绝且零写。receipt 是不可
+  序列化/持久化的进程内 API marker，绑定 project/task/root、route/admission、
+  workflow/run/slice/status 与 state digest；`save_snapshot(...,
+  authorization=receipt)` 还必须复验 v4 snapshot 的全部绑定。
+  该对象只是 fail-closed API discipline / accidental-misuse guard，不是同进程防篡改的
+  security capability；能够执行任意同进程 Python introspection 或
+  `object.__setattr__` 的代码处于信任边界内，可能绕过对象封装；receipt 不提供对抗
+  此类代码的安全隔离。
+- Direct/non-managed 与 Managed `control-only` 是仅有的成功 no-op：保持零写。
+  `blocked` 或 `route-not-ok` 是失败且必须零写，不能包装成成功 no-op。
+  `large-playdown`、`takeover` 或其他 route 名称本身不构成持久化授权。
+- 唯一当前快照路径固定为
+  `<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md`。
+  环境变量、`CODEX_HOME`、`$HOME` 与 legacy global root 不得改变该路径。
+- `wuyong-task-resume` 只允许显式 project namespace 下的 `resume/list/validate`，
+  不提供 `save`、不生成 receipt，也不取得写权限；省略 task id 时只允许 canonical
+  reader 的唯一未完成任务选择规则。
+- 首次保存必须 exclusive create；后续保存必须携带最近成功 save/resume 返回的
+  `revision` 与完整 Markdown `digest` 做 CAS。候选经完整验证、flush/fsync 后原子替换，
+  失败保留旧快照，成功后 `snapshot/` 只保留 `current-context.md`。
+- 当前写入 schema 是 `wuyong-project-task-context/v4`。旧
+  `wuyong-project-task-context/v3` 只允许 resume/list/validate；不能直接续写。迁移必须
+  取得新的 v1 admission、由 driver 自动物化的 v1 workflow binding 与 v3 receipt，并对
+  已读取 v3 的 `revision` + 完整 Markdown `digest` 做 bound CAS，成功结果始终写成 v4。
+- 安全写入需要 POSIX `dir_fd`、`O_NOFOLLOW`、directory `flock` 和 inode
+  revalidation。宿主缺少这些原语时 fail closed，不使用 check-then-open 或外部 fallback。
+- snapshot 与 workflow state 的每次读取都使用 `O_NONBLOCK` + `O_NOFOLLOW` 的 anchored
+  descriptor；读取前确认 descriptor/path 都是同一 regular file，读取后再次比较打开
+  descriptor 与路径身份及 size/mtime/ctime。任何类型变化、替换或读中变化都 fail
+  closed；不能复用旧 stat/hash。
+- Managed snapshot 引用的 canonical workflow state 固定为项目相对路径
+  `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`。
+  每次 resume/list/validate 都必须重新打开该文件，确认不超过 16 MiB、是 regular file、
+  不是 symlink，完成 inode revalidation，并对本次重新读取的 bytes 重算 SHA-256。
+- workflow state JSON 顶层身份保持 `workflow_id`、`run_id`、`slice_id`；完整持久化链
+  还把 canonical state path/bytes digest 与 v1 workflow binding、v1 admission、v4
+  snapshot envelope 和进程内 receipt 共同校验。因此把 state 或 receipt 跨
+  project/task/route/slice/workflow/run namespace 重放，或替换 state bytes，必须在写入
+  前失败且零持久化。
+- 上述 digest 是无密钥 SHA-256 完整性绑定，不是数字签名、HMAC、nonce 或 freshness
+  证明；它不能认证可同时改写全部输入并重算 digest 的攻击者，也不能单独阻止同一绑定
+  内的旧 packet 重放。边界内的 replay 防护依赖 exact identity binding、canonical
+  root/path、安全 descriptor revalidation、不可持久化 receipt 与 revision+digest CAS；
+  需要对抗外部恶意重签发时必须另加可信签名/attestation。
+- 完成态实行双重 authority 校验。snapshot 侧只有同时满足以下条件才可写
+  `status=completed|closed`：
+  `validation.status=pass`、`validation.completion_decision=completed`、
+  `validation.pending=[]`、`blockers=[]`，且
+  `validation.acceptance_matrix[*].status` 全部为 `pass`；workflow state 侧还必须同时为
+  `status=closed_done`、`completion_decision=done`。任一侧不足都不得保存完成态。
+- `current-context.md` 只保存 bounded Markdown summary、受限 machine-readable control
+  block 与清理后的 artifact links。raw logs、terminal transcript、trace、截图、完整
+  JSON dump、二进制和 secret 不得进入 Markdown-only context。
+- snapshot、checkpoint、resume、cache 与 worker result 仅是恢复/证据输入；最终完成状态
+  始终由 Verification Gate 决定。上述双重 authority 是必要的一致性证明，不建立旁路
+  completion authority；workflow runtime 的 `status=closed_done` /
+  `completion_decision=done` 只能在 snapshot Gate 同时通过后映射为
+  `status=completed|closed` / `validation.completion_decision=completed`。
 
-同时保留一组轻量 standalone 管理命令，专门用于查看和恢复全局任务索引，不进入 wizard 菜单：
+旧的 `TASK_CONTEXT_ROOT`、六位 task number、lease、resume-card、shared memory 和
+standalone 管理命令只保留为显式 legacy compatibility，不参与新 Managed Workflow
+默认 source of truth。相关命令不进入 Wizard 菜单：
 
 ```text
 使用 $wuyong-task-context list
@@ -33,8 +110,14 @@ description: 内部任务上下文管理器：分配 6 位任务编号，维护 
 
 ## 适用场景
 
-- 用户明确要求保存任务上下文，或 Managed Workflow/长任务需要跨会话恢复，需要分配全局任务编号。
-- Wizard 收尾、阶段结束或最终结束时，需要写入 checkpoint、刷新 resume-card / latest-run、打印任务编号和恢复命令。
+- Wizard 已把任务判定为 Managed Workflow，admission 返回
+  `contract-required|full-runtime`，且需要 project-local checkpoint/resume。
+- 已启用的 Managed 任务在 decision、assumption、授权、文件写入批次、验证/评审/agent
+  结果、phase/blocker/next action、handoff、PreCompact 或最终回复边界更新唯一快照。
+- 需要安全读取并校验唯一 current snapshot、检查 workspace drift，再恢复同一 Wizard
+  生命周期。
+- 用户显式请求 legacy compatibility 时，才使用以下六位任务索引、lease 与 standalone
+  协议。
 - 另一个 Codex 输入 `$wuyong-task-wizard <6位编号>`，需要先通过 `wuyong-context-budgeter` 生成 minimal bootstrap 计划，读取 task-record、resume-card、latest-run、lease 和 context links，直接返回 roots、effective_config 和 resume_load_plan，再按需延迟读取 handoff、run summary、closeout、evidence manifest、artifact links 和 task-kb 条目。
 - wuyong-task-wizard 触发 Session Renewal Gate，需要内部写入 `session-renewal-handoff.md`、刷新 resume-card/latest-run、记录 lease transition，并生成最短恢复命令。用户只需要在新会话输入 `使用 $wuyong-task-wizard <task_no>`。
 - wuyong-task-wizard 需要在启动和 checkpoint 后连续读取后续任务时，task-context 支持在 `TASK_CONTEXT_ROOT/queue/task-queue.json` 保存无编号 inbox 队列，也支持在 `TASK_CONTEXT_ROOT/tasks/<task_no>/queue/task-queue.json` 保存任务内本地文件队列。队列是下一阶段输入，不是 completed / PASS / verified 证据。
@@ -43,6 +126,9 @@ description: 内部任务上下文管理器：分配 6 位任务编号，维护 
 
 ## 核心约束
 
+- 新 Managed Workflow source of truth 是 project-local
+  `snapshot/current-context.md`；下面的六位编号、global root 和 resume-card 约束均属于
+  显式 legacy compatibility。
 - 任务编号是 6 位数字；公开显示 `123456`，内部 task_id 为 `task-123456`。
 - `wuyong-context-budgeter` 是 task resume 的内部预算控制器；resume 输出必须包含 `resume_load_plan`，且默认 `mode: minimal`、`raw_evidence_loaded: false`、`task_kb_full_loaded: false`、`history_runs_loaded: false`。
 - 未显式指定 `TASK_CONTEXT_ROOT` 时，默认使用跨账号共享 root：macOS / Linux 为 `$HOME/.wuyong/task-context`，Windows 为 `$HOME\.wuyong\task-context`。`CODEX_HOME/wuyong-task-context` 只作为 legacy 候选或显式 `--scope codex-home` 使用，账号切换不得改变默认任务索引。

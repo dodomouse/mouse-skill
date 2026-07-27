@@ -9,6 +9,7 @@ import json
 from pathlib import Path, PurePosixPath
 import sys
 from typing import Any, Mapping
+import weakref
 
 
 TRUSTED_RUNNER_MODULE_PATH = (
@@ -61,6 +62,37 @@ REJECTED_EVIDENCE_SOURCES = {
     "worker",
     "worker_report",
 }
+DIRTY_PATCH_WAIVER_DECISION = "accept_current_content_as_authoritative"
+DIRTY_PATCH_WAIVER_FIELDS = (
+    "file",
+    "acceptance_id",
+    "authorization_reference",
+    "decision",
+    "baseline_fingerprint",
+    "current_fingerprint",
+    "task_diff_sha256",
+    "authorized_at",
+)
+_SCOPE_AUDIT_CAPABILITY_SENTINEL = object()
+
+
+class _LiveScopeAuditCapability:
+    __slots__ = ("__weakref__",)
+
+    def __new__(cls, sentinel: object = None) -> "_LiveScopeAuditCapability":
+        if sentinel is not _SCOPE_AUDIT_CAPABILITY_SENTINEL:
+            raise TypeError(
+                "live Scope audit capabilities are created only by Verification runtime"
+            )
+        return super().__new__(cls)
+
+    def __reduce__(self) -> Any:
+        raise TypeError("live Scope audit capabilities cannot be serialized")
+
+
+_LIVE_SCOPE_AUDITS: weakref.WeakKeyDictionary[object, str] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def _inside(path: Path, base: Path) -> bool:
@@ -126,6 +158,193 @@ def _string_ids(value: Any) -> list[str]:
         for item in value
         if isinstance(item, str) and item.strip()
     ] if isinstance(value, list) else []
+
+
+def _dirty_patch_waiver_context(
+    payload: Mapping[str, Any],
+) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
+    """Return a bounded, patch-free projection of runtime-injected audit data."""
+
+    raw_injected_errors = payload.get("dirty_patch_waiver_receipt_errors")
+    errors = [
+        _text(item)
+        for item in _list(raw_injected_errors)
+        if _text(item)
+    ]
+    if raw_injected_errors is not None and not isinstance(
+        raw_injected_errors, list
+    ):
+        errors.append("dirty_patch_waiver_receipt_errors must be an array")
+    raw_fingerprints = payload.get("current_file_fingerprints")
+    current_file_fingerprints: dict[str, str] = {}
+    if raw_fingerprints is None:
+        raw_fingerprints = {}
+    if not isinstance(raw_fingerprints, Mapping):
+        errors.append("current_file_fingerprints must be an object")
+    else:
+        for raw_file, raw_fingerprint in raw_fingerprints.items():
+            file = _text(raw_file)
+            fingerprint = _text(raw_fingerprint)
+            if not file or not fingerprint:
+                errors.append(
+                    "current_file_fingerprints must contain non-empty string pairs"
+                )
+                continue
+            if file in current_file_fingerprints:
+                errors.append(f"duplicate current fingerprint for {file}")
+                continue
+            current_file_fingerprints[file] = fingerprint
+
+    raw_receipts = payload.get("dirty_patch_waivers")
+    if raw_receipts is None:
+        raw_receipts = []
+    if not isinstance(raw_receipts, list):
+        return [], dict(sorted(current_file_fingerprints.items())), [
+            *errors,
+            "dirty_patch_waivers must be an array",
+        ]
+    receipts: list[dict[str, str]] = []
+    receipt_files: set[str] = set()
+    actual_changed_files = {
+        str(item) for item in _list(payload.get("actual_changed_files"))
+    }
+    for index, raw in enumerate(raw_receipts, start=1):
+        if not isinstance(raw, Mapping):
+            errors.append(f"dirty_patch_waivers[{index}] must be an object")
+            continue
+        receipt = {
+            field: _text(raw.get(field))
+            for field in DIRTY_PATCH_WAIVER_FIELDS
+        }
+        missing = [field for field, value in receipt.items() if not value]
+        if missing:
+            errors.append(
+                f"dirty_patch_waivers[{index}] missing fields: "
+                + ", ".join(missing)
+            )
+            continue
+        file = receipt["file"]
+        if file in receipt_files:
+            errors.append(f"duplicate dirty patch waiver for {file}")
+            continue
+        receipt_files.add(file)
+        if receipt["decision"] != DIRTY_PATCH_WAIVER_DECISION:
+            errors.append(f"dirty patch waiver for {file} has invalid decision")
+        if file not in actual_changed_files:
+            errors.append(
+                f"dirty patch waiver for {file} is not an actual changed file"
+            )
+        current_fingerprint = current_file_fingerprints.get(file)
+        if (
+            not current_fingerprint
+            or receipt["current_fingerprint"] != current_fingerprint
+        ):
+            errors.append(
+                f"dirty patch waiver current fingerprint mismatch for {file}"
+            )
+        receipts.append(receipt)
+    if receipts and set(current_file_fingerprints) != actual_changed_files:
+        errors.append(
+            "current_file_fingerprints must exactly cover actual_changed_files "
+            "when dirty patch waivers are present"
+        )
+    receipts.sort(key=lambda item: item["file"])
+    return receipts, dict(sorted(current_file_fingerprints.items())), errors
+
+
+def _verification_context_sha256(payload: Mapping[str, Any]) -> str:
+    """Bind trusted command capabilities to cleaned live Scope waiver receipts."""
+
+    base_sha256 = trusted_runner.verification_context_sha256(payload)
+    receipts, current_file_fingerprints, errors = _dirty_patch_waiver_context(
+        payload
+    )
+    if not receipts and not current_file_fingerprints and not errors:
+        return base_sha256
+    return trusted_runner.canonical_json_sha256(
+        {
+            "domain": "wuyong-verification-context-dirty-patch-waiver-v1",
+            "base_verification_context_sha256": base_sha256,
+            "dirty_patch_waivers": receipts,
+            "current_file_fingerprints": current_file_fingerprints,
+            "dirty_patch_waiver_receipt_errors": errors,
+        }
+    )
+
+
+def _live_audit_waiver_projection(
+    audit: Mapping[str, Any],
+) -> tuple[list[dict[str, str]], dict[str, str]]:
+    raw_receipts = audit.get("scope_audit_dirty_patch_waivers")
+    if not isinstance(raw_receipts, list):
+        raw_receipts = []
+    receipts = [
+        {
+            field: _text(raw.get(field))
+            for field in DIRTY_PATCH_WAIVER_FIELDS
+        }
+        for raw in raw_receipts
+        if isinstance(raw, Mapping)
+    ]
+    receipts.sort(key=lambda item: item["file"])
+    actual_files = {
+        str(item) for item in _list(audit.get("actual_changed_files"))
+    }
+    actual_diff = audit.get("actual_diff")
+    current_states = (
+        actual_diff.get("current_file_states")
+        if isinstance(actual_diff, Mapping)
+        else {}
+    )
+    if not isinstance(current_states, Mapping):
+        current_states = {}
+    fingerprints = {
+        file: _text(current_states.get(file, {}).get("fingerprint"))
+        for file in actual_files
+        if isinstance(current_states.get(file), Mapping)
+        and _text(current_states.get(file, {}).get("fingerprint"))
+    }
+    return receipts, dict(sorted(fingerprints.items()))
+
+
+def _issue_live_scope_audit_capability(
+    audit: Mapping[str, Any],
+    payload: Mapping[str, Any],
+) -> object:
+    """Mint a same-process capability only for the live audit projection."""
+
+    if audit.get("status") != "in_scope":
+        raise ValueError("live Scope audit must be in_scope")
+    if _text(audit.get("scope_session_id")) != _text(
+        payload.get("scope_session_id")
+    ):
+        raise ValueError("live Scope audit session mismatch")
+    if _text(audit.get("scope_contract_sha256")) != _text(
+        payload.get("scope_contract_sha256")
+    ):
+        raise ValueError("live Scope audit contract mismatch")
+    receipts, fingerprints, errors = _dirty_patch_waiver_context(payload)
+    audit_receipts, audit_fingerprints = _live_audit_waiver_projection(audit)
+    if (
+        errors
+        or receipts != audit_receipts
+        or fingerprints != audit_fingerprints
+    ):
+        raise ValueError("live Scope audit waiver projection mismatch")
+    capability = _LiveScopeAuditCapability(_SCOPE_AUDIT_CAPABILITY_SENTINEL)
+    _LIVE_SCOPE_AUDITS[capability] = _verification_context_sha256(payload)
+    return capability
+
+
+def _live_scope_audit_capability_valid(
+    capability: object | None,
+    payload: Mapping[str, Any],
+) -> bool:
+    return bool(
+        capability is not None
+        and _LIVE_SCOPE_AUDITS.get(capability)
+        == _verification_context_sha256(payload)
+    )
 
 
 def _command_records(
@@ -405,6 +624,7 @@ def evaluate_verification_gate(
     payload: dict[str, Any],
     *,
     trusted_capabilities: Mapping[str, object] | None = None,
+    live_scope_audit_capability: object | None = None,
 ) -> dict[str, Any]:
     criteria = _list(payload.get("acceptance_criteria"))
     command_items = _list(payload.get("command_results"))
@@ -416,6 +636,18 @@ def evaluate_verification_gate(
         str(item) for item in _list(payload.get("claimed_changed_files"))
     ]
     allowed_paths = [str(item) for item in _list(payload.get("allowed_paths"))]
+    (
+        dirty_patch_waivers,
+        current_file_fingerprints,
+        dirty_patch_waiver_errors,
+    ) = _dirty_patch_waiver_context(payload)
+    live_dirty_patch_waivers = bool(
+        dirty_patch_waivers
+        and _live_scope_audit_capability_valid(
+            live_scope_audit_capability,
+            payload,
+        )
+    )
     scope_payload = {
         "primary_goal": _text(payload.get("primary_goal")) or "verification scope audit",
         "acceptance": criteria,
@@ -435,6 +667,17 @@ def evaluate_verification_gate(
         "claimed_changed_files": claimed_changed_files,
         "change_scope_map": _list(payload.get("change_scope_map")),
         "dirty_patch_preservation": payload.get("dirty_patch_preservation") or {},
+        "dirty_patch_waivers": (
+            dirty_patch_waivers if live_dirty_patch_waivers else []
+        ),
+        "baseline_file_fingerprints": {
+            item["file"]: item["baseline_fingerprint"]
+            for item in (
+                dirty_patch_waivers if live_dirty_patch_waivers else []
+            )
+        },
+        "current_file_fingerprints": current_file_fingerprints,
+        "task_diff_sha256": _text(payload.get("task_diff_sha256")),
         "renamed_files": _list(payload.get("renamed_files")),
         "path_authorizations": _list(payload.get("path_authorizations")),
         "case_sensitive": payload.get("case_sensitive", True),
@@ -454,6 +697,21 @@ def evaluate_verification_gate(
             "out_of_scope_files": [],
             "unreported_actual_files": [],
             "claimed_but_unchanged_files": [],
+        }
+    if dirty_patch_waiver_errors:
+        scope_audit = {
+            **scope_audit,
+            "status": "blocked",
+            "reason": "dirty_patch_waiver_receipt_mismatch",
+            "detail": list(dirty_patch_waiver_errors),
+            "blocked_files": actual_changed_files,
+        }
+    if dirty_patch_waivers and not live_dirty_patch_waivers:
+        scope_audit = {
+            **scope_audit,
+            "status": "blocked",
+            "reason": "dirty_patch_waiver_live_audit_required",
+            "blocked_files": actual_changed_files,
         }
     if (
         actual_changed_files
@@ -482,7 +740,7 @@ def evaluate_verification_gate(
                 "reason": binding_reason,
                 "blocked_files": actual_changed_files,
             }
-    context_sha256 = trusted_runner.verification_context_sha256(payload)
+    context_sha256 = _verification_context_sha256(payload)
     commands, failed, invalid_commands, security, trusted_evidence = _command_records(
         command_items,
         context_sha256,
@@ -515,6 +773,11 @@ def evaluate_verification_gate(
         cannot_claim.append(
             f"Scope Guard returned {scope_audit.get('status', 'blocked')}"
         )
+    if dirty_patch_waivers:
+        cannot_claim.append(
+            "dirty patch waiver accepts current content but does not prove "
+            "the original patch was preserved"
+        )
     statuses = {item["status"] for item in matrix}
     all_waived = bool(statuses) and statuses == {"waived_by_user"}
     if (
@@ -530,7 +793,7 @@ def evaluate_verification_gate(
         decision = "partial"
     elif not criteria or invalid_commands or invalid_evidence or "unverified" in statuses:
         decision = "unverified"
-    elif "waived_by_user" in statuses:
+    elif "waived_by_user" in statuses or dirty_patch_waivers:
         decision = "waived_by_user"
     elif statuses == {"pass"}:
         decision = "pass"
@@ -574,6 +837,16 @@ def evaluate_verification_gate(
         "path_violations": path_violations,
         "actual_changed_files": actual_changed_files,
         "claimed_changed_files": claimed_changed_files,
+        "dirty_patch_waivers": (
+            dirty_patch_waivers if live_dirty_patch_waivers else []
+        ),
+        "waived_dirty_files": [
+            item["file"]
+            for item in (
+                dirty_patch_waivers if live_dirty_patch_waivers else []
+            )
+        ],
+        "current_file_fingerprints": current_file_fingerprints,
         "scope_audit": scope_audit,
     }
     if reason:

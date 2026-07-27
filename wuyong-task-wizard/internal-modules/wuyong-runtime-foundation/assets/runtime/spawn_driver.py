@@ -450,6 +450,28 @@ def bind_assignment(
         binding_error = _check_binding(assignment, run_id, spawn_request_id, work_unit_id)
         if binding_error:
             return binding_error
+        if assignment["status"] == "inflight":
+            if (
+                assignment["runtime_agent_id"] == runtime_agent_id
+                and assignment["spawn_call_id"] == spawn_call_id
+            ):
+                return {
+                    "status": "OK",
+                    "run_id": run_id,
+                    "spawn_request_id": spawn_request_id,
+                    "assignment_id": assignment_id,
+                    "work_unit_id": work_unit_id,
+                    "runtime_agent_id": runtime_agent_id,
+                    "spawn_call_id": spawn_call_id,
+                    "assignment_status": "inflight",
+                    "delegation_evidence": True,
+                    "idempotent": True,
+                }
+            return _error(
+                "assignment_agent_identity_mismatch",
+                "assignment is already bound to a different agent identity",
+                "use-bound-agent-identity",
+            )
         return _error(
             "assignment_not_dispatchable",
             assignment["status"],
@@ -465,6 +487,7 @@ def bind_assignment(
         "spawn_call_id": spawn_call_id,
         "assignment_status": "inflight",
         "delegation_evidence": True,
+        "idempotent": False,
     }
 
 
@@ -557,6 +580,39 @@ def ingest_result(run_id: str, result_path: Path, runtime_root: Path | None = No
         )
         if binding_error:
             return binding_error
+        if assignment["status"] in TERMINAL_RESULT_STATUSES | {"completed"}:
+            try:
+                stored_result = json.loads(assignment["result_json"] or "{}")
+            except json.JSONDecodeError:
+                stored_result = {}
+            exact_replay = (
+                assignment["status"] == stored_status
+                and assignment["runtime_agent_id"] == runtime_agent_id
+                and assignment["spawn_call_id"] == spawn_call_id
+                and assignment["result_reference"] == result["result_reference"]
+                and stored_result == result
+            )
+            if exact_replay:
+                return {
+                    "status": "OK",
+                    "run_id": run_id,
+                    "spawn_request_id": result["spawn_request_id"],
+                    "assignment_id": result["assignment_id"],
+                    "work_unit_id": result["work_unit_id"],
+                    "runtime_agent_id": runtime_agent_id,
+                    "spawn_call_id": spawn_call_id,
+                    "worker_status": stored_status,
+                    "result_reference": result["result_reference"],
+                    "evidence_input": True,
+                    "verified_completion": False,
+                    "completion_authority": "Verification Gate",
+                    "idempotent": True,
+                }
+            return _error(
+                "assignment_result_replay_mismatch",
+                "terminal assignment result replay does not exactly match stored evidence",
+                "use-original-result",
+            )
         if assignment["status"] not in {"inflight", "awaiting_result_evidence", "unknown_outcome"}:
             return _error(
                 "assignment_not_inflight",
@@ -590,6 +646,7 @@ def ingest_result(run_id: str, result_path: Path, runtime_root: Path | None = No
         "evidence_input": True,
         "verified_completion": False,
         "completion_authority": "Verification Gate",
+        "idempotent": False,
     }
 
 

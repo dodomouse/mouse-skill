@@ -407,8 +407,11 @@ def pending_prompt_items(
             items.append(
                 {
                     "kind": "worker",
+                    "run_id": str(packet_item.get("run_id") or ""),
+                    "spawn_request_id": str(packet_item.get("spawn_request_id") or ""),
                     "work_unit_id": work_unit_id,
                     "assignment_id": assignment_id,
+                    "result_reference": str(packet_item.get("result_reference") or ""),
                     "prompt": prompt,
                     "expected_result": str(packet_item.get("result_destination_path") or root / "incoming" / "worker_results" / f"{work_unit_id}.json"),
                     "schema": "worker-result",
@@ -462,11 +465,19 @@ def maybe_emit_prompts(workflow_state_path: Path, workflow_state: dict[str, Any]
     return payload if rc == 0 else payload
 
 
-def auto_execute_prompt(item: dict[str, str], driver: str, runtime_root: Path) -> dict[str, Any]:
+def auto_driver_prompt_command(
+    command_name: str,
+    item: dict[str, str],
+    driver: str,
+    runtime_root: Path,
+    *,
+    runtime_agent_id: str = "",
+    spawn_call_id: str = "",
+) -> list[str]:
     command = [
             sys.executable,
             str(auto_driver_path()),
-            "run-prompt",
+            command_name,
             "--prompt",
             item["prompt"],
             "--expected-result",
@@ -481,17 +492,69 @@ def auto_execute_prompt(item: dict[str, str], driver: str, runtime_root: Path) -
             "json",
     ]
     if item.get("kind") == "worker" and item.get("assignment_id"):
-        command.extend(["--expected-assignment-id", item["assignment_id"]])
-    return run_json(command)[1]
+        command.extend(
+            [
+                "--expected-run-id",
+                item.get("run_id", ""),
+                "--expected-spawn-request-id",
+                item.get("spawn_request_id", ""),
+                "--expected-assignment-id",
+                item["assignment_id"],
+                "--expected-work-unit-id",
+                item.get("work_unit_id", ""),
+                "--expected-result-reference",
+                item.get("result_reference", ""),
+            ]
+        )
+    if runtime_agent_id:
+        command.extend(["--expected-runtime-agent-id", runtime_agent_id])
+    if spawn_call_id:
+        command.extend(["--expected-spawn-call-id", spawn_call_id])
+    return command
 
 
-def record_dispatched_assignment(workflow_state_path: Path, item: dict[str, str]) -> dict[str, Any]:
-    try:
-        result = load_json(Path(item["expected_result"]))
-    except (OSError, json.JSONDecodeError) as exc:
-        return {"status": "FAIL", "error_code": "worker_result_identity_unavailable", "message": str(exc)}
-    if not isinstance(result, dict):
-        return {"status": "FAIL", "error_code": "worker_result_identity_unavailable", "message": "worker result must be an object"}
+def prepare_auto_execution(
+    item: dict[str, str],
+    driver: str,
+    runtime_root: Path,
+) -> dict[str, Any]:
+    return run_json(
+        auto_driver_prompt_command(
+            "prepare-prompt",
+            item,
+            driver,
+            runtime_root,
+        )
+    )[1]
+
+
+def auto_execute_prompt(
+    item: dict[str, str],
+    driver: str,
+    runtime_root: Path,
+    *,
+    runtime_agent_id: str = "",
+    spawn_call_id: str = "",
+) -> dict[str, Any]:
+    return run_json(
+        auto_driver_prompt_command(
+            "run-prompt",
+            item,
+            driver,
+            runtime_root,
+            runtime_agent_id=runtime_agent_id,
+            spawn_call_id=spawn_call_id,
+        )
+    )[1]
+
+
+def record_dispatched_assignment(
+    workflow_state_path: Path,
+    item: dict[str, str],
+    *,
+    runtime_agent_id: str = "",
+    spawn_call_id: str = "",
+) -> dict[str, Any]:
     command = [
         sys.executable,
         str(orchestrator_path()),
@@ -509,13 +572,75 @@ def record_dispatched_assignment(workflow_state_path: Path, item: dict[str, str]
         "--format",
         "json",
     ]
-    runtime_agent_id = str(result.get("runtime_agent_id") or "")
-    spawn_call_id = str(result.get("spawn_call_id") or "")
     if runtime_agent_id:
         command.extend(["--runtime-agent-id", runtime_agent_id])
     if spawn_call_id:
         command.extend(["--spawn-call-id", spawn_call_id])
     return run_json(command)[1]
+
+
+def dispatch_auto_prompt(
+    workflow_state_path: Path,
+    item: dict[str, str],
+    driver: str,
+    runtime_root: Path,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    prepared = prepare_auto_execution(item, driver, runtime_root)
+    if prepared.get("status") != "agent_execution_prepared":
+        return prepared, None
+    runtime_agent_id = str(prepared.get("runtime_agent_id") or "")
+    spawn_call_id = str(prepared.get("spawn_call_id") or "")
+    if bool(runtime_agent_id) == bool(spawn_call_id):
+        return (
+            {
+                "status": "agent_execution_blocked",
+                "error_code": "invalid_prepared_agent_identity",
+                "message": "prepared execution requires exactly one runtime_agent_id or spawn_call_id",
+                "recoverability": "repair-auto-agent-driver",
+                "verified_completion": False,
+            },
+            None,
+        )
+    assignment_event: dict[str, Any] | None = None
+    if item.get("kind") == "worker":
+        assignment_event = record_dispatched_assignment(
+            workflow_state_path,
+            item,
+            runtime_agent_id=runtime_agent_id,
+            spawn_call_id=spawn_call_id,
+        )
+        if assignment_event.get("status") != "assignment_event_recorded":
+            return (
+                {
+                    "status": "agent_execution_blocked",
+                    "error_code": str(
+                        assignment_event.get("error_code")
+                        or "assignment_bind_failed"
+                    ),
+                    "message": str(
+                        assignment_event.get("message")
+                        or "Foundation bind and workflow mirror failed"
+                    ),
+                    "recoverability": str(
+                        assignment_event.get("recoverability")
+                        or "repair-assignment-binding-and-retry"
+                    ),
+                    "runtime_agent_id": runtime_agent_id,
+                    "spawn_call_id": spawn_call_id,
+                    "verified_completion": False,
+                },
+                assignment_event,
+            )
+    return (
+        auto_execute_prompt(
+            item,
+            driver,
+            runtime_root,
+            runtime_agent_id=runtime_agent_id,
+            spawn_call_id=spawn_call_id,
+        ),
+        assignment_event,
+    )
 
 
 def ingest_ready_result(workflow_state_path: Path, item: dict[str, str]) -> dict[str, Any]:
@@ -725,19 +850,23 @@ def _run_once_claimed(workflow_state_path: Path, runtime_root: Path, driver: str
         workflow_state = load_json(workflow_state_path)
     prompt_items = pending_prompt_items(workflow_state, workflow_state_path, delegation_packet) if step_failure is None else []
     for item in prompt_items:
-        result = auto_execute_prompt(item, driver, runtime_root)
+        result, assignment_event = dispatch_auto_prompt(
+            workflow_state_path,
+            item,
+            driver,
+            runtime_root,
+        )
         driver_results.append({"work_unit_id": item["work_unit_id"], "kind": item["kind"], "driver_result": result})
+        if assignment_event is not None:
+            assignment_events.append({"work_unit_id": item["work_unit_id"], "assignment_event": assignment_event})
+            if assignment_event.get("status") != "assignment_event_recorded":
+                step_failure = {
+                    "status": "workflowd_assignment_event_failed",
+                    "failed_step": "record-worker-assignment-event",
+                    "result": assignment_event,
+                }
+                break
         if result.get("status") == "agent_result_ready":
-            if item["kind"] == "worker":
-                assignment_event = record_dispatched_assignment(workflow_state_path, item)
-                assignment_events.append({"work_unit_id": item["work_unit_id"], "assignment_event": assignment_event})
-                if assignment_event.get("status") != "assignment_event_recorded":
-                    step_failure = {
-                        "status": "workflowd_assignment_event_failed",
-                        "failed_step": "record-worker-assignment-event",
-                        "result": assignment_event,
-                    }
-                    break
             intake_result = ingest_ready_result(workflow_state_path, item)
             ingested_results.append(intake_result)
             if intake_result.get("status") == "FAIL":

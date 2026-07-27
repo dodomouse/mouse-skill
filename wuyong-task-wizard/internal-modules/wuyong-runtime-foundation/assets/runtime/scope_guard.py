@@ -91,6 +91,17 @@ STATUS_PRIORITY = {
     "needs_user_decision": 4,
     "blocked": 5,
 }
+DIRTY_PATCH_WAIVER_DECISION = "accept_current_content_as_authoritative"
+DIRTY_PATCH_WAIVER_FIELDS = {
+    "file",
+    "acceptance_id",
+    "authorization_reference",
+    "decision",
+    "baseline_fingerprint",
+    "current_fingerprint",
+    "task_diff_sha256",
+    "authorized_at",
+}
 
 
 class ScopeGuardError(ValueError):
@@ -323,10 +334,7 @@ def _path_inside(path: str, root: str, *, case_sensitive: bool) -> bool:
     return left == right or left.startswith(right.rstrip("/") + "/")
 
 
-def _expected_roots(
-    payload: Mapping[str, Any],
-    expected_paths: list[str],
-) -> list[str]:
+def _expected_write_roots(payload: Mapping[str, Any]) -> list[str]:
     roots: list[str] = []
     for index, raw in enumerate(
         _list(payload.get("expected_write_roots"), "expected_write_roots"),
@@ -339,8 +347,12 @@ def _expected_roots(
                 "expected_write_roots entries require path and recursive=true"
             )
         roots.append(normalize_path(raw.get("path"), allow_directory=True).rstrip("/"))
-    if roots or not expected_paths:
-        return roots
+    return roots
+
+
+def _inferred_module_roots(expected_paths: list[str]) -> list[str]:
+    if not expected_paths:
+        return []
     parents = [PurePosixPath(path).parent.parts for path in expected_paths]
     common: list[str] = []
     for columns in zip(*parents):
@@ -350,6 +362,24 @@ def _expected_roots(
     if common:
         return [PurePosixPath(*common).as_posix()]
     return []
+
+
+def _initial_expected_target(
+    file: str,
+    *,
+    expected_paths: list[str],
+    expected_write_roots: list[str],
+    case_sensitive: bool,
+) -> bool:
+    key = _path_key(file, case_sensitive=case_sensitive)
+    if key in {
+        _path_key(item, case_sensitive=case_sensitive) for item in expected_paths
+    }:
+        return True
+    return any(
+        _path_inside(file, root, case_sensitive=case_sensitive)
+        for root in expected_write_roots
+    )
 
 
 def _test_companion(
@@ -503,21 +533,121 @@ def _authorized_expansion(
     )
 
 
+def _dirty_patch_waivers(
+    payload: Mapping[str, Any],
+    *,
+    case_sensitive: bool,
+) -> dict[str, dict[str, Any]]:
+    records: dict[str, dict[str, Any]] = {}
+    for index, raw in enumerate(
+        _list(payload.get("dirty_patch_waivers"), "dirty_patch_waivers"),
+        start=1,
+    ):
+        if not isinstance(raw, Mapping):
+            raise ScopeGuardError(
+                f"dirty_patch_waivers[{index}] must be an object"
+            )
+        if set(raw) != DIRTY_PATCH_WAIVER_FIELDS:
+            raise ScopeGuardError(
+                "dirty_patch_waivers"
+                f"[{index}] requires exactly {sorted(DIRTY_PATCH_WAIVER_FIELDS)}"
+            )
+        file = normalize_path(raw.get("file"))
+        key = _path_key(file, case_sensitive=case_sensitive)
+        record = {
+            "file": file,
+            "acceptance_id": _text(raw.get("acceptance_id")),
+            "authorization_reference": _text(
+                raw.get("authorization_reference")
+            ),
+            "decision": _text(raw.get("decision")),
+            "baseline_fingerprint": _text(raw.get("baseline_fingerprint")),
+            "current_fingerprint": _text(raw.get("current_fingerprint")),
+            "task_diff_sha256": _text(raw.get("task_diff_sha256")),
+            "authorized_at": _text(raw.get("authorized_at")),
+        }
+        if (
+            not record["acceptance_id"]
+            or not record["authorization_reference"]
+            or record["decision"] != DIRTY_PATCH_WAIVER_DECISION
+            or not record["baseline_fingerprint"]
+            or not record["current_fingerprint"]
+            or not record["task_diff_sha256"]
+            or not record["authorized_at"]
+        ):
+            raise ScopeGuardError(
+                f"dirty_patch_waivers[{index}] has invalid receipt fields"
+            )
+        if key in records:
+            raise ScopeGuardError(f"duplicate dirty patch waiver: {file}")
+        records[key] = record
+    return records
+
+
+def _file_fingerprints(
+    payload: Mapping[str, Any],
+    field: str,
+    *,
+    case_sensitive: bool,
+) -> dict[str, str]:
+    raw = payload.get(field)
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise ScopeGuardError(f"{field} must be an object")
+    result: dict[str, str] = {}
+    for raw_path, raw_fingerprint in raw.items():
+        path = normalize_path(raw_path)
+        key = _path_key(path, case_sensitive=case_sensitive)
+        fingerprint = _text(raw_fingerprint)
+        if not fingerprint:
+            raise ScopeGuardError(f"{field} fingerprints must be non-empty strings")
+        if key in result:
+            raise ScopeGuardError(f"{field} contains duplicate path: {path}")
+        result[key] = fingerprint
+    return result
+
+
+def _dirty_patch_waiver_valid(
+    file: str,
+    acceptance_id: str,
+    *,
+    dirty_patch_waivers: Mapping[str, Mapping[str, Any]],
+    baseline_file_fingerprints: Mapping[str, str],
+    current_file_fingerprints: Mapping[str, str],
+    case_sensitive: bool,
+) -> bool:
+    key = _path_key(file, case_sensitive=case_sensitive)
+    record = dirty_patch_waivers.get(key)
+    if not isinstance(record, Mapping):
+        return False
+    return bool(
+        record.get("acceptance_id") == acceptance_id
+        and record.get("decision") == DIRTY_PATCH_WAIVER_DECISION
+        and record.get("baseline_fingerprint")
+        == baseline_file_fingerprints.get(key)
+        and record.get("current_fingerprint")
+        == current_file_fingerprints.get(key)
+    )
+
+
 def _mapping_authorized(
     file: str,
     mapping: Mapping[str, Any],
     *,
     expected_paths: list[str],
+    expected_write_roots: list[str],
     payload: Mapping[str, Any],
     case_sensitive: bool,
 ) -> tuple[bool, str]:
-    key = _path_key(file, case_sensitive=case_sensitive)
-    expected = {
-        _path_key(item, case_sensitive=case_sensitive) for item in expected_paths
-    }
     source = str(mapping["authorization_source"])
     evidence = mapping.get("causal_evidence")
-    if key in expected:
+    if _initial_expected_target(
+        file,
+        expected_paths=expected_paths,
+        expected_write_roots=expected_write_roots,
+        case_sensitive=case_sensitive,
+    ):
         if source not in {"explicit_user_scope", "initial_scope_lock"}:
             return False, "authorization_source_does_not_match_initial_scope"
         return True, "initial_scope"
@@ -544,6 +674,7 @@ def _result_for_file(
     *,
     acceptance_ids: set[str],
     expected_paths: list[str],
+    expected_write_roots: list[str],
     no_touch: list[tuple[str, bool]],
     dirty: dict[str, str],
     authorized_dirty: dict[str, str],
@@ -554,6 +685,9 @@ def _result_for_file(
     payload: Mapping[str, Any],
     material_signals: list[str],
     path_authorizations: set[str],
+    dirty_patch_waivers: Mapping[str, Mapping[str, Any]],
+    baseline_file_fingerprints: Mapping[str, str],
+    current_file_fingerprints: Mapping[str, str],
     case_sensitive: bool,
 ) -> dict[str, Any]:
     key = _path_key(file, case_sensitive=case_sensitive)
@@ -616,11 +750,15 @@ def _result_for_file(
                 "status": "blocked",
                 "reason": "authorized_dirty_file_reason_missing",
             }
-        expected_keys = {
-            _path_key(item, case_sensitive=case_sensitive)
-            for item in expected_paths
-        }
-        if key not in expected_keys or source != "explicit_user_scope":
+        if (
+            not _initial_expected_target(
+                file,
+                expected_paths=expected_paths,
+                expected_write_roots=expected_write_roots,
+                case_sensitive=case_sensitive,
+            )
+            or source != "explicit_user_scope"
+        ):
             return {
                 **mapped,
                 "status": "blocked",
@@ -628,21 +766,38 @@ def _result_for_file(
             }
         preserved = dirty_preservation.get(file)
         if preserved is not True:
-            return {
-                **mapped,
-                "status": "needs_user_decision",
-                "reason": "dirty_patch_preservation_unproven",
-            }
+            if not _dirty_patch_waiver_valid(
+                file,
+                acceptance_id,
+                dirty_patch_waivers=dirty_patch_waivers,
+                baseline_file_fingerprints=baseline_file_fingerprints,
+                current_file_fingerprints=current_file_fingerprints,
+                case_sensitive=case_sensitive,
+            ):
+                return {
+                    **mapped,
+                    "status": "needs_user_decision",
+                    "reason": "dirty_patch_preservation_unproven",
+                }
+            dirty_patch_waived = True
+        else:
+            dirty_patch_waived = False
+    else:
+        dirty_patch_waived = False
     authorized, authorization_reason = _mapping_authorized(
         file,
         mapping,
         expected_paths=expected_paths,
+        expected_write_roots=expected_write_roots,
         payload=payload,
         case_sensitive=case_sensitive,
     )
-    expected_keys = {
-        _path_key(item, case_sensitive=case_sensitive) for item in expected_paths
-    }
+    initial_expected = _initial_expected_target(
+        file,
+        expected_paths=expected_paths,
+        expected_write_roots=expected_write_roots,
+        case_sensitive=case_sensitive,
+    )
     if not authorized:
         if reason == "required_support":
             return {
@@ -655,13 +810,13 @@ def _result_for_file(
             "status": "scope_expansion_required",
             "reason": authorization_reason,
         }
-    if key not in expected_keys and key not in path_authorizations:
+    if not initial_expected and key not in path_authorizations:
         return {
             **mapped,
             "status": "blocked",
             "reason": "missing_prewrite_path_authorization",
         }
-    if key not in expected_keys and (material_signals or _material_path(file)):
+    if not initial_expected and (material_signals or _material_path(file)):
         if source != "authorized_scope_expansion":
             return {
                 **mapped,
@@ -673,7 +828,11 @@ def _result_for_file(
     return {
         **mapped,
         "status": "in_scope",
-        "reason": authorization_reason,
+        "reason": (
+            "dirty_patch_waived_by_user"
+            if dirty_patch_waived
+            else authorization_reason
+        ),
     }
 
 
@@ -690,6 +849,7 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
         payload, "expected_write_paths", case_sensitive=case_sensitive
     )
     expected_paths = list(expected.values())
+    expected_write_roots = _expected_write_roots(payload)
     no_touch = _no_touch_entries(payload, case_sensitive=case_sensitive)
     dirty = _paths(
         payload, "preexisting_dirty_files", case_sensitive=case_sensitive
@@ -752,11 +912,25 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
     dirty_preservation = payload.get("dirty_patch_preservation")
     if not isinstance(dirty_preservation, Mapping):
         dirty_preservation = {}
+    dirty_patch_waivers = _dirty_patch_waivers(
+        payload, case_sensitive=case_sensitive
+    )
+    baseline_file_fingerprints = _file_fingerprints(
+        payload,
+        "baseline_file_fingerprints",
+        case_sensitive=case_sensitive,
+    )
+    current_file_fingerprints = _file_fingerprints(
+        payload,
+        "current_file_fingerprints",
+        case_sensitive=case_sensitive,
+    )
     rows = [
         _result_for_file(
             file,
             acceptance_ids=acceptance_ids,
             expected_paths=expected_paths,
+            expected_write_roots=expected_write_roots,
             no_touch=no_touch,
             dirty=dirty,
             authorized_dirty=authorized_dirty,
@@ -767,6 +941,9 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
             payload=payload,
             material_signals=material_signals,
             path_authorizations=path_authorizations,
+            dirty_patch_waivers=dirty_patch_waivers,
+            baseline_file_fingerprints=baseline_file_fingerprints,
+            current_file_fingerprints=current_file_fingerprints,
             case_sensitive=case_sensitive,
         )
         for file in actual
@@ -777,7 +954,7 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
             budget.get("expected_module_roots"),
             "change_budget.expected_module_roots",
         )
-    ] or _expected_roots(payload, expected_paths)
+    ] or _inferred_module_roots(expected_paths)
     expected_module_count = budget.get("expected_module_count")
     if expected_module_count is not None and (
         isinstance(expected_module_count, bool)
@@ -789,6 +966,12 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
     budget_counted_modules: set[str] = set()
     for row in rows:
         file = str(row["file"])
+        initial_expected = _initial_expected_target(
+            file,
+            expected_paths=expected_paths,
+            expected_write_roots=expected_write_roots,
+            case_sensitive=case_sensitive,
+        )
         matching = [
             root
             for root in roots
@@ -801,7 +984,7 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
         else:
             module_root = PurePosixPath(file).parts[0]
             touched_modules.add(module_root)
-        if not matching and row.get("reason") not in {
+        if not matching and not initial_expected and row.get("reason") not in {
             "deterministic_test_companion",
             "authorized_rename_pair",
         } and row.get("authorization_source") != "authorized_scope_expansion":
@@ -855,6 +1038,14 @@ def evaluate_scope_lock(payload: Mapping[str, Any]) -> dict[str, Any]:
         "out_of_scope_files": by_status["out_of_scope"],
         "blocked_files": by_status["blocked"],
         "needs_user_decision_files": by_status["needs_user_decision"],
+        "waived_dirty_files": [
+            str(row["file"])
+            for row in rows
+            if row.get("reason") == "dirty_patch_waived_by_user"
+        ],
+        "scope_audit_dirty_patch_waivers": list(
+            dirty_patch_waivers.values()
+        ),
         "unmapped_changed_files": unmapped,
         "unreported_actual_files": unreported,
         "claimed_but_unchanged_files": claimed_unchanged,
@@ -932,7 +1123,7 @@ def create_session(
             normalized, "expected_write_paths", case_sensitive=case_sensitive
         ).values()
     )
-    _expected_roots(normalized, expected)
+    _expected_write_roots(normalized)
     budget = _change_budget(normalized)
     if "change_budget" in normalized:
         missing_budget = REQUIRED_CHANGE_BUDGET_FIELDS - set(budget)
@@ -988,6 +1179,32 @@ def _session_scope_expansion_records(
     return [dict(item) for item in raw.values() if isinstance(item, Mapping)]
 
 
+def _session_dirty_patch_waiver_records(
+    session: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    raw = session.get("dirty_patch_waivers")
+    if not isinstance(raw, Mapping):
+        return []
+    return [dict(item) for item in raw.values() if isinstance(item, Mapping)]
+
+
+def _state_fingerprint(
+    states: Mapping[str, Any],
+    file: str,
+    *,
+    case_sensitive: bool,
+) -> str:
+    wanted = _path_key(file, case_sensitive=case_sensitive)
+    for raw_path, raw_state in states.items():
+        try:
+            key = _path_key(raw_path, case_sensitive=case_sensitive)
+        except ScopeGuardError:
+            continue
+        if key == wanted and isinstance(raw_state, Mapping):
+            return _text(raw_state.get("fingerprint"))
+    return ""
+
+
 def _legacy_ignored_baseline(actual_diff: Mapping[str, Any]) -> bool:
     audit_coverage = actual_diff.get("audit_coverage")
     return bool(
@@ -1005,6 +1222,202 @@ def _legacy_ignored_block(actual_diff: Mapping[str, Any]) -> dict[str, Any]:
             actual_diff.get("actual_changed_files") or []
         ),
         "audit_coverage": dict(actual_diff.get("audit_coverage") or {}),
+    }
+
+
+def authorize_dirty_waiver(
+    scope_session_id: str,
+    request: Mapping[str, Any],
+    *,
+    session_root: Path | None = None,
+) -> dict[str, Any]:
+    allowed_fields = {
+        "file",
+        "acceptance_id",
+        "authorization_reference",
+        "decision",
+    }
+    unexpected = set(request) - allowed_fields
+    if unexpected:
+        raise ScopeGuardError(
+            f"authorize-dirty-waiver has unknown fields: {sorted(unexpected)}"
+        )
+    try:
+        session = git_scope.load_scope_session(scope_session_id, session_root)
+        contract = dict(session["scope_contract"])
+        actual_diff = git_scope.calculate_actual_diff(session)
+    except git_scope.GitScopeError as exc:
+        return {
+            "status": "blocked",
+            "reason": "invalid_scope_session",
+            "detail": str(exc),
+        }
+    if actual_diff.get("status") != "available":
+        return dict(actual_diff)
+    if _legacy_ignored_baseline(actual_diff):
+        return _legacy_ignored_block(actual_diff)
+    file = normalize_path(request.get("file"))
+    acceptance_id = _text(request.get("acceptance_id"))
+    authorization_reference = _text(request.get("authorization_reference"))
+    decision = _text(request.get("decision"))
+    if decision != DIRTY_PATCH_WAIVER_DECISION:
+        return {
+            "status": "blocked",
+            "reason": "invalid_dirty_patch_waiver_decision",
+            "file": file,
+        }
+    if not authorization_reference:
+        return {
+            "status": "blocked",
+            "reason": "authorization_reference_required",
+            "file": file,
+        }
+    if acceptance_id not in _acceptance_ids(contract):
+        return {
+            "status": "blocked",
+            "reason": "unknown_acceptance_id",
+            "file": file,
+        }
+    case_sensitive = bool(session["scope_baseline"].get("case_sensitive", True))
+    key = _path_key(file, case_sensitive=case_sensitive)
+    no_touch = _no_touch_entries(contract, case_sensitive=case_sensitive)
+    if _matches_no_touch(file, no_touch, case_sensitive=case_sensitive):
+        return {"status": "blocked", "reason": "no_touch", "file": file}
+    expected_paths = list(
+        _paths(
+            contract,
+            "expected_write_paths",
+            case_sensitive=case_sensitive,
+        ).values()
+    )
+    expected_write_roots = _expected_write_roots(contract)
+    if not _initial_expected_target(
+        file,
+        expected_paths=expected_paths,
+        expected_write_roots=expected_write_roots,
+        case_sensitive=case_sensitive,
+    ):
+        return {
+            "status": "blocked",
+            "reason": "dirty_file_not_initial_expected_target",
+            "file": file,
+        }
+    baseline_dirty = _paths(
+        {
+            "preexisting_dirty_files": session["scope_baseline"].get(
+                "preexisting_dirty_files", []
+            )
+        },
+        "preexisting_dirty_files",
+        case_sensitive=case_sensitive,
+    )
+    if key not in baseline_dirty:
+        return {
+            "status": "blocked",
+            "reason": "file_not_preexisting_dirty",
+            "file": file,
+        }
+    authorized_dirty = _paths(
+        contract,
+        "authorized_dirty_files",
+        case_sensitive=case_sensitive,
+    )
+    dirty_reasons = contract.get("authorized_dirty_file_reason")
+    dirty_reason = ""
+    if isinstance(dirty_reasons, Mapping):
+        for raw_path, raw_reason in dirty_reasons.items():
+            try:
+                reason_key = _path_key(
+                    raw_path, case_sensitive=case_sensitive
+                )
+            except ScopeGuardError:
+                continue
+            if reason_key == key:
+                dirty_reason = _text(raw_reason)
+                break
+    if key not in authorized_dirty or not dirty_reason:
+        return {
+            "status": "blocked",
+            "reason": "dirty_file_not_explicit_user_target",
+            "file": file,
+        }
+    actual_keys = {
+        _path_key(item, case_sensitive=case_sensitive)
+        for item in actual_diff.get("actual_changed_files", [])
+    }
+    if key not in actual_keys:
+        return {
+            "status": "blocked",
+            "reason": "dirty_file_has_no_current_task_change",
+            "file": file,
+        }
+    baseline_fingerprint = _state_fingerprint(
+        session["scope_baseline"].get("file_states", {}),
+        file,
+        case_sensitive=case_sensitive,
+    )
+    current_fingerprint = _state_fingerprint(
+        actual_diff.get("current_file_states", {}),
+        file,
+        case_sensitive=case_sensitive,
+    )
+    task_diff_sha256 = _text(actual_diff.get("task_diff_sha256"))
+    if (
+        not baseline_fingerprint
+        or not current_fingerprint
+        or not task_diff_sha256
+    ):
+        return {
+            "status": "blocked",
+            "reason": "dirty_patch_waiver_fingerprint_unavailable",
+            "file": file,
+        }
+    record = {
+        "file": file,
+        "acceptance_id": acceptance_id,
+        "authorization_reference": authorization_reference,
+        "decision": decision,
+        "baseline_fingerprint": baseline_fingerprint,
+        "current_fingerprint": current_fingerprint,
+        "task_diff_sha256": task_diff_sha256,
+        "authorized_at": git_scope._now(),
+    }
+    records = session.setdefault("dirty_patch_waivers", {})
+    existing = records.get(key)
+    if isinstance(existing, Mapping):
+        request_fields = {
+            "file",
+            "acceptance_id",
+            "authorization_reference",
+            "decision",
+        }
+        if any(existing.get(field) != record[field] for field in request_fields):
+            return {
+                "status": "blocked",
+                "reason": "conflicting_dirty_patch_waiver",
+                "file": file,
+            }
+        fingerprint_fields = {"baseline_fingerprint", "current_fingerprint"}
+        if any(
+            existing.get(field) != record[field]
+            for field in fingerprint_fields
+        ):
+            return {
+                "status": "blocked",
+                "reason": "dirty_patch_waiver_stale",
+                "file": file,
+            }
+        return {
+            "status": "in_scope",
+            "reason": "dirty_patch_waiver_already_authorized",
+            **dict(existing),
+        }
+    records[key] = record
+    git_scope.update_scope_session(session, session_root)
+    return {
+        "status": "in_scope",
+        "reason": "dirty_patch_waiver_authorized",
+        **record,
     }
 
 
@@ -1217,6 +1630,22 @@ def audit_diff(
         "scope_expansion_authorizations": _session_scope_expansion_records(
             session
         ),
+        "dirty_patch_waivers": _session_dirty_patch_waiver_records(session),
+        "baseline_file_fingerprints": {
+            path: _text(state.get("fingerprint"))
+            for path, state in (
+                session["scope_baseline"].get("file_states", {})
+            ).items()
+            if isinstance(state, Mapping) and _text(state.get("fingerprint"))
+        },
+        "current_file_fingerprints": {
+            path: _text(state.get("fingerprint"))
+            for path, state in (
+                actual_diff.get("current_file_states", {})
+            ).items()
+            if isinstance(state, Mapping) and _text(state.get("fingerprint"))
+        },
+        "task_diff_sha256": _text(actual_diff.get("task_diff_sha256")),
         "actual_changed_files": actual_diff["actual_changed_files"],
         "claimed_changed_files": claimed_changed_files,
         "change_scope_map": change_scope_map,
@@ -1249,6 +1678,9 @@ def audit_diff(
             ),
             "scope_audit_expansion_authorizations": (
                 _session_scope_expansion_records(session)
+            ),
+            "scope_audit_dirty_patch_waivers": (
+                _session_dirty_patch_waiver_records(session)
             ),
             "actual_diff": actual_diff,
             "audit_phase": phase,
@@ -1284,6 +1716,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in (
         "evaluate",
         "create-session",
+        "authorize-dirty-waiver",
         "authorize-expansion",
         "authorize-path",
         "audit-diff",
@@ -1296,7 +1729,12 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--format", choices=("json", "text"), default="json")
         if name == "create-session":
             command.add_argument("--repository-root", required=True)
-        elif name in {"authorize-expansion", "authorize-path", "audit-diff"}:
+        elif name in {
+            "authorize-dirty-waiver",
+            "authorize-expansion",
+            "authorize-path",
+            "audit-diff",
+        }:
             command.add_argument("--scope-session-id", required=True)
     args = parser.parse_args(argv)
     try:
@@ -1307,6 +1745,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "create-session":
             result = create_session(
                 Path(args.repository_root),
+                payload,
+                session_root=root,
+            )
+        elif args.command == "authorize-dirty-waiver":
+            result = authorize_dirty_waiver(
+                args.scope_session_id,
                 payload,
                 session_root=root,
             )

@@ -10,10 +10,13 @@
 
 ## Current Shape
 
-- Codex 可发现、可安装的 repo-managed skill：7 个。
+- Codex 可发现、可安装的 repo-managed skill：8 个。
 - Wizard 内部 module：29 个。
 - Wizard 内部能力保留在 `wuyong-task-wizard/internal-modules/` 下，使用 `MODULE.md`，不作为可安装 skill 暴露。
-- 唯一公开任务执行入口：`wuyong-task-wizard`。三个显式 modifier 是 `wuyong-workflow-runtime`、`wuyong-habit-ultra`、`wuyong-loop-task`；direct calls 都归一化到 wizard lifecycle。
+- 唯一公开任务执行入口：`wuyong-task-wizard`。唯一公开工程任务恢复别名是
+  `wuyong-task-resume`；它只读恢复项目快照并归一化回现有 Wizard lifecycle，不建立第二套执行入口。
+  三个显式 modifier 是 `wuyong-workflow-runtime`、`wuyong-habit-ultra`、`wuyong-loop-task`；
+  direct calls 都归一化到 wizard lifecycle。
 - Wizard 面向强 Agent 编码模型：`minimum_model_class: strong-agentic-coding-model`，优化目标为 `gpt-5.6-sol` 和 `stronger-successor-models`，弱模型兼容级别为 `best-effort`。
 - Wizard 只承担 `Instruction Analysis`、`Risk Classification`、`Authorization Boundary`、`Optional Runtime Admission`、`Verification Gate` 和 `Final Reporting`。
 - native Codex Direct Execution 是普通 route 默认，固定为零可见/持久化计划、零例行确认、零 runtime artifact；workflow 仅在显式、持久化恢复、长任务或真实独立 work unit 协调时进入 Optional Runtime Admission。
@@ -26,11 +29,12 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.3` | 唯一公开 facade：GPT-5.6 Sol+ 基线、六职责、Session 化写入授权、完整 Diff 范围审计、Direct 低开销默认与证据 Verification Gate。 |
+| `wuyong-task-wizard` | `3.5` | 唯一公开 facade：GPT-5.6 Sol+ 基线、六职责、Session 化写入授权、内容绑定用户决策、完整 Diff 范围审计、Direct 低开销默认与证据 Verification Gate。 |
+| `wuyong-task-resume` | `0.1` | 唯一公开工程任务恢复别名；只读恢复当前项目 canonical v4 快照并回到 Wizard resume/preflight。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
 | `wuyong-business-map` | `0.4` | source/claim/ontology/graph/验证缺口治理。 |
-| `wuyong-workflow-runtime` | `2.1` | 显式/复杂任务的 Managed Workflow modifier；物化 work unit、状态与 Evidence，Verification Gate 保持完成权限。 |
+| `wuyong-workflow-runtime` | `2.3` | 显式/复杂任务的 Managed Workflow modifier；Foundation assignment identity 端到端绑定，Verification Gate 保持完成权限。 |
 | `wuyong-loop-task` | `0.3` | 归一化到 wizard 的 explicit bounded-loop 兼容 modifier。 |
 | `wuyong-check-version` | `0.2` | 无 habit 的只读 equal/ahead/behind/diverged 版本审计。 |
 
@@ -61,11 +65,11 @@
 | wuyong-operation-guardrails | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md` |
 | wuyong-policy-enforcer | 0.8 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
 | wuyong-runtime-execution | 0.1 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md` |
-| wuyong-runtime-foundation | 0.6 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
+| wuyong-runtime-foundation | 0.8 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |
 | wuyong-skill-auditor | 1.11 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
 | wuyong-slice-contract | 0.3 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
-| wuyong-task-context | 0.15 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
+| wuyong-task-context | 0.16 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
 | wuyong-task-playdown | 5.9 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |
 | wuyong-testcase-normalizer | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md` |
 | wuyong-vertical-slice-planner | 0.6 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md` |

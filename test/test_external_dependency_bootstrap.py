@@ -174,7 +174,7 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         self.manifest = bootstrap.load_manifest(MANIFEST_PATH)
 
 
-    def test_default_provider_set_matches_required_manifest_providers(self):
+    def test_default_provider_set_matches_trusted_manifest_providers(self):
         self.assertEqual(
             bootstrap.DEFAULT_PROVIDER_IDS,
             ("cli-anything", "ralph-loop"),
@@ -206,6 +206,245 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             [call.args[0] for call in detect.call_args_list],
             ["cli-anything", "ralph-loop"],
         )
+
+    def test_default_ensure_reports_missing_optional_without_installing_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+            cli = manager._base_result("cli-anything")
+            cli.update({"status": "present", "identity_status": "verified"})
+            ralph = manager._base_result("ralph-loop")
+            with mock.patch.object(
+                manager,
+                "detect",
+                side_effect=[cli, ralph],
+            ), mock.patch.object(manager, "_execute_plan") as execute:
+                report = manager.run(mode="ensure")
+
+        self.assertEqual(report["status"], "ready-with-optional-unavailable")
+        self.assertEqual(report["exit_code"], 0)
+        optional = report["providers"][1]
+        self.assertEqual(optional["status"], "optional-unavailable")
+        self.assertFalse(optional["required"])
+        self.assertFalse(optional["install_attempted"])
+        self.assertEqual(optional["reason"], "optional-provider-not-requested")
+        execute.assert_not_called()
+
+    def test_direct_ensure_uses_the_same_safe_optional_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(root, FakeRunner()),
+            )
+            cli = manager._base_result("cli-anything")
+            cli.update({"status": "present", "identity_status": "verified"})
+            ralph = manager._base_result("ralph-loop")
+            with mock.patch.object(
+                manager,
+                "detect",
+                side_effect=[cli, ralph],
+            ), mock.patch.object(manager, "_execute_plan") as execute:
+                report = manager.ensure()
+            lock_names = sorted(
+                path.name
+                for path in (
+                    root
+                    / "codex-home"
+                    / bootstrap.INSTALL_LOCK_DIRECTORY
+                ).glob("*")
+            )
+
+        self.assertEqual(report["status"], "ready-with-optional-unavailable")
+        self.assertEqual(report["exit_code"], 0)
+        self.assertEqual(lock_names, ["cli-anything.lock"])
+        self.assertEqual(
+            report["providers"][1]["status"],
+            "optional-unavailable",
+        )
+        execute.assert_not_called()
+
+    def test_default_ensure_reports_optional_present_without_runtime_smoke(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+            cli = manager._base_result("cli-anything")
+            cli.update({"status": "present", "identity_status": "verified"})
+            ralph = manager._base_result("ralph-loop")
+            ralph.update(
+                {
+                    "status": "present",
+                    "identity_status": "verified",
+                    "installed_version": "0.6.0",
+                }
+            )
+            with mock.patch.object(
+                manager,
+                "detect",
+                side_effect=[cli, ralph],
+            ), mock.patch.object(
+                manager,
+                "_verify_existing_ralph_runtime",
+                side_effect=AssertionError("optional runtime must not execute"),
+            ):
+                report = manager.run(mode="ensure")
+
+        self.assertEqual(report["status"], "ready")
+        self.assertEqual(report["exit_code"], 0)
+        self.assertEqual(report["providers"][1]["status"], "optional-present")
+        self.assertFalse(report["providers"][1]["install_attempted"])
+
+    def test_default_optional_identity_conflict_still_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+            cli = manager._base_result("cli-anything")
+            cli.update({"status": "present", "identity_status": "verified"})
+            ralph = manager._base_result("ralph-loop")
+            ralph.update(
+                {
+                    "status": "identity-conflict",
+                    "identity_status": "canonical-identity-mismatch",
+                }
+            )
+            with mock.patch.object(
+                manager,
+                "detect",
+                side_effect=[cli, ralph],
+            ):
+                report = manager.run(mode="ensure")
+
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["exit_code"], 1)
+        self.assertFalse(report["providers"][1]["install_attempted"])
+
+    def test_default_check_softens_optional_query_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+            cli = manager._base_result("cli-anything")
+            cli.update({"status": "present", "identity_status": "verified"})
+            ralph = manager._base_result("ralph-loop")
+            ralph.update(
+                {
+                    "status": "provider-query-failed",
+                    "identity_status": "unverified-query-failure",
+                }
+            )
+            with mock.patch.object(
+                manager,
+                "detect",
+                side_effect=[cli, ralph],
+            ):
+                report = manager.run(mode="check")
+
+        self.assertEqual(report["status"], "ready-with-optional-unavailable")
+        self.assertEqual(report["exit_code"], 0)
+        self.assertEqual(report["providers"][1]["status"], "optional-unavailable")
+
+    def test_default_plan_does_not_plan_optional_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+            cli = manager._base_result("cli-anything")
+            cli.update({"status": "present", "identity_status": "verified"})
+            ralph = manager._base_result("ralph-loop")
+            with mock.patch.object(
+                manager,
+                "detect",
+                side_effect=[cli, ralph],
+            ), mock.patch.object(manager, "plan_install") as plan_install:
+                report = manager.run(mode="plan")
+
+        self.assertEqual(report["status"], "ready-with-optional-unavailable")
+        self.assertEqual(report["exit_code"], 0)
+        self.assertEqual(report["plans"], [])
+        plan_install.assert_not_called()
+
+    def test_default_optional_identity_and_policy_fail_check(self):
+        for blocked_status in ("identity-conflict", "policy-blocked"):
+            with self.subTest(status=blocked_status), tempfile.TemporaryDirectory() as tmp:
+                manager = bootstrap.ExternalDependencyManager(
+                    self.manifest,
+                    self.context(Path(tmp), FakeRunner()),
+                )
+                cli = manager._base_result("cli-anything")
+                cli.update({"status": "present", "identity_status": "verified"})
+                ralph = manager._base_result("ralph-loop")
+                ralph.update(
+                    {
+                        "status": blocked_status,
+                        "identity_status": "canonical-identity-mismatch",
+                    }
+                )
+                with mock.patch.object(
+                    manager,
+                    "detect",
+                    side_effect=[cli, ralph],
+                ):
+                    report = manager.run(mode="check")
+
+            self.assertEqual(report["status"], "blocked")
+            self.assertEqual(report["exit_code"], 3)
+
+    def test_explicit_optional_provider_remains_strict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), FakeRunner()),
+            )
+            missing = manager._base_result("ralph-loop")
+            with mock.patch.object(
+                manager,
+                "detect",
+                return_value=missing,
+            ), mock.patch.object(
+                manager,
+                "plan_install",
+                return_value={"commands": []},
+            ), mock.patch.object(
+                manager,
+                "_execute_plan",
+                return_value=(False, "synthetic unavailable provider"),
+            ):
+                report = manager.run(
+                    mode="ensure",
+                    provider_ids=["ralph-loop"],
+                )
+
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["exit_code"], 1)
+        self.assertEqual(report["providers"][0]["status"], "install-failed")
+        self.assertTrue(report["providers"][0]["install_attempted"])
+
+    def test_optional_text_report_is_explicit(self):
+        report = {
+            "status": "ready-with-optional-unavailable",
+            "providers": [
+                {
+                    "provider_id": "ralph-loop",
+                    "status": "optional-unavailable",
+                    "required": False,
+                    "identity_status": "not-found",
+                    "installed_version": "",
+                    "reason": "optional-provider-not-requested",
+                }
+            ],
+        }
+        rendered = bootstrap.format_text_report(report)
+        self.assertIn("required=false", rendered)
+        self.assertIn("status=optional-unavailable", rendered)
+        self.assertIn("reason=optional-provider-not-requested", rendered)
 
 
     def test_provider_install_lease_is_exclusive_and_releases(self):
@@ -331,8 +570,9 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             providers["cli-anything"]["canonical_identity"]["sentinel_sha256"],
             bootstrap.TRUSTED_CLI_SENTINEL_SHA256,
         )
+        self.assertTrue(providers["cli-anything"]["required"])
+        self.assertFalse(providers["ralph-loop"]["required"])
         for provider in providers.values():
-            self.assertTrue(provider["required"])
             self.assertEqual(provider["upgrade_policy"], "never")
             self.assertEqual(provider["overwrite_policy"], "never")
 
@@ -348,6 +588,18 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 manifest = copy.deepcopy(self.manifest)
                 provider_record = next(item for item in manifest["providers"] if item["id"] == provider_id)
                 provider_record["source"][field] = value
+                self.assertTrue(bootstrap.validate_manifest(manifest))
+
+    def test_manifest_required_flags_are_trust_anchored(self):
+        for provider_id in ("cli-anything", "ralph-loop"):
+            with self.subTest(provider_id=provider_id):
+                manifest = copy.deepcopy(self.manifest)
+                provider_record = next(
+                    item
+                    for item in manifest["providers"]
+                    if item["id"] == provider_id
+                )
+                provider_record["required"] = not provider_record["required"]
                 self.assertTrue(bootstrap.validate_manifest(manifest))
 
 
@@ -397,7 +649,10 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runner = FakeRunner(responses)
             manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(Path(tmp), runner))
-            report = manager.ensure(["ralph-loop"])
+            report = manager.ensure(
+                ["ralph-loop"],
+                install_optional=True,
+            )
         result = report["providers"][0]
         self.assertEqual(result["status"], "present")
         self.assertEqual(result["installed_version"], "0.4.0")
@@ -539,7 +794,10 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 with mock.patch.object(manager, "detect", side_effect=[missing, invalid]), mock.patch.object(
                     manager, "plan_install", return_value=plan_payload
                 ), mock.patch.object(manager, "_execute_plan", side_effect=install_new_footprint):
-                    report = manager.ensure([provider_id])
+                    report = manager.ensure(
+                        [provider_id],
+                        install_optional=True,
+                    )
 
                 result = report["providers"][0]
                 self.assertEqual(result["status"], "post-install-verification-failed")
@@ -950,6 +1208,28 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             )
             report = manager.run(mode="ensure")
         self.assertEqual(report["status"], "skipped-repo-scope")
+        self.assertEqual(runner.calls, [])
+
+    def test_explicit_provider_ensure_is_blocked_in_repo_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = FakeRunner()
+            manager = bootstrap.ExternalDependencyManager(
+                self.manifest,
+                self.context(Path(tmp), runner, scope="repo"),
+            )
+            report = manager.run(
+                mode="ensure",
+                provider_ids=["ralph-loop"],
+            )
+
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["exit_code"], 3)
+        self.assertEqual(
+            [item["provider_id"] for item in report["providers"]],
+            ["ralph-loop"],
+        )
+        self.assertEqual(report["providers"][0]["status"], "policy-blocked")
+        self.assertFalse(report["providers"][0]["install_attempted"])
         self.assertEqual(runner.calls, [])
 
     def test_missing_pipx_uses_audited_isolated_environment_not_no_deps_user_install(self):

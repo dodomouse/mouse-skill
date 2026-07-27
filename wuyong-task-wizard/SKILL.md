@@ -1,11 +1,14 @@
 ---
 name: wuyong-task-wizard
-description: 唯一公开任务入口：面向强 Agent 编码模型执行指令分析、风险授权、按需运行时准入、验证门禁与结果报告。
+description: 唯一公开任务执行入口：面向强 Agent 编码模型执行指令分析、风险授权、按需运行时准入、验证门禁与结果报告。
 ---
 
 # wuyong-task-wizard
 
-`wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口。用户直接描述任务，Wizard 默认由原生强 Agent 编码模型连续执行；所有用户可见输出默认使用简体中文。
+`wuyong-task-wizard` 是 Wuyong Skill Cluster 的唯一公开任务入口和任务执行入口。用户直接描述任务，Wizard 默认由原生强 Agent 编码模型连续执行；所有用户可见输出默认使用简体中文。
+
+`wuyong-task-resume` 是唯一公开的工程项目恢复 alias，不是第二个任务执行入口。它只从
+显式 `project_slug` namespace 读取 canonical v4 snapshot，再归一化进入本 Wizard。
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
@@ -20,26 +23,28 @@ plan_visibility: internal-by-default
 completion_authority: verification-gate
 ```
 
-本 Skill 直接为 GPT-5.6 Sol 及更强后继模型优化，不安装、不调用、不探测也不依赖任何
-外部工程方法 Skill。不得为了弱模型兼容恢复固定菜单、微步骤 Skill、强制阶段审批、
-角色式 review 流程或外部 provider。
+本 Skill 直接为 GPT-5.6 Sol 及更强后继模型优化，不依赖外部工程方法 Skill；不得为了
+弱模型兼容恢复固定菜单、微步骤 Skill、强制阶段审批、角色式 review 或外部 provider。
+
 ## 唯一职责
 
 Wizard 只承担六项职责：Instruction Analysis、Risk Classification、Authorization Boundary、Optional Runtime Admission、Verification Gate、Final Reporting。
 
-模型能直接完成的技术分析、计划、实现、调试和普通自审不建立独立 Skill 或 Module。详细 Schema、状态和确定性实现放在 `internal-runtime/`、`wuyong-runtime-foundation` 或 `wuyong-workflow-runtime`，并按需调用。
+模型能直接完成的技术工作不建立独立 Skill；确定性实现按需放入 `internal-runtime/`、`wuyong-runtime-foundation` 或 `wuyong-workflow-runtime`。
 
 ## Instruction Analysis
 
 解析目标、仓库、范围、交付物、读写意图、显式 modifier、验收标准和高风险边界。多个合理技术方案不等于需要询问；模型应选择合适方案，并在结果中说明关键取舍。
 
-下列工程动词只授权当前目标仓库内完成明确目标所不可缺少的最小读取、写入、必要测试和本地验证：
+下列工程动词只授权当前目标仓库内完成目标所必需的最小读写、测试和本地验证：
 
 ```text
 修改|修复|实现|开发|重构|优化|更新|删除冗余代码|补充测试|改造
 ```
 
-该授权不包括相邻问题修复、未请求的清理/格式化/重构、依赖/构建/CI/文档/发布调整、未来扩展抽象或任何无法映射到当前 Acceptance 的修改；所有写入必须通过 Scope Lock。授权也不自动扩展到仓库外写入、凭据、生产、不可逆迁移、付费服务、commit、push、PR、publish 或 force push。
+该授权不包括相邻问题、未请求的清理/重构、依赖/构建/CI/文档/发布调整或无法映射
+Acceptance 的修改；所有写入必须通过 Scope Lock，且不自动扩展到仓库外、凭据、生产、
+不可逆迁移、付费服务、Git 写入、PR 或 publish。force push 始终禁止。
 旧输入“使用 Superpowers 完成任务”只做兼容归一化：
 
 ```yaml
@@ -47,6 +52,16 @@ legacy_request: superpowers
 normalized_to: wizard-strict-execution
 external_provider_called: false
 notice: Superpowers 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。
+```
+
+显式 `$wuyong-task-resume [<task_id>]` 只做恢复 alias 归一化。宿主从当前工程推导
+`implementation_root` 与 `project_slug`，并仅将它们作为内部 wrapper 参数传入：
+
+```yaml
+requested_skill: wuyong-task-resume
+normalized_to: task-wizard+route_modifier=project-resume
+alias_access: read-only
+public_execution_entry: wuyong-task-wizard
 ```
 ## Scope Lock / 禁止支线任务
 
@@ -57,9 +72,8 @@ Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效：
 写入只能覆盖用户明确要求的结果，以及没有它就无法完成该结果的最小必要修改。
 ```
 
-读取权限、Path Allowed 和目录访问权都不等于 Task In Scope。每个实际 Changed File
-必须通过 `change_scope_map` 映射当前 Acceptance；相邻问题、旧失败、Warning、技术债、清理、最佳实践和未来
-扩展只报告，不转成当前任务。
+读取权限、Path Allowed 和目录访问权都不等于 Task In Scope。每个 Changed File 必须由
+`change_scope_map` 映射当前 Acceptance；相邻问题、旧失败和技术债只报告。
 
 ### 真实 Git 基线与临时 Session
 
@@ -67,67 +81,50 @@ Scope Lock 在 Instruction Analysis 后、Execution Decision 前始终生效：
 Shell 拼接的 Git argv 和 `-z` 输出记录仓库根、HEAD、staged、unstaged、untracked、
 rename/delete、任务前 Dirty File 与 Patch 指纹，并绑定随机 `scope_session_id`。
 
-```yaml
-scope_lock:
-  primary_goal:
-  acceptance: []
-  expected_write_paths: []
-  expected_write_roots: []       # 仅显式 recursive=true 时使用
-  no_touch: []
-  authorized_dirty_files: []
-  authorized_dirty_file_reason: {}
-change_budget:
-  expected_files: []
-  expected_module_roots: []
-  expected_module_count:
-  material_expansion_signals: []
-```
+完整 `scope_lock`、`change_budget` 字段与 CLI 合同见 `internal-runtime/scope-lock/README.md`，不得在调用侧另建宽松 schema。
 
-所有合同路径必须是仓库相对 POSIX 路径；拒绝绝对路径、`..` 和未规范化路径。路径大小写
-按实际仓库/平台语义判断；`no_touch: [vendor/]` 阻止全部子路径。Direct Execution 的
-Session 只在宿主内存或仓库外系统临时目录存在，结束即清理；不创建任务号、Artifact、
-完整 Slice Contract、Worktree 或 Managed Workflow。
+合同路径必须是仓库相对 POSIX 路径；拒绝绝对路径、`..` 和未规范化路径，大小写按实际
+平台判断，目录级 `no_touch` 阻止全部子路径。Direct Session 只在内存或仓库外临时目录。
 
 ### 写入前授权
 
-`expected_write_paths` 是具体文件集合，不是目录通行证。首次准备修改集合外文件时必须先
-调用 `authorize-path`；目标已经变化时拒绝补授权。仅确定性测试伴随文件、真实 rename
-pair、已由工具证明且处于用户授权集合内的伴随文件可以自动加入。普通生产源码、公共
-接口、配置、新模块或跨域文件即使声明 `required_support` 也返回
-`scope_expansion_required`，必须在写入前请求一次最小 Material Expansion 授权。用户
-批准后调用 `authorize-expansion`，把授权 reference 与目标路径原子绑定到当前 Session，
-再获得 prewrite path authorization。禁止在 `create-session` 合同中预加载非空
-`authorized_scope_expansions`，也禁止用新建 Session 冒充用户授权。
+`expected_write_paths` 是具体文件集合。修改集合外文件前调用 `authorize-path`；目标已
+变化时拒绝补授权。只有确定性测试伴随文件、真实 rename pair 和工具证明的授权伴随文件
+可自动加入。其他生产、接口、配置、新模块或跨域文件必须先取得最小 Material Expansion
+授权，再由 `authorize-expansion` 将授权与路径绑定。禁止预加载 expansion 或新建 Session
+冒充授权。
 
-Scope Map 的 reason 仍只允许
-`requested_change|required_support|test_for_requested_behavior`，并必须增加
-`authorization_source`。允许来源仅为
-`explicit_user_scope|initial_scope_lock|deterministic_test_companion|authorized_scope_expansion`。
-`required_support` 还必须有非空、可验证的 `causal_evidence`；模型文本、同一 Acceptance、
-“相关修改”、整洁或最佳实践不能作为授权。
+`expected_write_roots` 只有显式 `recursive=true` 才生效，是根内全部后代的初始写授权和
+持续监控根；后代无需逐文件 `authorize-path`，但仍须逐文件映射 Acceptance 并进入实际
+Diff。`no_touch` 优先于父级 expected root，递归根不得扩大仓库外、发布或其他风险授权。
+
+Scope Map reason 只允许 `requested_change|required_support|test_for_requested_behavior`；
+authorization source 只允许 `explicit_user_scope|initial_scope_lock|deterministic_test_companion|authorized_scope_expansion`。
+`required_support` 必须有可验证 `causal_evidence`；模型文本或最佳实践不能作为授权。
 
 任务前 Dirty File 默认阻断。只有它是用户明确目标、确实必须修改、保存了基线 Patch
 Hash、最终能确定性证明原 Patch 仍保留且没有整文件 restore/checkout/覆盖时才可授权；
 否则返回 `needs_user_decision`。禁止 `git reset --hard`，也不得自动 restore/checkout。
+用户明确接受当前完整内容为权威版本后，可调用 `authorize-dirty-waiver`；请求须精确绑定
+`file`、`acceptance_id`、授权 reference 和 `decision=accept_current_content_as_authoritative`。
+Receipt 绑定 baseline/current fingerprint，签发时 task Diff 只作 provenance；被 waiver
+文件再变化即失效，其他文件仍独立审计。该路径报告 `waived_by_user`，不得写成 `pass`。
 
 ### 实际 Diff 与预算
 
-最终调用 `audit-diff`，从真实 Git 状态计算 `actual_changed_files`，并与调用者的
-`claimed_changed_files` 精确比较。漏报或虚报返回 `changed_file_claim_mismatch`。
-Guard 只以 actual diff 做 `no_touch`、Dirty、Acceptance、reason、授权来源、模块根和
-Material Expansion 判定。`expected_files` 必须与初始文件集合一致；
-`expected_module_roots` 和 `expected_module_count` 必须实际执行，文件数量不能单独决定
-越界。
+最终 `audit-diff` 以真实 Git 状态计算 `actual_changed_files` 并精确比较 claim，漏报或
+虚报返回 `changed_file_claim_mismatch`。Guard 只用 actual diff 判定 Scope；expected
+files/module roots/count 必须实际执行，文件数量不能单独决定越界。
+具体列入初始 `expected_write_paths` 的文件和递归 `expected_write_roots` 内后代已经属于
+初始范围，不会仅因不在业务 `expected_module_roots` 下而占用 unexpected module
+budget；模块预算只约束未被任一初始目标覆盖的意外模块扩张。
 
 Git Scope 还审计被 `.gitignore` 排除但不属于明确 cache/build volatile roots 的文件；
 普通 ignored 配置、源码或新文件不能因 Git 忽略规则绕过 Changed File 审计。明确缓存、
 依赖和构建输出只作为运行噪声排除，不获得任务写授权。
 
-Scope Guard 的确定性边界是路径、Git/文件状态、授权记录和 Diff 指纹，不替代强模型对
-文件内语义的判断。原生模型在最终审计前必须检查实际 Diff 的每个 hunk，确认都能映射到
-Acceptance；同一已授权文件内的顺手清理、无关重构和未来扩展仍属于范围扩大。宿主没有
-原生写工具拦截能力时，Guard 不能伪称文件系统 sandbox；任何先写后审计的越界改动必须
-阻断完成并明确报告，不得静默保留后声称 `pass`。
+Scope Guard 只确定性审计路径、Git/文件状态、授权与 Diff，不替代逐 hunk 语义判断。
+已授权文件内的顺手清理仍是扩围；无原生写拦截时不得伪称 sandbox，越界写入必须阻断。
 
 非 Git 项目必须返回 `scope_baseline_status: unavailable`；有写入且宿主不能提供可信
 变化列表时最终最多 `unverified`。范围外发现不询问、不实施，只在确有价值时报告。
@@ -174,6 +171,9 @@ no_progress_limit: 2
 ```
 
 普通任务不因规模标签自动进入 Workflow，也不自动分配任务号或创建运行产物。
+`project-resume` alias 的读取阶段不产生 runtime artifact；只有恢复载荷回到 Wizard
+preflight 后，新的 V9 managed route/admission 与 checkpoint driver 才能按既有规则申请
+exclusive create 或 bound CAS。恢复得到的 revision/digest 本身不是写授权。
 
 ## Risk / Authorization
 
@@ -256,6 +256,10 @@ Lock File、Snapshot、测试输出或同一个已授权文件的二次改写。
 `reason: verification_command_modified_scope`。Changed File claim 不一致返回
 `changed_file_claim_mismatch`；未映射文件、`no_touch`、未授权 Dirty File、非法 reason/
 authorization source、未授权 Material Expansion 同样不得 `pass`。
+
+Verification 只信任同一 Scope Session 的命令前后 live audit receipts，拒绝调用者预载
+或拼装 path、Material Expansion、Dirty waiver 回执；文件、Acceptance、授权引用或
+fingerprint 不匹配即 fail closed。Receipt 的 task Diff 只作 provenance，当前 Diff 仍独立审计。
 
 允许结果是 `pass|partial|blocked|unverified|waived_by_user`。Path Boundary 只回答能否
 访问，Scope Lock 回答是否应该修改，两者必须同时通过。Worker、cache、计划、checklist、

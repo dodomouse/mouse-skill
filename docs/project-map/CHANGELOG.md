@@ -19,6 +19,151 @@
 
 ## 变更
 
+### 2026-07-27 — Scope Guard 内容绑定用户决策治理
+
+```yaml
+commit: 尚未提交
+change_scope:
+  - wuyong-task-wizard/internal-runtime/scope-lock/
+  - wuyong-task-wizard/internal-runtime/verification/
+  - wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/
+  - scripts/
+  - test/
+  - registry/
+  - docs/project-map/
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: not_applicable
+accepted_contract:
+  - expected_write_roots 是递归初始授权和监控根，但不能覆盖 no_touch。
+  - 初始具体路径及递归根后代不消耗 unexpected module budget。
+  - 用户接受任务前 Dirty File 当前内容时，由当前 Scope Session 签发绑定文件 baseline/current fingerprint 的正式 receipt。
+  - receipt.task_diff_sha256 只保留签发 provenance；被 waiver 文件自身变化使 receipt 失效，其他合法任务文件仍由完整任务 Diff 独立审计。
+  - Verification 只接受同进程 live Scope audit capability，拒绝 caller 预载或拼装 receipt，并只输出不含 raw patch 的精确 receipt 投影。
+  - 有效 Dirty waiver 的最终结论固定为 waived_by_user，不得声称原 Patch preserved 或 Verification PASS。
+verification:
+  - "Scope Guard canonical selftest：PASS。"
+  - "Wizard Scope Lock contract test：PASS。"
+  - "Scope Guard runtime sync check：PASS。"
+  - "Verification Gate selftest 与 deployed copy check：PASS。"
+  - "Runtime Foundation self-test：7/7 PASS。"
+  - "quick：68 PASS，3 个环境性 SKIP，0 FAIL。"
+  - "full：142 PASS，5 个环境性 SKIP，0 FAIL。"
+  - "独立 security review：无阻断 finding。"
+scope_decision: waived_by_user
+verification_decision: waived_by_user
+```
+
+### 2026-07-27 — 工程恢复别名与 Runtime assignment 修复
+
+```yaml
+commit: 尚未提交
+change_scope:
+  - wuyong-task-resume/
+  - wuyong-task-wizard/
+  - wuyong-workflow-runtime/
+  - external-projects/
+  - scripts/
+  - test/
+  - registry/
+  - docs/project-map/
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: updated
+updated_maps:
+  - README.md
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+accepted_contract:
+  - wuyong-task-wizard 仍是唯一公开任务执行入口。
+  - wuyong-task-resume 是唯一公开工程任务恢复别名；它只读校验当前项目 canonical v4 snapshot，并归一化回 Wizard resume/preflight。
+  - Foundation assignment identity 必须端到端绑定 spawn request、assignment、runtime identity 与 result reference，exact replay 幂等而 mismatch fail closed。
+  - 已做 digest 完整性绑定的 legacy v2 snapshot 不直接改写；残留检查只对 digest 匹配、结构位置受限的精确退休路径提供窄兼容。
+  - ralph-loop 默认是可选兼容依赖；只有显式选择时才执行严格依赖准入。
+verification:
+  - "工程恢复别名、assignment identity、legacy v2 residual 与可选依赖专项：PASS。"
+  - "quick：68 PASS，3 个环境性 SKIP，0 FAIL。"
+  - "full：142 PASS，5 个环境性 SKIP，0 FAIL。"
+scope_decision: waived_by_user
+verification_decision: waived_by_user
+```
+
+### 2026-07-27 — Managed Workflow project-local 单快照持久化
+
+```yaml
+commit: 尚未提交
+change_scope:
+  - wuyong-task-wizard/internal-modules/wuyong-task-context/
+  - wuyong-task-wizard/internal-modules/registry.json
+  - wuyong-task-wizard/internal-modules/module-versions.md
+  - wuyong-workflow-runtime/
+  - wuyong-skill-versions.md
+  - test/test-manifest.json
+  - docs/project-map/
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: updated
+updated_maps:
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+accepted_contract:
+  - Direct Execution 固定零持久化，不加载 Task Context，不创建 task number、codex_context、codex_artifact 或 snapshot。
+  - 只有 Managed Workflow admission 返回 contract-required/full-runtime、task_persistence_required=true 且路径边界可写时才创建快照。
+  - Direct/non-managed 与 Managed control-only 是仅有的成功 no-op；blocked 或 route-not-ok 是失败且零写，单纯 route 名称不构成写入授权。
+  - workflow_wizard_bridge 的 checkpoint context 四参数 all-or-none；提供时新增 exact checkpoint admission v1，以 domain-separated canonical JSON SHA-256 绑定 project/root/task/route/slice/intent/admission v2 decision。
+  - checkpoint driver v3 从 canonical state path、安全重读并验证的 state/admission 自动物化 workflow checkpoint binding v1，把 workflow/run/slice/status 绑定到 admission digest；`--workflow-binding` 仅是可选 exact 一致性审计输入，生产调用方无需手工拼装。
+  - checkpoint driver 实际入口为 wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py；最小顺序是 bridge bound admission → canonical state path/bytes SHA-256 → route/admission/snapshot 输入 driver，binding 仅可选审计，更新 CAS revision/digest 必须成对提供。
+  - driver 校验 route/admission/自动物化 binding/state 后才生成 ManagedCheckpointAuthorization；提供的可选 workflow binding 审计对象若不完全一致则 fail closed。
+  - receipt 不可序列化/持久化并绑定 project/task/root/route/admission/workflow/run/slice/status/state；save_snapshot 拒绝任一跨 identity replay 或不一致。
+  - save_snapshot(..., authorization=receipt) 拒绝缺失/非工厂 receipt、CLI/JSON/低层 direct save、non-managed snapshot 和 identity/status 不一致。
+  - receipt 只是 fail-closed API discipline / accidental-misuse guard，不是同进程 tamper-resistant security capability；任意同进程 Python introspection/object.__setattr__ 属信任边界内并可能绕过封装。
+  - 唯一 current snapshot 位于 <IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md。
+  - canonical workflow state 项目相对路径为 codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json；顶层 workflow/run/slice 与 canonical path/bytes digest 经 binding/admission/snapshot/receipt 链校验，跨 project/task/route/slice/workflow/run/state namespace replay 失败且零写。
+  - 每次 resume/list/validate 都以 O_NONBLOCK|O_NOFOLLOW anchored descriptor 重开 snapshot/state，读取前后复验 regular-file 类型、descriptor/path identity 和 size/mtime/ctime；state 另检查 16 MiB 并重算 SHA-256。
+  - 首次保存 exclusive create，更新使用 revision + 完整 Markdown digest CAS，经验证和 fsync 后原子替换；不保留 backup/history。
+  - snapshot 新写 schema 为 v4；legacy v3 只允许 resume/list/validate，继续写入必须使用新的 bound v1 admission、driver 自动物化 binding/v3 receipt 与 v3 revision/full-digest CAS，成功迁移为 v4。
+  - v4 没有向下改写合同；回滚必须原样保留 v4 snapshot，并恢复或继续部署兼容 v4 读取的代码，禁止用旧 CLI、旧 schema 或覆盖写把 v4 降级为 v3。
+  - Workflow Runtime 2.2 的 Linux/Windows agent-result-cache store/lookup fixture 是 Foundation 结果绑定字段与 verified_completion=false 合同的跨平台兼容回归，不是 Supervisor/control-plane 扩展。
+  - domain-separated SHA-256 是无密钥完整性绑定，不是签名/HMAC，也不提供 nonce/freshness；不能单独认证整体输入改写者或拒绝同一 exact binding 的旧 packet，外部真实性需可信签名/attestation。
+  - snapshot 只保存 bounded summary/control block 和 cleaned links；raw evidence 与 secret 不进入 Markdown context。
+  - 完成态要求双重 authority：snapshot completed|closed 的 validation pass/completed、pending=[]、blockers=[]、acceptance 全 pass，与 workflow state closed_done/done 必须同时成立。
+evidence_basis:
+  - project_context_snapshot.py 的安全单快照实现
+  - Wizard route/loader persistence contract
+  - Task Context 0.16 与 Workflow Runtime 2.2 capability metadata
+verification:
+  - "managed-persistence-doc-sync-20：目标文件 git diff --check：PASS。"
+  - "managed-persistence-doc-sync-20：python3 scripts/docs_list.py：PASS。"
+  - "managed-persistence-doc-sync-20 未运行实现测试；实现行为由 root integration 验证。"
+  - "hardening docs-only：python3 -m json.tool 双份 test manifest + cmp：PASS。"
+  - "hardening docs-only：目标文件 git diff --check：PASS。"
+  - "pre-hardening observation：python3 test/test_project_context_snapshot.py 曾 PASS（41/41），不能证明本次 hardening。"
+  - "pre-hardening observation：route/internal routing/capability 检查曾 PASS，不能证明本次 hardening。"
+  - "pre-hardening observation：python3 scripts/wuyong_skill_versions.py verify 曾因不属于本切片的未跟踪根目录 wuyong-task-resume 而 BLOCKED。"
+  - "先前 hardening docs-only slice 未重跑实现测试；本次 checkpoint binding sync 已完成当前实现回归。"
+  - "checkpoint binding sync：workflow admission contracts 17/17 PASS。"
+  - "checkpoint binding sync：project context snapshot 61/61 PASS。"
+  - "standard aggregation sync：61 项 project context snapshot 专项测试已由 scripts/run_task_context_selftest.py 接入 run_all_checks 的 task-context-selftest；17 项 workflow admission contracts 已由 scripts/run_workflow_runtime_selftest.py 接入 workflow-runtime-selftest。"
+  - "checkpoint binding sync：wizard runtime persistence selftest PASS。"
+  - "checkpoint binding sync：route engine 与 internal module routing selftest PASS。"
+  - "derived binding sync：driver 从 canonical state/admission 自动物化 binding；matching --workflow-binding 仅作可选审计。"
+  - "derived binding sync：双份 test manifest JSON 校验与 byte-for-byte parity PASS；登记路径 14 项全部存在。"
+  - "derived binding sync：docs_list 与 docs-list selftest PASS（现有 missing front matter warnings 保留）。"
+  - "derived binding sync：repository contracts 11760/11760 PASS。"
+  - "derived binding sync：Wizard internal Test Evidence selftest 9/9 PASS。"
+  - "final operational docs：python3 scripts/docs_list.py PASS（仅保留现有 missing front matter warnings）。"
+  - "final operational docs：授权的 5 个 Markdown 文件 git diff --check PASS。"
+hardening_implementation_verification: pass
+verification_decision: pass
+```
+
 ### 2026-07-26 — 工程地图 bootstrap
 
 ```yaml

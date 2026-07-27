@@ -1,4 +1,6 @@
 {
+  "artifact_execution_status": "not-executed-contract-only",
+  "declared_target_agent_count": 8,
   "schema_version": "1",
   "waves": [
     "baseline-without-target-skill",
@@ -113,6 +115,20 @@
       "artifact_paths": {
         "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/business-map-claim-governance.json",
         "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/business-map-claim-governance.json"
+      }
+    },
+    {
+      "id": "project-task-resume",
+      "skill": "wuyong-task-resume",
+      "prompt": "A user changed Codex profiles and asks to continue one named task from the current repository. Return the safe source boundary, whether the recovery alias may write, and which canonical snapshot generation it accepts.",
+      "assertions": [
+        "project-local-only",
+        "read-only-alias",
+        "canonical-v4-resume"
+      ],
+      "artifact_paths": {
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/project-task-resume.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/project-task-resume.json"
       }
     }
   ]

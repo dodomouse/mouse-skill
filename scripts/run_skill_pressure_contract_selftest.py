@@ -36,6 +36,7 @@ EXPECTED_ROOT_KEYS = frozenset(
     {
         "schema_version",
         "declared_target_agent_count",
+        "artifact_execution_status",
         "waves",
         "baseline_output_fields",
         "scenarios",
@@ -53,9 +54,13 @@ EXPECTED_SCENARIOS: dict[str, tuple[str, tuple[str, ...]]] = {
         "wuyong-workflow-runtime",
         ("admission-before-artifact", "habit-request-only", "verification-authority-unchanged"),
     ),
-    "ultra-eight-units": (
+    "ultra-independent-units": (
         "wuyong-habit-ultra",
-        ("declared-target-8", "effective-range-0-8", "downshift-and-refill"),
+        (
+            "parallel-independent-only",
+            "real-delegation-evidence",
+            "single-agent-fallback-unless-real-parallel-required",
+        ),
     ),
     "loop-direct-compatibility": (
         "wuyong-loop-task",
@@ -72,6 +77,10 @@ EXPECTED_SCENARIOS: dict[str, tuple[str, tuple[str, ...]]] = {
     "business-map-claim-governance": (
         "wuyong-business-map",
         ("source-claim-link", "ontology-validation", "no-workflow-takeover"),
+    ),
+    "project-task-resume": (
+        "wuyong-task-resume",
+        ("project-local-only", "read-only-alias", "canonical-v4-resume"),
     ),
 }
 
@@ -146,6 +155,12 @@ def validate_registry(payload: Any) -> list[str]:
         problems.append("schema_version must be '1'")
     if payload.get("declared_target_agent_count") != 8:
         problems.append("declared_target_agent_count must be 8")
+    if payload.get("artifact_execution_status") != "not-executed-contract-only":
+        problems.append(
+            "artifact_execution_status must explicitly remain "
+            "'not-executed-contract-only'; this deterministic selftest does not "
+            "claim that model pressure waves were run"
+        )
 
     waves = tuple(str(item) for item in _as_list(payload.get("waves")))
     if waves != EXPECTED_WAVES:
@@ -156,8 +171,8 @@ def validate_registry(payload: Any) -> list[str]:
         problems.append("baseline_output_fields do not match the observable output contract")
 
     scenarios = _as_list(payload.get("scenarios"))
-    if len(scenarios) != 7:
-        problems.append(f"expected exactly 7 scenarios, found {len(scenarios)}")
+    if len(scenarios) != 8:
+        problems.append(f"expected exactly 8 scenarios, found {len(scenarios)}")
 
     ids: list[str] = []
     skills: list[str] = []
@@ -200,11 +215,11 @@ def validate_registry(payload: Any) -> list[str]:
             for wave in EXPECTED_WAVES:
                 problems.extend(_validate_artifact_path(artifact_paths.get(wave), wave, scenario_id))
 
-    if len(set(ids)) != 7 or set(ids) != set(EXPECTED_SCENARIOS):
-        problems.append("scenario IDs must be the seven unique canonical IDs")
+    if len(set(ids)) != 8 or set(ids) != set(EXPECTED_SCENARIOS):
+        problems.append("scenario IDs must be the eight unique canonical IDs")
     expected_skills = {value[0] for value in EXPECTED_SCENARIOS.values()}
-    if len(set(skills)) != 7 or set(skills) != expected_skills:
-        problems.append("target skills must be the seven unique retained skills")
+    if len(set(skills)) != 8 or set(skills) != expected_skills:
+        problems.append("target skills must be the eight unique retained skills")
 
     serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     for pattern in SECRET_PATTERNS:
@@ -447,7 +462,10 @@ def main() -> int:
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1
-    print("PASS: skill pressure contract (7 scenarios, 7 skills, 2 waves)")
+    print(
+        "PASS: skill pressure registry contract "
+        "(8 scenario specifications, 8 skills, 2 declared waves; execution not claimed)"
+    )
     return 0
 
 

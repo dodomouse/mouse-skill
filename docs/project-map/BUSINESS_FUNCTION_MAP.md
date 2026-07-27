@@ -31,10 +31,10 @@ non_goal:
 | --- | --- | --- | --- | --- | --- |
 | `F01` | 直接描述任意工程任务并获得结果 | `$wuyong-task-wizard <task>` | Wizard 六职责、route engine | 修改、分析或报告及真实验证结果 | 已验证：`E-WIZARD` |
 | `F02` | 低流程成本完成普通任务 | Wizard 默认 Direct Execution | Scope Lock、原生执行、Verification | 最小范围修改和简短收口 | 已验证：`E-WIZARD`、`E-SCOPE` |
-| `F03` | 长任务可持久化、恢复和有界重试 | 显式 workflow/loop/resume | `wuyong-workflow-runtime`、Runtime Foundation | context、artifact links、work unit 状态、最终证据 | 已验证合同；宿主能力依环境 |
+| `F03` | 长任务在 admission 后可安全持久化、恢复和有界重试 | 显式 workflow/loop/resume；`$wuyong-task-resume [<task_id>]` 是唯一恢复别名 | `wuyong-task-resume`、`wuyong-workflow-runtime`、internal Task Context、Runtime Foundation | 唯一 current snapshot、artifact links、work unit 状态、最终证据 | 已验证合同；宿主能力依环境 |
 | `F04` | 防止 AI 顺手扩围或破坏 Dirty Patch | 所有写任务自动进入 | Scope Session、authorize、audit-diff | 可复算的范围判定和 Diff 指纹 | 已验证：`E-SCOPE` |
 | `F05` | 用真实命令而非 AI 自评判定完成 | 所有任务收口 | Test Evidence、Verification Gate、Change Impact Review | `pass/partial/blocked/unverified/waived_by_user` | 已验证：`E-VERIFY` |
-| `F06` | 创建、维护、安装和校验个人 Skill | registry + install + validation | 7 个根级 Skill、跨平台 installer、capability metadata | 可发现 Skill、版本一致性、安装结果 | 已验证：`E-SKILL-REGISTRY`、`E-INSTALL` |
+| `F06` | 创建、维护、安装和校验个人 Skill | registry + install + validation | 8 个根级 Skill、跨平台 installer、capability metadata | 可发现 Skill、版本一致性、安装结果 | 已验证：`E-SKILL-REGISTRY`、`E-INSTALL` |
 | `F07` | 建立代码图谱并查询影响/行为 | `wuyong-code-map` | scan/extract/graph/review/query 脚本 | 图谱、影响查询、置信度和证据缺口 | 已验证实现存在：`E-CODE-MAP` |
 | `F08` | 治理业务知识、来源、claim 和验证缺口 | `wuyong-business-map` | source/claim/ontology/graph validator | 可追溯业务知识与缺口 | 已验证实现存在：`E-BUSINESS-MAP` |
 | `F09` | 只读判断外置能力与上游版本关系 | `wuyong-check-version` | Git relation 检查 | equal/ahead/behind/diverged 报告 | 已验证：`E-SKILL-REGISTRY`、组件测试 |
@@ -61,6 +61,10 @@ non_goal:
 | `Installation` | Skill 源码到用户可见根的 link/copy | 消费 Skill Registry | installer |
 | `ExternalCapability` | 本仓之外的 Skill、工具或项目 | 只保存来源与采用结论，不 vendor | external registries/audits |
 | `RuntimeContext` | 长任务摘要、resume、manifest、links | 指向 raw artifact，不替代源码 | CONTEXT_ROOT |
+| `CurrentSnapshot` | admitted Managed task 的唯一当前恢复状态 | 位于 task namespace 的 `snapshot/current-context.md`；新写 v4，v3 只读且仅可 bound CAS 迁移 | internal Task Context |
+| `CheckpointAdmission` | 把 Wizard route/admission 与持久化身份相连的 v1 envelope | 绑定 project/root/task/route/slice/intent/decision；driver 从 canonical state/admission 自动物化 workflow binding v1，再绑定 workflow/run/state | Workflow Runtime、checkpoint driver |
+| `ManagedCheckpointAuthorization` | driver v3 自动物化并校验完整 binding 后的 snapshot 写 API 回执 | `--workflow-binding` 仅作可选 exact 审计；回执不可序列化/持久化并绑定完整 identity，仅防普通误用，不是同进程 tamper-resistant capability | checkpoint driver |
+| `WorkflowState` | Managed Workflow 的 canonical raw state | canonical path、bytes digest 与顶层 workflow/run/slice 经 binding/admission/snapshot/receipt 链校验 | Workflow Runtime、Task Context |
 | `ProjectMap` | 当前工程的结构/逻辑/业务投影 | 每次变更必须审查并记录 | `docs/project-map/` |
 
 置信度：`已验证`。证据：`E-WIZARD`、`E-SKILL-REGISTRY`、`E-MODULE-REGISTRY`、
@@ -89,7 +93,19 @@ non_goal:
 
 ```text
 维护者显式要求 workflow/loop/resume
-  → 建立 runtime contract 和持久化 roots
+  → Workflow Admission
+      → control-only：成功 no-op，零持久化
+      → blocked|route-not-ok：失败，零持久化
+      → contract-required|full-runtime 且边界可写：继续
+  → 建立 runtime contract
+  → bridge 生成 checkpoint admission v1
+  → driver v3 从 canonical state/admission 自动物化 workflow binding v1
+  → 可选 --workflow-binding 只作 exact 一致性审计
+  → driver 验证后生成内部 ManagedCheckpointAuthorization
+  → save_snapshot 复验 receipt 与 v4 全部 identity binding
+  → 在 task namespace 的 snapshot/ 中 exclusive create 唯一 v4 current-context.md
+  → 后续 checkpoint 以 revision + 完整 Markdown digest CAS 原子替换
+  → 每次 resume/list/validate 重开并复验 canonical workflow-state.json
   → 分解真实 work units 与 ownership
   → 有界执行、恢复、失败指纹和未知结果对账
   → 聚合证据和本任务 actual_changed_files
@@ -100,6 +116,22 @@ non_goal:
 
 用户价值：任务可跨阶段/会话恢复，同时不让运行时状态替代最终证据。
 该场景的收口语义与主生命周期一致，不建立旁路 Verification 或发布路径。
+普通 Direct Execution 不加载 Task Context、不创建项目快照；route 名称本身也不产生
+持久化授权。raw evidence 只通过 cleaned links 从 snapshot 指向 `ARTIFACT_ROOT`。
+CLI/低层 direct save 无权生成或输入 receipt；Direct/control-only 零 receipt、成功
+no-op。snapshot/state 每次用 `O_NONBLOCK|O_NOFOLLOW` 重开，读取前后复验类型与身份；
+workflow state 另执行 16 MiB 上限、SHA-256 重算，并通过
+binding/admission/snapshot/receipt 链阻断跨 project/task/route/slice/workflow/run/state
+namespace replay。v3 snapshot 仅只读兼容；后续写必须以新的 bound receipt +
+revision/full-digest CAS 迁移为 v4。无密钥 SHA-256 不是签名/HMAC，也没有
+nonce/freshness；同一 exact binding replay 或外部真实性需要 CAS/可信 attestation 等
+额外边界。workflow binding 由 driver 自动物化，`--workflow-binding` 只允许作为可选
+exact 一致性审计输入，不把拼装责任交给生产调用方。receipt 也只是 fail-closed API
+discipline；任意同进程 Python
+introspection / `object.__setattr__` 属信任边界内并可能绕过封装。完成态要求 runtime
+`closed_done` / `done` 与
+snapshot status、Validation Gate、pending、blockers、acceptance matrix 双重 authority
+同时满足。
 
 置信度：`已验证合同`；真实并行、worktree 和宿主 delegation 依运行环境。
 
