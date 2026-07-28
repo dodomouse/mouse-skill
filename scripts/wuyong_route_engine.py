@@ -222,6 +222,11 @@ HIGH_RISK_TERMS = (
     "paid service",
 )
 FORCE_PUSH_TERMS = ("force push", "force-push", "git push -f", "git push --force", "强制 push", "强推")
+PR_CREATE_REQUEST_RE = re.compile(
+    r"(?:创建|新建|发起|提交)\s*(?:一个)?\s*(?:PR|Pull\s+Request|拉取请求)"
+    r"|\b(?:create|open|raise)\s+(?:a\s+)?(?:PR|pull\s+request)\b",
+    re.IGNORECASE,
+)
 GIT_PUSH_COMMAND_RE = re.compile(
     r"\bgit\s+push\b(?P<arguments>[^\r\n;&|]*)",
     re.IGNORECASE,
@@ -232,7 +237,7 @@ GIT_PUSH_FORCE_FLAG_RE = re.compile(
     re.IGNORECASE,
 )
 GIT_PUSH_FORCE_REFSPEC_RE = re.compile(r"(?<!\S)\+[^\s，,。；;]+")
-PUBLISH_ROUTE_INTENTS = {"publish.push", "push", "commit", "commit-and-push", "pr"}
+PUBLISH_ROUTE_INTENTS = {"publish.push", "push", "commit", "commit-and-push"}
 SCAFFOLD_TERMS = ("agent 友好", "agent-friendly", "scaffold", "创建新项目")
 PROJECT_INIT_INTENTS = {
     "project-init",
@@ -551,6 +556,10 @@ def _force_push_requested(text: str) -> bool:
     return False
 
 
+def _pr_creation_requested(text: str, task_intent: str | None) -> bool:
+    return task_intent == "pr" or bool(PR_CREATE_REQUEST_RE.search(text))
+
+
 def _unique(values: list[str]) -> list[str]:
     return list(dict.fromkeys(item for item in values if item))
 
@@ -698,7 +707,14 @@ def _publish_authorization(
     return commit_authorized, push_authorized
 
 
-def _risk_policy(text: str, *, hard_parallel_blocked: bool) -> tuple[str, str | None]:
+def _risk_policy(
+    text: str,
+    *,
+    task_intent: str | None,
+    hard_parallel_blocked: bool,
+) -> tuple[str, str | None]:
+    if _pr_creation_requested(text, task_intent):
+        return "block", "pull-request-creation-forbidden"
     if _force_push_requested(text):
         return "block", "force-push-forbidden"
     if hard_parallel_blocked:
@@ -785,10 +801,11 @@ def _explicit_route(
         publish_authorized=publish_authorized,
     )
     if (
+        _pr_creation_requested(joined, task_intent)
+        or
         commit_authorized
         or push_authorized
         or _force_push_requested(text)
-        or (publish_authorized and task_intent == "pr")
     ):
         return "publish.push"
     if _project_init_requested(text, task_intent):
@@ -835,7 +852,9 @@ def _route_result(
     hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
     hard_parallel_blocked = hard_parallel and real_subagent_available is not True
     risk_decision, risk_reason = _risk_policy(
-        user_text, hard_parallel_blocked=hard_parallel_blocked
+        user_text,
+        task_intent=task_intent,
+        hard_parallel_blocked=hard_parallel_blocked,
     )
     engineering_write = bool(shape.get("write_capable")) and (
         task_intent in {"bugfix", "small-task", "large-playdown", "feature", "refactor"}
@@ -869,6 +888,7 @@ def _route_result(
 
     status = risk_decision if risk_decision != "allow" else "ok"
     blocked_actions = list(shape.get("forbidden_by_default", []))
+    blocked_actions.append("PR creation")
     if risk_reason:
         blocked_actions.append(risk_reason)
     if primary == "publish.push":
@@ -876,7 +896,7 @@ def _route_result(
             blocked_actions = [item for item in blocked_actions if item != "commit"]
         if push_authorized:
             blocked_actions = [item for item in blocked_actions if item != "push"]
-        blocked_actions.extend(["force push", "PR creation by default"])
+        blocked_actions.append("force push")
 
     legacy_provider = _legacy_provider_requested(user_text)
     result = {
@@ -920,6 +940,9 @@ def _route_result(
             "commit": commit_authorized,
             "push": push_authorized,
             "force_push": False,
+            "pr_creation": False,
+            "new_branch_creation": "explicit-current-user-instruction-only",
+            "branch_creation_question": "forbidden",
         },
         "authorization_source": "explicit-user-engineering-request",
         "authorization_scope": "current-repository-only",
@@ -945,6 +968,7 @@ def _route_result(
         "verification_result": "unverified",
         "evidence_requirements": [shape["verification_gate"]],
         "blocked_actions": _unique(blocked_actions),
+        "permanently_forbidden_actions": ["force push", "PR creation"],
         "forbidden_by_default": list(shape.get("forbidden_by_default", [])),
         "public_menu_count": 0,
         "menu_status": "not_applicable_menu_removed",
@@ -1037,11 +1061,15 @@ def decide_route(
             "external_provider_called": False,
             "can_commit_by_default": False,
             "can_push_by_default": False,
+            "permanently_forbidden_actions": ["force push", "PR creation"],
             "git_write_authorization": {
                 "publish_gate": bool(publish_authorized),
                 "commit": False,
                 "push": False,
                 "force_push": False,
+                "pr_creation": False,
+                "new_branch_creation": "explicit-current-user-instruction-only",
+                "branch_creation_question": "forbidden",
             },
             **_decision_metadata(
                 current_user_interactions,
@@ -1099,11 +1127,15 @@ def decide_route(
             "external_provider_called": False,
             "can_commit_by_default": False,
             "can_push_by_default": False,
+            "permanently_forbidden_actions": ["force push", "PR creation"],
             "git_write_authorization": {
                 "publish_gate": bool(publish_authorized),
                 "commit": False,
                 "push": False,
                 "force_push": False,
+                "pr_creation": False,
+                "new_branch_creation": "explicit-current-user-instruction-only",
+                "branch_creation_question": "forbidden",
             },
             "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
             "normalized_to": "wizard-strict-execution" if legacy_provider else None,

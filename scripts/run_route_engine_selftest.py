@@ -285,6 +285,63 @@ def main() -> int:
     expect(problems, "push auth", publish.get("can_push_by_default"), True)
     expect(problems, "publish review", publish["execution_decision"]["review"], "independent")
     expect(problems, "publish duplicate confirmation", publish.get("additional_user_confirmation_required"), False)
+    expect(
+        problems,
+        "publish PR hard block",
+        "PR creation" in publish.get("blocked_actions", []),
+        True,
+    )
+    expect(
+        problems,
+        "publish PR permanent block",
+        "PR creation"
+        in publish.get("permanently_forbidden_actions", []),
+        True,
+    )
+    expect(
+        problems,
+        "branch creation question redline",
+        publish.get("git_write_authorization", {}).get(
+            "branch_creation_question"
+        ),
+        "forbidden",
+    )
+    expect(
+        problems,
+        "branch creation explicit-current-instruction gate",
+        publish.get("git_write_authorization", {}).get(
+            "new_branch_creation"
+        ),
+        "explicit-current-user-instruction-only",
+    )
+
+    for label, text in (
+        ("create PR zh", "创建 PR"),
+        ("raise PR zh", "发起一个 Pull Request"),
+        ("create PR en", "create a PR"),
+        ("open pull request en", "open a pull request"),
+    ):
+        result = engine.decide_route(user_text=text)
+        expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
+        expect(problems, f"{label} status", result.get("status"), "block")
+        expect(
+            problems,
+            f"{label} reason",
+            result.get("policy_decision", {}).get("reason"),
+            "pull-request-creation-forbidden",
+        )
+        expect(
+            problems,
+            f"{label} no follow-up question",
+            result.get("additional_user_confirmation_required"),
+            False,
+        )
+        expect(
+            problems,
+            f"{label} PR cannot be authorized",
+            result.get("git_write_authorization", {}).get("pr_creation"),
+            False,
+        )
 
     for label, text in (
         ("readonly push zh", "分析 git push 为什么失败"),

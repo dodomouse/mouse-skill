@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -58,6 +59,18 @@ AUTO_DECIDE_CATEGORIES = {
     "ordinary_engineering",
 }
 ALLOWED_CATEGORIES = CANONICAL_CATEGORIES | AUTO_DECIDE_CATEGORIES
+FORBIDDEN_BRANCH_CREATION_PROMPT_RE = re.compile(
+    r"(?:创建|新建|切出|开设|命名).{0,12}(?:新)?分支"
+    r"|(?:新分支).{0,16}(?:名称|名字|命名)"
+    r"|(?:create|open|start|cut|name).{0,16}(?:a\s+)?(?:new\s+)?branch"
+    r"|(?:new\s+branch).{0,16}(?:name|naming)",
+    re.IGNORECASE,
+)
+FORBIDDEN_PR_CREATION_PROMPT_RE = re.compile(
+    r"(?:创建|新建|发起|提交).{0,8}(?:PR|Pull\s+Request|拉取请求)"
+    r"|(?:create|open|raise).{0,12}(?:a\s+)?(?:PR|pull\s+request)",
+    re.IGNORECASE,
+)
 
 
 class DecisionGateError(ValueError):
@@ -155,6 +168,22 @@ def _normalize_request(request: Mapping[str, Any]) -> dict[str, Any]:
     if normalized["recommended_option"] not in normalized["alternatives"]:
         raise DecisionGateError(
             "recommended_option must identify one of alternatives"
+        )
+    user_facing_prompt = "\n".join(
+        [
+            normalized["question"],
+            *normalized["alternatives"],
+            normalized["recommended_option"],
+        ]
+    )
+    if FORBIDDEN_BRANCH_CREATION_PROMPT_RE.search(user_facing_prompt):
+        raise DecisionGateError(
+            "branch creation questions, options, suggestions, and hints "
+            "are forbidden"
+        )
+    if FORBIDDEN_PR_CREATION_PROMPT_RE.search(user_facing_prompt):
+        raise DecisionGateError(
+            "pull request creation questions and suggestions are forbidden"
         )
     normalized["impact_on"] = _string_list(
         normalized.get("impact_on"),

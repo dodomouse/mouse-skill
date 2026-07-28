@@ -60,10 +60,10 @@ Wizard 只承担：
 - 仓库外写入、系统配置、credential 或 secret；
 - 生产操作、不可逆迁移或大规模用户数据删除；
 - 付费服务或明显外部成本；
-- 未授权的 commit、push、PR、publish 或明显超范围破坏性修改；
-- force push，始终阻断。
+- 未授权的 commit、push、publish 或明显超范围破坏性修改；
+- force push 或创建 PR，始终阻断。
 
-用户原始请求已明确 commit、push、PR 或 publish 时，该指令就是对应动作的授权；发布前仍需通过 Verification、Human Ownership 和 allowed-path package review。PR 授权不自动包含创建或命名分支；当前状态确实需要新分支、用户又尚未明确命名或授权时，只询问一次最小必要问题。
+用户原始请求已明确 commit、push 或 publish 时，该指令就是对应动作的授权；发布前仍需通过 Verification、Human Ownership 和 allowed-path package review。创建 PR 永久禁止。只有用户当前指令显式要求创建新分支时才允许创建；其他指令均不得推导该授权，且所有问题、选项、建议和提示都不得明示、暗示或咨询创建、命名新分支。缺少显式指令时继续使用当前分支，无法继续则直接报告 `blocked`。
 
 ## Direct Execution
 

@@ -19,6 +19,47 @@
 
 ## 变更
 
+### 2026-07-28 — Wizard 3.10 新分支不可询问与 PR 创建永久阻断
+
+```yaml
+commit: 尚未提交（用户未要求 commit）
+change_scope:
+  - Wizard/README/AGENTS/cluster/prompt 的 Git 与发布授权合同
+  - wuyong-task-wizard/internal-runtime/decision-gate/
+  - wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/
+  - scripts/{wuyong_route_engine.py,run_route_engine_selftest.py,run_git_policy_scope_selftest.py}
+  - Wizard 与 Policy Enforcer 版本、capability、skill/internal registry
+  - 三张工程地图与本 CHANGELOG
+map_impact:
+  code_structure: updated
+  code_logic: updated
+  business_function: updated
+updated_maps:
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+accepted_contract:
+  - 只有用户当前指令显式要求创建新分支时才允许创建；commit、push、publish、PR、Worktree、隔离、并发或工具建议均不能推导授权。
+  - 所有问题、选项、推荐、安全替代和提示都不得明示、暗示、建议、咨询创建或命名新分支；依赖新分支但缺少显式指令时直接 blocked。
+  - Decision Gate 在创建 Session 前拒绝分支创建/命名问题及建议，不消耗用户交互次数。
+  - Policy Enforcer 缺少从当前用户显式指令派生的 branch-creation-authorized 时硬阻断创建分支，不返回 needs_user_decision。
+  - 创建 PR 永久禁止；Route Engine 和 Policy Enforcer 对 PR 创建请求直接 block，且不得转化为分支问题。既有 PR 的只读审查不受影响。
+  - wuyong-task-wizard 版本升至 3.10；wuyong-policy-enforcer internal module 版本升至 0.9。
+verification:
+  - "python3 scripts/run_git_policy_scope_selftest.py：PASS。"
+  - "python3 scripts/run_decision_gate_selftest.py：PASS。"
+  - "python3 scripts/run_route_engine_selftest.py：PASS。"
+  - "skill capability sync、8-skill registry 与 30-module registry 重建：PASS。"
+  - "python3 scripts/run_all_checks.py --mode quick --format json --summary-only --progress never：74/75 PASS；唯一失败为任务前未修改的 wuyong-task-context macOS self-test，其本地受保护字节使 Windows installer 的 $env:USERPROFILE 固定文本检查失败。"
+scope_decision: pre_verification_in_scope
+verification_decision: focused_checks_passed_repository_quick_partial_due_preexisting_task_context_failure
+map_notes:
+  - "Wizard 与 Policy Enforcer 版本和执行支撑关系变化，故更新 CODE_STRUCTURE_MAP.md。"
+  - "Decision question rejection、Route hard block、Policy token gate 和 Git/发布失败语义变化，故更新 CODE_LOGIC_MAP.md。"
+  - "新分支不可询问与 PR 创建永久阻断是用户可见能力边界，故更新 BUSINESS_FUNCTION_MAP.md。"
+```
+
 ### 2026-07-27 — Wizard 3.9 Decision、Scope 与 Task Compliance 合同修复
 
 ```yaml

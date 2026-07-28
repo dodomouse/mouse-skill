@@ -68,6 +68,7 @@ flowchart LR
       宿主签发 task_interaction_id + wizard_invocation_id，绑定 repository identity
       → 固定 active index 找回同一任务唯一仓库外 Decision Session
       → 校验 facts/evidence insufficiency/user-only/impact/recommendation evidence
+      → question/alternatives/recommendation 涉及创建或命名新分支、创建 PR：直接拒绝，不进入询问
       → dedupe_key 未解决复用；resolved 不重问
       → 第 1–10 次允许；第 11 次 blocked/user_interaction_limit_reached
       → 最终报告/取消后 closed|abandoned；过期为 expired，非 active 不再接收问题
@@ -371,8 +372,14 @@ scope：
   → Final Reporting 汇总 commit SHA、push 结果或发布失败
 ```
 
-默认不创建分支、不 commit、不 push；本仓维护提交必须位于 `main`，除非用户显式授权其他
-分支。永久禁止 force push。任务前无关 Dirty File 不得进入 package。
+默认不创建分支、不 commit、不 push；本仓维护提交必须位于 `main`，除非用户当前指令显式
+要求创建或使用其他分支。新分支创建授权不能由 commit、push、publish、Worktree、隔离、
+并发或工具建议推导；缺少显式指令时继续当前分支，无法继续则 `blocked`，Decision Gate
+和任何用户可见问题均不得询问、暗示、建议或咨询创建、命名新分支。Policy Enforcer 只
+接受宿主从当前显式指令派生的 `branch-creation-authorized`，否则硬阻断且不返回
+`needs_user_decision`。创建 PR 与 force push 永久禁止；Route Engine 和 Policy
+Enforcer 对 PR 创建请求直接 `block`，读取或审查既有 PR 不受此创建禁令影响。任务前
+无关 Dirty File 不得进入 package。
 
 置信度：`已验证`。证据：`E-ENTRY`、`E-WIZARD`。
 

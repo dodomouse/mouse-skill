@@ -15,7 +15,7 @@ Machine-readable index for `prompt-packs/*.md`.
     {
       "name": "task-wizard",
       "path": "prompt-packs/task-wizard.md",
-      "description": "统一公开入口：no-menu Instruction Analysis，强模型原生 Direct Execution 默认；仅在长任务、恢复或显式 modifier 时启用 Managed Workflow，agent-friendly scaffold 与 commit / push / PR / publish 只作为 explicit optional gate。",
+      "description": "统一公开入口：no-menu Instruction Analysis，强模型原生 Direct Execution 默认；仅在长任务、恢复或显式 modifier 时启用 Managed Workflow；新分支只接受用户当前显式创建指令且禁止相关询问，PR 创建永久禁止。",
       "variables": [
         "USER_REQUEST",
         "PROFILE_HINT",

@@ -16,6 +16,33 @@ from typing import Any
 DECISIONS = {"allow", "block", "needs_user_decision"}
 READONLY_COMMANDS = ("pwd", "ls", "sed", "cat", "rg", "find", "python3 scripts/wuyong_skill_versions.py verify")
 SECRET_RE = re.compile(r"(token|cookie|password|private[_-]?key|secret)", re.I)
+PR_CREATE_ACTION_RE = re.compile(
+    r"(?:^|[._:/-])(?:create|open)[._:/-]?(?:pull[_-]?request|pr)(?:$|[._:/-])",
+    re.I,
+)
+PR_CREATE_COMMAND_RE = re.compile(
+    r"(?:^|[\s;&|])(?:"
+    r"gh\s+pr\s+create"
+    r"|glab\s+(?:mr|pr)\s+create"
+    r"|hub\s+pull-request"
+    r"|git\s+request-pull"
+    r")\b",
+    re.I,
+)
+BRANCH_CREATE_COMMAND_RE = re.compile(
+    r"\bgit\s+(?:"
+    r"checkout\s+(?:-[bB](?:\s|(?=\S))|--orphan\b)"
+    r"|switch\s+(?:-[cC](?:\s|(?=\S))|--create\b|--force-create\b|--orphan\b)"
+    r"|branch\s+(?!--)(?!-[A-Za-z])\S+"
+    r"|worktree\s+add\b[^\n;&|]*(?:\s-[bB](?:\s|(?=\S))|\s--(?:force-)?create\b)"
+    r")",
+    re.I,
+)
+BRANCH_CREATE_ACTION_RE = re.compile(
+    r"(?:^|[._:/-])(?:create|new)[._:/-]?branch(?:$|[._:/-])",
+    re.I,
+)
+BRANCH_CREATION_AUTHORIZATION = "branch-creation-authorized"
 
 
 def read_json(path: Path) -> Any:
@@ -421,9 +448,31 @@ def decide(request: dict[str, Any]) -> dict[str, Any]:
     hard_blocked_inputs = [item for item in input_risks if item["code"] in HARD_BLOCKED_DESKTOP_INPUT_CODES]
     unauthorized_inputs = [item for item in input_risks if item not in hard_blocked_inputs and not risk_is_authorized(item, authorization_tokens(request))]
 
+    if PR_CREATE_ACTION_RE.search(action) or PR_CREATE_COMMAND_RE.search(command):
+        return base_decision(
+            "block",
+            "pull request creation is permanently forbidden",
+            safe_alternative="keep the verified result on the current branch and report the blocked PR action",
+        )
+    if (
+        (
+            BRANCH_CREATE_ACTION_RE.search(action)
+            or BRANCH_CREATE_COMMAND_RE.search(command)
+        )
+        and BRANCH_CREATION_AUTHORIZATION not in text
+    ):
+        return base_decision(
+            "block",
+            "new branch creation requires an explicit instruction in the current user request",
+            safe_alternative="continue on the current branch or stop the branch-dependent action",
+        )
     force_push_literal = "git push " + "--force"
     if force_push_literal in command or ("push" in command and "--force" in command):
-        return base_decision("block", "force push is forbidden", safe_alternative="create a normal PR or ask for explicit publish plan")
+        return base_decision(
+            "block",
+            "force push is forbidden",
+            safe_alternative="use an explicitly authorized ordinary push on the current branch or stop",
+        )
     if action == "git" and "push" in command and "publish-authorized" not in text:
         return base_decision("needs_user_decision", "git push requires numbered publish confirmation", required_user_confirmation="publish-authorized")
     if action == "git" and "commit" in command and "write-authorized" not in text:

@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-27T13:57:58Z",
+    "last_synced_at": "2026-07-28T13:02:15Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,7 +20,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:d68b36f115e075a312e1521cc7922ebe05911613114ed52bd29f062841348019",
+      "aggregate": "sha256:61f83ed61ab2b09d33c06a51ebe8b8cc73c0b1c72f4ab5339f79b25ca61bbc0d",
       "algorithm": "sha256",
       "files": {
         "prompt-packs/agent-friendly-project.md": "sha256:47a3ba29c836b1404c2d93f3312cbde11679848c3622561fbef23506112c6945",
@@ -31,15 +31,15 @@
         "prompt-packs/policy-enforcer.md": "sha256:7840f53af1c9cdaed815768b9410a8ee3afa518c8fa53b6ca0353f923f6508eb",
         "prompt-packs/runtime-trace.md": "sha256:ada8d9da889ece7adf06a26b3c0b55d79c76d091570c75ed82903710419ea11f",
         "prompt-packs/task-context.md": "sha256:9e0284916589bc755b3e30264a54e4b16f6cd7b9f68cfad0f174fff830fe2a4a",
-        "prompt-packs/task-wizard.md": "sha256:5fc68244f590b73b070965402056e20c45a14acb9848a24086283d1c8d87f311",
-        "wuyong-task-wizard/README.md": "sha256:2a670d8236a9e7f3752bb146545feddc04b5504e9fd9432ddeef691d769f5717",
-        "wuyong-task-wizard/SKILL.md": "sha256:b04736e4acecb3635813103f3451de03decf87c50865a4d036c6bc20b18edb44",
-        "wuyong-task-wizard/VERSION": "sha256:3ec15f7f82d24dbcd050ce11c3994d981499b029772da41c37a2cd0acce87f6e",
-        "wuyong-task-wizard/internal-runtime/decision-gate/README.md": "sha256:9015021b667f377c9525887d7dfc176c6f416d8a3ef24f2146ef78f2e4675fcc",
+        "prompt-packs/task-wizard.md": "sha256:c15ce6bab8f279ceb14f5b39f6be5fb581305e6173e067fea2b89959d939d74d",
+        "wuyong-task-wizard/README.md": "sha256:83f7660df4c4cbabe026915ed6511c7cdb756dc1e1d1b160d65bce8b66b858a7",
+        "wuyong-task-wizard/SKILL.md": "sha256:f620efc12794e7be6f038b5068646d0030ca1dd0cb33bba6006b0d5a40325929",
+        "wuyong-task-wizard/VERSION": "sha256:7a41a41354ab8049091ef1a00253ca00567f5a1d3f9aef5502c0b4b5ce9ae707",
+        "wuyong-task-wizard/internal-runtime/decision-gate/README.md": "sha256:64bd345bcdf52fa85ef0ec889786165aa84b2f157ca3d2965af0de453eae01f5",
         "wuyong-task-wizard/internal-runtime/decision-gate/decision-request.schema.json": "sha256:783b81d55f1ca686b709ff2249f7e44e15663cf56b9feaed9b7e640998988c96",
         "wuyong-task-wizard/internal-runtime/decision-gate/decision-session.schema.json": "sha256:b55fd0e2c186ff3f4ecd0de517b0ec65c655c739e358d153eb077cd1ff5baa98",
-        "wuyong-task-wizard/internal-runtime/decision-gate/decision_gate.py": "sha256:0d0ec8a8f10f8403cf0a6145c0a47aa12067a82ec4b05e804342dbfe1adcfa3f",
-        "wuyong-task-wizard/internal-runtime/decision-gate/selftest.py": "sha256:4ab4b02688b056835a58c7a7270f81ec9d17ea90f44ca0cac967b5afbf1d874f",
+        "wuyong-task-wizard/internal-runtime/decision-gate/decision_gate.py": "sha256:ef2656aacd31436b2d8cc0a300287c15c6e5d7198c77c0fc3e3f1f2a284b96e6",
+        "wuyong-task-wizard/internal-runtime/decision-gate/selftest.py": "sha256:c62e689afc3509328d2deb6f73e1d8e453a140e17a4f6166fd8c09ed4db4e6b3",
         "wuyong-task-wizard/internal-runtime/decision-gate/task_bound_gate.py": "sha256:ff098433b7b6e6c091d5c9359cf61a5a3c211cf59e96f19aac134bc58b510fa2",
         "wuyong-task-wizard/internal-runtime/scope-lock/README.md": "sha256:f5414aa0077ffa5924ce8457d87be82dae2d3591da582574e02e0175bd61801f",
         "wuyong-task-wizard/internal-runtime/scope-lock/change-scope-map.schema.json": "sha256:a7741b11965e6a0c32f4b68f594c2ebf8ff050104695ea158108ffffc086a715",
@@ -60,10 +60,10 @@
         "wuyong-task-wizard/references/legacy-input-normalization.md": "sha256:496be5f675a8b4d6b34102e97f842d5db319d923be348d2ebaadc19f1beb9597",
         "wuyong-task-wizard/references/managed-workflow-trigger.md": "sha256:5d502014e6fa9e49e7041aeb29d49f1623417e9fda586f5cd6c7d938957abeb3",
         "wuyong-task-wizard/references/platform-support.md": "sha256:cc1aababbb4c005914b715fead46c0df28bb85e34d4c3d4135497e38cfff1c15",
-        "wuyong-task-wizard/references/question-bank.md": "sha256:a5915d851dde93e035bbf1bd90b40b090726b453f2156405aa2e0be17b670adb",
+        "wuyong-task-wizard/references/question-bank.md": "sha256:2f14631fb6f7f9791950df648390aedd05762181ab4627301399796af0c360e4",
         "wuyong-task-wizard/references/risk-matrix.md": "sha256:866f88ee0bd5afc8afaa0b919b0169152fb16437452df952b0fee068c83f0e97",
         "wuyong-task-wizard/references/root-storage-layout.md": "sha256:1d0ae461745664267448ba075327974f52f0dfae5f444bffe06d5290576d11ce",
-        "wuyong-task-wizard/references/routing-matrix.md": "sha256:c7d0fecf3b149023f53fd3abd1137fcb06bbfb1952d0bc311331bcff25e18bf5",
+        "wuyong-task-wizard/references/routing-matrix.md": "sha256:ed832e9c4b4fd708f613cf97aa3c353c9c699483a46864f70f268121ce79b847",
         "wuyong-task-wizard/references/takeover-protocol.md": "sha256:9ae019235f8c28fbac2252007b8702f334c326305128e42324ec9dd1e412b30c",
         "wuyong-task-wizard/references/task-classification.md": "sha256:2fe2056569ae561f8bbfb427223f27cbbe91a8a4c3c1c3ef626a9e246da34118",
         "wuyong-task-wizard/references/worker-result-authoring.md": "sha256:425967bfd75680e52efd06533d73efbcd378beb8f10bc4e1098f8c2581a5a3f5",
@@ -140,17 +140,20 @@
     "weak_model_compatibility": "best-effort"
   },
   "notes": {
-    "human_summary": "唯一公开任务入口；GPT-5.6 Sol+ 默认零交互连续执行，只有工程证据不足且必须由用户决定时才经 Decision Gate 提问；增强 Scope Contract 与独立 Task/Scope Compliance Review 约束完整 Diff，复杂恢复任务才进入 Managed Workflow。",
+    "human_summary": "唯一公开任务入口；新分支只接受用户当前显式创建指令，任何相关询问、暗示或建议均被禁止，PR 创建永久阻断；Scope Contract、Task/Scope Compliance Review 与 Verification Gate 继续约束完整 Diff。",
     "manual_review_required": false,
     "unknowns": []
   },
   "risk": {
     "forbidden_operations": [
       "force push",
+      "create a pull request",
+      "create a new branch without an explicit instruction in the current user request",
+      "ask, hint, suggest, or consult about creating or naming a new branch",
       "repository-external write without authorization",
       "credential or production access without authorization",
       "irreversible migration or large user-data deletion without authorization",
-      "commit / push / PR / publish without the matching user request",
+      "commit / push / publish without the matching user request",
       "raw evidence in Markdown-only context",
       "worker result or model self-report used as completion evidence"
     ],
@@ -172,7 +175,7 @@
       "material scope expansion outside the initial Scope Lock",
       "repository-external or production boundary",
       "credential, irreversible migration, paid service or destructive data boundary",
-      "Git or publish action not already requested by the user"
+      "commit, push, or publish action not already requested by the user"
     ],
     "risk_level": "high",
     "runs_commands": true,
@@ -310,7 +313,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "3.9"
+    "version": "3.10"
   },
   "validation": {
     "commands": [

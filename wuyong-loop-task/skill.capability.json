@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-26T02:12:32Z",
+    "last_synced_at": "2026-07-28T12:58:17Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,10 +20,10 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:2918e1a13de74716ccfbc3c0ebb0bbeebc25175495c8197177d25bbc65d1d21f",
+      "aggregate": "sha256:47d7b52ffbe8428aded0647a450d090124b71097a7e0fe37aca23448c0d4bc3f",
       "algorithm": "sha256",
       "files": {
-        "prompt-packs/task-wizard.md": "sha256:5fc68244f590b73b070965402056e20c45a14acb9848a24086283d1c8d87f311",
+        "prompt-packs/task-wizard.md": "sha256:c15ce6bab8f279ceb14f5b39f6be5fb581305e6173e067fea2b89959d939d74d",
         "wuyong-loop-task/README.md": "sha256:509852ef4f7cddc3bac2918612dfb6534f417b4953da3b94f13c2fda2b9d94b0",
         "wuyong-loop-task/SKILL.md": "sha256:47c0d8ba33f493bd954976b2b42bb31502374e2d233a0e7135cda96c3a0e92d2",
         "wuyong-loop-task/VERSION": "sha256:e2556a181068db2c7e3b2b127de33540448820fb1e97da29239833b6a8e09764",

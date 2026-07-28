@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-07-27T13:57:58Z",
+  "generated_at": "2026-07-28T13:02:15Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -25,15 +25,15 @@
         "material scope expansion outside the initial Scope Lock",
         "repository-external or production boundary",
         "credential, irreversible migration, paid service or destructive data boundary",
-        "Git or publish action not already requested by the user"
+        "commit, push, or publish action not already requested by the user"
       ],
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:d68b36f115e075a312e1521cc7922ebe05911613114ed52bd29f062841348019",
+      "source_hash": "sha256:61f83ed61ab2b09d33c06a51ebe8b8cc73c0b1c72f4ab5339f79b25ca61bbc0d",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "3.9",
+      "version": "3.10",
       "wizard_branches": []
     },
     {
@@ -88,7 +88,7 @@
       "risk_level": "high",
       "role": "execution-mode",
       "runs_commands": true,
-      "source_hash": "sha256:d02b3a31de18ac848acf8ce5bbd1f66f047fb2992b1c994fd77c4ab0d97521e3",
+      "source_hash": "sha256:091a1a35be1d8361381d61264565206c6bcfc829b2a6789ea22f3a177615a4e2",
       "sync_status": "PASS",
       "uses_git": true,
       "version": "1.1",
@@ -190,7 +190,7 @@
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:510a7f683a48eb04ca38c4b385b82b1af29f8ae43ff6559a649006837dbeb6a9",
+      "source_hash": "sha256:f16028ceb6c68108f3463adfce387c00bcf8e9accf3e6bad09ce5f495ba6f455",
       "sync_status": "PASS",
       "uses_git": true,
       "version": "2.3",
@@ -224,7 +224,7 @@
       "risk_level": "medium",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:2918e1a13de74716ccfbc3c0ebb0bbeebc25175495c8197177d25bbc65d1d21f",
+      "source_hash": "sha256:47d7b52ffbe8428aded0647a450d090124b71097a7e0fe37aca23448c0d4bc3f",
       "sync_status": "PASS",
       "uses_git": false,
       "version": "0.3",

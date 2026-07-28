@@ -59,7 +59,7 @@ Wizard 只承担以下六项职责：
 12. Verification Gate 是 completion authority。每项 Acceptance 必须映射到真实命令、完整退出码和可定位 Evidence；无法证明时写 `partial|blocked|unverified|waived_by_user`，不得写 `pass`。
 13. 长任务约每 30 秒输出简短进度，不输出大段控制面状态。
 
-scaffold、commit、push、PR 与 publish 只作为 explicit optional gate；用户已明确请求相应动作时不重复询问。PR 授权不自动包含创建或命名分支；当前状态确实需要新分支、用户又尚未明确命名或授权时，只询问一次最小必要问题。
+scaffold、commit、push 与 publish 只作为 explicit optional gate；用户已明确请求相应动作时不重复询问。创建 PR 永久禁止。只有用户当前指令显式要求创建新分支时才允许创建；否则继续使用当前分支，无法继续则直接 `blocked`。任何问题、选项、建议或提示都不得明示、暗示、咨询创建或命名新分支，也不得把 PR、Worktree、隔离、并发或发布请求解释为分支授权。
 
 ### Default Output Shape
 

@@ -46,6 +46,7 @@ non_goal:
 | `F15` | 长期保持工程结构、逻辑和业务地图同步 | `AGENTS.md` 地图维护合同 | `docs/project-map/`、Scope Lock、Change Impact Review | 三张当前地图和逐次变更记录 | 已验证：本目录与 `AGENTS.md` |
 | `F16` | 为已有或新建工程初始化、刷新或检查 Agent 开发资料 | `$wuyong-task-wizard <task>` 内部 `project-init` route | internal `wuyong-task-init`、`wuyong-code-map`、`wuyong-business-map` | 项目画像、scope policy、命令/验证配置、freshness，以及获独立授权的地图/知识资料 | 已验证合同：`E-WIZARD`、`E-MODULE-REGISTRY` |
 | `F17` | 只在必须由用户决定时暂停，普通任务保持零交互 | Wizard Instruction Analysis | internal Decision Gate、工程事实预检、10 次硬上限 | 自动解决记录或一个单维度关键问题；第 11 次确定性阻断 | 已验证实现与自测：`E-WIZARD`、`E-TEST` |
+| `F18` | 防止 Agent 推动新分支或创建 PR | Wizard Git/发布红线 | Decision Gate、Route Engine、Policy Enforcer | 仅当前用户显式指令可授权新分支；相关询问拒绝；PR 创建永久阻断 | 已验证实现与自测：`E-WIZARD`、`E-TEST` |
 | `F18` | 防止“做对了技术但偏离原任务” | 所有有 Diff 的任务收口；高风险/发布使用独立上下文 | Task / Scope Compliance Review + 全局系统风险 Review | 独立合规结论、finding 或 `INCONCLUSIVE` | 已验证实现与 fixture：`E-VERIFY`、`E-TEST` |
 
 ## 业务对象
@@ -248,9 +249,10 @@ BOM、换行和原始字节保持不变。
 | 边界 | 业务含义 |
 | --- | --- |
 | 唯一公开入口 | 用户不需要选择固定菜单或 internal module；所有任务回到 Wizard |
-| 授权不继承 | 写仓库不自动授权凭据、生产、付费服务、commit、push、PR 或 publish |
+| 授权不继承 | 写仓库不自动授权凭据、生产、付费服务、commit、push 或 publish |
 | 无 force push | 任何任务都不能强推 |
-| 不自动创建分支 | 本仓维护默认 `main`；分支必须由用户明确授权 |
+| 新分支不可询问 | 只有用户当前指令显式要求创建新分支时才允许创建；否则禁止创建，也禁止明示、暗示、建议、咨询或询问命名 |
+| 不创建 PR | Wizard 永久禁止创建 PR；相关请求直接阻断且不得转化为分支问题；既有 PR 的只读审查不受影响 |
 | no-vendor | 第三方源码、prompt、installer、plugin metadata 不进入本仓 |
 | Worker 无完成权 | 并发结果、cache、计划、地图和 CodexMgr metadata 都不能替代 Verification |
 | 诊断不改变产品状态 | 诊断只采集和报告证据，不能成为产品/构建/启动准入门禁 |

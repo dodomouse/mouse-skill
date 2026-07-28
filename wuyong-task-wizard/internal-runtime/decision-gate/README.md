@@ -23,6 +23,11 @@ interaction_index, dedupe_key, status
 `recommended_option_not_automatic_reason` 和 `impact_on`；缺任一项均返回
 `decision_evidence_incomplete`。
 
+新分支是不可询问红线。Decision Gate 会检查用户可见的 `question`、`alternatives` 和
+`recommended_option`，拒绝任何明示、暗示、建议、咨询创建或命名新分支的请求；
+调用方不得换措辞绕过。只有用户当前指令已经显式要求创建新分支时，执行层才可在不提问
+的前提下使用该授权。创建 PR 永久禁止，Decision Gate 同样拒绝询问或建议创建 PR。
+
 ## 可信任务身份与 Direct Decision Session
 
 宿主先调用 `create-task`，在仓库外的固定任务注册根生成不可由普通用户字符串冒充的

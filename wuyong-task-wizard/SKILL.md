@@ -42,14 +42,14 @@ Wizard 只承担六项职责：Instruction Analysis、Risk Classification、Auth
 修改|修复|实现|开发|重构|优化|更新|删除冗余代码|补充测试|改造
 ```
 
-该授权不包括相邻问题、未请求的清理/重构、依赖/构建/CI/文档/发布调整或无法映射 Acceptance 的修改；所有写入必须通过 Scope Lock，且不自动扩展到仓库外、凭据、生产、不可逆迁移、付费服务、Git 写入、PR 或 publish。force push 始终禁止。
+该授权不包括相邻问题、未请求的清理/重构、依赖/构建/CI/文档/发布调整或无法映射 Acceptance 的修改；所有写入必须通过 Scope Lock，且不自动扩展到仓库外、凭据、生产、不可逆迁移、付费服务、Git 写入或 publish。force push 始终禁止，创建 PR 永久禁止。
 
 ### 关键决策协议
 
 普通任务默认用户交互次数为 0，单任务硬上限为 10。询问前先查代码、测试、配置、文档、历史、地图、知识和运行证据；只有答案无法可靠查得、不同答案实质改变业务结果/目标/Acceptance/范围/不可逆风险或外部授权、没有安全占优默认项、模型不能按工程约定决定，且不回答很可能做错或必须停止风险操作时，才可提出一个阻断性问题。
 明显占优、可逆、兼容且不扩围的方案直接采用；普通技术选择不得提问。每次只问一个决策维度并给出背景与推荐；推荐仍改变业务、范围或风险时说明为何不能自动采用。
 第一次确需询问时才在仓库外懒加载 `internal-runtime/decision-gate/`；宿主签发的 `task_interaction_id` 与仓库身份绑定唯一 active Session，漏传 Session ID、换 `session_root` 或调用方整数都不能重置/冒充计数。问题须绑定事实检查、证据不足、用户专属决定、选项影响和推荐项不能自动采用的原因；不存敏感原文，同 `dedupe_key` 复用，第 10 次允许，第 11 次返回 `blocked/user_interaction_limit_reached`。交互计数与 Managed Workflow `max_iterations` 完全分离。
-
+新分支是不可询问红线：任何问题、选项、推荐或提示都不得明示、暗示、建议、咨询创建或命名新分支。只有用户当前指令显式要求创建新分支时才允许创建；否则继续使用当前分支，无法继续则直接报告 `blocked`，不得询问用户是否需要创建。创建 PR 永久禁止，用户要求创建 PR 时直接报告 `blocked`，不得转化为分支问题或其他 PR 流程。
 旧输入“使用 Superpowers 完成任务”只做兼容归一化：
 
 ```yaml
@@ -177,9 +177,9 @@ exclusive create 或 bound CAS。恢复得到的 revision/digest 本身不是写
 - 付费服务或明显外部成本；
 - 未授权的 Git 写入、发布或明显超范围破坏性操作。
 
-用户明确要求 commit、push、PR 或 publish 时，原始指令就是对应授权，但仍需通过发布与 Human Ownership Gate。force push 始终禁止。
+用户明确要求 commit、push 或 publish 时，原始指令就是对应授权，但仍需通过发布与 Human Ownership Gate。force push 和创建 PR 始终禁止。
 
-对目标仓库执行 commit 时，默认写入该仓库的当前分支，并服从目标仓库自己的分支政策；不得把 Mouse Skill 源仓库的 `main-only` 维护规则传播为通用策略。用户请求创建 PR、当前状态又确实需要新分支时，该请求表明分支意图，但不自动授权具体分支名或创建动作：用户尚未明确命名或授权时，只询问一次最小必要问题；已经明确命名或授权时不重复确认。
+对目标仓库执行 commit 时，默认写入该仓库的当前分支并服从其分支政策；不得把 Mouse Skill 源仓库的 `main-only` 规则传播为通用策略。只有用户当前指令显式要求创建新分支时才允许创建；commit、push、publish、隔离、Worktree、Workflow、PR 或工具建议都不构成该授权。未获显式指令时不得创建，也不得以明示、暗示、建议、咨询或询问命名等方式推动创建新分支；需要新分支才能继续时直接 `blocked`。Wizard 在任何情况下都不创建 PR。
 
 ## 原生工程规则
 
@@ -230,7 +230,7 @@ result_reference:
 
 无真实 Subagent 能力时默认降级为单 Agent 连续执行；只有用户明确把真实并行设为硬前提时才阻断。不得为凑 Agent 数拆任务，也不得把角色扮演、计划或 Worker 自报当作真实运行证据。
 
-多 Agent 写入、大型高风险改动或脏工作区需要隔离时可使用 Runtime Foundation 的 Worktree Adapter。普通小任务、只读分析或宿主已隔离时使用当前工作区。Worker 不 commit、不 push。
+多 Agent 写入、大型高风险改动或脏工作区需要隔离时可使用 Runtime Foundation 的 Worktree Adapter，但 Worktree 不得绕过新分支红线；没有用户当前显式创建指令时只能使用当前工作区或既有隔离环境。Worker 不 commit、不 push。
 
 ## Tool / Permission Boundary
 

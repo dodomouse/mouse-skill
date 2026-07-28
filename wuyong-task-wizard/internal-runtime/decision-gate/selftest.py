@@ -170,6 +170,74 @@ def main() -> int:
             not auto_root.exists(),
             "an auto-resolved decision must not create a Decision Session",
         )
+
+        forbidden_prompt_root = temp_root / "forbidden-prompt-sessions"
+        forbidden_branch = request(
+            decision_id="forbidden-branch-question",
+            category="authorization",
+        )
+        forbidden_branch["question"] = "是否创建新分支来继续？"
+        forbidden_branch["alternatives"] = ["创建新分支", "留在当前分支"]
+        forbidden_branch["recommended_option"] = "创建新分支"
+        forbidden_branch_result = evaluate_decision(
+            forbidden_branch,
+            session_root=forbidden_prompt_root,
+            repository_root=repository,
+        )
+        expect(
+            problems,
+            forbidden_branch_result.get("status") == "blocked"
+            and forbidden_branch_result.get("reason")
+            == "invalid_decision_request"
+            and not forbidden_prompt_root.exists(),
+            "Decision Gate must reject branch-creation questions before "
+            "creating a Session",
+        )
+
+        forbidden_branch_hint = request(
+            decision_id="forbidden-branch-hint",
+            category="authorization",
+        )
+        forbidden_branch_hint["alternatives"] = [
+            "留在当前分支",
+            "建议新建 feature 分支",
+        ]
+        forbidden_branch_hint["recommended_option"] = "留在当前分支"
+        forbidden_branch_hint_result = evaluate_decision(
+            forbidden_branch_hint,
+            session_root=forbidden_prompt_root,
+            repository_root=repository,
+        )
+        expect(
+            problems,
+            forbidden_branch_hint_result.get("status") == "blocked"
+            and forbidden_branch_hint_result.get("reason")
+            == "invalid_decision_request"
+            and not forbidden_prompt_root.exists(),
+            "Decision Gate must reject indirect branch-creation suggestions",
+        )
+
+        forbidden_pr = request(
+            decision_id="forbidden-pr-question",
+            category="publish_target",
+        )
+        forbidden_pr["question"] = "是否创建 PR？"
+        forbidden_pr["alternatives"] = ["创建 PR", "不发布"]
+        forbidden_pr["recommended_option"] = "不发布"
+        forbidden_pr_result = evaluate_decision(
+            forbidden_pr,
+            session_root=forbidden_prompt_root,
+            repository_root=repository,
+        )
+        expect(
+            problems,
+            forbidden_pr_result.get("status") == "blocked"
+            and forbidden_pr_result.get("reason")
+            == "invalid_decision_request"
+            and not forbidden_prompt_root.exists(),
+            "Decision Gate must reject PR-creation questions",
+        )
+
         auto_without_repository_root = repository / "auto-without-repository"
         auto_without_repository_result = evaluate_decision(
             ordinary_bugfix,

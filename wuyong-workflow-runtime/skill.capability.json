@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-27T04:53:06Z",
+    "last_synced_at": "2026-07-28T12:58:17Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,10 +20,10 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:510a7f683a48eb04ca38c4b385b82b1af29f8ae43ff6559a649006837dbeb6a9",
+      "aggregate": "sha256:f16028ceb6c68108f3463adfce387c00bcf8e9accf3e6bad09ce5f495ba6f455",
       "algorithm": "sha256",
       "files": {
-        "prompt-packs/task-wizard.md": "sha256:5fc68244f590b73b070965402056e20c45a14acb9848a24086283d1c8d87f311",
+        "prompt-packs/task-wizard.md": "sha256:c15ce6bab8f279ceb14f5b39f6be5fb581305e6173e067fea2b89959d939d74d",
         "wuyong-workflow-runtime/README.md": "sha256:15caa9d5c75b1a7edb2ac9e9e78ae184f2dd3980f8502bd1447e001c0cd71cb7",
         "wuyong-workflow-runtime/SKILL.md": "sha256:745448e5f3e377edd5de87dce37630c1217aaa399873f39f9afe923cdb97fd1c",
         "wuyong-workflow-runtime/VERSION": "sha256:022804d19c8fe566dc00dca4721c1eadf6ed71164d647a2e77493ac87c4fe3a6",

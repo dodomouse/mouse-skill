@@ -1055,7 +1055,7 @@
       "validation_commands": [
         "bash wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh"
       ],
-      "version": "0.8",
+      "version": "0.9",
       "when_not_to_load": [
         "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
         "该能力与当前任务无关"

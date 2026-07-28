@@ -123,7 +123,7 @@ testing: verify | regression | tdd | negative-case
 review: self | independent
 ```
 
-Worktree 只在用户已授权隔离且风险或并发确实需要时选择。不会为了普通小改动自动创建分支或 Worktree。
+Worktree 只在用户已授权隔离且风险或并发确实需要时选择。只有用户当前指令显式要求创建新分支时才允许创建；Worktree、隔离、并发或风险判断都不能推导该授权。缺少显式指令时使用当前工作区或既有隔离环境，无法继续则直接 `block`，不得询问、暗示、建议或咨询创建新分支。
 
 ## 测试决策
 
@@ -193,8 +193,9 @@ external_provider_called: false
 ## Authorization
 
 - 当前仓库内普通工程读写和验证由用户原始工程请求授权。
-- commit、push、PR、publish 仅由用户原始指令授权，不重复确认对应动作。PR 授权不自动包含创建或命名分支；确实需要新分支且用户尚未明确命名或授权时，只询问一次最小必要问题。
-- force push 永久禁止。
+- commit、push、publish 仅由用户原始指令授权，不重复确认对应动作。
+- 创建 PR 与 force push 永久禁止；相关请求直接 `block`，不得转化为创建分支问题。
+- 新分支仅在用户当前指令显式要求创建时允许；否则禁止创建，也禁止在任何问题、选项、建议或提示中明示、暗示、咨询创建或命名新分支。
 - 仓库外写入、生产、凭据、系统配置、不可逆迁移、付费服务进入 `needs_user_decision|block`。
 
 ## Verification Gate

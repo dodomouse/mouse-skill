@@ -34,7 +34,7 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.9` | 唯一公开 facade：任务绑定 Decision 计数、v2 语义/路径分离 Scope Contract、正式 Review Bundle、project-init 术语权威角色与 Verification Gate。 |
+| `wuyong-task-wizard` | `3.10` | 唯一公开 facade：新分支仅接受当前用户显式创建指令并禁止相关询问，PR 创建永久阻断，同时保留 Scope、Review 与 Verification Gate。 |
 | `wuyong-task-resume` | `0.1` | 唯一公开工程任务恢复别名；只读恢复当前项目 canonical v4 快照并回到 Wizard resume/preflight。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
@@ -68,7 +68,7 @@
 | wuyong-knowledge-distiller | 0.3 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/MODULE.md` |
 | wuyong-knowledge-router | 0.6 | evidence-knowledge | `wuyong-task-wizard/internal-modules/wuyong-knowledge-router/MODULE.md` |
 | wuyong-operation-guardrails | 0.5 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md` |
-| wuyong-policy-enforcer | 0.8 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
+| wuyong-policy-enforcer | 0.9 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md` |
 | wuyong-runtime-execution | 0.1 | execution-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md` |
 | wuyong-runtime-foundation | 0.8 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md` |
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |
@@ -100,6 +100,7 @@
 ## Safety Rules
 
 - 默认不 commit、不 push、不 force push。
+- 新分支只接受用户当前指令的显式创建要求；缺少时禁止创建，也禁止任何明示、暗示、建议、咨询或命名询问。创建 PR 永久禁止。
 - 普通 repo-scoped 工程写入使用隐式 allow Policy Decision；只有高风险边界向用户展示 `needs_user_decision|block`。
 - 完成声明前必须经过 Verification Gate；普通 diff 由实施者做影响检查，只有高风险或用户显式要求时强制独立 Review。
 - 直接 `$wuyong-xxx` 的旧式调用必须通过 `internal-modules/legacy-invocation-map.json` 回到 wizard 路由。

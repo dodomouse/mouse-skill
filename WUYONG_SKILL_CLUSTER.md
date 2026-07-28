@@ -293,8 +293,8 @@ takeover 和 `execution.runtime`，普通 Direct Execution 不默认加载。
   和版本注册项；
 - `registry/wuyong-skill-capabilities.json` 是派生文件，不是版本 source of truth；
 - 第三方源码不得复制到本仓库，外部信息只保留来源、审计或采纳结论；
-- 默认不 commit、不 push、不 force push；未经用户直接命令不创建分支；
-- commit、push、PR、publish、生产操作和不可逆迁移分别遵守对应授权与发布门禁。
+- 默认不 commit、不 push、不 force push；新分支只接受用户当前显式创建指令，且不得以明示、暗示、建议、咨询或询问命名等方式推动创建；
+- 创建 PR 永久禁止；commit、push、publish、生产操作和不可逆迁移分别遵守对应授权与发布门禁。
 
 ## 简短历史索引
 

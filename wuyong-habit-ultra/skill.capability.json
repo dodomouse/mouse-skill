@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-26T02:12:32Z",
+    "last_synced_at": "2026-07-28T12:58:17Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,10 +20,10 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:d02b3a31de18ac848acf8ce5bbd1f66f047fb2992b1c994fd77c4ab0d97521e3",
+      "aggregate": "sha256:091a1a35be1d8361381d61264565206c6bcfc829b2a6789ea22f3a177615a4e2",
       "algorithm": "sha256",
       "files": {
-        "prompt-packs/task-wizard.md": "sha256:5fc68244f590b73b070965402056e20c45a14acb9848a24086283d1c8d87f311",
+        "prompt-packs/task-wizard.md": "sha256:c15ce6bab8f279ceb14f5b39f6be5fb581305e6173e067fea2b89959d939d74d",
         "wuyong-habit-ultra/README.md": "sha256:d5832140c4cd00011e86f8cb0d670bb297aecf2c245e432a3ad5606f5e923983",
         "wuyong-habit-ultra/SKILL.md": "sha256:d40de4d015e45767c3e90abe78860e9e9f70d61fdfb29e17c75f24797cf5eab9",
         "wuyong-habit-ultra/VERSION": "sha256:1523e9e982ff804c6d979e1bb2c6f3d7bae35307e8ce458bffc0d12a442b98da",

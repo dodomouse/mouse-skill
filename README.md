@@ -353,17 +353,19 @@ legacy normalization 只保留历史源码的 GitHub 官方上游只读来源：
 
 ## Git 与发布
 
-默认不 commit、不 push，不 force push。维护本 Mouse Skill 源仓库时，没有用户直接要求
-不得创建分支，所有提交默认且必须落在 `main`；只有用户显式指定并授权其他分支时才可例外。
+默认不 commit、不 push，不 force push。维护本 Mouse Skill 源仓库时，只有用户当前指令
+显式要求创建新分支时才允许创建，所有提交默认且必须落在 `main`；只有用户显式指定并授权
+其他分支时才可例外。
 这是本源仓库的维护政策，不会随 Wizard 安装传播到其他目标仓库。
 
 Wizard 操作其他目标仓库时，commit 默认写入目标仓库的当前分支，并服从目标仓库自己的
-`AGENTS.md` 或同类规则。用户只请求创建 PR、当前状态又确实需要新分支时，PR 请求表明
-分支意图，但不替代具体的分支创建授权；若用户尚未命名或授权，Wizard 只询问一次最小
-必要问题。用户已经明确命名或授权分支时，不重复确认。
+`AGENTS.md` 或同类规则。没有用户当前显式创建指令时不得创建新分支，也不得询问、暗示、
+建议或咨询创建、命名新分支；依赖新分支的动作无法继续时直接报告 `blocked`。commit、
+push、publish、Worktree、隔离、并发和其他工具建议都不能推导新分支授权。
 
-commit、push、PR、publish、生产操作、凭据使用和不可逆迁移分别需要对应授权，并通过
-Verification Gate 与 Human Ownership Gate。
+创建 PR 永久禁止；即使用户请求也不得创建或通过提问寻求放行。commit、push、publish、
+生产操作、凭据使用和不可逆迁移分别需要对应授权，并通过 Verification Gate 与 Human
+Ownership Gate。
 
 用户明确说 `commit`、`push` 或 `提交并 push` 时，原始指令就是已命名动作的授权；只有
 范围不清或授权不完整时才补问。

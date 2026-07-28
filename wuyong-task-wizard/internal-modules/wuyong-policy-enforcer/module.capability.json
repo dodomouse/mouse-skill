@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/VERSION"
     },
-    "version": "0.8"
+    "version": "0.9"
   },
   "notes": {
-    "human_summary": "风险驱动 Policy Decision：工程动词只授权明确 Acceptance 的最小必要修改，所有写入还须通过 Scope Lock；仅仓库外、生产、凭据、不可逆、付费、未授权发布或 Material Scope Expansion 等边界询问或阻断。",
+    "human_summary": "风险驱动 Policy Decision：工程动词只授权明确 Acceptance 的最小必要修改，所有写入还须通过 Scope Lock；新分支只接受用户当前显式创建指令且禁止相关询问，PR 创建永久阻断。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
@@ -36,6 +36,9 @@
   "risk": {
     "forbidden_operations": [
       "force push",
+      "create a pull request",
+      "create a new branch without branch-creation-authorized from the current user instruction",
+      "ask, hint, suggest, or consult about creating or naming a new branch",
       "forbidden: git reset --hard without explicit authorization",
       "forbidden: git clean -fdx without impact review",
       "raw evidence in Markdown-only context",
