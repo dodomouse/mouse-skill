@@ -23,18 +23,20 @@ receipt，也不取得 snapshot 写权限。
 
 ## Resume Gate
 
-1. 用 `O_NONBLOCK|O_NOFOLLOW` anchored descriptor 打开唯一 `current-context.md`；
-   读取前确认 descriptor/path 都指向同一 regular file，读取后再次比较身份和
-   size/mtime/ctime。
+1. 通过平台安全存储 adapter 从已验证父目录打开唯一 `current-context.md`：POSIX 使用
+   `O_NONBLOCK|O_NOFOLLOW` anchored descriptor，Windows 使用拒绝 reparse point 的
+   相对 handle；读取前确认打开对象/目录项都指向同一 regular file，读取后再次比较身份
+   和 size/mtime/ctime。
 2. 校验 schema、完整 Markdown digest、project/task binding、字段上限、secret/raw
    evidence 禁止项与 snapshot 目录唯一性。v4 还必须包含 exact v1 workflow binding、
    admission digest、route/root digest；v3 只允许本次只读恢复，不产生写 authority。
-3. 若 snapshot 引用 workflow state，则同样使用 `O_NONBLOCK|O_NOFOLLOW` 从 canonical
-   项目相对路径
+3. 若 snapshot 引用 workflow state，则同样通过平台安全存储 adapter 从 canonical 项目
+   相对路径
    `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`
-   重新打开文件；确认大小不超过 16 MiB、是 regular file、不是 symlink，完成 inode
-   revalidation，并对本次读取的 bytes 重算 SHA-256。每次 resume/list/validate 都重复
-   这一步，不能复用先前 stat/hash；FIFO、device、socket、symlink 或读中替换均拒绝。
+   重新打开文件；确认大小不超过 16 MiB、是 regular file、不是 symlink/junction/reparse
+   point，完成文件 identity revalidation，并对本次读取的 bytes 重算 SHA-256。每次
+   resume/list/validate 都重复这一步，不能复用先前 stat/hash；FIFO、device、socket、
+   reparse point 或读中替换均拒绝。
 4. state 顶层身份校验 `workflow_id`、`run_id`、`slice_id`；同时将 canonical
    state path/bytes digest 与 v1 workflow binding、v1 admission、v4 snapshot
    绑定核对。任何跨 project/task/route/slice/workflow/run/state namespace 的 replay、

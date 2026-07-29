@@ -1344,7 +1344,7 @@
     {
       "module_id": "wuyong-task-context",
       "owner": "wuyong-task-wizard",
-      "version": "0.16",
+      "version": "0.17",
       "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "capability": "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",

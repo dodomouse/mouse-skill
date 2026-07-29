@@ -31,7 +31,7 @@ non_goal:
 | --- | --- | --- | --- | --- | --- |
 | `F01` | 直接描述任意工程任务并获得结果 | `$wuyong-task-wizard <task>` | Wizard 六职责、route engine | 修改、分析或报告及真实验证结果 | 已验证：`E-WIZARD` |
 | `F02` | 低流程成本完成普通任务 | Wizard 默认 Direct Execution | Scope Lock、原生执行、Verification | 最小范围修改和简短收口 | 已验证：`E-WIZARD`、`E-SCOPE` |
-| `F03` | 长任务在 admission 后可安全持久化、恢复和有界重试 | 显式 workflow/loop/resume；`$wuyong-task-resume [<task_id>]` 是唯一恢复别名 | `wuyong-task-resume`、`wuyong-workflow-runtime`、internal Task Context、Runtime Foundation | 唯一 current snapshot、artifact links、work unit 状态、最终证据 | 已验证合同；宿主能力依环境 |
+| `F03` | 长任务在 admission 后可安全持久化、恢复和有界重试 | 显式 workflow/loop/resume；`$wuyong-task-resume [<task_id>]` 是唯一恢复别名 | `wuyong-task-resume`、`wuyong-workflow-runtime`、internal Task Context、Runtime Foundation | 唯一 current snapshot、artifact links、work unit 状态、最终证据 | POSIX 合同已验证；Windows 安全 adapter 已验证；其他宿主 fail closed |
 | `F04` | 防止 AI 顺手扩围或破坏 Dirty Patch | 所有写任务自动进入 | Scope Session、authorize、audit-diff | 可复算的范围判定和 Diff 指纹 | 已验证：`E-SCOPE` |
 | `F05` | 用真实命令而非 AI 自评判定完成 | 所有任务收口 | Test Evidence、Verification Gate、Change Impact Review | `pass/partial/blocked/unverified/waived_by_user` | 已验证：`E-VERIFY` |
 | `F06` | 创建、维护、安装和校验个人 Skill | registry + install + validation | 8 个根级 Skill、跨平台 installer、capability metadata | 可发现 Skill、版本一致性、安装结果 | 已验证：`E-SKILL-REGISTRY`、`E-INSTALL` |
@@ -67,7 +67,7 @@ non_goal:
 | `Installation` | Skill 源码到用户可见根的 link/copy | 消费 Skill Registry | installer |
 | `ExternalCapability` | 本仓之外的 Skill、工具或项目 | 只保存来源与采用结论，不 vendor | external registries/audits |
 | `RuntimeContext` | 长任务摘要、resume、manifest、links | 指向 raw artifact，不替代源码 | CONTEXT_ROOT |
-| `CurrentSnapshot` | admitted Managed task 的唯一当前恢复状态 | 位于 task namespace 的 `snapshot/current-context.md`；新写 v4，v3 只读且仅可 bound CAS 迁移 | internal Task Context |
+| `CurrentSnapshot` | admitted Managed task 的唯一当前恢复状态 | 位于 task namespace 的 `snapshot/current-context.md`；新写 v4，v3 只读且仅可 bound CAS 迁移；POSIX/Windows 使用平台原生 fail-closed 安全存储 | internal Task Context |
 | `CheckpointAdmission` | 把 Wizard route/admission 与持久化身份相连的 v1 envelope | 绑定 project/root/task/route/slice/intent/decision；driver 从 canonical state/admission 自动物化 workflow binding v1，再绑定 workflow/run/state | Workflow Runtime、checkpoint driver |
 | `ManagedCheckpointAuthorization` | driver v3 自动物化并校验完整 binding 后的 snapshot 写 API 回执 | `--workflow-binding` 仅作可选 exact 审计；回执不可序列化/持久化并绑定完整 identity，仅防普通误用，不是同进程 tamper-resistant capability | checkpoint driver |
 | `WorkflowState` | Managed Workflow 的 canonical raw state | canonical path、bytes digest 与顶层 workflow/run/slice 经 binding/admission/snapshot/receipt 链校验 | Workflow Runtime、Task Context |
@@ -130,7 +130,9 @@ non_goal:
 普通 Direct Execution 不加载 Task Context、不创建项目快照；route 名称本身也不产生
 持久化授权。raw evidence 只通过 cleaned links 从 snapshot 指向 `ARTIFACT_ROOT`。
 CLI/低层 direct save 无权生成或输入 receipt；Direct/control-only 零 receipt、成功
-no-op。snapshot/state 每次用 `O_NONBLOCK|O_NOFOLLOW` 重开，读取前后复验类型与身份；
+no-op。snapshot/state 每次通过平台安全存储 adapter 从已验证父目录重开：POSIX 使用
+`O_NONBLOCK|O_NOFOLLOW` anchored descriptor，Windows 使用 verified-parent handle
+并拒绝 reparse point；读取前后复验类型与身份；
 workflow state 另执行 16 MiB 上限、SHA-256 重算，并通过
 binding/admission/snapshot/receipt 链阻断跨 project/task/route/slice/workflow/run/state
 namespace replay。v3 snapshot 仅只读兼容；后续写必须以新的 bound receipt +

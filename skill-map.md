@@ -34,7 +34,7 @@
 
 | Skill | Version | Function |
 | --- | --- | --- |
-| `wuyong-task-wizard` | `3.10` | 唯一公开 facade：新分支仅接受当前用户显式创建指令并禁止相关询问，PR 创建永久阻断，同时保留 Scope、Review 与 Verification Gate。 |
+| `wuyong-task-wizard` | `3.11` | 唯一公开 facade：canonical v4 snapshot 在 POSIX 与 Windows 都使用平台原生 fail-closed 安全存储，同时保留 Scope、Review 与 Verification Gate。 |
 | `wuyong-task-resume` | `0.1` | 唯一公开工程任务恢复别名；只读恢复当前项目 canonical v4 快照并回到 Wizard resume/preflight。 |
 | `wuyong-habit-ultra` | `1.1` | 公开 Ultra modifier；只在已物化独立 work unit 和真实宿主能力范围内请求并发，不制造任务凑数。 |
 | `wuyong-code-map` | `0.9` | 确定性代码图谱、影响查询、evidence provenance 与置信度治理。 |
@@ -74,7 +74,7 @@
 | wuyong-runtime-trace | 0.4 | internal-support | `wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md` |
 | wuyong-skill-auditor | 1.11 | audit | `wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md` |
 | wuyong-slice-contract | 0.4 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md` |
-| wuyong-task-context | 0.16 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
+| wuyong-task-context | 0.17 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md` |
 | wuyong-task-init | 0.3 | project-initialization | `wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md` |
 | wuyong-task-playdown | 5.9 | execution-mode | `wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md` |
 | wuyong-testcase-normalizer | 0.5 | task-intake | `wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md` |

@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TASK_CONTEXT_DIR = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-task-context"
 TOOL = TASK_CONTEXT_DIR / "scripts" / "tool.py"
-PROJECT_CONTEXT_SNAPSHOT_TEST = "test.test_project_context_snapshot"
+PROJECT_CONTEXT_SNAPSHOT_TEST = ROOT / "test" / "test_project_context_snapshot.py"
 
 
 REQUIRED_MARKERS = (
@@ -63,7 +63,7 @@ def run_project_context_snapshot_tests() -> int:
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return subprocess.run(
-        [sys.executable, "-m", "unittest", PROJECT_CONTEXT_SNAPSHOT_TEST],
+        [sys.executable, str(PROJECT_CONTEXT_SNAPSHOT_TEST)],
         cwd=ROOT,
         env=env,
     ).returncode

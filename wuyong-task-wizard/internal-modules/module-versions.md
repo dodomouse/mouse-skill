@@ -157,7 +157,7 @@ Machine-readable registry for modules owned by `wuyong-task-wizard`. These entri
       "module_id": "wuyong-task-context",
       "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
       "public_discoverable": false,
-      "version": "0.16"
+    "version": "0.17"
     },
     {
       "entry": "MODULE.md",

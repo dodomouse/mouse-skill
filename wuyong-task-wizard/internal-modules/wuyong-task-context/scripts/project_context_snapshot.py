@@ -23,8 +23,9 @@ Save API migration contract:
   v4 writes additionally require a checkpoint-admission receipt bound to the
   canonical project, task, route, workflow, slice, runtime state, and root.
 
-Secure storage mutations require POSIX ``dir_fd`` + ``O_NOFOLLOW`` + directory
-``flock``.  Platforms without equivalent standard-library primitives fail
+Secure storage mutations require either POSIX ``dir_fd`` + ``O_NOFOLLOW`` +
+directory ``flock`` or the Windows handle-relative adapter built on
+``NtCreateFile`` and handle-based rename/delete.  Unsupported platforms fail
 closed; this module does not fall back to check-then-open path operations.
 """
 
@@ -34,6 +35,7 @@ import argparse
 import errno
 import hashlib
 import hmac
+import importlib.util
 import json
 import math
 import os
@@ -51,8 +53,21 @@ from typing import Any, Generator, Iterable
 
 try:
     import fcntl
-except ImportError:  # pragma: no cover - POSIX is required for secure writes.
+except ImportError:  # pragma: no cover - POSIX uses fcntl for secure writes.
     fcntl = None  # type: ignore[assignment]
+
+windows_storage: Any | None = None
+if os.name == "nt":  # pragma: no branch - selected once at module import.
+    _windows_storage_path = Path(__file__).with_name("windows_snapshot_storage.py")
+    _windows_storage_spec = importlib.util.spec_from_file_location(
+        "_wuyong_windows_snapshot_storage",
+        _windows_storage_path,
+    )
+    if _windows_storage_spec is None or _windows_storage_spec.loader is None:
+        raise ImportError("cannot load the Windows canonical snapshot storage adapter")
+    windows_storage = importlib.util.module_from_spec(_windows_storage_spec)
+    sys.modules[_windows_storage_spec.name] = windows_storage
+    _windows_storage_spec.loader.exec_module(windows_storage)
 
 
 SCHEMA_VERSION = "wuyong-project-task-context/v4"
@@ -1648,7 +1663,77 @@ def resolve_implementation_root(value: str | os.PathLike[str]) -> Path:
     return resolved
 
 
+def _using_windows_storage() -> bool:
+    return os.name == "nt" and windows_storage is not None
+
+
+def _close_directory_descriptor(descriptor: Any) -> None:
+    if _using_windows_storage():
+        windows_storage.close_directory(descriptor)
+    else:
+        os.close(descriptor)
+
+
+def _duplicate_directory_descriptor(descriptor: Any) -> Any:
+    if _using_windows_storage():
+        return windows_storage.duplicate_directory(descriptor)
+    return os.dup(descriptor)
+
+
+def _stat_open_descriptor(descriptor: Any) -> Any:
+    if _using_windows_storage():
+        if isinstance(descriptor, windows_storage.DirectoryHandle):
+            return windows_storage.stat_directory(descriptor)
+        return windows_storage.stat_fd(descriptor)
+    return os.fstat(descriptor)
+
+
+def _stat_child(parent: Any, name: str) -> Any:
+    if _using_windows_storage():
+        return windows_storage.stat_child(parent, name)
+    return os.stat(name, dir_fd=parent, follow_symlinks=False)
+
+
+def _list_directory(descriptor: Any) -> list[str]:
+    if _using_windows_storage():
+        return windows_storage.list_directory(descriptor)
+    return os.listdir(descriptor)
+
+
+def _open_regular_read(parent: Any, name: str) -> int:
+    if _using_windows_storage():
+        return windows_storage.open_regular_read(parent, name)
+    return os.open(name, _regular_read_flags(), dir_fd=parent)
+
+
+def _unlink_child(parent: Any, name: str) -> None:
+    if _using_windows_storage():
+        windows_storage.unlink_child(parent, name)
+    else:
+        os.unlink(name, dir_fd=parent)
+
+
+def _replace_child(parent: Any, source: str, target: str) -> None:
+    if _using_windows_storage():
+        windows_storage.replace_child(parent, source, target)
+    else:
+        os.replace(source, target, src_dir_fd=parent, dst_dir_fd=parent)
+
+
+def _acquire_storage_lock(*parts: object) -> Any:
+    if _using_windows_storage():
+        return windows_storage.acquire_mutex(parts)
+    return None
+
+
+def _release_storage_lock(lock: Any) -> None:
+    if _using_windows_storage() and lock is not None:
+        windows_storage.release_mutex(lock)
+
+
 def _require_secure_storage_platform() -> None:
+    if _using_windows_storage():
+        return
     if (
         os.name != "posix"
         or fcntl is None
@@ -1658,7 +1743,8 @@ def _require_secure_storage_platform() -> None:
     ):
         raise SnapshotError(
             "unsupported secure snapshot platform: POSIX dir_fd, O_NOFOLLOW, O_NONBLOCK, "
-            "directory flock, and inode revalidation are required; no unsafe fallback is permitted"
+            "directory flock and inode revalidation, or Windows handle-relative storage "
+            "with reparse rejection are required; no unsafe fallback is permitted"
         )
 
 
@@ -1685,7 +1771,15 @@ def _root_identity(root: Path, root_stat: os.stat_result) -> str:
     return sha256_text(payload)
 
 
-def _fsync_directory_fd(descriptor: int, label: str) -> None:
+def _fsync_directory_fd(descriptor: Any, label: str) -> None:
+    if _using_windows_storage():
+        try:
+            windows_storage.flush_directory(descriptor)
+        except OSError as exc:
+            raise SnapshotError(
+                f"{label} directory flush failed; durability is indeterminate"
+            ) from exc
+        return
     try:
         os.fsync(descriptor)
     except OSError as exc:
@@ -1699,8 +1793,41 @@ def _fsync_directory_fd(descriptor: int, label: str) -> None:
         raise SnapshotError(f"{label} directory fsync failed; durability is indeterminate") from exc
 
 
-def _open_root_fd(root: Path) -> tuple[int, os.stat_result]:
+def _open_root_fd(
+    root: Path,
+    *,
+    create_children: bool = False,
+    create_files: bool = False,
+) -> tuple[Any, Any]:
     _require_secure_storage_platform()
+    if _using_windows_storage():
+        descriptor = None
+        comparison = None
+        try:
+            descriptor, root_stat = windows_storage.open_root(
+                root,
+                create_children=create_children,
+                create_files=create_files,
+            )
+            comparison, path_stat = windows_storage.open_root(root)
+            if (
+                not stat.S_ISDIR(root_stat.st_mode)
+                or not stat.S_ISDIR(path_stat.st_mode)
+                or _identity(root_stat) != _identity(path_stat)
+            ):
+                raise SnapshotError("implementation_root identity changed while opening secure storage")
+            result = descriptor
+            descriptor = None
+            return result, root_stat
+        except OSError as exc:
+            raise SnapshotError(
+                "cannot securely open implementation_root without following reparse points"
+            ) from exc
+        finally:
+            if comparison is not None:
+                _close_directory_descriptor(comparison)
+            if descriptor is not None:
+                _close_directory_descriptor(descriptor)
     try:
         descriptor = os.open(root, _directory_open_flags())
     except OSError as exc:
@@ -1719,12 +1846,35 @@ def _open_root_fd(root: Path) -> tuple[int, os.stat_result]:
 
 
 def _open_child_directory(
-    parent_fd: int,
+    parent_fd: Any,
     name: str,
     *,
     create: bool,
     label: str,
-) -> tuple[int | None, bool]:
+    child_create_dirs: bool = False,
+    child_create_files: bool = False,
+) -> tuple[Any | None, bool]:
+    if _using_windows_storage():
+        try:
+            descriptor, created = windows_storage.open_child_directory(
+                parent_fd,
+                name,
+                create=create,
+                create_children=child_create_dirs,
+                create_files=child_create_files,
+            )
+        except OSError as exc:
+            raise SnapshotError(
+                f"cannot securely open {label}; reparse paths are forbidden"
+            ) from exc
+        if descriptor is not None and created:
+            try:
+                _fsync_directory_fd(parent_fd, f"parent of {label}")
+            except BaseException:
+                _close_directory_descriptor(descriptor)
+                raise
+        return descriptor, created
+
     created = False
     try:
         descriptor = os.open(name, _directory_open_flags(), dir_fd=parent_fd)
@@ -1736,7 +1886,6 @@ def _open_child_directory(
             created = True
             _fsync_directory_fd(parent_fd, f"parent of {label}")
         except FileExistsError:
-            # A concurrent creator won the mkdir race. Open and verify its inode below.
             pass
         except OSError as exc:
             raise SnapshotError(f"cannot create secure project-context directory: {label}") from exc
@@ -1754,10 +1903,10 @@ def _open_child_directory(
     return descriptor, created
 
 
-def _revalidate_open_directory(parent_fd: int, name: str, descriptor: int, label: str) -> None:
+def _revalidate_open_directory(parent_fd: Any, name: str, descriptor: Any, label: str) -> None:
     try:
-        path_stat = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
-        opened_stat = os.fstat(descriptor)
+        path_stat = _stat_child(parent_fd, name)
+        opened_stat = _stat_open_descriptor(descriptor)
     except OSError as exc:
         raise SnapshotError(f"{label} identity changed or disappeared") from exc
     if (
@@ -1768,12 +1917,23 @@ def _revalidate_open_directory(parent_fd: int, name: str, descriptor: int, label
         raise SnapshotError(f"{label} identity changed or was swapped")
 
 
-def _revalidate_root(root: Path, descriptor: int) -> None:
-    try:
-        path_stat = os.stat(root, follow_symlinks=False)
-        opened_stat = os.fstat(descriptor)
-    except OSError as exc:
-        raise SnapshotError("implementation_root identity changed or disappeared") from exc
+def _revalidate_root(root: Path, descriptor: Any) -> None:
+    if _using_windows_storage():
+        comparison = None
+        try:
+            comparison, path_stat = windows_storage.open_root(root)
+            opened_stat = _stat_open_descriptor(descriptor)
+        except OSError as exc:
+            raise SnapshotError("implementation_root identity changed or disappeared") from exc
+        finally:
+            if comparison is not None:
+                _close_directory_descriptor(comparison)
+    else:
+        try:
+            path_stat = os.stat(root, follow_symlinks=False)
+            opened_stat = os.fstat(descriptor)
+        except OSError as exc:
+            raise SnapshotError("implementation_root identity changed or disappeared") from exc
     if (
         not stat.S_ISDIR(path_stat.st_mode)
         or not stat.S_ISDIR(opened_stat.st_mode)
@@ -1792,8 +1952,9 @@ def _secure_tasks_storage(
 ) -> Generator[dict[str, Any] | None, None, None]:
     safe_project_slug = validate_project_slug(project_slug)
     root = resolve_implementation_root(implementation_root)
-    root_fd, root_stat = _open_root_fd(root)
-    opened: list[int] = [root_fd]
+    root_fd, root_stat = _open_root_fd(root, create_children=create)
+    opened: list[Any] = [root_fd]
+    lock_handle: Any | None = None
     locked = False
     try:
         context_fd, _ = _open_child_directory(
@@ -1801,6 +1962,7 @@ def _secure_tasks_storage(
             CONTEXT_DIRNAME,
             create=create,
             label=CONTEXT_DIRNAME,
+            child_create_dirs=create,
         )
         if context_fd is None:
             yield None
@@ -1811,6 +1973,7 @@ def _secure_tasks_storage(
             safe_project_slug,
             create=create,
             label=f"{CONTEXT_DIRNAME}/{safe_project_slug}",
+            child_create_dirs=create,
         )
         if project_fd is None:
             yield None
@@ -1821,15 +1984,21 @@ def _secure_tasks_storage(
             TASKS_DIRNAME,
             create=create,
             label=f"{CONTEXT_DIRNAME}/{safe_project_slug}/{TASKS_DIRNAME}",
+            child_create_dirs=create,
         )
         if tasks_fd is None:
             yield None
             return
         opened.append(tasks_fd)
 
-        assert fcntl is not None
         try:
-            fcntl.flock(tasks_fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+            if _using_windows_storage():
+                lock_handle = _acquire_storage_lock(
+                    "inventory", _root_identity(root, root_stat), safe_project_slug
+                )
+            else:
+                assert fcntl is not None
+                fcntl.flock(tasks_fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
             locked = True
         except OSError as exc:
             raise SnapshotError("cannot acquire the cross-process task inventory lock") from exc
@@ -1857,13 +2026,16 @@ def _secure_tasks_storage(
     finally:
         if locked:
             try:
-                assert fcntl is not None
-                fcntl.flock(opened[-1], fcntl.LOCK_UN)
+                if _using_windows_storage():
+                    _release_storage_lock(lock_handle)
+                else:
+                    assert fcntl is not None
+                    fcntl.flock(opened[-1], fcntl.LOCK_UN)
             except OSError:
                 pass
         for descriptor in reversed(opened):
             try:
-                os.close(descriptor)
+                _close_directory_descriptor(descriptor)
             except OSError:
                 pass
 
@@ -1907,10 +2079,12 @@ def _secure_task_from_tasks_storage(
             f"{CONTEXT_DIRNAME}/{tasks_handle['project_slug']}/"
             f"{TASKS_DIRNAME}/{safe_task_id}"
         ),
+        child_create_dirs=write,
     )
     if task_fd is None:
         raise SnapshotError(f"no current snapshot exists for task {safe_task_id}")
-    snapshot_fd: int | None = None
+    snapshot_fd: Any | None = None
+    lock_handle: Any | None = None
     locked = False
     try:
         snapshot_fd, _ = _open_child_directory(
@@ -1921,12 +2095,19 @@ def _secure_task_from_tasks_storage(
                 f"{CONTEXT_DIRNAME}/{tasks_handle['project_slug']}/{TASKS_DIRNAME}/"
                 f"{safe_task_id}/{SNAPSHOT_DIRNAME}"
             ),
+            child_create_files=write,
         )
         if snapshot_fd is None:
             raise SnapshotError(f"no current snapshot exists for task {safe_task_id}")
-        assert fcntl is not None
         try:
-            fcntl.flock(snapshot_fd, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
+            if _using_windows_storage():
+                lock_handle = _acquire_storage_lock(
+                    "task", tasks_handle["root_identity"],
+                    tasks_handle["project_slug"], safe_task_id
+                )
+            else:
+                assert fcntl is not None
+                fcntl.flock(snapshot_fd, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
             locked = True
         except OSError as exc:
             raise SnapshotError("cannot acquire the cross-process task snapshot lock") from exc
@@ -1955,14 +2136,17 @@ def _secure_task_from_tasks_storage(
     finally:
         if locked:
             try:
-                assert fcntl is not None
-                assert snapshot_fd is not None
-                fcntl.flock(snapshot_fd, fcntl.LOCK_UN)
+                if _using_windows_storage():
+                    _release_storage_lock(lock_handle)
+                else:
+                    assert fcntl is not None
+                    assert snapshot_fd is not None
+                    fcntl.flock(snapshot_fd, fcntl.LOCK_UN)
             except OSError:
                 pass
         if snapshot_fd is not None:
-            os.close(snapshot_fd)
-        os.close(task_fd)
+            _close_directory_descriptor(snapshot_fd)
+        _close_directory_descriptor(task_fd)
 
 
 @contextmanager
@@ -2043,7 +2227,7 @@ def _inspect_task_entries(
     allowed_temp: str | None = None,
 ) -> int:
     try:
-        entries = os.listdir(handle["snapshot_fd"])
+        entries = _list_directory(handle["snapshot_fd"])
     except OSError as exc:
         raise SnapshotError("cannot list the locked task snapshot directory") from exc
     removed = False
@@ -2055,11 +2239,11 @@ def _inspect_task_entries(
             continue
         if _is_owned_temp_name(name):
             try:
-                item_stat = os.stat(name, dir_fd=handle["snapshot_fd"], follow_symlinks=False)
+                item_stat = _stat_child(handle["snapshot_fd"], name)
                 if not stat.S_ISREG(item_stat.st_mode):
                     raise SnapshotError(f"owned orphan temp is not a regular file: {name}")
                 if clean_orphans:
-                    os.unlink(name, dir_fd=handle["snapshot_fd"])
+                    _unlink_child(handle["snapshot_fd"], name)
                     removed = True
             except SnapshotError:
                 raise
@@ -2077,11 +2261,7 @@ def _inspect_task_entries(
         )
 
     try:
-        current_stat = os.stat(
-            SNAPSHOT_FILENAME,
-            dir_fd=handle["snapshot_fd"],
-            follow_symlinks=False,
-        )
+        current_stat = _stat_child(handle["snapshot_fd"], SNAPSHOT_FILENAME)
     except FileNotFoundError:
         return 0
     except OSError as exc:
@@ -2093,13 +2273,13 @@ def _inspect_task_entries(
 
 def _validate_reference_ancestry(root_fd: int, value: str, field: str) -> None:
     parts = PurePosixPath(value).parts
-    descriptor = os.dup(root_fd)
+    descriptor = _duplicate_directory_descriptor(root_fd)
     try:
         for index, part in enumerate(parts):
             last = index == len(parts) - 1
             if last:
                 try:
-                    item_stat = os.stat(part, dir_fd=descriptor, follow_symlinks=False)
+                    item_stat = _stat_child(descriptor, part)
                 except FileNotFoundError:
                     return
                 except OSError as exc:
@@ -2108,19 +2288,23 @@ def _validate_reference_ancestry(root_fd: int, value: str, field: str) -> None:
                     raise SnapshotError(f"{field} reference crosses a symlink: {value}")
                 return
             try:
-                child = os.open(part, _directory_open_flags(), dir_fd=descriptor)
+                child, _ = _open_child_directory(
+                    descriptor, part, create=False, label=f"{field} reference ancestor"
+                )
+                if child is None:
+                    return
             except FileNotFoundError:
                 return
             except OSError as exc:
                 raise SnapshotError(f"{field} reference crosses a symlink or non-directory: {value}") from exc
-            os.close(descriptor)
+            _close_directory_descriptor(descriptor)
             descriptor = child
     finally:
-        os.close(descriptor)
+        _close_directory_descriptor(descriptor)
 
 
 def _verify_managed_workflow_state(
-    root_fd: int,
+    root_fd: Any,
     managed_workflow: dict[str, Any],
 ) -> dict[str, Any]:
     state_relative_path = managed_workflow["state_relative_path"]
@@ -2132,25 +2316,30 @@ def _verify_managed_workflow_state(
             f"{canonical_state_path}"
         )
     parts = PurePosixPath(state_relative_path).parts
-    directory_fds: list[int] = [os.dup(root_fd)]
+    directory_fds: list[Any] = [_duplicate_directory_descriptor(root_fd)]
     state_fd: int | None = None
     try:
         for index, part in enumerate(parts[:-1]):
             try:
-                child_fd = os.open(
+                child_fd, _ = _open_child_directory(
+                    directory_fds[-1],
                     part,
-                    _directory_open_flags(),
-                    dir_fd=directory_fds[-1],
+                    create=False,
+                    label=f"managed workflow state directory {index}",
                 )
+                if child_fd is None:
+                    raise FileNotFoundError(part)
             except FileNotFoundError as exc:
                 raise SnapshotError(
                     "managed workflow state path does not exist: "
                     f"{state_relative_path}"
                 ) from exc
+            except SnapshotError:
+                raise
             except OSError as exc:
                 raise SnapshotError(
-                    "managed workflow state path crosses a symlink or non-directory: "
-                    f"{state_relative_path}"
+                    "managed workflow state path crosses a symlink, reparse point, "
+                    f"or non-directory: {state_relative_path}"
                 ) from exc
             directory_fds.append(child_fd)
             _revalidate_open_directory(
@@ -2161,12 +2350,7 @@ def _verify_managed_workflow_state(
             )
 
         try:
-            state_flags = _regular_read_flags()
-            state_fd = os.open(
-                parts[-1],
-                state_flags,
-                dir_fd=directory_fds[-1],
-            )
+            state_fd = _open_regular_read(directory_fds[-1], parts[-1])
         except FileNotFoundError as exc:
             raise SnapshotError(
                 "managed workflow state path does not exist: "
@@ -2174,11 +2358,11 @@ def _verify_managed_workflow_state(
             ) from exc
         except OSError as exc:
             raise SnapshotError(
-                "managed workflow state cannot be opened without following symlinks: "
+                "managed workflow state cannot be opened without following links/reparse points: "
                 f"{state_relative_path}"
             ) from exc
 
-        opened_stat = os.fstat(state_fd)
+        opened_stat = _stat_open_descriptor(state_fd)
         if not stat.S_ISREG(opened_stat.st_mode):
             raise SnapshotError("managed workflow state must be a regular file")
         if opened_stat.st_size > MAX_WORKFLOW_STATE_BYTES:
@@ -2186,11 +2370,7 @@ def _verify_managed_workflow_state(
                 f"managed workflow state exceeds {MAX_WORKFLOW_STATE_BYTES} bytes"
             )
         try:
-            path_stat = os.stat(
-                parts[-1],
-                dir_fd=directory_fds[-1],
-                follow_symlinks=False,
-            )
+            path_stat = _stat_child(directory_fds[-1], parts[-1])
         except OSError as exc:
             raise SnapshotError(
                 "managed workflow state identity changed during validation"
@@ -2229,12 +2409,8 @@ def _verify_managed_workflow_state(
                 f"managed workflow state directory {index - 1}",
             )
         try:
-            current_stat = os.stat(
-                parts[-1],
-                dir_fd=directory_fds[-1],
-                follow_symlinks=False,
-            )
-            final_opened_stat = os.fstat(state_fd)
+            current_stat = _stat_child(directory_fds[-1], parts[-1])
+            final_opened_stat = _stat_open_descriptor(state_fd)
         except OSError as exc:
             raise SnapshotError(
                 "managed workflow state identity changed during validation"
@@ -2281,7 +2457,7 @@ def _verify_managed_workflow_state(
         if state_fd is not None:
             os.close(state_fd)
         for descriptor in reversed(directory_fds):
-            os.close(descriptor)
+            _close_directory_descriptor(descriptor)
 
 
 def _validate_snapshot_references(snapshot: dict[str, Any], root_fd: int) -> None:
@@ -2336,7 +2512,7 @@ def context_root(
     create: bool,
 ) -> tuple[Path, Path]:
     root = resolve_implementation_root(implementation_root)
-    root_fd, _ = _open_root_fd(root)
+    root_fd, _ = _open_root_fd(root, create_children=create)
     context_fd: int | None = None
     try:
         context_fd, _ = _open_child_directory(
@@ -2351,8 +2527,8 @@ def context_root(
         return root, root / CONTEXT_DIRNAME
     finally:
         if context_fd is not None:
-            os.close(context_fd)
-        os.close(root_fd)
+            _close_directory_descriptor(context_fd)
+        _close_directory_descriptor(root_fd)
 
 
 def task_directory(
@@ -2495,6 +2671,7 @@ def parse_markdown(
     if content.find(CONTROL_BEGIN, begin + len(CONTROL_BEGIN)) >= 0:
         raise SnapshotError("current-context.md contains more than one JSON control block")
     control = content[begin + len(CONTROL_BEGIN) : end].strip()
+    control = control.replace("\r\n", "\n").replace("\r", "\n")
     if not control.startswith("```json\n") or not control.endswith("\n```"):
         raise SnapshotError("current-context.md JSON control block has invalid boundaries")
     envelope = strict_json_loads(control[len("```json\n") : -len("\n```")])
@@ -2558,7 +2735,8 @@ def parse_markdown(
             raise ValueError("timestamp must be UTC and end in Z")
     except ValueError as exc:
         raise SnapshotError("current-context.md saved_at is not a valid UTC ISO-8601 timestamp") from exc
-    if render_markdown(envelope) != content:
+    normalized_content = content.replace("\r\n", "\n").replace("\r", "\n")
+    if render_markdown(envelope) != normalized_content:
         raise SnapshotError("current-context.md differs from its deterministic snapshot rendering")
     return envelope
 
@@ -2578,21 +2756,13 @@ def _read_valid_snapshot(
     if retained != 1:
         raise SnapshotError(f"no current snapshot exists for task {task_id}")
     try:
-        descriptor = os.open(
-            SNAPSHOT_FILENAME,
-            _regular_read_flags(),
-            dir_fd=handle["snapshot_fd"],
-        )
+        descriptor = _open_regular_read(handle["snapshot_fd"], SNAPSHOT_FILENAME)
     except OSError as exc:
         raise SnapshotError("cannot securely open current-context.md without following links") from exc
     try:
         try:
-            opened_before = os.fstat(descriptor)
-            path_before = os.stat(
-                SNAPSHOT_FILENAME,
-                dir_fd=handle["snapshot_fd"],
-                follow_symlinks=False,
-            )
+            opened_before = _stat_open_descriptor(descriptor)
+            path_before = _stat_child(handle["snapshot_fd"], SNAPSHOT_FILENAME)
         except OSError as exc:
             raise SnapshotError("current-context.md identity changed during secure open") from exc
         if (
@@ -2607,12 +2777,8 @@ def _read_valid_snapshot(
             raise SnapshotError("current-context.md identity changed during secure open")
         content = _read_fd_bounded(descriptor, "current-context.md")
         try:
-            opened_after = os.fstat(descriptor)
-            path_after = os.stat(
-                SNAPSHOT_FILENAME,
-                dir_fd=handle["snapshot_fd"],
-                follow_symlinks=False,
-            )
+            opened_after = _stat_open_descriptor(descriptor)
+            path_after = _stat_child(handle["snapshot_fd"], SNAPSHOT_FILENAME)
         except OSError as exc:
             raise SnapshotError("current-context.md identity changed during read") from exc
         if (
@@ -2639,13 +2805,15 @@ def _read_valid_snapshot(
     return content, envelope
 
 
-def _create_temp_fd(task_fd: int) -> tuple[int, str]:
-    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-    if hasattr(os, "O_CLOEXEC"):
-        flags |= os.O_CLOEXEC
+def _create_temp_fd(task_fd: Any) -> tuple[int, str]:
     for _ in range(32):
         name = f"{TEMP_PREFIX}{secrets.token_hex(16)}{TEMP_SUFFIX}"
         try:
+            if _using_windows_storage():
+                return windows_storage.create_regular_temp(task_fd, name), name
+            flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            if hasattr(os, "O_CLOEXEC"):
+                flags |= os.O_CLOEXEC
             return os.open(name, flags, 0o600, dir_fd=task_fd), name
         except FileExistsError:
             continue
@@ -2759,7 +2927,7 @@ def save_snapshot(
         _validate_snapshot_references(validated_snapshot, preflight_root_fd)
         _revalidate_root(root, preflight_root_fd)
     finally:
-        os.close(preflight_root_fd)
+        _close_directory_descriptor(preflight_root_fd)
     committed = False
     temporary_name: str | None = None
 
@@ -2858,11 +3026,8 @@ def save_snapshot(
                     )
 
             try:
-                os.replace(
-                    temporary_name,
-                    SNAPSHOT_FILENAME,
-                    src_dir_fd=handle["snapshot_fd"],
-                    dst_dir_fd=handle["snapshot_fd"],
+                _replace_child(
+                    handle["snapshot_fd"], temporary_name, SNAPSHOT_FILENAME
                 )
             except OSError as exc:
                 raise SnapshotError(
@@ -2900,7 +3065,7 @@ def save_snapshot(
                     pass
             if temporary_name is not None:
                 try:
-                    os.unlink(temporary_name, dir_fd=handle["snapshot_fd"])
+                    _unlink_child(handle["snapshot_fd"], temporary_name)
                     _fsync_directory_fd(handle["snapshot_fd"], "snapshot temporary cleanup")
                 except FileNotFoundError:
                     pass
@@ -2928,11 +3093,7 @@ def save_snapshot(
 
 def _task_has_snapshot_directory(tasks_handle: dict[str, Any], task_id: str) -> bool:
     try:
-        item_stat = os.stat(
-            task_id,
-            dir_fd=tasks_handle["tasks_fd"],
-            follow_symlinks=False,
-        )
+        item_stat = _stat_child(tasks_handle["tasks_fd"], task_id)
     except FileNotFoundError:
         return False
     except OSError as exc:
@@ -2943,11 +3104,14 @@ def _task_has_snapshot_directory(tasks_handle: dict[str, Any], task_id: str) -> 
     task_fd: int | None = None
     snapshot_fd: int | None = None
     try:
-        task_fd = os.open(
+        task_fd, _ = _open_child_directory(
+            tasks_handle["tasks_fd"],
             task_id,
-            _directory_open_flags(),
-            dir_fd=tasks_handle["tasks_fd"],
+            create=False,
+            label=f"task directory {task_id}",
         )
+        if task_fd is None:
+            return False
         _revalidate_tasks_storage(tasks_handle)
         _revalidate_open_directory(
             tasks_handle["tasks_fd"],
@@ -2976,14 +3140,14 @@ def _task_has_snapshot_directory(tasks_handle: dict[str, Any], task_id: str) -> 
         raise SnapshotError(f"cannot securely inspect task snapshot directory {task_id}") from exc
     finally:
         if snapshot_fd is not None:
-            os.close(snapshot_fd)
+            _close_directory_descriptor(snapshot_fd)
         if task_fd is not None:
-            os.close(task_fd)
+            _close_directory_descriptor(task_fd)
 
 
 def _list_snapshots_locked(tasks_handle: dict[str, Any]) -> dict[str, Any]:
     try:
-        entries = os.listdir(tasks_handle["tasks_fd"])
+        entries = _list_directory(tasks_handle["tasks_fd"])
     except OSError as exc:
         raise SnapshotError("cannot list project task snapshots") from exc
     _revalidate_tasks_storage(tasks_handle)
@@ -3186,27 +3350,27 @@ def _read_bounded_snapshot_file(path_value: str) -> str:
     path = Path(canonical)
     if not path.is_absolute() or len(path.parts) < 2:
         raise SnapshotError("snapshot input path must name a file")
+    anchor = Path(path.anchor)
     parts = path.parts[1:]
-    directory_fds: list[int] = []
-    directory_links: list[tuple[int, str, int, tuple[int, int]]] = []
+    directory_fds: list[Any] = []
+    directory_links: list[tuple[Any, str, Any, tuple[int, int]]] = []
     file_fd: int | None = None
     try:
-        root_fd = os.open(os.sep, _directory_open_flags())
+        root_fd, _ = _open_root_fd(anchor)
         directory_fds.append(root_fd)
         parent_fd = root_fd
         for index, part in enumerate(parts[:-1]):
-            path_before = os.stat(
+            path_before = _stat_child(parent_fd, part)
+            child_fd, _ = _open_child_directory(
+                parent_fd,
                 part,
-                dir_fd=parent_fd,
-                follow_symlinks=False,
+                create=False,
+                label=f"snapshot input parent {index}",
             )
-            child_fd = os.open(
-                part,
-                _directory_open_flags(),
-                dir_fd=parent_fd,
-            )
+            if child_fd is None:
+                raise FileNotFoundError(part)
             directory_fds.append(child_fd)
-            opened = os.fstat(child_fd)
+            opened = _stat_open_descriptor(child_fd)
             if (
                 not stat.S_ISDIR(path_before.st_mode)
                 or not stat.S_ISDIR(opened.st_mode)
@@ -3220,17 +3384,9 @@ def _read_bounded_snapshot_file(path_value: str) -> str:
             )
             parent_fd = child_fd
 
-        file_fd = os.open(
-            parts[-1],
-            _regular_read_flags(),
-            dir_fd=parent_fd,
-        )
-        opened_before = os.fstat(file_fd)
-        path_before = os.stat(
-            parts[-1],
-            dir_fd=parent_fd,
-            follow_symlinks=False,
-        )
+        file_fd = _open_regular_read(parent_fd, parts[-1])
+        opened_before = _stat_open_descriptor(file_fd)
+        path_before = _stat_child(parent_fd, parts[-1])
         if (
             not stat.S_ISREG(opened_before.st_mode)
             or not stat.S_ISREG(path_before.st_mode)
@@ -3244,12 +3400,8 @@ def _read_bounded_snapshot_file(path_value: str) -> str:
             raise SnapshotError(f"snapshot input exceeds {MAX_SNAPSHOT_BYTES} bytes")
 
         raw = _read_fd_bounded(file_fd, "snapshot input")
-        opened_after = os.fstat(file_fd)
-        path_after = os.stat(
-            parts[-1],
-            dir_fd=parent_fd,
-            follow_symlinks=False,
-        )
+        opened_after = _stat_open_descriptor(file_fd)
+        path_after = _stat_child(parent_fd, parts[-1])
         if (
             not stat.S_ISREG(path_after.st_mode)
             or _snapshot_input_file_identity(opened_before)
@@ -3258,18 +3410,9 @@ def _read_bounded_snapshot_file(path_value: str) -> str:
             != _snapshot_input_file_identity(path_after)
         ):
             raise SnapshotError("snapshot input changed or was replaced during read")
-        for (
-            ancestor_fd,
-            part,
-            child_fd,
-            identity_before,
-        ) in reversed(directory_links):
-            child_after = os.fstat(child_fd)
-            path_after = os.stat(
-                part,
-                dir_fd=ancestor_fd,
-                follow_symlinks=False,
-            )
+        for ancestor_fd, part, child_fd, identity_before in reversed(directory_links):
+            child_after = _stat_open_descriptor(child_fd)
+            path_after = _stat_child(ancestor_fd, part)
             if (
                 not stat.S_ISDIR(child_after.st_mode)
                 or not stat.S_ISDIR(path_after.st_mode)
@@ -3284,13 +3427,13 @@ def _read_bounded_snapshot_file(path_value: str) -> str:
         raise
     except OSError as exc:
         raise SnapshotError(
-            "cannot securely open snapshot input without following symlinks"
+            "cannot securely open snapshot input without following symlinks/reparse points"
         ) from exc
     finally:
         if file_fd is not None:
             os.close(file_fd)
         for descriptor in reversed(directory_fds):
-            os.close(descriptor)
+            _close_directory_descriptor(descriptor)
 
 
 def read_snapshot_argument(snapshot_json: str | None, snapshot_file: str | None) -> dict[str, Any]:

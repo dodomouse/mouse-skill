@@ -18,8 +18,10 @@ route 名称和任务规模不能单独把状态推进到 `admitted`。尤其
 - `current`：唯一 `current-context.md` 已通过完整校验。
 - `updating`：使用最近 `revision` 与完整 Markdown `digest` 做 CAS 更新。
 - `conflict`：CAS、路径身份或并发锁检查失败；保留旧 current snapshot。
-- `blocked-platform`：宿主缺少安全写入所需的 POSIX `dir_fd`、`O_NOFOLLOW`、
-  directory `flock` 或 inode revalidation；不使用 check-then-open 或用户目录 fallback。
+- `blocked-platform`：宿主既不满足 POSIX `dir_fd`、`O_NOFOLLOW|O_NONBLOCK`、
+  directory `flock` 与 inode revalidation，也不满足 Windows verified-parent handle、
+  reparse rejection、named mutex 与 handle-based atomic rename；不使用
+  check-then-open 或用户目录 fallback。
 
 ## Flow
 
@@ -42,9 +44,10 @@ route 名称和任务规模不能单独把状态推进到 `admitted`。尤其
    Direct/control-only 请求 receipt 一律拒绝。
 5. 每次 checkpoint 先形成完整候选并验证，再 flush/fsync，最后原子替换
    `snapshot/current-context.md`；更新必须通过 CAS。
-6. 每次 resume/list/validate 都用 `O_NONBLOCK|O_NOFOLLOW` anchored descriptor 重新
-   打开并校验这一份 current snapshot；读取前后复验 regular-file 类型、descriptor/path
-   identity 及 size/mtime/ctime。如其引用
+6. 每次 resume/list/validate 都通过平台安全存储 adapter 从已验证父目录重新打开并校验
+   这一份 current snapshot；POSIX 使用 anchored descriptor，Windows 使用拒绝 reparse
+   point 的相对 handle；读取前后复验 regular-file 类型、目录项/打开对象 identity 及
+   size/mtime/ctime。如其引用
    workflow state，还必须重新打开 canonical
    `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`，
    校验大小不超过 16 MiB、regular file、非 symlink、inode revalidation，并对本次

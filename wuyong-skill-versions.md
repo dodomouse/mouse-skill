@@ -14,7 +14,7 @@ Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills.
       "description": "唯一公开任务入口：新分支仅接受当前用户显式创建指令且禁止相关询问，PR 创建永久阻断，并保留 Scope、Review 与 Verification Gate。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "3.10"
+      "version": "3.11"
     },
     {
       "description": "唯一公开工程任务恢复别名：只读校验当前项目 canonical snapshot，并归一化回 task-wizard resume/preflight 生命周期。",

@@ -118,10 +118,11 @@ path/bytes digest 同时进入 workflow binding、admission、v4 snapshot 与 re
 因此跨 project/task/route/slice/workflow/run/state namespace 的 replay 或替换必须在
 写入前失败且零持久化。
 
-current snapshot 与 workflow state 都必须通过 `O_NONBLOCK|O_NOFOLLOW` anchored
-descriptor 读取。读取前同时检查 descriptor/path 的 regular-file 类型和身份，读取后
-再次检查 descriptor/path 身份及 size/mtime/ctime；路径替换、FIFO/device/socket、
-读中变化或 identity drift 一律 fail closed。
+current snapshot 与 workflow state 都必须通过平台安全存储 adapter 从已验证父目录
+重新打开。POSIX 使用 `O_NONBLOCK|O_NOFOLLOW` anchored descriptor；Windows 使用
+verified-parent handle 相对打开并拒绝 reparse point。读取前同时检查打开对象/目录项的
+regular-file 类型和身份，读取后再次检查身份及 size/mtime/ctime；路径替换、
+FIFO/device/socket、junction/symlink、读中变化或 identity drift 一律 fail closed。
 
 这些 digest 是无密钥 SHA-256 完整性绑定，不是数字签名、HMAC、nonce 或 freshness
 机制。它们不能认证可同时改写全部 packet/state 并重算 digest 的攻击者，也不能单独阻止

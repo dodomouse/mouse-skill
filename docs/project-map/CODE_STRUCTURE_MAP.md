@@ -69,6 +69,7 @@ flowchart TD
 | `docs/`、`skill-map.md`、`WUYONG_SKILL_CLUSTER.md` | 现行架构和维护说明 | AI/维护者 | 人工同步视图 | `E-ENTRY` | 已验证 |
 | `external-projects/`、`upstream-audits/`、`EXTERNAL_SKILLS.md` | 第三方来源、审计和采纳结论 | no-vendor intake | 外部参考，不是执行源 | `E-EXTERNAL` | 已验证 |
 | `codex_context/<project_slug>/tasks/<task_id>/snapshot/` | admitted Managed Workflow 的唯一 current snapshot | Task Context、resume | 运行产物；每任务只保留 `current-context.md` | `E-WIZARD` | 已验证 |
+| `wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows_snapshot_storage.py` | canonical v4 snapshot 的 Windows 安全存储 adapter | `project_context_snapshot.py` | `NtCreateFile` verified-parent 相对打开、reparse rejection、祖先句柄固定、named mutex、handle-based atomic rename | `E-WIZARD`、`E-TEST` | Windows 已验证 |
 | `wuyong-workflow-runtime/templates/*checkpoint*.schema.json` | checkpoint admission v1 与 workflow binding v1 exact schema | bridge、driver、Task Context | project/root/task/route/slice/intent/decision 与 workflow/run/state 绑定合同；binding 由 driver 从 canonical state/admission 自动物化 | `E-WIZARD` | 合同已验证 |
 | `ManagedCheckpointAuthorization` | checkpoint driver v3 自动物化并校验 route/admission/binding/state 后产生的 snapshot write API receipt | checkpoint driver、snapshot engine | `--workflow-binding` 仅作可选 exact 审计；receipt 不可序列化/持久化，绑定完整 identity，仅是 accidental-misuse guard，不是同进程 security capability | `E-WIZARD` | 合同已验证 |
 | `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json` | Managed Workflow 的 canonical state artifact | Task Context resume/list/validate、Workflow Runtime | 顶层 workflow/run/slice 与 path/bytes digest 经 workflow binding、admission、snapshot/receipt 链校验 | `E-WIZARD` | 合同已验证 |
@@ -154,8 +155,9 @@ registry 及各 `module.capability.json` 为准。
           → 可选 --workflow-binding 只作 exact 一致性审计
         → authorize_managed_checkpoint(...bound identities...)
           → ManagedCheckpointAuthorization
-            → save_snapshot(..., authorization=receipt)
-        → codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md（新写 v4；v3 只读并仅可 bound CAS 迁移）
+→ save_snapshot(..., authorization=receipt)
+→ 平台安全存储分派（POSIX dir_fd/flock 或 Windows verified-parent handles/named mutex）
+→ codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md（新写 v4；v3 只读并仅可 bound CAS 迁移）
         → codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json
       → internal wuyong-runtime-foundation
 

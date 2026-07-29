@@ -181,6 +181,7 @@ Acceptance 或非目标；用户批准扩围后只能以 CAS 更新既有 Sessio
   → driver 复验 route/admission/binding/state
   → authorize_managed_checkpoint(...) 生成绑定全链且不可持久化的内部 receipt
   → save_snapshot(..., authorization=receipt) 复验 v4 全部 identity binding
+  → 平台安全存储分派：POSIX dir_fd/flock；Windows verified-parent handles、reparse rejection 与 named mutex
   → exclusive create 首个 project-local v4 current snapshot
   → 后续 checkpoint 使用 revision + 完整 Markdown digest bound CAS 原子替换
   → 每次 resume/list/validate 重新打开 canonical workflow state 并复验文件与身份
@@ -206,8 +207,13 @@ Acceptance 或非目标；用户批准扩围后只能以 CAS 更新既有 Sessio
 唯一 current snapshot 路径为
 `<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md`。
 每个 `snapshot/` 成功保存后只保留这一份文件；raw evidence 不进入 Markdown context。
-快照缺失、损坏、CAS 冲突、安全文件原语缺失或 workspace drift 未解决时恢复 fail
-closed。`large-playdown` / `takeover` 等 route 名称不自动触发写入。
+POSIX 通过 anchored `dir_fd`、`O_NONBLOCK|O_NOFOLLOW`、directory `flock` 与 inode
+revalidation 固定路径；Windows 通过 `NtCreateFile` verified-parent 相对 handle、
+reparse point 拒绝、拒绝 `FILE_SHARE_DELETE` 的祖先句柄、named mutex 与 handle-based
+atomic rename 提供等价边界。两个 adapter 都在读取前后复验 regular-file 类型、目录项/
+打开对象 identity 与 size/mtime/ctime。快照缺失、损坏、CAS 冲突、当前平台安全文件
+原语缺失或 workspace drift 未解决时恢复 fail closed；不提供 check-then-open fallback。
+`large-playdown` / `takeover` 等 route 名称不自动触发写入。
 
 低层 direct save、CLI/JSON 传入 receipt、非工厂 receipt、non-managed snapshot 或
 project/task/root/route/admission/slice/workflow/run/state 任一绑定不一致均不得写入。

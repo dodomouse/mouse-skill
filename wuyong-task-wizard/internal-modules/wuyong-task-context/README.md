@@ -5,7 +5,7 @@
 公开菜单或第二套 lifecycle。唯一公开的工程项目恢复 alias `wuyong-task-resume` 只读调用
 canonical reader，并归一化回 Wizard。
 
-当前版本：`0.16`。
+当前版本：`0.17`。
 
 ## 当前默认合同
 
@@ -60,9 +60,12 @@ canonical reader，并归一化回 Wizard。
   顶层仍校验 `workflow_id`、`run_id`、`slice_id`，同时其 canonical path 与 bytes
   digest 被 v1 workflow binding、v1 admission、v4 snapshot 和 receipt 链绑定；跨
   project/task/route/slice/workflow/run/state 的替换或重放必须在写入前失败且零写。
-- snapshot/state 每次读取都必须用 `O_NONBLOCK|O_NOFOLLOW` anchored descriptor，读取前
-  校验 regular-file 类型和 descriptor/path 身份，读取后再次校验 descriptor/path
-  身份及 size/mtime/ctime；不能复用先前 stat/hash。
+- snapshot/state 的安全存储 adapter 在 POSIX 使用
+  `dir_fd`、`O_NONBLOCK|O_NOFOLLOW`、directory `flock` 与 inode revalidation；在
+  Windows 使用 verified-parent handle 相对打开、reparse point 拒绝、拒绝
+  `FILE_SHARE_DELETE` 的祖先句柄、named mutex 和 handle-based atomic rename。
+  两个平台都在读取前后复验 regular-file 类型、目录项/打开对象身份及
+  size/mtime/ctime；不能复用先前 stat/hash，也不存在不安全 fallback。
 - admission/binding digest 是无密钥 SHA-256，不是签名、HMAC、nonce 或 freshness
   token；不能认证可同时重写全部输入并重算 digest 的攻击者，也不承诺阻断同一 exact
   binding 内的旧 packet。当前 replay 边界由 canonical namespace、exact binding、

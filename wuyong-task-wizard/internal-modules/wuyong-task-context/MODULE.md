@@ -9,7 +9,7 @@ description: Managed Workflow admission 后按需启用的内部 project-local �
 任务执行入口；本 module 不自行形成公开菜单或第二套 lifecycle。唯一公开的工程项目恢复
 alias `wuyong-task-resume` 只调用本 module 的 canonical reader，并归一化回 Wizard。
 
-## V0.16 Canonical Managed Snapshot Contract
+## V0.17 Canonical Managed Snapshot Contract
 
 - Direct Execution 固定为 `task_persistence_required=false`：不加载本 module、不分配任务号、
   不创建 `codex_context` / `codex_artifact`，也不因快照不存在而阻断最终回复。
@@ -54,12 +54,15 @@ alias `wuyong-task-resume` 只调用本 module 的 canonical reader，并归一�
   `wuyong-project-task-context/v3` 只允许 resume/list/validate；不能直接续写。迁移必须
   取得新的 v1 admission、由 driver 自动物化的 v1 workflow binding 与 v3 receipt，并对
   已读取 v3 的 `revision` + 完整 Markdown `digest` 做 bound CAS，成功结果始终写成 v4。
-- 安全写入需要 POSIX `dir_fd`、`O_NOFOLLOW`、directory `flock` 和 inode
-  revalidation。宿主缺少这些原语时 fail closed，不使用 check-then-open 或外部 fallback。
-- snapshot 与 workflow state 的每次读取都使用 `O_NONBLOCK` + `O_NOFOLLOW` 的 anchored
-  descriptor；读取前确认 descriptor/path 都是同一 regular file，读取后再次比较打开
-  descriptor 与路径身份及 size/mtime/ctime。任何类型变化、替换或读中变化都 fail
-  closed；不能复用旧 stat/hash。
+- 安全存储按平台选择等价的 fail-closed adapter：POSIX 使用 `dir_fd`、
+  `O_NOFOLLOW|O_NONBLOCK`、directory `flock` 和 inode revalidation；Windows 使用
+  verified-parent handle 相对打开、reparse point 拒绝、拒绝 `FILE_SHARE_DELETE`
+  的祖先句柄、named mutex 与 handle-based atomic rename。任一平台缺少所需原语时均
+  fail closed，不使用 check-then-open 或外部 fallback。
+- snapshot 与 workflow state 的每次读取都从已验证父目录重新打开；读取前确认打开对象
+  与目录项是同一 regular file，读取后再次比较身份及 size/mtime/ctime。Windows 额外
+  拒绝 junction/symlink 等 reparse point；任何类型变化、替换或读中变化都 fail closed，
+  不能复用旧 stat/hash。
 - Managed snapshot 引用的 canonical workflow state 固定为项目相对路径
   `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`。
   每次 resume/list/validate 都必须重新打开该文件，确认不超过 16 MiB、是 regular file、

@@ -51,11 +51,13 @@ direct save、旧 CLI 或覆盖式迁移都不允许。
 terminal transcript、trace、截图、完整 JSON dump、二进制与 secret 必须拒绝或写入
 `ARTIFACT_ROOT`；它们不能嵌入 `current-context.md`。
 
-在缺少 POSIX `dir_fd`、`O_NOFOLLOW`、directory `flock` 或 inode revalidation 的宿主上，
-安全 save/resume/list/validate 必须 fail closed；不得改用 check-then-open 或用户目录
-fallback。current snapshot 与 workflow state 的读取还必须使用
-`O_NONBLOCK|O_NOFOLLOW` anchored descriptor，读取前后核对 regular-file 类型、
-descriptor/path identity 及 size/mtime/ctime。
+安全 save/resume/list/validate 使用平台等价的 fail-closed adapter。POSIX 需要
+`dir_fd`、`O_NONBLOCK|O_NOFOLLOW`、directory `flock` 与 inode revalidation；Windows
+需要 verified-parent handle 相对打开、reparse point 拒绝、拒绝
+`FILE_SHARE_DELETE` 的祖先句柄、named mutex 与 handle-based atomic rename。缺少对应
+安全原语时不得改用 check-then-open 或用户目录 fallback。current snapshot 与 workflow
+state 的读取在两个平台都要于读取前后核对 regular-file 类型、目录项/打开对象 identity
+及 size/mtime/ctime。
 
 ## Canonical Workflow State
 

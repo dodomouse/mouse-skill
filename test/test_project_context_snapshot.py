@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -50,6 +51,22 @@ MANAGED_BASE_REQUIRED_BOUNDARIES = {
     "stop_when",
     "verification_command",
 }
+
+
+def make_directory_link(link: Path, target: Path) -> None:
+    if os.name == "nt":
+        completed = subprocess.run(
+            ["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(target)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise OSError(
+                f"cannot create Windows junction for test: {completed.stderr.strip()}"
+            )
+        return
+    link.symlink_to(target, target_is_directory=True)
 
 
 def legacy_minimal_snapshot(label: str, *, status: str = "in_progress") -> dict[str, object]:
@@ -521,6 +538,7 @@ def prepare_managed_snapshot(
 
 
 def create_snapshot(project: Path, task_id: str, snapshot: dict[str, object]) -> dict[str, object]:
+    snapshot_tool.validate_task_id(task_id)
     authorization = prepare_managed_snapshot(project, task_id, snapshot)
     return snapshot_tool.save_snapshot(
         project,
@@ -560,18 +578,14 @@ class ProjectContextSnapshotTests(unittest.TestCase):
     def test_save_uses_atomic_replace_and_retains_one_snapshot(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-atomic-") as tmp:
             project = self.make_project(Path(tmp))
-            real_replace = os.replace
+            real_replace = snapshot_tool._replace_child
             replacements: list[tuple[Path, Path]] = []
 
-            def recording_replace(
-                source: os.PathLike[str],
-                target: os.PathLike[str],
-                **kwargs: object,
-            ) -> None:
+            def recording_replace(parent: object, source: str, target: str) -> None:
                 replacements.append((Path(source), Path(target)))
-                real_replace(source, target, **kwargs)
+                real_replace(parent, source, target)
 
-            with mock.patch.object(snapshot_tool.os, "replace", side_effect=recording_replace):
+            with mock.patch.object(snapshot_tool, "_replace_child", side_effect=recording_replace):
                 result = create_snapshot(project, "123456", detailed_snapshot("任务"))
 
             self.assertEqual(result["status"], "saved")
@@ -649,7 +663,11 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             path = Path(saved["path"])
             original = path.read_bytes()
 
-            with mock.patch.object(snapshot_tool.os, "replace", side_effect=OSError("injected")):
+            with mock.patch.object(
+                snapshot_tool,
+                "_replace_child",
+                side_effect=OSError("injected"),
+            ):
                 with self.assertRaisesRegex(snapshot_tool.SnapshotError, "previous snapshot was retained"):
                     update_snapshot(project, "123456", detailed_snapshot("NEW"), saved)
 
@@ -660,6 +678,167 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             self.assertEqual(resumed["revision"], 1)
             recovered = update_snapshot(project, "123456", detailed_snapshot("RECOVERED"), saved)
             self.assertEqual(recovered["revision"], 2)
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle backend regression")
+    def test_windows_snapshot_directory_is_rejected_as_a_special_file(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-windows-special-") as tmp:
+            project = self.make_project(Path(tmp))
+            saved = create_snapshot(project, "windows-special", detailed_snapshot("regular"))
+            snapshot_path = Path(saved["path"])
+            snapshot_path.unlink()
+            snapshot_path.mkdir()
+
+            with self.assertRaisesRegex(snapshot_tool.SnapshotError, "regular file|securely open"):
+                snapshot_tool.resume_snapshot(project, PROJECT_SLUG, "windows-special")
+
+    @unittest.skipUnless(os.name == "nt", "Windows named-mutex regression")
+    def test_windows_concurrent_cas_update_commits_exactly_one_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-windows-cas-") as tmp:
+            project = self.make_project(Path(tmp))
+            first = create_snapshot(project, "windows-cas", detailed_snapshot("first"))
+            candidates = [detailed_snapshot("candidate-a"), detailed_snapshot("candidate-b")]
+            authorizations = [
+                prepare_managed_snapshot(project, "windows-cas", candidate)
+                for candidate in candidates
+            ]
+
+            def attempt(index: int) -> dict[str, object] | str:
+                try:
+                    return snapshot_tool.save_snapshot(
+                        project,
+                        PROJECT_SLUG,
+                        "windows-cas",
+                        candidates[index],
+                        authorization=authorizations[index],
+                        expected_revision=first["revision"],
+                        expected_digest=first["digest"],
+                    )
+                except snapshot_tool.SnapshotError as exc:
+                    return str(exc)
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                outcomes = list(executor.map(attempt, (0, 1)))
+
+            committed = [item for item in outcomes if isinstance(item, dict)]
+            conflicts = [item for item in outcomes if isinstance(item, str)]
+            self.assertEqual(len(committed), 1)
+            self.assertEqual(len(conflicts), 1)
+            self.assertRegex(conflicts[0], "CAS conflict|changed")
+            resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG, "windows-cas")
+            self.assertEqual(resumed["revision"], 2)
+            self.assertIn(resumed["snapshot"]["goal"], {
+                candidates[0]["goal"],
+                candidates[1]["goal"],
+            })
+            self.assertEqual(
+                [item.name for item in Path(resumed["path"]).parent.iterdir()],
+                ["current-context.md"],
+            )
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle backend regression")
+    def test_windows_verified_parent_ignores_cached_path_for_list_and_replace(self) -> None:
+        backend = snapshot_tool.windows_storage
+        with tempfile.TemporaryDirectory(prefix="project-context-windows-anchor-") as tmp:
+            base = Path(tmp)
+            anchored = base / "anchored"
+            external = base / "external"
+            anchored.mkdir()
+            external.mkdir()
+            (external / "external-marker").write_bytes(b"external")
+            handle, _ = backend.open_root(anchored, create_files=True)
+            try:
+                descriptor = backend.create_regular_temp(handle, ".snapshot.tmp")
+                try:
+                    os.write(descriptor, b"anchored")
+                    os.fsync(descriptor)
+                finally:
+                    os.close(descriptor)
+
+                handle.path = external
+                self.assertEqual(backend.list_directory(handle), [".snapshot.tmp"])
+                backend.replace_child(handle, ".snapshot.tmp", "current-context.md")
+            finally:
+                backend.close_directory(handle)
+
+            self.assertEqual((anchored / "current-context.md").read_bytes(), b"anchored")
+            self.assertEqual(
+                [item.name for item in external.iterdir()],
+                ["external-marker"],
+            )
+
+    @unittest.skipUnless(os.name == "nt", "Windows least-privilege regression")
+    def test_windows_read_only_directory_access_excludes_mutation_rights(self) -> None:
+        backend = snapshot_tool.windows_storage
+        mutation = (
+            backend.FILE_ADD_FILE
+            | backend.FILE_ADD_SUBDIRECTORY
+            | backend.FILE_DELETE_CHILD
+        )
+        read_access = backend._directory_access()
+        directory_create_access = backend._directory_access(create_children=True)
+        file_create_access = backend._directory_access(create_files=True)
+        self.assertEqual(read_access & mutation, 0)
+        self.assertEqual(directory_create_access & mutation, backend.FILE_ADD_SUBDIRECTORY)
+        self.assertEqual(file_create_access & mutation, backend.FILE_ADD_FILE)
+
+        with tempfile.TemporaryDirectory(prefix="project-context-windows-flush-") as tmp:
+            handle, _ = backend.open_root(Path(tmp), create_files=True)
+            try:
+                backend.flush_directory(handle)
+            finally:
+                backend.close_directory(handle)
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle cleanup regression")
+    def test_windows_delete_open_closes_handle_when_identity_query_fails(self) -> None:
+        backend = snapshot_tool.windows_storage
+        with tempfile.TemporaryDirectory(prefix="project-context-windows-handle-") as tmp:
+            directory = Path(tmp)
+            handle, _ = backend.open_root(directory, create_files=True)
+            raw = None
+            try:
+                descriptor = backend.create_regular_temp(handle, ".snapshot.tmp")
+                os.close(descriptor)
+                with mock.patch.object(
+                    backend,
+                    "stat_handle",
+                    side_effect=OSError("injected identity query failure"),
+                ):
+                    with self.assertRaisesRegex(OSError, "identity query"):
+                        backend._open_delete_handle(handle, ".snapshot.tmp")
+                raw = backend._open_delete_handle(handle, ".snapshot.tmp")
+            finally:
+                if raw is not None:
+                    backend.kernel32.CloseHandle(backend.wintypes.HANDLE(raw))
+                backend.close_directory(handle)
+
+    @unittest.skipUnless(os.name == "nt", "Windows cross-process mutex regression")
+    def test_windows_named_mutex_serializes_another_process(self) -> None:
+        backend = snapshot_tool.windows_storage
+        backend_path = TOOL.parent / "windows_snapshot_storage.py"
+        key = f"cross-process-{os.getpid()}-{id(self)}"
+        child_code = (
+            "import importlib.util,sys;"
+            "spec=importlib.util.spec_from_file_location('mutex_backend',sys.argv[1]);"
+            "module=importlib.util.module_from_spec(spec);"
+            "sys.modules['mutex_backend']=module;spec.loader.exec_module(module);"
+            "lock=module.acquire_mutex(('cross-process',sys.argv[2]));"
+            "print('acquired',flush=True);module.release_mutex(lock)"
+        )
+        lock = backend.acquire_mutex(("cross-process", key))
+        process = subprocess.Popen(
+            [sys.executable, "-c", child_code, str(backend_path), key],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                process.wait(timeout=0.25)
+        finally:
+            backend.release_mutex(lock)
+        stdout, stderr = process.communicate(timeout=5)
+        self.assertEqual(process.returncode, 0, stderr)
+        self.assertIn("acquired", stdout)
 
     def test_cross_account_environment_never_changes_storage_or_resume(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-account-") as tmp:
@@ -850,9 +1029,9 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             project = self.make_project(base)
             external = base / "external"
             external.mkdir()
-            (project / "codex_context").symlink_to(external, target_is_directory=True)
+            make_directory_link(project / "codex_context", external)
 
-            with self.assertRaisesRegex(snapshot_tool.SnapshotError, "symlink"):
+            with self.assertRaisesRegex(snapshot_tool.SnapshotError, "symlink|reparse"):
                 create_snapshot(project, "123456", detailed_snapshot("拒绝逃逸"))
             self.assertEqual(list(external.iterdir()), [])
 
@@ -1060,7 +1239,10 @@ class ProjectContextSnapshotTests(unittest.TestCase):
     def test_platform_without_secure_dir_fd_primitives_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-platform-") as tmp:
             project = self.make_project(Path(tmp))
-            with mock.patch.object(snapshot_tool, "fcntl", None):
+            with (
+                mock.patch.object(snapshot_tool, "windows_storage", None),
+                mock.patch.object(snapshot_tool, "fcntl", None),
+            ):
                 with self.assertRaisesRegex(snapshot_tool.SnapshotError, "unsupported secure snapshot platform"):
                     create_snapshot(project, "123456", detailed_snapshot("unsupported"))
             self.assertFalse((project / "codex_context").exists())
@@ -1073,7 +1255,10 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 return False
             return real_hasattr(target, name)
 
-        with mock.patch("builtins.hasattr", side_effect=hide_o_nonblock):
+        with (
+            mock.patch.object(snapshot_tool, "windows_storage", None),
+            mock.patch("builtins.hasattr", side_effect=hide_o_nonblock),
+        ):
             with self.assertRaisesRegex(
                 snapshot_tool.SnapshotError,
                 "O_NONBLOCK",
@@ -1487,9 +1672,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 candidate,
                 authorization=authorization,
                 expected_revision=1,
-                expected_digest=hashlib.sha256(
-                    legacy_content.encode("utf-8")
-                ).hexdigest(),
+                expected_digest=resumed["digest"],
             )
             self.assertEqual(upgraded["revision"], 2)
             upgraded_envelope = snapshot_tool.parse_markdown(
@@ -1721,20 +1904,14 @@ class ProjectContextSnapshotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="project-context-fsync-eio-") as tmp:
             project = self.make_project(Path(tmp))
             first = create_snapshot(project, "123456", detailed_snapshot("first"))
-            real_fsync = os.fsync
-            calls = 0
-
-            def fail_second_fsync(descriptor: int) -> None:
-                nonlocal calls
-                calls += 1
-                if calls == 2:
-                    raise OSError(errno.EIO, "injected directory fsync failure")
-                real_fsync(descriptor)
-
-            with mock.patch.object(snapshot_tool.os, "fsync", side_effect=fail_second_fsync):
+            with mock.patch.object(
+                snapshot_tool,
+                "_fsync_directory_fd",
+                side_effect=OSError(errno.EIO, "injected directory fsync failure"),
+            ) as flush:
                 with self.assertRaisesRegex(snapshot_tool.SnapshotError, "durability|fsync|indeterminate"):
                     update_snapshot(project, "123456", detailed_snapshot("second"), first)
-            self.assertGreaterEqual(calls, 2)
+            flush.assert_called_once()
             self.assertTrue(
                 snapshot_tool.validate_snapshots(project, PROJECT_SLUG, "123456")["valid"]
             )
@@ -1743,9 +1920,11 @@ class ProjectContextSnapshotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="project-context-parent-fsync-") as tmp:
             project = self.make_project(Path(tmp))
             with mock.patch.object(
-                snapshot_tool.os,
-                "fsync",
-                side_effect=OSError(errno.EIO, "injected parent directory fsync failure"),
+                snapshot_tool,
+                "_fsync_directory_fd",
+                side_effect=snapshot_tool.SnapshotError(
+                    "injected parent directory fsync failure; durability is indeterminate"
+                ),
             ):
                 with self.assertRaisesRegex(snapshot_tool.SnapshotError, "durability|fsync|indeterminate"):
                     create_snapshot(project, "123456", detailed_snapshot("must-not-report-saved"))
@@ -2117,13 +2296,13 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             external_state.parent.mkdir(parents=True)
             external_state.write_bytes(managed_workflow_state_bytes())
             artifact_root = project / "codex_artifact"
-            artifact_root.symlink_to(external, target_is_directory=True)
+            make_directory_link(artifact_root, external)
             binding = managed_workflow_binding(
                 state_sha256=hashlib.sha256(external_state.read_bytes()).hexdigest(),
             )
             with self.assertRaisesRegex(
                 snapshot_tool.SnapshotError,
-                "managed_workflow.state_relative_path|symlink|escape",
+                "managed_workflow.state_relative_path|symlink|reparse|escape",
             ):
                 create_snapshot(
                     project,
@@ -2311,6 +2490,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                     "task-managed-bounds",
                 )
 
+    @unittest.skipUnless(os.name == "posix", "direct dir_fd race probe is POSIX-specific")
     def test_managed_workflow_state_rejects_basename_swap_during_ancestor_revalidation(
         self,
     ) -> None:
@@ -2356,6 +2536,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 os.close(root_fd)
             self.assertEqual(calls, directory_count * 2)
 
+    @unittest.skipUnless(os.name == "posix", "direct dir_fd race probe is POSIX-specific")
     def test_managed_workflow_state_rejects_in_place_mutation_during_read(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-managed-state-mutate-") as tmp:
             project = self.make_project(Path(tmp))
@@ -2405,6 +2586,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 os.close(root_fd)
             self.assertTrue(mutated)
 
+    @unittest.skipUnless(os.name == "posix", "direct dir_fd race probe is POSIX-specific")
     def test_managed_workflow_state_closes_child_fd_when_revalidation_fails(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-managed-state-fd-") as tmp:
             project = self.make_project(Path(tmp))
@@ -2570,12 +2752,14 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             external = base / "external"
             external.mkdir()
             (external / "raw.log").write_text("raw", encoding="utf-8")
-            (project / "codex_artifact").symlink_to(external, target_is_directory=True)
+            make_directory_link(project / "codex_artifact", external)
             snapshot = {
                 **detailed_snapshot("symlink-evidence"),
                 "evidence_links": ["codex_artifact/raw.log"],
             }
-            with self.assertRaisesRegex(snapshot_tool.SnapshotError, "symlink|evidence_links|escape"):
+            with self.assertRaisesRegex(
+                snapshot_tool.SnapshotError, "symlink|reparse|evidence_links|escape"
+            ):
                 create_snapshot(project, "123456", snapshot)
             self.assertFalse((project / "codex_context").exists())
 
@@ -2765,7 +2949,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 "--snapshot-json",
                 json.dumps(detailed_snapshot("B"), ensure_ascii=False),
             ]
-            real_listdir = os.listdir
+            real_listdir = snapshot_tool._list_directory
             writer: subprocess.Popen[str] | None = None
 
             def race_listdir(path: object) -> list[str]:
@@ -2783,7 +2967,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                     writer.wait(timeout=1.0)
                 return entries
 
-            with mock.patch.object(snapshot_tool.os, "listdir", side_effect=race_listdir):
+            with mock.patch.object(snapshot_tool, "_list_directory", side_effect=race_listdir):
                 resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
 
             self.assertEqual(resumed["task_id"], "task-a")

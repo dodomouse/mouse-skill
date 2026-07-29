@@ -19,6 +19,44 @@
 
 ## 变更
 
+### 2026-07-29 — Wizard 3.11 / Task Context 0.17 Windows canonical v4 安全存储
+
+```yaml
+commit: 尚未提交（用户未要求 commit）
+scope_session: c2a79b3d3eda4b2ab55e426d278e7882
+change_scope:
+  - canonical v4 snapshot Windows 安全存储 adapter
+  - project_context_snapshot 平台分派、CRLF 兼容和句柄生命周期
+  - Windows junction/reparse、special-file、CAS 并发与原子替换回归
+  - Task Context/Wizard 版本、capability、registry 与使用文档
+map_impact:
+  CODE_STRUCTURE_MAP.md:
+    - 新增 windows_snapshot_storage.py 组件、依赖和平台分派事实
+  CODE_LOGIC_MAP.md:
+    - 新增 Windows verified-parent handle、reparse rejection、named mutex 与 handle-based atomic rename 链
+  BUSINESS_FUNCTION_MAP.md:
+    - F03 与 CurrentSnapshot 从 POSIX-only 扩展为 POSIX/Windows 平台原生 fail-closed 存储
+verification:
+  - py -3 test\test_project_context_snapshot.py
+  - py -3 scripts\run_task_context_selftest.py
+  - py -3 scripts\validate_skills.py
+  - py -3 scripts\wuyong_skill_versions.py verify
+  - py -3 scripts\validate_skill_capabilities.py
+  - py -3 scripts\build_internal_module_registry.py --check
+  - py -3 scripts\build_skill_capability_registry.py --check
+  - py -3 scripts\run_all_checks_protected.py --mode quick
+result:
+  targeted: PASS（67 项 Task Context 测试通过，8 项 POSIX-only probe 按平台跳过；Task Context selftest PASS）
+  registry_and_capability: PASS
+  independent_security_review: NO FINDINGS
+  quick_gate: FAIL（70 PASS / 2 SKIP / 3 FAIL）
+  quick_gate_failures:
+    - task-init-selftest：Windows symlink privilege WinError 1314，与本次快照 diff 无关
+    - wizard-runtime-persistence-selftest：既有 workflow bridge 明确仍为 POSIX-only secure control-file reader
+    - decision-gate-selftest：既有 stale-lock probe 返回 Decision state lock timeout
+  scope_decision: 三项 quick failure 均不修改本次 canonical snapshot 路径，作为范围外既有 Windows 缺口记录
+```
+
 ### 2026-07-28 — Wizard 3.10 新分支不可询问与 PR 创建永久阻断
 
 ```yaml
