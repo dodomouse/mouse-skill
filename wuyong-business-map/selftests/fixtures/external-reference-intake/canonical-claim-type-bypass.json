@@ -1,0 +1,23 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-type-bypass",
+    "title": "Canonical claim type bypass",
+    "source_type": "article",
+    "source_scope": "public",
+    "usage_scope": "reference_only",
+    "evidence_level": "secondary",
+    "review_status": "reviewed",
+    "fetch_status": "fetched"
+  },
+  "claims": [{
+    "claim_id": ["claim-type-bypass"],
+    "claim_type": "concept",
+    "source_ids": [17],
+    "review_status": ["reviewed"]
+  }],
+  "adoption": {
+    "decision": "metadata_only",
+    "requested_assets": ["metadata"]
+  }
+}

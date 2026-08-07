@@ -64,8 +64,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "slice_id",
-        "slice_contract_hash",
+        "admission_id",
+        "admission_contract_hash",
         "policy_decision_id",
         "verifier_id",
         "oracle_id",
@@ -89,8 +89,8 @@
         "budget_envelope_sha256"
       ],
       "properties": {
-        "slice_id": {"type": "string", "minLength": 1},
-        "slice_contract_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "admission_id": {"type": "string", "minLength": 1},
+        "admission_contract_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "policy_decision_id": {"type": "string", "minLength": 1},
         "verifier_id": {"type": "string", "minLength": 1},
         "oracle_id": {"type": "string", "minLength": 1},
@@ -203,7 +203,7 @@
     "status": {
       "enum": [
         "ready",
-        "running_maker",
+        "running_attempt",
         "retry_scheduled",
         "budget_exhausted",
         "circuit_open",

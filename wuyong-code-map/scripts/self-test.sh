@@ -32,6 +32,9 @@ require_file "VERSION"
 require_file "README.md"
 require_file "skill.capability.json"
 require_file "scripts/code_map.py"
+require_file "scripts/frontend_source_map_validate.py"
+require_file "scripts/frontend_source_map_selftest.py"
+require_file "templates/frontend-source-map.schema.json"
 require_file "scripts/project_scan_plan.py"
 require_file "scripts/project_scan_result.py"
 require_file "scripts/extract_structure.py"
@@ -126,6 +129,7 @@ if [[ -n "$python_cmd" ]]; then
   "$python_cmd" "$repo_dir/scripts/run_code_map_static_graph_builder_selftest.py" >/dev/null || fail "scripts/run_code_map_static_graph_builder_selftest.py failed"
   "$python_cmd" "$repo_dir/scripts/run_code_map_review_update_diff_selftest.py" >/dev/null || fail "scripts/run_code_map_review_update_diff_selftest.py failed"
   "$python_cmd" "$repo_dir/scripts/run_code_map_full_flow_selftest.py" >/dev/null || fail "scripts/run_code_map_full_flow_selftest.py failed"
+  "$python_cmd" "$skill_dir/scripts/frontend_source_map_selftest.py" >/dev/null || fail "frontend_source_map_selftest.py failed"
 else
   fail "python3 or python is required for JSON validation"
 fi

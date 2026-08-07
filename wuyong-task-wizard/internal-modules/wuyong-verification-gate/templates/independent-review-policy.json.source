@@ -1,0 +1,72 @@
+{
+  "schema_version": "wuyong-independent-review-policy/v1",
+  "owner": "wuyong-verification-gate",
+  "match_mode": "substring_casefold",
+  "triggers": [
+    {
+      "id": "public_api",
+      "intent_markers": ["public api", "public_api", "公共 api", "公共接口", "公开接口"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "protocol",
+      "intent_markers": ["protocol", "协议"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "persistence_format",
+      "intent_markers": ["persistence format", "persistent format", "持久化格式"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "security",
+      "intent_markers": ["security", "安全边界", "安全逻辑", "安全机制"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "authentication",
+      "intent_markers": ["authentication", "authenticate", "身份认证", "登录认证", "认证逻辑"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "authorization",
+      "intent_markers": ["authorization", "permission", "访问控制", "权限", "授权逻辑"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "concurrency",
+      "intent_markers": ["concurrency", "concurrent", "并发"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "resource_lifecycle",
+      "intent_markers": ["resource lifecycle", "资源生命周期"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "state_machine",
+      "intent_markers": ["state machine", "状态机"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "data_migration",
+      "intent_markers": ["data migration", "数据迁移"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "broad_cross_module_refactor",
+      "intent_markers": ["broad cross-module refactor", "cross-module refactor", "广泛跨模块重构", "大范围跨模块重构"],
+      "primary_route_ids": []
+    },
+    {
+      "id": "release_or_merge_readiness",
+      "intent_markers": ["release readiness", "merge readiness", "发布准备", "合并准备"],
+      "primary_route_ids": ["publish.push"]
+    },
+    {
+      "id": "explicit_user_request",
+      "intent_markers": ["independent review", "code review", "review this", "独立 review", "独立审查", "代码 review", "代码审查"],
+      "primary_route_ids": []
+    }
+  ]
+}

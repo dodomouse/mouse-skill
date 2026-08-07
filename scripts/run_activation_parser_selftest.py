@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Validate activation normalization for the strong-model wizard."""
+# Generated working copy: scripts/run_activation_parser_selftest.py
+"""Source of truth for the generated activation-parser selftest working copy."""
 
 from __future__ import annotations
 
@@ -11,23 +12,45 @@ from types import ModuleType
 ROOT = Path(__file__).resolve().parent.parent
 ROOT_PARSER = ROOT / "scripts" / "parse_task_wizard_activation.py"
 WIZARD_PARSER = ROOT / "wuyong-task-wizard" / "scripts" / "parse_task_wizard_activation.py"
-ACTIVATION_TARGETS = {
-    "wuyong-task-wizard": ("task-wizard", None, None),
-    "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map", None),
-    "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map", None),
-    "wuyong-check-version": ("task-wizard+route_modifier=check-version", "check-version", None),
+
+CANONICAL_TARGETS = {
+    "wuyong-task-wizard": ("task-wizard", []),
+    "wuyong-code-map": ("task-wizard+route_modifier=code-map", ["code-map"]),
+    "wuyong-business-map": (
+        "task-wizard+route_modifier=business-map",
+        ["business-map"],
+    ),
     "wuyong-task-resume": (
         "task-wizard+route_modifier=project-resume",
-        "project-resume",
-        None,
+        ["project-resume"],
     ),
     "wuyong-workflow-runtime": (
         "task-wizard+route_modifier=workflow-runtime",
-        "workflow-runtime",
-        None,
+        ["workflow-runtime"],
     ),
-    "wuyong-loop-task": ("task-wizard+route_modifier=bounded-loop", "bounded-loop", None),
-    "wuyong-habit-ultra": ("task-wizard+habit_profile=ultra", None, "ultra"),
+}
+LEGACY_ALIASES = {
+    "wuyong-habit-ultra": {
+        "execution_preference": "parallel-independent",
+        "parallelize_only_independent_work": True,
+    },
+    "wuyong-habit-full": {
+        "execution_preference": "managed-when-needed",
+        "parallelize_only_independent_work": False,
+    },
+    "wuyong-habit-lite": {
+        "execution_preference": "direct",
+        "parallelize_only_independent_work": False,
+    },
+    "wuyong-loop-task": {
+        "requested_modifiers": ["bounded-recovery"],
+        "runtime": "wuyong-workflow-runtime",
+        "runtime_admission_required": True,
+    },
+    "wuyong-check-version": {
+        "requested_modifiers": ["skill-maintenance.version-audit"],
+        "runtime": "wuyong-skill-maintenance",
+    },
 }
 
 
@@ -44,71 +67,76 @@ def main() -> int:
     problems: list[str] = []
     root = load_parser(ROOT_PARSER, "root_activation_parser")
     packaged = load_parser(WIZARD_PARSER, "packaged_activation_parser")
-    if ROOT_PARSER.read_bytes() != WIZARD_PARSER.read_bytes():
-        problems.append("root and packaged activation parsers must be byte-identical")
+    root_source = ROOT_PARSER.read_text(encoding="utf-8")
+    packaged_source = WIZARD_PARSER.read_text(encoding="utf-8")
+    if "_CANONICAL_PARSER" not in root_source or "spec_from_file_location" not in root_source:
+        problems.append("repository activation parser must delegate to the installable canonical parser")
+    if "legacy-invocation-map.json" not in packaged_source or "internal-modules" not in packaged_source:
+        problems.append("installable canonical parser must resolve its skill-local legacy map")
+    if "_ROOT_PARSER" in packaged_source:
+        problems.append("installable canonical parser must not depend on repository-root scripts")
 
-    for name, (target, _, _) in ACTIVATION_TARGETS.items():
+    for name, (target, modifiers) in CANONICAL_TARGETS.items():
         result = root.parse_activation_text(f"${name}")
         if result.get("canonical_entry") != "wuyong-task-wizard":
             problems.append(f"{name}: canonical entry mismatch")
         records = result.get("normalization_records", [])
-        if not records or records[0].get("normalization_target") != target:
+        if len(records) != 1 or records[0].get("normalization_target") != target:
             problems.append(f"{name}: normalization target mismatch")
+        if result.get("requested_modifiers") != modifiers:
+            problems.append(f"{name}: modifier mismatch")
 
-    combined = root.parse_activation_text("$wuyong-workflow-runtime $wuyong-habit-ultra")
+    for name, expected in LEGACY_ALIASES.items():
+        result = root.parse_activation_text(f"${name}")
+        if result.get("canonical_entry") != "wuyong-task-wizard":
+            problems.append(f"{name}: legacy alias must normalize to Wizard")
+        if result.get("legacy_aliases") != [name]:
+            problems.append(f"{name}: legacy alias identity mismatch")
+        if result.get("normalization_status") != "legacy-normalized":
+            problems.append(f"{name}: legacy alias status mismatch")
+        if result.get("runtime_artifact_created") is not False:
+            problems.append(f"{name}: normalization must not create runtime artifacts")
+        records = result.get("normalization_records", [])
+        if len(records) != 1 or records[0].get("loaded_components") != []:
+            problems.append(f"{name}: normalization must load no removed component")
+        if records and records[0].get("normalization_target") != "wuyong-task-wizard":
+            problems.append(f"{name}: legacy target must be Wizard")
+        for key, expected_value in expected.items():
+            if result.get(key) != expected_value:
+                problems.append(
+                    f"{name}: expected {key}={expected_value!r}, "
+                    f"got {result.get(key)!r}"
+                )
+
+    combined = root.parse_activation_text(
+        "$wuyong-workflow-runtime $wuyong-habit-ultra"
+    )
     if combined.get("requested_modifiers") != ["workflow-runtime"]:
         problems.append("combined workflow call must retain workflow-runtime modifier")
-    if combined.get("requested_habit_profile") != "ultra":
-        problems.append("combined workflow call must retain ultra profile")
-
-    resume = root.parse_activation_text("$wuyong-task-wizard 123456")
-    if resume.get("task_no") != "123456" or resume.get("task_no_source") != "positional":
-        problems.append("six-digit resume task number was not retained")
+    if combined.get("execution_preference") != "parallel-independent":
+        problems.append("combined workflow call must retain normalized parallel preference")
+    if any(
+        record.get("loaded_components")
+        for record in combined.get("normalization_records", [])
+    ):
+        problems.append("combined workflow call must not load a legacy component")
 
     project_resume = root.parse_activation_text("$wuyong-task-resume task-alpha")
-    if project_resume.get("requested_modifiers") != ["project-resume"]:
-        problems.append("project resume alias must normalize to project-resume")
-    if project_resume.get("canonical_entry") != "wuyong-task-wizard":
-        problems.append("project resume alias must return to the canonical wizard")
     if project_resume.get("task_id") != "task-alpha":
         problems.append("project resume alias must retain its explicit safe task_id")
     if project_resume.get("task_id_source") != "project-resume-positional":
-        problems.append("project resume task_id must identify its public alias source")
+        problems.append("project resume task_id must identify its alias source")
     if project_resume.get("activation_error") is not None:
-        problems.append("valid project resume syntax must not report an activation error")
-    if project_resume.get("unknown_flags") != []:
-        problems.append("public project resume alias must not require wrapper implementation flags")
+        problems.append("valid project resume syntax must remain accepted")
 
-    numeric_project_resume = root.parse_activation_text("$wuyong-task-resume 123456")
-    if numeric_project_resume.get("task_id") != "123456":
-        problems.append("numeric project resume task_id must remain project-local")
-    for legacy_field in (
-        "task_no",
-        "task_no_source",
-        "yongcodex_task_no",
-        "aiskill_task_no",
-    ):
-        if numeric_project_resume.get(legacy_field) is not None:
-            problems.append(
-                f"numeric project resume must clear legacy field {legacy_field}"
-            )
-    if numeric_project_resume.get("requested_modifiers") != ["project-resume"]:
-        problems.append("numeric project resume must retain only project-resume routing")
+    numeric_resume = root.parse_activation_text("$wuyong-task-resume 123456")
+    if numeric_resume.get("task_id") != "123456":
+        problems.append("numeric project resume id must remain project-local")
+    for legacy_field in ("task_no", "task_no_source", "yongcodex_task_no", "aiskill_task_no"):
+        if legacy_field in numeric_resume:
+            problems.append(f"project resume must not expose legacy field {legacy_field}")
 
-    implicit_project_resume = root.parse_activation_text("$wuyong-task-resume")
-    if implicit_project_resume.get("task_id") is not None:
-        problems.append("project resume alias without task_id must retain canonical selection")
-    if implicit_project_resume.get("activation_error") is not None:
-        problems.append("project resume alias without task_id must remain valid")
-
-    longest_task_id = "t" + ("a" * 79)
-    longest_project_resume = root.parse_activation_text(
-        f"$wuyong-task-resume {longest_task_id}"
-    )
-    if longest_project_resume.get("task_id") != longest_task_id:
-        problems.append("project resume alias must accept the canonical 80-character task_id")
-
-    invalid_project_resumes = {
+    invalid_resumes = {
         "$wuyong-task-resume ../task-alpha": "project-resume-invalid-task-id",
         "$wuyong-task-resume task-alpha.": "project-resume-invalid-task-id",
         "$wuyong-task-resume CON": "project-resume-invalid-task-id",
@@ -116,52 +144,40 @@ def main() -> int:
             "project-resume-unexpected-arguments"
         ),
         "$wuyong-task-resume task-alpha extra": "project-resume-unexpected-arguments",
-        "$wuyong-task-resume task-alpha $wuyong-workflow-runtime": (
-            "project-resume-unexpected-arguments"
-        ),
     }
-    for text, expected_error in invalid_project_resumes.items():
-        invalid = root.parse_activation_text(text)
-        if invalid.get("activation_error") != expected_error:
-            problems.append(
-                f"{text!r}: expected activation_error={expected_error!r}, "
-                f"got {invalid.get('activation_error')!r}"
-            )
-        if invalid.get("canonical_entry") is not None:
-            problems.append(f"{text!r}: invalid project resume syntax must fail closed")
-        if invalid.get("task_id") is not None:
-            problems.append(f"{text!r}: invalid project resume syntax must not retain task_id")
-        if invalid.get("requested_modifiers"):
-            problems.append(f"{text!r}: invalid project resume syntax must not route a modifier")
-        if invalid.get("normalization_status") != "blocked":
-            problems.append(f"{text!r}: invalid project resume syntax must report blocked")
+    for text, expected_error in invalid_resumes.items():
+        result = root.parse_activation_text(text)
+        if result.get("activation_error") != expected_error:
+            problems.append(f"{text!r}: activation error mismatch")
+        if result.get("canonical_entry") is not None:
+            problems.append(f"{text!r}: invalid resume must fail closed")
+        if result.get("normalization_status") != "blocked":
+            problems.append(f"{text!r}: invalid resume must report blocked")
 
     legacy = root.parse_activation_text("使用 Superpowers 完成任务")
-    expected_legacy = {
+    for key, expected in {
         "legacy_request": "superpowers",
         "normalized_to": "wizard-strict-execution",
         "external_provider_called": False,
-    }
-    for key, expected in expected_legacy.items():
+        "canonical_entry": "wuyong-task-wizard",
+    }.items():
         if legacy.get(key) != expected:
-            problems.append(f"legacy normalization {key}: expected {expected!r}")
-    if legacy.get("canonical_entry") != "wuyong-task-wizard":
-        problems.append("legacy request must enter the canonical wizard")
-    if "支持已移除" not in str(legacy.get("legacy_notice") or ""):
-        problems.append("legacy request must expose the removal notice")
+            problems.append(f"legacy request {key} mismatch")
+    if root.parse_activation_text("不要使用 Superpowers，直接修复").get(
+        "legacy_request"
+    ) is not None:
+        problems.append("negative Superpowers wording must not activate legacy handling")
 
-    negative = root.parse_activation_text("不要使用 Superpowers，直接修复")
-    if negative.get("legacy_request") is not None:
-        problems.append("negative Superpowers wording must not create a legacy request")
+    for removed in ("wuyong-optimize-test", "wuyong-unknown-skill"):
+        if root.parse_activation_text(f"${removed}").get("canonical_entry") is not None:
+            problems.append(f"{removed}: unknown/retired skill must not activate Wizard")
 
-    removed_test_skill = root.parse_activation_text("$wuyong-optimize-test")
-    if removed_test_skill.get("canonical_entry") is not None:
-        problems.append("removed test skill must not remain a public activation target")
-
-    unknown = root.parse_activation_text("$wuyong-unknown-skill")
-    if unknown.get("canonical_entry") is not None:
-        problems.append("unknown skill must not enter the wizard")
-    if packaged.parse_activation_text("使用 Superpowers 完成任务") != legacy:
+    representative = (
+        "$wuyong-loop-task $wuyong-habit-lite verify bounded recovery"
+    )
+    if packaged.parse_activation_text(representative) != root.parse_activation_text(
+        representative
+    ):
         problems.append("packaged parser result differs from root parser")
 
     if problems:

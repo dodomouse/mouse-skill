@@ -16,8 +16,8 @@ CANONICAL = (
 RUNTIME = (
     ROOT
     / "wuyong-task-wizard"
-    / "internal-modules"
-    / "wuyong-runtime-foundation"
+    / "internal-runtime"
+    / "foundation"
     / "assets"
     / "runtime"
 )

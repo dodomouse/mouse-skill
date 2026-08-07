@@ -1,39 +1,35 @@
 #!/usr/bin/env python3
+# Generated working copy: scripts/run_runtime_foundation_selftest.py
+"""Source of truth for the generated internal foundation selftest wrapper."""
+
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNTIME_FOUNDATION_ROOT = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-runtime-foundation"
+FOUNDATION = ROOT / "wuyong-task-wizard" / "internal-runtime" / "foundation"
+TESTS = (
+    FOUNDATION / "selftests" / "test_runtime_contract.py",
+    FOUNDATION / "selftests" / "test_project_runtime_init.py",
+)
 
 
 def main() -> int:
-    if os.name == "nt":
-        powershell = shutil.which("pwsh") or shutil.which("powershell")
-        if powershell is None:
-            print("SKIP runtime foundation selftest: pwsh/powershell unavailable")
-            return 0
-        command = [
-            powershell,
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(RUNTIME_FOUNDATION_ROOT / "scripts" / "self-test.ps1"),
-        ]
-    else:
-        bash = shutil.which("bash")
-        if bash is None:
-            print("SKIP runtime foundation selftest: bash unavailable")
-            return 0
-        command = [bash, str(RUNTIME_FOUNDATION_ROOT / "scripts" / "self-test.sh")]
-    completed = subprocess.run(command, cwd=ROOT, text=True)
-    return completed.returncode
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    for test in TESTS:
+        if not test.is_file():
+            print(f"FAIL runtime-foundation-selftest: missing {test}")
+            return 1
+        completed = subprocess.run([sys.executable, str(test)], cwd=ROOT, env=env)
+        if completed.returncode != 0:
+            return int(completed.returncode)
+    print("PASS runtime-foundation-selftest")
+    return 0
 
 
 if __name__ == "__main__":

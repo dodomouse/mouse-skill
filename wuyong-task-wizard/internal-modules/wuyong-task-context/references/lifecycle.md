@@ -9,8 +9,8 @@
 - `blocked`：必要的 Slice、Policy、Path 或安全原语缺失；失败且零写，不得尝试降级
   写入其他 root。`route-not-ok` 同样是失败且零写，不能转成 `not-required` 或成功 no-op。
 
-route 名称和任务规模不能单独把状态推进到 `admitted`。尤其
-`large-playdown` / `takeover` 的 control-only 或 blocked 路径仍然零写。
+内部分类名称和任务规模不能单独把状态推进到 `admitted`；所有 control-only 或 blocked
+路径都保持零写。
 
 ## Snapshot States
 
@@ -74,5 +74,5 @@ receipt 本身只是 fail-closed API discipline / accidental-misuse guard，不�
 tamper-resistant security capability；任意同进程 Python introspection 或
 `object.__setattr__` 属信任边界内并可能绕过封装。
 
-旧的全局 task number、lease、resume-card 与 run record 生命周期仅属于显式 legacy
-compatibility，不是新 Managed Workflow 的默认 source of truth。
+旧的全局 task-number、queue、resume-card 与 run-record 生命周期已删除，不得由当前
+Module 读取、写入或恢复。

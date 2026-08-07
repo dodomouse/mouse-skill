@@ -1398,12 +1398,7 @@ def _normalize_scope_contract(
             )
         normalized[field] = values
     if case_sensitive is None:
-        case_sensitive = bool(
-            git_scope.capture_git_snapshot(repository_root).get(
-                "case_sensitive",
-                True,
-            )
-        )
+        case_sensitive = git_scope.repository_case_sensitive(repository_root)
     normalized["case_sensitive"] = case_sensitive
     for index, raw_acceptance in enumerate(
         _list(normalized.get("acceptance"), "acceptance"),
@@ -1952,7 +1947,8 @@ def authorize_expansion(
     try:
         session = git_scope.load_scope_session(scope_session_id, session_root)
         contract = dict(session["scope_contract"])
-        actual_diff = git_scope.calculate_actual_diff(session)
+        file = normalize_path(request.get("file"))
+        actual_diff = git_scope.calculate_target_path_diff(session, file)
     except git_scope.GitScopeError as exc:
         return {
             "status": "blocked",
@@ -1963,7 +1959,6 @@ def authorize_expansion(
         return dict(actual_diff)
     if _legacy_ignored_baseline(actual_diff):
         return _legacy_ignored_block(actual_diff)
-    file = normalize_path(request.get("file"))
     acceptance_id = _text(request.get("acceptance_id"))
     authorization_reference = _text(request.get("authorization_reference"))
     if not authorization_reference:
@@ -2709,26 +2704,30 @@ def authorize_path(
     try:
         session = git_scope.load_scope_session(scope_session_id, session_root)
         contract = dict(session["scope_contract"])
-        actual_diff = git_scope.calculate_actual_diff(session)
+        file = normalize_path(request.get("file"))
+        case_sensitive = bool(session["scope_baseline"].get("case_sensitive", True))
+        key = _path_key(file, case_sensitive=case_sensitive)
+        decision_expanded = any(
+            _path_key(record.get("file"), case_sensitive=case_sensitive) == key
+            for record in _session_scope_expansion_records(session)
+        )
+        actual_diff = (
+            git_scope.calculate_target_path_diff(session, file)
+            if decision_expanded
+            else git_scope.calculate_actual_diff(session)
+        )
     except git_scope.GitScopeError as exc:
         return {"status": "blocked", "reason": "invalid_scope_session", "detail": str(exc)}
     if actual_diff.get("status") != "available":
         return dict(actual_diff)
     if _legacy_ignored_baseline(actual_diff):
         return _legacy_ignored_block(actual_diff)
-    file = normalize_path(request.get("file"))
-    case_sensitive = bool(session["scope_baseline"].get("case_sensitive", True))
-    key = _path_key(file, case_sensitive=case_sensitive)
     actual_keys = {
         _path_key(item, case_sensitive=case_sensitive)
         for item in actual_diff["actual_changed_files"]
     }
     expected = _paths(
         contract, "expected_write_paths", case_sensitive=case_sensitive
-    )
-    decision_expanded = any(
-        _path_key(record.get("file"), case_sensitive=case_sensitive) == key
-        for record in _session_scope_expansion_records(session)
     )
     if key in actual_keys and (
         key not in expected or decision_expanded

@@ -1,171 +1,177 @@
 #!/usr/bin/env python3
-"""Check strong-model routing docs and executable route metadata."""
+"""Check consolidated Wizard routing against executable registries."""
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent.parent
-ROUTES = (
-    "healthcheck",
-    "bugfix",
-    "code-analysis",
-    "small-task",
-    "large-playdown",
-    "takeover",
-    "project-init",
-)
-RETIRED_PROVIDER_WORD = "super" + "powers"
-REMOVED_CAPABILITIES = (
-    "wuyong-bugfix-discipline",
-    "wuyong-diagnose-loop",
-    "wuyong-tdd-slice",
-    "wuyong-change-impact-reviewer",
-    "wuyong-verification-orchestrator",
-    "wuyong-optimize-test",
-)
-REMOVED_PROVIDER_MARKERS = (
-    "TRUSTED_" + "SUPER" + "POWERS",
-    RETIRED_PROVIDER_WORD + "@openai-curated",
-    RETIRED_PROVIDER_WORD + "_enabled",
-    RETIRED_PROVIDER_WORD + "_required",
-    "Method" + "Invocation",
-    "with-" + RETIRED_PROVIDER_WORD,
-    "check-" + RETIRED_PROVIDER_WORD,
-    "plan-" + RETIRED_PROVIDER_WORD + "-install",
-)
+sys.path.insert(0, str(ROOT / "scripts"))
+import wuyong_route_engine as route_engine  # noqa: E402
+from wuyong_skill_sets import DISCOVERABLE_SKILLS, INTERNAL_MODULES  # noqa: E402
+
+
+PUBLIC_SKILLS = {
+    "wuyong-task-wizard",
+    "wuyong-task-resume",
+    "wuyong-code-map",
+    "wuyong-business-map",
+    "wuyong-workflow-runtime",
+}
+INTERNAL_ROUTES = {
+    "wuyong-chrome-access": {"explicit-chrome-access"},
+    "wuyong-diagram-designer": {"diagram"},
+    "wuyong-policy-enforcer": {"high-risk-policy", "publish"},
+    "wuyong-verification-gate": {"verification", "high-risk-review", "publish"},
+    "wuyong-task-context": {"managed-workflow", "project-resume", "resume"},
+    "wuyong-task-init": {"project-init"},
+    "wuyong-artifact-provenance": {
+        "managed-artifact",
+        "explicit-knowledge-proposal",
+        "explicit-correction",
+    },
+    "wuyong-skill-maintenance": {"skill-maintenance", "version-audit"},
+}
+LEGACY_ALIASES = {
+    "wuyong-habit-ultra",
+    "wuyong-habit-full",
+    "wuyong-habit-lite",
+    "wuyong-loop-task",
+}
+RETIRED_CONTROL_COMPONENTS = {
+    "wuyong-operation-guardrails",
+    "wuyong-ci-adapter",
+    "wuyong-codereview",
+    "wuyong-closeout-sync",
+    "wuyong-context-budgeter",
+    "wuyong-evidence-guardian",
+    "wuyong-runtime-trace",
+    "wuyong-task-playdown",
+    "wuyong-slice-contract",
+}
 
 
 def stable_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
+def load_module(path: Path, name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     problems: list[str] = []
     warnings: list[str] = []
-    routing_path = root / "wuyong-task-wizard" / "references" / "routing-matrix.md"
-    coverage_path = root / "wuyong-task-wizard" / "references" / "internal-skill-coverage.md"
-    legacy_path = root / "wuyong-task-wizard" / "references" / "legacy-input-normalization.md"
-    route_engine_path = root / "scripts" / "wuyong_route_engine.py"
-    root_parser_path = root / "scripts" / "parse_task_wizard_activation.py"
-    packaged_parser_path = root / "wuyong-task-wizard" / "scripts" / "parse_task_wizard_activation.py"
-    project_init_selftest_path = root / "scripts" / "run_project_init_routing_selftest.py"
+    wizard = root / "wuyong-task-wizard"
+    registry_path = wizard / "internal-modules" / "registry.json"
+    legacy_path = wizard / "internal-modules" / "legacy-invocation-map.json"
+    root_parser = root / "scripts" / "parse_task_wizard_activation.py"
+    packaged_parser = wizard / "scripts" / "parse_task_wizard_activation.py"
     required = (
-        routing_path,
-        coverage_path,
+        wizard / "SKILL.md",
+        registry_path,
         legacy_path,
-        route_engine_path,
-        root_parser_path,
-        packaged_parser_path,
-        project_init_selftest_path,
+        root_parser,
+        packaged_parser,
+        root / "scripts" / "wuyong_route_engine.py",
     )
     for path in required:
         if not path.is_file():
-            problems.append(f"missing file: {path.relative_to(root).as_posix()}")
+            problems.append(f"missing routing source: {path.relative_to(root).as_posix()}")
     if problems:
         return {"status": "FAIL", "problems": problems, "warnings": warnings}
 
-    routing = routing_path.read_text(encoding="utf-8")
-    coverage = coverage_path.read_text(encoding="utf-8")
-    legacy = legacy_path.read_text(encoding="utf-8")
-    engine = route_engine_path.read_text(encoding="utf-8")
-    parser = root_parser_path.read_text(encoding="utf-8")
-    combined_docs = "\n".join((routing, coverage, legacy))
-    execution_sources = "\n".join((engine, parser))
+    if set(DISCOVERABLE_SKILLS) != PUBLIC_SKILLS:
+        problems.append(f"discoverable skills mismatch: {sorted(DISCOVERABLE_SKILLS)}")
+    if set(INTERNAL_MODULES) != set(INTERNAL_ROUTES):
+        problems.append(f"internal modules mismatch: {sorted(INTERNAL_MODULES)}")
 
-    model_markers = (
-        "minimum_model_class: strong-agentic-coding-model",
-        "gpt-5.6-sol",
-        "stronger-successor-models",
-        "weak_model_compatibility: best-effort",
+    registry = json.loads(registry_path.read_text(encoding="utf-8-sig"))
+    modules = {
+        item.get("module_id"): item
+        for item in registry.get("modules", [])
+        if isinstance(item, dict)
+    }
+    if registry.get("internal_module_count") != len(INTERNAL_ROUTES):
+        problems.append("internal_module_count does not match consolidated registry")
+    for module_id, expected_routes in INTERNAL_ROUTES.items():
+        record = modules.get(module_id)
+        if record is None:
+            problems.append(f"missing internal module: {module_id}")
+            continue
+        if set(record.get("routes", [])) != expected_routes:
+            problems.append(f"{module_id}: route set mismatch")
+        if record.get("public_discoverable") is not False:
+            problems.append(f"{module_id}: internal module became publicly discoverable")
+        for key in ("path", "entry", "capability"):
+            relative = record.get(key)
+            if not isinstance(relative, str) or not (root / relative).exists():
+                problems.append(f"{module_id}: invalid {key}")
+
+    retired = (LEGACY_ALIASES | RETIRED_CONTROL_COMPONENTS) & (
+        set(DISCOVERABLE_SKILLS) | set(INTERNAL_MODULES)
     )
-    for marker in model_markers:
-        if marker not in routing:
-            problems.append(f"routing metadata missing: {marker}")
+    if retired:
+        problems.append(f"retired components remain routable: {sorted(retired)}")
 
-    for marker in (
-        "startup_references_loaded: 0",
-        "default_runtime_artifacts: none",
-        "default_user_confirmations: 0",
-        "default_user_interactions: 0",
-        "max_user_interactions_per_task: 10",
-        "dominant_safe_option: auto_resolve",
-        "plan_output_required: false",
-        "Direct Execution",
-        "Managed Workflow",
-        "Verification Gate",
-        "required_route_skills: []",
-    ):
-        if marker not in combined_docs:
-            problems.append(f"strong-model routing contract missing: {marker}")
+    legacy = json.loads(legacy_path.read_text(encoding="utf-8-sig"))
+    aliases = legacy.get("legacy_aliases", {})
+    if not LEGACY_ALIASES <= set(aliases):
+        problems.append("legacy alias map does not cover the four normalization aliases")
+    if legacy.get("telemetry") != "none":
+        problems.append("legacy normalization must be telemetry-free")
+    if not legacy.get("deprecation", {}).get("review_after"):
+        problems.append("legacy normalization lacks a removal review date")
+    for alias in LEGACY_ALIASES:
+        record = aliases.get(alias, {})
+        if record.get("load_components") != []:
+            problems.append(f"{alias}: alias must not load a retired component")
+        if record.get("create_runtime_artifact") is not False:
+            problems.append(f"{alias}: alias must not create an artifact during normalization")
 
-    for route in ROUTES:
-        if not any(line.startswith(f"| `{route}` |") for line in routing.splitlines()):
-            problems.append(f"routing matrix missing row: {route}")
+    root_parser_source = root_parser.read_text(encoding="utf-8")
+    packaged_source = packaged_parser.read_text(encoding="utf-8")
+    if "_CANONICAL_PARSER" not in root_parser_source or "spec_from_file_location" not in root_parser_source:
+        problems.append("repository activation parser does not delegate to the installable canonical parser")
+    if "legacy-invocation-map.json" not in packaged_source or "internal-modules" not in packaged_source:
+        problems.append("installable canonical parser does not resolve its skill-local legacy map")
+    if "_ROOT_PARSER" in packaged_source:
+        problems.append("installable canonical parser depends on repository-root scripts")
 
-    for marker in (
-        "legacy_request: superpowers",
-        "normalized_to: wizard-strict-execution",
-        "external_provider_called: false",
-        "Superpowers 支持已移除",
-    ):
-        if marker not in legacy:
-            problems.append(f"legacy normalization contract missing: {marker}")
+    direct = route_engine.decide_route(task_intent="direct-task")
+    if direct.get("execution_mode") != "direct-execution":
+        problems.append("ordinary task did not use Direct Execution")
+    if direct.get("required_route_skills") != [] or direct.get("optional_modules") != []:
+        problems.append("ordinary task loaded runtime or optional modules")
+    if direct.get("task_persistence_required") is not False:
+        problems.append("ordinary task unexpectedly requires persistence")
+    if direct.get("runtime_artifacts") != "none":
+        problems.append("ordinary task unexpectedly creates runtime artifacts")
+    if direct.get("startup_references_loaded") != 0:
+        problems.append("ordinary task loads startup references")
 
-    for marker in REMOVED_CAPABILITIES + REMOVED_PROVIDER_MARKERS:
-        if marker in execution_sources:
-            problems.append(f"executable routing source retains removed marker: {marker}")
-    for marker in REMOVED_CAPABILITIES:
-        if marker in combined_docs:
-            problems.append(f"routing docs retain removed capability: {marker}")
-
-    removed_paths = (
-        "scripts/wuyong_method_route_bridge.py",
-        "test/test_external_method_adapter.py",
-        f"test/test_{RETIRED_PROVIDER_WORD}_route_contract.py",
-        f"test/test_{RETIRED_PROVIDER_WORD}_bridge_contract.py",
-        "wuyong-task-wizard/schemas/wuyong-method-invocation.schema.json",
+    managed = route_engine.decide_route(
+        user_text="$wuyong-workflow-runtime",
+        task_intent="workflow-runtime",
     )
-    for relative in removed_paths:
-        if (root / relative).exists():
-            problems.append(f"removed provider path still exists: {relative}")
-
-    if root_parser_path.read_bytes() != packaged_parser_path.read_bytes():
-        problems.append("root and packaged activation parsers differ")
-    if "blocked-control-plane-removed" not in coverage + legacy + engine:
-        problems.append("removed Supervisor compatibility marker is missing")
-    if "single-agent-when-real-subagent-unavailable" not in engine:
-        problems.append("route engine lacks automatic single-agent delegation fallback")
-    for marker in (
-        "route: project-init",
-        "internal_module: wuyong-task-init",
-        "task_init_action: initialize | refresh | validate",
-        "project_mode: existing-project | greenfield-project",
-        "wuyong-code-map",
-        "wuyong-business-map",
-    ):
-        if marker not in routing:
-            problems.append(f"project-init routing contract missing: {marker}")
-    for marker in (
-        '"project-init"',
-        '"wuyong-task-init"',
-        '"task_init_action"',
-        '"project_mode"',
-        '"interaction_policy"',
-        '"decision_policy"',
-        '"maximum": MAX_USER_INTERACTIONS_PER_TASK',
-        '"technical_choice": "agent_decides"',
-    ):
-        if marker not in engine:
-            problems.append(f"project-init executable routing marker missing: {marker}")
-    if '"max_iterations"' in engine:
-        problems.append(
-            "route engine must not reuse Managed Workflow max_iterations as an interaction counter"
-        )
+    if managed.get("execution_mode") != "managed-workflow":
+        problems.append("explicit workflow request was not admitted")
+    if managed.get("required_route_skills") != ["wuyong-workflow-runtime"]:
+        problems.append("explicit workflow request did not select the canonical runtime")
+    if managed.get("runtime_artifacts") != "project-local-on-admission":
+        problems.append("managed state must be created only after admission")
 
     return {
         "status": "PASS" if not problems else "FAIL",

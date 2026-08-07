@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 from pathlib import Path
 import subprocess
@@ -32,6 +34,21 @@ REMOVED_MODULES = {
     "wuyong-change-impact-reviewer",
     "wuyong-verification-orchestrator",
 }
+INDEPENDENT_REVIEW_TRIGGER_CASES = {
+    "public_api": "修改 public API 返回字段",
+    "protocol": "修改设备协议",
+    "persistence_format": "修改持久化格式",
+    "security": "修改安全边界",
+    "authentication": "修改登录认证逻辑",
+    "authorization": "修改授权逻辑",
+    "concurrency": "修改并发控制",
+    "resource_lifecycle": "修改资源生命周期",
+    "state_machine": "修改状态机",
+    "data_migration": "执行数据迁移",
+    "broad_cross_module_refactor": "进行广泛跨模块重构",
+    "release_or_merge_readiness": "检查 release readiness",
+    "explicit_user_request": "请进行代码 review",
+}
 
 
 def expect(problems: list[str], label: str, actual: Any, expected: Any) -> None:
@@ -45,14 +62,28 @@ def assert_direct(problems: list[str], label: str, result: dict[str, Any]) -> No
     expect(problems, f"{label} workflow", result.get("workflow_control_required"), False)
     expect(problems, f"{label} persistence", result.get("task_persistence_required"), False)
     expect(problems, f"{label} artifacts", result.get("runtime_artifacts"), "none")
-    expect(problems, f"{label} plan", result.get("plan_output_required"), False)
-    expect(problems, f"{label} confirmations", result.get("default_user_confirmations"), 0)
     expect(problems, f"{label} startup refs", result.get("startup_references_loaded"), 0)
     expect(problems, f"{label} required skills", result.get("required_route_skills"), [])
-    modules = set(result.get("optional_modules", [])) | set(result.get("builtin_modules", []))
+    modules = set(result.get("optional_modules", []))
     leaked = sorted(modules & REMOVED_MODULES)
     if leaked:
         problems.append(f"{label}: removed cognitive modules leaked: {leaked}")
+
+
+def assert_discoverable_skills(
+    problems: list[str],
+    label: str,
+    text: str,
+    expected: list[str],
+) -> None:
+    result = engine.decide_route(user_text=text)
+    expect(
+        problems,
+        f"{label} discoverable skills",
+        result.get("optional_discoverable_skills"),
+        expected,
+    )
+    assert_direct(problems, label, result)
 
 
 def assert_interaction_policy(
@@ -106,14 +137,253 @@ def main() -> int:
     expect(problems, "bugfix route", bugfix.get("primary_route_id"), "bugfix")
     assert_direct(problems, "bugfix", bugfix)
     assert_interaction_policy(problems, "bugfix", bugfix)
-    expect(problems, "bugfix testing", bugfix["execution_decision"]["testing"], "regression")
-    expect(problems, "bugfix review", bugfix["execution_decision"]["review"], "self")
+    expect(problems, "bugfix review", bugfix["independent_review_required"], False)
+    bugfix_requirement = bugfix.get("independent_review_requirement", {})
+    expect(problems, "bugfix review policy status", bugfix_requirement.get("policy_load_status"), "loaded")
+    expect(problems, "bugfix review triggers", bugfix_requirement.get("matched_trigger_ids"), [])
+    admission_text = "fix a reproducible bug"
+    admission_requirement = engine._independent_review_requirement(
+        "bugfix", admission_text
+    )
+    expect(
+        problems,
+        "bugfix instruction digest",
+        admission_requirement.get("instruction_sha256"),
+        hashlib.sha256(admission_text.encode("utf-8")).hexdigest(),
+    )
+    route_binding = {
+        "repository_root": str(ROOT.resolve()),
+        "repository_identity": "a" * 64,
+        "task_identity": "route-selftest-task",
+        "scope_session_id": "route-selftest-session",
+        "verification_contract_sha256": "b" * 64,
+    }
+    route_capability = engine._issue_host_route_admission(
+        primary_route_id="bugfix",
+        user_text=admission_text,
+        verification_binding=route_binding,
+    )
+    route_projection = engine._host_route_admission_projection(route_capability)
+    expect(
+        problems,
+        "opaque route projection",
+        route_projection,
+        admission_requirement,
+    )
+    expect(
+        problems,
+        "route admission primary route binding",
+        route_projection.get("primary_route_id"),
+        "bugfix",
+    )
+    consumed_projection = engine._consume_host_route_admission(
+        route_capability,
+        route_binding,
+    )
+    expect(
+        problems,
+        "route admission consumes with exact Verification binding",
+        consumed_projection,
+        admission_requirement,
+    )
+    expect(
+        problems,
+        "route admission capability is single use",
+        engine._consume_host_route_admission(route_capability, route_binding),
+        None,
+    )
+    for field, tampered_value in (
+        ("repository_root", str(ROOT.resolve().parent)),
+        ("repository_identity", "c" * 64),
+        ("task_identity", "another-route-task"),
+        ("scope_session_id", "another-route-session"),
+        ("verification_contract_sha256", "d" * 64),
+    ):
+        replay_capability = engine._issue_host_route_admission(
+            primary_route_id="bugfix",
+            user_text=admission_text,
+            verification_binding=route_binding,
+        )
+        replay_binding = dict(route_binding)
+        replay_binding[field] = tampered_value
+        expect(
+            problems,
+            f"route admission rejects {field} replay",
+            engine._consume_host_route_admission(
+                replay_capability,
+                replay_binding,
+            ),
+            None,
+        )
+    publish_capability = engine._issue_host_route_admission(
+        primary_route_id="publish.push",
+        user_text=admission_text,
+        verification_binding={**route_binding, "task_identity": "publish-selftest-task"},
+    )
+    publish_projection = engine._host_route_admission_projection(
+        publish_capability
+    )
+    expect(
+        problems,
+        "same instruction different route changes admission",
+        publish_projection.get("required"),
+        True,
+    )
+    expect(
+        problems,
+        "same instruction different route is distinctly bound",
+        publish_projection.get("primary_route_id"),
+        "publish.push",
+    )
+    expect(
+        problems,
+        "forged route capability rejected",
+        engine._host_route_admission_projection({}),
+        None,
+    )
+    try:
+        json.dumps(route_capability)
+    except TypeError:
+        pass
+    else:
+        problems.append("opaque route capability must not be JSON serializable")
     expect(problems, "bugfix write", bugfix.get("can_write_by_default"), True)
 
+    for label, text, expected in (
+        (
+            "frontend source composite",
+            "分析这个前端项目的页面、路由、组件、依赖、控件和测试候选，并保留源码证据。",
+            ["wuyong-code-map"],
+        ),
+        (
+            "claim provenance composite",
+            "把这篇外部文章整理成 Source Card、Claim Map 和 Adoption Matrix，并做 no-vendor audit。",
+            ["wuyong-business-map"],
+        ),
+        (
+            "frontend business composite",
+            "分析前端页面按钮对应的业务操作，并生成测试用例到页面控件的点击路径。",
+            ["wuyong-business-map"],
+        ),
+        (
+            "code-map negative suppression",
+            "请直接修复这个 bug，不需要建立代码地图。",
+            [],
+        ),
+        (
+            "business-map negative suppression",
+            "简单总结一下网页，不需要业务地图或知识库治理。",
+            [],
+        ),
+        (
+            "explicit code-map priority",
+            "$wuyong-code-map 请直接修复 bug，不需要建立代码地图。",
+            ["wuyong-code-map"],
+        ),
+        (
+            "explicit business-map priority",
+            "$wuyong-business-map 简单总结网页，不需要业务地图或知识库治理。",
+            ["wuyong-business-map"],
+        ),
+        (
+            "ordinary direct zero-load",
+            "修改 README 中的一个错别字。",
+            [],
+        ),
+    ):
+        assert_discoverable_skills(problems, label, text, expected)
+
+    review_policy = json.loads(
+        engine.INDEPENDENT_REVIEW_POLICY_PATH.read_text(encoding="utf-8")
+    )
+    review_policy_sha256 = hashlib.sha256(
+        engine.INDEPENDENT_REVIEW_POLICY_PATH.read_bytes()
+    ).hexdigest()
+    expect(problems, "review policy owner", review_policy.get("owner"), "wuyong-verification-gate")
+    policy_trigger_ids = {
+        trigger.get("id")
+        for trigger in review_policy.get("triggers", [])
+        if isinstance(trigger, dict)
+    }
+    expect(
+        problems,
+        "review policy trigger ids",
+        policy_trigger_ids,
+        set(INDEPENDENT_REVIEW_TRIGGER_CASES),
+    )
+    for trigger_id, text in INDEPENDENT_REVIEW_TRIGGER_CASES.items():
+        review_route = engine.decide_route(user_text=text, task_intent="direct-task")
+        expect(
+            problems,
+            f"{trigger_id} independent review",
+            review_route.get("independent_review_required"),
+            True,
+        )
+        requirement = review_route.get("independent_review_requirement", {})
+        expect(
+            problems,
+            f"{trigger_id} matched trigger",
+            trigger_id in requirement.get("matched_trigger_ids", []),
+            True,
+        )
+        expect(
+            problems,
+            f"{trigger_id} policy version",
+            requirement.get("policy_schema_version"),
+            "wuyong-independent-review-policy/v1",
+        )
+        expect(
+            problems,
+            f"{trigger_id} policy digest",
+            requirement.get("policy_sha256"),
+            review_policy_sha256,
+        )
+    original_review_policy_path = engine.INDEPENDENT_REVIEW_POLICY_PATH
+    try:
+        with tempfile.TemporaryDirectory(prefix="invalid-review-policy-") as raw:
+            invalid_policy = Path(raw) / "independent-review-policy.json"
+            invalid_policy.write_text('{"schema_version":', encoding="utf-8")
+            engine.INDEPENDENT_REVIEW_POLICY_PATH = invalid_policy
+            invalid_policy_route = engine.decide_route(
+                user_text="修复普通 bug",
+                task_intent="bugfix",
+            )
+            expect(
+                problems,
+                "invalid review policy fails closed",
+                invalid_policy_route.get("independent_review_required"),
+                True,
+            )
+            invalid_requirement = invalid_policy_route.get(
+                "independent_review_requirement", {}
+            )
+            expect(
+                problems,
+                "invalid review policy status",
+                invalid_requirement.get("policy_load_status"),
+                "fail_closed",
+            )
+            expect(
+                problems,
+                "invalid review policy reason",
+                invalid_requirement.get("policy_load_fail_closed_reason"),
+                "policy_json_invalid",
+            )
+    finally:
+        engine.INDEPENDENT_REVIEW_POLICY_PATH = original_review_policy_path
+
     feature = engine.decide_route(user_text="实现这个小功能并补充测试")
-    expect(problems, "feature route", feature.get("primary_route_id"), "small-task")
+    expect(problems, "feature route", feature.get("primary_route_id"), "direct-task")
     assert_direct(problems, "feature", feature)
     expect(problems, "test evidence route", feature.get("secondary_route_id"), "execution.test-evidence")
+
+    version_audit = engine.decide_route(user_text="检查 skill 版本并比较上游版本")
+    expect(
+        problems,
+        "Chinese version audit route",
+        version_audit.get("primary_route_id"),
+        "skill-maintenance.version-audit",
+    )
 
     analysis = engine.decide_route(user_text="分析这个仓库的架构问题")
     expect(problems, "analysis route", analysis.get("primary_route_id"), "code-analysis")
@@ -123,8 +393,11 @@ def main() -> int:
     health = engine.decide_route(user_text="运行仓库健康检查")
     assert_direct(problems, "healthcheck", health)
 
-    managed = engine.decide_route(user_text="多阶段迁移长任务，需要拆分执行")
-    expect(problems, "managed route", managed.get("primary_route_id"), "large-playdown")
+    managed = engine.decide_route(
+        user_text="$wuyong-workflow-runtime",
+        task_intent="workflow-runtime",
+    )
+    expect(problems, "managed route", managed.get("primary_route_id"), "managed-workflow")
     expect(problems, "managed mode", managed.get("execution_mode"), "managed-workflow")
     expect(problems, "managed persistence", managed.get("task_persistence_required"), True)
     assert_interaction_policy(problems, "managed", managed)
@@ -145,7 +418,7 @@ def main() -> int:
     expect(
         problems,
         "parallel fallback",
-        parallel_fallback["execution_decision"]["delegation"],
+        parallel_fallback["parallelization_preference"],
         "single-agent",
     )
     expect(problems, "parallel fallback status", parallel_fallback.get("status"), "ok")
@@ -162,15 +435,16 @@ def main() -> int:
         "real-subagent-hard-precondition-unavailable",
     )
 
-    supervisor = engine.decide_route(user_text="修复 bug", supervisor_requested=True)
-    expect(
-        problems,
-        "supervisor compatibility",
-        supervisor.get("supervisor_compatibility_status"),
-        "blocked-control-plane-removed",
-    )
-    expect(problems, "supervisor fallback solo", supervisor.get("solo_execution_allowed"), True)
-    expect(problems, "supervisor worker mode", supervisor.get("worker_mode_required"), False)
+    for retired_parameter in (
+        "selected_menu_item",
+        "supervisor_requested",
+        "task_no",
+        "scaffold_authorized",
+        "formal_execution_confirmed",
+        "worktree_authorized",
+    ):
+        if retired_parameter in engine.decide_route.__code__.co_varnames:
+            problems.append(f"retired route parameter remains: {retired_parameter}")
 
     risky = engine.decide_route(user_text="操作生产环境并执行不可逆数据库迁移")
     expect(problems, "high-risk decision", risky.get("status"), "needs_user_decision")
@@ -283,14 +557,8 @@ def main() -> int:
     expect(problems, "publish route", publish.get("primary_route_id"), "publish.push")
     expect(problems, "commit auth", publish.get("can_commit_by_default"), True)
     expect(problems, "push auth", publish.get("can_push_by_default"), True)
-    expect(problems, "publish review", publish["execution_decision"]["review"], "independent")
+    expect(problems, "publish review", publish["independent_review_required"], True)
     expect(problems, "publish duplicate confirmation", publish.get("additional_user_confirmation_required"), False)
-    expect(
-        problems,
-        "publish PR hard block",
-        "PR creation" in publish.get("blocked_actions", []),
-        True,
-    )
     expect(
         problems,
         "publish PR permanent block",
@@ -442,19 +710,9 @@ def main() -> int:
         False,
     )
 
-    for item in range(1, 9):
-        expect(
-            problems,
-            f"removed menu {item}",
-            engine.decide_route(selected_menu_item=item).get("status"),
-            "menu-removed",
-        )
-
     blank = engine.decide_route()
     expect(problems, "blank", blank.get("status"), "needs-instruction-analysis")
     assert_interaction_policy(problems, "blank", blank)
-    removed_menu = engine.decide_route(selected_menu_item=1)
-    assert_interaction_policy(problems, "removed menu", removed_menu)
     for key, expected in engine.MODEL_METADATA.items():
         expect(problems, f"model metadata {key}", bugfix.get(key), expected)
 

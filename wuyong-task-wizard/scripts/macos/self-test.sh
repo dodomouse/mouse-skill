@@ -4,95 +4,57 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill_dir="$(cd "$script_dir/../.." && pwd)"
 
-required_files=(
-  "SKILL.md"
-  "VERSION"
-  "references/routing-matrix.md"
-  "references/internal-skill-coverage.md"
-  "references/legacy-input-normalization.md"
-  "templates/task-wizard-output-template.md"
-  "scripts/parse_task_wizard_activation.py"
-)
-for relative in "${required_files[@]}"; do
+for relative in \
+  SKILL.md \
+  VERSION \
+  internal-modules/legacy-invocation-map.json \
+  scripts/parse_task_wizard_activation.py; do
   test -f "$skill_dir/$relative"
 done
 
-line_count="$(wc -l < "$skill_dir/SKILL.md")"
-if (( line_count > 300 )); then
-  echo "SKILL.md exceeds 300 lines: $line_count" >&2
-  exit 1
-fi
-
-combined="$skill_dir/SKILL.md $skill_dir/references/routing-matrix.md $skill_dir/references/internal-skill-coverage.md"
-for marker in \
-  "minimum_model_class: strong-agentic-coding-model" \
-  "gpt-5.6-sol" \
-  "weak_model_compatibility: best-effort" \
-  "Direct Execution" \
-  "Managed Workflow" \
-  "Verification Gate" \
-  "startup_references_loaded: 0" \
-  "default_runtime_artifacts: none" \
-  "default_user_confirmations: 0"; do
-  if ! grep -Fq "$marker" $combined; then
-    echo "missing strong-model marker: $marker" >&2
-    exit 1
-  fi
-done
-
-for marker in \
-  "wuyong-bugfix-discipline" \
-  "wuyong-diagnose-loop" \
-  "wuyong-tdd-slice" \
-  "wuyong-change-impact-reviewer" \
-  "wuyong-verification-orchestrator" \
-  "wuyong-external-capability-adapter" \
-  "wuyong-optimize-test" \
-  "Full Load Gate"; do
-  if grep -Fq "$marker" $combined; then
-    echo "removed marker remains: $marker" >&2
-    exit 1
-  fi
-done
-
-python3 - "$skill_dir/scripts/parse_task_wizard_activation.py" <<'PY'
+python3 - "$skill_dir" <<'PY'
 import importlib.util
+import json
 import sys
+from pathlib import Path
 
-path = sys.argv[1]
+root = Path(sys.argv[1])
+wizard = (root / "SKILL.md").read_text(encoding="utf-8")
+for marker in (
+    "Instruction Analysis", "Risk Classification", "Authorization Boundary",
+    "Optional Runtime Admission", "Verification Gate", "Final Reporting",
+    "default_execution: direct", "managed_runtime_only_when_needed: true",
+    "runtime_modules_loaded: 0", "runtime_artifacts_created: 0",
+    "task_context_loaded: false", "workflow_loaded: false",
+    "startup_references_loaded: 0",
+):
+    assert marker in wizard, marker
+
+aliases = json.loads(
+    (root / "internal-modules" / "legacy-invocation-map.json").read_text(encoding="utf-8")
+)["legacy_aliases"]
+expected = ("wuyong-habit-ultra", "wuyong-habit-full", "wuyong-habit-lite", "wuyong-loop-task")
+for name in expected:
+    assert aliases[name]["load_components"] == []
+    assert aliases[name]["create_runtime_artifact"] is False
+    assert aliases[name]["user_confirmation"] is False
+
+path = root / "scripts" / "parse_task_wizard_activation.py"
 spec = importlib.util.spec_from_file_location("installed_wizard_activation", path)
 assert spec and spec.loader
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-result = module.parse_activation_text("使用 Superpowers 完成任务")
-assert result["legacy_request"] == "superpowers"
-assert result["normalized_to"] == "wizard-strict-execution"
-assert result["external_provider_called"] is False
-assert "支持已移除" in result["legacy_notice"]
-
-supervisor = module.parse_activation_text("$wuyong-task-wizard -s 修复问题")
-assert supervisor["supervisor_requested"] is True
-assert supervisor["activation_flag"] == "-s"
-assert supervisor["external_provider_called"] is False
+direct = module.parse_activation_text("$wuyong-task-wizard 修复单文件")
+assert direct["requested_modifiers"] == []
+assert direct["runtime_artifact_created"] is False
+for name in expected:
+    result = module.parse_activation_text(f"${name} 修复问题")
+    assert name in result["legacy_aliases"]
+    assert result["runtime_artifact_created"] is False
+    assert not any(item.get("loaded_components") for item in result["normalization_records"])
+loop = module.parse_activation_text("$wuyong-loop-task 修复问题")
+assert "bounded-recovery" in loop["requested_modifiers"]
+assert loop["runtime"] == "wuyong-workflow-runtime"
 PY
-
-for marker in \
-  "supervisor_compatibility_status: blocked-control-plane-removed" \
-  "worker_mode_required: false" \
-  "worker_cohort_required: false" \
-  "solo_execution_allowed: true" \
-  "普通任务继续使用 Direct Execution"; do
-  grep -Fq "$marker" "$skill_dir/references/legacy-input-normalization.md"
-done
-
-for marker in \
-  "无真实 Subagent 能力时默认降级为单 Agent 连续执行" \
-  "只有用户明确把真实并行设为硬前提时才阻断"; do
-  grep -Fq "$marker" "$skill_dir/SKILL.md"
-done
-
-for marker in "结果" "主要修改" "验证结果" "剩余风险"; do
-  grep -Fq "$marker" "$skill_dir/templates/task-wizard-output-template.md"
-done
 
 echo "wuyong-task-wizard self-test passed."

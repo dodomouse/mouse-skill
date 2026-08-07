@@ -143,7 +143,7 @@ python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.p
   无来源结论只写 proposal / review_required。
 - Scope：由 Wizard `internal-runtime/scope-lock/` 在项目写入前建立真实 Session。
 - Verification：由 Wizard Test Evidence / Verification Gate 绑定命令、退出码和实际 Diff。
-- 新工程：复用 `prompt-packs/agent-friendly-project.md` 的无覆盖、无 Git/依赖副作用规则，
+- 新工程：遵守不覆盖既有文件、不初始化或修改 Git、不安装依赖的确定性边界，
   但新旧工程生成相同项目级格式。
 
 ## 按需读取

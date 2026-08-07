@@ -1,6 +1,6 @@
 {
   "rule_id": "agent_report_merge",
-  "description": "Merge repeated low-risk agent reports into shared-memory summaries.",
+  "description": "Merge repeated low-risk agent reports into artifact-linked summaries.",
   "content_type": "agent_report",
   "risk_level": "medium",
   "match_output": [
@@ -11,6 +11,6 @@
   ],
   "artifact_link_required": true,
   "preserve_errors": true,
-  "recall_policy": "shared_memory_dedupe_then_recall_on_demand",
+  "recall_policy": "artifact_link_required_for_details",
   "confidence": 0.7
 }

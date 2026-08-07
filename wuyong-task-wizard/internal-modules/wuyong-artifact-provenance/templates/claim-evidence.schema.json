@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-claim-evidence/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["claim_id", "claim", "status", "knowledge_class", "evidence_refs", "source_links", "residual_risk"],
+  "properties": {
+    "claim_id": {"type": "string", "minLength": 1},
+    "claim": {"type": "string", "minLength": 1},
+    "status": {"enum": ["verified", "assumption", "unverified", "blocked", "waived_by_user"]},
+    "knowledge_class": {"enum": ["verified", "assumption", "not_knowledge"]},
+    "evidence_refs": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["artifact_id", "sha256"], "properties": {"artifact_id": {"type": "string", "minLength": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}},
+    "source_links": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["uri", "sha256"], "properties": {"uri": {"type": "string", "minLength": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}},
+    "residual_risk": {"type": "string"}
+  }
+}

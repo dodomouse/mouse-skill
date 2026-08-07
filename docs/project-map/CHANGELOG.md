@@ -19,6 +19,141 @@
 
 ## 变更
 
+### 2026-08-06 — GPT-5.6 Skill consolidation 当前架构投影
+
+```yaml
+commit: 本次提交
+change_scope:
+  - Workflow orchestrator was reduced to the deterministic admission/persistence/CAS/assignment/reconciliation kernel; supervisor prompts, generic slicing, role cohorts and duplicate closeout control were removed.
+  - The uncalled `autonomous_dispatcher.py` initialize/attempt/result/reconciliation facade and its stale protected test were removed; Manifest coverage now binds `autonomous_loop.py` to the canonical loop and workflow-bridge suites, while `workflow_orchestrator.py` remains the sole runner.
+  - Contract, bounded-recovery and reconciliation bindings now hash and validate canonical bytes from the same secure read, with race/TOCTOU regression fixtures.
+  - Obsolete forced-workflow and V9 wizard-runtime-persistence aggregate checks were retired in favor of Workflow Runtime and Task Context canonical selftests.
+  - Git-object inspection and five deterministic CodexMgr failures proved that the no-touch runtime imports `scripts/habit_agent_cleanup_gate.py::STATUS_VALUES`; retain only the four-value persisted completion-safety vocabulary as an unregistered compatibility script, while the Habit evaluator, CLI, route, dedicated selftest and never-existing source mirror remain absent.
+  - discoverable Skill 从 8 个收缩到 5 个，旧 habit/loop/check-version 只保留集中 alias normalization
+  - registered internal Module 从 30 个收缩到 8 个
+  - Runtime Foundation/Execution 等确定性实现转为不注册的 internal-runtime package
+  - Verification、Policy、Artifact Provenance、Task Context、Code Map 与 Business Map 能力合并
+  - prompt-packs、无调用方的 agent-friendly project 通用脚手架、旧认知 Module、重复 facade 与旧 selftest 投影移除
+  - `docs/slash-commands/` 整体删除：其安装器与 self-test 已退役，pickup/handoff/review/audit prompt 分别复制 Resume、Task Context、Verification 与 Skill Maintenance，并形成第二公开生命周期；Wizard/Resume 的 canonical Skill 入口不受影响
+  - 孤立的 `someprompt/disabletui.md` 旧运维 prompt 已删除；它无调用方或确定性实现，并强制显式加载已退役 `wuyong-habit`
+  - 组件删除的 supporting-file 闭环另含 8 个无调用 runner/script：agent-friendly starter、delegation retirement、session summary、Task Context unique-id、两项 Wizard delegation、session renewal gate 与 wizard task queue；它们不重复计入组件数
+  - command_guard_engine 生命周期 facade 删除，命令/Git/publish 风险只归 canonical Policy engine
+  - Policy Enforcer 升至 0.11：serialized request 永远不具 commit/push/publish/branch/destructive-shell 授权力，宿主授权只通过绑定 user-instruction SHA-256 的进程内 AuthorizationContext；destructive shell 另要求 exact target set 与 scope containment，broad/unknown/mismatch fail closed，获准执行也保持 `safe_command=false`
+  - 普通 review/closeout 方法论 selftest 合并到 Verification、Artifact 与领域能力的确定性测试
+  - 两个可重建旧 Habit 架构的 executable one-shot migration 及其 README 壳被删除；历史只由 Git/CHANGELOG 保留
+  - 无确定生成器的 `internal-modules/module-versions.md` 重复版本投影被删除；版本事实只归 VERSION、机器 Registry、capability 与派生 Registry
+  - component audit 扩为 78 个完整组件事实（24 delete / 27 merge / 18 retain / 9 retain-as-script-only），逐项覆盖 17 个根级 `scripts/*.py` 组件记录（9 delete / 7 merge / 1 retain-as-script-only；物理移除 16 个）；两个 `scripts/migrations/*.py` 删除组件、嵌套 dispatcher facade 与嵌套 legacy Task Context shared-memory helper 独立计数。before metrics 改由 starting commit 隔离复算；最终当前工作树时间戳与精确 line metrics 在提交前从同一脚本重新生成，不预写过期值
+  - Verification Gate 由单一机器 policy 覆盖 13 类 independent-review trigger；高风险路径必须由注册的进程内 HostReviewVerifier 校验非序列化 host receipt，并 fail closed 绑定不同 reviewer/implementer、fresh-minimal context、固定 Git/task diff、Scope session 与 reviewer-owned evidence。普通低风险无 provenance 时为 not_required，bundled CLI 无 Host registry 时不得宣称高风险 PASS
+  - Verification completion PASS 另需 context-bound single-use host route admission，绑定 route、review policy version/digest、matched triggers、normalization sources、instruction digest、repository identity/root、task、Scope Session 与完整 contract digest；随机 nonce 在验证尝试时先消费。序列化 false/省略不可降级，纯 JSON CLI 固定 unverified，跨上下文 replay、重复使用与逐字段 tamper 由负向测试阻断
+  - Artifact Provenance 统一 canonical repo/context/artifact roots、repo-relative POSIX safe path、anchored size/object/ancestor identity、manifest/claim/source digest 闭包与真实 bytes secret scan；调用方自报 redaction 不具权威，仓库当前没有 restricted adapter，restricted evidence 固定 fail closed
+  - Code Map 前端 page/component 强制非空 evidence refs 与闭包；Business Map 的 External Intake 复用 canonical source/claim linter，并以结构化 manual testcase/navigation schema 保留前端业务能力；空 claims、review-required adoption、类型绕过与 vendor token 变体均有对抗 fixture
+  - Scope late authorization 从每次 full-repository/per-dirty Git snapshot 改为 exact-target HEAD/case/path proof：约 1,400 个 Dirty Paths 的同机单样本由 clean target `>120s` timeout 降至 `0.677s`（2 次 instrumented `_run_git` + 1 次 case probe），dirty target 为 `1.021s`（3+1）；这是非 SLA 单样本。staged-only、untracked/ignored、symlink fingerprint、baseline/legacy ignored、session integrity 与 freeze 回归均保留，final audit 仍全仓复算
+  - root Verification 的 10 秒 shared-deadline 测试在聚合计划中改为 `parallel_safe=false` 调度屏障；隔离复跑 228.3 秒整体 PASS，且不修改内部 deadline、outer containment 或全局 child timeout
+  - 根级 behavior suite 的 quick 聚合 outer containment 从 420 秒调整为 900 秒，以覆盖“并行前段 → 独占 Verification → 并行后段”的完整调度生命周期；内部单项 300 秒 timeout、Verification deadline、69 项检查和 PASS oracle 均不放宽
+  - Check Version 的真实 Git 关系回归在 Windows 上稳定需要约 213 秒；behavior wrapper 的该项 outer containment 从 180 秒调整为 360 秒，测试内部网络/进程 timeout、状态判定和 oracle 均不放宽
+  - legacy invocation 的机器源保持按 alias 名称键控的 object；每项 `load_components` 是空 array。激活输出的 `legacy_aliases`、由标量 `route_modifier` 投影的 `requested_modifiers` 与 `normalization_records` 才是 array，测试同时阻断旧 Skill 加载、artifact 和额外确认
+  - capability synthetic-root 为 domain trigger eval 复制当前 route engine；未知 Skill 负向 case 则改由 capability consistency validator 校验精确错误消息，避免 routing aggregate 因不完整内部 Module fixture 提前失败而产生假阳性
+  - 删除未由生成器或一致性检查维护的 `generated_case_count` 手工精确投影；动态 repository-contract suite 继续保留 `>=2000` 与 case-id 唯一性 fail-closed 断言
+  - Wizard strong-model 回归测试改为断言退役 route envelope 字段不存在，并验证 current `interaction_policy`、`parallelization_preference` 与 `delegation_fallback`；不把旧 `execution_decision` 或计划字段塞回生产 route
+  - Task Context/Resume Python selftest runner 对 child producer 与 parent decoder 同时固定 UTF-8 并使用 strict decode，避免 Windows 父进程 UTF-8 mode 与子进程 ACP 不一致时把证据静默替换或返回空 stdout
+  - Managed checkpoint 链改为直接消费 current Wizard route：Bridge、driver 与 receipt factory 只校验 managed execution/persistence/artifact、nested Policy、runtime skill 和布尔写权限；退役 `execution_decision`、`required_contract_fields`、`workflow_control_gate_status` 与顶层 authorization 副本不再构成准入条件，admission-v2 boundary、digest、receipt、state binding 与 CAS 门禁保持不变
+  - Task Context current v4 增加 `snapshot.route == managed_workflow.route_id` 交叉绑定；保存、checksum 自洽的 Markdown 解析和 Resume 均 fail closed，legacy v3 只读兼容不变
+  - 旧 Task Context `shared_memory_tool.py`、`templates/shared-memory/`、专用 self-test 与 `run_all_checks` 接线完整退役；HOT/WARM/COLD JSONL pool 不再形成第二 context lifecycle，canonical snapshot/resume links 与 manifest/claim/source integrity 分别由 Task Context 和 Artifact Provenance 保留
+  - Workflow state 继续使用兼容旧版本的 `workflow-state.json.update.lock`；锁文件执行 path/descriptor identity、reparse、regular-file、single-link、POSIX owner/mode 校验，并以 30 秒非阻塞重试和稳定 `workflow_state_lock_timeout` 失败语义 fail closed
+  - Workflow contract 与 work-unit 路径严格限制为仓库相对 POSIX 路径；result intake 使用 descriptor-bound read；assignment/result 状态机禁止 terminal 后 reopen 或覆盖，并允许同一 identity 的 `partial` 结果仅向最终结果推进一次
+  - Task Context snapshot test helper 在任何 prepare/resume/write 前先执行 production absolute-root validation；relative-root 负向 case 断言零持久化，不再向仓库 ignored `workspace/.../codex_artifact` 泄漏测试状态
+  - Verification 根 wrapper 的 canonical Host Review case 计数同步为当前 12 项；timeout-tree 与 leader-first 时限用例各自使用干净最小 Git fixture，保留 0.3 秒产品 deadline、10 秒 elapsed 断言、20 秒 outer containment 与逃逸 marker 检查，不用放宽门限掩盖累积 fixture 开销
+map_impact:
+  CODE_STRUCTURE_MAP.md:
+    - 重建 public 5、internal 8、unregistered runtime、Registry 和平台存储拓扑
+    - 明确 verification/test-evidence helper 不注册、不独立路由且不形成第二完成层
+    - Verification Gate 增加 13 类 Review policy 与 Host registry provenance 边界，不增加 Module
+    - Artifact Provenance 增加 anchored-read、digest-closure、secret-scan 与 restricted fail-closed 边界，不增加 Module
+    - Scope Lock 的 canonical implementation 与 Runtime Foundation 镜像保持同一代码层；exact-target late-authorization 没有新增路由或控制层
+    - 删除 Workflow Runtime 内未声明、无生产调用方的 dispatcher 第二 CLI；canonical runner 仍为 `workflow_orchestrator.py`
+    - 删除旧 `templates/shared-memory/` 与 Task Context shared-memory helper；Task Context 当前结构只保留 canonical snapshot/CAS/lease/resume 安全存储
+  CODE_LOGIC_MAP.md:
+    - 重建 Direct 零持久化、Managed admission、Scope/Policy/Verification、CAS/resume 与 provenance 流
+    - 明确 command guard facade 删除及 Policy/Verification 单一判定权
+    - 精确投影 13 类独立 Review trigger 与 not_required/inconclusive fail-closed 边界
+    - 精确投影 Host route admission、Artifact digest 闭包与 Code/Business canonical validator 路径
+    - 区分 exact-target 写前授权快照与 full-repository 最终审计：前者只证明目标路径的绑定状态，后者仍从真实全仓 Diff 复算完成范围
+    - 投影根级 Verification self-test 的 `parallel_safe=false` CheckSpec 与前后独占调度屏障，不修改测试内部 deadline
+    - 区分 behavior quick 聚合的 900 秒 outer containment 与内部 child/Verification deadline；仅修复三阶段总预算不足，不弱化单项失败语义
+    - 删除 dispatcher 的旧 slice-contract 状态生命周期；HMAC、预算、recovery、state seal、unknown outcome 与 Verification 只由 canonical Runtime/Verification suites 判定
+    - Managed route → workflow admission → checkpoint driver → Task Context receipt 使用 current route 单一合同；旧 V9 route envelope 不再形成重复控制层
+    - current v4 snapshot 顶层 route 与 receipt-bound managed route id 必须一致；独立 checksum 不能把不一致载荷升级为可恢复状态
+    - 删除 HOT/WARM/COLD shared-memory 自动初始化与召回流；link-only resume 和 Artifact Provenance 是仅存的 canonical context/evidence 边界
+    - Workflow state 锁、仓库相对路径和 assignment/result transition 均由 orchestrator 的确定性门禁 fail closed；partial 不是完成证据，terminal result 不可重开或覆盖
+  BUSINESS_FUNCTION_MAP.md:
+    - 重建用户入口、内部确定性能力、地图/外部资料归属、成功边界与验证缺口
+    - 明确旧 reviewer/closeout facade 不再形成重复控制层
+    - 高风险 Review completion 增加 Host registry provenance，普通任务路径不增加 reviewer
+    - 明确 restricted evidence 无 adapter 时失败，以及地图能力只在领域复合意图下 lazy-load
+    - 记录大型 Dirty Patch 下 late authorization 的非 SLA 性能边界与 Direct Execution 不新增持久化的用户可见成本
+    - Managed Workflow 不再暴露或维护第二 dispatcher 生命周期；用户可见 admission/resume/bounded-recovery 能力不变
+updated_maps:
+  - README.md
+  - CODE_STRUCTURE_MAP.md
+  - CODE_LOGIC_MAP.md
+  - BUSINESS_FUNCTION_MAP.md
+  - CHANGELOG.md
+verification:
+  - py -3 scripts/validate_internal_modules.py --format json
+  - powershell -NoProfile -ExecutionPolicy Bypass -File wuyong-code-map/scripts/self-test.ps1
+  - powershell -NoProfile -ExecutionPolicy Bypass -File wuyong-business-map/scripts/self-test.ps1
+  - powershell -NoProfile -ExecutionPolicy Bypass -File wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows/self-test.ps1
+  - py -3 -X utf8 scripts/run_task_context_selftest.py: PASS (71 run; 63 PASS, 0 FAIL, 8 POSIX-only SKIP; matching bound historical route id remains resumable, mismatched route fails closed; wrapper status PASS with 1 platform probe SKIP)
+  - py -3 wuyong-task-resume/scripts/resume_task_selftest.py: PASS
+  - py -3 wuyong-workflow-runtime/selftests/test_workflow_admission_contracts.py: PASS (11/11)
+  - py -3 wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py: PASS (19/19)
+  - py -3 scripts/run_wizard_scope_lock_selftest.py: PASS (exact-target late authorization and full-audit regressions)
+  - py -3 scripts/sync_scope_guard_runtime.py --check: PASS (canonical/foundation mirror parity)
+  - py -3 scripts/run_skill_pressure_contract_selftest.py
+  - py -3 test/test_gpt56_skill_consolidation.py: PASS (12/12)
+  - py -3 -m json.tool reports/gpt-5.6-skill-consolidation/component-audit.json
+  - py -3 -m json.tool reports/gpt-5.6-skill-consolidation/before-after-metrics.json
+  - git diff --check
+  - py -3 wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py: PASS (15/15 on Windows; POSIX-only owner/mode branch not executed on this host)
+  - py -3 test/test_autonomous_loop_runtime.py: PASS with platform skip (46 run; 45 PASS; 0 FAIL; 1 POSIX-only relative-executable/path-hash SKIP; Windows counterpart PASS)
+  - py -3 -m unittest wuyong-workflow-runtime/selftests/test_host_runner_contracts.py: PASS (4/4 on Windows; fixed System32 taskkill case executed)
+  - py -3 wuyong-workflow-runtime/scripts/workflow_runtime_selftest.py: PASS (7 canonical suites; bounded runtime reports its platform SKIP explicitly)
+  - py -3 scripts/run_skill_capability_selftest.py: PASS (41/41)
+  - py -3 scripts/run_strong_model_wizard_residual_selftest.py: PASS (51 active files)
+  - report JSON/YAML parse、metrics 公式和 24-item deleted-component decision audit: PASS
+  - stale shim retention/import wording repository `rg` audit: PASS（仅保留删除事实与负向守卫）
+  - py -3 scripts/run_writer_system_migration_selftest.py: PASS
+  - py -3 scripts/run_skill_map_consistency_selftest.py: PASS
+  - py -3 scripts/run_project_init_routing_selftest.py: PASS
+  - py -3 scripts/run_task_wizard_root_init_selftest.py: PASS
+  - py -3 scripts/run_healthcheck_checkspec_selftest.py: PASS
+  - py -3 scripts/run_healthcheck_checklist_selftest.py: PASS
+  - py -3 scripts/run_decision_gate_selftest.py: PASS
+  - py -3 scripts/run_git_policy_scope_selftest.py: PASS
+  - py -3 wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py: PASS (207 cases)
+  - py -3 wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py: PASS (12 task-scope-review fixtures; 2 Code Map context cases; 11 serialized provenance cases; 13 Host-boundary review-bundle cases; 12 canonical runtime contract/route/Review cases = 1 positive Host-route + Review integration + 6 full-contract route-binding tamper rejections + 5 invalid-contract fail-closed rejections; 1 Windows symlink capability SKIP)
+  - py -3 scripts/run_route_engine_selftest.py: PASS (13 canonical independent-review trigger classes; ordinary bugfix not required)
+  - py -3 -m unittest test.test_behavior_suites.RepositoryBehaviorSuites.test_check_version_skill_selftest: PASS under the 360s outer containment; inner Git/process timeouts, relation oracle and status semantics unchanged
+  - py -3 scripts/run_activation_parser_selftest.py: PASS (canonical alias map object; runtime alias/modifier/normalization arrays; zero loaded components)
+  - py -3 scripts/run_all_checks_protected.py --mode quick --format json --summary-only --progress never: PASS (69 checks; 68 PASS, 0 FAIL, 1 platform SKIP)
+  - first protected full: 110 checks; 104 PASS, 5 FAIL, 1 SKIP。失败项为 session-summary、task-context-unique-id、codexmgr-delegation-contract、delegation-retirement-contract、agent-friendly-project-starter；均为仍加载/要求已删旧架构的 runner 接线，已通过删除旧 runner/接线、迁移 canonical runtime tests 与负向残留守卫修复
+  - py -3 scripts/run_verification_gate_selftest.py: PASS（canonical Host Review 12 cases；timeout-tree/leader-first 使用独立最小 Git fixture，0.3/10/20 秒门禁未放宽）
+  - py -3 scripts/run_all_checks_protected.py --mode full-install --format json --summary-only --progress never: PASS（1166.166s；105 个顶层检查；104 PASS、1 个 path-boundary platform SKIP、0 FAIL、0 partial/blocked/timeout/unverified）
+  - pre-verification Scope audit: in_scope（1,914 actual/claim 精确匹配；漏报、虚报、未映射、blocked、out-of-scope、扩围和待决策均为 0；317 个任务前 ignored `.pyc` 当前状态按用户明确授权记为 waived_by_user，不等于 PASS）
+residual:
+  - `external-projects/` is an explicit no_touch historical projection; retired names there are not active Registry, installation, capability or routing facts.
+  - `codexmgr/` is also explicit no_touch and still contains complete Habit-named UI, API and database implementation/schema/state surfaces; the active Skill consolidation does not claim repository-wide zero Habit residual.
+  - Policy host-only `AuthorizationContext` prevents serialized self-authorization but still trusts host-process injection; cryptographic host/user-intent attestation remains outside the repository guarantee.
+  - Independent-review authority likewise depends on a registered in-process HostReviewVerifier and non-serialized host receipt; production ships no default verifier, so the bundled CLI alone cannot claim high-risk PASS.
+  - Workflow `runtime_agent_id|spawn_call_id` values are caller-provided identity references; Runtime validates structure, immutability and result binding but does not authenticate caller provenance or treat them as Host attestation.
+  - Post-commit SHA/push/clean-tree evidence is recorded only after those actions actually run.
+  - 并发审查期间子 Agent 误把 branch inspection 参数当命令执行，短暂创建本地 branch `8`；该 ref 已立即删除。最终 Git 复核确认当前分支为 main 且不存在 refs/heads/8；该事件不构成分支创建授权。
+result:
+  targeted: PASS
+  task_context_windows: PASS（71 run；63 PASS、0 FAIL、8 项 POSIX-only SKIP；匹配绑定的 historical route 可恢复；未将 SKIP 伪报为 PASS）
+  full_repository_gate: PASS（1166.166s；105 top-level checks；104 PASS、1 platform SKIP、0 FAIL）
+```
+
 ### 2026-07-29 — Wizard 3.11 / Task Context 0.17 Windows canonical v4 安全存储
 
 ```yaml
@@ -46,7 +181,7 @@ verification:
   - py -3 scripts\build_skill_capability_registry.py --check
   - py -3 scripts\run_all_checks_protected.py --mode quick
 result:
-  targeted: PASS（67 项 Task Context 测试通过，8 项 POSIX-only probe 按平台跳过；Task Context selftest PASS）
+  targeted: PASS（Task Context 67 项已运行：59 PASS、8 项 POSIX-only probe 按平台 SKIP；Task Context selftest PASS）
   registry_and_capability: PASS
   independent_security_review: NO FINDINGS
   quick_gate: FAIL（70 PASS / 2 SKIP / 3 FAIL）

@@ -1,78 +1,90 @@
 ---
 name: wuyong-policy-enforcer
-description: 内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。
+description: 内部统一权限闸门；对高风险动作输出确定性的 allow、block 或 needs_user_decision。
 ---
 
 # Policy Enforcer
 
-## 优先入口
+该 Module 只在动作越过普通当前仓库工程授权时 lazy-load。普通 Direct Execution 不加载本 Module 正文；Scope Lock 仍独立依据真实 Git 状态执行。
 
-`wuyong-policy-enforcer` 是 Wuyong Skill Cluster 的 internal support skill，不是公开入口，不新增 task wizard 主菜单项，也不要求用户选择这个 skill 名称。公开入口仍然只有 `$wuyong-task-wizard`。
+## Canonical engine
 
-## 定位
+```text
+scripts/policy_engine.py
+```
 
-统一风险边界。普通 repo-scoped 工程请求使用隐式 `allow`，只有高风险边界才向用户显示 `needs_user_decision|block`。
+Git argv 判定的 canonical 语义见 `references/git-policy.md`，实现与回归入口分别是
+`scripts/policy_engine.py` 和 `scripts/policy_selftest.py`。本文件不复制 option 或 API pattern。
 
-## 核心约束
+根级 `scripts/policy_decision_engine.py` 和本目录 `scripts/tool.py` 只是兼容 CLI adapter，不实现第二套政策。输入 schema 以 `templates/policy-request.schema.json` 为唯一字段事实源；两者都把 serialized JSON 视为不可信输入。
 
-- Lazy Load：只有当前 route / phase 需要时才读取本 module 的 `MODULE.md`、references 或 templates。
-- 用户使用“修改、修复、实现、开发、重构、优化、更新、删除冗余代码、补充测试、改造”等工程动词时，只授权当前目标仓库内完成该明确目标所不可缺少的最小读取、写入和验证。该授权不包括相邻修复、清理/格式化、依赖/构建/CI/文档/发布、未来抽象或无法映射 Acceptance 的修改。所有写入必须通过真实 Git Scope Baseline、写入前文件授权和实际 Diff Audit；模型声明 `required_support` 不构成授权。
-- 普通允许决策可仅内部记录：`decision=allow`、`authorization_source=explicit-user-engineering-request`、`scope=current-repository-minimum-required-only`。
-- 只有仓库外写入、凭据/系统配置、生产、不可逆迁移、大规模数据删除、付费服务、目标仓库不明、业务冲突或未授权发布动作需要用户决策。force push 和创建 PR 始终 block。
-- 用户已明确 commit/push 时，该原始指令就是对应动作授权；仍需 Verification、范围与 no-force-push 检查，但不重复询问同一意图。
-- 新分支只能由用户当前指令显式授权；宿主仅在原始指令已明确要求创建时注入 `branch-creation-authorized`。缺少该 token 时创建分支必须 `block`，不得返回 `needs_user_decision`，也不得在问题、安全替代、建议或提示中明示、暗示、咨询创建或命名新分支。
-- Active Route Skills 只能列当前任务实际需要的 skill；`used` 必须有产物证据、runtime trace 或 evidence manifest 支撑。
-- 未被当前 route 使用时，状态必须是 `conditional-pending` 或 `not-applicable`。
-- 不记录、不移动、不复制 secret、cookie、token、password、private_key 或敏感材料。
-- raw evidence、raw logs、trace、screenshot、terminal transcript 或二进制材料只能进入 ARTIFACT_ROOT；CONTEXT_ROOT 只写 Markdown summary、manifest 和 artifact links。
-- 恢复任务默认 minimal bootstrap，不加载 raw evidence、不加载全量 task-kb、不加载全部历史 run、不加载所有 skill 文档。
-- browser / Computer Use / GUI 自动化默认只允许左键普通点击；右键、secondary click、`perform_secondary_action`、context menu 和桌面热键默认阻断，不得用泛化 `desktop-input-authorized` 放行。普通非中断桌面输入必须有当前用户明确要求，并通过 Policy Decision 记录 `desktop-input-authorized:<exact-input>`；`Ctrl+T` / transcript overlay、`Ctrl+C` / `Ctrl+D` / `Ctrl+Z`、`SIGINT`、`CTRL_BREAK_EVENT`、`tmux send-keys` 控制键和进程终止信号必须 block。
-- careful_mode active 时，destructive、credential、production、database、external network/write、git reset/clean/push 或安全敏感动作必须 `needs_user_decision`；force push 仍然 `block`。
-- freeze_mode active 时，范围外写入、状态改变、交互控制和未经授权的观察必须 `block`；only inspect / takeover readonly 不得被自动升级为写入授权。
+统一分类：
 
-## 标准流程
+```yaml
+path:
+shell:
+git:
+browser:
+knowledge_write:
+context_write:
+credential:
+production:
+irreversible_operation:
+publish:
+external_cost:
+```
 
-1. 判断当前 route / phase 是否需要 `wuyong-policy-enforcer`；不需要时标为 `conditional-pending` 或 `not-applicable`。
-2. 若需要，先读取本文件和最小 references/templates。
-3. 检查是否处于 careful_mode 或 freeze_mode，并把 mode 写入 Policy Decision。
-4. 生成本 skill 的输出产物，并把产物链接写入 runtime trace 或 evidence manifest。
-5. 若输出被用于 completed / verified / used / satisfied 声明，必须在 claim_evidence_map 中列证据。
-6. 将产物交给 Verification Gate 做完成判定；仅 managed workflow、resume、publish 或显式 knowledge sync 路径按需进入 closeout-sync。
+唯一决策集合：
 
-## 按需读取
+```text
+allow | block | needs_user_decision
+```
 
-- `references/README.md`：文件索引。
-- `templates/README.md`：输出模板索引。
-- `action-taxonomy.md`
-- `path-policy.md`
-- `git-policy.md`
-- `shell-policy.md`
-- `browser-tmux-policy.md`
-- `knowledge-write-policy.md`
-- `careful-freeze-modes.md`
+## Permanent and explicit boundaries
 
-- `templates/policy-decision-template.md`
-- `templates/decision-request-template.md`
+- force push 和 PR creation 永久 `block`；
+- 新分支只接受用户当前指令的明确创建要求，缺失时 `block`；
+- commit、push、publish 只接受当前用户指令的动作级授权；file/root CLI 永远不能靠 JSON 中的
+  confirmation、normalized action、target/scope 或仿造 context 自授权 commit、push、创建分支
+  或 destructive shell；
+- 宿主进程内只有 `AuthorizationContext` + `evaluate_trusted_policy_decision` 可传递已核验的
+  canonical action、authorization source 与 user-instruction SHA-256；destructive shell 还必须绑定
+  `destructive_target_paths` 和 `destructive_scope_paths`；无宿主 signer 时不存在跨进程授权入口；
+- dangerous reset/clean、destructive Git delete、无法确定分类的 encoded shell 或 Git alias
+  一律 fail closed；
+- destructive shell 的命令 target 与请求 `target_paths` 必须是精确相等的 canonical 集合；broad
+  root/home、unknown target 或 target mismatch 直接 `block`；
+- target 可确定、非 broad 且通过路径检查，但没有 Host 授权时为 `needs_user_decision`；只有 Host
+  同时授权 `shell`、精确绑定 target 集合，并证明每个 target 位于授权 scope 内时才 `allow`；
+  Host target/scope binding 缺失或不匹配时 `block`；
+- 已授权的 destructive shell 仍必须输出 `safe_command=false`；
+- 仓库外写入、credential/secret、production mutation、不可逆迁移、付费外部动作和登录态浏览器动作需要相应动作级授权；
+- raw evidence 不得写入 `CONTEXT_ROOT`，secret 不得写入 Markdown；
+- browser secondary action、桌面 hotkey、进程终止和控制键遵守确定性输入边界；
+- Policy `allow` 不替代 Scope Lock、Verification Gate 或 publish ownership gate。
 
+## Host adapters
 
-## 路由状态
+`scripts/runtime_observation_contract.py` 是只读观察 adapter。命令、Git、发布与其他高风险分类
+直接调用本 Module 的 canonical engine，不维护另一套 task/profile gate；观察结果也不得变成产品准入门禁。
+默认 `evaluate_policy_decision` 与所有 CLI 都走 untrusted/deny-privileged 路径。只有宿主从当前
+user-message channel 核验授权后，才可在同一可信进程调用独立 trusted API；普通 JSON 字段、
+`trusted=true` 或调用方自报 source 不构成授权证据。
 
-- 默认状态：`conditional-pending`。
-- 使用状态：只有当前阶段生成了本 skill 的产物，并在 runtime trace 或 evidence manifest 中有证据时，才能标记 `used`。
-- 阻塞状态：只有必要 root/边界确实缺失且继续会产生高风险时，标记 `blocked` 或 `needs_user_decision`；普通 Direct Execution 不因缺少任务编号、context/artifact 目录或完整合同而阻断。
+## Evidence
 
-## 交付与验证
+Policy decision envelope 记录 `decision`、`reason`、`authorization_source`、
+`authorization_instruction_sha256`、`authorization_scope` 和 `evidence_required_after_action`。canonical engine 的 details 可记录 category、
+blocked fragments、path violations、desktop input risk 与 secret risk；不得把 raw command output、
+credential 或 secret 复制到决策 Markdown。
 
-- 输出必须写明 `pass / partial / blocked / unverified` 或对应 decision。
-- 输出不得包含 raw evidence payload、trace payload、terminal transcript、screenshot payload 或 secret。
-- 自检命令：`bash scripts/self-test.sh` 或 `pwsh -File scripts/self-test.ps1`。
+验证：
 
-## Control Plane Markers
+```bash
+python3 wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py
+python3 scripts/run_git_policy_scope_selftest.py
+python3 scripts/run_policy_decision_engine_selftest.py
+```
 
-- Policy Decision
-- allow / block / needs_user_decision
-- allowed paths
-- no-touch paths
-- unauthorized_write_risk
-- careful_mode
-- freeze_mode
+平台 wrapper 仅转发到相同 deterministic self-test；Windows 可运行
+`pwsh -File wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.ps1`。

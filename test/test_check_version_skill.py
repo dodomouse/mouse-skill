@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Regression tests for the wuyong-check-version skill."""
+# Generated working copy: test/test_check_version_skill.py
+"""Regression tests for the internal skill-maintenance version auditor."""
 
 from __future__ import annotations
 
@@ -15,7 +16,14 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "wuyong-check-version" / "scripts" / "check_versions.py"
+SCRIPT = (
+    ROOT
+    / "wuyong-task-wizard"
+    / "internal-modules"
+    / "wuyong-skill-maintenance"
+    / "scripts"
+    / "check_versions.py"
+)
 
 
 def load_check_versions_module():
@@ -532,14 +540,23 @@ class CheckVersionSkillTests(unittest.TestCase):
         self.assertEqual(Path(result["local_path"]), ralph_loop)
         self.assertIn(str(ralph_loop), result["candidate_paths"])
 
-    def test_capability_declares_read_only_audit_without_habit_dependency(self) -> None:
+    def test_capability_declares_internal_read_only_audit(self) -> None:
         capability = json.loads(
-            (ROOT / "wuyong-check-version" / "skill.capability.json").read_text(encoding="utf-8")
+            (
+                ROOT
+                / "wuyong-task-wizard"
+                / "internal-modules"
+                / "wuyong-skill-maintenance"
+                / "module.capability.json"
+            ).read_text(encoding="utf-8")
         )
-        self.assertEqual(capability["skill"]["role"], "audit")
+        self.assertEqual(capability["module"]["role"], "audit")
+        self.assertFalse(capability["module"]["public_discoverable"])
         scheduling = capability["scheduling"]
-        self.assertEqual(scheduling["habit_mode_requirement"], "none")
-        self.assertNotIn("wuyong-habit", scheduling["compatible_skills"])
+        self.assertEqual(scheduling["activation_priority"], "manual")
+        self.assertEqual(scheduling["compatible_skills"], [])
+        self.assertNotIn("habit_mode_requirement", scheduling)
+        self.assertNotIn("wuyong-habit", json.dumps(capability, ensure_ascii=False))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

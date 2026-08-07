@@ -1,73 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": true,
+  "type": "object",
+  "required": ["workflow_id", "run_id", "workflow_state", "revision", "state_digest", "snapshot_binding", "next_action", "artifact_links"],
   "properties": {
-    "artifact_index_path": {
-      "type": "string"
-    },
-    "execution_claim": {
-      "const": "not_executed"
-    },
-    "pending_loop_results": {
-      "type": "array"
-    },
-    "pending_verifier_results": {
-      "type": "array"
-    },
-    "pending_worker_results": {
-      "type": "array"
-    },
-    "raw_evidence_policy": {
-      "const": "artifact-root-only"
-    },
-    "recommended_command": {
-      "type": "string"
-    },
-    "recommended_next_action": {
-      "type": "string"
-    },
-    "required_human_review": {
-      "type": "boolean"
-    },
-    "resume_readiness": {
-      "enum": [
-        "ready",
-        "partial",
-        "blocked"
-      ]
-    },
-    "run_id": {
-      "type": "string"
-    },
-    "status": {
-      "const": "resume_packet_ready"
-    },
-    "workflow_audit_path": {
-      "type": "string"
-    },
-    "workflow_id": {
-      "type": "string"
-    },
-    "workflow_status": {
-      "type": "string"
-    }
+    "status": {"const": "resume_packet_ready"},
+    "resume_packet_path": {"type": "string"},
+    "workflow_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "workflow_state": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "state_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "snapshot_binding": {"type": "object"},
+    "next_action": {"type": "string", "minLength": 1},
+    "artifact_links": {"type": "array", "items": {"type": "string"}}
   },
-  "required": [
-    "status",
-    "workflow_id",
-    "run_id",
-    "workflow_status",
-    "resume_readiness",
-    "recommended_next_action",
-    "recommended_command",
-    "required_human_review",
-    "pending_worker_results",
-    "pending_verifier_results",
-    "pending_loop_results",
-    "artifact_index_path",
-    "workflow_audit_path",
-    "raw_evidence_policy",
-    "execution_claim"
-  ],
-  "type": "object"
+  "additionalProperties": false
 }

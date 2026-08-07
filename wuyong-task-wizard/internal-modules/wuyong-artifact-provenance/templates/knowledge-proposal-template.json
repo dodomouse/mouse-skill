@@ -1,0 +1,16 @@
+{
+  "schema_version": "wuyong-knowledge-proposal/v1",
+  "proposal_id": "knowledge-proposal-001",
+  "material": {"is_material": true, "rationale": "Stable project-specific fact with reuse value."},
+  "statements": [
+    {
+      "statement": "Replace with a stable statement.",
+      "classification": "assumption",
+      "source_links": [],
+      "manifest_refs": [],
+      "residual_risk": "Pending independent confirmation."
+    }
+  ],
+  "status": "proposal_only",
+  "requires_user_confirmation": true
+}

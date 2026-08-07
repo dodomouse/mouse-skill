@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-25T14:55:47Z",
+    "last_synced_at": "2026-08-06T20:06:39Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,22 +20,21 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:4d46f1dcd9b851eb938cd92d760bc41be8a35081cacc3973b0118e1679dc15bd",
+      "aggregate": "sha256:85fd0cd4da8b8ffbf0cf55de5da4e3443eab8c5737d54534b2d46b653d73e362",
       "algorithm": "sha256",
       "files": {
-        "prompt-packs/existing-context-readonly-audit.md": "sha256:662c0dc4178f1f293bf51afe5ee1bee42c464eadb4915862cf1c5841149f52d7",
-        "prompt-packs/frontend-business-map.md": "sha256:5f167ede41ef64665ec0834e356175cc54624b8bbcfb4202355d70536206904a",
-        "wuyong-code-map/README.md": "sha256:5e363f24b2a2f3b43c8739917f6de7e72d0fd06d10aeffaae6b41f5647c7ebc3",
-        "wuyong-code-map/SKILL.md": "sha256:78fbb874b7483b77ff8bd36d08531d9bcab365a2b3fc67b3143b82f0823a261c",
-        "wuyong-code-map/VERSION": "sha256:a839ab0447b2d415fe1732387938b5e06aa9d5aba7ed0f0c927837f0e77027f2",
+        "wuyong-code-map/README.md": "sha256:a10a53a7682c74350ccd9fd9c6005f8d43cc7a092aaf9972ef387332cb5160d8",
+        "wuyong-code-map/SKILL.md": "sha256:d891070629993d7bfef22ea142df5e729216f33b1c32d37c9034d5ea6e61a6ca",
+        "wuyong-code-map/VERSION": "sha256:5717e7c840171019a4eeab5b79a7f894a4986eaff93d04ec5b12c9a189f594bf",
         "wuyong-code-map/references/README.md": "sha256:82920776a9d9fbd57b8ada228cc3b78875dd9f42b6da31aebf8cca5224746740",
+        "wuyong-code-map/references/frontend-source-topology.md": "sha256:bf7639c9b3cb8de1e3bf8369c2e6bae01120621489cff4b2db76d1a2890a09a5",
         "wuyong-code-map/references/业务行为映射.md": "sha256:5c42bef3a3a2a02cc710b96abb0cc92b34672b83ede75b4e6228c648f6a0b1ba",
         "wuyong-code-map/references/从源码地图迁移到代码地图.md": "sha256:9b1498048642cc12f67c94f21ee35a9d2b6bdefb697e816e5c9daa15820c82f5",
-        "wuyong-code-map/references/代码地图总体架构.md": "sha256:dce7c4c718a26e97c811f4615fe293ddd2bc60a83404d1e4a34caf65c4c34978",
-        "wuyong-code-map/references/代码评审集成.md": "sha256:b200deb544ae6caecdc139f5f2989f5bf4aa4570b095c9708d167a220726fb70",
-        "wuyong-code-map/references/图谱模型.md": "sha256:71b393e3cc83b0523b533cb62e7fd30235d788e9c974c81128c205049b58420f",
+        "wuyong-code-map/references/代码地图总体架构.md": "sha256:d5b87ed1a62fd344c0a1be69f554926497b8bb12f5d6909584cd97c86240b061",
+        "wuyong-code-map/references/代码评审集成.md": "sha256:6e91d91476576016dcad4f23c1ccc5deae8c9bd9a1e8aab08feb6318e6f46216",
+        "wuyong-code-map/references/图谱模型.md": "sha256:c30800583c500f9ffd9f06a9cdf1908d41664b3c28cf8c586f5d80d92ba4d8e3",
         "wuyong-code-map/references/外部图谱工具no-vendor摄取.md": "sha256:251eb1e7f87a0efd2a7001e0ee8e9b085e151f9aeaadd16210ec19aeabde5485",
-        "wuyong-code-map/references/扫描阶段.md": "sha256:9fdc524d0185fe2b1e60f1e6196f5f5346477c7d6f83cc3548d11fa19abd1625",
+        "wuyong-code-map/references/扫描阶段.md": "sha256:29b893868c19b6bfba90f6ded0eb100fc7bc5ac8d94a0797b9d70cff6828c968",
         "wuyong-code-map/references/架构评审规则.md": "sha256:b1f42c245a2afcfd3e2b7d58079936a934ddf13986af732ed1db61676ed58d55",
         "wuyong-code-map/references/置信度与证据规则.md": "sha256:5df390a449793bb48f30deefb7453360bd499232064ed52f93488dc864712bce",
         "wuyong-code-map/references/静态探索导出与分享包.md": "sha256:dd4d9b71d86b7b193800da39b85cc53db78cfea4545e646371c7b25e7dd95e54",
@@ -45,12 +44,15 @@
         "wuyong-code-map/scripts/code_map.py": "sha256:0df7d732a6adec43de7096766322f84d74eef59785faa8a035850414c48e5246",
         "wuyong-code-map/scripts/code_map_freshness_gate.py": "sha256:54b84f916fddf54324c22e8c312fa8cfe0a339efd4d8c0cad7fe3bb1503f842c",
         "wuyong-code-map/scripts/code_map_update.py": "sha256:ee41c6c816025451738cf9be8e4f7d78fa2fb8f774fd0a62eeab90ed7fc22fd8",
-        "wuyong-code-map/scripts/diff_node_candidates.py": "sha256:2d40551163e2a71b7398725adcd1f6124209a3baf9fb4118885ca9988e72522d",
+        "wuyong-code-map/scripts/diff_node_candidates.py": "sha256:93fc22def166f25db2a1bcb806a5d6a22210ff4c985ebad68a83d1161404d8fe",
+        "wuyong-code-map/scripts/diff_node_candidates.py.source": "sha256:93fc22def166f25db2a1bcb806a5d6a22210ff4c985ebad68a83d1161404d8fe",
         "wuyong-code-map/scripts/diff_overlay.py": "sha256:9bc6011042d4c6cbedbe399f5c8cfd1df80dc04db9d7ddb2b173381e06755e70",
         "wuyong-code-map/scripts/export_dashboard_html.py": "sha256:76cf9468f84e911d801f9bce869d41f91d8a9d0c3284308f68850996e77e6cfb",
         "wuyong-code-map/scripts/export_explorer_data.py": "sha256:1181be99c705b3f9ae8454b835c3bf24ecccd47f835362491de813d2a0e324dc",
         "wuyong-code-map/scripts/extract_structure.py": "sha256:cafbde47a27b8c5fa6482b4c24a02f86b70fe0daf67535ef6d89ec131e9b4c5b",
         "wuyong-code-map/scripts/foundation.py": "sha256:fdd7f61b8d47c10a99418408dd062e0d33d5ccd5732f17595fe57ca9b264a8f5",
+        "wuyong-code-map/scripts/frontend_source_map_selftest.py": "sha256:cfa5051bec26ef548a9c64c2d85314af07439498b3364e07f7a40e07287ed7c2",
+        "wuyong-code-map/scripts/frontend_source_map_validate.py": "sha256:306e2d9780006c63c3b1bd9ad355621da46136f19be2e732013c6def3ecd4fb8",
         "wuyong-code-map/scripts/graph_review.py": "sha256:71ccf8fd5e6e63cc63bdc79d0f7cd58f816101cc38a952726b81591348fedf1c",
         "wuyong-code-map/scripts/guided_tour.py": "sha256:f3f03b966fab682d76a178bf183bb2126d13ffd40fcc5f7aa1e95e40a8d8d71b",
         "wuyong-code-map/scripts/install.ps1": "sha256:97357578c58e5fc7d37840ab4b22083b38ced5674c2d76e0357d4d2b68054737",
@@ -61,8 +63,8 @@
         "wuyong-code-map/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-code-map/scripts/project_scan_plan.py": "sha256:f35549e8db29c43d7e884fa505ac7382abb929c300d7e2426c53663d9a8bc2ef",
         "wuyong-code-map/scripts/project_scan_result.py": "sha256:723028497fc374d7b3dbc937b308e6487baaa87d79ecd618cb4195f782c306a0",
-        "wuyong-code-map/scripts/self-test.ps1": "sha256:b59042db95bb5d95b8e5c2b031af5edba833ae03e8fa53e5d5546f2f59fcc4ec",
-        "wuyong-code-map/scripts/self-test.sh": "sha256:3cca86cd6593a76dd078c922d223852157d567bc4d43c731d5d28dbeb843158f",
+        "wuyong-code-map/scripts/self-test.ps1": "sha256:03c47deed092ce493f62cf410d46b9472e3ead23062eea465e21bb3c62feaa5c",
+        "wuyong-code-map/scripts/self-test.sh": "sha256:adaf81e32a04bfde85ec955b5ca6148b78638cbb63b3b85ae14422a7aea3dfd7",
         "wuyong-code-map/scripts/static_graph_builder.py": "sha256:4df43e5c430fd8208bfb97127e4cf08672f6be70c6f44676278c844a9cab2bb1",
         "wuyong-code-map/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-code-map/scripts/windows/self-test.ps1": "sha256:bcb4345f122019d297039839d227efd9c1a09dd80b2bbf56cad6c90992ec55e9",
@@ -71,6 +73,7 @@
         "wuyong-code-map/templates/dashboard静态导出模板.md": "sha256:2c547611e338dcbc1c0213e5049cf303f158699dfcc8d2dcaaf1497df0fcac22",
         "wuyong-code-map/templates/diff节点候选映射模板.md": "sha256:f018473ab2e495693c26e8deb1e98415a44452c3dc725759707807b0041b0d88",
         "wuyong-code-map/templates/explorer数据导出模板.json": "sha256:8e2dd0f2c91eb8e23738b99606b9d7da3ec0147c6341745f20ddc1ce75002238",
+        "wuyong-code-map/templates/frontend-source-map.schema.json": "sha256:4f1a12d384691b108ae79730869a8dbed4c58b1786a18496ff91be87be9f032b",
         "wuyong-code-map/templates/guided-tour模板.md": "sha256:ea92115e3ebec2dd28c58131c77385acfec69799d30423bc90057d11f2221603",
         "wuyong-code-map/templates/no-vendor摄取模板.md": "sha256:fa4102ac1edb15739318825227ee185e9027f291f5f6caeb3af20939c2479a75",
         "wuyong-code-map/templates/share-pack.gitignore模板": "sha256:1c8e39d30d40fb3f81ad7d7b9bf68231c9c91993caa29e799404403ce77aa364",
@@ -90,7 +93,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "系统代码地图能力：建立跨层影响、业务行为、架构依赖、测试覆盖和运行证据链；V0.8 可按需消费 runtime foundation 的只读 worktree scan、commit range primitives 和 cache。",
+    "human_summary": "系统代码地图能力：建立跨层影响、前端源码拓扑、业务行为、架构依赖、测试候选和运行证据链；页面与组件候选均绑定可解析 evidence reference。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -155,11 +158,11 @@
         "$wuyong-code-map <instruction>"
       ]
     },
-    "prompt_packs": [],
     "public_menu_visible": false,
     "public_modifier": false,
     "references": [
       "wuyong-code-map/references/README.md",
+      "wuyong-code-map/references/frontend-source-topology.md",
       "wuyong-code-map/references/业务行为映射.md",
       "wuyong-code-map/references/从源码地图迁移到代码地图.md",
       "wuyong-code-map/references/代码地图总体架构.md",
@@ -187,6 +190,9 @@
       "wuyong-code-map/selftests/fixtures/synthetic-project/src/device/deviceCommands.ts",
       "wuyong-code-map/selftests/fixtures/synthetic-project/src/services/JobExecutionService.ts",
       "wuyong-code-map/selftests/fixtures/synthetic-project/tests/job-execute.e2e.ts",
+      "wuyong-code-map/selftests/frontend-source-map/fail-path-and-evidence.json",
+      "wuyong-code-map/selftests/frontend-source-map/fail-types.json",
+      "wuyong-code-map/selftests/frontend-source-map/pass.json",
       "wuyong-code-map/selftests/合成代码地图示例.json"
     ],
     "templates": [
@@ -195,6 +201,7 @@
       "wuyong-code-map/templates/dashboard静态导出模板.md",
       "wuyong-code-map/templates/diff节点候选映射模板.md",
       "wuyong-code-map/templates/explorer数据导出模板.json",
+      "wuyong-code-map/templates/frontend-source-map.schema.json",
       "wuyong-code-map/templates/guided-tour模板.md",
       "wuyong-code-map/templates/no-vendor摄取模板.md",
       "wuyong-code-map/templates/share-pack.gitignore模板",
@@ -210,29 +217,21 @@
       "wuyong-code-map/templates/项目代码地图授权模板.yaml",
       "wuyong-code-map/templates/项目画像模板.yaml"
     ],
-    "wizard_branches": [
-      "code-analysis",
-      "takeover",
-      "large-task",
-      "publish"
-    ]
+    "wizard_branches": []
   },
   "scheduling": {
     "activation_priority": "likely",
     "compatible_skills": [
-      "wuyong-codereview",
-      "wuyong-frontend-business-map",
-      "wuyong-interface-designer",
-      "wuyong-testcase-normalizer",
-      "wuyong-vertical-slice-planner",
-      "wuyong-evidence-guardian",
-      "wuyong-knowledge-router",
-      "wuyong-knowledge-distiller",
-      "wuyong-runtime-foundation"
+      "wuyong-business-map",
+      "wuyong-task-wizard",
+      "wuyong-workflow-runtime"
     ],
     "conflicting_skills": [],
-    "habit_mode_requirement": "wuyong-habit-lite",
     "intent_signatures": [
+      "Frontend Source Topology",
+      "前端源码结构",
+      "前端路由与组件拓扑",
+      "前端依赖和测试候选",
       "系统代码地图",
       "代码地图",
       "code map",
@@ -242,30 +241,26 @@
       "代码评审事实源",
       "测试覆盖影响分析",
       "运行证据链",
-      "readonly ref analysis",
+      "deterministic graph provenance analysis",
       "commit_range_scan",
       "branch_matrix_scan",
       "worktree adapter read-only scan"
     ],
-    "menu_branches": [
-      "code-analysis",
-      "takeover",
-      "large-task",
-      "publish"
-    ],
+    "menu_branches": [],
     "when_not_to_use": [
       "用户只要求代码评审结论且已有足够代码地图查询结果",
       "用户要求直接修改代码而不是建立或查询代码地图",
       "任务需要扫描真实项目但用户没有指定项目根目录或授权",
-      "用户只是询问公开入口或 task wizard 主菜单"
+      "用户只是询问公开 Wizard 入口"
     ],
     "when_to_use": [
+      "需要从前端源码提取页面、路由、组件、依赖、控件和测试候选，并绑定可复算源码证据",
       "需要为软件项目建立系统代码地图、跨层影响分析、业务行为链路、架构依赖图或运行证据链",
       "需要把源码、接口、界面控件、业务行为、数据库、设备、外部系统、测试和运行证据关联成图谱",
       "需要为代码评审、变更影响分析、架构评审或测试覆盖建议提供事实源",
       "需要从旧代码地图能力迁移到通用代码地图能力",
       "需要在扫描真实项目之前生成 .code-map 实例协议、授权模型、只读扫描计划或 diff-to-node 候选映射",
-      "需要把 scan-plan JSON 转换为最小 code-map graph、JSONL、SQLite，并供 impact / behavior / codereview context 消费",
+      "需要把 scan-plan JSON 转换为最小 code-map graph、JSONL、SQLite，并供 impact / behavior / verification context 消费",
       "需要在授权边界内生成项目扫描结果、结构候选、fingerprint、图谱审查、新鲜度 gate、增量计划、diff overlay、静态导出、导览或分享包"
     ]
   },
@@ -281,7 +276,7 @@
       "version_file": "wuyong-code-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.9"
+    "version": "1.0"
   },
   "validation": {
     "commands": [
@@ -323,6 +318,7 @@
         "没有项目根目录授权，但要求扫描真实项目。"
       ],
       "should_trigger": [
+        "分析这个前端项目的页面、路由、组件、依赖、控件和测试候选，并保留源码证据。",
         "请为这个软件项目建立系统代码地图，覆盖业务行为链路、接口、数据库和测试影响。",
         "代码评审前先查询代码地图，分析 PR diff 会影响哪些业务行为、设备命令和外部系统。",
         "把旧的代码地图能力迁移为通用 code map，并定义节点、边、证据和置信度规则。"

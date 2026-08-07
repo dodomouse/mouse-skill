@@ -54,10 +54,7 @@ DISCOVERABLE_CONTRACTS = {
     "wuyong-task-resume": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
     "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
     "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
-    "wuyong-check-version": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=check-version"},
     "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
-    "wuyong-loop-task": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=bounded-loop"},
-    "wuyong-habit-ultra": {"public_modifier": True, "normalization_target": "task-wizard+habit_profile=ultra"},
 }
 
 DIRECT_ACTIVATION_ALLOWED = set(DISCOVERABLE_CONTRACTS)
@@ -98,7 +95,6 @@ REQUIRED_SCHEDULING_FIELDS = (
 
     "activation_priority",
 
-    "habit_mode_requirement",
 
     "compatible_skills",
 
@@ -115,8 +111,6 @@ REQUIRED_ROUTING_FIELDS = (
     "canonical_internal_name",
 
     "direct_activation",
-
-    "prompt_packs",
 
     "references",
 
@@ -194,24 +188,6 @@ ROLE_VALUES = {
 
 ACTIVATION_PRIORITY_VALUES = {"required", "likely", "fallback", "manual", "internal-only", "conditional"}
 
-HABIT_MODE_VALUES = {
-
-    "none",
-
-    "wuyong-habit",
-
-    "wuyong-habit-lite",
-
-    "wuyong-habit-full",
-
-    "wuyong-habit-ultra",
-
-    "playdown-plan-only",
-
-    "playdown-full",
-
-}
-
 RISK_LEVEL_VALUES = {"low", "medium", "high", "critical", "unknown"}
 
 RAW_EVIDENCE_VALUES = {"none", "artifact-root-only", "markdown-summary-only", "proposal-only"}
@@ -260,8 +236,6 @@ NON_SKILL_WUYONG_TOKENS = {
 
     "wuyong-execution-synthetic",
 
-    "wuyong-prompt-pack",
-
     "wuyong-context-task",
 
     "wuyong-skill-capabilities",
@@ -275,8 +249,6 @@ NON_SKILL_WUYONG_TOKENS = {
 
 
 NON_SKILL_WUYONG_TOKENS.update(INTERNAL_MODULES)
-
-_PROMPT_PACK_TEXT_CACHE: dict[Path, list[tuple[Path, str]]] = {}
 
 _SOURCE_HASH_BYTES_CACHE: dict[Path, bytes] = {}
 
@@ -721,62 +693,11 @@ def skill_source_files(root: Path, item: dict[str, Any]) -> list[Path]:
 
             files.append(path)
 
-    for dirname in ("references", "templates", "scripts", "supervisor", "internal-runtime"):
+    for dirname in ("references", "templates", "scripts", "internal-runtime"):
 
         files.extend(sorted_files(root, skill_path / dirname))
 
-    files.extend(prompt_pack_files_for_skill(root, str(item.get("name") or "")))
-
     return sorted(set(files), key=lambda path: rel(root, path))
-
-
-
-
-
-def prompt_pack_files_for_skill(root: Path, skill_name: str) -> list[Path]:
-
-    base = root / "prompt-packs"
-
-    if not base.exists():
-
-        return []
-
-    resolved_base = base.resolve()
-
-    rows = _PROMPT_PACK_TEXT_CACHE.get(resolved_base)
-
-    if rows is None:
-
-        rows = []
-
-        for path in sorted_files(root, base):
-
-            if path.suffix not in {".md", ".txt", ".json"}:
-
-                continue
-
-            try:
-
-                rows.append((path, read_text(path)))
-
-            except UnicodeDecodeError:
-
-                continue
-
-        _PROMPT_PACK_TEXT_CACHE[resolved_base] = rows
-
-    files: list[Path] = []
-
-    for path, text in rows:
-
-        if skill_name in text:
-
-            files.append(path)
-
-    return files
-
-
-
 
 
 def capability_source_hashes(root: Path, item: dict[str, Any]) -> dict[str, Any]:
@@ -864,20 +785,6 @@ def skill_required_files(root: Path, item: dict[str, Any]) -> list[str]:
 
     skill_path = root / str(item.get("path") or "")
 
-    if str(item.get("name") or "") == "wuyong-runtime-foundation":
-        required = [
-            skill_path / "SKILL.md",
-            skill_path / "VERSION",
-            skill_path / CAPABILITY_FILENAME,
-            skill_path / "README.md",
-            skill_path / "references" / "architecture.md",
-            skill_path / "templates" / "runtime.policy.json",
-            skill_path / "assets" / "runtime" / "foundationctl.py",
-            skill_path / "scripts" / "init_project_runtime.py",
-            skill_path / "scripts" / "self-test.sh",
-        ]
-        return relative_existing_files(root, required)
-
     if str(item.get("name") or "") == "wuyong-task-wizard":
         required = [
             skill_path / "SKILL.md",
@@ -927,28 +834,13 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
 
     if str(item.get("name") or "") == "wuyong-workflow-runtime":
         return [
-            "python3 wuyong-workflow-runtime/scripts/workflow_pattern_compiler.py list-patterns --format json",
             f"bash {path_value}/scripts/self-test.sh",
             "python3 scripts/run_workflow_runtime_selftest.py",
-            "bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh",
-            "python3 <IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/foundationctl.py --runtime-root <ARTIFACT_ROOT>/aiskill-runtime primitive plan --contract <primitive-contract.json> --format json",
-            "python3 wuyong-workflow-runtime/scripts/workflow_orchestrator.py validate-contract --contract <workflow-contract.json> --format json",
-            "python3 wuyong-workflow-runtime/scripts/workflow_orchestrator.py run-dry --contract <workflow-contract.json> --implementation-root <IMPLEMENTATION_ROOT> --runtime-root <ARTIFACT_ROOT>/aiskill-runtime --format json",
-            "python3 wuyong-workflow-runtime/scripts/workflow_orchestrator.py auto-run --workflow-state <workflow-state.json> --driver auto-host-readonly --max-ticks 1 --format json",
-            "python3 wuyong-workflow-runtime/scripts/workflow_orchestrator.py background-runtime-status --runtime-root <ARTIFACT_ROOT>/aiskill-runtime --format json",
-            "python3 wuyong-workflow-runtime/scripts/auto_agent_driver.py run-prompt --prompt <prompt.md> --expected-result <result.json> --result-schema worker-result --driver dry-run --runtime-root <ARTIFACT_ROOT>/aiskill-runtime --format json",
-            "python3 <IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/foundationctl.py --runtime-root <ARTIFACT_ROOT>/aiskill-runtime runtime init-run --slice-contract <sample-slice-contract> --format json",
-            "python3 <IMPLEMENTATION_ROOT>/codex_context/wuyong-runtime-foundation/foundationctl.py --runtime-root <ARTIFACT_ROOT>/aiskill-runtime spawn plan --run-id <run_id> --work-units <work-units.json> --driver host-mediated --format json",
-        ]
-
-    if str(item.get("name") or "") == "wuyong-runtime-foundation":
-        return [
-            f"bash {path_value}/scripts/self-test.sh",
             "python3 scripts/run_runtime_foundation_selftest.py",
-            "python3 scripts/validate_skills.py",
-            "python3 scripts/wuyong_skill_versions.py verify",
-            "python3 scripts/validate_skill_capabilities.py",
-            "python3 scripts/build_skill_capability_registry.py --check",
+            "python3 wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py",
+            "python3 test/test_autonomous_loop_runtime.py",
+            "python3 test/test_autonomous_workflow_bridge.py",
+            "python3 wuyong-workflow-runtime/scripts/workflow_orchestrator.py validate-contract --contract wuyong-workflow-runtime/selftests/sample-workflow-contract.json --format json",
         ]
 
     if str(item.get("name") or "") == "wuyong-chrome-access":
@@ -1843,9 +1735,6 @@ def validate_capabilities(root: Path = ROOT, use_schema: bool = False, use_sync:
 
             add_problem(problems, "error", rel(root, cap_path), "scheduling.activation_priority has invalid value")
 
-        if scheduling.get("habit_mode_requirement") not in HABIT_MODE_VALUES:
-
-            add_problem(problems, "error", rel(root, cap_path), "scheduling.habit_mode_requirement has invalid value")
 
 
 
@@ -2480,7 +2369,7 @@ def compute_drift_items(root: Path = ROOT) -> list[dict[str, str]]:
 
 
 
-    for base in ("prompt-packs", "selftests"):
+    for base in ("selftests",):
 
         base_path = root / base
 

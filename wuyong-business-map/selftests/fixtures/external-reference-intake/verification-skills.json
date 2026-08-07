@@ -1,0 +1,36 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-verification-practice",
+    "title": "Verification practice reference",
+    "owner_or_vendor": "Example Standards Group",
+    "source_type": "standard",
+    "source_scope": "public",
+    "url": "https://example.invalid/verification",
+    "captured_at": "2026-08-06T00:00:00Z",
+    "usage_scope": "public_output_allowed",
+    "evidence_level": "secondary",
+    "review_status": "review_required",
+    "fetch_status": "partial"
+  },
+  "claims": [{
+    "claim_id": "claim-verification-practice",
+    "claim_text": "The source proposes evidence-linked verification.",
+    "claim_type": "workflow",
+    "subject": "verification practice",
+    "predicate": "uses",
+    "object": "evidence-linked verification",
+    "source_ids": ["src-verification-practice"],
+    "evidence_level": "secondary",
+    "review_status": "review_required",
+    "allowed_usage": "draft_only",
+    "runtime_verified": false,
+    "business_verified": false,
+    "hardware_verified": false,
+    "public_output_allowed": false
+  }],
+  "adoption": {
+    "decision": "metadata_only",
+    "requested_assets": ["metadata", "short_summary", "claim_map"]
+  }
+}

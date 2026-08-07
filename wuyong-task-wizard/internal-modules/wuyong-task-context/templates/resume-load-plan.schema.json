@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-resume-load-plan/v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "workflow_id",
+    "resume_bootstrap",
+    "bootstrap_evidence",
+    "artifact_links",
+    "raw_evidence_loaded_by_link_only",
+    "load_additional_context_on_demand",
+    "full_history_default",
+    "all_skill_documents_default",
+    "forbidden_inline_loads"
+  ],
+  "properties": {
+    "schema_version": {"const": "wuyong-resume-load-plan/v2"},
+    "task_id": {"type": "string"},
+    "workflow_id": {"type": "string"},
+    "resume_bootstrap": {"const": "minimal"},
+    "bootstrap_evidence": {
+      "const": [
+        "canonical_snapshot",
+        "workflow_state_binding",
+        "workspace_drift",
+        "lease_state",
+        "artifact_links_manifest"
+      ]
+    },
+    "artifact_links": {"type": "array", "items": {"type": "string"}},
+    "raw_evidence_loaded_by_link_only": {"const": true},
+    "load_additional_context_on_demand": {"const": true},
+    "full_history_default": {"const": false},
+    "all_skill_documents_default": {"const": false},
+    "forbidden_inline_loads": {"type": "array", "items": {"type": "string"}}
+  }
+}

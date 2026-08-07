@@ -64,7 +64,7 @@ python3 wuyong-task-resume/scripts/resume_task.py \
   `$HOME/.wuyong/task-context` 或任何全局 fallback。
 - 不读取或复制原生 Codex session transcript、认证信息、token、cookie 或用户配置。
 - 不声称改变原生 `/resume`；原生命令仍按 Codex 自己的会话机制运行。
-- “跨账号”指不同 Codex 登录/profile 在同一受支持 POSIX 文件身份可访问的当前工程中
+- “跨账号”指不同 Codex 登录/profile 在同一受支持平台文件身份可访问的当前工程中
   恢复。不同 OS 用户仍需由仓库所有者配置 ownership/ACL；本 Skill 不自动放宽
   `codex_context` 权限，权限可读也不代表平台安全原语已满足。
 - 恢复操作只读。不得借恢复入口修复、迁移、删除或重写快照；需要写新 checkpoint
@@ -77,13 +77,15 @@ python3 wuyong-task-resume/scripts/resume_task.py \
 
 ## 平台安全边界
 
-当前 canonical snapshot 内核只在具备 POSIX `dir_fd`、`O_NOFOLLOW`、directory
-`flock` 和 anchored replace 的平台上开放，当前覆盖 macOS/Linux。它用固定目录句柄
-完成路径校验、锁定、读取和替换，避免 check-then-open 与 symlink swap。
+canonical snapshot 内核支持两套已验证的安全存储 adapter：macOS/Linux 使用 POSIX
+`dir_fd`、`O_NOFOLLOW`、directory `flock` 和 anchored replace；Windows 使用
+verified-parent handles、reparse-point rejection、named mutex 和 handle-based atomic
+replace。两者都以固定父目录身份完成路径校验、锁定、读取和替换，避免
+check-then-open、symlink 或 reparse-point swap。
 
-Windows 或缺少任一安全原语的平台必须返回 `unsupported secure snapshot platform` 并标记 `blocked`；即使文件可读，也不得退化
-为普通 `Path.resolve()` 后再打开。未来只有实现等价的 pinned-handle /
-reparse-point-safe adapter 并通过专项测试后，才能开放该平台。
+只有缺少任一平台所需原生安全原语时才返回
+`unsupported secure snapshot platform` 并标记 `blocked`；即使文件可读，也不得退化
+为普通 `Path.resolve()` 后再打开。
 
 ## 标准流程
 
@@ -135,7 +137,7 @@ Wizard preflight 的 CAS 输入，不是允许 alias 写入的授权。
 - 工程根不是绝对路径、工程不存在、`project_slug` 缺失/非法、`codex_context`
   不存在或越界：`blocked`。
 - sibling Wizard 或 canonical 工具未安装：`blocked`，报告缺失的精确路径。
-- Windows 或缺少 POSIX secure snapshot 原语：`blocked`，报告
+- 缺少 POSIX 或 Windows secure snapshot adapter 所需原生安全原语：`blocked`，报告
   `unsupported secure snapshot platform`，不得启用弱化 fallback。
 - 没有候选任务：`blocked`，说明当前工程没有可恢复快照；不得转向全局目录搜索。
 - 多个候选不能按安全规则唯一确定：`blocked`，列出项目内候选并请求明确 `task_id`。
@@ -153,7 +155,7 @@ Wizard preflight 的 CAS 输入，不是允许 alias 写入的授权。
 | “恢复只是读取，不必校验路径” | 仍须防止错误工程和符号链接把读取引向工程外。 |
 | “旧会话里记得进度” | 会话记忆不是工程快照 evidence，不得补造缺失状态。 |
 | “已经拿到快照，所以任务仍然通过” | 历史验证不等于当前验证；Wizard preflight 必须检查 drift。 |
-| “Windows 上先用普通 Path 检查也够了” | 缺少 pinned directory handle 与等价锁定时必须 blocked，不能 check-then-open。 |
+| “平台上先用普通 Path 检查也够了” | 缺少 pinned/verified parent handle 与等价锁定时必须 blocked，不能 check-then-open。 |
 | “resume 后可以直接覆盖 current-context” | Alias 只读；Wizard preflight 必须携带恢复得到的 revision/digest 做 CAS。 |
 
 ## 验证证据
@@ -162,7 +164,7 @@ Wizard preflight 的 CAS 输入，不是允许 alias 写入的授权。
 
 ```bash
 bash wuyong-task-resume/scripts/self-test.sh
-python3 scripts/run_wizard_runtime_persistence_selftest.py
+python3 scripts/run_task_context_selftest.py
 python3 scripts/validate_skills.py
 ```
 

@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "module": {
+    "module_id": "wuyong-artifact-provenance",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "version": "0.1",
+    "source_of_truth": {
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/MODULE.md",
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/module.capability.json",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/VERSION"
+    }
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-artifact-provenance",
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "direct_activation": {
+      "allowed": false,
+      "reason": "Loaded only for admitted persistence/evidence work or an explicit stable correction proposal.",
+      "syntax": []
+    },
+    "references": [
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/references/provenance-contract.md"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/artifact-manifest.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/artifact-manifest-template.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/runtime-trace.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/claim-evidence.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/correction-proposal.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/knowledge-proposal.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/knowledge-proposal-template.json"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py"
+    ],
+    "wizard_branches": [
+      "managed-artifact",
+      "explicit-knowledge-proposal",
+      "explicit-correction"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "intent_signatures": [
+      "admitted workflow evidence manifest",
+      "verify artifact integrity",
+      "explicit stable project correction proposal"
+    ],
+    "when_to_use": [
+      "Managed Workflow needs persistent artifact/trace provenance",
+      "The user explicitly asks to record a stable project correction"
+    ],
+    "when_not_to_use": [
+      "ordinary Direct Execution",
+      "ordinary summarization or every command failure",
+      "automatic knowledge promotion"
+    ]
+  },
+  "risk": {
+    "risk_level": "medium",
+    "may_access_network": false,
+    "may_access_credentials": false,
+    "runs_commands": false,
+    "uses_git": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": ["authorized artifact files", "trace and claim metadata"],
+    "writes": [],
+    "requires_user_confirmation": ["knowledge promotion", "AGENTS.md or gotchas write"],
+    "forbidden_operations": [
+      "automatic reflection persistence",
+      "raw artifact in Markdown context",
+      "secret in trace, claim, manifest, or correction proposal",
+      "accept caller-authored JSON as a write authorization",
+      "write a correction proposal from this module or CLI",
+      "bypass canonical Policy Enforcer or the live Scope Session for persistence",
+      "path-based check-then-read",
+      "treat worker result as completion evidence"
+    ]
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/artifact-manifest.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/runtime-trace.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/claim-evidence.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/knowledge-proposal.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/tool.py",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/evidence_compression_gate.py",
+      "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py"
+    ],
+    "required_markers": ["name:", "description:", "Direct Execution"],
+    "covered_by": ["scripts/validate_internal_modules.py"]
+  }
+}

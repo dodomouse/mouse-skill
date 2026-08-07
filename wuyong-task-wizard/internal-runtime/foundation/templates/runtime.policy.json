@@ -1,0 +1,20 @@
+{
+  "runtime_name": "internal-runtime/foundation",
+  "visibility": "repo-private-unregistered-package",
+  "package_root": "wuyong-task-wizard/internal-runtime/foundation",
+  "runtime_artifact_root": "<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime",
+  "context_root_policy": "summary-manifest-handoff-links-only",
+  "raw_evidence_policy": "artifact-root-only",
+  "host_unavailable_default": "single_agent_fallback",
+  "real_parallel_required_without_host": "blocked",
+  "shared_write_paths_require_serialization": true,
+  "worker_result_is_completion_evidence": false,
+  "worker_publish_allowed": false,
+  "forbidden_operations": [
+    "force push",
+    "worker commit or push",
+    "copy executable runtime code into codex_context",
+    "raw evidence in codex_context",
+    "completion claim from worker result"
+  ]
+}

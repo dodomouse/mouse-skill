@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+# Generated working copy: test/test_autonomous_workflow_bridge.py
+"""Source of truth for Wizard/runtime bounded-recovery integration tests."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE_PATH = ROOT / "wuyong-workflow-runtime" / "scripts" / "autonomous_workflow_bridge.py"
+INTENT_SCHEMA_PATH = (
+    ROOT / "wuyong-workflow-runtime" / "templates" / "wizard-workflow-intent.schema.json"
+)
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location(
+        "wuyong_autonomous_workflow_bridge", MODULE_PATH
+    )
+    if spec is None or spec.loader is None:
+        raise AssertionError(f"cannot import {MODULE_PATH}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+AUTHORITY_KEY = "test-only-autonomous-authority-key-32-bytes"
+os.environ["WUYONG_AUTONOMOUS_AUTHORITY_KEY"] = AUTHORITY_KEY
+RUNNER_KEY_FIXTURE = json.loads(
+    (ROOT / "test" / "fixtures" / "autonomous-runner-rsa-key.json").read_text(
+        encoding="utf-8"
+    )
+)
+os.environ["WUYONG_RUNNER_TELEMETRY_PUBLIC_KEY"] = (
+    f"rsa-v1:{RUNNER_KEY_FIXTURE['n']}:{RUNNER_KEY_FIXTURE['e']}"
+)
+os.environ.pop("WUYONG_RUNNER_TELEMETRY_AUTHORITY_KEY", None)
+bridge = load_module()
+
+
+def contract() -> dict:
+    return {
+        "admission_id": "admission-1",
+        "primary_goal": "deliver final goal",
+        "primary_output": "patch",
+        "allowed_reads": ["src/**", "test/**"],
+        "allowed_writes": ["src/**", "test/**"],
+        "allowed_files": ["src/a.py", "test/test_a.py"],
+        "no_touch": [".git/**"],
+        "max_change_budget": 10,
+        "implementation_root": str(ROOT.resolve()),
+        "execution_cwd": str(ROOT.resolve()),
+        "verification_command": [str(Path(sys.executable).resolve()), "test/test_a.py"],
+        "done_when": ["tests pass"],
+        "stop_when": ["circuit opens"],
+        "evidence_required": ["test output"],
+        "policy_decision": {
+            "decision": "allow",
+            "decision_id": "policy-1",
+            "allowed_actions": ["execute-work-unit", "bounded-recovery"],
+        },
+        "verifier_contract": {"status": "pass", "verifier_id": "verifier-1"},
+        "test_oracle_contract": {"status": "pass", "oracle_id": "oracle-1"},
+        "budget_envelope": {
+            "time_basis": "absolute-utc",
+            "deadline_utc": "2099-01-01T00:00:00+00:00",
+            "token_limit": 100,
+            "cost_limit_microunits": 1000,
+            "tool_call_limit": 10,
+            "changed_file_limit": 10,
+            "diff_byte_limit": 10000,
+            "max_loop_depth": 1,
+            "loop_depth": 1,
+            "parent_loop_id": "",
+            "ancestor_loop_ids": [],
+        },
+    }
+
+
+def intent(**updates) -> dict:
+    value = {
+        "task_kind": "small-task",
+        "task_type": "execution",
+        "final_goal_provided": True,
+        "autonomous_execution_requested": True,
+        "independent_verifier_available": True,
+        "loop_policy": "auto",
+    }
+    value.update(updates)
+    return value
+
+
+class AutonomousWorkflowBridgeTests(unittest.TestCase):
+    def test_missing_host_key_or_budget_fails_closed(self):
+        without_budget = contract()
+        without_budget.pop("budget_envelope")
+        decision = bridge.enrich_route_decision({}, intent(), without_budget)
+        self.assertEqual(decision["automatic_loop_decision"]["status"], "not-admitted")
+        self.assertIn(
+            "budget_envelope",
+            decision["automatic_loop_decision"]["missing_or_blocked"],
+        )
+        with mock.patch.dict(os.environ, {"WUYONG_AUTONOMOUS_AUTHORITY_KEY": ""}):
+            decision = bridge.enrich_route_decision({}, intent(), contract())
+        self.assertEqual(decision["automatic_loop_decision"]["status"], "not-admitted")
+        self.assertIn(
+            "host_authority_key",
+            decision["automatic_loop_decision"]["missing_or_blocked"],
+        )
+
+    def test_executable_final_goal_gets_default_recovery_strategy(self):
+        enriched = bridge.enrich_route_decision(
+            {"workflow_control_decision": "control-only", "reason": "single slice"},
+            intent(),
+            contract(),
+        )
+        self.assertEqual(enriched["automatic_loop_decision"]["status"], "admitted")
+        self.assertEqual(
+            enriched["automatic_loop_decision"]["bundled_producer_status"],
+            "host_capability_required",
+        )
+        self.assertEqual(
+            enriched["automatic_loop_decision"]["runnable_scope"],
+            "contract-state-machine-only",
+        )
+        strategy = enriched["recovery_strategy"]
+        self.assertEqual(strategy["mode"], "managed-bounded-autonomous")
+        self.assertEqual(strategy["max_iterations"], 10)
+        self.assertTrue(strategy["default_continue"])
+        self.assertFalse(strategy["automatic_execution"])
+        self.assertEqual(strategy["execution_authority"], "wuyong-workflow-runtime")
+        self.assertEqual(strategy["completion_authority"], "Verification Gate")
+
+    def test_bounded_recovery_modifier_uses_the_canonical_runtime(self):
+        normalized = intent(route_modifier="bounded-recovery")
+        enriched = bridge.enrich_route_decision({}, normalized, contract())
+        strategy = enriched["recovery_strategy"]
+        self.assertEqual(strategy["mode"], "managed-bounded-autonomous")
+        self.assertEqual(strategy["max_iterations"], 10)
+        self.assertNotIn("legacy_reader_unchanged", strategy)
+        self.assertNotIn("legacy-explicit-loop-facade", json.dumps(enriched))
+
+    def test_readonly_intent_is_normalized_from_existing_wizard_evidence(self):
+        readonly_contract = contract()
+        readonly_contract["allowed_writes"] = []
+        readonly_contract["allowed_files"] = []
+        readonly_contract.pop("test_oracle_contract")
+        readonly_intent = {
+            "task_kind": "code-analysis",
+            "readonly": True,
+            "user_requested_workflow": True,
+        }
+        base = {
+            "workflow_auto_authorization_source": "explicit-workflow-skill",
+            "workflow_control_decision": {"status": "contract-required"},
+            "work_units": [{"resource_class": "verification"}],
+        }
+        enriched = bridge.enrich_route_decision(base, readonly_intent, readonly_contract)
+        self.assertEqual(enriched["automatic_loop_decision"]["status"], "admitted")
+        self.assertEqual(
+            enriched["automatic_loop_decision"]["activation_source"],
+            "final-goal-default-auto",
+        )
+
+    def test_v2_intent_fields_are_declared_in_existing_schema(self):
+        schema = json.loads(INTENT_SCHEMA_PATH.read_text(encoding="utf-8"))
+        properties = schema["properties"]
+        for field in (
+            "final_goal_provided",
+            "autonomous_execution_requested",
+            "independent_verifier_available",
+            "loop_policy",
+            "max_iterations",
+            "no_progress_limit",
+            "same_failure_limit",
+            "loop_depth",
+        ):
+            self.assertIn(field, properties)
+
+    def test_recoverable_failure_is_loop_input_not_completion(self):
+        decision = bridge.classify_recovery_failure(
+            {
+                "attempt_outcome": "failed",
+                "outcome_certainty": "known",
+                "failure_class": "test-failure",
+            }
+        )
+        self.assertEqual(decision["status"], "recoverable")
+        self.assertEqual(decision["next_action"], "record-attempt-and-evaluate-circuit")
+        self.assertFalse(decision["completion_claim_allowed"])
+
+    def test_unknown_outcome_requires_reconciliation_before_replay(self):
+        decision = bridge.classify_recovery_failure(
+            {
+                "attempt_outcome": "timeout",
+                "outcome_certainty": "unknown",
+                "failure_class": "transport",
+            }
+        )
+        self.assertEqual(decision["status"], "reconciliation-required")
+        self.assertFalse(decision["replay_allowed"])
+
+    def test_policy_security_publish_and_user_decision_are_not_recoverable(self):
+        for failure_class in (
+            "policy-blocked",
+            "path-boundary",
+            "security-review",
+            "needs-user-decision",
+            "credential-mutation",
+            "git-publish",
+        ):
+            with self.subTest(failure_class=failure_class):
+                decision = bridge.classify_recovery_failure(
+                    {
+                        "attempt_outcome": "failed",
+                        "outcome_certainty": "known",
+                        "failure_class": failure_class,
+                    }
+                )
+                self.assertEqual(decision["status"], "not-recoverable")
+                self.assertFalse(decision["replay_allowed"])
+
+    def test_unknown_failure_class_and_non_idempotent_failure_fail_closed(self):
+        unknown = bridge.classify_recovery_failure(
+            {
+                "attempt_outcome": "failed",
+                "outcome_certainty": "known",
+                "failure_class": "typo-product-bgu",
+                "side_effect_class": "idempotent",
+            }
+        )
+        self.assertEqual(unknown["status"], "not-recoverable")
+        self.assertFalse(unknown["replay_allowed"])
+        non_idempotent = bridge.classify_recovery_failure(
+            {
+                "attempt_outcome": "failed",
+                "outcome_certainty": "known",
+                "failure_class": "test-failure",
+                "side_effect_class": "non-idempotent",
+            }
+        )
+        self.assertEqual(non_idempotent["status"], "not-recoverable")
+        self.assertFalse(non_idempotent["replay_allowed"])
+
+    def test_blocked_admission_does_not_rewrite_base_route(self):
+        blocked_contract = contract()
+        blocked_contract["policy_decision"] = {"decision": "block"}
+        base = {"workflow_control_decision": "blocked", "reason": "policy"}
+        enriched = bridge.enrich_route_decision(base, intent(), blocked_contract)
+        self.assertEqual(enriched["workflow_control_decision"], "blocked")
+        self.assertEqual(enriched["automatic_loop_decision"]["status"], "blocked")
+        self.assertEqual(enriched["recovery_strategy"]["mode"], "disabled")
+
+
+if __name__ == "__main__":
+    unittest.main()

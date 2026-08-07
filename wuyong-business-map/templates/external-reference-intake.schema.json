@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-business-source-adoption/v1",
+  "type": "object",
+  "required": ["schema_version", "source", "claims", "adoption"],
+  "properties": {
+    "schema_version": {"const": "wuyong-business-source-adoption/v1"},
+    "source": {"$ref": "#/$defs/source"},
+    "claims": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/claim"}
+    },
+    "adoption": {"$ref": "#/$defs/adoption"}
+  },
+  "allOf": [{
+    "if": {
+      "properties": {
+        "adoption": {
+          "properties": {"decision": {"const": "adopt_pattern"}},
+          "required": ["decision"]
+        }
+      }
+    },
+    "then": {"properties": {"claims": {"minItems": 1}}}
+  }],
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": [
+        "source_id", "title", "source_type", "source_scope", "usage_scope",
+        "evidence_level", "review_status", "fetch_status"
+      ],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "title": {"type": "string", "minLength": 1},
+        "owner_or_vendor": {"type": "string"},
+        "source_type": {"type": "string", "minLength": 1},
+        "source_scope": {"enum": ["public", "internal", "restricted"]},
+        "url": {"type": "string"},
+        "local_path": {"type": "string"},
+        "captured_at": {"type": "string"},
+        "published_at": {"type": "string"},
+        "version": {"type": "string"},
+        "related_object": {"type": "string"},
+        "language": {"type": "string"},
+        "usage_scope": {"enum": ["public_output_allowed", "internal_only", "reference_only", "do_not_quote"]},
+        "evidence_level": {"type": "string", "minLength": 1},
+        "review_status": {"enum": ["draft", "review_required", "reviewed", "deprecated", "conflict"]},
+        "fetch_status": {"enum": ["fetched", "partial", "failed", "local_read", "manual_input", "unknown"]},
+        "license_or_terms": {"type": "string"},
+        "quote_limit": {"type": "string"},
+        "notes": {"type": "string"}
+      }
+    },
+    "claim": {
+      "type": "object",
+      "required": ["claim_id", "claim_text", "source_ids", "review_status"],
+      "properties": {
+        "claim_id": {"type": "string", "minLength": 1},
+        "claim_text": {"type": "string", "minLength": 1},
+        "claim_type": {"type": "string"},
+        "subject": {"type": "string"},
+        "predicate": {"type": "string"},
+        "object": {"type": "string"},
+        "source_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "evidence_level": {"type": "string"},
+        "review_status": {"enum": ["draft", "review_required", "reviewed", "deprecated", "conflict"]},
+        "allowed_usage": {"enum": ["draft_only", "internal", "public"]},
+        "runtime_verified": {"type": "boolean"},
+        "business_verified": {"type": "boolean"},
+        "hardware_verified": {"type": "boolean"},
+        "public_output_allowed": {"type": "boolean"},
+        "notes": {"type": "string"}
+      }
+    },
+    "adoption": {
+      "type": "object",
+      "required": ["decision", "requested_assets"],
+      "properties": {
+        "decision": {"enum": ["metadata_only", "adopt_pattern", "reject"]},
+        "requested_assets": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "target_components": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "required_tests": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "risk": {"type": "string"},
+        "no_vendor_notes": {"type": "string"}
+      }
+    }
+  }
+}

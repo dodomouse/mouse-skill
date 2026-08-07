@@ -15,6 +15,10 @@ python foundationctl.py verification run-and-evaluate \
 
 该入口在同一受信任 Python 进程中严格校验 execution contract、执行 planned `argv`、采集完整输出、运行显式确定性 oracle、复验 evidence hash，并调用 Verification Gate。入口拒绝未知的顶层或 command 字段、`command` alias，以及调用方预填的 `command_results` 或 `evidence`。
 
+所有 canonical Verification `pass` 都必须收到同进程 Host Router 签发的 opaque route-admission capability，并同时携带与其 `primary_route_id`、policy version/digest、matched trigger、normalization source 和 instruction digest 精确匹配的 `independent_review_requirement` 投影；投影省略或不一致均为 `unverified`。`independent_review_required=true` 只能把 Host 的 `false` 升级为 `true`，`false` 或省略不能证明低风险。纯 JSON CLI 没有 Host capability 注入面，因此低风险和高风险路径都保持 `unverified`，不得 `pass`。
+
+当 effective requirement 为高风险时，canonical Gate 还必须收到由显式 `HostReviewRegistry`、已注册 `HostReviewVerifier`、非序列化 receipt 和真实 reviewer-owned Artifact 共同验证后签发的独立 Review capability；serialized review result、provenance 或 receipt 均不能自授权。
+
 Direct Execution 不传 `--evidence-root`，入口使用系统临时目录，并在 Gate 判定和 hash 复验完成后删除 evidence。Scope Session 同样位于仓库外临时目录并在命令后审计时清理，不进入项目源码或 Git。
 
 Managed Workflow 需要保留原始 evidence 时，必须同时传入受控边界：

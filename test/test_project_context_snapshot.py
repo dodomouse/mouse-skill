@@ -9,6 +9,7 @@ import errno
 import hashlib
 import json
 import os
+import time
 import pickle
 import shutil
 import socket
@@ -47,7 +48,7 @@ MANAGED_BASE_REQUIRED_BOUNDARIES = {
     "policy_decision",
     "primary_goal",
     "primary_output",
-    "slice_id",
+    "admission_id",
     "stop_when",
     "verification_command",
 }
@@ -113,7 +114,7 @@ def complete_recovery_snapshot(label: str, *, status: str = "in_progress") -> di
         "goal": f"实现 {label}",
         "status": status,
         "phase": "implementation",
-        "route": "small-task",
+        "route": "managed-workflow",
         "scope": {
             "allowed_root": ".",
             "allowed_files": ["src/example.py", "test/test_example.py"],
@@ -293,23 +294,18 @@ def managed_workflow_state_bytes(
 def managed_route_packet(*, can_write_by_default: bool = False) -> dict[str, object]:
     return {
         "status": "ok",
-        "primary_route_id": "large-playdown",
+        "primary_route_id": "managed-workflow",
         "execution_mode": "managed-workflow",
         "workflow_control_required": True,
-        "workflow_control_gate_status": "pending-admission",
         "task_persistence_required": True,
         "runtime_artifacts": "project-local-on-admission",
-        "authorization_source": "explicit-user-engineering-request",
-        "authorization_scope": "current-repository-only",
         "policy_decision": {
             "decision": "allow",
             "authorization_source": "explicit-user-engineering-request",
             "scope": "current-repository-only",
         },
-        "execution_decision": {"mode": "managed"},
         "can_write_by_default": can_write_by_default,
         "required_route_skills": ["wuyong-workflow-runtime"],
-        "required_contract_fields": ["goal", "affected_areas", "verification", "risks"],
     }
 
 
@@ -339,10 +335,6 @@ def managed_admission_packet(
         "compile_required": True,
         "foundation_required": workflow_control_status == "full-runtime",
         "artifact_persistence_required": True,
-        "requested_habit_profile": "auto",
-        "resolved_habit_profile": "lite",
-        "habit_profile_authority": "wuyong-habit",
-        "habit_profile_binding_status": "resolved",
         "workflow_control_execution_ready": True,
         "serial_critical_section": False,
         "workflow_admission_version": "v2",
@@ -456,6 +448,8 @@ def prepare_managed_snapshot(
     project: Path,
     task_id: str,
     snapshot: dict[str, object],
+    *,
+    route_id: str = "managed-workflow",
 ) -> object:
     binding = snapshot.get("managed_workflow")
     workflow_control_status = "contract-required"
@@ -501,6 +495,7 @@ def prepare_managed_snapshot(
         raise AssertionError("test managed workflow binding must be an object")
     root_sha256 = checkpoint_digest("implementation-root", str(project.resolve(strict=True)))
     route = managed_route_packet()
+    route["primary_route_id"] = route_id
     admission = managed_admission_packet(
         workflow_control_status,
         route=route,
@@ -538,6 +533,7 @@ def prepare_managed_snapshot(
 
 
 def create_snapshot(project: Path, task_id: str, snapshot: dict[str, object]) -> dict[str, object]:
+    project = snapshot_tool.resolve_implementation_root(project)
     snapshot_tool.validate_task_id(task_id)
     authorization = prepare_managed_snapshot(project, task_id, snapshot)
     return snapshot_tool.save_snapshot(
@@ -556,6 +552,7 @@ def update_snapshot(
     snapshot: dict[str, object],
     previous: dict[str, object] | None = None,
 ) -> dict[str, object]:
+    project = snapshot_tool.resolve_implementation_root(project)
     current = previous or snapshot_tool.resume_snapshot(project, PROJECT_SLUG, task_id)
     authorization = prepare_managed_snapshot(project, task_id, snapshot)
     return snapshot_tool.save_snapshot(
@@ -1152,8 +1149,10 @@ class ProjectContextSnapshotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="project-context-absolute-root-") as tmp:
             base = Path(tmp)
             project = self.make_project(base)
+            relative_project = Path("workspace") / f"project-{os.getpid()}-{time.time_ns()}"
             with self.assertRaisesRegex(snapshot_tool.SnapshotError, "explicit absolute"):
-                create_snapshot(Path("workspace/project"), "123456", detailed_snapshot("relative"))
+                create_snapshot(relative_project, "123456", detailed_snapshot("relative"))
+            self.assertFalse(relative_project.exists())
             candidate = detailed_snapshot("home")
             authorization = prepare_managed_snapshot(project, "123456", candidate)
             with self.assertRaisesRegex(snapshot_tool.SnapshotError, "explicit absolute"):
@@ -1176,6 +1175,24 @@ class ProjectContextSnapshotTests(unittest.TestCase):
 
             with self.assertRaisesRegex(snapshot_tool.SnapshotError, "deterministic"):
                 snapshot_tool.validate_snapshots(project, PROJECT_SLUG, "123456")
+
+    def test_resume_rejects_checksum_consistent_route_binding_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-route-mismatch-") as tmp:
+            project = self.make_project(Path(tmp))
+            result = create_snapshot(project, "123456", detailed_snapshot("route binding"))
+            path = Path(result["path"])
+            envelope = snapshot_tool.parse_markdown(path.read_text(encoding="utf-8"))
+            envelope["snapshot"]["route"] = "other-route"
+            envelope["snapshot_sha256"] = snapshot_tool.sha256_text(
+                snapshot_tool.canonical_json(envelope["snapshot"])
+            )
+            path.write_text(snapshot_tool.render_markdown(envelope), encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                snapshot_tool.SnapshotError,
+                "route must equal managed_workflow.route_id",
+            ):
+                snapshot_tool.resume_snapshot(project, PROJECT_SLUG, "123456")
 
     def test_save_requires_exclusive_create_or_complete_update_cas(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-cas-contract-") as tmp:
@@ -1234,6 +1251,29 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             invalid = {**detailed_snapshot("invalid"), "rawOutput": "must not persist"}
             with self.assertRaises(snapshot_tool.SnapshotError):
                 create_snapshot(project, "123456", invalid)
+            self.assertFalse((project / "codex_context").exists())
+
+    def test_managed_save_rejects_top_level_route_mismatch_before_context_write(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory(prefix="pcs-route-binding-") as tmp:
+            project = self.make_project(Path(tmp))
+            candidate = detailed_snapshot("route mismatch")
+            authorization = prepare_managed_snapshot(project, "route-mismatch", candidate)
+            candidate["route"] = "other-route"
+
+            with self.assertRaisesRegex(
+                snapshot_tool.SnapshotError,
+                "route must equal managed_workflow.route_id",
+            ):
+                snapshot_tool.save_snapshot(
+                    project,
+                    PROJECT_SLUG,
+                    "route-mismatch",
+                    candidate,
+                    authorization=authorization,
+                    create=True,
+                )
             self.assertFalse((project / "codex_context").exists())
 
     def test_platform_without_secure_dir_fd_primitives_fails_closed(self) -> None:
@@ -1435,6 +1475,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                         f"codex_artifact/aiskill-runtime/runs/{managed['run_id']}/"
                         f"workflows/{managed['workflow_id']}/workflow-state.json"
                     )
+                if field == "route_id":
+                    mutated["route"] = value
                 cases[field] = ("bound-task", mutated)
             cases["task_id"] = ("other-task", candidate)
 
@@ -1582,7 +1624,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
         admission = managed_admission_packet(route=route)
 
         tampered_route = json.loads(json.dumps(route))
-        tampered_route["required_contract_fields"].append("tampered")
+        tampered_route["required_route_skills"].append("tampered")
         with self.assertRaisesRegex(snapshot_tool.SnapshotError, "route digest is invalid"):
             authorize_test_packet(tampered_route, admission)
 
@@ -1603,7 +1645,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             {
                 "binding_schema_version": "wuyong-workflow-checkpoint-binding/v1",
                 "checkpoint_admission_sha256": "0" * 64,
-                "route_id": "large-playdown",
+                "route_id": "managed-workflow",
                 "route_sha256": "1" * 64,
                 "implementation_root_sha256": "2" * 64,
             }
@@ -1622,6 +1664,69 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 }
                 with self.assertRaisesRegex(snapshot_tool.SnapshotError, "incomplete"):
                     snapshot_tool.validate_snapshot_payload(incomplete, "v4-exact")
+
+    def test_current_v4_route_must_equal_managed_workflow_route_id(self) -> None:
+        snapshot = detailed_snapshot("v4 route binding")
+        binding = managed_workflow_binding()
+        binding.update(
+            {
+                "binding_schema_version": "wuyong-workflow-checkpoint-binding/v1",
+                "checkpoint_admission_sha256": "0" * 64,
+                "route_id": "managed-workflow",
+                "route_sha256": "1" * 64,
+                "implementation_root_sha256": "2" * 64,
+            }
+        )
+        snapshot["managed_workflow"] = binding
+        normalized = snapshot_tool.validate_snapshot_payload(snapshot, "v4-route")
+        self.assertEqual(
+            normalized["route"],
+            normalized["managed_workflow"]["route_id"],
+        )
+
+        mismatched = json.loads(json.dumps(snapshot))
+        mismatched["route"] = "other-route"
+        with self.assertRaisesRegex(
+            snapshot_tool.SnapshotError,
+            "route must equal managed_workflow.route_id",
+        ):
+            snapshot_tool.validate_snapshot_payload(mismatched, "v4-route")
+
+    def test_current_v4_matching_historical_route_remains_resumable(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="pcs-historical-route-") as tmp:
+            project = self.make_project(Path(tmp))
+            task_id = "historical-route"
+            historical_route = "large-playdown"
+            candidate = detailed_snapshot("historical route")
+            candidate["route"] = historical_route
+            authorization = prepare_managed_snapshot(
+                project,
+                task_id,
+                candidate,
+                route_id=historical_route,
+            )
+
+            normalized = snapshot_tool.validate_snapshot_payload(candidate, task_id)
+            self.assertEqual(normalized["route"], historical_route)
+            self.assertEqual(
+                normalized["managed_workflow"]["route_id"],
+                historical_route,
+            )
+            snapshot_tool.save_snapshot(
+                project,
+                PROJECT_SLUG,
+                task_id,
+                candidate,
+                authorization=authorization,
+                create=True,
+            )
+
+            resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG, task_id)
+            self.assertEqual(resumed["snapshot"]["route"], historical_route)
+            self.assertEqual(
+                resumed["snapshot"]["managed_workflow"]["route_id"],
+                historical_route,
+            )
 
     def test_legacy_v3_reads_and_requires_bound_cas_upgrade_to_v4(self) -> None:
         with tempfile.TemporaryDirectory(prefix="pcs-v3-upgrade-") as tmp:

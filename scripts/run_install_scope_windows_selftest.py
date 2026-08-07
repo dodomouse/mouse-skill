@@ -152,15 +152,15 @@ def assert_result_blocked_internal_module(result: subprocess.CompletedProcess[st
 def case_internal_module_default_user_scope_is_blocked(powershell: str) -> None:
     with tempfile.TemporaryDirectory(prefix="aiskill-install-scope-") as tmp:
         env, _explicit_user, _codex_home, fallback_user_root, _fallback_codex_root, home = base_env(Path(tmp))
-        installer = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-habit-lite" / "scripts" / "windows" / "install.ps1"
+        installer = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-policy-enforcer" / "scripts" / "windows" / "install.ps1"
         result = run_powershell(
             [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(installer), "--copy"],
             env,
         )
         assert_result_blocked_internal_module(result, "default user-scope internal module install")
-        assert_true(not (fallback_user_root / "wuyong-habit-lite").exists(), "internal module install must not write USERPROFILE visible skill root")
+        assert_true(not (fallback_user_root / "wuyong-policy-enforcer").exists(), "internal module install must not write USERPROFILE visible skill root")
         assert_true(
-            not (home / ".agents" / "skills" / "wuyong-habit-lite").exists(),
+            not (home / ".agents" / "skills" / "wuyong-policy-enforcer").exists(),
             "internal module install must not write HOME visible skill root",
         )
 
@@ -169,14 +169,14 @@ def case_internal_module_explicit_user_scope_is_blocked(powershell: str) -> None
     with tempfile.TemporaryDirectory(prefix="aiskill-install-scope-") as tmp:
         env, explicit_user, _codex_home, fallback_user_root, _fallback_codex_root, _home = base_env(Path(tmp))
         env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
-        installer = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-habit-full" / "scripts" / "windows" / "install.ps1"
+        installer = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-policy-enforcer" / "scripts" / "windows" / "install.ps1"
         result = run_powershell(
             [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(installer), "--scope", "user", "--copy"],
             env,
         )
         assert_result_blocked_internal_module(result, "--scope user internal module install")
-        assert_true(not (explicit_user / "wuyong-habit-full").exists(), "internal module install must not write AISKILL_SKILLS_ROOT")
-        assert_true(not (fallback_user_root / "wuyong-habit-full").exists(), "internal module install must not write fallback root")
+        assert_true(not (explicit_user / "wuyong-policy-enforcer").exists(), "internal module install must not write AISKILL_SKILLS_ROOT")
+        assert_true(not (fallback_user_root / "wuyong-policy-enforcer").exists(), "internal module install must not write fallback root")
 
 
 def case_codex_home_scope_prefers_codex_home_then_userprofile(powershell: str) -> None:
@@ -246,9 +246,14 @@ def case_task_wizard_link_install_contains_internal_modules(powershell: str) -> 
         assert_true(kind in {"symlink", "junction"}, f"link install must create a filesystem link, got {kind!r}")
         assert_true(installed.is_symlink() or is_junction(installed), "link install path must be a symlink or junction")
         assert_true((installed / "internal-modules" / "registry.json").is_file(), "link install must expose internal modules")
+        verification_gate = installed / "internal-modules" / "wuyong-verification-gate"
         assert_true(
-            not (installed / "internal-modules" / "wuyong-slice-contract" / "SKILL.md").exists(),
-            "link install must not expose internal modules as SKILL.md",
+            (verification_gate / "MODULE.md").is_file(),
+            "link install must expose the retained Verification Gate module contract",
+        )
+        assert_true(
+            not (verification_gate / "SKILL.md").exists(),
+            "link install must not expose retained internal modules as SKILL.md",
         )
 
 

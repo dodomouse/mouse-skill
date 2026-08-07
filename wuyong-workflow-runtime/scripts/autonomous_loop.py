@@ -35,7 +35,7 @@ TERMINAL_STATUSES = {
     "verified_done",
 }
 STARTABLE_STATUSES = {"ready", "retry_scheduled"}
-AUTO_TASK_KINDS = {"bugfix", "code-analysis", "healthcheck", "large-playdown", "small-task", "takeover"}
+AUTO_TASK_KINDS = {"bugfix", "code-analysis", "healthcheck", "small-task", "takeover"}
 VERIFIED_PROGRESS_KINDS = {"test"}
 ACCEPTANCE_CONTRACT_FIELDS = (
     "verification_command",
@@ -117,8 +117,8 @@ GATE_EMPTY_FIELDS = (
 )
 VERIFICATION_RECEIPT_ID_FIELDS = (
     "loop_id",
-    "slice_id",
-    "slice_contract_hash",
+    "admission_id",
+    "admission_contract_hash",
     "policy_decision_id",
     "attempt_id",
     "action_hash",
@@ -528,7 +528,7 @@ def build_loop_policy(intent: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def admit_autonomous_loop(intent: Mapping[str, Any], slice_contract: Mapping[str, Any]) -> dict[str, Any]:
+def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping[str, Any]) -> dict[str, Any]:
     """Fail closed unless all policy, path, oracle, and verifier gates are present."""
 
     missing: list[str] = []
@@ -578,26 +578,26 @@ def admit_autonomous_loop(intent: Mapping[str, Any], slice_contract: Mapping[str
     if not intent.get("independent_verifier_available"):
         missing.append("independent_verifier")
 
-    policy = slice_contract.get("policy_decision")
+    policy = admission_contract.get("policy_decision")
     if not isinstance(policy, Mapping) or policy.get("decision") != "allow":
         missing.append("policy_decision")
     else:
         if not str(policy.get("decision_id") or "").strip():
             missing.append("policy_decision_id")
         allowed_actions = {str(item) for item in policy.get("allowed_actions") or []}
-        if not {"execute-slice", "bounded-recovery"}.issubset(allowed_actions):
+        if not {"execute-work-unit", "bounded-recovery"}.issubset(allowed_actions):
             missing.append("policy_allowed_actions")
-    verifier = slice_contract.get("verifier_contract")
+    verifier = admission_contract.get("verifier_contract")
     if not isinstance(verifier, Mapping) or verifier.get("status") != "pass" or not verifier.get("verifier_id"):
         missing.append("verifier_contract")
-    behavior_write = bool(intent.get("behavior_write")) or bool(slice_contract.get("allowed_writes"))
+    behavior_write = bool(intent.get("behavior_write")) or bool(admission_contract.get("allowed_writes"))
     if behavior_write:
-        oracle = slice_contract.get("test_oracle_contract")
+        oracle = admission_contract.get("test_oracle_contract")
         if not isinstance(oracle, Mapping) or oracle.get("status") != "pass":
             missing.append("test_oracle_contract")
 
     required_nonempty_fields = (
-        "slice_id",
+        "admission_id",
         "primary_goal",
         "primary_output",
         "implementation_root",
@@ -611,14 +611,14 @@ def admit_autonomous_loop(intent: Mapping[str, Any], slice_contract: Mapping[str
         "evidence_required",
     )
     for field in required_nonempty_fields:
-        value = slice_contract.get(field)
+        value = admission_contract.get(field)
         if value is None or value == "" or value == []:
             missing.append(field)
     for field in ("allowed_writes", "allowed_files"):
-        if field not in slice_contract or not isinstance(slice_contract.get(field), list):
+        if field not in admission_contract or not isinstance(admission_contract.get(field), list):
             missing.append(field)
     try:
-        canonical_verification_command(slice_contract.get("verification_command"))
+        canonical_verification_command(admission_contract.get("verification_command"))
     except ValueError as exc:
         marker = (
             "verification_command_requires_argv_for_backslash_paths"
@@ -627,10 +627,10 @@ def admit_autonomous_loop(intent: Mapping[str, Any], slice_contract: Mapping[str
         )
         missing.append(marker)
     try:
-        canonical_execution_context(slice_contract)
+        canonical_execution_context(admission_contract)
     except (OSError, ValueError):
         missing.append("execution_context")
-    missing.extend(budget_envelope_errors(slice_contract.get("budget_envelope")))
+    missing.extend(budget_envelope_errors(admission_contract.get("budget_envelope")))
 
     high_risk = any(
         marker in task_kind.lower()
@@ -761,7 +761,7 @@ def start_attempt(
             "result": None,
         }
     )
-    result["status"] = "running_maker"
+    result["status"] = "running_attempt"
     return result
 
 
@@ -953,11 +953,11 @@ def canonical_verification_command(command: Any) -> list[str]:
     return argv
 
 
-def canonical_execution_context(slice_contract: Mapping[str, Any]) -> dict[str, Any]:
+def canonical_execution_context(admission_contract: Mapping[str, Any]) -> dict[str, Any]:
     """Resolve cwd and argv[0] once so admission binds actual execution semantics."""
 
-    root_input = Path(str(slice_contract.get("implementation_root") or "")).expanduser()
-    cwd_input = Path(str(slice_contract.get("execution_cwd") or "")).expanduser()
+    root_input = Path(str(admission_contract.get("implementation_root") or "")).expanduser()
+    cwd_input = Path(str(admission_contract.get("execution_cwd") or "")).expanduser()
     if not root_input.is_absolute() or not cwd_input.is_absolute():
         raise ValueError("implementation_root and execution_cwd must be absolute paths")
     implementation_root = root_input.resolve(strict=True)
@@ -969,7 +969,7 @@ def canonical_execution_context(slice_contract: Mapping[str, Any]) -> dict[str, 
     except ValueError as exc:
         raise ValueError("execution_cwd must stay under implementation_root") from exc
 
-    command = canonical_verification_command(slice_contract.get("verification_command"))
+    command = canonical_verification_command(admission_contract.get("verification_command"))
     executable_input = Path(command[0]).expanduser()
     if executable_input.is_absolute():
         executable = executable_input.resolve(strict=True)
@@ -2323,8 +2323,8 @@ def validate_verification_receipt(
     binding = state.get("admission_binding") or {}
     expected_fields = {
         "loop_id": state.get("loop_id"),
-        "slice_id": binding.get("slice_id"),
-        "slice_contract_hash": binding.get("slice_contract_hash"),
+        "admission_id": binding.get("admission_id"),
+        "admission_contract_hash": binding.get("admission_contract_hash"),
         "policy_decision_id": binding.get("policy_decision_id"),
         "attempt_id": attempt.get("attempt_id"),
         "action_hash": attempt.get("action_hash"),
@@ -2458,7 +2458,7 @@ def stable_failure_fingerprint(failure: Mapping[str, Any]) -> str:
 
 
 def progress_update_due(state: Mapping[str, Any], now: str | None = None) -> bool:
-    if state.get("status") != "running_maker" or not state.get("attempts"):
+    if state.get("status") != "running_attempt" or not state.get("attempts"):
         return False
     attempt = state["attempts"][-1]
     baseline = attempt.get("last_progress_update_at") or attempt.get("started_at")

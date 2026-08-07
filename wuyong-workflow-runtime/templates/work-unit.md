@@ -13,7 +13,7 @@ verification_hint: ""
 fresh_context_policy:
   include:
     - task spec
-    - slice contract
+    - managed admission contract
     - this work_unit
     - allowed/no-touch paths
     - relevant diff or paths

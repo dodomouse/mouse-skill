@@ -13,9 +13,10 @@
 `HOME`、`CODEX_HOME`、`TASK_CONTEXT_ROOT`、账号私有 session 或其他工程。
 
 这里的“跨账号”是 Codex 登录/profile 切换，前提是同一 OS 文件身份仍能访问工程。
-当前安全内核仅支持具备 POSIX `dir_fd`、`O_NOFOLLOW`、directory `flock` 和 anchored
-replace 的 macOS/Linux。Windows 或缺少这些安全原语的平台会明确返回
-`unsupported secure snapshot platform` 并 blocked；不得退化为 check-then-open。
+安全内核支持 macOS/Linux 的 POSIX `dir_fd`、`O_NOFOLLOW`、directory `flock` 和
+anchored replace，也支持 Windows 的 verified-parent handles、reparse-point rejection、
+named mutex 和 handle-based atomic replace。只有缺少对应 adapter 所需安全原语的平台
+才返回 `unsupported secure snapshot platform` 并 blocked；不得退化为 check-then-open。
 不同 OS 用户之间的共享还需要仓库所有者另行配置 ownership/ACL，本 Skill 不修改权限。
 
 ## 使用
@@ -48,7 +49,7 @@ fallback。该 Skill 不替代或重定向 Codex 原生 `/resume`。
 
 ```bash
 bash wuyong-task-resume/scripts/self-test.sh
-python3 scripts/run_wizard_runtime_persistence_selftest.py
+python3 scripts/run_task_context_selftest.py
 python3 scripts/validate_skills.py
 python3 scripts/run_skill_slimming_selftest.py
 ```

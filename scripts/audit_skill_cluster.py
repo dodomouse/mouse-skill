@@ -13,8 +13,8 @@ from typing import Any, Iterable
 
 
 ROOT = Path(__file__).resolve().parent.parent
-EXPECTED_PUBLIC_SKILLS = 8
-EXPECTED_INTERNAL_MODULES = 30
+EXPECTED_PUBLIC_SKILLS = 5
+EXPECTED_INTERNAL_MODULES = 8
 EXPECTED_PUBLIC_ENTRY = "wuyong-task-wizard"
 EXPECTED_WIZARD_MAX_LINES = 300
 REMOVED_COGNITIVE_MODULES = {
@@ -22,8 +22,6 @@ REMOVED_COGNITIVE_MODULES = {
     "wuyong-diagnose-loop",
     "wuyong-tdd-slice",
     "wuyong-change-impact-reviewer",
-    "wuyong-verification-orchestrator",
-    "wuyong-external-capability-adapter",
 }
 REQUIRED_WIZARD_RESPONSIBILITIES = (
     "Instruction Analysis",
@@ -239,9 +237,6 @@ def audit_internal_modules(
         path = ROOT / "wuyong-task-wizard" / "internal-modules" / name
         if path.exists():
             add_problem(problems, path.relative_to(ROOT).as_posix(), "removed cognitive/provider module path still exists")
-    for retained in ("wuyong-codereview", "wuyong-runtime-foundation"):
-        if retained not in names:
-            add_problem(problems, "wuyong-task-wizard/internal-modules/registry.json", f"required tool module is missing: {retained}")
     return len(rows)
 
 
@@ -281,13 +276,19 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
             "minimum_model_class: strong-agentic-coding-model",
             "gpt-5.6-sol",
             "stronger-successor-models",
-            "weak_model_compatibility: best-effort",
+            "default_execution: direct",
+            "managed_runtime_only_when_needed: true",
+            "default_user_interactions: 0",
+            "scope_lock_required_for_writes: true",
+            "high_risk_policy_gate: true",
+            "completion_authority: verification_gate",
+            "publish_requires_explicit_authorization: true",
             "startup_references_loaded: 0",
-            "default_runtime_artifacts: none",
-            "default_user_confirmations: 0",
+            "runtime_modules_loaded: 0",
+            "runtime_artifacts_created: 0",
         ),
         "wuyong-task-wizard/SKILL.md",
-        "strong-model metadata",
+        "strong-model minimal contract",
         problems,
     )
     require_markers(
@@ -300,65 +301,19 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
     require_markers(
         text,
         (
-            "Direct Execution",
-            "Direct Execution 默认不输出或保存计划",
-            "不创建任务号",
-            "不进入 Managed Workflow",
-            "不启动 Reviewer Agent",
-            "不询问是否继续",
-            "仅在以下情况启用 `wuyong-workflow-runtime`",
+            "parallelize_only_independent_work: true",
+            "shared_write_paths_require_serialization: true",
+            "host_without_delegation_falls_back_to_single_agent: true",
+            "worker_result_is_not_completion_evidence: true",
+            "worker_must_not_commit_or_push: true",
         ),
         "wuyong-task-wizard/SKILL.md",
-        "execution-mode",
-        problems,
-    )
-    require_markers(
-        text,
-        (
-            "稳定复现或建立可信失败信号",
-            "连续三次同类修复失败",
-            "高风险",
-            "Review 意见必须先核对代码库事实",
-        ),
-        "wuyong-task-wizard/SKILL.md",
-        "built-in engineering rules",
-        problems,
-    )
-    require_markers(
-        text,
-        DELEGATION_FIELDS,
-        "wuyong-task-wizard/SKILL.md",
-        "delegation",
-        problems,
-    )
-    require_markers(
-        text,
-        (
-            "无真实 Subagent 能力时默认降级为单 Agent 连续执行",
-            "只有用户明确把真实并行设为硬前提时才阻断",
-            "Worker 不 commit、不 push",
-        ),
-        "wuyong-task-wizard/SKILL.md",
-        "delegation fallback",
-        problems,
-    )
-    require_markers(
-        text,
-        (
-            "未运行能够证明 Acceptance 的实际验证，不得写完成",
-            "每项 Acceptance 必须映射到真实命令",
-            "完整退出码",
-            "internal-runtime/test-evidence/",
-            "internal-runtime/verification/",
-        ),
-        "wuyong-task-wizard/SKILL.md",
-        "verification",
+        "delegation boundary",
         problems,
     )
     for status in VERIFICATION_STATUSES:
         if status not in text:
             add_problem(problems, "wuyong-task-wizard/SKILL.md", f"verification status missing: {status}")
-
 
 def audit_runtime_tools(problems: list[dict[str, str]]) -> None:
     test_evidence_root = ROOT / "wuyong-task-wizard" / "internal-runtime" / "test-evidence"
@@ -380,39 +335,57 @@ def audit_runtime_tools(problems: list[dict[str, str]]) -> None:
     if not (ROOT / "scripts" / "verification_gate.py").is_file():
         add_problem(problems, "scripts/verification_gate.py", "deterministic Verification Gate is missing")
 
-    foundation_path = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-runtime-foundation" / "MODULE.md"
+    foundation_root = ROOT / "wuyong-task-wizard" / "internal-runtime" / "foundation" / "assets" / "runtime"
+    for relative in (
+        "foundationctl.py",
+        "runtime_core.py",
+        "spawn_driver.py",
+        "agent_result_cache.py",
+        "runner_primitives.py",
+        "worktree_adapter.py",
+    ):
+        if not (foundation_root / relative).is_file():
+            add_problem(
+                problems,
+                f"wuyong-task-wizard/internal-runtime/foundation/assets/runtime/{relative}",
+                "deterministic runtime foundation file is missing",
+            )
     workflow_path = ROOT / "wuyong-workflow-runtime" / "SKILL.md"
+    workflow_capability_path = ROOT / "wuyong-workflow-runtime" / "skill.capability.json"
+    workflow_capability = load_json(workflow_capability_path, problems)
+    delegation_gate = (
+        workflow_capability.get("scheduling", {}).get("delegation_decision_gate", {})
+        if isinstance(workflow_capability.get("scheduling"), dict)
+        else {}
+    )
+    if not isinstance(delegation_gate, dict):
+        delegation_gate = {}
+    if delegation_gate.get("default_without_real_delegation") != "single_agent_fallback":
+        add_problem(
+            problems,
+            workflow_capability_path.relative_to(ROOT).as_posix(),
+            "delegation_decision_gate.default_without_real_delegation must be single_agent_fallback",
+        )
+    if delegation_gate.get("worker_result_is_completion_evidence") is not False:
+        add_problem(
+            problems,
+            workflow_capability_path.relative_to(ROOT).as_posix(),
+            "delegation_decision_gate.worker_result_is_completion_evidence must be false",
+        )
     for path, markers, contract in (
-        (
-            foundation_path,
-            (
-                "assignment_id:",
-                "runtime_agent_id:",
-                "spawn_call_id:",
-                "owned_paths:",
-                "dependencies:",
-                "acceptance:",
-                "result_reference:",
-                "single_agent_fallback",
-                "worktree-adapter",
-                "spawn-driver",
-                "agent-result-cache",
-                "runner-primitives",
-            ),
-            "runtime foundation",
-        ),
         (
             workflow_path,
             (
                 "Managed Workflow",
                 "Direct Execution",
-                "single_agent_fallback",
                 "max_iterations: 10",
                 "same_failure_limit: 3",
                 "no_progress_limit: 2",
                 "failure fingerprint",
                 "unknown-outcome reconciliation",
-                "evidence links",
+                "artifact links",
+                "Worker",
+                "不是完成证据",
             ),
             "workflow recovery",
         ),
@@ -487,20 +460,11 @@ def run_residual_guard(audit: dict[str, Any]) -> None:
 def optional_check_specs(args: argparse.Namespace) -> list[tuple[str, list[str], str]]:
     specs: list[tuple[str, list[str], str]] = []
     mapping = (
-        ("include_flow_selftest", "flow_selftest", ["scripts/run_cluster_flow_selftest.py"]),
-        ("include_prompt_pack_selftest", "prompt_pack_selftest", ["scripts/run_prompt_pack_selftest.py"]),
-        ("include_profile_selftest", "profile_selftest", ["scripts/run_profile_selftest.py"]),
-        ("include_execution_flow_selftest", "execution_flow_selftest", ["scripts/run_execution_flow_selftest.py"]),
         ("include_task_wizard_selftest", "task_wizard_selftest", ["scripts/run_task_wizard_selftest.py"]),
         ("include_task_context_selftest", "task_context_selftest", ["scripts/run_task_context_selftest.py"]),
-        ("include_control_plane_selftest", "control_plane_selftest", ["scripts/run_control_plane_selftest.py"]),
-        ("include_long_task_simulation_selftest", "long_task_simulation_selftest", ["scripts/run_long_task_simulation_selftest.py"]),
-        ("include_frontend_business_map_selftest", "frontend_business_map_selftest", ["scripts/run_frontend_business_map_selftest.py"]),
-        ("include_closeout_sync_selftest", "closeout_sync_selftest", ["scripts/run_closeout_sync_selftest.py"]),
-        ("include_agent_friendly_project_starter_selftest", "agent_friendly_project_starter_selftest", ["scripts/run_agent_friendly_project_starter_selftest.py"]),
-        ("include_supervisor_removed_contract_selftest", "supervisor_removed_contract", ["scripts/run_supervisor_removed_contract_selftest.py"]),
         ("include_trigger_eval", "trigger_eval_selftest", ["scripts/run_trigger_eval_selftest.py"]),
         ("include_routing_consistency", "routing_consistency_selftest", ["scripts/run_routing_consistency_selftest.py"]),
+        ("include_consolidation", "gpt56_consolidation_selftest", ["scripts/run_gpt56_skill_consolidation_selftest.py"]),
     )
     for flag, key, argv in mapping:
         if getattr(args, flag):
@@ -600,22 +564,12 @@ def print_text(audit: dict[str, Any]) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Audit the local Wuyong strong-model skill architecture")
     parser.add_argument("--format", choices=("text", "json"), default="text")
-    parser.add_argument("--include-flow-selftest", action="store_true")
-    parser.add_argument("--include-prompt-pack-selftest", action="store_true")
-    parser.add_argument("--include-profile-selftest", action="store_true")
-    parser.add_argument("--include-execution-flow-selftest", action="store_true")
     parser.add_argument("--include-task-wizard-selftest", action="store_true")
     parser.add_argument("--include-task-context-selftest", action="store_true")
-    parser.add_argument("--include-control-plane-selftest", action="store_true")
-    parser.add_argument("--include-long-task-simulation-selftest", action="store_true")
-    parser.add_argument("--include-frontend-business-map-selftest", action="store_true")
-    parser.add_argument("--include-closeout-sync-selftest", action="store_true")
-    parser.add_argument("--include-agent-friendly-project-starter-selftest", action="store_true")
-    parser.add_argument("--include-supervisor-removed-contract-selftest", action="store_true")
     parser.add_argument("--include-capability-metadata", action="store_true")
     parser.add_argument("--include-trigger-eval", action="store_true")
     parser.add_argument("--include-routing-consistency", action="store_true")
-    parser.add_argument("--include-v1-8", action="store_true")
+    parser.add_argument("--include-consolidation", action="store_true")
     parser.add_argument("--include-all-checks", action="store_true")
     return parser
 
@@ -623,10 +577,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.include_v1_8:
-        args.include_capability_metadata = True
-        args.include_trigger_eval = True
-        args.include_routing_consistency = True
     audit = build_audit(args)
     if args.format == "json":
         print(json.dumps(audit, ensure_ascii=False, indent=2))

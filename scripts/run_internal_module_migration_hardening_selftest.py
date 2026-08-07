@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression checks for migrated internal modules and retired fiction routes."""
+"""Regression checks for consolidated internal modules and safe visible-skill cleanup."""
 
 from __future__ import annotations
 
@@ -10,37 +10,66 @@ import sys
 import tempfile
 from pathlib import Path
 
-from wuyong_skill_sets import INTERNAL_MODULES
+from wuyong_skill_sets import DISCOVERABLE_SKILLS, INTERNAL_MODULES
 
 
 ROOT = Path(__file__).resolve().parent.parent
-MIGRATED_INTERNAL_MODULES = INTERNAL_MODULES
-RECENT_MIGRATED_OR_RETIRED_NAMES = (
-    "wuyong-task-context",
-    "wuyong-habit",
-    "wuyong-habit-lite",
-    "wuyong-habit-full",
+PUBLIC_SKILLS = {
+    "wuyong-task-wizard",
+    "wuyong-task-resume",
+    "wuyong-code-map",
+    "wuyong-business-map",
+    "wuyong-workflow-runtime",
+}
+INTERNAL_MODULE_SET = {
     "wuyong-chrome-access",
-    "wuyong-runtime-execution",
+    "wuyong-diagram-designer",
+    "wuyong-policy-enforcer",
+    "wuyong-verification-gate",
+    "wuyong-task-context",
+    "wuyong-task-init",
+    "wuyong-artifact-provenance",
+    "wuyong-skill-maintenance",
+}
+NORMALIZATION_ALIASES = {
+    "wuyong-habit-ultra",
+    "wuyong-habit-full",
+    "wuyong-habit-lite",
+    "wuyong-loop-task",
+}
+RETIRED_VISIBLE_SKILLS = {
+    "wuyong-check-version",
+    "wuyong-habit-ultra",
+    "wuyong-loop-task",
     "wuyong-novel-writer",
-)
-INTERNALIZED_VISIBLE_NAMES = (
-    "wuyong-bugfix-discipline",
-    "wuyong-change-impact-reviewer",
-    "wuyong-diagnose-loop",
-    "wuyong-external-capability-adapter",
-    "wuyong-optimize-test",
-    "wuyong-tdd-slice",
-    "wuyong-verification-orchestrator",
-)
-MODULES_REQUIRING_LOAD_POLICY = (
-    "wuyong-chrome-access",
+}
+INTERNALIZED_VISIBLE_SKILLS = {
+    "wuyong-ci-adapter",
+    "wuyong-closeout-sync",
+    "wuyong-codereview",
+    "wuyong-context-budgeter",
+    "wuyong-correction-memory",
+    "wuyong-environment-doctor",
+    "wuyong-evidence-guardian",
+    "wuyong-external-reference-intake",
+    "wuyong-frontend-business-map",
     "wuyong-habit",
-    "wuyong-habit-lite",
     "wuyong-habit-full",
+    "wuyong-habit-lite",
+    "wuyong-hmex-intake",
+    "wuyong-interface-designer",
+    "wuyong-knowledge-distiller",
+    "wuyong-knowledge-router",
+    "wuyong-operation-guardrails",
     "wuyong-runtime-execution",
-    "wuyong-task-context",
-)
+    "wuyong-runtime-foundation",
+    "wuyong-runtime-trace",
+    "wuyong-skill-auditor",
+    "wuyong-slice-contract",
+    "wuyong-task-playdown",
+    "wuyong-testcase-normalizer",
+    "wuyong-vertical-slice-planner",
+}
 
 
 def fail(message: str) -> None:
@@ -50,6 +79,13 @@ def fail(message: str) -> None:
 
 def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8", errors="replace")
+
+
+def assert_registry_topology() -> None:
+    if set(DISCOVERABLE_SKILLS) != PUBLIC_SKILLS:
+        fail(f"discoverable skills mismatch: {sorted(DISCOVERABLE_SKILLS)}")
+    if set(INTERNAL_MODULES) != INTERNAL_MODULE_SET:
+        fail(f"internal modules mismatch: {sorted(INTERNAL_MODULES)}")
 
 
 def assert_default_run_all_checks_imports() -> None:
@@ -63,63 +99,34 @@ def assert_default_run_all_checks_imports() -> None:
         check=False,
     )
     if result.returncode != 0:
-        fail(f"run_all_checks.py --help must import on default interpreter: {result.stderr.strip()}")
-
-
-def assert_internal_module_installers_block_visible_install() -> None:
-    for module in MIGRATED_INTERNAL_MODULES:
-        module_dir = ROOT / "wuyong-task-wizard" / "internal-modules" / module
-        if not module_dir.is_dir():
-            fail(f"missing internal module directory: {module_dir}")
-        for relative in (
-            "scripts/install.sh",
-            "scripts/linux/install.sh",
-            "scripts/macos/install.sh",
-            "scripts/install.ps1",
-            "scripts/windows/install.ps1",
-        ):
-            installer = module_dir / relative
-            if not installer.exists():
-                continue
-            text = installer.read_text(encoding="utf-8", errors="replace")
-            if "INTERNAL_MODULE_INSTALL_BLOCKED" not in text:
-                fail(f"{installer.relative_to(ROOT).as_posix()} must block visible skill installation")
-            forbidden_markers = (
-                ".agents",
-                "AISKILL_SKILLS_ROOT",
-                "CODEX_HOME",
-                "Installed ",
-                "cp -R",
-                "ln -s",
-                "Copy-Item",
-                "New-Item -ItemType",
-            )
-            if any(marker in text for marker in forbidden_markers):
-                fail(f"{installer.relative_to(ROOT).as_posix()} must not install internal modules to visible skill roots")
+        fail(f"run_all_checks.py --help failed: {result.stderr.strip()}")
 
 
 def assert_top_level_install_runs_migration_guard() -> None:
-    for relative in ("install.sh", "platform/macos/install.sh", "platform/linux/install.sh"):
-        text = read(relative)
-        if "migrate_visible_skills.py" not in text:
-            fail(f"{relative} must run migrated visible skill guard before installing discoverable skills")
-    for relative in ("install.ps1", "platform/windows/install.ps1"):
-        ps_text = read(relative)
-        if "migrate_visible_skills.py" not in ps_text:
-            fail(f"{relative} must run migrated visible skill guard before installing discoverable skills")
+    for relative in (
+        "install.sh",
+        "platform/macos/install.sh",
+        "platform/linux/install.sh",
+        "install.ps1",
+        "platform/windows/install.ps1",
+    ):
+        if "migrate_visible_skills.py" not in read(relative):
+            fail(f"{relative} must run the visible-skill migration guard")
 
 
-def assert_check_installed_reports_migrated_visible_skills() -> None:
-    text = read("scripts/wuyong_skill_versions.py")
-    if "migrate_visible_skills" not in text or "migrated visible skill" not in text:
-        fail("wuyong_skill_versions.py --check-installed must report migrated visible skill leftovers")
+def assert_cleanup_sets_are_current() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import migrate_visible_skills as migration
 
-
-def assert_internalized_visible_names_are_cleanup_targets() -> None:
-    text = read("scripts/migrate_visible_skills.py")
-    for name in INTERNALIZED_VISIBLE_NAMES:
-        if name not in text:
-            fail(f"visible-skill migration must clean internalized name: {name}")
+    if set(migration.RETIRED_VISIBLE_SKILLS) != RETIRED_VISIBLE_SKILLS:
+        fail("retired visible skill cleanup set does not match the consolidated topology")
+    if not INTERNALIZED_VISIBLE_SKILLS <= set(migration.INTERNALIZED_VISIBLE_SKILLS):
+        missing = INTERNALIZED_VISIBLE_SKILLS - set(migration.INTERNALIZED_VISIBLE_SKILLS)
+        fail(f"internalized visible cleanup set is missing: {sorted(missing)}")
+    if PUBLIC_SKILLS & (
+        set(migration.RETIRED_VISIBLE_SKILLS) | set(migration.INTERNALIZED_VISIBLE_SKILLS)
+    ):
+        fail("retained public skills must not be cleanup targets")
 
 
 def _migration_env(tmp: Path) -> dict[str, str]:
@@ -136,18 +143,20 @@ def _write_minimal_skill(path: Path) -> None:
     (path / "SKILL.md").write_text("---\nname: fixture\n---\n", encoding="utf-8")
 
 
-def _write_managed_marker(path: Path, repository: str) -> None:
+def _write_managed_marker(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     marker = {
         "schema_version": "1.0",
-        "repository": repository,
+        "repository": "dodomouse/aiskill",
         "skill_name": path.name,
         "install_kind": "copy",
     }
-    (path / ".aiskill-managed.json").write_text(json.dumps(marker, ensure_ascii=False), encoding="utf-8")
+    (path / ".aiskill-managed.json").write_text(
+        json.dumps(marker, ensure_ascii=False), encoding="utf-8"
+    )
 
 
-def _run_migration_cli(tmp: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run_migration(tmp: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "scripts/migrate_visible_skills.py", *args],
         cwd=ROOT,
@@ -161,163 +170,89 @@ def _run_migration_cli(tmp: Path, *args: str) -> subprocess.CompletedProcess[str
 
 
 def assert_migration_guard_real_scenarios() -> None:
-    with tempfile.TemporaryDirectory(prefix="aiskill-migration-hardening-") as raw_tmp:
-        tmp = Path(raw_tmp)
-        user_root = tmp / "user-skills"
-        user_root.mkdir(parents=True)
-        linked_habit = user_root / "wuyong-habit"
-        try:
-            linked_habit.symlink_to(ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-habit", target_is_directory=True)
-        except OSError as exc:
-            if getattr(exc, "winerror", None) != 1314:
-                raise
-            print(f"SKIP: repo-linked symlink scenario requires Windows symlink privilege: {exc}", file=sys.stderr)
-        else:
-            result = _run_migration_cli(tmp, "--apply", "--format", "json")
-            if result.returncode != 0:
-                fail(f"repo-linked migrated visible skill must be auto-removable: {result.stderr.strip()}")
-            if linked_habit.exists() or linked_habit.is_symlink():
-                fail("repo-linked wuyong-habit visible skill was not removed")
+    with tempfile.TemporaryDirectory(prefix="skill-cleanup-unknown-") as raw:
+        tmp = Path(raw)
+        unknown = tmp / "user-skills" / "wuyong-habit-ultra"
+        _write_minimal_skill(unknown)
+        result = _run_migration(tmp, "--apply", "--format", "json")
+        if result.returncode != 2 or not unknown.exists():
+            fail("unowned retired skill must require manual review without deletion")
 
-    with tempfile.TemporaryDirectory(prefix="aiskill-migration-hardening-") as raw_tmp:
-        tmp = Path(raw_tmp)
-        user_root = tmp / "user-skills"
-        unknown_habit = user_root / "wuyong-habit"
-        _write_minimal_skill(unknown_habit)
-        result = _run_migration_cli(tmp, "--apply", "--format", "json")
-        if result.returncode == 0:
-            fail("manual-review migrated visible skill must block --apply with non-zero exit")
-        if result.returncode != 2:
-            fail(f"manual-review migrated visible skill must return exit 2, got {result.returncode}")
-        if not unknown_habit.exists():
-            fail("manual-review migrated visible skill must not be deleted")
-
-    with tempfile.TemporaryDirectory(prefix="aiskill-migration-hardening-") as raw_tmp:
-        tmp = Path(raw_tmp)
-        user_root = tmp / "user-skills"
-        copy_habit = user_root / "wuyong-habit"
-        copy_internalized = user_root / "wuyong-optimize-test"
-        _write_managed_marker(copy_habit, "dodomouse/aiskill")
-        _write_managed_marker(copy_internalized, "dodomouse/aiskill")
-        result = _run_migration_cli(tmp, "--apply", "--format", "json")
+    with tempfile.TemporaryDirectory(prefix="skill-cleanup-managed-") as raw:
+        tmp = Path(raw)
+        managed_alias = tmp / "user-skills" / "wuyong-loop-task"
+        managed_module = tmp / "user-skills" / "wuyong-context-budgeter"
+        _write_managed_marker(managed_alias)
+        _write_managed_marker(managed_module)
+        result = _run_migration(tmp, "--apply", "--format", "json")
         if result.returncode != 0:
-            fail(f"copy-installed migrated visible skill marker must be auto-removable: {result.stderr.strip()}")
-        if copy_habit.exists():
-            fail("copy-installed wuyong-habit with repository=dodomouse/aiskill was not removed")
-        if copy_internalized.exists():
-            fail("copy-installed internalized wuyong-optimize-test was not removed")
-
-    with tempfile.TemporaryDirectory(prefix="aiskill-install-hardening-") as raw_tmp:
-        tmp = Path(raw_tmp)
-        user_root = tmp / "user-skills"
-        unknown_habit = user_root / "wuyong-habit"
-        _write_minimal_skill(unknown_habit)
-        if os.name == "nt":
-            installer_cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "install.ps1"]
-            installer_label = "install.ps1"
-        else:
-            installer_cmd = ["bash", "install.sh"]
-            installer_label = "install.sh"
-        result = subprocess.run(
-            installer_cmd,
-            cwd=ROOT,
-            env=_migration_env(tmp),
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            capture_output=True,
-            check=False,
-        )
-        if result.returncode == 0:
-            fail(f"{installer_label} must stop when migrated visible skill guard requires manual review")
-        if "MANUAL_REVIEW_REQUIRED" not in f"{result.stdout}\n{result.stderr}":
-            fail(f"{installer_label} blocked migration must surface MANUAL_REVIEW_REQUIRED")
+            fail(f"repo-managed retired skills were not removable: {result.stderr.strip()}")
+        if managed_alias.exists() or managed_module.exists():
+            fail("repo-managed retired visible skill was not removed")
 
 
-def assert_legacy_invocation_map_covers_recent_migrations() -> None:
-    import json
-
+def assert_legacy_aliases_are_data_only() -> None:
     path = ROOT / "wuyong-task-wizard" / "internal-modules" / "legacy-invocation-map.json"
     data = json.loads(path.read_text(encoding="utf-8-sig"))
-    mappings = data.get("mappings", [])
-    by_name = {item.get("old_skill_name"): item for item in mappings if isinstance(item, dict)}
-    for name in RECENT_MIGRATED_OR_RETIRED_NAMES:
-        if name not in by_name:
-            fail(f"legacy invocation map must cover migrated or retired visible skill: {name}")
-        status = by_name[name].get("migration_status")
-        if name == "wuyong-novel-writer":
-            if status != "retired":
-                fail("legacy invocation map must mark wuyong-novel-writer as retired")
-        elif status != "migrated_to_internal_module":
-            fail(f"legacy invocation map must mark {name} as migrated_to_internal_module")
+    aliases = data.get("legacy_aliases", {})
+    if not NORMALIZATION_ALIASES <= set(aliases):
+        fail("legacy alias map does not cover the four supported aliases")
+    if data.get("telemetry") != "none":
+        fail("legacy aliases must be telemetry-free")
+    if not data.get("deprecation", {}).get("review_after"):
+        fail("legacy aliases need a review/removal date")
+    for name in NORMALIZATION_ALIASES:
+        record = aliases[name]
+        if record.get("normalized_to") != "wuyong-task-wizard":
+            fail(f"{name}: alias must normalize to the Wizard")
+        if record.get("load_components") != []:
+            fail(f"{name}: alias must not load an old module")
+        if record.get("create_runtime_artifact") is not False:
+            fail(f"{name}: alias must not create runtime state while normalizing")
 
 
-def assert_internal_module_load_policy_is_not_blank() -> None:
-    import json
-
+def assert_internal_module_load_policy() -> None:
     registry_path = ROOT / "wuyong-task-wizard" / "internal-modules" / "registry.json"
     registry = json.loads(registry_path.read_text(encoding="utf-8-sig"))
-    modules = {item.get("module_id"): item for item in registry.get("modules", []) if isinstance(item, dict)}
-    for module_id in MODULES_REQUIRING_LOAD_POLICY:
-        module = modules.get(module_id)
-        if not module:
+    modules = {
+        item.get("module_id"): item
+        for item in registry.get("modules", [])
+        if isinstance(item, dict)
+    }
+    for module_id in INTERNAL_MODULE_SET:
+        record = modules.get(module_id)
+        if record is None:
             fail(f"internal module registry missing {module_id}")
-        if not module.get("when_to_load"):
-            fail(f"{module_id} must define when_to_load")
-        if not module.get("when_not_to_load"):
-            fail(f"{module_id} must define when_not_to_load")
+        if record.get("public_discoverable") is not False:
+            fail(f"{module_id} must stay internal")
+        if not any(isinstance(item, str) and item for item in record.get("when_to_load", [])):
+            fail(f"{module_id} must define a nonblank lazy-load policy")
+        if not any(isinstance(item, str) and item for item in record.get("when_not_to_load", [])):
+            fail(f"{module_id} must define a nonblank negative load policy")
 
 
-def assert_retired_fiction_route_is_blocked() -> None:
-    blocked_targets = (
-        "wuyong-task-wizard/SKILL.md",
-        "wuyong-task-wizard/references/routing-matrix.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/tool.py",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/context_load_plan.py",
-    )
-    for relative in blocked_targets:
-        text = read(relative)
-        if "novel-writing" in text:
-            fail(f"{relative} must not expose retired novel-writing profile or route")
-    profile = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-context-budgeter" / "profiles" / "context-policy" / "novel-writing.json"
-    if profile.exists():
-        fail("retired novel-writing context policy file must be removed")
-
-
-def assert_migrated_paths_are_canonical() -> None:
-    compiler = read("wuyong-workflow-runtime/scripts/workflow_pattern_compiler.py")
-    if '"executor": "wuyong-runtime-execution/scripts/executor.py"' in compiler:
-        fail("workflow compiler must not emit old root runtime-execution executor path")
-    if "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/scripts/executor.py" not in compiler:
-        fail("workflow compiler must emit internal runtime-execution executor path")
-
-    assembler = read("wuyong-task-wizard/supervisor/context_assembler.py")
-    for module in ("wuyong-habit-lite", "wuyong-habit-full", "wuyong-task-context", "wuyong-task-playdown"):
-        old = f'"{module}" / "SKILL.md"'
-        if old in assembler:
-            fail(f"context assembler must not read old root path for {module}")
-    if "internal-modules" not in assembler or "MODULE.md" not in assembler:
-        fail("context assembler must load migrated internal MODULE.md files")
-
-    wizard = read("wuyong-task-wizard/SKILL.md")
-    if "调用 `wuyong-runtime-foundation/scripts/init_project_runtime.py`" in wizard:
-        fail("task-wizard docs must not use old runtime-foundation root path")
+def assert_runtime_packages_are_internal() -> None:
+    foundation = ROOT / "wuyong-task-wizard" / "internal-runtime" / "foundation"
+    execution = ROOT / "wuyong-task-wizard" / "internal-runtime" / "execution-adapter"
+    for path in (foundation, execution):
+        if not path.is_dir():
+            fail(f"missing deterministic internal runtime package: {path.relative_to(ROOT)}")
+        if path.name in INTERNAL_MODULES:
+            fail(f"internal runtime package became a routed module: {path.name}")
 
 
 def main() -> int:
+    assert_registry_topology()
     assert_default_run_all_checks_imports()
-    assert_internal_module_installers_block_visible_install()
     assert_top_level_install_runs_migration_guard()
-    assert_check_installed_reports_migrated_visible_skills()
-    assert_internalized_visible_names_are_cleanup_targets()
+    assert_cleanup_sets_are_current()
     assert_migration_guard_real_scenarios()
-    assert_legacy_invocation_map_covers_recent_migrations()
-    assert_internal_module_load_policy_is_not_blank()
-    assert_retired_fiction_route_is_blocked()
-    assert_migrated_paths_are_canonical()
+    assert_legacy_aliases_are_data_only()
+    assert_internal_module_load_policy()
+    assert_runtime_packages_are_internal()
     print("PASS: internal module migration hardening selftest")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

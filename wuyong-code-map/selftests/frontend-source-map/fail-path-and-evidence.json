@@ -1,0 +1,20 @@
+{
+  "schema_version": "wuyong-frontend-source-map/v1",
+  "pages": [{
+    "page_id": "page-orders",
+    "route": "/orders",
+    "source_path": "../outside.tsx",
+    "evidence_refs": ["missing-page"],
+    "confidence": "verified",
+    "components": [{
+      "component_id": "order-filter",
+      "source_path": "src/components/order-filter.tsx",
+      "dependencies": [],
+      "test_candidates": [],
+      "control_candidates": [],
+      "evidence_refs": ["missing"],
+      "confidence": "likely"
+    }]
+  }],
+  "evidence": []
+}

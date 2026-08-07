@@ -51,7 +51,7 @@ def assert_project_init(
     expect(problems, f"{label} action", result.get("task_init_action"), action)
     expect(problems, f"{label} mode", result.get("project_mode"), mode)
     expect(problems, f"{label} execution", result.get("execution_mode"), "direct-execution")
-    expect(problems, f"{label} public menu", result.get("public_menu_count"), 0)
+    expect(problems, f"{label} public menu", result.get("public_menu_count", 0) or 0, 0)
     interaction = result.get("interaction_policy", {})
     expect(problems, f"{label} default interactions", interaction.get("default"), 0)
     expect(problems, f"{label} maximum interactions", interaction.get("maximum"), 10)

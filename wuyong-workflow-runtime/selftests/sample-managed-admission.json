@@ -1,0 +1,16 @@
+{
+  "admission_id": "admission-workflow-selftest",
+  "primary_goal": "Validate caller-provided managed work units",
+  "primary_output": "A runtime contract accepted by the deterministic validator",
+  "allowed_reads": ["wuyong-workflow-runtime/scripts", "wuyong-workflow-runtime/selftests"],
+  "allowed_writes": [],
+  "allowed_files": [],
+  "no_touch": [".git", "codex_context", "codex_artifact"],
+  "max_change_budget": "readonly",
+  "verification_command": "py -3 wuyong-workflow-runtime/scripts/workflow_orchestrator.py validate-contract",
+  "done_when": "work-unit dependencies, paths, ownership, budgets and verification are valid",
+  "stop_when": "a managed admission boundary or work-unit contract is invalid",
+  "evidence_required": ["validator exit code", "validator JSON result"],
+  "policy_decision": {"decision": "allow"},
+  "status": "pending"
+}

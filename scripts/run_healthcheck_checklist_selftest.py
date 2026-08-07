@@ -61,10 +61,8 @@ def run_selftest() -> list[str]:
         "CODE_MAP_CHECKS": run_all_checks.CODE_MAP_CHECKS,
         "CODEXMGR_CHECKS": run_all_checks.CODEXMGR_CHECKS,
         "OBSERVATION_CHECKS": run_all_checks.OBSERVATION_CHECKS,
-        "LEGACY_COMPAT_CHECKS": run_all_checks.LEGACY_COMPAT_CHECKS,
         "FULL_ONLY_CHECKS": run_all_checks.FULL_ONLY_CHECKS,
         "INSTALL_CHECKS": run_all_checks.INSTALL_CHECKS,
-        "PROMPT_RENDER_CHECKS": run_all_checks.PROMPT_RENDER_CHECKS,
     }
     for label, group in grouped_checks.items():
         assert_unique(label, list(group), problems)
@@ -98,11 +96,6 @@ def run_selftest() -> list[str]:
         problems.append("quick_checks_raw must include the internal-module route scope contract")
     if internal_route_scope_check not in names(raw_default_without_current):
         problems.append("default Full plan must include the internal-module route scope contract")
-    delegation_retirement_check = "delegation-retirement-contract-selftest"
-    if delegation_retirement_check in names(raw_quick):
-        problems.append("quick_checks_raw must not include the Full-only delegation retirement contract")
-    if delegation_retirement_check not in names(raw_default_without_current):
-        problems.append("default Full plan must include the delegation retirement contract")
     for label, checks in (
         ("quick_checks_raw", raw_quick),
         ("default_checks_raw(include_composite_audit=False)", raw_default_without_current),
@@ -130,15 +123,11 @@ def run_selftest() -> list[str]:
         leaked = sorted(retired_supervisor_checks & plan_names)
         if leaked:
             problems.append(f"{label} retains retired Supervisor control-plane checks: {leaked}")
-        if "supervisor-removed-contract" not in plan_names:
-            problems.append(f"{label} must keep supervisor-removed-contract")
 
     composite_command = command_for(raw_default_with_composite, "audit-with-all-selftests")
     if not isinstance(composite_command, list):
         problems.append("Full composite plan must contain audit-with-all-selftests argv")
     else:
-        if "--include-supervisor-removed-contract-selftest" not in composite_command:
-            problems.append("Full composite audit must keep supervisor-removed-contract coverage")
         retired_flags = {
             "--include-task-wizard-supervisor-flag-selftest",
             "--include-task-wizard-supervisor-worker-mode-selftest",

@@ -1,0 +1,30 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-vendor-token-variants",
+    "title": "Vendor token variants",
+    "source_type": "official_webpage",
+    "source_scope": "public",
+    "usage_scope": "reference_only",
+    "evidence_level": "official_public_marketing",
+    "review_status": "reviewed",
+    "fetch_status": "fetched"
+  },
+  "claims": [{
+    "claim_id": "claim-vendor-token-variants",
+    "claim_text": "The source describes vendor assets.",
+    "claim_type": "concept",
+    "source_ids": ["src-vendor-token-variants"],
+    "evidence_level": "official_public_marketing",
+    "review_status": "reviewed",
+    "allowed_usage": "internal",
+    "runtime_verified": false,
+    "business_verified": false,
+    "hardware_verified": false,
+    "public_output_allowed": false
+  }],
+  "adoption": {
+    "decision": "adopt_pattern",
+    "requested_assets": ["SOURCE CODE", "third-party-template", "Plugin/Metadata", 17]
+  }
+}

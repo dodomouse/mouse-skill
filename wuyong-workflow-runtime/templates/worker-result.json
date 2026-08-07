@@ -1,31 +1,13 @@
 {
-  "assignment_id": "",
-  "evidence_links": [],
-  "findings": [
-    {
-      "affected_paths": [],
-      "claim_type": "unknown",
-      "confidence": "medium",
-      "dedupe_key": "",
-      "evidence_links": [],
-      "finding_id": "finding-...",
-      "requires_verifier": true,
-      "scope": "",
-      "severity": "info",
-      "source_refs": [],
-      "status": "proposed",
-      "summary": "",
-      "title": ""
-    }
-  ],
-  "one_line_result": "",
-  "result_reference": "",
-  "role": "",
-  "run_id": "",
-  "runtime_agent_id": "",
-  "scope": "",
+  "work_unit_id": "unit-example",
+  "assignment_id": "assignment-example",
+  "runtime_agent_id": "runtime-agent-example",
   "spawn_call_id": "",
-  "spawn_request_id": "",
-  "status": "unverified",
-  "work_unit_id": ""
+  "status": "done",
+  "artifact_links": [],
+  "evidence_links": ["evidence/example.txt"],
+  "process_identity": {},
+  "commit_performed": false,
+  "push_performed": false,
+  "summary": "Worker result is input evidence, not completion authority"
 }

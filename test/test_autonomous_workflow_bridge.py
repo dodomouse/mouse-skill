@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Wizard/runtime integration contracts for autonomous bounded recovery."""
+# Generated working copy: test/test_autonomous_workflow_bridge.py
+"""Source of truth for Wizard/runtime bounded-recovery integration tests."""
 
 from __future__ import annotations
 
@@ -8,17 +9,21 @@ import json
 import os
 import sys
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "wuyong-workflow-runtime" / "scripts" / "autonomous_workflow_bridge.py"
-INTENT_SCHEMA_PATH = ROOT / "wuyong-workflow-runtime" / "templates" / "wizard-workflow-intent.schema.json"
+INTENT_SCHEMA_PATH = (
+    ROOT / "wuyong-workflow-runtime" / "templates" / "wizard-workflow-intent.schema.json"
+)
 
 
 def load_module():
-    spec = importlib.util.spec_from_file_location("wuyong_autonomous_workflow_bridge", MODULE_PATH)
+    spec = importlib.util.spec_from_file_location(
+        "wuyong_autonomous_workflow_bridge", MODULE_PATH
+    )
     if spec is None or spec.loader is None:
         raise AssertionError(f"cannot import {MODULE_PATH}")
     module = importlib.util.module_from_spec(spec)
@@ -43,7 +48,7 @@ bridge = load_module()
 
 def contract() -> dict:
     return {
-        "slice_id": "slice-1",
+        "admission_id": "admission-1",
         "primary_goal": "deliver final goal",
         "primary_output": "patch",
         "allowed_reads": ["src/**", "test/**"],
@@ -60,7 +65,7 @@ def contract() -> dict:
         "policy_decision": {
             "decision": "allow",
             "decision_id": "policy-1",
-            "allowed_actions": ["execute-slice", "bounded-recovery"],
+            "allowed_actions": ["execute-work-unit", "bounded-recovery"],
         },
         "verifier_contract": {"status": "pass", "verifier_id": "verifier-1"},
         "test_oracle_contract": {"status": "pass", "oracle_id": "oracle-1"},
@@ -103,7 +108,6 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
             "budget_envelope",
             decision["automatic_loop_decision"]["missing_or_blocked"],
         )
-
         with mock.patch.dict(os.environ, {"WUYONG_AUTONOMOUS_AUTHORITY_KEY": ""}):
             decision = bridge.enrich_route_decision({}, intent(), contract())
         self.assertEqual(decision["automatic_loop_decision"]["status"], "not-admitted")
@@ -134,23 +138,22 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
         self.assertFalse(strategy["automatic_execution"])
         self.assertEqual(strategy["execution_authority"], "wuyong-workflow-runtime")
         self.assertEqual(strategy["completion_authority"], "Verification Gate")
-        self.assertEqual(
-            strategy["end_to_end_execution_status"], "host_capability_required"
-        )
 
-    def test_explicit_loop_facade_keeps_legacy_reader_contract(self):
-        explicit = intent(task_kind="bounded-loop", explicit_skill_calls=["wuyong-loop-task"])
-        enriched = bridge.enrich_route_decision({}, explicit, contract())
-        self.assertEqual(enriched["recovery_strategy"]["mode"], "legacy-explicit-loop-facade")
-        self.assertTrue(enriched["recovery_strategy"]["legacy_reader_unchanged"])
-        self.assertNotIn("max_iterations", enriched["recovery_strategy"])
+    def test_bounded_recovery_modifier_uses_the_canonical_runtime(self):
+        normalized = intent(route_modifier="bounded-recovery")
+        enriched = bridge.enrich_route_decision({}, normalized, contract())
+        strategy = enriched["recovery_strategy"]
+        self.assertEqual(strategy["mode"], "managed-bounded-autonomous")
+        self.assertEqual(strategy["max_iterations"], 10)
+        self.assertNotIn("legacy_reader_unchanged", strategy)
+        self.assertNotIn("legacy-explicit-loop-facade", json.dumps(enriched))
 
-    def test_legacy_readonly_intent_is_normalized_from_existing_wizard_evidence(self):
+    def test_readonly_intent_is_normalized_from_existing_wizard_evidence(self):
         readonly_contract = contract()
         readonly_contract["allowed_writes"] = []
         readonly_contract["allowed_files"] = []
         readonly_contract.pop("test_oracle_contract")
-        legacy_intent = {
+        readonly_intent = {
             "task_kind": "code-analysis",
             "readonly": True,
             "user_requested_workflow": True,
@@ -158,9 +161,9 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
         base = {
             "workflow_auto_authorization_source": "explicit-workflow-skill",
             "workflow_control_decision": {"status": "contract-required"},
-            "suggested_work_units": [{"role": "independent-verification"}],
+            "work_units": [{"resource_class": "verification"}],
         }
-        enriched = bridge.enrich_route_decision(base, legacy_intent, readonly_contract)
+        enriched = bridge.enrich_route_decision(base, readonly_intent, readonly_contract)
         self.assertEqual(enriched["automatic_loop_decision"]["status"], "admitted")
         self.assertEqual(
             enriched["automatic_loop_decision"]["activation_source"],
@@ -236,7 +239,6 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
         )
         self.assertEqual(unknown["status"], "not-recoverable")
         self.assertFalse(unknown["replay_allowed"])
-
         non_idempotent = bridge.classify_recovery_failure(
             {
                 "attempt_outcome": "failed",

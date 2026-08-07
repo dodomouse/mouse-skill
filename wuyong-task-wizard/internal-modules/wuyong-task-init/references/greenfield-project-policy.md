@@ -1,7 +1,7 @@
 # Greenfield Project Policy
 
 新工程与已有工程使用相同五个 schema，不建立平行格式。模块复用
-`prompt-packs/agent-friendly-project.md` 的安全规则：
+新工程初始化的安全规则：
 
 - 目标目录必须已存在且位于用户给出的绝对规范化路径；
 - 不自动 `git init`、安装依赖、生成产品骨架、commit、push 或创建 PR；

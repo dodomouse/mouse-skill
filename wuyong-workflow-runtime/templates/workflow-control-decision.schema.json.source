@@ -28,19 +28,6 @@
     "compile_required": {"type": "boolean"},
     "foundation_required": {"type": "boolean"},
     "artifact_persistence_required": {"type": "boolean"},
-    "requested_habit_profile": {
-      "type": "string",
-      "enum": ["lite", "full", "ultra", "auto", "not-required"]
-    },
-    "resolved_habit_profile": {
-      "type": "string",
-      "enum": ["lite", "full", "ultra", "not-required"]
-    },
-    "habit_profile_authority": {"const": "wuyong-habit"},
-    "habit_profile_binding_status": {
-      "type": "string",
-      "enum": ["pending", "resolved", "not-required"]
-    },
     "workflow_control_execution_ready": {"type": "boolean"},
     "serial_critical_section": {"type": "boolean"},
     "workflow_admission_version": {"const": "v2"}
@@ -55,10 +42,6 @@
     "compile_required",
     "foundation_required",
     "artifact_persistence_required",
-    "requested_habit_profile",
-    "resolved_habit_profile",
-    "habit_profile_authority",
-    "habit_profile_binding_status",
     "workflow_control_execution_ready",
     "serial_critical_section",
     "workflow_admission_version"

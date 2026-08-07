@@ -1,7 +1,0 @@
-{
-  "context_safe": true,
-  "raw_evidence_policy": "artifact-root-only",
-  "required_runtime_files": ["scope_guard.py", "git_scope.py"],
-  "runtime_name": "wuyong-runtime-foundation",
-  "schema_version": "1.0"
-}

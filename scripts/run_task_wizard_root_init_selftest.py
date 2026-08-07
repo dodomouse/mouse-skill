@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate strong-model Direct/Managed persistence admission."""
+"""Validate the minimal strong-model Wizard entry contract."""
 
 from __future__ import annotations
 
@@ -11,15 +11,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> int:
     wizard = (ROOT / "wuyong-task-wizard" / "SKILL.md").read_text(encoding="utf-8")
-    prompt = (ROOT / "prompt-packs" / "task-wizard.md").read_text(encoding="utf-8")
-    combined = f"{wizard}\n{prompt}"
     problems: list[str] = []
 
     required = (
         "minimum_model_class: strong-agentic-coding-model",
-        "weak_model_compatibility: best-effort",
-        "default_runtime_artifacts: none",
-        "default_user_confirmations: 0",
+        "default_execution: direct",
+        "managed_runtime_only_when_needed: true",
+        "default_user_interactions: 0",
+        "max_user_interactions_per_task: 10",
+        "scope_lock_required_for_writes: true",
+        "high_risk_policy_gate: true",
+        "completion_authority: verification_gate",
+        "publish_requires_explicit_authorization: true",
         "Instruction Analysis",
         "Risk Classification",
         "Authorization Boundary",
@@ -28,20 +31,12 @@ def main() -> int:
         "Final Reporting",
         "Direct Execution",
         "Managed Workflow",
-        "Direct Execution 默认不输出或保存计划",
-        "不创建任务号",
         "codex_context",
         "codex_artifact",
-        "跨会话恢复",
-        "多阶段长任务需要持久化状态和 Evidence",
-        "普通任务不因规模标签自动进入 Workflow",
-        "零可见/持久化计划",
-        "零例行确认",
-        "零 runtime artifact",
     )
     for marker in required:
-        if marker not in combined:
-            problems.append(f"missing strong-model root contract marker {marker}")
+        if marker not in wizard:
+            problems.append(f"missing minimal Wizard marker {marker}")
 
     forbidden = (
         "default public menu exactly 6",
@@ -50,10 +45,11 @@ def main() -> int:
         "public_menu_count:",
         "selected_route_source",
         "not_applicable_menu_removed",
+        "prompt-packs/task-wizard.md",
     )
     for marker in forbidden:
-        if marker in combined:
-            problems.append(f"obsolete menu/root marker remains {marker}")
+        if marker in wizard:
+            problems.append(f"obsolete menu or prompt-pack marker remains {marker}")
 
     if problems:
         print("FAIL task-wizard-root-init-selftest")

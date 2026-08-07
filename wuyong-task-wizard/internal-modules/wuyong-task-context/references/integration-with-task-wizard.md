@@ -12,26 +12,34 @@ alias `wuyong-task-resume` 只调用本 provider 的 canonical reader，并归�
   `contract-required|full-runtime`、`task_persistence_required=true` 且路径边界可写时，
   才加载本 module 并创建首个 project-local snapshot。
 - `control-only`：成功 no-op，保持 `no-runtime-artifact`，不创建快照。
-- `blocked` 或 `route-not-ok`：失败且零写，不能作为成功 no-op 返回。route 名为
-  `large-playdown`、`takeover` 或其他复杂 route 本身不构成写入授权。
+- `blocked` 或 `route-not-ok`：失败且零写，不能作为成功 no-op 返回。任务规模或内部
+  分类名称本身不构成写入授权。
 
-## V9 Write Authorization
+## Current Managed Write Authorization
 
 snapshot write capability 只能沿以下内部链路产生：
 
 ```text
-Wizard V9 managed route packet
+current Wizard managed route packet
   + workflow_wizard_bridge admission v2 decision
   + checkpoint admission v1
   + canonical workflow state path
   → checkpoint driver v3 安全重读 state，并从 state/admission 自动物化 workflow checkpoint binding v1
   → 可选 --workflow-binding 只做 exact 一致性审计
-  → driver 做 route/admission/Policy/Habit/state/持久化门槛一致性校验
+  → driver 做 route/admission/Policy/state/持久化门槛一致性校验
   → authorize_managed_checkpoint(..., project/task/workflow binding/state digest)
   → ManagedCheckpointAuthorization
   → save_snapshot(..., authorization=receipt)
   → v4 exclusive create 或 bound CAS update
 ```
+
+current managed route 只要求 `execution_mode`、workflow/persistence/artifact 三个门槛、
+nested `policy_decision`、`required_route_skills` 和布尔 `can_write_by_default`。
+`execution_decision`、`required_contract_fields`、`workflow_control_gate_status` 与顶层
+authorization 副本属于退役 route envelope，不参与准入。执行模式由
+`execution_mode` 唯一表达，授权由 nested Policy 唯一表达，完整工作边界由 admission v2 的
+canonical `required_boundaries`/`missing_boundaries` 校验；route、decision 和 admission
+仍全部进入 domain-separated digest 绑定。
 
 实际 checkpoint 入口固定为
 `wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py`。
@@ -154,5 +162,5 @@ Verification Gate 根据 Acceptance、真实验证命令、结果与未解决 bl
 `status=closed_done`、`completion_decision=done`。任何单侧结论都不足以保存完成态。
 该双重证明仍由 Verification Gate 收口，不建立第二条完成旁路。
 
-旧的全局六位 task index、lease 和 standalone 命令仅保留为显式 legacy compatibility，
-不参与新的 Managed Workflow 默认路径。
+旧的全局 task-number、queue 和 standalone lease 命令已从当前 Module 删除；当前
+Managed Workflow、Resume 和 checkpoint driver 都不能调用第二套生命周期。

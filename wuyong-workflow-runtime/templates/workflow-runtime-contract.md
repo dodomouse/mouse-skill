@@ -1,62 +1,9 @@
-# Workflow Runtime Contract Template
+# Managed Workflow Contract
 
-```yaml
-workflow_id: ""
-source_task_id: ""
-source_run_id: ""
-slice_id: ""
-primary_goal: ""
-primary_output: ""
-allowed_reads: []
-allowed_writes: []
-allowed_files: []
-no_touch: []
-max_change_budget: ""
-verification_command: ""
-done_when: ""
-stop_when: ""
-runtime_mode: dynamic_workflow
-foundation_skill: wuyong-runtime-foundation
-foundation_components:
-  - runtime-core
-  - spawn-driver
-  - agent-result-cache
-  - runner-primitives
-pattern: ""
-workflow_pattern_status: planning_required
-pattern_plan:
-  primitive_sequence: []
-  skeleton_only: false
-  automatic_loop_execution:
-canonical_habit_skill: wuyong-habit
-habit_profile: ultra
-requested_skill: wuyong-habit-ultra
-activation_source: workflow-runtime
-legacy_alias_used: true
-parallel_independent_preference: true
-mode_hard_ceiling: null
-static_agent_cap_enabled: false
-active_slice_limit: 1
-execution_plan_status: planning_required
-spawn_decision: no_spawn
-delegation_decision: real_delegation | single_agent_fallback | blocked
-materialized_ready_work_unit_count: 0
-work_units: []
-serialization_waves: []
-verifier_waves: []
-synthesis_strategy: ""
-evidence_schema:
-  required_agent_fields:
-    - runtime_agent_id_or_spawn_call_id
-    - work_unit_id
-    - role
-    - scope
-    - status
-    - one_line_result
-    - evidence_links
-artifact_policy: artifact-root-only
-verification_gate:
-  command: ""
-  status: unverified
-completion_decision: unverified
-```
+This template is the human-readable projection of `workflow-runtime-contract.json`.
+
+- `workflow_id` and `admission_id` bind the project-local state.
+- `allowed_reads`, `allowed_writes`, `allowed_files`, and `no_touch` are the path boundary.
+- `work_units` are supplied by the model and validated for dependencies, allowed paths, acceptance, verification, ownership, budget, and resource class.
+- `max_iterations=10`, `same_failure_limit=3`, and `no_progress_limit=2` are fixed bounded-recovery limits.
+- Commit and push remain forbidden unless a separate authorized publish action occurs.

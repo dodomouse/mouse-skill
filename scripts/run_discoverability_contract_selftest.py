@@ -1,25 +1,61 @@
 #!/usr/bin/env python3
+# Generated working copy: scripts/run_discoverability_contract_selftest.py
+"""Source of truth for the generated public discoverability selftest."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
     "wuyong-task-wizard": (True, True, False, True, "task-wizard"),
-    "wuyong-task-resume": (False, True, False, True, "task-wizard+route_modifier=project-resume"),
-    "wuyong-code-map": (False, True, False, True, "task-wizard+route_modifier=code-map"),
-    "wuyong-business-map": (False, True, False, True, "task-wizard+route_modifier=business-map"),
-    "wuyong-check-version": (False, True, False, True, "task-wizard+route_modifier=check-version"),
-    "wuyong-workflow-runtime": (False, True, True, True, "task-wizard+route_modifier=workflow-runtime"),
-    "wuyong-loop-task": (False, True, True, True, "task-wizard+route_modifier=bounded-loop"),
-    "wuyong-habit-ultra": (False, True, True, True, "task-wizard+habit_profile=ultra"),
+    "wuyong-task-resume": (
+        False,
+        True,
+        False,
+        True,
+        "task-wizard+route_modifier=project-resume",
+    ),
+    "wuyong-code-map": (
+        False,
+        True,
+        False,
+        True,
+        "task-wizard+route_modifier=code-map",
+    ),
+    "wuyong-business-map": (
+        False,
+        True,
+        False,
+        True,
+        "task-wizard+route_modifier=business-map",
+    ),
+    "wuyong-workflow-runtime": (
+        False,
+        True,
+        True,
+        True,
+        "task-wizard+route_modifier=workflow-runtime",
+    ),
 }
 
 
 def main() -> int:
     failures: list[str] = []
     public_entries: list[str] = []
+    public_modifiers: list[str] = []
+    actual_dirs = {
+        path.name
+        for path in ROOT.glob("wuyong-*")
+        if path.is_dir() and (path / "SKILL.md").is_file()
+    }
+    if actual_dirs != set(EXPECTED):
+        failures.append(
+            f"discoverable directory mismatch: expected={sorted(EXPECTED)!r}, "
+            f"actual={sorted(actual_dirs)!r}"
+        )
     for name, expected in EXPECTED.items():
         path = ROOT / name / "skill.capability.json"
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -37,24 +73,17 @@ def main() -> int:
             failures.append(f"{name}: expected={expected!r} actual={actual!r}")
         if skill.get("public_entry") is True:
             public_entries.append(name)
+        if routing.get("public_modifier") is True:
+            public_modifiers.append(name)
     if public_entries != ["wuyong-task-wizard"]:
         failures.append(f"public entry mismatch: {public_entries!r}")
-    public_modifiers = sorted(
-        name
-        for name in EXPECTED
-        if json.loads((ROOT / name / "skill.capability.json").read_text(encoding="utf-8"))
-        .get("routing", {})
-        .get("public_modifier")
-        is True
-    )
-    expected_modifiers = sorted(("wuyong-workflow-runtime", "wuyong-habit-ultra", "wuyong-loop-task"))
-    if public_modifiers != expected_modifiers:
-        failures.append(f"public modifier mismatch: expected={expected_modifiers!r} actual={public_modifiers!r}")
+    if public_modifiers != ["wuyong-workflow-runtime"]:
+        failures.append(f"public modifier mismatch: {public_modifiers!r}")
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}")
         return 1
-    print("PASS: discoverability, modifier and normalization contracts are exact")
+    print("PASS: five discoverable skills and one Wizard lifecycle are exact")
     return 0
 
 

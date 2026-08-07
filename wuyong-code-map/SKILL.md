@@ -29,7 +29,7 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 - 未授权时不扫描真实项目、不执行项目命令、不安装依赖。
 - `no_touch_paths` 命中时不得读取文件内容。
 - 写项目 `.code-map`、创建 project profile 或持久化图谱前必须得到用户确认。
-- 跨 branch/commit/tag/PR/range 只做 readonly scan 或 lightweight diff；需要隔离时由 gated `wuyong-runtime-foundation.worktree-adapter` 提供，不能恢复调度器。
+- 跨 branch/commit/tag/PR/range 只做 readonly scan 或 lightweight diff；需要隔离时由 `wuyong-task-wizard/internal-runtime/foundation` 中受门禁的 worktree adapter 提供，不能恢复调度器。
 - dashboard、explorer、guided tour 与 share pack 是图谱投影，不是事实源。
 - stale graph 只能 advisory；先通过 freshness gate 才可参与高风险 review。
 - 外部图谱工具按 no-vendor intake：只吸收来源、摘要、claim/adoption matrix，不复制源码、prompt、dashboard、安装器或私有格式。
@@ -42,6 +42,7 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 - `project_scan_plan.py`：根据显式边界生成 readonly scan plan；
 - `project_scan_result.py`：在授权范围内生成 fingerprint、语言/类别与文件 manifest；
 - `extract_structure.py`：标准库启发式提取常见语言与配置结构候选；
+- `frontend_source_map_validate.py`：校验 route、page、component、dependency、control 与 test candidate 的前端源码拓扑；
 - `static_graph_builder.py`：把 scan/structure result 转为 JSON、JSONL、SQLite 候选图；
 - `graph_review.py`、`code_map_freshness_gate.py`：检查引用、证据、置信度、边界与新鲜度；
 - `code_map_update.py`、`diff_overlay.py`：生成增量更新计划与 changed-node 候选；
@@ -59,7 +60,7 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 6. Query：运行 node、impact、behavior、upstream/downstream、tests、gaps 查询。
 7. Semantic mapping：把代码结构映射到 UI、API、service、data、device、external system 与业务行为候选。
 8. Impact handoff：把 changed-node 与 affected tests/gaps 交给 change-impact/test gate，不能替代它们。
-9. Closeout：输出事实/推断/缺口/风险、验证命令与 knowledge-update-proposal；不直接写长期知识。
+9. Result validation：运行图谱 validator/freshness gate，输出可复算事实、证据链接、缺口和残余风险；长期知识仅生成 proposal。
 
 ## 输出合同
 
@@ -79,11 +80,15 @@ artifact_links:
 residual_risks:
 ```
 
-`wuyong-frontend-business-map` 只提供前端页面/控件/交互与测试映射候选；`wuyong-codereview`、`wuyong-evidence-guardian`、knowledge modules 按需消费，不在本 skill 复制规则。
+前端源码拓扑是本 skill 的内建确定性能力；每个 page/component candidate 必须绑定至少一个
+可解析 evidence reference。页面/控件的业务语义和 click path 由
+`wuyong-business-map` 治理。Verification Gate 和 Artifact Provenance 按需消费结果，本 skill
+不复制其 authority。高风险独立 Review 的触发条件只以
+`../wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md` 为事实源。
 
 ## 按需读取与验证
 
-需要 schema、扫描、评审、业务映射或项目实例时，读取 `references/图谱模型.md`、`references/扫描阶段.md`、`references/置信度与证据规则.md`、`references/代码评审集成.md`、`references/业务行为映射.md`、`references/项目代码地图实例协议.md`。
+需要 schema、扫描、评审、业务映射或项目实例时，读取 `references/图谱模型.md`、`references/扫描阶段.md`、`references/置信度与证据规则.md`、`references/代码评审集成.md`、`references/业务行为映射.md`、`references/项目代码地图实例协议.md`、`references/frontend-source-topology.md`。
 
 版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`。
 

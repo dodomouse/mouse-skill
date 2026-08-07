@@ -607,10 +607,14 @@ _MANAGED_BASE_REQUIRED_BOUNDARIES = frozenset(
         "policy_decision",
         "primary_goal",
         "primary_output",
-        "slice_id",
+        "admission_id",
         "stop_when",
         "verification_command",
     }
+)
+_MANAGED_LEGACY_CHECKPOINT_BOUNDARIES = frozenset(
+    "slice_id" if item == "admission_id" else item
+    for item in _MANAGED_BASE_REQUIRED_BOUNDARIES
 )
 _MANAGED_BEHAVIOR_WRITE_BOUNDARY = "test_oracle_contract"
 _CHECKPOINT_ADMISSION_FIELDS = {
@@ -638,7 +642,7 @@ _WORKFLOW_CHECKPOINT_BINDING_FIELDS = {
 
 
 class ManagedCheckpointAuthorization:
-    """Factory-issued, immutable proof that Wizard V9 admitted persistence.
+    """Factory-issued, immutable proof that Wizard admitted persistence.
 
     This guards the Python API against ordinary construction, copying, and
     post-issue mutation.  It is not a sandbox against arbitrary same-process
@@ -704,7 +708,7 @@ def _validated_managed_checkpoint_bindings(
     state_sha256: str,
     implementation_root_sha256: str | None = None,
 ) -> dict[str, str]:
-    """Validate bound V9 route/admit-v2 facts and return sealed receipt fields."""
+    """Validate the current managed route/admit-v2 facts and seal receipt fields."""
 
     if not isinstance(route, dict) or not isinstance(admission, dict):
         raise SnapshotError("managed checkpoint authorization requires route and admission objects")
@@ -752,11 +756,8 @@ def _validated_managed_checkpoint_bindings(
         "status": "ok",
         "execution_mode": "managed-workflow",
         "workflow_control_required": True,
-        "workflow_control_gate_status": "pending-admission",
         "task_persistence_required": True,
         "runtime_artifacts": "project-local-on-admission",
-        "authorization_source": "explicit-user-engineering-request",
-        "authorization_scope": "current-repository-only",
     }
     for field, expected in route_contract.items():
         if route.get(field) != expected:
@@ -771,9 +772,6 @@ def _validated_managed_checkpoint_bindings(
         or policy.get("scope") != "current-repository-only"
     ):
         raise SnapshotError("managed checkpoint authorization route policy is not allowed")
-    execution_decision = route.get("execution_decision")
-    if not isinstance(execution_decision, dict) or execution_decision.get("mode") != "managed":
-        raise SnapshotError("managed checkpoint authorization route execution mode is inconsistent")
     can_write_by_default = route.get("can_write_by_default")
     if not isinstance(can_write_by_default, bool):
         raise SnapshotError(
@@ -786,13 +784,6 @@ def _validated_managed_checkpoint_bindings(
         or "wuyong-workflow-runtime" not in required_route_skills
     ):
         raise SnapshotError("managed checkpoint authorization route does not require workflow runtime")
-    required_contract_fields = route.get("required_contract_fields")
-    if (
-        not isinstance(required_contract_fields, list)
-        or not required_contract_fields
-        or any(not isinstance(item, str) or not item for item in required_contract_fields)
-    ):
-        raise SnapshotError("managed checkpoint authorization route contract fields are incomplete")
 
     if admission.get("status") != "workflow_control_decided":
         raise SnapshotError("managed checkpoint authorization admission is not decided")
@@ -814,10 +805,6 @@ def _validated_managed_checkpoint_bindings(
         "compile_required",
         "foundation_required",
         "artifact_persistence_required",
-        "requested_habit_profile",
-        "resolved_habit_profile",
-        "habit_profile_authority",
-        "habit_profile_binding_status",
         "workflow_control_execution_ready",
         "serial_critical_section",
         "workflow_admission_version",
@@ -851,9 +838,14 @@ def _validated_managed_checkpoint_bindings(
     behavior_write_boundaries = _MANAGED_BASE_REQUIRED_BOUNDARIES | {
         _MANAGED_BEHAVIOR_WRITE_BOUNDARY
     }
+    legacy_behavior_write_boundaries = _MANAGED_LEGACY_CHECKPOINT_BOUNDARIES | {
+        _MANAGED_BEHAVIOR_WRITE_BOUNDARY
+    }
     if required_boundary_set not in {
         _MANAGED_BASE_REQUIRED_BOUNDARIES,
         behavior_write_boundaries,
+        _MANAGED_LEGACY_CHECKPOINT_BOUNDARIES,
+        legacy_behavior_write_boundaries,
     }:
         raise SnapshotError("managed checkpoint authorization boundaries are not canonical")
     if (
@@ -867,16 +859,6 @@ def _validated_managed_checkpoint_bindings(
     unit_count = decision.get("materialized_work_unit_count")
     if isinstance(unit_count, bool) or not isinstance(unit_count, int) or unit_count < 0:
         raise SnapshotError("managed checkpoint authorization work unit count is invalid")
-    requested_profile = decision.get("requested_habit_profile")
-    resolved_profile = decision.get("resolved_habit_profile")
-    if (
-        decision.get("habit_profile_authority") != "wuyong-habit"
-        or decision.get("habit_profile_binding_status") != "resolved"
-        or requested_profile not in {"auto", "lite", "full", "ultra"}
-        or resolved_profile not in {"lite", "full", "ultra"}
-        or (requested_profile != "auto" and requested_profile != resolved_profile)
-    ):
-        raise SnapshotError("managed checkpoint authorization habit binding is inconsistent")
 
     checkpoint_admission = admission.get("checkpoint_admission")
     if not isinstance(checkpoint_admission, dict) or set(checkpoint_admission) != (
@@ -1592,6 +1574,15 @@ def validate_snapshot_payload(
             allow_legacy_managed_workflow=(
                 field == "managed_workflow" and schema_version == LEGACY_SCHEMA_VERSION
             ),
+        )
+    managed_workflow = normalized.get("managed_workflow")
+    if (
+        schema_version == SCHEMA_VERSION
+        and isinstance(managed_workflow, dict)
+        and normalized["route"] != managed_workflow.get("route_id")
+    ):
+        raise SnapshotError(
+            "snapshot field route must equal managed_workflow.route_id"
         )
     for field in sorted(LIST_SNAPSHOT_FIELDS):
         if not isinstance(normalized[field], list):

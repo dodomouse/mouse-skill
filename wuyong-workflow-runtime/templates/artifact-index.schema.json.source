@@ -1,92 +1,44 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": true,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workflow_id", "entries"],
   "properties": {
-    "artifact_count": {
-      "type": "integer"
-    },
-    "artifacts": {
+    "workflow_id": {"type": "string", "minLength": 1},
+    "entries": {
+      "type": "array",
       "items": {
-        "additionalProperties": true,
-        "properties": {
-          "artifact_id": {
-            "type": "string"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["link", "kind", "local_read"],
+            "properties": {
+              "link": {"type": "string", "minLength": 1},
+              "kind": {"const": "external"},
+              "local_read": {"const": false}
+            }
           },
-          "context_safe": {
-            "type": "boolean"
-          },
-          "exists": {
-            "type": "boolean"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "raw_payload": {
-            "type": "boolean"
-          },
-          "relative_path": {
-            "type": "string"
-          },
-          "sha256": {
-            "type": "string"
-          },
-          "size_bytes": {
-            "type": "integer"
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["link", "kind", "exists"],
+            "properties": {
+              "link": {"type": "string", "minLength": 1},
+              "kind": {"const": "local"},
+              "exists": {"type": "boolean"},
+              "size": {"type": "integer", "minimum": 0},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+            },
+            "allOf": [
+              {
+                "if": {"properties": {"exists": {"const": true}}},
+                "then": {"required": ["size", "sha256"]}
+              }
+            ]
           }
-        },
-        "required": [
-          "artifact_id",
-          "kind",
-          "path",
-          "relative_path",
-          "exists",
-          "size_bytes",
-          "sha256",
-          "context_safe",
-          "raw_payload"
-        ],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "missing_expected_artifacts": {
-      "type": "array"
-    },
-    "raw_context_violations": {
-      "type": "array"
-    },
-    "raw_evidence_policy": {
-      "const": "artifact-root-only"
-    },
-    "run_id": {
-      "type": "string"
-    },
-    "status": {
-      "const": "artifact_index_built"
-    },
-    "unexpected_artifacts": {
-      "type": "array"
-    },
-    "workflow_id": {
-      "type": "string"
-    },
-    "workflow_root": {
-      "type": "string"
+        ]
+      }
     }
-  },
-  "required": [
-    "status",
-    "workflow_id",
-    "run_id",
-    "workflow_root",
-    "raw_evidence_policy",
-    "artifacts",
-    "missing_expected_artifacts",
-    "unexpected_artifacts",
-    "raw_context_violations"
-  ],
-  "type": "object"
+  }
 }

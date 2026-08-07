@@ -8,6 +8,8 @@ import io
 from pathlib import Path
 import sys
 import tempfile
+import threading
+import time
 
 import run_all_checks
 from run_all_checks import CheckSpec, normalize_check_spec, run_named_checks
@@ -44,11 +46,18 @@ def main() -> int:
         problems.append("Full plan must keep the Git policy scope contract")
     if "internal-module-route-scope-selftest" not in full_check_names:
         problems.append("Full plan must keep the internal-module route scope contract")
-    if "delegation-retirement-contract-selftest" not in full_check_names:
-        problems.append("Full plan must keep the delegation retirement contract")
-    if "delegation-retirement-contract-selftest" in quick_check_names:
-        problems.append("Quick plan must not run the Full-only delegation retirement contract")
-
+    verification_gate_checks = [
+        normalize_check_spec(check)
+        for check in run_all_checks.default_checks_raw(
+            include_composite_audit=True,
+            include_current_install=False,
+        )
+        if normalize_check_spec(check).name == "verification-gate-selftest"
+    ]
+    if len(verification_gate_checks) != 1:
+        problems.append("Default/full plan must contain exactly one verification-gate-selftest")
+    elif verification_gate_checks[0].parallel_safe:
+        problems.append("verification-gate-selftest must run outside parallel segments")
     planned = [
         ("tuple-ok", [sys.executable, "-c", "print('tuple ok')"]),
         CheckSpec("spec-ok", [sys.executable, "-c", "print('spec ok')"], timeout_seconds=5),
@@ -83,9 +92,54 @@ def main() -> int:
     )
     if [item["name"] for item in serial] != ["serial-a", "serial-b"] or any(item["status"] != "PASS" for item in serial):
         problems.append("parallel_safe=False should still run checks sequentially and preserve order")
-    delegation_contract = normalize_check_spec(run_all_checks.CODEXMGR_DELEGATION_CONTRACT_SELFTEST)
-    if delegation_contract.parallel_safe:
-        problems.append("codexmgr delegation contract selftest must run outside parallel segments")
+
+    before_verification_done = threading.Event()
+    verification_done = threading.Event()
+    barrier_violations: list[str] = []
+    original_run_subprocess = run_all_checks.run_subprocess
+
+    def barrier_run_subprocess(name, command, env=None, timeout_seconds=5):
+        del command, env, timeout_seconds
+        if name == "parallel-before-verification":
+            time.sleep(0.05)
+            before_verification_done.set()
+        elif name == "verification-gate-selftest":
+            if not before_verification_done.is_set():
+                barrier_violations.append("verification gate started before the preceding parallel segment completed")
+            verification_done.set()
+        elif name == "parallel-after-verification" and not verification_done.is_set():
+            barrier_violations.append("following parallel segment started before the verification gate completed")
+        return {
+            "name": name,
+            "command": name,
+            "status": "PASS",
+            "returncode": 0,
+            "stdout_tail": "",
+            "stderr_tail": "",
+        }
+
+    try:
+        run_all_checks.run_subprocess = barrier_run_subprocess
+        barrier_results = run_named_checks(
+            [
+                CheckSpec("parallel-before-verification", [sys.executable, "-c", "pass"]),
+                CheckSpec(
+                    "verification-gate-selftest",
+                    [sys.executable, "-c", "pass"],
+                    parallel_safe=False,
+                ),
+                CheckSpec("parallel-after-verification", [sys.executable, "-c", "pass"]),
+            ],
+            timeout_seconds=5,
+            workers=3,
+        )
+    finally:
+        run_all_checks.run_subprocess = original_run_subprocess
+    if barrier_violations or any(item["status"] != "PASS" for item in barrier_results):
+        problems.append(
+            "verification-gate-selftest scheduling barrier failed: "
+            + "; ".join(barrier_violations or ["synthetic barrier check did not pass"])
+        )
 
     composite_audits = [
         normalize_check_spec(check)
@@ -105,8 +159,6 @@ def main() -> int:
         if not isinstance(composite_command, list):
             problems.append("audit-with-all-selftests command must use argv form")
         else:
-            if "--include-supervisor-removed-contract-selftest" not in composite_command:
-                problems.append("audit-with-all-selftests must keep supervisor-removed-contract coverage")
             retired_flags = {
                 "--include-task-wizard-supervisor-flag-selftest",
                 "--include-task-wizard-supervisor-worker-mode-selftest",

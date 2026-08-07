@@ -1,42 +1,22 @@
-{
-  "work_units": [
-    {
-      "allowed_paths": [
-        "wuyong-workflow-runtime/scripts"
-      ],
-      "depends_on": [],
-      "expected_output": "Review compiler CLI behavior and JSON shape.",
-      "fresh_context_policy": "fresh-minimal",
-      "no_touch": [
-        ".git",
-        "codex_context"
-      ],
-      "resource_class": "readonly",
-      "risk_level": "low",
-      "role": "compiler-contract-reviewer",
-      "scope": "wuyong-workflow-runtime/scripts",
-      "status": "ready",
-      "verification_hint": "validate-contract must pass",
-      "work_unit_id": "wu-compiler-contract-review"
-    },
-    {
-      "allowed_paths": [
-        "wuyong-workflow-runtime/references"
-      ],
-      "depends_on": [],
-      "expected_output": "Review workflow pattern documentation consistency.",
-      "fresh_context_policy": "fresh-minimal",
-      "no_touch": [
-        ".git",
-        "codex_context"
-      ],
-      "resource_class": "readonly",
-      "risk_level": "low",
-      "role": "pattern-doc-reviewer",
-      "scope": "wuyong-workflow-runtime/references",
-      "status": "ready",
-      "verification_hint": "documentation markers must be present",
-      "work_unit_id": "wu-pattern-doc-review"
-    }
-  ]
-}
+[
+  {
+    "work_unit_id": "wu-runtime-state",
+    "depends_on": [],
+    "allowed_paths": ["wuyong-workflow-runtime/scripts"],
+    "acceptance": ["canonical state can be initialized and resumed"],
+    "verification": ["runtime selftest passes"],
+    "ownership": "runtime-state-owner",
+    "budget": {"max_files": 0},
+    "resource_class": "readonly"
+  },
+  {
+    "work_unit_id": "wu-evidence",
+    "depends_on": ["wu-runtime-state"],
+    "allowed_paths": ["wuyong-workflow-runtime/selftests"],
+    "acceptance": ["evidence links are reconciled"],
+    "verification": ["evidence ledger validation passes"],
+    "ownership": "evidence-owner",
+    "budget": {"max_files": 0},
+    "resource_class": "verification"
+  }
+]

@@ -1,0 +1,55 @@
+{
+  "schema_version": "wuyong-frontend-business-semantics/v1",
+  "controls": [{
+    "control_id": "control-search",
+    "page_route": "/orders",
+    "component": "order-filter",
+    "control_label": "Search",
+    "control_type": "button",
+    "locator_hint": "role=button[name=Search]",
+    "business_meaning": "Apply the current order filters",
+    "business_object": "order list",
+    "user_action": "left click",
+    "preconditions": "User can view orders",
+    "expected_result": "Filtered rows are shown",
+    "related_api_or_state": "GET /api/orders",
+    "source_evidence": "code-map://control-search",
+    "confidence": "verified"
+  }],
+  "manual_testcase_mappings": [{
+    "mapping_id": "mapping-filter-orders",
+    "source": "tests/orders/filter.md",
+    "original_step": "Press Search after entering the order filters",
+    "interpreted_business_intent": "Apply the current filters to the order list",
+    "target_page": "/orders",
+    "target_control": "control-search",
+    "action": "left_click",
+    "input": "",
+    "assertion": "Only matching orders are visible",
+    "gap": "",
+    "source_evidence": "test://orders/filter",
+    "confidence": "verified"
+  }],
+  "click_paths": [{
+    "path_id": "filter-orders",
+    "scenario": "Filter the order list",
+    "actor": "order operator",
+    "business_goal": "Find matching orders",
+    "preconditions": "Orders page is open",
+    "navigation_path": ["Open /orders", "Use the order filter panel"],
+    "status": "verified",
+    "steps": [{
+      "step_no": 1,
+      "instruction": "Click Search",
+      "locator_hint": "role=button[name=Search]",
+      "input_mode": "left_click",
+      "input_data": "",
+      "wait_condition": "table row updated",
+      "expected_result": "Only matching orders are visible",
+      "evidence": "test://orders/filter",
+      "execution_mode": "browser_action",
+      "authorization_status": "ordinary_browser_policy",
+      "executable_action": "click"
+    }]
+  }]
+}

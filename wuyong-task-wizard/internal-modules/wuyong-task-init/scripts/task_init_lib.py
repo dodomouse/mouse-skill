@@ -2514,7 +2514,6 @@ def initialize_or_refresh(
             "inputDigest": input_digest,
         },
         "evidence": {
-            "agentFriendlyPromptPack": "prompt-packs/agent-friendly-project.md",
             "codeMapContract": "wuyong-code-map/references/项目代码地图实例协议.md",
             "businessMapContract": "wuyong-business-map/SKILL.md",
             "scopeAuthority": "wuyong-task-wizard/internal-runtime/scope-lock/",

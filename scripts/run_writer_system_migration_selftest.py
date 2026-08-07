@@ -21,7 +21,6 @@ ACTIVE_FILES_WITHOUT_LEGACY_NAME = (
     Path("README.md"),
     Path("WUYONG_SKILL_CLUSTER.md"),
     Path("skill-map.md"),
-    Path("wuyong-task-wizard/references/internal-skill-coverage.md"),
     Path("wuyong-task-wizard/SKILL.md"),
 )
 

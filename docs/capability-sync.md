@@ -1,6 +1,6 @@
 # Capability Sync
 
-`wuyong-task-wizard` 启动时不会实时解析所有 `SKILL.md`，也不会自动写入 `skill.capability.json`。Capability metadata 是开发 / 发布阶段维护的机器可读补充，运行时只被 wizard、auditor 和 selftest 只读消费。
+`wuyong-task-wizard` 启动时不会实时解析所有 `SKILL.md`，也不会自动写入 `skill.capability.json`。Capability metadata 是开发/发布阶段维护的机器可读补充；普通 Direct Execution 只加载 Wizard 最小入口，不读取全部 capability 或 Module 正文。
 
 ## 文件关系
 
@@ -35,7 +35,6 @@
 - `scheduling.intent_signatures`
 - `scheduling.when_to_use`
 - `scheduling.when_not_to_use`
-- `scheduling.habit_mode_requirement`
 - `risk`
 - `notes`
 - `validation.trigger_eval_cases`
@@ -78,22 +77,14 @@ python3 scripts/build_skill_capability_registry.py --check
 
 ## Wizard 行为
 
-Wizard 运行时只读消费已经生成的 `registry/wuyong-skill-capabilities.json`。如果 registry 缺失、过期或校验失败，wizard fallback 到：
-
-- `wuyong-task-wizard/references/routing-matrix.md`
-- `wuyong-task-wizard/SKILL.md`
-- `prompt-packs/task-wizard.md`
-
-Routing Decision Record 必须显示：
-
-- `capability_metadata_used: true / false`
-- `capability_registry_status: pass / stale / missing / invalid`
-- `fallback_reason`
-- `suggested_fix_commands`
+Wizard 的公开合同只来自 `wuyong-task-wizard/SKILL.md`。只有自然语言意图命中窄的内部能力
+route 时，内部 loader 才读取 `internal-modules/registry.json` 和对应 capability；Direct
+Execution 的 module bodies loaded 必须为 0。`registry/wuyong-skill-capabilities.json` 是安装、
+审计和一致性检查的生成投影，不是运行时 fallback prompt，也不允许恢复 prompt-pack 路径。
 
 ## Drift 处理
 
-当 `SKILL.md`、`references/`、`templates/`、`scripts/`、`README.md` 或相关 prompt pack 变化后，如果没有同步 metadata，`--check` 会报告 stale。处理顺序：
+当 `SKILL.md`、`references/`、`templates/`、`scripts/` 或 `README.md` 变化后，如果没有同步 metadata，`--check` 会报告 stale。处理顺序：
 
 ```bash
 python3 scripts/sync_skill_capabilities.py --write

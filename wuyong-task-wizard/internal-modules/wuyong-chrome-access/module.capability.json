@@ -24,7 +24,7 @@
     "activation_priority": "conditional",
     "compatible_skills": [
       "wuyong-task-wizard",
-      "wuyong-runtime-foundation",
+      "internal-runtime/foundation",
       "wuyong-workflow-runtime"
     ],
     "conflicting_skills": [
@@ -33,7 +33,6 @@
       "public HTTP server",
       "old worker launch control plane"
     ],
-    "habit_mode_requirement": "none",
     "intent_signatures": [
       "用户明确要求控制普通已打开 Chrome",
       "用户明确要求使用当前 Chrome 登录态访问授权 URL",
@@ -67,7 +66,6 @@
         "explicit chrome access contract"
       ]
     },
-    "prompt_packs": [],
     "public_menu_visible": false,
     "references": [
       "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/allowed-actions.md",
@@ -106,7 +104,7 @@
       "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/page-observation.md"
     ],
     "wizard_branches": [
-      "execution.runtime"
+      "explicit-chrome-access"
     ],
     "public_discoverable": false,
     "direct_activation_allowed": false,

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-frontend-business-semantics/v1",
+  "type": "object",
+  "required": ["schema_version", "controls", "manual_testcase_mappings", "click_paths"],
+  "properties": {
+    "schema_version": {"const": "wuyong-frontend-business-semantics/v1"},
+    "controls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "control_id", "page_route", "component", "control_label", "control_type", "locator_hint",
+          "business_meaning", "business_object", "user_action", "preconditions", "expected_result",
+          "related_api_or_state", "source_evidence", "confidence"
+        ],
+        "properties": {
+          "control_id": {"type": "string", "minLength": 1},
+          "page_route": {"type": "string", "minLength": 1},
+          "component": {"type": "string", "minLength": 1},
+          "control_label": {"type": "string", "minLength": 1},
+          "control_type": {"type": "string", "minLength": 1},
+          "locator_hint": {"type": "string", "minLength": 1},
+          "business_meaning": {"type": "string", "minLength": 1},
+          "business_object": {"type": "string", "minLength": 1},
+          "user_action": {"type": "string", "minLength": 1},
+          "preconditions": {"type": "string", "minLength": 1},
+          "expected_result": {"type": "string", "minLength": 1},
+          "related_api_or_state": {"type": "string", "minLength": 1},
+          "source_evidence": {"type": "string", "minLength": 1},
+          "confidence": {"enum": ["verified", "likely", "unverified"]}
+        }
+      }
+    },
+    "manual_testcase_mappings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "mapping_id", "source", "original_step", "interpreted_business_intent", "target_page",
+          "target_control", "action", "input", "assertion", "gap", "source_evidence", "confidence"
+        ],
+        "properties": {
+          "mapping_id": {"type": "string", "minLength": 1},
+          "source": {"type": "string", "minLength": 1},
+          "original_step": {"type": "string", "minLength": 1},
+          "interpreted_business_intent": {"type": "string", "minLength": 1},
+          "target_page": {"type": "string", "minLength": 1},
+          "target_control": {"type": "string", "minLength": 1},
+          "action": {"type": "string", "minLength": 1},
+          "input": {"type": "string"},
+          "assertion": {"type": "string", "minLength": 1},
+          "gap": {"type": "string"},
+          "source_evidence": {"type": "string", "minLength": 1},
+          "confidence": {"enum": ["verified", "likely", "unverified"]}
+        }
+      }
+    },
+    "click_paths": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path_id", "scenario", "actor", "business_goal", "preconditions", "navigation_path", "status", "steps"],
+        "properties": {
+          "path_id": {"type": "string", "minLength": 1},
+          "scenario": {"type": "string", "minLength": 1},
+          "actor": {"type": "string", "minLength": 1},
+          "business_goal": {"type": "string", "minLength": 1},
+          "preconditions": {"type": "string", "minLength": 1},
+          "navigation_path": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+          "status": {"enum": ["verified", "partial", "blocked", "unverified"]},
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "step_no", "instruction", "locator_hint", "input_mode", "input_data", "wait_condition",
+                "expected_result", "evidence", "execution_mode", "authorization_status", "executable_action"
+              ],
+              "properties": {
+                "step_no": {"type": "integer", "minimum": 1},
+                "instruction": {"type": "string", "minLength": 1},
+                "locator_hint": {"type": "string", "minLength": 1},
+                "input_mode": {"enum": ["left_click", "type", "select", "upload", "right_click", "context_menu", "secondary_click", "hotkey"]},
+                "input_data": {"type": "string"},
+                "wait_condition": {"type": "string", "minLength": 1},
+                "expected_result": {"type": "string", "minLength": 1},
+                "evidence": {"type": "string", "minLength": 1},
+                "execution_mode": {"type": "string", "minLength": 1},
+                "authorization_status": {"type": "string", "minLength": 1},
+                "executable_action": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

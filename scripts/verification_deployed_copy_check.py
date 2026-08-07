@@ -18,6 +18,89 @@ from unittest import mock
 from verification_gate import trusted_runner
 
 
+def run_with_host_admission(
+    deployed: Path,
+    contract_path: Path,
+    repository_root: Path,
+    cwd: Path,
+    *,
+    evidence_root: Path | None = None,
+    artifact_root: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run the copied runtime with a same-process Host route capability."""
+
+    driver = """
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+deployed = Path(sys.argv[1])
+contract_path = Path(sys.argv[2])
+repository_root = Path(sys.argv[3])
+cwd = Path(sys.argv[4])
+artifact_value = sys.argv[5]
+evidence_value = sys.argv[6]
+sys.path.insert(0, str(deployed))
+import verification_runtime as runtime
+
+contract = json.loads(contract_path.read_text(encoding="utf-8"))
+goal = str(contract.get("primary_goal") or "deployed verification")
+contract["primary_goal"] = goal
+route_engine = runtime._load_route_engine()
+contract["independent_review_requirement"] = (
+    route_engine._independent_review_requirement("bugfix", goal)
+)
+temporary = tempfile.NamedTemporaryFile(
+    mode="w",
+    encoding="utf-8",
+    suffix=".json",
+    delete=False,
+)
+try:
+    with temporary:
+        json.dump(contract, temporary)
+    host_capability = route_engine._issue_host_route_admission(
+        primary_route_id="bugfix",
+        user_text=goal,
+        verification_binding=runtime.host_route_admission_binding(
+            Path(temporary.name),
+            repository_root,
+        ),
+    )
+    result = runtime.run_and_evaluate(
+        Path(temporary.name),
+        repository_root,
+        cwd,
+        evidence_root=Path(evidence_value) if evidence_value else None,
+        artifact_root=Path(artifact_value) if artifact_value else None,
+        host_route_admission_capability=host_capability,
+    )
+    print(json.dumps(result, sort_keys=True))
+    raise SystemExit(0 if result.get("completion_decision") == "pass" else 2)
+finally:
+    Path(temporary.name).unlink(missing_ok=True)
+"""
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            driver,
+            str(deployed),
+            str(contract_path),
+            str(repository_root),
+            str(cwd),
+            str(artifact_root) if artifact_root is not None else "",
+            str(evidence_root) if evidence_root is not None else "",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+
 def check_live_trust_boundary(
     root: Path,
     baseline: dict,
@@ -84,10 +167,14 @@ def check_live_trust_boundary(
     issue_scope_capability = gate_globals.get(
         "_issue_live_scope_audit_capability"
     )
+    issue_route_capability = gate_globals.get(
+        "_issue_route_review_admission_capability"
+    )
     gate_scope_guard = gate_globals.get("scope_guard")
     if (
         not callable(context_hash)
         or not callable(issue_scope_capability)
+        or not callable(issue_route_capability)
         or gate_scope_guard is None
     ):
         problems.append("dirty patch waiver verification context helper is unavailable")
@@ -119,6 +206,10 @@ def check_live_trust_boundary(
                 "authorized_at": "2026-07-27T00:00:00Z",
             }
         ]
+        waived_route_capability = issue_route_capability(
+            waived,
+            waived["independent_review_admission"],
+        )
         waiver_command_id = baseline["command_results"][0]["id"]
         waiver_run = trusted_runner.run_trusted_command(
             verification_context_sha256_value=context_hash(waived),
@@ -171,6 +262,7 @@ def check_live_trust_boundary(
                     waiver_command_id: waiver_run.capability
                 },
                 live_scope_audit_capability=live_scope_capability,
+                route_review_admission_capability=waived_route_capability,
             )
             mismatched = deepcopy(waived)
             mismatched["dirty_patch_waivers"][0][
@@ -182,6 +274,7 @@ def check_live_trust_boundary(
                     waiver_command_id: waiver_run.capability
                 },
                 live_scope_audit_capability=live_scope_capability,
+                route_review_admission_capability=waived_route_capability,
             )
         if (
             waived_result.get("completion_decision") != "waived_by_user"
@@ -207,6 +300,10 @@ def check_live_trust_boundary(
         ignored_waived["preexisting_ignored_files"] = ["src/feature.py"]
         ignored_waived["authorized_dirty_files"] = []
         ignored_waived["authorized_dirty_file_reason"] = {}
+        ignored_route_capability = issue_route_capability(
+            ignored_waived,
+            ignored_waived["independent_review_admission"],
+        )
         ignored_run = trusted_runner.run_trusted_command(
             verification_context_sha256_value=context_hash(ignored_waived),
             command_id=waiver_command_id,
@@ -233,6 +330,7 @@ def check_live_trust_boundary(
                 waiver_command_id: ignored_run.capability
             },
             live_scope_audit_capability=ignored_scope_capability,
+            route_review_admission_capability=ignored_route_capability,
         )
         if (
             ignored_result.get("completion_decision") != "waived_by_user"
@@ -360,16 +458,18 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     if initialized.returncode != 0:
         return [f"real init_project_runtime.py failed: {initialized.stderr}"]
     init_manifest = json.loads(initialized.stdout)
-    deployed = Path(init_manifest["runtime_code_root"])
-    for name in ("scope_guard.py", "git_scope.py"):
+    if init_manifest.get("executable_code_copied") is not False:
+        problems.append("initializer must not copy executable runtime code")
+    if "runtime_code_root" in init_manifest:
+        problems.append("initializer exposed retired project runtime_code_root")
+    if (root / "codex_context" / "internal-runtime").exists():
+        problems.append("initializer copied executable code into codex_context")
+    deployed = source_runtime
+    declared_hashes = init_manifest.get("source_hashes", {})
+    for name, declared in declared_hashes.items():
         source = source_runtime / name
-        target = deployed / name
-        if (
-            not target.is_file()
-            or hashlib.sha256(source.read_bytes()).digest()
-            != hashlib.sha256(target.read_bytes()).digest()
-        ):
-            problems.append(f"initialized runtime {name} hash mismatch")
+        if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != declared:
+            problems.append(f"repo-private runtime {name} hash mismatch")
     direct_import = subprocess.run(
         [
             sys.executable,
@@ -608,24 +708,11 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     )
     contract_path = root / "deployed-contract.json"
     contract_path.write_text(json.dumps(contract), encoding="utf-8")
-    completed = subprocess.run(
-        [
-            sys.executable,
-            str(deployed / "foundationctl.py"),
-            "verification",
-            "run-and-evaluate",
-            "--contract",
-            str(contract_path),
-            "--repository-root",
-            str(root),
-            "--cwd",
-            str(root),
-            "--format",
-            "json",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
+    completed = run_with_host_admission(
+        deployed,
+        contract_path,
+        root,
+        root,
     )
     if completed.returncode != 0:
         problems.append(
@@ -792,24 +879,11 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         )
         waiver_path = contract_root / "authorized-dirty-waiver-contract.json"
         waiver_path.write_text(json.dumps(waiver_contract), encoding="utf-8")
-        waiver_run = subprocess.run(
-            [
-                sys.executable,
-                str(deployed / "foundationctl.py"),
-                "verification",
-                "run-and-evaluate",
-                "--contract",
-                str(waiver_path),
-                "--repository-root",
-                str(root),
-                "--cwd",
-                str(root),
-                "--format",
-                "json",
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
+        waiver_run = run_with_host_admission(
+            deployed,
+            waiver_path,
+            root,
+            root,
             env=scope_environment,
         )
         waiver_result = json.loads(waiver_run.stdout)
@@ -1110,24 +1184,11 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     )
     scoped_path = contract_root / "deployed-scoped-contract.json"
     scoped_path.write_text(json.dumps(scoped_contract), encoding="utf-8")
-    scoped_run = subprocess.run(
-        [
-            sys.executable,
-            str(deployed / "foundationctl.py"),
-            "verification",
-            "run-and-evaluate",
-            "--contract",
-            str(scoped_path),
-            "--repository-root",
-            str(root),
-            "--cwd",
-            str(root),
-            "--format",
-            "json",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
+    scoped_run = run_with_host_admission(
+        deployed,
+        scoped_path,
+        root,
+        root,
         env=scope_environment,
     )
     if (
@@ -1173,24 +1234,11 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         expansion_path.write_text(
             json.dumps(expansion_contract), encoding="utf-8"
         )
-        expansion_run = subprocess.run(
-            [
-                sys.executable,
-                str(deployed / "foundationctl.py"),
-                "verification",
-                "run-and-evaluate",
-                "--contract",
-                str(expansion_path),
-                "--repository-root",
-                str(root),
-                "--cwd",
-                str(root),
-                "--format",
-                "json",
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
+        expansion_run = run_with_host_admission(
+            deployed,
+            expansion_path,
+            root,
+            root,
             env=scope_environment,
         )
         expansion_result = json.loads(expansion_run.stdout)
@@ -1538,29 +1586,21 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
 
     artifact_root = root / "codex_artifact"
     evidence_root = artifact_root / "verification"
-    persistent_argv = [
-        sys.executable,
-        str(deployed / "foundationctl.py"),
-        "--artifact-root",
-        str(artifact_root),
-        "verification",
-        "run-and-evaluate",
-        "--contract",
-        str(contract_path),
-        "--repository-root",
-        str(root),
-        "--cwd",
-        str(root),
-        "--evidence-root",
-        str(evidence_root),
-        "--format",
-        "json",
-    ]
-    first = subprocess.run(
-        persistent_argv, check=False, capture_output=True, text=True
+    first = run_with_host_admission(
+        deployed,
+        contract_path,
+        root,
+        root,
+        artifact_root=artifact_root,
+        evidence_root=evidence_root,
     )
-    second = subprocess.run(
-        persistent_argv, check=False, capture_output=True, text=True
+    second = run_with_host_admission(
+        deployed,
+        contract_path,
+        root,
+        root,
+        artifact_root=artifact_root,
+        evidence_root=evidence_root,
     )
     if first.returncode or second.returncode:
         problems.append("repeated persistent verification failed: " + first.stdout + second.stdout)
@@ -1643,7 +1683,46 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
                     f"Windows evidence DACL is not protected owner-only: {sddl}"
                 )
 
-    escape_marker = root / "timeout-grandchild-escaped.txt"
+    def initialize_process_tree_repository(name: str) -> Path:
+        project_root = root.parent / name
+        project_root.mkdir()
+        subprocess.run(
+            ["git", "init"],
+            cwd=project_root,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.email", "runtime@example.invalid"],
+            cwd=project_root,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "Runtime Test"],
+            cwd=project_root,
+            check=True,
+        )
+        (project_root / ".gitignore").write_text(
+            "codex_artifact/\n", encoding="utf-8"
+        )
+        return project_root
+
+    def commit_process_tree_baseline(project_root: Path) -> None:
+        subprocess.run(["git", "add", "."], cwd=project_root, check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "baseline"],
+            cwd=project_root,
+            check=True,
+            capture_output=True,
+        )
+
+    timeout_tree_root = initialize_process_tree_repository(
+        "timeout-tree-project"
+    )
+    (timeout_tree_root / "verification_fixture.py").write_bytes(
+        (root / "verification_fixture.py").read_bytes()
+    )
+    escape_marker = timeout_tree_root / "timeout-grandchild-escaped.txt"
     grandchild_code = (
         "import pathlib,time;"
         "time.sleep(1.2);"
@@ -1652,7 +1731,7 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     timeout_contract = json.loads(json.dumps(contract))
     timeout_contract["commands"][0]["argv"] = [
         sys.executable,
-        str(root / "verification_fixture.py"),
+        str(timeout_tree_root / "verification_fixture.py"),
         "TIMEOUT",
         grandchild_code,
     ]
@@ -1661,8 +1740,9 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         "type": "output_contains",
         "all": ["TREE_STARTED"],
     }
-    timeout_path = root / "timeout-tree-contract.json"
+    timeout_path = timeout_tree_root / "timeout-tree-contract.json"
     timeout_path.write_text(json.dumps(timeout_contract), encoding="utf-8")
+    commit_process_tree_baseline(timeout_tree_root)
     timeout_run = subprocess.run(
         [
             sys.executable,
@@ -1672,9 +1752,9 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             "--contract",
             str(timeout_path),
             "--repository-root",
-            str(root),
+            str(timeout_tree_root),
             "--cwd",
-            str(root),
+            str(timeout_tree_root),
             "--format",
             "json",
         ],
@@ -1689,7 +1769,15 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     if escape_marker.exists():
         problems.append("timed-out grandchild process escaped tree cleanup")
 
-    leader_exit_marker = root / "leader-exit-grandchild-escaped.txt"
+    # Keep the shared-deadline integration fixture independent from the many
+    # dirty/ignored artifacts accumulated by the preceding deployed-runtime
+    # scenarios.  The real Verification path still performs its before/after
+    # Git audits, but against a minimal repository so this assertion measures
+    # process-tree containment instead of unrelated fixture growth.
+    leader_exit_root = initialize_process_tree_repository(
+        "leader-exit-project"
+    )
+    leader_exit_marker = leader_exit_root / "leader-exit-grandchild-escaped.txt"
     leader_exit_grandchild = (
         "import pathlib,time;"
         "time.sleep(1.2);"
@@ -1711,10 +1799,11 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         "type": "output_contains",
         "all": ["LEADER_EXITED"],
     }
-    leader_exit_path = root / "leader-exit-tree-contract.json"
+    leader_exit_path = leader_exit_root / "leader-exit-tree-contract.json"
     leader_exit_path.write_text(
         json.dumps(leader_exit_contract), encoding="utf-8"
     )
+    commit_process_tree_baseline(leader_exit_root)
     leader_exit_started = time.monotonic()
     leader_exit_run = subprocess.run(
         [
@@ -1725,9 +1814,9 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
             "--contract",
             str(leader_exit_path),
             "--repository-root",
-            str(root),
+            str(leader_exit_root),
             "--cwd",
-            str(root),
+            str(leader_exit_root),
             "--format",
             "json",
         ],
@@ -1957,8 +2046,8 @@ def main() -> int:
     source_runtime = (
         Path(__file__).resolve().parents[1]
         / "wuyong-task-wizard"
-        / "internal-modules"
-        / "wuyong-runtime-foundation"
+        / "internal-runtime"
+        / "foundation"
         / "assets"
         / "runtime"
     )

@@ -3,7 +3,19 @@
 
 from __future__ import annotations
 
-from policy_decision_engine import evaluate_policy_decision
+from policy_decision_engine import (
+    AuthorizationContext,
+    evaluate_policy_decision,
+    evaluate_trusted_policy_decision,
+)
+
+
+def authorization_context(*actions: str) -> AuthorizationContext:
+    return AuthorizationContext(
+        authorized_actions=frozenset(actions),
+        authorization_source="explicit_current_user_request",
+        instruction_sha256="0" * 64,
+    )
 
 
 def main() -> int:
@@ -55,15 +67,69 @@ def main() -> int:
     if repo_write.get("authorization_source") != "explicit-user-engineering-request":
         problems.append("repository-scoped write must report its implicit authorization source")
 
-    explicit_publish = evaluate_policy_decision(
+    untrusted_authorization_requests = (
+        {
+            "action_type": "git",
+            "command": "git commit -m x",
+            "user_authorized_actions": ["commit"],
+            "confirmed_policy": True,
+        },
         {
             "action_type": "git",
             "command": "git push",
-            "user_authorized_actions": ["commit", "push"],
-        }
+            "user_authorized_actions": ["push"],
+            "confirmed_policy": True,
+        },
+        {
+            "action_type": "git",
+            "command": "git switch -c feature/raw-request",
+            "user_authorized_actions": ["branch_creation_authorized"],
+            "confirmed_policy": True,
+        },
+        {
+            "category": "publish",
+            "action_type": "publish",
+            "command": "publish release",
+            "user_authorized_actions": ["publish"],
+            "confirmed_policy": True,
+        },
     )
-    if explicit_publish["decision"] != "allow":
-        problems.append("an original explicit push request must not require duplicate confirmation")
+    for request in untrusted_authorization_requests:
+        result = evaluate_policy_decision(request)
+        if result["decision"] != "block":
+            problems.append(
+                "serialized authorization actions and confirmation must not grant authority: "
+                f"{request['command']}"
+            )
+
+    trusted_authorization_requests = (
+        (
+            "commit",
+            {"action_type": "git", "command": "git commit -m x"},
+            authorization_context("commit"),
+        ),
+        (
+            "push",
+            {"action_type": "git", "command": "git push"},
+            authorization_context("push"),
+        ),
+        (
+            "branch creation",
+            {"action_type": "git", "command": "git switch -c feature/trusted-request"},
+            authorization_context("branch_creation_authorized"),
+        ),
+        (
+            "publish",
+            {"category": "publish", "action_type": "publish", "command": "publish release"},
+            authorization_context("publish"),
+        ),
+    )
+    for label, request, context in trusted_authorization_requests:
+        result = evaluate_trusted_policy_decision(request, context)
+        if result["decision"] != "allow":
+            problems.append(f"trusted host AuthorizationContext must allow explicit {label}")
+        if result.get("authorization_source") != "explicit_current_user_request":
+            problems.append(f"trusted {label} must retain the host authorization source")
 
     production = evaluate_policy_decision(
         {"action_type": "production_mutation", "command": "deploy and migrate"}
@@ -183,12 +249,17 @@ def main() -> int:
     if typo_secondary_action["decision"] != "block" or typo_secondary_action["safe_command"] is not False:
         problems.append("misspelled secondary GUI action alias must be blocked")
 
-    exact_authorized_hotkey = evaluate_policy_decision(
-        {
-            "action_type": "browser.press_key",
-            "parameters": {"key": "ctrl+l"},
-            "desktop_input_authorization": {"authorized_desktop_inputs": ["ctrl+l"]},
-        }
+    exact_hotkey_request = {
+        "action_type": "browser.press_key",
+        "parameters": {"key": "ctrl+l"},
+        "desktop_input_authorization": {"authorized_desktop_inputs": ["ctrl+l"]},
+    }
+    untrusted_exact_hotkey = evaluate_policy_decision(exact_hotkey_request)
+    if untrusted_exact_hotkey["decision"] != "block":
+        problems.append("serialized desktop input authorization must not grant authority")
+    exact_authorized_hotkey = evaluate_trusted_policy_decision(
+        exact_hotkey_request,
+        authorization_context(),
     )
     if exact_authorized_hotkey["decision"] != "allow" or exact_authorized_hotkey["safe_command"] is not False:
         problems.append("exact-authorized non-transcript desktop hotkey should be allowed but remain unsafe")

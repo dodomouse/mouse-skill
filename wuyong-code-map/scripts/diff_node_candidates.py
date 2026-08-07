@@ -206,7 +206,7 @@ def build_candidates(args: argparse.Namespace) -> dict[str, Any]:
         "unmatched": unmatched,
         "confidence": {"verified": 0, "likely": 0, "unverified": confidence_count},
         "gaps": gaps,
-        "next_actions": ["把候选作为 wuyong-codereview changed-node 建议前，先人工确认节点和当前源码证据。"],
+        "next_actions": ["把候选作为 verification-gate changed-node 建议前，先人工确认节点和当前源码证据。"],
     }
 
 

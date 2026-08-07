@@ -1,0 +1,36 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-article-workflow-assets",
+    "title": "Workflow asset organization article",
+    "owner_or_vendor": "Example Publisher",
+    "source_type": "article",
+    "source_scope": "public",
+    "url": "https://example.invalid/workflow-assets",
+    "captured_at": "2026-08-06T00:00:00Z",
+    "usage_scope": "reference_only",
+    "evidence_level": "secondary",
+    "review_status": "reviewed",
+    "fetch_status": "fetched"
+  },
+  "claims": [{
+    "claim_id": "claim-assets-pattern",
+    "claim_text": "The article describes a reusable asset organization pattern.",
+    "claim_type": "workflow",
+    "subject": "workflow assets",
+    "predicate": "use",
+    "object": "a reusable organization pattern",
+    "source_ids": ["src-article-workflow-assets"],
+    "evidence_level": "secondary",
+    "review_status": "reviewed",
+    "allowed_usage": "internal",
+    "runtime_verified": false,
+    "business_verified": false,
+    "hardware_verified": false,
+    "public_output_allowed": false
+  }],
+  "adoption": {
+    "decision": "adopt_pattern",
+    "requested_assets": ["metadata", "short_summary", "adoption_matrix"]
+  }
+}

@@ -1,54 +1,23 @@
 {
-  "additionalProperties": true,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "conflicts"],
   "properties": {
+    "status": {"const": "path_conflicts_checked"},
     "conflicts": {
+      "type": "array",
       "items": {
-        "additionalProperties": true,
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["left_work_unit_id", "right_work_unit_id", "overlaps", "requires_serialization"],
         "properties": {
-          "finding_id": {
-            "type": "string"
-          },
-          "required_followup": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "status": {
-            "enum": [
-              "conflict",
-              "false_positive",
-              "insufficient_evidence",
-              "blocked",
-              "out_of_scope"
-            ],
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "verifier_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "finding_id",
-          "verifier_id",
-          "status",
-          "summary",
-          "required_followup"
-        ],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "workflow_id": {
-      "type": "string"
+          "left_work_unit_id": {"type": "string"},
+          "right_work_unit_id": {"type": "string"},
+          "overlaps": {"type": "array", "items": {"type": "string"}},
+          "requires_serialization": {"const": true}
+        }
+      }
     }
-  },
-  "required": [
-    "workflow_id",
-    "conflicts"
-  ],
-  "type": "object"
+  }
 }

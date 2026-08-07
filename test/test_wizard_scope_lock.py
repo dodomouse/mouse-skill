@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,8 +22,8 @@ SCOPE_GUARD = SCOPE_DIR / "scope_guard.py"
 RUNTIME_SCOPE_DIR = (
     ROOT
     / "wuyong-task-wizard"
-    / "internal-modules"
-    / "wuyong-runtime-foundation"
+    / "internal-runtime"
+    / "foundation"
     / "assets"
     / "runtime"
 )
@@ -159,7 +160,12 @@ def scenario_tests(guard: Any, problems: list[str]) -> None:
             problems.append(f"{scenario['id']}: reason mismatch")
 
 
-def git_session_tests(guard: Any, root: Path, problems: list[str]) -> None:
+def git_session_tests(
+    guard: Any,
+    root: Path,
+    problems: list[str],
+    skips: list[str],
+) -> None:
     repo = root / "repo"
     sessions = root / "sessions"
     repository(repo)
@@ -1041,36 +1047,53 @@ def git_session_tests(guard: Any, root: Path, problems: list[str]) -> None:
         session_root=ignored_symlink_sessions,
     )
     symlink_path = ignored_symlink_repo / "private.link"
-    os.symlink("first-target", symlink_path)
-    first_symlink_audit = guard.audit_diff(
-        symlink_created["scope_session_id"],
-        claimed_changed_files=["private.link"],
-        change_scope_map=[mapping("private.link")],
-        session_root=ignored_symlink_sessions,
-    )
-    first_symlink_fingerprint = (
-        first_symlink_audit.get("actual_diff") or {}
-    ).get("task_diff_sha256")
-    symlink_path.unlink()
-    os.symlink("second-target", symlink_path)
-    second_symlink_audit = guard.audit_diff(
-        symlink_created["scope_session_id"],
-        claimed_changed_files=["private.link"],
-        change_scope_map=[mapping("private.link")],
-        session_root=ignored_symlink_sessions,
-    )
-    second_symlink_diff = second_symlink_audit.get("actual_diff") or {}
-    symlink_state = (second_symlink_diff.get("task_changed_file_states") or {}).get(
-        "private.link"
-    ) or {}
-    if (
-        first_symlink_audit.get("status") != "in_scope"
-        or second_symlink_audit.get("status") != "in_scope"
-        or symlink_state.get("entry_kind") != "symlink"
-        or not first_symlink_fingerprint
-        or first_symlink_fingerprint == second_symlink_diff.get("task_diff_sha256")
-    ):
-        problems.append("ignored symlink retarget was not audited safely")
+
+    def create_fixture_symlink(target: str) -> None:
+        try:
+            os.symlink(target, symlink_path)
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                raise unittest.SkipTest(
+                    "ignored symlink retarget fixture requires Windows symlink privilege"
+                ) from exc
+            raise
+
+    try:
+        create_fixture_symlink("first-target")
+        first_symlink_audit = guard.audit_diff(
+            symlink_created["scope_session_id"],
+            claimed_changed_files=["private.link"],
+            change_scope_map=[mapping("private.link")],
+            session_root=ignored_symlink_sessions,
+        )
+        first_symlink_fingerprint = (
+            first_symlink_audit.get("actual_diff") or {}
+        ).get("task_diff_sha256")
+        symlink_path.unlink()
+        create_fixture_symlink("second-target")
+        second_symlink_audit = guard.audit_diff(
+            symlink_created["scope_session_id"],
+            claimed_changed_files=["private.link"],
+            change_scope_map=[mapping("private.link")],
+            session_root=ignored_symlink_sessions,
+        )
+    except unittest.SkipTest as exc:
+        if symlink_path.is_symlink():
+            symlink_path.unlink()
+        skips.append(str(exc))
+    else:
+        second_symlink_diff = second_symlink_audit.get("actual_diff") or {}
+        symlink_state = (second_symlink_diff.get("task_changed_file_states") or {}).get(
+            "private.link"
+        ) or {}
+        if (
+            first_symlink_audit.get("status") != "in_scope"
+            or second_symlink_audit.get("status") != "in_scope"
+            or symlink_state.get("entry_kind") != "symlink"
+            or not first_symlink_fingerprint
+            or first_symlink_fingerprint == second_symlink_diff.get("task_diff_sha256")
+        ):
+            problems.append("ignored symlink retarget was not audited safely")
 
     ignored_no_touch_repo = root / "ignored-no-touch"
     ignored_no_touch_sessions = root / "ignored-no-touch-sessions"
@@ -1731,6 +1754,7 @@ def decision_bound_scope_update_tests(
 
 def main() -> int:
     problems: list[str] = []
+    skips: list[str] = []
     guard = load(SCOPE_GUARD, "scope_guard_contract_test")
     schema = json.loads(
         (SCOPE_DIR / "scope-contract.schema.json").read_text(
@@ -1751,7 +1775,7 @@ def main() -> int:
     scenario_tests(guard, problems)
     with tempfile.TemporaryDirectory(prefix="scope-lock-contract-") as temporary:
         temporary_root = Path(temporary)
-        git_session_tests(guard, temporary_root, problems)
+        git_session_tests(guard, temporary_root, problems, skips)
         decision_bound_scope_update_tests(guard, temporary_root, problems)
 
     for name in ("scope_guard.py", "git_scope.py"):
@@ -1763,19 +1787,63 @@ def main() -> int:
             problems.append(f"{name}: canonical/runtime hash mismatch")
 
     loader = load(LOADER, "scope_lock_loader_test")
-    for route in ("healthcheck", "bugfix", "code-analysis", "small-task"):
-        if "wuyong-slice-contract" in loader.ROUTE_MODULES[route]:
-            problems.append(f"{route}: Direct Execution loaded full Slice Contract")
-    for route in ("managed-workflow", "large-playdown", "takeover", "execution.runtime"):
-        if "wuyong-slice-contract" not in loader.ROUTE_MODULES[route]:
-            problems.append(f"{route}: Managed route lost full Slice Contract")
+    expected_direct_routes = {
+        "healthcheck",
+        "bugfix",
+        "code-analysis",
+        "direct-task",
+        "takeover",
+        "direct-execution",
+    }
+    if loader.DIRECT_ROUTES != expected_direct_routes:
+        problems.append(
+            "Direct route set mismatch: "
+            f"expected={sorted(expected_direct_routes)!r}, "
+            f"actual={sorted(loader.DIRECT_ROUTES)!r}"
+        )
+    for route in sorted(expected_direct_routes):
+        result = loader.command_route(ROOT / "wuyong-task-wizard", route)
+        if result.get("status") != "PASS":
+            problems.append(f"{route}: Direct route resolution failed")
+        if result.get("records") != []:
+            problems.append(f"{route}: Direct Execution loaded routed Modules")
+        if result.get("loaded_module_count") != 0 or result.get("module_bodies_loaded") != 0:
+            problems.append(f"{route}: Direct Execution did not preserve zero Module load")
+
+    for route in ("managed-workflow", "project-resume", "resume"):
+        result = loader.command_route(ROOT / "wuyong-task-wizard", route)
+        loaded = {
+            str(record.get("module_id") or "")
+            for record in result.get("records", [])
+            if isinstance(record, dict)
+        }
+        if result.get("status") != "PASS":
+            problems.append(f"{route}: managed route resolution failed")
+        if loaded != {"wuyong-task-context"}:
+            problems.append(
+                f"{route}: expected only wuyong-task-context; found {sorted(loaded)!r}"
+            )
+        if result.get("loaded_module_count") != 1 or result.get("module_bodies_loaded") != 1:
+            problems.append(f"{route}: Task Context body load count must be exactly one")
+
+    registry_validation = loader.validate_registry(ROOT / "wuyong-task-wizard")
+    if registry_validation.get("status") != "PASS":
+        problems.append(
+            "internal Module registry validation failed: "
+            f"{registry_validation.get('problems', [])!r}"
+        )
 
     if problems:
         print("Wizard Scope Lock contract test: FAIL")
         for problem in problems:
             print(f"- {problem}")
         return 1
-    print("Wizard Scope Lock contract test: PASS")
+    for skipped in skips:
+        print(f"SKIP: {skipped}")
+    if skips:
+        print(f"Wizard Scope Lock contract test: PASS ({len(skips)} SKIP)")
+    else:
+        print("Wizard Scope Lock contract test: PASS")
     return 0
 
 

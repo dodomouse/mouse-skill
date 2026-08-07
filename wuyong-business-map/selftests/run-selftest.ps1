@@ -48,3 +48,4 @@ Invoke-Python3 (Join-Path $Root "scripts/business_source_lint.py") --source-regi
 Invoke-Python3 (Join-Path $Root "scripts/business_claim_lint.py") --claims (Join-Path $Fixture "graph/claim-source-map.jsonl") --source-registry (Join-Path $Fixture "sources/source-registry.yml") --format json
 Invoke-Python3 (Join-Path $Root "scripts/business_graph_validate.py") --ontology (Join-Path $Fixture "graph/ontology.yml") --nodes (Join-Path $Fixture "graph/nodes.jsonl") --edges (Join-Path $Fixture "graph/edges.jsonl") --format json
 Invoke-Python3 (Join-Path $Root "scripts/business_kb_validate.py") --kb-root $Fixture --format json
+Invoke-Python3 (Join-Path $Root "scripts/consolidated_intake_selftest.py")

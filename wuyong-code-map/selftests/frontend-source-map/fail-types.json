@@ -1,0 +1,32 @@
+{
+  "schema_version": "wuyong-frontend-source-map/v1",
+  "pages": [{
+    "page_id": 7,
+    "route": ["/orders"],
+    "source_path": {"path": "src/pages/orders.tsx"},
+    "evidence_refs": null,
+    "confidence": {"value": "verified"},
+    "components": null
+  }, {
+    "page_id": "page-bad-ref",
+    "route": "/bad-ref",
+    "source_path": "src/pages/bad-ref.tsx",
+    "evidence_refs": [{"evidence_id": "ev-object"}],
+    "confidence": "likely",
+    "components": [{
+      "component_id": ["component-bad"],
+      "source_path": ["src/components/bad.tsx"],
+      "dependencies": [],
+      "test_candidates": [],
+      "control_candidates": [],
+      "evidence_refs": null,
+      "confidence": ["unverified"]
+    }]
+  }],
+  "evidence": [{
+    "evidence_id": {"id": "ev-object"},
+    "source_path": ["src/pages/bad-ref.tsx"],
+    "line": true,
+    "capture_method": ["scan"]
+  }]
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-policy-decision.schema.json",
+  "title": "Wuyong Policy Decision",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "decision",
+    "reason",
+    "required_user_confirmation",
+    "safe_alternative",
+    "evidence_required_after_action"
+  ],
+  "properties": {
+    "decision": {"enum": ["allow", "block", "needs_user_decision"]},
+    "reason": {"type": "string", "minLength": 1},
+    "required_user_confirmation": {"type": "string"},
+    "safe_alternative": {"type": "string"},
+    "authorization_source": {"type": ["string", "null"]},
+    "authorization_instruction_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "authorization_scope": {"type": ["string", "null"]},
+    "evidence_required_after_action": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    }
+  }
+}

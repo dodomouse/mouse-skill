@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROJECT_SCAN_PLAN = ROOT / "wuyong-code-map" / "scripts" / "project_scan_plan.py"
 STATIC_GRAPH_BUILDER = ROOT / "wuyong-code-map" / "scripts" / "static_graph_builder.py"
 CODE_MAP = ROOT / "wuyong-code-map" / "scripts" / "code_map.py"
-CODE_MAP_REVIEW_CONTEXT = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-codereview" / "scripts" / "code_map_review_context.py"
+CODE_MAP_REVIEW_CONTEXT = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-verification-gate" / "scripts" / "code_map_review_context.py"
 SYNTHETIC_PROJECT = ROOT / "wuyong-code-map" / "selftests" / "fixtures" / "synthetic-project"
 
 

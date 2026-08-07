@@ -4,12 +4,6 @@
       "wuyong-code-map",
       "wuyong-business-map"
     ],
-    "compatible_modules": [
-      "wuyong-environment-doctor",
-      "wuyong-ci-adapter",
-      "wuyong-context-budgeter",
-      "wuyong-closeout-sync"
-    ],
     "module_id": "wuyong-task-init",
     "owner": "wuyong-task-wizard",
     "path": "wuyong-task-wizard/internal-modules/wuyong-task-init",
@@ -89,18 +83,11 @@
   },
   "scheduling": {
     "activation_priority": "internal-only",
-    "compatible_modules": [
-      "wuyong-environment-doctor",
-      "wuyong-ci-adapter",
-      "wuyong-context-budgeter",
-      "wuyong-closeout-sync"
-    ],
     "compatible_skills": [
       "wuyong-code-map",
       "wuyong-business-map"
     ],
     "conflicting_skills": [],
-    "habit_mode_requirement": "none",
     "intent_signatures": [
       "初始化当前工程的 AI 开发约束体系",
       "刷新当前工程的代码地图和背景知识",

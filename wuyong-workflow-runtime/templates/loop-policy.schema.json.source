@@ -10,7 +10,7 @@
       "type": "boolean"
     },
     "pattern": {
-      "const": "loop-until-done-skeleton",
+      "const": "bounded-recovery",
       "type": "string"
     },
     "loop_mode": {

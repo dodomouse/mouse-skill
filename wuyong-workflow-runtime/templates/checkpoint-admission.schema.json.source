@@ -11,8 +11,8 @@
     "task_id",
     "route_id",
     "route_sha256",
-    "slice_id",
-    "slice_contract_sha256",
+    "admission_id",
+    "admission_contract_sha256",
     "intent_sha256",
     "decision_sha256",
     "binding_sha256"
@@ -41,11 +41,11 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
-    "slice_id": {
+    "admission_id": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
     },
-    "slice_contract_sha256": {
+    "admission_contract_sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },

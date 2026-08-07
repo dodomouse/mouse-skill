@@ -1,0 +1,130 @@
+{
+  "module": {
+    "module_id": "wuyong-verification-gate",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-verification-gate",
+    "public_discoverable": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/module.capability.json",
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/VERSION"
+    },
+    "version": "1.0"
+  },
+  "notes": {
+    "human_summary": "真实验证命令、oracle、Scope/Acceptance 映射、context-bound single-use Host route admission 与固定 Git Diff 高风险 Review 的单一内部门禁。",
+    "manual_review_required": true,
+    "unknowns": []
+  },
+  "risk": {
+    "forbidden_operations": [
+      "treat output truncation as pass",
+      "treat missing oracle as pass",
+      "treat waived_by_user as pass",
+      "let reviewer output replace verification evidence",
+      "let serialized fields mint or downgrade Host route-admission authority",
+      "reuse or replay a route-admission capability across repository, task, scope, session or contract bindings",
+      "commit, push, publish or mutate Git from review helpers"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only-when-persisted",
+    "reads": [
+      "repository test/build configuration",
+      "fixed Git diff",
+      "live Scope audit",
+      "Acceptance and verification evidence",
+      "Host route/review admission bindings"
+    ],
+    "requires_user_confirmation": [],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "no persistent output during ordinary Direct Execution",
+      "authorized ARTIFACT_ROOT only when Managed Workflow evidence persistence is admitted"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-verification-gate",
+    "direct_activation": {
+      "allowed": false,
+      "reason": "internal completion authority loaded by Wizard only",
+      "syntax": []
+    },
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "references": [
+      "wuyong-task-wizard/internal-runtime/verification/README.md",
+      "wuyong-task-wizard/internal-runtime/test-evidence/test_evidence.py"
+    ],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py"
+    ],
+    "templates": [
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-policy.json",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-provenance.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/task-scope-review.schema.json",
+      "wuyong-task-wizard/internal-runtime/verification/verification-evidence.schema.json",
+      "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json"
+    ],
+    "wizard_branches": [
+      "verification",
+      "high-risk-review",
+      "publish"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "internal-only",
+    "compatible_skills": [],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "run real project verification",
+      "bind Acceptance and Changed Files",
+      "consume a context-bound single-use Host route admission",
+      "perform required independent high-risk review"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "before any completion claim exists",
+      "as a user-selectable reviewer role"
+    ],
+    "when_to_use": [
+      "before reporting a write task complete",
+      "when issuing any completion PASS through Wizard",
+      "when high-risk independent review is required"
+    ]
+  },
+  "schema_version": "1.0",
+  "validation": {
+    "commands": [
+      "python3 wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py"
+    ],
+    "covered_by": [
+      "python3 scripts/run_verification_gate_selftest.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/independent_review_provenance.py",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/review_bundle.py",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/code_map_review_context.py",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/task_scope_review.py",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-policy.json",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-provenance.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/task-scope-review.schema.json"
+    ],
+    "required_markers": [
+      "name:",
+      "description:",
+      "union_without_suppression",
+      "completion authority"
+    ]
+  }
+}

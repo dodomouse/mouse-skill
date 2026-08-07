@@ -1,0 +1,21 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-vendor-package",
+    "title": "Third-party package",
+    "owner_or_vendor": "Vendor",
+    "source_type": "official_webpage",
+    "source_scope": "public",
+    "url": "https://example.invalid/vendor-package",
+    "captured_at": "2026-08-06T00:00:00Z",
+    "usage_scope": "reference_only",
+    "evidence_level": "official_public_marketing",
+    "review_status": "reviewed",
+    "fetch_status": "fetched"
+  },
+  "claims": [],
+  "adoption": {
+    "decision": "adopt_pattern",
+    "requested_assets": ["source_code", "installer", "plugin_metadata", "third_party_template", "wrapper", "binary"]
+  }
+}

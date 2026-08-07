@@ -51,10 +51,12 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertFalse(route["task_persistence_required"])
         self.assertEqual(route["runtime_artifacts"], "none")
         self.assertEqual(route["startup_references_loaded"], 0)
-        self.assertFalse(route["plan_output_required"])
-        self.assertEqual(route["default_user_confirmations"], 0)
+        self.assertNotIn("plan_output_required", route)
+        self.assertEqual(route["interaction_policy"]["default"], 0)
         self.assertEqual(route["required_route_skills"], [])
-        self.assertEqual(route["builtin_modules"], [])
+        self.assertEqual(route["optional_modules"], [])
+        self.assertNotIn("default_user_confirmations", route)
+        self.assertNotIn("builtin_modules", route)
 
     def test_removed_cognitive_modules_are_not_routed(self):
         for text in ("修复 bug", "实现小功能并补充测试", "验证后提交并 push"):
@@ -93,7 +95,12 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=False,
         )
         self.assertEqual(route["status"], "ok")
-        self.assertEqual(route["execution_decision"]["delegation"], "single-agent")
+        self.assertEqual(route["parallelization_preference"], "single-agent")
+        self.assertEqual(
+            route["delegation_fallback"],
+            "single-agent-when-real-subagent-unavailable",
+        )
+        self.assertNotIn("execution_decision", route)
 
     def test_real_parallel_hard_precondition_can_block(self):
         route = engine.decide_route(

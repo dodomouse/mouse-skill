@@ -1,0 +1,30 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-partial-review",
+    "title": "Partially fetched source",
+    "source_type": "article",
+    "source_scope": "public",
+    "usage_scope": "reference_only",
+    "evidence_level": "secondary",
+    "review_status": "reviewed",
+    "fetch_status": "partial"
+  },
+  "claims": [{
+    "claim_id": "claim-partial-review",
+    "claim_text": "The partial source suggests a reusable pattern.",
+    "claim_type": "workflow",
+    "source_ids": ["src-partial-review"],
+    "evidence_level": "secondary",
+    "review_status": "review_required",
+    "allowed_usage": "draft_only",
+    "runtime_verified": false,
+    "business_verified": false,
+    "hardware_verified": false,
+    "public_output_allowed": false
+  }],
+  "adoption": {
+    "decision": "adopt_pattern",
+    "requested_assets": ["metadata", "claim_map"]
+  }
+}

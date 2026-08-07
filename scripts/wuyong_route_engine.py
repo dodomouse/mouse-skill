@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
 import re
+import secrets
 import sys
-from typing import Any
+from typing import Any, Mapping
+import weakref
 
 
 PUBLIC_MENU_BRANCHES: dict[int, tuple[str, str]] = {}
@@ -22,25 +25,7 @@ DECISION_POLICY = {
     "technical_choice": "agent_decides",
     "duplicate_decision": "reuse_existing",
 }
-ROUTE_TEMPLATE_BRANCHES = {
-    "healthcheck": "healthcheck",
-    "bugfix": "bugfix",
-    "code-analysis": "code-analysis",
-    "small-task": "small-task",
-    "large-playdown": "large-playdown",
-    "takeover": "takeover",
-}
-REMOVED_PUBLIC_MENU_ITEMS = {
-    1: ("健康检查", "healthcheck"),
-    2: ("修 bug", "bugfix"),
-    3: ("分析代码", "code-analysis"),
-    4: ("开发小项目 / 小任务", "small-task"),
-    5: ("开发大项目 / 长任务", "large-playdown"),
-    6: ("承接已有 Codex / 无上下文任务", "takeover"),
-    7: ("创建 agent 友好的新项目", "new-project.agent-friendly"),
-    8: ("提交并 push 当前工程与知识库", "publish.push"),
-}
-
+DIRECT_ROUTE_IDS = {"healthcheck", "bugfix", "code-analysis", "direct-task", "takeover"}
 MODEL_METADATA = {
     "minimum_model_class": "strong-agentic-coding-model",
     "optimized_for": ["gpt-5.6-sol", "stronger-successor-models"],
@@ -51,119 +36,64 @@ RETIRED_PROVIDER_DISPLAY = "Super" + "powers"
 LEGACY_PROVIDER_NOTICE = (
     f"{RETIRED_PROVIDER_DISPLAY} 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。"
 )
+INDEPENDENT_REVIEW_POLICY_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "wuyong-task-wizard"
+    / "internal-modules"
+    / "wuyong-verification-gate"
+    / "templates"
+    / "independent-review-policy.json"
+)
+_ROUTE_ADMISSION_SENTINEL = object()
 
-ROUTE_SHAPES: dict[str, dict[str, Any]] = {
-    "healthcheck": {
-        "route_slice_template": "healthcheck-slice",
-        "required_contract_fields": ["healthcheck_mode", "target_platform", "verification_command"],
-        "forbidden_by_default": ["write business code", "PASS without command evidence"],
-        "optional_modules": ["wuyong-skill-auditor"],
-        "verification_gate": "Healthcheck Result Matrix",
-        "write_capable": False,
-    },
-    "bugfix": {
-        "route_slice_template": "bugfix-slice",
-        "required_contract_fields": ["failure_signal", "minimal_fix_scope", "verification_command"],
-        "forbidden_by_default": [
-            "broad refactor",
-            "dependency update",
-            "unrelated cleanup",
-            "done without regression evidence",
-        ],
-        "optional_modules": [],
-        "verification_gate": "regression-verification-required",
-        "write_capable": True,
-    },
-    "code-analysis": {
-        "route_slice_template": "readonly-analysis-slice",
-        "required_contract_fields": ["analysis_target", "allowed_reads", "primary_output"],
-        "forbidden_by_default": ["code modification", "destructive command", "knowledge write"],
-        "optional_modules": [],
-        "verification_gate": "static-review-or-report-completeness",
-        "write_capable": False,
-    },
-    "small-task": {
-        "route_slice_template": "vertical-slice",
-        "required_contract_fields": ["primary_goal", "primary_output", "verification_command"],
-        "forbidden_by_default": ["unrelated change", "done without verification"],
-        "optional_modules": [],
-        "verification_gate": "verification-command-required",
-        "write_capable": True,
-    },
-    "large-playdown": {
-        "route_slice_template": "playdown-plan-slice",
-        "required_contract_fields": ["goal", "affected_areas", "verification", "risks"],
-        "forbidden_by_default": [
-            "parallel writes without path ownership",
-            "worker result treated as verification",
-            "commit",
-            "push",
-        ],
-        "optional_modules": ["wuyong-runtime-foundation"],
-        "verification_gate": "managed-workflow-verification",
-        "write_capable": True,
-    },
-    "takeover": {
-        "route_slice_template": "takeover-readonly-slice",
-        "required_contract_fields": ["freeze_status", "allowed_reads", "takeover_report"],
-        "forbidden_by_default": ["continue before facts", "delete", "reset", "clean", "commit", "push"],
-        "optional_modules": [],
-        "verification_gate": "takeover-report-review",
-        "write_capable": False,
-    },
+
+class _HostRouteAdmissionCapability:
+    __slots__ = ("__weakref__",)
+
+    def __new__(cls, sentinel: object = None) -> "_HostRouteAdmissionCapability":
+        if sentinel is not _ROUTE_ADMISSION_SENTINEL:
+            raise TypeError("route admission capabilities are issued only by the Host router")
+        return super().__new__(cls)
+
+    def __reduce__(self) -> Any:
+        raise TypeError("route admission capabilities cannot be serialized")
+
+
+_HOST_ROUTE_ADMISSIONS: weakref.WeakKeyDictionary[object, dict[str, Any]] = (
+    weakref.WeakKeyDictionary()
+)
+_ROUTE_ADMISSION_BINDING_FIELDS = {
+    "repository_root",
+    "repository_identity",
+    "task_identity",
+    "scope_session_id",
+    "verification_contract_sha256",
+}
+
+ROUTES: dict[str, dict[str, Any]] = {
+    "healthcheck": {"optional_modules": [], "write_capable": False},
+    "bugfix": {"optional_modules": [], "write_capable": True},
+    "code-analysis": {"optional_modules": [], "write_capable": False},
+    "direct-task": {"optional_modules": [], "write_capable": True},
+    "takeover": {"optional_modules": [], "write_capable": False},
+    "managed-workflow": {"optional_modules": [], "write_capable": True},
 }
 EXPLICIT_REQUEST_ROUTES: dict[str, dict[str, Any]] = {
     "project-init": {
-        "route_slice_template": "project-init-slice",
-        "required_contract_fields": [
-            "project_root",
-            "project_mode",
-            "task_init_action",
-            "write_authorizations",
-            "validation_command",
-        ],
-        "forbidden_by_default": [
-            "product source modification",
-            "dependency installation",
-            "git init",
-            "branch creation",
-            "commit",
-            "push",
-        ],
         "optional_modules": ["wuyong-task-init"],
-        "verification_gate": "project-init-validation-command",
         "write_capable": True,
-        "explicit_request_required": True,
+    },
+    "skill-maintenance.version-audit": {
+        "optional_modules": ["wuyong-skill-maintenance"],
+        "write_capable": False,
     },
     "new-project.agent-friendly": {
-        "route_slice_template": "agent-friendly-project-slice",
-        "required_contract_fields": ["target_directory", "file_scope", "validation_command"],
-        "forbidden_by_default": ["overwrite existing files", "git init", "commit", "push", "PR creation"],
         "optional_modules": [],
-        "verification_gate": "scaffold-validation-command",
         "write_capable": True,
-        "explicit_request_required": True,
     },
     "publish.push": {
-        "route_slice_template": "publish-package-slice",
-        "required_contract_fields": [
-            "commit_package",
-            "files_to_stage",
-            "verification_evidence",
-            "human_ownership_review",
-            "no_force_push",
-        ],
-        "forbidden_by_default": [
-            "commit",
-            "push",
-            "force push",
-            "PR creation",
-            "raw ARTIFACT_ROOT",
-        ],
-        "optional_modules": ["wuyong-codereview"],
-        "verification_gate": "Verification Gate + Human Ownership Gate",
+        "optional_modules": ["wuyong-verification-gate"],
         "write_capable": True,
-        "explicit_request_required": True,
     },
 }
 NON_MENU_ROUTES = dict(EXPLICIT_REQUEST_ROUTES)
@@ -176,9 +106,16 @@ HEALTHCHECK_SECONDARY = {
 }
 WORKFLOW_EXPLICIT_TERMS = (
     "$wuyong-workflow-runtime",
-    "$wuyong-loop-task",
     "workflow runtime",
     "bounded loop",
+)
+SKILL_MAINTENANCE_TERMS = (
+    "检查 skill 版本",
+    "审计外置 skill",
+    "比较上游版本",
+    "skill version audit",
+    "external skill version",
+    "upstream skill version",
 )
 PERSISTENCE_TERMS = (
     "保存任务上下文",
@@ -340,20 +277,97 @@ AGENT_PROJECT_TERMS = (
     "ai 工程",
 )
 CODE_MAP_TERMS = (
-    "$wuyong-code-map",
     "wuyong-code-map",
     "代码地图",
     "代码图谱",
     "code map",
 )
 BUSINESS_MAP_TERMS = (
-    "$wuyong-business-map",
     "wuyong-business-map",
     "业务知识库",
     "业务知识",
     "背景知识",
     "business map",
     "business knowledge",
+)
+EXPLICIT_CODE_MAP_RE = re.compile(r"(?<![\w-])\$wuyong-code-map\b", re.IGNORECASE)
+EXPLICIT_BUSINESS_MAP_RE = re.compile(
+    r"(?<![\w-])\$wuyong-business-map\b", re.IGNORECASE
+)
+CODE_MAP_NEGATIVE_RE = re.compile(
+    r"(?:不需要|无需|不要|不用|跳过|without)\s*"
+    r"(?:建立|生成|使用|加载|调用)?\s*(?:代码地图|代码图谱|code\s+map)",
+    re.IGNORECASE,
+)
+BUSINESS_MAP_NEGATIVE_RE = re.compile(
+    r"(?:不需要|无需|不要|不用|跳过|without)\s*"
+    r"(?:建立|生成|使用|加载|调用)?\s*"
+    r"(?:业务地图|业务知识库|业务知识|知识库治理|business\s+map|business\s+knowledge)",
+    re.IGNORECASE,
+)
+FRONTEND_SOURCE_SUBJECT_TERMS = (
+    "前端项目",
+    "前端源码",
+    "页面",
+    "路由",
+    "组件",
+    "控件",
+    "frontend",
+    "page",
+    "route",
+    "component",
+    "control",
+)
+SOURCE_STRUCTURE_EVIDENCE_TERMS = (
+    "源码结构",
+    "代码结构",
+    "源码证据",
+    "依赖",
+    "测试候选",
+    "拓扑",
+    "source structure",
+    "source evidence",
+    "dependency",
+    "test candidate",
+    "topology",
+)
+CLAIM_GOVERNANCE_TERMS = (
+    "claim",
+    "主张",
+    "声明",
+)
+SOURCE_GOVERNANCE_TERMS = (
+    "source card",
+    "source_id",
+    "source registry",
+    "adoption matrix",
+    "no-vendor",
+    "来源卡",
+    "来源注册",
+    "采纳矩阵",
+    "来源映射",
+)
+FRONTEND_BUSINESS_SUBJECT_TERMS = (
+    "前端页面",
+    "页面按钮",
+    "页面控件",
+    "按钮",
+    "控件",
+    "frontend page",
+    "button",
+    "control",
+)
+BUSINESS_BEHAVIOR_TERMS = (
+    "业务操作",
+    "业务语义",
+    "业务行为",
+    "点击路径",
+    "操作过程",
+    "business operation",
+    "business semantics",
+    "business behavior",
+    "click path",
+    "interaction path",
 )
 TEST_EVIDENCE_TERMS = (
     "补测试",
@@ -473,10 +487,6 @@ PUSH_ONLY_RE = re.compile(
 
 ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("takeover", ("承接", "接管", "恢复任务", "上个 codex", "resume", "takeover")),
-    (
-        "large-playdown",
-        ("大项目", "长任务", "多阶段", "迁移", "跨模块重构", "large project", "multi-stage"),
-    ),
     ("bugfix", ("修 bug", "bug", "报错", "复现", "失败", "修复", "异常", "fix")),
     (
         "code-analysis",
@@ -484,7 +494,7 @@ ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("healthcheck", ("健康检查", "自检", "healthcheck", "run_all_checks")),
     (
-        "small-task",
+        "direct-task",
         ("小任务", "小功能", "加一个", "开发一个", "实现", "补测试", "改一个", "small task", "small feature"),
     ),
 )
@@ -537,9 +547,31 @@ def _project_mode(text: str) -> str:
 def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
     joined = " ".join(part for part in (text, task_intent or "") if part)
     selected: list[str] = []
-    if _contains_any(joined, CODE_MAP_TERMS):
+    explicit_code_map = bool(EXPLICIT_CODE_MAP_RE.search(joined))
+    explicit_business_map = bool(EXPLICIT_BUSINESS_MAP_RE.search(joined))
+    code_map_composite = _contains_any(
+        joined, FRONTEND_SOURCE_SUBJECT_TERMS
+    ) and _contains_any(joined, SOURCE_STRUCTURE_EVIDENCE_TERMS)
+    business_provenance_composite = _contains_any(
+        joined, CLAIM_GOVERNANCE_TERMS
+    ) and _contains_any(joined, SOURCE_GOVERNANCE_TERMS)
+    frontend_business_composite = _contains_any(
+        joined, FRONTEND_BUSINESS_SUBJECT_TERMS
+    ) and _contains_any(joined, BUSINESS_BEHAVIOR_TERMS)
+
+    code_map_requested = _contains_any(joined, CODE_MAP_TERMS) or code_map_composite
+    business_map_requested = (
+        _contains_any(joined, BUSINESS_MAP_TERMS)
+        or business_provenance_composite
+        or frontend_business_composite
+    )
+    if explicit_code_map or (
+        code_map_requested and not CODE_MAP_NEGATIVE_RE.search(joined)
+    ):
         selected.append("wuyong-code-map")
-    if _contains_any(joined, BUSINESS_MAP_TERMS):
+    if explicit_business_map or (
+        business_map_requested and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
+    ):
         selected.append("wuyong-business-map")
     return selected
 
@@ -724,45 +756,188 @@ def _risk_policy(
     return "allow", None
 
 
-def _testing_mode(primary: str, text: str) -> str:
-    lowered = text.lower()
-    if any(term in lowered for term in ("security", "auth", "oauth", "jwt", "rbac")) or any(
-        term in text for term in ("安全", "认证", "权限")
+def _load_independent_review_policy() -> dict[str, Any]:
+    raw = INDEPENDENT_REVIEW_POLICY_PATH.read_bytes()
+    policy = json.loads(raw.decode("utf-8"))
+    if not isinstance(policy, dict):
+        raise ValueError("independent review policy must be an object")
+    if policy.get("schema_version") != "wuyong-independent-review-policy/v1":
+        raise ValueError("independent review policy schema_version is invalid")
+    if policy.get("owner") != "wuyong-verification-gate":
+        raise ValueError("independent review policy owner is invalid")
+    if policy.get("match_mode") != "substring_casefold":
+        raise ValueError("independent review policy match_mode is invalid")
+    triggers = policy.get("triggers")
+    if not isinstance(triggers, list) or len(triggers) != 13:
+        raise ValueError("independent review policy must define exactly 13 triggers")
+    normalized: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for trigger in triggers:
+        if not isinstance(trigger, dict) or set(trigger) != {
+            "id",
+            "intent_markers",
+            "primary_route_ids",
+        }:
+            raise ValueError("independent review trigger shape is invalid")
+        trigger_id = trigger.get("id")
+        markers = trigger.get("intent_markers")
+        primary_routes = trigger.get("primary_route_ids")
+        if not isinstance(trigger_id, str) or not trigger_id or trigger_id in seen_ids:
+            raise ValueError("independent review trigger id is invalid or duplicated")
+        if (
+            not isinstance(markers, list)
+            or not markers
+            or any(not isinstance(item, str) or not item.strip() for item in markers)
+        ):
+            raise ValueError(f"independent review markers are invalid: {trigger_id}")
+        if not isinstance(primary_routes, list) or any(
+            not isinstance(item, str) or not item.strip() for item in primary_routes
+        ):
+            raise ValueError(f"independent review primary routes are invalid: {trigger_id}")
+        seen_ids.add(trigger_id)
+        normalized.append(
+            {
+                "id": trigger_id,
+                "intent_markers": [item.casefold() for item in markers],
+                "primary_route_ids": primary_routes,
+            }
+        )
+    return {
+        "schema_version": policy["schema_version"],
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "triggers": normalized,
+    }
+
+
+def _independent_review_requirement(primary: str, text: str) -> dict[str, Any]:
+    try:
+        policy = _load_independent_review_policy()
+    except OSError:
+        reason = "policy_read_failed"
+    except UnicodeError:
+        reason = "policy_encoding_invalid"
+    except json.JSONDecodeError:
+        reason = "policy_json_invalid"
+    except (TypeError, ValueError):
+        reason = "policy_contract_invalid"
+    else:
+        lowered = text.casefold()
+        matched = [
+            trigger["id"]
+            for trigger in policy["triggers"]
+            if primary in trigger["primary_route_ids"]
+            or any(marker in lowered for marker in trigger["intent_markers"])
+        ]
+        return {
+            "required": bool(matched),
+            "primary_route_id": primary,
+            "policy_schema_version": policy["schema_version"],
+            "policy_sha256": policy["sha256"],
+            "matched_trigger_ids": matched,
+            "policy_load_status": "loaded",
+            "policy_load_fail_closed_reason": None,
+            "normalization_sources": ["canonical_13_class_policy"],
+            "instruction_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        }
+    policy_sha256 = ""
+    try:
+        policy_sha256 = hashlib.sha256(
+            INDEPENDENT_REVIEW_POLICY_PATH.read_bytes()
+        ).hexdigest()
+    except OSError:
+        pass
+    return {
+        "required": True,
+        "primary_route_id": primary,
+        "policy_schema_version": "wuyong-independent-review-policy/v1",
+        "policy_sha256": policy_sha256,
+        "matched_trigger_ids": [],
+        "policy_load_status": "fail_closed",
+        "policy_load_fail_closed_reason": reason,
+        "normalization_sources": ["policy_load_fail_closed"],
+        "instruction_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+    }
+
+
+def _independent_review_required(primary: str, text: str) -> bool:
+    """Compatibility projection; canonical metadata is the requirement object."""
+
+    return bool(_independent_review_requirement(primary, text)["required"])
+
+
+def _issue_host_route_admission(
+    *,
+    primary_route_id: str,
+    user_text: str,
+    verification_binding: Mapping[str, Any],
+) -> object:
+    """Issue one process-local authority pre-bound to one Verification task."""
+
+    projection = _independent_review_requirement(primary_route_id, user_text)
+    binding = _validated_route_admission_binding(verification_binding)
+    capability = _HostRouteAdmissionCapability(_ROUTE_ADMISSION_SENTINEL)
+    _HOST_ROUTE_ADMISSIONS[capability] = {
+        "projection": dict(projection),
+        "binding": binding,
+        "nonce": secrets.token_bytes(32),
+    }
+    return capability
+
+
+def _host_route_admission_projection(capability: object | None) -> dict[str, Any] | None:
+    if capability is None:
+        return None
+    try:
+        record = _HOST_ROUTE_ADMISSIONS.get(capability)
+    except TypeError:
+        return None
+    projection = record.get("projection") if isinstance(record, dict) else None
+    return dict(projection) if isinstance(projection, dict) else None
+
+
+def _validated_route_admission_binding(
+    binding: Mapping[str, Any],
+) -> dict[str, str]:
+    if not isinstance(binding, Mapping) or set(binding) != _ROUTE_ADMISSION_BINDING_FIELDS:
+        raise ValueError("route admission Verification binding shape is invalid")
+    normalized = {field: str(binding.get(field) or "") for field in binding}
+    for field in (
+        "repository_root",
+        "repository_identity",
+        "task_identity",
+        "verification_contract_sha256",
     ):
-        return "negative-case"
-    if any(term in text for term in ("协议", "算法", "状态机", "兼容性")):
-        return "tdd"
-    if "迁移" in text or "migration" in lowered:
-        return "migration-forward-boundary-rollback"
-    if any(term in lowered for term in (".md", "readme", "documentation")) or "文档" in text:
-        return "documentation-validation"
-    if any(term in text for term in ("视觉", "界面", "UI")):
-        return "render-e2e-or-human-acceptance"
-    if any(term in text for term in ("硬件", "设备")):
-        return "integration-smoke-or-hil"
-    if any(term in text for term in ("配置", "构建")):
-        return "build-startup-or-parse"
-    if primary == "bugfix":
-        return "regression"
-    if primary in {"small-task", "large-playdown"}:
-        return "behavior"
-    return "verify"
+        if not normalized[field]:
+            raise ValueError(f"route admission Verification binding {field} is required")
+    for field in ("repository_identity", "verification_contract_sha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}", normalized[field]):
+            raise ValueError(f"route admission Verification binding {field} is invalid")
+    return normalized
 
 
-def _review_mode(primary: str, text: str) -> str:
-    lowered = text.lower()
-    independent = (
-        primary == "publish.push"
-        or any(term in text for term in ("公共接口", "协议", "持久化格式", "并发", "资源生命周期", "数据迁移", "跨模块重构"))
-        or any(term in lowered for term in ("security", "auth", "permission", "public api"))
-        or "独立 review" in lowered
-    )
-    return "independent" if independent else "self"
+def _consume_host_route_admission(
+    capability: object | None,
+    verification_binding: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Consume a route capability once and reject cross-context replay."""
+
+    try:
+        binding = _validated_route_admission_binding(verification_binding)
+        record = _HOST_ROUTE_ADMISSIONS.pop(capability)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("binding") != binding:
+        return None
+    nonce = record.get("nonce")
+    projection = record.get("projection")
+    if not isinstance(nonce, bytes) or len(nonce) != 32:
+        return None
+    return dict(projection) if isinstance(projection, dict) else None
 
 
 def _managed_workflow_required(primary: str, text: str, task_intent: str | None) -> bool:
     return bool(
-        primary in {"large-playdown", "task-context.resume"}
+        primary in {"managed-workflow", "task-context.resume"}
         or task_intent in {"workflow-runtime", "bounded-loop", "workflow-state-resume"}
         or _contains_any(text, WORKFLOW_EXPLICIT_TERMS)
         or _contains_any(text, PERSISTENCE_TERMS)
@@ -770,22 +945,24 @@ def _managed_workflow_required(primary: str, text: str, task_intent: str | None)
 
 
 def _infer_primary(text: str, task_intent: str | None) -> str | None:
-    if task_intent in ROUTE_TEMPLATE_BRANCHES:
+    if _managed_workflow_required("", text, task_intent):
+        return "managed-workflow"
+    if task_intent in DIRECT_ROUTE_IDS:
         return str(task_intent)
     joined = " ".join(part for part in (text, task_intent or "") if part)
     for route, terms in ROUTE_INFERENCE_TERMS:
         if _contains_any(joined, terms):
             return route
     if _contains_any(joined, TEST_EVIDENCE_TERMS):
-        return "small-task"
+        return "direct-task"
     if _contains_any(joined, DIAGRAM_TERMS):
         return "code-analysis"
     domain_skills = _domain_discoverable_skills(text, task_intent)
     if domain_skills == ["wuyong-code-map"]:
         return "code-analysis"
     if domain_skills:
-        return "small-task"
-    return None
+        return "direct-task"
+    return "direct-task" if text.strip() else None
 
 
 def _explicit_route(
@@ -808,6 +985,10 @@ def _explicit_route(
         or _force_push_requested(text)
     ):
         return "publish.push"
+    if task_intent in {"check-version", "version-audit", "skill-maintenance"} or _contains_any(
+        joined, SKILL_MAINTENANCE_TERMS
+    ):
+        return "skill-maintenance.version-audit"
     if _project_init_requested(text, task_intent):
         return "project-init"
     if task_intent in {"new-project.agent-friendly", "scaffold"} or _contains_any(
@@ -817,15 +998,6 @@ def _explicit_route(
     return None
 
 
-def _removed_menu_item(selected_menu_item: str | int | None, text: str) -> int | None:
-    value = str(selected_menu_item).strip() if selected_menu_item is not None else text.strip()
-    if value.isdigit() and int(value) in REMOVED_PUBLIC_MENU_ITEMS:
-        return int(value)
-    for item, (label, route) in REMOVED_PUBLIC_MENU_ITEMS.items():
-        if value in {label, route}:
-            return item
-    return None
-
 
 def _route_result(
     *,
@@ -833,8 +1005,6 @@ def _route_result(
     shape: dict[str, Any],
     user_text: str,
     task_intent: str | None,
-    supervisor_requested: bool,
-    worktree_authorized: bool,
     publish_authorized: bool,
     real_subagent_available: bool | None,
     current_user_interactions: int,
@@ -857,7 +1027,7 @@ def _route_result(
         hard_parallel_blocked=hard_parallel_blocked,
     )
     engineering_write = bool(shape.get("write_capable")) and (
-        task_intent in {"bugfix", "small-task", "large-playdown", "feature", "refactor"}
+        task_intent in {"bugfix", "direct-task", "feature", "refactor", "workflow-runtime", "bounded-loop"}
         or _contains_any(user_text, ENGINEERING_WRITE_TERMS)
         or primary in EXPLICIT_REQUEST_ROUTES
     )
@@ -873,65 +1043,34 @@ def _route_result(
     if primary != "publish.push":
         commit_authorized = push_authorized = False
 
-    delegation = "parallel-independent" if parallel_requested else "single-agent"
-    if parallel_requested and real_subagent_available is False and not hard_parallel:
-        delegation = "single-agent"
-    isolation = "worktree" if worktree_authorized else "current-workspace"
     required_skills = ["wuyong-workflow-runtime"] if managed else []
     optional_modules = list(shape.get("optional_modules", []))
-    if managed and "wuyong-runtime-foundation" not in optional_modules:
-        optional_modules.append("wuyong-runtime-foundation")
-    if secondary_route_id == "execution.test-evidence":
-        optional_modules.append("wizard-test-evidence")
     if secondary_route_id and secondary_route_id.endswith(".diagram"):
         optional_modules.append("wuyong-diagram-designer")
 
     status = risk_decision if risk_decision != "allow" else "ok"
-    blocked_actions = list(shape.get("forbidden_by_default", []))
-    blocked_actions.append("PR creation")
-    if risk_reason:
-        blocked_actions.append(risk_reason)
-    if primary == "publish.push":
-        if commit_authorized:
-            blocked_actions = [item for item in blocked_actions if item != "commit"]
-        if push_authorized:
-            blocked_actions = [item for item in blocked_actions if item != "push"]
-        blocked_actions.append("force push")
-
     legacy_provider = _legacy_provider_requested(user_text)
+    independent_review_requirement = _independent_review_requirement(
+        primary,
+        user_text,
+    )
     result = {
         "status": status,
-        "selected_route_source": (
-            "explicit-optional-route"
-            if primary in EXPLICIT_REQUEST_ROUTES
-            else "instruction-analysis"
-        ),
         "primary_route_id": primary,
         "secondary_route_id": secondary_route_id,
-        "route_slice_template": shape["route_slice_template"],
-        "required_contract_fields": list(shape["required_contract_fields"]),
         "required_route_skills": required_skills,
         "optional_modules": _unique(optional_modules),
-        "conditional_pending_modules": [],
         "optional_discoverable_skills": (
             []
             if primary == "project-init"
             else _domain_discoverable_skills(user_text, task_intent)
         ),
-        "builtin_modules": [],
         "execution_mode": "managed-workflow" if managed else "direct-execution",
         "workflow_control_required": managed,
-        "workflow_control_gate_status": (
-            "pending-admission" if managed else "not-required-direct-execution"
-        ),
         "task_persistence_required": managed,
         "runtime_artifacts": "project-local-on-admission" if managed else "none",
         "startup_references_loaded": 0,
-        "plan_output_required": False,
-        "plan_visibility": "internal-by-default",
-        "default_user_confirmations": 0,
         "additional_user_confirmation_required": risk_decision == "needs_user_decision",
-        "user_confirmation": "only-for-material-business-or-risk-decision",
         "can_write_by_default": engineering_write,
         "can_commit_by_default": commit_authorized,
         "can_push_by_default": push_authorized,
@@ -944,42 +1083,25 @@ def _route_result(
             "new_branch_creation": "explicit-current-user-instruction-only",
             "branch_creation_question": "forbidden",
         },
-        "authorization_source": "explicit-user-engineering-request",
-        "authorization_scope": "current-repository-only",
         "policy_decision": {
             "decision": risk_decision,
             "authorization_source": "explicit-user-engineering-request",
             "scope": "current-repository-only",
             **({"reason": risk_reason} if risk_reason else {}),
         },
-        "execution_decision": {
-            "mode": "managed" if managed else "direct",
-            "isolation": isolation,
-            "delegation": delegation,
-            "delegation_fallback": (
-                "block"
-                if hard_parallel
-                else "single-agent-when-real-subagent-unavailable"
-            ),
-            "testing": _testing_mode(primary, user_text),
-            "review": _review_mode(primary, user_text),
-        },
-        "verification_gate": shape["verification_gate"],
-        "verification_result": "unverified",
-        "evidence_requirements": [shape["verification_gate"]],
-        "blocked_actions": _unique(blocked_actions),
-        "permanently_forbidden_actions": ["force push", "PR creation"],
-        "forbidden_by_default": list(shape.get("forbidden_by_default", [])),
-        "public_menu_count": 0,
-        "menu_status": "not_applicable_menu_removed",
-        "supervisor_requested": bool(supervisor_requested),
-        "supervisor_compatibility_status": (
-            "blocked-control-plane-removed" if supervisor_requested else "not-requested"
+        "parallelization_preference": (
+            "parallel-independent"
+            if parallel_requested and real_subagent_available is not False
+            else "single-agent"
         ),
-        "worker_mode_required": False,
-        "worker_cohort_required": False,
-        "solo_execution_allowed": True,
-        "supervisor_worker_gate_status": "not-required",
+        "delegation_fallback": (
+            "block" if hard_parallel else "single-agent-when-real-subagent-unavailable"
+        ),
+        "verification_gate": "wuyong-verification-gate",
+        "verification_result": "unverified",
+        "independent_review_required": independent_review_requirement["required"],
+        "independent_review_requirement": independent_review_requirement,
+        "permanently_forbidden_actions": ["force push", "PR creation"],
         "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
         "normalized_to": "wizard-strict-execution" if legacy_provider else None,
         "external_provider_called": False,
@@ -1003,127 +1125,42 @@ def _route_result(
         ),
         **MODEL_METADATA,
     }
-    if secondary_route_id == "execution.test-evidence":
-        result["evidence_requirements"] = _unique(
-            result["evidence_requirements"]
-            + [
-                "project-native test structure discovery",
-                "source/test mapping",
-                "verification command output and exit code or waived_by_user",
-            ]
-        )
-    if parallel_requested:
-        result["delegation_evidence_fields"] = [
-            "work_unit_id",
-            "owned_paths",
-            "dependencies",
-            "acceptance",
-            "assignment_id",
-            "runtime_agent_id_or_spawn_call_id",
-            "status",
-            "result_reference",
-        ]
     return result
 
 
 def decide_route(
     *,
     user_text: str = "",
-    selected_menu_item: str | int | None = None,
-    supervisor_requested: bool = False,
-    task_no: str | None = None,
     healthcheck_mode: str | None = None,
     task_intent: str | None = None,
-    scaffold_authorized: bool = False,
-    formal_execution_confirmed: bool = False,
-    worktree_authorized: bool = False,
     publish_authorized: bool = False,
     real_subagent_available: bool | None = None,
     current_user_interactions: int = DEFAULT_USER_INTERACTIONS,
     repository_root: str | None = None,
     task_interaction_id: str | None = None,
 ) -> dict[str, Any]:
-    del scaffold_authorized, formal_execution_confirmed
-    legacy_item = _removed_menu_item(selected_menu_item, user_text)
-    if legacy_item is not None:
-        label, route = REMOVED_PUBLIC_MENU_ITEMS[legacy_item]
-        return {
-            "status": "menu-removed",
-            "selected_route_source": "removed-public-menu",
-            "removed_menu_label": label,
-            "removed_primary_route_id": route,
-            "primary_route_id": "",
-            "public_menu_count": 0,
-            "menu_status": "not_applicable_menu_removed",
-            "startup_references_loaded": 0,
-            "plan_output_required": False,
-            "default_user_confirmations": 0,
-            "external_provider_called": False,
-            "can_commit_by_default": False,
-            "can_push_by_default": False,
-            "permanently_forbidden_actions": ["force push", "PR creation"],
-            "git_write_authorization": {
-                "publish_gate": bool(publish_authorized),
-                "commit": False,
-                "push": False,
-                "force_push": False,
-                "pr_creation": False,
-                "new_branch_creation": "explicit-current-user-instruction-only",
-                "branch_creation_question": "forbidden",
-            },
-            **_decision_metadata(
-                current_user_interactions,
-                repository_root=repository_root,
-                task_interaction_id=task_interaction_id,
-            ),
-            **MODEL_METADATA,
-        }
-
     explicit = _explicit_route(
         user_text,
         task_intent,
         publish_authorized=publish_authorized,
     )
-    primary = explicit
-    if task_no and not primary:
-        primary = "task-context.resume"
-        shape = {
-            "route_slice_template": "resume-slice",
-            "required_contract_fields": ["task_no", "resume_load_plan", "lease_status"],
-            "forbidden_by_default": ["implementation before resume gate", "commit", "push"],
-            "optional_modules": ["wuyong-runtime-foundation"],
-            "verification_gate": "Resume Verification Gate",
-            "write_capable": False,
-        }
-    else:
-        primary = primary or _infer_primary(user_text, task_intent)
-        shape = (
-            EXPLICIT_REQUEST_ROUTES.get(primary or "")
-            or ROUTE_SHAPES.get(primary or "")
-        )
+    primary = explicit or _infer_primary(user_text, task_intent)
+    shape = EXPLICIT_REQUEST_ROUTES.get(primary or "") or ROUTES.get(primary or "")
 
     if not primary or shape is None:
         legacy_provider = _legacy_provider_requested(user_text)
         return {
             "status": "needs-instruction-analysis",
-            "selected_route_source": "instruction-analysis",
             "primary_route_id": "",
-            "required_contract_fields": ["task_instruction", "instruction_analysis"],
             "required_route_skills": [],
             "optional_modules": [],
-            "builtin_modules": [],
             "execution_mode": "direct-execution",
             "workflow_control_required": False,
             "task_persistence_required": False,
             "runtime_artifacts": "none",
             "startup_references_loaded": 0,
-            "plan_output_required": False,
-            "plan_visibility": "internal-by-default",
-            "default_user_confirmations": 0,
             "additional_user_confirmation_required": False,
             "verification_result": "unverified",
-            "public_menu_count": 0,
-            "menu_status": "not_applicable_menu_removed",
             "external_provider_called": False,
             "can_commit_by_default": False,
             "can_push_by_default": False,
@@ -1162,8 +1199,6 @@ def decide_route(
                 ),
                 **MODEL_METADATA,
             }
-    elif primary == "large-playdown":
-        secondary = "large-playdown.managed"
     if _contains_any(" ".join((user_text, task_intent or "")), TEST_EVIDENCE_TERMS):
         secondary = "execution.test-evidence"
     if _contains_any(" ".join((user_text, task_intent or "")), DIAGRAM_TERMS):
@@ -1174,8 +1209,6 @@ def decide_route(
         shape=shape,
         user_text=user_text,
         task_intent=task_intent,
-        supervisor_requested=supervisor_requested,
-        worktree_authorized=worktree_authorized,
         publish_authorized=publish_authorized,
         real_subagent_available=real_subagent_available,
         current_user_interactions=current_user_interactions,
@@ -1188,14 +1221,8 @@ def decide_route(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--user-text", default="")
-    parser.add_argument("--selected-menu-item", default=None)
-    parser.add_argument("--supervisor-requested", action="store_true")
-    parser.add_argument("--task-no", default=None)
     parser.add_argument("--healthcheck-mode", choices=tuple(HEALTHCHECK_SECONDARY), default=None)
     parser.add_argument("--task-intent", default=None)
-    parser.add_argument("--scaffold-authorized", action="store_true")
-    parser.add_argument("--formal-execution-confirmed", action="store_true")
-    parser.add_argument("--worktree-authorized", action="store_true")
     parser.add_argument("--publish-authorized", action="store_true")
     parser.add_argument("--real-subagent-available", action="store_true", default=None)
     parser.add_argument(

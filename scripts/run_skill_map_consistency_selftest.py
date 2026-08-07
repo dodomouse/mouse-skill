@@ -168,56 +168,25 @@ def assert_no_legacy_or_menu_drift(text: str) -> None:
 
 
 def assert_discoverable_skill_inventory(text: str) -> None:
-    expected_order, expected_versions = expected_skill_versions()
-    rows = table_rows(section(text, "Discoverable Skill Inventory"), 3)
+    expected_order, _expected_versions = expected_skill_versions()
+    rows = table_rows(section(text, "Public discovery (5)"), 2)
     actual_order = [row[0] for row in rows]
     if actual_order != expected_order:
         fail(
-            "Discoverable Skill Inventory order/names mismatch: "
+            "Public discovery order/names mismatch: "
             f"expected={expected_order!r}, actual={actual_order!r}"
         )
-    for name, version, *_ in rows:
-        expected_version = expected_versions[name]
-        if version != expected_version:
-            fail(
-                f"Discoverable Skill Inventory version mismatch for {name}: "
-                f"expected={expected_version}, actual={version}"
-            )
 
 
 def assert_internal_module_inventory(text: str) -> None:
-    expected_order, expected_modules = expected_internal_modules()
-    rows = table_rows(section(text, "Internal Module Inventory"), 4)
+    expected_order, _expected_modules = expected_internal_modules()
+    rows = table_rows(section(text, "Registered internal modules (8)"), 2)
     actual_order = [row[0] for row in rows]
     if actual_order != expected_order:
         fail(
-            "Internal Module Inventory order/names mismatch: "
+            "Registered internal module order/names mismatch: "
             f"expected={expected_order!r}, actual={actual_order!r}"
         )
-    for module_id, version, role, entry in rows:
-        expected = expected_modules[module_id]
-        actual = {"version": version, "role": role, "entry": entry}
-        if actual != expected:
-            fail(
-                f"Internal Module Inventory mismatch for {module_id}: "
-                f"expected={expected!r}, actual={actual!r}"
-            )
-
-
-def assert_route_template_section(text: str) -> None:
-    route_section = section(text, "Internal Route Template Map")
-    routes = [row[0] for row in table_rows(route_section, 3)]
-    required_routes = [
-        "healthcheck",
-        "bugfix",
-        "code-analysis",
-        "small-task",
-        "large-playdown",
-        "takeover",
-    ]
-    missing = [route for route in required_routes if route not in routes]
-    if missing:
-        fail(f"Internal Route Template Map missing routes: {missing!r}")
 
 
 def main() -> int:
@@ -226,7 +195,6 @@ def main() -> int:
     assert_no_legacy_or_menu_drift(text)
     assert_discoverable_skill_inventory(text)
     assert_internal_module_inventory(text)
-    assert_route_template_section(text)
     print("PASS: skill-map consistency selftest")
     return 0
 

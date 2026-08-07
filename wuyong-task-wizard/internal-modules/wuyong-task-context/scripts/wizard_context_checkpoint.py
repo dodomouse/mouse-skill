@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Persist an admitted managed-workflow checkpoint into project context.
 
-The driver consumes both the current Wizard V9 route packet and the
+The driver consumes both the current Wizard managed route packet and the
 ``workflow_wizard_bridge admit-route`` result.  Direct execution and a valid
 control-only decision are the only successful no-ops; they do not inspect
 snapshot/state inputs or create context directories.  A blocked route or any
@@ -24,6 +24,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import project_context_snapshot as snapshot_engine
+import secure_control_file
 
 
 DRIVER_SCHEMA_VERSION = "wuyong-wizard-context-checkpoint/v3"
@@ -93,10 +94,6 @@ WORKFLOW_DECISION_FIELDS = {
     "compile_required",
     "foundation_required",
     "artifact_persistence_required",
-    "requested_habit_profile",
-    "resolved_habit_profile",
-    "habit_profile_authority",
-    "habit_profile_binding_status",
     "workflow_control_execution_ready",
     "serial_critical_section",
     "workflow_admission_version",
@@ -170,6 +167,8 @@ def _domain_digest(domain: str, value: Any, label: str) -> str:
 
 
 def _require_secure_regular_file_read_platform(subject: str) -> None:
+    if os.name == "nt":
+        return
     missing: list[str] = []
     for name in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK"):
         if not hasattr(os, name):
@@ -222,6 +221,15 @@ def _directory_identity(item: os.stat_result) -> tuple[int, int]:
 
 def _read_bounded_regular_file(path_value: str, label: str) -> str:
     _require_secure_regular_file_read_platform("control packet")
+    if os.name == "nt":
+        try:
+            return secure_control_file.read_secure_text(
+                path_value,
+                limit=MAX_CONTROL_PACKET_BYTES,
+                label=f"{label} input",
+            )
+        except secure_control_file.SecureControlFileError as exc:
+            raise CheckpointDriverError(str(exc)) from exc
     parts = _canonical_absolute_file_parts(path_value, label)
     directory_descriptors: list[int] = []
     directory_links: list[tuple[int, str, int, tuple[int, int]]] = []
@@ -459,19 +467,8 @@ def _checkpoint_authorization(
         or policy_decision.get("authorization_source")
         != "explicit-user-engineering-request"
         or policy_decision.get("scope") != "current-repository-only"
-        or route.get("authorization_source")
-        != "explicit-user-engineering-request"
-        or route.get("authorization_scope") != "current-repository-only"
     ):
         raise CheckpointBlockedError("route-policy-decision-not-allow")
-    execution_decision = route.get("execution_decision")
-    if (
-        not isinstance(execution_decision, dict)
-        or execution_decision.get("mode") != "managed"
-    ):
-        raise CheckpointBlockedError("route-execution-decision-not-managed")
-    if route.get("workflow_control_gate_status") != "pending-admission":
-        raise CheckpointBlockedError("route-workflow-control-gate-not-pending-admission")
     required_route_skills = route.get("required_route_skills")
     if (
         not isinstance(required_route_skills, list)
@@ -479,16 +476,6 @@ def _checkpoint_authorization(
         or "wuyong-workflow-runtime" not in required_route_skills
     ):
         raise CheckpointBlockedError("route-workflow-runtime-skill-not-required")
-    required_contract_fields = route.get("required_contract_fields")
-    if (
-        not isinstance(required_contract_fields, list)
-        or not required_contract_fields
-        or any(
-            not isinstance(item, str) or not item
-            for item in required_contract_fields
-        )
-    ):
-        raise CheckpointBlockedError("route-required-contract-fields-incomplete")
     can_write_by_default = route.get("can_write_by_default")
     if not isinstance(can_write_by_default, bool):
         raise CheckpointBlockedError("route-write-capability-invalid")
@@ -547,13 +534,6 @@ def _checkpoint_authorization(
             raise CheckpointBlockedError("control-only-persistence-gate-invalid")
         if decision.get("workflow_control_execution_ready") is not True:
             raise CheckpointBlockedError("workflow-control-not-ready")
-        if (
-            decision.get("habit_profile_authority") != "wuyong-habit"
-            or decision.get("habit_profile_binding_status") != "not-required"
-            or decision.get("requested_habit_profile") != "not-required"
-            or decision.get("resolved_habit_profile") != "not-required"
-        ):
-            raise CheckpointBlockedError("control-only-habit-binding-not-ready")
         return route_id, None, "workflow-control-only", None
 
     if decision.get("compile_required") is not True:
@@ -567,19 +547,6 @@ def _checkpoint_authorization(
         raise CheckpointBlockedError("artifact-persistence-gate-not-satisfied")
     if decision.get("workflow_control_execution_ready") is not True:
         raise CheckpointBlockedError("workflow-control-not-ready")
-    requested_profile = decision.get("requested_habit_profile")
-    resolved_profile = decision.get("resolved_habit_profile")
-    if (
-        decision.get("habit_profile_authority") != "wuyong-habit"
-        or decision.get("habit_profile_binding_status") != "resolved"
-        or requested_profile not in {"auto", "lite", "full", "ultra"}
-        or resolved_profile not in {"lite", "full", "ultra"}
-        or (
-            requested_profile != "auto"
-            and requested_profile != resolved_profile
-        )
-    ):
-        raise CheckpointBlockedError("workflow-habit-binding-not-ready")
     checkpoint_admission = admission.get("checkpoint_admission")
     if not isinstance(checkpoint_admission, dict):
         raise CheckpointBlockedError(
@@ -800,6 +767,8 @@ def _validate_supplied_workflow_binding(
 
 
 def _require_secure_state_read_platform() -> None:
+    if os.name == "nt":
+        return
     missing: list[str] = []
     for name in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK"):
         if not hasattr(os, name):
@@ -882,6 +851,24 @@ def _verify_workflow_state(
         raise CheckpointDriverError("state_sha256 must be a lowercase SHA-256 digest")
     _require_secure_state_read_platform()
     root = snapshot_engine.resolve_implementation_root(implementation_root)
+    if os.name == "nt":
+        state_path = root.joinpath(*state_parts)
+        try:
+            raw = secure_control_file.read_secure_text(
+                state_path,
+                limit=MAX_WORKFLOW_STATE_BYTES,
+                label="workflow state",
+            )
+        except secure_control_file.SecureControlFileError as exc:
+            raise CheckpointDriverError(str(exc)) from exc
+        if hashlib.sha256(raw.encode("utf-8")).hexdigest() != state_sha256:
+            raise CheckpointDriverError(
+                "workflow state SHA-256 does not match state_sha256"
+            )
+        payload = _strict_json_object(raw, "workflow state")
+        _validate_workflow_state_json_shape(payload)
+        _state_identity(payload, binding)
+        return payload
     descriptor: int | None = None
     state_descriptor: int | None = None
     try:
@@ -1162,8 +1149,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--project-slug", required=True, help="Safe project namespace slug.")
     route_source = parser.add_mutually_exclusive_group(required=True)
-    route_source.add_argument("--route-json", help="Complete Wizard V9 route packet JSON.")
-    route_source.add_argument("--route-file", help="UTF-8 file containing the V9 route packet.")
+    route_source.add_argument(
+        "--route-json",
+        help="Complete current Wizard managed route packet JSON.",
+    )
+    route_source.add_argument(
+        "--route-file",
+        help="UTF-8 file containing the current managed route packet.",
+    )
     admission_source = parser.add_mutually_exclusive_group(required=True)
     admission_source.add_argument(
         "--admission-json",

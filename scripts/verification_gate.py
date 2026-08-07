@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Source-repository CLI wrapper for Runtime Foundation Verification Gate."""
+"""Source-repository CLI wrapper for the canonical Verification Gate runtime."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import sys
 RUNTIME_DIR = (
     Path(__file__).resolve().parents[1]
     / "wuyong-task-wizard"
-    / "internal-modules"
-    / "wuyong-runtime-foundation"
+    / "internal-runtime"
+    / "foundation"
     / "assets"
     / "runtime"
 )

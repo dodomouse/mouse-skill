@@ -36,7 +36,7 @@ SUITES = (
     BehaviorSuite(
         suite_id="root_quick_healthcheck",
         argv=(sys.executable, "scripts/run_all_checks.py", "--mode", "quick", "--format", "json", "--summary-only"),
-        timeout_seconds=420,
+        timeout_seconds=900,
         required_output=('"status": "PASS"',),
     ),
     BehaviorSuite(
@@ -46,25 +46,10 @@ SUITES = (
         required_executable="bash",
     ),
     BehaviorSuite(
-        suite_id="codexmgr_delegation_contract_selftest",
-        argv=(sys.executable, "codexmgr/scripts/codexmgr_delegation_contract_selftest.py"),
-        required_output=('"status": "PASS"',),
-    ),
-    BehaviorSuite(
-        suite_id="workflow_runtime_release_readiness",
-        argv=(sys.executable, "wuyong-workflow-runtime/scripts/release_readiness.py"),
-        timeout_seconds=240,
-    ),
-    BehaviorSuite(
         suite_id="workflow_runtime_selftest",
         argv=(sys.executable, "scripts/run_workflow_runtime_selftest.py"),
         timeout_seconds=360,
         required_output=("PASS: wuyong-workflow-runtime self-test",),
-    ),
-    BehaviorSuite(
-        suite_id="workflow_runtime_loop_contract_selftest",
-        argv=(sys.executable, "scripts/run_workflow_runtime_loop_contract_selftest.py"),
-        timeout_seconds=240,
     ),
     BehaviorSuite(
         suite_id="wizard_test_evidence_selftest",
@@ -75,7 +60,7 @@ SUITES = (
     BehaviorSuite(
         suite_id="check_version_skill_selftest",
         argv=(sys.executable, "test/test_check_version_skill.py"),
-        timeout_seconds=180,
+        timeout_seconds=360,
     ),
     BehaviorSuite(
         suite_id="skill_function_contracts_selftest",

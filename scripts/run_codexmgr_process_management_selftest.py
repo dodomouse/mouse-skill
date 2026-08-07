@@ -15,7 +15,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ROOT / "codexmgr" / "scripts" / "codexmgr_client.py"
-HABIT_REGISTRY = ROOT / "scripts" / "habit_runtime_registry.py"
 BACKEND = ROOT / "codexmgr" / "backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
@@ -39,18 +38,6 @@ def run_cli(*args: str) -> dict:
     return data
 
 
-def run_habit_registry(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(HABIT_REGISTRY), *args],
-        cwd=ROOT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        capture_output=True,
-        check=False,
-    )
-
-
 def count(conn: sqlite3.Connection, table: str, where: str, params: tuple[str, ...]) -> int:
     return int(conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", params).fetchone()[0])
 
@@ -61,16 +48,6 @@ def main() -> int:
         root = Path(raw) / "root"
         common = ["--task-context-root", str(root)]
         database = Path(run_cli(*common, "init-db")["database"])
-
-        missing_name = run_habit_registry(*common, "--habit-mode", "lite", "--cwd", str(ROOT))
-        missing_payload = json.loads(missing_name.stdout or "{}")
-        if missing_name.returncode != 0 or missing_payload.get("codex_process_name_status") != "not_required":
-            problems.append(f"habit runtime registration without process name should be allowed: {missing_payload}")
-
-        named = run_habit_registry(*common, "--habit-mode", "lite", "--process-name", "named-codex", "--cwd", str(ROOT))
-        named_payload = json.loads(named.stdout or "{}")
-        if named.returncode != 0 or named_payload.get("codex_process_name") != "named-codex":
-            problems.append(f"habit runtime registration with process name failed: {named_payload}")
 
         parent = run_cli(*common, "register-process", "--role", "parent", "--display-name", "parent-codex", "--cwd", str(ROOT))
         child = run_cli(

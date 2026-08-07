@@ -15,15 +15,45 @@ from wuyong_skill_sets import DISCOVERABLE_SKILLS, INTERNAL_MODULES
 
 ROOT = Path(__file__).resolve().parent.parent
 MANAGED_MARKER = ".aiskill-managed.json"
-RETIRED_VISIBLE_SKILLS = ("wuyong-novel-writer",)
+RETIRED_VISIBLE_SKILLS = (
+    "wuyong-check-version",
+    "wuyong-habit-ultra",
+    "wuyong-loop-task",
+    "wuyong-novel-writer",
+)
 INTERNALIZED_VISIBLE_SKILLS = (
     "wuyong-bugfix-discipline",
     "wuyong-change-impact-reviewer",
+    "wuyong-ci-adapter",
+    "wuyong-closeout-sync",
+    "wuyong-codereview",
+    "wuyong-context-budgeter",
+    "wuyong-correction-memory",
     "wuyong-diagnose-loop",
+    "wuyong-environment-doctor",
+    "wuyong-evidence-guardian",
     "wuyong-external-capability-adapter",
+    "wuyong-external-reference-intake",
+    "wuyong-frontend-business-map",
+    "wuyong-habit",
+    "wuyong-habit-full",
+    "wuyong-habit-lite",
+    "wuyong-hmex-intake",
+    "wuyong-interface-designer",
+    "wuyong-knowledge-distiller",
+    "wuyong-knowledge-router",
+    "wuyong-operation-guardrails",
     "wuyong-optimize-test",
+    "wuyong-runtime-execution",
+    "wuyong-runtime-foundation",
+    "wuyong-runtime-trace",
+    "wuyong-skill-auditor",
+    "wuyong-slice-contract",
+    "wuyong-task-playdown",
     "wuyong-tdd-slice",
+    "wuyong-testcase-normalizer",
     "wuyong-verification-orchestrator",
+    "wuyong-vertical-slice-planner",
 )
 
 
@@ -116,10 +146,10 @@ def classify(path: Path) -> tuple[str, str]:
     if name not in INTERNAL_MODULES:
         return "ignore", "not a migrated repo-managed internal module"
     if link_points_to_repo(path):
-        return "remove", "link to current aiskill repository"
+        return "remove", "link to current repository internal module"
     if marker_is_repo_managed(path):
-        return "remove", "repo-managed marker present"
-    return "manual_review_required", "ordinary directory source cannot be confirmed"
+        return "remove", "repo-managed internal module marker present"
+    return "manual_review_required", "ordinary internal module directory source cannot be confirmed"
 
 
 def run(apply: bool) -> dict[str, Any]:
@@ -182,7 +212,9 @@ def print_text(result: dict[str, Any]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Migrate visible Wuyong skill installs after internal module convergence")
+    parser = argparse.ArgumentParser(
+        description="Migrate visible Wuyong skill installs after internal module convergence"
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")

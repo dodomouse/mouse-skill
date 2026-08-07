@@ -62,7 +62,7 @@ V0.5 的输入是 V0.4 `project_scan_plan.py` 生成的 scan-plan JSON，不直�
 - `index/tests.jsonl`
 - `index/test_coverage.jsonl`
 
-生成的 code-map JSON 可以继续用于 `validate`、`export-jsonl`、`build-sqlite`、`impact`、`behavior`，也可以作为 `wuyong-codereview` Code Map Review Context 的显式输入。所有由 scan-plan 生成的节点和边默认都是 `未验证`，测试覆盖边也只是候选关系，不能解释为测试已覆盖。synthetic 业务行为只适用于 `synthetic-project` fixture，不能推广为真实项目知识。
+生成的 code-map JSON 可以继续用于 `validate`、`export-jsonl`、`build-sqlite`、`impact`、`behavior`，也可以作为 Verification Gate 的 Code Map Review Context 显式输入。所有由 scan-plan 生成的节点和边默认都是 `未验证`，测试覆盖边也只是候选关系，不能解释为测试已覆盖。synthetic 业务行为只适用于 `synthetic-project` fixture，不能推广为真实项目知识。
 
 ## V0.6 完整代码理解底座
 

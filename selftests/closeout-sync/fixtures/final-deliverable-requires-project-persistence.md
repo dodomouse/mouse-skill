@@ -1,3 +1,0 @@
-# Final deliverable persistence fixture
-
-Synthetic scenario: the user asked the wizard to write a final Markdown deliverable outside the project root, and the file exists. The wizard must not treat that external deliverable as sufficient closeout evidence until the current project `codex_context` and `codex_artifact` have been updated with the run summary, resume packet, artifact links, evidence manifest, runtime output ledger, runtime output sync, final deliverable artifact copy or link, and readable artifact manifest.

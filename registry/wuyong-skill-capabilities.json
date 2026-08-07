@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-07-29T03:33:00Z",
+  "generated_at": "2026-08-07T00:45:14Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -30,10 +30,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:94e52a83dd85b43a836b743f3b1d3e3d2cf0570f5f229d62e601485a10edd501",
+      "source_hash": "sha256:6efbc108611f953242c30301b9c114ca0619918c8eb0cac3ec4d4ec57e695078",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "3.11",
+      "version": "4.0",
       "wizard_branches": []
     },
     {
@@ -57,44 +57,12 @@
       "risk_level": "medium",
       "role": "task-intake",
       "runs_commands": true,
-      "source_hash": "sha256:45816dd40790e6ca3f4b839cb302c7de3d217c71123c63d4ec57cb41a02d2b6c",
+      "source_hash": "sha256:48821953483388b49effa9ccdfd3bec3c9254840d2d8e921e4450195a3308697",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.1",
+      "version": "0.2",
       "wizard_branches": [
         "project-resume"
-      ]
-    },
-    {
-      "activation_priority": "likely",
-      "capability_path": "wuyong-habit-ultra/skill.capability.json",
-      "direct_activation_allowed": true,
-      "discoverable": true,
-      "may_access_credentials": false,
-      "may_access_network": false,
-      "may_commit": false,
-      "may_push": false,
-      "name": "wuyong-habit-ultra",
-      "normalization_target": "task-wizard+habit_profile=ultra",
-      "path": "wuyong-habit-ultra",
-      "public_entry": false,
-      "public_modifier": true,
-      "requires_user_confirmation": [
-        "真实写入 allowed paths 前需用户确认或已有任务授权",
-        "commit / push / credentials / network 必须由 task-wizard 具体 route、publish gate 或目标 skill 单独授权；habit profile 兼容入口不自带这些能力",
-        "raw evidence 只能写 ARTIFACT_ROOT，不得写 Markdown-only context",
-        "没有真实 spawn_agent evidence 时不得写 agent_spawn_status=satisfied"
-      ],
-      "risk_level": "high",
-      "role": "execution-mode",
-      "runs_commands": true,
-      "source_hash": "sha256:091a1a35be1d8361381d61264565206c6bcfc829b2a6789ea22f3a177615a4e2",
-      "sync_status": "PASS",
-      "uses_git": true,
-      "version": "1.1",
-      "wizard_branches": [
-        "code-analysis",
-        "large-playdown"
       ]
     },
     {
@@ -119,16 +87,11 @@
       "risk_level": "medium",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:4d46f1dcd9b851eb938cd92d760bc41be8a35081cacc3973b0118e1679dc15bd",
+      "source_hash": "sha256:85fd0cd4da8b8ffbf0cf55de5da4e3443eab8c5737d54534b2d46b653d73e362",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.9",
-      "wizard_branches": [
-        "code-analysis",
-        "takeover",
-        "large-task",
-        "publish"
-      ]
+      "version": "1.0",
+      "wizard_branches": []
     },
     {
       "activation_priority": "likely",
@@ -154,17 +117,11 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:efee9be6f2d36f38bbf5bf9fd0fabce8fd5e800f4b41b2cc64fdd1b5ecc5444b",
+      "source_hash": "sha256:259ee8eef0f952e9b1e0e3b9af16500b363e2aecac452a72976f0c7d514bf50d",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.4",
-      "wizard_branches": [
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "closeout"
-      ]
+      "version": "0.5",
+      "wizard_branches": []
     },
     {
       "activation_priority": "conditional",
@@ -181,85 +138,18 @@
       "public_entry": false,
       "public_modifier": true,
       "requires_user_confirmation": [
-        "写入 allowed_writes 之外的路径",
-        "扩大 active slice 边界",
-        "使用内部或未公开资料作为对外证据",
-        "commit or push",
-        "访问网络或凭据"
+        "scope expansion",
+        "credential or production mutation",
+        "commit, push or publish"
       ],
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:f16028ceb6c68108f3463adfce387c00bcf8e9accf3e6bad09ce5f495ba6f455",
-      "sync_status": "PASS",
-      "uses_git": true,
-      "version": "2.3",
-      "wizard_branches": [
-        "code-analysis",
-        "large-playdown",
-        "takeover",
-        "small-task"
-      ]
-    },
-    {
-      "activation_priority": "manual",
-      "capability_path": "wuyong-loop-task/skill.capability.json",
-      "direct_activation_allowed": true,
-      "discoverable": true,
-      "may_access_credentials": false,
-      "may_access_network": false,
-      "may_commit": false,
-      "may_push": false,
-      "name": "wuyong-loop-task",
-      "normalization_target": "task-wizard+route_modifier=bounded-loop",
-      "path": "wuyong-loop-task",
-      "public_entry": false,
-      "public_modifier": true,
-      "requires_user_confirmation": [
-        "before any write outside the loop task output root",
-        "before auto execution",
-        "before worktree creation",
-        "before commit/push"
-      ],
-      "risk_level": "medium",
-      "role": "workflow-runtime",
-      "runs_commands": true,
-      "source_hash": "sha256:47d7b52ffbe8428aded0647a450d090124b71097a7e0fe37aca23448c0d4bc3f",
+      "source_hash": "sha256:777f7fee43d0d7fed833b4f282f128e766aa335ea91a0732504114df6beff50e",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.3",
+      "version": "3.0",
       "wizard_branches": []
-    },
-    {
-      "activation_priority": "manual",
-      "capability_path": "wuyong-check-version/skill.capability.json",
-      "direct_activation_allowed": true,
-      "discoverable": true,
-      "may_access_credentials": false,
-      "may_access_network": true,
-      "may_commit": false,
-      "may_push": false,
-      "name": "wuyong-check-version",
-      "normalization_target": "task-wizard+route_modifier=check-version",
-      "path": "wuyong-check-version",
-      "public_entry": false,
-      "public_modifier": false,
-      "requires_user_confirmation": [
-        "before running any suggested upgrade command",
-        "before writing outside this skill directory",
-        "before commit or push"
-      ],
-      "risk_level": "high",
-      "role": "audit",
-      "runs_commands": true,
-      "source_hash": "sha256:62821414c72b292316675783c399235825fdb57e9312e56003872f46a3dc9929",
-      "sync_status": "PASS",
-      "uses_git": true,
-      "version": "0.2",
-      "wizard_branches": [
-        "small-task",
-        "healthcheck"
-      ]
     }
   ],
   "source_of_truth": {

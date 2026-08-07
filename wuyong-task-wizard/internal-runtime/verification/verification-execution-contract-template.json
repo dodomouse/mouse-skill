@@ -27,6 +27,18 @@
   "claimed_changed_files": [],
   "allowed_paths": [],
   "primary_goal": "",
+  "independent_review_required": false,
+  "independent_review_requirement": {
+    "required": false,
+    "primary_route_id": "direct-task",
+    "policy_schema_version": "wuyong-independent-review-policy/v1",
+    "policy_sha256": "bda5c5fd8c7d3a33b5474f6db60fc8219c03eebe109ebbe39cf62797e2e3caea",
+    "matched_trigger_ids": [],
+    "policy_load_status": "loaded",
+    "policy_load_fail_closed_reason": null,
+    "normalization_sources": ["canonical_13_class_policy"],
+    "instruction_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
   "expected_write_paths": [],
   "no_touch": [],
   "authorized_dirty_files": [],

@@ -1,0 +1,27 @@
+{
+  "schema_version": "wuyong-frontend-business-semantics/v1",
+  "controls": [],
+  "manual_testcase_mappings": [],
+  "click_paths": [{
+    "path_id": "unsafe",
+    "scenario": "Unsafe context action",
+    "actor": "operator",
+    "business_goal": "Open menu",
+    "preconditions": "none",
+    "navigation_path": ["Open the target page"],
+    "status": "verified",
+    "steps": [{
+      "step_no": 1,
+      "instruction": "Right click",
+      "locator_hint": "row",
+      "input_mode": "right_click",
+      "input_data": "",
+      "wait_condition": "menu visible",
+      "expected_result": "menu opens",
+      "evidence": "none",
+      "execution_mode": "browser_action",
+      "authorization_status": "allowed",
+      "executable_action": "click(button=right)"
+    }]
+  }]
+}

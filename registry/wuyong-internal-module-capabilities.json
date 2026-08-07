@@ -10,134 +10,11 @@
       "risk_level": "high",
       "role": "execution-support",
       "routes": [
-        "execution.runtime"
+        "explicit-chrome-access"
       ],
       "version": "0.2",
       "wizard_branches": [
-        "execution.runtime"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md",
-      "module_id": "wuyong-ci-adapter",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "version": "0.2",
-      "wizard_branches": [
-        "closeout",
-        "control-plane"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/MODULE.md",
-      "module_id": "wuyong-closeout-sync",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "managed-workflow",
-        "resume",
-        "publish",
-        "explicit-knowledge-sync"
-      ],
-      "version": "0.7",
-      "wizard_branches": [
-        "managed-workflow",
-        "resume",
-        "publish",
-        "explicit-knowledge-sync"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-codereview/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md",
-      "module_id": "wuyong-codereview",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "explicit-review",
-        "high-risk-review",
-        "publish"
-      ],
-      "version": "0.7",
-      "wizard_branches": [
-        "explicit-review",
-        "high-risk-review",
-        "publish"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/MODULE.md",
-      "module_id": "wuyong-context-budgeter",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "low",
-      "role": "internal-support",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "control-plane",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ],
-      "version": "0.4",
-      "wizard_branches": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "control-plane",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-correction-memory/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md",
-      "module_id": "wuyong-correction-memory",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "code-analysis",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
-      ],
-      "version": "0.5",
-      "wizard_branches": [
-        "bugfix",
-        "code-analysis",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
+        "explicit-chrome-access"
       ]
     },
     {
@@ -150,279 +27,11 @@
       "risk_level": "medium",
       "role": "communication-artifact",
       "routes": [
-        "code-analysis.diagram",
-        "small-task.diagram",
-        "large-playdown.diagram",
-        "takeover.diagram",
-        "closeout.diagram"
+        "diagram"
       ],
       "version": "0.1",
       "wizard_branches": [
-        "code-analysis.diagram",
-        "small-task.diagram",
-        "large-playdown.diagram",
-        "takeover.diagram",
-        "closeout.diagram"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/MODULE.md",
-      "module_id": "wuyong-environment-doctor",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "version": "0.2",
-      "wizard_branches": [
-        "closeout",
-        "control-plane"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/MODULE.md",
-      "module_id": "wuyong-evidence-guardian",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
-      ],
-      "version": "0.8",
-      "wizard_branches": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/MODULE.md",
-      "module_id": "wuyong-external-reference-intake",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "closeout",
-        "code-analysis",
-        "small-task",
-        "takeover"
-      ],
-      "version": "0.2",
-      "wizard_branches": [
-        "small-task",
-        "code-analysis",
-        "takeover",
-        "closeout"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/MODULE.md",
-      "module_id": "wuyong-frontend-business-map",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "task-intake",
-      "routes": [
-        "code-analysis"
-      ],
-      "version": "0.3",
-      "wizard_branches": [
-        "code-analysis"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-habit/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md",
-      "module_id": "wuyong-habit",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "execution-mode",
-      "routes": [
-        "bugfix",
-        "small-task",
-        "large-playdown",
-        "takeover"
-      ],
-      "version": "1.5",
-      "wizard_branches": [
-        "bugfix",
-        "small-task",
-        "large-playdown",
-        "takeover"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-habit-full/module.capability.json",
-      "dependencies": [
-        "wuyong-habit"
-      ],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-habit-full/MODULE.md",
-      "module_id": "wuyong-habit-full",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "execution-mode",
-      "routes": [
-        "large-playdown"
-      ],
-      "version": "2.8",
-      "wizard_branches": [
-        "large-playdown"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-habit-lite/module.capability.json",
-      "dependencies": [
-        "wuyong-habit"
-      ],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-habit-lite/MODULE.md",
-      "module_id": "wuyong-habit-lite",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "execution-mode",
-      "routes": [
-        "small-task",
-        "large-playdown"
-      ],
-      "version": "2.4",
-      "wizard_branches": [
-        "small-task",
-        "large-playdown"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/MODULE.md",
-      "module_id": "wuyong-hmex-intake",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "large-playdown",
-        "small-task"
-      ],
-      "version": "0.5",
-      "wizard_branches": [
-        "large-playdown",
-        "small-task"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-interface-designer/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-interface-designer/MODULE.md",
-      "module_id": "wuyong-interface-designer",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "code-analysis"
-      ],
-      "version": "0.5",
-      "wizard_branches": [
-        "code-analysis"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/MODULE.md",
-      "module_id": "wuyong-knowledge-distiller",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ],
-      "version": "0.3",
-      "wizard_branches": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/MODULE.md",
-      "module_id": "wuyong-knowledge-router",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ],
-      "version": "0.6",
-      "wizard_branches": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md",
-      "module_id": "wuyong-operation-guardrails",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "bugfix",
-        "takeover"
-      ],
-      "version": "0.5",
-      "wizard_branches": [
-        "bugfix",
-        "takeover"
+        "diagram"
       ]
     },
     {
@@ -435,112 +44,34 @@
       "risk_level": "high",
       "role": "internal-support",
       "routes": [
-        "closeout",
-        "control-plane"
+        "high-risk-policy",
+        "publish"
       ],
-      "version": "0.9",
+      "version": "0.11",
       "wizard_branches": [
-        "closeout",
-        "control-plane"
+        "high-risk-policy",
+        "publish"
       ]
     },
     {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/module.capability.json",
+      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/module.capability.json",
       "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md",
-      "module_id": "wuyong-runtime-execution",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "execution.runtime"
-      ],
-      "version": "0.1",
-      "wizard_branches": [
-        "execution.runtime"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md",
-      "module_id": "wuyong-runtime-foundation",
+      "entry": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md",
+      "module_id": "wuyong-verification-gate",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
       "risk_level": "high",
       "role": "internal-support",
       "routes": [
-        "code-analysis",
-        "large-playdown",
-        "control-plane",
-        "closeout"
+        "verification",
+        "high-risk-review",
+        "publish"
       ],
-      "version": "0.8",
+      "version": "1.0",
       "wizard_branches": [
-        "code-analysis",
-        "large-playdown",
-        "control-plane",
-        "closeout"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md",
-      "module_id": "wuyong-runtime-trace",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "medium",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "version": "0.4",
-      "wizard_branches": [
-        "closeout",
-        "control-plane"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md",
-      "module_id": "wuyong-skill-auditor",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "low",
-      "role": "audit",
-      "routes": [
-        "healthcheck"
-      ],
-      "version": "1.11",
-      "wizard_branches": [
-        "healthcheck"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md",
-      "module_id": "wuyong-slice-contract",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "large-playdown",
-        "managed-workflow",
-        "takeover",
-        "execution.runtime"
-      ],
-      "version": "0.4",
-      "wizard_branches": [
-        "large-playdown",
-        "managed-workflow",
-        "takeover",
-        "execution.runtime"
+        "verification",
+        "high-risk-review",
+        "publish"
       ]
     },
     {
@@ -553,21 +84,15 @@
       "risk_level": "medium",
       "role": "execution-mode",
       "routes": [
-        "healthcheck",
-        "bugfix",
-        "code-analysis",
-        "small-task",
-        "large-playdown",
-        "takeover"
+        "managed-workflow",
+        "project-resume",
+        "resume"
       ],
-      "version": "0.17",
+      "version": "0.19",
       "wizard_branches": [
-        "healthcheck",
-        "bugfix",
-        "code-analysis",
-        "small-task",
-        "large-playdown",
-        "takeover"
+        "managed-workflow",
+        "project-resume",
+        "resume"
       ]
     },
     {
@@ -588,60 +113,47 @@
       ]
     },
     {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/module.capability.json",
+      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/module.capability.json",
       "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md",
-      "module_id": "wuyong-task-playdown",
+      "entry": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/MODULE.md",
+      "module_id": "wuyong-artifact-provenance",
+      "owner": "wuyong-task-wizard",
+      "public_discoverable": false,
+      "risk_level": "medium",
+      "role": "internal-support",
+      "routes": [
+        "managed-artifact",
+        "explicit-knowledge-proposal",
+        "explicit-correction"
+      ],
+      "version": "0.1",
+      "wizard_branches": [
+        "managed-artifact",
+        "explicit-knowledge-proposal",
+        "explicit-correction"
+      ]
+    },
+    {
+      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/module.capability.json",
+      "dependencies": [],
+      "entry": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/MODULE.md",
+      "module_id": "wuyong-skill-maintenance",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
       "risk_level": "high",
-      "role": "execution-mode",
+      "role": "audit",
       "routes": [
-        "large-playdown"
+        "skill-maintenance",
+        "version-audit"
       ],
-      "version": "5.9",
+      "version": "2.0",
       "wizard_branches": [
-        "large-playdown"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md",
-      "module_id": "wuyong-testcase-normalizer",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "code-analysis"
-      ],
-      "version": "0.5",
-      "wizard_branches": [
-        "code-analysis"
-      ]
-    },
-    {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md",
-      "module_id": "wuyong-vertical-slice-planner",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "large-playdown",
-        "small-task"
-      ],
-      "version": "0.7",
-      "wizard_branches": [
-        "large-playdown",
-        "small-task"
+        "skill-maintenance",
+        "version-audit"
       ]
     }
   ],
-  "modules_count": 30,
+  "modules_count": 8,
   "schema_version": "1.0",
   "source_of_truth": {
     "registry": "wuyong-task-wizard/internal-modules/registry.json"

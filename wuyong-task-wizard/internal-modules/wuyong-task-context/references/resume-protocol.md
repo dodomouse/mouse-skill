@@ -30,6 +30,9 @@ receipt，也不取得 snapshot 写权限。
 2. 校验 schema、完整 Markdown digest、project/task binding、字段上限、secret/raw
    evidence 禁止项与 snapshot 目录唯一性。v4 还必须包含 exact v1 workflow binding、
    admission digest、route/root digest；v3 只允许本次只读恢复，不产生写 authority。
+   其中 current v4 顶层 `snapshot.route` 必须与 `managed_workflow.route_id` 精确相等；
+   即使 envelope checksum 自洽，不一致也必须 fail closed。legacy v3 不含该 v4 绑定字段，
+   继续只读兼容。
 3. 若 snapshot 引用 workflow state，则同样通过平台安全存储 adapter 从 canonical 项目
    相对路径
    `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`
@@ -87,5 +90,5 @@ receipt 仅约束正常 API 调用并防止意外误用；它不是同进程 tam
 capability。任意同进程 Python introspection 或 `object.__setattr__` 位于信任边界内，
 可能绕过对象封装。
 
-显式 legacy compatibility 可以继续使用旧六位 task index 协议，但不得覆盖或冒充上述
-project-local snapshot source of truth。
+旧六位 task index、global queue 和 standalone resume 协议已删除；历史数据只能经隔离的
+显式迁移工具转换，不能覆盖或冒充上述 project-local snapshot source of truth。

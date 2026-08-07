@@ -1,38 +1,36 @@
 #!/usr/bin/env python3
+# Generated working copy: scripts/run_runtime_execution_selftest.py
+"""Source of truth for the generated execution-adapter selftest wrapper."""
+
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
-import platform
-import shutil
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNTIME_EXECUTION_DIR = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-runtime-execution"
+TEST = (
+    ROOT
+    / "wuyong-task-wizard"
+    / "internal-runtime"
+    / "execution-adapter"
+    / "selftests"
+    / "runtime_execution_boundary_cases.py"
+)
 
 
 def main() -> int:
-    if platform.system() == "Windows":
-        script = RUNTIME_EXECUTION_DIR / "scripts" / "self-test.ps1"
-        shell = shutil.which("powershell") or shutil.which("pwsh")
-        if not shell:
-            print("SKIP runtime-execution-selftest: powershell/pwsh unavailable")
-            return 0
-        command = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
-    else:
-        script = RUNTIME_EXECUTION_DIR / "scripts" / "self-test.sh"
-        shell = shutil.which("bash")
-        if not shell:
-            print("SKIP runtime-execution-selftest: bash unavailable")
-            return 0
-        command = [shell, str(script)]
-
-    proc = subprocess.run(command, cwd=ROOT, text=True)
-    if proc.returncode != 0:
-        print("FAIL runtime-execution-selftest")
-        return proc.returncode
-    print("PASS runtime-execution-selftest")
+    if not TEST.is_file():
+        print(f"FAIL execution-adapter-selftest: missing {TEST}")
+        return 1
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    completed = subprocess.run([sys.executable, str(TEST)], cwd=ROOT, env=env)
+    if completed.returncode != 0:
+        return int(completed.returncode)
+    print("PASS execution-adapter-selftest")
     return 0
 
 

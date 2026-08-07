@@ -1,0 +1,21 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-inaccessible",
+    "title": "Unavailable page",
+    "owner_or_vendor": "Unknown",
+    "source_type": "unknown",
+    "source_scope": "public",
+    "url": "https://example.invalid/unavailable",
+    "captured_at": "2026-08-06T00:00:00Z",
+    "usage_scope": "reference_only",
+    "evidence_level": "unknown",
+    "review_status": "review_required",
+    "fetch_status": "failed"
+  },
+  "claims": [],
+  "adoption": {
+    "decision": "adopt_pattern",
+    "requested_assets": ["metadata"]
+  }
+}

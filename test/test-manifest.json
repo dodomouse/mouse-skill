@@ -22,7 +22,7 @@
     },
     {
       "acceptance": [
-        "Run workflow-runtime release readiness and full workflow-runtime selftest through unittest.",
+        "Run canonical Workflow admission, bounded recovery, orchestration and host-adapter selftests through unittest.",
         "Run install scope selftest, cluster audit and capability sync checks through unittest.",
         "Map changed behavior source files to the behavior suite and preserve command output in codex_artifact.",
         "Keep root quick healthcheck, routing, code-map, Wizard Test Evidence and registry checks covered by the behavior wrapper."
@@ -30,33 +30,32 @@
       "case_id": "repository-behavior-suites-001",
       "command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'",
       "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
-      "last_result": "pass",
       "source_change": [
-        "wuyong-workflow-runtime/scripts/release_readiness.py",
-        "test/test_autonomous_dispatcher.py",
         "test/test_behavior_suites.py",
+        "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py",
         "wuyong-workflow-runtime/scripts/autonomous_loop.py",
         "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
-        "wuyong-workflow-runtime/scripts/workflowd.py",
+        "wuyong-workflow-runtime/scripts/auto_agent_driver.py",
         "wuyong-workflow-runtime/scripts/linux/self-test.sh",
         "wuyong-task-wizard/internal-runtime/test-evidence/test_evidence.py"
       ],
       "source_test_mappings": [
         {
           "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
-          "source_file": "wuyong-workflow-runtime/scripts/release_readiness.py",
+          "source_file": "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py",
           "test_files": [
-            "test/test_behavior_suites.py"
+            "wuyong-workflow-runtime/selftests/test_workflow_admission_contracts.py"
           ],
-          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+          "verification_command": "python3 -m unittest wuyong-workflow-runtime/selftests/test_workflow_admission_contracts.py"
         },
         {
           "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
           "source_file": "wuyong-workflow-runtime/scripts/autonomous_loop.py",
           "test_files": [
-            "test/test_autonomous_dispatcher.py"
+            "test/test_autonomous_loop_runtime.py",
+            "test/test_autonomous_workflow_bridge.py"
           ],
-          "verification_command": "python3 test/test_autonomous_dispatcher.py"
+          "verification_command": "python3 test/test_autonomous_loop_runtime.py && python3 test/test_autonomous_workflow_bridge.py"
         },
         {
           "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
@@ -68,11 +67,11 @@
         },
         {
           "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
-          "source_file": "wuyong-workflow-runtime/scripts/workflowd.py",
+          "source_file": "wuyong-workflow-runtime/scripts/auto_agent_driver.py",
           "test_files": [
-            "test/test_behavior_suites.py"
+            "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
           ],
-          "verification_command": "python3 -m unittest discover -s test -p 'test_behavior_suites.py'"
+          "verification_command": "python3 -m unittest wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
         },
         {
           "evidence": "codex_artifact/test-evidence/behavior-suite-unittest-output.txt",
@@ -141,35 +140,31 @@
     },
     {
       "acceptance": [
-        "External skill update checks report up-to-date, update-available, missing target, no-network and mixed partial states.",
+        "Internal skill-maintenance version audits report up-to-date, update-available, missing target, no-network and mixed partial states.",
         "No network result must not claim an available update.",
         "The check-version test is included in behavior suite and quick checks."
       ],
       "case_id": "check-version-skill-regression-20260708",
-      "command": "python3 test/test_check_version_skill.py",
+      "command": "python3 wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py && python3 test/test_check_version_skill.py",
       "evidence": "codex_artifact/test-evidence/check-version-skill-output.txt",
-      "last_result": "pass",
+      "last_result": "partial",
       "source_change": [
-        "wuyong-check-version/scripts/check_versions.py",
-        "wuyong-check-version/scripts/install.sh",
-        "wuyong-check-version/scripts/install.ps1",
-        "wuyong-check-version/scripts/macos/install.sh",
-        "wuyong-check-version/scripts/macos/self-test.sh",
-        "wuyong-check-version/scripts/linux/install.sh",
-        "wuyong-check-version/scripts/linux/self-test.sh",
-        "wuyong-check-version/scripts/windows/install.ps1",
-        "wuyong-check-version/scripts/windows/self-test.ps1",
-        "wuyong-check-version/SKILL.md",
-        "wuyong-check-version/skill.capability.json",
+        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py",
+        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py",
+        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/MODULE.md",
+        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/README.md",
+        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/module.capability.json",
+        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/VERSION",
         "test/test_behavior_suites.py",
         "scripts/run_all_checks.py"
       ],
       "test_files": [
+        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py",
         "test/test_check_version_skill.py",
         "test/test_behavior_suites.py"
       ],
       "type": "regression",
-      "updated_at": "2026-07-08T00:00:00Z"
+      "updated_at": "2026-08-06T00:00:00Z"
     },
     {
       "acceptance": [
@@ -211,24 +206,26 @@
         "scripts/run_internal_module_migration_hardening_selftest.py",
         "scripts/wuyong_route_engine.py",
         "scripts/run_route_engine_selftest.py",
-        "scripts/run_all_checks.py"
+        "scripts/run_all_checks.py",
+        "test/test_wizard_strong_model_contract.py"
       ],
       "test_files": [
         "scripts/run_internal_module_migration_hardening_selftest.py",
         "scripts/run_route_engine_selftest.py",
         "test/test_behavior_suites.py",
+        "test/test_wizard_strong_model_contract.py",
         "test/test_skill_function_contracts.py"
       ],
       "command": "python3 scripts/run_all_checks.py --mode quick --format json --summary-only",
-      "last_result": "pass",
-      "evidence": "codex_artifact/test-evidence/internal-module-migration-quick-output.txt",
+      "last_result": "partial",
+      "evidence": "reports/gpt-5.6-skill-consolidation/final-report.md",
       "acceptance": [
         "Migrated and retired visible skill names are covered by legacy-invocation-map.json.",
-        "Route records expose builtin_modules, optional_modules, conditional_pending_modules and optional_discoverable_skills while retaining optional_skills compatibility.",
+        "Route records expose required_route_skills, optional_modules, optional_discoverable_skills, interaction_policy, parallelization_preference and delegation_fallback; retired builtin_modules, default_user_confirmations, plan_output_required and execution_decision are absent.",
         "Key high-risk or core internal modules define non-empty when_to_load and when_not_to_load policy.",
         "Visible installed stale internal modules are detected or pruned before install/current-install validation."
       ],
-      "updated_at": "2026-07-08T00:00:00Z"
+      "updated_at": "2026-08-07T00:00:00Z"
     },
     {
       "case_id": "protected-source-healthcheck-20260715",
@@ -259,31 +256,69 @@
     },
     {
       "acceptance": [
-        "The strong-model residual guard rejects retired execution-provider code, parameters, schemas and active adapter paths.",
-        "Runtime Foundation selftest covers assignment identity, owned-path conflict control and result evidence without fixed-pool or refill protocols.",
-        "Codex Manager delegation contract validates real assignment identity, owned paths, dependencies and result evidence without fixed-target semantics.",
-        "Codex Manager runtime has no active import or call path to the retired fixed-agent planner; default runs use single_agent_fallback and only real_parallel_required can block for missing delegation."
+        "Runtime Foundation falls back to single-agent execution when host delegation is unavailable and blocks an explicit real_parallel_required request instead of fabricating delegation evidence.",
+        "Work-unit dependencies, owned-path conflicts, exact assignment identity, one-inflight-per-identity and assignment/result CAS transitions fail closed.",
+        "Workflow Runtime requires an immutable runtime_agent_id or spawn_call_id binding before result ingestion, preserves unknown-outcome reconciliation and keeps worker results as evidence input rather than completion authority.",
+        "The deterministic host-agent adapter executes only allowlisted argv without shell composition, rejects shell metacharacters, binds result artifacts to the assignment envelope and never marks a worker result as verified completion.",
+        "The canonical Host runner executes one exact argv command, clamps cancellation to the absolute deadline, emits signed evidence/telemetry receipts, uses fixed System32 taskkill on Windows and rejects attempt/action/diff/result-binding tamper."
       ],
-      "case_id": "wizard-strong-model-runtime-contract-20260725",
-      "command": "py -3 scripts/run_strong_model_wizard_residual_selftest.py && py -3 scripts/run_runtime_foundation_selftest.py && py -3 codexmgr/scripts/codexmgr_delegation_contract_selftest.py",
-      "last_result": "pass",
+      "case_id": "managed-runtime-assignment-contract-20260807",
+      "title": "Managed runtime assignment, host-adapter and result-binding contract",
+      "command": "py -3 -X utf8 scripts/run_runtime_foundation_selftest.py && py -3 -X utf8 scripts/run_workflow_runtime_selftest.py",
       "source_change": [
-        "scripts/run_all_checks.py",
-        "scripts/run_strong_model_wizard_residual_selftest.py",
-        "scripts/run_runtime_foundation_selftest.py",
-        "codexmgr/scripts/codexmgr_delegation_contract_selftest.py",
-        "codexmgr/backend/codexmgr/services/runtime_db.py",
-        "codexmgr/scripts/codexmgr_client.py",
-        "scripts/command_guard_engine.py",
-        "scripts/habit_runtime_registry.py"
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/spawn_driver.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/agent_result_cache.py",
+        "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+        "wuyong-workflow-runtime/scripts/auto_agent_driver.py",
+        "wuyong-workflow-runtime/scripts/autonomous_host_runner.py"
+      ],
+      "source_test_mappings": [
+        {
+          "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/spawn_driver.py",
+          "test_files": [
+            "wuyong-task-wizard/internal-runtime/foundation/selftests/test_runtime_contract.py"
+          ],
+          "verification_command": "py -3 -X utf8 scripts/run_runtime_foundation_selftest.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/agent_result_cache.py",
+          "test_files": [
+            "wuyong-task-wizard/internal-runtime/foundation/selftests/test_runtime_contract.py"
+          ],
+          "verification_command": "py -3 -X utf8 scripts/run_runtime_foundation_selftest.py"
+        },
+        {
+          "source_file": "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
+          "test_files": [
+            "wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py"
+          ],
+          "verification_command": "py -3 -X utf8 scripts/run_workflow_runtime_selftest.py"
+        },
+        {
+          "source_file": "wuyong-workflow-runtime/scripts/auto_agent_driver.py",
+          "test_files": [
+            "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
+          ],
+          "verification_command": "py -3 -X utf8 scripts/run_workflow_runtime_selftest.py"
+        },
+        {
+          "source_file": "wuyong-workflow-runtime/scripts/autonomous_host_runner.py",
+          "test_files": [
+            "wuyong-workflow-runtime/selftests/test_host_runner_contracts.py"
+          ],
+          "verification_command": "py -3 -X utf8 scripts/run_workflow_runtime_selftest.py"
+        }
       ],
       "test_files": [
-        "scripts/run_strong_model_wizard_residual_selftest.py",
         "scripts/run_runtime_foundation_selftest.py",
-        "codexmgr/scripts/codexmgr_delegation_contract_selftest.py"
+        "wuyong-task-wizard/internal-runtime/foundation/selftests/test_runtime_contract.py",
+        "scripts/run_workflow_runtime_selftest.py",
+        "wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py",
+        "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py",
+        "wuyong-workflow-runtime/selftests/test_host_runner_contracts.py"
       ],
-      "type": "regression",
-      "updated_at": "2026-07-25"
+      "type": "security-regression",
+      "updated_at": "2026-08-07"
     },
     {
       "acceptance": [
@@ -291,11 +326,11 @@
         "Only Direct/non-managed and Managed control-only are successful no-ops; blocked or route-not-ok is a failure and must remain zero-write.",
         "Only Managed Workflow admission decisions contract-required or full-runtime with writable boundaries may load task-context and create a snapshot.",
         "The sole snapshot path is <IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md and each snapshot directory retains only current-context.md.",
-        "Checkpoint context arguments route-packet, implementation-root, project-slug and task-id are all-or-none; the exact checkpoint admission v1 binds project/root/task/route/slice/intent/admission-v2 decision with domain-separated canonical JSON SHA-256.",
-        "Checkpoint driver v3 automatically materializes the exact workflow checkpoint binding v1 from the canonical state path plus validated state/admission, then binds workflow/run/slice/status/state digest to checkpoint admission before issuing a non-persistable receipt.",
+        "Checkpoint context arguments route-packet, implementation-root, project-slug and task-id are all-or-none; the exact checkpoint admission binds project/root/task/route/admission decision with domain-separated canonical JSON SHA-256.",
+        "Checkpoint driver automatically materializes the exact workflow checkpoint binding from the canonical state path plus validated state/admission, then binds workflow/run/status/state digest to checkpoint admission before issuing a non-persistable receipt.",
         "--workflow-binding is optional exact consistency-audit input only; production callers do not manually construct it, and any supplied mismatch fails closed before writes.",
         "The receipt is a fail-closed API discipline and accidental-misuse guard, not a tamper-resistant same-process security capability; arbitrary in-process Python introspection or object.__setattr__ is inside the trust boundary.",
-        "The canonical workflow-state path is codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json; its path, bytes digest and top-level workflow_id/run_id/slice_id participate in the admission/binding/snapshot/receipt chain so cross-project/task/route/slice/workflow/run/state replay fails before writes.",
+        "The canonical workflow-state path is codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json; its path, bytes digest and bound identifiers participate in the admission/binding/snapshot/receipt chain so cross-project/task/route/admission/workflow/run/state replay fails before writes; legacy Task Context v1/v4 field names are compatibility-only.",
         "Every resume, list, and validate operation reopens workflow-state, rejects files over 16 MiB, non-regular files and symlinks, revalidates inode identity, and recomputes SHA-256 from the reopened bytes.",
         "First save is exclusive; updates require revision plus full Markdown digest CAS and preserve the previous snapshot on failure.",
         "New snapshots use v4; legacy v3 is read/list/validate-only and may advance only through a newly bound admission plus driver-materialized binding/receipt and revision plus full Markdown digest CAS, producing v4.",
@@ -305,19 +340,20 @@
         "A completed or closed snapshot requires validation.status=pass, validation.completion_decision=completed, validation.pending=[], blockers=[], and every validation.acceptance_matrix status=pass; workflow runtime closed_done/done maps to this snapshot vocabulary only after these checks."
       ],
       "case_id": "managed-project-context-snapshot-20260727",
-      "command": "python3 wuyong-workflow-runtime/selftests/test_workflow_admission_contracts.py && python3 test/test_project_context_snapshot.py && python3 scripts/run_wizard_runtime_persistence_selftest.py && python3 scripts/run_route_engine_selftest.py && python3 scripts/run_internal_module_routing_selftest.py",
-      "last_result": "pass",
+      "command": "python3 wuyong-workflow-runtime/selftests/test_workflow_admission_contracts.py && python3 test/test_project_context_snapshot.py && python3 scripts/run_task_context_selftest.py && python3 scripts/run_route_engine_selftest.py && python3 scripts/run_internal_module_routing_selftest.py",
+      "last_result": "partial",
       "source_change": [
         "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py.source",
         "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py.source",
         "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py",
         "wuyong-workflow-runtime/templates/checkpoint-admission.schema.json",
         "wuyong-workflow-runtime/templates/checkpoint-admission.schema.json.source",
         "wuyong-workflow-runtime/templates/workflow-checkpoint-binding.schema.json",
         "wuyong-workflow-runtime/templates/workflow-checkpoint-binding.schema.json.source",
         "wuyong-task-wizard/scripts/internal_module_loader.py",
-        "scripts/wuyong_route_engine.py",
-        "scripts/run_wizard_runtime_persistence_selftest.py"
+        "scripts/wuyong_route_engine.py"
       ],
       "source_test_mappings": [
         {
@@ -354,11 +390,27 @@
         },
         {
           "evidence": "codex_artifact/test-evidence/managed-project-context-snapshot-output.txt",
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py.source",
+          "test_files": [
+            "test/test_project_context_snapshot.py"
+          ],
+          "verification_command": "python3 test/test_project_context_snapshot.py"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/managed-project-context-snapshot-output.txt",
           "source_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py",
           "test_files": [
-            "scripts/run_wizard_runtime_persistence_selftest.py"
+            "scripts/run_task_context_selftest.py"
           ],
-          "verification_command": "python3 scripts/run_wizard_runtime_persistence_selftest.py"
+          "verification_command": "python3 scripts/run_task_context_selftest.py"
+        },
+        {
+          "evidence": "codex_artifact/test-evidence/managed-project-context-snapshot-output.txt",
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py.source",
+          "test_files": [
+            "scripts/run_task_context_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_task_context_selftest.py"
         },
         {
           "evidence": "codex_artifact/test-evidence/managed-project-context-snapshot-output.txt",
@@ -380,34 +432,36 @@
       "test_files": [
         "wuyong-workflow-runtime/selftests/test_workflow_admission_contracts.py",
         "test/test_project_context_snapshot.py",
-        "scripts/run_wizard_runtime_persistence_selftest.py",
+        "scripts/run_task_context_selftest.py",
         "scripts/run_route_engine_selftest.py",
         "scripts/run_internal_module_routing_selftest.py"
       ],
       "type": "security-regression",
-      "updated_at": "2026-07-27"
+      "updated_at": "2026-08-07"
     },
     {
       "acceptance": [
         "wuyong-task-resume remains a read-only project recovery alias and returns to the existing Wizard lifecycle.",
-        "Activation, discoverability and capability metadata register exactly eight skills while preserving one public task execution entry.",
+        "Activation, discoverability and capability metadata register exactly five public skills while preserving the Wizard-first task execution entry.",
         "Foundation owns spawn request and assignment identity; Workflow binds before dispatch and validates the full result binding plus identity XOR.",
         "Legacy v2 residual compatibility is digest-bound and field-limited, while default ralph-loop handling is optional and explicit selection stays strict."
       ],
       "case_id": "resume-foundation-optional-dependency-20260727",
       "command": "bash wuyong-task-resume/scripts/self-test.sh && python3 scripts/run_activation_parser_selftest.py && python3 scripts/run_workflow_runtime_selftest.py && python3 -m unittest test.test_external_dependency_bootstrap && python3 scripts/run_strong_model_wizard_residual_selftest.py",
-      "last_result": "pass",
+      "last_result": "partial",
       "source_change": [
         "wuyong-task-resume/scripts/resume_task.py",
         "scripts/parse_task_wizard_activation.py",
         "wuyong-task-wizard/scripts/parse_task_wizard_activation.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/spawn_driver.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/spawn_driver.py",
         "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
-        "wuyong-workflow-runtime/scripts/workflowd.py",
         "wuyong-workflow-runtime/scripts/auto_agent_driver.py",
         "wuyong-workflow-runtime/templates/worker-result.json",
         "wuyong-workflow-runtime/templates/worker-result.json.source",
-        "wuyong-workflow-runtime/templates/worker-prompt.md",
+        "wuyong-workflow-runtime/templates/workflow-runtime-contract.json",
+        "wuyong-workflow-runtime/templates/workflow-runtime-contract.json.source",
+        "wuyong-workflow-runtime/templates/host-delegation-packet.schema.json",
+        "wuyong-workflow-runtime/templates/host-delegation-packet.schema.json.source",
         "scripts/run_strong_model_wizard_residual_selftest.py",
         "scripts/external_dependency_bootstrap.py"
       ],
@@ -434,22 +488,15 @@
           "verification_command": "python3 scripts/run_activation_parser_selftest.py"
         },
         {
-          "source_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/spawn_driver.py",
+          "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/spawn_driver.py",
           "test_files": [
-            "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/selftests/test_runtime_contract.py",
+            "wuyong-task-wizard/internal-runtime/foundation/selftests/test_runtime_contract.py",
             "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
           ],
-          "verification_command": "python3 -m unittest wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/selftests/test_runtime_contract.py wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
+          "verification_command": "python3 -m unittest wuyong-task-wizard/internal-runtime/foundation/selftests/test_runtime_contract.py wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
         },
         {
           "source_file": "wuyong-workflow-runtime/scripts/workflow_orchestrator.py",
-          "test_files": [
-            "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
-          ],
-          "verification_command": "python3 wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
-        },
-        {
-          "source_file": "wuyong-workflow-runtime/scripts/workflowd.py",
           "test_files": [
             "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"
           ],
@@ -481,7 +528,16 @@
           "verification_command": "python3 scripts/run_workflow_runtime_selftest.py"
         },
         {
-          "source_file": "wuyong-workflow-runtime/templates/worker-prompt.md",
+          "source_file": "wuyong-workflow-runtime/templates/workflow-runtime-contract.json",
+          "test_files": [
+            "scripts/run_workflow_runtime_selftest.py",
+            "wuyong-workflow-runtime/scripts/linux/self-test.sh",
+            "wuyong-workflow-runtime/scripts/windows/self-test.ps1"
+          ],
+          "verification_command": "python3 scripts/run_workflow_runtime_selftest.py"
+        },
+        {
+          "source_file": "wuyong-workflow-runtime/templates/host-delegation-packet.schema.json",
           "test_files": [
             "scripts/run_workflow_runtime_selftest.py",
             "wuyong-workflow-runtime/scripts/linux/self-test.sh",
@@ -508,7 +564,7 @@
         "wuyong-task-resume/scripts/resume_task_selftest.py",
         "scripts/run_activation_parser_selftest.py",
         "scripts/run_workflow_runtime_selftest.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/selftests/test_runtime_contract.py",
+        "wuyong-task-wizard/internal-runtime/foundation/selftests/test_runtime_contract.py",
         "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py",
         "scripts/run_strong_model_wizard_residual_selftest.py",
         "test/test_external_dependency_bootstrap.py"
@@ -529,9 +585,9 @@
       "last_result": "pass",
       "source_change": [
         "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/scope_guard.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/verification_gate_core.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/verification_runtime.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
         "scripts/verification_deployed_copy_check.py"
       ],
       "source_test_mappings": [
@@ -544,7 +600,7 @@
           "verification_command": "python3.11 wuyong-task-wizard/internal-runtime/scope-lock/selftest.py && python3.11 test/test_wizard_scope_lock.py"
         },
         {
-          "source_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/scope_guard.py",
+          "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
           "test_files": [
             "scripts/sync_scope_guard_runtime.py",
             "scripts/verification_deployed_copy_check.py"
@@ -552,7 +608,7 @@
           "verification_command": "python3.11 scripts/sync_scope_guard_runtime.py --check && python3.11 scripts/verification_deployed_copy_check.py"
         },
         {
-          "source_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/verification_gate_core.py",
+          "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
           "test_files": [
             "scripts/run_verification_gate_selftest.py",
             "scripts/verification_deployed_copy_check.py"
@@ -560,7 +616,7 @@
           "verification_command": "python3.11 scripts/run_verification_gate_selftest.py"
         },
         {
-          "source_file": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/assets/runtime/verification_runtime.py",
+          "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
           "test_files": [
             "scripts/run_verification_gate_selftest.py",
             "scripts/verification_deployed_copy_check.py"
@@ -577,10 +633,108 @@
       ],
       "type": "security-regression",
       "updated_at": "2026-07-27"
+    },
+    {
+      "acceptance": [
+        "Ordinary Direct Execution loads zero routed Module bodies and creates no task or artifact persistence.",
+        "Habit ultra/full/lite and loop-task legacy inputs normalize centrally without loading retired components.",
+        "The public and internal registries, generated capability inventory and installers expose only the consolidated topology.",
+        "Managed Workflow admission, bounded recovery, unknown-outcome reconciliation, path conflict, CAS and platform-safe snapshots remain covered by canonical deterministic suites.",
+        "Scope Lock and Verification Gate fail-closed suites remain registered while methodology-only profile, facade and reviewer tests leave the active check plan.",
+        "Default/full/full-install contains exactly one root verification-gate-selftest and preserves it as CheckSpec with parallel_safe=false.",
+        "Healthcheck scheduling drains the preceding parallel segment, runs the root Verification check exclusively, and starts the following parallel segment only after it completes."
+      ],
+      "case_id": "gpt56-skill-consolidation-20260806",
+      "command": "python3 scripts/run_gpt56_skill_consolidation_selftest.py",
+      "evidence": "reports/gpt-5.6-skill-consolidation/final-report.md",
+      "last_result": "partial",
+      "source_change": [
+        "wuyong-skill-versions.md",
+        "registry/wuyong-skill-capabilities.json",
+        "wuyong-task-wizard/internal-modules/registry.json",
+        "wuyong-task-wizard/internal-modules/legacy-invocation-map.json",
+        "wuyong-task-wizard/scripts/internal_module_loader.py",
+        "scripts/parse_task_wizard_activation.py",
+        "scripts/wuyong_route_engine.py",
+        "scripts/run_all_checks.py",
+        "scripts/run_all_checks.py.source",
+        "scripts/run_healthcheck_checkspec_selftest.py",
+        "scripts/run_healthcheck_checkspec_selftest.py.source"
+      ],
+      "source_test_mappings": [
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/registry.json",
+          "test_files": [
+            "test/test_gpt56_skill_consolidation.py"
+          ],
+          "verification_command": "python3 scripts/run_gpt56_skill_consolidation_selftest.py"
+        },
+        {
+          "source_file": "scripts/parse_task_wizard_activation.py",
+          "test_files": [
+            "scripts/run_activation_parser_selftest.py",
+            "test/test_gpt56_skill_consolidation.py"
+          ],
+          "verification_command": "python3 scripts/run_activation_parser_selftest.py && python3 scripts/run_gpt56_skill_consolidation_selftest.py"
+        },
+        {
+          "source_file": "wuyong-workflow-runtime/scripts/autonomous_loop.py",
+          "test_files": [
+            "test/test_autonomous_loop_runtime.py",
+            "test/test_autonomous_workflow_bridge.py",
+            "test/test_gpt56_skill_consolidation.py"
+          ],
+          "verification_command": "python3 test/test_autonomous_loop_runtime.py && python3 test/test_autonomous_workflow_bridge.py"
+        },
+        {
+          "source_file": "scripts/wuyong_route_engine.py",
+          "test_files": [
+            "test/test_wizard_strong_model_contract.py"
+          ],
+          "verification_command": "python3 test/test_wizard_strong_model_contract.py"
+        },
+        {
+          "source_file": "scripts/run_all_checks.py",
+          "test_files": [
+            "scripts/run_healthcheck_checkspec_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+        },
+        {
+          "source_file": "scripts/run_all_checks.py.source",
+          "test_files": [
+            "scripts/run_healthcheck_checkspec_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+        },
+        {
+          "source_file": "scripts/run_healthcheck_checkspec_selftest.py",
+          "test_files": [
+            "scripts/run_healthcheck_checkspec_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+        },
+        {
+          "source_file": "scripts/run_healthcheck_checkspec_selftest.py.source",
+          "test_files": [
+            "scripts/run_healthcheck_checkspec_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+        }
+      ],
+      "test_files": [
+        "test/test_gpt56_skill_consolidation.py",
+        "test/test_wizard_strong_model_contract.py",
+        "scripts/run_gpt56_skill_consolidation_selftest.py",
+        "scripts/run_activation_parser_selftest.py",
+        "scripts/run_internal_module_routing_selftest.py",
+        "scripts/run_internal_module_route_scope_selftest.py",
+        "scripts/run_healthcheck_checkspec_selftest.py"
+      ],
+      "type": "architecture-regression",
+      "updated_at": "2026-08-07"
     }
   ],
-  "generated_case_count": 11274,
-  "generated_case_count_evidence": "codex_artifact/test-evidence/root-unittest-output.txt",
   "project": "aiskill",
   "schema_version": "1.0",
   "test_root": "test"

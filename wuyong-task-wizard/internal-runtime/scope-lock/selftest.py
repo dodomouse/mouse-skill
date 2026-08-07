@@ -375,6 +375,8 @@ def main() -> int:
         source = repository / "src" / "login" / "button.py"
         source.parent.mkdir(parents=True)
         source.write_text("enabled = True\n", encoding="utf-8")
+        late_tracked_file = repository / "late-tracked.py"
+        late_tracked_file.write_text("baseline = True\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=repository, check=True)
         subprocess.run(
             ["git", "commit", "-qm", "baseline"],
@@ -404,23 +406,40 @@ def main() -> int:
                 "assumptions": ["tests describe the baseline"],
             }
         )
+        original_capture = git_scope.capture_git_snapshot
+        capture_count = 0
+
+        def counted_capture(*args, **kwargs):
+            nonlocal capture_count
+            capture_count += 1
+            return original_capture(*args, **kwargs)
+
+        git_scope.capture_git_snapshot = counted_capture
         try:
-            semantic_created = create_session(
-                repository,
-                semantic_contract,
-                session_root=session_root,
-            )
-        except ScopeGuardError:
-            problems.append(
-                "optional semantic Scope Contract fields were rejected"
-            )
-        else:
-            git_scope.close_scope_session(
-                git_scope.load_scope_session(
-                    semantic_created["scope_session_id"],
+            try:
+                semantic_created = create_session(
+                    repository,
+                    semantic_contract,
+                    session_root=session_root,
+                )
+            except ScopeGuardError:
+                problems.append(
+                    "optional semantic Scope Contract fields were rejected"
+                )
+            else:
+                git_scope.close_scope_session(
+                    git_scope.load_scope_session(
+                        semantic_created["scope_session_id"],
+                        session_root,
+                    ),
                     session_root,
-                ),
-                session_root,
+                )
+        finally:
+            git_scope.capture_git_snapshot = original_capture
+        if capture_count != 1:
+            problems.append(
+                "create-session must capture exactly one authoritative Git baseline; "
+                f"got {capture_count}"
             )
         preloaded = deepcopy(contract)
         preloaded["authorized_scope_expansions"] = ["other/module.py"]
@@ -717,11 +736,31 @@ def main() -> int:
             session_root=session_root,
         )
         expanded_file.unlink()
-        path_authorization = authorize_path(
-            session_id,
-            mapping,
-            session_root=session_root,
-        )
+        authorization_capture_calls = 0
+        authorization_git_calls = 0
+        original_run_git = git_scope._run_git
+
+        def counted_authorization_capture(*args, **kwargs):
+            nonlocal authorization_capture_calls
+            authorization_capture_calls += 1
+            return original_capture(*args, **kwargs)
+
+        def counted_authorization_git(*args, **kwargs):
+            nonlocal authorization_git_calls
+            authorization_git_calls += 1
+            return original_run_git(*args, **kwargs)
+
+        git_scope.capture_git_snapshot = counted_authorization_capture
+        git_scope._run_git = counted_authorization_git
+        try:
+            path_authorization = authorize_path(
+                session_id,
+                mapping,
+                session_root=session_root,
+            )
+        finally:
+            git_scope.capture_git_snapshot = original_capture
+            git_scope._run_git = original_run_git
         if expansion["status"] != "in_scope":
             problems.append("existing session must accept explicit expansion")
         if (
@@ -758,6 +797,13 @@ def main() -> int:
             )
         if path_authorization["status"] != "in_scope":
             problems.append("expanded path must pass prewrite path authorization")
+        if authorization_capture_calls != 0 or authorization_git_calls > 3:
+            problems.append(
+                "expanded path authorization must use a bounded exact-target "
+                "snapshot; got "
+                f"{authorization_capture_calls} full captures and "
+                f"{authorization_git_calls} Git calls"
+            )
         serialized_session = git_scope.load_scope_session(
             session_id, session_root
         )
@@ -800,21 +846,76 @@ def main() -> int:
         late_session_id = str(late_created["scope_session_id"])
         late_file = repository / "late.py"
         late_file.write_text("too_late = True\n", encoding="utf-8")
-        late = authorize_expansion(
-            late_session_id,
-            {
-                "file": "late.py",
-                "acceptance_id": "A1",
-                "authorization_reference": "user-turn:too-late",
-            },
-            session_root=session_root,
-        )
+        late_capture_calls = 0
+        late_git_calls = 0
+
+        def counted_late_capture(*args, **kwargs):
+            nonlocal late_capture_calls
+            late_capture_calls += 1
+            return original_capture(*args, **kwargs)
+
+        def counted_late_git(*args, **kwargs):
+            nonlocal late_git_calls
+            late_git_calls += 1
+            return original_run_git(*args, **kwargs)
+
+        git_scope.capture_git_snapshot = counted_late_capture
+        git_scope._run_git = counted_late_git
+        try:
+            late = authorize_expansion(
+                late_session_id,
+                {
+                    "file": "late.py",
+                    "acceptance_id": "A1",
+                    "authorization_reference": "user-turn:too-late",
+                },
+                session_root=session_root,
+            )
+        finally:
+            git_scope.capture_git_snapshot = original_capture
+            git_scope._run_git = original_run_git
         if (
             late["status"] != "blocked"
             or late.get("reason")
             != "path_already_changed_before_scope_expansion_authorization"
         ):
             problems.append("authorize-expansion must reject post-write authorization")
+        if late_capture_calls != 0 or late_git_calls > 3:
+            problems.append(
+                "late expansion check must use a bounded exact-target snapshot; "
+                f"got {late_capture_calls} full captures and "
+                f"{late_git_calls} Git calls"
+            )
+        late_tracked_file.write_text("staged = True\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "add", "--", "late-tracked.py"],
+            cwd=repository,
+            check=True,
+        )
+        late_tracked_file.write_text("baseline = True\n", encoding="utf-8")
+        staged_only_late = authorize_expansion(
+            late_session_id,
+            {
+                "file": "late-tracked.py",
+                "acceptance_id": "A1",
+                "authorization_reference": "user-turn:staged-only-too-late",
+            },
+            session_root=session_root,
+        )
+        if (
+            staged_only_late.get("status") != "blocked"
+            or staged_only_late.get("reason")
+            != "path_already_changed_before_scope_expansion_authorization"
+        ):
+            problems.append(
+                "exact-target authorization must detect index-only changes "
+                "when the worktree matches HEAD"
+            )
+        subprocess.run(
+            ["git", "reset", "--hard", "-q", "HEAD"],
+            cwd=repository,
+            check=True,
+        )
         audit_diff(
             late_session_id,
             claimed_changed_files=["late.py"],

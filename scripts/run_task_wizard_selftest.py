@@ -1,103 +1,119 @@
 #!/usr/bin/env python3
-"""Validate the concise strong-model Wizard contract."""
+"""Validate the minimal strong-model Wizard and legacy normalization contract."""
 
 from __future__ import annotations
 
+import importlib.util
+import json
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-REMOVED_METHOD_MODULES = (
-    "wuyong-bugfix-discipline",
-    "wuyong-diagnose-loop",
-    "wuyong-tdd-slice",
-    "wuyong-change-impact-reviewer",
-    "wuyong-verification-orchestrator",
-    "wuyong-external-capability-adapter",
+WIZARD = ROOT / "wuyong-task-wizard"
+SIX_RESPONSIBILITIES = (
+    "Instruction Analysis",
+    "Risk Classification",
+    "Authorization Boundary",
+    "Optional Runtime Admission",
+    "Verification Gate",
+    "Final Reporting",
 )
-REMOVED_COMPLEXITY_MARKERS = (
-    "Full Load Gate",
-    "Checkpoint Nonce",
-    "Inventory Watermark",
-    "Physical Always Full",
+CORE_CONTRACT = (
+    "default_execution: direct",
+    "managed_runtime_only_when_needed: true",
+    "default_user_interactions: 0",
+    "max_user_interactions_per_task: 10",
+    "scope_lock_required_for_writes: true",
+    "high_risk_policy_gate: true",
+    "completion_authority: verification_gate",
+    "publish_requires_explicit_authorization: true",
 )
+DIRECT_ZERO_LOAD = (
+    "runtime_modules_loaded: 0",
+    "runtime_artifacts_created: 0",
+    "task_id_created: false",
+    "task_context_loaded: false",
+    "workflow_loaded: false",
+    "context_persistence: false",
+    "startup_references_loaded: 0",
+)
+LEGACY_ALIASES = (
+    "wuyong-habit-ultra",
+    "wuyong-habit-full",
+    "wuyong-habit-lite",
+    "wuyong-loop-task",
+)
+
+
+def load_parser():
+    path = WIZARD / "scripts" / "parse_task_wizard_activation.py"
+    spec = importlib.util.spec_from_file_location("wizard_activation_selftest", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load activation parser: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def main() -> int:
     problems: list[str] = []
-    wizard_path = ROOT / "wuyong-task-wizard" / "SKILL.md"
-    routing_path = ROOT / "wuyong-task-wizard" / "references" / "routing-matrix.md"
-    coverage_path = ROOT / "wuyong-task-wizard" / "references" / "internal-skill-coverage.md"
-    legacy_path = ROOT / "wuyong-task-wizard" / "references" / "legacy-input-normalization.md"
-    template_path = (
-        ROOT / "wuyong-task-wizard" / "templates" / "task-wizard-output-template.md"
+    wizard_text = (WIZARD / "SKILL.md").read_text(encoding="utf-8")
+    alias_payload = json.loads(
+        (WIZARD / "internal-modules" / "legacy-invocation-map.json").read_text(
+            encoding="utf-8"
+        )
     )
-    wizard = wizard_path.read_text(encoding="utf-8")
-    routing = routing_path.read_text(encoding="utf-8")
-    coverage = coverage_path.read_text(encoding="utf-8")
-    legacy = legacy_path.read_text(encoding="utf-8")
-    template = template_path.read_text(encoding="utf-8")
-    combined = "\n".join((wizard, routing, coverage, legacy))
+    aliases = alias_payload.get("legacy_aliases") or {}
 
-    line_count = len(wizard.splitlines())
-    if line_count > 300:
-        problems.append(f"Wizard SKILL.md exceeds hard maximum: {line_count} > 300")
-    if not 120 <= line_count <= 220:
-        print(f"warning: Wizard SKILL.md misses target line budget 120..220: {line_count}")
+    for marker in (*SIX_RESPONSIBILITIES, *CORE_CONTRACT, *DIRECT_ZERO_LOAD):
+        if marker not in wizard_text:
+            problems.append(f"Wizard missing minimal contract marker: {marker}")
 
-    for marker in (
-        "minimum_model_class: strong-agentic-coding-model",
-        "gpt-5.6-sol",
-        "stronger-successor-models",
-        "weak_model_compatibility: best-effort",
-        "Direct Execution",
-        "Managed Workflow",
-        "Instruction Analysis",
-        "Verification Gate",
-        "startup_references_loaded: 0",
-        "default_runtime_artifacts: none",
-        "default_user_confirmations: 0",
-        "plan_output_required: false",
-    ):
-        if marker not in combined:
-            problems.append(f"missing strong-model Wizard marker: {marker}")
+    template_dir = WIZARD / "templates"
+    unexpected_templates = sorted(path.name for path in template_dir.iterdir()) if template_dir.exists() else []
+    if unexpected_templates:
+        problems.append(f"Wizard retains method templates: {unexpected_templates}")
 
-    for marker in (
-        "建立可信失败信号",
-        "最小安全修复",
-        "连续三次",
-        "协议、算法、状态机",
-        "强制独立 Review",
-        "Review 意见",
-        "只并行无共享写状态",
-        "未运行能够证明 Acceptance",
-    ):
-        if marker not in wizard:
-            problems.append(f"Wizard does not own required concise rule: {marker}")
+    for alias in LEGACY_ALIASES:
+        record = aliases.get(alias)
+        if not isinstance(record, dict):
+            problems.append(f"legacy alias missing: {alias}")
+            continue
+        if record.get("load_components") != []:
+            problems.append(f"legacy alias loads components: {alias}")
+        if record.get("create_runtime_artifact") is not False:
+            problems.append(f"legacy alias creates runtime artifact: {alias}")
+        if record.get("user_confirmation") is not False:
+            problems.append(f"legacy alias requires confirmation: {alias}")
 
-    for marker in REMOVED_METHOD_MODULES + REMOVED_COMPLEXITY_MARKERS:
-        if marker in wizard:
-            problems.append(f"Wizard retains removed method/control marker: {marker}")
+    parser = load_parser()
+    direct = parser.parse_activation_text("$wuyong-task-wizard 修复单文件")
+    if direct.get("requested_modifiers") != []:
+        problems.append("ordinary Direct Execution unexpectedly selected a modifier")
+    if direct.get("runtime_artifact_created") is not False:
+        problems.append("ordinary Direct Execution created a runtime artifact")
+    for alias in LEGACY_ALIASES:
+        result = parser.parse_activation_text(f"${alias} 修复问题")
+        if alias not in (result.get("legacy_aliases") or []):
+            problems.append(f"parser did not normalize legacy alias: {alias}")
+        if result.get("runtime_artifact_created") is not False:
+            problems.append(f"parser created artifact during alias normalization: {alias}")
+        records = result.get("normalization_records") or []
+        if any(record.get("loaded_components") for record in records):
+            problems.append(f"parser loaded retired component: {alias}")
 
-    for marker in (
-        "legacy_request: superpowers",
-        "normalized_to: wizard-strict-execution",
-        "external_provider_called: false",
-        "Superpowers 支持已移除",
-    ):
-        if marker not in legacy:
-            problems.append(f"legacy normalization missing: {marker}")
-
-    for marker in ("结果", "主要修改", "验证结果", "剩余风险"):
-        if marker not in template + wizard:
-            problems.append(f"default output contract missing: {marker}")
+    loop = parser.parse_activation_text("$wuyong-loop-task 修复问题")
+    if "bounded-recovery" not in (loop.get("requested_modifiers") or []):
+        problems.append("loop alias did not normalize to bounded-recovery")
+    if loop.get("runtime") != "wuyong-workflow-runtime":
+        problems.append("loop alias did not select workflow runtime")
 
     if problems:
         print("FAIL task-wizard-selftest")
         for problem in problems:
             print(f"- {problem}")
         return 1
-    print("PASS task-wizard-selftest")
+    print("PASS task-wizard-selftest: six responsibilities, Direct zero-load, legacy aliases")
     return 0
 
 

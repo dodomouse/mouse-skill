@@ -1,0 +1,55 @@
+{
+  "schema_version": "wuyong-frontend-business-semantics/v1",
+  "controls": [{
+    "control_id": 17,
+    "page_route": ["/orders"],
+    "component": {"id": "order-filter"},
+    "control_label": "Search",
+    "control_type": "button",
+    "locator_hint": "role=button[name=Search]",
+    "business_meaning": "Apply filters",
+    "business_object": "orders",
+    "user_action": "left click",
+    "preconditions": "Orders page is visible",
+    "expected_result": "Rows update",
+    "related_api_or_state": "GET /api/orders",
+    "source_evidence": "code-map://search",
+    "confidence": {"value": "verified"}
+  }],
+  "manual_testcase_mappings": [{
+    "mapping_id": ["mapping-17"],
+    "source": "tests/orders.md",
+    "original_step": "Press Search",
+    "interpreted_business_intent": "Apply filters",
+    "target_page": "/orders",
+    "target_control": 17,
+    "action": "left_click",
+    "input": [],
+    "assertion": "Rows update",
+    "gap": {},
+    "source_evidence": "test://orders",
+    "confidence": ["verified"]
+  }],
+  "click_paths": [{
+    "path_id": 1,
+    "scenario": "Filter orders",
+    "actor": "operator",
+    "business_goal": "Find orders",
+    "preconditions": "Orders page is visible",
+    "navigation_path": ["Open /orders"],
+    "status": {"value": "verified"},
+    "steps": [{
+      "step_no": true,
+      "instruction": "Click Search",
+      "locator_hint": "role=button[name=Search]",
+      "input_mode": {"mode": "left_click"},
+      "input_data": [],
+      "wait_condition": "Rows update",
+      "expected_result": "Rows update",
+      "evidence": "test://orders",
+      "execution_mode": ["browser_action"],
+      "authorization_status": ["ordinary_browser_policy"],
+      "executable_action": {"action": "click"}
+    }]
+  }]
+}

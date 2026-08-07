@@ -1,10 +1,4 @@
 # wuyong-task-context Templates
 
-Templates used by `scripts/tool.py` and by wizard output:
-
-- `task-record.schema.json`
-- `run-record.schema.json`
-- `task-card-template.md`
-- `resume-card-template.md`
-- `task-kb-template.md`
-- `closeout-footer-template.md`
+Only `resume-load-plan.schema.json` remains. Canonical snapshot and workflow state schemas are owned
+by their deterministic implementations; no task-card, run-record, queue, or closeout facade is generated.

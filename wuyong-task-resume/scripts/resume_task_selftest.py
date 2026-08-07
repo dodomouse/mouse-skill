@@ -28,6 +28,7 @@ CHECKPOINT_DRIVER_RELATIVE = Path(
 WORKFLOW_BRIDGE_RELATIVE = Path(
     "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py"
 )
+ROUTE_ENGINE_RELATIVE = Path("scripts/wuyong_route_engine.py")
 
 
 def check(condition: bool, message: str) -> None:
@@ -43,6 +44,8 @@ def poison_environment() -> dict[str, str]:
     environment["TASK_CONTEXT_ROOT"] = str(poison_root / "task-context")
     environment["WUYONG_TASK_CONTEXT_ROOT"] = str(poison_root / "wuyong-task-context")
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    environment["PYTHONIOENCODING"] = "utf-8"
+    environment["PYTHONUTF8"] = "1"
     return environment
 
 
@@ -58,6 +61,8 @@ def run_command(
         check=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="strict",
         env=poison_environment(),
         timeout=timeout,
     )
@@ -134,31 +139,36 @@ def write_json(path: Path, value: dict[str, Any]) -> None:
 
 
 def managed_route() -> dict[str, Any]:
-    return {
-        "status": "ok",
-        "primary_route_id": "large-playdown",
-        "execution_mode": "managed-workflow",
-        "workflow_control_required": True,
-        "workflow_control_gate_status": "pending-admission",
-        "task_persistence_required": True,
-        "runtime_artifacts": "project-local-on-admission",
-        "policy_decision": {
-            "decision": "allow",
-            "authorization_source": "explicit-user-engineering-request",
-            "scope": "current-repository-only",
-        },
-        "authorization_source": "explicit-user-engineering-request",
-        "authorization_scope": "current-repository-only",
-        "execution_decision": {"mode": "managed"},
-        "required_route_skills": ["wuyong-workflow-runtime"],
-        "required_contract_fields": ["goal", "verification"],
-        "can_write_by_default": False,
-    }
+    route = run_json(
+        [
+            sys.executable,
+            str(INSTALL_ROOT / ROUTE_ENGINE_RELATIVE),
+            "--user-text",
+            "$wuyong-workflow-runtime",
+        ],
+        cwd=INSTALL_ROOT,
+    )
+    check(
+        route.get("primary_route_id") == "managed-workflow",
+        "route primary id is not managed-workflow",
+    )
+    check(route.get("execution_mode") == "managed-workflow", "route is not managed")
+    check(route.get("workflow_control_required") is True, "workflow gate is missing")
+    check(route.get("task_persistence_required") is True, "persistence gate is missing")
+    for retired in (
+        "execution_decision",
+        "required_contract_fields",
+        "workflow_control_gate_status",
+        "authorization_source",
+        "authorization_scope",
+    ):
+        check(retired not in route, f"retired route field restored: {retired}")
+    return route
 
 
-def slice_contract(slice_id: str) -> dict[str, Any]:
+def managed_admission_contract(admission_id: str) -> dict[str, Any]:
     return {
-        "slice_id": slice_id,
+        "admission_id": admission_id,
         "primary_goal": "验证项目本地只读恢复别名",
         "primary_output": "canonical v4 current snapshot",
         "allowed_reads": ["codex_context"],
@@ -179,10 +189,32 @@ def workflow_intent() -> dict[str, Any]:
         "task_kind": "code-analysis",
         "readonly": True,
         "independent_work_unit_count": 2,
-        "canonical_habit_resolution": {
-            "canonical_habit_skill": "wuyong-habit",
-            "habit_profile": "lite",
-        },
+        "materialized_work_units": [
+            {
+                "work_unit_id": "read-current-snapshot",
+                "depends_on": [],
+                "allowed_paths": ["codex_context"],
+                "no_touch_paths": [".git"],
+                "acceptance": ["canonical current snapshot is read securely"],
+                "verification": ["snapshot integrity and CAS bindings validate"],
+                "owner": "resume-selftest",
+                "budget": "read-only",
+                "resource_class": "readonly",
+                "status": "ready",
+            },
+            {
+                "work_unit_id": "verify-resume-alias",
+                "depends_on": ["read-current-snapshot"],
+                "allowed_paths": ["codex_context"],
+                "no_touch_paths": [".git"],
+                "acceptance": ["alias returns the exact current revision"],
+                "verification": ["resume alias integration self-test passes"],
+                "owner": "resume-selftest",
+                "budget": "read-only",
+                "resource_class": "readonly",
+                "status": "blocked",
+            },
+        ],
     }
 
 
@@ -196,7 +228,7 @@ def checkpoint_candidate(
         "goal": "验证工程本地 canonical v4 恢复",
         "status": "in_progress",
         "phase": "execution",
-        "route": "large-playdown",
+        "route": "managed-workflow",
         "scope": {
             "allowed_root": ".",
             "allowed_files": ["README.md"],
@@ -296,11 +328,11 @@ def create_admission(
     task_id: str,
     workflow_bridge: Path,
 ) -> tuple[dict[str, Any], str]:
-    slice_id = f"slice-{task_id}"
-    slice_path = fixture_root / f"{task_id}-slice.json"
+    admission_id = f"admission-{task_id}"
+    admission_contract_path = fixture_root / f"{task_id}-managed-admission.json"
     intent_path = fixture_root / f"{task_id}-intent.json"
     route_path = fixture_root / f"{task_id}-route.json"
-    write_json(slice_path, slice_contract(slice_id))
+    write_json(admission_contract_path, managed_admission_contract(admission_id))
     write_json(intent_path, workflow_intent())
     write_json(route_path, managed_route())
     admission = run_json(
@@ -310,8 +342,8 @@ def create_admission(
             "--format",
             "json",
             "admit-route",
-            "--slice-contract",
-            str(slice_path),
+            "--admission-contract",
+            str(admission_contract_path),
             "--intent",
             str(intent_path),
             "--route-packet",
@@ -330,7 +362,7 @@ def create_admission(
         == "contract-required",
         f"fixture admission was not contract-required: {admission}",
     )
-    return admission, slice_id
+    return admission, admission_id
 
 
 def write_workflow_state(
@@ -371,7 +403,7 @@ def checkpoint_v4(
     expected_revision: int | None = None,
     expected_digest: str | None = None,
 ) -> dict[str, Any]:
-    admission, slice_id = create_admission(
+    admission, admission_id = create_admission(
         fixture_root=fixture_root,
         implementation_root=implementation_root,
         project_slug=project_slug,
@@ -381,7 +413,7 @@ def checkpoint_v4(
     state_relative_path, state_sha256 = write_workflow_state(
         implementation_root,
         task_id=task_id,
-        slice_id=slice_id,
+        slice_id=admission_id,
     )
     command = [
         sys.executable,
@@ -560,29 +592,6 @@ def test_real_v4_resume() -> None:
     workflow_bridge = INSTALL_ROOT / WORKFLOW_BRIDGE_RELATIVE
     for path in (canonical, checkpoint_driver, workflow_bridge):
         check(path.is_file(), f"missing sibling integration tool: {path}")
-
-    if os.name != "posix":
-        with tempfile.TemporaryDirectory(
-            prefix="wuyong-task-resume-unsupported-"
-        ) as raw_temp:
-            project = Path(raw_temp) / "project"
-            (project / "codex_context").mkdir(parents=True)
-            unsupported = run_wrapper(
-                WRAPPER,
-                project.resolve(),
-                "unsupported-project",
-                "list",
-            )
-            check(
-                unsupported.returncode != 0,
-                "unsupported secure snapshot platform unexpectedly resumed",
-            )
-            check(
-                "unsupported secure snapshot platform"
-                in unsupported.stderr.casefold(),
-                f"unsupported-platform reason missing: {unsupported.stderr}",
-            )
-        return
 
     with tempfile.TemporaryDirectory(
         prefix="wuyong-task-resume-integration-"
@@ -777,6 +786,56 @@ def test_real_v4_resume() -> None:
         )
 
 
+def test_real_checkpoint_rejects_policy_tamper() -> None:
+    checkpoint_driver = INSTALL_ROOT / CHECKPOINT_DRIVER_RELATIVE
+    workflow_bridge = INSTALL_ROOT / WORKFLOW_BRIDGE_RELATIVE
+    with tempfile.TemporaryDirectory(
+        prefix="wuyong-task-resume-negative-integration-"
+    ) as raw_temp:
+        fixture_root = Path(raw_temp).resolve()
+        project = fixture_root / "project"
+        project.mkdir()
+        project_slug = "negative-project"
+        task_id = "negative-task"
+        admission, _ = create_admission(
+            fixture_root=fixture_root,
+            implementation_root=project,
+            project_slug=project_slug,
+            task_id=task_id,
+            workflow_bridge=workflow_bridge,
+        )
+        tampered_route = managed_route()
+        policy = tampered_route.get("policy_decision")
+        check(isinstance(policy, dict), "real route policy is not an object")
+        policy["decision"] = "block"
+        rejected = run_command(
+            [
+                sys.executable,
+                str(checkpoint_driver),
+                "--implementation-root",
+                str(project),
+                "--project-slug",
+                project_slug,
+                "--route-json",
+                json.dumps(tampered_route, ensure_ascii=False),
+                "--admission-json",
+                json.dumps(admission, ensure_ascii=False),
+                "--event",
+                "policy-tamper-selftest",
+                "--task-id",
+                task_id,
+            ],
+            cwd=project,
+        )
+        check(rejected.returncode == 3, "tampered route was not policy-blocked")
+        check(
+            "route-policy-decision-not-allow" in rejected.stderr,
+            f"tampered route rejection reason missing: {rejected.stderr}",
+        )
+        check(not (project / "codex_context").exists(), "rejection created context")
+        check(not (project / "codex_artifact").exists(), "rejection created artifact")
+
+
 def main() -> int:
     required = [
         SKILL_ROOT / "SKILL.md",
@@ -815,6 +874,7 @@ def main() -> int:
 
     test_wrapper_delegation_and_boundaries()
     test_real_v4_resume()
+    test_real_checkpoint_rejects_policy_tamper()
     print("PASS: wuyong-task-resume canonical v4 read-only alias contract")
     return 0
 

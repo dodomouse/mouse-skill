@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-07-27T04:53:06Z",
+    "last_synced_at": "2026-08-06T23:29:43Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,12 +20,12 @@
     ],
     "mode": "manual",
     "source_hashes": {
-      "aggregate": "sha256:45816dd40790e6ca3f4b839cb302c7de3d217c71123c63d4ec57cb41a02d2b6c",
+      "aggregate": "sha256:48821953483388b49effa9ccdfd3bec3c9254840d2d8e921e4450195a3308697",
       "algorithm": "sha256",
       "files": {
-        "wuyong-task-resume/README.md": "sha256:5f7474c9287da9ca3340d763effcd65eeabb7b900dcaf8ca30554f2f514a9e51",
-        "wuyong-task-resume/SKILL.md": "sha256:35d995551d7f3cc0a8cc2b1b36bbe02444d6e09edd39e9e71436e563fb26832e",
-        "wuyong-task-resume/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
+        "wuyong-task-resume/README.md": "sha256:54ea3732cf46bdfad64ca0ecb402ce2a4d741b54e0fff3e5655c85226a9a490e",
+        "wuyong-task-resume/SKILL.md": "sha256:b60a5751e29b4fdb33d1ab6e3b38c3f134bb5772ae6e448c527d7467a8c392aa",
+        "wuyong-task-resume/VERSION": "sha256:88930bd051d214a973581b9492a5ca110aea3fdd5dc65a68bc444b6173877bbd",
         "wuyong-task-resume/scripts/install.ps1": "sha256:89fdafcb6c1dd5d952dbecdede62f49be78daf5c6b462e1cba7919624b1335c5",
         "wuyong-task-resume/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-task-resume/scripts/linux/install.sh": "sha256:b42d2c9f3101b8a74ce9a47339d2a7058762af708c69a9c5f5837664f99efe94",
@@ -33,7 +33,7 @@
         "wuyong-task-resume/scripts/macos/install.sh": "sha256:92c9f30b41e5fed9cab7e8d55b1debc35028dee258d7a491ab52d8d87e57ddcc",
         "wuyong-task-resume/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-task-resume/scripts/resume_task.py": "sha256:a94cf5c7a4a3cf112caa014b2a463de23b5e442976ba945e9e9bbc863c175072",
-        "wuyong-task-resume/scripts/resume_task_selftest.py": "sha256:28e008436f85ed9a6868de05f7f22d7f78cc93bb8572217ccf46f576d8a2d2aa",
+        "wuyong-task-resume/scripts/resume_task_selftest.py": "sha256:35339f410e1cf1ad99b597b7cb0ed94a8a5c4fa9c2841f983667e686a20fc0a1",
         "wuyong-task-resume/scripts/self-test.ps1": "sha256:1b2bb592badc9601827bfbe25cde37c306acc77aa224cd371bdf21ca2418f691",
         "wuyong-task-resume/scripts/self-test.sh": "sha256:89bae13c81541c01c8d7c3e7a5740bc1ac0b727155ae4bdaf518b783e2380426",
         "wuyong-task-resume/scripts/windows/install.ps1": "sha256:a5400f2390997b38e11538bbe7aa9bcf1c25746ee26d5eb0dcb4db5d117fd49d",
@@ -50,7 +50,7 @@
       "历史验证状态必须由恢复后的 Wizard preflight 检查当前环境 drift。",
       "project_slug 必须来自当前 Wizard route/checkpoint identity 或用户显式输入，不得扫描或猜测。",
       "省略 task_id 时不得按时间猜测；多个未完成任务必须要求显式选择。",
-      "Windows 与缺少 POSIX dir_fd、O_NOFOLLOW、directory flock 或 anchored replace 的平台当前必须 blocked，不得弱化 fallback。"
+      "macOS/Linux 使用 POSIX anchored storage；Windows 使用 verified-parent handles、reparse rejection、named mutex 与 handle-based atomic replace。只有缺少对应安全原语的平台必须 blocked，不得弱化 fallback。"
     ]
   },
   "risk": {
@@ -102,7 +102,6 @@
         "wuyong-task-resume [task_id]"
       ]
     },
-    "prompt_packs": [],
     "public_menu_visible": false,
     "public_modifier": false,
     "references": [],
@@ -131,7 +130,6 @@
       "snapshot save inside the read-only alias",
       "unsafe platform fallback without anchored handles"
     ],
-    "habit_mode_requirement": "none",
     "intent_signatures": [
       "$wuyong-task-resume",
       "恢复当前工程任务",
@@ -143,7 +141,7 @@
       "用户要求恢复原生 Codex transcript 或原生 /resume 会话。",
       "当前工程没有 codex_context。",
       "用户只是开始一个没有项目快照的新任务。",
-      "当前平台缺少 POSIX secure snapshot 原语；此时必须 blocked，不得降级恢复。"
+      "当前平台缺少 POSIX 或 Windows secure snapshot adapter 所需原生安全原语；此时必须 blocked，不得降级恢复。"
     ],
     "when_to_use": [
       "用户显式调用 wuyong-task-resume。",
@@ -163,7 +161,7 @@
       "version_file": "wuyong-task-resume/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1"
+    "version": "0.2"
   },
   "validation": {
     "commands": [

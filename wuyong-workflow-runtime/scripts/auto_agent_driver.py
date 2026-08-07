@@ -77,7 +77,7 @@ def fail(status: str, code: str, message: str, fmt: str, recoverability: str = "
 
 
 def policy_path(runtime_root: Path) -> Path:
-    return runtime_root / "workflowd" / "agent-driver-policy.json"
+    return runtime_root / "host-agent-adapter" / "agent-driver-policy.json"
 
 
 def load_policy(runtime_root: Path) -> dict[str, Any]:
@@ -168,7 +168,7 @@ def validate_result(
 
 def safe_command(
     template: Any,
-    prompt: Path,
+    dispatch_input: Path,
     expected_result: Path,
     result_schema: str,
     expected_binding: dict[str, str] | None = None,
@@ -179,7 +179,7 @@ def safe_command(
     if not isinstance(command, list) or not command:
         return None
     values = {
-        "prompt": str(prompt),
+        "dispatch_input": str(dispatch_input),
         "expected_result": str(expected_result),
         "result_schema": result_schema,
     }
@@ -204,7 +204,7 @@ def safe_command(
 
 def prepare_template(
     policy: dict[str, Any],
-    prompt: Path,
+    dispatch_input: Path,
     expected_result: Path,
     result_schema: str,
     expected_binding: dict[str, str] | None = None,
@@ -245,7 +245,7 @@ def prepare_template(
     binding["spawn_call_id"] = spawn_call_id
     command = safe_command(
         templates[0],
-        prompt,
+        dispatch_input,
         expected_result,
         result_schema,
         binding,
@@ -270,7 +270,7 @@ def prepare_template(
 
 def run_template(
     policy: dict[str, Any],
-    prompt: Path,
+    dispatch_input: Path,
     expected_result: Path,
     result_schema: str,
     runtime_root: Path,
@@ -281,7 +281,7 @@ def run_template(
 ) -> dict[str, Any]:
     prepared = prepare_template(
         policy,
-        prompt,
+        dispatch_input,
         expected_result,
         result_schema,
         expected_binding,
@@ -309,7 +309,7 @@ def run_template(
         timeout=timeout,
         check=False,
     )
-    log_path = runtime_root / "workflowd" / "agent-driver-last-run.json"
+    log_path = runtime_root / "host-agent-adapter" / "agent-driver-last-run.json"
     write_json(
         log_path,
         {
@@ -373,8 +373,8 @@ def expected_binding_from_args(args: argparse.Namespace) -> dict[str, str]:
     }
 
 
-def prepare_prompt(args: argparse.Namespace) -> dict[str, Any]:
-    prompt = Path(args.prompt).resolve()
+def prepare_dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    dispatch_input = Path(args.dispatch_input).resolve()
     expected_result = Path(args.expected_result).resolve()
     runtime_root = Path(args.runtime_root).resolve()
     runtime_root.mkdir(parents=True, exist_ok=True)
@@ -394,19 +394,19 @@ def prepare_prompt(args: argparse.Namespace) -> dict[str, Any]:
             "recoverability": "choose-supported-schema",
             "verified_completion": False,
         }
-    if not prompt.exists():
+    if not dispatch_input.exists():
         return {
             "status": "agent_execution_blocked",
-            "error_code": "prompt_missing",
-            "message": str(prompt),
-            "recoverability": "emit-prompt-first",
+            "error_code": "dispatch_input_missing",
+            "message": str(dispatch_input),
+            "recoverability": "prepare-dispatch-input-first",
             "verified_completion": False,
         }
     if args.driver == "dry-run":
         return {
             "status": "dry_run",
             "would_spawn": True,
-            "prompt": str(prompt),
+            "dispatch_input": str(dispatch_input),
             "expected_result": str(expected_result),
             "result_schema": args.result_schema,
             "driver": args.driver,
@@ -428,7 +428,7 @@ def prepare_prompt(args: argparse.Namespace) -> dict[str, Any]:
             "error_code": "auto_host_backend_missing",
             "message": "No real host agent execution backend is configured; same-session role play is not evidence.",
             "recoverability": "configure-auto-agent-driver-or-use-host-delegation",
-            "prompt": str(prompt),
+            "dispatch_input": str(dispatch_input),
             "expected_result": str(expected_result),
             "result_schema": args.result_schema,
             "driver": args.driver,
@@ -437,15 +437,15 @@ def prepare_prompt(args: argparse.Namespace) -> dict[str, Any]:
         }
     return prepare_template(
         load_policy(runtime_root),
-        prompt,
+        dispatch_input,
         expected_result,
         args.result_schema,
         expected_binding_from_args(args),
     )
 
 
-def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
-    prompt = Path(args.prompt).resolve()
+def run_dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    dispatch_input = Path(args.dispatch_input).resolve()
     expected_result = Path(args.expected_result).resolve()
     runtime_root = Path(args.runtime_root).resolve()
     runtime_root.mkdir(parents=True, exist_ok=True)
@@ -465,19 +465,19 @@ def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
             "recoverability": "choose-supported-schema",
             "verified_completion": False,
         }
-    if not prompt.exists():
+    if not dispatch_input.exists():
         return {
             "status": "agent_execution_blocked",
-            "error_code": "prompt_missing",
-            "message": str(prompt),
-            "recoverability": "emit-prompt-first",
+            "error_code": "dispatch_input_missing",
+            "message": str(dispatch_input),
+            "recoverability": "prepare-dispatch-input-first",
             "verified_completion": False,
         }
     if args.driver == "dry-run":
         return {
             "status": "dry_run",
             "would_spawn": True,
-            "prompt": str(prompt),
+            "dispatch_input": str(dispatch_input),
             "expected_result": str(expected_result),
             "result_schema": args.result_schema,
             "driver": args.driver,
@@ -499,7 +499,7 @@ def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
             "error_code": "auto_host_backend_missing",
             "message": "No real host agent execution backend is configured; same-session role play is not evidence.",
             "recoverability": "configure-auto-agent-driver-or-use-host-delegation",
-            "prompt": str(prompt),
+            "dispatch_input": str(dispatch_input),
             "expected_result": str(expected_result),
             "result_schema": args.result_schema,
             "driver": args.driver,
@@ -520,14 +520,14 @@ def run_prompt(args: argparse.Namespace) -> dict[str, Any]:
                 if runtime_agent_id and spawn_call_id
                 else "prepared_agent_identity_required"
             ),
-            "message": "run-prompt requires exactly one prepared runtime_agent_id or spawn_call_id",
-            "recoverability": "prepare-prompt-before-run-prompt",
+            "message": "run-dispatch requires exactly one prepared runtime_agent_id or spawn_call_id",
+            "recoverability": "prepare-dispatch-before-run-dispatch",
             "verified_completion": False,
         }
     expected_binding = expected_binding_from_args(args)
     return run_template(
         load_policy(runtime_root),
-        prompt,
+        dispatch_input,
         expected_result,
         args.result_schema,
         runtime_root,
@@ -549,30 +549,30 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="auto_agent_driver.py")
     parser.add_argument("--format", choices=("json", "text"), default="json")
     sub = parser.add_subparsers(dest="cmd")
-    for command in ("prepare-prompt", "run-prompt"):
-        prompt_command = sub.add_parser(command)
-        prompt_command.add_argument("--prompt", required=True)
-        prompt_command.add_argument("--expected-result", required=True)
-        prompt_command.add_argument(
+    for command in ("prepare-dispatch", "run-dispatch"):
+        dispatch_command = sub.add_parser(command)
+        dispatch_command.add_argument("--dispatch-input", required=True)
+        dispatch_command.add_argument("--expected-result", required=True)
+        dispatch_command.add_argument(
             "--result-schema",
             choices=sorted(SCHEMAS),
             required=True,
         )
-        prompt_command.add_argument("--driver", choices=sorted(DRIVERS), required=True)
-        prompt_command.add_argument("--runtime-root", required=True)
-        prompt_command.add_argument("--expected-run-id", default="")
-        prompt_command.add_argument("--expected-spawn-request-id", default="")
-        prompt_command.add_argument("--expected-assignment-id", default="")
-        prompt_command.add_argument("--expected-work-unit-id", default="")
-        prompt_command.add_argument("--expected-result-reference", default="")
-        prompt_command.add_argument("--expected-runtime-agent-id", default="")
-        prompt_command.add_argument("--expected-spawn-call-id", default="")
+        dispatch_command.add_argument("--driver", choices=sorted(DRIVERS), required=True)
+        dispatch_command.add_argument("--runtime-root", required=True)
+        dispatch_command.add_argument("--expected-run-id", default="")
+        dispatch_command.add_argument("--expected-spawn-request-id", default="")
+        dispatch_command.add_argument("--expected-assignment-id", default="")
+        dispatch_command.add_argument("--expected-work-unit-id", default="")
+        dispatch_command.add_argument("--expected-result-reference", default="")
+        dispatch_command.add_argument("--expected-runtime-agent-id", default="")
+        dispatch_command.add_argument("--expected-spawn-call-id", default="")
     args = parser.parse_args(argv)
     try:
-        if args.cmd == "prepare-prompt":
-            return emit(prepare_prompt(args), args.format)
-        if args.cmd == "run-prompt":
-            return emit(run_prompt(args), args.format)
+        if args.cmd == "prepare-dispatch":
+            return emit(prepare_dispatch(args), args.format)
+        if args.cmd == "run-dispatch":
+            return emit(run_dispatch(args), args.format)
     except subprocess.TimeoutExpired:
         return fail("agent_execution_failed", "agent_command_timeout", "agent command timed out", args.format, "increase-timeout-or-fix-driver")
     except Exception as exc:  # noqa: BLE001 - CLI boundary.

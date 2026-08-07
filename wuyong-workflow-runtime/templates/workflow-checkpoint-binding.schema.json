@@ -8,7 +8,7 @@
     "binding_schema_version",
     "workflow_id",
     "run_id",
-    "slice_id",
+    "admission_id",
     "workflow_control_status",
     "checkpoint_admission_sha256"
   ],
@@ -24,7 +24,7 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
     },
-    "slice_id": {
+    "admission_id": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
     },

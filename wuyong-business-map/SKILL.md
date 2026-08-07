@@ -20,18 +20,24 @@ description: 业务知识治理：维护 source registry、claim-source、ontolo
 ```yaml
 source_id:
 title:
+source_type:
+source_scope: public | internal | restricted
 url:
-publisher:
+owner_or_vendor:
 published_at:
-retrieved_at:
-access_scope: public | internal_only | restricted
-usage_scope:
-status: verified | partial | failed | review_required
+captured_at:
+usage_scope: public_output_allowed | internal_only | reference_only | do_not_quote
+evidence_level:
+review_status: draft | review_required | reviewed | deprecated | conflict
+fetch_status: fetched | partial | failed | local_read | manual_input | unknown
 ```
 
-参数、能力、兼容性、性能、成本、限制、承诺、法规与标准结论必须经过 claim-source 映射。无法确认的 claim 标记 `review_required|unverified`；public 输出不得引用 internal_only、restricted、failed 或未授权 source。
+参数、能力、兼容性、性能、成本、限制、承诺、法规与标准结论必须经过 claim-source 映射。无法确认的 claim 标记 `review_status: review_required`；public 输出不得引用 `usage_scope: internal_only`、`source_scope: restricted`、`fetch_status: failed` 或未授权 source。
 
 No-vendor：外部项目、网页、文章与工具只进入 source metadata、short summary、claim/adoption matrix；不得复制第三方源码、长正文、prompt、dashboard、plugin metadata、安装器、私有格式或受限内容。dashboard/explorer 只是投影，不是事实源。
+
+External Reference Intake 已合入本 skill。`scripts/external_reference_validate.py` 复用 canonical
+source/claim linters，并只对 adoption extension 与 No-vendor 边界增加确定性校验；不再加载独立 intake module。
 
 ## 输入与边界
 
@@ -94,7 +100,12 @@ source 是出处，claim 是可审查陈述，ontology 定义类型与关系，k
 6. Graph build：从 source、claim、page、ontology 与 index 派生 nodes/edges/manifest。
 7. Graph validate：检查 JSONL、类型、引用、来源追溯、权限边界与 manifest 覆盖。
 8. Document/output：列出 sources、claims、review_required、excluded content 与验证缺口。
-9. Closeout：运行确定性脚本，给出 `pass|partial|blocked|unverified`、residual risk 与 next action。
+9. Result validation：运行 source/claim/graph validator，按真实结果给出 `pass|partial|blocked|unverified`、证据链接和 residual risk。
+
+前端业务映射同样由本 skill 治理。Code Map 提供 route/page/component/control 的源码候选；本
+skill 使用 `wuyong-frontend-business-semantics/v1` 记录控件业务含义、业务对象、预期结果、手册/测试
+映射和带 `navigation_path` 的 click paths。右键、context menu、secondary click 与桌面 hotkey 必须保持
+`manual_only` 和 `blocked_until_explicit_desktop_input_authorization`。
 
 ## 状态与输出
 
@@ -108,9 +119,10 @@ source 是出处，claim 是可审查陈述，ontology 定义类型与关系，k
 
 ## 组合与按需读取
 
-`wuyong-code-map` 可提供代码结构候选；`wuyong-frontend-business-map` 可提供前端候选；evidence、knowledge、policy、verification、change-impact modules 按 route lazy-load。本 skill 不复制这些模块的 authority。
+`wuyong-code-map` 提供代码结构和前端源码拓扑候选；Artifact Provenance、Policy 与 Verification
+按需消费结果。本 skill 不复制这些能力的 authority，也不加载已删除的 frontend/external facade。
 
-需要细则时读取 `references/source-registry-rules.md`、`references/claim-source-rules.md`、`references/ontology-rules.md`、`references/graph-build-rules.md`、`references/graph-validation-rules.md`、`references/verification-gap-rules.md`、`references/output-format-policy.md`。
+需要细则时读取 `references/source-registry-rules.md`、`references/claim-source-rules.md`、`references/ontology-rules.md`、`references/graph-build-rules.md`、`references/graph-validation-rules.md`、`references/verification-gap-rules.md`、`references/output-format-policy.md`、`references/external-reference-intake.md`、`references/frontend-business-semantics.md`。
 
 版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`。
 

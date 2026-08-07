@@ -12,7 +12,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "0.17",
+    "version": "0.19",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
@@ -21,38 +21,27 @@
     }
   },
   "scheduling": {
-    "activation_priority": "required",
+    "activation_priority": "on-admission",
     "compatible_skills": [
       "wuyong-task-wizard",
       "wuyong-workflow-runtime",
       "wuyong-task-resume"
     ],
     "conflicting_skills": [],
-    "habit_mode_requirement": "wuyong-habit-lite",
     "intent_signatures": [
-      "Managed Workflow admission 后需要 project-local current snapshot",
-      "恢复已持久化的 Managed Workflow，并校验 project/task binding、revision、digest 和 workspace drift",
-      "显式 legacy task-context compatibility"
+      "admitted Managed Workflow requires a project-local canonical snapshot",
+      "project Resume alias validates canonical snapshot, CAS and workspace drift"
     ],
-    "menu_branches": [
-      "bugfix",
-      "code-analysis",
-      "healthcheck",
-      "large-playdown",
-      "small-task",
-      "takeover"
-    ],
+    "menu_branches": ["managed-workflow", "project-resume"],
     "when_not_to_use": [
-      "Direct Execution 不加载本 module，也不创建 codex_context / codex_artifact",
-      "control-only 或 blocked Workflow Admission 必须保持零写",
-      "large-playdown、takeover 或其他 route 名称本身不构成持久化授权",
-      "用户只是询问公开入口时不要要求选择 wuyong-task-context",
-      "该能力与当前任务无关"
+      "Direct Execution remains zero persistence and allocates no task id",
+      "control-only, blocked or not-admitted workflow",
+      "standalone queue, task-number, lease or correction lifecycle"
     ],
     "when_to_use": [
-      "仅在 Wizard 已选择 Managed Workflow、admission 返回 contract-required 或 full-runtime、task_persistence_required=true 且 Path/Policy 边界可写后加载",
-      "为 admitted Managed Workflow 保存或恢复 <IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md",
-      "用户显式请求旧六位 task index、lease 或 standalone 命令的 legacy compatibility"
+      "only after Managed Workflow admission and project-local Path/Policy authorization",
+      "save or resume the sole project-local current-context.md snapshot",
+      "resolve or initialize project-local runtime roots without allocating a task id"
     ],
     "public_discoverable": false,
     "load_policy": "lazy-internal-route"
@@ -61,12 +50,9 @@
     "canonical_internal_name": "wuyong-task-context",
     "direct_activation": {
       "allowed": false,
-      "reason": "not directly activated; routed by wuyong-task-wizard",
+      "reason": "routed only by Wizard, Workflow Runtime or Resume",
       "syntax": []
     },
-    "prompt_packs": [
-      "prompt-packs/task-context.md"
-    ],
     "public_menu_visible": false,
     "references": [
       "wuyong-task-wizard/internal-modules/wuyong-task-context/references/README.md",
@@ -74,9 +60,9 @@
       "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lease-protocol.md",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lifecycle.md",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/references/resume-protocol.md",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/resume-load-plan.md",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/references/safety-boundary-policy.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/storage-layout.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/task-id-policy.md"
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/references/storage-layout.md"
     ],
     "selftests": [
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/linux/self-test.sh",
@@ -84,40 +70,25 @@
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.ps1",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows/self-test.ps1",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/expected/README.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/fixtures/README.md"
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/resume_load_plan_selftest.py",
+      "scripts/run_task_context_selftest.py",
+      "test/test_project_context_snapshot.py"
     ],
     "templates": [
       "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/README.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/closeout-footer-template.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/resume-card-template.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/run-record.schema.json",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-card-template.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-kb-template.md",
-      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-record.schema.json"
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/resume-load-plan.schema.json"
     ],
-    "wizard_branches": [
-      "healthcheck",
-      "bugfix",
-      "code-analysis",
-      "small-task",
-      "large-playdown",
-      "takeover"
-    ],
+    "wizard_branches": ["managed-workflow", "project-resume", "resume"],
     "public_discoverable": false,
     "direct_activation_allowed": false,
-    "invoked_by": [
-      "wuyong-task-wizard",
-      "wuyong-workflow-runtime",
-      "wuyong-task-resume"
-    ]
+    "invoked_by": ["wuyong-task-wizard", "wuyong-workflow-runtime", "wuyong-task-resume"]
   },
   "risk": {
     "forbidden_operations": [
       "force push",
-      "forbidden: git reset --hard without explicit authorization",
-      "forbidden: git clean -fdx without impact review",
-      "raw evidence in Markdown-only context"
+      "repository-external context or artifact root",
+      "raw evidence in Markdown context",
+      "standalone task queue or lease mutation"
     ],
     "may_access_credentials": false,
     "may_access_network": false,
@@ -125,32 +96,28 @@
     "may_push": false,
     "raw_evidence_policy": "markdown-summary-only",
     "reads": [
-      "MODULE.md",
-      "VERSION",
-      "README.md",
-      "references/",
-      "templates/",
-      "<IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md",
-      "TASK_CONTEXT_ROOT only for explicit legacy compatibility"
+      "canonical project-local snapshot",
+      "bound workflow state",
+      "artifact links and minimal resume manifest"
     ],
     "requires_user_confirmation": [
-      "真实写入 allowed paths 前需用户确认或已有任务授权"
+      "project-local runtime-root write requires existing Managed Workflow admission and Path/Policy authorization"
     ],
     "risk_level": "medium",
     "runs_commands": true,
     "uses_git": false,
     "writes": [
-      "admitted Managed Workflow 的唯一 project-local snapshot/current-context.md",
-      "显式 legacy compatibility 授权的 task/context/artifact/knowledge paths"
+      "admitted Managed Workflow canonical project-local snapshot",
+      "project-local codex_context and codex_artifact root directories on explicit initialization"
     ]
   },
   "validation": {
     "commands": [
-      "bash wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh"
+      "python3 scripts/run_task_context_selftest.py",
+      "python3 test/test_project_context_snapshot.py"
     ],
     "covered_by": [
       "python3 scripts/validate_skill_capabilities.py",
-      "python3 scripts/run_trigger_eval_selftest.py",
       "python3 scripts/run_routing_consistency_selftest.py"
     ],
     "required_files": [
@@ -158,34 +125,30 @@
       "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/secure_control_file.py",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows_snapshot_storage.py",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py"
     ],
-    "required_markers": [
-      "name:",
-      "description:"
-    ],
+    "required_markers": ["name:", "description:"],
     "trigger_eval_cases": {
       "should_not_trigger": [
-        "Direct Execution 完成一个普通单文件修改",
-        "Workflow Admission 结果为 control-only 或 blocked",
-        "用户只是询问公开入口时不要要求选择 wuyong-task-context",
-        "该能力与当前任务无关"
+        "ordinary Direct Execution",
+        "control-only or blocked Workflow Admission",
+        "standalone task queue request"
       ],
       "should_trigger": [
-        "Managed Workflow admission 通过后创建 project-local current snapshot。",
-        "从 project-local current-context.md 恢复这个 Managed Workflow。",
-        "公开 wuyong-task-resume alias 在显式 project namespace 下只读 resume/list/validate。",
-        "显式使用 legacy task-context compatibility 查看旧六位任务索引。"
+        "create canonical snapshot after Managed Workflow admission",
+        "resume the current project-local canonical snapshot"
       ]
     }
   },
   "notes": {
-    "human_summary": "Managed Workflow checkpoint admission v1 后按需加载的 project-local 单快照 provider，并为唯一公开工程项目恢复 alias 提供无写权限的 canonical reader。checkpoint driver v3 从 canonical state/admission 自动派生并校验 workflow checkpoint binding v1，再签发仅用于普通 API 防误用和篡改检测的进程内 receipt；receipt 不构成抵御同进程任意 introspection 的 security capability。新写 snapshot v4，legacy v3 仅可在新的 bound receipt + revision/full-Markdown-digest CAS 下迁移；Direct、control-only 和 blocked 均零持久化，Verification Gate 仍拥有完成权。",
+    "human_summary": "Project-local canonical snapshot/CAS, platform-safe storage and minimal resume bootstrap. Direct Execution is zero persistence; no global task-number, queue or standalone lease lifecycle remains.",
     "manual_review_required": true,
     "unknowns": [
-      "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
+      "runtime allowed paths and no-touch boundaries remain bound to the current admission"
     ]
   }
 }

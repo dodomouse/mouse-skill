@@ -1,0 +1,38 @@
+{
+  "schema_version": "wuyong-frontend-business-semantics/v1",
+  "controls": [],
+  "manual_testcase_mappings": [{
+    "mapping_id": "mapping-incomplete",
+    "source": "tests/orders/filter.md",
+    "original_step": "Press Search",
+    "interpreted_business_intent": "Apply filters",
+    "target_page": "/orders",
+    "target_control": "control-search",
+    "action": "left_click",
+    "assertion": "Matching orders are visible",
+    "source_evidence": "test://orders/filter",
+    "confidence": "verified"
+  }],
+  "click_paths": [{
+    "path_id": "missing-navigation",
+    "scenario": "Filter orders",
+    "actor": "operator",
+    "business_goal": "Find orders",
+    "preconditions": "Orders page is open",
+    "navigation_path": [],
+    "status": "unverified",
+    "steps": [{
+      "step_no": 1,
+      "instruction": "Click Search",
+      "locator_hint": "role=button[name=Search]",
+      "input_mode": "left_click",
+      "input_data": "",
+      "wait_condition": "table row updated",
+      "expected_result": "Matching orders are visible",
+      "evidence": "test://orders/filter",
+      "execution_mode": "browser_action",
+      "authorization_status": "ordinary_browser_policy",
+      "executable_action": "click"
+    }]
+  }]
+}

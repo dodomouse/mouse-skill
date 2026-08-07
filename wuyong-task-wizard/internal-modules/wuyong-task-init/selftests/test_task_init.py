@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """End-to-end acceptance suite for wuyong-task-init.
 
-All target-project writes happen under TemporaryDirectory. No case is skipped.
+All target-project writes happen under TemporaryDirectory. Windows symlink cases are
+reported as SKIP only when the host returns the documented privilege error 1314.
 """
 
 from __future__ import annotations
@@ -203,7 +204,7 @@ def case_module_structure_and_public_boundary() -> None:
             / "registry.json"
         ).read_text(encoding="utf-8")
     )
-    check(module_registry["internal_module_count"] == 30, "internal module count")
+    check(module_registry["internal_module_count"] == 8, "internal module count")
     task_init_rows = [
         item for item in module_registry["modules"] if item.get("module_id") == "wuyong-task-init"
     ]
@@ -212,7 +213,7 @@ def case_module_structure_and_public_boundary() -> None:
     match = re.search(r"```json\s*(\{.*?\})\s*```", version_text, re.DOTALL)
     check(match is not None, "discoverable skill registry JSON block")
     discoverable = json.loads(match.group(1))
-    check(discoverable["discoverable_skill_count"] == 8, "discoverable skill count")
+    check(discoverable["discoverable_skill_count"] == 5, "discoverable skill count")
     check(discoverable["public_entry"] == "wuyong-task-wizard", "public entry")
     check(
         all(item["name"] != "wuyong-task-init" for item in discoverable["skills"]),
@@ -394,10 +395,6 @@ def case_greenfield() -> None:
         check(not (root / "node_modules").exists(), "greenfield initialization installed dependencies")
         manifest = json.loads((root / "project.init-manifest.json").read_text(encoding="utf-8"))
         check(manifest["project"]["mode"] == "greenfield-project", "greenfield mode")
-        check(
-            manifest["evidence"]["agentFriendlyPromptPack"] == "prompt-packs/agent-friendly-project.md",
-            "agent-friendly prompt pack reuse",
-        )
         check(before == set(), "greenfield fixture was not empty")
 
 
@@ -2222,17 +2219,40 @@ CASES: list[tuple[str, Callable[[], None]]] = [
 ]
 
 
+WINDOWS_SYMLINK_PRIVILEGE_CASES = {
+    "project-input-symlink-safety",
+    "transaction-read-only",
+}
+
+
+def is_windows_symlink_privilege_skip(name: str, exc: OSError) -> bool:
+    return (
+        os.name == "nt"
+        and name in WINDOWS_SYMLINK_PRIVILEGE_CASES
+        and getattr(exc, "winerror", None) == 1314
+    )
+
+
 def main() -> int:
     failures: list[str] = []
+    skipped: list[str] = []
     for name, case in CASES:
         try:
             case()
+        except OSError as exc:
+            if is_windows_symlink_privilege_skip(name, exc):
+                skipped.append(f"{name}: Windows symlink privilege unavailable (WinError 1314)")
+                print(f"SKIP {name}: Windows symlink privilege unavailable (WinError 1314)")
+            else:
+                failures.append(f"{name}: {type(exc).__name__}: {exc}")
+                print(f"FAIL {name}: {type(exc).__name__}: {exc}")
         except Exception as exc:  # noqa: BLE001 - collect every acceptance case.
             failures.append(f"{name}: {type(exc).__name__}: {exc}")
             print(f"FAIL {name}: {type(exc).__name__}: {exc}")
         else:
             print(f"PASS {name}")
-    print(f"SUMMARY total={len(CASES)} passed={len(CASES) - len(failures)} failed={len(failures)} skipped=0")
+    passed = len(CASES) - len(failures) - len(skipped)
+    print(f"SUMMARY total={len(CASES)} passed={passed} failed={len(failures)} skipped={len(skipped)}")
     if failures:
         for failure in failures:
             print(f"- {failure}")

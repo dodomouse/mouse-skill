@@ -1,1627 +1,394 @@
 {
-  "internal_module_count": 30,
-  "modules": [
-    {
-      "module_id": "wuyong-chrome-access",
-      "owner": "wuyong-task-wizard",
-      "version": "0.2",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-chrome-access",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md",
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/module.capability.json",
-      "public_discoverable": false,
-      "role": "execution-support",
-      "risk_level": "high",
-      "routes": [
-        "execution.runtime"
-      ],
-      "dependencies": [],
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/allowed-actions.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/credential-sensitive-read-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/download-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/foreground-control-contract.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/platform-adapters.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/privacy-and-auth-boundary.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/readonly-worker-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/wizard-integration.md"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-policy.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-request.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-result.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-action-plan.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-credential-inspection.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-download-manifest.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-readonly-worker-request.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/page-observation.md"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/windows/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-assisted-action-plan.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-blocked-sensitive-action.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-credential-inspection-request.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-download-request.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-page-observation.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-request.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-forbidden-inputs-ok.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-raw-token-blocked.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-request.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.sh"
-      ],
-      "when_to_load": [
-        "用户显式授权普通前台 Chrome 访问指定 URL 或 domain",
-        "需要页面观察、授权下载、redacted credential metadata 或 read-only worker summary"
-      ],
-      "when_not_to_load": [
-        "没有显式 URL/domain 授权",
-        "请求 raw cookie/token/password/localStorage/sessionStorage 原文导出",
-        "只是公开网页搜索、普通 code-analysis 或无需当前 Chrome 登录态"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/MODULE.md",
-      "module_id": "wuyong-ci-adapter",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/ci-detection.md",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/ci-failure-mapping.md",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/references/test-command-discovery.md"
-      ],
-      "risk_level": "high",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/templates/ci-adapter-report-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-ci-adapter/templates/ci-failure-map-template.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-ci-adapter/scripts/self-test.sh"
-      ],
-      "version": "0.2",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-ci-adapter",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "内部 CI 适配器：识别项目 CI、测试、lint、typecheck、build 命令，把 CI 失败映射为 recovery task 和 verification evidence。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/MODULE.md",
-      "module_id": "wuyong-closeout-sync",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/references/agent-memory-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/references/closeout-routing.md",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/references/context-compression-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/references/sync-matrix.md"
-      ],
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "managed-workflow",
-        "resume",
-        "publish",
-        "explicit-knowledge-sync"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/templates/closeout-sync-report-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-closeout-sync/templates/docs-sync-proposal-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-closeout-sync/scripts/self-test.sh"
-      ],
-      "version": "0.7",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-closeout-sync",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "持久化 Managed Workflow、resume、publish 或显式 knowledge sync 路径结束前，同步 context、artifact、文档和 knowledge proposal。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-codereview/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [
-        "wuyong-closeout-sync",
-        "wuyong-knowledge-distiller",
-        "wuyong-knowledge-router"
-      ],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-codereview/MODULE.md",
-      "module_id": "wuyong-codereview",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/references/senior-global-code-review.md"
-      ],
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "explicit-review",
-        "high-risk-review",
-        "publish"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/code_map_review_context.py",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/codex_review.py",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/review_bundle.py",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/task_scope_review.py",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-codereview/templates/task-scope-review.schema.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/self-test.sh"
-      ],
-      "version": "0.7",
-      "when_not_to_load": [
-        "没有 diff、PR、branch、commit 或用户提供 review target",
-        "用户只要 code map、接口地图或测试覆盖地图",
-        "用户只要 GitHub 查询成本规划",
-        "用户要求直接修复代码而不是先做 advisory review"
-      ],
-      "when_to_load": [
-        "对当前 diff、branch、commit 或 PR 做资深开发级全局代码审查",
-        "需要独立核对 Acceptance、out_of_scope、Changed File mapping 和同一文件内夹带修改",
-        "closeout 或 publish 前需要判断 findings 是否真实 actionable",
-        "需要结合知识库、调用链、状态链、数据链、资源链和保护机制判断风险",
-        "需要输出 knowledgeUsageLedger 和 proposal-only knowledgeContributionProposals"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/MODULE.md",
-      "module_id": "wuyong-context-budgeter",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/references/forbidden-loads.md",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/references/load-modes.md",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/references/on-demand-loading.md",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/references/resume-budget-policy.md"
-      ],
-      "risk_level": "low",
-      "role": "internal-support",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "control-plane",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/context_load_plan.py",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/tool.py",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/templates/context-budget-report-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/templates/resume-load-plan-template.json",
-        "wuyong-task-wizard/internal-modules/wuyong-context-budgeter/templates/resume-load-plan.schema.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-context-budgeter/scripts/self-test.sh"
-      ],
-      "version": "0.4",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-context-budgeter",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "内部上下文预算和恢复加载控制器：恢复任务默认 minimal bootstrap，按 route / phase / verification need 生成 on-demand load plan，不加载 raw evidence、全量 task-kb、全部历史 run 或所有 skill 文档。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-correction-memory/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-correction-memory/MODULE.md",
-      "module_id": "wuyong-correction-memory",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/benchmark-absorption.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/correction-capture-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/correction-taxonomy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/gotchas-ledger.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/promotion-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/recall-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/references/self-improving-memory.md"
-      ],
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "code-analysis",
-        "healthcheck",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/context_correction_proposal.py",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/tool.py",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/avoidance-checklist-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/correction-entry-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/correction-promotion-proposal-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/error-entry-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/feature-request-entry-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/gotcha-entry-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/reflection-entry-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-correction-memory/templates/self-improving-index-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-correction-memory/scripts/self-test.sh"
-      ],
-      "version": "0.5",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-correction-memory",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户指出 Codex 的错误、误解、越权、重复犯错、路径猜测、漏读上下文、验证不足或错误执行策略时，捕获为纠错记忆，并在 wuyong-task-wizard 启动、规划、执行、验证和收尾前召回避免复犯。",
-        "当纠错可能说明 aiskill 中某个 wuyong skill 需要更新时，生成 proposal-only 的 Aiskill Update Suggestion。",
-        "self-improving 记录入口：捕获用户纠错、命令/工具失败、功能诉求、任务反思和真实 gotchas，并把可复犯旧坑转成 lightweight regression memory。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
-      "compatible_discoverable_skills": [
-        "wuyong-code-map",
-        "wuyong-business-map"
-      ],
-      "compatible_modules": [
-        "wuyong-interface-designer",
-        "wuyong-evidence-guardian",
-        "wuyong-policy-enforcer",
-        "wuyong-closeout-sync"
-      ],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
-      "module_id": "wuyong-diagram-designer",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-spec.md",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-types.md",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/layout-and-routing-rules.md",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/editing-protocol.md",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/verification-checklist.md"
-      ],
-      "risk_level": "medium",
-      "role": "communication-artifact",
-      "routes": [
-        "code-analysis.diagram",
-        "small-task.diagram",
-        "large-playdown.diagram",
-        "takeover.diagram",
-        "closeout.diagram"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/render_diagram.py",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/validate_diagram.py",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/patch_diagram.py",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-spec.example.json",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/technical-theme.json",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/minimal-theme.json"
-      ],
-      "validation_commands": [
-        "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py",
-        "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py",
-        "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py",
-        "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
-      ],
-      "version": "0.1",
-      "when_not_to_load": [
-        "用户明确说不要画图、只要文字、只分析代码或不需要流程图。",
-        "用户只询问 Mermaid、SVG 或 Graphviz 语法。",
-        "照片生成、艺术插画、宣传海报、纯 UI mockup 或统计图表任务。",
-        "普通代码分析、普通问答、普通文档写作或 closeout 没有图形产物。"
-      ],
-      "when_to_load": [
-        "用户明确要求画流程图、架构图、技术图、状态机、时序图、网络拓扑、数据流图、依赖图、泳道图或可编辑 SVG。",
-        "用户要求把代码关系、业务流程、状态转换、系统组件或已有图形源文件转换为可验证 DiagramSpec/SVG/HTML。",
-        "用户要求修改已有图中的节点、箭头、分支、标签、连线或布局。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/MODULE.md",
-      "module_id": "wuyong-environment-doctor",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/dependency-detection.md",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/environment-diagnosis.md",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/sandbox-difference.md",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/references/service-startup.md"
-      ],
-      "risk_level": "medium",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-environment-doctor/templates/environment-diagnosis-report-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-environment-doctor/scripts/self-test.sh"
-      ],
-      "version": "0.2",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-environment-doctor",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "内部环境诊断能力：检查依赖、运行时版本、sandbox 差异、服务启动和环境阻塞，帮助区分代码失败与环境失败。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/MODULE.md",
-      "module_id": "wuyong-evidence-guardian",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/references/browser-session-artifacts.md",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/references/observational-context-compression.md"
-      ],
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover",
-        "execution.runtime"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/evidence_compression_gate.py",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/templates/evidence-manifest-note-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-evidence-guardian/scripts/self-test.sh"
-      ],
-      "version": "0.8",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-evidence-guardian",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要规划、收集、索引和校验证据，维护 evidence manifest，执行 ARTIFACT_ROOT / CONTEXT_ROOT 分流，并防止 raw logs、截图、trace、JSON、录屏或二进制材料污染 Markdown-only context 时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [
-        "wuyong-closeout-sync",
-        "wuyong-evidence-guardian",
-        "wuyong-knowledge-router",
-        "wuyong-skill-auditor"
-      ],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/MODULE.md",
-      "module_id": "wuyong-external-reference-intake",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/references/adoption-decision-rules.md",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/references/no-vendor-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/references/source-quality-rules.md"
-      ],
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "closeout",
-        "code-analysis",
-        "small-task",
-        "takeover"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/intake_external_reference.py",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/templates/adoption-matrix-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/templates/claim-map-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/templates/source-card-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-external-reference-intake/scripts/self-test.sh"
-      ],
-      "version": "0.2",
-      "when_not_to_load": [
-        "用户只是要求普通网页摘要且没有本地采纳或审计目标",
-        "用户要求安装第三方工具",
-        "用户要求复制外部源码",
-        "用户要求全文转载或长段翻译",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "用户要求分析外部文章、PDF、网页、GitHub README、论文、报告或第三方 skill / 工具介绍，并判断对 aiskill 或当前项目的借鉴意义。",
-        "用户要求把外部来源整理成 no-vendor adoption decision、claim map、capability mapping 或 skill update proposal。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/module.capability.json",
-      "compatible_discoverable_skills": [
-        "wuyong-code-map",
-        "wuyong-business-map"
-      ],
-      "compatible_modules": [
-        "wuyong-evidence-guardian",
-        "wuyong-knowledge-router",
-        "wuyong-knowledge-distiller"
-      ],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/MODULE.md",
-      "module_id": "wuyong-frontend-business-map",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/business-background-research.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/click-path-model.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/control-semantics.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/references/frontend-source-analysis.md"
-      ],
-      "risk_level": "medium",
-      "role": "task-intake",
-      "routes": [
-        "code-analysis"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/click-path-model-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/control-semantics-table-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/frontend-business-semantics-report-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/templates/manual-testcase-mapping-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-frontend-business-map/scripts/self-test.sh"
-      ],
-      "version": "0.3",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-frontend-business-map",
-        "任务不涉及前端源码、页面控件、测试/手册映射或点击路径模型"
-      ],
-      "when_to_load": [
-        "当 wuyong-business-map 或 task-wizard 需要把前端源码、业务背景、测试用例、操作手册、接口文档或业务说明转换成页面控件业务语义、测试映射和点击路径模型时使用。"
-      ]
-    },
-    {
-      "module_id": "wuyong-habit",
-      "owner": "wuyong-task-wizard",
-      "version": "1.5",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-habit",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-habit/MODULE.md",
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-habit/module.capability.json",
-      "public_discoverable": false,
-      "role": "execution-mode",
-      "risk_level": "medium",
-      "routes": [
-        "bugfix",
-        "small-task",
-        "large-playdown",
-        "takeover"
-      ],
-      "dependencies": [],
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-habit/references/concurrency-contract.md",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/references/mode-contract.md",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/references/playdown-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/references/profile-selection.md",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/references/publish-boundary.md"
-      ],
-      "templates": [],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-habit/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit/scripts/windows/self-test.ps1"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-habit/scripts/self-test.sh"
-      ],
-      "when_to_load": [
-        "当前 executable active slice 已有 ready work units 且需要 habit profile、adaptive concurrency、cleanup 或 evidence lifecycle",
-        "显式 habit/full/ultra/workflow delegation intent 已归一化到 canonical wuyong-habit"
-      ],
-      "when_not_to_load": [
-        "wizard blank startup、澄清问题、纯 plan-only 或只做 route classification",
-        "publish-only 且没有新的 implementation / verification cohort"
-      ]
-    },
-    {
-      "module_id": "wuyong-habit-full",
-      "owner": "wuyong-task-wizard",
-      "version": "2.8",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-habit-full",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-habit-full/MODULE.md",
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-habit-full/module.capability.json",
-      "public_discoverable": false,
-      "role": "execution-mode",
-      "risk_level": "high",
-      "routes": [
-        "large-playdown"
-      ],
-      "dependencies": [
-        "wuyong-habit"
-      ],
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-habit-full/references/mode-contract.md"
-      ],
-      "templates": [],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-habit-full/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-full/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-full/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-full/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-full/scripts/windows/self-test.ps1"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-habit-full/scripts/self-test.sh"
-      ],
-      "when_to_load": [
-        "显式旧入口 wuyong-habit-full 需要兼容解析",
-        "正式 playdown execution、resume/checkpoint 或多阶段当前 active slice 需要映射到 canonical wuyong-habit + profile=full"
-      ],
-      "when_not_to_load": [
-        "没有显式 full profile 信号且 canonical wuyong-habit 已足够表达执行纪律",
-        "blank startup、纯 plan-only、单个轻量 slice 或明确 ultra 语义"
-      ]
-    },
-    {
-      "module_id": "wuyong-habit-lite",
-      "owner": "wuyong-task-wizard",
-      "version": "2.4",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-habit-lite",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-habit-lite/MODULE.md",
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-habit-lite/module.capability.json",
-      "public_discoverable": false,
-      "role": "execution-mode",
-      "risk_level": "medium",
-      "routes": [
-        "small-task",
-        "large-playdown"
-      ],
-      "dependencies": [
-        "wuyong-habit"
-      ],
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-habit-lite/references/mode-contract.md"
-      ],
-      "templates": [],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-habit-lite/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-lite/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-lite/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-lite/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-habit-lite/scripts/windows/self-test.ps1"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-habit-lite/scripts/self-test.sh"
-      ],
-      "when_to_load": [
-        "显式旧入口 wuyong-habit-lite 需要兼容解析",
-        "小型 executable slice 需要映射到 canonical wuyong-habit + profile=lite"
-      ],
-      "when_not_to_load": [
-        "没有显式 lite profile 信号且 canonical wuyong-habit 已足够表达执行纪律",
-        "large/playdown/full/ultra 执行需要 full 或 ultra profile"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/MODULE.md",
-      "module_id": "wuyong-hmex-intake",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/references/README.md"
-      ],
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "large-playdown",
-        "small-task"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-hmex-intake/templates/hmex-work-order-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-hmex-intake/scripts/self-test.sh"
-      ],
-      "version": "0.5",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-hmex-intake",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要把松散任务整理为 HMEX 输入卡，明确 Human 目标、Machine 上下文、Evidence 要求和 eXception 风险，再生成可执行 work order 时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-interface-designer/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-interface-designer/MODULE.md",
-      "module_id": "wuyong-interface-designer",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/references/README.md"
-      ],
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "code-analysis"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-interface-designer/templates/interface-contract-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-interface-designer/scripts/self-test.sh"
-      ],
-      "version": "0.5",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-interface-designer",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要在实现前设计 API、CLI、文件格式、数据结构、UI 状态、事件或模块边界 contract，并明确兼容性和验收条件时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/MODULE.md",
-      "module_id": "wuyong-knowledge-distiller",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/references/README.md"
-      ],
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/templates/knowledge-distillation-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-knowledge-distiller/scripts/self-test.sh"
-      ],
-      "version": "0.3",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-knowledge-distiller",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要在任务结束后，从 run summary、handoff、evidence manifest 和 artifact links 中提炼稳定知识，并生成 verified、assumptions、not-knowledge 分离的 knowledge-update-proposal 时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/MODULE.md",
-      "module_id": "wuyong-knowledge-router",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/references/README.md"
-      ],
-      "risk_level": "medium",
-      "role": "evidence-knowledge",
-      "routes": [
-        "bugfix",
-        "closeout",
-        "code-analysis",
-        "large-playdown",
-        "small-task",
-        "takeover"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-knowledge-router/templates/routing-decision-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-knowledge-router/scripts/self-test.sh"
-      ],
-      "version": "0.6",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-knowledge-router",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要判断任务产出应写入上下文摘要、证据 manifest、artifact 目录、长期知识库提案或不应沉淀时使用，尤其用于区分稳定知识和任务过程材料。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/MODULE.md",
-      "module_id": "wuyong-operation-guardrails",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/references/careful-freeze-checks.md",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/references/interactive-session-control.md"
-      ],
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "bugfix",
-        "takeover"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/templates/guardrail-decision-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-operation-guardrails/scripts/self-test.sh"
-      ],
-      "version": "0.5",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-operation-guardrails",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要在执行 git、path 或 shell 操作前进行防护审查，阻止强推、危险删除、越权路径写入、敏感资料误入未授权仓库或 raw evidence 污染 Markdown context 时使用。",
-        "执行前的 git/path/shell/browser/tmux 防护：检查 careful/freeze mode，阻止强推、危险删除、越权写入、敏感资料误入未授权仓库或 raw evidence 污染 Markdown context。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
-      "module_id": "wuyong-policy-enforcer",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/action-taxonomy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/browser-tmux-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/careful-freeze-modes.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/knowledge-write-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/path-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/shell-policy.md"
-      ],
-      "risk_level": "high",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/tool.py",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/decision-request-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-request.schema.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh"
-      ],
-      "version": "0.9",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。",
-        "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge/context write 或 lease takeover 前输出 allow / block / needs_user_decision，并支持 careful/freeze mode。"
-      ]
-    },
-    {
-      "module_id": "wuyong-runtime-execution",
-      "owner": "wuyong-task-wizard",
-      "version": "0.1",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-runtime-execution",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/MODULE.md",
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/module.capability.json",
-      "public_discoverable": false,
-      "role": "execution-support",
-      "risk_level": "high",
-      "routes": [
-        "execution.runtime"
-      ],
-      "dependencies": [],
-      "references": [],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/templates/runtime-execution-result.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/templates/runtime-execution-result.schema.json.source",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/templates/work-unit.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/templates/work-unit.schema.json.source"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/scripts/windows/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/selftests/runtime_execution_boundary_cases.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/selftests/sample-execute-command-work-unit.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-execution/selftests/sample-execute-command-work-unit.json.source"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-runtime-execution/scripts/self-test.sh"
-      ],
-      "when_to_load": [
-        "workflow-runtime 已物化 executable work_unit 且通过 Slice Contract / Policy Decision / artifact root 边界",
-        "需要真实 system state change、observation 或 command/API/process/log evidence"
-      ],
-      "when_not_to_load": [
-        "没有 approved Slice Contract、Policy Decision 或 executable work_unit",
-        "普通 planner work_unit、read-only analysis、直接 shell 请求或缺少 artifact root evidence 边界"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/module.capability.json",
-      "compatible_discoverable_skills": [
-        "wuyong-task-wizard",
-        "wuyong-habit",
-        "wuyong-code-map",
-        "wuyong-workflow-runtime"
-      ],
-      "compatible_modules": [
-        "wuyong-slice-contract",
-        "wuyong-policy-enforcer",
-        "wuyong-evidence-guardian"
-      ],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/MODULE.md",
-      "module_id": "wuyong-runtime-foundation",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/agent-result-cache.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/architecture.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/habit-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/playdown-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/project-root-layout.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/readonly-ref-analysis.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/runner-primitives.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/runtime-core.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/spawn-driver.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/wizard-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/workflow-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/references/worktree-adapter.md"
-      ],
-      "risk_level": "high",
-      "role": "internal-support",
-      "routes": [
-        "code-analysis",
-        "large-playdown",
-        "control-plane",
-        "closeout"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/init_project_runtime.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/cache-entry.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/foundation-manifest.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/primitive-contract.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/runtime-state.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/runtime.policy.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/spawn-request.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/spawn-result.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/worktree-request.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/templates/worktree-result.schema.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/scripts/self-test.sh"
-      ],
-      "version": "0.8",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-runtime-foundation",
-        "普通任务不需要 runtime state、spawn、cache、worktree 或 primitive planning",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "内部共享运行基础设施：为 wizard、habit、playdown、workflow、code-map 和 codereview 提供 runtime core、spawn driver、worktree adapter、agent result cache 和 runner primitives。",
-        "需要初始化 project-local runtime roots、规划真实 delegation、只读 ref scan、cache lookup/store 或 runner primitive plan 时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/MODULE.md",
-      "module_id": "wuyong-runtime-trace",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/claim-evidence-map.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/runtime-event-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/references/trace-schema.md"
-      ],
-      "risk_level": "medium",
-      "role": "internal-support",
-      "routes": [
-        "closeout",
-        "control-plane"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/tool.py",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/claim-evidence-map-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/runtime-trace-summary-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/runtime-trace-template.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/runtime-trace.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-runtime-trace/templates/skill-usage-ledger-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-runtime-trace/scripts/self-test.sh"
-      ],
-      "version": "0.4",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-runtime-trace",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "内部运行时可观测性能力：记录 tools、commands、file reads/writes、agent evidence、route skill evidence、policy decisions、verification evidence 和 claim evidence map，但不记录 raw payload 或 secret。",
-        "内部运行时可观测性能力：记录工具、命令、读写文件、agent/route skill/policy/verification evidence、claim_evidence_map 和 compact skill usage ledger，但不记录 raw payload 或 secret。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/MODULE.md",
-      "module_id": "wuyong-skill-auditor",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/references/trigger-eval.md"
-      ],
-      "risk_level": "low",
-      "role": "audit",
-      "routes": [
-        "healthcheck"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-skill-auditor/templates/audit-report-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-skill-auditor/scripts/self-test.sh"
-      ],
-      "version": "1.11",
-      "when_not_to_load": [
-        "用户要实现业务功能",
-        "普通工程任务未请求 skill、Registry、routing 或 healthcheck 审计",
-        "用户只问某个普通 Python 语法"
-      ],
-      "when_to_load": [
-        "审计本仓库 skill、upstream adoption、Registry、routing、prompt pack、CI 或强模型 Wizard 的 no-menu、Direct/Managed、按风险验证与派生 metadata 合同时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/module.capability.json",
-      "compatible_discoverable_skills": [
-        "wuyong-task-wizard"
-      ],
-      "compatible_modules": [
-        "wuyong-task-playdown"
-      ],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-slice-contract/MODULE.md",
-      "module_id": "wuyong-slice-contract",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/references/complexity-budget.md"
-      ],
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "large-playdown",
-        "managed-workflow",
-        "takeover",
-        "execution.runtime"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-slice-contract/templates/slice-contract-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-slice-contract/scripts/self-test.sh"
-      ],
-      "version": "0.4",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-slice-contract",
-        "普通 Direct Execution 的 bugfix、code-analysis、healthcheck 或 small-task 使用轻量 Scope Lock",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "Managed Workflow、large-playdown、takeover 或 execution.runtime 需要完整持久化 Slice Contract",
-        "复杂执行需要确认 allowed_files、no_touch、两层 change budget、Changed File scope mapping 和 verification_command"
-      ]
-    },
-    {
-      "module_id": "wuyong-task-context",
-      "owner": "wuyong-task-wizard",
-      "version": "0.17",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
-      "public_discoverable": false,
-      "role": "execution-mode",
-      "risk_level": "medium",
-      "routes": [
-        "healthcheck",
-        "bugfix",
-        "code-analysis",
-        "small-task",
-        "large-playdown",
-        "takeover"
-      ],
-      "dependencies": [],
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/integration-with-task-wizard.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lease-protocol.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lifecycle.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/resume-protocol.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/safety-boundary-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/storage-layout.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/references/task-id-policy.md"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/closeout-footer-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/resume-card-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/run-record.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-card-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-kb-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/task-record.schema.json"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/expected/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/fixtures/README.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh"
-      ],
-      "when_to_load": [
-        "Wizard 已选择 Managed Workflow，admission 返回 contract-required 或 full-runtime，task_persistence_required=true 且 Path/Policy 边界可写",
-        "需要保存或恢复 <IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md",
-        "用户显式请求旧六位 task index、lease、runtime roots 或 shared memory 的 legacy compatibility"
-      ],
-      "when_not_to_load": [
-        "Direct Execution：不创建 task number、codex_context、codex_artifact 或 current snapshot",
-        "Workflow Admission 为 control-only 或 blocked；large-playdown/takeover route 名称本身不构成写入授权",
-        "用户只询问公开入口或无需任务编号、resume、lease、runtime root 状态",
-        "外部 context/artifact root 试图覆盖 project-local-only policy"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-task-init/module.capability.json",
-      "compatible_discoverable_skills": [
-        "wuyong-business-map",
-        "wuyong-code-map"
-      ],
-      "compatible_modules": [
-        "wuyong-ci-adapter",
-        "wuyong-closeout-sync",
-        "wuyong-context-budgeter",
-        "wuyong-environment-doctor"
-      ],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md",
-      "module_id": "wuyong-task-init",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/agents-md-update-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/business-map-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/code-map-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/constraint-derivation-rules.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/existing-project-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/greenfield-project-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/project-init-contract.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/project-profile-rules.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/references/refresh-and-freshness-policy.md"
-      ],
-      "risk_level": "medium",
-      "role": "project-initialization",
-      "routes": [
-        "project-init"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/build_project_profile.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/check_project_freshness.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/derive_project_constraints.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/detect_project.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/merge_agents_md.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init_lib.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/validate_project_init.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/selftests/test_task_init.py"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/agents-md-managed-section-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-agent-profile.example.json",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-agent-profile.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-command-catalog.example.yaml",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-command-catalog.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-init-manifest.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-init-report-template.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-scope-policy.example.yaml",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-scope-policy.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-verification-profile.example.yaml",
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/project-verification-profile.schema.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/self-test.sh"
-      ],
-      "version": "0.3",
-      "when_not_to_load": [
-        "普通 Bug 修复、功能开发、测试、构建、只读分析或普通文档修改",
-        "单独生成代码地图、单独维护业务知识库或当前任务只需要 Scope Lock"
-      ],
-      "when_to_load": [
-        "用户明确初始化已有或新工程的 AI/Agent 开发约束体系",
-        "用户明确刷新工程画像、代码地图、背景知识或项目命令/验证基线",
-        "用户明确检查项目级 Agent 开发资料是否过期"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-task-playdown/MODULE.md",
-      "module_id": "wuyong-task-playdown",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/activation-prompt.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/context-compression-in-worker-results.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/dual-window-e2e.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/recovery-loop.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/schema.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/supervisor-prompt.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/task-plan.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/worker-bus.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/worker-one-shot-prompt.md",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/references/workspace-structure.md"
-      ],
-      "risk_level": "high",
-      "role": "execution-mode",
-      "routes": [
-        "large-playdown"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/assert_selftests.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/run_selftests.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/tool.py",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/windows/self-test.ps1"
-      ],
-      "templates": [],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-task-playdown/scripts/self-test.sh"
-      ],
-      "version": "5.9",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-task-playdown",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "多阶段长任务、持久化恢复或多个 work units 需要 native Codex Managed Workflow 编排时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/MODULE.md",
-      "module_id": "wuyong-testcase-normalizer",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/references/README.md"
-      ],
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "code-analysis"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/templates/normalized-testcase-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-testcase-normalizer/scripts/self-test.sh"
-      ],
-      "version": "0.5",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-testcase-normalizer",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要把 bug 报告、复现步骤、日志、截图、接口样例或验收说明整理成可运行或可追踪的标准测试用例时使用。"
-      ]
-    },
-    {
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/module.capability.json",
-      "compatible_discoverable_skills": [],
-      "compatible_modules": [],
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/MODULE.md",
-      "module_id": "wuyong-vertical-slice-planner",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/references/README.md"
-      ],
-      "risk_level": "low",
-      "role": "task-intake",
-      "routes": [
-        "large-playdown",
-        "small-task"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/linux/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/macos/install.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/windows/install.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/windows/self-test.ps1"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/templates/README.md",
-        "wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/templates/vertical-slice-plan-template.md"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-vertical-slice-planner/scripts/self-test.sh"
-      ],
-      "version": "0.7",
-      "when_not_to_load": [
-        "用户只是询问公开入口时不要要求选择 wuyong-vertical-slice-planner",
-        "该能力与当前任务无关"
-      ],
-      "when_to_load": [
-        "当用户需要把大型需求拆成从入口到验证闭环的薄切片，明确每片目标、范围、依赖、测试、证据和回滚边界时使用。"
-      ]
-    }
-  ],
-  "owner": "wuyong-task-wizard",
-  "schema_version": "1.0",
-  "updated_at": "2026-07-27"
+    "internal_module_count":  8,
+    "modules":  [
+                    {
+                        "module_id":  "wuyong-chrome-access",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "0.2",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-chrome-access",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-chrome-access/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "execution-support",
+                        "risk_level":  "high",
+                        "routes":  [
+                                       "explicit-chrome-access"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/allowed-actions.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/credential-sensitive-read-policy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/download-policy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/foreground-control-contract.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/platform-adapters.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/privacy-and-auth-boundary.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/readonly-worker-integration.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/wizard-integration.md"
+                                       ],
+                        "templates":  [
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-policy.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-request.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-result.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-action-plan.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-credential-inspection.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-download-manifest.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-readonly-worker-request.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/page-observation.md"
+                                      ],
+                        "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/linux/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/macos/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.ps1",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/windows/self-test.ps1",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-assisted-action-plan.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-blocked-sensitive-action.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-credential-inspection-request.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-download-request.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-page-observation.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-request.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-forbidden-inputs-ok.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-raw-token-blocked.json",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-request.json"
+                                    ],
+                        "validation_commands":  [
+                                                    "bash wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.sh"
+                                                ],
+                        "when_to_load":  [
+                                             "用户显式授权普通前台 Chrome 访问指定 URL 或 domain",
+                                             "任务需要使用当前 Chrome 登录态观察页面但不导出 credential 原文",
+                                             "任务需要在 allowed domain / allowed URL policy 下下载文件到 ARTIFACT_ROOT",
+                                             "任务需要把 page observation / download manifest / redacted credential metadata 交给 read-only worker"
+                                         ],
+                        "when_not_to_load":  [
+                                                 "普通 task-wizard route 未显式请求 Chrome access",
+                                                 "请求后台静默浏览、browser control-plane、HTTP server 或旧 Supervisor browser UI",
+                                                 "请求导出 raw cookie、raw token、password、localStorage 或 sessionStorage 原文",
+                                                 "请求未授权 URL / domain、默认表单提交、购买、支付、删除、发布、发消息或上传"
+                                             ]
+                    },
+                    {
+                        "module_id":  "wuyong-diagram-designer",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "0.1",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "communication-artifact",
+                        "risk_level":  "medium",
+                        "routes":  [
+                                       "diagram"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [
+                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-spec.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/verification-checklist.md"
+                                       ],
+                        "templates":  [
+                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-spec.example.json"
+                                      ],
+                        "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/render_diagram.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/validate_diagram.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/patch_diagram.py"
+                                    ],
+                        "validation_commands":  [
+                                                    "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
+                                                ],
+                        "when_to_load":  [
+                                             "the user requests an engineering or business diagram",
+                                             "an existing DiagramSpec or deterministic SVG must be patched or validated"
+                                         ],
+                        "when_not_to_load":  [
+                                                 "the request is text-only or explicitly forbids a diagram",
+                                                 "ordinary Direct Execution has no diagram artifact requirement"
+                                             ]
+                    },
+                    {
+                        "module_id":  "wuyong-policy-enforcer",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "0.11",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "internal-support",
+                        "risk_level":  "high",
+                        "routes":  [
+                                       "high-risk-policy",
+                                       "publish"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/README.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/action-taxonomy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/browser-tmux-policy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/careful-freeze-modes.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/knowledge-write-policy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/path-policy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/shell-policy.md"
+                                       ],
+                        "templates":  [
+                                          "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/README.md",
+                                          "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/decision-request-template.md",
+                                          "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision-template.md",
+                                          "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-request.schema.json"
+                                      ],
+                        "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/linux/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/macos/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_path_security.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.ps1",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/tool.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/windows/self-test.ps1"
+                                    ],
+                        "validation_commands":  [
+                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py",
+                                                    "python3 scripts/run_git_policy_scope_selftest.py",
+                                                    "python3 scripts/run_policy_decision_engine_selftest.py"
+                                                ],
+                        "when_to_load":  [
+                                             "内部统一权限闸门：当 path、shell、git、browser、knowledge/context write、credential、production、irreversible operation、publish 或 external cost 动作需要确定性 allow / block / needs_user_decision 时按需加载。"
+                                         ],
+                        "when_not_to_load":  [
+                                                 "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
+                                                 "该能力与当前任务无关"
+                                             ]
+                    },
+                    {
+                        "module_id":  "wuyong-verification-gate",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "1.0",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-verification-gate",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-verification-gate/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "internal-support",
+                        "risk_level":  "high",
+                        "routes":  [
+                                       "verification",
+                                       "high-risk-review",
+                                       "publish"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [
+                                           "wuyong-task-wizard/internal-runtime/verification/README.md",
+                                           "wuyong-task-wizard/internal-runtime/test-evidence/test_evidence.py"
+                                       ],
+                        "templates":  [
+                                          "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-policy.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-provenance.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/task-scope-review.schema.json",
+                                          "wuyong-task-wizard/internal-runtime/verification/verification-evidence.schema.json",
+                                          "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json"
+                                      ],
+                        "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py"
+                                    ],
+                        "validation_commands":  [
+                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py"
+                                                ],
+                        "when_to_load":  [
+                                             "before reporting a write task complete",
+                                             "when high-risk independent review is required"
+                                         ],
+                        "when_not_to_load":  [
+                                                 "before any completion claim exists",
+                                                 "as a user-selectable reviewer role"
+                                             ]
+                    },
+                    {
+                        "module_id":  "wuyong-task-context",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "0.19",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-task-context",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "execution-mode",
+                        "risk_level":  "medium",
+                        "routes":  [
+                                       "managed-workflow",
+                                       "project-resume",
+                                       "resume"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/README.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/integration-with-task-wizard.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lease-protocol.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/lifecycle.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/resume-protocol.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/resume-load-plan.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/safety-boundary-policy.md",
+                                           "wuyong-task-wizard/internal-modules/wuyong-task-context/references/storage-layout.md"
+                                       ],
+                        "templates":  [
+                                          "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/README.md",
+                                          "wuyong-task-wizard/internal-modules/wuyong-task-context/templates/resume-load-plan.schema.json"
+                                      ],
+                        "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/linux/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/macos/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.ps1",
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh",
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows/self-test.ps1",
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/resume_load_plan_selftest.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/expected/README.md",
+                                        "wuyong-task-wizard/internal-modules/wuyong-task-context/selftests/fixtures/README.md"
+                                    ],
+                        "validation_commands":  [
+                                                    "bash wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/self-test.sh"
+                                                ],
+                        "when_to_load":  [
+                                             "仅在 Wizard 已选择 Managed Workflow、admission 返回 contract-required 或 full-runtime、task_persistence_required=true 且 Path/Policy 边界可写后加载",
+                                             "为 admitted Managed Workflow 保存或恢复 \u003cIMPLEMENTATION_ROOT\u003e/codex_context/\u003cproject_slug\u003e/tasks/\u003ctask_id\u003e/snapshot/current-context.md",
+                                             "解析或初始化 project-local runtime roots，且不分配 task id"
+                                         ],
+                        "when_not_to_load":  [
+                                                 "Direct Execution 不加载本 module，也不创建 codex_context / codex_artifact",
+                                                 "control-only 或 blocked Workflow Admission 必须保持零写",
+                                                 "任务规模或内部分类名称本身不构成持久化授权",
+                                                 "用户只是询问公开入口时不要要求选择 wuyong-task-context",
+                                                 "该能力与当前任务无关"
+                                             ]
+                    },
+                    {
+                        "module_id":  "wuyong-task-init",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "0.3",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-task-init",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-task-init/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "project-initialization",
+                        "risk_level":  "medium",
+                        "routes":  [
+                                       "project-init"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [],
+                        "templates":  [],
+                        "scripts":  [],
+                        "validation_commands":  [
+                                                    "bash wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/self-test.sh"
+                                                ],
+                        "when_to_load":  [
+                                             "初始化已有或新建工程的项目画像、范围建议、命令目录、验证配置和 Agent 说明",
+                                             "刷新项目级代码地图、业务背景知识或工程画像基线",
+                                             "检查项目级 Agent 开发资料的新鲜度与结构完整性"
+                                         ],
+                        "when_not_to_load":  [
+                                                 "普通 Bug 修复、功能开发、构建、测试或只读分析",
+                                                 "单独生成代码地图或单独维护业务知识库",
+                                                 "当前任务只需要 Scope Lock"
+                                             ]
+                    },
+                    {
+                        "module_id":  "wuyong-artifact-provenance",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "0.1",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "internal-support",
+                        "risk_level":  "medium",
+                        "routes":  [
+                                       "managed-artifact",
+                                       "explicit-knowledge-proposal",
+                                       "explicit-correction"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [
+                                           "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/references/provenance-contract.md"
+                                       ],
+                        "templates":  [
+                                          "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/artifact-manifest.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/artifact-manifest-template.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/runtime-trace.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/claim-evidence.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/correction-proposal.schema.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/knowledge-proposal-template.json",
+                                          "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/templates/knowledge-proposal.schema.json"
+                                      ],
+                        "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py"
+                                    ],
+                        "validation_commands":  [
+                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py"
+                                                ],
+                        "when_to_load":  [
+                                             "Managed Workflow needs persistent artifact/trace provenance",
+                                             "The user explicitly asks to record a stable project correction"
+                                         ],
+                        "when_not_to_load":  [
+                                                 "ordinary Direct Execution",
+                                                 "ordinary summarization or every command failure",
+                                                 "automatic knowledge promotion"
+                                             ]
+                    },
+                    {
+                        "module_id":  "wuyong-skill-maintenance",
+                        "owner":  "wuyong-task-wizard",
+                        "version":  "2.0",
+                        "path":  "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance",
+                        "entry":  "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/MODULE.md",
+                        "capability":  "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/module.capability.json",
+                        "public_discoverable":  false,
+                        "role":  "audit",
+                        "risk_level":  "high",
+                        "routes":  [
+                                       "skill-maintenance",
+                                       "version-audit"
+                                   ],
+                        "dependencies":  [
+
+                                         ],
+                        "references":  [
+
+                                       ],
+                        "templates":  [
+
+                                      ],
+                        "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py"
+                                    ],
+                        "validation_commands":  [
+                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py"
+                                                ],
+                        "when_to_load":  [
+                                             "The user explicitly requests Skill, Module, Registry or capability maintenance.",
+                                             "The user asks whether an external capability package is equal, ahead, behind or diverged from upstream."
+                                         ],
+                        "when_not_to_load":  [
+                                                 "ordinary Direct Execution",
+                                                 "automatic upgrade or install",
+                                                 "repo-managed product code review"
+                                             ]
+                    }
+                ],
+    "owner":  "wuyong-task-wizard",
+    "schema_version":  "1.0",
+    "updated_at":  "2026-08-06"
 }

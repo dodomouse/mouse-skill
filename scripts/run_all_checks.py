@@ -151,55 +151,9 @@ DEFAULT_SELFTEST_WORKERS = auto_worker_count(8)
 
 DISALLOWED_COMMAND_FRAGMENTS = FORBIDDEN_FRAGMENTS
 
-NO_WEB_SURFACE_SELFTEST = CheckSpec(
 
-    "no-web-surface-selftest",
 
-    [sys.executable, "scripts/run_no_web_surface_selftest.py"],
 
-    parallel_safe=False,
-
-)
-
-HABIT_SUBAGENT_REATTACH_GATE_SELFTEST = (
-
-    "habit-subagent-reattach-gate-selftest",
-
-    [sys.executable, "scripts/run_habit_subagent_reattach_gate_selftest.py"],
-
-)
-
-HABIT_AGENT_CLEANUP_GATE_SELFTEST = (
-
-    "habit-agent-cleanup-gate-selftest",
-
-    [sys.executable, "scripts/run_habit_agent_cleanup_gate_selftest.py"],
-
-)
-
-HABIT_CLOSEOUT_CONTRACT_SELFTEST = (
-
-    "habit-closeout-contract-selftest",
-
-    [sys.executable, "scripts/run_habit_closeout_contract_selftest.py"],
-
-)
-
-CLOSEOUT_SYNC_SELFTEST = (
-
-    "closeout-sync-selftest",
-
-    [sys.executable, "scripts/run_closeout_sync_selftest.py"],
-
-)
-
-COMMAND_GUARD_ENGINE_SELFTEST = (
-
-    "command-guard-engine-selftest",
-
-    [sys.executable, "scripts/run_command_guard_engine_selftest.py"],
-
-)
 
 POLICY_DECISION_ENGINE_SELFTEST = (
 
@@ -225,11 +179,13 @@ PATH_BOUNDARY_SELFTEST = (
 
 )
 
-VERIFICATION_GATE_SELFTEST = (
+VERIFICATION_GATE_SELFTEST = CheckSpec(
 
     "verification-gate-selftest",
 
     [sys.executable, "scripts/run_verification_gate_selftest.py"],
+
+    parallel_safe=False,
 
 )
 
@@ -249,14 +205,6 @@ DECISION_GATE_SELFTEST = (
 
 )
 
-TASK_COMPLIANCE_REVIEW_SELFTEST = (
-
-    "task-compliance-review-selftest",
-
-    [sys.executable, "scripts/run_task_compliance_review_selftest.py"],
-
-)
-
 
 SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
 
@@ -266,38 +214,6 @@ SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
 
 )
 
-
-TASK_CONTEXT_SESSION_RENEWAL_SELFTEST = (
-
-    "task-context-session-renewal-selftest",
-
-    [sys.executable, "scripts/run_task_context_session_renewal_selftest.py"],
-
-)
-
-SESSION_RENEWAL_LAUNCHER_REQUEST_SELFTEST = (
-
-    "session-renewal-launcher-request-selftest",
-
-    [sys.executable, "scripts/run_session_renewal_launcher_request_selftest.py"],
-
-)
-
-TASK_CONTEXT_ROOT_DEFAULTS_PROFILE_SPLIT_SELFTEST = (
-
-    "task-context-root-defaults-profile-split-selftest",
-
-    [sys.executable, "scripts/run_task_context_root_defaults_profile_split_selftest.py"],
-
-)
-
-WIZARD_TASK_QUEUE_SELFTEST = (
-
-    "wizard-task-queue-selftest",
-
-    [sys.executable, "scripts/run_wizard_task_queue_selftest.py"],
-
-)
 
 CODEXMGR_SCHEMA_SELFTEST = (
 
@@ -313,12 +229,6 @@ CODEXMGR_QUEUE_SELFTEST = (
 
     [sys.executable, "scripts/run_codexmgr_queue_selftest.py"],
 
-)
-
-CODEXMGR_DELEGATION_CONTRACT_SELFTEST = CheckSpec(
-    "codexmgr-delegation-contract-selftest",
-    [sys.executable, "codexmgr/scripts/codexmgr_delegation_contract_selftest.py"],
-    parallel_safe=False,
 )
 
 CODEXMGR_PROCESS_MANAGEMENT_SELFTEST = (
@@ -387,30 +297,6 @@ CODEXMGR_FRONTEND_BUILD_REQUIRE_SELFTEST = CheckSpec(
     parallel_safe=False,
 )
 
-SUPERVISOR_RESULT_INGEST_SELFTEST = (
-
-    "supervisor-result-ingest-selftest",
-
-    [sys.executable, "scripts/run_supervisor_result_ingest_selftest.py"],
-
-)
-
-SUPERVISOR_REATTACH_SELFTEST = (
-
-    "supervisor-reattach-selftest",
-
-    [sys.executable, "scripts/run_supervisor_reattach_selftest.py"],
-
-)
-
-SUPERVISOR_PROFILE_SELFTEST = (
-
-    "supervisor-profile-selftest",
-
-    [sys.executable, "scripts/run_supervisor_profile_selftest.py"],
-
-)
-
 WINDOWS_PLATFORM_BOUNDARY_SELFTEST = (
 
     "windows-platform-boundary-selftest",
@@ -451,13 +337,6 @@ HEALTHCHECK_CHECKSPEC_SELFTEST = CheckSpec(
 
 )
 
-COMMUNICATION_ARTIFACT_GATE_SELFTEST = CheckSpec(
-
-    "communication-artifact-gate-selftest",
-
-    [sys.executable, "scripts/run_communication_artifact_gate_selftest.py"],
-
-)
 
 HUMAN_OWNERSHIP_GATE_SELFTEST = CheckSpec(
 
@@ -491,13 +370,6 @@ RUNTIME_OBSERVATION_CONTRACT_SELFTEST = CheckSpec(
 
 )
 
-OPTIMIZE_TEST_GATE_SELFTEST = CheckSpec(
-
-    "wizard-test-evidence-selftest",
-
-    [sys.executable, "scripts/run_optimize_test_gate_selftest.py"],
-
-)
 
 CHECK_VERSION_SKILL_SELFTEST = CheckSpec(
 
@@ -555,13 +427,6 @@ INTERNAL_MODULE_MIGRATION_HARDENING_SELFTEST = (
 
 )
 
-TOKEN_SAVINGS_CLOSEOUT_GATE_SELFTEST = CheckSpec(
-
-    "token-savings-closeout-gate-selftest",
-
-    [sys.executable, "scripts/run_token_savings_closeout_gate_selftest.py"],
-
-)
 
 TOKEN_ECONOMY_GATE_SELFTEST = CheckSpec(
 
@@ -614,11 +479,6 @@ INTERNAL_MODULE_ROUTE_SCOPE_SELFTEST = (
     "internal-module-route-scope-selftest",
     [sys.executable, "scripts/run_internal_module_route_scope_selftest.py"],
 )
-DELEGATION_RETIREMENT_CONTRACT_SELFTEST = (
-    "delegation-retirement-contract-selftest",
-    [sys.executable, "scripts/run_delegation_retirement_contract_selftest.py"],
-)
-
 CAPABILITY_REGISTRY_CHECK = (
 
     "capability-registry-check",
@@ -691,18 +551,6 @@ WORKFLOW_RUNTIME_SELFTEST = (
     "workflow-runtime-selftest",
     [sys.executable, "scripts/run_workflow_runtime_selftest.py"],
 )
-WORKFLOW_RUNTIME_RELEASE_READINESS = (
-    "workflow-runtime-release-readiness",
-    [sys.executable, "wuyong-workflow-runtime/scripts/release_readiness.py"],
-)
-FORCED_WORKFLOW_SEMANTICS_SELFTEST = (
-    "forced-workflow-semantics-selftest",
-    [sys.executable, "scripts/run_forced_workflow_semantics_selftest.py"],
-)
-WORKFLOW_RUNTIME_LOOP_CONTRACT_SELFTEST = (
-    "workflow-runtime-loop-contract-selftest",
-    [sys.executable, "scripts/run_workflow_runtime_loop_contract_selftest.py"],
-)
 RUNTIME_EXECUTION_SELFTEST = (
     "runtime-execution-selftest",
     [sys.executable, "scripts/run_runtime_execution_selftest.py"],
@@ -735,13 +583,6 @@ SAFE_COMMIT_SELFTEST = (
 
 )
 
-CODEREVIEW_SELFTEST = (
-
-    "codereview-selftest",
-
-    [sys.executable, "scripts/run_codereview_selftest.py"],
-
-)
 
 CODE_MAP_SELFTEST = (
 
@@ -791,21 +632,7 @@ CODE_MAP_FULL_FLOW_SELFTEST = (
 
 )
 
-CODEREVIEW_CODE_MAP_INTEGRATION_SELFTEST = (
 
-    "codereview-code-map-integration-selftest",
-
-    [sys.executable, "scripts/run_codereview_code_map_integration_selftest.py"],
-
-)
-
-SYNC_CODEX_PROMPTS_SELFTEST = (
-
-    "sync-codex-prompts-selftest",
-
-    [sys.executable, "scripts/run_sync_codex_prompts_selftest.py"],
-
-)
 
 
 
@@ -2047,26 +1874,38 @@ CORE_SKILL_CHECKS: tuple[CheckLike, ...] = (
     VALIDATE_SKILLS_CHECK,
     DOCS_LIST_SMOKE,
     SAFE_COMMIT_SELFTEST,
-    SYNC_CODEX_PROMPTS_SELFTEST,
     CODEX_SKILL_BUDGET_AUDIT,
+    ("gpt56-skill-consolidation-selftest", [sys.executable, "scripts/run_gpt56_skill_consolidation_selftest.py"]),
+    (
+        "skill-maintenance-selftest",
+        [sys.executable, "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py"],
+    ),
 )
 
 CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
-    COMMAND_GUARD_ENGINE_SELFTEST,
     POLICY_DECISION_ENGINE_SELFTEST,
     CODEX_TUI_KEYMAP_GUARD_SELFTEST,
     PATH_BOUNDARY_SELFTEST,
     VERIFICATION_GATE_SELFTEST,
     WIZARD_SCOPE_LOCK_SELFTEST,
     DECISION_GATE_SELFTEST,
-    TASK_COMPLIANCE_REVIEW_SELFTEST,
     SCOPE_GUARD_RUNTIME_SYNC_CHECK,
-    COMMUNICATION_ARTIFACT_GATE_SELFTEST,
+    (
+        "artifact-provenance-selftest",
+        [sys.executable, "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py"],
+    ),
+    (
+        "policy-enforcer-selftest",
+        [sys.executable, "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py"],
+    ),
+    (
+        "verification-module-selftest",
+        [sys.executable, "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py"],
+    ),
     HUMAN_OWNERSHIP_GATE_SELFTEST,
     SECURITY_REVIEW_TRIGGER_SELFTEST,
     TEST_ORACLE_CONTRACT_SELFTEST,
     RUNTIME_OBSERVATION_CONTRACT_SELFTEST,
-    OPTIMIZE_TEST_GATE_SELFTEST,
     CHECK_VERSION_SKILL_SELFTEST,
     SKILL_FUNCTION_CONTRACTS_SELFTEST,
     BUSINESS_MAP_FUNCTION_CONTRACT_SELFTEST,
@@ -2109,45 +1948,35 @@ INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
 RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     RUNTIME_FOUNDATION_SELFTEST,
     WORKFLOW_RUNTIME_SELFTEST,
-    WORKFLOW_RUNTIME_RELEASE_READINESS,
-    FORCED_WORKFLOW_SEMANTICS_SELFTEST,
-    WORKFLOW_RUNTIME_LOOP_CONTRACT_SELFTEST,
     RUNTIME_EXECUTION_SELFTEST,
     CHROME_ACCESS_SELFTEST,
     ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
     ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
-    ("wizard-runtime-persistence-selftest", [sys.executable, "scripts/run_wizard_runtime_persistence_selftest.py"]),
-    NO_WEB_SURFACE_SELFTEST,
-    HABIT_SUBAGENT_REATTACH_GATE_SELFTEST,
-    HABIT_AGENT_CLEANUP_GATE_SELFTEST,
-    HABIT_CLOSEOUT_CONTRACT_SELFTEST,
     ("activation-parser-selftest", [sys.executable, "scripts/run_activation_parser_selftest.py"]),
-    ("supervisor-gate-protocol-selftest", [sys.executable, "scripts/run_supervisor_gate_protocol_selftest.py"]),
-    ("session-summary-selftest", [sys.executable, "scripts/run_session_summary_selftest.py"]),
     ("task-context-selftest", [sys.executable, "scripts/run_task_context_selftest.py"]),
-    TASK_CONTEXT_ROOT_DEFAULTS_PROFILE_SPLIT_SELFTEST,
-    TASK_CONTEXT_SESSION_RENEWAL_SELFTEST,
-    SESSION_RENEWAL_LAUNCHER_REQUEST_SELFTEST,
-    WIZARD_TASK_QUEUE_SELFTEST,
-    ("task-context-unique-id-selftest", [sys.executable, "scripts/run_task_context_unique_id_selftest.py"]),
+    (
+        "task-context-platform-snapshot-selftest",
+        [sys.executable, "-m", "unittest", "discover", "-s", "test", "-p", "test_project_context_snapshot.py"],
+    ),
+    ("task-resume-selftest", [sys.executable, "wuyong-task-resume/scripts/resume_task_selftest.py"]),
 )
 
 CODE_MAP_CHECKS: tuple[CheckLike, ...] = (
-    CODEREVIEW_SELFTEST,
     CODE_MAP_SELFTEST,
     CODE_MAP_PROJECT_SCAN_PLAN_SELFTEST,
     CODE_MAP_PROJECT_SCAN_RESULT_SELFTEST,
     CODE_MAP_STATIC_GRAPH_BUILDER_SELFTEST,
     CODE_MAP_REVIEW_UPDATE_DIFF_SELFTEST,
     CODE_MAP_FULL_FLOW_SELFTEST,
-    CODEREVIEW_CODE_MAP_INTEGRATION_SELFTEST,
-    ("frontend-business-map-selftest", [sys.executable, "scripts/run_frontend_business_map_selftest.py"]),
+    (
+        "business-map-consolidated-intake-selftest",
+        [sys.executable, "wuyong-business-map/scripts/consolidated_intake_selftest.py"],
+    ),
 )
 
 CODEXMGR_CHECKS: tuple[CheckLike, ...] = (
     CODEXMGR_SCHEMA_SELFTEST,
     CODEXMGR_QUEUE_SELFTEST,
-    CODEXMGR_DELEGATION_CONTRACT_SELFTEST,
     CODEXMGR_PROCESS_MANAGEMENT_SELFTEST,
     CODEXMGR_WEB_LOCALONLY_SELFTEST,
     CODEXMGR_START_SCRIPTS_SELFTEST,
@@ -2160,49 +1989,23 @@ CODEXMGR_CHECKS: tuple[CheckLike, ...] = (
 )
 
 OBSERVATION_CHECKS: tuple[CheckLike, ...] = (
-    ("self-improving-selftest", [sys.executable, "scripts/run_self_improving_selftest.py"]),
     ("context-observation-compressor-selftest", [sys.executable, "scripts/run_context_observation_compressor_selftest.py"]),
     ("observation-parser-taxonomy-selftest", [sys.executable, "scripts/run_observation_parser_taxonomy_selftest.py"]),
     ("context-observation-intake-selftest", [sys.executable, "scripts/run_context_observation_intake_selftest.py"]),
-    ("shared-memory-selftest", [sys.executable, "scripts/run_shared_memory_selftest.py"]),
-    ("context-budgeter-selftest", [sys.executable, "scripts/run_context_budgeter_selftest.py"]),
-    ("runtime-trace-context-events-selftest", [sys.executable, "scripts/run_runtime_trace_context_events_selftest.py"]),
-    ("evidence-compression-gate-selftest", [sys.executable, "scripts/run_evidence_compression_gate_selftest.py"]),
-    ("context-correction-proposal-selftest", [sys.executable, "scripts/run_context_correction_proposal_selftest.py"]),
-    ("context-intelligence-e2e-selftest", [sys.executable, "scripts/run_context_intelligence_e2e_selftest.py"]),
-    ("context-intelligence-rehearsal-selftest", [sys.executable, "scripts/run_context_intelligence_rehearsal_selftest.py"]),
     ("context-observation-gain-selftest", [sys.executable, "scripts/run_context_observation_gain_selftest.py"]),
     TOKEN_ECONOMY_GATE_SELFTEST,
-    TOKEN_SAVINGS_CLOSEOUT_GATE_SELFTEST,
     ("observation-rewrite-plan-selftest", [sys.executable, "scripts/run_observation_rewrite_plan_selftest.py"]),
     ("wuyong-observe-selftest", [sys.executable, "scripts/run_wuyong_observe_selftest.py"]),
 )
 
-LEGACY_COMPAT_CHECKS: tuple[CheckLike, ...] = (
-    SUPERVISOR_REATTACH_SELFTEST,
-    ("supervisor-control-plane-selftest", [sys.executable, "scripts/run_supervisor_control_plane_selftest.py"]),
-    ("supervisor-daemon-lite-selftest", [sys.executable, "scripts/run_supervisor_daemon_lite_selftest.py"]),
-    SUPERVISOR_RESULT_INGEST_SELFTEST,
-    SUPERVISOR_PROFILE_SELFTEST,
-    ("supervisor-safety-selftest", [sys.executable, "scripts/run_supervisor_safety_selftest.py"]),
-    ("supervisor-removed-contract", [sys.executable, "scripts/run_supervisor_removed_contract_selftest.py"]),
-)
-
 FULL_ONLY_CHECKS: tuple[CheckLike, ...] = (
-    DELEGATION_RETIREMENT_CONTRACT_SELFTEST,
     ("subprocess-output-decoding", [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'utf8:\\xe4\\xb8\\xad\\xe6\\x96\\x87\\ninvalid:\\xff\\n')"]),
     ("cluster-audit", [sys.executable, "scripts/audit_skill_cluster.py"]),
-    ("cluster-flow-selftest", [sys.executable, "scripts/run_cluster_flow_selftest.py"]),
-    ("execution-flow-selftest", [sys.executable, "scripts/run_execution_flow_selftest.py"]),
-    ("prompt-pack-selftest", [sys.executable, "scripts/run_prompt_pack_selftest.py"]),
-    ("profile-selftest", [sys.executable, "scripts/run_profile_selftest.py"]),
     ("forward-sync-selftest", [sys.executable, "scripts/run_forward_sync_selftest.py"]),
-    CLOSEOUT_SYNC_SELFTEST,
     WINDOWS_PLATFORM_BOUNDARY_SELFTEST,
     INSTALL_SCOPE_WINDOWS_SELFTEST,
     ("install-scope-selftest", [sys.executable, "scripts/run_install_scope_selftest.py"]),
     CODEXMGR_PACKAGE_WHEEL_SELFTEST,
-    ("agent-friendly-project-starter-selftest", [sys.executable, "scripts/run_agent_friendly_project_starter_selftest.py"]),
 )
 
 INSTALL_CHECKS: tuple[CheckLike, ...] = (
@@ -2210,146 +2013,6 @@ INSTALL_CHECKS: tuple[CheckLike, ...] = (
     MIGRATE_VISIBLE_SKILLS_SELFTEST,
 )
 
-PROMPT_RENDER_CHECKS: tuple[CheckLike, ...] = (
-    ("render-list", [sys.executable, "scripts/render_prompt_pack.py", "--list"]),
-    ("render-healthcheck", [sys.executable, "scripts/render_prompt_pack.py", "--name", "healthcheck"]),
-    ("render-task-wizard", [sys.executable, "scripts/render_prompt_pack.py", "--name", "task-wizard"]),
-    (
-        "render-task-context",
-        [
-            sys.executable,
-            "scripts/render_prompt_pack.py",
-            "--name",
-            "task-context",
-            "--var",
-            "TASK_CONTEXT_ACTION=resume",
-            "--var",
-            "GLOBAL_TASK_NO=123456",
-            "--var",
-            "TASK_CONTEXT_ROOT=/tmp/wuyong-synthetic/task-context",
-            "--var",
-            "IMPLEMENTATION_ROOT=/tmp/wuyong-synthetic/impl",
-            "--var",
-            "CONTEXT_ROOT=/tmp/wuyong-synthetic/context",
-            "--var",
-            "ARTIFACT_ROOT=/tmp/wuyong-synthetic/artifacts",
-            "--var",
-            "KNOWLEDGE_ROOT=/tmp/wuyong-synthetic/knowledge",
-            "--var",
-            "ALLOWED_PATHS=/tmp/wuyong-synthetic/impl",
-            "--var",
-            "NO_TOUCH_PATHS=/tmp/wuyong-synthetic/no-touch",
-            "--var",
-            "SAFETY_BOUNDARY=none",
-            "--var",
-            "ACTIVE_ROUTE_SKILLS=wuyong-task-context,wuyong-context-budgeter,wuyong-habit-lite,wuyong-correction-memory",
-            "--var",
-            "CORRECTION_MEMORY_STATUS=none found",
-            "--var",
-            "SELF_IMPROVING_PREFLIGHT=HOT memory: 0 rules; project memory: 0 rules; recent corrections: 0; unresolved errors: 0",
-        ],
-    ),
-    (
-        "render-frontend-business-map",
-        [
-            sys.executable,
-            "scripts/render_prompt_pack.py",
-            "--name",
-            "frontend-business-map",
-            "--var",
-            "PROJECT=Synthetic frontend map",
-            "--var",
-            "IMPLEMENTATION_ROOT=/tmp/wuyong-synthetic/frontend",
-            "--var",
-            "CONTEXT_ROOT=/tmp/wuyong-synthetic/context",
-            "--var",
-            "ARTIFACT_ROOT=/tmp/wuyong-synthetic/artifacts",
-            "--var",
-            "KNOWLEDGE_ROOT=/tmp/wuyong-synthetic/knowledge",
-            "--var",
-            "FRONTEND_STACK=React / Vite",
-            "--var",
-            "BUSINESS_DOMAIN=synthetic order management",
-            "--var",
-            "BUSINESS_KEYWORDS=orders, approvals, status flow",
-            "--var",
-            "ONLINE_RESEARCH_ALLOWED=no",
-            "--var",
-            "TESTCASE_PATHS=/tmp/wuyong-synthetic/tests",
-            "--var",
-            "MANUAL_PATHS=/tmp/wuyong-synthetic/manuals",
-            "--var",
-            "OUTPUT_GOAL=Control Semantics Table and Click Path Model",
-            "--var",
-            "ALLOWED_PATHS=/tmp/wuyong-synthetic",
-            "--var",
-            "NO_TOUCH_PATHS=/tmp/wuyong-synthetic/no-touch",
-            "--var",
-            "ACCEPTANCE=offline mode lists gaps and does not fabricate background",
-        ],
-    ),
-    (
-        "render-playdown-plan-only",
-        [
-            sys.executable,
-            "scripts/render_prompt_pack.py",
-            "--name",
-            "playdown-plan-only",
-            "--profile",
-            "profiles/examples/local-dry-run.example.json",
-            "--var",
-            "BIG_TASK=Synthetic plan-only task",
-        ],
-    ),
-    (
-        "render-agent-friendly-project",
-        [
-            sys.executable,
-            "scripts/render_prompt_pack.py",
-            "--name",
-            "agent-friendly-project",
-            "--var",
-            "PROJECT_GOAL=Start a synthetic agent-friendly project",
-            "--var",
-            "TARGET_DIR=/tmp/wuyong-synthetic/project",
-            "--var",
-            "TARGET_STACK=python",
-            "--var",
-            "INCLUDE_CLAUDE_MD=yes",
-            "--var",
-            "ALLOWED_PATHS=README.md, AGENTS.md, docs/**, src/**, tests/**",
-            "--var",
-            "NO_TOUCH_PATHS=.env, .env.*, secrets/**, credentials/**, .git/**",
-            "--var",
-            "VALIDATION_COMMANDS=python3 -m pytest",
-            "--var",
-            "CI_NEEDS=GitHub Actions",
-            "--var",
-            "START_MODE=plan-only",
-            "--var",
-            "STOP_CONDITIONS=stop before writes unless scaffold is confirmed",
-        ],
-    ),
-    (
-        "render-closeout-sync",
-        [
-            sys.executable,
-            "scripts/render_prompt_pack.py",
-            "--name",
-            "closeout-sync",
-            "--profile",
-            "profiles/examples/local-dry-run.example.json",
-            "--var",
-            "COMPLETED_WORK=Synthetic feature completed",
-            "--var",
-            "CHANGED_FILES=README.md, src/example.py",
-            "--var",
-            "EVIDENCE_MANIFEST=/tmp/wuyong-synthetic/context/evidence-manifest.md",
-            "--var",
-            "SYNC_SCOPE=read-only proposal",
-        ],
-    ),
-)
 
 
 def default_checks_raw(
@@ -2375,7 +2038,6 @@ def default_checks_raw(
         *CORE_RULE_SELFTESTS,
         *INSTALL_CHECKS,
         *FULL_ONLY_CHECKS,
-        *LEGACY_COMPAT_CHECKS,
         *CAPABILITY_CHECKS,
     ]
 
@@ -2407,27 +2069,17 @@ def default_checks_raw(
 
                     "scripts/audit_skill_cluster.py",
 
-                    "--include-flow-selftest",
-
-                    "--include-prompt-pack-selftest",
-
-                    "--include-profile-selftest",
-
-                    "--include-execution-flow-selftest",
-
                     "--include-task-wizard-selftest",
 
                     "--include-task-context-selftest",
 
-                    "--include-frontend-business-map-selftest",
+                    "--include-capability-metadata",
 
-                    "--include-closeout-sync-selftest",
+                    "--include-trigger-eval",
 
-                    "--include-agent-friendly-project-starter-selftest",
+                    "--include-routing-consistency",
 
-                    "--include-supervisor-removed-contract-selftest",
-
-                    "--include-v1-8",
+                    "--include-consolidation",
 
                 ],
 
@@ -2441,8 +2093,6 @@ def default_checks_raw(
         checks.append(CODEXMGR_FRONTEND_BUILD_REQUIRE_SELFTEST)
     elif include_frontend_build:
         checks.append(CODEXMGR_FRONTEND_BUILD_SELFTEST)
-
-    checks.extend(PROMPT_RENDER_CHECKS)
 
     return checks
 
@@ -2482,16 +2132,10 @@ def quick_checks_raw() -> list[CheckLike]:
         CODEX_SKILL_BUDGET_AUDIT,
         *INTERNAL_MODULE_CHECKS,
         RUNTIME_FOUNDATION_SELFTEST,
-        WORKFLOW_RUNTIME_RELEASE_READINESS,
-        FORCED_WORKFLOW_SEMANTICS_SELFTEST,
-        WORKFLOW_RUNTIME_LOOP_CONTRACT_SELFTEST,
         RUNTIME_EXECUTION_SELFTEST,
-        NO_WEB_SURFACE_SELFTEST,
         ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
         ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
-        ("wizard-runtime-persistence-selftest", [sys.executable, "scripts/run_wizard_runtime_persistence_selftest.py"]),
         ("task-context-selftest", [sys.executable, "scripts/run_task_context_selftest.py"]),
-        WIZARD_TASK_QUEUE_SELFTEST,
         CODEXMGR_SCHEMA_SELFTEST,
         CODEXMGR_WEB_LOCALONLY_SELFTEST,
         CODEXMGR_START_SCRIPTS_SELFTEST,
@@ -2503,7 +2147,8 @@ def quick_checks_raw() -> list[CheckLike]:
         CODEXMGR_API_SECURITY_SELFTEST,
         ("context-observation-compressor-selftest", [sys.executable, "scripts/run_context_observation_compressor_selftest.py"]),
         ("context-observation-intake-selftest", [sys.executable, "scripts/run_context_observation_intake_selftest.py"]),
-        ("evidence-compression-gate-selftest", [sys.executable, "scripts/run_evidence_compression_gate_selftest.py"]),
+        ("gpt56-skill-consolidation-selftest", [sys.executable, "scripts/run_gpt56_skill_consolidation_selftest.py"]),
+        ("task-resume-selftest", [sys.executable, "wuyong-task-resume/scripts/resume_task_selftest.py"]),
         TOKEN_ECONOMY_GATE_SELFTEST,
         CAPABILITY_SYNC_CHECK,
         CAPABILITY_SCHEMA_SELFTEST,

@@ -15,7 +15,6 @@ UNSAFE_PID_PROBE = re.compile(r"os\.kill\s*\([^,\n]+,\s*0\s*\)")
 PID_PROBE_ALLOWLIST = {
     "scripts/run_windows_platform_boundary_selftest.py",
     "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/process_liveness.py",
-    "wuyong-task-wizard/supervisor/process_liveness.py",
 }
 
 

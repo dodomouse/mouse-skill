@@ -1,0 +1,18 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-empty-claims",
+    "title": "Source without claims",
+    "source_type": "article",
+    "source_scope": "public",
+    "usage_scope": "reference_only",
+    "evidence_level": "secondary",
+    "review_status": "reviewed",
+    "fetch_status": "fetched"
+  },
+  "claims": [],
+  "adoption": {
+    "decision": "adopt_pattern",
+    "requested_assets": ["metadata"]
+  }
+}

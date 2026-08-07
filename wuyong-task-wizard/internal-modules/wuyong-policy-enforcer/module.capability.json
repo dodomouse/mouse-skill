@@ -24,10 +24,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/VERSION"
     },
-    "version": "0.9"
+    "version": "0.11"
   },
   "notes": {
-    "human_summary": "风险驱动 Policy Decision：工程动词只授权明确 Acceptance 的最小必要修改，所有写入还须通过 Scope Lock；新分支只接受用户当前显式创建指令且禁止相关询问，PR 创建永久阻断。",
+    "human_summary": "统一确定性 Policy Decision：按 canonical category 输出 allow、block 或 needs_user_decision；Git argv 归一化覆盖 global options、alias、reset/clean、destructive delete、force-update 与 PR API；destructive shell 对 parsed/request/Host target 集合做精确匹配并校验 Host scope containment，broad/unknown/mismatch fail closed；serialized 输入无授权力，Host 授权只走绑定 instruction digest 与 exact target/scope 的进程内 AuthorizationContext；已授权 destructive 仍为 safe_command=false；Policy allow 不替代 Scope Lock 或 Verification Gate。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
@@ -39,8 +39,12 @@
       "create a pull request",
       "create a new branch without branch-creation-authorized from the current user instruction",
       "ask, hint, suggest, or consult about creating or naming a new branch",
-      "forbidden: git reset --hard without explicit authorization",
-      "forbidden: git clean -fdx without impact review",
+      "destructive Git reset or clean",
+      "destructive Git delete, including branch/worktree/tag/remote/stash/push-delete forms",
+      "encoded shell or cyclic/over-bound Git alias that cannot be deterministically classified",
+      "commit, push, publish, or branch authorization claimed only by serialized request JSON",
+      "destructive shell authorization claimed only by serialized request JSON",
+      "destructive shell with a broad root/home target, unknown target, declared/parsed target mismatch, or missing/mismatched Host target/scope binding",
       "raw evidence in Markdown-only context",
       "Ctrl+T transcript overlay or open_transcript hotkey",
       "agent-injected Ctrl+C/Ctrl+D/Ctrl+Z/SIGINT/CTRL_BREAK_EVENT",
@@ -53,21 +57,21 @@
     "may_push": false,
     "raw_evidence_policy": "markdown-summary-only",
     "reads": [
-      "SKILL.md",
+      "policy request JSON from the host adapter",
+      "host-only AuthorizationContext with current user instruction digest and exact destructive target/scope binding",
+      "MODULE.md",
       "VERSION",
       "README.md",
       "references/",
       "templates/"
     ],
     "requires_user_confirmation": [
-      "真实写入 allowed paths 前需用户确认或已有任务授权"
+      "仅当 canonical engine 返回 needs_user_decision 时，当前高风险动作才需要当前用户显式决定；可判定、非 broad 且通过路径检查但尚无 Host 授权的 destructive shell 属于此状态"
     ],
     "risk_level": "high",
     "runs_commands": false,
     "uses_git": false,
-    "writes": [
-      "authorized task/context/artifact/knowledge paths only"
-    ]
+    "writes": []
   },
   "routing": {
     "canonical_internal_name": "wuyong-policy-enforcer",
@@ -76,9 +80,6 @@
       "reason": "internal module loaded only by wuyong-task-wizard module loader",
       "syntax": []
     },
-    "prompt_packs": [
-      "prompt-packs/policy-enforcer.md"
-    ],
     "public_discoverable": false,
     "public_menu_visible": false,
     "references": [
@@ -94,6 +95,7 @@
     "selftests": [
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/linux/self-test.sh",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/macos/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.ps1",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/windows/self-test.ps1"
@@ -101,55 +103,61 @@
     "templates": [
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/README.md",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/decision-request-template.md",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision-template.md",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-request.schema.json"
     ],
     "wizard_branches": [
-      "closeout",
-      "control-plane"
+      "high-risk-policy",
+      "publish"
     ]
   },
   "scheduling": {
     "activation_priority": "internal-only",
     "compatible_skills": [],
     "conflicting_skills": [],
-    "habit_mode_requirement": "wuyong-habit-lite",
     "intent_signatures": [
-      "需要使用 wuyong-policy-enforcer 的能力",
-      "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。",
-      "careful mode",
-      "freeze mode",
-      "只读冻结",
-      "高风险动作需要用户决策"
+      "需要使用 wuyong-policy-enforcer 的确定性 Policy Decision",
+      "path、shell、git、browser、knowledge/context write、credential、production、irreversible operation、publish 或 external cost 动作需要权限闸门",
+      "destructive shell 需要 exact target set、Host scope containment 和 fail-closed 判定",
+      "高风险动作需要确定性的 allow / block / needs_user_decision"
     ],
-    "menu_branches": [
-      "closeout",
-      "control-plane"
-    ],
+    "menu_branches": [],
     "when_not_to_use": [
       "用户只是询问公开入口时不要要求选择 wuyong-policy-enforcer",
       "该能力与当前任务无关"
     ],
     "when_to_use": [
-      "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。",
-      "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge/context write 或 lease takeover 前输出 allow / block / needs_user_decision，并支持 careful/freeze mode。"
+      "内部统一权限闸门：当 path、shell、git、browser、knowledge/context write、credential、production、irreversible operation、publish 或 external cost 动作需要确定性 allow / block / needs_user_decision 时按需加载。"
     ]
   },
   "schema_version": "1.0",
   "validation": {
     "commands": [
-      "bash wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh"
+      "bash wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/self-test.sh",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py",
+      "python3 scripts/run_git_policy_scope_selftest.py",
+      "python3 scripts/run_policy_decision_engine_selftest.py"
     ],
     "covered_by": [
       "python3 scripts/validate_internal_modules.py",
       "python3 scripts/run_internal_module_routing_selftest.py",
-      "python3 scripts/run_routing_consistency_selftest.py"
+      "python3 scripts/run_routing_consistency_selftest.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py",
+      "python3 scripts/run_git_policy_scope_selftest.py",
+      "python3 scripts/run_policy_decision_engine_selftest.py"
     ],
     "required_files": [
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/README.md",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
       "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/VERSION",
-      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json"
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_path_security.py",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/tool.py",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-request.schema.json",
+      "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision.schema.json"
     ],
     "required_markers": [
       "name:",
@@ -161,10 +169,9 @@
         "该能力与当前任务无关"
       ],
       "should_trigger": [
-        "内部统一权限闸门：在写文件、shell、git、browser、tmux、knowledge write、context write、task takeover 或 lease takeover 前输出 allow / block / needs_user_decision。",
-        "在写文件、运行 shell、git、browser 或接管 lease 前，先输出权限决策。",
-        "当前是 freeze mode，判断这个写操作是否必须 block。",
-        "当前是 careful mode，git push/reset/clean 前输出 Policy Decision。"
+        "内部统一权限闸门：当 path、shell、git、browser、knowledge/context write、credential、production、irreversible operation、publish 或 external cost 动作需要确定性 allow / block / needs_user_decision 时按需加载。",
+        "git push/reset/clean 或 destructive Git delete 前输出确定性 Policy Decision。",
+        "production、credential、irreversible operation 或 external cost 动作需要权限闸门。"
       ]
     }
   }

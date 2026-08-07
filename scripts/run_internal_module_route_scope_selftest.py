@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check that heavy closeout/review modules are loaded only by narrow routes."""
+# Generated working copy: scripts/run_internal_module_route_scope_selftest.py
+"""Source of truth for generated lazy-route scope assertions."""
 
 from __future__ import annotations
 
@@ -10,37 +11,29 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent.parent
-LOADER_PATH = ROOT / "wuyong-task-wizard" / "scripts" / "internal_module_loader.py"
-
-EXPECTED_ROUTES = {
-    "wuyong-closeout-sync": {
-        "managed-workflow",
-        "resume",
-        "publish",
-        "explicit-knowledge-sync",
-    },
-    "wuyong-codereview": {
-        "explicit-review",
-        "high-risk-review",
-        "publish",
-    },
-}
-DIRECT_ROUTES = ("healthcheck", "bugfix", "code-analysis", "small-task")
-HEAVY_MODULES = set(EXPECTED_ROUTES)
-SCOPE_MODULE = "wuyong-slice-contract"
-SLICED_ROUTES = ("managed-workflow", "large-playdown", "takeover", "execution.runtime")
-EXPECTED_EXPLICIT_LOADS = {
-    "managed-workflow": {"wuyong-closeout-sync"},
-    "resume": {"wuyong-closeout-sync"},
-    "publish": {"wuyong-closeout-sync", "wuyong-codereview"},
-    "explicit-knowledge-sync": {"wuyong-closeout-sync"},
-    "explicit-review": {"wuyong-codereview"},
-    "high-risk-review": {"wuyong-codereview"},
+WIZARD_ROOT = ROOT / "wuyong-task-wizard"
+LOADER_PATH = WIZARD_ROOT / "scripts" / "internal_module_loader.py"
+DIRECT_ROUTES = (
+    "healthcheck",
+    "bugfix",
+    "code-analysis",
+    "direct-task",
+    "takeover",
+    "direct-execution",
+)
+MANAGED_ONLY = {"wuyong-task-context"}
+EXPLICIT_ONLY = {
+    "wuyong-chrome-access",
+    "wuyong-diagram-designer",
+    "wuyong-policy-enforcer",
+    "wuyong-skill-maintenance",
+    "wuyong-task-init",
+    "wuyong-verification-gate",
 }
 
 
 def load_loader() -> Any:
-    spec = importlib.util.spec_from_file_location("internal_module_loader", LOADER_PATH)
+    spec = importlib.util.spec_from_file_location("route_scope_loader", LOADER_PATH)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"cannot load {LOADER_PATH}")
     module = importlib.util.module_from_spec(spec)
@@ -48,76 +41,66 @@ def load_loader() -> Any:
     return module
 
 
+def ids(result: dict[str, Any]) -> set[str]:
+    return {
+        str(record.get("module_id") or "")
+        for record in result.get("records", [])
+        if isinstance(record, dict)
+    }
+
+
 def run_selftest() -> dict[str, Any]:
     loader = load_loader()
-    wizard_root = ROOT / "wuyong-task-wizard"
-    listed = {
-        str(item.get("module_id") or ""): item
-        for item in loader.command_list(wizard_root).get("modules", [])
-        if isinstance(item, dict)
-    }
     problems: list[str] = []
-
-    for module_id, expected in EXPECTED_ROUTES.items():
-        actual = set(listed.get(module_id, {}).get("routes", []))
-        if actual != expected:
-            problems.append(
-                f"{module_id}: routes must be exactly {sorted(expected)}; "
-                f"found {sorted(actual)}"
-            )
-
     direct_route_modules: dict[str, list[str]] = {}
     for route in DIRECT_ROUTES:
-        result = loader.command_route(wizard_root, route)
-        loaded = {
-            str(item.get("module_id") or "")
-            for item in result.get("records", [])
-            if isinstance(item, dict)
-        }
+        result = loader.command_route(WIZARD_ROOT, route)
+        loaded = ids(result)
         direct_route_modules[route] = sorted(loaded)
-        unexpected = sorted(loaded & HEAVY_MODULES)
-        if unexpected:
+        if loaded:
             problems.append(
-                f"{route}: Direct Execution must not default-load {unexpected}"
-            )
-        if SCOPE_MODULE in loaded:
-            problems.append(
-                f"{route}: Direct Execution must use lightweight Scope Lock, not full Slice Contract"
+                f"{route}: ordinary Direct Execution must load zero routed Modules; "
+                f"found {sorted(loaded)}"
             )
 
+    managed = ids(loader.command_route(WIZARD_ROOT, "managed-workflow"))
+    if managed != MANAGED_ONLY:
+        problems.append(
+            "managed-workflow admission must load only project task state: "
+            f"expected={sorted(MANAGED_ONLY)!r}, actual={sorted(managed)!r}"
+        )
+
+    explicit_expectations = {
+        "explicit-chrome-access": {"wuyong-chrome-access"},
+        "diagram": {"wuyong-diagram-designer"},
+        "high-risk-policy": {"wuyong-policy-enforcer"},
+        "skill-maintenance": {"wuyong-skill-maintenance"},
+        "project-init": {"wuyong-task-init"},
+        "verification": {"wuyong-verification-gate"},
+        "managed-artifact": {"wuyong-artifact-provenance"},
+    }
     explicit_route_modules: dict[str, list[str]] = {}
-    for route, expected in EXPECTED_EXPLICIT_LOADS.items():
-        result = loader.command_route(wizard_root, route)
-        loaded = {
-            str(item.get("module_id") or "")
-            for item in result.get("records", [])
-            if isinstance(item, dict)
-        }
+    for route, expected in explicit_expectations.items():
+        loaded = ids(loader.command_route(WIZARD_ROOT, route))
         explicit_route_modules[route] = sorted(loaded)
-        actual_heavy = loaded & HEAVY_MODULES
-        if actual_heavy != expected:
+        if loaded != expected:
             problems.append(
-                f"{route}: heavy modules must be exactly {sorted(expected)}; "
-                f"found {sorted(actual_heavy)}"
+                f"{route}: expected exactly {sorted(expected)!r}; found {sorted(loaded)!r}"
             )
 
-    for route in SLICED_ROUTES:
-        result = loader.command_route(wizard_root, route)
-        loaded = {
-            str(item.get("module_id") or "")
-            for item in result.get("records", [])
-            if isinstance(item, dict)
-        }
-        if SCOPE_MODULE not in loaded:
-            problems.append(f"{route}: full Slice Contract must remain available")
+    listed = {
+        str(record.get("module_id") or "")
+        for record in loader.command_list(WIZARD_ROOT).get("modules", [])
+        if isinstance(record, dict)
+    }
+    if not (MANAGED_ONLY | EXPLICIT_ONLY) <= listed:
+        problems.append("consolidated capability set is not fully registered")
 
     return {
         "status": "FAIL" if problems else "PASS",
         "problems": problems,
-        "expected_routes": {
-            key: sorted(value) for key, value in EXPECTED_ROUTES.items()
-        },
         "direct_route_modules": direct_route_modules,
+        "managed_route_modules": sorted(managed),
         "explicit_route_modules": explicit_route_modules,
     }
 

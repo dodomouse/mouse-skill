@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0",
+  "module": {
+    "module_id": "wuyong-skill-maintenance",
+    "owner": "wuyong-task-wizard",
+    "path": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance",
+    "public_discoverable": false,
+    "role": "audit",
+    "version": "2.0",
+    "source_of_truth": {
+      "module_md": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/MODULE.md",
+      "module_capability": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/module.capability.json",
+      "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
+      "version_file": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/VERSION"
+    }
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-skill-maintenance",
+    "public_discoverable": false,
+    "public_menu_visible": false,
+    "direct_activation": {
+      "allowed": false,
+      "reason": "Wizard loads maintenance checks only for explicit maintenance or version-audit intent.",
+      "syntax": []
+    },
+    "references": [],
+    "templates": [],
+    "selftests": [
+      "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py"
+    ],
+    "wizard_branches": [
+      "skill-maintenance",
+      "version-audit"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "manual",
+    "compatible_skills": [],
+    "conflicting_skills": [
+      "automatic third-party upgrade",
+      "third-party vendoring"
+    ],
+    "intent_signatures": [
+      "audit skill registry consistency",
+      "check external skill version relation",
+      "check capability metadata freshness"
+    ],
+    "menu_branches": [],
+    "when_to_use": [
+      "The user explicitly requests Skill, Module, Registry or capability maintenance.",
+      "The user asks whether an external capability package is equal, ahead, behind or diverged from upstream."
+    ],
+    "when_not_to_use": [
+      "ordinary Direct Execution",
+      "automatic upgrade or install",
+      "repo-managed product code review"
+    ]
+  },
+  "risk": {
+    "risk_level": "high",
+    "may_access_network": true,
+    "may_access_credentials": false,
+    "runs_commands": true,
+    "uses_git": true,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "none",
+    "reads": [
+      "repo-managed Skill and Module metadata",
+      "local external capability Git metadata",
+      "public upstream Git refs"
+    ],
+    "writes": [],
+    "requires_user_confirmation": [
+      "before any suggested install or upgrade",
+      "before repository-external writes"
+    ],
+    "forbidden_operations": [
+      "automatic upgrade",
+      "third-party vendoring",
+      "git pull, checkout, merge, reset or update-ref in inspected repositories",
+      "commit, push, publish or force push",
+      "claim no update when upstream is unreachable"
+    ]
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py"
+    ],
+    "covered_by": [
+      "scripts/wuyong_skill_versions.py verify",
+      "scripts/validate_skill_capabilities.py",
+      "scripts/build_internal_module_registry.py --check",
+      "test/test_check_version_skill.py"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py",
+      "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py"
+    ],
+    "required_markers": [
+      "name:",
+      "description:",
+      "equal|ahead|behind|diverged",
+      "upstream_unreachable"
+    ]
+  }
+}

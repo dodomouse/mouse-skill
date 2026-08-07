@@ -1,0 +1,36 @@
+{
+  "schema_version": "wuyong-business-source-adoption/v1",
+  "source": {
+    "source_id": "src-invalid-canonical",
+    "title": "Invalid canonical source",
+    "owner_or_vendor": "Example Publisher",
+    "source_type": "article",
+    "source_scope": "external",
+    "url": "https://example.invalid/invalid-canonical",
+    "captured_at": "2026-08-06T00:00:00Z",
+    "usage_scope": "reference_only",
+    "evidence_level": "secondary",
+    "review_status": "reviewed",
+    "fetch_status": "fetched"
+  },
+  "claims": [{
+    "claim_id": "claim-invalid-source-link",
+    "claim_text": "This claim points at an unknown source.",
+    "claim_type": "concept",
+    "subject": "claim",
+    "predicate": "references",
+    "object": "an unknown source",
+    "source_ids": ["src-does-not-exist"],
+    "evidence_level": "secondary",
+    "review_status": "reviewed",
+    "allowed_usage": "internal",
+    "runtime_verified": false,
+    "business_verified": false,
+    "hardware_verified": false,
+    "public_output_allowed": false
+  }],
+  "adoption": {
+    "decision": "metadata_only",
+    "requested_assets": ["metadata"]
+  }
+}

@@ -1,213 +1,70 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
-  "description": "Wizard workflow route intent. 该 intent 只用于 route decision / pattern recommendation，不代表 workflow executed。",
+  "title": "Wizard Managed Workflow Intent",
+  "type": "object",
+  "additionalProperties": true,
   "properties": {
-    "autonomous_execution_requested": {
-      "type": "boolean"
-    },
-    "behavior_write": {
-      "type": "boolean"
-    },
-    "final_goal_provided": {
-      "type": "boolean"
-    },
-    "has_materialized_work_units": {
-      "type": "boolean"
-    },
-    "has_refs": {
-      "type": "boolean"
-    },
-    "independent_verifier_available": {
-      "type": "boolean"
-    },
-    "loop_depth": {
-      "minimum": 1,
-      "type": "integer"
-    },
-    "loop_policy": {
-      "enum": [
-        "auto",
-        "forced",
-        "off"
-      ],
+    "task_kind": {"type": "string"},
+    "readonly": {"type": "boolean"},
+    "risk_level": {"enum": ["low", "medium", "high"], "type": "string"},
+    "user_requested_workflow": {"type": "boolean"},
+    "user_requested_loop": {"type": "boolean"},
+    "user_requested_verification": {"type": "boolean"},
+    "route_modifier": {
+      "enum": ["workflow-runtime", "bounded-recovery"],
       "type": "string"
     },
-    "max_iterations": {
-      "maximum": 10,
-      "minimum": 1,
-      "type": "integer"
-    },
-    "mutates_credentials": {
-      "type": "boolean"
-    },
-    "no_progress_limit": {
-      "maximum": 10,
-      "minimum": 1,
-      "type": "integer"
-    },
-    "preferred_pattern": {
-      "type": "string"
-    },
-    "production_mutation": {
-      "type": "boolean"
-    },
+    "workflow_state_present": {"type": "boolean"},
+    "final_goal_provided": {"type": "boolean"},
+    "autonomous_execution_requested": {"type": "boolean"},
+    "independent_verifier_available": {"type": "boolean"},
+    "loop_policy": {"enum": ["auto", "forced", "off"], "type": "string"},
+    "max_iterations": {"const": 10, "type": "integer"},
+    "same_failure_limit": {"const": 3, "type": "integer"},
+    "no_progress_limit": {"const": 2, "type": "integer"},
+    "loop_depth": {"minimum": 1, "type": "integer"},
     "policy_decision": {
       "oneOf": [
+        {"enum": ["allow", "block", "needs_user_decision"], "type": "string"},
         {
-          "enum": [
-            "allow",
-            "block",
-            "needs_user_decision",
-            "needs-confirmation"
-          ],
-          "type": "string"
-        },
-        {
-          "additionalProperties": true,
+          "type": "object",
+          "required": ["decision"],
           "properties": {
-            "decision": {
-              "enum": [
-                "allow",
-                "block",
-                "needs_user_decision",
-                "needs-confirmation"
-              ],
-              "type": "string"
-            }
+            "decision": {"enum": ["allow", "block", "needs_user_decision"], "type": "string"}
           },
-          "required": [
-            "decision"
-          ],
-          "type": "object"
+          "additionalProperties": true
         }
       ]
-    },
-    "readonly": {
-      "type": "boolean"
-    },
-    "ref_shape": {
-      "type": "string"
-    },
-    "risk_level": {
-      "enum": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "type": "string"
-    },
-    "selected_menu_branch": {
-      "enum": [
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6"
-      ],
-      "type": "string"
-    },
-    "task_kind": {
-      "enum": [
-        "code-analysis",
-        "bugfix",
-        "small-task",
-        "large-playdown",
-        "takeover",
-        "healthcheck",
-        "blank",
-        "blank-startup",
-        "startup",
-        "menu",
-        "clarification",
-        "question",
-        "plan",
-        "plan-only",
-        "publish",
-        "commit",
-        "push",
-        "pr",
-        "task-context-resume",
-        "workflow-state-resume",
-        "bounded-loop",
-        "artifact-repair",
-        "multi-wave",
-        "finding-verification",
-        "audit",
-        "unknown"
-      ],
-      "type": "string"
-    },
-    "same_failure_limit": {
-      "maximum": 10,
-      "minimum": 1,
-      "type": "integer"
     },
     "test_oracle_contract": {
-      "oneOf": [
-        {
-          "enum": [
-            "pass",
-            "blocked",
-            "incomplete",
-            "waived_by_user"
-          ],
-          "type": "string"
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["pass", "blocked", "incomplete", "waived_by_user"], "type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "materialized_work_units": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "work_unit_id", "depends_on", "allowed_paths", "acceptance",
+          "verification", "ownership", "budget", "resource_class"
+        ],
+        "properties": {
+          "work_unit_id": {"minLength": 1, "type": "string"},
+          "depends_on": {"items": {"type": "string"}, "type": "array"},
+          "allowed_paths": {"items": {"type": "string"}, "minItems": 1, "type": "array"},
+          "acceptance": {"items": {"type": "string"}, "minItems": 1, "type": "array"},
+          "verification": {"items": {"type": "string"}, "minItems": 1, "type": "array"},
+          "ownership": {},
+          "budget": {},
+          "resource_class": {"minLength": 1, "type": "string"}
         },
-        {
-          "additionalProperties": true,
-          "properties": {
-            "status": {
-              "enum": [
-                "pass",
-                "blocked",
-                "incomplete",
-                "waived_by_user"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "status"
-          ],
-          "type": "object"
-        }
-      ]
-    },
-    "user_requested_loop": {
-      "type": "boolean"
-    },
-    "user_requested_ref_analysis": {
-      "type": "boolean"
-    },
-    "user_requested_tournament": {
-      "type": "boolean"
-    },
-    "user_requested_ultra": {
-      "type": "boolean"
-    },
-    "user_requested_verification": {
-      "type": "boolean"
-    },
-    "user_requested_workflow": {
-      "type": "boolean"
+        "additionalProperties": true
+      }
     }
-  },
-  "required": [
-    "user_requested_workflow",
-    "user_requested_ultra",
-    "user_requested_loop",
-    "user_requested_verification",
-    "user_requested_tournament",
-    "user_requested_ref_analysis",
-    "task_kind",
-    "readonly",
-    "risk_level",
-    "has_refs",
-    "has_materialized_work_units",
-    "preferred_pattern"
-  ],
-  "title": "Wizard Workflow Intent",
-  "type": "object"
+  }
 }

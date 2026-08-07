@@ -45,9 +45,12 @@
 
 这些是可选外部工具或 skill 来源。当前仓库只记录来源，不保存源码。
 
-### Self-improvement / correction memory references
+### Self-improvement / correction proposal references
 
-这些条目只作为 `wuyong-correction-memory` 的 benchmark 来源。本仓不 vendor 这些第三方源码，不复制其 hooks、脚本、模板或目录结构，只吸收设计思想并 Wuyong 化实现。
+这些条目只作为显式 correction proposal 的历史设计来源。本仓不 vendor 这些第三方源码，
+不复制其 hooks、脚本、模板或目录结构。普通任务不加载历史错误、不自动反思；只有用户明确
+指出错误、错误重复发生、存在稳定项目 gotcha，或用户要求沉淀时，才由 Artifact Provenance
+提出 proposal。
 
 | Skill / Tool | 来源链接 | 安装入口 | 本仓吸收点 | 本仓拒绝点 |
 | --- | --- | --- | --- | --- |

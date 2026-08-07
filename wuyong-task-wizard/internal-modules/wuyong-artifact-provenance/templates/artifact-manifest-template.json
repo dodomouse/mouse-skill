@@ -1,0 +1,14 @@
+{
+  "schema_version": "wuyong-artifact-manifest/v1",
+  "artifacts": [
+    {
+      "artifact_id": "artifact-001",
+      "relative_path": "logs/example.log",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 0,
+      "media_type": "text/plain",
+      "redaction_status": "redacted",
+      "source_links": []
+    }
+  ]
+}

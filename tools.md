@@ -1,77 +1,53 @@
 # Tools
 
-本文件是 Mouse Skill 的本地能力目录。它记录可用工具和低成本入口，避免把工具细节塞进 `AGENTS.md`。
+本目录只列当前确定性入口；字段级合同以对应 schema/README 为准。
 
-## Codex
+## 核心门禁
 
-- 用途：执行本仓库 skill 维护、代码修改、验证和 closeout。
-- 入口：`wuyong-task-wizard` 是唯一公开任务入口。
-- 模型基线：`minimum_model_class: strong-agentic-coding-model`；优化目标为 `gpt-5.6-sol` 和 `stronger-successor-models`；弱模型仅 `best-effort`。
-- Wizard 职责：`Instruction Analysis`、`Risk Classification`、`Authorization Boundary`、`Optional Runtime Admission`、`Verification Gate`、`Final Reporting`。
-- Direct Execution：默认零可见/持久化计划、零例行确认、零 runtime artifact，由原生模型在当前工作区连续完成。
-- 边界：默认不 commit、不 push；不 force push。
-- Windows TUI：`python3 scripts/codex_tui_keymap_guard.py --format json` 检查 `Ctrl+T` transcript overlay 是否已禁用；`.\install.ps1` 默认只检查和提示，不写用户配置；只有显式传入 `--fix-codex-tui-keymap` 才写入修复。
+- Scope Lock：`wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py`
+- Policy：`wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py`
+- Verification：`wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/`
 
-## CLI-Anything
+Scope Lock 从真实 Git diff 保护 Dirty Patch、路径和 `no_touch`；Policy 返回
+`allow|block|needs_user_decision`；Verification 记录真实命令、oracle、输出完整性、Acceptance
+mapping 和 scope compliance。
 
-- 用途：按任务需要调用本地 CLI。
-- 边界：不自动安装；secret、token、cookie 不做 broad enumeration。
+## Managed Workflow
 
-## ralph loop
+- Workflow：`wuyong-workflow-runtime/scripts/workflow_orchestrator.py`
+- Task Context：`wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py`
+- Runtime foundation package：`wuyong-task-wizard/internal-runtime/foundation/`
+- Execution adapter package：`wuyong-task-wizard/internal-runtime/execution-adapter/`
+- Artifact Provenance：`wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/`
 
-- 用途：长期任务或 worker 循环的概念性编排参考。
-- 边界：本仓库不把 tmux/browser 控制恢复成默认执行面。
+这些入口只在 admission、resume 或显式持久化时使用。Direct Execution 不加载它们，也不创建
+task id、context 或 artifact。
 
-## GitHub CLI
+## 领域与外部适配
 
-- 命令：`gh`
-- 用途：issue、PR、CI、release 的精确字段查询。
-- 边界：优先 targeted readback；缓存、批量查询和重试必须保持结果来源可追溯。
+- Code Map：`wuyong-code-map/scripts/`
+- Business Map：`wuyong-business-map/scripts/`
+- Chrome Access：`wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/`
+- Diagram Designer：`wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/`
+- Skill Maintenance/version audit：
+  `wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py`
+- CLI-Anything：可选外部 CLI 适配来源记录在 `EXTERNAL_SKILLS.md`；本仓不 vendor、不自动安装，
+  仅在宿主已提供对应能力且当前任务需要时使用。
+- GitHub CLI：命令为 `gh`；默认只做定向只读查询，任何 issue/release/publish 等外部写入必须
+  先通过 Policy 和当前用户显式授权，创建 PR 永久阻断。
+- CodexMgr：现有 `codexmgr/` 是明确 `no_touch` 的外部控制面；只处理本地进程、队列和
+  metadata，不执行 shell、Git、浏览器、commit、push 或 publish。
 
-## task-context sqlite
+## 仓库维护
 
-- 入口：`wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py`
-- 用途：6 位任务号、resume、lease、context links、task queue。
-- 默认根：`$HOME/.wuyong/task-context`。
+- `python3 scripts/validate_skills.py`
+- `python3 scripts/wuyong_skill_versions.py verify`
+- `python3 scripts/validate_skill_capabilities.py --schema --sync`
+- `python3 scripts/build_internal_module_registry.py --check`
+- `python3 scripts/build_skill_capability_registry.py --check`
+- `python3 scripts/docs_list.py`
+- Windows SafeNet 环境：`py -3 scripts/run_all_checks_protected.py <canonical args>`
 
-## codexmgr
-
-- 路径：`codexmgr/`
-- 用途：本地 Codex 进程和队列 metadata 控制面。
-- 边界：metadata-only；不执行 shell/git/tmux/browser/commit/push。
-
-## docs_list
-
-- 命令：`python3 scripts/docs_list.py`
-- 用途：按 `summary` / `read_when` 查找应读文档。
-- 示例：`python3 scripts/docs_list.py --match "skill 安装"`
-
-## validate_skills
-
-- 命令：`python3 scripts/validate_skills.py`
-- 用途：校验 skill front matter、名称唯一性、脚本可读/语法和 `agents/openai.yaml`。
-
-## Test Evidence
-
-- 路径：`wuyong-task-wizard/internal-runtime/test-evidence/`
-- 用途：发现并复用项目原生测试目录、语言惯例、构建配置和 runner，建立 Source/Test Mapping，记录命令、完整退出码、Evidence 与 waiver。
-- 边界：不规定固定 `test/` 根，不定义 TDD 或 bugfix 方法论；测试存在但未运行不算通过。
-
-## Runtime Foundation
-
-- 路径：`wuyong-task-wizard/internal-modules/wuyong-runtime-foundation/`
-- 用途：Optional Runtime Admission 后提供 worktree、真实委派、Owned Paths 冲突检查与结果 Evidence。
-- 边界：只并发无共享写状态且路径不冲突的独立 work unit；无真实 subagent 能力时默认回退单 Agent 连续执行。
-
-## safe_commit
-
-- 命令：`python3 scripts/safe_commit.py "message" file1 file2`
-- 用途：只提交显式列出的文件，禁止 `git add .` 型误提交。
-- 默认：commit 前运行 `validate_skills.py`；可用 `--skip-skill-validation` 显式跳过。
-
-## wuyong-codereview
-
-- 命令：`python3 wuyong-task-wizard/internal-modules/wuyong-codereview/scripts/codex_review.py`
-- 用途：公共接口/协议/持久化、安全/权限、并发/资源生命周期、数据迁移、大范围跨模块重构、发布/合并准备或用户明确要求时，运行独立 Codex review。
-- 边界：普通小改动由实施者自审；Reviewer 不拥有完成权限。
-- 默认：不启用 yolo；只有 `--yolo` 或 `AISKILL_CODEX_REVIEW_YOLO=1` 才传危险 bypass。
+`safe_commit.py` 只提交显式文件；commit/push 仍要求用户当前指令授权，force push 永久禁止。
+Codex TUI `Ctrl+T` 检查使用 `scripts/codex_tui_keymap_guard.py --format json`；安装器默认只查
+不改配置。

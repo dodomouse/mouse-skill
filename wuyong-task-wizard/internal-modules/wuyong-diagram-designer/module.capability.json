@@ -62,11 +62,7 @@
       "update the diagram"
     ],
     "wizard_branches": [
-      "code-analysis.diagram",
-      "small-task.diagram",
-      "large-playdown.diagram",
-      "takeover.diagram",
-      "closeout.diagram"
+      "diagram"
     ]
   },
   "scheduling": {

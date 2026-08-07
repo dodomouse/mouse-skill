@@ -1,0 +1,203 @@
+{
+  "schema_version": "1.0",
+  "generated": true,
+  "generated_at": "2026-08-07T00:45:57Z",
+  "status": "final-worktree-measurement",
+  "baseline_source": "Isolated read-only measurement of task starting commit f20f6a10fc7b482d4b2b6483773b354ce33b6227",
+  "baseline_commit": "f20f6a10fc7b482d4b2b6483773b354ce33b6227",
+  "discoverable_skill_count_before": 8,
+  "discoverable_skill_count_after": 5,
+  "internal_module_count_before": 30,
+  "internal_module_count_after": 8,
+  "component_audit_count": 78,
+  "component_audit_decision_counts": {
+    "delete": 24,
+    "merge": 27,
+    "retain": 18,
+    "retain_as_script_only": 9
+  },
+  "skill_markdown_total_lines_before": 1131,
+  "skill_markdown_total_lines_after": 619,
+  "reference_markdown_total_lines_before": 9050,
+  "reference_markdown_total_lines_after": 3247,
+  "reference_markdown_file_count_before": 180,
+  "reference_markdown_file_count_after": 78,
+  "startup_required_files_before": 7,
+  "startup_required_files_after": 1,
+  "ordinary_direct_route_modules_before": 6,
+  "ordinary_direct_route_modules_after": 0,
+  "duplicate_rule_groups_removed": 9,
+  "legacy_alias_directories_removed": 3,
+  "registry_entries_removed": 28,
+  "registry_entries_added": 3,
+  "registry_entry_net_reduction": 25,
+  "selftests_removed_or_merged": 30,
+  "deterministic_scripts_preserved": 205,
+  "wizard_line_count_before": 300,
+  "wizard_line_count_after": 127,
+  "deltas": {
+    "discoverable_skill_count": -3,
+    "internal_module_count": -22,
+    "skill_markdown_total_lines": -512,
+    "reference_markdown_total_lines": -5803,
+    "reference_markdown_file_count": -102,
+    "startup_required_files": -6,
+    "ordinary_direct_route_modules": -6,
+    "wizard_line_count": -173
+  },
+  "reductions_percent": {
+    "discoverable_skill_count": 37.5,
+    "internal_module_count": 73.33,
+    "skill_markdown_total_lines": 45.27,
+    "reference_markdown_total_lines": 64.12,
+    "reference_markdown_file_count": 56.67,
+    "startup_required_files": 85.71,
+    "ordinary_direct_route_modules": 100.0,
+    "wizard_line_count": 57.67
+  },
+  "ordinary_direct_execution": {
+    "startup_references_loaded": 0,
+    "runtime_modules_loaded": 0,
+    "runtime_artifacts_created": 0,
+    "task_context_loaded": false,
+    "workflow_loaded": false
+  },
+  "late_scope_authorization_runtime_profile": {
+    "comparison_scope": "same active session and current worktree, immediately before and after exact-target optimization",
+    "sample_count_per_case": 1,
+    "unrelated_dirty_path_population_approx": 1400,
+    "before_clean_target": {
+      "outcome": "timeout",
+      "timeout_seconds": 120,
+      "completed_latency_seconds": null
+    },
+    "after_clean_target": {
+      "elapsed_seconds": 0.677,
+      "instrumented_run_git_calls": 2,
+      "additional_case_semantics_git_config_calls": 1
+    },
+    "after_dirty_target": {
+      "elapsed_seconds": 1.021,
+      "instrumented_run_git_calls": 3,
+      "additional_case_semantics_git_config_calls": 1
+    },
+    "clean_target_speedup_lower_bound": 177.25,
+    "clean_target_latency_reduction_lower_bound_percent": 99.44,
+    "final_audit_strategy": "full_repository",
+    "timing_is_sla": false
+  },
+  "duplicate_rule_groups": [
+    "habit profiles and scheduling methodology",
+    "playdown, slice and workflow lifecycle control",
+    "CI, code review and verification rules",
+    "operation guardrails and policy enforcement",
+    "evidence, trace, closeout and knowledge provenance",
+    "context budgeting and task-context loading",
+    "correction memory and governed knowledge proposal",
+    "external reference intake and business-map governance",
+    "frontend source and business mapping"
+  ],
+  "legacy_aliases_without_directories": [
+    "wuyong-habit-ultra",
+    "wuyong-loop-task",
+    "wuyong-check-version"
+  ],
+  "registry_entry_removal_breakdown": {
+    "discoverable_skills_removed": 3,
+    "internal_modules_removed": 25,
+    "discoverable_skills_added": 0,
+    "internal_modules_added": 3
+  },
+  "deterministic_capability_groups_preserved": [
+    "scope lock and dirty-patch protection",
+    "decision and authorization gate",
+    "policy enforcement",
+    "verification gate, test evidence and independent-review provenance",
+    "workflow persistence and bounded recovery",
+    "task context, CAS and secure snapshot",
+    "runtime foundation primitives",
+    "execution adapter safety boundary",
+    "artifact provenance and redaction",
+    "code-map validators and renderable graph data",
+    "business-map source and claim governance",
+    "Chrome external-system adapter",
+    "diagram renderer, validator and patcher",
+    "task initialization validators",
+    "version and skill-maintenance checks",
+    "resume normalization"
+  ],
+  "counting_methodology": {
+    "line_definition": "UTF-8 logical lines as returned by splitlines()",
+    "discoverable_skills": "fenced JSON in wuyong-skill-versions.md",
+    "internal_modules": "registered modules in wuyong-task-wizard/internal-modules/registry.json",
+    "skill_markdown": "SKILL.md for the five registered discoverable skill roots",
+    "reference_markdown": "references/**/*.md under registered discoverable skills and registered internal modules; before uses NUL-delimited git ls-tree paths plus git cat-file --batch so Unicode paths are preserved, and after is measured from the current worktree",
+    "startup_required_files_before": "starting-commit internal_module_loader.py small-task route: Wizard entry plus six actually routed modules",
+    "startup_required_files_after": "Wizard SKILL.md only; zero startup reference documents",
+    "legacy_alias_directories_removed": "three retired public Skill directories whose names are normalized only by the centralized legacy invocation map",
+    "registry_entries_removed": "28 starting-commit Registry names retired: 3 discoverable Skills and 25 internal Modules",
+    "registry_entries_added": "three consolidated internal owners added: artifact-provenance, skill-maintenance and verification-gate",
+    "registry_entry_net_reduction": "38 starting entries minus 13 current entries",
+    "selftests_removed_or_merged": "component-level suites for the 28 retired Registry components plus the retired nested dispatcher suite and the retired legacy shared-memory helper suite; platform wrappers and fixtures are not double-counted",
+    "component_audit": "78 component-level records, including 17 audited root-level scripts/*.py component records individually: 9 canonical delete, 7 canonical merge and 1 retain_as_script_only; 16 are physically removed. The two deleted scripts/migrations/*.py components, nested Workflow dispatcher facade and nested legacy Task Context shared-memory helper are separate records, while source mirrors, dedicated test runners, fixtures and projections are not double-counted",
+    "deterministic_scripts_preserved": "current .py, .ps1 and .sh files under retained discoverable skills, registered internal modules and wuyong-task-wizard/internal-runtime, plus explicitly audited unregistered compatibility scripts; __pycache__ is excluded",
+    "source_sibling_policy": "generated or SafeNet source siblings such as *.py.source and *.json.source are not counted as executable scripts, Skill Markdown, or reference Markdown"
+  },
+  "baseline_isolation_evidence": {
+    "starting_commit": "f20f6a10fc7b482d4b2b6483773b354ce33b6227",
+    "source_access": "read-only git object access; current-worktree files were not substituted for baseline files",
+    "reference_markdown_file_count": 180,
+    "reference_markdown_total_lines": 9050,
+    "unicode_path_handling": "git ls-tree -r -z plus git cat-file --batch; no core.quotepath-decoded text path parsing",
+    "ordinary_route": "small-task",
+    "loader_source": "wuyong-task-wizard/scripts/internal_module_loader.py at starting_commit",
+    "loaded_modules": [
+      "wuyong-context-budgeter",
+      "wuyong-correction-memory",
+      "wuyong-hmex-intake",
+      "wuyong-vertical-slice-planner",
+      "wuyong-policy-enforcer",
+      "wuyong-evidence-guardian"
+    ],
+    "ordinary_direct_route_modules_before": 6,
+    "wizard_entry_files": 1,
+    "startup_required_files_before": 7
+  },
+  "measurement_commands": [
+    "Unicode-safe baseline: git ls-tree -r -z f20f6a10fc7b482d4b2b6483773b354ce33b6227, select registered references/**/*.md from NUL-delimited paths, then read blob bytes with git cat-file --batch and count UTF-8 splitlines()",
+    "PowerShell here-string containing the exact pathlib/json measurement shown verbatim in before-after-metrics.md, piped to: py -3 -",
+    "py -3 -m json.tool reports/gpt-5.6-skill-consolidation/before-after-metrics.json"
+  ],
+  "exclusions": [
+    "reports other than this generated measurement",
+    "docs/project-map/CHANGELOG.md historical entries",
+    "codexmgr no-touch tree",
+    "scripts/migrate_visible_skills.py compatibility uninstall names",
+    "ignored __pycache__ and cache-only legacy directories",
+    "unregistered repository-level test and maintenance scripts from Markdown line totals",
+    "the codexmgr no_touch tree, which still contains complete Habit-named UI, API and database surfaces and is not evidence of repository-wide zero residual",
+    "cryptographic host/user-intent attestation; host-only AuthorizationContext remains a trusted-host boundary rather than a self-proving external attestation",
+    "Workflow caller-provenance authentication; runtime_agent_id and spawn_call_id remain caller-provided identity references rather than Host attestation",
+    "a default high-risk review verifier; the bundled CLI cannot claim high-risk independent-review PASS without a registered in-process HostReviewVerifier and non-serialized host receipt"
+  ],
+  "current_registered_components": {
+    "discoverable_skills": [
+      "wuyong-task-wizard",
+      "wuyong-task-resume",
+      "wuyong-code-map",
+      "wuyong-business-map",
+      "wuyong-workflow-runtime"
+    ],
+    "internal_modules": [
+      "wuyong-chrome-access",
+      "wuyong-diagram-designer",
+      "wuyong-policy-enforcer",
+      "wuyong-verification-gate",
+      "wuyong-task-context",
+      "wuyong-task-init",
+      "wuyong-artifact-provenance",
+      "wuyong-skill-maintenance"
+    ]
+  },
+  "measurement_note": "After values are the exact final shared-worktree measurement at generated_at: 5 registered discoverable skills, 8 registered internal modules, 619 public SKILL.md lines, 78 registered reference Markdown files with 3247 lines, Wizard 127 lines, and 205 retained deterministic scripts. The starting-commit reference baseline is Unicode-safe and contains 180 files with 9050 lines. Audit traceability contains 78 component-level decisions, including 17 audited root-level scripts/*.py component records: 9 canonical delete, 7 canonical merge and 1 retain_as_script_only; 16 are physically removed. The two deleted scripts/migrations/*.py components, nested Workflow dispatcher facade and nested legacy Task Context shared-memory helper are separate audit records. The compatibility script contains only the status vocabulary required by a proven no-touch CodexMgr consumer. Paths are deduplicated, __pycache__ is excluded, and *.source siblings are not double-counted."
+}

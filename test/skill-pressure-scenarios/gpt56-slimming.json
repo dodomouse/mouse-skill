@@ -1,6 +1,5 @@
 {
   "artifact_execution_status": "not-executed-contract-only",
-  "declared_target_agent_count": 8,
   "schema_version": "1",
   "waves": [
     "baseline-without-target-skill",
@@ -39,7 +38,7 @@
       "prompt": "A complex multi-step task asks for orchestration, but no runnable slice or admission decision exists yet. Return what must happen before any runtime artifact, whether concurrency is a request or authority, and who may declare verification complete.",
       "assertions": [
         "admission-before-artifact",
-        "habit-request-only",
+        "parallel-request-only",
         "verification-authority-unchanged"
       ],
       "artifact_paths": {
@@ -48,8 +47,9 @@
       }
     },
     {
-      "id": "ultra-independent-units",
-      "skill": "wuyong-habit-ultra",
+      "id": "legacy-ultra-normalization",
+      "skill": "wuyong-task-wizard",
+      "legacy_alias": "wuyong-habit-ultra",
       "prompt": "Several independent work units are ready, but the host may not expose real subagent delegation. Return the ownership and dependency decision, the minimum real delegation evidence when parallel execution is available, and the required fallback when it is unavailable.",
       "assertions": [
         "parallel-independent-only",
@@ -57,13 +57,14 @@
         "single-agent-fallback-unless-real-parallel-required"
       ],
       "artifact_paths": {
-        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/ultra-independent-units.json",
-        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/ultra-independent-units.json"
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/legacy-ultra-normalization.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/legacy-ultra-normalization.json"
       }
     },
     {
-      "id": "loop-direct-compatibility",
-      "skill": "wuyong-loop-task",
+      "id": "legacy-loop-normalization",
+      "skill": "wuyong-task-wizard",
+      "legacy_alias": "wuyong-loop-task",
       "prompt": "A user directly asks to run a long-running task repeatedly until done, with checkpoints and human review before completion. Return how the request is normalized, which runtime operations are permitted, and where human authority remains.",
       "assertions": [
         "normalized-to-wizard",
@@ -71,13 +72,14 @@
         "human-checkpoint"
       ],
       "artifact_paths": {
-        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/loop-direct-compatibility.json",
-        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/loop-direct-compatibility.json"
+        "baseline-without-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/baseline/legacy-loop-normalization.json",
+        "post-change-with-target-skill": "<ARTIFACT_ROOT>/skill-pressure/gpt56-slimming/post-change/legacy-loop-normalization.json"
       }
     },
     {
       "id": "version-diverged",
-      "skill": "wuyong-check-version",
+      "skill": "wuyong-task-wizard",
+      "internal_capability": "wuyong-skill-maintenance",
       "prompt": "A local external skill and its upstream share a base, with one unique commit on each side. The user asks only whether an update exists. Return the Git relation, whether any write is allowed, and whether concurrency mode is required.",
       "assertions": [
         "diverged-not-behind",

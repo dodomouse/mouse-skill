@@ -1,59 +1,28 @@
 {
-  "activation_source": "workflow-runtime",
-  "active_slice_limit": 1,
-  "parallel_independent_preference": true,
-  "canonical_habit_skill": "wuyong-habit",
-  "completion_decision": "unverified",
-  "conflict_matrix_required": true,
-  "evidence_ledger_required": true,
-  "finding_dedupe_policy": {
-    "mode": "cross-work-unit",
-    "include_work_unit_id": false,
-    "normalize_title": true,
-    "normalize_summary": true,
-    "key_fields": [
-      "normalized title",
-      "normalized summary",
-      "claim_type",
-      "scope",
-      "affected_paths",
-      "evidence_links",
-      "source_refs"
-    ],
-    "strategy": "orchestrator-generated-when-missing"
-  },
-  "finding_verification_policy": "medium-risk-low-confidence-or-missing-evidence",
-  "foundation_components": [
-    "runtime-core",
-    "spawn-driver",
-    "agent-result-cache",
-    "runner-primitives"
+  "workflow_id": "workflow-example",
+  "admission_id": "admission-example",
+  "primary_goal": "Run an admitted managed workflow with deterministic state",
+  "primary_output": "Verified repository change",
+  "allowed_reads": ["README.md"],
+  "allowed_writes": ["README.md"],
+  "allowed_files": ["README.md"],
+  "no_touch": [".git"],
+  "auto_commit_policy": "forbidden",
+  "auto_push_policy": "forbidden",
+  "max_iterations": 10,
+  "same_failure_limit": 3,
+  "no_progress_limit": 2,
+  "work_units": [
+    {
+      "work_unit_id": "unit-example",
+      "depends_on": [],
+      "allowed_paths": ["README.md"],
+      "acceptance": ["requested outcome is present"],
+      "verification": ["project verification command passes"],
+      "ownership": "host-agent",
+      "budget": {"max_files": 1},
+      "resource_class": "default"
+    }
   ],
-  "foundation_skill": "wuyong-runtime-foundation",
-  "habit_profile": "ultra",
-  "legacy_alias_used": true,
-  "mode_hard_ceiling": null,
-  "pattern": "",
-  "pattern_plan": {
-    "automatic_loop_execution": null,
-    "planning_required": false,
-    "primitive_sequence": [],
-    "skeleton_only": false,
-    "workflow_pattern_status": "planned"
-  },
-  "requested_skill": "wuyong-habit-ultra",
-  "ref_matrix_analysis": {
-    "creates_worktree": false,
-    "enabled": false,
-    "history_synthesis_required": false,
-    "readonly": true,
-    "ref_matrix_required": false,
-    "refs": [],
-    "repo_identity": "generic-project",
-    "worktree_decision_deferred": true
-  },
-  "runtime_mode": "dynamic_workflow",
-  "static_agent_cap_enabled": false,
-  "work_units": [],
-  "workflow_id": ""
+  "snapshot_binding": {}
 }

@@ -10,6 +10,7 @@ caller-provided counters and Session roots never create authority.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import csv
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -239,18 +240,19 @@ def _pid_alive(pid: Any) -> bool:
     try:
         if os.name == "nt":
             completed = subprocess.run(
-                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
                 check=False,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
             )
-            return completed.returncode == 0 and str(pid) in {
-                token
-                for line in completed.stdout.splitlines()
-                for token in line.split()
-            }
+            if completed.returncode != 0:
+                return False
+            return any(
+                len(row) >= 2 and row[1] == str(pid)
+                for row in csv.reader(completed.stdout.splitlines())
+            )
         completed = subprocess.run(
             ["ps", "-p", str(pid), "-o", "pid="],
             check=False,
@@ -328,7 +330,8 @@ def state_lock(path: Path) -> Iterator[None]:
                 0o600,
             )
         except FileExistsError as exc:
-            _try_reclaim_lock(lock)
+            if _try_reclaim_lock(lock):
+                continue
             if time.monotonic() >= deadline:
                 raise TaskBoundDecisionError(
                     "Decision state lock timeout"

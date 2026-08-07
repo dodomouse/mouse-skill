@@ -1,6 +1,11 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-policy-request.schema.json",
+  "title": "Wuyong Policy Request",
   "type": "object",
+  "additionalProperties": true,
   "required": [
+    "category",
     "action",
     "target_paths",
     "roots",
@@ -8,5 +13,78 @@
     "no_touch_paths",
     "risk",
     "user_confirmation"
-  ]
+  ],
+  "properties": {
+    "category": {
+      "enum": [
+        "path",
+        "shell",
+        "git",
+        "browser",
+        "knowledge_write",
+        "context_write",
+        "credential",
+        "production",
+        "irreversible_operation",
+        "publish",
+        "external_cost"
+      ]
+    },
+    "action": {"type": "string", "minLength": 1},
+    "command": {
+      "type": "string",
+      "description": "Raw command surface. The canonical engine deterministically tokenizes shell/Git argv before policy classification."
+    },
+    "parameters": {"type": "object"},
+    "target_paths": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true,
+      "description": "Untrusted declared targets. For destructive shell, the canonical engine requires the parsed command target set to match this set exactly; this field grants no authorization."
+    },
+    "roots": {"type": "object", "additionalProperties": {"type": "string"}},
+    "allowed_paths": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "no_touch_paths": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "risk": {"type": "object"},
+    "user_authorized_actions": {
+      "description": "Forbidden at the untrusted serialized boundary. Privileged Git and destructive shell authorization use the separate same-process host-only AuthorizationContext API.",
+      "not": {}
+    },
+    "destructive_target_paths": {
+      "description": "Forbidden at the untrusted serialized boundary. Exact destructive targets are supplied only through host-only AuthorizationContext.",
+      "not": {}
+    },
+    "destructive_scope_paths": {
+      "description": "Forbidden at the untrusted serialized boundary. Destructive scope containment is supplied only through host-only AuthorizationContext.",
+      "not": {}
+    },
+    "authorization_context": {
+      "description": "Forbidden at the serialized boundary. AuthorizationContext is an opaque same-process host object, not JSON data.",
+      "not": {}
+    },
+    "user_confirmation": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": ["confirmed", "allow", "approved"],
+          "description": "Untrusted confirmation evidence only. It cannot authorize an action at the serialized boundary."
+        },
+        "confirmation_text": {
+          "type": "string",
+          "description": "Untrusted confirmation evidence only. Exact-looking tokens and near matches cannot authorize commit, push, publish, branch operations, or destructive shell through this schema."
+        },
+        "authorization_source": {
+          "description": "Claimed source metadata for audit only; it is not trusted authorization evidence.",
+          "enum": [
+            "explicit_current_user_request",
+            "explicit_user_request",
+            "explicit_user_scope",
+            "current_user_instruction",
+            "authorized_scope_expansion"
+          ]
+        }
+      },
+      "additionalProperties": true
+    }
+  }
 }

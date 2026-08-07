@@ -390,6 +390,7 @@ def _parse_porcelain(raw: bytes) -> dict[str, Any]:
     staged: set[str] = set()
     unstaged: set[str] = set()
     untracked: set[str] = set()
+    ignored: set[str] = set()
     deleted: set[str] = set()
     renamed: list[dict[str, str]] = []
     status_codes: dict[str, str] = {}
@@ -415,6 +416,8 @@ def _parse_porcelain(raw: bytes) -> dict[str, Any]:
             modified.add(item)
         if code == "??":
             untracked.add(path)
+        elif code == "!!":
+            ignored.add(path)
         else:
             if code[0] != " ":
                 staged.update(paths)
@@ -427,6 +430,7 @@ def _parse_porcelain(raw: bytes) -> dict[str, Any]:
         "staged_files": sorted(staged),
         "unstaged_files": sorted(unstaged),
         "untracked_files": sorted(untracked),
+        "ignored_files": sorted(ignored),
         "deleted_files": sorted(deleted),
         "renamed_files": sorted(renamed, key=lambda item: (item["old"], item["new"])),
         "status_codes": status_codes,
@@ -529,6 +533,18 @@ def _case_sensitive(root: Path) -> bool:
         if value in {"true", "false"}:
             return value == "false"
     return os.name != "nt"
+
+
+def repository_case_sensitive(path: Path) -> bool:
+    """Resolve repository case behavior without capturing a full Git snapshot."""
+
+    try:
+        root = repository_root(path)
+    except GitScopeError:
+        # Preserve the former normalization fallback. Session creation will
+        # still fail closed when its authoritative baseline is unavailable.
+        return True
+    return _case_sensitive(root)
 
 
 def capture_git_snapshot(
@@ -653,6 +669,184 @@ def baseline_patch_preserved(
         list(baseline_atoms.get("removed") or []),
         list(current_atoms.get("removed") or []),
     )
+
+
+def calculate_target_path_diff(
+    session: Mapping[str, Any],
+    path: str,
+) -> dict[str, Any]:
+    """Compare one late-authorization target to the bound Git baseline.
+
+    Final scope audits still use :func:`calculate_actual_diff`.  This bounded
+    path only proves that one requested target was not written before its late
+    authorization, avoiding a content fingerprint for every unrelated dirty
+    file in a large repository.
+    """
+
+    baseline = session.get("scope_baseline")
+    if not isinstance(baseline, Mapping) or baseline.get(
+        "scope_baseline_status"
+    ) != "available":
+        return {
+            "status": "unverified",
+            "reason": "scope_baseline_unavailable",
+            "actual_changed_files": [],
+        }
+    normalized = normalize_repo_path(path)
+    root = Path(str(session["repository_root"])).resolve()
+    try:
+        head_sha = os.fsdecode(_run_git(root, ["rev-parse", "HEAD"])).strip()
+        case_sensitive = _case_sensitive(root)
+        if case_sensitive != bool(baseline.get("case_sensitive", True)):
+            return {
+                "status": "blocked",
+                "reason": "git_case_semantics_changed",
+                "actual_changed_files": [],
+            }
+        target_status = _parse_porcelain(
+            _run_git(
+                root,
+                [
+                    "status",
+                    "--porcelain=v1",
+                    "-z",
+                    "--untracked-files=all",
+                    "--ignored=matching",
+                    "--",
+                    normalized,
+                ],
+            )
+        )
+    except (OSError, GitScopeError) as exc:
+        return {
+            "status": "blocked",
+            "reason": "git_diff_unavailable",
+            "detail": str(exc),
+            "actual_changed_files": [],
+        }
+    if head_sha != session.get("baseline_head_sha"):
+        return {
+            "status": "blocked",
+            "reason": "git_head_changed",
+            "baseline_head_sha": session.get("baseline_head_sha"),
+            "head_sha": head_sha,
+            "actual_changed_files": [],
+        }
+
+    target_key = _scope_path_key(normalized, case_sensitive=case_sensitive)
+    def keys(values: Any) -> set[str]:
+        return {
+            _scope_path_key(item, case_sensitive=case_sensitive)
+            for item in values or []
+        }
+    dirty_keys = keys(target_status.get("modified_files")) | keys(
+        target_status.get("ignored_files")
+    )
+    target_is_dirty = target_key in dirty_keys
+    current_state: dict[str, Any] | None = None
+    if target_is_dirty:
+        kind = (
+            "ignored"
+            if target_key in keys(target_status.get("ignored_files"))
+            else "untracked"
+            if target_key in keys(target_status.get("untracked_files"))
+            else "tracked"
+        )
+        try:
+            current_state = _file_state(root, normalized, kind=kind)
+        except (OSError, GitScopeError) as exc:
+            return {
+                "status": "blocked",
+                "reason": "git_diff_unavailable",
+                "detail": f"cannot fingerprint authorization target: {exc}",
+                "actual_changed_files": [],
+            }
+
+    matching_baselines = [
+        state
+        for candidate, state in dict(baseline.get("file_states") or {}).items()
+        if _scope_path_key(candidate, case_sensitive=case_sensitive) == target_key
+        and isinstance(state, Mapping)
+    ]
+    if len(matching_baselines) > 1:
+        return {
+            "status": "blocked",
+            "reason": "ambiguous_baseline_path_identity",
+            "actual_changed_files": [],
+        }
+    baseline_state = (
+        dict(matching_baselines[0]) if matching_baselines else None
+    )
+    changed = (baseline_state is None) != (current_state is None)
+    if baseline_state is not None and current_state is not None:
+        changed = baseline_state.get("fingerprint") != current_state.get(
+            "fingerprint"
+        )
+    preservation: dict[str, bool] = {}
+    if changed and baseline_state is not None:
+        preservation[normalized] = bool(
+            current_state is not None
+            and baseline_patch_preserved(baseline_state, current_state)
+        )
+
+    actual_changed_files = [normalized] if changed else []
+    missing_state = {
+        "kind": "missing",
+        "entry_kind": "missing",
+        "fingerprint": "missing",
+        "patch_atoms": {},
+    }
+    task_changed_file_states = (
+        {normalized: current_state or missing_state} if changed else {}
+    )
+    deleted = target_key in keys(target_status.get("deleted_files"))
+    renames = list(target_status.get("renamed_files") or [])
+    audit_coverage = dict(baseline.get("audit_coverage") or {})
+    audit_coverage["authorization_snapshot"] = "exact_target_path"
+    if "ignored_files" not in baseline:
+        audit_coverage["ignored_nonvolatile"] = "legacy_baseline_unavailable"
+    return {
+        "status": "available",
+        "head_sha": head_sha,
+        "modified_files": [normalized] if target_is_dirty else [],
+        "staged_files": (
+            [normalized]
+            if target_key in keys(target_status.get("staged_files"))
+            else []
+        ),
+        "untracked_files": (
+            [normalized]
+            if current_state is not None
+            and current_state.get("kind") == "untracked"
+            else []
+        ),
+        "ignored_files": (
+            [normalized]
+            if current_state is not None
+            and current_state.get("kind") == "ignored"
+            else []
+        ),
+        "deleted_files": [normalized] if deleted else [],
+        "renamed_files": renames,
+        "actual_changed_files": actual_changed_files,
+        "task_changed_file_states": task_changed_file_states,
+        "task_diff_sha256": sha256_value(
+            {
+                "head_sha": head_sha,
+                "actual_changed_files": actual_changed_files,
+                "changed_file_states": task_changed_file_states,
+                "deleted_files": [normalized] if deleted and changed else [],
+                "renamed_files": renames,
+            }
+        ),
+        "repository_dirty_files": [normalized] if target_is_dirty else [],
+        "dirty_patch_preservation": preservation,
+        "current_file_states": (
+            {normalized: current_state} if current_state is not None else {}
+        ),
+        "audit_coverage": audit_coverage,
+        "captured_at": _now(),
+    }
 
 
 def calculate_actual_diff(session: Mapping[str, Any]) -> dict[str, Any]:

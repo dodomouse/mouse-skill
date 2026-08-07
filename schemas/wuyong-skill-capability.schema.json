@@ -232,12 +232,6 @@
           ],
           "type": "object"
         },
-        "prompt_packs": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "public_menu_visible": {
           "type": "boolean"
         },
@@ -274,7 +268,6 @@
         "wizard_branches",
         "canonical_internal_name",
         "direct_activation",
-        "prompt_packs",
         "references",
         "templates",
         "selftests"
@@ -416,12 +409,6 @@
           },
           "type": "array"
         },
-        "supported_compiler_commands": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "supported_drivers": {
           "items": {
             "type": "string"
@@ -528,13 +515,7 @@
         "workflow_orchestrator": {
           "type": "string"
         },
-        "workflow_pattern_compiler": {
-          "type": "string"
-        },
         "workflow_wizard_bridge": {
-          "type": "string"
-        },
-        "workflowd": {
           "type": "string"
         }
       },
@@ -636,7 +617,8 @@
               ],
               "type": "string"
             },
-            "real_identity_fields": {
+            "worker_identity_reference_fields": {
+              "description": "Host-reported worker identity reference fields. Their presence is not Host attestation and does not authenticate caller provenance.",
               "items": {
                 "enum": [
                   "runtime_agent_id",
@@ -664,7 +646,7 @@
             "work_unit_independence_required",
             "owned_paths_required",
             "assignment_identity_required",
-            "real_identity_fields",
+            "worker_identity_reference_fields",
             "one_inflight_assignment_per_runtime",
             "path_conflict_action",
             "default_without_real_delegation",
@@ -776,18 +758,6 @@
           ],
           "type": "object"
         },
-        "habit_mode_requirement": {
-          "enum": [
-            "none",
-            "wuyong-habit",
-            "wuyong-habit-lite",
-            "wuyong-habit-full",
-            "wuyong-habit-ultra",
-            "playdown-plan-only",
-            "playdown-full"
-          ],
-          "type": "string"
-        },
         "intent_signatures": {
           "items": {
             "type": "string"
@@ -831,7 +801,6 @@
         "when_not_to_use",
         "menu_branches",
         "activation_priority",
-        "habit_mode_requirement",
         "compatible_skills",
         "conflicting_skills"
       ],

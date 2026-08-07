@@ -24,8 +24,6 @@ Run:
 python3 -m unittest discover -s test -p 'test_*.py'
 ```
 
-The latest verified root run generated 11274 unittest cases.
-
 The suite is a structural and contract layer. It does not claim full business
 behavior coverage; existing skill selftests and root healthchecks remain the
 behavior verification layer.

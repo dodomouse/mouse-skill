@@ -9,3 +9,4 @@ python3 "$ROOT/scripts/business_source_lint.py" --source-registry "$FIXTURE/sour
 python3 "$ROOT/scripts/business_claim_lint.py" --claims "$FIXTURE/graph/claim-source-map.jsonl" --source-registry "$FIXTURE/sources/source-registry.yml" --format json
 python3 "$ROOT/scripts/business_graph_validate.py" --ontology "$FIXTURE/graph/ontology.yml" --nodes "$FIXTURE/graph/nodes.jsonl" --edges "$FIXTURE/graph/edges.jsonl" --format json
 python3 "$ROOT/scripts/business_kb_validate.py" --kb-root "$FIXTURE" --format json
+python3 "$ROOT/scripts/consolidated_intake_selftest.py"

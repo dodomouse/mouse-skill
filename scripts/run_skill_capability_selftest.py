@@ -12,7 +12,6 @@ from typing import Any
 
 import skill_capability_lib
 from build_skill_capability_registry import run as run_build_registry
-from run_routing_consistency_selftest import run_selftest as run_routing_selftest
 from run_trigger_eval_selftest import run_selftest as run_trigger_selftest
 from skill_capability_lib import CAPABILITY_FILENAME, stable_json, sync_capabilities, validate_capabilities
 
@@ -65,7 +64,6 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
                 "syntax": ["$wuyong-task-wizard <instruction>"] if public_entry else [],
                 "reason": "synthetic public entry" if public_entry else "not directly activated; routed by wuyong-task-wizard",
             },
-            "prompt_packs": [],
             "public_menu_visible": False,
             "references": [],
             "selftests": [],
@@ -76,7 +74,6 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
             "activation_priority": "required" if public_entry else "internal-only",
             "compatible_skills": [],
             "conflicting_skills": [],
-            "habit_mode_requirement": "none",
             "intent_signatures": [f"synthetic trigger for {name}"],
             "menu_branches": [],
             "when_not_to_use": [f"unrelated request for {name}"],
@@ -145,11 +142,9 @@ def write_routing_docs(root: Path) -> None:
     legacy_provider_label = "super" + "powers"
     routing_dir = root / "wuyong-task-wizard" / "references"
     template_dir = root / "wuyong-task-wizard" / "templates"
-    prompt_dir = root / "prompt-packs"
     internal_registry_dir = root / "wuyong-task-wizard" / "internal-modules"
     routing_dir.mkdir(parents=True, exist_ok=True)
     template_dir.mkdir(parents=True, exist_ok=True)
-    prompt_dir.mkdir(parents=True, exist_ok=True)
     internal_registry_dir.mkdir(parents=True, exist_ok=True)
     routing_dir.joinpath("routing-matrix.md").write_text(
         f"""# Routing Matrix
@@ -157,80 +152,43 @@ def write_routing_docs(root: Path) -> None:
 public menu removed
 public_menu_count: 0
 Instruction Analysis
-Task Decomposition
-required_route_skills
-Workflow Runtime Control
-continuous_refill
+Risk Classification
+Authorization Boundary
+Optional Runtime Admission
+Verification Gate
+Final Reporting
 wuyong-workflow-runtime
-wuyong-task-playdown
-wuyong-habit
+wuyong-business-map
+wuyong-task-resume
 {legacy_provider_label}
-explicit optional gate
-
-| route template | slice template | default execution |
-| --- | --- | --- |
-| `healthcheck` | healthcheck slice template | workflow runtime controlled |
-| `bugfix` | bugfix slice template | workflow runtime controlled |
-| `code-analysis` | code-analysis slice template | workflow runtime controlled |
-| `small-task` | small-task slice template | workflow runtime controlled |
-| `large-playdown` | large-playdown slice template | plan-only; block formal execution before approval |
-| `takeover` | takeover slice template | workflow runtime controlled |
-
-## Routing Decision Record
-
-selected_route_source and not_applicable_menu_removed are required.
-
-## Large Playdown Route
-
-Default is plan-only. The current active slice must keep ready independent work units parallel-first and use continuous_refill when capacity opens.
-
-## Takeover Route
-
-Default action: freeze and inspect before changing code.
-
-## Root Layout Route
-
-Detect README.md and AGENTS.md without adding a menu.
+default_execution: direct
+managed_runtime_only_when_needed: true
+publish_requires_explicit_authorization: true
 """,
         encoding="utf-8",
     )
     routing_dir.joinpath("internal-skill-coverage.md").write_text(
-        "# Internal Skill Coverage\n\n- wuyong-habit\n- wuyong-habit-lite\n- wuyong-habit-full\n- wuyong-task-playdown\n- wuyong-workflow-runtime\n",
+        "# Internal Skill Coverage\n\n- wuyong-task-resume\n- wuyong-code-map\n- wuyong-business-map\n- wuyong-business-map\n- wuyong-workflow-runtime\n",
         encoding="utf-8",
     )
     (root / "wuyong-task-wizard" / "SKILL.md").write_text(
         "---\nname: wuyong-task-wizard\ndescription: synthetic wizard\n---\n\n"
-        "public menu removed\npublic_menu_count: 0\nInstruction Analysis\nTask Decomposition\n"
-        "required_route_skills\nWorkflow Runtime Control\ncontinuous_refill\n"
-        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\n"
+        "public menu removed\npublic_menu_count: 0\nInstruction Analysis\nRisk Classification\n"
+        "Authorization Boundary\nOptional Runtime Admission\nVerification Gate\nFinal Reporting\n"
+        "wuyong-workflow-runtime\nwuyong-business-map\nwuyong-task-resume\n"
         + legacy_provider_label
         + "\n"
-        "explicit optional gate\nselected_route_source\nnot_applicable_menu_removed\n"
-        "workflow-runtime route control\nworkflow_wizard_bridge.py\nbranch_inference_status\n"
-        "\u53ea\u6709 active Slice Contract \u53ef\u7528\u540e\u624d\u542f\u7528\n"
-        "route packet \u4e0d\u80fd\u66ff\u4ee3 Verification Gate\n",
+        "default_execution: direct\nmanaged_runtime_only_when_needed: true\n"
+        "publish_requires_explicit_authorization: true\n"
+        "worker result \u4e0d\u80fd\u66ff\u4ee3 Verification Gate\n",
         encoding="utf-8",
     )
     template_dir.joinpath("task-wizard-output-template.md").write_text(
-        "public menu removed\npublic_menu_count: 0\nInstruction Analysis\nTask Decomposition\n"
-        "required_route_skills\nWorkflow Runtime Control\ncontinuous_refill\n"
-        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\n"
-        + legacy_provider_label
-        + "\n"
-        "selected_route_source\nnot_applicable_menu_removed\n",
-        encoding="utf-8",
-    )
-    prompt_dir.joinpath("task-wizard.md").write_text(
-        "public menu removed\npublic_menu_count: 0\nInstruction Analysis\nTask Decomposition\n"
-        "required_route_skills\nWorkflow Runtime Control\ncontinuous_refill\n"
-        "wuyong-workflow-runtime\nwuyong-task-playdown\nwuyong-habit\n"
-        + legacy_provider_label
-        + "\n"
-        "explicit optional gate\n",
+        "Final Reporting\nchanged_files\nverification_status\nresidual_risks\n",
         encoding="utf-8",
     )
     internal_registry_dir.joinpath("registry.json").write_text(
-        stable_json({"modules": [{"module_id": "wuyong-task-playdown"}]}),
+        stable_json({"modules": [{"module_id": "wuyong-business-map"}]}),
         encoding="utf-8",
     )
 
@@ -248,16 +206,16 @@ def make_root() -> Path:
         root,
         [
             ("wuyong-task-wizard", "1.0"),
-            ("wuyong-habit", "1.0"),
-            ("wuyong-habit-lite", "1.0"),
-            ("wuyong-habit-full", "1.0"),
+            ("wuyong-task-resume", "1.0"),
+            ("wuyong-code-map", "1.0"),
+            ("wuyong-business-map", "1.0"),
             ("wuyong-workflow-runtime", "1.0"),
         ],
     )
     write_skill(root, "wuyong-task-wizard", "1.0", public_entry=True)
-    write_skill(root, "wuyong-habit", "1.0", public_entry=False)
-    write_skill(root, "wuyong-habit-lite", "1.0", public_entry=False)
-    write_skill(root, "wuyong-habit-full", "1.0", public_entry=False)
+    write_skill(root, "wuyong-task-resume", "1.0", public_entry=False)
+    write_skill(root, "wuyong-code-map", "1.0", public_entry=False)
+    write_skill(root, "wuyong-business-map", "1.0", public_entry=False)
     write_skill(root, "wuyong-workflow-runtime", "1.0", public_entry=False)
     workflow_path = root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME
     workflow_data = json.loads(workflow_path.read_text(encoding="utf-8"))
@@ -284,12 +242,47 @@ def make_root() -> Path:
             "route-id-input-hash",
             "wizard-next-action-record",
             "helper-cli-consistency-guard",
-            "workflow-runtime-release-readiness",
+            "workflow-runtime-admission-contracts",
         ],
     }
     workflow_path.write_text(stable_json(workflow_data), encoding="utf-8")
     write_routing_docs(root)
     write_schema(root)
+    source_root = Path(__file__).resolve().parent.parent
+    parser_source = source_root / "scripts" / "parse_task_wizard_activation.py"
+    parser_target = root / "scripts" / "parse_task_wizard_activation.py"
+    parser_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(parser_source, parser_target)
+    route_engine_source = source_root / "scripts" / "wuyong_route_engine.py"
+    route_engine_target = root / "scripts" / "wuyong_route_engine.py"
+    shutil.copyfile(route_engine_source, route_engine_target)
+    canonical_parser_source = (
+        source_root
+        / "wuyong-task-wizard"
+        / "scripts"
+        / "parse_task_wizard_activation.py"
+    )
+    canonical_parser_target = (
+        root
+        / "wuyong-task-wizard"
+        / "scripts"
+        / "parse_task_wizard_activation.py"
+    )
+    canonical_parser_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(canonical_parser_source, canonical_parser_target)
+    legacy_source = (
+        source_root
+        / "wuyong-task-wizard"
+        / "internal-modules"
+        / "legacy-invocation-map.json"
+    )
+    legacy_target = (
+        root
+        / "wuyong-task-wizard"
+        / "internal-modules"
+        / "legacy-invocation-map.json"
+    )
+    shutil.copyfile(legacy_source, legacy_target)
     return root
 
 
@@ -322,14 +315,22 @@ def prepare_non_wizard_public_entry_fixture(root: Path) -> Path:
         root,
         [
             ("wuyong-task-wizard", "1.0"),
-            ("wuyong-habit", "1.0"),
-            ("wuyong-habit-lite", "1.0"),
-            ("wuyong-habit-full", "1.0"),
+            ("wuyong-task-resume", "1.0"),
+            ("wuyong-code-map", "1.0"),
+            ("wuyong-business-map", "1.0"),
             ("wuyong-workflow-runtime", "1.0"),
-            ("wuyong-loop-task", "1.0"),
         ],
     )
-    write_skill(root, "wuyong-loop-task", "1.0", public_entry=True)
+    code_map_path = root / "wuyong-code-map" / CAPABILITY_FILENAME
+    code_map_data = json.loads(code_map_path.read_text(encoding="utf-8"))
+    code_map_data["skill"]["public_entry"] = True
+    code_map_data["skill"]["role"] = "public-entry"
+    code_map_data["routing"]["direct_activation"] = {
+        "allowed": True,
+        "reason": "synthetic invalid second public entry",
+        "syntax": ["$wuyong-code-map <instruction>"],
+    }
+    code_map_path.write_text(stable_json(code_map_data), encoding="utf-8")
     wizard_path = root / "wuyong-task-wizard" / CAPABILITY_FILENAME
     wizard_data = json.loads(wizard_path.read_text(encoding="utf-8"))
     wizard_data["skill"]["public_entry"] = False
@@ -341,7 +342,7 @@ def prepare_non_wizard_public_entry_fixture(root: Path) -> Path:
     }
     wizard_data["scheduling"]["activation_priority"] = "internal-only"
     wizard_path.write_text(stable_json(wizard_data), encoding="utf-8")
-    return root / "wuyong-loop-task" / CAPABILITY_FILENAME
+    return code_map_path
 
 
 def run_schema_contract_case(name: str, schema_case: dict[str, Any]) -> tuple[str, bool, str]:
@@ -436,10 +437,7 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
         "wuyong-task-resume": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
         "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
         "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
-        "wuyong-check-version": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=check-version"},
         "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
-        "wuyong-loop-task": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=bounded-loop"},
-        "wuyong-habit-ultra": {"public_modifier": True, "normalization_target": "task-wizard+habit_profile=ultra"},
     }
     expected = {
         "CURRENT_SCHEMA_VERSION": "1.1",
@@ -447,6 +445,10 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
         "SCHEMA_VERSION": "1.1",
         "DISCOVERABLE_CONTRACTS": expected_contracts,
         "DIRECT_ACTIVATION_ALLOWED": sorted(expected_contracts),
+        "PROMPT_PACKS_ROUTING_FIELD_PRESENT": False,
+        "WUYONG_PROMPT_PACK_TOKEN_PRESENT": False,
+        "SUPERVISOR_SOURCE_SCAN_PRESENT": False,
+        "SYNTHETIC_PROMPT_PACK_FIXTURE_PRESENT": False,
     }
     actual = {
         "CURRENT_SCHEMA_VERSION": skill_capability_lib.CURRENT_SCHEMA_VERSION,
@@ -454,12 +456,47 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
         "SCHEMA_VERSION": skill_capability_lib.SCHEMA_VERSION,
         "DISCOVERABLE_CONTRACTS": skill_capability_lib.DISCOVERABLE_CONTRACTS,
         "DIRECT_ACTIVATION_ALLOWED": sorted(skill_capability_lib.DIRECT_ACTIVATION_ALLOWED),
+        "PROMPT_PACKS_ROUTING_FIELD_PRESENT": "prompt_packs" in skill_capability_lib.REQUIRED_ROUTING_FIELDS,
+        "WUYONG_PROMPT_PACK_TOKEN_PRESENT": "wuyong-prompt-pack" in skill_capability_lib.NON_SKILL_WUYONG_TOKENS,
+        "SUPERVISOR_SOURCE_SCAN_PRESENT": "supervisor" in repr(skill_capability_lib.skill_source_files.__code__.co_consts),
+        "SYNTHETIC_PROMPT_PACK_FIXTURE_PRESENT": "prompt-packs" in repr(write_routing_docs.__code__.co_consts),
     }
     ok = actual == expected
     return (
         "schema and discoverability constants are exact",
         ok,
         "PASS" if ok else f"expected={expected!r} actual={actual!r}",
+    )
+
+
+def run_workflow_identity_reference_contract_case() -> tuple[str, bool, str]:
+    root = Path(__file__).resolve().parent.parent
+    paths = (
+        root / "wuyong-workflow-runtime" / "skill.capability.json.source",
+        root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME,
+    )
+    problems: list[str] = []
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        gate = data.get("scheduling", {}).get("delegation_decision_gate", {})
+        bridge = data.get("runtime", {}).get("wizard_bridge", {})
+        if gate.get("worker_identity_reference_fields") != ["runtime_agent_id", "spawn_call_id"]:
+            problems.append(f"{path.name}: worker identity reference fields are missing")
+        if "real_identity_fields" in gate:
+            problems.append(f"{path.name}: real_identity_fields remains")
+        if bridge.get("assignment_identity_reference_fields") != [
+            "assignment_id",
+            "runtime_agent_id|spawn_call_id",
+        ]:
+            problems.append(f"{path.name}: assignment identity reference fields are missing")
+        if "real_assignment_identity_fields" in bridge:
+            problems.append(f"{path.name}: real_assignment_identity_fields remains")
+        if "prompt_packs" in data.get("routing", {}):
+            problems.append(f"{path.name}: retired routing.prompt_packs remains")
+    return (
+        "workflow capability uses honest identity reference metadata",
+        not problems,
+        "PASS" if not problems else "; ".join(problems),
     )
 
 
@@ -634,10 +671,10 @@ def run_sync_case(name: str, mutate: Any, expect_pass: bool, write_first: bool =
 def main() -> int:
     cases: list[tuple[str, bool, str]] = []
     cases.append(run_case("valid metadata passes", lambda root: None, True))
-    cases.append(run_case("missing capability fails", lambda root: (root / "wuyong-habit-lite" / CAPABILITY_FILENAME).unlink(), False))
+    cases.append(run_case("missing capability fails", lambda root: (root / "wuyong-code-map" / CAPABILITY_FILENAME).unlink(), False))
 
     def mismatch(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["skill"]["version"] = "9.9"
         path.write_text(stable_json(data), encoding="utf-8")
@@ -645,14 +682,14 @@ def main() -> int:
     cases.append(run_case("capability version mismatch fails", mismatch, False))
 
     def stale_required_marker(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["validation"]["required_markers"].append("marker-that-is-not-in-skill-md")
         path.write_text(stable_json(data), encoding="utf-8")
 
     cases.append(run_case("required marker absent from source SKILL.md fails", stale_required_marker, False))
     def duplicate_required_marker(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["validation"]["required_markers"].append(data["validation"]["required_markers"][0])
         path.write_text(stable_json(data), encoding="utf-8")
@@ -660,27 +697,27 @@ def main() -> int:
     cases.append(run_case("duplicate required marker fails", duplicate_required_marker, False))
 
     def marker_only_in_reference(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["validation"]["required_markers"].append("retired-marker-only-in-reference")
         path.write_text(stable_json(data), encoding="utf-8")
-        reference = root / "wuyong-habit-lite" / "references" / "retired-marker.md"
+        reference = root / "wuyong-code-map" / "references" / "retired-marker.md"
         reference.parent.mkdir(parents=True, exist_ok=True)
         reference.write_text("retired-marker-only-in-reference\n", encoding="utf-8")
 
     cases.append(run_case("marker present only in reference still fails", marker_only_in_reference, False))
 
     def absolute_skill_md_source(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
-        data["skill"]["source_of_truth"]["skill_md"] = str((root / "wuyong-habit-lite" / "SKILL.md").resolve())
+        data["skill"]["source_of_truth"]["skill_md"] = str((root / "wuyong-code-map" / "SKILL.md").resolve())
         path.write_text(stable_json(data), encoding="utf-8")
 
     cases.append(run_case("absolute skill_md source fails", absolute_skill_md_source, False))
 
 
     def two_public(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["skill"]["public_entry"] = True
         data["routing"]["public_menu_visible"] = False
@@ -690,7 +727,7 @@ def main() -> int:
 
     def wrong_public(root: Path) -> None:
         wizard = root / "wuyong-task-wizard" / CAPABILITY_FILENAME
-        habit = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        habit = root / "wuyong-code-map" / CAPABILITY_FILENAME
         wizard_data = json.loads(wizard.read_text(encoding="utf-8"))
         habit_data = json.loads(habit.read_text(encoding="utf-8"))
         wizard_data["skill"]["public_entry"] = False
@@ -703,7 +740,7 @@ def main() -> int:
     cases.append(run_case("public entry not wizard fails", wrong_public, False))
 
     def internal_visible(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["routing"]["public_menu_visible"] = True
         path.write_text(stable_json(data), encoding="utf-8")
@@ -719,15 +756,29 @@ def main() -> int:
     cases.append(run_case("public entry public menu visible fails", public_entry_visible, False))
 
     def schema_extra_field(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["unexpected_extra_field"] = True
         path.write_text(stable_json(data), encoding="utf-8")
 
     cases.append(run_schema_case("schema validation rejects extra field", schema_extra_field, False))
 
+    def retired_prompt_packs_field(root: Path) -> None:
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["routing"]["prompt_packs"] = []
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema validation rejects retired prompt_packs field",
+            retired_prompt_packs_field,
+            False,
+        )
+    )
+
     def schema_enum_error(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["risk"]["raw_evidence_policy"] = "raw-everywhere"
         path.write_text(stable_json(data), encoding="utf-8")
@@ -735,7 +786,7 @@ def main() -> int:
     cases.append(run_schema_case("schema validation rejects enum error", schema_enum_error, False))
 
     def schema_required_missing(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         del data["routing"]["direct_activation"]
         path.write_text(stable_json(data), encoding="utf-8")
@@ -755,7 +806,7 @@ def main() -> int:
             "expected_error": "allowed direct activation requires normalization_target",
         },
         "non_wizard_public_entry_rejected": {
-            "skill.name": "wuyong-loop-task",
+            "skill.name": "wuyong-code-map",
             "skill.public_entry": True,
             "expected_error": "only wuyong-task-wizard may set public_entry=true",
         },
@@ -768,7 +819,7 @@ def main() -> int:
             run_case(
                 f"numeric schema_version {numeric_schema_version} fails default validator",
                 lambda root, value=numeric_schema_version: update_capability(
-                    root, "wuyong-habit-lite", {"schema_version": value}
+                    root, "wuyong-code-map", {"schema_version": value}
                 ),
                 False,
             )
@@ -829,17 +880,18 @@ def main() -> int:
 
     cases.extend(run_generated_skill_metadata_cases())
     cases.append(run_constant_contract_case())
+    cases.append(run_workflow_identity_reference_contract_case())
     cases.append(run_registry_projection_case())
     cases.append(run_sync_discoverability_ownership_case())
 
     def skill_md_changed(root: Path) -> None:
-        path = root / "wuyong-habit-lite" / "SKILL.md"
+        path = root / "wuyong-code-map" / "SKILL.md"
         path.write_text(path.read_text(encoding="utf-8") + "\nChanged source text.\n", encoding="utf-8")
 
     cases.append(run_sync_case("sync detects SKILL.md hash drift", skill_md_changed, False))
 
     def reference_added(root: Path) -> None:
-        ref = root / "wuyong-habit-lite" / "references" / "new-rule.md"
+        ref = root / "wuyong-code-map" / "references" / "new-rule.md"
         ref.parent.mkdir(parents=True, exist_ok=True)
         ref.write_text("# New rule\n", encoding="utf-8")
 
@@ -878,7 +930,7 @@ def main() -> int:
 
     root = make_root()
     try:
-        path = root / "wuyong-habit-lite" / CAPABILITY_FILENAME
+        path = root / "wuyong-code-map" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["validation"]["trigger_eval_cases"]["should_trigger"] = []
         path.write_text(stable_json(data), encoding="utf-8")
@@ -889,11 +941,22 @@ def main() -> int:
 
     root = make_root()
     try:
-        run_build_registry(root, check=False)
         routing_path = root / "wuyong-task-wizard" / "references" / "routing-matrix.md"
         routing_path.write_text(routing_path.read_text(encoding="utf-8") + "\n`wuyong-missing-skill`\n", encoding="utf-8")
-        routing_result = run_routing_selftest(root)
-        cases.append(("routing unknown skill fails", routing_result["status"] == "FAIL", routing_result["status"]))
+        routing_problems = skill_capability_lib.compute_drift_items(root)
+        expected_message = "routing matrix references unregistered skill wuyong-missing-skill"
+        messages = {
+            item.get("message")
+            for item in routing_problems
+            if isinstance(item, dict)
+        }
+        cases.append(
+            (
+                "routing unknown skill fails with exact capability error",
+                expected_message in messages,
+                "FAIL" if routing_problems else "PASS",
+            )
+        )
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

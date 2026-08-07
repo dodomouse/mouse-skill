@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-echo "INTERNAL_MODULE_INSTALL_BLOCKED: wuyong-habit-lite is built into wuyong-task-wizard and is not installed as a visible skill. Install or update wuyong-task-wizard instead." >&2
-exit 2

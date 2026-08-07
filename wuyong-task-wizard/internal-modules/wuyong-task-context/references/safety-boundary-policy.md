@@ -10,13 +10,13 @@
 - `allowed_paths`
 - `no_touch_paths`
 
-若敏感资料、secret 或未授权写入风险为 `present`，且 `TASK_CONTEXT_ROOT` 未被确认授权：
+若敏感资料、secret 或未授权写入风险为 `present`，且 project-local runtime roots 未被确认授权：
 
-1. 优先要求用户提供授权 `TASK_CONTEXT_ROOT`。
+1. 优先阻断写入并要求当前 Managed admission 的 Path/Policy 授权。
 2. 或只写 `redacted-stub`。
 3. 或降级为当前对话内只读输出。
 
-禁止把 raw evidence、secret、trace、截图、terminal transcript 或大型二进制证据写入 `TASK_CONTEXT_ROOT`。
+禁止把 raw evidence、secret、trace、截图、terminal transcript 或大型二进制证据写入 Markdown snapshot。
 
 ## Canonical Snapshot Storage Boundary
 

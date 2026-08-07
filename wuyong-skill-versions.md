@@ -1,64 +1,46 @@
 # Wuyong Skill Versions
 
-Machine-readable registry for repo-managed Codex-discoverable `wuyong-*` skills. Internal modules are registered under `wuyong-task-wizard/internal-modules/registry.json` and are not listed here as installable Skills.
+Machine-readable source of truth for repo-managed Codex-discoverable `wuyong-*` skills. Internal route modules are registered separately under `wuyong-task-wizard/internal-modules/registry.json`; unregistered runtime packages are not listed.
 
 ```json
 {
-  "discoverable_skill_count": 8,
+  "discoverable_skill_count": 5,
   "internal_module_registry": "wuyong-task-wizard/internal-modules/registry.json",
   "public_entry": "wuyong-task-wizard",
   "registry_scope": "discoverable_skills_only",
   "schema_version": "2.0",
   "skills": [
     {
-      "description": "唯一公开任务入口：新分支仅接受当前用户显式创建指令且禁止相关询问，PR 创建永久阻断，并保留 Scope、Review 与 Verification Gate。",
+      "description": "吴勇工程任务的唯一公开入口；为强 Agent 模型提供指令分析、风险授权、按需运行时准入、确定性验证和结果报告，不规定模型如何思考或实施。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "3.11"
+      "version": "4.0"
     },
     {
-      "description": "唯一公开工程任务恢复别名：只读校验当前项目 canonical snapshot，并归一化回 task-wizard resume/preflight 生命周期。",
+      "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
       "name": "wuyong-task-resume",
       "path": "wuyong-task-resume",
-      "version": "0.1"
-    },
-    {
-      "description": "公开 Ultra 兼容 modifier：映射到 canonical wuyong-habit + profile=ultra，只表达 parallel-independent preference。",
-      "name": "wuyong-habit-ultra",
-      "path": "wuyong-habit-ultra",
-      "version": "1.1"
+      "version": "0.2"
     },
     {
       "description": "确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与 evidence provenance，并审查静态图谱。",
       "name": "wuyong-code-map",
       "path": "wuyong-code-map",
-      "version": "0.9"
+      "version": "1.0"
     },
     {
       "description": "业务知识治理：维护 source registry、claim-source、ontology、graph、验证缺口与可追溯文档，默认检索公开资料。",
       "name": "wuyong-business-map",
       "path": "wuyong-business-map",
-      "version": "0.4"
+      "version": "0.5"
     },
     {
-      "description": "Managed Workflow admission 后的可选持久化、单快照 Resume 与有界恢复设施；Direct Execution 保持零持久化。",
+      "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract，不接管普通 Direct Execution。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
-      "version": "2.3"
-    },
-    {
-      "description": "公开 bounded-loop 兼容 modifier：经 task-wizard 归一化；普通 final-goal 自动恢复由 workflow runtime v2 掌权。",
-      "name": "wuyong-loop-task",
-      "path": "wuyong-loop-task",
-      "version": "0.3"
-    },
-    {
-      "description": "只读检查外置 skill / 能力包与上游 Git 的 equal、ahead、behind、diverged 关系；只给建议，不自动升级。",
-      "name": "wuyong-check-version",
-      "path": "wuyong-check-version",
-      "version": "0.2"
+      "version": "3.0"
     }
   ],
-  "updated_at": "2026-07-27"
+  "updated_at": "2026-08-06"
 }
 ```

@@ -11,14 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNTIME = (
-    ROOT
-    / "wuyong-task-wizard"
-    / "internal-modules"
-    / "wuyong-runtime-foundation"
-    / "assets"
-    / "runtime"
-)
+RUNTIME = ROOT / "wuyong-task-wizard" / "internal-runtime" / "foundation" / "assets" / "runtime"
 
 
 def load_runner():

@@ -1,67 +1,26 @@
 {
-  "additionalProperties": true,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workflow_id", "entries"],
   "properties": {
-    "evidence_items": {
+    "workflow_id": {"type": "string", "minLength": 1},
+    "entries": {
+      "type": "array",
       "items": {
-        "additionalProperties": true,
+        "type": "object",
+        "required": ["work_unit_id", "artifact_link", "result_status"],
         "properties": {
-          "evidence_id": {
-            "type": "string"
-          },
-          "finding_id": {
-            "type": "string"
-          },
-          "link": {
-            "type": "string"
-          },
-          "raw_payload_in_context": {
-            "const": false,
-            "type": "boolean"
-          },
-          "risk_level": {
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "worker",
-              "verifier",
-              "verification"
-            ],
-            "type": "string"
-          },
-          "source_ref": {
-            "type": "string"
-          },
-          "work_unit_id": {
-            "type": "string"
-          }
+          "work_unit_id": {"type": "string"},
+          "source_result": {"type": "string"},
+          "source_reconciliation": {"type": "string"},
+          "artifact_link": {"type": "string"},
+          "result_status": {"type": "string"},
+          "original_result_status": {"type": "string"},
+          "evidence_kind": {"type": "string"}
         },
-        "required": [
-          "evidence_id",
-          "source",
-          "work_unit_id",
-          "finding_id",
-          "link",
-          "source_ref",
-          "risk_level",
-          "raw_payload_in_context"
-        ],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "raw_evidence_policy": {
-      "const": "artifact-root-only",
-      "type": "string"
-    },
-    "workflow_id": {
-      "type": "string"
+        "additionalProperties": false
+      }
     }
-  },
-  "required": [
-    "workflow_id",
-    "evidence_items",
-    "raw_evidence_policy"
-  ],
-  "type": "object"
+  }
 }

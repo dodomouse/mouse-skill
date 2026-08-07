@@ -59,7 +59,7 @@ os.environ.pop("WUYONG_RUNNER_TELEMETRY_AUTHORITY_KEY", None)
 
 def runnable_slice() -> dict:
     return {
-        "slice_id": "slice-1",
+        "admission_id": "admission-1",
         "primary_goal": "deliver final goal",
         "primary_output": "working change",
         "allowed_reads": ["src/**", "test/**"],
@@ -76,7 +76,7 @@ def runnable_slice() -> dict:
         "policy_decision": {
             "decision": "allow",
             "decision_id": "policy-1",
-            "allowed_actions": ["execute-slice", "bounded-recovery"],
+            "allowed_actions": ["execute-work-unit", "bounded-recovery"],
         },
         "verifier_contract": {"status": "pass", "verifier_id": "verifier-1"},
         "test_oracle_contract": {"status": "pass", "oracle_id": "oracle-1"},
@@ -132,8 +132,8 @@ def bind_state(state: dict, *, behavior_write: bool = False) -> dict:
     executable = Path(sys.executable).resolve(strict=True)
     verification_command = [str(executable), "-m", "unittest"]
     state["admission_binding"] = {
-        "slice_id": "slice-1",
-        "slice_contract_hash": "c" * 64,
+        "admission_id": "admission-1",
+        "admission_contract_hash": "c" * 64,
         "policy_decision_id": "policy-1",
         "verifier_id": "verifier-1",
         "oracle_id": "oracle-1",
@@ -163,9 +163,15 @@ def bind_state(state: dict, *, behavior_write: bool = False) -> dict:
     return loop.attach_admission_authority(state)
 
 
-def bind_budget(state: dict) -> dict:
-    state = bind_state(state)
+def bind_budget(
+    state: dict,
+    *,
+    behavior_write: bool = False,
+    budget_updates: dict[str, int] | None = None,
+) -> dict:
+    state = bind_state(state, behavior_write=behavior_write)
     envelope = copy.deepcopy(runnable_slice()["budget_envelope"])
+    envelope.update(budget_updates or {})
     state["admission_binding"]["budget_envelope"] = envelope
     state["admission_binding"]["budget_envelope_sha256"] = loop.canonical_json_sha256(
         envelope
@@ -393,6 +399,99 @@ def write_usage_receipt(
 
 
 class AutonomousLoopRuntimeTests(unittest.TestCase):
+    def _start_budgeted_attempt(
+        self,
+        artifact_root: Path,
+        *,
+        loop_id: str,
+        budget_updates: dict[str, int] | None = None,
+        behavior_write: bool = False,
+        attempt_number: int = 1,
+        state: dict | None = None,
+    ) -> dict:
+        if state is None:
+            state = bind_budget(
+                loop.new_loop_state(
+                    loop_id,
+                    "goal",
+                    loop.build_loop_policy(
+                        executable_intent(no_progress_limit=5, same_failure_limit=5)
+                    ),
+                ),
+                behavior_write=behavior_write,
+                budget_updates=budget_updates,
+            )
+        return loop.start_attempt(
+            state,
+            attempt_id=f"{loop_id}-attempt-{attempt_number}",
+            idempotency_key=f"{loop_id}-key-{attempt_number}",
+            side_effect_class="idempotent",
+            action_kind="bounded-source-edit",
+            action_digest=hashlib.sha256(
+                f"{loop_id}-action-{attempt_number}".encode("utf-8")
+            ).hexdigest(),
+        )
+
+    def _signed_attempt_result(
+        self,
+        state: dict,
+        artifact_root: Path,
+        *,
+        passed: bool,
+        usage: dict[str, int],
+        behavior_write: bool = False,
+        diff_text: str = "--- a/src/a.py\n+++ b/src/a.py\n@@\n-old\n+new\n",
+    ) -> tuple[dict, int]:
+        attempt = state["attempts"][-1]
+        if passed:
+            result = {
+                "attempt_id": attempt["attempt_id"],
+                "action_hash": attempt["action_hash"],
+                "attempt_outcome": "success",
+                "outcome_certainty": "known",
+                "oracle_status": "pass",
+                "oracle_id": "oracle-1",
+                "verifier_status": "pass",
+                "verifier_id": "verifier-1",
+                "failure_class": "",
+                "evidence_links": [],
+            }
+            test_result = write_test_result(
+                artifact_root,
+                state,
+                attempt["attempt_id"],
+                failed_count=0,
+                passed_count=1,
+            )
+            result["test_result_receipt_path"] = test_result["receipt_path"]
+        else:
+            result = failed_result(
+                fingerprint=attempt["attempt_id"],
+                attempt_id=attempt["attempt_id"],
+                action_hash=attempt["action_hash"],
+            )
+        diff_bytes = 0
+        if behavior_write:
+            diff_path = artifact_root / "attempts" / f"{attempt['attempt_id']}.diff"
+            diff_path.parent.mkdir(parents=True, exist_ok=True)
+            diff_path.write_text(diff_text, encoding="utf-8")
+            result.update(
+                change_set=loop._unified_diff_changed_files(diff_path),
+                diff_artifact_path=str(diff_path),
+                diff_sha256=loop.file_sha256(diff_path),
+            )
+            diff_bytes = diff_path.stat().st_size
+        usage_receipt = write_usage_receipt(
+            artifact_root,
+            state,
+            result,
+            tokens_used=usage["tokens_used"],
+            cost_microunits=usage["cost_microunits"],
+            tool_calls_used=usage["tool_calls_used"],
+        )
+        result["usage_receipt_path"] = usage_receipt["receipt_path"]
+        return result, diff_bytes
+
     def test_default_policy_is_foreground_bounded_ten(self):
         policy = loop.build_loop_policy(executable_intent())
         self.assertEqual(policy["schema_version"], "2.0")
@@ -436,6 +535,101 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             loop.canonical_verification_command(canonical["verification_command"]),
             [executable, r"test\foo.py"],
         )
+
+    def test_missing_execution_cwd_rejects_admission_without_persistence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            contract = runnable_slice()
+            contract.pop("execution_cwd")
+            decision = loop.admit_autonomous_loop(executable_intent(), contract)
+            self.assertEqual(decision["status"], "not-admitted")
+            self.assertIn("execution_cwd", decision["missing_or_blocked"])
+            self.assertIn("execution_context", decision["missing_or_blocked"])
+            self.assertFalse(artifact_root.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows relative executable path contract")
+    def test_windows_relative_executable_is_resolved_and_hash_bound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            executable = root / "bin" / "verification-probe.exe"
+            executable.parent.mkdir()
+            executable.write_bytes(b"fixed Windows verification probe")
+            contract = runnable_slice()
+            contract.update(
+                implementation_root=str(root),
+                execution_cwd=str(root),
+                verification_command=[r"bin\verification-probe.exe", "--version"],
+            )
+            context = loop.canonical_execution_context(contract)
+            expected = executable.resolve(strict=True)
+            self.assertEqual(context["verification_command"], [str(expected), "--version"])
+            self.assertEqual(context["verification_executable_path"], str(expected))
+            self.assertEqual(
+                context["verification_executable_sha256"], loop.file_sha256(expected)
+            )
+
+    @unittest.skipUnless(os.name == "posix", "POSIX relative executable path contract")
+    def test_posix_relative_executable_is_resolved_and_hash_bound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            executable = root / "bin" / "verification-probe"
+            executable.parent.mkdir()
+            executable.write_bytes(b"fixed POSIX verification probe")
+            executable.chmod(0o700)
+            contract = runnable_slice()
+            contract.update(
+                implementation_root=str(root),
+                execution_cwd=str(root),
+                verification_command=["bin/verification-probe", "--version"],
+            )
+            context = loop.canonical_execution_context(contract)
+            expected = executable.resolve(strict=True)
+            self.assertEqual(context["verification_command"], [str(expected), "--version"])
+            self.assertEqual(context["verification_executable_path"], str(expected))
+            self.assertEqual(
+                context["verification_executable_sha256"], loop.file_sha256(expected)
+            )
+
+    def test_admission_hmac_rejects_rehash_and_never_persists_host_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state_path = artifact_root / "loops" / "authority.json"
+            state = bind_budget(
+                loop.new_loop_state(
+                    "loop-authority",
+                    "goal",
+                    loop.build_loop_policy(executable_intent()),
+                )
+            )
+            loop.save_loop_state(state_path, state, artifact_root)
+            persisted = state_path.read_text(encoding="utf-8")
+            self.assertNotIn(AUTHORITY_KEY, persisted)
+            raw = json.loads(persisted)
+            self.assertEqual(
+                raw["admission_receipt"]["signature_scheme"], "hmac-sha256"
+            )
+            raw["admission_binding"]["done_when"] = ["attacker-defined done"]
+            raw["admission_binding"]["done_when_sha256"] = loop.canonical_json_sha256(
+                raw["admission_binding"]["done_when"]
+            )
+            raw["state_hash"] = loop._state_digest(raw)
+            state_path.write_text(json.dumps(raw), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ValueError, "admission authority signature mismatch"
+            ):
+                loop.load_loop_state(state_path, artifact_root)
+
+    def test_missing_host_authority_key_fails_closed_without_state_write(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+            os.environ, {loop.AUTHORITY_KEY_ENV: ""}
+        ):
+            artifact_root = Path(tmp) / "artifact"
+            decision = loop.admit_autonomous_loop(
+                executable_intent(), runnable_slice()
+            )
+            self.assertEqual(decision["status"], "not-admitted")
+            self.assertIn("host_authority_key", decision["missing_or_blocked"])
+            self.assertFalse(artifact_root.exists())
 
     def test_admission_rejects_missing_or_nested_budget_envelope(self):
         for mutation, marker in (
@@ -490,7 +684,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
                 self.assertNotEqual(decision["status"], "admitted")
                 self.assertIn(marker, decision["missing_or_blocked"])
 
-    def test_readonly_slice_allows_empty_write_lists_without_test_oracle(self):
+    def test_readonly_admission_allows_empty_write_lists_without_test_oracle(self):
         readonly = runnable_slice()
         readonly["allowed_writes"] = []
         readonly["allowed_files"] = []
@@ -573,6 +767,272 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertEqual(state["status"], "max_iterations")
         with self.assertRaisesRegex(ValueError, "not eligible"):
             loop.start_attempt(state, attempt_id="a3", idempotency_key="k3", side_effect_class="idempotent")
+
+    def test_budget_counters_allow_exact_limit_and_block_plus_one(self):
+        dimensions = (
+            ("token_limit", "tokens_used", 10),
+            ("cost_limit_microunits", "cost_microunits", 100),
+            ("tool_call_limit", "tool_calls_used", 2),
+        )
+        for limit_field, usage_field, limit in dimensions:
+            for delta, expected_status in (
+                (0, "verification_candidate"),
+                (1, "budget_exhausted"),
+            ):
+                with self.subTest(
+                    limit_field=limit_field, delta=delta
+                ), tempfile.TemporaryDirectory() as tmp:
+                    artifact_root = Path(tmp) / "artifact"
+                    loop_id = f"loop-{limit_field}-{delta}"
+                    state = self._start_budgeted_attempt(
+                        artifact_root,
+                        loop_id=loop_id,
+                        budget_updates={limit_field: limit},
+                    )
+                    usage = {
+                        "tokens_used": 1,
+                        "cost_microunits": 1,
+                        "tool_calls_used": 1,
+                    }
+                    usage[usage_field] = limit + delta
+                    result, _ = self._signed_attempt_result(
+                        state,
+                        artifact_root,
+                        passed=True,
+                        usage=usage,
+                    )
+                    recorded = loop.record_attempt_result(
+                        state, result, artifact_root=artifact_root
+                    )
+                    self.assertEqual(recorded["status"], expected_status)
+                    self.assertEqual(
+                        recorded["usage_totals"][usage_field], limit + delta
+                    )
+
+    def test_changed_file_and_diff_byte_budgets_allow_exact_and_block_plus_one(self):
+        diff_text = (
+            "--- a/src/a.py\n+++ b/src/a.py\n@@\n-old\n+new\n"
+            "--- a/test/test_a.py\n+++ b/test/test_a.py\n@@\n-old-test\n+new-test\n"
+        )
+        expected_diff_bytes = len(
+            diff_text.replace("\n", os.linesep).encode("utf-8")
+        )
+        cases = (
+            ("changed_file_limit", 2, "verification_candidate"),
+            ("changed_file_limit", 1, "budget_exhausted"),
+            ("diff_byte_limit", expected_diff_bytes, "verification_candidate"),
+            ("diff_byte_limit", expected_diff_bytes - 1, "budget_exhausted"),
+        )
+        for field, limit, expected_status in cases:
+            with self.subTest(
+                field=field, limit=limit
+            ), tempfile.TemporaryDirectory() as tmp:
+                artifact_root = Path(tmp) / "artifact"
+                state = self._start_budgeted_attempt(
+                    artifact_root,
+                    loop_id=f"loop-{field}-{limit}",
+                    budget_updates={field: limit},
+                    behavior_write=True,
+                )
+                result, actual_diff_bytes = self._signed_attempt_result(
+                    state,
+                    artifact_root,
+                    passed=True,
+                    usage={
+                        "tokens_used": 1,
+                        "cost_microunits": 1,
+                        "tool_calls_used": 1,
+                    },
+                    behavior_write=True,
+                    diff_text=diff_text,
+                )
+                recorded = loop.record_attempt_result(
+                    state, result, artifact_root=artifact_root
+                )
+                self.assertEqual(recorded["status"], expected_status)
+                self.assertEqual(recorded["usage_totals"]["changed_files"], 2)
+                self.assertEqual(
+                    recorded["usage_totals"]["diff_bytes"], actual_diff_bytes
+                )
+
+    def test_exact_budget_failure_blocks_the_next_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state = self._start_budgeted_attempt(
+                artifact_root,
+                loop_id="loop-exact-tool-limit",
+                budget_updates={"tool_call_limit": 1},
+            )
+            result, _ = self._signed_attempt_result(
+                state,
+                artifact_root,
+                passed=False,
+                usage={
+                    "tokens_used": 1,
+                    "cost_microunits": 1,
+                    "tool_calls_used": 1,
+                },
+            )
+            recorded = loop.record_attempt_result(
+                state, result, artifact_root=artifact_root
+            )
+            self.assertEqual(recorded["status"], "budget_exhausted")
+            with self.assertRaisesRegex(ValueError, "budget exhausted"):
+                loop.start_attempt(
+                    recorded,
+                    attempt_id="loop-exact-tool-limit-attempt-2",
+                    idempotency_key="loop-exact-tool-limit-key-2",
+                    side_effect_class="idempotent",
+                )
+
+    def test_resume_recomputes_cumulative_usage_after_validly_resealed_tamper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state_path = artifact_root / "loops" / "cumulative.json"
+            state = self._start_budgeted_attempt(
+                artifact_root, loop_id="loop-cumulative"
+            )
+            result, _ = self._signed_attempt_result(
+                state,
+                artifact_root,
+                passed=True,
+                usage={
+                    "tokens_used": 10,
+                    "cost_microunits": 20,
+                    "tool_calls_used": 1,
+                },
+            )
+            state = loop.record_attempt_result(
+                state, result, artifact_root=artifact_root
+            )
+            loop.save_loop_state(state_path, state, artifact_root)
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            raw["usage_totals"]["tokens_used"] = 0
+            raw = loop.seal_runtime_state(
+                raw, transition_kind="host-test-cumulative-audit"
+            )
+            raw["state_hash"] = loop._state_digest(raw)
+            state_path.write_text(json.dumps(raw), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cumulative usage totals mismatch"):
+                loop.load_loop_state(state_path, artifact_root)
+
+    def test_resume_rejects_direct_host_usage_receipt_field_tamper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state_path = artifact_root / "loops" / "usage-receipt-tamper.json"
+            state = self._start_budgeted_attempt(
+                artifact_root, loop_id="loop-usage-receipt-tamper"
+            )
+            result, _ = self._signed_attempt_result(
+                state,
+                artifact_root,
+                passed=True,
+                usage={
+                    "tokens_used": 10,
+                    "cost_microunits": 20,
+                    "tool_calls_used": 1,
+                },
+            )
+            usage_path = Path(result["usage_receipt_path"])
+            state = loop.record_attempt_result(
+                state, result, artifact_root=artifact_root
+            )
+            loop.save_loop_state(state_path, state, artifact_root)
+            receipt = json.loads(usage_path.read_text(encoding="utf-8"))
+            receipt["tokens_used"] = 0
+            usage_path.write_text(json.dumps(receipt), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ValueError, "usage authority (?:receipt binding|signature) mismatch"
+            ):
+                loop.load_loop_state(state_path, artifact_root)
+
+    def test_transition_seal_rejects_deleted_history_and_reset_usage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state_path = artifact_root / "loops" / "history.json"
+            state = None
+            for attempt_number in (1, 2):
+                state = self._start_budgeted_attempt(
+                    artifact_root,
+                    loop_id="loop-history",
+                    attempt_number=attempt_number,
+                    state=state,
+                )
+                if attempt_number > 1:
+                    state = loop.seal_runtime_state(
+                        state, transition_kind="start-attempt"
+                    )
+                result, _ = self._signed_attempt_result(
+                    state,
+                    artifact_root,
+                    passed=False,
+                    usage={
+                        "tokens_used": 5,
+                        "cost_microunits": 10,
+                        "tool_calls_used": 1,
+                    },
+                )
+                state = loop.record_attempt_result(
+                    state, result, artifact_root=artifact_root
+                )
+                loop.save_loop_state(state_path, state, artifact_root)
+                state = loop.load_loop_state(state_path, artifact_root)
+            self.assertEqual(len(state["attempts"]), 2)
+            self.assertEqual(state["usage_totals"]["tokens_used"], 10)
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            raw["attempts"] = []
+            raw["usage_totals"] = {
+                "tokens_used": 0,
+                "cost_microunits": 0,
+                "tool_calls_used": 0,
+                "changed_files": 0,
+                "diff_bytes": 0,
+            }
+            raw["status"] = "ready"
+            raw["state_hash"] = loop._state_digest(raw)
+            state_path.write_text(json.dumps(raw), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "runtime state authority seal mismatch"):
+                loop.load_loop_state(state_path, artifact_root)
+
+    def test_transition_seal_binds_pending_attempt_action(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state_path = artifact_root / "loops" / "pending.json"
+            state = self._start_budgeted_attempt(
+                artifact_root, loop_id="loop-pending"
+            )
+            loop.save_loop_state(state_path, state, artifact_root)
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            raw["attempts"][-1]["action_digest"] = "b" * 64
+            raw["attempts"][-1]["action_hash"] = "c" * 64
+            raw["state_hash"] = loop._state_digest(raw)
+            state_path.write_text(json.dumps(raw), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "runtime state authority seal mismatch"):
+                loop.load_loop_state(state_path, artifact_root)
+
+    def test_budgeted_record_requires_host_usage_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state = self._start_budgeted_attempt(
+                artifact_root, loop_id="loop-missing-usage"
+            )
+            attempt = state["attempts"][-1]
+            with self.assertRaisesRegex(ValueError, "host usage receipt"):
+                loop.record_attempt_result(
+                    state,
+                    {
+                        "attempt_id": attempt["attempt_id"],
+                        "action_hash": attempt["action_hash"],
+                        "attempt_outcome": "success",
+                        "outcome_certainty": "known",
+                        "oracle_status": "pass",
+                        "oracle_id": "oracle-1",
+                        "verifier_status": "pass",
+                        "verifier_id": "verifier-1",
+                        "evidence_links": [],
+                    },
+                    artifact_root=artifact_root,
+                )
 
     def test_deadline_is_enforced_at_start_record_reconcile_and_resume(self):
         class AfterDeadline(datetime):
