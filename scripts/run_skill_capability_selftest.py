@@ -793,6 +793,70 @@ def main() -> int:
 
     cases.append(run_schema_case("schema validation rejects missing required field", schema_required_missing, False))
 
+    def write_bounded_recovery_fixture(root: Path) -> Path:
+        path = root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["scheduling"]["bounded_recovery"] = {
+            "evidence_links_required": True,
+            "failure_fingerprint_required": True,
+            "hard_stop_conditions": [
+                "unknown-non-idempotent-external-outcome",
+                "production",
+                "payment-or-external-cost",
+                "credential-mutation",
+                "irreversible-external-action",
+                "user-defined-budget-exhausted",
+            ],
+            "independent_review_fallback": "self-review-with-targeted-tests",
+            "lease_reacquire": "separate-cas-bound-operation",
+            "max_iterations": 10,
+            "no_progress_limit": 2,
+            "same_failure_limit": 3,
+            "threshold_semantics": "advisory-recovery-signals",
+            "unknown_outcome_reconciliation_required": True,
+        }
+        path.write_text(stable_json(data), encoding="utf-8")
+        return path
+
+    def valid_bounded_recovery_contract(root: Path) -> None:
+        write_bounded_recovery_fixture(root)
+
+    cases.append(
+        run_schema_case(
+            "schema validation accepts exact bounded recovery contract",
+            valid_bounded_recovery_contract,
+            True,
+        )
+    )
+
+    def bounded_recovery_extra_field(root: Path) -> None:
+        path = write_bounded_recovery_fixture(root)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["scheduling"]["bounded_recovery"]["unexpected_gate"] = True
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema validation rejects bounded recovery extra field",
+            bounded_recovery_extra_field,
+            False,
+        )
+    )
+
+    def bounded_recovery_missing_semantics(root: Path) -> None:
+        path = write_bounded_recovery_fixture(root)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["scheduling"]["bounded_recovery"]["threshold_semantics"]
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema validation requires bounded recovery semantics",
+            bounded_recovery_missing_semantics,
+            False,
+        )
+    )
+
     schema_cases = {
         "modifier_requires_discoverable": {
             "skill.discoverable": False,

@@ -43,7 +43,7 @@ def require_adapter_decision(name: str, request: dict[str, object], expected: st
 
 TRUSTED_CONTEXT = AuthorizationContext(
     authorized_actions=frozenset({
-        "commit", "push", "publish", "branch_creation_authorized", "branch_switch_authorized",
+        "commit", "push", "publish", "branch_creation_authorized", "git_destructive",
         "path", "shell", "browser", "knowledge_write", "context_write", "credential",
         "production", "irreversible_operation", "external_cost",
     }),
@@ -74,10 +74,20 @@ def destructive_context(*targets: str, scope: str = "sandbox") -> AuthorizationC
 
 
 def main() -> int:
+    try:
+        AuthorizationContext(
+            authorized_actions=frozenset({"path"}),
+            authorization_source="authorized_scope_expansion",
+            instruction_sha256="f" * 64,
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("retired scope-expansion authorization source was accepted")
     require_decision("safe-read", {"action_type": "read", "command": "git status --short"}, "allow")
     require_decision(
         "force-push-permanent-block",
-        {"action_type": "git", "command": "git push --force", "confirmed_policy": True},
+        {"action_type": "git", "command": "git push --force"},
         "block",
     )
     require_decision(
@@ -109,6 +119,29 @@ def main() -> int:
         },
         "allow",
     )
+    require_decision(
+        "ordinary-path-without-prewrite-acl",
+        {"category": "path", "action": "write", "target_paths": ["docs/support.md"]},
+        "allow",
+    )
+    require_decision(
+        "repository-escape",
+        {
+            "category": "path",
+            "action": "write",
+            "target_paths": ["../outside.txt"],
+            "repository_root": ".",
+        },
+        "block",
+    )
+    for name, command in (
+        ("ordinary-test", "pytest -q"),
+        ("ordinary-build", "npm run build"),
+        ("ordinary-lint", "ruff check ."),
+        ("ordinary-typecheck", "mypy src"),
+        ("ordinary-codegen", "python scripts/generate.py"),
+    ):
+        require_decision(name, {"category": "shell", "action": command, "command": command}, "allow")
     require_decision(
         "shell-destructive",
         {"category": "shell", "action": "rm -rf build"},
@@ -142,7 +175,7 @@ def main() -> int:
                 "target_paths": [target],
                 "allowed_paths": ["sandbox"],
             },
-            "needs_user_decision",
+            "block" if command.startswith("git push") else "needs_user_decision",
         )
     for name, command, target in (
         ("wrapped-env-rm", "env MODE=test rm -rf sandbox/cache", "sandbox/cache"),
@@ -309,15 +342,12 @@ def main() -> int:
         require_decision(name, {"category": "shell", "command": command}, "allow")
     require_decision(
         "git-force-push",
-        {"category": "git", "action": "force push", "confirmed_policy": True},
+        {"category": "git", "action": "force push"},
         "block",
     )
     require_decision(
         "git-pr-creation-action",
-        {"category": "git", "action": "github.create_pull_request", "user_confirmation": {
-            "confirmation_text": "User requested the operation.",
-            "authorization_source": "explicit_current_user_request",
-        }},
+        {"category": "git", "action": "github.create_pull_request"},
         "block",
     )
     require_decision(
@@ -338,6 +368,21 @@ def main() -> int:
         {"category": "git", "command": "git switch main"},
         "allow",
     )
+    require_decision(
+        "git-branch-switch-without-host-context",
+        {"category": "git", "action": "switch existing branch", "command": "git switch main"},
+        "allow",
+    )
+    require_decision(
+        "git-reset-soft",
+        {"category": "git", "action": "reset soft", "command": "git reset --soft HEAD~1"},
+        "allow",
+    )
+    require_decision(
+        "git-reset-mixed",
+        {"category": "git", "action": "reset mixed", "command": "git reset --mixed HEAD"},
+        "allow",
+    )
     for name, command in (
         ("trusted-commit-no-duplicate-confirmation", "git commit -m test"),
         ("trusted-push-no-duplicate-confirmation", "git push origin main"),
@@ -346,7 +391,7 @@ def main() -> int:
     ):
         require_trusted_decision(
             name,
-            {"category": "git", "command": command, "requires_confirmation": True},
+            {"category": "git", "command": command},
             "allow",
         )
     require_decision(
@@ -355,15 +400,10 @@ def main() -> int:
         "block",
     )
     require_adapter_decision(
-        "adapter-file-git-branch-create-with-token",
+        "adapter-file-git-branch-create-has-no-serialized-authority",
         {
             "category": "git",
             "command": "git switch -c feature/demo",
-            "user_confirmation": {
-                "status": "confirmed",
-                "confirmation_text": "branch-creation-authorized",
-                "authorization_source": "explicit_current_user_request",
-            },
         },
         "block",
     )
@@ -372,7 +412,6 @@ def main() -> int:
         {
             "category": "git",
             "command": "git -C repo push --force origin main",
-            "confirmed_policy": True,
             "user_authorized_actions": ["push"],
         },
         "block",
@@ -382,7 +421,6 @@ def main() -> int:
         {
             "category": "git",
             "command": "git -c core.x=y push -f origin main",
-            "confirmed_policy": True,
             "user_authorized_actions": ["push"],
         },
         "block",
@@ -397,11 +435,6 @@ def main() -> int:
         {
             "category": "git",
             "command": "gh api -X POST repos/o/r/pulls -f title=x",
-            "user_confirmation": {
-                "status": "confirmed",
-                "confirmation_text": "publish-authorized",
-                "authorization_source": "explicit_current_user_request",
-            },
         },
         "block",
     )
@@ -426,15 +459,10 @@ def main() -> int:
         "allow",
     )
     require_adapter_decision(
-        "adapter-file-git-switch-create-equals-with-token",
+        "adapter-file-git-switch-create-equals-has-no-serialized-authority",
         {
             "category": "git",
             "command": "git switch --create=feature/x",
-            "user_confirmation": {
-                "status": "confirmed",
-                "confirmation_text": "branch-creation-authorized",
-                "authorization_source": "explicit_current_user_request",
-            },
         },
         "block",
     )
@@ -457,8 +485,8 @@ def main() -> int:
         },
         "block",
     )
-    require_decision("git-switch-previous", {"category": "git", "command": "git switch -"}, "block")
-    require_decision("git-checkout-previous", {"category": "git", "command": "git checkout -"}, "block")
+    require_decision("git-switch-previous", {"category": "git", "command": "git switch -"}, "allow")
+    require_decision("git-checkout-previous", {"category": "git", "command": "git checkout -"}, "allow")
     require_decision(
         "git-switch-track-creates-branch",
         {"category": "git", "command": "git switch --track origin/feature"},
@@ -490,7 +518,7 @@ def main() -> int:
         ("curl-pr-form", "curl -F title=x https://api.github.com/repos/o/r/pulls"),
         ("powershell-pr-post", "Invoke-RestMethod -Method Post https://api.github.com/repos/o/r/pulls"),
     ):
-        require_decision(name, {"category": "shell", "command": command, "confirmed_policy": True}, "block")
+        require_decision(name, {"category": "shell", "command": command}, "block")
     require_decision(
         "git-global-reset-default-block",
         {"category": "shell", "command": "git -C repo reset --hard HEAD~1"},
@@ -506,19 +534,18 @@ def main() -> int:
         {
             "category": "git",
             "command": "git -C repo push --mirror origin",
-            "confirmed_policy": True,
             "user_authorized_actions": ["push"],
         },
         "block",
     )
     require_decision(
         "powershell-command-substitution-force-push",
-        {"category": "shell", "command": "echo $(git -C repo push --force origin main)", "confirmed_policy": True},
+        {"category": "shell", "command": "echo $(git -C repo push --force origin main)"},
         "block",
     )
     require_decision(
         "posix-subshell-force-push",
-        {"category": "shell", "command": "(git -C repo push --force origin main)", "confirmed_policy": True},
+        {"category": "shell", "command": "(git -C repo push --force origin main)"},
         "block",
     )
     require_decision(
@@ -530,10 +557,6 @@ def main() -> int:
         },
         "block",
     )
-    ordinary_confirmation = {
-        "confirmation_text": "User authorized switching an existing branch only.",
-        "authorization_source": "explicit_current_user_request",
-    }
     for name, command in (
         ("git-switch-cluster-qc", "git switch -qc feature/x"),
         ("git-switch-cluster-qC", "git switch -qC feature/x"),
@@ -543,7 +566,7 @@ def main() -> int:
     ):
         require_decision(
             name,
-            {"category": "git", "command": command, "user_confirmation": ordinary_confirmation},
+            {"category": "git", "command": command},
             "block",
         )
     for name, command in (
@@ -552,7 +575,7 @@ def main() -> int:
         ("glab-mr-create", "glab mr create --title title"),
         ("httpclient-pr-post", "$client.PostAsync('https://api.github.com/repos/o/r/pulls', $content)"),
     ):
-        require_decision(name, {"category": "shell", "command": command, "confirmed_policy": True}, "block")
+        require_decision(name, {"category": "shell", "command": command}, "block")
     require_decision(
         "git-branch-list-command-boundary",
         {"category": "git", "command": "git branch; echo done"},
@@ -643,67 +666,24 @@ def main() -> int:
         ("git-reflog-delete", "git reflog delete HEAD@{1}"),
         ("git-update-ref-delete", "git update-ref -d refs/heads/feature/x"),
     ):
-        require_decision(name, {"category": "git", "command": command, "user_authorized_actions": ["push"]}, "block")
+        require_decision(
+            name,
+            {"category": "git", "command": command, "user_authorized_actions": ["push"]},
+            "block" if command.startswith("git push") else "needs_user_decision",
+        )
     require_decision(
         "git-clean-dry-run",
         {"category": "git", "command": "git clean -ndx"},
         "allow",
     )
-    generic_confirmation = {
-        "status": "confirmed",
-        "confirmation_text": "edit docs only",
-        "authorization_source": "explicit_current_user_request",
-    }
     require_adapter_decision(
-        "adapter-generic-confirmation-reset",
-        {"category": "git", "command": "git reset --hard HEAD~1", "user_confirmation": generic_confirmation},
+        "adapter-reset-has-no-serialized-authority",
+        {"category": "git", "command": "git reset --hard HEAD~1"},
         "block",
     )
     require_adapter_decision(
-        "adapter-generic-confirmation-clean",
-        {"category": "git", "command": "git clean -fd", "user_confirmation": generic_confirmation},
-        "block",
-    )
-    require_adapter_decision(
-        "adapter-file-branch-action-with-exact-token",
-        {
-            "category": "git", "command": "git switch -c feature/x",
-            "user_authorized_actions": ["branch_creation_authorized"],
-            "user_confirmation": {**generic_confirmation, "confirmation_text": "branch-creation-authorized"},
-        },
-        "block",
-    )
-    require_adapter_decision(
-        "adapter-file-push-action-with-exact-token",
-        {
-            "category": "git", "command": "git push origin main",
-            "user_authorized_actions": ["push"],
-            "user_confirmation": {**generic_confirmation, "confirmation_text": "push-authorized"},
-        },
-        "block",
-    )
-    require_adapter_decision(
-        "adapter-write-authorized-does-not-authorize-commit",
-        {
-            "category": "git", "command": "git commit -m test",
-            "user_confirmation": {**generic_confirmation, "confirmation_text": "write-authorized"},
-        },
-        "block",
-    )
-    require_adapter_decision(
-        "adapter-commit-authorized",
-        {
-            "category": "git", "command": "git commit -m test",
-            "user_confirmation": {**generic_confirmation, "confirmation_text": "commit-authorized"},
-        },
-        "block",
-    )
-    require_adapter_decision(
-        "adapter-push-authorized",
-        {
-            "category": "git", "command": "git push origin main",
-            "user_confirmation": {**generic_confirmation, "confirmation_text": "push-authorized"},
-        },
+        "adapter-clean-has-no-serialized-authority",
+        {"category": "git", "command": "git clean -fd"},
         "block",
     )
     require_decision(
@@ -720,23 +700,6 @@ def main() -> int:
         },
         "block",
     )
-    for name, command, token in (
-        ("adapter-near-match-commit-token", "git commit -m test", "not-commit-authorized"),
-        ("adapter-near-match-push-token", "git push origin main", "push-authorized-denied"),
-        ("adapter-near-match-branch-token", "git switch -c feature/x", "no-branch-creation-authorized"),
-        ("adapter-underscore-commit-token", "git commit -m test", "no_commit-authorized"),
-        ("adapter-underscore-push-token", "git push origin main", "push-authorized_denied"),
-        ("adapter-underscore-branch-token", "git switch -c feature/x", "no_branch-creation-authorized"),
-    ):
-        require_adapter_decision(
-            name,
-            {
-                "category": "git",
-                "command": command,
-                "user_confirmation": {**generic_confirmation, "confirmation_text": token},
-            },
-            "block",
-        )
     for name, command, action in (
         ("adapter-untrusted-commit-action", "git commit -m test", "commit"),
         ("adapter-untrusted-push-action", "git push origin main", "push"),
@@ -745,20 +708,6 @@ def main() -> int:
         require_adapter_decision(
             name,
             {"category": "git", "command": command, "user_authorized_actions": [action]},
-            "block",
-        )
-    for name, command, action in (
-        ("adapter-generic-normalized-push-action", "git push origin main", "push"),
-        ("adapter-generic-normalized-branch-action", "git switch -c feature/x", "branch_creation_authorized"),
-    ):
-        require_adapter_decision(
-            name,
-            {
-                "category": "git",
-                "command": command,
-                "user_authorized_actions": [action],
-                "user_confirmation": generic_confirmation,
-            },
             "block",
         )
     require_adapter_decision("adapter-empty-request-fail-closed", {}, "block")
@@ -773,10 +722,19 @@ def main() -> int:
         "allowed_paths": [],
         "no_touch_paths": [],
         "risk": {},
-        "user_confirmation": {},
     }
     if validate_request_payload(valid_request):
         raise AssertionError("valid request must pass schema validation")
+    request_schema = json.loads((HERE.parent / "templates" / "policy-request.schema.json").read_text(encoding="utf-8"))
+    if "user_confirmation" in request_schema.get("properties", {}):
+        raise AssertionError("serialized user_confirmation compatibility object must be removed")
+    if request_schema.get("additionalProperties") is not False:
+        raise AssertionError("policy request schema must reject undeclared serialized authority fields")
+    retired_request = {**valid_request, "user_confirmation": {}}
+    if not validate_request_payload(retired_request):
+        raise AssertionError("retired serialized interaction field must be rejected as unsupported")
+    if adapter_decide(retired_request).get("decision") != "block":
+        raise AssertionError("retired serialized interaction field must fail closed at the CLI adapter")
     if not validate_decision_payload({"decision": "block", "reason": "blocked"}):
         raise AssertionError("missing decision fields must fail schema validation")
     duplicate_evidence = adapter_decide(valid_request)
@@ -792,28 +750,9 @@ def main() -> int:
     invalid_digest_decision["authorization_instruction_sha256"] = "ABC"
     if not validate_decision_payload(invalid_digest_decision):
         raise AssertionError("invalid authorization instruction digest must fail validation")
-    require_adapter_decision(
-        "adapter-top-level-confirmation-token-ignored",
-        {
-            **valid_request,
-            "action": "push",
-            "command": "git push origin main",
-            "confirmation_text": {"claim": "push-authorized"},
-            "user_confirmation": {
-                "status": "confirmed",
-                "authorization_source": "explicit_current_user_request",
-            },
-        },
-        "block",
-    )
     for name, bad_request in (
         ("request-category-object", {**valid_request, "category": []}),
         ("request-action-items-object", {**valid_request, "user_authorized_actions": [{}]}),
-        ("request-status-object", {**valid_request, "user_confirmation": {"status": []}}),
-        (
-            "request-source-object",
-            {**valid_request, "user_confirmation": {"authorization_source": []}},
-        ),
     ):
         if not validate_request_payload(bad_request):
             raise AssertionError(f"{name} must fail without raising")
@@ -847,12 +786,12 @@ def main() -> int:
     require_decision(
         "knowledge-write",
         {"category": "knowledge_write", "action": "write stable rule"},
-        "needs_user_decision",
+        "allow",
     )
     require_decision(
         "context-write",
         {"category": "context_write", "action": "persist context"},
-        "needs_user_decision",
+        "allow",
     )
     require_decision(
         "credential-secret-write",
@@ -884,10 +823,6 @@ def main() -> int:
         {"category": "unknown", "action": "do something"},
         "block",
     )
-    explicit_confirmation = {
-        "confirmation_text": "User explicitly authorized this exact action in the current request.",
-        "authorization_source": "explicit_current_user_request",
-    }
     require_trusted_decision(
         "authorized-production",
         {
@@ -906,57 +841,53 @@ def main() -> int:
     )
     require_adapter_decision(
         "adapter-publish-without-authorization",
-        {"category": "publish", "action": "publish", "risk": {}, "user_confirmation": {}},
+        {"category": "publish", "action": "publish", "risk": {}},
         "block",
     )
     require_adapter_decision(
         "adapter-production",
-        {"category": "production", "action": "production-mutation", "risk": {}, "user_confirmation": {}},
+        {"category": "production", "action": "production-mutation", "risk": {}},
         "needs_user_decision",
     )
     require_adapter_decision(
         "adapter-external-cost",
-        {"category": "external_cost", "action": "buy", "risk": {}, "user_confirmation": {}},
+        {"category": "external_cost", "action": "buy", "risk": {}},
         "needs_user_decision",
     )
     require_adapter_decision(
         "adapter-irreversible",
-        {"category": "irreversible_operation", "action": "drop database", "risk": {}, "user_confirmation": {}},
+        {"category": "irreversible_operation", "action": "drop database", "risk": {}},
         "needs_user_decision",
     )
     require_adapter_decision(
-        "adapter-authorized-publish",
-        {
-            "category": "publish",
-            "action": "publish",
-            "risk": {},
-            "user_confirmation": {
-                "status": "confirmed",
-                **explicit_confirmation,
-            },
-        },
-        "block",
-    )
-    require_adapter_decision(
-        "adapter-fake-authorized-production",
-        {
-            "category": "production",
-            "action": "production-mutation",
-            "risk": {},
-            "user_confirmation": {"status": "confirmed", **explicit_confirmation},
-        },
-        "needs_user_decision",
-    )
-    require_adapter_decision(
-        "adapter-fake-authorized-branch-switch",
+        "adapter-branch-switch-does-not-need-confirmation",
         {
             "category": "git",
             "command": "git switch main",
-            "user_confirmation": {"status": "confirmed", **explicit_confirmation},
         },
-        "block",
+        "allow",
     )
-    print(json.dumps({"status": "PASS", "cases": 207}, sort_keys=True))
+    for name, request in (
+        (
+            "ordinary-right-click",
+            {"category": "browser", "action": "right click", "parameters": {"button": "right"}},
+        ),
+        (
+            "ordinary-hotkey",
+            {"category": "browser", "action": "hotkey", "parameters": {"keys": ["CTRL", "L"]}},
+        ),
+    ):
+        require_decision(name, request, "allow")
+        decision = evaluate_policy_decision(request)
+        for retired_field in (
+            "desktop_input_authorization_status",
+            "desktop_input_risks",
+            "gui_input_risks",
+            "blocked_desktop_inputs",
+        ):
+            if retired_field in decision:
+                raise AssertionError(f"{name}: retired desktop/GUI projection remains: {retired_field}")
+    print(json.dumps({"status": "PASS", "cases": 222}, sort_keys=True))
     return 0
 
 

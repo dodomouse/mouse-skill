@@ -1,7 +1,7 @@
 项目: ""
 实现根目录: ""
 代码地图根目录: ".code-map"
-授权文件: ".code-map/授权.yaml"
+边界配置文件: ".code-map/授权.yaml"
 忽略文件: ".code-mapignore"
 允许路径: []
 禁止触碰路径:

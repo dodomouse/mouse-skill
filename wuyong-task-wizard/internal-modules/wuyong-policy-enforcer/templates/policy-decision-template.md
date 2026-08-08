@@ -12,7 +12,7 @@
 - ARTIFACT_ROOT:
 - KNOWLEDGE_ROOT:
 
-## Allowed Paths
+## Initial Path Hints
 
 ## No-Touch Paths
 
@@ -29,8 +29,6 @@
 allow / block / needs_user_decision
 
 ## Reason
-
-## Required User Confirmation
 
 ## Safe Alternative
 

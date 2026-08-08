@@ -2,8 +2,13 @@
 
 browser / tmux 操作可能改变外部状态或产生 raw evidence。
 
-在 `$wuyong-task-wizard` 生效的任务中，涉及 Chrome / browser 自动化时，默认只能连接已打开的 Chrome，并在该 Chrome 中新建 tab 标签页；不得默认启动新的 Chrome 进程、新用户数据目录或独立 browser profile。只有已确认已打开的 Chrome 不支持调试连接 / CDP 接入时，才允许新开可调试 Chrome，并必须在 Policy Decision 中记录原因、调试端口、browser profile / user-data-dir 边界和清理责任。
+在当前浏览器任务中，Agent 可复用已有 Chrome，或按任务需要启动正常 Chrome / 独立调试 profile。
+profile 边界和清理责任必须记录，raw cookie/token/password/profile 不得导出。禁止通过浏览器启动
+OpenTest / AutoTest 产品页面。
 
-涉及 browser / Computer Use / GUI 自动化时，默认鼠标动作只能是左键普通点击。右键、secondary click、`perform_secondary_action`、context menu 和桌面热键默认阻断；普通非中断桌面输入必须有当前用户明确要求并通过 Policy Decision 记录后才允许，确认标记必须是 `desktop-input-authorized:<exact-input>`，泛化 `desktop-input-authorized` 不足以放行。`Ctrl+T` / transcript overlay、`Ctrl+C` / `Ctrl+D` / `Ctrl+Z`、`SIGINT`、`CTRL_BREAK_EVENT`、`tmux send-keys` 控制键、`kill` / `taskkill` / `Stop-Process` / `GenerateConsoleCtrlEvent` 等中断或终止信号必须 block。定位不确定时优先使用 DOM / CLI / 只读检查，不得用右键菜单试探。
+完成当前任务所需的 click、right-click、double-click、context menu、typing、copy/paste、scroll、
+tab navigation 和 hotkey 默认 `allow`，不需要 exact-input token，也不输出空的 desktop/GUI risk
+兼容字段。购买、支付、production mutation 或不可逆外部动作仍按真实动作风险要求当前用户指令。
+进程生命周期与 ownership 由 Execution Adapter 管理，不进入 Policy serialized request 或判定输入。
 
 需要保存日志、截图、trace 或 transcript 时只写 ARTIFACT_ROOT，并在 CONTEXT_ROOT 中写链接摘要。

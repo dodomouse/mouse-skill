@@ -1,0 +1,8 @@
+{
+  "fixture_id": "missing-scope-fields-blocks",
+  "input": {
+    "verification_audit": {"status": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "non_compliant", "pass_eligible": false}
+}

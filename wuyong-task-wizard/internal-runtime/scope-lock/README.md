@@ -1,178 +1,160 @@
-# Scope Lock Runtime
+# Scope Drift Runtime
 
-本目录是 `wuyong-task-wizard` 的确定性范围守卫，不是 Skill、公开入口或认知方法。
-Direct Execution 只创建仓库外临时 Scope Session，不创建任务号、`codex_context`、
-`codex_artifact`、Slice Contract 或 Worktree。
+本目录提供确定性的 Git 工作区基线和最终范围漂移审计。它不是写入审批器，也不会因为
+Dirty File、预期文件数量、支持文件或普通本地工程动作要求用户确认。
 
-## 事实链
+## 执行链
 
 ```text
 create-session
-  → 真实 Git Scope Baseline
-update-existing-session
-  → 用户决策和扩围回执齐备后，对既有 Session 做 CAS 合同更新
-authorize-expansion
-  → 显式用户授权后，在既有 Session 中记录可信 Material Expansion
-authorize-path
-  → 首次修改预期路径外文件前授权
+  → 记录真实 Git HEAD、branch、任务前 Dirty/ignored 状态和文件指纹
+native execution
+  → GPT-5.6 直接修改完成目标所需的仓库内文件
+update-session (optional)
+  → 根据新代码事实更新 expectation/acceptance
 audit-diff
-  → 真实 Git Diff、Claim、Acceptance、Dirty Patch 和预算审计
-authorize-dirty-waiver
-  → 用户决定接受当前内容后，把 Dirty File 当前指纹绑定到既有 Session，并记录签发时任务 Diff
-Verification Gate
-  → 命令前审计 → 执行 → 命令后重新审计
+  → 以真实 Git Diff 为权威，生成最终 Changed File 与 change_scope_map
 ```
 
-`git_scope.py` 使用无 Shell 拼接的 Git argv 和 `-z` 输出，记录仓库根、HEAD、staged、
-unstaged、untracked、rename/delete 和任务前 Patch 指纹。所有合同路径必须是仓库相对
-POSIX 路径；绝对路径和 `..` 被拒绝。大小写语义来自仓库 `core.ignorecase` 或平台，
-`no_touch` 的 `vendor/` 形式递归匹配全部子路径。
+`expected_write_paths` 和 `expected_write_roots` 只是初始 expectation/hint，不是 ACL。
+新增必需源码、测试、配置、schema、协议、构建文件或生成产物直接进入最终分类，
+没有预写路径批准或扩围确认。
 
-最终 `actual_changed_files` 由当前 Git 状态与基线指纹计算。任务前 Dirty File 未变化时
-不算本任务 Diff；被修改时默认阻断。明确目标 Dirty File只有在授权原因存在、基线
-Patch 原子仍是最终 Patch 的子集时才能通过，否则返回 `needs_user_decision`。
-任务开始时已存在的 ignored 文件也遵循默认阻断；只有它属于初始具体路径或递归写入根，
-且用户通过 `authorize-dirty-waiver` 接受其当前完整内容后，才可按绑定指纹继续审计。
-这不是 ignored/build 全局放行，文件仍进入 Changed Files、Acceptance、预算与
-`no_touch` 检查。ignored 分类只取自 live Scope Session baseline；stateless
-`evaluate` payload 自报的分类无效，Verification Gate 也只接受 same-process live audit
-capability 绑定的投影。路径比较统一为 Unicode NFC，防止规范等价路径绕过 `no_touch`。
+## Dirty workspace
 
-`expected_write_roots` 的每项必须显式声明 `recursive=true`。它是递归的初始写授权和
-持续监控根：根内后代无需逐文件补做 `authorize-path`，但每个真实 Changed File 仍须
-映射 Acceptance 并进入完整 Diff 审计。`no_touch` 始终优先，不能被父级
-`expected_write_roots` 覆盖；目录根也不是仓库外写入、Git 发布或其他风险边界的通行证。
+Session 创建时的整个工作树是 authoritative baseline。Runtime 记录：
 
-新 Scope Contract 使用 `scope_semantics_version: 2`。`primary_goal`、
-`primary_output`、`acceptance`、`in_scope`、`out_of_scope`、`constraints` 和
-`assumptions` 描述任务语义；其中 `in_scope/out_of_scope` 不再承担文件路径授权。
-`expected_write_paths`、递归 `expected_write_roots`、`no_touch` 与可选
-`excluded_write_paths` 独立描述文件边界。没有版本字段的 v1 合同继续只读兼容。
+```yaml
+preexisting_dirty_files: []
+baseline_file_states: {}
+task_changed_files: []
+```
 
-Decision Gate 的可信 resolved receipt 可在 Scope Session 创建前绑定初始决定；创建后、
-第一次产品写入前，可以按 receipt category 原子更新既有 v2 合同并重算
-`scope_contract_sha256`。receipt 必须绑定当前仓库、`task_interaction_id` 和 Decision
-Session，且只能消费一次。发生真实任务 Diff 后合同冻结：不能重新解释 goal、替换
-Acceptance 或事后补范围授权。路径扩展必须依次完成“用户决定 → 合同更新 →
-`authorize-path` → 首次写入”，不能通过新 Session 或删除语义 `out_of_scope` 条目绕过。
+任务可以连续修改任务前已经 Dirty 的文件。Dirty 状态、fingerprint 变化或旧 Patch 不是最终
+Patch 的严格子集都不会阻断，也不存在 Dirty File 人工批准。基线和当前状态只用于区分任务前
+修改、本任务修改、最终报告和 drift 诊断；Runtime 不执行 reset/restore。
 
-同一 canonical repository 只允许一个 active Scope Session；仓库级临时索引独立于调用方
-选择的 `session_root`，因此改用另一个仓库外 root 也会返回
-`existing_scope_session_requires_update`，不能把扩围伪装成初始范围。关闭 Session 时会
-释放对应索引；索引指向的 Session 已不存在时按 stale 记录清理，索引或现存 Session
-损坏时 fail closed。不同 repository 使用独立锁，可以并行创建各自 Session。
+## Final classification
 
-## 修改授权
-
-Scope Map 仅允许三种 reason：
+最终 `actual_changed_files` 只来自 Git。Caller claim 是可选 diagnostic，漏报或虚报不会覆盖
+Git，也不会单独阻断。`change_scope_map` 在执行后生成，reason 为：
 
 ```text
-requested_change | required_support | test_for_requested_behavior
+requested_change
+required_support
+test_or_verification_support
+generated_or_tool_output
+unrelated_change
 ```
 
-每项还必须声明：
+前四类正常允许；其中 `required_support` 必须来自执行后的显式 `change_scope_map` 且包含非空
+`rationale`。只有 exact expected path 可确定映射为 `requested_change`；expected root 的后代不会
+自动获得该分类。测试与生成物可按路径确定分类；
+其他未解释的源码或配置变更默认 `unrelated_change` 并阻断，不能自动冒充 supporting change。
+`unrelated_change`、明确 `no_touch` 或 `excluded_write_paths` 会阻断。
+Acceptance、expected paths、assumptions 和 verification plan 可在任务执行中随真实代码事实更新。
 
-```text
-authorization_source:
-  explicit_user_scope
-  initial_scope_lock
-  deterministic_test_companion
-  authorized_scope_expansion
-causal_evidence:
-  type:
-  reference:
-```
+## 真正硬边界
 
-普通生产源码不能仅凭 `required_support` 自动扩展。预期文件外只自动识别确定性测试伴随
-文件和真实 rename pair；其他源码、公共合同、配置、新模块、依赖、构建、CI、数据库、
-协议与发布文件必须在写入前获得 Material Scope Expansion 授权。创建 Session 时
-`authorized_scope_expansions` 必须为空；不得让模型在初始合同中预填“已授权”。用户明确
-授权后调用 `authorize-expansion`，提供非空 `authorization_reference`，授权记录写入既有
-Session。随后 `authorize-path` 和 `audit-diff` 只信任 Session 中的扩围记录。
+- 所有合同路径最终规范化为仓库相对 POSIX 路径；反斜杠会转换为 `/`，绝对路径、drive、URI、
+  NUL 和 `..` 被拒绝。
+- `no_touch` 与显式 excluded path 保持确定性阻断；目录项无论是否带尾斜杠都递归匹配。
+- 路径统一 Unicode NFC，并使用仓库实际大小写语义。
+- Git staged、unstaged、untracked、ignored、rename、delete 和 HEAD/branch 都进入可复算证据。
+- cache、coverage、build output、tmp、`__pycache__` 以及 Managed Workflow 的
+  `codex_context`/`codex_artifact` 等 volatile ignored 文件从源码 Scope 中排除；后两者由
+  Context/Artifact 的独立完整性合同管理，不会被误报成本任务源码 Diff。
+- 每个 Session 独立保存并使用原子替换与 CAS；同一仓库允许多个独立 Session。
 
-`change_budget.expected_files` 必须与初始文件集合一致；
-`expected_module_roots`、`expected_module_count` 和 Material signals 都实际参与判定。
-具体列入初始 `expected_write_paths` 的文件和递归 `expected_write_roots` 内的后代已经是
-初始范围；它们不会仅因不位于业务 `expected_module_roots` 下而占用 unexpected module
-budget 或触发 `outside_expected_module_roots`。模块预算只约束未被任一初始目标覆盖的
-意外模块扩张；文件数量本身仍只作为风险信号。
+HEAD 改变不会自动失败。Runtime 计算 baseline HEAD 到 current HEAD 的真实 Git diff；同分支且
+baseline 为 current ancestor 时记录 `head_reconciliation=fast_forward` 并继续。
+`branch_changed|divergent_history` 不会把陌生 Diff 自动分类成 `required_support`，而是返回
+`unverified/workspace_drift_requires_reconciliation` 与 `suspicious_changed_files`，保留 Session
+等待确定性 reconciliation。只有同分支 fast-forward 会令 `head_reconciled=true`；
+`branch_changed|divergent_history|legacy_branch_unknown` 均保持 false/unverified。无法读取 baseline
+commit 或真实 Git 状态时同样保持不可验证。
 
-若 Dirty Patch 无法证明保留，只有用户明确决定接受该文件的**当前完整内容**为本任务
-权威版本时，才可调用 `authorize-dirty-waiver`。请求只接受：
+## 同仓并发写冲突
 
-```json
-{
-  "file": "path/to/file",
-  "acceptance_id": "A1",
-  "authorization_reference": "user-turn:...",
-  "decision": "accept_current_content_as_authoritative"
-}
-```
+多个 Direct Scope Session 可以同时存在。真正开始写入时，通过 `register-active-writes` 登记当前
+具体文件集合；这是 repository-scoped 原子并发 ownership 记录，不是路径 ACL、用户授权或
+expected-path gate。登记会绑定 `owner_identity`、`updated_at`、`expires_at` 和 1–3600 秒的有界
+lease；相同 owner 重登记即 heartbeat。不同具体文件返回 `write_set_registered/continue`；只有
+两个 live lease 登记同一文件才返回 `path_conflict/serialize`。`unregister-active-writes`、Session
+close 和 lease 到期都会释放 ownership；崩溃遗留 Session 不会永久占锁。`expected_write_paths` /
+roots 不参与该冲突判定。
 
-该命令只适用于 Session baseline 已记录且属于初始具体路径或递归
-`expected_write_roots` 的 Dirty File。普通 tracked/untracked Dirty File 仍必须在合同的
-`authorized_dirty_files` 中带非空原因；baseline kind 为 `ignored` 的文件可由本命令的
-精确用户决策补足该项授权，但不能改变其 ignored 分类或跳过其他审计。
-`no_touch`、未知 Acceptance、非当前 Changed File 或初始范围外路径均拒绝。
-回执绑定 `baseline_fingerprint`、`current_fingerprint` 和
-`task_diff_sha256`，其中 task Diff 只记录签发时 provenance；只有完全相同的请求与该
-Dirty File 内容状态可以幂等重放。当前 fingerprint 与回执不一致期间，旧回执失效并
-fail closed；Scope Guard 是快照审计，不能证明两次 audit 之间是否出现过又恢复的中间
-状态。若当前内容不是用户已接受的精确 fingerprint，必须在新的可信任务基线中让用户
-基于新状态重新明确决策。其他任务文件变化不使本回执失效，仍由各自 Scope Map 和
-全局 `task_diff_sha256` 审计。
-删除态使用确定性的 `missing` current fingerprint，因此删除初始 ignored 目标同样可以
-被精确确认，并由后续内容变化规则约束。
-合法回执只让 Scope 审计以 `dirty_patch_waived_by_user` 继续，不证明原 Patch 被保留；
-对外和最终验收必须明确报告 `waived_by_user`，不得改写成 `pass` 或
-`original patch preserved`。
+## Advisory write roots
+
+`expected_write_roots` are planning hints only. They never automatically map
+every descendant to `requested_change`; an exact expected file, a deterministic
+test/generated category, or an execution-after `change_scope_map` rationale is
+still required. This prevents a broad repository root from laundering an
+unrelated source or configuration edit.
+
+## Legacy Session migration
+
+An integrity-valid pre-v5 Scope Session is normalized in memory before use. The
+migration accepts only the exact legacy `session_id`, validates the legacy
+integrity digest, Dirty snapshot hash, per-path patch hashes and baseline shape
+before removing retired authorization/receipt fields and initializing empty
+runtime write leases. A missing legacy baseline branch is
+never guessed from a matching commit alone: final audit reports
+`legacy_branch_unknown` until `update-session` receives a
+`reconciled_baseline_branch` that exactly matches live Git while `HEAD` still
+equals the recorded baseline. The next ordinary CAS update persists the
+canonical v5 record atomically.
+
+Legacy contracts are allowlisted into semantics v3, so dirty waivers, path or
+expansion authorizations, decision receipts, and change budgets are discarded.
+Legacy tracked Dirty states keep their original baseline-HEAD patch
+fingerprints; untracked and ignored states are converted from their recorded
+content identity. The runtime therefore preserves the task-start baseline
+without recapturing later task edits or falsely reporting untouched legacy
+Dirty files as new changes.
+
+If an older snapshot pruned an explicit `no_touch`/excluded volatile root and
+therefore has no task-start content fingerprint, the hard boundary remains
+fail-closed. A timestamp is not accepted as proof that protected content stayed
+unchanged; only a canonical fingerprinted baseline or removal of a non-user
+boundary through the normal contract update can reconcile it.
+
+A `final` audit closes the Scope Session only after the deterministic result is
+`in_scope`. A blocked or unverified final attempt keeps the Session active so a
+missing mapping, workspace race, or retained hard-boundary violation can be
+corrected and audited again without replacing the task-start baseline.
+
+The persisted-session contract is enforced by
+`git_scope.py::_validate_session_invariants`; `scope-contract.schema.json`
+describes the task-intent contract nested inside that session, not the complete
+v5 persistence envelope.
 
 ## CLI
 
 ```bash
 python3 scope_guard.py create-session \
-  --repository-root <repo> --input-file <scope-lock.json>
+  --repository-root <repo> --input-file <scope.json>
 
-python3 scope_guard.py authorize-expansion \
-  --scope-session-id <id> --input-file <scope-expansion-authorization.json>
+python3 scope_guard.py update-session \
+  --scope-session-id <id> --input-file <updated-scope.json>
 
-python3 scope_guard.py update-existing-session \
-  --scope-session-id <id> --input-file <scope-contract-update.json>
+python3 scope_guard.py register-active-writes \
+  --scope-session-id <id> --input-file <write-paths.json>
 
-python3 scope_guard.py authorize-path \
-  --scope-session-id <id> --input-file <path-authorization.json>
-
-python3 scope_guard.py authorize-dirty-waiver \
-  --scope-session-id <id> \
-  --input-json '{"file":"path/to/file","acceptance_id":"A1","authorization_reference":"user-turn:...","decision":"accept_current_content_as_authoritative"}'
+python3 scope_guard.py unregister-active-writes \
+  --scope-session-id <id> --input-file <owner.json>
 
 python3 scope_guard.py audit-diff \
-  --scope-session-id <id> --input-file <diff-claim.json>
+  --scope-session-id <id> --input-file <final-map.json>
 ```
 
-`authorize-expansion` 输入 `file`、`acceptance_id` 和可追溯的
-`authorization_reference`，并检查目标是否已经发生变化，禁止“先修改、后补授权”。
-扩围授权成功后仍须在实际写入前调用 `authorize-path`；后者同样检查目标是否已经变化。
-`update-existing-session` 输入旧 `scope_contract_sha256`、完整
-`updated_scope_contract` 和 Decision Gate 签发的 `decision_receipt`；Guard 从实际
-变化字段生成 `applies_to`。命令不创建新 Session，不接受调用方拼装的
-`resolved_decisions`，也不
-允许复用 receipt。目标澄清、Acceptance 冲突和范围边界分别只能更新其允许字段；新增
-路径仍须在写入前独立执行 `authorize-path`。
-`audit-diff` 比较 `actual_changed_files` 与 `claimed_changed_files`；不一致返回
-`changed_file_claim_mismatch` 以及漏报和虚报文件。最终或 Verification 后审计会清理
-临时 Session，关闭后的 session id 不能复用。
+Runtime 不提供 Dirty File、单路径或范围扩张的预写批准命令。
 
-`authorize-dirty-waiver` 只能在用户决策后写入当前 Session；调用者不能在 Scope
-Contract、`audit-diff` payload 或 Verification execution contract 中预载或拼装该
-回执。后续审计只信任 Session 内、与该文件实时 `current_fingerprint` 一致的回执；
-receipt 的 `task_diff_sha256` 保留签发 provenance，当前完整任务 Diff 另行审计。
+## Runtime deployment
 
-## Runtime 部署
-
-canonical 文件是本目录的 `scope_guard.py` 和 `git_scope.py`。Runtime Foundation 中的
-同名文件由 `scripts/sync_scope_guard_runtime.py` 物化；`--check` 必须验证 SHA-256
-完全一致。`init_project_runtime.py` 复制 Runtime assets，并在 manifest 返回两个 Hash。
+UTF-8 source of truth 是 `scope_guard.py.source` 与 `git_scope.py.source`；同名 `.py` 是
+SafeNet-compatible 机械物化副本。Runtime Foundation 中的两份同名文件继续由
+`scripts/sync_scope_guard_runtime.py` 物化，`--check` 验证四份内容一致。
 
 最低验证：
 
@@ -180,5 +162,4 @@ canonical 文件是本目录的 `scope_guard.py` 和 `git_scope.py`。Runtime Fo
 python3 scripts/sync_scope_guard_runtime.py --check
 python3 scripts/run_wizard_scope_lock_selftest.py
 python3 test/test_wizard_scope_lock.py
-python3 scripts/verification_deployed_copy_check.py
 ```

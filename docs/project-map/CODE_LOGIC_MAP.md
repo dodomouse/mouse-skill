@@ -9,7 +9,7 @@ flowchart LR
     R[用户请求] --> I[Instruction Analysis]
     I --> K[Risk Classification]
     K --> A[Authorization Boundary]
-    A --> S[Scope Lock for writes]
+    A --> S[Record Git workspace baseline]
     S --> D{Managed runtime needed?}
     D -->|no| N[Native Direct Execution]
     D -->|yes| M[Workflow Admission]
@@ -34,60 +34,90 @@ Runtime Admission、Verification Gate、Final Reporting。模型原生完成普�
 默认路径：
 
 ```text
-理解目标 -> 建立最小写入边界 -> 原生执行 -> 真实验证 -> 简短报告
+理解目标 -> 记录 workspace baseline -> 原生执行必要的项目内修改 -> 最终 Diff 分类 -> 真实验证 -> 简短报告
 ```
 
 不创建 task id、`codex_context`、`codex_artifact`、runtime ledger、worktree 或完整计划；不加载
 Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普通 direct route
-的启动 references、runtime modules 和 runtime artifacts 均为 0。只有 Scope Lock 与必要
-Verification 是写任务的必经确定性层。
+的启动 references、runtime modules 和 runtime artifacts 均为 0。Scope 只在开始记录 baseline、
+在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
 
-## Scope Lock
+## Scope drift detector
 
-首次写入前，从真实 Git `-z` 状态建立 same-session Scope Session，记录 HEAD、Dirty Patch、
-expected paths/roots、`no_touch` 与业务 scope contract。实际写入后以真实 diff 复算：
+首次写入前，从真实 Git `-z` 状态建立 task-local Scope Session，记录 branch/HEAD、任务前
+staged/unstaged/untracked/ignored 状态、preexisting dirty file states、初始 expected hints、
+repository root 与 `no_touch`。任务开始时的整个工作树就是 authoritative workspace；Dirty
+本身没有阻断权，连续修改同一 Dirty File 不需要 waiver。
 
-- 保护任务前 Dirty File；
-- 区分 path allowed 与 task in scope；
-- 检查 ignored、rename、未授权 expansion 与同文件夹带修改；
-- 将每个 Changed File 映射到 Acceptance；
-- 只接受绑定当前仓库、任务和 Session 的授权 receipt；
-- force push 永久禁止。
+执行期间 expected paths、acceptance、supporting changes、verification plan 与 assumptions 可按
+真实代码事实更新；同一仓库允许多个独立 Session。Direct Session 通过 Scope Drift Runtime 的
+repository-scoped active-write lease 只序列化真正重叠的写路径；它不是 Workflow ownership、路径
+ACL 或用户授权。已删除 Dirty waiver、逐文件/扩围授权 API、Material Expansion 人工 gate、change
+budget hard block、写后 contract freeze 和 Decision receipt 绑定。
 
-Scope Lock 保持独立确定性实现，不并入模型判断或普通 Policy 文案。
-same-session late `authorize-expansion` 只复验 bound HEAD、case semantics 与单个 target 的
-index/worktree/untracked/ignored 状态，dirty 时只 fingerprint 该 target；已登记 expansion 的
-`authorize-path` 复用该 bounded proof。初始路径授权以及 `audit-diff`/final audit 仍走 full-repository
-`calculate_actual_diff`，继续检查 Dirty Patch、rename、ignored、`no_touch`、claim 与 Acceptance。
-persisted expansion/path authorization 允许授权后的预期内容变化；final audit 不把 late-auth
-写前 fingerprint 当作完成证据，也不重新运行事后补授权判断。
+最终审计以 Git actual diff 为唯一 Changed File 事实源，自动生成
+`requested_change|required_support|test_or_verification_support|generated_or_tool_output|unrelated_change`
+分类。caller claim、初始 expected count/root 与预先 Acceptance mapping 只作诊断；只有 repository
+escape、明确 `no_touch`、用户 readonly/freeze 或无法解释的 unrelated change 阻断。same-branch
+commit/HEAD/workspace drift 优先自动 reconciliation。Scope 仍是独立确定性实现，但不再回答
+“这个文件现在允许不允许写”。force push 由 Policy 永久阻断。
+
+`phase=final` 只有在结果为 `in_scope` 时才关闭 Scope Session；blocked/unverified 结果保持 active，
+允许修复缺失 mapping、工作区竞态或硬边界问题后继续使用同一 task-start baseline 复审。
+
+`no_touch`/excluded hard-boundary 项无论是否带尾斜杠都按 root 递归匹配。Git status 的
+stat-only tracked 噪声只有在相对 baseline HEAD 存在内容 Diff 时才进入 actual changed files；
+Managed Workflow 的 ignored `codex_context`/`codex_artifact` 由其独立完整性合同管理并从源码
+Scope 的 volatile evidence 中排除，避免旧 baseline coverage 被误认成本任务源码修改。
+
+完整性有效的 pre-v5 Scope Session 先在内存中迁移：旧合同按 allowlist 归一为 semantics v3，
+退役 waiver/authorization/receipt/budget 字段被丢弃，旧 Dirty baseline 的 snapshot/patch hash 与
+结构先校验，tracked patch fingerprint 继续相对原 baseline HEAD 复算，不能通过重抓当前工作树吞掉
+任务修改。旧 Session 未记录 branch 时不根据相同 commit 猜测；它保持
+`legacy_branch_unknown/unverified`，直到 `update-session` 在 HEAD 仍等于 baseline 且声明 branch
+等于 live Git branch 时以 CAS 原子绑定。`head_reconciled=true` 只表示同分支 fast-forward；换分支、
+divergent history 或 legacy branch unknown 均不声称已 reconciliation。
+旧 snapshot 若整根裁剪了显式 hard-boundary volatile 内容且没有 task-start fingerprint，则保持
+fail-closed；mtime 不能替代 `no_touch` 内容证据。仅非用户边界可通过正常 contract update 移除。
 
 ## Policy
 
 `wuyong-policy-enforcer` 统一处理 path、shell、git、browser、knowledge/context write、
 credential、production、irreversible operation、publish 与 external cost，输出
-`allow|block|needs_user_decision`。未授权 commit/push/publish、仓库外写入、生产 mutation、
-credential 越界和不可逆迁移均在执行前阻断。Policy 不能替代 Scope Lock 或 Verification。
-所有 file/root CLI JSON 都走 untrusted 入口，confirmation/source/status/normalized action 不能自授权。
-宿主只在同一可信进程内通过 `AuthorizationContext` 传递 canonical action、authorization source 和
-user-instruction SHA-256；decision envelope 回传该 digest 供审计。destructive shell 还要求
-command targets、request targets 与 Host `destructive_target_paths` 精确同集，并要求每个 target
-位于 `destructive_scope_paths`；broad/unknown/mismatch 或缺失可信绑定固定 block，可判定的 scoped
-destructive 在未获 Host 授权时为 `needs_user_decision`，exact-bound allow 仍保持
-`safe_command=false`。没有外部 signer 时不提供跨进程授权入口。
+`allow|block|needs_user_decision`。当前工程任务直接授权必要的项目内 file create/write/delete、
+test/build/lint/typecheck/formatter/codegen、已有 branch switch、普通浏览器
+click/type/hotkey/right-click、项目内 knowledge/context/artifact 写入；这些动作不得二次确认。
+
+本地 process lifecycle 不进入 Policy serialized request 或判定输入。Execution Adapter 在同进程
+trusted registry 中绑定 task identity、PID、OS creation identity、executable 与 command digest；
+只有 live registry identity 匹配时才能观察或停止 task-owned process，已消费 record、caller boolean、
+复制/伪造 JSON 与 PID reuse 都不能建立 ownership。终止无关进程必须由 Host 将当前明确用户请求
+绑定到 canonical Policy true-risk authorization。
+
+未请求的 commit/push/publish/new branch、仓库外写入、生产 mutation、payment/external cost、
+不可逆 external mutation 与 unrelated destructive action 仍要求当前指令；force push、PR creation
+和 raw secret export 永久 block。用户当前指令已明确要求某个高风险动作时，可信 task context
+只证明该 current request，不再要求第二个 confirmation token。destructive target parser、broad
+root/home/unknown target、repository escape、`no_touch` 与 task-owned process identity 仍确定性校验。
+其中 destructive/path 边界由 Policy 校验，task-owned process identity 由 Execution Adapter 校验。
+Policy 不能替代 Scope final diff 或 Verification。
 旧 command guard lifecycle/facade 已删除；命令观察 adapter 只提供输入证据，不能另行决定授权、
 closeout 或 publish。
 
 ## Managed Workflow Admission
 
-只在用户显式要求 workflow/bounded recovery/persistence、需要跨会话恢复，或存在多个真实
-独立且需协调的 work units 时 admission。保留预算：
+只在用户显式要求 workflow/recovery/persistence、需要跨会话恢复，或存在多个真实
+独立且需协调的 work units 时 admission。兼容字段继续记录下列自适应恢复信号：
 
 ```yaml
 max_iterations: 10
 same_failure_limit: 3
 no_progress_limit: 2
 ```
+
+这些阈值触发 change-hypothesis、replan、gather-evidence 或 progress summary，不再把仍有合理
+新路径的普通本地可逆任务置为 terminal。只有用户显式预算耗尽、unknown non-idempotent
+external outcome、生产/支付/凭据变更或不可逆外部动作触发硬停止。
 
 `control-only` 是成功零写；`blocked|route-not-ok` 是失败零写。只有
 `contract-required|full-runtime` 且 `task_persistence_required=true` 时初始化项目级状态。
@@ -117,17 +147,20 @@ workflow/run/state path/state digest。current v4 的顶层 `snapshot.route` 必
 validator fail closed 校验，不能用自洽重算的 snapshot checksum 绕过。失败保留旧 snapshot。
 
 checkpoint admission 直接消费 Wizard 的 current managed route：`execution_mode` 与
-workflow/persistence/artifact 三个门槛确定执行模式，nested `policy_decision` 是唯一授权副本，
-`required_route_skills` 绑定 Workflow Runtime，布尔 `can_write_by_default` 决定是否还需
-`test_oracle_contract`。旧 `execution_decision`、`required_contract_fields`、
-`workflow_control_gate_status` 和顶层 authorization 副本不再是准入条件；完整工作边界由
-admission v2 的 canonical required/missing boundaries 校验，route/decision/admission 仍通过
-domain-separated digest、进程内 receipt 与 CAS 逐层绑定。
+workflow/persistence/artifact 三个门槛确定执行模式，`required_route_skills` 绑定 Workflow
+Runtime；准入后正常 project-local context/artifact checkpoint 自动允许，不做逐次 Policy 或用户
+确认。进程内 object 只绑定 route/state/digest/CAS 完整性，不是用户 receipt。旧
+`execution_decision`、`required_contract_fields`、`workflow_control_gate_status` 和顶层
+authorization 副本不再是准入条件；完整工作边界由 admission v2 的 canonical
+required/missing boundaries 校验。
 
 POSIX 使用 anchored descriptor、`O_NOFOLLOW`、flock 与 inode revalidation；Windows 使用
 verified-parent handles、reparse rejection、named mutex 与 handle-based atomic replace。
-缺少安全原语时 fail closed。Resume 只读校验 snapshot、state、binding、CAS metadata 与
-workspace drift，再回到 Wizard；不产生写权限或第二套状态机。
+缺少安全原语时 fail closed。Resume 只读校验 snapshot、state、binding 与 CAS metadata，再回到
+Wizard；省略 task id 时按 explicit id > active valid lease matching workspace > current
+workflow/run identity > branch/worktree match > latest valid incomplete 的 dominance 自动选择。
+正常 HEAD、branch 与 dirty workspace drift 自动 reconciliation 并标记受影响验证；只有两个候选
+同等可信且会产生不同业务结果时才询问，不产生第二套状态机。
 
 恢复默认只加载 minimal bootstrap：raw evidence 只按 link 取用、额外上下文按需加载、完整
 history 和全部 Skill 文档均不默认加载。
@@ -157,29 +190,29 @@ proposal；普通任务不自动沉淀。Correction 仅在用户明确纠错、�
 ## Verification Gate
 
 Gate 发现项目原生 test/lint/typecheck/build，记录命令、完整 exit code、output captured/
-truncated、oracle type/status、source/test mapping、Acceptance/Changed File mapping 与 scope
-compliance。状态只允许：
+truncated、oracle type/status、风险相关的 source/test 与 Changed File/Acceptance evidence，以及
+final actual diff 的 scope compliance。状态只允许：
 
 ```text
 pass | partial | blocked | unverified | waived_by_user
 ```
 
-exit code 0 但无 oracle、output truncated、缺失 Acceptance mapping 或 scope review fail 均不得
-`pass`；waiver 也不得伪装为 pass。public API、protocol、persistence format、security、
-authentication、authorization、concurrency、resource lifecycle、state machine、data migration、
-broad cross-module refactor、release/merge readiness 或用户显式要求时，使用 fixed-diff
-fresh-minimal 独立 review。高风险路径必须由注册的进程内 `HostReviewVerifier` 校验非序列化 host
-receipt，并 fail closed 绑定不同的 reviewer/implementer identity、Git/task diff、Scope session、
-fresh-minimal context 与 reviewer-owned evidence；缺失或矛盾时为 `inconclusive` 且不得完成。
-普通低风险未提供 provenance 时为 `not_required`，不启动 reviewer 或持久化层。
+对项目标准 test/lint/typecheck/build/compile/validator，工具合同明确时 `returncode == 0` 是合法
+`exit_code` oracle。若结论只依赖该 authoritative exit code，`output_truncated=true` 可以
+`pass` 并附 diagnostic warning；只有判断依赖被截断的具体输出时才重跑或保持 unverified。
+文档、配置、图形、小型重命名等不因缺 source/test pair 或逐文件形式 mapping 而失败；无法解释
+的 actual changed file、真实非零/timeout、`no_touch` 或 repository escape 仍阻断。
 
-所有 completion PASS 还必须由宿主签发不可序列化的 route-admission capability，绑定
-`primary_route_id`、review policy version/digest、matched triggers、instruction digest 与
-normalization sources，以及 canonical repository identity/root、task identity、Scope Session 与
-完整 Verification contract digest。capability 持有随机 nonce，并在校验尝试时先消费；序列化
-输入中的 `required=false`、字段省略或伪造 receipt 均不能降级，纯 JSON CLI 因没有 Host
-registry/capability 只能返回 `unverified`。同一 capability 重用，或跨 repository/task/scope/
-session/route/policy/instruction replay 均 fail closed。
+验证命令产生 snapshot、generated code、lock metadata、formatter/golden file 等合法变化时，重新
+抓取 actual diff、分类新变化、纳入最终 scope 并重跑受影响验证；不要求 pre/post
+`task_diff_sha256` 绝对相等。cache/coverage/build/tmp 等 volatile output 从源码审计排除。
+
+public API、protocol、persistence format、security、authentication、authorization、concurrency、
+resource lifecycle、state machine、data migration、broad cross-module refactor 或 release readiness
+建议 fresh independent review；宿主支持真实 subagent 时使用 fresh reviewer，不支持时 self-review
++ targeted tests + risk note 仍可完成。只有用户明确要求“必须独立 reviewer 验收”时才把 reviewer
+设为硬条件。CLI、Codex 和 Host adapter 使用同一 Verification 逻辑；命令结果和 review 都使用
+可序列化、可复算的结构化 evidence，不存在另一套 opaque route admission 或进程内 receipt 生命周期。
 
 注册的 `wuyong-verification-gate` 持有唯一 completion contract；未注册的 `internal-runtime/
 verification` 与 `internal-runtime/test-evidence` 仅执行 schema、mapping 和 evidence 计算，不另建

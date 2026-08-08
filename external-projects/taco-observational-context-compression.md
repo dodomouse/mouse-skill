@@ -11,7 +11,7 @@ TACO targets terminal agents whose raw observations grow too large across multi-
 
 ## Why Relevant To aiskill
 
-Wuyong Skill Cluster already separates `CONTEXT_ROOT` and `ARTIFACT_ROOT`: Markdown context should contain summaries, handoff, manifests and links, while raw logs and large outputs remain in artifacts. TACO's observation compression idea fits this boundary, especially for long playdown runs, package installs, test output, browser evidence listings and worker progress.
+Wuyong Skill Cluster already separates `CONTEXT_ROOT` and `ARTIFACT_ROOT`: Markdown context should contain summaries, handoff, manifests and links, while raw logs and large outputs remain in artifacts. TACO's observation compression idea fits this boundary, especially for long Managed Workflow runs, package installs, test output, browser evidence listings and worker progress.
 
 ## Adopted Concepts
 
@@ -36,10 +36,10 @@ Wuyong Skill Cluster already separates `CONTEXT_ROOT` and `ARTIFACT_ROOT`: Markd
 - `scripts/context_observation_compressor.py`: offline deterministic compressor.
 - `scripts/run_context_observation_compressor_selftest.py`: local selftest.
 - `templates/context-compression-rule/`: proposed rule schema and template.
-- `wuyong-task-wizard/references/context-compression-feedback.md`: complaint protocol.
-- `wuyong-evidence-guardian/references/observational-context-compression.md`: evidence boundary.
-- `wuyong-closeout-sync/references/context-compression-policy.md`: closeout status policy.
-- `wuyong-task-playdown/references/context-compression-in-worker-results.md`: Worker result policy.
+- `templates/context-compression-rule/README.md`: complaint and `need_full_output` protocol.
+- `wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/MODULE.md`: evidence and context/artifact boundary.
+- `wuyong-task-wizard/SKILL.md`: Final Reporting and completion-status boundary.
+- `wuyong-workflow-runtime/references/runner-contract.md`: Worker result and raw-output policy.
 
 ## Update Checklist
 

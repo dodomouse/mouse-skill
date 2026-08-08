@@ -25,10 +25,12 @@ revision/digest CAS、安全读取、lease/并发保护和跨会话恢复。普�
 ## 核心保证
 
 - 新写 schema 为 `wuyong-project-task-context/v4`；legacy v3 只读，迁移仍需新的 admission、
-  binding、receipt 和 bound CAS。
+  trusted persistence binding 和 bound CAS。
 - 首次保存 exclusive create；更新使用最近 revision + 完整 Markdown digest；原子替换失败
   时保留旧文件。
-- route/admission/project/task/slice/workflow/run/state path/state digest 绑定不一致时零写。
+- route/admission/project/task/slice/workflow/run/state path/state digest 绑定不一致时零写；
+  canonical Workflow state 只在顶层持有 workflow/run，checkpoint slice 绑定真实
+  `admission_id`，可选 `snapshot_binding` work-unit 投影必须属于 canonical `work_units`。
 - POSIX 使用 anchored descriptors、`O_NOFOLLOW`、directory `flock` 与 inode
   revalidation；Windows 使用 verified-parent handles、reparse rejection、named mutex 与
   handle-based atomic replace。
@@ -45,7 +47,17 @@ revision/digest CAS、安全读取、lease/并发保护和跨会话恢复。普�
 
 `wuyong-task-resume` 只读解析当前工程的 canonical snapshot，验证 project/task binding、
 CAS metadata、workflow state、workspace drift 与安全文件身份，然后回到 Wizard。省略 task
-id 时只能采用 canonical reader 的唯一未完成任务规则，不能按时间猜测。
+id 时按已校验 identity、expiry 与 workspace binding 的 active lease、coherent workflow/run
+identity、branch/worktree 与 latest valid incomplete snapshot 的 deterministic dominance 自动选择。
+同等可信且业务目标不同才返回 `needs_user_decision`。恢复自动 reconciliation Git/workspace
+drift、刷新 preflight 内存 baseline，并生成标为 `not_run` 的受影响验证计划；普通命令不因
+drift 被二次确认。
+
+损坏的 inventory entry 被隔离到 diagnostics；存在唯一有效 dominant candidate 时不会因无关
+损坏项阻断，显式选择损坏项仍失败。workflow/run identity 必须同时存在并同时匹配，半对 identity
+不参与 dominance。`scripts/wizard_resume_preflight_bridge.py` 消费 canonical preflight，生成
+可执行的受影响验证 action 与带 revision/digest 的 checkpoint update action，所有 action 初始
+均为 `not_run`，不得冒充已经复验。
 
 恢复加载由 `scripts/resume_load_plan.py` 固定为：
 
@@ -65,8 +77,9 @@ all_skill_documents_default: false
 - `scripts/project_context_snapshot.py`：canonical snapshot v4、CAS 与平台适配选择。
 - `scripts/windows_snapshot_storage.py`：Windows verified-parent/reparse-safe 存储。
 - `scripts/secure_control_file.py`：POSIX/Windows 控制文件安全读取。
-- `scripts/wizard_context_checkpoint.py`：admission/binding/receipt 后的 checkpoint driver。
+- `scripts/wizard_context_checkpoint.py`：从 canonical admission/state 派生 trusted persistence binding 并执行 bound CAS 的 checkpoint driver。
 - `scripts/resume_load_plan.py`：minimal resume bootstrap。
+- `scripts/wizard_resume_preflight_bridge.py`：生成 Wizard verification/checkpoint actions。
 - `scripts/tool.py`：只解析或初始化 project-local runtime roots；不分配 task id、不维护 queue/lease。
 
 ## 验证

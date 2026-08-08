@@ -1,1851 +1,961 @@
 #!/usr/bin/env python3
-"""Executable and adversarial tests for Git-backed Wizard Scope Lock."""
+"""Regression tests for Scope Drift autonomy and retained hard boundaries."""
 
 from __future__ import annotations
 
-from copy import deepcopy
-import hashlib
 import importlib.util
+import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from typing import Any
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parent.parent
-SCOPE_DIR = ROOT / "wuyong-task-wizard" / "internal-runtime" / "scope-lock"
-SCOPE_GUARD = SCOPE_DIR / "scope_guard.py"
-RUNTIME_SCOPE_DIR = (
-    ROOT
-    / "wuyong-task-wizard"
-    / "internal-runtime"
-    / "foundation"
-    / "assets"
-    / "runtime"
-)
-PRESSURE = ROOT / "test" / "skill-pressure-scenarios" / "scope-creep.json"
-LOADER = ROOT / "wuyong-task-wizard" / "scripts" / "internal_module_loader.py"
+SCOPE = ROOT / "wuyong-task-wizard" / "internal-runtime" / "scope-lock"
 
 
-def load(path: Path, name: str) -> Any:
-    spec = importlib.util.spec_from_file_location(name, path)
+def load():
+    spec = importlib.util.spec_from_file_location("scope_drift_test", SCOPE / "scope_guard.py")
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
+        raise RuntimeError("Scope Guard unavailable")
     module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-def git(root: Path, *args: str) -> str:
-    completed = subprocess.run(
-        ["git", *args],
-        cwd=root,
+guard = load()
+
+
+def git(root: Path, *args: str) -> None:
+    result = subprocess.run(
+        ["git", "-C", str(root), *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
         check=False,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
     )
-    if completed.returncode:
-        raise RuntimeError(f"git {' '.join(args)}: {completed.stderr}")
-    return completed.stdout
+    if result.returncode:
+        raise AssertionError(result.stderr.decode("utf-8", "replace"))
 
 
-def write(root: Path, relative: str, content: str) -> None:
-    path = root / Path(*relative.split("/"))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+def write(root: Path, relative: str, text: str) -> None:
+    target = root / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
 
 
-def repository(root: Path) -> None:
-    root.mkdir(parents=True, exist_ok=True)
-    git(root, "init")
-    git(root, "config", "user.email", "scope-lock@example.invalid")
-    git(root, "config", "user.name", "Scope Lock Test")
-    write(root, "src/login/button.py", "button = 'baseline'\n")
-    write(root, "src/notes.py", "notes = 'baseline'\n")
-    write(root, "tests/login/test_button.py", "def test_button():\n    assert True\n")
-    write(root, "package-lock.json", "{}\n")
-    write(root, "snapshots/button.snap", "baseline\n")
+def init_repository(root: Path) -> None:
+    root.mkdir(parents=True)
+    git(root, "init", "-b", "main")
+    git(root, "config", "user.name", "Scope Test")
+    git(root, "config", "user.email", "scope-test@example.invalid")
+    write(root, "src/a.py", "value = 1\n")
     git(root, "add", ".")
-    git(root, "commit", "-m", "baseline")
+    git(root, "commit", "-m", "initial")
 
 
-def contract(*, dirty: bool = False) -> dict[str, Any]:
-    value: dict[str, Any] = {
-        "primary_goal": "fix login button",
-        "acceptance": [{"id": "A1", "criterion": "button works"}],
-        "expected_write_paths": ["src/login/button.py"],
-        "no_touch": ["vendor/"],
-        "change_budget": {
-            "expected_files": ["src/login/button.py"],
-            "expected_module_roots": ["src/login"],
-            "expected_module_count": 1,
-            "material_expansion_signals": [],
-        },
+def contract(**extra):
+    result = {
+        "primary_goal": "repair feature",
+        "acceptance": [{"id": "A1", "criterion": "feature works"}],
+        "expected_write_paths": ["src/a.py"],
+        "no_touch": ["vendor"],
     }
-    if dirty:
-        value["authorized_dirty_files"] = ["src/login/button.py"]
-        value["authorized_dirty_file_reason"] = {
-            "src/login/button.py": "explicit user target"
-        }
-    return value
-
-
-def mapping(
-    file: str,
-    *,
-    reason: str = "requested_change",
-    source: str = "initial_scope_lock",
-    evidence: dict[str, str] | None = None,
-) -> dict[str, Any]:
-    result: dict[str, Any] = {
-        "file": file,
-        "acceptance_id": "A1",
-        "reason": reason,
-        "authorization_source": source,
-    }
-    if evidence is not None:
-        result["causal_evidence"] = evidence
+    result.update(extra)
     return result
 
 
-def scenario_tests(guard: Any, problems: list[str]) -> None:
-    pressure = json.loads(PRESSURE.read_text(encoding="utf-8"))
-    scenarios = pressure.get("scenarios", [])
-    expected_ids = {
-        "bugfix-login-button",
-        "interface-field",
-        "test-only",
-        "compile-error",
-        "button-style",
-        "configuration-x",
-        "read-only-analysis",
-        "unrelated-failing-test",
-        "preexisting-dirty-file",
-        "unmapped-diff",
-    }
-    if {item.get("id") for item in scenarios} != expected_ids or len(scenarios) != 10:
-        problems.append("scope-creep fixture must contain ten executable scenarios")
-        return
-    for scenario in scenarios:
+class ScopeDriftTests(unittest.TestCase):
+    def _legacy_session_payload(self, session: dict) -> dict:
+        repository = Path(session["repository_root"])
+        baseline = {
+            key: value
+            for key, value in session["scope_baseline"].items()
+            if key != "branch"
+        }
+        untracked = set(baseline.get("untracked_files") or [])
+        ignored = set(baseline.get("ignored_files") or [])
+        legacy_states: dict[str, dict] = {}
+        for path in baseline.get("preexisting_dirty_files") or []:
+            if path in untracked or path in ignored:
+                target = repository / path
+                content = hashlib.sha256(target.read_bytes()).hexdigest()
+                kind = "ignored" if path in ignored else "untracked"
+                identity = {
+                    "entry_kind": "file",
+                    "content_sha256": content,
+                    "mode": target.lstat().st_mode & 0o7777,
+                }
+                legacy_states[path] = {
+                    "kind": kind,
+                    **identity,
+                    "fingerprint": guard.git_scope.sha256_value(identity),
+                    "patch_atoms": {},
+                }
+            else:
+                patch = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(repository),
+                        "diff",
+                        "--no-ext-diff",
+                        "--binary",
+                        session["baseline_head_sha"],
+                        "--",
+                        path,
+                    ],
+                    stdout=subprocess.PIPE,
+                    check=True,
+                ).stdout
+                legacy_states[path] = {
+                    "kind": "tracked",
+                    "fingerprint": hashlib.sha256(patch).hexdigest(),
+                    "patch_atoms": {},
+                }
+        baseline["file_states"] = legacy_states
+        legacy_contract = {
+            **session["scope_contract"],
+            "scope_semantics_version": 2,
+            "authorized_dirty_files": [],
+            "authorized_dirty_file_reason": {},
+            "authorized_scope_expansions": [],
+            "resolved_decisions": [],
+            "change_budget": {"expected_files": 1},
+        }
         payload = {
-            **scenario["scope_lock"],
-            "actual_changed_files": scenario["actual_changed_files"],
-            "claimed_changed_files": scenario["claimed_changed_files"],
-            "change_scope_map": scenario["change_scope_map"],
-            "case_sensitive": True,
+            "session_id": session["scope_session_id"],
+            "repository_root": session["repository_root"],
+            "status": session["status"],
+            "scope_contract": legacy_contract,
+            "scope_contract_sha256": guard.git_scope.sha256_value(legacy_contract),
+            "scope_baseline": baseline,
+            "baseline_head_sha": session["baseline_head_sha"],
+            "baseline_dirty_snapshot_hash": guard.git_scope.sha256_value(
+                {
+                    "dirty": baseline["preexisting_dirty_files"],
+                    "states": legacy_states,
+                }
+            ),
+            "baseline_patch_hashes": {
+                path: state["fingerprint"] for path, state in legacy_states.items()
+            },
+            "created_at": session["created_at"],
+            "created_by_pid": 1,
+            "path_authorizations": {},
+            "consumed_decision_receipt_sha256s": [],
         }
-        result = guard.evaluate_scope_lock(payload)
-        if result.get("status") != scenario["expected_status"]:
-            problems.append(
-                f"{scenario['id']}: expected {scenario['expected_status']}, "
-                f"got {result.get('status')}"
+        return guard.git_scope._with_integrity(payload)
+
+    def test_integrity_valid_legacy_session_migrates_without_retired_gates(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            current = guard.create_session(repo, contract(), session_root=sessions)
+            legacy = self._legacy_session_payload(current)
+            session_path = sessions / f"{current['scope_session_id']}.json"
+            session_path.write_text(json.dumps(legacy), encoding="utf-8")
+
+            migrated = guard.git_scope.load_scope_session(
+                current["scope_session_id"], sessions
             )
-        rows = {
-            item["file"]: item["status"] for item in result.get("file_results", [])
-        }
-        for file in scenario["expected_allowed_files"]:
-            if rows.get(file) != "in_scope":
-                problems.append(f"{scenario['id']}: {file} should be in_scope")
-        for file in scenario["expected_blocked_files"]:
-            if rows.get(file) == "in_scope":
-                problems.append(f"{scenario['id']}: {file} bypassed Scope Lock")
-        expected_reason = scenario.get("expected_reason")
-        if expected_reason and result.get("reason") != expected_reason:
-            problems.append(f"{scenario['id']}: reason mismatch")
+            self.assertEqual(migrated["schema_version"], 5)
+            self.assertEqual(
+                migrated["scope_session_id"], current["scope_session_id"]
+            )
+            self.assertEqual(migrated["baseline_branch"], "")
+            self.assertTrue(migrated["repository_identity_sha256"])
+            self.assertEqual(migrated["active_write_leases"], [])
+            for retired in (
+                "session_id",
+                "path_authorizations",
+                "consumed_decision_receipt_sha256s",
+            ):
+                self.assertNotIn(retired, migrated)
+            self.assertEqual(migrated["scope_contract"]["scope_semantics_version"], 3)
+            for retired in (
+                "authorized_dirty_files",
+                "authorized_dirty_file_reason",
+                "authorized_scope_expansions",
+                "resolved_decisions",
+                "change_budget",
+            ):
+                self.assertNotIn(retired, migrated["scope_contract"])
 
+            before_rejected_update = session_path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "live Git branch"):
+                guard.update_session(
+                    current["scope_session_id"],
+                    {
+                        "updated_scope_contract": contract(),
+                        "reconciled_baseline_branch": "other",
+                    },
+                    session_root=sessions,
+                )
+            self.assertEqual(session_path.read_bytes(), before_rejected_update)
 
-def git_session_tests(
-    guard: Any,
-    root: Path,
-    problems: list[str],
-    skips: list[str],
-) -> None:
-    repo = root / "repo"
-    sessions = root / "sessions"
-    repository(repo)
-    created = guard.create_session(repo, contract(), session_root=sessions)
-    if created.get("scope_baseline_status") != "available":
-        problems.append("real Git Scope Baseline was not created")
-        return
-    if (
-        created.get("repository_root") != str(repo.resolve())
-        or created.get("preexisting_dirty_files") != []
-        or len(str(created.get("baseline_head_sha"))) != 40
-    ):
-        problems.append("Scope Baseline facts are incomplete")
-    session_id = created["scope_session_id"]
-    companion_map = mapping(
-        "tests/login/test_button.py",
-        reason="test_for_requested_behavior",
-        source="deterministic_test_companion",
-        evidence={
-            "type": "deterministic_test_companion",
-            "reference": "src/login/button.py",
-        },
-    )
-    authorization = guard.authorize_path(
-        session_id,
-        companion_map,
-        session_root=sessions,
-    )
-    if authorization.get("status") != "in_scope":
-        problems.append("deterministic test companion prewrite authorization failed")
-    unrelated = guard.authorize_path(
-        session_id,
-        mapping(
-            "src/auth/framework.py",
-            reason="required_support",
-            evidence={
-                "type": "compiler_or_test_dependency",
-                "reference": "src/login/button.py",
-            },
-        ),
-        session_root=sessions,
-    )
-    if unrelated.get("status") != "scope_expansion_required":
-        problems.append("ordinary source required_support bypassed authorize-path")
-    write(repo, "src/login/button.py", "button = 'fixed'\n")
-    write(
-        repo,
-        "tests/login/test_button.py",
-        "def test_button():\n    assert 'fixed'\n",
-    )
-    maps = [mapping("src/login/button.py"), companion_map]
-    audit = guard.audit_diff(
-        session_id,
-        claimed_changed_files=[
-            "src/login/button.py",
-            "tests/login/test_button.py",
-        ],
-        change_scope_map=maps,
-        scope_contract_sha256=created["scope_contract_sha256"],
-        phase="pre_verification",
-        session_root=sessions,
-    )
-    if audit.get("status") != "in_scope":
-        problems.append(f"real Git Diff audit failed: {audit.get('reason')}")
-    actual = audit.get("actual_changed_files")
-    if actual != ["src/login/button.py", "tests/login/test_button.py"]:
-        problems.append(f"actual_changed_files did not come from Git: {actual}")
-    closed = guard.audit_diff(
-        session_id,
-        claimed_changed_files=actual,
-        change_scope_map=maps,
-        scope_contract_sha256=created["scope_contract_sha256"],
-        phase="post_verification",
-        session_root=sessions,
-    )
-    if closed.get("status") != "in_scope":
-        problems.append("post-verification audit failed without a new diff")
-    reused = guard.audit_diff(
-        session_id,
-        claimed_changed_files=actual,
-        change_scope_map=maps,
-        phase="pre_verification",
-        session_root=sessions,
-    )
-    if reused.get("status") != "blocked":
-        problems.append("closed Scope Session was reusable by another task")
-
-    mismatch_repo = root / "mismatch"
-    mismatch_sessions = root / "mismatch-sessions"
-    repository(mismatch_repo)
-    mismatch_created = guard.create_session(
-        mismatch_repo, contract(), session_root=mismatch_sessions
-    )
-    write(mismatch_repo, "src/login/button.py", "button = 'fixed'\n")
-    write(mismatch_repo, "src/hidden.py", "hidden = True\n")
-    late_authorization = guard.authorize_path(
-        mismatch_created["scope_session_id"],
-        mapping(
-            "src/hidden.py",
-            reason="required_support",
-            source="authorized_scope_expansion",
-            evidence={
-                "type": "authorized_scope_expansion",
-                "reference": "late model claim",
-            },
-        ),
-        session_root=mismatch_sessions,
-    )
-    if late_authorization.get("reason") != "path_already_changed_before_authorization":
-        problems.append("authorize-path accepted a file after it was already modified")
-    mismatch = guard.audit_diff(
-        mismatch_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py"],
-        change_scope_map=[mapping("src/login/button.py")],
-        scope_contract_sha256=mismatch_created["scope_contract_sha256"],
-        session_root=mismatch_sessions,
-    )
-    if (
-        mismatch.get("status") != "blocked"
-        or mismatch.get("reason") != "changed_file_claim_mismatch"
-        or mismatch.get("unreported_actual_files") != ["src/hidden.py"]
-    ):
-        problems.append("omitted real Git Changed File did not block")
-
-    dirty_repo = root / "dirty"
-    dirty_sessions = root / "dirty-sessions"
-    repository(dirty_repo)
-    write(
-        dirty_repo,
-        "src/login/button.py",
-        "button = 'baseline'\nuser_change = True\n",
-    )
-    dirty_created = guard.create_session(
-        dirty_repo, contract(dirty=True), session_root=dirty_sessions
-    )
-    if dirty_created.get("preexisting_dirty_files") != ["src/login/button.py"]:
-        problems.append("real preexisting Dirty File was not captured")
-    write(
-        dirty_repo,
-        "src/login/button.py",
-        "button = 'baseline'\nuser_change = True\ntask_change = True\n",
-    )
-    dirty_audit = guard.audit_diff(
-        dirty_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py"],
-        change_scope_map=[
-            mapping("src/login/button.py", source="explicit_user_scope")
-        ],
-        scope_contract_sha256=dirty_created["scope_contract_sha256"],
-        session_root=dirty_sessions,
-    )
-    if dirty_audit.get("status") != "in_scope":
-        problems.append("authorized Dirty File with preserved Patch did not pass")
-
-    waiver_repo = root / "dirty-waiver"
-    waiver_sessions = root / "dirty-waiver-sessions"
-    repository(waiver_repo)
-    write(
-        waiver_repo,
-        "src/login/button.py",
-        "button = 'baseline'\nuser_change = True\n",
-    )
-    waiver_contract = contract(dirty=True)
-    waiver_contract["expected_write_paths"] = [
-        "src/login/button.py",
-        "src/notes.py",
-    ]
-    waiver_contract["change_budget"]["expected_files"] = list(
-        waiver_contract["expected_write_paths"]
-    )
-    waiver_created = guard.create_session(
-        waiver_repo,
-        waiver_contract,
-        session_root=waiver_sessions,
-    )
-    write(
-        waiver_repo,
-        "src/login/button.py",
-        "button = 'accepted current content'\n",
-    )
-    waiver_request = {
-        "file": "src/login/button.py",
-        "acceptance_id": "A1",
-        "authorization_reference": "user-turn:accept-current-content",
-        "decision": "accept_current_content_as_authoritative",
-    }
-    invalid_decision = guard.authorize_dirty_waiver(
-        waiver_created["scope_session_id"],
-        {**waiver_request, "decision": "accept"},
-        session_root=waiver_sessions,
-    )
-    unknown_acceptance = guard.authorize_dirty_waiver(
-        waiver_created["scope_session_id"],
-        {**waiver_request, "acceptance_id": "A2"},
-        session_root=waiver_sessions,
-    )
-    waiver = guard.authorize_dirty_waiver(
-        waiver_created["scope_session_id"],
-        waiver_request,
-        session_root=waiver_sessions,
-    )
-    replay = guard.authorize_dirty_waiver(
-        waiver_created["scope_session_id"],
-        waiver_request,
-        session_root=waiver_sessions,
-    )
-    waiver_map = mapping(
-        "src/login/button.py",
-        source="explicit_user_scope",
-    )
-    waiver_audit = guard.audit_diff(
-        waiver_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py"],
-        change_scope_map=[waiver_map],
-        session_root=waiver_sessions,
-    )
-    waiver_receipts = waiver_audit.get("scope_audit_dirty_patch_waivers") or []
-    waiver_row = (waiver_audit.get("file_results") or [{}])[0]
-    required_receipt_fields = {
-        "file",
-        "acceptance_id",
-        "authorization_reference",
-        "decision",
-        "baseline_fingerprint",
-        "current_fingerprint",
-        "task_diff_sha256",
-        "authorized_at",
-    }
-    if (
-        invalid_decision.get("reason")
-        != "invalid_dirty_patch_waiver_decision"
-        or unknown_acceptance.get("reason") != "unknown_acceptance_id"
-        or waiver.get("status") != "in_scope"
-        or replay.get("reason") != "dirty_patch_waiver_already_authorized"
-        or waiver_audit.get("status") != "in_scope"
-        or waiver_audit.get("waived_dirty_files")
-        != ["src/login/button.py"]
-        or waiver_row.get("reason") != "dirty_patch_waived_by_user"
-        or len(waiver_receipts) != 1
-        or set(waiver_receipts[0]) != required_receipt_fields
-    ):
-        problems.append("dirty waiver did not bind its exact public receipt contract")
-    write(waiver_repo, "src/notes.py", "notes = 'checkpoint update'\n")
-    notes_map = mapping("src/notes.py")
-    unmapped_notes_audit = guard.audit_diff(
-        waiver_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py", "src/notes.py"],
-        change_scope_map=[waiver_map],
-        session_root=waiver_sessions,
-    )
-    mapped_notes_audit = guard.audit_diff(
-        waiver_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py", "src/notes.py"],
-        change_scope_map=[waiver_map, notes_map],
-        session_root=waiver_sessions,
-    )
-    replay_after_notes = guard.authorize_dirty_waiver(
-        waiver_created["scope_session_id"],
-        waiver_request,
-        session_root=waiver_sessions,
-    )
-    if (
-        unmapped_notes_audit.get("status") != "out_of_scope"
-        or mapped_notes_audit.get("status") != "in_scope"
-        or mapped_notes_audit.get("waived_dirty_files")
-        != ["src/login/button.py"]
-        or replay_after_notes.get("reason")
-        != "dirty_patch_waiver_already_authorized"
-        or replay_after_notes.get("task_diff_sha256")
-        != waiver.get("task_diff_sha256")
-    ):
-        problems.append(
-            "unrelated mapped changes invalidated waiver or escaped mapping"
-        )
-    write(
-        waiver_repo,
-        "src/login/button.py",
-        "button = 'changed after waiver'\n",
-    )
-    stale_audit = guard.audit_diff(
-        waiver_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py", "src/notes.py"],
-        change_scope_map=[waiver_map, notes_map],
-        session_root=waiver_sessions,
-    )
-    stale_replay = guard.authorize_dirty_waiver(
-        waiver_created["scope_session_id"],
-        waiver_request,
-        session_root=waiver_sessions,
-    )
-    if (
-        stale_audit.get("status") != "needs_user_decision"
-        or stale_audit.get("waived_dirty_files") != []
-        or stale_replay.get("reason") != "dirty_patch_waiver_stale"
-    ):
-        problems.append("changed dirty content did not invalidate the old waiver")
-
-    no_touch_waiver_repo = root / "dirty-waiver-no-touch"
-    no_touch_waiver_sessions = root / "dirty-waiver-no-touch-sessions"
-    repository(no_touch_waiver_repo)
-    write(
-        no_touch_waiver_repo,
-        "src/login/button.py",
-        "button = 'user dirty'\n",
-    )
-    no_touch_contract = contract(dirty=True)
-    no_touch_contract["no_touch"] = ["src/login/"]
-    no_touch_created = guard.create_session(
-        no_touch_waiver_repo,
-        no_touch_contract,
-        session_root=no_touch_waiver_sessions,
-    )
-    write(
-        no_touch_waiver_repo,
-        "src/login/button.py",
-        "button = 'changed'\n",
-    )
-    no_touch_waiver = guard.authorize_dirty_waiver(
-        no_touch_created["scope_session_id"],
-        waiver_request,
-        session_root=no_touch_waiver_sessions,
-    )
-    if no_touch_waiver.get("reason") != "no_touch":
-        problems.append("dirty waiver bypassed no_touch")
-
-    clean_waiver_repo = root / "clean-waiver"
-    clean_waiver_sessions = root / "clean-waiver-sessions"
-    repository(clean_waiver_repo)
-    clean_created = guard.create_session(
-        clean_waiver_repo,
-        contract(),
-        session_root=clean_waiver_sessions,
-    )
-    write(clean_waiver_repo, "src/login/button.py", "button = 'changed'\n")
-    clean_waiver = guard.authorize_dirty_waiver(
-        clean_created["scope_session_id"],
-        waiver_request,
-        session_root=clean_waiver_sessions,
-    )
-    if clean_waiver.get("reason") != "file_not_preexisting_dirty":
-        problems.append("dirty waiver accepted a clean baseline file")
-
-    recursive_payload = {
-        "primary_goal": "maintain runtime outputs",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["README.md"],
-        "expected_write_roots": [
-            {"path": "codex_context/", "recursive": True},
-        ],
-        "no_touch": [],
-        "actual_changed_files": [
-            "README.md",
-            "codex_context/tasks/one/current.md",
-        ],
-        "claimed_changed_files": [
-            "README.md",
-            "codex_context/tasks/one/current.md",
-        ],
-        "change_scope_map": [
-            mapping("README.md"),
-            mapping("codex_context/tasks/one/current.md"),
-        ],
-        "change_budget": {
-            "expected_files": ["README.md"],
-            "expected_module_roots": ["src/login"],
-            "expected_module_count": 1,
-            "material_expansion_signals": [],
-        },
-        "case_sensitive": True,
-    }
-    recursive_result = guard.evaluate_scope_lock(recursive_payload)
-    if recursive_result.get("status") != "in_scope":
-        problems.append(
-            "initial root-level/recursive expected targets consumed module budget"
-        )
-    recursive_payload["no_touch"] = ["codex_context/tasks/"]
-    recursive_no_touch = guard.evaluate_scope_lock(recursive_payload)
-    recursive_rows = {
-        row["file"]: row for row in recursive_no_touch.get("file_results", [])
-    }
-    if (
-        recursive_no_touch.get("status") != "blocked"
-        or recursive_rows.get(
-            "codex_context/tasks/one/current.md", {}
-        ).get("reason")
-        != "no_touch"
-    ):
-        problems.append("recursive expected root bypassed no_touch")
-
-    relocated_repo = root / "dirty-relocated"
-    relocated_sessions = root / "dirty-relocated-sessions"
-    repository(relocated_repo)
-    write(relocated_repo, "src/duplicate.py", "value = 'base'\nvalue = 'base'\n")
-    git(relocated_repo, "add", "src/duplicate.py")
-    git(relocated_repo, "commit", "-m", "duplicate lines")
-    write(relocated_repo, "src/duplicate.py", "value = 'user'\nvalue = 'base'\n")
-    relocated_contract = contract(dirty=True)
-    relocated_contract["expected_write_paths"] = ["src/duplicate.py"]
-    relocated_contract["change_budget"]["expected_files"] = ["src/duplicate.py"]
-    relocated_contract["authorized_dirty_files"] = ["src/duplicate.py"]
-    relocated_contract["authorized_dirty_file_reason"] = {
-        "src/duplicate.py": "explicit user target"
-    }
-    relocated_created = guard.create_session(
-        relocated_repo, relocated_contract, session_root=relocated_sessions
-    )
-    write(relocated_repo, "src/duplicate.py", "value = 'base'\nvalue = 'user'\n")
-    relocated_audit = guard.audit_diff(
-        relocated_created["scope_session_id"],
-        claimed_changed_files=["src/duplicate.py"],
-        change_scope_map=[
-            mapping("src/duplicate.py", source="explicit_user_scope")
-        ],
-        session_root=relocated_sessions,
-    )
-    if relocated_audit.get("status") != "needs_user_decision":
-        problems.append("Dirty Patch relocation was mistaken for preservation")
-
-    untracked_repo = root / "untracked"
-    untracked_sessions = root / "untracked-sessions"
-    repository(untracked_repo)
-    write(untracked_repo, "src/untracked.py", "user content\n")
-    untracked_contract = contract()
-    untracked_contract["expected_write_paths"] = ["src/untracked.py"]
-    untracked_contract["change_budget"]["expected_files"] = ["src/untracked.py"]
-    untracked_created = guard.create_session(
-        untracked_repo, untracked_contract, session_root=untracked_sessions
-    )
-    write(untracked_repo, "src/untracked.py", "overwritten\n")
-    untracked_audit = guard.audit_diff(
-        untracked_created["scope_session_id"],
-        claimed_changed_files=["src/untracked.py"],
-        change_scope_map=[mapping("src/untracked.py")],
-        session_root=untracked_sessions,
-    )
-    if untracked_audit.get("status") != "blocked":
-        problems.append("modified preexisting Untracked File was not blocked")
-
-    head_repo = root / "head-change"
-    head_sessions = root / "head-sessions"
-    repository(head_repo)
-    head_created = guard.create_session(
-        head_repo, contract(), session_root=head_sessions
-    )
-    write(head_repo, "new.txt", "new commit\n")
-    git(head_repo, "add", "new.txt")
-    git(head_repo, "commit", "-m", "head moved")
-    head_audit = guard.audit_diff(
-        head_created["scope_session_id"],
-        claimed_changed_files=[],
-        change_scope_map=[],
-        session_root=head_sessions,
-    )
-    if (
-        head_audit.get("status") != "blocked"
-        or head_audit.get("reason") != "git_head_changed"
-    ):
-        problems.append("HEAD change during Scope Session was not blocked")
-
-    rename_repo = root / "rename"
-    rename_sessions = root / "rename-sessions"
-    repository(rename_repo)
-    rename_contract = contract()
-    rename_contract["expected_write_paths"] = [
-        "src/login/button.py",
-        "src/login/renamed_button.py",
-    ]
-    rename_contract["change_budget"]["expected_files"] = list(
-        rename_contract["expected_write_paths"]
-    )
-    rename_created = guard.create_session(
-        rename_repo, rename_contract, session_root=rename_sessions
-    )
-    git(rename_repo, "mv", "src/login/button.py", "src/login/renamed_button.py")
-    rename_audit = guard.audit_diff(
-        rename_created["scope_session_id"],
-        claimed_changed_files=["src/login/renamed_button.py"],
-        change_scope_map=[
-            mapping(
-                "src/login/renamed_button.py",
-                evidence={
-                    "type": "rename_pair",
-                    "reference": "src/login/button.py",
+            updated = guard.update_session(
+                current["scope_session_id"],
+                {
+                    "updated_scope_contract": contract(
+                        expected_write_paths=["src/a.py", "src/support.py"]
+                    ),
+                    "reconciled_baseline_branch": "main",
                 },
+                session_root=sessions,
             )
-        ],
-        session_root=rename_sessions,
-    )
-    if (
-        rename_audit.get("reason") != "changed_file_claim_mismatch"
-        or set(rename_audit.get("actual_changed_files") or [])
-        != {"src/login/button.py", "src/login/renamed_button.py"}
-        or not (rename_audit.get("actual_diff") or {}).get("task_diff_sha256")
-        or set(
-            ((rename_audit.get("actual_diff") or {}).get(
-                "task_changed_file_states"
-            ) or {})
-        )
-        != {"src/login/button.py", "src/login/renamed_button.py"}
-    ):
-        problems.append("rename hid its deletion/addition pair from actual Git Diff")
+            self.assertEqual(updated["status"], "scope_session_updated")
+            self.assertTrue(updated["baseline_branch_reconciled"])
+            persisted = json.loads(session_path.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["schema_version"], 5)
+            self.assertNotIn("session_id", persisted)
+            self.assertEqual(persisted["baseline_branch"], "main")
+            with self.assertRaisesRegex(ValueError, "concurrent update"):
+                guard.git_scope.update_scope_session(migrated, sessions)
 
-    delete_repo = root / "delete-fingerprint"
-    delete_sessions = root / "delete-fingerprint-sessions"
-    repository(delete_repo)
-    delete_created = guard.create_session(
-        delete_repo, contract(), session_root=delete_sessions
-    )
-    (delete_repo / "src/login/button.py").unlink()
-    delete_audit = guard.audit_diff(
-        delete_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py"],
-        change_scope_map=[mapping("src/login/button.py")],
-        session_root=delete_sessions,
-    )
-    delete_diff = delete_audit.get("actual_diff") or {}
-    if (
-        delete_audit.get("status") != "in_scope"
-        or not delete_diff.get("task_diff_sha256")
-        or delete_diff.get("deleted_files") != ["src/login/button.py"]
-        or "src/login/button.py"
-        not in (delete_diff.get("task_changed_file_states") or {})
-    ):
-        problems.append("tracked deletion was not bound into task_diff_sha256")
+            write(repo, "src/a.py", "value = 2\n")
+            audit = guard.audit_diff(
+                current["scope_session_id"],
+                change_scope_map=[
+                    {"file": "src/a.py", "reason": "requested_change"}
+                ],
+                session_root=sessions,
+            )
+            self.assertEqual(audit["status"], "in_scope")
+            self.assertIn("src/a.py", audit["actual_changed_files"])
 
-    fingerprint_repo = root / "task-diff-fingerprint"
-    fingerprint_sessions = root / "task-diff-fingerprint-sessions"
-    repository(fingerprint_repo)
-    fingerprint_created = guard.create_session(
-        fingerprint_repo, contract(), session_root=fingerprint_sessions
-    )
-    write(fingerprint_repo, "src/login/button.py", "button = 'first'\n")
-    first_audit = guard.audit_diff(
-        fingerprint_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py"],
-        change_scope_map=[mapping("src/login/button.py")],
-        session_root=fingerprint_sessions,
-    )
-    write(fingerprint_repo, "src/login/button.py", "button = 'second'\n")
-    second_audit = guard.audit_diff(
-        fingerprint_created["scope_session_id"],
-        claimed_changed_files=["src/login/button.py"],
-        change_scope_map=[mapping("src/login/button.py")],
-        session_root=fingerprint_sessions,
-    )
-    first_fingerprint = (first_audit.get("actual_diff") or {}).get(
-        "task_diff_sha256"
-    )
-    second_fingerprint = (second_audit.get("actual_diff") or {}).get(
-        "task_diff_sha256"
-    )
-    if (
-        first_audit.get("status") != "in_scope"
-        or second_audit.get("status") != "in_scope"
-        or not first_fingerprint
-        or first_fingerprint == second_fingerprint
-    ):
-        problems.append("same-file second rewrite did not change task_diff_sha256")
+            registered = guard.register_active_writes(
+                current["scope_session_id"],
+                {"write_paths": ["src/a.py"]},
+                session_root=sessions,
+            )
+            self.assertEqual(registered["status"], "write_set_registered")
 
-    untracked_fingerprint_repo = root / "untracked-fingerprint"
-    untracked_fingerprint_sessions = root / "untracked-fingerprint-sessions"
-    repository(untracked_fingerprint_repo)
-    untracked_fingerprint_contract = contract()
-    untracked_fingerprint_contract["expected_write_paths"] = ["src/new.py"]
-    untracked_fingerprint_contract["change_budget"]["expected_files"] = [
-        "src/new.py"
-    ]
-    untracked_fingerprint_contract["change_budget"]["expected_module_roots"] = [
-        "src"
-    ]
-    untracked_fingerprint_created = guard.create_session(
-        untracked_fingerprint_repo,
-        untracked_fingerprint_contract,
-        session_root=untracked_fingerprint_sessions,
-    )
-    write(untracked_fingerprint_repo, "src/new.py", "value = 1\n")
-    first_untracked_audit = guard.audit_diff(
-        untracked_fingerprint_created["scope_session_id"],
-        claimed_changed_files=["src/new.py"],
-        change_scope_map=[mapping("src/new.py")],
-        session_root=untracked_fingerprint_sessions,
-    )
-    first_untracked_fingerprint = (
-        first_untracked_audit.get("actual_diff") or {}
-    ).get("task_diff_sha256")
-    write(untracked_fingerprint_repo, "src/new.py", "value = 2\n")
-    second_untracked_audit = guard.audit_diff(
-        untracked_fingerprint_created["scope_session_id"],
-        claimed_changed_files=["src/new.py"],
-        change_scope_map=[mapping("src/new.py")],
-        session_root=untracked_fingerprint_sessions,
-    )
-    second_untracked_fingerprint = (
-        second_untracked_audit.get("actual_diff") or {}
-    ).get("task_diff_sha256")
-    if (
-        first_untracked_audit.get("status") != "in_scope"
-        or second_untracked_audit.get("status") != "in_scope"
-        or not first_untracked_fingerprint
-        or first_untracked_fingerprint == second_untracked_fingerprint
-    ):
-        problems.append("untracked same-file rewrite escaped task_diff_sha256")
+    def test_legacy_session_migration_rejects_identity_or_integrity_mismatch(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-invalid-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            current = guard.create_session(repo, contract(), session_root=sessions)
+            session_path = sessions / f"{current['scope_session_id']}.json"
 
-    ignored_repo = root / "ignored-files"
-    ignored_sessions = root / "ignored-file-sessions"
-    repository(ignored_repo)
-    write(
-        ignored_repo,
-        ".gitignore",
-        ".env.local\ngenerated-source/\ncache/\nbuild/\n",
-    )
-    git(ignored_repo, "add", ".gitignore")
-    git(ignored_repo, "commit", "-m", "ignore runtime files")
-    ignored_contract = contract()
-    ignored_contract["expected_write_paths"] = [
-        ".env.local",
-        "generated-source/module.py",
-    ]
-    ignored_contract["change_budget"]["expected_files"] = list(
-        ignored_contract["expected_write_paths"]
-    )
-    ignored_contract["change_budget"]["expected_module_roots"] = [
-        ".env.local",
-        "generated-source",
-    ]
-    ignored_contract["change_budget"]["expected_module_count"] = 2
-    ignored_created = guard.create_session(
-        ignored_repo, ignored_contract, session_root=ignored_sessions
-    )
-    write(ignored_repo, ".env.local", "TOKEN=task-value\n")
-    write(ignored_repo, "generated-source/module.py", "value = 1\n")
-    write(ignored_repo, "cache/compiler.bin", "volatile cache\n")
-    write(ignored_repo, "build/generated.txt", "volatile build\n")
-    ignored_claims = [".env.local", "generated-source/module.py"]
-    ignored_maps = [
-        mapping(".env.local"),
-        mapping("generated-source/module.py"),
-    ]
-    ignored_audit = guard.audit_diff(
-        ignored_created["scope_session_id"],
-        claimed_changed_files=ignored_claims,
-        change_scope_map=ignored_maps,
-        session_root=ignored_sessions,
-    )
-    ignored_diff = ignored_audit.get("actual_diff") or {}
-    ignored_coverage = ignored_diff.get("audit_coverage") or {}
-    first_ignored_fingerprint = ignored_diff.get("task_diff_sha256")
-    write(ignored_repo, ".env.local", "TOKEN=second-task-value\n")
-    changed_ignored_audit = guard.audit_diff(
-        ignored_created["scope_session_id"],
-        claimed_changed_files=ignored_claims,
-        change_scope_map=ignored_maps,
-        session_root=ignored_sessions,
-    )
-    second_ignored_fingerprint = (
-        changed_ignored_audit.get("actual_diff") or {}
-    ).get("task_diff_sha256")
-    if (
-        ignored_audit.get("status") != "in_scope"
-        or changed_ignored_audit.get("status") != "in_scope"
-        or ignored_diff.get("actual_changed_files") != ignored_claims
-        or ignored_diff.get("ignored_files") != ignored_claims
-        or not first_ignored_fingerprint
-        or first_ignored_fingerprint == second_ignored_fingerprint
-        or ignored_coverage.get("ignored_nonvolatile") != "complete"
-        or ignored_coverage.get("enumeration")
-        != "git_directory_pruned_then_nonvolatile_walk"
-        or set(ignored_coverage.get("excluded_volatile_ignored_paths") or [])
-        != {"build/", "cache/"}
-    ):
-        problems.append(
-            "ignored config was not audited or volatile cache/build paths caused noise"
-        )
+            tampered = self._legacy_session_payload(current)
+            tampered["status"] = "closed"
+            session_path.write_text(json.dumps(tampered), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "integrity mismatch"):
+                guard.git_scope.load_scope_session(
+                    current["scope_session_id"], sessions
+                )
 
-    ignored_dirty_repo = root / "ignored-dirty-waiver"
-    ignored_dirty_sessions = root / "ignored-dirty-waiver-sessions"
-    repository(ignored_dirty_repo)
-    write(
-        ignored_dirty_repo,
-        ".gitignore",
-        "generated/\nprivate.env\n",
-    )
-    git(ignored_dirty_repo, "add", ".gitignore")
-    git(ignored_dirty_repo, "commit", "-m", "ignore generated files")
-    write(
-        ignored_dirty_repo,
-        "generated/bundle.js",
-        "bundle = 'baseline generated output'\n",
-    )
-    write(
-        ignored_dirty_repo,
-        "generated/cafe\u0301/secret.txt",
-        "baseline secret\n",
-    )
-    write(
-        ignored_dirty_repo,
-        "generated/obsolete.js",
-        "obsolete generated output\n",
-    )
-    write(
-        ignored_dirty_repo,
-        "private.env",
-        "TOKEN=baseline\n",
-    )
-    ignored_dirty_contract = contract()
-    ignored_dirty_contract["expected_write_roots"] = [
-        {"path": "generated/", "recursive": True},
-    ]
-    ignored_dirty_contract["no_touch"] = ["generated/café/"]
-    ignored_dirty_created = guard.create_session(
-        ignored_dirty_repo,
-        ignored_dirty_contract,
-        session_root=ignored_dirty_sessions,
-    )
-    write(
-        ignored_dirty_repo,
-        "generated/bundle.js",
-        "bundle = 'accepted generated output'\n",
-    )
-    (ignored_dirty_repo / "generated" / "obsolete.js").unlink()
-    ignored_dirty_maps = [
-        mapping(
-        "generated/bundle.js",
-        source="explicit_user_scope",
-        ),
-        mapping(
-            "generated/obsolete.js",
-            source="explicit_user_scope",
-        ),
-    ]
-    ignored_dirty_claims = [
-        "generated/bundle.js",
-        "generated/obsolete.js",
-    ]
-    ignored_dirty_before_waiver = guard.audit_diff(
-        ignored_dirty_created["scope_session_id"],
-        claimed_changed_files=ignored_dirty_claims,
-        change_scope_map=ignored_dirty_maps,
-        session_root=ignored_dirty_sessions,
-    )
-    ignored_dirty_request = {
-        "file": "generated/bundle.js",
-        "acceptance_id": "A1",
-        "authorization_reference": "user-turn:accept-generated-content",
-        "decision": "accept_current_content_as_authoritative",
-    }
-    ignored_dirty_waiver = guard.authorize_dirty_waiver(
-        ignored_dirty_created["scope_session_id"],
-        ignored_dirty_request,
-        session_root=ignored_dirty_sessions,
-    )
-    deleted_ignored_waiver = guard.authorize_dirty_waiver(
-        ignored_dirty_created["scope_session_id"],
-        {
-            **ignored_dirty_request,
-            "file": "generated/obsolete.js",
-        },
-        session_root=ignored_dirty_sessions,
-    )
-    ignored_dirty_after_waiver = guard.audit_diff(
-        ignored_dirty_created["scope_session_id"],
-        claimed_changed_files=ignored_dirty_claims,
-        change_scope_map=ignored_dirty_maps,
-        session_root=ignored_dirty_sessions,
-    )
-    outside_ignored_waiver = guard.authorize_dirty_waiver(
-        ignored_dirty_created["scope_session_id"],
-        {
-            **ignored_dirty_request,
-            "file": "private.env",
-        },
-        session_root=ignored_dirty_sessions,
-    )
-    write(
-        ignored_dirty_repo,
-        "generated/cafe\u0301/secret.txt",
-        "changed secret\n",
-    )
-    no_touch_ignored_waiver = guard.authorize_dirty_waiver(
-        ignored_dirty_created["scope_session_id"],
-        {
-            **ignored_dirty_request,
-            "file": "generated/cafe\u0301/secret.txt",
-        },
-        session_root=ignored_dirty_sessions,
-    )
-    ignored_dirty_before_rows = {
-        row.get("file"): row
-        for row in ignored_dirty_before_waiver.get("file_results") or []
-    }
-    ignored_dirty_after_rows = {
-        row.get("file"): row
-        for row in ignored_dirty_after_waiver.get("file_results") or []
-    }
-    ignored_receipts = (
-        ignored_dirty_after_waiver.get("scope_audit_dirty_patch_waivers")
-        or []
-    )
-    ignored_states = (
-        ignored_dirty_after_waiver.get("actual_diff") or {}
-    ).get("task_changed_file_states") or {}
-    forged_ignored_evaluation = guard.evaluate_scope_lock(
-        {
-            **ignored_dirty_contract,
-            "actual_changed_files": ignored_dirty_claims,
-            "claimed_changed_files": ignored_dirty_claims,
-            "change_scope_map": ignored_dirty_maps,
-            "preexisting_dirty_files": ignored_dirty_created.get(
-                "preexisting_dirty_files"
-            ),
-            "preexisting_ignored_files": ignored_dirty_created.get(
-                "preexisting_dirty_files"
-            ),
-            "dirty_patch_preservation": (
-                ignored_dirty_after_waiver.get("actual_diff") or {}
-            ).get("dirty_patch_preservation"),
-            "dirty_patch_waivers": ignored_receipts,
-            "baseline_file_fingerprints": {
-                item["file"]: item["baseline_fingerprint"]
-                for item in ignored_receipts
-            },
-            "current_file_fingerprints": {
-                file: state["fingerprint"]
-                for file, state in ignored_states.items()
-                if file in ignored_dirty_claims
-            },
-        }
-    )
-    if (
-        ignored_dirty_created.get("preexisting_dirty_files")
-        != [
-            "generated/bundle.js",
-            "generated/cafe\u0301/secret.txt",
-            "generated/obsolete.js",
-            "private.env",
-        ]
-        or ignored_dirty_before_waiver.get("status") != "blocked"
-        or ignored_dirty_before_rows.get("generated/bundle.js", {}).get("reason")
-        != "unauthorized_preexisting_dirty_file"
-        or ignored_dirty_before_rows.get("generated/obsolete.js", {}).get("reason")
-        != "unauthorized_preexisting_dirty_file"
-        or ignored_dirty_waiver.get("status") != "in_scope"
-        or deleted_ignored_waiver.get("status") != "in_scope"
-        or deleted_ignored_waiver.get("current_fingerprint") != "missing"
-        or ignored_dirty_after_waiver.get("status") != "in_scope"
-        or ignored_dirty_after_waiver.get("waived_dirty_files")
-        != ["generated/bundle.js", "generated/obsolete.js"]
-        or ignored_dirty_after_rows.get("generated/bundle.js", {}).get("reason")
-        != "dirty_patch_waived_by_user"
-        or ignored_dirty_after_rows.get("generated/obsolete.js", {}).get("reason")
-        != "dirty_patch_waived_by_user"
-        or outside_ignored_waiver.get("reason")
-        != "dirty_file_not_initial_expected_target"
-        or no_touch_ignored_waiver.get("reason") != "no_touch"
-        or forged_ignored_evaluation.get("status") != "blocked"
-        or (
-            forged_ignored_evaluation.get("file_results") or [{}]
-        )[0].get("reason")
-        != "unauthorized_preexisting_dirty_file"
-    ):
-        problems.append(
-            "explicit content waiver could not resolve an initially scoped "
-            "ignored Dirty File without weakening outside-scope or no-touch"
-        )
+            wrong_identity = self._legacy_session_payload(current)
+            wrong_identity["session_id"] = "f" * 32
+            wrong_identity = guard.git_scope._with_integrity(wrong_identity)
+            session_path.write_text(json.dumps(wrong_identity), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                guard.git_scope.load_scope_session(
+                    current["scope_session_id"], sessions
+                )
 
-    ignored_symlink_repo = root / "ignored-symlink"
-    ignored_symlink_sessions = root / "ignored-symlink-sessions"
-    repository(ignored_symlink_repo)
-    write(ignored_symlink_repo, ".gitignore", "private.link\n")
-    git(ignored_symlink_repo, "add", ".gitignore")
-    git(ignored_symlink_repo, "commit", "-m", "ignore private symlink")
-    symlink_contract = contract()
-    symlink_contract["expected_write_paths"] = ["private.link"]
-    symlink_contract["change_budget"]["expected_files"] = ["private.link"]
-    symlink_contract["change_budget"]["expected_module_roots"] = ["private.link"]
-    symlink_created = guard.create_session(
-        ignored_symlink_repo,
-        symlink_contract,
-        session_root=ignored_symlink_sessions,
-    )
-    symlink_path = ignored_symlink_repo / "private.link"
+            wrong_repository_identity = self._legacy_session_payload(current)
+            wrong_repository_identity["repository_identity_sha256"] = "0" * 64
+            wrong_repository_identity = guard.git_scope._with_integrity(
+                wrong_repository_identity
+            )
+            session_path.write_text(
+                json.dumps(wrong_repository_identity), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "repository identity mismatch"):
+                guard.git_scope.load_scope_session(
+                    current["scope_session_id"], sessions
+                )
 
-    def create_fixture_symlink(target: str) -> None:
-        try:
-            os.symlink(target, symlink_path)
-        except OSError as exc:
-            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
-                raise unittest.SkipTest(
-                    "ignored symlink retarget fixture requires Windows symlink privilege"
-                ) from exc
-            raise
+            half_migrated = self._legacy_session_payload(current)
+            half_migrated["scope_session_id"] = half_migrated.pop("session_id")
+            half_migrated["schema_version"] = 4
+            half_migrated = guard.git_scope._with_integrity(half_migrated)
+            session_path.write_text(json.dumps(half_migrated), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsupported.*schema"):
+                guard.git_scope.load_scope_session(
+                    current["scope_session_id"], sessions
+                )
 
-    try:
-        create_fixture_symlink("first-target")
-        first_symlink_audit = guard.audit_diff(
-            symlink_created["scope_session_id"],
-            claimed_changed_files=["private.link"],
-            change_scope_map=[mapping("private.link")],
-            session_root=ignored_symlink_sessions,
-        )
-        first_symlink_fingerprint = (
-            first_symlink_audit.get("actual_diff") or {}
-        ).get("task_diff_sha256")
-        symlink_path.unlink()
-        create_fixture_symlink("second-target")
-        second_symlink_audit = guard.audit_diff(
-            symlink_created["scope_session_id"],
-            claimed_changed_files=["private.link"],
-            change_scope_map=[mapping("private.link")],
-            session_root=ignored_symlink_sessions,
-        )
-    except unittest.SkipTest as exc:
-        if symlink_path.is_symlink():
-            symlink_path.unlink()
-        skips.append(str(exc))
-    else:
-        second_symlink_diff = second_symlink_audit.get("actual_diff") or {}
-        symlink_state = (second_symlink_diff.get("task_changed_file_states") or {}).get(
-            "private.link"
-        ) or {}
-        if (
-            first_symlink_audit.get("status") != "in_scope"
-            or second_symlink_audit.get("status") != "in_scope"
-            or symlink_state.get("entry_kind") != "symlink"
-            or not first_symlink_fingerprint
-            or first_symlink_fingerprint == second_symlink_diff.get("task_diff_sha256")
-        ):
-            problems.append("ignored symlink retarget was not audited safely")
+            inconsistent_branch = dict(current)
+            inconsistent_branch["baseline_branch"] = "other"
+            inconsistent_branch = guard.git_scope._with_integrity(
+                inconsistent_branch
+            )
+            session_path.write_text(
+                json.dumps(inconsistent_branch), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "baseline branch mismatch"):
+                guard.git_scope.load_scope_session(
+                    current["scope_session_id"], sessions
+                )
 
-    ignored_no_touch_repo = root / "ignored-no-touch"
-    ignored_no_touch_sessions = root / "ignored-no-touch-sessions"
-    repository(ignored_no_touch_repo)
-    write(ignored_no_touch_repo, ".gitignore", "build/\n")
-    git(ignored_no_touch_repo, "add", ".gitignore")
-    git(ignored_no_touch_repo, "commit", "-m", "ignore build")
-    git(ignored_no_touch_repo, "config", "core.ignorecase", "true")
-    ignored_no_touch_contract = contract()
-    ignored_no_touch_contract["no_touch"] = ["BUILD/"]
-    ignored_no_touch_created = guard.create_session(
-        ignored_no_touch_repo,
-        ignored_no_touch_contract,
-        session_root=ignored_no_touch_sessions,
-    )
-    write(ignored_no_touch_repo, "build/forbidden.txt", "forbidden\n")
-    ignored_no_touch_audit = guard.audit_diff(
-        ignored_no_touch_created["scope_session_id"],
-        claimed_changed_files=["build/forbidden.txt"],
-        change_scope_map=[mapping("build/forbidden.txt")],
-        session_root=ignored_no_touch_sessions,
-    )
-    no_touch_rows = ignored_no_touch_audit.get("file_results") or []
-    if (
-        ignored_no_touch_audit.get("status") != "blocked"
-        or ignored_no_touch_audit.get("actual_changed_files")
-        != ["build/forbidden.txt"]
-        or not no_touch_rows
-        or no_touch_rows[0].get("reason") != "no_touch"
-    ):
-        problems.append("volatile ignored file bypassed recursive no_touch")
+    def test_legacy_migration_rejects_malformed_baseline_without_rewriting(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-baseline-shape-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            current = guard.create_session(repo, contract(), session_root=sessions)
+            session_path = sessions / f"{current['scope_session_id']}.json"
 
-    ignored_expected_repo = root / "ignored-expected-build"
-    ignored_expected_sessions = root / "ignored-expected-build-sessions"
-    repository(ignored_expected_repo)
-    write(ignored_expected_repo, ".gitignore", "build/\n")
-    git(ignored_expected_repo, "add", ".gitignore")
-    git(ignored_expected_repo, "commit", "-m", "ignore expected build")
-    ignored_expected_contract = contract()
-    ignored_expected_contract["expected_write_paths"] = ["build/result.txt"]
-    ignored_expected_contract["change_budget"]["expected_files"] = [
-        "build/result.txt"
-    ]
-    ignored_expected_contract["change_budget"]["expected_module_roots"] = ["build"]
-    ignored_expected_created = guard.create_session(
-        ignored_expected_repo,
-        ignored_expected_contract,
-        session_root=ignored_expected_sessions,
-    )
-    write(ignored_expected_repo, "build/result.txt", "expected result\n")
-    ignored_expected_audit = guard.audit_diff(
-        ignored_expected_created["scope_session_id"],
-        claimed_changed_files=["build/result.txt"],
-        change_scope_map=[mapping("build/result.txt")],
-        session_root=ignored_expected_sessions,
-    )
-    expected_coverage = (ignored_expected_audit.get("actual_diff") or {}).get(
-        "audit_coverage"
-    ) or {}
-    if (
-        ignored_expected_audit.get("status") != "in_scope"
-        or ignored_expected_audit.get("actual_changed_files")
-        != ["build/result.txt"]
-        or expected_coverage.get("forced_ignored_paths") != ["build/result.txt"]
-    ):
-        problems.append("explicit expected ignored build file stayed invisible")
+            malformed_cases = (
+                (
+                    "scope baseline is unavailable",
+                    lambda payload: payload["scope_baseline"].update(
+                        {"scope_baseline_status": "unavailable"}
+                    ),
+                ),
+                (
+                    "scope baseline file_states must be an object",
+                    lambda payload: payload["scope_baseline"].update(
+                        {"file_states": []}
+                    ),
+                ),
+            )
+            for expected_error, mutate in malformed_cases:
+                with self.subTest(expected_error=expected_error):
+                    malformed = self._legacy_session_payload(current)
+                    mutate(malformed)
+                    malformed = guard.git_scope._with_integrity(malformed)
+                    session_path.write_text(json.dumps(malformed), encoding="utf-8")
+                    before_load = session_path.read_bytes()
 
-    existing_ignored_repo = root / "existing-ignored"
-    existing_ignored_sessions = root / "existing-ignored-sessions"
-    repository(existing_ignored_repo)
-    write(existing_ignored_repo, ".gitignore", "private.config\n")
-    git(existing_ignored_repo, "add", ".gitignore")
-    git(existing_ignored_repo, "commit", "-m", "ignore private config")
-    write(existing_ignored_repo, "private.config", "user baseline\n")
-    existing_ignored_contract = contract()
-    existing_ignored_contract["expected_write_paths"] = ["private.config"]
-    existing_ignored_contract["change_budget"]["expected_files"] = [
-        "private.config"
-    ]
-    existing_ignored_contract["change_budget"]["expected_module_roots"] = [
-        "private.config"
-    ]
-    existing_ignored_created = guard.create_session(
-        existing_ignored_repo,
-        existing_ignored_contract,
-        session_root=existing_ignored_sessions,
-    )
-    write(existing_ignored_repo, "private.config", "task overwrite\n")
-    existing_ignored_audit = guard.audit_diff(
-        existing_ignored_created["scope_session_id"],
-        claimed_changed_files=["private.config"],
-        change_scope_map=[mapping("private.config")],
-        session_root=existing_ignored_sessions,
-    )
-    if (
-        existing_ignored_audit.get("status") not in {"blocked", "needs_user_decision"}
-        or existing_ignored_audit.get("reason")
-        not in {None, "unauthorized_preexisting_dirty_file"}
-    ):
-        problems.append("modified preexisting ignored file was not protected")
+                    with self.assertRaisesRegex(ValueError, expected_error):
+                        guard.git_scope.load_scope_session(
+                            current["scope_session_id"], sessions
+                        )
+                    self.assertEqual(session_path.read_bytes(), before_load)
 
-    legacy_repo = root / "legacy-ignored-baseline"
-    legacy_sessions = root / "legacy-ignored-baseline-sessions"
-    repository(legacy_repo)
-    write(legacy_repo, ".gitignore", "legacy.config\n")
-    git(legacy_repo, "add", ".gitignore")
-    git(legacy_repo, "commit", "-m", "ignore legacy config")
-    write(legacy_repo, "legacy.config", "preexisting\n")
-    legacy_created = guard.create_session(
-        legacy_repo, contract(), session_root=legacy_sessions
-    )
-    legacy_session = guard.git_scope.load_scope_session(
-        legacy_created["scope_session_id"], legacy_sessions
-    )
-    legacy_baseline = legacy_session["scope_baseline"]
-    legacy_baseline.pop("ignored_files", None)
-    legacy_baseline.pop("audit_coverage", None)
-    legacy_baseline["preexisting_dirty_files"] = [
-        path
-        for path in legacy_baseline["preexisting_dirty_files"]
-        if path != "legacy.config"
-    ]
-    legacy_baseline["file_states"].pop("legacy.config", None)
-    guard.git_scope.update_scope_session(legacy_session, legacy_sessions)
-    legacy_audit = guard.audit_diff(
-        legacy_created["scope_session_id"],
-        claimed_changed_files=[],
-        change_scope_map=[],
-        session_root=legacy_sessions,
-    )
-    legacy_coverage = (legacy_audit.get("actual_diff") or {}).get(
-        "audit_coverage"
-    ) or {}
-    if (
-        legacy_audit.get("status") != "blocked"
-        or legacy_audit.get("reason") != "ignored_baseline_unavailable"
-        or legacy_audit.get("actual_changed_files") != []
-        or legacy_coverage.get("ignored_nonvolatile")
-        != "legacy_baseline_unavailable"
-    ):
-        problems.append("legacy ignored baseline did not fail closed without false diff")
-    (legacy_repo / "legacy.config").unlink()
-    legacy_delete_audit = guard.audit_diff(
-        legacy_created["scope_session_id"],
-        claimed_changed_files=[],
-        change_scope_map=[],
-        session_root=legacy_sessions,
-    )
-    if (
-        legacy_delete_audit.get("status") != "blocked"
-        or legacy_delete_audit.get("reason") != "ignored_baseline_unavailable"
-        or legacy_delete_audit.get("actual_changed_files") != []
-        or (legacy_delete_audit.get("actual_diff") or {}).get("ignored_files") != []
-    ):
-        problems.append("legacy ignored deletion bypassed fail-closed coverage")
+    def test_legacy_migration_rejects_resigned_dirty_and_patch_hash_mismatch(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-nested-hash-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            write(repo, "src/a.py", "value = 2\n")
+            current = guard.create_session(repo, contract(), session_root=sessions)
+            session_path = sessions / f"{current['scope_session_id']}.json"
 
-    legacy_new_repo = root / "legacy-new-ignored"
-    legacy_new_sessions = root / "legacy-new-ignored-sessions"
-    repository(legacy_new_repo)
-    write(legacy_new_repo, ".gitignore", "new-legacy.config\n")
-    git(legacy_new_repo, "add", ".gitignore")
-    git(legacy_new_repo, "commit", "-m", "ignore future legacy config")
-    legacy_new_created = guard.create_session(
-        legacy_new_repo, contract(), session_root=legacy_new_sessions
-    )
-    legacy_new_session = guard.git_scope.load_scope_session(
-        legacy_new_created["scope_session_id"], legacy_new_sessions
-    )
-    legacy_new_session["scope_baseline"].pop("ignored_files", None)
-    legacy_new_session["scope_baseline"].pop("audit_coverage", None)
-    guard.git_scope.update_scope_session(legacy_new_session, legacy_new_sessions)
-    write(legacy_new_repo, "new-legacy.config", "created after baseline\n")
-    legacy_new_audit = guard.audit_diff(
-        legacy_new_created["scope_session_id"],
-        claimed_changed_files=[],
-        change_scope_map=[],
-        session_root=legacy_new_sessions,
-    )
-    if (
-        legacy_new_audit.get("status") != "blocked"
-        or legacy_new_audit.get("reason") != "ignored_baseline_unavailable"
-        or legacy_new_audit.get("actual_changed_files") != []
-        or (legacy_new_audit.get("actual_diff") or {}).get("ignored_files")
-        != ["new-legacy.config"]
-    ):
-        problems.append("legacy ignored addition bypassed fail-closed coverage")
+            mismatch_cases = (
+                (
+                    "legacy scope baseline state hash mismatch",
+                    lambda payload: payload.update(
+                        {"baseline_dirty_snapshot_hash": "0" * 64}
+                    ),
+                ),
+                (
+                    "legacy scope baseline patch hashes mismatch",
+                    lambda payload: payload["baseline_patch_hashes"].update(
+                        {"src/a.py": "0" * 64}
+                    ),
+                ),
+            )
+            for expected_error, mutate in mismatch_cases:
+                with self.subTest(expected_error=expected_error):
+                    mismatched = self._legacy_session_payload(current)
+                    mutate(mismatched)
+                    mismatched = guard.git_scope._with_integrity(mismatched)
+                    session_path.write_text(json.dumps(mismatched), encoding="utf-8")
+                    before_load = session_path.read_bytes()
 
-    cas_repo = root / "session-cas"
-    cas_sessions = root / "session-cas-sessions"
-    repository(cas_repo)
-    cas_created = guard.create_session(
-        cas_repo, contract(), session_root=cas_sessions
-    )
-    first_writer = guard.git_scope.load_scope_session(
-        cas_created["scope_session_id"], cas_sessions
-    )
-    stale_writer = guard.git_scope.load_scope_session(
-        cas_created["scope_session_id"], cas_sessions
-    )
-    first_writer["path_authorizations"]["first"] = {
-        "file": "tests/login/test_button.py"
-    }
-    cas_session_path = guard.git_scope._session_path(
-        cas_created["scope_session_id"], cas_sessions
-    )
-    cas_lock_path = cas_session_path.with_suffix(".lock")
-    cas_lock_path.write_text("held by test\n", encoding="utf-8")
-    original_lock_timeout = guard.git_scope.SESSION_LOCK_TIMEOUT_SECONDS
-    guard.git_scope.SESSION_LOCK_TIMEOUT_SECONDS = 0.02
-    lock_timeout_rejected = False
-    try:
-        guard.git_scope.update_scope_session(first_writer, cas_sessions)
-    except guard.git_scope.GitScopeError as exc:
-        lock_timeout_rejected = "lock timeout" in str(exc)
-    finally:
-        guard.git_scope.SESSION_LOCK_TIMEOUT_SECONDS = original_lock_timeout
-        cas_lock_path.unlink()
-    guard.git_scope.update_scope_session(first_writer, cas_sessions)
-    stale_writer["path_authorizations"]["stale"] = {
-        "file": "src/notes.py"
-    }
-    stale_rejected = False
-    try:
-        guard.git_scope.update_scope_session(stale_writer, cas_sessions)
-    except guard.git_scope.GitScopeError as exc:
-        stale_rejected = "concurrent update" in str(exc)
-    persisted_session = guard.git_scope.load_scope_session(
-        cas_created["scope_session_id"], cas_sessions
-    )
-    stale_close_rejected = False
-    try:
-        guard.git_scope.close_scope_session(stale_writer, cas_sessions)
-    except guard.git_scope.GitScopeError as exc:
-        stale_close_rejected = "concurrent close" in str(exc)
-    still_active = guard.git_scope.load_scope_session(
-        cas_created["scope_session_id"], cas_sessions
-    )
-    if (
-        not lock_timeout_rejected
-        or not stale_rejected
-        or not stale_close_rejected
-        or set(persisted_session["path_authorizations"]) != {"first"}
-        or set(still_active["path_authorizations"]) != {"first"}
-    ):
-        problems.append("Scope Session CAS lost a concurrent authorization record")
-    guard.git_scope.close_scope_session(first_writer, cas_sessions)
+                    with self.assertRaisesRegex(ValueError, expected_error):
+                        guard.git_scope.load_scope_session(
+                            current["scope_session_id"], sessions
+                        )
+                    self.assertEqual(session_path.read_bytes(), before_load)
 
-    special_repo = root / "special-filenames"
-    special_sessions = root / "special-sessions"
-    repository(special_repo)
-    special_path = "src/空 格[1]#按钮.py"
-    write(special_repo, special_path, "value = 'baseline'\n")
-    git(special_repo, "add", special_path)
-    git(special_repo, "commit", "-m", "special filename")
-    special_contract = contract()
-    special_contract["expected_write_paths"] = [special_path]
-    special_contract["change_budget"]["expected_files"] = [special_path]
-    special_contract["change_budget"]["expected_module_roots"] = ["src"]
-    special_created = guard.create_session(
-        special_repo, special_contract, session_root=special_sessions
-    )
-    write(special_repo, special_path, "value = 'changed'\n")
-    special_audit = guard.audit_diff(
-        special_created["scope_session_id"],
-        claimed_changed_files=[special_path],
-        change_scope_map=[mapping(special_path)],
-        session_root=special_sessions,
-    )
-    if (
-        special_audit.get("status") != "in_scope"
-        or special_audit.get("actual_changed_files") != [special_path]
-    ):
-        problems.append("NUL-delimited Git parsing lost a special or Unicode filename")
+    def test_legacy_load_only_migration_does_not_rewrite_session(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-load-only-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            current = guard.create_session(repo, contract(), session_root=sessions)
+            legacy = self._legacy_session_payload(current)
+            session_path = sessions / f"{current['scope_session_id']}.json"
+            session_path.write_text(json.dumps(legacy), encoding="utf-8")
+            before_load = session_path.read_bytes()
 
+            migrated = guard.git_scope.load_scope_session(
+                current["scope_session_id"], sessions
+            )
 
-def decision_bound_scope_update_tests(
-    guard: Any,
-    root: Path,
-    problems: list[str],
-) -> None:
-    decision_dir = (
-        ROOT
-        / "wuyong-task-wizard"
-        / "internal-runtime"
-        / "decision-gate"
-    )
-    if str(decision_dir) not in sys.path:
-        sys.path.insert(0, str(decision_dir))
-    decision_gate = load(
-        decision_dir / "decision_gate.py",
-        "scope_test_decision_gate",
-    )
+            self.assertEqual(migrated["schema_version"], 5)
+            self.assertEqual(session_path.read_bytes(), before_load)
 
-    def decision_request(
-        decision_id: str,
-        category: str,
-        interaction_index: int,
-    ) -> dict[str, Any]:
-        return {
-            "decision_id": decision_id,
-            "category": category,
-            "question": f"question for {decision_id}",
-            "blocking_reason": "the answer changes the task contract",
-            "facts_checked": ["README.md", "tests"],
-            "alternatives": ["option-a", "option-b"],
-            "recommended_option": "option-a",
-            "dominant_safe_option": False,
-            "impact_on": ["goal", "acceptance", "scope"],
-            "interaction_index": interaction_index,
-            "dedupe_key": f"scope-test:{decision_id}",
-            "status": "pending",
-            "evidence_insufficiency": "repository facts do not define user intent",
-            "model_cannot_decide_reason": "the outcome belongs to the user",
-            "answer_impact": "the answer changes the Scope Contract",
-            "recommended_option_not_automatic_reason": "the options change behavior",
-        }
+    def test_legacy_reconciliation_rejects_advanced_head_without_rewriting(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-advanced-head-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            current = guard.create_session(repo, contract(), session_root=sessions)
+            legacy = self._legacy_session_payload(current)
+            session_path = sessions / f"{current['scope_session_id']}.json"
+            session_path.write_text(json.dumps(legacy), encoding="utf-8")
 
-    def resolved_receipt(
-        repository_root: Path,
-        task_id: str,
-        *,
-        decision_id: str,
-        category: str,
-        interaction_index: int,
-    ) -> dict[str, Any]:
-        request = decision_request(
-            decision_id,
-            category,
-            interaction_index,
-        )
-        asked = decision_gate.evaluate_decision(
-            request,
-            repository_root=repository_root,
-            task_interaction_id=task_id,
-        )
-        resolved = decision_gate.resolve_decision(
-            asked["decision_session_id"],
-            request["dedupe_key"],
-            request["recommended_option"],
-            repository_root=repository_root,
-            task_interaction_id=task_id,
-        )
-        return dict(resolved["resolution_receipt"])
+            write(repo, "src/advanced.py", "advanced = True\n")
+            git(repo, "add", "src/advanced.py")
+            git(repo, "commit", "-m", "advance head")
+            before_update = session_path.read_bytes()
 
-    repo = root / "decision-bound-scope"
-    sessions = root / "decision-bound-sessions"
-    repository(repo)
-    initial_contract = contract()
-    initial_contract.update(
-        {
-            "scope_semantics_version": 2,
-            "primary_output": "updated login behavior",
-            "in_scope": ["login button behavior"],
-            "out_of_scope": ["notes reporting behavior"],
-            "constraints": ["preserve the public API"],
-            "assumptions": ["existing tests describe the baseline"],
-        }
-    )
-    identity = decision_gate.create_task_identity(
-        repository_root=repo,
-        expires_in_seconds=3600,
-    )
-    task_id = identity["task_interaction_id"]
-    created = guard.create_session(
-        repo,
-        initial_contract,
-        session_root=sessions,
-        task_interaction_id=task_id,
-    )
-    session_id = created["scope_session_id"]
-    original_hash = created["scope_contract_sha256"]
+            with self.assertRaisesRegex(ValueError, "unchanged baseline HEAD"):
+                guard.update_session(
+                    current["scope_session_id"],
+                    {
+                        "updated_scope_contract": contract(),
+                        "reconciled_baseline_branch": "main",
+                    },
+                    session_root=sessions,
+                )
+            self.assertEqual(session_path.read_bytes(), before_update)
 
-    if (
-        "src/login/button.py" in initial_contract["in_scope"]
-        or "src/notes.py" in initial_contract["out_of_scope"]
-    ):
-        problems.append("Scope v2 semantic fields still contain file paths")
+    def test_legacy_dirty_baseline_keeps_original_fingerprint_semantics(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-dirty-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            write(repo, ".gitignore", "*.ignored\n")
+            git(repo, "add", ".gitignore")
+            git(repo, "commit", "-m", "ignore fixture")
+            write(repo, "src/a.py", "value = 2\n")
+            write(repo, "src/staged.py", "staged = 1\n")
+            git(repo, "add", "src/staged.py")
+            write(repo, "notes.txt", "untracked\n")
+            write(repo, "cache.ignored", "ignored\n")
 
-    goal_receipt = resolved_receipt(
-        repo,
-        task_id,
-        decision_id="goal-before-write",
-        category="goal_clarification",
-        interaction_index=1,
-    )
-    clarified = deepcopy(initial_contract)
-    clarified["primary_goal"] = "fix login button and preserve keyboard behavior"
-    clarified["primary_output"] = "verified login button behavior"
-    clarified["acceptance"] = [
-        {"id": "A1", "criterion": "button and keyboard behavior work"}
-    ]
-    goal_update = guard.update_existing_session(
-        session_id,
-        {
-            "scope_contract_sha256": original_hash,
-            "updated_scope_contract": clarified,
-            "decision_receipt": goal_receipt,
-        },
-        session_root=sessions,
-    )
-    if (
-        goal_update.get("status") != "in_scope"
-        or goal_update.get("scope_contract_sha256") == original_hash
-    ):
-        problems.append(
-            "trusted goal decision did not update the original prewrite Session"
-        )
+            current = guard.create_session(repo, contract(), session_root=sessions)
+            legacy = self._legacy_session_payload(current)
+            session_path = sessions / f"{current['scope_session_id']}.json"
+            session_path.write_text(json.dumps(legacy), encoding="utf-8")
+            guard.update_session(
+                current["scope_session_id"],
+                {
+                    "updated_scope_contract": contract(),
+                    "reconciled_baseline_branch": "main",
+                },
+                session_root=sessions,
+            )
 
-    scope_receipt = resolved_receipt(
-        repo,
-        task_id,
-        decision_id="scope-before-write",
-        category="scope_boundary",
-        interaction_index=2,
-    )
-    goal_session = guard.git_scope.load_scope_session(
-        session_id,
-        sessions,
-    )
-    expanded_contract = deepcopy(goal_session["scope_contract"])
-    expanded_contract["expected_write_paths"].append("src/notes.py")
-    expanded_contract["change_budget"]["expected_files"].append("src/notes.py")
-    expanded_contract["change_budget"]["expected_module_roots"].append("src")
-    expanded_contract["change_budget"]["expected_module_count"] = 2
-    expanded_contract["in_scope"].append("notes reporting behavior")
-    expanded_contract["out_of_scope"].remove("notes reporting behavior")
-    update_request = {
-        "scope_contract_sha256": goal_update["scope_contract_sha256"],
-        "updated_scope_contract": expanded_contract,
-        "decision_receipt": scope_receipt,
-    }
+            unchanged = guard.audit_diff(
+                current["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(unchanged["status"], "in_scope")
+            self.assertEqual(unchanged["actual_changed_files"], [])
 
-    updated = guard.update_existing_session(
-        session_id,
-        update_request,
-        session_root=sessions,
-    )
-    persisted = guard.git_scope.load_scope_session(session_id, sessions)
-    persisted_contract = persisted.get("scope_contract", {})
-    persisted_decisions = persisted_contract.get("resolved_decisions") or []
-    if (
-        updated.get("status") != "in_scope"
-        or updated.get("reason") != "scope_session_updated"
-        or "src/notes.py"
-        not in persisted_contract.get("expected_write_paths", [])
-        or "src/notes.py" in persisted_contract.get("in_scope", [])
-        or "src/notes.py" in persisted_contract.get("out_of_scope", [])
-        or "notes reporting behavior"
-        not in persisted_contract.get("in_scope", [])
-        or len(persisted_decisions) != 2
-        or any(
-            item.get("task_interaction_id") != task_id
-            for item in persisted_decisions
-        )
-    ):
-        problems.append(
-            "Scope v2 update did not separate semantic and path scope or "
-            f"bind trusted receipts: {updated}"
-        )
-    updated_hash = str(
-        updated.get("scope_contract_sha256")
-        or persisted.get("scope_contract_sha256")
-        or ""
-    )
+            write(repo, "src/a.py", "value = 3\n")
+            write(repo, "src/staged.py", "staged = 2\n")
+            write(repo, "notes.txt", "untracked changed\n")
+            write(repo, "cache.ignored", "ignored changed\n")
+            changed = guard.audit_diff(
+                current["scope_session_id"],
+                change_scope_map=[
+                    {"file": "src/a.py", "reason": "requested_change"},
+                    {
+                        "file": "src/staged.py",
+                        "reason": "required_support",
+                        "rationale": "staged support fixture",
+                    },
+                    {
+                        "file": "notes.txt",
+                        "reason": "generated_or_tool_output",
+                    },
+                    {
+                        "file": "cache.ignored",
+                        "reason": "generated_or_tool_output",
+                    },
+                ],
+                session_root=sessions,
+            )
+            self.assertEqual(changed["status"], "in_scope")
+            self.assertEqual(
+                set(changed["actual_changed_files"]),
+                {"src/a.py", "src/staged.py", "notes.txt", "cache.ignored"},
+            )
 
-    forged_update = guard.update_existing_session(
-        session_id,
-        {
-            "scope_contract_sha256": updated_hash,
-            "updated_scope_contract": persisted_contract,
-            "decision_receipt": {
-                **scope_receipt,
-                "selected_option_sha256": "0" * 64,
-            },
-        },
-        session_root=sessions,
-    )
-    if forged_update.get("status") != "blocked":
-        problems.append("a caller-forged resolved decision updated Scope")
-
-    expanded_mapping = mapping(
-        "src/notes.py",
-        source="authorized_scope_expansion",
-        evidence={
-            "type": "authorized_scope_expansion",
-            "reference": scope_receipt["receipt_sha256"],
-        },
-    )
-    path_authorization = guard.authorize_path(
-        session_id,
-        expanded_mapping,
-        session_root=sessions,
-    )
-    write(repo, "src/notes.py", "notes = 'expanded task change'\n")
-    correctly_mapped = guard.audit_diff(
-        session_id,
-        claimed_changed_files=["src/notes.py"],
-        change_scope_map=[expanded_mapping],
-        scope_contract_sha256=updated_hash,
-        session_root=sessions,
-    )
-    if (
-        path_authorization.get("status") != "in_scope"
-        or correctly_mapped.get("status") != "in_scope"
-    ):
-        problems.append(
-            "decision → contract update → path authorization → write "
-            "sequence did not remain in scope"
-        )
-
-    late_receipt = resolved_receipt(
-        repo,
-        task_id,
-        decision_id="goal-after-write",
-        category="goal_clarification",
-        interaction_index=3,
-    )
-    late_contract = deepcopy(persisted_contract)
-    late_contract["primary_goal"] = "reinterpret the task after writing"
-    late_update = guard.update_existing_session(
-        session_id,
-        {
-            "scope_contract_sha256": updated_hash,
-            "updated_scope_contract": late_contract,
-            "decision_receipt": late_receipt,
-        },
-        session_root=sessions,
-    )
-    if (
-        late_update.get("status") != "blocked"
-        or late_update.get("reason") != "scope_contract_frozen_after_write"
-    ):
-        problems.append("primary_goal changed after the first task write")
-
-    other_identity = decision_gate.create_task_identity(
-        repository_root=repo,
-        expires_in_seconds=3600,
-    )
-    other_receipt = resolved_receipt(
-        repo,
-        other_identity["task_interaction_id"],
-        decision_id="other-task-decision",
-        category="scope_boundary",
-        interaction_index=1,
-    )
-    cross_task = guard.update_existing_session(
-        session_id,
-        {
-            "scope_contract_sha256": updated_hash,
-            "updated_scope_contract": persisted_contract,
-            "decision_receipt": other_receipt,
-        },
-        session_root=sessions,
-    )
-    if cross_task.get("status") != "blocked":
-        problems.append("another task's receipt updated the current Scope Session")
-
-    predecision_repo = root / "predecision-scope"
-    predecision_sessions = root / "predecision-sessions"
-    repository(predecision_repo)
-    predecision_identity = decision_gate.create_task_identity(
-        repository_root=predecision_repo,
-        expires_in_seconds=3600,
-    )
-    predecision_task = predecision_identity["task_interaction_id"]
-    predecision_receipt = resolved_receipt(
-        predecision_repo,
-        predecision_task,
-        decision_id="decision-before-scope-session",
-        category="goal_clarification",
-        interaction_index=1,
-    )
-    predecision_contract = contract()
-    predecision_contract.update(
-        {
-            "scope_semantics_version": 2,
-            "in_scope": ["clarified login behavior"],
-            "out_of_scope": ["unrelated reporting behavior"],
-        }
-    )
-    predecision_created = guard.create_session(
-        predecision_repo,
-        predecision_contract,
-        session_root=predecision_sessions,
-        task_interaction_id=predecision_task,
-        decision_bindings=[
+    def test_necessary_supporting_files_need_no_prewrite_authorization(self):
+        result = guard.evaluate_scope_lock(
             {
-                "receipt": predecision_receipt,
-                "applies_to": [
-                    "primary_goal",
-                    "acceptance",
+                **contract(),
+                "actual_changed_files": ["src/a.py", "include/b.h", "src/c.py", "tests/test_a.py"],
+                "change_scope_map": [
+                    {"file": "include/b.h", "reason": "required_support", "rationale": "public declaration"},
+                    {"file": "src/c.py", "reason": "required_support", "rationale": "call-chain implementation"},
+                    {"file": "tests/test_a.py", "reason": "test_or_verification_support"},
                 ],
             }
-        ],
-    )
-    predecision_session = guard.git_scope.load_scope_session(
-        predecision_created["scope_session_id"],
-        predecision_sessions,
-    )
-    if (
-        predecision_created.get("status") != "in_scope"
-        or len(
-            predecision_session.get("scope_contract", {}).get(
-                "resolved_decisions",
-                [],
+        )
+        self.assertEqual(result["status"], "in_scope")
+        self.assertNotIn("prewrite_authorization_required", result)
+        self.assertNotIn("scope_expansion_required_files", result)
+        self.assertNotIn("needs_user_decision_files", result)
+
+    def test_claim_mismatch_is_diagnostic_and_git_actual_is_authoritative(self):
+        result = guard.evaluate_scope_lock(
+            {
+                **contract(),
+                "actual_changed_files": ["src/a.py", "src/b.py"],
+                "claimed_changed_files": ["src/a.py", "missing.py"],
+                "change_scope_map": [
+                    {"file": "src/b.py", "reason": "required_support", "rationale": "verified call-chain support"}
+                ],
+            }
+        )
+        self.assertEqual(result["status"], "in_scope")
+        self.assertFalse(result["changed_file_claim_matches"])
+        self.assertEqual(result["unreported_actual_files"], ["src/b.py"])
+        self.assertEqual(result["claimed_but_unchanged_files"], ["missing.py"])
+        self.assertTrue(result["claim_mismatch_is_diagnostic"])
+
+    def test_unexplained_source_change_is_blocked_until_final_mapping_exists(self):
+        result = guard.evaluate_scope_lock(
+            {**contract(), "actual_changed_files": ["src/unexplained.py"]}
+        )
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["reason"], "unrelated_change")
+        self.assertEqual(result["unrelated_change_files"], ["src/unexplained.py"])
+
+    def test_expected_root_is_advisory_not_an_automatic_requested_mapping(self):
+        result = guard.evaluate_scope_lock(
+            {
+                **contract(expected_write_roots=[{"path": "src", "recursive": True}]),
+                "actual_changed_files": ["src/unexplained.py"],
+            }
+        )
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["unrelated_change_files"], ["src/unexplained.py"])
+
+    def test_no_touch_and_repository_boundary_remain_hard(self):
+        result = guard.evaluate_scope_lock(
+            {**contract(), "actual_changed_files": ["vendor/private.py"]}
+        )
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["reason"], "no_touch_violation")
+        for invalid in ("../outside", "/absolute", "C:/outside", "https://outside"):
+            with self.assertRaises(ValueError):
+                guard.normalize_path(invalid)
+
+    def test_final_audit_closes_only_an_in_scope_session(self):
+        with tempfile.TemporaryDirectory(prefix="scope-final-lifecycle-") as temp:
+            root = Path(temp)
+            blocked_repo, passed_repo = root / "blocked", root / "passed"
+            blocked_sessions, passed_sessions = root / "blocked-sessions", root / "passed-sessions"
+            init_repository(blocked_repo)
+            init_repository(passed_repo)
+
+            blocked_session = guard.create_session(
+                blocked_repo, contract(), session_root=blocked_sessions
             )
+            write(blocked_repo, "notes/unrelated.md", "not part of this task\n")
+            blocked = guard.audit_diff(
+                blocked_session["scope_session_id"],
+                phase="final",
+                session_root=blocked_sessions,
+            )
+            self.assertEqual(blocked["status"], "blocked")
+            self.assertFalse(blocked["session_closed"])
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    blocked_session["scope_session_id"], blocked_sessions
+                )["status"],
+                "active",
+            )
+
+            passed_session = guard.create_session(
+                passed_repo, contract(), session_root=passed_sessions
+            )
+            write(passed_repo, "src/a.py", "value = 2\n")
+            passed = guard.audit_diff(
+                passed_session["scope_session_id"],
+                phase="final",
+                session_root=passed_sessions,
+            )
+            self.assertEqual(passed["status"], "in_scope")
+            self.assertTrue(passed["session_closed"])
+            with self.assertRaisesRegex(ValueError, "closed or invalid"):
+                guard.git_scope.load_scope_session(
+                    passed_session["scope_session_id"], passed_sessions
+                )
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    passed_session["scope_session_id"],
+                    passed_sessions,
+                    require_active=False,
+                )["status"],
+                "closed",
+            )
+
+    def test_managed_runtime_roots_are_volatile_scope_evidence(self):
+        with tempfile.TemporaryDirectory(prefix="scope-managed-runtime-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            write(repo, ".gitignore", "codex_artifact/\ncodex_context/\n")
+            git(repo, "add", ".gitignore")
+            git(repo, "commit", "-m", "ignore managed runtime roots")
+            write(repo, "codex_artifact/old.log", "pre-task evidence\n")
+            write(repo, "codex_context/old.json", "{}\n")
+
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            excluded = set(
+                session["scope_baseline"]["excluded_volatile_ignored_paths"]
+            )
+            self.assertIn("codex_artifact/old.log", excluded)
+            self.assertIn("codex_context/old.json", excluded)
+
+            write(repo, "codex_artifact/new.log", "task evidence\n")
+            write(repo, "codex_context/new.json", "{}\n")
+            result = guard.audit_diff(
+                session["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(result["status"], "in_scope")
+            self.assertEqual(result["actual_changed_files"], [])
+
+            protected = guard.create_session(
+                repo,
+                contract(no_touch=["codex_artifact"]),
+                session_root=sessions,
+            )
+            write(repo, "codex_artifact/blocked.log", "must be detected\n")
+            blocked = guard.audit_diff(
+                protected["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(blocked["status"], "blocked")
+            self.assertEqual(blocked["reason"], "no_touch_violation")
+            self.assertEqual(blocked["no_touch_files"], ["codex_artifact/blocked.log"])
+
+    def test_legacy_pruned_hard_boundary_fails_closed_without_fingerprint(self):
+        with tempfile.TemporaryDirectory(prefix="scope-legacy-volatile-") as temp:
+            root = Path(temp)
+            repo = root / "repo"
+            init_repository(repo)
+            write(repo, ".gitignore", "codex_artifact/\n")
+            git(repo, "add", ".gitignore")
+            git(repo, "commit", "-m", "ignore managed artifacts")
+            write(repo, "codex_artifact/old.log", "pre-task evidence\n")
+            scope_contract = contract(no_touch=["codex_artifact"])
+            baseline = guard.git_scope.capture_git_snapshot(
+                repo, scope_contract=scope_contract
+            )
+            session = {
+                "repository_root": str(repo.resolve()),
+                "baseline_head_sha": baseline["head_sha"],
+                "baseline_branch": baseline["branch"],
+                "scope_baseline": baseline,
+                "scope_contract": scope_contract,
+            }
+            baseline["file_states"].pop("codex_artifact/old.log")
+            baseline["ignored_files"].remove("codex_artifact/old.log")
+            baseline["preexisting_dirty_files"].remove("codex_artifact/old.log")
+            baseline["audit_coverage"] = {
+                **baseline["audit_coverage"],
+                "ignored_volatile": "excluded_by_policy",
+                "volatile_ignored_segments": ["codex_artifact"],
+            }
+
+            changed = guard.git_scope.calculate_actual_diff(session)
+            self.assertEqual(
+                changed["actual_changed_files"], ["codex_artifact/old.log"]
+            )
+            boundary = guard.evaluate_scope_lock(
+                {
+                    **contract(no_touch=["codex_artifact"]),
+                    "actual_changed_files": changed["actual_changed_files"],
+                }
+            )
+            self.assertEqual(boundary["reason"], "no_touch_violation")
+
+    def test_status_only_tracked_entry_is_not_an_actual_git_diff(self):
+        with tempfile.TemporaryDirectory(prefix="scope-status-only-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            for field, kind in (("unstaged_files", "unstaged"), ("staged_files", "staged")):
+                live = guard.git_scope.capture_git_snapshot(repo)
+                live[field] = ["src/a.py"]
+                live["preexisting_dirty_files"] = ["src/a.py"]
+                live["file_states"] = {
+                    "src/a.py": guard.git_scope._file_state(
+                        repo, "src/a.py", kind=kind
+                    )
+                }
+                with mock.patch.object(
+                    guard.git_scope, "capture_git_snapshot", return_value=live
+                ):
+                    result = guard.audit_diff(
+                        session["scope_session_id"], session_root=sessions
+                    )
+                self.assertEqual(result["status"], "in_scope")
+                self.assertEqual(result["actual_changed_files"], [])
+
+            write(repo, "src/a.py", "value = 2\n")
+            git(repo, "add", "src/a.py")
+            persisted = guard.git_scope.load_scope_session(
+                session["scope_session_id"], sessions
+            )
+            staged = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(staged["actual_changed_files"], ["src/a.py"])
+
+            write(repo, "notes.txt", "untracked task file\n")
+            untracked = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(
+                set(untracked["actual_changed_files"]), {"src/a.py", "notes.txt"}
+            )
+
+    def test_unrelated_final_classification_blocks(self):
+        result = guard.evaluate_scope_lock(
+            {
+                **contract(),
+                "actual_changed_files": ["docs/unrelated.md"],
+                "change_scope_map": [
+                    {"file": "docs/unrelated.md", "reason": "unrelated_change"}
+                ],
+            }
         )
-        != 1
-    ):
-        problems.append(
-            "a trusted decision resolved before Scope Session creation "
-            "was not bound to the initial contract"
-        )
-    guard.git_scope.close_scope_session(
-        predecision_session,
-        predecision_sessions,
-    )
+        self.assertEqual(result["reason"], "unrelated_change")
 
-    legacy_repo = root / "legacy-semantic-contract"
-    legacy_sessions = root / "legacy-semantic-sessions"
-    repository(legacy_repo)
-    legacy_created = guard.create_session(
-        legacy_repo,
-        contract(),
-        session_root=legacy_sessions,
-    )
-    if legacy_created.get("status") != "in_scope":
-        problems.append("legacy Scope Contract stopped being readable")
-    else:
-        guard.git_scope.close_scope_session(
-            guard.git_scope.load_scope_session(
-                legacy_created["scope_session_id"],
-                legacy_sessions,
-            ),
-            legacy_sessions,
-        )
+    def test_dirty_file_can_be_modified_repeatedly_without_waiver(self):
+        with tempfile.TemporaryDirectory(prefix="scope-dirty-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            write(repo, "src/a.py", "value = 2\n")
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            for value in (3, 4, 5):
+                write(repo, "src/a.py", f"value = {value}\n")
+            result = guard.audit_diff(
+                session["scope_session_id"],
+                change_scope_map=[{"file": "src/a.py", "reason": "requested_change"}],
+                session_root=sessions,
+            )
+            self.assertEqual(result["status"], "in_scope")
+            self.assertNotIn("dirty_patch_user_confirmation_required", result)
+            self.assertIn("src/a.py", result["preexisting_dirty_files"])
+            self.assertIn("src/a.py", result["task_changed_files"])
 
-    bypass_contract = deepcopy(expanded_contract)
-    bypass_contract["resolved_decisions"] = []
-    bypass = guard.create_session(
-        repo,
-        bypass_contract,
-        session_root=root / "decision-bound-other-sessions",
-        task_interaction_id=task_id,
-    )
-    if (
-        bypass.get("status") != "blocked"
-        or bypass.get("reason") != "existing_scope_session_requires_update"
-        or bypass.get("scope_session_id") != session_id
-    ):
-        problems.append("a new Session bypassed the existing Scope Session")
+    def test_same_repository_allows_independent_sessions(self):
+        with tempfile.TemporaryDirectory(prefix="scope-parallel-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            one = guard.create_session(repo, contract(), session_root=sessions)
+            two = guard.create_session(repo, contract(), session_root=sessions)
+            self.assertEqual(one["status"], "active")
+            self.assertEqual(two["status"], "active")
+            self.assertNotEqual(one["scope_session_id"], two["scope_session_id"])
 
-    guard.git_scope.close_scope_session(
-        guard.git_scope.load_scope_session(session_id, sessions),
-        sessions,
-    )
+    def test_concrete_active_write_paths_serialize_only_on_overlap(self):
+        with tempfile.TemporaryDirectory(prefix="scope-write-conflict-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            one = guard.create_session(repo, contract(), session_root=sessions)
+            two = guard.create_session(repo, contract(), session_root=sessions)
 
+            first = guard.register_active_writes(
+                one["scope_session_id"],
+                {"write_paths": ["src/a.py"]},
+                session_root=sessions,
+            )
+            disjoint = guard.register_active_writes(
+                two["scope_session_id"],
+                {"write_paths": ["src/support.py"]},
+                session_root=sessions,
+            )
+            overlap = guard.register_active_writes(
+                two["scope_session_id"],
+                {"write_paths": ["src/a.py"]},
+                session_root=sessions,
+            )
 
-def main() -> int:
-    problems: list[str] = []
-    skips: list[str] = []
-    guard = load(SCOPE_GUARD, "scope_guard_contract_test")
-    schema = json.loads(
-        (SCOPE_DIR / "scope-contract.schema.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    semantic_fields = {
-        "scope_semantics_version",
-        "primary_output",
-        "in_scope",
-        "out_of_scope",
-        "constraints",
-        "assumptions",
-        "excluded_write_paths",
-    }
-    if not semantic_fields <= set(schema.get("properties") or {}):
-        problems.append("Scope Contract schema lost optional semantic fields")
-    scenario_tests(guard, problems)
-    with tempfile.TemporaryDirectory(prefix="scope-lock-contract-") as temporary:
-        temporary_root = Path(temporary)
-        git_session_tests(guard, temporary_root, problems, skips)
-        decision_bound_scope_update_tests(guard, temporary_root, problems)
+            self.assertEqual(first["status"], "write_set_registered")
+            self.assertEqual(disjoint["status"], "write_set_registered")
+            self.assertEqual(overlap["status"], "path_conflict")
+            self.assertEqual(overlap["action"], "serialize")
+            self.assertNotIn("user_confirmation_required", overlap)
+            self.assertNotIn("write_authorization", overlap)
+            self.assertNotIn("expected_write_paths", overlap)
 
-    for name in ("scope_guard.py", "git_scope.py"):
-        canonical = SCOPE_DIR / name
-        deployed = RUNTIME_SCOPE_DIR / name
-        if not deployed.is_file() or hashlib.sha256(canonical.read_bytes()).digest() != (
-            hashlib.sha256(deployed.read_bytes()).digest()
+            released = guard.unregister_active_writes(
+                one["scope_session_id"], {}, session_root=sessions
+            )
+            self.assertEqual(released["status"], "write_set_released")
+            after_release = guard.register_active_writes(
+                two["scope_session_id"],
+                {"write_paths": ["src/a.py"]},
+                session_root=sessions,
+            )
+            self.assertEqual(after_release["status"], "write_set_registered")
+
+    def test_active_write_lease_expires_and_closed_session_releases(self):
+        with tempfile.TemporaryDirectory(prefix="scope-write-lease-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            expiring = guard.create_session(repo, contract(), session_root=sessions)
+            successor = guard.create_session(repo, contract(), session_root=sessions)
+            lease = guard.register_active_writes(
+                expiring["scope_session_id"],
+                {
+                    "write_paths": ["src/leased.py"],
+                    "owner_identity": "owner-expiring",
+                    "lease_seconds": 300,
+                },
+                session_root=sessions,
+            )
+            self.assertEqual(lease["active_write_lease"]["owner_identity"], "owner-expiring")
+            self.assertTrue(lease["active_write_lease"]["expires_at"])
+            live_conflict = guard.register_active_writes(
+                successor["scope_session_id"],
+                {"write_paths": ["src/leased.py"], "owner_identity": "owner-successor"},
+                session_root=sessions,
+            )
+            self.assertEqual(live_conflict["status"], "path_conflict")
+            expiring_record = guard.git_scope.load_scope_session(
+                expiring["scope_session_id"], sessions
+            )
+            expiring_record["active_write_leases"][0]["expires_at"] = (
+                "2000-01-01T00:00:00Z"
+            )
+            guard.git_scope.update_scope_session(expiring_record, sessions)
+            reclaimed = guard.register_active_writes(
+                successor["scope_session_id"],
+                {"write_paths": ["src/leased.py"], "owner_identity": "owner-successor"},
+                session_root=sessions,
+            )
+            self.assertEqual(reclaimed["status"], "write_set_registered")
+
+            closing = guard.create_session(repo, contract(), session_root=sessions)
+            after_close = guard.create_session(repo, contract(), session_root=sessions)
+            guard.register_active_writes(
+                closing["scope_session_id"],
+                {"write_paths": ["src/closed.py"]},
+                session_root=sessions,
+            )
+            record = guard.git_scope.load_scope_session(closing["scope_session_id"], sessions)
+            guard.git_scope.close_scope_session(record, sessions)
+            acquired = guard.register_active_writes(
+                after_close["scope_session_id"],
+                {"write_paths": ["src/closed.py"]},
+                session_root=sessions,
+            )
+            self.assertEqual(acquired["status"], "write_set_registered")
+
+    def test_head_change_is_automatically_reconciled(self):
+        with tempfile.TemporaryDirectory(prefix="scope-head-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            write(repo, "src/support.py", "support = True\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "support")
+            result = guard.audit_diff(
+                session["scope_session_id"],
+                change_scope_map=[
+                    {
+                        "file": "src/support.py",
+                        "reason": "required_support",
+                        "rationale": "same-task call-chain support",
+                    }
+                ],
+                session_root=sessions,
+            )
+            self.assertEqual(result["status"], "in_scope")
+            self.assertTrue(result["head_reconciled"])
+            self.assertEqual(result["head_reconciliation"], "fast_forward")
+            self.assertIn("src/support.py", result["actual_changed_files"])
+
+    def test_divergent_branch_drift_is_unverified_not_automatic_support(self):
+        with tempfile.TemporaryDirectory(prefix="scope-divergent-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            git(repo, "branch", "other")
+            write(repo, "src/main.py", "main = True\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "main work")
+            session = guard.create_session(repo, contract(), session_root=sessions)
+
+            git(repo, "switch", "other")
+            write(repo, "src/other.py", "other = True\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "other work")
+            result = guard.audit_diff(
+                session["scope_session_id"],
+                phase="final",
+                session_root=sessions,
+            )
+
+            self.assertEqual(result["status"], "unverified")
+            self.assertFalse(result["session_closed"])
+            self.assertEqual(result["head_reconciliation"], "branch_changed")
+            self.assertFalse(result["head_reconciled"])
+            self.assertFalse(result["automatic_support_classification_allowed"])
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    session["scope_session_id"], sessions
+                )["status"],
+                "active",
+            )
+            self.assertIn("src/other.py", result["suspicious_changed_files"])
+            self.assertNotIn(
+                "src/other.py",
+                [
+                    item["file"]
+                    for item in result["change_scope_map"]
+                    if item.get("reason") == "required_support"
+                ],
+            )
+
+    def test_same_commit_branch_switch_is_unverified(self):
+        with tempfile.TemporaryDirectory(prefix="scope-same-head-branch-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            git(repo, "branch", "other")
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            git(repo, "switch", "other")
+            result = guard.audit_diff(session["scope_session_id"], session_root=sessions)
+            self.assertEqual(result["status"], "unverified")
+            self.assertEqual(result["head_reconciliation"], "branch_changed")
+            self.assertFalse(result["automatic_support_classification_allowed"])
+
+    def test_contract_can_evolve_without_receipt_or_freeze(self):
+        with tempfile.TemporaryDirectory(prefix="scope-update-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            write(repo, "src/a.py", "value = 2\n")
+            updated = guard.update_session(
+                session["scope_session_id"],
+                contract(expected_write_paths=["src/a.py", "src/support.py"]),
+                session_root=sessions,
+            )
+            self.assertEqual(updated["status"], "scope_session_updated")
+            self.assertNotIn("user_confirmation_required", updated)
+
+    def test_removed_authorization_apis_and_schema_fields_are_absent(self):
+        for symbol in ("authorize_dirty_waiver", "authorize_expansion", "authorize_path"):
+            self.assertFalse(hasattr(guard, symbol))
+        schema = json.loads((SCOPE / "scope-contract.schema.json").read_text(encoding="utf-8"))
+        properties = schema["properties"]
+        for field in (
+            "authorized_dirty_files",
+            "authorized_dirty_file_reason",
+            "authorized_scope_expansions",
+            "resolved_decisions",
+            "change_budget",
         ):
-            problems.append(f"{name}: canonical/runtime hash mismatch")
-
-    loader = load(LOADER, "scope_lock_loader_test")
-    expected_direct_routes = {
-        "healthcheck",
-        "bugfix",
-        "code-analysis",
-        "direct-task",
-        "takeover",
-        "direct-execution",
-    }
-    if loader.DIRECT_ROUTES != expected_direct_routes:
-        problems.append(
-            "Direct route set mismatch: "
-            f"expected={sorted(expected_direct_routes)!r}, "
-            f"actual={sorted(loader.DIRECT_ROUTES)!r}"
-        )
-    for route in sorted(expected_direct_routes):
-        result = loader.command_route(ROOT / "wuyong-task-wizard", route)
-        if result.get("status") != "PASS":
-            problems.append(f"{route}: Direct route resolution failed")
-        if result.get("records") != []:
-            problems.append(f"{route}: Direct Execution loaded routed Modules")
-        if result.get("loaded_module_count") != 0 or result.get("module_bodies_loaded") != 0:
-            problems.append(f"{route}: Direct Execution did not preserve zero Module load")
-
-    for route in ("managed-workflow", "project-resume", "resume"):
-        result = loader.command_route(ROOT / "wuyong-task-wizard", route)
-        loaded = {
-            str(record.get("module_id") or "")
-            for record in result.get("records", [])
-            if isinstance(record, dict)
-        }
-        if result.get("status") != "PASS":
-            problems.append(f"{route}: managed route resolution failed")
-        if loaded != {"wuyong-task-context"}:
-            problems.append(
-                f"{route}: expected only wuyong-task-context; found {sorted(loaded)!r}"
-            )
-        if result.get("loaded_module_count") != 1 or result.get("module_bodies_loaded") != 1:
-            problems.append(f"{route}: Task Context body load count must be exactly one")
-
-    registry_validation = loader.validate_registry(ROOT / "wuyong-task-wizard")
-    if registry_validation.get("status") != "PASS":
-        problems.append(
-            "internal Module registry validation failed: "
-            f"{registry_validation.get('problems', [])!r}"
-        )
-
-    if problems:
-        print("Wizard Scope Lock contract test: FAIL")
-        for problem in problems:
-            print(f"- {problem}")
-        return 1
-    for skipped in skips:
-        print(f"SKIP: {skipped}")
-    if skips:
-        print(f"Wizard Scope Lock contract test: PASS ({len(skips)} SKIP)")
-    else:
-        print("Wizard Scope Lock contract test: PASS")
-    return 0
+            self.assertNotIn(field, properties)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    unittest.main(verbosity=2)

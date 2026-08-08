@@ -1,0 +1,752 @@
+{
+  "after": {
+    "decision_receipt_fields": {
+      "line_count": 0,
+      "occurrence_count": 0,
+      "path_count": 0,
+      "paths": []
+    },
+    "desktop_input_confirmation_rules": {
+      "line_count": 2,
+      "occurrence_count": 2,
+      "path_count": 1,
+      "paths": [
+        "wuyong-business-map/scripts/frontend_business_semantics_validate.py"
+      ]
+    },
+    "dirty_patch_gate_lines": {
+      "line_count": 0,
+      "occurrence_count": 0,
+      "path_count": 0,
+      "paths": []
+    },
+    "hard_block_rules": {
+      "line_count": 5,
+      "occurrence_count": 5,
+      "path_count": 4,
+      "paths": [
+        "docs/project-map/CODE_LOGIC_MAP.md",
+        "wuyong-business-map/references/frontend-business-semantics.md",
+        "wuyong-business-map/scripts/frontend_business_semantics_validate.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md"
+      ]
+    },
+    "mandatory_project_map_loads": {
+      "line_count": 0,
+      "occurrence_count": 0,
+      "path_count": 0,
+      "paths": []
+    },
+    "needs_user_decision_paths": {
+      "line_count": 50,
+      "occurrence_count": 50,
+      "path_count": 28,
+      "paths": [
+        "AGENTS.md",
+        "WUYONG_SKILL_CLUSTER.md",
+        "docs/project-map/CODE_LOGIC_MAP.md",
+        "scripts/human_ownership_gate.py",
+        "scripts/wuyong_route_engine.py",
+        "tools.md",
+        "wuyong-business-map/scripts/business_kb_bootstrap.py",
+        "wuyong-task-wizard/SKILL.md",
+        "wuyong-task-wizard/internal-modules/registry.json",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/README.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/careful-freeze-modes.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/shell-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/tool.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/decision-request-template.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision-template.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision.schema.json",
+        "wuyong-task-wizard/internal-modules/wuyong-task-context/README.md",
+        "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/runner_primitives.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/worktree_adapter.py",
+        "wuyong-workflow-runtime/scripts/autonomous_loop.py",
+        "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py",
+        "wuyong-workflow-runtime/templates/autonomous-loop-state.schema.json",
+        "wuyong-workflow-runtime/templates/wizard-workflow-intent.schema.json"
+      ]
+    },
+    "ordinary_local_actions_requiring_confirmation": {
+      "line_count": 2,
+      "occurrence_count": 2,
+      "path_count": 1,
+      "paths": [
+        "wuyong-business-map/scripts/frontend_business_semantics_validate.py"
+      ]
+    },
+    "scope_prewrite_authorization_apis": {
+      "line_count": 0,
+      "occurrence_count": 0,
+      "path_count": 0,
+      "paths": []
+    },
+    "verification_host_capability_requirements": {
+      "line_count": 0,
+      "occurrence_count": 0,
+      "path_count": 0,
+      "paths": []
+    }
+  },
+  "audited_gate_outcomes": [
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-DIRTY-WAIVER"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-DIRTY-PRESERVE"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-PATH-AUTH"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-EXPANSION"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-MATERIAL"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-CHANGE-BUDGET"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-CONTRACT-FREEZE"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-DECISION-BINDING"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-CLAIM-MISMATCH"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-PREMAP"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-SINGLETON"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-HEAD-DRIFT"
+    },
+    {
+      "decision": "keep",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-SESSION-CAS"
+    },
+    {
+      "decision": "keep",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-TRUE-BOUNDARY"
+    },
+    {
+      "decision": "keep",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "SC-ACTUAL-DIFF"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "DG-PERSISTENT"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "DG-QUESTION-FORM"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "DG-INTERACTION-BUDGET"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VG-SCOPE-PROJECTION"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-PATH-ACL"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-RESUME-GATE"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-GENERIC-CONFIRM"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-KNOWLEDGE-CONTEXT"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-BRANCH-SWITCH"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-DESTRUCTIVE-GIT"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-DESTRUCTIVE-SHELL-RECEIPT"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-GUI-TOKEN"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-PROCESS-HARD-BLOCK"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-BROWSER-STATE"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-ROUTE-DUPLICATE"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "EXEC-LOCAL-COMMAND"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "EXEC-PROCESS-RECEIPT"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-REQUEST-CONFIRM"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-ACTION-RECEIPT"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-EXT-BLACKLIST"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-MANUAL-DOWNLOAD"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-ALREADY-RUNNING"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-EXTERNAL-BLANKET"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-RIGHTCLICK-GAP"
+    },
+    {
+      "decision": "keep",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CHROME-CREDENTIAL"
+    },
+    {
+      "decision": "keep",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "POL-TRUE-BOUNDARIES"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-OPAQUE-COMMAND"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-OPAQUE-ROUTE"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-HOST-REVIEW-RECEIPT"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-EXIT-ORACLE"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-TRUNCATION"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-DIFF-MUTATION"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-DIFF-HASH"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-CLAIM-EQUALITY"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "VER-MAPPING-FORMALISM"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "WF-FIXED-STOP"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "RES-MULTIPLE"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "RES-INVALID-INVENTORY"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "RES-WORKSPACE-DRIFT"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CTX-WRITE-CONFIRM"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CODE-SCAN-AUTH"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "CODE-WRITE-AUTH"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "BUS-PROPOSAL-ONLY"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "BUS-BOOTSTRAP-BLOCK"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "BUS-GUI-MANUAL"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "INIT-SPLIT-GRANTS"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "INIT-MATERIAL-AUTH"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "INIT-MARKER"
+    },
+    {
+      "decision": "simplify",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "INIT-OWNED-DRIFT"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "DOC-MAP-PRELOAD"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "DOC-MAP-CHANGELOG"
+    },
+    {
+      "decision": "remove",
+      "final_blocks_execution": false,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "DOC-STALE-ROUTER"
+    },
+    {
+      "decision": "keep",
+      "final_blocks_execution": true,
+      "final_ordinary_confirmation_required": false,
+      "gate_id": "KEEP-OPEN-TEST"
+    }
+  ],
+  "before": {
+    "decision_receipt_fields": {
+      "line_count": 172,
+      "occurrence_count": 220,
+      "path_count": 9,
+      "paths": [
+        "scripts/wuyong_route_engine.py",
+        "wuyong-task-wizard/internal-runtime/decision-gate/README.md",
+        "wuyong-task-wizard/internal-runtime/decision-gate/decision-session.schema.json",
+        "wuyong-task-wizard/internal-runtime/decision-gate/decision_gate.py",
+        "wuyong-task-wizard/internal-runtime/decision-gate/task_bound_gate.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/README.md",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope-contract.schema.json",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py"
+      ]
+    },
+    "desktop_input_confirmation_rules": {
+      "line_count": 7,
+      "occurrence_count": 8,
+      "path_count": 7,
+      "paths": [
+        "wuyong-business-map/SKILL.md",
+        "wuyong-business-map/references/frontend-business-semantics.md",
+        "wuyong-business-map/scripts/frontend_business_semantics_validate.py",
+        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md",
+        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/allowed-actions.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/browser-tmux-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py"
+      ]
+    },
+    "dirty_patch_gate_lines": {
+      "line_count": 207,
+      "occurrence_count": 384,
+      "path_count": 17,
+      "paths": [
+        "scripts/verification_deployed_copy_check.py",
+        "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/task_scope_review.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/README.md",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/git_scope.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/trusted_command_runner.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/README.md",
+        "wuyong-task-wizard/internal-runtime/scope-lock/git_scope.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope-contract.schema.json",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/verification/README.md",
+        "wuyong-task-wizard/internal-runtime/verification/verification-evidence-template.json",
+        "wuyong-task-wizard/internal-runtime/verification/verification-evidence.schema.json",
+        "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract-template.json",
+        "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json"
+      ]
+    },
+    "hard_block_rules": {
+      "line_count": 28,
+      "occurrence_count": 29,
+      "path_count": 6,
+      "paths": [
+        "wuyong-business-map/SKILL.md",
+        "wuyong-business-map/references/frontend-business-semantics.md",
+        "wuyong-business-map/scripts/frontend_business_semantics_validate.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py"
+      ]
+    },
+    "mandatory_project_map_loads": {
+      "line_count": 1,
+      "occurrence_count": 2,
+      "path_count": 1,
+      "paths": [
+        "AGENTS.md"
+      ]
+    },
+    "needs_user_decision_paths": {
+      "line_count": 88,
+      "occurrence_count": 91,
+      "path_count": 37,
+      "paths": [
+        "AGENTS.md",
+        "WUYONG_SKILL_CLUSTER.md",
+        "docs/project-map/BUSINESS_FUNCTION_MAP.md",
+        "docs/project-map/CODE_LOGIC_MAP.md",
+        "scripts/human_ownership_gate.py",
+        "scripts/wuyong_route_engine.py",
+        "tools.md",
+        "wuyong-task-wizard/SKILL.md",
+        "wuyong-task-wizard/internal-modules/registry.json",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/README.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/careful-freeze-modes.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/path-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/shell-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/tool.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/decision-request-template.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision-template.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision.schema.json",
+        "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/task_scope_review.py",
+        "wuyong-task-wizard/internal-runtime/decision-gate/README.md",
+        "wuyong-task-wizard/internal-runtime/decision-gate/decision-session.schema.json",
+        "wuyong-task-wizard/internal-runtime/decision-gate/decision_gate.py",
+        "wuyong-task-wizard/internal-runtime/decision-gate/task_bound_gate.py",
+        "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/aiskill/runtime_bridge.py",
+        "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/executor.py",
+        "wuyong-task-wizard/internal-runtime/execution-adapter/templates/work-unit.schema.json",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/runner_primitives.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/worktree_adapter.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/README.md",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py",
+        "wuyong-workflow-runtime/scripts/autonomous_loop.py",
+        "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py",
+        "wuyong-workflow-runtime/templates/autonomous-loop-state.schema.json",
+        "wuyong-workflow-runtime/templates/wizard-workflow-intent.schema.json"
+      ]
+    },
+    "ordinary_local_actions_requiring_confirmation": {
+      "line_count": 15,
+      "occurrence_count": 19,
+      "path_count": 8,
+      "paths": [
+        "wuyong-business-map/SKILL.md",
+        "wuyong-business-map/references/frontend-business-semantics.md",
+        "wuyong-business-map/scripts/frontend_business_semantics_validate.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/browser-tmux-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/shell-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/tool.py"
+      ]
+    },
+    "scope_prewrite_authorization_apis": {
+      "line_count": 138,
+      "occurrence_count": 146,
+      "path_count": 15,
+      "paths": [
+        "docs/project-map/CODE_LOGIC_MAP.md",
+        "scripts/verification_deployed_copy_check.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/path-policy.md",
+        "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/task_scope_review.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/README.md",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/git_scope.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/trusted_command_runner.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/README.md",
+        "wuyong-task-wizard/internal-runtime/scope-lock/git_scope.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope-contract.schema.json",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/verification/README.md"
+      ]
+    },
+    "verification_host_capability_requirements": {
+      "line_count": 2,
+      "occurrence_count": 2,
+      "path_count": 1,
+      "paths": [
+        "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md"
+      ]
+    }
+  },
+  "measurement_scope": {
+    "excluded_files": [
+      "docs/project-map/CHANGELOG.md"
+    ],
+    "excluded_prefixes": [
+      "codexmgr/",
+      "external-projects/",
+      "output/",
+      "reports/",
+      "test/",
+      "upstream-audits/"
+    ],
+    "logical_source_preference": ".source over protected runtime counterpart",
+    "raw_token_caveat": "diagnostic only; active anti-regression validators may retain deprecated vocabulary without enforcing a gate",
+    "semantic_count_unit": "the same 68 curated audit gate records before and after; final booleans are explicit in audited_gate_outcomes",
+    "test_path_policy": "exclude exact test/tests/selftest/selftests directories and test/tests/selftest/run-named files"
+  },
+  "retained_hard_boundary_groups": [
+    "scope-session-cas-and-integrity",
+    "repository-boundary-and-no-touch",
+    "force-push-pr-new-branch-secret-production-payment-irreversible-policy",
+    "chrome-raw-credential-boundary",
+    "opentest-autotest-browser-launch-prohibition",
+    "destructive-git-content-loss-boundary",
+    "destructive-shell-broad-target-boundary",
+    "unrequested-external-browser-mutation-boundary",
+    "unknown-non-idempotent-workflow-outcome"
+  ],
+  "schema_version": "wuyong-conservative-gate-metrics/v1",
+  "semantic_summary": {
+    "decision_receipt_fields": {
+      "after": 0,
+      "before": 220
+    },
+    "desktop_input_confirmation_rules": {
+      "after": 0,
+      "before": 5
+    },
+    "dirty_patch_gate_lines": {
+      "after": 0,
+      "before": 207
+    },
+    "hard_block_rules": {
+      "after": 26,
+      "before": 66
+    },
+    "mandatory_project_map_loads": {
+      "after": 0,
+      "before": 2
+    },
+    "needs_user_decision_paths": {
+      "after": 28,
+      "before": 37
+    },
+    "ordinary_local_actions_requiring_confirmation": {
+      "after": 0,
+      "before": 34
+    },
+    "scope_prewrite_authorization_apis": {
+      "after": 0,
+      "before": 146
+    },
+    "verification_host_capability_requirements": {
+      "after": 0,
+      "before": 3
+    }
+  },
+  "starting_commit": "815eadd004171af41220b8a63c3f71cb6cd8f1e2",
+  "target_zero_confirmations": [
+    "ordinary_local_reversible",
+    "dirty_patch",
+    "necessary_supporting_file",
+    "existing_branch_switch",
+    "test_build",
+    "execution_adapter_owned_process_stop",
+    "ordinary_browser_input",
+    "code_map_project_local_write",
+    "business_map_project_local_write",
+    "task_init_project_local_write"
+  ]
+}

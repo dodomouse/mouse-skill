@@ -6,7 +6,7 @@
 
 ## Known Roots
 
-## Allowed Paths
+## Repository Root And Initial Path Hints
 
 ## No-Touch Paths
 

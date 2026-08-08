@@ -1,5 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "policy_evaluation": {
+      "additionalProperties": false,
+      "description": "Serialized diagnostic Policy request. Ordinary decisions are recomputed; true-risk authority exists only in the host's same-process canonical Policy registry. Caller-supplied results or authorization context are never authoritative.",
+      "properties": {
+        "adapter_capability": {"minLength": 1, "type": "string"},
+        "request": {"type": "object"},
+        "result": {"type": "object"}
+      },
+      "required": ["adapter_capability", "request"],
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "allOf": [
     {
@@ -84,7 +97,7 @@
               },
               {
                 "required": [
-                  "pid_file"
+                  "process_record"
                 ]
               }
             ]
@@ -210,7 +223,7 @@
                   },
                   {
                     "required": [
-                      "pid_file"
+                      "process_record"
                     ]
                   },
                   {
@@ -307,6 +320,8 @@
       "type": "boolean"
     },
     "allow_shell": {
+      "deprecated": true,
+      "description": "Compatibility hint only; an ordinary current-task command string no longer requires a policy receipt.",
       "type": "boolean"
     },
     "allow_sensitive_env": {
@@ -314,12 +329,6 @@
     },
     "allow_sensitive_headers": {
       "type": "boolean"
-    },
-    "approved_capabilities": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
     },
     "depends_on": {
       "items": {
@@ -332,6 +341,7 @@
       "type": "string"
     },
     "execution_risk": {
+      "description": "Advisory verification signal; local reversible values do not gate execution.",
       "enum": [
         "unspecified",
         "readonly",
@@ -363,31 +373,6 @@
     },
     "params": {
       "additionalProperties": true,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "command": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "command"
-            ]
-          },
-          "then": {
-            "properties": {
-              "allow_shell": {
-                "const": true,
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "allow_shell"
-            ]
-          }
-        }
-      ],
       "properties": {
         "allowed_domains": {
           "items": {
@@ -417,6 +402,8 @@
           "type": "boolean"
         },
         "allow_shell": {
+          "deprecated": true,
+          "description": "Compatibility hint only; command strings are ordinary task-authorized execution.",
           "type": "boolean"
         },
         "allow_sensitive_env": {
@@ -424,12 +411,6 @@
         },
         "allow_sensitive_headers": {
           "type": "boolean"
-        },
-        "approved_capabilities": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         },
         "artifact_root": {
           "type": "string"
@@ -475,6 +456,7 @@
           "type": "array"
         },
         "execution_risk": {
+          "description": "Advisory verification signal; local reversible values do not gate execution.",
           "enum": [
             "unspecified",
             "readonly",
@@ -533,49 +515,10 @@
         "pid_file": {
           "type": "string"
         },
-        "pid_file_source": {
-          "enum": [
-            "runtime_execution_start_process"
-          ],
-          "type": "string"
-        },
-        "policy_decision": {
-          "additionalProperties": true,
-          "properties": {
-            "approved_capabilities": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "capabilities": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "decision_id": {
-              "type": "string"
-            },
-            "status": {
-              "enum": [
-                "approved",
-                "blocked",
-                "needs_user_decision",
-                "not_required"
-              ],
-              "type": "string"
-            }
-          },
-          "type": "object"
-        },
-        "policy_decision_status": {
-          "enum": [
-            "approved",
-            "blocked",
-            "needs_user_decision",
-            "not_required"
-          ],
+        "policy_evaluation": {"$ref": "#/$defs/policy_evaluation"},
+        "policy_evaluations": {"items": {"$ref": "#/$defs/policy_evaluation"}, "type": "array"},
+        "process_record": {
+          "description": "Evidence projection emitted by start_process. The adapter authorizes ownership only from its trusted same-process registry and live OS identity; this path cannot grant authority.",
           "type": "string"
         },
         "resolve_host_for_network_policy": {
@@ -599,6 +542,10 @@
           },
           "type": "array"
         },
+        "task_identity": {
+          "minLength": 1,
+          "type": "string"
+        },
         "target_url": {
           "type": "string"
         },
@@ -619,45 +566,8 @@
     "planner_source_work_unit_id": {
       "type": "string"
     },
-    "policy_decision": {
-      "additionalProperties": true,
-      "properties": {
-        "approved_capabilities": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "capabilities": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "decision_id": {
-          "type": "string"
-        },
-        "status": {
-          "enum": [
-            "approved",
-            "blocked",
-            "needs_user_decision",
-            "not_required"
-          ],
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "policy_decision_status": {
-      "enum": [
-        "approved",
-        "blocked",
-        "needs_user_decision",
-        "not_required"
-      ],
-      "type": "string"
-    },
+    "policy_evaluation": {"$ref": "#/$defs/policy_evaluation"},
+    "policy_evaluations": {"items": {"$ref": "#/$defs/policy_evaluation"}, "type": "array"},
     "resource_class": {
       "type": "string"
     },
@@ -677,6 +587,10 @@
       "type": "string"
     },
     "target": {
+      "type": "string"
+    },
+    "task_identity": {
+      "minLength": 1,
       "type": "string"
     },
     "verification_hint": {

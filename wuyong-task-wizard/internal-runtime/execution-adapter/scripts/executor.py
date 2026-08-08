@@ -20,11 +20,11 @@ SUPPORTED_ACTIONS = set(aiskill.runtime_bridge.SUPPORTED_ACTIONS)
 ACTION_PARAM_REQUIREMENTS: dict[str, list[tuple[str, ...]]] = {
     "execute_command": [("artifact_root",), ("command", "argv")],
     "start_process": [("artifact_root",), ("command", "argv")],
-    "stop_process": [("pid", "pid_file")],
+    "stop_process": [("pid", "process_record")],
     "call_api": [("artifact_root",), ("url", "target_url"), ("allowed_domains",)],
     "trigger_workflow": [("artifact_root",), ("command", "argv", "url", "target_url")],
     "observe_ui": [("artifact_root",), ("url",), ("allowed_domains",)],
-    "observe_backend": [("artifact_root",), ("pid", "pid_file", "url")],
+    "observe_backend": [("artifact_root",), ("pid", "process_record", "url")],
     "collect_logs": [("artifact_root",), ("log_paths",), ("allowed_paths",)],
 }
 POLICY_GATED_FLAGS = (
@@ -35,10 +35,8 @@ POLICY_GATED_FLAGS = (
     "allow_sensitive_headers",
     "allow_localhost",
     "allow_private_network",
-    "allow_shell",
 )
 VALID_INHERIT_ENV = {"safe", "none", "full"}
-READONLY_EXECUTION_RISKS = {"", "unspecified", "readonly", "read_only", "test", "selftest"}
 BROAD_ALLOWED_DOMAINS = set(getattr(aiskill.runtime_bridge, "BROAD_ALLOWED_DOMAINS", set()))
 
 
@@ -103,45 +101,8 @@ def string_list(value: Any) -> list[str]:
     return [str(value)] if str(value) else []
 
 
-def normalize_policy_status(status: Any) -> str:
-    return str(status or "").strip().lower().replace("-", "_")
-
-
-def policy_status(work_unit: dict[str, Any], params: dict[str, Any]) -> str:
-    candidates: list[str] = []
-    for source in (params, work_unit):
-        decision = source.get("policy_decision") if isinstance(source, dict) else None
-        if isinstance(decision, dict):
-            status = normalize_policy_status(decision.get("status"))
-            if status:
-                candidates.append(status)
-        status = normalize_policy_status(source.get("policy_decision_status")) if isinstance(source, dict) else ""
-        if status:
-            candidates.append(status)
-    for status in ("blocked", "needs_user_decision"):
-        if status in candidates:
-            return status
-    for status in ("approved", "not_required"):
-        if status in candidates:
-            return status
-    return ""
-
-
 def policy_approved_for(work_unit: dict[str, Any], params: dict[str, Any], capability: str) -> bool:
-    if policy_status(work_unit, params) != "approved":
-        return False
-    approved: list[str] = []
-    for source in (params, work_unit):
-        decision = source.get("policy_decision") if isinstance(source, dict) else None
-        if isinstance(decision, dict):
-            approved.extend(string_list(decision.get("approved_capabilities")))
-            approved.extend(string_list(decision.get("capabilities")))
-        if isinstance(source, dict):
-            approved.extend(string_list(source.get("approved_capabilities")))
-    if not approved:
-        return False
-    approved_set = set(approved)
-    return capability in approved_set
+    return aiskill.runtime_bridge.policy_allows(work_unit, params, capability)
 
 
 def broad_allowed_domains(params: dict[str, Any], work_unit: dict[str, Any]) -> list[str]:
@@ -200,8 +161,6 @@ def validate_work_unit_payload(work_unit: dict[str, Any]) -> dict[str, Any]:
                     add_problem(f"params.{alternatives[0]} is required for {action}")
                 else:
                     add_problem(f"one of {', '.join(f'params.{key}' for key in alternatives)} is required for {action}")
-    if action in {"execute_command", "start_process", "trigger_workflow"} and isinstance(params.get("command"), str) and not params.get("allow_shell"):
-        add_problem("params.command string requires allow_shell=true")
     if action in {"call_api", "observe_ui", "trigger_workflow"} and has_any(params, ("url", "target_url")) and not has_any(params, ("allowed_domains",)):
         add_problem("params.allowed_domains is required for URL-based execution")
     if action == "observe_backend" and has_any(params, ("url",)) and not has_any(params, ("allowed_domains",)):
@@ -224,8 +183,7 @@ def validate_work_unit_payload(work_unit: dict[str, Any]) -> dict[str, Any]:
         if not policy_approved_for(work_unit, params, "observe_backend_by_pid"):
             add_problem("observe_backend_by_pid requires approved policy decision")
     if action == "observe_backend" and value_present(params.get("pid_file")):
-        if str(params.get("pid_file_source") or "").strip() != "runtime_execution_start_process":
-            add_problem("params.pid_file_source=runtime_execution_start_process is required for observe_backend pid_file")
+        add_problem("params.pid_file is retired; use the canonical process_record returned by start_process")
     if action == "collect_logs":
         max_bytes_problem = positive_int_problem(params, "max_bytes")
         if max_bytes_problem:
@@ -239,19 +197,9 @@ def validate_work_unit_payload(work_unit: dict[str, Any]) -> dict[str, Any]:
         add_problem("inherit_env must be one of safe, none, full")
     if inherit_env == "full" and not policy_approved_for(work_unit, params, "inherit_env_full"):
         add_problem("inherit_env=full requires approved policy decision")
-    execution_risk = str(work_unit_value(work_unit, params, "execution_risk") or "unspecified").strip().lower()
-    if action == "execute_command" and execution_risk not in READONLY_EXECUTION_RISKS:
-        if not (
-            policy_approved_for(work_unit, params, f"execute_command_{execution_risk}")
-            or policy_approved_for(work_unit, params, "execute_command_non_readonly")
-        ):
-            add_problem(f"execution_risk={execution_risk} requires approved policy decision for execute_command")
-    if action == "start_process" and not policy_approved_for(work_unit, params, "start_process"):
-        add_problem("start_process requires approved policy decision")
     if action == "stop_process":
-        stop_capability = "stop_process_by_pid" if value_present(params.get("pid")) else "stop_process"
-        if not policy_approved_for(work_unit, params, stop_capability):
-            add_problem(f"{stop_capability} requires approved policy decision")
+        if not value_present(params.get("process_record")) and not policy_approved_for(work_unit, params, "stop_process"):
+            add_problem("stop_process requires a canonical process_record or canonical true-risk Policy allow")
     return {
         "status": "valid" if not problems else "FAIL",
         "validation_engine": "manual-action-contract",

@@ -3,13 +3,12 @@
   "$id": "wuyong-knowledge-proposal/v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "proposal_id", "material", "statements", "status", "requires_user_confirmation"],
+  "required": ["schema_version", "proposal_id", "material", "statements", "status"],
   "properties": {
     "schema_version": {"const": "wuyong-knowledge-proposal/v1"},
     "proposal_id": {"type": "string", "minLength": 1},
     "material": {"type": "object", "additionalProperties": false, "required": ["is_material", "rationale"], "properties": {"is_material": {"const": true}, "rationale": {"type": "string", "minLength": 1}}},
     "statements": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["statement", "classification", "source_links", "manifest_refs", "residual_risk"], "properties": {"statement": {"type": "string", "minLength": 1}, "classification": {"enum": ["verified", "assumption", "not_knowledge"]}, "source_links": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["uri", "sha256"], "properties": {"uri": {"type": "string", "minLength": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}}, "manifest_refs": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["artifact_id", "sha256"], "properties": {"artifact_id": {"type": "string", "minLength": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}}, "residual_risk": {"type": "string", "minLength": 1}}}},
-    "status": {"const": "proposal_only"},
-    "requires_user_confirmation": {"const": true}
+    "status": {"const": "proposal_only"}
   }
 }

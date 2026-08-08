@@ -54,9 +54,10 @@ Worker 不 commit、不 push，其结果也不是完成证据。未知执行结�
 max_iterations: 10
 same_failure_limit: 3
 no_progress_limit: 2
+threshold_semantics: advisory-recovery-signals
 ```
 
-每轮记录 failure fingerprint、progress delta、artifact links 和 next action。同一失败达到上限、连续无进展达到上限、未知结果未对账或预算耗尽时停止，状态必须保持 `partial|blocked|unverified` 的真实语义。
+每轮记录 failure fingerprint、progress delta、artifact links 和 next action。`10/3/2` 仅触发“总结并在仍有新路径时继续 / 改变假设并深入检查 / 重新规划或收集新证据”，不再让普通本地可逆任务硬停。只有用户显式预算耗尽、未知的非幂等外部结果、production、payment、credential mutation 或不可逆外部操作才硬停。
 
 ## 完成权威与按需读取
 

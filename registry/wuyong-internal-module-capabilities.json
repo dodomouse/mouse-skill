@@ -107,7 +107,7 @@
       "routes": [
         "project-init"
       ],
-      "version": "0.3",
+      "version": "0.5",
       "wizard_branches": [
         "project-init"
       ]

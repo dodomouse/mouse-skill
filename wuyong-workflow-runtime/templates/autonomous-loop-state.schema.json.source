@@ -13,6 +13,7 @@
     "attempts",
     "same_failure_count",
     "no_progress_count",
+    "recovery_signals",
     "last_failure_fingerprint",
     "usage_totals",
     "admission_receipt",
@@ -35,6 +36,9 @@
         "max_iterations",
         "no_progress_limit",
         "same_failure_limit",
+        "threshold_semantics",
+        "user_iteration_budget",
+        "hard_stop_conditions",
         "default_continue",
         "checkpoint_policy",
         "automatic_execution",
@@ -47,9 +51,31 @@
       "properties": {
         "schema_version": {"const": "2.0"},
         "enabled": {"type": "boolean"},
-        "max_iterations": {"type": "integer", "minimum": 1, "maximum": 10},
-        "no_progress_limit": {"type": "integer", "minimum": 1, "maximum": 10},
-        "same_failure_limit": {"type": "integer", "minimum": 1, "maximum": 10},
+        "max_iterations": {"type": "integer", "minimum": 1},
+        "no_progress_limit": {"type": "integer", "minimum": 1},
+        "same_failure_limit": {"type": "integer", "minimum": 1},
+        "threshold_semantics": {"const": "advisory-recovery-signals"},
+        "user_iteration_budget": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "integer", "minimum": 1}
+          ]
+        },
+        "hard_stop_conditions": {
+          "type": "array",
+          "minItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "unknown-non-idempotent-external-outcome",
+              "production",
+              "payment-or-external-cost",
+              "credential-mutation",
+              "irreversible-external-action",
+              "user-defined-budget-exhausted"
+            ]
+          }
+        },
         "default_continue": {"const": true},
         "checkpoint_policy": {"const": "on_exception"},
         "automatic_execution": {"const": false},
@@ -206,10 +232,8 @@
         "running_attempt",
         "retry_scheduled",
         "budget_exhausted",
-        "circuit_open",
         "unknown_outcome",
         "needs_user_decision",
-        "max_iterations",
         "verification_candidate",
         "verified_done",
         "blocked"
@@ -217,7 +241,6 @@
     },
     "attempts": {
       "type": "array",
-      "maxItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -376,6 +399,19 @@
     },
     "same_failure_count": {"type": "integer", "minimum": 0},
     "no_progress_count": {"type": "integer", "minimum": 0},
+    "recovery_signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["signal", "action", "count"],
+        "properties": {
+          "signal": {"type": "string", "minLength": 1},
+          "action": {"type": "string", "minLength": 1},
+          "count": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      }
+    },
     "last_failure_fingerprint": {"type": "string"},
     "usage_totals": {
       "type": "object",

@@ -10,12 +10,12 @@ Native GPT-5.6 Sol+ engineering
         ▼
 Wizard: instruction / risk / authorization / admission / verification / report
         │
-        ├─ Direct Execution ─ Scope Lock + necessary Verification ─ zero persistence
+        ├─ Direct Execution ─ Git baseline/final drift audit + risk-related Verification ─ zero persistence
         │
         └─ admitted Managed Workflow ─ Context / Runtime / Provenance
 ```
 
-Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结。保留面只包括用户专属约束、确定性安全/证据、项目持久化、跨会话恢复、宿主 adapter、可复算地图和真实 artifact provenance。
+Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实仓库/no-touch/secret/外部风险边界、确定性证据、项目持久化、跨会话恢复、宿主 adapter、可复算地图和真实 artifact provenance。
 
 ## Public discovery
 
@@ -39,8 +39,8 @@ Skill 不再教授普通任务理解、计划、切片、接口设计、测试�
 | --- | --- |
 | `wuyong-chrome-access` | 当前登录态浏览器与 credential-sensitive host adapter |
 | `wuyong-diagram-designer` | renderer、validator、patcher |
-| `wuyong-policy-enforcer` | 高风险 `allow|block|needs_user_decision` |
-| `wuyong-verification-gate` | command/oracle/scope/Acceptance/review completion evidence |
+| `wuyong-policy-enforcer` | 普通本地动作默认 allow；真实生产/凭据/费用/不可逆/仓库外边界输出 `allow|block|needs_user_decision` |
+| `wuyong-verification-gate` | real command/oracle/final Git diff/risk-related mapping/review evidence |
 | `wuyong-task-context` | snapshot、CAS、lease、resume、platform storage |
 | `wuyong-task-init` | 用户显式项目初始化/刷新 |
 | `wuyong-artifact-provenance` | managed artifact、trace、claim/source、integrity、proposal |
@@ -53,14 +53,13 @@ Skill 不再教授普通任务理解、计划、切片、接口设计、测试�
 ```text
 wuyong-task-wizard/internal-runtime/
   scope-lock/
-  decision-gate/
   test-evidence/
   verification/
   foundation/
   execution-adapter/
 ```
 
-它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。
+它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。普通工程澄清直接使用当前对话，不建立 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
 
 ## Canonical ownership
 
@@ -82,6 +81,11 @@ wuyong-task-wizard/internal-runtime/
 ## Platform state
 
 POSIX 和 Windows secure snapshot 都受支持。POSIX 使用 anchored `dir_fd`；Windows 使用 verified-parent handles、reparse rejection、named mutex 和 handle-based replace。Resume、Wizard、capability metadata 和 tests 必须从同一实现事实投影；不允许保留“Windows 总是 unsupported”的旧叙事。
+
+Resume 省略 task id 时按 active lease、workflow/run identity、branch/worktree 与 latest valid
+incomplete 的 deterministic dominance 自动选择；正常 workspace drift 自动 reconciliation。
+Managed Workflow admission 已经授权正常 project-local snapshot/context/artifact 写入，不建立逐次
+用户确认。secure path、CAS、lease 与并发 ownership 仍是确定性边界。
 
 ## Removed lifecycle layers
 

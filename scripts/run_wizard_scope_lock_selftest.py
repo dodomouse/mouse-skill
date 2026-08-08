@@ -1,33 +1,29 @@
 #!/usr/bin/env python3
-"""Repository entrypoint for the Wizard Scope Lock self-test."""
+"""Run the Scope Guard detector, regression, and mirror parity checks."""
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
+import subprocess
 import sys
-from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent.parent
-SELFTEST = (
-    ROOT
-    / "wuyong-task-wizard"
-    / "internal-runtime"
-    / "scope-lock"
-    / "selftest.py"
+COMMANDS = (
+    [sys.executable, "-X", "utf8", "wuyong-task-wizard/internal-runtime/scope-lock/selftest.py"],
+    [sys.executable, "-X", "utf8", "test/test_wizard_scope_lock.py"],
+    [sys.executable, "-X", "utf8", "scripts/sync_scope_guard_runtime.py", "--check"],
 )
 
 
-def load_selftest() -> Any:
-    sys.path.insert(0, str(SELFTEST.parent))
-    spec = importlib.util.spec_from_file_location("wizard_scope_lock_selftest", SELFTEST)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {SELFTEST}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def main() -> int:
+    for command in COMMANDS:
+        completed = subprocess.run(command, cwd=ROOT, check=False)
+        if completed.returncode:
+            return completed.returncode
+    print("Wizard Scope Lock selftest: PASS")
+    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(load_selftest().main())
+    raise SystemExit(main())

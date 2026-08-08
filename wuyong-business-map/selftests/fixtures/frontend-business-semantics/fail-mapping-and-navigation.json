@@ -29,10 +29,7 @@
       "input_data": "",
       "wait_condition": "table row updated",
       "expected_result": "Matching orders are visible",
-      "evidence": "test://orders/filter",
-      "execution_mode": "browser_action",
-      "authorization_status": "ordinary_browser_policy",
-      "executable_action": "click"
+      "evidence": "test://orders/filter"
     }]
   }]
 }

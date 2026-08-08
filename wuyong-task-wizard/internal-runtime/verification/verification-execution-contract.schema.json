@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dodomouse.local/schemas/verification-execution-contract.schema.json",
   "title": "Wizard Verification Execution Contract",
-  "description": "Describes acceptance and planned repository verification only. It grants no execution permission. Every PASS requires an opaque same-process Host route admission plus an exactly matching serialized independent_review_requirement projection; the pure JSON CLI remains unverified for both low- and high-risk routes.",
+  "description": "Runs deterministic repository verification. A current task authorizes ordinary local test/build/lint/typecheck commands; PASS depends on real command results and final Git state.",
   "type": "object",
   "additionalProperties": false,
   "required": ["acceptance_criteria", "commands"],
@@ -13,13 +13,13 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "criterion", "status", "command_ids", "evidence_ids"],
+        "required": ["id", "criterion", "status"],
         "properties": {
           "id": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
           "criterion": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
           "status": {"const": "pass"},
-          "command_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}},
-          "evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}}
+          "command_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}},
+          "evidence_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}}
         }
       }
     },
@@ -71,6 +71,14 @@
                   "field": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
                   "expected": {}
                 }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type"],
+                "properties": {
+                  "type": {"const": "exit_code"}
+                }
               }
             ]
           }
@@ -86,29 +94,31 @@
       "deprecated": true,
       "description": "Legacy alias interpreted only as claimed_changed_files."
     },
-    "allowed_paths": {"type": "array", "items": {"type": "string"}},
+    "allowed_paths": {"type": "array", "items": {"type": "string"}, "description": "Advisory initial path expectation; final Git scope and no_touch are authoritative."},
     "primary_goal": {"type": "string"},
-    "independent_review_required": {
+    "independent_review_recommended": {
       "type": "boolean",
       "default": false,
-      "description": "Non-authorizing, upgrade-only route admission flag. false or omission cannot downgrade the Host policy decision or prove low risk; true may only upgrade a matching Host projection."
+      "description": "Advisory risk signal. The runtime uses fresh review when available and otherwise records self-review, targeted verification and residual risk."
     },
-    "independent_review_requirement": {
-      "description": "Required whenever a Host capability is supplied. This non-authorizing projection must exactly match the capability's primary route, policy, matched triggers, normalization sources, and instruction digest, except false may upgrade to true. Omission fails closed; JSON alone never proves low risk or permits PASS.",
+    "independent_review_mandatory": {
+      "type": "boolean",
+      "default": false,
+      "description": "Set only when the current user instruction explicitly makes independent review a completion condition."
+    },
+    "independent_review_evidence": {
+      "description": "Optional plain structured review evidence.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["required", "primary_route_id", "policy_schema_version", "policy_sha256", "matched_trigger_ids", "policy_load_status", "policy_load_fail_closed_reason", "normalization_sources", "instruction_sha256"],
       "properties": {
-        "required": {"type": "boolean"},
-        "primary_route_id": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
-        "policy_schema_version": {"const": "wuyong-independent-review-policy/v1"},
-        "policy_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "matched_trigger_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "policy_load_status": {"enum": ["loaded", "fail_closed"]},
-        "policy_load_fail_closed_reason": {"type": ["string", "null"]},
-        "normalization_sources": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "instruction_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
-      }
+        "status": {"enum": ["pass", "fail", "inconclusive"]},
+        "review_mode": {"enum": ["fresh_independent", "independent", "self_review"]},
+        "task_diff_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "findings": {"type": "array", "items": {"type": "object"}},
+        "risk_note": {"type": "string"},
+        "artifact_links": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+      },
+      "required": ["status", "review_mode"]
     },
     "scope_session_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
     "scope_contract_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
@@ -126,44 +136,15 @@
       }
     },
     "no_touch": {"type": "array", "items": {"type": "string"}},
-    "authorized_dirty_files": {"type": "array", "items": {"type": "string"}},
-    "authorized_dirty_file_reason": {
-      "type": "object",
-      "additionalProperties": {"type": "string", "minLength": 1}
-    },
-    "authorized_scope_expansions": {
+    "verification_generated_paths": {
+      "description": "Optional exact repository-relative non-source outputs the verification command is expected to generate; used only for post-execution scope reconciliation. Source suffixes require an explicit change_scope_map entry with generator/artifact provenance and are never auto-mapped from this hint.",
       "type": "array",
-      "maxItems": 0,
-      "description": "Must remain empty. Authorized expansion paths and receipts are derived from the trusted Scope Session audit."
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
     },
     "change_scope_map": {
       "type": "array",
       "items": {"$ref": "../scope-lock/change-scope-map.schema.json#/$defs/change_scope_entry"}
-    },
-    "change_budget": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "expected_files": {"type": "array", "items": {"type": "string"}},
-        "expected_module_roots": {"type": "array", "items": {"type": "string"}},
-        "expected_module_count": {"type": "integer", "minimum": 0},
-        "material_expansion_signals": {"type": "array", "items": {"type": "string"}}
-      }
     }
-  },
-  "allOf": [
-    {
-      "if": {
-        "properties": {"claimed_changed_files": {"minItems": 1}},
-        "required": ["claimed_changed_files"]
-      },
-      "then": {
-        "required": [
-          "scope_session_id",
-          "scope_contract_sha256",
-          "change_scope_map"
-        ]
-      }
-    }
-  ]
+  }
 }

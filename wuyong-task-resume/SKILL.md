@@ -94,17 +94,22 @@ check-then-open、symlink 或 reparse-point swap。
 2. 从当前 Wizard route/checkpoint identity 获取 exact `project_slug`。若没有可信
    identity，向用户请求最小 project namespace；不得遍历项目目录猜测。
 3. 确认 `<IMPLEMENTATION_ROOT>/codex_context` 存在且解析后仍位于工程根内。
-4. 用户给出任务号时传入 `--task-id`。未给出时，只有一个未完成任务才自动选择；
-   多个未完成任务必须报告 ambiguity 并请求最小任务选择；没有未完成任务时，只有
-   候选总数恰好为一才可自动选择。选择规则由 canonical 工具执行，不按时间擅自取
-   “最新”任务。需要查看候选时运行包装器的 `list` 子命令。
+4. 用户给出任务号时传入 `--task-id`。未给出时，由 canonical 工具按 deterministic
+   dominance 自动选择：active valid lease matching workspace > current workflow/run identity
+   > current branch/worktree match > latest valid incomplete snapshot。没有未完成任务时选择
+   latest valid snapshot。只有两个候选同等可信且继续会产生明显不同业务结果时才询问。
 5. 运行 `resume`，并消费 canonical 工具返回的恢复载荷。恢复载荷必须覆盖目标、范围、
    route、当前阶段、完成与未完成进度、计划、关键决策、修改文件、Git/diff 摘要、
    已运行验证及结果、blocker、风险、下一动作和证据链接。
 6. 核对载荷的 implementation root、project slug、task id、快照路径和完整性状态。任何跨工程路径、
    缺失字段、损坏快照或校验失败都停止，不凭记忆补造。
-7. 将有效载荷作为 `wuyong-task-wizard` 的 resume/preflight 输入，重新检查当前工作树、
-   Path Boundary、Policy Decision、验证状态和 lease（如适用）。
+7. 将有效载荷作为 `wuyong-task-wizard` 的 resume/preflight 输入。canonical reader 自动
+   重读当前 Git/workspace，reconcile 正常 commit、branch 与 dirty drift，刷新 preflight
+   内存 baseline，并生成明确标为 `not_run` 的受影响验证计划。普通 drift 不建立确认 gate；
+   只有无法确定应保留哪份业务内容时才询问，计划未真实执行前不得声称已经复验。
+   Alias 必须调用 canonical `wizard_resume_preflight_bridge.py`，输出 `not_run` verification
+   actions 与 CAS-bound checkpoint update action。损坏 inventory entry 仅作为 diagnostics；
+   coherent workflow/run identity 必须 both-or-neither，半对不参与 dominance。
 8. Resume alias 返回后，由 Wizard preflight 生成完整候选 snapshot，并把 alias route
    packet、`resume-preflight` event、`revision` 与 `digest` 交给 checkpoint driver。CAS 冲突时重新
    `resume` 最新快照并合并，不得覆盖并发进度。只有 checkpoint 成功后才继续执行。

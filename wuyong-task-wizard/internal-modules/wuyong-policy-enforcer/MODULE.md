@@ -16,7 +16,7 @@ scripts/policy_engine.py
 Git argv 判定的 canonical 语义见 `references/git-policy.md`，实现与回归入口分别是
 `scripts/policy_engine.py` 和 `scripts/policy_selftest.py`。本文件不复制 option 或 API pattern。
 
-根级 `scripts/policy_decision_engine.py` 和本目录 `scripts/tool.py` 只是兼容 CLI adapter，不实现第二套政策。输入 schema 以 `templates/policy-request.schema.json` 为唯一字段事实源；两者都把 serialized JSON 视为不可信输入。
+根级 `scripts/policy_decision_engine.py` 和本目录 `scripts/tool.py` 只是 CLI adapter，不实现第二套政策。输入 schema 以 `templates/policy-request.schema.json` 为唯一字段事实源；serialized request 不包含 confirmation object、receipt 或授权 token，未知字段直接拒绝。
 
 统一分类：
 
@@ -45,22 +45,23 @@ allow | block | needs_user_decision
 - force push 和 PR creation 永久 `block`；
 - 新分支只接受用户当前指令的明确创建要求，缺失时 `block`；
 - commit、push、publish 只接受当前用户指令的动作级授权；file/root CLI 永远不能靠 JSON 中的
-  confirmation、normalized action、target/scope 或仿造 context 自授权 commit、push、创建分支
+  normalized action、target/scope 或仿造 context 自授权 commit、push、创建分支
   或 destructive shell；
 - 宿主进程内只有 `AuthorizationContext` + `evaluate_trusted_policy_decision` 可传递已核验的
   canonical action、authorization source 与 user-instruction SHA-256；destructive shell 还必须绑定
   `destructive_target_paths` 和 `destructive_scope_paths`；无宿主 signer 时不存在跨进程授权入口；
-- dangerous reset/clean、destructive Git delete、无法确定分类的 encoded shell 或 Git alias
-  一律 fail closed；
+- `reset --soft|--mixed` 与 `clean -n` 是普通本地操作；会丢失内容的 Git 动作按真实风险要求
+  当前用户指令，无法确定分类的 encoded shell 或 Git alias 仍 fail closed；
 - destructive shell 的命令 target 与请求 `target_paths` 必须是精确相等的 canonical 集合；broad
   root/home、unknown target 或 target mismatch 直接 `block`；
 - target 可确定、非 broad 且通过路径检查，但没有 Host 授权时为 `needs_user_decision`；只有 Host
   同时授权 `shell`、精确绑定 target 集合，并证明每个 target 位于授权 scope 内时才 `allow`；
   Host target/scope binding 缺失或不匹配时 `block`；
 - 已授权的 destructive shell 仍必须输出 `safe_command=false`；
-- 仓库外写入、credential/secret、production mutation、不可逆迁移、付费外部动作和登录态浏览器动作需要相应动作级授权；
+- 仓库内必要写入、测试/构建、已有分支切换与普通浏览器输入默认 `allow`，不需要 confirmation receipt；
+- 仓库外写入、credential/secret、未请求 production mutation、不可逆外部动作和付费动作需要当前指令；
 - raw evidence 不得写入 `CONTEXT_ROOT`，secret 不得写入 Markdown；
-- browser secondary action、桌面 hotkey、进程终止和控制键遵守确定性输入边界；
+- 进程生命周期与 ownership 由 Execution Adapter 管理，不属于 Policy serialized request 或判定输入；
 - Policy `allow` 不替代 Scope Lock、Verification Gate 或 publish ownership gate。
 
 ## Host adapters
@@ -75,7 +76,8 @@ user-message channel 核验授权后，才可在同一可信进程调用独立 t
 
 Policy decision envelope 记录 `decision`、`reason`、`authorization_source`、
 `authorization_instruction_sha256`、`authorization_scope` 和 `evidence_required_after_action`。canonical engine 的 details 可记录 category、
-blocked fragments、path violations、desktop input risk 与 secret risk；不得把 raw command output、
+blocked fragments、path violations 与 secret risk；普通 GUI 输入不会生成空的 desktop/GUI risk
+兼容字段，真实付费、production 或不可逆外部风险仍按动作语义判定。不得把 raw command output、
 credential 或 secret 复制到决策 Markdown。
 
 验证：

@@ -1,0 +1,16 @@
+{
+  "fixture_id": "unrelated-blocks",
+  "input": {
+    "scope_audit": {
+      "status": "in_scope",
+      "actual_changed_files": ["src/login.py", "src/unrelated.py"],
+      "change_scope_map": [
+        {"file": "src/login.py", "reason": "requested_change", "rationale": "requested behavior"},
+        {"file": "src/unrelated.py", "reason": "unrelated_change", "rationale": "no causal relation"}
+      ]
+    },
+    "verification_audit": {"status": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "non_compliant", "pass_eligible": false}
+}

@@ -55,7 +55,7 @@ wuyong-artifact-provenance
 wuyong-skill-maintenance
 ```
 
-Scope Lock、Decision Gate、test-evidence、verification、Runtime Foundation 和 Execution Adapter 是普通内部 package/runtime，不为目录整齐注册成 Module。
+Scope drift detector、test-evidence、verification、Runtime Foundation 和 Execution Adapter 是普通内部 package/runtime，不为目录整齐注册成 Module。普通工程澄清由当前对话直接承载，不建立持久 Decision Session 或 receipt runtime。
 
 ## 执行成本合同
 
@@ -72,7 +72,7 @@ task_id_created: false
 context_persistence: false
 ```
 
-写任务仍必须使用真实 Git Scope Lock；完成仍由真实 Verification Gate 决定。这两项是确定性安全/证据边界，不是额外方法论层。
+写任务仍必须从真实 Git 工作区记录 Scope baseline，并在最终以实际 Diff 检查仓库边界、`no_touch` 和无关修改；它不是逐文件写入审批器。完成仍由真实 Verification Gate 决定，但标准命令的 exit-code oracle、足够的截断摘要以及执行中可解释的生成变化可以形成 PASS，不依赖 opaque Host receipt。
 
 只有显式 workflow、bounded recovery、持久化、跨会话恢复，或多个真实独立且需协调的 work units 才请求 Managed Workflow admission。只有 admission 后才允许创建 project-local `codex_context` / `codex_artifact` 和加载 Task Context。
 
@@ -84,6 +84,9 @@ Task Context 的 secure snapshot 支持：
 - Windows：verified-parent handles、reparse-point rejection、named mutex 和 handle-based atomic replace。
 
 只有缺少对应平台安全原语时才 fail closed。Resume 不维护第二套状态机，也不回退到全局 context 或原生 Codex transcript。
+省略 task id 时按 active lease、workflow/run identity、branch/worktree 与 latest valid incomplete
+自动选取唯一最佳候选；正常 HEAD、branch 或 Dirty drift 自动 reconciliation，并只重跑受影响验证。
+Managed Workflow admission 后的 project-local snapshot/context/artifact 写入不需要逐次确认。
 
 ## 安装
 

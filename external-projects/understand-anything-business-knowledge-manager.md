@@ -11,7 +11,7 @@
 
 ## Short Summary
 
-This record tracks why `wuyong-business-knowledge-manager` absorbs only generic graph and knowledge-governance ideas while remaining an original aiskill-native implementation.
+This record tracks why `wuyong-business-map` absorbs generic business-knowledge governance ideas and `wuyong-code-map` absorbs deterministic code-graph projections while both remain original aiskill-native implementations.
 
 ## Claim Map
 
@@ -50,8 +50,10 @@ This record tracks why `wuyong-business-knowledge-manager` absorbs only generic 
 ## No-Vendor Decision
 
 ```yaml
-decision: create-new-wuyong-skill
-new_skill: wuyong-business-knowledge-manager
+decision: adopt-into-existing-public-skills
+current_owners:
+  - wuyong-business-map
+  - wuyong-code-map
 vendor_policy: no-vendor
 install_external_tool: false
 copy_external_source: false
@@ -59,7 +61,7 @@ copy_external_source: false
 
 ## Local Implementation Mapping
 
-`wuyong-business-knowledge-manager` implements source registry, claim-source mapping, ontology rules, graph build/validation, document-generation policy and verification-gap governance as local Markdown rules and Python stdlib scripts.
+`wuyong-business-map` implements source registry, claim-source mapping, ontology rules, business graph validation, document-generation policy and verification-gap governance. `wuyong-code-map` owns deterministic code topology, impact queries and graph projections.
 
 ## Risks
 

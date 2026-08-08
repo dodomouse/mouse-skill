@@ -23,9 +23,9 @@ description: Managed Workflow 的确定性 artifact、trace、claim-evidence、�
 - artifact manifest 通过安全相对路径、size 和 SHA-256 绑定真实文件，并校验 claim/trace 引用闭包。
   `restricted` 只有在存在可验证平台 capability 时才可支持；当前没有该 adapter，因此 fail closed。
 - 长期知识只生成 `verified|assumption|not_knowledge` 分类的 material proposal。每项 statement 必须
-  绑定 digest source 或 manifest ref 并记录 residual risk；proposal 不自动写入知识库。
+  绑定 digest source 或 manifest ref 并记录 residual risk；未经请求的 proposal 不自动写入知识库。
 - correction 只接受显式用户纠错、重复错误、稳定项目 gotcha 或用户明确沉淀请求；禁止自动反思和普通命令失败自动记录。
-- correction CLI 只生成脱敏的 `proposal_only` JSON payload，永不接受 `proposal_root`、`allowed_roots`、`no_touch` 或 caller 自报的 allow receipt，也不写文件。持久化必须由宿主在同一动作中重新执行 canonical Policy Enforcer 与 Scope Session 验证后，通过受控写路径完成。
+- correction CLI 只生成脱敏的 `proposal_only` JSON payload，永不接受 `proposal_root`、`allowed_roots`、`no_touch` 或 caller 自报的 allow receipt，也不写文件。用户明确要求知识/correction 写入时，当前任务本身就是授权来源；宿主在同一动作中执行 canonical Policy Enforcer 与 Scope Session 后直接通过受控写路径完成，不产生第二次询问。未经请求时仍只保留 proposal。
 - manifest 与所有输入 metadata 通过 Task Context 的 anchored descriptor 安全读取，读取前后校验
   size、对象和祖先 identity；artifact SHA-256 与 secret scan 只使用本次 descriptor 读取到的 bytes，
   避免 check-then-read。

@@ -22,12 +22,12 @@ blocked admission 或 `route-not-ok` 失败且零写。
 
 首次保存 exclusive create；后续保存使用最近 revision + 完整 Markdown digest CAS。
 候选在同目录 flush/fsync、完整回读校验后原子替换。新写 schema 是
-`wuyong-project-task-context/v4`；v3 只读，迁移也必须重新取得 admission、binding、receipt
+`wuyong-project-task-context/v4`；v3 只读，迁移也必须重新取得 admission、trusted persistence binding
 并执行 bound CAS。
 
 目录存在或 payload 合法不代表已授权。只有 checkpoint driver 安全重读 canonical state、
 校验 route/admission/workflow binding 后生成的进程内
-`ManagedCheckpointAuthorization`，才能调用 save。receipt 不能由 CLI/JSON 注入或持久化。
+`TrustedPersistenceBinding`，才能调用 save。binding 不能由 CLI/JSON 注入或持久化。
 
 ## Canonical Workflow State
 
@@ -46,7 +46,10 @@ blocked admission 或 `route-not-ok` 失败且零写。
 `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`。
 每次 resume/list/validate 都重新打开并复验：不超过 16 MiB、regular file、无 symlink 或
 reparse point、读取前后 identity/size/mtime/ctime 不变，并对本次 bytes 重算 SHA-256。
-顶层 `workflow_id`、`run_id`、`slice_id` 与 snapshot/admission/binding 必须一致。
+canonical state 顶层 `workflow_id`、`run_id` 与 snapshot/binding 必须一致；checkpoint
+`slice_id` 与 state 的真实 `admission_id` 绑定，存在 `snapshot_binding.slice_id`、
+`work_unit_id` 或 `work_unit_ids` 时还必须映射到 canonical `work_units`。只有 legacy state
+继续校验历史顶层 `slice_id`。
 
 ## 平台安全边界
 

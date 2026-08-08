@@ -9,10 +9,8 @@
       "paper_url": "https://arxiv.org/abs/2604.19572",
       "related_local_skills": [
         "wuyong-task-wizard",
-        "wuyong-closeout-sync",
-        "wuyong-evidence-guardian",
-        "wuyong-knowledge-router",
-        "wuyong-task-playdown"
+        "wuyong-workflow-runtime",
+        "wuyong-artifact-provenance"
       ],
       "update_policy": [
         "review upstream README and audit notes before changing local compression rules",
@@ -33,10 +31,8 @@
       "name": "RTK CLI output compression",
       "related_local_skills": [
         "wuyong-task-wizard",
-        "wuyong-evidence-guardian",
-        "wuyong-knowledge-router",
-        "wuyong-task-playdown",
-        "wuyong-closeout-sync"
+        "wuyong-workflow-runtime",
+        "wuyong-artifact-provenance"
       ],
       "update_policy": [
         "review upstream RTK docs and audit notes before changing local compression behavior",
@@ -47,6 +43,27 @@
       "upstream_audit": "upstream-audits/rtk-cli-output-compression.md",
       "upstream_repo": "rtk-ai/rtk",
       "upstream_url": "https://github.com/rtk-ai/rtk",
+      "vendor_policy": "no-vendor"
+    },
+    {
+      "id": "understand-anything-knowledge-graph-reference",
+      "integration_scope": "concept-level graph and knowledge-governance adoption only; no upstream source, prompt, dashboard, plugin metadata or runtime vendored",
+      "last_reviewed_at": "2026-06-12",
+      "license": "upstream license not imported; source not vendored",
+      "name": "Understand-Anything knowledge graph reference",
+      "related_local_skills": [
+        "wuyong-business-map",
+        "wuyong-code-map"
+      ],
+      "update_policy": [
+        "re-review public upstream metadata before changing the local adoption scope",
+        "keep source, prompt, dashboard, plugin metadata and installer copy outside this repository",
+        "treat graph explorers and guided tours as projections rather than fact sources",
+        "preserve deterministic manifests, evidence provenance and target-native knowledge layouts"
+      ],
+      "upstream_audit": "upstream-audits/understand-anything-business-knowledge-manager-adoption.md",
+      "upstream_repo": "Egonex-AI/Understand-Anything",
+      "upstream_url": "https://github.com/Egonex-AI/Understand-Anything",
       "vendor_policy": "no-vendor"
     },
     {
@@ -64,7 +81,8 @@
         "quarantine runtime targets until identity, path, policy and postcondition handshakes pass",
         "never vendor upstream source, installer, harness or generated CLI"
       ],
-      "upstream_audit": "upstream-audits/wuyong-external-method-providers.md",
+      "provenance_provider_id": "cli-anything",
+      "provenance_registry": "external-projects/wuyong-external-capabilities.json",
       "upstream_repo": "HKUDS/CLI-Anything",
       "upstream_url": "https://github.com/HKUDS/CLI-Anything",
       "vendor_policy": "no-vendor"
@@ -76,8 +94,7 @@
       "license": "upstream license not imported; source not vendored",
       "name": "Ralph Loop compatibility provider",
       "related_local_skills": [
-        "wuyong-workflow-runtime",
-        "wuyong-loop-task"
+        "wuyong-workflow-runtime"
       ],
       "update_policy": [
         "identify by ralph-loop distribution metadata and console entry point, never command name alone",
@@ -85,7 +102,8 @@
         "do not use current Ralph Loop as the Codex execution backend",
         "never vendor package source, wheel or installer"
       ],
-      "upstream_audit": "upstream-audits/wuyong-external-method-providers.md",
+      "provenance_provider_id": "ralph-loop",
+      "provenance_registry": "external-projects/wuyong-external-capabilities.json",
       "upstream_repo": "iwebercodes/ralph",
       "upstream_url": "https://github.com/iwebercodes/ralph",
       "vendor_policy": "no-vendor"

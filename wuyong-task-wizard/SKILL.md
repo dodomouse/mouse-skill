@@ -33,7 +33,7 @@ Wizard 恰好承担六项职责：
 
 ## 1. Instruction Analysis
 
-从用户指令和仓库事实中识别目标、Acceptance、约束、已有 Dirty Patch、外部副作用和真实歧义。普通技术选择由模型原生决定；只有缺少答案会实质改变业务结果、不可逆风险或授权范围时才询问一个最小问题。
+从用户指令和仓库事实中识别目标、Acceptance、硬约束、外部副作用和真实业务歧义。普通技术选择由模型原生决定；当前任务已经授权为完成目标所需的仓库内读取、修改、测试、构建、格式化、codegen 和本任务进程生命周期。只有缺少答案会实质改变业务结果，或涉及未请求的生产、支付、凭据、不可逆外部动作时才询问一个最小问题。
 
 旧显式名称只按 [`internal-modules/legacy-invocation-map.json`](./internal-modules/legacy-invocation-map.json) 归一化。归一化不加载被删除组件、不创建 artifact、不增加确认、不恢复旧生命周期。`Superpowers` 只归一化为 `wizard-strict-execution`，不调用外部 provider。
 
@@ -44,22 +44,22 @@ Wizard 恰好承担六项职责：
 - 安全、认证、授权、凭据、生产环境或不可逆迁移；
 - commit、push、publish、外部付费或仓库外写入；
 - 公共 API、协议、持久化格式、并发、资源生命周期、状态机、数据迁移或大范围跨模块重构；
-- 浏览器登录态、知识写入、context 写入或其他外部系统动作。
+- raw browser credential、仓库外 knowledge/context root 或其他真实外部系统风险。
 
-风险分类本身不授权动作。
+风险分类为验证深度和真正的外部边界提供信号；普通本地可逆工程动作默认已由当前任务授权。
 
 ## 3. Authorization Boundary
 
-任何写任务在第一次写入前创建轻量 Scope Session。Scope Lock 的机器合同以 [`internal-runtime/scope-lock/README.md`](./internal-runtime/scope-lock/README.md) 和对应 schema/脚本为唯一事实源，必须依据真实 Git 状态处理 Dirty Patch、expected paths/roots、`no_touch`、rename、ignored file、同文件夹带修改、授权扩围和 same-session receipt。
+任何写任务开始时创建轻量 Scope Session，记录真实 Git baseline、任务前 Dirty File、baseline file states、expected hints 与 `no_touch`。当前工作树是 authoritative workspace；Dirty File 可以继续修改，必要支持文件可以直接纳入实现。Scope Lock 不做写前文件审批，最终以 actual Git diff 自动分类 requested change、required support、test/verification support、generated/tool output 和 unrelated change。
 
-高风险操作必须经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish 只接受用户当前指令的明确授权。
+真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。
 
 ## 4. Optional Runtime Admission
 
 普通路径：
 
 ```text
-理解目标 → 建立最小写入边界 → 原生执行 → 真实验证 → 简短报告
+理解目标 → 记录 workspace baseline → 原生执行 → final diff audit → 真实验证 → 简短报告
 ```
 
 Direct Execution：
@@ -77,7 +77,7 @@ startup_references_loaded: 0
 
 仅在用户显式要求 workflow、bounded recovery 或持久化，任务确需跨会话恢复，或存在多个真实独立且需协调的 work units 时，才请求 Workflow Runtime admission。只有 admission 返回需要持久化的合同后，才允许加载 Task Context 或创建 project-local `codex_context` / `codex_artifact`。
 
-Managed Workflow 的 CAS、lease、work-unit state、path conflict、worker identity、failure fingerprint、unknown outcome、artifact links 和 bounded recovery 合同，以 `wuyong-workflow-runtime` 与 `wuyong-task-context` 的 canonical contract 为事实源。恢复别名只有 `$wuyong-task-resume [<task_id>]`，并且必须回到本生命周期。
+Managed Workflow 的 CAS、lease、work-unit state、path conflict、worker identity、failure fingerprint、unknown outcome、artifact links 和 recovery 合同，以 `wuyong-workflow-runtime` 与 `wuyong-task-context` 的 canonical contract 为事实源。重复失败、无进展和迭代次数触发 re-plan，不是普通本地可逆工作的固定停止门。恢复别名只有 `$wuyong-task-resume [<task_id>]`，并且必须自动选择 dominant candidate、尽可能 reconcile workspace 后回到本生命周期。
 
 委派只保留宿主边界：
 
@@ -93,7 +93,7 @@ Wizard 不定义固定 agent 数量、角色、cohort、profile 或普通任务�
 
 ## 5. Verification Gate
 
-完成状态只由 Verification Gate 决定。Gate 必须使用实际命令、exit code、captured/truncated output、deterministic oracle、source/test mapping、Acceptance/Changed File mapping、Scope audit 和必要的独立高风险 Review。
+完成状态只由 Verification Gate 决定。Gate 使用实际命令、exit code、captured/truncated output、deterministic oracle、风险相关 mapping、最终 Scope audit 和适当的 review。标准 test/lint/typecheck/build 的 exit code 可以是权威 oracle；截断输出在不影响 oracle 时只产生 warning。
 
 合法状态只有：
 
@@ -101,7 +101,7 @@ Wizard 不定义固定 agent 数量、角色、cohort、profile 或普通任务�
 pass | partial | blocked | unverified | waived_by_user
 ```
 
-无 oracle、输出截断、Acceptance 映射缺失、Scope review 失败或验证期间产生未授权变更时不得 `pass`；`waived_by_user` 也不得表述为通过。详细字段与 Review 触发条件只在 `wuyong-verification-gate` canonical schema/reference 中维护。
+非零退出、timeout、无有效 oracle、`no_touch`/仓库越界、真实无关修改或最终结果无法验证时不得 `pass`。验证产生合法 snapshot/codegen/lock/formatter/golden 变化时重新分类并重跑受影响检查；不能因为 Diff hash 改变或缺少 opaque Host object 否决真实 PASS。高风险 review 在宿主可用时使用 fresh reviewer，否则 self-review、targeted tests 和风险说明；仅用户明确要求独立 reviewer 时硬阻断。
 
 ## 6. Final Reporting
 
@@ -117,7 +117,6 @@ Direct Execution 不为了证明收尾而创建 context、artifact、task id、�
 ## Canonical implementations
 
 - Scope Lock: `internal-runtime/scope-lock/`
-- Decision Gate: `internal-runtime/decision-gate/`
 - Test evidence discovery: `internal-runtime/test-evidence/`
 - Policy: `internal-modules/wuyong-policy-enforcer/`
 - Verification: `internal-modules/wuyong-verification-gate/`

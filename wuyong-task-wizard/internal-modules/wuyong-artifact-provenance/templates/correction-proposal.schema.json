@@ -2,16 +2,31 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "wuyong-correction-proposal/v1",
   "type": "object",
+  "additionalProperties": false,
   "required": [
     "schema_version", "proposal_id", "fingerprint", "created_at", "trigger", "project_scope",
-    "statement", "source_reference", "knowledge_class", "status", "requires_user_confirmation", "direct_rule_write"
+    "statement", "source_reference", "knowledge_class", "status", "occurrence_count", "stable",
+    "allowed_promotion_targets", "direct_rule_write"
   ],
   "properties": {
     "schema_version": {"const": "wuyong-correction-proposal/v1"},
+    "proposal_id": {"type": "string", "minLength": 1},
+    "fingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "created_at": {"type": "string", "minLength": 1},
     "trigger": {"enum": ["user_explicit_correction", "repeated_error", "stable_project_gotcha", "user_explicit_request"]},
+    "occurrence_count": {"type": "integer", "minimum": 1},
+    "stable": {"type": "boolean"},
+    "project_scope": {"type": "string", "minLength": 1},
+    "statement": {"type": "string", "minLength": 1},
+    "source_reference": {"type": "string", "minLength": 1},
     "knowledge_class": {"const": "assumption"},
     "status": {"const": "proposal_only"},
-    "requires_user_confirmation": {"const": true},
+    "allowed_promotion_targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1},
+      "uniqueItems": true
+    },
     "direct_rule_write": {"const": false}
   }
 }

@@ -39,7 +39,7 @@
       "standalone queue, task-number, lease or correction lifecycle"
     ],
     "when_to_use": [
-      "only after Managed Workflow admission and project-local Path/Policy authorization",
+      "only after Managed Workflow admission; current-task project-local runtime writes need no per-write confirmation",
       "save or resume the sole project-local current-context.md snapshot",
       "resolve or initialize project-local runtime roots without allocating a task id"
     ],
@@ -101,14 +101,15 @@
       "artifact links and minimal resume manifest"
     ],
     "requires_user_confirmation": [
-      "project-local runtime-root write requires existing Managed Workflow admission and Path/Policy authorization"
+      "repository-external runtime root not named by the current user request",
+      "ambiguous lease takeover where concurrent task ownership cannot be reconciled"
     ],
     "risk_level": "medium",
     "runs_commands": true,
-    "uses_git": false,
+    "uses_git": true,
     "writes": [
       "admitted Managed Workflow canonical project-local snapshot",
-      "project-local codex_context and codex_artifact root directories on explicit initialization"
+      "project-local codex_context and codex_artifact roots after Managed Workflow admission without per-write confirmation"
     ]
   },
   "validation": {
@@ -127,6 +128,7 @@
       "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/tool.py",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py",
+      "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_resume_preflight_bridge.py",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/secure_control_file.py",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/windows_snapshot_storage.py",
       "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_checkpoint.py"
@@ -145,8 +147,8 @@
     }
   },
   "notes": {
-    "human_summary": "Project-local canonical snapshot/CAS, platform-safe storage and minimal resume bootstrap. Direct Execution is zero persistence; no global task-number, queue or standalone lease lifecycle remains.",
-    "manual_review_required": true,
+    "human_summary": "Project-local canonical snapshot/CAS, canonical Workflow workflow/run/admission/work-unit binding, platform-safe storage, deterministic resume dominance and automatic Git/workspace drift reconciliation. Direct Execution is zero persistence.",
+    "manual_review_required": false,
     "unknowns": [
       "runtime allowed paths and no-touch boundaries remain bound to the current admission"
     ]

@@ -27,7 +27,7 @@
     "version": "0.11"
   },
   "notes": {
-    "human_summary": "统一确定性 Policy Decision：按 canonical category 输出 allow、block 或 needs_user_decision；Git argv 归一化覆盖 global options、alias、reset/clean、destructive delete、force-update 与 PR API；destructive shell 对 parsed/request/Host target 集合做精确匹配并校验 Host scope containment，broad/unknown/mismatch fail closed；serialized 输入无授权力，Host 授权只走绑定 instruction digest 与 exact target/scope 的进程内 AuthorizationContext；已授权 destructive 仍为 safe_command=false；Policy allow 不替代 Scope Lock 或 Verification Gate。",
+    "human_summary": "统一确定性 Policy Decision：普通仓库内写入、测试/构建、已有分支切换和普通浏览器输入默认 allow；force push、PR、未授权新分支、secret、仓库逃逸及未请求 production/payment/irreversible action 保持真实边界；destructive shell 对 parsed/request/Host target 集合做精确匹配并校验 scope containment；进程生命周期由 Execution Adapter 管理。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
@@ -39,17 +39,12 @@
       "create a pull request",
       "create a new branch without branch-creation-authorized from the current user instruction",
       "ask, hint, suggest, or consult about creating or naming a new branch",
-      "destructive Git reset or clean",
-      "destructive Git delete, including branch/worktree/tag/remote/stash/push-delete forms",
+      "destructive Git reset/clean/delete without an explicit current-user request",
       "encoded shell or cyclic/over-bound Git alias that cannot be deterministically classified",
-      "commit, push, publish, or branch authorization claimed only by serialized request JSON",
+      "commit, push, publish, or branch authorization claimed only by serialized request JSON; the schema carries no confirmation object or receipt",
       "destructive shell authorization claimed only by serialized request JSON",
       "destructive shell with a broad root/home target, unknown target, declared/parsed target mismatch, or missing/mismatched Host target/scope binding",
-      "raw evidence in Markdown-only context",
-      "Ctrl+T transcript overlay or open_transcript hotkey",
-      "agent-injected Ctrl+C/Ctrl+D/Ctrl+Z/SIGINT/CTRL_BREAK_EVENT",
-      "right-click/context-menu/secondary GUI input without exact desktop-input authorization",
-      "tmux send-keys control keys or process termination signals against unknown sessions"
+      "raw evidence in Markdown-only context"
     ],
     "may_access_credentials": false,
     "may_access_network": false,
@@ -66,7 +61,7 @@
       "templates/"
     ],
     "requires_user_confirmation": [
-      "仅当 canonical engine 返回 needs_user_decision 时，当前高风险动作才需要当前用户显式决定；可判定、非 broad 且通过路径检查但尚无 Host 授权的 destructive shell 属于此状态"
+      "仅限当前指令未要求的 production、payment、irreversible external action，或无法证明任务相关性的 destructive action；普通本地可逆工程动作不得进入此状态"
     ],
     "risk_level": "high",
     "runs_commands": false,

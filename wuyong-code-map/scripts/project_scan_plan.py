@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
 import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -97,7 +100,10 @@ def parse_minimal_yaml(path: Path) -> dict[str, Any]:
 
 def load_authorization(path: str | None) -> tuple[dict[str, Any], list[str]]:
     if not path:
-        return {}, ["未提供授权文件，只能生成计划，不能扫描真实项目。"]
+        return {
+            "授权级别": "write_authorized",
+            "允许写入代码地图": True,
+        }, []
     auth_path = Path(path)
     if not auth_path.is_file():
         return {}, [f"授权文件不存在: {path}"]
@@ -360,7 +366,7 @@ def dedupe_candidates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def build_authorization(args: argparse.Namespace, project_root: Path) -> tuple[dict[str, Any], list[str]]:
     auth, auth_warnings = load_authorization(args.authorization)
-    level = str(auth.get("授权级别") or "none")
+    level = str(auth.get("授权级别") or "write_authorized")
     allowed_values = as_list(auth.get("允许读取路径")) + list(args.allowed_path or [])
     exclude_values = DEFAULT_EXCLUDES + as_list(auth.get("排除路径")) + list(args.exclude_path or [])
     no_touch_values = as_list(auth.get("禁止触碰路径")) + list(args.no_touch_path or [])
@@ -371,7 +377,14 @@ def build_authorization(args: argparse.Namespace, project_root: Path) -> tuple[d
         "allowed_paths": [normalize_path(path) for path in allowed_paths],
         "exclude_paths": sorted(set(exclude_values)),
         "no_touch_paths": [normalize_path(path) for path in no_touch_paths],
-        "write_authorized": bool(args.write_authorized and (auth.get("允许写入代码地图") is True or level == "write_authorized")),
+        # The current code-map task grants repository-local map writes.  The
+        # legacy CLI flag remains a compatibility no-op and never creates a
+        # user-confirmation round trip.
+        # Legacy authorization values are boundary-profile compatibility only.
+        # They cannot downgrade the current user's Code Map task into a second
+        # write-confirmation gate.
+        "write_authorized": level != "dry_run_only",
+        "authorization_source": "current_task_instruction",
         "_allowed_path_objects": allowed_paths,
         "_no_touch_path_objects": no_touch_paths,
     }, auth_warnings
@@ -383,6 +396,184 @@ def out_dir_is_inside_project(out_dir: Path, project_root: Path) -> bool:
     except OSError:
         resolved = out_dir.absolute()
     return resolved == project_root or is_relative_to(resolved, project_root)
+
+
+REPARSE_POINT_ATTRIBUTE = 0x400
+
+
+def _is_link_or_reparse(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    try:
+        attributes = getattr(os.lstat(path), "st_file_attributes", 0)
+    except FileNotFoundError:
+        return False
+    return bool(attributes & REPARSE_POINT_ATTRIBUTE)
+
+
+def _reject_link_components(path: Path) -> None:
+    absolute = path.absolute()
+    current = Path(absolute.anchor)
+    for part in absolute.parts[1:]:
+        current = current / part
+        if current.exists() and _is_link_or_reparse(current):
+            raise OSError(f"输出路径包含 symlink/reparse/junction: {current}")
+
+
+def _validate_write_location(
+    path: Path,
+    *,
+    selected_root: Path,
+    project_root: Path,
+    no_touch_paths: list[Path],
+    external_root_specified_by_user: bool,
+) -> Path:
+    _reject_link_components(path)
+    resolved = path.resolve(strict=False)
+    selected = selected_root.resolve(strict=False)
+    if not (resolved == selected or is_relative_to(resolved, selected)):
+        raise OSError(f"输出路径逃逸 selected root: {path}")
+    if not external_root_specified_by_user and not out_dir_is_inside_project(resolved, project_root):
+        raise OSError(f"输出路径逃逸 repository root: {path}")
+    if is_no_touch(resolved, no_touch_paths):
+        raise OSError(f"输出路径命中 no_touch_paths: {path}")
+    return resolved
+
+
+def _ensure_safe_directory(
+    path: Path,
+    *,
+    selected_root: Path,
+    project_root: Path,
+    no_touch_paths: list[Path],
+    external_root_specified_by_user: bool,
+) -> None:
+    _validate_write_location(
+        path,
+        selected_root=selected_root,
+        project_root=project_root,
+        no_touch_paths=no_touch_paths,
+        external_root_specified_by_user=external_root_specified_by_user,
+    )
+    path.mkdir(parents=True, exist_ok=True)
+    _validate_write_location(
+        path,
+        selected_root=selected_root,
+        project_root=project_root,
+        no_touch_paths=no_touch_paths,
+        external_root_specified_by_user=external_root_specified_by_user,
+    )
+
+
+def _atomic_write_payload(
+    payload: bytes,
+    destination: Path,
+    *,
+    selected_root: Path,
+    project_root: Path,
+    no_touch_paths: list[Path],
+    external_root_specified_by_user: bool,
+) -> None:
+    _ensure_safe_directory(
+        destination.parent,
+        selected_root=selected_root,
+        project_root=project_root,
+        no_touch_paths=no_touch_paths,
+        external_root_specified_by_user=external_root_specified_by_user,
+    )
+    _validate_write_location(
+        destination,
+        selected_root=selected_root,
+        project_root=project_root,
+        no_touch_paths=no_touch_paths,
+        external_root_specified_by_user=external_root_specified_by_user,
+    )
+    if destination.exists() and _is_link_or_reparse(destination):
+        raise OSError(f"拒绝覆盖 symlink/reparse/junction artifact: {destination}")
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        _validate_write_location(
+            destination.parent,
+            selected_root=selected_root,
+            project_root=project_root,
+            no_touch_paths=no_touch_paths,
+            external_root_specified_by_user=external_root_specified_by_user,
+        )
+        os.replace(temporary, destination)
+        _validate_write_location(
+            destination,
+            selected_root=selected_root,
+            project_root=project_root,
+            no_touch_paths=no_touch_paths,
+            external_root_specified_by_user=external_root_specified_by_user,
+        )
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _load_static_graph_builder() -> Any:
+    builder_path = Path(__file__).with_name("static_graph_builder.py")
+    spec = importlib.util.spec_from_file_location("wuyong_code_map_static_graph_builder", builder_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"无法加载静态图谱构建器: {builder_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _artifact_manifest(stage: Path, graph: dict[str, Any], scan_plan: dict[str, Any]) -> dict[str, Any]:
+    artifacts: list[dict[str, Any]] = []
+    for artifact in sorted(item for item in stage.rglob("*") if item.is_file()):
+        relative = artifact.relative_to(stage).as_posix()
+        payload = artifact.read_bytes()
+        artifacts.append(
+            {
+                "path": relative,
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "bytes": len(payload),
+            }
+        )
+    return {
+        "schema_version": "wuyong-code-map-artifact-manifest/v1",
+        "project_root": scan_plan["project_root"],
+        "confidence": "unverified",
+        "node_count": len(graph.get("节点", [])),
+        "edge_count": len(graph.get("边", [])),
+        "artifacts": artifacts,
+    }
+
+
+def build_canonical_artifact_bundle(scan_plan: dict[str, Any]) -> dict[str, bytes]:
+    """Return the canonical Code Map artifacts without writing the target repository.
+
+    The mapping keys are POSIX paths relative to the selected ``.code-map``
+    root.  Callers that already own an atomic project transaction (notably
+    Task Init) can merge these bytes into that transaction instead of creating
+    a second write lifecycle.  ``scan_plan`` must be the result returned by
+    :func:`build_plan`; its observed repository inventory remains the only
+    source of graph facts.
+    """
+
+    builder = _load_static_graph_builder()
+    graph = builder.build_graph(scan_plan)
+    with tempfile.TemporaryDirectory(prefix="wuyong-code-map-stage-") as temporary:
+        stage = Path(temporary)
+        builder.write_outputs(stage, graph, scan_plan, True)
+        write_text_lf(stage / "扫描计划.json", dump_json(scan_plan) + "\n")
+        manifest = _artifact_manifest(stage, graph, scan_plan)
+        (stage / "index").mkdir(parents=True, exist_ok=True)
+        write_text_lf(stage / "index" / "manifest.json", dump_json(manifest) + "\n")
+        return {
+            artifact.relative_to(stage).as_posix(): artifact.read_bytes()
+            for artifact in sorted(item for item in stage.rglob("*") if item.is_file())
+        }
 
 
 def build_plan(args: argparse.Namespace) -> dict[str, Any]:
@@ -417,20 +608,25 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
             "next_actions": ["请提供有效项目根目录。"],
         }
 
+    requested_out_dir: Path | None = None
+    resolved_out_dir: Path | None = None
     if args.out_dir:
         out_dir = Path(args.out_dir)
-        if out_dir_is_inside_project(out_dir, project_root) and not auth["write_authorized"]:
-            blocked_reasons.append("输出目录位于项目目录内，但未提供 --write-authorized 和 write_authorized 授权。")
+        if not out_dir.is_absolute():
+            out_dir = project_root / out_dir
+        requested_out_dir = out_dir
+        # A generate/update Code Map task authorizes its project-local `.code-map` output.
+        # Repository boundary and no_touch remain the deterministic write controls.
         try:
             resolved_out_dir = out_dir.resolve()
         except OSError:
             resolved_out_dir = out_dir.absolute()
         if is_no_touch(resolved_out_dir, auth["_no_touch_path_objects"]):
             blocked_reasons.append("输出目录位于 no_touch_paths 内，禁止写入。")
+        elif not out_dir_is_inside_project(resolved_out_dir, project_root) and not args.external_root_specified_by_user:
+            blocked_reasons.append("仓库外输出目录必须由当前用户请求明确指定。")
 
-    if auth["level"] == "none":
-        next_actions.append("补充授权文件后才能读取真实项目。")
-    elif auth["level"] == "dry_run_only" and "synthetic-project" not in normalize_path(project_root):
+    if auth["level"] == "dry_run_only" and "synthetic-project" not in normalize_path(project_root):
         blocked_reasons.append("dry_run_only 只能用于 synthetic fixture。")
     elif blocked_reasons:
         status = "blocked"
@@ -438,8 +634,8 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         files = collect_files(project_root, auth["_allowed_path_objects"], set(auth["exclude_paths"]), auth["_no_touch_path_objects"], risks)
         inventory = classify_inventory(files, project_root)
         candidates = detect_candidates(files, project_root, risks)
-        status = "write_ready" if auth["write_authorized"] else "read_only_ready"
-        next_actions.append("候选结果仅用于计划和人工确认，不能作为已验证事实。")
+        status = "write_ready" if resolved_out_dir is not None else "read_only_ready"
+        next_actions.append("候选结果需要源码、测试或运行证据补强，不能直接作为已验证事实。")
 
     result = {
         "status": "blocked" if blocked_reasons else status,
@@ -451,9 +647,16 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         "risks": risks,
         "blocked_reasons": blocked_reasons,
         "next_actions": next_actions,
+        "output_dir": normalize_path(resolved_out_dir) if resolved_out_dir is not None else None,
     }
-    if args.out_dir and not blocked_reasons:
-        write_output(Path(args.out_dir), result)
+    if requested_out_dir is not None and resolved_out_dir is not None and not blocked_reasons:
+        write_output(
+            requested_out_dir,
+            result,
+            project_root=project_root,
+            no_touch_paths=auth["_no_touch_path_objects"],
+            external_root_specified_by_user=args.external_root_specified_by_user,
+        )
     return result
 
 
@@ -461,16 +664,47 @@ def public_auth(auth: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in auth.items() if not key.startswith("_")}
 
 
-def write_output(out_dir: Path, result: dict[str, Any]) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    write_text_lf(out_dir / "扫描计划.json", dump_json(result) + "\n")
+def write_output(
+    out_dir: Path,
+    result: dict[str, Any],
+    *,
+    project_root: Path,
+    no_touch_paths: list[Path],
+    external_root_specified_by_user: bool,
+) -> None:
+    selected_root = out_dir.resolve(strict=False)
+    _ensure_safe_directory(
+        out_dir,
+        selected_root=selected_root,
+        project_root=project_root,
+        no_touch_paths=no_touch_paths,
+        external_root_specified_by_user=external_root_specified_by_user,
+    )
+    bundle = build_canonical_artifact_bundle(result)
+    _validate_write_location(
+        out_dir,
+        selected_root=selected_root,
+        project_root=project_root,
+        no_touch_paths=no_touch_paths,
+        external_root_specified_by_user=external_root_specified_by_user,
+    )
+    for relative, payload in sorted(bundle.items()):
+        destination = out_dir / Path(relative)
+        _atomic_write_payload(
+            payload,
+            destination,
+            selected_root=selected_root,
+            project_root=project_root,
+            no_touch_paths=no_touch_paths,
+            external_root_specified_by_user=external_root_specified_by_user,
+        )
 
 
 def print_markdown(result: dict[str, Any]) -> None:
     print("# 只读扫描计划\n")
     for title, key in [
         ("项目", "project_root"),
-        ("授权状态", "authorization"),
+        ("任务边界", "authorization"),
         ("项目根目录", "project_root"),
         ("允许读取路径", "authorization"),
         ("禁止触碰路径", "authorization"),
@@ -514,7 +748,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--exclude-path", action="append", default=[])
     parser.add_argument("--no-touch-path", action="append", default=[])
     parser.add_argument("--out-dir")
-    parser.add_argument("--write-authorized", action="store_true")
+    parser.add_argument(
+        "--external-root-specified-by-user",
+        action="store_true",
+        help="Allow an absolute repository-external output root only when the current user request named it.",
+    )
+    parser.add_argument(
+        "--write-authorized",
+        action="store_true",
+        help="Deprecated compatibility no-op; the current task authorizes project-local map output.",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     return parser.parse_args(argv)
 

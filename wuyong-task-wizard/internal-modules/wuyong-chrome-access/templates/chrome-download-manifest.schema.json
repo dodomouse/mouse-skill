@@ -49,11 +49,9 @@
             ],
             "type": "string"
           },
-          "user_confirmation": {
-            "type": [
-              "boolean",
-              "string"
-            ]
+          "download_vs_execute": {
+            "const": "download-only",
+            "type": "string"
           }
         },
         "required": [
@@ -61,12 +59,29 @@
           "domain",
           "filename",
           "source",
-          "user_confirmation",
+          "download_vs_execute",
           "credential_values_exported"
         ],
         "type": "object"
       },
       "type": "array"
+    },
+    "issued_locator": {
+      "description": "Non-authoritative projection of a current same-process locator. Serialized data cannot create or restore finalize authority.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "authority": {"const": "projection-only"},
+        "access_id": {"type": "string", "minLength": 1},
+        "expected_filename": {"type": "string", "minLength": 1},
+        "search_roots": {
+          "type": "array",
+          "items": {"type": "string"},
+          "uniqueItems": true
+        },
+        "before": {"type": "object"}
+      },
+      "required": ["authority", "access_id", "expected_filename", "search_roots", "before"]
     },
     "raw_evidence_policy": {
       "const": "artifact-root-only",

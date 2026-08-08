@@ -7,9 +7,9 @@ description: 确定性代码地图：建立跨层影响、业务行为、架构�
 
 ## 定位
 
-`wuyong-code-map` 是通用领域能力，不绑定具体项目，也不接管 workflow、任务 lifecycle、代码评审或 Verification Gate。它提供 code-map schema、授权扫描、静态图谱构建、deterministic impact query、证据与置信度治理。
+`wuyong-code-map` 是通用领域能力，不绑定具体项目，也不接管 workflow、任务 lifecycle、代码评审或 Verification Gate。它提供 code-map schema、边界受控扫描、静态图谱构建、deterministic impact query、证据与置信度治理。
 
-默认只读。只有用户给出项目根、allowed paths、no-touch 与写入授权时，才读取真实工程或写项目 `.code-map`；否则只处理 synthetic fixture、显式输入图谱或扫描计划。
+用户明确要求生成、更新或分析当前项目代码地图时，该任务已经授权读取当前仓库并写入项目内 `.code-map`。`allowed_paths` 是可选扫描过滤器而不是写入 ACL；仓库外目标、明确 `no_touch`、readonly 或 freeze 仍是硬边界。
 
 ## 核心对象与可信度
 
@@ -24,11 +24,11 @@ description: 确定性代码地图：建立跨层影响、业务行为、架构�
 
 raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdown context 只保存 summary、manifest 与 links。
 
-## 授权与边界
+## 任务授权与边界
 
-- 未授权时不扫描真实项目、不执行项目命令、不安装依赖。
+- 生成、更新或分析当前项目代码地图时直接扫描当前项目；不产生第二次 scan/write confirmation。
 - `no_touch_paths` 命中时不得读取文件内容。
-- 写项目 `.code-map`、创建 project profile 或持久化图谱前必须得到用户确认。
+- 项目内 `.code-map`、project profile 和图谱由当前任务直接持久化；仓库外写入必须有用户指定目标。
 - 跨 branch/commit/tag/PR/range 只做 readonly scan 或 lightweight diff；需要隔离时由 `wuyong-task-wizard/internal-runtime/foundation` 中受门禁的 worktree adapter 提供，不能恢复调度器。
 - dashboard、explorer、guided tour 与 share pack 是图谱投影，不是事实源。
 - stale graph 只能 advisory；先通过 freshness gate 才可参与高风险 review。
@@ -39,8 +39,9 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 主要脚本职责：
 
 - `code_map.py`：validate、export-jsonl、build-sqlite、query-node、impact、behavior；
-- `project_scan_plan.py`：根据显式边界生成 readonly scan plan；
-- `project_scan_result.py`：在授权范围内生成 fingerprint、语言/类别与文件 manifest；
+- `project_scan_plan.py`：根据仓库边界、exclude 与 `no_touch` 生成 scan plan，并物化 `code-map.json`、graph JSONL、query indexes 与带 hash 的 `index/manifest.json`；当前生成/更新代码地图任务已授权当前仓库读取与项目内 `.code-map` 写入；
+- 内部原子 transaction 通过 `build_canonical_artifact_bundle(scan_plan)` 获取相对 `.code-map/` 的 bytes 映射；该接口本身不写目标仓库。
+- `project_scan_result.py`：在同一任务边界内生成 fingerprint、语言/类别与文件 manifest；不要求第二次 scan/write confirmation；
 - `extract_structure.py`：标准库启发式提取常见语言与配置结构候选；
 - `frontend_source_map_validate.py`：校验 route、page、component、dependency、control 与 test candidate 的前端源码拓扑；
 - `static_graph_builder.py`：把 scan/structure result 转为 JSON、JSONL、SQLite 候选图；
@@ -52,8 +53,8 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 
 ## 标准流程
 
-1. Intake：确认 project root、refs、allowed/excluded/no-touch、artifact root、是否允许持久化。
-2. Profile / plan：读取或提议项目画像，生成只读 scan plan；无授权则停在 plan。
+1. Intake：解析 project root、refs、可选 scan filters、excluded/no-touch 与 artifact root。
+2. Profile / plan：读取或提议项目画像，生成 scan plan；当前任务无需额外授权即可继续。
 3. Scan / extract：只在允许范围内生成 file manifest、fingerprints 与 structure candidates。
 4. Build：定义 node/edge/evidence/confidence 规则，构建候选图；candidate 仍是未验证。
 5. Review：校验 referential integrity、证据、边界、freshness 与 raw-evidence links。

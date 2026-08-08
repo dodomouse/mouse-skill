@@ -53,13 +53,14 @@ POLICY_CATEGORIES = {
 }
 
 TRUSTED_AUTHORIZED_ACTIONS = frozenset({
-    "commit", "push", "publish", "branch_creation_authorized", "branch_switch_authorized",
+    "commit", "push", "publish", "branch_creation_authorized", "git_destructive",
     "path", "shell", "browser", "knowledge_write", "context_write", "credential",
-    "production", "irreversible_operation", "external_cost",
+    "production", "production_mutation", "irreversible_operation", "irreversible_external_action",
+    "external_cost", "payment", "purchase",
 })
 TRUSTED_AUTHORIZATION_SOURCES = frozenset({
     "explicit_current_user_request", "explicit_user_request", "explicit_user_scope",
-    "current_user_instruction", "authorized_scope_expansion",
+    "current_user_instruction",
 })
 
 
@@ -1035,46 +1036,6 @@ TEXT_PARAMETER_NAMES = {
     "name",
     "text",
 }
-RESUME_GATED_ACTIONS = {
-    "shell",
-    "browser",
-    "tmux",
-    "write_file",
-    "test",
-    "typecheck",
-    "build",
-} | GUI_PARAMETER_ACTIONS
-HOTKEY_MODIFIERS = {"ctrl", "control", "cmd", "command", "super", "win", "windows", "alt", "option", "meta"}
-RIGHT_CLICK_RE = re.compile(
-    r"\b(right[-_ ]?click|context[-_ ]?menu|perfo?r?m_secondary_action)\b"
-    r"|\bmouse_button\s*[:=]\s*['\"]?right\b"
-    r"|\bbutton\s*[:=]\s*['\"]?right\b",
-    re.IGNORECASE,
-)
-HOTKEY_RE = re.compile(r"\b(?:ctrl|control|cmd|command|super|win|windows|alt|option|meta)\s*[-+]\s*[a-z0-9]", re.IGNORECASE)
-TRANSCRIPT_OVERLAY_RE = re.compile(
-    r"\b(?:ctrl|control)\s*[-+ ]\s*t\b|\bopen[-_ ]?transcript\b|\btranscript\s+overlay\b",
-    re.IGNORECASE,
-)
-INTERRUPT_CONTROL_RE = re.compile(
-    r"\b(?:ctrl|control)\s*[-+ ]\s*[cdz]\b|\bC-[cdz]\b|\bSIGINT\b|\bCTRL_BREAK(?:_EVENT)?\b|\bKeyboardInterrupt\b",
-    re.IGNORECASE,
-)
-TMUX_SEND_KEYS_RE = re.compile(r"\btmux\s+send[-_ ]keys\b", re.IGNORECASE)
-TMUX_CONTROL_KEY_RE = re.compile(r"\b(?:C-[cdz]|Ctrl[-+ ]?[CDZ]|Control[-+ ]?[CDZ])\b", re.IGNORECASE)
-PROCESS_TERMINATION_RE = re.compile(
-    r"(?:^|[;&|]\s*)(?:taskkill|Stop-Process|GenerateConsoleCtrlEvent)\b"
-    r"|(?:^|[;&|]\s*)kill\s+(?!(?:-0\b|--signal\s+0\b|-s\s+0\b))",
-    re.IGNORECASE,
-)
-HARD_BLOCKED_DESKTOP_INPUT_CODES = {
-    "transcript-overlay-hotkey",
-    "interrupt-signal",
-    "tmux-control-key",
-    "process-termination",
-}
-
-
 def _normalize_path(path: str | Path) -> Path:
     return Path(str(path).replace("\\", "/")).expanduser()
 
@@ -1087,14 +1048,18 @@ def _inside(path: Path, base: Path) -> bool:
         return False
 
 
-def _path_violations(paths: list[str], allowed_paths: list[str], no_touch_paths: list[str]) -> list[dict[str, str]]:
+def _path_violations(
+    paths: list[str],
+    no_touch_paths: list[str],
+    repository_root: str,
+) -> list[dict[str, str]]:
     violations: list[dict[str, str]] = []
-    allowed = [_normalize_path(path) for path in allowed_paths if str(path).strip()]
     no_touch = [_normalize_path(path) for path in no_touch_paths if str(path).strip()]
+    root = _normalize_path(repository_root) if repository_root.strip() else None
     for raw in paths:
         path = _normalize_path(raw)
-        if allowed and not any(_inside(path, base) or path.resolve() == base.resolve() for base in allowed):
-            violations.append({"path": str(raw), "code": "outside-allowed-paths"})
+        if root is not None and not (_inside(path, root) or path.resolve() == root.resolve()):
+            violations.append({"path": str(raw), "code": "outside-repository"})
         if any(_inside(path, base) or path.resolve() == base.resolve() for base in no_touch):
             violations.append({"path": str(raw), "code": "no-touch-path"})
         if is_sensitive_path(path):
@@ -1136,155 +1101,8 @@ def _parameters(request: dict[str, Any]) -> dict[str, Any]:
     return params if isinstance(params, dict) else {}
 
 
-def _is_hotkey(key: str) -> bool:
-    parts = [part.strip().lower() for part in re.split(r"[+\-\s]+", key) if part.strip()]
-    return bool(parts and any(part in HOTKEY_MODIFIERS for part in parts))
-
-
-def _render_parameter(value: Any) -> str:
-    if isinstance(value, (list, tuple, set)):
-        return " ".join(_render_parameter(item) for item in value)
-    if isinstance(value, dict):
-        return " ".join(_render_parameter(item) for item in value.values())
-    return str(value)
-
-
-def _risk(code: str, message: str, *, authorized_input: str = "") -> dict[str, str]:
-    item = {"code": code, "message": message}
-    if authorized_input:
-        item["authorized_input"] = authorized_input
-    return item
-
-
-def _normalize_authorized_input(value: Any) -> str:
-    return re.sub(r"[\s_]+", "-", str(value).strip().lower())
-
-
-def _authorization_tokens(request: dict[str, Any]) -> set[str]:
-    tokens: set[str] = set()
-    authorization = request.get("desktop_input_authorization") or {}
-    if not isinstance(authorization, dict):
-        authorization = {}
-
-    candidates: list[Any] = []
-    for key in ("authorized_desktop_inputs", "authorized_inputs", "inputs"):
-        value = request.get(key)
-        if isinstance(value, list):
-            candidates.extend(value)
-        auth_value = authorization.get(key)
-        if isinstance(auth_value, list):
-            candidates.extend(auth_value)
-
-    text_candidates: list[str] = []
-    confirmation = request.get("user_confirmation") or {}
-    if isinstance(confirmation, dict):
-        text_candidates.append(str(confirmation.get("confirmation_text") or ""))
-    text_candidates.append(str(request.get("confirmation_text") or ""))
-
-    for item in candidates:
-        normalized = _normalize_authorized_input(item)
-        if normalized:
-            tokens.add(normalized)
-    for text in text_candidates:
-        for match in re.finditer(r"desktop-input-authorized\s*:\s*([A-Za-z0-9+_.-]+)", text, re.IGNORECASE):
-            tokens.add(_normalize_authorized_input(match.group(1)))
-    return tokens
-
-
-def _has_explicit_user_confirmation(request: dict[str, Any]) -> bool:
-    confirmation = request.get("user_confirmation") or {}
-    if not isinstance(confirmation, dict):
-        return False
-    text = str(confirmation.get("confirmation_text") or "").strip()
-    source = str(confirmation.get("authorization_source") or "").strip().lower().replace("-", "_")
-    accepted_sources = {
-        "explicit_current_user_request",
-        "explicit_user_request",
-        "explicit_user_scope",
-        "current_user_instruction",
-        "authorized_scope_expansion",
-    }
-    return bool(text and source in accepted_sources)
-
-
-def _hotkey_label(value: Any) -> str:
-    rendered = _render_parameter(value)
-    if TRANSCRIPT_OVERLAY_RE.search(rendered):
-        return "ctrl+t"
-    if INTERRUPT_CONTROL_RE.search(rendered):
-        match = INTERRUPT_CONTROL_RE.search(rendered)
-        if match:
-            token = match.group(0).lower().replace("control", "ctrl")
-            return re.sub(r"[\s_-]+", "+", token)
-        return "ctrl+c"
-    match = HOTKEY_RE.search(rendered)
-    if not match:
-        return ""
-    return re.sub(r"\s+", "", match.group(0).lower().replace("control", "ctrl").replace("-", "+"))
-
-
 def _is_gui_parameter_action(action: str) -> bool:
     return action in GUI_PARAMETER_ACTIONS or action.startswith(GUI_ACTION_PREFIXES)
-
-
-def _desktop_parameter_risks(value: Any, *, key_name: str = "") -> list[dict[str, str]]:
-    risks: list[dict[str, str]] = []
-    normalized_key = key_name.lower().replace("-", "_")
-
-    if normalized_key in BUTTON_PARAMETER_NAMES:
-        button = str(value).lower()
-        if button in {"right", "middle", "secondary"}:
-            label = "right-click" if button == "right" else f"{button}-click"
-            risks.append(_risk("secondary-gui-input", f"non-left mouse click requested: {button}", authorized_input=label))
-    if normalized_key in KEY_PARAMETER_NAMES:
-        key = _render_parameter(value)
-        if TRANSCRIPT_OVERLAY_RE.search(key):
-            risks.append(_risk("transcript-overlay-hotkey", f"Ctrl+T transcript overlay hotkey is hard-blocked: {key}"))
-        elif INTERRUPT_CONTROL_RE.search(key):
-            risks.append(_risk("interrupt-signal", f"interrupt control key is hard-blocked: {key}"))
-        elif _is_hotkey(key) or HOTKEY_RE.search(key):
-            risks.append(
-                _risk(
-                    "desktop-hotkey",
-                    f"desktop hotkey requires exact current-user desktop input authorization: {key}",
-                    authorized_input=_hotkey_label(key),
-                )
-            )
-    if normalized_key in TEXT_PARAMETER_NAMES:
-        text = _render_parameter(value)
-        if RIGHT_CLICK_RE.search(text):
-            risks.append(
-                _risk(
-                    "secondary-gui-input",
-                    "right-click or context-menu parameter text requires exact current-user desktop input authorization",
-                    authorized_input="right-click",
-                )
-            )
-        if TRANSCRIPT_OVERLAY_RE.search(text):
-            risks.append(_risk("transcript-overlay-hotkey", "Ctrl+T transcript overlay parameter text is hard-blocked"))
-        elif INTERRUPT_CONTROL_RE.search(text):
-            risks.append(_risk("interrupt-signal", "interrupt control parameter text is hard-blocked"))
-        elif HOTKEY_RE.search(text):
-            risks.append(
-                _risk(
-                    "desktop-hotkey",
-                    "desktop hotkey parameter text requires exact current-user desktop input authorization",
-                    authorized_input=_hotkey_label(text),
-                )
-            )
-
-    if isinstance(value, dict):
-        for nested_key, nested_value in value.items():
-            risks.extend(_desktop_parameter_risks(nested_value, key_name=str(nested_key)))
-    elif isinstance(value, (list, tuple)):
-        for nested_value in value:
-            risks.extend(_desktop_parameter_risks(nested_value, key_name=key_name))
-    return risks
-
-
-def _requires_resume_gate(action_type: str) -> bool:
-    action = action_type.lower()
-    return action in RESUME_GATED_ACTIONS or _is_gui_parameter_action(action)
 
 
 def _dedupe(items: list[Any]) -> list[Any]:
@@ -1299,81 +1117,6 @@ def _dedupe(items: list[Any]) -> list[Any]:
     return result
 
 
-def _desktop_input_risks(action_type: str, command: str, params: dict[str, Any]) -> list[dict[str, str]]:
-    action = action_type.lower()
-    command_lower = command.lower()
-    gui_action = _is_gui_parameter_action(action)
-    risks: list[dict[str, str]] = []
-    mouse_button = str(params.get("mouse_button") or params.get("button") or "").lower()
-    key = str(params.get("key") or "")
-
-    if action in SECONDARY_ACTIONS or action in CONTEXT_MENU_ACTIONS:
-        risks.append(
-            _risk(
-                "secondary-gui-input",
-                "secondary GUI action or context menu requires exact current-user desktop input authorization",
-                authorized_input="secondary-action",
-            )
-        )
-    if gui_action and RIGHT_CLICK_RE.search(action):
-        risks.append(
-            _risk(
-                "secondary-gui-input",
-                "right-click or context-menu action type requires exact current-user desktop input authorization",
-                authorized_input="right-click",
-            )
-        )
-    if gui_action and mouse_button in {"right", "middle", "secondary"}:
-        label = "right-click" if mouse_button == "right" else f"{mouse_button}-click"
-        risks.append(_risk("secondary-gui-input", f"non-left mouse click requested: {mouse_button}", authorized_input=label))
-    if gui_action and TRANSCRIPT_OVERLAY_RE.search(key):
-        risks.append(_risk("transcript-overlay-hotkey", f"Ctrl+T transcript overlay hotkey is hard-blocked: {key}"))
-    elif gui_action and INTERRUPT_CONTROL_RE.search(key):
-        risks.append(_risk("interrupt-signal", f"interrupt control key is hard-blocked: {key}"))
-    elif gui_action and _is_hotkey(key):
-        risks.append(
-            _risk(
-                "desktop-hotkey",
-                f"desktop hotkey requires exact current-user desktop input authorization: {key}",
-                authorized_input=_hotkey_label(key),
-            )
-        )
-    if RIGHT_CLICK_RE.search(command_lower):
-        risks.append(
-            _risk(
-                "secondary-gui-input",
-                "right-click or context-menu command text requires exact current-user desktop input authorization",
-                authorized_input="right-click",
-            )
-        )
-    if TRANSCRIPT_OVERLAY_RE.search(command_lower):
-        risks.append(_risk("transcript-overlay-hotkey", "Ctrl+T transcript overlay command text is hard-blocked"))
-    elif INTERRUPT_CONTROL_RE.search(command_lower):
-        risks.append(_risk("interrupt-signal", "interrupt control command text is hard-blocked"))
-    elif gui_action and HOTKEY_RE.search(command_lower):
-        risks.append(
-            _risk(
-                "desktop-hotkey",
-                "desktop hotkey command text requires exact current-user desktop input authorization",
-                authorized_input=_hotkey_label(command_lower),
-            )
-        )
-    if TMUX_SEND_KEYS_RE.search(command_lower) and TMUX_CONTROL_KEY_RE.search(command):
-        risks.append(_risk("tmux-control-key", "tmux send-keys control key is hard-blocked"))
-    if PROCESS_TERMINATION_RE.search(command):
-        risks.append(_risk("process-termination", "process termination or console control signal is hard-blocked"))
-    if gui_action:
-        risks.extend(_desktop_parameter_risks(params))
-    return _dedupe(risks)
-
-
-def _risk_is_authorized(risk: dict[str, str], authorization_tokens: set[str]) -> bool:
-    if risk["code"] in HARD_BLOCKED_DESKTOP_INPUT_CODES:
-        return False
-    authorized_input = _normalize_authorized_input(risk.get("authorized_input", ""))
-    return bool(authorized_input and authorized_input in authorization_tokens)
-
-
 def _evaluate_policy_decision(
     request: dict[str, Any],
     authorization_context: AuthorizationContext | None,
@@ -1385,8 +1128,14 @@ def _evaluate_policy_decision(
     action_surface = " ".join(part for part in (action_type, action) if part)
     command_lower = command.lower()
     paths = [str(item) for item in (request.get("paths") or request.get("target_paths") or [])]
-    allowed_paths = [str(item) for item in request.get("allowed_paths") or []]
     no_touch_paths = [str(item) for item in request.get("no_touch_paths") or []]
+    roots = request.get("roots") if isinstance(request.get("roots"), dict) else {}
+    repository_root = str(
+        request.get("repository_root")
+        or roots.get("repository_root")
+        or roots.get("implementation_root")
+        or ""
+    )
     # Serialized request data is untrusted and cannot grant Git/publish authority.
     user_authorized_actions = set(
         authorization_context.authorized_actions if authorization_context is not None else ()
@@ -1398,13 +1147,9 @@ def _evaluate_policy_decision(
             or action_type.casefold().replace("-", "_") in user_authorized_actions
         )
     )
-    confirmed_policy = trusted_action_authorized
     engineering_request = str(request.get("engineering_request") or "").strip()
-    active_task_no = str(request.get("active_task_no") or "")
-    resume_gate_passed = bool(request.get("resume_gate_passed"))
     params = _parameters(request)
-    authorization_tokens = _authorization_tokens(request) if authorization_context is not None else set()
-    explicit_user_confirmation = trusted_action_authorized
+    explicit_current_user_request = trusted_action_authorized
 
     git_facts = _git_facts(command)
     if authorization_context is not None:
@@ -1413,10 +1158,12 @@ def _evaluate_policy_decision(
             or (git_facts["commit"] and "commit" in user_authorized_actions)
             or (git_facts["push"] and "push" in user_authorized_actions)
             or (git_facts["branch_create"] and "branch_creation_authorized" in user_authorized_actions)
-            or (git_facts["branch_switch"] and "branch_switch_authorized" in user_authorized_actions)
+            or (
+                (git_facts["reset"] or git_facts["clean"] or git_facts["delete"])
+                and "git_destructive" in user_authorized_actions
+            )
         )
-        confirmed_policy = trusted_action_authorized
-        explicit_user_confirmation = trusted_action_authorized
+        explicit_current_user_request = trusted_action_authorized
     git_danger_labels = {
         DANGEROUS_LABELS["push"], DANGEROUS_LABELS["force_push"], DANGEROUS_LABELS["commit"],
         DANGEROUS_LABELS["reset"], DANGEROUS_LABELS["clean"], DANGEROUS_LABELS["remove_tree"],
@@ -1433,16 +1180,20 @@ def _evaluate_policy_decision(
         blocked_fragments.append(DANGEROUS_LABELS["push"])
     if git_facts["force_push"]:
         blocked_fragments.append(DANGEROUS_LABELS["force_push"])
-    if git_facts["reset"]:
+    destructive_git_reset = git_facts["reset"] and bool(
+        re.search(r"(?:^|\s)(?:--hard|-{1,2}merge)(?:\s|$)", command, re.IGNORECASE)
+    )
+    destructive_git_clean = git_facts["clean"]
+    if destructive_git_reset:
         blocked_fragments.append(DANGEROUS_LABELS["reset"])
-    if git_facts["clean"]:
+    if destructive_git_clean:
         blocked_fragments.append(DANGEROUS_LABELS["clean"])
     blocked_fragments = list(dict.fromkeys(blocked_fragments))
     force_push_requested = git_facts["force_push"] or bool(PERMANENT_FORCE_PUSH_RE.search(action_surface))
     pr_creation_requested = bool(PR_CREATION_RE.search(action_surface)) or _github_pr_creation_requested(command)
     branch_creation_requested = git_facts["branch_create"] or bool(BRANCH_CREATION_RE.search(action_surface))
     branch_switch_requested = git_facts["branch_switch"] or bool(BRANCH_SWITCH_RE.search(action_surface))
-    destructive_git_delete_requested = git_facts["delete"]
+    destructive_git_requested = git_facts["delete"] or destructive_git_reset or destructive_git_clean
     unclassifiable_git_requested = git_facts["unclassifiable"]
     encoded_shell_requested = _encoded_shell_requested(command)
     dynamic_shell_requested = _powershell_dynamic_invocation_requested(command)
@@ -1469,15 +1220,7 @@ def _evaluate_policy_decision(
         authorization_context,
         destructive_shell_targets,
     ) if destructive_shell["requested"] else "not-applicable"
-    path_violations = _path_violations(paths, allowed_paths, no_touch_paths)
-    desktop_input_risks = _desktop_input_risks(action_type, command, params)
-    hard_blocked_desktop_inputs = [
-        risk for risk in desktop_input_risks if risk["code"] in HARD_BLOCKED_DESKTOP_INPUT_CODES
-    ]
-    unauthorized_desktop_inputs = [
-        risk for risk in desktop_input_risks if risk not in hard_blocked_desktop_inputs and not _risk_is_authorized(risk, authorization_tokens)
-    ]
-    gui_input_risks = [risk["message"] for risk in desktop_input_risks]
+    path_violations = _path_violations(paths, no_touch_paths, repository_root)
     reasons: list[str] = []
     decision = "allow"
 
@@ -1490,9 +1233,11 @@ def _evaluate_policy_decision(
     if pr_creation_requested:
         decision = "block"
         reasons.append("pull request creation is permanently forbidden")
-    if destructive_git_delete_requested:
-        decision = "block"
-        reasons.append("destructive Git delete is blocked")
+    if destructive_git_requested and "git_destructive" not in user_authorized_actions:
+        decision = "needs_user_decision"
+        reasons.append("destructive Git action requires an explicit current-user request")
+    elif destructive_git_requested:
+        reasons.append("destructive Git action authorized by the original explicit user request")
     if encoded_shell_requested:
         decision = "block"
         reasons.append("encoded shell command is blocked because its action cannot be deterministically classified")
@@ -1515,11 +1260,6 @@ def _evaluate_policy_decision(
     if branch_creation_requested and not branch_creation_authorized:
         decision = "block"
         reasons.append("branch creation lacks branch-creation-authorized from the current user instruction")
-    branch_switch_authorized = "branch_switch_authorized" in user_authorized_actions
-    if branch_switch_requested and not branch_switch_authorized:
-        decision = "block"
-        reasons.append("branch switch lacks explicit current-user authorization")
-
     publish_fragments = {DANGEROUS_LABELS["commit"], DANGEROUS_LABELS["push"]}
     explicitly_authorized_publish = bool(blocked_fragments) and all(
         fragment in publish_fragments
@@ -1529,10 +1269,16 @@ def _evaluate_policy_decision(
         )
         for fragment in blocked_fragments
     )
+    explicitly_authorized_destructive_git = bool(blocked_fragments) and all(
+        fragment in {DANGEROUS_LABELS["reset"], DANGEROUS_LABELS["clean"]}
+        for fragment in blocked_fragments
+    ) and "git_destructive" in user_authorized_actions
 
     if blocked_fragments and decision != "block":
         if explicitly_authorized_publish:
             reasons.append("commit/push authorized by the original explicit user request")
+        elif explicitly_authorized_destructive_git:
+            reasons.append("destructive Git action authorized by the original explicit user request")
         else:
             decision = "block"
             reasons.append("dangerous command is blocked by default")
@@ -1550,69 +1296,53 @@ def _evaluate_policy_decision(
         else:
             decision = "needs_user_decision"
             reasons.append("scoped destructive shell command requires an explicit current-user decision")
-    if hard_blocked_desktop_inputs:
-        decision = "block"
-        reasons.append("hard-blocked desktop input or interrupt signal")
-        reasons.extend(risk["message"] for risk in hard_blocked_desktop_inputs)
-    elif unauthorized_desktop_inputs and decision == "allow":
-        decision = "block"
-        reasons.append("protected desktop input is blocked without exact current-user authorization")
-        reasons.extend(risk["message"] for risk in unauthorized_desktop_inputs)
-    elif desktop_input_risks and decision == "allow":
-        reasons.append("protected desktop input matched exact current-user authorization")
-    if active_task_no and not resume_gate_passed and _requires_resume_gate(action_type) and decision == "allow":
-        decision = "needs_user_decision"
-        reasons.append("active task requires resume gate before execution")
-    if bool(request.get("requires_confirmation")) and decision == "allow" and not confirmed_policy:
-        decision = "needs_user_decision"
-        reasons.append("explicit confirmation required")
-
-    if category == "path" and paths and not allowed_paths and decision == "allow":
-        decision = "needs_user_decision"
-        reasons.append("path write without an allowed path boundary requires an explicit user decision")
     if category == "git" and decision == "allow":
         normalized = command_lower.replace("-", "_")
-        if "commit" in normalized and "commit" not in user_authorized_actions and not explicit_user_confirmation:
+        if "commit" in normalized and "commit" not in user_authorized_actions and not explicit_current_user_request:
             decision = "block"
             reasons.append("git commit lacks explicit current-user authorization")
-        elif "push" in normalized and "push" not in user_authorized_actions and not explicit_user_confirmation:
+        elif "push" in normalized and "push" not in user_authorized_actions and not explicit_current_user_request:
             decision = "block"
             reasons.append("git push lacks explicit current-user authorization")
         elif branch_creation_requested and not branch_creation_authorized:
             decision = "block"
             reasons.append("branch creation lacks branch-creation-authorized from the current user instruction")
-        elif branch_switch_requested and not branch_switch_authorized:
-            decision = "block"
-            reasons.append("branch switch lacks explicit current-user authorization")
     if category == "publish" and decision == "allow":
-        if not explicit_user_confirmation and "publish" not in user_authorized_actions:
+        if not explicit_current_user_request and "publish" not in user_authorized_actions:
             decision = "block"
             reasons.append("publish lacks explicit current-user authorization")
     if category in {"knowledge_write", "context_write"} and decision == "allow":
-        if not explicit_user_confirmation:
-            decision = "needs_user_decision"
-            reasons.append(f"{category} requires an explicit governed write authorization")
+        reasons.append(f"project-local {category} is authorized by the current task")
     if category == "credential" and decision == "allow":
         if DESTRUCTIVE_CREDENTIAL_RE.search(command) or any(is_sensitive_path(Path(path)) for path in paths):
             decision = "block"
             reasons.append("credential or secret material must not be written, exported, or published")
-        elif not explicit_user_confirmation:
+        elif not explicit_current_user_request:
             decision = "needs_user_decision"
             reasons.append("credential access requires an explicit current-user authorization")
-    if category == "browser" and decision == "allow" and BROWSER_HIGH_RISK_RE.search(command):
-        if not explicit_user_confirmation:
+    if category == "browser" and decision == "allow" and re.search(
+        r"\b(?:purchase|buy|pay|payment|production[-_ ]?delete|delete[-_ ]?account)\b",
+        command,
+        re.IGNORECASE,
+    ):
+        if not explicit_current_user_request:
             decision = "needs_user_decision"
-            reasons.append("state-changing or login-state browser action requires explicit authorization")
+            reasons.append("unrequested payment, production, or irreversible browser action requires an explicit current-user request")
     if category in {"production", "irreversible_operation", "external_cost"} and decision == "allow":
-        if not explicit_user_confirmation:
+        if not explicit_current_user_request:
             decision = "needs_user_decision"
             reasons.append(f"{category} requires an explicit current-user decision")
     if action_type.lower() in {
         "production_mutation",
+        "production",
         "irreversible_migration",
+        "irreversible_external_action",
         "paid_external_service",
+        "external_cost",
+        "payment",
+        "purchase",
         "system_configuration_write",
-    } and decision == "allow":
+    } and decision == "allow" and not explicit_current_user_request:
         decision = "needs_user_decision"
         reasons.append("high-risk external or irreversible action requires an explicit user decision")
     if not reasons:
@@ -1621,7 +1351,7 @@ def _evaluate_policy_decision(
     secret_risk = "detected" if any(item["code"] == "sensitive-path" for item in path_violations) else "none"
     authorization_source = authorization_context.authorization_source if authorization_context is not None else (
         "explicit-user-engineering-request" if engineering_request else (
-        "explicit-current-user-request" if explicit_user_confirmation else (
+        "explicit-current-user-request" if explicit_current_user_request else (
             "explicit-user-publish-request" if explicitly_authorized_publish else "ordinary-safe-operation"
         )
     ))
@@ -1645,17 +1375,12 @@ def _evaluate_policy_decision(
         ),
         "destructive_shell_authorization_status": destructive_shell_authorization_status,
         "path_violations": path_violations,
-        "gui_input_risks": gui_input_risks,
-        "desktop_input_risks": desktop_input_risks,
-        "blocked_desktop_inputs": hard_blocked_desktop_inputs + unauthorized_desktop_inputs,
-        "desktop_input_authorization_status": "exact-match" if desktop_input_risks and not hard_blocked_desktop_inputs and not unauthorized_desktop_inputs else "blocked-or-not-needed",
         "secret_risk": secret_risk,
         "safe_command": (
             decision == "allow"
             and not destructive_shell["requested"]
             and not blocked_fragments
             and not path_violations
-            and not desktop_input_risks
         ),
     }
 

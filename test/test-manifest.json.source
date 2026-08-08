@@ -170,7 +170,7 @@
       "acceptance": [
         "Private, login-only, cookie-backed, internal, paid or restricted sources are blocked unless explicitly authorized.",
         "Claims without source_id fail.",
-        "Target KB writes require confirmation and otherwise remain proposal-only.",
+        "Explicit initialize, generate, update or maintain tasks write the project-local target KB without duplicate confirmation and bootstrap missing registry/ontology/manifest.",
         "Network unavailable produces source gaps, not verified fabricated claims.",
         "Public source intake builds source registry, claim-source map and graph edge."
       ],
@@ -181,12 +181,17 @@
       "source_change": [
         "wuyong-business-map/SKILL.md",
         "wuyong-business-map/skill.capability.json",
+        "wuyong-business-map/scripts/business_kb_bootstrap.py",
+        "wuyong-business-map/scripts/business_kb_bootstrap_selftest.py",
         "scripts/run_business_map_function_contract_selftest.py",
+        "scripts/run_business_map_function_contract_selftest.py.source",
         "scripts/run_all_checks.py",
         "test/test_behavior_suites.py"
       ],
       "test_files": [
         "scripts/run_business_map_function_contract_selftest.py",
+        "scripts/run_business_map_function_contract_selftest.py.source",
+        "wuyong-business-map/scripts/business_kb_bootstrap_selftest.py",
         "test/test_behavior_suites.py"
       ],
       "type": "contract",
@@ -574,30 +579,45 @@
     },
     {
       "acceptance": [
-        "Recursive expected write roots authorize and monitor descendants without overriding no_touch.",
-        "Initial exact paths and recursive-root descendants do not consume the unexpected business-module budget.",
-        "A user decision accepting current dirty content produces a per-file fingerprint-bound receipt that invalidates only when that file changes.",
-        "Verification accepts waiver receipts only from the same live Scope audit capability, rejects caller-forged inputs and emits no raw patch.",
-        "Canonical and deployed Scope Guard copies, Foundation versions, metadata and regression checks remain synchronized."
+        "A write session records the authoritative Git HEAD, branch, pre-task dirty paths and per-file baseline states; existing dirty content is workspace context rather than an approval or blocker.",
+        "Final Scope Audit recomputes actual_changed_files from the authoritative Git delta and classifies every changed file as requested_change, required_support, test_or_verification_support, generated_or_tool_output or unrelated_change.",
+        "Expected write paths remain planning hints; no_touch, explicit excluded paths and unrelated changes remain blocking boundaries, while unavailable or malformed baselines fail closed.",
+        "Legacy baseline migration validates nested state and patch hashes, load-only migration does not rewrite the session, and branch reconciliation rejects an advanced HEAD without changing session bytes.",
+        "The formal Scope wrapper, canonical-to-Foundation runtime sync check, Verification Gate regression and deployed-copy check cover the same baseline and final-diff detector contract."
       ],
-      "case_id": "scope-guard-content-bound-waiver-20260727",
-      "command": "python3.11 wuyong-task-wizard/internal-runtime/scope-lock/selftest.py && python3.11 test/test_wizard_scope_lock.py && python3.11 scripts/sync_scope_guard_runtime.py --check && python3.11 scripts/verification_deployed_copy_check.py",
+      "case_id": "scope-guard-baseline-final-diff-20260727",
+      "command": "python3 scripts/run_wizard_scope_lock_selftest.py && python3 scripts/sync_scope_guard_runtime.py --check && python3 scripts/run_verification_gate_selftest.py && python3 scripts/verification_deployed_copy_check.py",
       "last_result": "pass",
       "source_change": [
+        "wuyong-task-wizard/internal-runtime/scope-lock/git_scope.py",
         "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/git_scope.py",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
-        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
-        "scripts/verification_deployed_copy_check.py"
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py"
       ],
       "source_test_mappings": [
         {
+          "source_file": "wuyong-task-wizard/internal-runtime/scope-lock/git_scope.py",
+          "test_files": [
+            "scripts/run_wizard_scope_lock_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_wizard_scope_lock_selftest.py"
+        },
+        {
           "source_file": "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py",
           "test_files": [
-            "wuyong-task-wizard/internal-runtime/scope-lock/selftest.py",
-            "test/test_wizard_scope_lock.py"
+            "scripts/run_wizard_scope_lock_selftest.py"
           ],
-          "verification_command": "python3.11 wuyong-task-wizard/internal-runtime/scope-lock/selftest.py && python3.11 test/test_wizard_scope_lock.py"
+          "verification_command": "python3 scripts/run_wizard_scope_lock_selftest.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/git_scope.py",
+          "test_files": [
+            "scripts/sync_scope_guard_runtime.py",
+            "scripts/verification_deployed_copy_check.py"
+          ],
+          "verification_command": "python3 scripts/sync_scope_guard_runtime.py --check && python3 scripts/verification_deployed_copy_check.py"
         },
         {
           "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/scope_guard.py",
@@ -605,7 +625,7 @@
             "scripts/sync_scope_guard_runtime.py",
             "scripts/verification_deployed_copy_check.py"
           ],
-          "verification_command": "python3.11 scripts/sync_scope_guard_runtime.py --check && python3.11 scripts/verification_deployed_copy_check.py"
+          "verification_command": "python3 scripts/sync_scope_guard_runtime.py --check && python3 scripts/verification_deployed_copy_check.py"
         },
         {
           "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
@@ -613,7 +633,7 @@
             "scripts/run_verification_gate_selftest.py",
             "scripts/verification_deployed_copy_check.py"
           ],
-          "verification_command": "python3.11 scripts/run_verification_gate_selftest.py"
+          "verification_command": "python3 scripts/run_verification_gate_selftest.py && python3 scripts/verification_deployed_copy_check.py"
         },
         {
           "source_file": "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
@@ -621,18 +641,17 @@
             "scripts/run_verification_gate_selftest.py",
             "scripts/verification_deployed_copy_check.py"
           ],
-          "verification_command": "python3.11 scripts/run_verification_gate_selftest.py"
+          "verification_command": "python3 scripts/run_verification_gate_selftest.py && python3 scripts/verification_deployed_copy_check.py"
         }
       ],
       "test_files": [
-        "wuyong-task-wizard/internal-runtime/scope-lock/selftest.py",
-        "test/test_wizard_scope_lock.py",
+        "scripts/run_wizard_scope_lock_selftest.py",
         "scripts/sync_scope_guard_runtime.py",
         "scripts/run_verification_gate_selftest.py",
         "scripts/verification_deployed_copy_check.py"
       ],
       "type": "security-regression",
-      "updated_at": "2026-07-27"
+      "updated_at": "2026-08-08"
     },
     {
       "acceptance": [
@@ -659,7 +678,8 @@
         "scripts/run_all_checks.py",
         "scripts/run_all_checks.py.source",
         "scripts/run_healthcheck_checkspec_selftest.py",
-        "scripts/run_healthcheck_checkspec_selftest.py.source"
+        "scripts/run_healthcheck_checkspec_selftest.py.source",
+        "wuyong-workflow-runtime/scripts/autonomous_loop.py"
       ],
       "source_test_mappings": [
         {
@@ -733,6 +753,170 @@
       ],
       "type": "architecture-regression",
       "updated_at": "2026-08-07"
+    },
+    {
+      "acceptance": [
+        "Ordinary local reversible engineering scenarios require zero extra user interactions.",
+        "Dirty continuation, necessary supporting files, standard tests, existing branch switch, task-owned process stop, ordinary browser input, downloads, Code Map, Business Map, Task Init and dominant Resume do not use duplicate confirmation gates.",
+        "Force push, PR creation, unrequested new branch, raw secret export, explicit no_touch, unrequested production mutation and payment remain deterministically blocked or require the current user request.",
+        "Conservative gate before/after metrics are reproducibly generated from the fixed starting commit and the checked reports match the final logical worktree."
+      ],
+      "case_id": "gpt56-conservative-gate-removal-autonomy-pressure-20260808",
+      "command": "python3 scripts/run_autonomy_pressure_selftest.py",
+      "evidence": "reports/conservative-gate-removal/final-report.md",
+      "last_result": "pass",
+      "source_change": [
+        "test/autonomy-pressure/conservative-gate-removal.json",
+        "scripts/run_autonomy_pressure_selftest.py",
+        "scripts/run_autonomy_pressure_selftest.py.source",
+        "scripts/conservative_gate_metrics.py",
+        "reports/conservative-gate-removal/before-after.json",
+        "reports/conservative-gate-removal/before-after.md",
+        "wuyong-code-map/scripts/project_scan_plan.py",
+        "wuyong-code-map/scripts/project_scan_plan.py.source",
+        "wuyong-business-map/scripts/business_kb_bootstrap.py",
+        "wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py",
+        "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py",
+        "scripts/run_all_checks.py",
+        "scripts/run_all_checks.py.source"
+      ],
+      "source_test_mappings": [
+        {
+          "source_file": "test/autonomy-pressure/conservative-gate-removal.json",
+          "test_files": [
+            "scripts/run_autonomy_pressure_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_autonomy_pressure_selftest.py"
+        },
+        {
+          "source_file": "scripts/conservative_gate_metrics.py",
+          "test_files": [
+            "scripts/conservative_gate_metrics.py"
+          ],
+          "verification_command": "python3 scripts/conservative_gate_metrics.py --starting-commit 815eadd004171af41220b8a63c3f71cb6cd8f1e2 --json-out reports/conservative-gate-removal/before-after.json --markdown-out reports/conservative-gate-removal/before-after.md && python3 scripts/conservative_gate_metrics.py --starting-commit 815eadd004171af41220b8a63c3f71cb6cd8f1e2 --json-out reports/conservative-gate-removal/before-after.json --markdown-out reports/conservative-gate-removal/before-after.md --check"
+        },
+        {
+          "source_file": "wuyong-code-map/scripts/project_scan_plan.py",
+          "test_files": [
+            "scripts/run_code_map_project_scan_result_selftest.py",
+            "scripts/run_autonomy_pressure_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_code_map_project_scan_result_selftest.py"
+        },
+        {
+          "source_file": "wuyong-business-map/scripts/business_kb_bootstrap.py",
+          "test_files": [
+            "wuyong-business-map/scripts/business_kb_bootstrap_selftest.py",
+            "scripts/run_business_map_function_contract_selftest.py",
+            "scripts/run_autonomy_pressure_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_business_map_function_contract_selftest.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py",
+          "test_files": [
+            "wuyong-task-wizard/internal-modules/wuyong-task-init/selftests/test_task_init.py",
+            "scripts/run_autonomy_pressure_selftest.py"
+          ],
+          "verification_command": "python3 scripts/run_autonomy_pressure_selftest.py"
+        }
+      ],
+      "test_files": [
+        "scripts/conservative_gate_metrics.py",
+        "scripts/run_autonomy_pressure_selftest.py",
+        "scripts/run_autonomy_pressure_selftest.py.source",
+        "test/autonomy-pressure/conservative-gate-removal.json"
+      ],
+      "type": "cross-domain-autonomy-regression",
+      "updated_at": "2026-08-08"
+    },
+    {
+      "acceptance": [
+        "External-project metadata names only current public Skills or registered internal Modules as local owners.",
+        "Pinned provider provenance matches the declared upstream repository and uses valid SHA-256 bindings.",
+        "Active external-project documents contain no retired owner or dangling repository-local reference."
+      ],
+      "case_id": "external-project-registry-governance-20260808",
+      "command": "python3 external-projects/validate_registry.py --selftest && python3 external-projects/validate_registry.py",
+      "last_result": "pass",
+      "source_change": [
+        "external-projects/README.md",
+        "external-projects/registry.json",
+        "external-projects/taco-observational-context-compression.md",
+        "external-projects/understand-anything-business-knowledge-manager.md",
+        "external-projects/validate_registry.py",
+        "external-projects/validate_registry.py.source",
+        "external-projects/wuyong-external-capabilities.json",
+        "wuyong-skill-versions.md",
+        "wuyong-task-wizard/internal-modules/registry.json",
+        "scripts/run_all_checks.py",
+        "scripts/run_all_checks.py.source"
+      ],
+      "source_test_mappings": [
+        {
+          "source_file": "external-projects/validate_registry.py",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py --selftest && python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "external-projects/validate_registry.py.source",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py --selftest && python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "external-projects/registry.json",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "external-projects/README.md",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "external-projects/taco-observational-context-compression.md",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "external-projects/understand-anything-business-knowledge-manager.md",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "external-projects/wuyong-external-capabilities.json",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "wuyong-skill-versions.md",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/registry.json",
+          "test_files": ["external-projects/validate_registry.py"],
+          "verification_command": "python3 external-projects/validate_registry.py"
+        },
+        {
+          "source_file": "scripts/run_all_checks.py",
+          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py"],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py"
+        },
+        {
+          "source_file": "scripts/run_all_checks.py.source",
+          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py"],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py"
+        }
+      ],
+      "test_files": [
+        "external-projects/validate_registry.py",
+        "external-projects/validate_registry.py.source",
+        "scripts/run_healthcheck_checkspec_selftest.py"
+      ],
+      "type": "repository-governance",
+      "updated_at": "2026-08-08"
     }
   ],
   "project": "aiskill",

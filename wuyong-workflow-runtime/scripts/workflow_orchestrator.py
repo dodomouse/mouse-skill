@@ -15,15 +15,26 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterator
 from urllib.parse import urlparse
 
 
-MAX_ITERATIONS = 10
-SAME_FAILURE_LIMIT = 3
-NO_PROGRESS_LIMIT = 2
+ITERATION_SIGNAL_THRESHOLD = 10
+SAME_FAILURE_SIGNAL_THRESHOLD = 3
+NO_PROGRESS_SIGNAL_THRESHOLD = 2
+RECOVERY_THRESHOLD_SEMANTICS = "advisory-recovery-signals"
+RECOVERY_HARD_STOP_CONDITIONS = [
+    "unknown-non-idempotent-external-outcome",
+    "production",
+    "payment-or-external-cost",
+    "credential-mutation",
+    "irreversible-external-action",
+    "user-defined-budget-exhausted",
+]
 WORKFLOW_STATE_LOCK_TIMEOUT_SECONDS = 30.0
+WORKFLOW_LEASE_SECONDS = 30 * 60
 SAFE_ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,126}[A-Za-z0-9])?\Z")
 WINDOWS_REPARSE_ATTRIBUTE = 0x400
 TERMINAL_UNIT_STATUSES = {"done", "failed", "blocked", "cancelled"}
@@ -170,6 +181,97 @@ def _state_digest(state: dict[str, Any]) -> str:
     material = dict(state)
     material.pop("state_digest", None)
     return sha256_payload(material)
+
+
+def _lease_timestamp(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _new_workflow_lease(
+    workflow_id: str,
+    run_id: str,
+    implementation_root: Path,
+) -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    acquired_at = _lease_timestamp(now)
+    lease_id = sha256_payload(
+        [workflow_id, run_id, str(implementation_root.resolve()), acquired_at]
+    )
+    return {
+        "lease_id": lease_id,
+        "holder_identity": run_id,
+        "workflow_id": workflow_id,
+        "run_id": run_id,
+        "implementation_root": str(implementation_root.resolve()),
+        "status": "active",
+        "acquired_at": acquired_at,
+        "updated_at": acquired_at,
+        "expires_at": _lease_timestamp(now + timedelta(seconds=WORKFLOW_LEASE_SECONDS)),
+    }
+
+
+def _parse_lease_timestamp(value: Any, field: str) -> datetime:
+    if not isinstance(value, str) or not value.endswith("Z"):
+        raise ValueError(f"workflow lease {field} must be a UTC timestamp")
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError as exc:
+        raise ValueError(f"workflow lease {field} is invalid") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() != timedelta(0):
+        raise ValueError(f"workflow lease {field} must be UTC")
+    return parsed
+
+
+def _validate_workflow_lease(
+    state: dict[str, Any],
+    *,
+    require_active: bool = True,
+) -> dict[str, Any]:
+    lease = state.get("lease")
+    if not isinstance(lease, dict):
+        raise ValueError("workflow lease is required")
+    required = {
+        "lease_id", "holder_identity", "workflow_id", "run_id",
+        "implementation_root", "status", "acquired_at", "updated_at", "expires_at",
+    }
+    if set(lease) != required:
+        raise ValueError("workflow lease fields are malformed")
+    workflow_id = validate_safe_id(state.get("workflow_id"), "workflow_id")
+    run_id = validate_safe_id(state.get("run_id"), "run_id")
+    implementation_root = Path(str(state.get("implementation_root") or "")).resolve()
+    if (
+        lease.get("workflow_id") != workflow_id
+        or lease.get("run_id") != run_id
+        or lease.get("holder_identity") != run_id
+        or not isinstance(lease.get("implementation_root"), str)
+        or Path(lease["implementation_root"]).resolve() != implementation_root
+    ):
+        raise ValueError("workflow lease identity does not match canonical workflow state")
+    acquired = _parse_lease_timestamp(lease.get("acquired_at"), "acquired_at")
+    updated = _parse_lease_timestamp(lease.get("updated_at"), "updated_at")
+    expires = _parse_lease_timestamp(lease.get("expires_at"), "expires_at")
+    if not acquired <= updated < expires:
+        raise ValueError("workflow lease timestamps are not monotonic")
+    expected_lease_id = sha256_payload(
+        [workflow_id, run_id, str(implementation_root), lease["acquired_at"]]
+    )
+    if lease.get("lease_id") != expected_lease_id:
+        raise ValueError("workflow lease id does not bind canonical identity")
+    if lease.get("status") not in {"active", "released"}:
+        raise ValueError("workflow lease status is invalid")
+    if require_active:
+        if lease.get("status") != "active":
+            raise ValueError("workflow lease is released")
+        if expires <= datetime.now(timezone.utc):
+            raise ValueError("workflow lease is expired")
+    return lease
+
+
+def _refresh_workflow_lease(state: dict[str, Any]) -> None:
+    lease = _validate_workflow_lease(state, require_active=True)
+    now = datetime.now(timezone.utc)
+    lease["updated_at"] = _lease_timestamp(now)
+    lease["expires_at"] = _lease_timestamp(now + timedelta(seconds=WORKFLOW_LEASE_SECONDS))
 
 
 def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -370,7 +472,12 @@ def artifact_integrity_issues(
     return issues
 
 
-def load_state(state_path: Path, *, validate_artifacts: bool = True) -> dict[str, Any]:
+def load_state(
+    state_path: Path,
+    *,
+    validate_artifacts: bool = True,
+    allow_inactive_lease: bool = False,
+) -> dict[str, Any]:
     state = load_json(state_path)
     expected = str(state.get("state_digest") or "")
     if not expected or expected != _state_digest(state):
@@ -386,6 +493,7 @@ def load_state(state_path: Path, *, validate_artifacts: bool = True) -> dict[str
     ensure_direct_path(state_path, runtime_root)
     workflow_id = validate_safe_id(state.get("workflow_id"), "workflow_id")
     run_id = validate_safe_id(state.get("run_id"), "run_id")
+    _validate_workflow_lease(state, require_active=not allow_inactive_lease)
     canonical = runtime_root / "runs" / run_id / "workflows" / workflow_id / "workflow-state.json"
     if state_path.resolve() != canonical.resolve():
         raise ValueError("workflow state path is not canonical")
@@ -441,9 +549,61 @@ def save_state(
         )
     state["revision"] = current_revision + 1
     state["updated_at_ns"] = time.time_ns()
+    _refresh_workflow_lease(state)
     state["state_digest"] = _state_digest(state)
     write_json_atomic(state_path, state)
     return state
+
+
+def reacquire_workflow_lease(
+    state_path: Path,
+    expected_revision: int,
+) -> dict[str, Any]:
+    """CAS-bound recovery for an expired/released canonical workflow lease."""
+
+    baseline = load_state(
+        state_path, validate_artifacts=False, allow_inactive_lease=True
+    )
+    if int(baseline.get("revision", 0)) != expected_revision:
+        raise ValueError(
+            f"CAS revision mismatch: expected={expected_revision} "
+            f"actual={int(baseline.get('revision', 0))}"
+        )
+    baseline_lease = _validate_workflow_lease(baseline, require_active=False)
+    baseline_expired = (
+        _parse_lease_timestamp(baseline_lease["expires_at"], "expires_at")
+        <= datetime.now(timezone.utc)
+    )
+    if baseline_lease["status"] == "active" and not baseline_expired:
+        raise ValueError("workflow lease is still active")
+    with state_lock(state_path):
+        state = load_state(
+            state_path, validate_artifacts=False, allow_inactive_lease=True
+        )
+        revision = int(state.get("revision", 0))
+        if revision != expected_revision:
+            raise ValueError(
+                f"CAS revision mismatch: expected={expected_revision} actual={revision}"
+            )
+        lease = _validate_workflow_lease(state, require_active=False)
+        expired = (
+            _parse_lease_timestamp(lease["expires_at"], "expires_at")
+            <= datetime.now(timezone.utc)
+        )
+        if lease["status"] == "active" and not expired:
+            raise ValueError("workflow lease is still active")
+        state["lease"] = _new_workflow_lease(
+            validate_safe_id(state.get("workflow_id"), "workflow_id"),
+            validate_safe_id(state.get("run_id"), "run_id"),
+            Path(str(state.get("implementation_root") or "")),
+        )
+        save_state(state_path, state, expected_revision=revision)
+    return {
+        "status": "workflow_lease_reacquired",
+        "workflow_state": str(state_path),
+        "revision": expected_revision + 1,
+        "lease": state["lease"],
+    }
 
 
 @contextmanager
@@ -590,13 +750,27 @@ def validate_contract_data(contract: dict[str, Any]) -> list[str]:
         errors.append("auto_commit_policy must be forbidden")
     if contract.get("auto_push_policy", "forbidden") != "forbidden":
         errors.append("auto_push_policy must be forbidden")
-    for key, fixed in (
-        ("max_iterations", MAX_ITERATIONS),
-        ("same_failure_limit", SAME_FAILURE_LIMIT),
-        ("no_progress_limit", NO_PROGRESS_LIMIT),
+    for key in ("max_iterations", "same_failure_limit", "no_progress_limit"):
+        if key in contract:
+            value = contract[key]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                errors.append(f"{key} must be a positive advisory threshold")
+    if "user_iteration_budget" in contract:
+        value = contract["user_iteration_budget"]
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value < 1
+        ):
+            errors.append("user_iteration_budget must be a positive integer")
+    if (
+        "threshold_semantics" in contract
+        and contract["threshold_semantics"] != RECOVERY_THRESHOLD_SEMANTICS
     ):
-        if key in contract and int(contract[key]) != fixed:
-            errors.append(f"{key} must be {fixed}")
+        errors.append("threshold_semantics must be advisory-recovery-signals")
+    if (
+        "hard_stop_conditions" in contract
+        and contract["hard_stop_conditions"] != RECOVERY_HARD_STOP_CONDITIONS
+    ):
+        errors.append("hard_stop_conditions must match canonical true-risk boundaries")
     units = contract.get("work_units")
     if not isinstance(units, list) or not units:
         return errors + ["work_units must be a non-empty list"]
@@ -672,10 +846,11 @@ def validate_contract(path: Path) -> dict[str, Any]:
         "status": "OK" if not errors else "FAIL",
         "workflow_id": str(contract.get("workflow_id") or ""),
         "work_unit_count": len(contract.get("work_units") or []),
-        "recovery_limits": {
-            "max_iterations": MAX_ITERATIONS,
-            "same_failure_limit": SAME_FAILURE_LIMIT,
-            "no_progress_limit": NO_PROGRESS_LIMIT,
+        "recovery_signals": {
+            "max_iterations": int(contract.get("max_iterations", ITERATION_SIGNAL_THRESHOLD)),
+            "same_failure_limit": int(contract.get("same_failure_limit", SAME_FAILURE_SIGNAL_THRESHOLD)),
+            "no_progress_limit": int(contract.get("no_progress_limit", NO_PROGRESS_SIGNAL_THRESHOLD)),
+            "threshold_semantics": RECOVERY_THRESHOLD_SEMANTICS,
         },
         "validation_errors": errors,
     }
@@ -763,14 +938,18 @@ def initialize_runtime(
             "engine": "autonomous_loop.py",
             "state_path": "",
             "state_sha256": "",
-            "max_iterations": MAX_ITERATIONS,
-            "same_failure_limit": SAME_FAILURE_LIMIT,
-            "no_progress_limit": NO_PROGRESS_LIMIT,
+            "max_iterations": int(contract.get("max_iterations", ITERATION_SIGNAL_THRESHOLD)),
+            "same_failure_limit": int(contract.get("same_failure_limit", SAME_FAILURE_SIGNAL_THRESHOLD)),
+            "no_progress_limit": int(contract.get("no_progress_limit", NO_PROGRESS_SIGNAL_THRESHOLD)),
+            "threshold_semantics": RECOVERY_THRESHOLD_SEMANTICS,
+            "user_iteration_budget": contract.get("user_iteration_budget"),
+            "hard_stop_conditions": list(RECOVERY_HARD_STOP_CONDITIONS),
         },
         "revision": 0,
         "created_at_ns": time.time_ns(),
         "updated_at_ns": time.time_ns(),
     }
+    state["lease"] = _new_workflow_lease(workflow_id, run_id, implementation_root)
     state["state_digest"] = _state_digest(state)
     # This parent is derived only from the validated project-local runtime root
     # and safe run/workflow identifiers.  Revalidate every created component
@@ -794,10 +973,11 @@ def initialize_runtime(
         "workflow_state": str(state_path),
         "workflow_id": workflow_id,
         "run_id": run_id,
-        "recovery_limits": {
-            "max_iterations": MAX_ITERATIONS,
-            "same_failure_limit": SAME_FAILURE_LIMIT,
-            "no_progress_limit": NO_PROGRESS_LIMIT,
+        "recovery_signals": {
+            "max_iterations": state["bounded_recovery"]["max_iterations"],
+            "same_failure_limit": state["bounded_recovery"]["same_failure_limit"],
+            "no_progress_limit": state["bounded_recovery"]["no_progress_limit"],
+            "threshold_semantics": RECOVERY_THRESHOLD_SEMANTICS,
         },
     }
 
@@ -1205,11 +1385,6 @@ def build_evidence_ledger(state_path: Path, expected_revision: int) -> dict[str,
 
 
 def bind_bounded_recovery_state(state_path: Path, bounded_state_path: Path, expected_revision: int) -> dict[str, Any]:
-    required = {
-        "max_iterations": MAX_ITERATIONS,
-        "same_failure_limit": SAME_FAILURE_LIMIT,
-        "no_progress_limit": NO_PROGRESS_LIMIT,
-    }
     with mutate_state(
         state_path, expected_revision, validate_artifacts=False
     ) as state:
@@ -1276,8 +1451,10 @@ def bind_bounded_recovery_state(state_path: Path, bounded_state_path: Path, expe
         policy = bounded.get("policy")
         if bounded.get("schema_version") != "2.0" or not isinstance(policy, dict):
             return abort_transaction(state, {"status": "FAIL", "error_code": "invalid_bounded_recovery_state"})
-        if any(int(policy.get(key, 0)) != value for key, value in required.items()):
-            return abort_transaction(state, {"status": "FAIL", "error_code": "bounded_recovery_limit_mismatch"})
+        if policy.get("threshold_semantics") != RECOVERY_THRESHOLD_SEMANTICS:
+            return abort_transaction(state, {"status": "FAIL", "error_code": "bounded_recovery_semantics_mismatch"})
+        if policy.get("hard_stop_conditions") != RECOVERY_HARD_STOP_CONDITIONS:
+            return abort_transaction(state, {"status": "FAIL", "error_code": "bounded_recovery_hard_stop_mismatch"})
         if bounded != bounded_input:
             return abort_transaction(
                 state, {"status": "FAIL", "error_code": "bounded_recovery_snapshot_normalized"}
@@ -1339,13 +1516,24 @@ def bind_bounded_recovery_state(state_path: Path, bounded_state_path: Path, expe
                 "admission_authority_signature": admission_signature,
                 "runtime_generation": generation,
                 "runtime_authority_signature": transition_signature,
+                "max_iterations": int(policy["max_iterations"]),
+                "same_failure_limit": int(policy["same_failure_limit"]),
+                "no_progress_limit": int(policy["no_progress_limit"]),
+                "threshold_semantics": RECOVERY_THRESHOLD_SEMANTICS,
+                "user_iteration_budget": policy.get("user_iteration_budget"),
+                "hard_stop_conditions": list(RECOVERY_HARD_STOP_CONDITIONS),
             }
         )
     return {
         "status": "bounded_recovery_bound",
         "bounded_recovery_state": str(bounded_state_path.resolve()),
         "state_sha256": digest,
-        "limits": required,
+        "recovery_signals": {
+            "max_iterations": int(policy["max_iterations"]),
+            "same_failure_limit": int(policy["same_failure_limit"]),
+            "no_progress_limit": int(policy["no_progress_limit"]),
+            "threshold_semantics": RECOVERY_THRESHOLD_SEMANTICS,
+        },
     }
 
 
@@ -1389,6 +1577,7 @@ def workflow_status(state_path: Path) -> dict[str, Any]:
         "unknown_outcomes": sorted(state.get("unknown_outcomes", {})),
         "bounded_recovery": state["bounded_recovery"],
         "snapshot_binding": state.get("snapshot_binding", {}),
+        "lease": state.get("lease", {}),
     }
 
 
@@ -1473,6 +1662,7 @@ def export_resume_packet(state_path: Path) -> dict[str, Any]:
         "snapshot_binding": state.get("snapshot_binding", {}),
         "next_action": next_action(state_path)["next_action"],
         "artifact_links": state.get("artifact_links", []),
+        "lease": state.get("lease", {}),
     }
     packet_path = state_path.parent / "resume-packet.json"
     write_json_atomic(packet_path, packet)
@@ -1490,6 +1680,7 @@ def export_checkpoint_summary(state_path: Path) -> dict[str, Any]:
         "bounded_recovery": state["bounded_recovery"],
         "snapshot_binding": state.get("snapshot_binding", {}),
         "artifact_links": state.get("artifact_links", []),
+        "lease": state.get("lease", {}),
     }
     path = state_path.parent / "checkpoint-summary.json"
     write_json_atomic(path, summary)
@@ -1500,12 +1691,14 @@ def audit_workflow(state_path: Path) -> dict[str, Any]:
     state = load_state(state_path, validate_artifacts=False)
     problems: list[str] = []
     recovery = state["bounded_recovery"]
-    if recovery.get("max_iterations") != MAX_ITERATIONS:
-        problems.append("max_iterations drift")
-    if recovery.get("same_failure_limit") != SAME_FAILURE_LIMIT:
-        problems.append("same_failure_limit drift")
-    if recovery.get("no_progress_limit") != NO_PROGRESS_LIMIT:
-        problems.append("no_progress_limit drift")
+    for key in ("max_iterations", "same_failure_limit", "no_progress_limit"):
+        value = recovery.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            problems.append(f"{key} invalid")
+    if recovery.get("threshold_semantics") != RECOVERY_THRESHOLD_SEMANTICS:
+        problems.append("recovery threshold semantics drift")
+    if recovery.get("hard_stop_conditions") != RECOVERY_HARD_STOP_CONDITIONS:
+        problems.append("recovery hard-stop conditions drift")
     integrity_issues = artifact_integrity_issues(state_path, state)
     problems.extend(issue["code"] for issue in integrity_issues)
     return {
@@ -1600,6 +1793,7 @@ CLI_SUCCESS = {
     "next_action_ready", "result_intake_manifest_ready", "host_delegation_packet_ready",
     "artifact_index_built", "resume_packet_ready", "checkpoint_summary_ready",
     "workflow_audited", "workflow_repair_ready", "workflow_repaired",
+    "workflow_lease_reacquired",
 }
 
 
@@ -1665,6 +1859,9 @@ def main(argv: list[str] | None = None) -> int:
     repair.add_argument("--workflow-state", required=True)
     repair.add_argument("--expected-revision", type=int, required=True)
     repair.add_argument("--mode", choices=("dry-run", "apply"), required=True)
+    reacquire = sub.add_parser("reacquire-lease")
+    reacquire.add_argument("--workflow-state", required=True)
+    reacquire.add_argument("--expected-revision", type=int, required=True)
 
     args = parser.parse_args(argv)
     try:
@@ -1711,6 +1908,8 @@ def main(argv: list[str] | None = None) -> int:
             payload = export_checkpoint_summary(Path(args.workflow_state))
         elif args.command == "repair-workflow-state":
             payload = repair_workflow_state(Path(args.workflow_state), args.mode, args.expected_revision)
+        elif args.command == "reacquire-lease":
+            payload = reacquire_workflow_lease(Path(args.workflow_state), args.expected_revision)
         else:
             payload = {"status": "FAIL", "error_code": "unknown_command"}
     except TimeoutError as exc:

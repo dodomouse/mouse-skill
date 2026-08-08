@@ -38,7 +38,7 @@ Direct Execution、`control-only` 和未通过 admission 的请求不加载本�
 不能由旧 CLI 或无绑定 direct save 覆盖。项目、task、route、slice、workflow、run、state
 path 和 state bytes digest 必须保持一致；跨 namespace 重放必须在写入前失败。
 
-## 写入授权与 CAS
+## Managed binding 与 CAS
 
 写入能力只沿以下链路产生：
 
@@ -47,12 +47,13 @@ managed route packet
   -> workflow admission + checkpoint admission
   -> checkpoint driver 安全重读 canonical workflow state
   -> workflow checkpoint binding
-  -> process-local ManagedCheckpointAuthorization
+  -> process-local TrustedPersistenceBinding
   -> exclusive create 或 revision + full Markdown digest CAS
 ```
 
-receipt 不能从 CLI、JSON 或环境变量注入，也不能持久化。它用于 fail-closed API
-discipline，不是抵御同进程任意 Python introspection 的安全令牌。首次保存必须 exclusive
+trusted persistence binding 不能从 CLI、JSON 或环境变量注入，也不能持久化。它用于 fail-closed API
+discipline，不是用户确认、Policy 往返或抵御同进程任意 Python introspection 的安全令牌；
+Workflow admission 后由 checkpoint driver 自动产生。首次保存必须 exclusive
 create；更新必须携带最近一次成功 save/resume 返回的 `revision` 与完整 Markdown
 `digest`。写入在同目录 flush/fsync、完整回读校验后原子替换；冲突或失败保留旧快照。
 
@@ -92,6 +93,11 @@ all_skill_documents_default: false
 恢复先读取并校验 current snapshot、workflow binding、workspace drift、lease/并发状态与必要
 artifact links；其他上下文按需加载。raw logs、trace、截图、录屏、完整 JSON 和二进制只由
 links 指向 `ARTIFACT_ROOT`，不得嵌入 Markdown snapshot。
+
+自动选择只使用 coherent workflow/run identity；半对 identity 不参与 dominance。损坏 inventory
+entry 进入 diagnostics，不阻断唯一有效 dominant snapshot。恢复载荷必须由
+`scripts/wizard_resume_preflight_bridge.py` 转换为 `not_run` verification actions 与
+CAS-bound checkpoint update action，不能只透传字段或声称验证已跑。
 
 ## Lease、Registry 与 Links
 

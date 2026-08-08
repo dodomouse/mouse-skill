@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "wuyong-frontend-business-semantics/v1",
   "type": "object",
+  "additionalProperties": false,
   "required": ["schema_version", "controls", "manual_testcase_mappings", "click_paths"],
   "properties": {
     "schema_version": {"const": "wuyong-frontend-business-semantics/v1"},
@@ -9,6 +10,7 @@
       "type": "array",
       "items": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "control_id", "page_route", "component", "control_label", "control_type", "locator_hint",
           "business_meaning", "business_object", "user_action", "preconditions", "expected_result",
@@ -36,6 +38,7 @@
       "type": "array",
       "items": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "mapping_id", "source", "original_step", "interpreted_business_intent", "target_page",
           "target_control", "action", "input", "assertion", "gap", "source_evidence", "confidence"
@@ -60,6 +63,7 @@
       "type": "array",
       "items": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["path_id", "scenario", "actor", "business_goal", "preconditions", "navigation_path", "status", "steps"],
         "properties": {
           "path_id": {"type": "string", "minLength": 1},
@@ -74,9 +78,10 @@
             "minItems": 1,
             "items": {
               "type": "object",
+              "additionalProperties": false,
               "required": [
                 "step_no", "instruction", "locator_hint", "input_mode", "input_data", "wait_condition",
-                "expected_result", "evidence", "execution_mode", "authorization_status", "executable_action"
+                "expected_result", "evidence"
               ],
               "properties": {
                 "step_no": {"type": "integer", "minimum": 1},
@@ -86,10 +91,7 @@
                 "input_data": {"type": "string"},
                 "wait_condition": {"type": "string", "minLength": 1},
                 "expected_result": {"type": "string", "minLength": 1},
-                "evidence": {"type": "string", "minLength": 1},
-                "execution_mode": {"type": "string", "minLength": 1},
-                "authorization_status": {"type": "string", "minLength": 1},
-                "executable_action": {"type": "string"}
+                "evidence": {"type": "string", "minLength": 1}
               }
             }
           }

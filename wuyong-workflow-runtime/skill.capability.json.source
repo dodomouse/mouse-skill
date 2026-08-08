@@ -2,7 +2,7 @@
   "schema_version": "1.1",
   "skill": {
     "name": "wuyong-workflow-runtime",
-    "version": "3.0",
+    "version": "3.1",
     "path": "wuyong-workflow-runtime",
     "role": "workflow-runtime",
     "public_entry": false,
@@ -35,9 +35,20 @@
       "max_iterations": 10,
       "same_failure_limit": 3,
       "no_progress_limit": 2,
+      "threshold_semantics": "advisory-recovery-signals",
+      "hard_stop_conditions": [
+        "unknown-non-idempotent-external-outcome",
+        "production",
+        "payment-or-external-cost",
+        "credential-mutation",
+        "irreversible-external-action",
+        "user-defined-budget-exhausted"
+      ],
       "failure_fingerprint_required": true,
       "unknown_outcome_reconciliation_required": true,
-      "evidence_links_required": true
+      "evidence_links_required": true,
+      "independent_review_fallback": "self-review-with-targeted-tests",
+      "lease_reacquire": "separate-cas-bound-operation"
     },
     "delegation_decision_gate": {
       "work_unit_independence_required": true,
@@ -103,7 +114,6 @@
     "may_access_network": false,
     "may_access_credentials": false,
     "requires_user_confirmation": [
-      "scope expansion",
       "credential or production mutation",
       "commit, push or publish"
     ],
@@ -155,7 +165,8 @@
       "bind-bounded-recovery-state",
       "build-evidence-ledger",
       "build-artifact-index",
-      "repair-workflow-state"
+      "repair-workflow-state",
+      "reacquire-lease"
     ],
     "supported_drivers": ["host-mediated", "single-agent-fallback"],
     "supported_foundation_components": [
@@ -188,7 +199,8 @@
       "direct_execution_runtime_loaded: false",
       "max_iterations: 10",
       "same_failure_limit: 3",
-      "no_progress_limit: 2"
+      "no_progress_limit: 2",
+      "threshold_semantics: advisory-recovery-signals"
     ],
     "commands": [
       "python3 scripts/run_workflow_runtime_selftest.py",

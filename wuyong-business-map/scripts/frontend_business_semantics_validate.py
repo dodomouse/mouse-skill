@@ -12,7 +12,15 @@ from typing import Any
 CONFIDENCE = {"verified", "likely", "unverified"}
 STATUSES = {"verified", "partial", "blocked", "unverified"}
 INPUT_MODES = {"left_click", "type", "select", "upload", "right_click", "context_menu", "secondary_click", "hotkey"}
-NON_STANDARD_INPUTS = {"right_click", "context_menu", "secondary_click", "hotkey"}
+DEPRECATED_POLICY_FIELDS = {
+    "execution_mode",
+    "authorization_status",
+    "executable_action",
+    "manual_only",
+    "blocked_until_explicit_desktop_input_authorization",
+    "desktop-input-authorized",
+    "requires_user_confirmation",
+}
 
 
 def required_text(item: dict[str, Any], fields: tuple[str, ...], prefix: str, problems: list[str]) -> None:
@@ -21,12 +29,18 @@ def required_text(item: dict[str, Any], fields: tuple[str, ...], prefix: str, pr
             problems.append(f"{prefix}.{field} is required")
 
 
+def reject_policy_fields(item: dict[str, Any], prefix: str, problems: list[str]) -> None:
+    for field in sorted(DEPRECATED_POLICY_FIELDS.intersection(item)):
+        problems.append(f"{prefix}.{field} is execution policy and must not be stored in Business Map")
+
+
 def validate(payload: Any) -> list[str]:
     if not isinstance(payload, dict):
         return ["payload must be an object"]
     problems: list[str] = []
     if payload.get("schema_version") != "wuyong-frontend-business-semantics/v1":
         problems.append("schema_version must be wuyong-frontend-business-semantics/v1")
+    reject_policy_fields(payload, "payload", problems)
     controls = payload.get("controls")
     if not isinstance(controls, list):
         return [*problems, "controls must be a list"]
@@ -37,6 +51,7 @@ def validate(payload: Any) -> list[str]:
         if not isinstance(control, dict):
             problems.append(f"{prefix} must be an object")
             continue
+        reject_policy_fields(control, prefix, problems)
         required_text(control, (
             "control_id", "page_route", "component", "control_label", "control_type", "locator_hint",
             "business_meaning", "business_object", "user_action", "preconditions", "expected_result",
@@ -62,6 +77,7 @@ def validate(payload: Any) -> list[str]:
         if not isinstance(mapping, dict):
             problems.append(f"{prefix} must be an object")
             continue
+        reject_policy_fields(mapping, prefix, problems)
         required_text(mapping, (
             "mapping_id", "source", "original_step", "interpreted_business_intent", "target_page",
             "target_control", "action", "assertion", "source_evidence",
@@ -95,6 +111,7 @@ def validate(payload: Any) -> list[str]:
         if not isinstance(click_path, dict):
             problems.append(f"{prefix} must be an object")
             continue
+        reject_policy_fields(click_path, prefix, problems)
         required_text(click_path, ("path_id", "scenario", "actor", "business_goal", "preconditions"), prefix, problems)
         navigation_path = click_path.get("navigation_path")
         if (
@@ -121,11 +138,11 @@ def validate(payload: Any) -> list[str]:
             if not isinstance(step, dict):
                 problems.append(f"{sp} must be an object")
                 continue
+            reject_policy_fields(step, sp, problems)
             required_text(step, (
                 "instruction", "locator_hint", "wait_condition", "expected_result", "evidence",
-                "execution_mode", "authorization_status",
             ), sp, problems)
-            for field in ("input_data", "executable_action"):
+            for field in ("input_data",):
                 if field not in step or not isinstance(step[field], str):
                     problems.append(f"{sp}.{field} must be a string")
             step_no = step.get("step_no")
@@ -135,13 +152,6 @@ def validate(payload: Any) -> list[str]:
             mode = step.get("input_mode")
             if not isinstance(mode, str) or mode not in INPUT_MODES:
                 problems.append(f"{sp}.input_mode is invalid")
-            if isinstance(mode, str) and mode in NON_STANDARD_INPUTS:
-                if step.get("execution_mode") != "manual_only":
-                    problems.append(f"{sp} non-standard input must be manual_only")
-                if step.get("authorization_status") != "blocked_until_explicit_desktop_input_authorization":
-                    problems.append(f"{sp} non-standard input must remain authorization-blocked")
-                if step.get("executable_action") not in (None, ""):
-                    problems.append(f"{sp} non-standard input must not include executable_action")
     return problems
 
 

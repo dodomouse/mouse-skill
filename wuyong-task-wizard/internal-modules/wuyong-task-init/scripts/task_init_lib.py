@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -372,6 +373,8 @@ def checked_project_tree_files(project_root: Path, relative_root: str) -> list[P
 def is_task_init_generated(relative: str) -> bool:
     if relative in TARGET_GENERATED_FILES:
         return True
+    if relative.startswith("AGENTS.md.wuyong-task-init-backup-"):
+        return True
     return any(relative.startswith(prefix) for prefix in TARGET_GENERATED_PREFIXES)
 
 
@@ -729,7 +732,11 @@ def build_domain_language_projection(
         if isinstance(business_integration, dict)
         else ""
     )
-    business_candidates = [
+    bootstrap_only = bool(
+        isinstance(business_integration, dict)
+        and business_integration.get("reason") == "business_map_bootstrapped_for_evidence"
+    )
+    business_candidates = [] if bootstrap_only else [
         (config_relative, "business-map-config"),
         (integration_index or f"{normalized_business_root}/README.md", "business-map-index"),
     ]
@@ -1358,22 +1365,64 @@ def managed_section_sha256(content: str) -> str:
     return sha256_bytes(canonical.encode("utf-8"))
 
 
+def _managed_agent_spans(
+    content: str,
+    *,
+    recoverable_managed: str | None = None,
+) -> tuple[list[tuple[int, int]], bool]:
+    tokens = sorted(
+        [
+            *(('begin', match.start(), match.end()) for match in re.finditer(re.escape(AGENTS_BEGIN), content)),
+            *(('end', match.start(), match.end()) for match in re.finditer(re.escape(AGENTS_END), content)),
+        ],
+        key=lambda item: item[1],
+    )
+    if not tokens:
+        return [], False
+    spans: list[tuple[int, int]] = []
+    cursor = 0
+    while cursor + 1 < len(tokens):
+        begin, end = tokens[cursor], tokens[cursor + 1]
+        if begin[0] != "begin" or end[0] != "end":
+            break
+        spans.append((begin[1], end[2]))
+        cursor += 2
+    if cursor == len(tokens):
+        return spans, len(spans) > 1
+
+    # A lone marker is recoverable only when the entire candidate span is the
+    # current deterministic template with exactly that marker missing.  A
+    # heading alone cannot identify the user-content boundary: treating every
+    # byte through EOF as managed could erase trailing user instructions.
+    if len(tokens) == 1 and recoverable_managed:
+        kind, start, end = tokens[0]
+        if kind == "begin":
+            expected = recoverable_managed.rsplit(AGENTS_END, 1)[0].rstrip("\r\n")
+            if content[start:].rstrip("\r\n") == expected:
+                return [(start, len(content))], True
+        elif kind == "end":
+            expected = recoverable_managed.split(AGENTS_BEGIN, 1)[1].lstrip("\r\n")
+            prefix = content[:end]
+            if prefix.endswith(expected):
+                return [(end - len(expected), end)], True
+    raise TaskInitError(
+        "agents_managed_section_boundary_ambiguous",
+        "AGENTS.md managed marker damage does not expose an unambiguous user-content boundary",
+    )
+
+
 def split_managed_agents(content: str) -> tuple[str | None, str]:
-    begin_count = content.count(AGENTS_BEGIN)
-    end_count = content.count(AGENTS_END)
-    if begin_count == 0 and end_count == 0:
+    spans, _ = _managed_agent_spans(content)
+    if not spans:
         return None, content
-    if begin_count != 1 or end_count != 1:
-        raise TaskInitError(
-            "agents_managed_section_invalid",
-            "AGENTS.md managed section markers are missing or duplicated",
-        )
-    start = content.index(AGENTS_BEGIN)
-    end = content.index(AGENTS_END)
-    if end < start:
-        raise TaskInitError("agents_managed_section_invalid", "AGENTS.md managed markers are reversed")
-    end += len(AGENTS_END)
-    return content[start:end], content[:start] + content[end:]
+    outside: list[str] = []
+    cursor = 0
+    for start, end in spans:
+        outside.append(content[cursor:start])
+        cursor = end
+    outside.append(content[cursor:])
+    first_start, first_end = spans[0]
+    return content[first_start:first_end], "".join(outside)
 
 
 def merge_agents_content(
@@ -1381,9 +1430,13 @@ def merge_agents_content(
     high_risk_paths: list[str],
     business_map_root: str = "docs/knowledge",
 ) -> tuple[str, dict[str, Any]]:
-    old_managed, _ = split_managed_agents(existing)
     newline = preferred_newline(existing)
     new_managed = managed_agents_section(high_risk_paths, business_map_root, newline)
+    spans, markers_repaired = _managed_agent_spans(
+        existing,
+        recoverable_managed=new_managed,
+    )
+    old_managed = existing[spans[0][0] : spans[0][1]] if spans else None
     if old_managed is None:
         if not existing:
             separator = ""
@@ -1395,20 +1448,60 @@ def merge_agents_content(
             separator = newline + newline
         merged = f"{existing}{separator}{new_managed}{newline}"
     else:
-        start = existing.index(AGENTS_BEGIN)
-        end = existing.index(AGENTS_END) + len(AGENTS_END)
-        merged = existing[:start] + new_managed + existing[end:]
+        pieces = [existing[: spans[0][0]], new_managed]
+        cursor = spans[0][1]
+        for start, end in spans[1:]:
+            pieces.append(existing[cursor:start])
+            cursor = end
+        pieces.append(existing[cursor:])
+        merged = "".join(pieces)
     _, merged_outside = split_managed_agents(merged)
     return merged, {
         "version": MANAGED_SECTION_VERSION,
         "beforeSha256": sha256_bytes(existing.encode("utf-8")),
         "outsideSha256": sha256_bytes(merged_outside.encode("utf-8")),
         "managedSectionSha256": managed_section_sha256(new_managed),
+        "markersRepaired": markers_repaired,
     }
 
 
 def code_map_ready(project_root: Path) -> bool:
     checked_project_input(project_root, ".code-map")
+    graph = checked_project_input(project_root, ".code-map/code-map.json")
+    manifest_path = checked_project_input(project_root, ".code-map/index/manifest.json")
+    if graph.is_file() and manifest_path.is_file():
+        try:
+            graph_value = load_json_object(graph)
+            manifest = load_json_object(manifest_path)
+        except TaskInitError:
+            return False
+        metadata = graph_value.get("元数据") or graph_value.get("metadata")
+        nodes = graph_value.get("节点") if "节点" in graph_value else graph_value.get("nodes")
+        edges = graph_value.get("边") if "边" in graph_value else graph_value.get("edges")
+        evidence = graph_value.get("证据") if "证据" in graph_value else graph_value.get("evidence")
+        artifacts = manifest.get("artifacts")
+        graph_record = next(
+            (
+                item
+                for item in artifacts or []
+                if isinstance(item, dict) and item.get("path") == "code-map.json"
+            ),
+            None,
+        )
+        return bool(
+            isinstance(metadata, dict)
+            and metadata.get("scan_plan_status") in {"read_only_ready", "write_ready"}
+            and isinstance(nodes, list)
+            and nodes
+            and isinstance(edges, list)
+            and isinstance(evidence, list)
+            and manifest.get("schema_version") == "wuyong-code-map-artifact-manifest/v1"
+            and isinstance(graph_record, dict)
+            and graph_record.get("sha256") == sha256_file(graph)
+        )
+
+    # Read-only compatibility for previously generated Code Map layouts. New
+    # Task Init transactions always use the provider's canonical bundle above.
     graph = checked_project_input(project_root, ".code-map/graph/code-map.json")
     freshness = checked_project_input(project_root, ".code-map/review/freshness.json")
     if not graph.is_file() or not freshness.is_file():
@@ -1545,78 +1638,6 @@ def business_map_source_types() -> list[str]:
     return values
 
 
-def official_business_map_bootstrap_config() -> dict[str, Any]:
-    template_path = (
-        SOURCE_REPOSITORY_ROOT
-        / "wuyong-business-map"
-        / "templates"
-        / "target-kb-config-template.yml"
-    )
-    try:
-        text = template_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise TaskInitError(
-            "business_map_config_template_invalid",
-            f"cannot load official business-map config template: {template_path}",
-            exit_code=4,
-        ) from exc
-    template: dict[str, Any] = {}
-    section: dict[str, Any] | None = None
-    for line_number, raw_line in enumerate(text.splitlines(), start=1):
-        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
-            continue
-        if "\t" in raw_line:
-            raise TaskInitError(
-                "business_map_config_template_invalid",
-                f"official template contains a tab at line {line_number}: {template_path}",
-                exit_code=4,
-            )
-        indent = len(raw_line) - len(raw_line.lstrip(" "))
-        key, separator, raw_value = raw_line.strip().partition(":")
-        if separator != ":" or not re.fullmatch(r"[a-z][a-z0-9_]*", key):
-            raise TaskInitError(
-                "business_map_config_template_invalid",
-                f"unsupported official template syntax at line {line_number}: {template_path}",
-                exit_code=4,
-            )
-        if indent == 0 and not raw_value.strip():
-            section = {}
-            template[key] = section
-            continue
-        if indent != 2 or section is None:
-            raise TaskInitError(
-                "business_map_config_template_invalid",
-                f"unsupported official template nesting at line {line_number}: {template_path}",
-                exit_code=4,
-            )
-        scalar = raw_value.strip()
-        if not scalar:
-            value: Any = None
-        elif scalar == "[]":
-            value = []
-        elif scalar in {"true", "false"}:
-            value = scalar == "true"
-        elif re.fullmatch(r"[A-Za-z0-9_.-]+", scalar):
-            value = scalar
-        else:
-            raise TaskInitError(
-                "business_map_config_template_invalid",
-                f"unsupported official template scalar at line {line_number}: {template_path}",
-                exit_code=4,
-            )
-        section[key] = value
-    target = template.get("target_kb")
-    if not isinstance(target, dict) or "root" not in target:
-        raise TaskInitError(
-            "business_map_config_template_invalid",
-            f"official business-map config template lacks target_kb.root: {template_path}",
-            exit_code=4,
-        )
-    config = json.loads(json.dumps(template))
-    config["target_kb"]["root"] = "."
-    return config
-
-
 def code_map_request(
     allowed: list[str],
     excluded: list[str],
@@ -1643,11 +1664,35 @@ def build_code_map_artifacts(
     profile: dict[str, Any],
 ) -> tuple[dict[str, bytes], dict[str, Any]]:
     if code_map_ready(project_root):
-        return {}, {
+        integration = {
             "status": "ready",
             "request": request,
-            "index": ".code-map/graph/code-map.json",
+            "index": ".code-map/code-map.json",
             "freshness": "fresh",
+        }
+        canonical_manifest = checked_project_input(
+            project_root, ".code-map/index/manifest.json"
+        )
+        canonical_graph = checked_project_input(project_root, ".code-map/code-map.json")
+        if canonical_manifest.is_file() and canonical_graph.is_file():
+            manifest_value = load_json_object(canonical_manifest)
+            graph_value = load_json_object(canonical_graph)
+            metadata = graph_value.get("元数据") or graph_value.get("metadata") or {}
+            integration.update(
+                {
+                    "providerStatus": metadata.get("scan_plan_status", "read_only_ready"),
+                    "manifest": ".code-map/index/manifest.json",
+                    "artifactCount": len(manifest_value.get("artifacts") or []) + 1,
+                    "writer": "task_init_atomic_transaction",
+                }
+            )
+        return {}, integration
+    code_map_root = checked_project_input(project_root, ".code-map")
+    if code_map_root.exists():
+        return {}, {
+            "status": "blocked",
+            "request": request,
+            "reason": "existing_code_map_invalid_or_incomplete",
         }
     if request["authorizationLevel"] != "write_authorized":
         return {}, {
@@ -1662,84 +1707,103 @@ def build_code_map_artifacts(
             "request": request,
             "reason": "code_map_provider_missing",
         }
-    with tempfile.TemporaryDirectory(prefix="wuyong-task-init-code-map-") as temporary:
-        temporary_root = Path(temporary)
-        authorization_path = temporary_root / "authorization.json"
-        authorization = {
-            "授权级别": "write_authorized",
-            "允许读取路径": request["allowedPaths"],
-            "排除路径": request["excludePaths"],
-            "禁止触碰路径": request["noTouchPaths"],
-            "允许写入代码地图": True,
+    module_name = "wuyong_task_init_code_map_provider"
+    spec = importlib.util.spec_from_file_location(module_name, code_map_script)
+    if spec is None or spec.loader is None:
+        return {}, {
+            "status": "blocked",
+            "request": request,
+            "reason": "code_map_provider_load_failed",
         }
-        authorization_path.write_bytes(json_bytes(authorization))
-        command = [
-            sys.executable,
-            str(code_map_script),
+    provider = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = provider
+    previous_dont_write_bytecode = sys.dont_write_bytecode
+    # The provider and its static-graph helper are loaded in-process.  A caller
+    # controlled PYTHONPYCACHEPREFIX must never turn this read into a source-tree
+    # write, so disable bytecode emission for the complete provider lifecycle.
+    sys.dont_write_bytecode = True
+    try:
+        provider_arguments = [
             "--project-root",
             str(project_root),
-            "--authorization",
-            str(authorization_path),
             "--write-authorized",
             "--format",
             "json",
         ]
         for value in request["allowedPaths"]:
-            command.extend(["--allowed-path", value])
+            provider_arguments.extend(["--allowed-path", value])
         for value in request["excludePaths"]:
-            command.extend(["--exclude-path", value])
+            provider_arguments.extend(["--exclude-path", value])
         for value in request["noTouchPaths"]:
-            command.extend(["--no-touch-path", value])
-        process = subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=False,
-            env=provider_subprocess_environment(temporary_root / "runtime"),
-        )
-        try:
-            plan = json.loads(process.stdout.decode("utf-8", errors="replace"))
-        except json.JSONDecodeError:
-            return {}, {
-                "status": "blocked",
-                "request": request,
-                "reason": "code_map_provider_invalid_output",
-                "exitCode": process.returncode,
-            }
-    if process.returncode != 0 or plan.get("status") not in {"read_only_ready", "write_ready"}:
+            provider_arguments.extend(["--no-touch-path", value])
+        spec.loader.exec_module(provider)
+        # Deliberately omit --out-dir: Code Map only observes and returns
+        # bytes; Task Init remains the sole target writer and transaction.
+        provider_args = provider.parse_args(provider_arguments)
+        plan = provider.build_plan(provider_args)
+        bundle = provider.build_canonical_artifact_bundle(plan)
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        return {}, {
+            "status": "blocked",
+            "request": request,
+            "reason": "code_map_provider_failed",
+            "message": str(exc),
+        }
+    finally:
+        sys.dont_write_bytecode = previous_dont_write_bytecode
+        sys.modules.pop(module_name, None)
+    if plan.get("status") not in {"read_only_ready", "write_ready"}:
         return {}, {
             "status": "blocked",
             "request": request,
             "reason": "code_map_provider_blocked",
             "providerStatus": plan.get("status"),
-            "exitCode": process.returncode,
+            "blockedReasons": list(plan.get("blocked_reasons") or []),
         }
-    authorization_document = {
-        "授权级别": "write_authorized",
-        "允许读取路径": request["allowedPaths"],
-        "排除路径": request["excludePaths"],
-        "禁止触碰路径": request["noTouchPaths"],
-        "允许写入代码地图": True,
-        "项目规则不授予产品源码写权限": True,
+    if not isinstance(bundle, dict) or not bundle:
+        return {}, {
+            "status": "blocked",
+            "request": request,
+            "reason": "code_map_provider_empty_bundle",
+        }
+    artifacts: dict[str, bytes] = {}
+    try:
+        for relative, content in bundle.items():
+            if not isinstance(relative, str) or not isinstance(content, bytes):
+                raise ValueError("Code Map bundle entries must map relative paths to bytes")
+            normalized = normalize_relative_path(f".code-map/{relative}", allow_dot=False)
+            if normalized in artifacts:
+                raise ValueError(f"duplicate Code Map artifact: {normalized}")
+            artifacts[normalized] = content
+    except (TaskInitError, ValueError) as exc:
+        return {}, {
+            "status": "blocked",
+            "request": request,
+            "reason": "code_map_provider_invalid_bundle",
+            "message": str(exc),
+        }
+    required = {
+        ".code-map/code-map.json",
+        ".code-map/index/manifest.json",
+        ".code-map/扫描计划.json",
     }
-    profile_document = {
-        "schema_version": SCHEMA_VERSION,
-        "source_profile": "../project.agent-profile.json",
-        "project_name": profile["project"]["name"],
-        "repositories": request["repositoryRoots"],
-        "confidence": "possible",
-        "review_status": "review_required",
-    }
-    return {
-        ".code-map/授权.yaml": yaml_bytes(authorization_document),
-        ".code-map/项目画像.yaml": yaml_bytes(profile_document),
-        ".code-map/扫描计划.json": json_bytes(plan),
-    }, {
-        "status": "partial",
+    missing = sorted(required - set(artifacts))
+    if missing:
+        return {}, {
+            "status": "blocked",
+            "request": request,
+            "reason": "code_map_provider_incomplete_bundle",
+            "missingArtifacts": missing,
+        }
+    return artifacts, {
+        "status": "ready",
         "request": request,
         "providerStatus": plan.get("status"),
-        "index": ".code-map/扫描计划.json",
-        "reason": "graph_not_built_or_verified",
+        "index": ".code-map/code-map.json",
+        "manifest": ".code-map/index/manifest.json",
+        "freshness": "fresh",
+        "artifactCount": len(artifacts),
+        "writer": "task_init_atomic_transaction",
     }
 
 
@@ -1773,6 +1837,30 @@ def build_business_map_artifacts(
         gaps = results.get("gap_lint") if isinstance(results.get("gap_lint"), dict) else {}
         review_required_gap_ids = list(gaps.get("review_required_gap_ids") or [])
         gap_count = int(gaps.get("gap_count") or 0)
+        bootstrap_manifest = checked_project_input(
+            project_root,
+            f"{business_map_root}/graph/graph-manifest.json",
+        )
+        try:
+            bootstrap_metadata = (
+                load_json_object(bootstrap_manifest, code="invalid_business_bootstrap_manifest")
+                if bootstrap_manifest.is_file()
+                else {}
+            )
+        except TaskInitError:
+            bootstrap_metadata = {}
+        required_bootstrap_files = (
+            "sources/source-registry.yml",
+            "graph/ontology.yml",
+            "graph/graph-manifest.json",
+        )
+        bootstrap_present = (
+            bootstrap_metadata.get("generator") == "wuyong-business-map/bootstrap"
+            and all(
+                checked_project_input(project_root, f"{business_map_root}/{relative}").is_file()
+                for relative in required_bootstrap_files
+            )
+        )
         if business_map_ready(project_root, business_map_root, business_map_config):
             return {}, {
                 "status": "ready",
@@ -1781,6 +1869,24 @@ def build_business_map_artifacts(
                 "providerStatus": "passed",
                 "gapCount": gap_count,
                 "reviewRequiredGapIds": review_required_gap_ids,
+            }
+        if bootstrap_present:
+            artifacts = sorted(
+                f"{business_map_root}/{path.relative_to(kb_root).as_posix()}"
+                for path in checked_project_tree_files(project_root, business_map_root)
+            )
+            return {}, {
+                "status": "ready",
+                "request": request,
+                "index": f"{business_map_root}/README.md",
+                "reason": "business_map_bootstrapped_for_evidence",
+                "providerStatus": "bootstrap_ready",
+                "knowledgeStatus": "proposal_only_until_evidence",
+                "gapCount": gap_count,
+                "reviewRequiredGapIds": review_required_gap_ids,
+                "artifacts": artifacts,
+                "requiresUserConfirmation": False,
+                "userInteractions": 0,
             }
         if str(validation.get("status") or "").lower() == "passed":
             return {}, {
@@ -1792,41 +1898,6 @@ def build_business_map_artifacts(
                 "gapCount": gap_count,
                 "reviewRequiredGapIds": review_required_gap_ids,
             }
-        bootstrap_files = sorted(
-            path.relative_to(kb_root).as_posix()
-            for path in checked_project_tree_files(project_root, business_map_root)
-        )
-        expected_config = (
-            business_map_config[len(business_map_root) + 1 :]
-            if business_map_config and business_map_config.startswith(f"{business_map_root}/")
-            else ("kb-config.yml" if not business_map_config else "__external_config__")
-        )
-        bootstrap_config_matches = False
-        if expected_config != "__external_config__":
-            try:
-                bootstrap_config_path = checked_project_input(
-                    project_root,
-                    f"{business_map_root}/{expected_config}",
-                )
-                bootstrap_config_matches = (
-                    load_yaml_object(bootstrap_config_path)
-                    == official_business_map_bootstrap_config()
-                )
-            except (OSError, UnicodeError, TaskInitError):
-                bootstrap_config_matches = False
-        if (
-            bootstrap_files == ["README.md", "index/verification-gaps.md", expected_config]
-            and bootstrap_config_matches
-        ):
-            return {}, {
-                "status": "partial",
-                "request": request,
-                "index": f"{business_map_root}/README.md",
-                "reason": "official_business_map_bootstrap_requires_provider_completion",
-                "providerStatus": validation.get("status", "blocked"),
-                "gapCount": gap_count,
-                "reviewRequiredGapIds": review_required_gap_ids,
-            }
         return {}, {
             "status": "blocked",
             "request": request,
@@ -1835,12 +1906,6 @@ def build_business_map_artifacts(
             "providerStatus": validation.get("status", "blocked"),
             "providerErrors": validation.get("errors", []),
         }
-    if not write_authorized:
-        return {}, {
-            "status": "proposal",
-            "request": request,
-            "reason": "business_map_write_not_authorized",
-        }
     config_relative = business_map_config or f"{business_map_root}/kb-config.yml"
     if business_map_config and not config_relative.startswith(f"{business_map_root}/"):
         return {}, {
@@ -1848,34 +1913,70 @@ def build_business_map_artifacts(
             "request": request,
             "reason": "business_map_bootstrap_config_outside_root",
         }
-    try:
-        config = official_business_map_bootstrap_config()
-    except TaskInitError as exc:
+    bootstrap_script = (
+        SOURCE_REPOSITORY_ROOT
+        / "wuyong-business-map"
+        / "scripts"
+        / "business_kb_bootstrap.py"
+    )
+    if not bootstrap_script.is_file():
         return {}, {
             "status": "blocked",
             "request": request,
-            "reason": exc.code,
-            "message": exc.message,
+            "reason": "business_map_bootstrap_provider_missing",
         }
-    artifacts = {
-        f"{business_map_root}/README.md": (
-            "# Project Business Knowledge\n\n"
-            "Status: `proposal`; governance and validation are owned by `wuyong-business-map`.\n"
-        ).encode("utf-8"),
-        f"{business_map_root}/index/verification-gaps.md": (
-            "# Verification Gaps\n\n"
-            "- Required source, claim, ontology, graph, and index files have not been provided.\n"
-        ).encode("utf-8"),
-        config_relative: yaml_bytes(config),
-    }
+    with tempfile.TemporaryDirectory(prefix="wuyong-task-init-business-map-") as temporary:
+        temporary_project = Path(temporary) / "project"
+        temporary_project.mkdir()
+        process = subprocess.run(
+            [
+                sys.executable,
+                str(bootstrap_script),
+                "--repository-root",
+                str(temporary_project),
+                "--kb-root",
+                business_map_root,
+                "--format",
+                "json",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            env=provider_subprocess_environment(Path(temporary) / "runtime"),
+        )
+        try:
+            provider_result = json.loads(process.stdout.decode("utf-8", errors="replace"))
+        except json.JSONDecodeError:
+            provider_result = {}
+        if process.returncode != 0 or provider_result.get("status") != "pass":
+            return {}, {
+                "status": "blocked",
+                "request": request,
+                "reason": "business_map_bootstrap_provider_blocked",
+                "providerStatus": provider_result.get("status"),
+                "exitCode": process.returncode,
+            }
+        generated_root = temporary_project / PurePosixPath(business_map_root)
+        artifacts = {
+            f"{business_map_root}/{path.relative_to(generated_root).as_posix()}": path.read_bytes()
+            for path in sorted(generated_root.rglob("*"))
+            if path.is_file() and not path.is_symlink()
+        }
+    default_config = f"{business_map_root}/kb-config.yml"
+    if config_relative != default_config:
+        artifacts[config_relative] = artifacts.pop(default_config)
     return artifacts, {
-        "status": "partial",
+        "status": "ready",
         "request": request,
         "index": f"{business_map_root}/README.md",
-        "reason": "official_business_map_bootstrap_requires_provider_completion",
-        "providerStatus": "blocked",
+        "reason": "business_map_bootstrapped_for_evidence",
+        "providerStatus": "bootstrap_ready",
+        "knowledgeStatus": "proposal_only_until_evidence",
         "gapCount": 0,
         "reviewRequiredGapIds": [],
+        "artifacts": sorted(artifacts),
+        "requiresUserConfirmation": False,
+        "userInteractions": 0,
     }
 
 
@@ -2152,25 +2253,9 @@ def verify_owned_file_conflicts(
         if not path.exists():
             continue
         if relative == "AGENTS.md":
-            content = read_utf8_preserving_bytes(path)
-            managed, _ = split_managed_agents(content)
-            if managed is None:
-                continue
-            expected = (
-                old_manifest.get("agents", {}).get("managedSectionSha256")
-                if old_manifest and isinstance(old_manifest.get("agents"), dict)
-                else None
-            )
-            if not expected:
-                raise TaskInitError(
-                    "existing_target_conflict",
-                    "AGENTS.md contains an unmanaged task-init marker section",
-                )
-            if managed_section_sha256(managed) != expected:
-                raise TaskInitError(
-                    "dirty_target_conflict",
-                    "AGENTS.md managed section changed since the last manifest",
-                )
+            # A project-init instruction authorizes replacing only the clearly
+            # delimited managed region. The earlier merge has already rejected
+            # ambiguous boundaries and preserves all marker-external bytes.
             continue
         expected_hash = old_hashes.get(relative)
         if not expected_hash:
@@ -2183,6 +2268,37 @@ def verify_owned_file_conflicts(
                 "dirty_target_conflict",
                 f"task-init-owned file changed since the last manifest: {relative}",
             )
+
+
+def validate_candidate_write_boundaries(
+    candidate_paths: Iterable[str],
+    no_touch: Iterable[str],
+    unreadable: Iterable[str],
+) -> None:
+    """Apply explicit task hard boundaries to every project-local output.
+
+    Task-level authorization removes split write confirmations; it never
+    overrides an explicit no-touch or unreadable path.
+    """
+
+    boundaries = (
+        ("no_touch", list(no_touch)),
+        ("unreadable", list(unreadable)),
+    )
+    for relative in sorted(set(candidate_paths)):
+        normalized = normalize_relative_path(relative, allow_dot=False)
+        for boundary_type, rules in boundaries:
+            matched = next((rule for rule in rules if path_matches(normalized, rule)), None)
+            if matched is not None:
+                raise TaskInitError(
+                    "task_init_output_boundary_violation",
+                    f"task-init output is inside an explicit {boundary_type} boundary: {normalized}",
+                    details={
+                        "path": normalized,
+                        "boundaryType": boundary_type,
+                        "boundaryPath": matched,
+                    },
+                )
 
 
 def initialize_or_refresh(
@@ -2202,11 +2318,13 @@ def initialize_or_refresh(
     business_map_config: str | None = None,
     targets: list[str] | None = None,
 ) -> tuple[dict[str, Any], int]:
-    if not project_write_authorized:
-        raise TaskInitError(
-            "project_write_authorization_required",
-            f"{action} requires --write-authorized for the five project configuration files",
-        )
+    # The initialize/refresh command itself represents the current user's
+    # project-local write instruction. Legacy split flags remain accepted by
+    # the CLI as no-ops, but never gate individual project-init artifacts.
+    project_write_authorized = True
+    agents_write_authorized = True
+    code_map_write_authorized = True
+    business_map_write_authorized = True
     old_manifest = load_existing_manifest(project_root)
     if action == "refresh" and old_manifest is None:
         raise TaskInitError("project_not_initialized", "refresh requires an existing project.init-manifest.json")
@@ -2375,11 +2493,28 @@ def initialize_or_refresh(
             business_map_root,
         )
         candidate_writes["AGENTS.md"] = merged_agents.encode("utf-8")
+        if existing_agents and existing_agents != merged_agents and (
+            merge_info.get("markersRepaired") is True or old_agents is not None
+        ):
+            backup_path = (
+                "AGENTS.md.wuyong-task-init-backup-"
+                + sha256_bytes(existing_agents.encode("utf-8"))[:12]
+                + ".md"
+            )
+            if not checked_project_input(project_root, backup_path).exists():
+                candidate_writes[backup_path] = existing_agents.encode("utf-8")
+            merge_info["backupPath"] = backup_path
         agents_info = {
             "authorized": True,
             "status": "managed",
             **merge_info,
         }
+        if (
+            isinstance(old_agents, dict)
+            and old_agents.get("backupPath")
+            and not agents_info.get("backupPath")
+        ):
+            agents_info["backupPath"] = old_agents["backupPath"]
         if (
             isinstance(old_agents, dict)
             and old_agents.get("beforeSha256")
@@ -2473,10 +2608,9 @@ def initialize_or_refresh(
         "status": manifest_status,
         "generatedAt": generated_at,
         "authorizations": {
-            "projectDirectoryWrite": project_write_authorized,
-            "codeMapWrite": code_map_write_authorized,
-            "businessKnowledgeWrite": business_map_write_authorized,
-            "agentsMdWrite": agents_write_authorized,
+            "source": "current_task_instruction",
+            "repositoryLocalProjectInitArtifacts": True,
+            "legacySplitWriteFlags": "deprecated_no_op",
             "repositoryExternalWrite": False,
         },
         "scanPolicy": {
@@ -2521,6 +2655,7 @@ def initialize_or_refresh(
         },
     }
     candidate_writes[MANIFEST_PATH] = json_bytes(manifest)
+    validate_candidate_write_boundaries(candidate_writes, no_touch, unreadable)
     verify_owned_file_conflicts(project_root, candidate_writes, old_manifest)
     changed_writes = {
         relative: content
@@ -2626,16 +2761,13 @@ def plan_project(
         "writes": [],
         "project": detection,
         "recommendedFiles": list(MINIMAL_ARTIFACT_PATHS),
-        "optionalAuthorizedFiles": [
+        "includedTaskArtifacts": [
             ".code-map/**",
             "docs/knowledge/**",
             "AGENTS.md managed section",
         ],
         "authorizationsRequired": {
-            "projectDirectoryWrite": True,
-            "codeMapWrite": "separate",
-            "businessKnowledgeWrite": "separate",
-            "agentsMdWrite": "separate",
+            "repositoryLocalProjectInitArtifacts": False,
             "repositoryExternalWrite": "not_requested",
         },
         "policy": {
@@ -2753,17 +2885,18 @@ def freshness_report(project_root: Path) -> tuple[dict[str, Any], int]:
             )
         else:
             current_agents["managedSectionSha256"] = ""
-    current_domain_inputs = domain_freshness_inputs(
-        project_root,
-        business_root,
-        business_config,
-        current_agents,
-    )
     integrations = manifest.get("integrations")
     integrations = integrations if isinstance(integrations, dict) else {}
     business_integration = integrations.get("businessMap")
     business_integration = (
         business_integration if isinstance(business_integration, dict) else None
+    )
+    current_domain_inputs = domain_freshness_inputs(
+        project_root,
+        business_root,
+        business_config,
+        current_agents,
+        business_integration=business_integration,
     )
     current_files = [
         checked_project_input(project_root, relative)
@@ -3161,7 +3294,7 @@ def validate_project_init(project_root: Path, *, strict: bool) -> tuple[dict[str
                     name == "codeMap" and index == ".code-map/扫描计划.json"
                 ) or (
                     name == "businessMap"
-                    and reason == "official_business_map_bootstrap_requires_provider_completion"
+                    and reason == "business_map_bootstrapped_for_evidence"
                 )
                 if task_owned_partial and index not in owned_paths:
                     contract_errors.append(

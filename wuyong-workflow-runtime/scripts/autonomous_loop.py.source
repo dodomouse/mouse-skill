@@ -25,12 +25,12 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 SCHEMA_VERSION = "2.0"
-HARD_MAX_ITERATIONS = 10
+ITERATION_REVIEW_INTERVAL = 10
+SAME_FAILURE_SIGNAL_THRESHOLD = 3
+NO_PROGRESS_SIGNAL_THRESHOLD = 2
 TERMINAL_STATUSES = {
     "blocked",
     "budget_exhausted",
-    "circuit_open",
-    "max_iterations",
     "needs_user_decision",
     "verified_done",
 }
@@ -495,26 +495,49 @@ def _require_sha256(value: Any, field: str) -> str:
     return normalized
 
 
-def _positive_int(value: Any, field: str, maximum: int = HARD_MAX_ITERATIONS) -> int:
+def _positive_int(value: Any, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{field} must be a positive integer")
-    if value > maximum:
-        raise ValueError(f"{field} requires a new budget decision above {maximum}")
     return value
 
 
 def build_loop_policy(intent: Mapping[str, Any]) -> dict[str, Any]:
     """Build the bounded v2 policy without claiming automatic command execution."""
 
-    maximum = _positive_int(intent.get("max_iterations", HARD_MAX_ITERATIONS), "max_iterations")
-    no_progress = _positive_int(intent.get("no_progress_limit", 2), "no_progress_limit")
-    same_failure = _positive_int(intent.get("same_failure_limit", 3), "same_failure_limit")
+    maximum = _positive_int(
+        intent.get("max_iterations", ITERATION_REVIEW_INTERVAL),
+        "max_iterations",
+    )
+    no_progress = _positive_int(
+        intent.get("no_progress_limit", NO_PROGRESS_SIGNAL_THRESHOLD),
+        "no_progress_limit",
+    )
+    same_failure = _positive_int(
+        intent.get("same_failure_limit", SAME_FAILURE_SIGNAL_THRESHOLD),
+        "same_failure_limit",
+    )
+    user_iteration_budget = intent.get("user_iteration_budget")
+    if user_iteration_budget is not None:
+        user_iteration_budget = _positive_int(
+            user_iteration_budget,
+            "user_iteration_budget",
+        )
     return {
         "schema_version": SCHEMA_VERSION,
         "enabled": intent.get("loop_policy", "auto") != "off",
         "max_iterations": maximum,
         "no_progress_limit": no_progress,
         "same_failure_limit": same_failure,
+        "threshold_semantics": "advisory-recovery-signals",
+        "user_iteration_budget": user_iteration_budget,
+        "hard_stop_conditions": [
+            "unknown-non-idempotent-external-outcome",
+            "production",
+            "payment-or-external-cost",
+            "credential-mutation",
+            "irreversible-external-action",
+            "user-defined-budget-exhausted",
+        ],
         "default_continue": True,
         "checkpoint_policy": "on_exception",
         # The host remains the execution authority.  This state machine only
@@ -529,7 +552,7 @@ def build_loop_policy(intent: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping[str, Any]) -> dict[str, Any]:
-    """Fail closed unless all policy, path, oracle, and verifier gates are present."""
+    """Admit local recovery with an independent-review or self-review verification path."""
 
     missing: list[str] = []
     task_kind = str(intent.get("task_kind", ""))
@@ -545,6 +568,12 @@ def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping
         missing.append("credentials")
     if intent.get("production_mutation"):
         missing.append("production_mutation")
+    if intent.get("paid_external_action"):
+        missing.append("payment_or_external_cost")
+    if intent.get("irreversible_external_action"):
+        missing.append("irreversible_external_action")
+    if intent.get("unknown_non_idempotent_external_outcome"):
+        missing.append("unknown_non_idempotent_external_outcome")
     state_secret: bytes | None = None
     runner_public_key: str | None = None
     try:
@@ -568,15 +597,14 @@ def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping
     try:
         loop_depth = int(intent.get("loop_depth", 1))
     except (TypeError, ValueError):
-        loop_depth = HARD_MAX_ITERATIONS
+        loop_depth = ITERATION_REVIEW_INTERVAL
     if loop_depth > 1:
         missing.append("loop_depth")
     if not intent.get("final_goal_provided"):
         missing.append("final_goal")
     if not intent.get("autonomous_execution_requested"):
         missing.append("execution_authorization")
-    if not intent.get("independent_verifier_available"):
-        missing.append("independent_verifier")
+    independent_verifier_available = bool(intent.get("independent_verifier_available"))
 
     policy = admission_contract.get("policy_decision")
     if not isinstance(policy, Mapping) or policy.get("decision") != "allow":
@@ -588,7 +616,11 @@ def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping
         if not {"execute-work-unit", "bounded-recovery"}.issubset(allowed_actions):
             missing.append("policy_allowed_actions")
     verifier = admission_contract.get("verifier_contract")
-    if not isinstance(verifier, Mapping) or verifier.get("status") != "pass" or not verifier.get("verifier_id"):
+    if independent_verifier_available and (
+        not isinstance(verifier, Mapping)
+        or verifier.get("status") != "pass"
+        or not verifier.get("verifier_id")
+    ):
         missing.append("verifier_contract")
     behavior_write = bool(intent.get("behavior_write")) or bool(admission_contract.get("allowed_writes"))
     if behavior_write:
@@ -632,15 +664,17 @@ def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping
         missing.append("execution_context")
     missing.extend(budget_envelope_errors(admission_contract.get("budget_envelope")))
 
-    high_risk = any(
-        marker in task_kind.lower()
-        for marker in ("credential", "production", "migration", "destructive")
-    )
-    if high_risk:
-        missing.append("high_risk_task_kind")
-
     status = "admitted" if not missing else "not-admitted"
-    if any(item in missing for item in ("credentials", "production_mutation", "high_risk_task_kind")):
+    if any(
+        item in missing
+        for item in (
+            "credentials",
+            "production_mutation",
+            "payment_or_external_cost",
+            "irreversible_external_action",
+            "unknown_non_idempotent_external_outcome",
+        )
+    ):
         status = "needs_user_decision"
     if policy and isinstance(policy, Mapping) and policy.get("decision") == "block":
         status = "blocked"
@@ -655,6 +689,11 @@ def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping
         "execution_model": "foreground-host-mediated",
         "bundled_producer_status": "host_capability_required",
         "runnable_scope": "contract-state-machine-only",
+        "review_mode": (
+            "independent-review"
+            if independent_verifier_available
+            else "self-review-with-targeted-tests"
+        ),
         "required_host_capabilities": [
             "trusted-token-cost-telemetry-provider",
             "trusted-workspace-diff-provider-for-behavior-writes",
@@ -674,6 +713,7 @@ def new_loop_state(loop_id: str, goal: str, policy: Mapping[str, Any]) -> dict[s
         "attempts": [],
         "same_failure_count": 0,
         "no_progress_count": 0,
+        "recovery_signals": [],
         "last_failure_fingerprint": "",
         "usage_totals": {field: 0 for field in USAGE_TOTAL_FIELDS},
         "verification_gate": {
@@ -715,8 +755,12 @@ def start_attempt(
     result = copy.deepcopy(dict(state))
     if result.get("status") not in STARTABLE_STATUSES:
         raise ValueError(f"loop state {result.get('status')} is not eligible for another attempt")
-    if len(result.get("attempts", [])) >= result["policy"]["max_iterations"]:
-        raise ValueError("loop is not eligible: iteration budget exhausted")
+    user_iteration_budget = result["policy"].get("user_iteration_budget")
+    if (
+        isinstance(user_iteration_budget, int)
+        and len(result.get("attempts", [])) >= user_iteration_budget
+    ):
+        raise ValueError("loop is not eligible: user-defined iteration budget exhausted")
     if side_effect_class not in {"readonly", "idempotent", "non-idempotent"}:
         raise ValueError("unsupported side_effect_class")
     if not attempt_id or not idempotency_key:
@@ -2029,11 +2073,6 @@ def record_attempt_result(
         result["blocking_reasons"] = ["external Verification Gate has not completed"]
         return result
 
-    if attempt.get("side_effect_class") == "non-idempotent":
-        result["status"] = "needs_user_decision"
-        result["blocking_reasons"] = ["non-idempotent failure cannot be automatically retried"]
-        return result
-
     failure_class = str(normalized_result.get("failure_class") or "")
     if failure_class in BLOCKING_FAILURE_CLASSES:
         result["status"] = "blocked"
@@ -2057,18 +2096,41 @@ def record_attempt_result(
         result["no_progress_count"] = int(result.get("no_progress_count", 0)) + 1
 
     policy = result["policy"]
+    recovery_signals: list[dict[str, Any]] = []
+    if result["same_failure_count"] >= policy["same_failure_limit"]:
+        recovery_signals.append(
+            {
+                "signal": "same_failure_threshold_reached",
+                "action": "change_hypothesis_and_inspect_deeper",
+                "count": result["same_failure_count"],
+            }
+        )
+    if result["no_progress_count"] >= policy["no_progress_limit"]:
+        recovery_signals.append(
+            {
+                "signal": "no_progress_threshold_reached",
+                "action": "replan_or_gather_new_evidence",
+                "count": result["no_progress_count"],
+            }
+        )
+    if len(result["attempts"]) >= policy["max_iterations"]:
+        recovery_signals.append(
+            {
+                "signal": "iteration_review_interval_reached",
+                "action": "summarize_and_continue_if_progress_or_new_path_exists",
+                "count": len(result["attempts"]),
+            }
+        )
+    result["recovery_signals"] = recovery_signals
     at_budget = budget_exhaustion_reasons(result, inclusive=True)
+    user_iteration_budget = policy.get("user_iteration_budget")
+    if (
+        isinstance(user_iteration_budget, int)
+        and len(result["attempts"]) >= user_iteration_budget
+    ):
+        at_budget.append("user_iteration_budget")
     if at_budget:
         result = mark_budget_exhausted(result, at_budget)
-    elif len(result["attempts"]) >= policy["max_iterations"]:
-        result["status"] = "max_iterations"
-        result["blocking_reasons"] = ["bounded iteration budget exhausted"]
-    elif result["same_failure_count"] >= policy["same_failure_limit"]:
-        result["status"] = "circuit_open"
-        result["blocking_reasons"] = ["same failure repeated without a new strategy"]
-    elif result["no_progress_count"] >= policy["no_progress_limit"]:
-        result["status"] = "circuit_open"
-        result["blocking_reasons"] = ["no meaningful progress"]
     else:
         result["status"] = "retry_scheduled"
         result["blocking_reasons"] = []
@@ -2113,9 +2175,12 @@ def reconcile_unknown_outcome(
         at_budget = budget_exhaustion_reasons(result, inclusive=True)
         if at_budget:
             result = mark_budget_exhausted(result, at_budget)
-        elif len(result["attempts"]) >= result["policy"]["max_iterations"]:
-            result["status"] = "max_iterations"
-            result["blocking_reasons"] = ["bounded iteration budget exhausted"]
+        elif (
+            isinstance(result["policy"].get("user_iteration_budget"), int)
+            and len(result["attempts"])
+            >= result["policy"]["user_iteration_budget"]
+        ):
+            result = mark_budget_exhausted(result, ["user_iteration_budget"])
         else:
             result["status"] = "retry_scheduled"
             result["blocking_reasons"] = []

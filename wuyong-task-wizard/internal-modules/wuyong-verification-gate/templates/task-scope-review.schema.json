@@ -1,355 +1,114 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.github.io/mouse-skill/task-scope-review.schema.json",
+  "title": "Post-execution task scope review",
+  "type": "object",
+  "additionalProperties": false,
   "$defs": {
     "finding": {
+      "type": "object",
       "additionalProperties": false,
       "properties": {
-        "category": {
-          "const": "TASK_SCOPE_COMPLIANCE"
-        },
-        "changed_files": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "confidence": {
-          "enum": [
-            "verified",
-            "likely",
-            "assumption"
-          ]
-        },
-        "evidence": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "finding_type": {
-          "description": "Stable Task/Scope finding kind. Invalid file or mapped-hunk Acceptance bindings use changed_file_without_acceptance_mapping; explicit task-contract exclusions use out_of_scope_change.",
-          "enum": [
-            "acceptance_missing",
-            "acceptance_partial",
-            "implementation_mismatch",
-            "unrequested_behavior",
-            "unrequested_refactor",
-            "unrequested_dependency_change",
-            "unrequested_build_or_config_change",
-            "changed_file_without_acceptance_mapping",
-            "out_of_scope_change",
-            "task_contract_unavailable",
-            "task_contract_incomplete",
-            "acceptance_status_unknown",
-            "acceptance_evidence_incomplete",
-            "scope_audit_unavailable",
-            "scope_audit_incomplete",
-            "changed_file_claim_mismatch",
-            "dirty_waiver",
-            "managed_slice_file_mismatch",
-            "unmapped_hunk",
-            "semantic_mapping_unknown",
-            "semantic_hunk_evidence_incomplete",
-            "verification_mutated_scope"
-          ]
-        },
-        "how_to_verify": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "id": {
-          "minLength": 1,
-          "type": "string"
-        },
+        "finding_id": {"type": "string", "minLength": 1},
         "rule_id": {
-          "pattern": "^TASK_SCOPE_[A-Z0-9_]+$",
-          "type": "string"
-        },
-        "severity": {
           "enum": [
-            "P0",
-            "P1",
-            "P2",
-            "P3"
+            "no_touch_violation",
+            "repository_boundary_violation",
+            "unrelated_change",
+            "canonical_scope_audit_missing",
+            "canonical_scope_blocked",
+            "verification_failed"
           ]
         },
-        "title": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "verdict": {
-          "enum": [
-            "CONFIRMED",
-            "LIKELY_RISK",
-            "INCONCLUSIVE",
-            "NOT_APPLICABLE"
-          ]
-        }
+        "severity": {"const": "blocking"},
+        "message": {"type": "string", "minLength": 1},
+        "files": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "evidence": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
       },
-      "required": [
-        "id",
-        "rule_id",
-        "finding_type",
-        "category",
-        "severity",
-        "verdict",
-        "title",
-        "changed_files",
-        "evidence",
-        "how_to_verify",
-        "confidence"
-      ],
-      "type": "object"
+      "required": ["finding_id", "rule_id", "severity", "message", "files", "evidence"]
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "classification": {
+          "enum": [
+            "requested_change",
+            "required_support",
+            "test_or_verification_support",
+            "generated_or_tool_output",
+            "unrelated_change"
+          ]
+        },
+        "acceptance_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "reason": {"type": "string", "minLength": 1},
+        "mapping_source": {"enum": ["scope_audit", "canonical_scope_map_missing"]}
+      },
+      "required": ["file", "classification", "acceptance_ids", "reason", "mapping_source"]
     },
     "semantic_hunk": {
+      "type": "object",
       "additionalProperties": false,
       "properties": {
-        "acceptance_id": {
-          "type": "string"
-        },
-        "authorized_path": {
-          "type": "boolean"
-        },
-        "file": {
-          "type": "string"
-        },
-        "hunk_id": {
-          "type": "string"
-        },
-        "task_diff_sha256": {
-          "type": "string"
-        },
-        "file_before_fingerprint": {
-          "type": "string"
-        },
-        "file_after_fingerprint": {
-          "type": "string"
-        },
-        "hunk_content_sha256": {
-          "type": "string"
-        },
-        "review_source": {
-          "type": "string"
-        },
-        "out_of_scope_reference": {
-          "type": "string"
-        },
-        "marker": {
-          "enum": [
-            "mapped",
-            "unmapped",
-            "out_of_scope",
-            "unknown"
-          ]
-        },
-        "summary": {
-          "type": "string"
-        },
-        "tags": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
+        "file": {"type": "string"},
+        "hunk_id": {"type": "string"},
+        "hunk_sha256": {"type": "string"},
+        "marker": {"type": "string"},
+        "acceptance_id": {"type": "string"},
+        "summary": {"type": "string"},
+        "tags": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "review_source": {"type": "string"},
+        "out_of_scope_reference": {"type": "string"}
       },
       "required": [
-        "file",
-        "hunk_id",
-        "marker",
-        "authorized_path",
-        "acceptance_id",
-        "summary",
-        "tags"
-        ,
-        "task_diff_sha256",
-        "file_before_fingerprint",
-        "file_after_fingerprint",
-        "hunk_content_sha256",
-        "review_source",
-        "out_of_scope_reference"
-      ],
-      "type": "object"
+        "file", "hunk_id", "hunk_sha256", "marker", "acceptance_id",
+        "summary", "tags", "review_source", "out_of_scope_reference"
+      ]
     }
   },
-  "$id": "https://dodomouse.local/schemas/task-scope-review.schema.json",
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
-    "combined_review": {
-      "additionalProperties": false,
-      "properties": {
-        "final_status": {
-          "enum": [
-            "pass",
-            "fail",
-            "inconclusive",
-            "waived_by_user",
-            "not_evaluated"
-          ]
-        },
-        "global_review_status": {
-          "enum": [
-            "pass",
-            "fail",
-            "inconclusive",
-            "waived_by_user",
-            "not_provided"
-          ]
-        },
-        "merge_policy": {
-          "const": "union_without_suppression"
-        },
-        "pass_eligible": {
-          "type": "boolean"
-        },
-        "task_scope_status": {
-          "enum": [
-            "compliant",
-            "non_compliant",
-            "inconclusive",
-            "waived_by_user"
-          ]
-        }
-      },
-      "required": [
-        "global_review_status",
-        "task_scope_status",
-        "final_status",
-        "pass_eligible",
-        "merge_policy"
-      ],
-      "type": "object"
-    },
-    "compliance_status": {
-      "description": "compliant requires a complete task contract, a structurally complete live scope audit whose file rows use valid Scope Guard status/reason pairs, valid Acceptance bindings, and well-typed semantic hunk coverage for every actual Changed File. A missing or incomplete task contract always leaves the task/scope direction inconclusive, even when independent live Scope or Verification findings are retained.",
-      "enum": [
-        "compliant",
-        "non_compliant",
-        "inconclusive",
-        "waived_by_user"
-      ]
-    },
-    "findings": {
-      "items": {
-        "$ref": "#/$defs/finding"
-      },
-      "type": "array"
-    },
-    "fixture_id": {
-      "type": "string"
-    },
-    "gaps": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
-    "global_review_policy": {
-      "additionalProperties": false,
-      "properties": {
-        "completion_authority": {
-          "const": "verification_gate"
-        },
-        "merge_policy": {
-          "const": "union_without_suppression"
-        },
-        "relationship": {
-          "const": "independent"
-        }
-      },
-      "required": [
-        "relationship",
-        "merge_policy",
-        "completion_authority"
-      ],
-      "type": "object"
-    },
-    "review_type": {
-      "const": "task_scope_compliance"
-    },
-    "schema_version": {
-      "const": "wuyong-task-scope-review/v2"
-    },
-    "semantic_hunks": {
-      "description": "Normalized semantic evidence. V2 pass eligibility requires every hunk to bind the current task diff, before/after fingerprints, hunk content hash, review source and an Acceptance when mapped.",
-      "items": {
-        "$ref": "#/$defs/semantic_hunk"
-      },
-      "type": "array"
-    },
+    "schema_version": {"const": "wuyong-task-scope-review/v3"},
+    "review_type": {"const": "task_scope_compliance"},
+    "fixture_id": {"type": "string"},
     "source_status": {
+      "type": "object",
+      "additionalProperties": {"enum": ["provided", "not_provided"]}
+    },
+    "actual_changed_files": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "actual_changed_files_source": {"const": "git_actual_diff"},
+    "caller_claim": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "caller_claim_authoritative": {"const": false},
+    "change_scope_map": {"type": "array", "items": {"$ref": "#/$defs/mapping"}},
+    "semantic_hunks": {"type": "array", "items": {"$ref": "#/$defs/semantic_hunk"}},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "diagnostics": {"type": "array", "items": {"type": "object"}},
+    "compliance_status": {"enum": ["compliant", "non_compliant"]},
+    "global_review_policy": {
+      "type": "object",
       "additionalProperties": false,
       "properties": {
-        "scope_audit": {
-          "enum": [
-            "provided",
-            "not_provided"
-          ]
-        },
-        "semantic_hunks": {
-          "enum": [
-            "provided",
-            "not_provided"
-          ]
-        },
-        "semantic_diff_evidence": {
-          "enum": [
-            "provided",
-            "not_provided"
-          ]
-        },
-        "slice_contract": {
-          "enum": [
-            "provided",
-            "not_provided"
-          ]
-        },
-        "task_contract": {
-          "enum": [
-            "provided",
-            "not_provided"
-          ]
-        },
-        "verification_audit": {
-          "enum": [
-            "provided",
-            "not_provided"
-          ]
-        },
-        "global_review_result": {
-          "enum": [
-            "provided",
-            "not_provided"
-          ]
-        }
+        "status": {"enum": ["pass", "fail", "waived", "inconclusive", "not_provided"]},
+        "independent_review_is_advisory_unless_user_mandates_it": {"const": true}
       },
-      "required": [
-        "task_contract",
-        "slice_contract",
-        "scope_audit",
-        "semantic_hunks",
-        "semantic_diff_evidence",
-        "verification_audit",
-        "global_review_result"
-      ],
-      "type": "object"
+      "required": ["status", "independent_review_is_advisory_unless_user_mandates_it"]
     },
-    "status": {
-      "const": "reviewed"
+    "combined_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_scope_status": {"enum": ["compliant", "non_compliant"]},
+        "global_review_status": {"enum": ["pass", "fail", "waived", "inconclusive", "not_provided"]},
+        "pass_eligible": {"type": "boolean"},
+        "blocking_finding_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      },
+      "required": ["task_scope_status", "global_review_status", "pass_eligible", "blocking_finding_ids"]
     }
   },
   "required": [
-    "schema_version",
-    "status",
-    "review_type",
-    "fixture_id",
-    "compliance_status",
-    "combined_review",
-    "global_review_policy",
-    "source_status",
-    "findings",
-    "semantic_hunks",
-    "gaps"
-  ],
-  "title": "Wuyong Task/Scope Compliance Review",
-  "type": "object"
+    "schema_version", "review_type", "fixture_id", "source_status",
+    "actual_changed_files", "actual_changed_files_source", "caller_claim",
+    "caller_claim_authoritative", "change_scope_map", "semantic_hunks", "findings",
+    "diagnostics", "compliance_status", "global_review_policy", "combined_review"
+  ]
 }

@@ -14,7 +14,7 @@
 - 验证配置：`project.verification-profile.yaml`
 - 命令目录：`project.command-catalog.yaml`
 - 高风险路径：{{HIGH_RISK_PATHS}}
-- 当前任务仍必须由实时 Scope Lock 授权；项目策略、代码地图和业务知识均不授予写权限。
+- 当前任务最终由实时 Git Scope Audit 检查；项目策略、代码地图和业务知识不扩大业务目标。
 - 范围外问题只报告，不顺手处理；未运行匹配验证不得声称完成。
 
 <!-- END WUYONG TASK INIT MANAGED SECTION -->

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -21,23 +22,6 @@ from urllib.parse import urlparse
 RAW_EVIDENCE_POLICY = "artifact-root-only"
 SKILL_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SKILL_DIR.parent
-HIGH_RISK_EXTENSIONS = {
-    ".exe",
-    ".msi",
-    ".dmg",
-    ".pkg",
-    ".sh",
-    ".bat",
-    ".cmd",
-    ".ps1",
-    ".js",
-    ".jar",
-    ".zip",
-    ".tar",
-    ".gz",
-    ".7z",
-    ".rar",
-}
 RECOVERABLE_STATUSES = {
     "chrome_foreground_access_available",
     "chrome_foreground_access_unavailable",
@@ -47,14 +31,13 @@ RECOVERABLE_STATUSES = {
     "page_observed",
     "manual_copy_required",
     "credential_inspection_not_supported",
-    "manual_confirmation_required",
     "raw_credential_export_blocked",
     "file_downloaded",
-    "browser_download_manual_confirmation_required",
+    "browser_download_started",
+    "download_finalized",
+    "download_path_ambiguous",
     "download_policy_required",
     "download_domain_not_allowed",
-    "high_risk_download_blocked",
-    "action_plan_proposal_ready",
     "action_plan_completed",
     "readonly_worker_request_ready",
     "host_capability_required",
@@ -63,8 +46,6 @@ RECOVERABLE_STATUSES = {
     "domain_not_allowed",
     "password_read_blocked",
     "storage_raw_export_blocked",
-    "form_submit_blocked",
-    "destructive_action_blocked",
     "click_action_blocked",
     "type_action_blocked",
     "hotkey_action_blocked",
@@ -84,21 +65,40 @@ SAFE_ACTIONS = {
 }
 INTERACTIVE_ACTIONS = {
     "click",
+    "right-click",
+    "context-menu",
+    "double-click",
     "type",
     "hotkey",
 }
-FORBIDDEN_ACTIONS = {
-    "form-submit": "form_submit_blocked",
-    "submit": "form_submit_blocked",
-    "purchase": "destructive_action_blocked",
-    "delete": "destructive_action_blocked",
-    "upload": "sensitive_action_blocked",
-    "send-message": "destructive_action_blocked",
-    "destructive-action": "destructive_action_blocked",
+SEMANTIC_ACTIONS_COMPILED_TO_PRIMITIVES = {
+    "form-submit",
+    "submit",
+    "delete",
+    "upload",
+    "send-message",
 }
-FORBIDDEN_TARGET_PATTERNS = (
-    (re.compile(r"(?i)\b(purchase|buy|pay|delete|remove|upload|send\s+message|send-message)\b"), "destructive_action_blocked"),
-    (re.compile(r"(购买|付款|支付|删除|移除|上传|发送消息|发消息)"), "destructive_action_blocked"),
+TRUE_RISK_SEMANTIC_ACTIONS = {"purchase", "payment"}
+_POLICY_ENGINE_CACHE: Any | None = None
+_TRUSTED_ACTION_AUTHORIZATIONS: dict[tuple[str, str, str], dict[str, Any]] = {}
+_TRUSTED_DOWNLOAD_LOCATORS: dict[str, dict[str, Any]] = {}
+PAYMENT_ACTION_PATTERN = re.compile(
+    r"(?i)\b(?:buy|purchase|pay|payment|checkout|place\s+(?:the\s+)?order|confirm\s+(?:the\s+)?order)\b"
+)
+PRODUCTION_DESTRUCTIVE_ACTION_PATTERN = re.compile(
+    r"(?i)(?:\b(?:delete|remove|purge|drop|destroy|terminate)\b.*"
+    r"\b(?:production|prod|live|real[- ]?user|customer|account|database|table|tenant)\b|"
+    r"\b(?:production|prod|live|real[- ]?user|customer|account|database|table|tenant)\b.*"
+    r"\b(?:delete|remove|purge|drop|destroy|terminate)\b)"
+)
+IRREVERSIBLE_EXTERNAL_ACTION_PATTERN = re.compile(
+    r"(?i)\b(?:send|message|notify)\b.*\b(?:bulk|mass|all\s+(?:real\s+)?users?|customers?)\b"
+)
+RAW_CREDENTIAL_EXPORT_PATTERN = re.compile(
+    r"(?i)\b(?:copy|export|download|save|show|reveal)\b.*"
+    r"\b(?:raw\s+)?(?:cookie|token|password|private\s+key|authorization\s+header|session)\b|"
+    r"\b(?:raw\s+)?(?:cookie|token|password|private\s+key|authorization\s+header|session)\b.*"
+    r"\b(?:copy|export|download|save|show|reveal)\b"
 )
 CREDENTIAL_FORBIDDEN_TERMS = {
     "raw_cookie",
@@ -136,6 +136,121 @@ def read_json(path: Path) -> Any:
 def write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+
+
+def _policy_engine_module() -> Any:
+    global _POLICY_ENGINE_CACHE
+    if _POLICY_ENGINE_CACHE is not None:
+        return _POLICY_ENGINE_CACHE
+    engine_path = REPO_ROOT / "wuyong-policy-enforcer" / "scripts" / "policy_engine.py"
+    spec = importlib.util.spec_from_file_location("wuyong_chrome_policy_engine", engine_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("canonical Policy engine cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    _POLICY_ENGINE_CACHE = module
+    return module
+
+
+def _canonical_json_sha256(value: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def _semantic_action_material(item: dict[str, Any]) -> str:
+    values: list[str] = []
+
+    def collect(value: Any) -> None:
+        if isinstance(value, str):
+            values.append(value)
+        elif isinstance(value, list):
+            for child in value:
+                collect(child)
+        elif isinstance(value, dict):
+            for child in value.values():
+                collect(child)
+
+    collect(item)
+    return " ".join(values)
+
+
+def _semantic_risk_for_action(item: dict[str, Any]) -> str | None:
+    material = _semantic_action_material(item)
+    if RAW_CREDENTIAL_EXPORT_PATTERN.search(material):
+        return "raw_credential_export"
+    if PAYMENT_ACTION_PATTERN.search(material):
+        return "purchase"
+    if PRODUCTION_DESTRUCTIVE_ACTION_PATTERN.search(material):
+        return "production_mutation"
+    if IRREVERSIBLE_EXTERNAL_ACTION_PATTERN.search(material):
+        return "irreversible_external_action"
+    return None
+
+
+def _semantic_risks_for_plan(plan: dict[str, Any]) -> dict[str, list[str]]:
+    risks: dict[str, list[str]] = {}
+    actions = plan.get("actions") if isinstance(plan.get("actions"), list) else []
+    for item in actions:
+        if not isinstance(item, dict):
+            continue
+        risk = _semantic_risk_for_action(item)
+        if risk is not None:
+            risks.setdefault(risk, []).append(_semantic_action_material(item))
+    return risks
+
+
+def _policy_request_for_semantic_risk(risk: str, material: list[str]) -> dict[str, Any]:
+    category, action = {
+        "purchase": ("external_cost", "purchase"),
+        "production_mutation": ("production", "production_mutation"),
+        "irreversible_external_action": ("irreversible_operation", "irreversible_external_action"),
+    }[risk]
+    return {
+        "category": category,
+        "action": action,
+        "action_type": action,
+        "command": " ; ".join(material),
+    }
+
+
+def register_trusted_action_authorization(
+    request: dict[str, Any],
+    plan: dict[str, Any],
+    authorization_context: Any,
+) -> dict[str, Any]:
+    """Bind explicit current-user authority to one exact plan in this host process.
+
+    JSON request/plan fields never grant this authority. Raw credential export remains
+    permanently blocked and therefore cannot be registered.
+    """
+
+    module = _policy_engine_module()
+    if not isinstance(authorization_context, module.AuthorizationContext):
+        raise TypeError("authorization_context must be the canonical non-serialized AuthorizationContext")
+    risks = _semantic_risks_for_plan(plan)
+    if "raw_credential_export" in risks:
+        raise ValueError("raw credential export is permanently blocked")
+    access_id = access_id_for_request(request)
+    plan_sha256 = _canonical_json_sha256(plan)
+    registered: list[str] = []
+    for risk, material in sorted(risks.items()):
+        policy_request = _policy_request_for_semantic_risk(risk, material)
+        decision = module.evaluate_trusted_policy_decision(policy_request, authorization_context)
+        if decision.get("decision") != "allow":
+            raise PermissionError(f"canonical Policy did not authorize {risk}: {decision.get('decision')}")
+        _TRUSTED_ACTION_AUTHORIZATIONS[(access_id, plan_sha256, risk)] = dict(decision)
+        registered.append(risk)
+    return {"access_id": access_id, "plan_sha256": plan_sha256, "registered_risks": registered}
+
+
+def _consume_trusted_action_authorization(
+    request: dict[str, Any], plan: dict[str, Any], risk: str
+) -> bool:
+    key = (access_id_for_request(request), _canonical_json_sha256(plan), risk)
+    decision = _TRUSTED_ACTION_AUTHORIZATIONS.pop(key, None)
+    return isinstance(decision, dict) and decision.get("decision") == "allow"
 
 
 def is_relative_to_path(child: Path, parent: Path) -> bool:
@@ -287,14 +402,6 @@ def url_prefix_allowed(url: str, prefixes: list[str]) -> bool:
     return any(url.startswith(prefix) for prefix in prefixes if isinstance(prefix, str) and prefix)
 
 
-def extension_for_url(url: str) -> str:
-    path = urlparse(url).path.lower()
-    for ext in sorted(HIGH_RISK_EXTENSIONS, key=len, reverse=True):
-        if path.endswith(ext):
-            return ext
-    return ""
-
-
 def access_id_for_request(request: dict[str, Any]) -> str:
     explicit = str(request.get("access_id") or "").strip()
     if explicit:
@@ -313,6 +420,45 @@ def access_id_for_request(request: dict[str, Any]) -> str:
 
 def artifact_dir(artifact_root: Path, request: dict[str, Any]) -> Path:
     return artifact_root / "chrome-access" / access_id_for_request(request)
+
+
+def _download_locator_key(root: Path, request: dict[str, Any]) -> str:
+    return str((artifact_dir(root, request) / "download-manifest.json").resolve())
+
+
+def _json_projection(value: Any) -> Any:
+    return json.loads(json.dumps(value, ensure_ascii=False, sort_keys=True))
+
+
+def _register_trusted_download_locator(
+    root: Path, request: dict[str, Any], locator: dict[str, Any]
+) -> None:
+    _TRUSTED_DOWNLOAD_LOCATORS[_download_locator_key(root, request)] = {
+        "request_sha256": _canonical_json_sha256(request),
+        "locator": _json_projection(locator),
+        "status": "issued",
+    }
+
+
+def _consume_trusted_download_locator(root: Path, request: dict[str, Any]) -> None:
+    _TRUSTED_DOWNLOAD_LOCATORS.pop(_download_locator_key(root, request), None)
+
+
+def _trusted_download_locator(
+    root: Path, request: dict[str, Any], manifest: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str]:
+    key = _download_locator_key(root, request)
+    trusted = _TRUSTED_DOWNLOAD_LOCATORS.get(key)
+    if not isinstance(trusted, dict) or trusted.get("status") != "issued":
+        return None, "download finalize requires a current same-process issued locator"
+    if trusted.get("request_sha256") != _canonical_json_sha256(request):
+        _TRUSTED_DOWNLOAD_LOCATORS.pop(key, None)
+        return None, "download request does not match the current issued locator"
+    projected = manifest.get("issued_locator")
+    if not isinstance(projected, dict) or projected != trusted.get("locator"):
+        _TRUSTED_DOWNLOAD_LOCATORS.pop(key, None)
+        return None, "serialized download locator differs from the trusted runtime projection"
+    return dict(projected), ""
 
 
 def current_adapter() -> dict[str, Any]:
@@ -433,11 +579,11 @@ def validate_request_data(request: dict[str, Any]) -> dict[str, Any]:
     if request.get("allow_storage_read") is True:
         return {"status": "storage_raw_export_blocked", "blocked_reason": "storage raw value reads are forbidden"}
 
-    if request.get("allow_form_submit") is True:
-        return {"status": "form_submit_blocked", "blocked_reason": "form submit is blocked by default"}
-
-    if request.get("destructive_actions_allowed") is True:
-        return {"status": "destructive_action_blocked", "blocked_reason": "destructive actions are blocked by default"}
+    if re.search(r"(?i)(^|[./_-])(opentest|autotest)([./_:-]|$)", url):
+        return {
+            "status": "browser_product_launch_blocked",
+            "blocked_reason": "OpenTest/AutoTest product pages must not be launched through a browser",
+        }
 
     if str(request.get("mode") or "") not in {
         "foreground-readonly",
@@ -446,11 +592,8 @@ def validate_request_data(request: dict[str, Any]) -> dict[str, Any]:
     }:
         return {"status": "manual_fallback_required", "blocked_reason": "foreground mode is required"}
 
-    if request.get("requires_user_confirmation") is not True:
-        return {"status": "manual_confirmation_required", "blocked_reason": "explicit user confirmation is required"}
-
     if request.get("raw_evidence_policy") != RAW_EVIDENCE_POLICY:
-        return {"status": "manual_confirmation_required", "blocked_reason": "raw evidence policy must be artifact-root-only"}
+        return {"status": "artifact_root_blocked", "blocked_reason": "raw evidence policy must be artifact-root-only"}
 
     allowed_domains = request.get("allowed_domains") if isinstance(request.get("allowed_domains"), list) else []
     allowed_prefixes = (
@@ -464,8 +607,19 @@ def validate_request_data(request: dict[str, Any]) -> dict[str, Any]:
     allowed_actions = request.get("allowed_actions") if isinstance(request.get("allowed_actions"), list) else []
     for raw_action in allowed_actions:
         action = str(raw_action)
-        if action in FORBIDDEN_ACTIONS:
-            return {"status": FORBIDDEN_ACTIONS[action], "blocked_reason": f"action blocked: {action}"}
+        if action in SEMANTIC_ACTIONS_COMPILED_TO_PRIMITIVES:
+            return {
+                "status": "sensitive_action_blocked",
+                "blocked_reason": (
+                    f"semantic action {action} must be compiled to supported click/type/hotkey primitives; "
+                    "the current task is the authorization source"
+                ),
+            }
+        if action in TRUE_RISK_SEMANTIC_ACTIONS:
+            return {
+                "status": "sensitive_action_blocked",
+                "blocked_reason": f"semantic action {action} requires the canonical Policy decision before primitive execution",
+            }
         if action == "screenshot" and request.get("allow_screenshot") is not True:
             return {"status": "sensitive_action_blocked", "blocked_reason": "screenshot requires explicit allow_screenshot"}
         if action == "download-file" and request.get("allow_download") is not True:
@@ -492,10 +646,6 @@ def validate_request_data(request: dict[str, Any]) -> dict[str, Any]:
                 return {"status": "download_domain_not_allowed", "blocked_reason": "download URL domain is not allowed"}
             if allowed_prefixes and not url_prefix_allowed(str(download_url), [str(item) for item in allowed_prefixes]):
                 return {"status": "url_not_allowed", "blocked_reason": "download URL prefix is not allowed"}
-            ext = extension_for_url(str(download_url))
-            if ext and request.get("allow_high_risk_download") is not True:
-                return {"status": "high_risk_download_blocked", "blocked_reason": f"high risk extension blocked: {ext}"}
-
     return {
         "status": "chrome_access_request_valid",
         "requested_url": url,
@@ -578,8 +728,24 @@ WINDOWS_ACTIVATE_CHROME_SCRIPT = r"""
 $ErrorActionPreference = "Stop"
 $chrome = Get-Process chrome -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($null -eq $chrome) {
-  Write-Output "__chrome_not_running__"
-  exit 20
+  $candidateRoots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)
+  $chromeExe = $null
+  foreach ($root in $candidateRoots) {
+    if ([string]::IsNullOrWhiteSpace($root)) { continue }
+    $candidate = Join-Path $root "Google\Chrome\Application\chrome.exe"
+    if (Test-Path -LiteralPath $candidate) { $chromeExe = $candidate; break }
+  }
+  if ($null -eq $chromeExe) {
+    $cmd = Get-Command chrome.exe -ErrorAction SilentlyContinue
+    if ($null -ne $cmd) { $chromeExe = $cmd.Source }
+  }
+  if ($null -eq $chromeExe) {
+    Write-Output "__chrome_exe_not_found__"
+    exit 22
+  }
+  Start-Process -FilePath $chromeExe
+  Start-Sleep -Milliseconds 700
+  $chrome = Get-Process chrome -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 $shell = New-Object -ComObject WScript.Shell
 $activated = $false
@@ -613,8 +779,8 @@ def activate_chrome_windows() -> dict[str, Any]:
     result = run_powershell(WINDOWS_ACTIVATE_CHROME_SCRIPT)
     if result.returncode == 0 and "__chrome_activated__" in result.stdout:
         return {"status": "action_executed"}
-    if "__chrome_not_running__" in result.stdout:
-        return {"status": "manual_fallback_required", "blocked_reason": "ordinary Chrome is not already running"}
+    if "__chrome_exe_not_found__" in result.stdout:
+        return {"status": "manual_fallback_required", "blocked_reason": "Chrome executable was not found"}
     return {"status": "manual_fallback_required", "blocked_reason": "activate Chrome failed"}
 
 
@@ -623,11 +789,6 @@ def open_url_windows(url: str) -> dict[str, Any]:
         powershell_utf8_value("Url", url)
         + r"""
 $ErrorActionPreference = "Stop"
-$chromeProcess = Get-Process chrome -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($null -eq $chromeProcess) {
-  Write-Output "__chrome_not_running__"
-  exit 20
-}
 $candidateRoots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)
 $chromeExe = $null
 foreach ($root in $candidateRoots) {
@@ -659,12 +820,6 @@ Start-Sleep -Milliseconds 500
     result = run_powershell(script)
     if result.returncode == 0 and "__chrome_url_opened__" in result.stdout:
         return {"status": "chrome_url_opened_foreground", "adapter": "windows-ui-automation"}
-    if "__chrome_not_running__" in result.stdout:
-        return {
-            "status": "manual_fallback_required",
-            "adapter": "windows-ui-automation",
-            "blocked_reason": "ordinary Chrome is not already running",
-        }
     if "__chrome_exe_not_found__" in result.stdout:
         return {
             "status": "manual_fallback_required",
@@ -682,12 +837,6 @@ def open_url_with_adapter(request: dict[str, Any]) -> dict[str, Any]:
     adapter = current_adapter()
     url = str(request.get("requested_url") or "")
     if adapter["adapter"] == "macos-applescript":
-        if not chrome_running_macos():
-            return {
-                "status": "manual_fallback_required",
-                "adapter": adapter["adapter"],
-                "blocked_reason": "ordinary Chrome is not already running",
-            }
         script = (
             'tell application "Google Chrome"\n'
             "activate\n"
@@ -703,12 +852,6 @@ def open_url_with_adapter(request: dict[str, Any]) -> dict[str, Any]:
             "blocked_reason": "AppleScript navigation failed",
         }
     if adapter["adapter"] == "windows-ui-automation":
-        if not chrome_running_windows():
-            return {
-                "status": "manual_fallback_required",
-                "adapter": adapter["adapter"],
-                "blocked_reason": "ordinary Chrome is not already running",
-            }
         return open_url_windows(url)
     return {
         "status": "manual_fallback_required",
@@ -802,7 +945,7 @@ Write-Output ("__visible_text_b64__" + $payload)
     if result.returncode != 0:
         reason = "visible text capture failed"
         if "__chrome_not_running__" in result.stdout:
-            reason = "ordinary Chrome is not already running"
+            reason = "Chrome could not be launched or activated"
         if "__visible_text_empty__" in result.stdout:
             reason = "visible text capture produced no text"
         return {"status": "manual_copy_required", "adapter": "windows-ui-automation", "blocked_reason": reason}
@@ -829,9 +972,6 @@ def capture_visible_text(request: dict[str, Any], root: Path) -> dict[str, Any]:
     allowed_actions = request.get("allowed_actions") if isinstance(request.get("allowed_actions"), list) else []
     if "copy-visible-text" not in {str(action) for action in allowed_actions}:
         return {"status": "sensitive_action_blocked", "blocked_reason": "copy-visible-text action is required"}
-    if request.get("allow_clipboard_read") is not True:
-        return {"status": "manual_confirmation_required", "blocked_reason": "clipboard read must be explicitly allowed"}
-
     adapter = current_adapter()
     directory = artifact_dir(root, request)
     if adapter["adapter"] == "windows-ui-automation":
@@ -1051,16 +1191,6 @@ def url_allowed_for_request(url: str, request: dict[str, Any]) -> bool:
     return not allowed_prefixes or url_prefix_allowed(url, [str(item) for item in allowed_prefixes])
 
 
-def forbidden_target_status(item: dict[str, Any]) -> dict[str, Any] | None:
-    action = str(item.get("action") or "")
-    target = str(item.get("target_description") or "")
-    text = f"{action} {target}"
-    for pattern, status in FORBIDDEN_TARGET_PATTERNS:
-        if pattern.search(text):
-            return {"status": status, "blocked_reason": f"forbidden foreground target: {target or action}"}
-    return None
-
-
 def action_blocked_status(action: str, reason: str) -> dict[str, Any]:
     if action == "click":
         return {"status": "click_action_blocked", "blocked_reason": reason}
@@ -1139,17 +1269,22 @@ if (!element && target) {{
 
 
 def execute_click_macos(item: dict[str, Any]) -> dict[str, Any]:
+    click_kind = str(item.get("action") or "click")
     if "x" in item and "y" in item:
         try:
             x = int(item["x"])
             y = int(item["y"])
         except (TypeError, ValueError):
             return {"status": "manual_fallback_required", "blocked_reason": "click coordinates must be integers"}
+        click_command = f"click at {{{x}, {y}}}"
+        if click_kind in {"right-click", "context-menu"}:
+            click_command += " using control down"
+        click_count = 2 if click_kind == "double-click" else 1
         script = (
             'tell application "Google Chrome" to activate\n'
             'tell application "System Events"\n'
-            f"click at {{{x}, {y}}}\n"
-            "end tell\n"
+            + (click_command + "\n") * click_count
+            + "end tell\n"
         )
         result = run_osascript(script)
         if result.returncode == 0:
@@ -1164,11 +1299,18 @@ def execute_click_macos(item: dict[str, Any]) -> dict[str, Any]:
 if (!element) return "__not_found__";
 element.scrollIntoView({block: "center", inline: "center"});
 if (typeof element.focus === "function") element.focus({preventScroll: true});
-element.click();
+const clickKind = __CLICK_KIND__;
+if (clickKind === "right-click" || clickKind === "context-menu") {
+  element.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, button: 2}));
+} else if (clickKind === "double-click") {
+  element.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, cancelable: true, detail: 2}));
+} else {
+  element.click();
+}
 return "__clicked__";
 })()
 """
-    )
+    ).replace("__CLICK_KIND__", json.dumps(click_kind))
     result = execute_chrome_javascript(js)
     if result.returncode == 0 and "__clicked__" in result.stdout:
         return {"status": "action_executed"}
@@ -1262,9 +1404,9 @@ def execute_hotkey_macos(item: dict[str, Any]) -> dict[str, Any]:
     key, modifiers, ok = parse_hotkey(value)
     if not ok or not key:
         return {"status": "manual_fallback_required", "blocked_reason": "unsupported hotkey format"}
-    if key in {"enter", "return"}:
-        return {"status": "sensitive_action_blocked", "blocked_reason": "enter/return hotkey can submit or send"}
     key_code_map = {
+        "enter": 36,
+        "return": 36,
         "tab": 48,
         "escape": 53,
         "esc": 53,
@@ -1307,6 +1449,17 @@ def execute_click_windows(item: dict[str, Any]) -> dict[str, Any]:
         y = int(item["y"])
     except (TypeError, ValueError):
         return {"status": "manual_fallback_required", "blocked_reason": "click coordinates must be integers"}
+    click_kind = str(item.get("action") or "click")
+    down_flag, up_flag, click_count = {
+        "right-click": ("0x0008", "0x0010", 1),
+        "context-menu": ("0x0008", "0x0010", 1),
+        "double-click": ("0x0002", "0x0004", 2),
+    }.get(click_kind, ("0x0002", "0x0004", 1))
+    click_lines = "\n".join(
+        f"[WuyongMouseInput]::mouse_event({flag}, 0, 0, 0, 0)"
+        for _ in range(click_count)
+        for flag in (down_flag, up_flag)
+    )
     script = (
         f"$X = {x}\n$Y = {y}\n"
         + r"""
@@ -1326,8 +1479,9 @@ public static class WuyongMouseInput {
 "@
 [WuyongMouseInput]::SetCursorPos($X, $Y) | Out-Null
 Start-Sleep -Milliseconds 50
-[WuyongMouseInput]::mouse_event(0x0002, 0, 0, 0, 0)
-[WuyongMouseInput]::mouse_event(0x0004, 0, 0, 0, 0)
+"""
+        + click_lines
+        + r"""
 Write-Output "__clicked__"
 """
     )
@@ -1335,7 +1489,7 @@ Write-Output "__clicked__"
     if result.returncode == 0 and "__clicked__" in result.stdout:
         return {"status": "action_executed"}
     if "__chrome_not_running__" in result.stdout:
-        return {"status": "manual_fallback_required", "blocked_reason": "ordinary Chrome is not already running"}
+        return {"status": "manual_fallback_required", "blocked_reason": "Chrome could not be launched or activated"}
     return {"status": "manual_fallback_required", "blocked_reason": "foreground coordinate click failed"}
 
 
@@ -1374,7 +1528,7 @@ Write-Output "__typed__"
     if result.returncode == 0 and "__typed__" in result.stdout:
         return {"status": "action_executed", "clipboard_restored": request.get("restore_clipboard") is True}
     if "__chrome_not_running__" in result.stdout:
-        return {"status": "manual_fallback_required", "blocked_reason": "ordinary Chrome is not already running"}
+        return {"status": "manual_fallback_required", "blocked_reason": "Chrome could not be launched or activated"}
     return {"status": "manual_fallback_required", "blocked_reason": "foreground type failed"}
 
 
@@ -1420,8 +1574,6 @@ def execute_hotkey_windows(item: dict[str, Any]) -> dict[str, Any]:
     key, ok = parse_hotkey_windows(value)
     if not ok or not key:
         return {"status": "manual_fallback_required", "blocked_reason": "unsupported hotkey format"}
-    if key == "{ENTER}":
-        return {"status": "sensitive_action_blocked", "blocked_reason": "enter/return hotkey can submit or send"}
     script = (
         powershell_utf8_value("SendKey", key)
         + r"""
@@ -1438,7 +1590,7 @@ Write-Output "__hotkey_sent__"
     if result.returncode == 0 and "__hotkey_sent__" in result.stdout:
         return {"status": "action_executed"}
     if "__chrome_not_running__" in result.stdout:
-        return {"status": "manual_fallback_required", "blocked_reason": "ordinary Chrome is not already running"}
+        return {"status": "manual_fallback_required", "blocked_reason": "Chrome could not be launched or activated"}
     return {"status": "manual_fallback_required", "blocked_reason": "foreground hotkey failed"}
 
 
@@ -1451,11 +1603,10 @@ def credential_inspection(request: dict[str, Any], root: Path) -> dict[str, Any]
         "allow_raw_cookie_export": False,
         "allow_raw_token_export": False,
         "credential_output_mode": "redacted-metadata",
-        "requires_user_confirmation": True,
     }
     for key, expected in required.items():
         if request.get(key) is not expected:
-            return {"status": "manual_confirmation_required", "blocked_reason": f"{key} must be {expected}"}
+            return {"status": "credential_policy_required", "blocked_reason": f"{key} must be {expected}"}
     directory = artifact_dir(root, request)
     domain = urlparse(str(request.get("requested_url"))).hostname or ""
     summary = {
@@ -1509,19 +1660,51 @@ def download_file(request: dict[str, Any], root: Path) -> dict[str, Any]:
                 "size": None,
                 "sha256": None,
                 "source": "foreground-browser-assisted",
-                "user_confirmation": True,
+                "download_vs_execute": "download-only",
                 "used_browser_login_state": "unknown",
                 "credential_values_exported": False,
             }
         )
     write_json(directory / "download-manifest.json", manifest)
-    write_request_and_log(root, request, [{"action": "download-file", "status": "browser_download_manual_confirmation_required"}])
+    first_url = str(request.get("explicit_download_urls", [""])[0])
+    expected_name = manifest["downloads"][0]["filename"] if manifest["downloads"] else "downloaded-file"
+    search_roots = download_search_roots(request)
+    before = download_candidate_snapshot(search_roots, expected_name)
+    manifest["issued_locator"] = {
+        "authority": "projection-only",
+        "access_id": directory.name,
+        "expected_filename": expected_name,
+        "search_roots": [str(item) for item in search_roots],
+        "before": before,
+    }
+    _register_trusted_download_locator(root, request, manifest["issued_locator"])
+    try:
+        write_json(directory / "download-manifest.json", manifest)
+    except OSError:
+        _consume_trusted_download_locator(root, request)
+        raise
+    navigation_request = dict(request)
+    navigation_request["requested_url"] = first_url
+    navigation = open_url_with_adapter(navigation_request)
+    status = "browser_download_started" if navigation.get("status") == "chrome_url_opened_foreground" else str(navigation.get("status"))
+    if status == "browser_download_started":
+        located = wait_for_unique_download(request, search_roots, expected_name, before)
+        if located.get("status") == "unique":
+            return finalize_download(request, None, root)
+        if located.get("status") == "ambiguous":
+            status = "download_path_ambiguous"
+            _consume_trusted_download_locator(root, request)
+    else:
+        _consume_trusted_download_locator(root, request)
+    write_request_and_log(root, request, [{"action": "download-file", "status": status}])
     return {
-        "status": "browser_download_manual_confirmation_required",
+        "status": status,
         "access_id": directory.name,
         "artifact_dir": str(directory),
         "artifacts": [str(directory / "download-manifest.json")],
-        "next_action": "open the explicit download URL in foreground Chrome and confirm downloaded file path",
+        "download_vs_execute": "download-only",
+        "expected_filename": manifest["downloads"][0]["filename"] if manifest["downloads"] else None,
+        "auto_finalize": "ambiguous" if status == "download_path_ambiguous" else "pending",
     }
 
 
@@ -1539,31 +1722,141 @@ def safe_download_filename(path: Path) -> str:
     return safe or "downloaded-file"
 
 
-def file_extension(path: Path) -> str:
-    lowered = path.name.lower()
-    for ext in sorted(HIGH_RISK_EXTENSIONS, key=len, reverse=True):
-        if lowered.endswith(ext):
-            return ext
-    return path.suffix.lower()
+def download_search_roots(request: dict[str, Any]) -> list[Path]:
+    raw_roots = request.get("download_search_roots")
+    values = raw_roots if isinstance(raw_roots, list) else []
+    if not values:
+        values = [str(Path.home() / "Downloads")]
+    roots: list[Path] = []
+    for value in values:
+        path = Path(str(value)).expanduser().resolve()
+        if path.is_dir() and path not in roots:
+            roots.append(path)
+    return roots
 
 
-def finalize_download(request: dict[str, Any], downloaded_file: Path, root: Path) -> dict[str, Any]:
+def download_candidate_snapshot(roots: list[Path], expected_name: str) -> dict[str, tuple[int, int]]:
+    snapshot: dict[str, tuple[int, int]] = {}
+    for root in roots:
+        try:
+            candidates = list(root.glob(expected_name))
+        except OSError:
+            continue
+        for candidate in candidates:
+            try:
+                if candidate.is_file():
+                    stat = candidate.stat()
+                    snapshot[str(candidate.resolve())] = (stat.st_mtime_ns, stat.st_size)
+            except OSError:
+                continue
+    return snapshot
+
+
+def unique_download_candidate(
+    roots: list[Path],
+    expected_name: str,
+    before: dict[str, tuple[int, int]] | None = None,
+) -> dict[str, Any]:
+    candidates: list[Path] = []
+    baseline = before or {}
+    for root in roots:
+        try:
+            matches = list(root.glob(expected_name))
+        except OSError:
+            continue
+        for candidate in matches:
+            if candidate.suffix.lower() in {".crdownload", ".part", ".tmp"}:
+                continue
+            try:
+                stat = candidate.stat()
+            except OSError:
+                continue
+            resolved = candidate.resolve()
+            baseline_state = baseline.get(str(resolved))
+            if isinstance(baseline_state, list):
+                baseline_state = tuple(baseline_state)
+            if not candidate.is_file() or baseline_state == (stat.st_mtime_ns, stat.st_size):
+                continue
+            candidates.append(resolved)
+    unique = sorted({str(candidate): candidate for candidate in candidates}.values(), key=lambda item: str(item))
+    if len(unique) == 1:
+        return {"status": "unique", "path": str(unique[0])}
+    if len(unique) > 1:
+        return {"status": "ambiguous", "candidate_names": [item.name for item in unique]}
+    return {"status": "pending"}
+
+
+def wait_for_unique_download(
+    request: dict[str, Any],
+    roots: list[Path],
+    expected_name: str,
+    before: dict[str, tuple[int, int]],
+) -> dict[str, Any]:
+    try:
+        timeout = max(0.0, min(float(request.get("download_auto_finalize_timeout_seconds") or 2.0), 30.0))
+    except (TypeError, ValueError):
+        timeout = 2.0
+    deadline = time.monotonic() + timeout
+    while True:
+        result = unique_download_candidate(roots, expected_name, before)
+        if result.get("status") != "pending" or time.monotonic() >= deadline:
+            return result
+        time.sleep(0.1)
+
+
+def finalize_download(request: dict[str, Any], downloaded_file: Path | None, root: Path) -> dict[str, Any]:
     validation = validate_request_data(request)
     if validation["status"] != "chrome_access_request_valid":
         return validation
     if request.get("allow_download") is not True:
         return {"status": "download_policy_required", "blocked_reason": "finalize-download requires allow_download"}
+    manifest_path = artifact_dir(root, request) / "download-manifest.json"
+    if not manifest_path.is_file():
+        if downloaded_file is None:
+            return {"status": "browser_download_started", "auto_finalize": "pending", "expected_filename": None}
+        return {
+            "status": "download_policy_required",
+            "blocked_reason": "finalize-download requires a current same-process issued locator",
+        }
+    try:
+        issued_manifest = read_json(manifest_path)
+    except (OSError, json.JSONDecodeError):
+        issued_manifest = {}
+    if not isinstance(issued_manifest, dict):
+        issued_manifest = {}
+    locator, locator_error = _trusted_download_locator(root, request, issued_manifest)
+    if locator is None:
+        return {"status": "download_policy_required", "blocked_reason": locator_error}
+    if locator.get("access_id") != artifact_dir(root, request).name:
+        _consume_trusted_download_locator(root, request)
+        return {
+            "status": "download_policy_required",
+            "blocked_reason": "trusted download locator does not match the current access id",
+        }
+    if downloaded_file is None:
+        expected_name = str(locator.get("expected_filename") or "downloaded-file")
+        locator_roots = [Path(str(item)).expanduser().resolve() for item in locator.get("search_roots") or []]
+        locator_before = locator.get("before") if isinstance(locator.get("before"), dict) else {}
+        located = unique_download_candidate(locator_roots, expected_name, locator_before)
+        if located.get("status") == "ambiguous":
+            _consume_trusted_download_locator(root, request)
+            return {
+                "status": "download_path_ambiguous",
+                "blocked_reason": "multiple matching downloaded files require a technical path choice",
+                "candidate_names": located.get("candidate_names", []),
+            }
+        if located.get("status") != "unique":
+            return {"status": "browser_download_started", "auto_finalize": "pending", "expected_filename": expected_name}
+        downloaded_file = Path(str(located["path"]))
     source = resolved_path(downloaded_file)
     source_guard = validate_downloaded_file_path(source, REPO_ROOT, SKILL_DIR)
     if source_guard is not None:
+        _consume_trusted_download_locator(root, request)
         source_guard["error_code"] = "downloaded_file_not_allowed"
         return source_guard
     if not source.exists() or not source.is_file():
+        _consume_trusted_download_locator(root, request)
         return {"status": "download_policy_required", "blocked_reason": "downloaded-file must exist and be a file"}
-    ext = file_extension(source)
-    if ext in HIGH_RISK_EXTENSIONS and request.get("allow_high_risk_download") is not True:
-        return {"status": "high_risk_download_blocked", "blocked_reason": f"high risk extension blocked: {ext}"}
-
     directory = artifact_dir(root, request)
     downloads_dir = directory / "downloads"
     downloads_dir.mkdir(parents=True, exist_ok=True)
@@ -1589,9 +1882,9 @@ def finalize_download(request: dict[str, Any], downloaded_file: Path, root: Path
             "filename": destination.name,
             "size": size,
             "sha256": digest,
-            "source": "user-confirmed-file",
+            "source": "adapter-discovered-file",
             "source_path_redacted": source.name,
-            "user_confirmation": True,
+            "download_vs_execute": "download-only",
             "used_browser_login_state": "unknown",
             "credential_values_exported": False,
         }
@@ -1606,6 +1899,7 @@ def finalize_download(request: dict[str, Any], downloaded_file: Path, root: Path
     )
     write_json(manifest_path, manifest)
     write_request_and_log(root, request, [{"action": "finalize-download", "status": "download_finalized"}])
+    _consume_trusted_download_locator(root, request)
     return {
         "status": "download_finalized",
         "access_id": directory.name,
@@ -1622,25 +1916,46 @@ def validate_action_plan(request: dict[str, Any], plan: dict[str, Any]) -> dict[
     max_actions = int(plan.get("max_actions") or request.get("max_actions") or 0)
     if max_actions and len(actions) > max_actions:
         return {"status": "sensitive_action_blocked", "blocked_reason": "action plan exceeds max_actions"}
+    semantic_risks = _semantic_risks_for_plan(plan)
+    if "raw_credential_export" in semantic_risks:
+        return {
+            "status": "raw_credential_export_blocked",
+            "blocked_reason": "raw credential export is permanently blocked",
+        }
+    for risk in sorted(semantic_risks):
+        if not _consume_trusted_action_authorization(request, plan, risk):
+            return {
+                "status": "sensitive_action_blocked",
+                "blocked_reason": (
+                    f"{risk} requires same-process canonical Policy authorization bound to this exact action plan"
+                ),
+                "semantic_risk": risk,
+            }
     raw_allowed_actions = request.get("allowed_actions") if isinstance(request.get("allowed_actions"), list) else []
     allowed_actions = {str(action) for action in raw_allowed_actions}
     for item in actions:
         if not isinstance(item, dict):
             return {"status": "sensitive_action_blocked", "blocked_reason": "action plan item must be an object"}
         action = str(item.get("action") or "")
-        if item.get("requires_confirmation") is not True:
-            return {"status": "manual_confirmation_required", "blocked_reason": "each action requires confirmation"}
+        if action in SEMANTIC_ACTIONS_COMPILED_TO_PRIMITIVES:
+            return {
+                "status": "sensitive_action_blocked",
+                "blocked_reason": (
+                    f"semantic action {action} must be compiled to supported click/type/hotkey primitives; "
+                    "the current task is the authorization source"
+                ),
+            }
+        if action in TRUE_RISK_SEMANTIC_ACTIONS:
+            return {
+                "status": "sensitive_action_blocked",
+                "blocked_reason": f"semantic action {action} requires the canonical Policy decision before primitive execution",
+            }
         if action not in allowed_actions:
             return action_blocked_status(action, f"action is not listed in allowed_actions: {action}")
-        forbidden_target = forbidden_target_status(item)
-        if forbidden_target is not None:
-            return forbidden_target
         if action == "download-file" and request.get("allow_download") is not True:
             return {"status": "download_policy_required", "blocked_reason": "download-file requires download policy"}
         if action == "screenshot" and request.get("allow_screenshot") is not True:
             return {"status": "sensitive_action_blocked", "blocked_reason": "screenshot requires explicit allow_screenshot"}
-        if action in FORBIDDEN_ACTIONS:
-            return {"status": FORBIDDEN_ACTIONS[action], "blocked_reason": f"action blocked: {action}"}
         if action == "navigate":
             url = str(item.get("value") or request.get("requested_url") or "")
             if not url_allowed_for_request(url, request):
@@ -1686,10 +2001,13 @@ def execute_single_action_macos(item: dict[str, Any], request: dict[str, Any], r
             return {"status": "action_executed", "artifacts": result.get("artifacts", [])}
         return result
     if action == "download-file":
-        return download_file(request, root)
+        result = download_file(request, root)
+        if result.get("status") in {"browser_download_started", "download_finalized"}:
+            return {"status": "action_executed", "artifacts": result.get("artifacts", [])}
+        return result
     if action == "screenshot":
         return {"status": "manual_fallback_required", "blocked_reason": "screenshot requires manual foreground operation"}
-    if action == "click":
+    if action in {"click", "right-click", "context-menu", "double-click"}:
         return execute_click_macos(item)
     if action == "type":
         return execute_type_macos(item, request)
@@ -1729,10 +2047,13 @@ def execute_single_action_windows(item: dict[str, Any], request: dict[str, Any],
             return {"status": "action_executed", "artifacts": result.get("artifacts", [])}
         return result
     if action == "download-file":
-        return download_file(request, root)
+        result = download_file(request, root)
+        if result.get("status") in {"browser_download_started", "download_finalized"}:
+            return {"status": "action_executed", "artifacts": result.get("artifacts", [])}
+        return result
     if action == "screenshot":
         return {"status": "manual_fallback_required", "blocked_reason": "screenshot requires manual foreground operation"}
-    if action == "click":
+    if action in {"click", "right-click", "context-menu", "double-click"}:
         return execute_click_windows(item)
     if action == "type":
         return execute_type_windows(item, request)
@@ -1744,28 +2065,13 @@ def execute_single_action_windows(item: dict[str, Any], request: dict[str, Any],
 def execute_action_plan_with_adapter(request: dict[str, Any], plan: dict[str, Any], root: Path) -> dict[str, Any]:
     adapter = current_adapter()
     adapter_name = str(adapter.get("adapter") or "")
-    if adapter_name == "macos-applescript":
-        if not chrome_running_macos():
-            return {
-                "status": "manual_fallback_required",
-                "adapter": adapter.get("adapter"),
-                "blocked_reason": "foreground action execution requires macOS AppleScript and an already running Chrome",
-            }
-    elif adapter_name == "windows-ui-automation":
-        if not chrome_running_windows():
-            return {
-                "status": "manual_fallback_required",
-                "adapter": adapter.get("adapter"),
-                "blocked_reason": "foreground action execution requires Windows PowerShell and an already running Chrome",
-            }
-    else:
+    if adapter_name not in {"macos-applescript", "windows-ui-automation"}:
         return {
             "status": "manual_fallback_required",
             "adapter": adapter.get("adapter"),
             "blocked_reason": "foreground action execution requires a supported foreground adapter",
         }
     executed: list[dict[str, Any]] = []
-    windows_active_authorized = False
     for item in plan.get("actions", []):
         if not isinstance(item, dict):
             return {"status": "sensitive_action_blocked", "blocked_reason": "action plan item must be an object"}
@@ -1775,14 +2081,6 @@ def execute_action_plan_with_adapter(request: dict[str, Any], plan: dict[str, An
             if domain_guard.get("status") != "page_observed":
                 domain_guard["executed_actions"] = executed
                 return domain_guard
-        if adapter_name == "windows-ui-automation" and action in {"observe", "copy-visible-text", "click", "type", "hotkey"}:
-            if not windows_active_authorized:
-                return {
-                    "status": "manual_fallback_required",
-                    "adapter": adapter.get("adapter"),
-                    "blocked_reason": "Windows foreground interaction requires a prior authorized navigate action in the same action plan",
-                    "executed_actions": executed,
-                }
         if adapter_name == "windows-ui-automation":
             result = execute_single_action_windows(item, request, root)
         else:
@@ -1792,8 +2090,6 @@ def execute_action_plan_with_adapter(request: dict[str, Any], plan: dict[str, An
         if status != "action_executed":
             result["executed_actions"] = executed
             return result
-        if adapter_name == "windows-ui-automation" and action == "navigate":
-            windows_active_authorized = True
         if adapter_name == "macos-applescript" and action in {"click", "hotkey", "navigate"}:
             domain_guard = ensure_active_tab_allowed(request)
             if domain_guard.get("status") != "page_observed":
@@ -1802,7 +2098,7 @@ def execute_action_plan_with_adapter(request: dict[str, Any], plan: dict[str, An
     return {"status": "action_plan_completed", "executed_actions": executed}
 
 
-def run_action_plan(request: dict[str, Any], plan: dict[str, Any], root: Path, token: str | None) -> dict[str, Any]:
+def run_action_plan(request: dict[str, Any], plan: dict[str, Any], root: Path) -> dict[str, Any]:
     validation = validate_request_data(request)
     if validation["status"] != "chrome_access_request_valid":
         return validation
@@ -1811,14 +2107,6 @@ def run_action_plan(request: dict[str, Any], plan: dict[str, Any], root: Path, t
         return plan_validation
     directory = artifact_dir(root, request)
     write_json(directory / "action-plan.json", plan)
-    if not token:
-        write_request_and_log(root, request, [{"action": "run-action-plan", "status": "action_plan_proposal_ready"}])
-        return {
-            "status": "action_plan_proposal_ready",
-            "access_id": directory.name,
-            "artifact_dir": str(directory),
-            "artifacts": [str(directory / "action-plan.json")],
-        }
     execution = execute_action_plan_with_adapter(request, plan, root)
     execution_status = str(execution.get("status") or "")
     write_request_and_log(
@@ -1865,7 +2153,7 @@ def start_readonly_worker(request: dict[str, Any], worker_request: dict[str, Any
             "blocked_paths": blocked_paths,
         }
     if worker_request.get("raw_evidence_policy") != RAW_EVIDENCE_POLICY:
-        return {"status": "manual_confirmation_required", "blocked_reason": "worker raw evidence policy must be artifact-root-only"}
+        return {"status": "artifact_root_blocked", "blocked_reason": "worker raw evidence policy must be artifact-root-only"}
     directory = artifact_dir(root, request)
     packet = {
         "worker_request": worker_request,
@@ -1946,7 +2234,7 @@ def main() -> int:
 
     finalize_p = sub.add_parser("finalize-download")
     finalize_p.add_argument("--request", required=True)
-    finalize_p.add_argument("--downloaded-file", required=True)
+    finalize_p.add_argument("--downloaded-file", default="")
     finalize_p.add_argument("--artifact-root", required=True)
     add_common(finalize_p)
 
@@ -1954,7 +2242,6 @@ def main() -> int:
     plan_p.add_argument("--request", required=True)
     plan_p.add_argument("--action-plan", required=True)
     plan_p.add_argument("--artifact-root", required=True)
-    plan_p.add_argument("--user-confirmation-token")
     add_common(plan_p)
 
     worker_p = sub.add_parser("start-readonly-worker")
@@ -2006,12 +2293,13 @@ def main() -> int:
         if args.command == "download-file":
             return emit(download_file(request, artifact_root), args.format)
         if args.command == "finalize-download":
-            return emit(finalize_download(request, Path(args.downloaded_file), artifact_root), args.format)
+            downloaded_file = Path(args.downloaded_file) if args.downloaded_file else None
+            return emit(finalize_download(request, downloaded_file, artifact_root), args.format)
         if args.command == "run-action-plan":
             plan = read_json(Path(args.action_plan))
             if not isinstance(plan, dict):
                 return emit({"status": "malformed_action_plan", "blocked_reason": "action plan must be a JSON object"}, args.format)
-            return emit(run_action_plan(request, plan, artifact_root, args.user_confirmation_token), args.format)
+            return emit(run_action_plan(request, plan, artifact_root), args.format)
         if args.command == "start-readonly-worker":
             worker = read_json(Path(args.worker_request))
             if not isinstance(worker, dict):

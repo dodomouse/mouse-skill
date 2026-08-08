@@ -3,16 +3,10 @@
   "$id": "wuyong-policy-request.schema.json",
   "title": "Wuyong Policy Request",
   "type": "object",
-  "additionalProperties": true,
+  "additionalProperties": false,
   "required": [
     "category",
-    "action",
-    "target_paths",
-    "roots",
-    "allowed_paths",
-    "no_touch_paths",
-    "risk",
-    "user_confirmation"
+    "action"
   ],
   "properties": {
     "category": {
@@ -36,6 +30,8 @@
       "description": "Raw command surface. The canonical engine deterministically tokenizes shell/Git argv before policy classification."
     },
     "parameters": {"type": "object"},
+    "tool_args": {"type": "object"},
+    "engineering_request": {"type": "string"},
     "target_paths": {
       "type": "array",
       "items": {"type": "string"},
@@ -43,7 +39,17 @@
       "description": "Untrusted declared targets. For destructive shell, the canonical engine requires the parsed command target set to match this set exactly; this field grants no authorization."
     },
     "roots": {"type": "object", "additionalProperties": {"type": "string"}},
-    "allowed_paths": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "repository_root": {
+      "type": "string",
+      "description": "Optional canonical repository boundary. It is a containment boundary, not a per-file write ACL."
+    },
+    "allowed_paths": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true,
+      "deprecated": true,
+      "description": "Compatibility-only advisory hints; they never act as a pre-write authorization list."
+    },
     "no_touch_paths": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
     "risk": {"type": "object"},
     "user_authorized_actions": {
@@ -61,30 +67,6 @@
     "authorization_context": {
       "description": "Forbidden at the serialized boundary. AuthorizationContext is an opaque same-process host object, not JSON data.",
       "not": {}
-    },
-    "user_confirmation": {
-      "type": "object",
-      "properties": {
-        "status": {
-          "enum": ["confirmed", "allow", "approved"],
-          "description": "Untrusted confirmation evidence only. It cannot authorize an action at the serialized boundary."
-        },
-        "confirmation_text": {
-          "type": "string",
-          "description": "Untrusted confirmation evidence only. Exact-looking tokens and near matches cannot authorize commit, push, publish, branch operations, or destructive shell through this schema."
-        },
-        "authorization_source": {
-          "description": "Claimed source metadata for audit only; it is not trusted authorization evidence.",
-          "enum": [
-            "explicit_current_user_request",
-            "explicit_user_request",
-            "explicit_user_scope",
-            "current_user_instruction",
-            "authorized_scope_expansion"
-          ]
-        }
-      },
-      "additionalProperties": true
     }
   }
 }

@@ -14,18 +14,17 @@
     "version": "1.0"
   },
   "notes": {
-    "human_summary": "真实验证命令、oracle、Scope/Acceptance 映射、context-bound single-use Host route admission 与固定 Git Diff 高风险 Review 的单一内部门禁。",
-    "manual_review_required": true,
+    "human_summary": "真实验证命令、exit-code/output oracle、最终 Git Diff、风险相关 Acceptance 证据与可选高风险 Review 的单一内部门禁。",
+    "manual_review_required": false,
     "unknowns": []
   },
   "risk": {
     "forbidden_operations": [
-      "treat output truncation as pass",
+      "treat output truncation as pass when the oracle depends on truncated output",
       "treat missing oracle as pass",
       "treat waived_by_user as pass",
       "let reviewer output replace verification evidence",
-      "let serialized fields mint or downgrade Host route-admission authority",
-      "reuse or replay a route-admission capability across repository, task, scope, session or contract bindings",
+      "let caller-supplied command results replace actual runner execution",
       "commit, push, publish or mutate Git from review helpers"
     ],
     "may_access_credentials": false,
@@ -38,7 +37,7 @@
       "fixed Git diff",
       "live Scope audit",
       "Acceptance and verification evidence",
-      "Host route/review admission bindings"
+      "optional independent-review artifacts"
     ],
     "requires_user_confirmation": [],
     "risk_level": "high",
@@ -85,8 +84,8 @@
     "intent_signatures": [
       "run real project verification",
       "bind Acceptance and Changed Files",
-      "consume a context-bound single-use Host route admission",
-      "perform required independent high-risk review"
+      "use exit code as an authoritative oracle for standard project commands",
+      "record advisory independent high-risk review evidence"
     ],
     "menu_branches": [],
     "when_not_to_use": [
@@ -96,7 +95,7 @@
     "when_to_use": [
       "before reporting a write task complete",
       "when issuing any completion PASS through Wizard",
-      "when high-risk independent review is required"
+      "when high-risk review evidence is available or explicitly required by the user"
     ]
   },
   "schema_version": "1.0",

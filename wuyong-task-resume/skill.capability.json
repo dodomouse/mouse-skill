@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-06T23:29:43Z",
+    "last_synced_at": "2026-08-08T06:51:28Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,20 +20,21 @@
     ],
     "mode": "manual",
     "source_hashes": {
-      "aggregate": "sha256:48821953483388b49effa9ccdfd3bec3c9254840d2d8e921e4450195a3308697",
+      "aggregate": "sha256:49ff4a45e6290da751387567531633c306e8da8f82a61e42f480732943931949",
       "algorithm": "sha256",
       "files": {
-        "wuyong-task-resume/README.md": "sha256:54ea3732cf46bdfad64ca0ecb402ce2a4d741b54e0fff3e5655c85226a9a490e",
-        "wuyong-task-resume/SKILL.md": "sha256:b60a5751e29b4fdb33d1ab6e3b38c3f134bb5772ae6e448c527d7467a8c392aa",
-        "wuyong-task-resume/VERSION": "sha256:88930bd051d214a973581b9492a5ca110aea3fdd5dc65a68bc444b6173877bbd",
+        "wuyong-task-resume/README.md": "sha256:2a162a9323267764efae8596eaa2f3342e5de369f8de5c8d2acb7f5c9d5c4d8f",
+        "wuyong-task-resume/SKILL.md": "sha256:a23bcf119ca8dbe28d947156694955cbfcf125aa8858ecd2fceda608b6da9f23",
+        "wuyong-task-resume/VERSION": "sha256:e2556a181068db2c7e3b2b127de33540448820fb1e97da29239833b6a8e09764",
         "wuyong-task-resume/scripts/install.ps1": "sha256:89fdafcb6c1dd5d952dbecdede62f49be78daf5c6b462e1cba7919624b1335c5",
         "wuyong-task-resume/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-task-resume/scripts/linux/install.sh": "sha256:b42d2c9f3101b8a74ce9a47339d2a7058762af708c69a9c5f5837664f99efe94",
         "wuyong-task-resume/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-task-resume/scripts/macos/install.sh": "sha256:92c9f30b41e5fed9cab7e8d55b1debc35028dee258d7a491ab52d8d87e57ddcc",
         "wuyong-task-resume/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
-        "wuyong-task-resume/scripts/resume_task.py": "sha256:a94cf5c7a4a3cf112caa014b2a463de23b5e442976ba945e9e9bbc863c175072",
-        "wuyong-task-resume/scripts/resume_task_selftest.py": "sha256:35339f410e1cf1ad99b597b7cb0ed94a8a5c4fa9c2841f983667e686a20fc0a1",
+        "wuyong-task-resume/scripts/resume_task.py": "sha256:1211e50cf5a2105b26e43939ecc487482bc3430c6c1bd0aa754cfd9793831615",
+        "wuyong-task-resume/scripts/resume_task.py.source": "sha256:1211e50cf5a2105b26e43939ecc487482bc3430c6c1bd0aa754cfd9793831615",
+        "wuyong-task-resume/scripts/resume_task_selftest.py": "sha256:57e6ffd8d853ebffa06ef297f84dc54cf269fd9d42abdd93aff2c6a050345257",
         "wuyong-task-resume/scripts/self-test.ps1": "sha256:1b2bb592badc9601827bfbe25cde37c306acc77aa224cd371bdf21ca2418f691",
         "wuyong-task-resume/scripts/self-test.sh": "sha256:89bae13c81541c01c8d7c3e7a5740bc1ac0b727155ae4bdaf518b783e2380426",
         "wuyong-task-resume/scripts/windows/install.ps1": "sha256:a5400f2390997b38e11538bbe7aa9bcf1c25746ee26d5eb0dcb4db5d117fd49d",
@@ -44,12 +45,12 @@
   },
   "notes": {
     "human_summary": "唯一公开的工程项目恢复别名；只读取当前 IMPLEMENTATION_ROOT 与显式 project_slug 绑定的 canonical v4 当前快照，并归一化回 task-wizard preflight。",
-    "manual_review_required": true,
+    "manual_review_required": false,
     "unknowns": [
       "原生 Codex /resume 的私有会话存储不受本 Skill 控制。",
-      "历史验证状态必须由恢复后的 Wizard preflight 检查当前环境 drift。",
+      "canonical resume preflight 自动对账当前 Git/workspace drift、刷新内存 baseline，并生成明确标为 not_run 的受影响验证计划；随后必须真实执行才能更新验证结论。",
       "project_slug 必须来自当前 Wizard route/checkpoint identity 或用户显式输入，不得扫描或猜测。",
-      "省略 task_id 时不得按时间猜测；多个未完成任务必须要求显式选择。",
+      "省略 task_id 时按 active lease、workflow/run、branch/worktree、latest incomplete 的 deterministic dominance 自动选择。",
       "macOS/Linux 使用 POSIX anchored storage；Windows 使用 verified-parent handles、reparse rejection、named mutex 与 handle-based atomic replace。只有缺少对应安全原语的平台必须 blocked，不得弱化 fallback。"
     ]
   },
@@ -60,7 +61,6 @@
       "read $HOME/.wuyong/task-context",
       "global context fallback",
       "scan parent projects for codex_context",
-      "select latest by timestamp when multiple unfinished tasks exist",
       "write, repair, migrate or delete snapshots",
       "invoke snapshot save inside the read-only resume alias",
       "use check-then-open when secure anchored snapshot primitives are unavailable",
@@ -84,9 +84,9 @@
       "before repair, migration or noncanonical writes outside the automatic Wizard checkpoint contract",
       "before commit or push"
     ],
-    "risk_level": "medium",
+    "risk_level": "high",
     "runs_commands": true,
-    "uses_git": false,
+    "uses_git": true,
     "writes": []
   },
   "routing": {
@@ -161,7 +161,7 @@
       "version_file": "wuyong-task-resume/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.2"
+    "version": "0.3"
   },
   "validation": {
     "commands": [

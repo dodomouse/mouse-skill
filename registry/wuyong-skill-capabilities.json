@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-07T00:45:14Z",
+  "generated_at": "2026-08-08T08:33:28Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -21,19 +21,18 @@
       "public_entry": true,
       "public_modifier": false,
       "requires_user_confirmation": [
-        "material business decision that remains unresolved after evidence-first repository inspection",
-        "material scope expansion outside the initial Scope Lock",
-        "repository-external or production boundary",
-        "credential, irreversible migration, paid service or destructive data boundary",
+        "material business ambiguity whose alternatives produce different requested outcomes",
+        "repository-external target not named by the current user request",
+        "production, credential, irreversible external, payment or external-cost action not requested by the current user",
         "commit, push, or publish action not already requested by the user"
       ],
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:6efbc108611f953242c30301b9c114ca0619918c8eb0cac3ec4d4ec57e695078",
+      "source_hash": "sha256:f7b81e62f0c763c344daa57fdc909f888f21b015454de8c7fe4c681dda32105c",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.0",
+      "version": "4.1",
       "wizard_branches": []
     },
     {
@@ -54,13 +53,13 @@
         "before repair, migration or noncanonical writes outside the automatic Wizard checkpoint contract",
         "before commit or push"
       ],
-      "risk_level": "medium",
+      "risk_level": "high",
       "role": "task-intake",
       "runs_commands": true,
-      "source_hash": "sha256:48821953483388b49effa9ccdfd3bec3c9254840d2d8e921e4450195a3308697",
+      "source_hash": "sha256:49ff4a45e6290da751387567531633c306e8da8f82a61e42f480732943931949",
       "sync_status": "PASS",
-      "uses_git": false,
-      "version": "0.2",
+      "uses_git": true,
+      "version": "0.3",
       "wizard_branches": [
         "project-resume"
       ]
@@ -80,17 +79,16 @@
       "public_entry": false,
       "public_modifier": false,
       "requires_user_confirmation": [
-        "scan a real project root",
-        "write any project .code-map directory",
-        "read or write user-specified external knowledge roots"
+        "read or write a repository-external root not named by the current user request",
+        "commit, push, or publish"
       ],
       "risk_level": "medium",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:85fd0cd4da8b8ffbf0cf55de5da4e3443eab8c5737d54534b2d46b653d73e362",
+      "source_hash": "sha256:17b703bcca2622b5af1d7eb59d7d27f1143e581bc3418a7f4367bcd86f44dc09",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.0",
+      "version": "1.1",
       "wizard_branches": []
     },
     {
@@ -108,19 +106,17 @@
       "public_entry": false,
       "public_modifier": false,
       "requires_user_confirmation": [
-        "TARGET_KB_ROOT scan",
-        "target knowledge base write",
-        "private, internal, paid, login-only, cookie-backed, restricted, or customer source access",
-        "public document generation from internal source",
-        "commit or push"
+        "private, internal, paid, login-only, cookie-backed, restricted, or customer source access not named by the current user request",
+        "public document generation from internal source not named by the current user request",
+        "commit or push not already requested by the current user"
       ],
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:259ee8eef0f952e9b1e0e3b9af16500b363e2aecac452a72976f0c7d514bf50d",
+      "source_hash": "sha256:702c95bc09991d8f29fffc23c03322c67a600e45b9e9ce504d9f9e72c70ff1bc",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": []
     },
     {
@@ -138,17 +134,16 @@
       "public_entry": false,
       "public_modifier": true,
       "requires_user_confirmation": [
-        "scope expansion",
         "credential or production mutation",
         "commit, push or publish"
       ],
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:777f7fee43d0d7fed833b4f282f128e766aa335ea91a0732504114df6beff50e",
+      "source_hash": "sha256:d4524c4aff7160edcae23687888d17f9cc58782e4db0495c04927afae8dae7b3",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "3.0",
+      "version": "3.1",
       "wizard_branches": []
     }
   ],

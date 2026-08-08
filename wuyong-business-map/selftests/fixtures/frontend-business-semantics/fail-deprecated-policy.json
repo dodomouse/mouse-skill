@@ -1,0 +1,30 @@
+{
+  "schema_version": "wuyong-frontend-business-semantics/v1",
+  "controls": [],
+  "manual_testcase_mappings": [],
+  "click_paths": [
+    {
+      "path_id": "deprecated-policy",
+      "scenario": "Search",
+      "actor": "operator",
+      "business_goal": "Find orders",
+      "preconditions": "Orders page is open",
+      "navigation_path": ["Orders", "Search"],
+      "status": "unverified",
+      "steps": [
+        {
+          "step_no": 1,
+          "instruction": "Right click Search",
+          "locator_hint": "role=button[name=Search]",
+          "input_mode": "right_click",
+          "input_data": "",
+          "wait_condition": "Context menu appears",
+          "expected_result": "Context menu appears",
+          "evidence": "test://orders",
+          "manual_only": true,
+          "blocked_until_explicit_desktop_input_authorization": true
+        }
+      ]
+    }
+  ]
+}

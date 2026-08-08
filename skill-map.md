@@ -36,7 +36,7 @@
 | `wuyong-artifact-provenance` | admitted managed artifact or explicit proposal |
 | `wuyong-skill-maintenance` | explicit Skill/Registry/version audit |
 
-所有普通 Direct route 加载 0 个 Module。Scope Lock、Decision Gate、test-evidence、Foundation 与 Execution Adapter 是非注册内部 runtime/package。
+所有普通 Direct route 加载 0 个 Module。Scope Lock、test-evidence、Foundation 与 Execution Adapter 是非注册内部 runtime/package。
 
 ## Legacy normalization
 

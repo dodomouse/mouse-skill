@@ -72,7 +72,7 @@
     "raw_evidence_policy": "artifact-root-only",
     "reads": ["authorized artifact files", "trace and claim metadata"],
     "writes": [],
-    "requires_user_confirmation": ["knowledge promotion", "AGENTS.md or gotchas write"],
+    "requires_user_confirmation": [],
     "forbidden_operations": [
       "automatic reflection persistence",
       "raw artifact in Markdown context",

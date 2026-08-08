@@ -29,9 +29,10 @@ canonical action、授权来源和 user-instruction SHA-256 交给 trusted engin
 `branch_creation_authorized`。switch/checkout/branch/worktree 的创建形式都服从同一门禁；
 只读 branch query 和明确的 file checkout 不应被误判为创建分支。
 
-普通 branch switch 需要宿主核验当前用户显式授权，并通过 trusted context 的
-`branch_switch_authorized` 传递；serialized confirmation 不能放行。只读 branch query 和明确的 file checkout 保持可用。
+切换已有 branch 是普通本地可逆操作，默认 `allow`；仅当真实 Dirty 内容会被覆盖时由 Git 冲突处理，
+不需要额外授权 token 或 receipt。
 
-危险 reset/clean 与 destructive Git delete 必须 `block`。删除覆盖 branch `-d/-D`、worktree remove、
-tag `-d`、remote remove、stash clear 和 push `--delete`；commit、push 或 publish 授权不能放行这些操作。
+`git clean -n`、`git reset --soft` 与 `git reset --mixed` 不属于 destructive hard block。会丢失内容的
+`reset --hard`、实际 clean 和 destructive Git delete 在当前用户明确要求时才允许，否则
+`block|needs_user_decision`；force push 仍永久禁止。
 encoded shell，以及循环或超过确定性展开边界的 Git alias，因无法可靠分类而 fail closed。

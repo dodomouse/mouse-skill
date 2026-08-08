@@ -22,8 +22,6 @@ from task_init_lib import (
 
 
 class JsonArgumentParser(argparse.ArgumentParser):
-    """Argument parser whose failures keep the CLI's JSON contract."""
-
     def error(self, message: str) -> None:
         raise TaskInitError(
             "invalid_cli_arguments",
@@ -62,6 +60,13 @@ def parser() -> argparse.ArgumentParser:
         )
         command.add_argument("--business-map-config")
 
+    def add_deprecated_write_flags(command: argparse.ArgumentParser) -> None:
+        help_text = "deprecated no-op: the current initialize/refresh instruction authorizes project-local output"
+        command.add_argument("--write-authorized", action="store_true", help=help_text)
+        command.add_argument("--agents-md-write-authorized", action="store_true", help=help_text)
+        command.add_argument("--code-map-write-authorized", action="store_true", help=help_text)
+        command.add_argument("--business-map-write-authorized", action="store_true", help=help_text)
+
     plan = subcommands.add_parser("plan", help="Produce a read-only initialization plan.")
     add_root(plan)
     add_scan_policy(plan)
@@ -69,10 +74,7 @@ def parser() -> argparse.ArgumentParser:
     initialize = subcommands.add_parser("initialize", help="Initialize a project baseline.")
     add_root(initialize)
     add_scan_policy(initialize)
-    initialize.add_argument("--write-authorized", action="store_true")
-    initialize.add_argument("--agents-md-write-authorized", action="store_true")
-    initialize.add_argument("--code-map-write-authorized", action="store_true")
-    initialize.add_argument("--business-map-write-authorized", action="store_true")
+    add_deprecated_write_flags(initialize)
     add_business_map(initialize)
 
     refresh = subcommands.add_parser("refresh", help="Refresh an initialized project baseline.")
@@ -92,10 +94,7 @@ def parser() -> argparse.ArgumentParser:
         ),
         default=[],
     )
-    refresh.add_argument("--write-authorized", action="store_true")
-    refresh.add_argument("--agents-md-write-authorized", action="store_true")
-    refresh.add_argument("--code-map-write-authorized", action="store_true")
-    refresh.add_argument("--business-map-write-authorized", action="store_true")
+    add_deprecated_write_flags(refresh)
 
     validate = subcommands.add_parser("validate", help="Validate project-init artifacts.")
     add_root(validate)
@@ -133,10 +132,12 @@ def dispatch(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             project_root=project_root,
             mode=args.mode,
             action=args.command,
-            project_write_authorized=args.write_authorized,
-            agents_write_authorized=args.agents_md_write_authorized,
-            code_map_write_authorized=args.code_map_write_authorized,
-            business_map_write_authorized=args.business_map_write_authorized,
+            # The command is the authorization. These arguments remain in the
+            # library signature only for source compatibility.
+            project_write_authorized=True,
+            agents_write_authorized=True,
+            code_map_write_authorized=True,
+            business_map_write_authorized=True,
             business_map_root=(
                 normalize_relative_path(args.business_map_root, allow_dot=False)
                 if args.business_map_root is not None
@@ -176,7 +177,7 @@ def main() -> int:
             "message": str(exc),
         }
         exit_code = 4
-    sys.stdout.write(stable_json(result))
+    sys.stdout.buffer.write(stable_json(result).encode("utf-8"))
     return exit_code
 
 

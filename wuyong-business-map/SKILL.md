@@ -9,7 +9,7 @@ description: 业务知识治理：维护 source registry、claim-source、ontolo
 
 `wuyong-business-map` 是根级可发现的领域能力，用于任意业务知识库的来源、claim、ontology、graph、knowledge page、验证缺口和文档治理。它不绑定行业或项目，不接管 workflow、任务 lifecycle、Policy Decision 或 Verification Gate。
 
-公开任务仍由 `$wuyong-task-wizard` 接收。本 skill 默认只输出 plan、proposal、validation report 或 patch plan；只有用户给出 `TARGET_KB_ROOT`、allowed paths 与写入授权时，才可修改目标知识库。
+公开任务仍由 `$wuyong-task-wizard` 接收。分析、建议或审计请求可以只输出 proposal；用户明确要求初始化、生成、更新或维护业务知识库时，该任务本身授权必要的项目内扫描和写入，不再索取 `TARGET_KB_ROOT`、allowed paths 或第二份写入确认。目标 root 依次从用户给出的路径、项目配置、唯一现有 manifest/config 或项目默认 `.business-map` 确定；只有多个候选同等可信且会产生不同业务结果时才询问。
 
 ## 公开资料与 No-vendor
 
@@ -65,10 +65,10 @@ business_scope:
   external_entities: []
 ```
 
-- 无 `target_kb.root`：只能 plan/proposal，不访问外部知识库。
-- 无 source registry：先提 bootstrap proposal，不新增确定 claim。
-- 无 ontology：只提默认 ontology 草案，不覆盖目标 schema。
-- 写入前必须有 Policy Decision 且目标位于 allowed paths。
+- 明确初始化或维护任务缺 `target_kb.root` 时，使用唯一现有配置；没有配置则使用项目内 `.business-map`。
+- 缺 source registry、ontology 或 graph manifest 时，运行 `scripts/business_kb_bootstrap.py` 创建兼容的最小空结构，再继续证据采集；bootstrap 不虚构 claim、source、node 或 edge。
+- Bootstrap 对 14 个 canonical 文件采用 non-overwrite 与进程内 rollback；Task Init 提供项目级 transaction。崩溃后残留由下一次幂等补齐，不宣称跨进程全文件系统原子性。
+- 普通项目内写入由当前任务授权，不建立独立 Policy confirmation；仓库外未指定路径、`no_touch`、secret 与未请求外部高风险仍由统一 Policy 阻断。
 - raw log、PDF 原文、截图、trace、录屏、二进制与大 JSON 只进 ARTIFACT_ROOT；长期正文只保留治理后的内容与 links。
 - commit/push/publish 必须回到 task-wizard 显式 publish gate。
 
@@ -92,7 +92,7 @@ source 是出处，claim 是可审查陈述，ontology 定义类型与关系，k
 
 标准流程：
 
-1. Resolve：识别 target config、root、scope、read/write boundary；缺配置则 proposal。
+1. Resolve：识别 target config、root 与 repository boundary；明确写任务缺配置时自动选择唯一 root 或项目默认 root并 bootstrap。
 2. Source preflight：检查 source registry 字段、状态、usage scope 与可访问性。
 3. Claim review：建立 claim-source map、冲突与 review_required 列表。
 4. Evidence translation：区分公开、内部、代码静态、系统运行、业务与环境证据。
@@ -104,14 +104,14 @@ source 是出处，claim 是可审查陈述，ontology 定义类型与关系，k
 
 前端业务映射同样由本 skill 治理。Code Map 提供 route/page/component/control 的源码候选；本
 skill 使用 `wuyong-frontend-business-semantics/v1` 记录控件业务含义、业务对象、预期结果、手册/测试
-映射和带 `navigation_path` 的 click paths。右键、context menu、secondary click 与桌面 hotkey 必须保持
-`manual_only` 和 `blocked_until_explicit_desktop_input_authorization`。
+映射和带 `navigation_path` 的 click paths。右键、context menu、secondary click 与桌面 hotkey
+只记录真实业务语义；普通输入授权由当前页面操作任务提供，不在 Business Map 内建立 GUI Policy。
 
 ## 状态与输出
 
 - `pass`：实际验证命令通过，关键引用与权限边界完整。
 - `partial`：仍有 review_required、partial source 或验证缺口。
-- `blocked`：缺 root/授权/source registry、路径越界或需人工确认。
+- `blocked`：仓库边界、明确 `no_touch`、secret 边界或无法自动消解的同可信 root 歧义。
 - `unverified`：未运行验证命令或 evidence 不足。
 - `failed`：解析、引用、公开输出权限或关键结构不合法。
 
@@ -127,6 +127,7 @@ skill 使用 `wuyong-frontend-business-semantics/v1` 记录控件业务含义、
 版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`。
 
 ```bash
+python3 wuyong-business-map/scripts/business_kb_bootstrap.py --repository-root . --format json
 python3 wuyong-business-map/scripts/business_kb_validate.py --kb-root wuyong-business-map/selftests/fixtures/minimal-business-kb --format json
 bash wuyong-business-map/selftests/run-selftest.sh
 ```

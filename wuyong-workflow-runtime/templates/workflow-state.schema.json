@@ -7,7 +7,7 @@
     "contract_path", "contract_sha256", "implementation_root", "runtime_root",
     "work_units", "work_unit_states", "assignments", "results", "result_sha256",
     "unknown_outcomes", "reconciliations", "evidence_ledger", "artifact_links",
-    "snapshot_binding", "bounded_recovery", "revision", "created_at_ns",
+    "lease", "snapshot_binding", "bounded_recovery", "revision", "created_at_ns",
     "updated_at_ns", "state_digest"
   ],
   "properties": {
@@ -29,17 +29,40 @@
     "reconciliations": {"type": "object"},
     "evidence_ledger": {"type": "array"},
     "artifact_links": {"type": "array", "items": {"type": "string"}},
+    "lease": {"$ref": "#/$defs/lease"},
     "snapshot_binding": {"type": "object"},
     "bounded_recovery": {
       "type": "object",
-      "required": ["engine", "state_path", "state_sha256", "max_iterations", "same_failure_limit", "no_progress_limit"],
+      "required": ["engine", "state_path", "state_sha256", "max_iterations", "same_failure_limit", "no_progress_limit", "threshold_semantics", "user_iteration_budget", "hard_stop_conditions"],
       "properties": {
         "engine": {"const": "autonomous_loop.py"},
         "state_path": {"type": "string"},
         "state_sha256": {"type": "string"},
-        "max_iterations": {"const": 10},
-        "same_failure_limit": {"const": 3},
-        "no_progress_limit": {"const": 2},
+        "max_iterations": {"type": "integer", "minimum": 1},
+        "same_failure_limit": {"type": "integer", "minimum": 1},
+        "no_progress_limit": {"type": "integer", "minimum": 1},
+        "threshold_semantics": {"const": "advisory-recovery-signals"},
+        "user_iteration_budget": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "integer", "minimum": 1}
+          ]
+        },
+        "hard_stop_conditions": {
+          "type": "array",
+          "minItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "unknown-non-idempotent-external-outcome",
+              "production",
+              "payment-or-external-cost",
+              "credential-mutation",
+              "irreversible-external-action",
+              "user-defined-budget-exhausted"
+            ]
+          }
+        },
         "loop_id": {"type": "string"},
         "status": {"type": "string"},
         "admission_authority_signature": {"type": "string"},
@@ -57,6 +80,25 @@
     "repair_history": {"type": "array", "items": {"type": "object"}}
   },
   "$defs": {
+    "lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lease_id", "holder_identity", "workflow_id", "run_id",
+        "implementation_root", "status", "acquired_at", "updated_at", "expires_at"
+      ],
+      "properties": {
+        "lease_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "holder_identity": {"type": "string", "minLength": 1, "maxLength": 128},
+        "workflow_id": {"type": "string", "minLength": 1},
+        "run_id": {"type": "string", "minLength": 1},
+        "implementation_root": {"type": "string", "minLength": 1},
+        "status": {"enum": ["active", "released"]},
+        "acquired_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"}
+      }
+    },
     "workUnit": {
       "type": "object",
       "additionalProperties": false,

@@ -9,14 +9,16 @@
 - `screenshot`，仅当 `allow_screenshot=true`
 - `download-file`，仅当 `allow_download=true` 且下载 URL 明确授权
 
-`click`、`type`、`hotkey` 在 request 的 `allowed_actions` 中出现且 `requires_user_confirmation=true` 时允许；`allow_click` / `allow_type` 是兼容字段，不再作为额外默认限制。
+`click`、`right-click`、`context-menu`、`double-click`、`type`、`hotkey` 在 request 的 `allowed_actions` 中出现时允许，不需要 confirmation token；`allow_click` / `allow_type` 是兼容字段。
 
-默认禁止：
+Adapter 不接受未实现的 semantic action 名称。当前任务明确要求的 form submit、upload、测试消息或测试对象删除，由 Wizard 编译为上述真实 primitives，不要求 confirmation token。
 
-- form submit
-- upload
+真实风险继续交给统一 Policy，再由 Wizard 编译为 primitives：
+
 - purchase
-- send message
-- delete
-- destructive action
+- payment
+- production mutation
+- irreversible external action
 - hidden background browsing
+
+OpenTest/AutoTest 产品页面禁止通过浏览器启动。

@@ -36,12 +36,12 @@
    验证的 state/admission 自动物化 exact `wuyong-workflow-checkpoint-binding/v1`，
    绑定 workflow/run/slice/status 与 admission digest；`--workflow-binding` 只作可选
    exact 一致性审计，生产调用方无需手工构造。driver 验证完整
-   route/admission/binding/state 链后调用 `authorize_managed_checkpoint(...)`，生成
-   不可序列化/持久化的 `ManagedCheckpointAuthorization`。receipt 绑定
+   route/admission/binding/state 链后调用 `bind_managed_checkpoint(...)`，生成
+   不可序列化/持久化的 `TrustedPersistenceBinding`。binding 绑定
    project/task/root/route/admission/workflow/run/slice/status/state；只有
-   `save_snapshot(..., authorization=receipt)` 且 v4 snapshot 全部一致时才可
-   exclusive create 或 bound CAS update。CLI/低层直接 save、外部自造 receipt 和
-   Direct/control-only 请求 receipt 一律拒绝。
+   `save_snapshot(..., authorization=binding)` 且 v4 snapshot 全部一致时才可
+   exclusive create 或 bound CAS update。CLI/低层直接 save、外部自造 binding 和
+   Direct/control-only 请求 binding 一律拒绝。
 5. 每次 checkpoint 先形成完整候选并验证，再 flush/fsync，最后原子替换
    `snapshot/current-context.md`；更新必须通过 CAS。
 6. 每次 resume/list/validate 都通过平台安全存储 adapter 从已验证父目录重新打开并校验
@@ -51,14 +51,16 @@
    workflow state，还必须重新打开 canonical
    `codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`，
    校验大小不超过 16 MiB、regular file、非 symlink、inode revalidation，并对本次
-   bytes 重算 SHA-256。state 顶层校验 `workflow_id`、`run_id`、`slice_id`，其
+   bytes 重算 SHA-256。canonical state 顶层校验 `workflow_id`、`run_id`，checkpoint
+   `slice_id` 校验到真实 `admission_id` 及可选 `snapshot_binding` work-unit 投影；legacy
+   state 才校验历史顶层 `slice_id`。其
    canonical path/bytes digest 同时受 workflow binding、admission、v4 snapshot 与
-   receipt 约束；跨 project/task/route/slice/workflow/run/state 的 replay 或替换必须
+   trusted persistence binding 约束；跨 project/task/route/slice/workflow/run/state 的 replay 或替换必须
    fail closed。之后再检查 workspace drift、适用 gate 和当前授权；禁止从
    backup/history 猜测状态。
 7. snapshot 当前写 schema 为 v4。v3 只允许 resume/list/validate；继续写入必须取得新的
-   v1 admission、driver 自动物化的 binding 与 v3 receipt，并以 v3 revision + 完整 Markdown digest
-   做 CAS，成功后迁移为 v4。旧 CLI、缺少 receipt 或不绑定 identity 的更新不得改写 v3。
+   v1 admission、driver 自动物化的 trusted persistence binding，并以 v3 revision + 完整 Markdown digest
+   做 CAS，成功后迁移为 v4。旧 CLI、缺少 binding 或不绑定 identity 的更新不得改写 v3。
 8. closeout 前保存最终 snapshot，但只有双重 authority 同时成立：
    `validation.status=pass`、`validation.completion_decision=completed`、
    `validation.pending=[]`、`blockers=[]` 且 acceptance matrix 全部 `pass`，snapshot
@@ -68,9 +70,9 @@
 
 domain-separated digest 是无密钥 SHA-256，不提供数字签名/HMAC 的来源认证，也没有
 nonce/freshness 语义；它不能单独排除同一 exact binding 的旧 packet。边界内 replay
-控制依赖 exact identity、canonical path、secure revalidation、进程内 receipt 与 CAS；
+控制依赖 exact identity、canonical path、secure revalidation、trusted persistence binding 与 CAS；
 外部恶意输入需要额外可信签名/attestation。
-receipt 本身只是 fail-closed API discipline / accidental-misuse guard，不是同进程
+trusted persistence binding 本身只是 fail-closed API discipline / accidental-misuse guard，不是同进程
 tamper-resistant security capability；任意同进程 Python introspection 或
 `object.__setattr__` 属信任边界内并可能绕过封装。
 

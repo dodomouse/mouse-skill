@@ -1,95 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/wuyong/independent-review-provenance.schema.json",
-  "title": "Wuyong Independent Review Provenance",
-  "description": "Serialized evidence shape only. Schema validity grants no review authority or completion eligibility.",
+  "$id": "https://dodomouse.github.io/mouse-skill/independent-review-evidence.schema.json",
+  "title": "Structured independent review evidence",
+  "description": "Plain structured evidence for a fresh independent review or self review.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schema_version",
-    "reviewer_identity",
-    "implementer_identity",
-    "fresh_minimal_context",
-    "fixed_diff",
-    "review_evidence"
-  ],
   "properties": {
-    "schema_version": {"const": "wuyong-independent-review-provenance/v1"},
-    "reviewer_identity": {"$ref": "#/$defs/identity"},
-    "implementer_identity": {"$ref": "#/$defs/identity"},
-    "fresh_minimal_context": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source",
-        "context_sha256",
-        "included_files",
-        "full_history_loaded",
-        "raw_evidence_loaded_by_link_only"
-      ],
-      "properties": {
-        "source": {"const": "verification_gate_review_bundle"},
-        "context_sha256": {"$ref": "#/$defs/sha256"},
-        "included_files": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
-        },
-        "full_history_loaded": {"const": false},
-        "raw_evidence_loaded_by_link_only": {"const": true}
-      }
-    },
-    "fixed_diff": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["source", "git_diff_sha256", "task_diff_sha256", "scope_session_id"],
-      "properties": {
-        "source": {"const": "fixed_git_diff"},
-        "git_diff_sha256": {"$ref": "#/$defs/sha256"},
-        "task_diff_sha256": {"$ref": "#/$defs/sha256"},
-        "scope_session_id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$"
-        }
-      }
-    },
-    "review_evidence": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "evidence_id",
-        "reference",
-        "owner_id",
-        "owner_source",
-        "review_result_sha256",
-        "artifact_sha256",
-        "status"
-      ],
-      "properties": {
-        "evidence_id": {"type": "string", "minLength": 1, "maxLength": 256},
-        "reference": {"type": "string", "minLength": 1, "maxLength": 2048},
-        "owner_id": {"type": "string", "minLength": 1, "maxLength": 256},
-        "owner_source": {
-          "enum": ["host_agent_adapter", "verification_gate_runtime"]
-        },
-        "review_result_sha256": {"$ref": "#/$defs/sha256"},
-        "artifact_sha256": {"$ref": "#/$defs/sha256"},
-        "status": {"enum": ["pass", "fail", "inconclusive"]}
-      }
+    "status": {"enum": ["pass", "fail", "inconclusive"]},
+    "review_mode": {"enum": ["fresh_independent", "independent", "self_review"]},
+    "task_diff_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "findings": {"type": "array", "items": {"type": "object"}},
+    "risk_note": {"type": "string"},
+    "artifact_links": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
     }
   },
-  "$defs": {
-    "identity": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "source"],
-      "properties": {
-        "id": {"type": "string", "minLength": 1, "maxLength": 256},
-        "source": {
-          "enum": ["host_agent_adapter", "verification_gate_runtime"]
-        }
-      }
-    },
-    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
-  }
+  "required": ["status", "review_mode"]
 }

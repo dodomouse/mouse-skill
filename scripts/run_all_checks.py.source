@@ -189,22 +189,17 @@ VERIFICATION_GATE_SELFTEST = CheckSpec(
 
 )
 
-WIZARD_SCOPE_LOCK_SELFTEST = (
+WIZARD_SCOPE_LOCK_SELFTEST = CheckSpec(
 
     "wizard-scope-lock-selftest",
 
     [sys.executable, "scripts/run_wizard_scope_lock_selftest.py"],
 
-)
+    timeout_seconds=1200,
 
-DECISION_GATE_SELFTEST = (
-
-    "decision-gate-selftest",
-
-    [sys.executable, "scripts/run_decision_gate_selftest.py"],
+    parallel_safe=False,
 
 )
-
 
 SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
 
@@ -212,6 +207,26 @@ SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
 
     [sys.executable, "scripts/sync_scope_guard_runtime.py", "--check"],
 
+)
+
+AUTONOMY_PRESSURE_SELFTEST = (
+    "autonomy-pressure-selftest",
+    [sys.executable, "scripts/run_autonomy_pressure_selftest.py"],
+)
+
+CONSERVATIVE_GATE_METRICS_CHECK = CheckSpec(
+    "conservative-gate-metrics-check",
+    [
+        sys.executable,
+        "scripts/conservative_gate_metrics.py",
+        "--starting-commit",
+        "815eadd004171af41220b8a63c3f71cb6cd8f1e2",
+        "--json-out",
+        "reports/conservative-gate-removal/before-after.json",
+        "--markdown-out",
+        "reports/conservative-gate-removal/before-after.md",
+        "--check",
+    ],
 )
 
 
@@ -487,6 +502,16 @@ CAPABILITY_REGISTRY_CHECK = (
 
 )
 
+EXTERNAL_PROJECT_REGISTRY_SELFTEST = (
+    "external-project-registry-selftest",
+    [sys.executable, "external-projects/validate_registry.py", "--selftest"],
+)
+
+EXTERNAL_PROJECT_REGISTRY_CHECK = (
+    "external-project-registry-check",
+    [sys.executable, "external-projects/validate_registry.py"],
+)
+
 INTERNAL_MODULE_VALIDATE_CHECK = (
     "internal-module-validate",
     [sys.executable, "scripts/validate_internal_modules.py"],
@@ -551,9 +576,10 @@ WORKFLOW_RUNTIME_SELFTEST = (
     "workflow-runtime-selftest",
     [sys.executable, "scripts/run_workflow_runtime_selftest.py"],
 )
-RUNTIME_EXECUTION_SELFTEST = (
+RUNTIME_EXECUTION_SELFTEST = CheckSpec(
     "runtime-execution-selftest",
     [sys.executable, "scripts/run_runtime_execution_selftest.py"],
+    parallel_safe=False,
 )
 CHROME_ACCESS_SELFTEST = (
     "chrome-access-selftest",
@@ -1864,6 +1890,8 @@ CORE_REGISTRY_CHECKS: tuple[CheckLike, ...] = (
     PYTHON_ENCODING_INTEGRITY_SELFTEST,
     ("version-verify", [sys.executable, "scripts/wuyong_skill_versions.py", "verify"]),
     ("wuyong-skill-versions-selftest", [sys.executable, "scripts/run_wuyong_skill_versions_selftest.py"]),
+    EXTERNAL_PROJECT_REGISTRY_SELFTEST,
+    EXTERNAL_PROJECT_REGISTRY_CHECK,
     DISCOVERABLE_SKILL_SOURCE_SELFTEST,
     WRITER_SYSTEM_MIGRATION_SELFTEST,
     SKILL_MAP_CONSISTENCY_SELFTEST,
@@ -1888,8 +1916,9 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
     PATH_BOUNDARY_SELFTEST,
     VERIFICATION_GATE_SELFTEST,
     WIZARD_SCOPE_LOCK_SELFTEST,
-    DECISION_GATE_SELFTEST,
     SCOPE_GUARD_RUNTIME_SYNC_CHECK,
+    AUTONOMY_PRESSURE_SELFTEST,
+    CONSERVATIVE_GATE_METRICS_CHECK,
     (
         "artifact-provenance-selftest",
         [sys.executable, "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/scripts/selftest.py"],

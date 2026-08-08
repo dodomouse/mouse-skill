@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import ipaddress
 import json
 import os
@@ -110,10 +111,21 @@ SENSITIVE_ENV_MARKERS = (
     "ACCESS_KEY",
     "AUTHORIZATION",
 )
-POLICY_APPROVED = "approved"
-POLICY_BLOCKED = "blocked"
-POLICY_NEEDS_USER_DECISION = "needs_user_decision"
-POLICY_NOT_REQUIRED = "not_required"
+POLICY_EVALUATION_FIELD = "policy_evaluation"
+EXPLICIT_AUTHORIZATION_CAPABILITIES = {
+    "allow_broad_domain",
+    "allow_cwd_outside_boundary",
+    "allow_private_network",
+    "allow_sensitive_env",
+    "allow_sensitive_headers",
+    "call_api_mutating",
+    "inherit_env_full",
+    "observe_backend_by_pid",
+    "stop_process",
+}
+_POLICY_ENGINE_CACHE: Any | None = None
+_TRUSTED_POLICY_REGISTRY: dict[tuple[str, str, str], dict[str, Any]] = {}
+_TRUSTED_PROCESS_REGISTRY: dict[str, dict[str, Any]] = {}
 SECRET_PREVIEW_PATTERNS = (
     re.compile(r"(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]+"),
     re.compile(r"\bghp_[A-Za-z0-9_]{8,}\b"),
@@ -236,59 +248,112 @@ def _path_policy(
     return allowed, no_touch
 
 
-def _policy_decision_payloads(work_unit: dict[str, Any], params: dict[str, Any]) -> list[dict[str, Any]]:
-    payloads: list[dict[str, Any]] = []
+def _policy_engine_module() -> Any:
+    global _POLICY_ENGINE_CACHE
+    if _POLICY_ENGINE_CACHE is not None:
+        return _POLICY_ENGINE_CACHE
+    wizard_root = Path(__file__).resolve().parents[4]
+    engine_path = wizard_root / "internal-modules" / "wuyong-policy-enforcer" / "scripts" / "policy_engine.py"
+    if not engine_path.is_file():
+        raise RuntimeError("canonical Policy engine is unavailable")
+    spec = importlib.util.spec_from_file_location("wuyong_execution_policy_engine", engine_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("canonical Policy engine cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    _POLICY_ENGINE_CACHE = module
+    return module
+
+
+def _policy_request_sha256(request: Mapping[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def register_trusted_policy_authorization(
+    work_unit: dict[str, Any],
+    capability: str,
+    request: dict[str, Any],
+    authorization_context: Any,
+) -> dict[str, Any]:
+    """Trusted same-process host hook; serialized work-unit fields cannot invoke it."""
+
+    params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
+    task_identity = _task_identity(work_unit, params)
+    if not task_identity:
+        raise ValueError("task identity is required for trusted Policy authorization")
+    module = _policy_engine_module()
+    if not isinstance(authorization_context, module.AuthorizationContext):
+        raise TypeError("authorization_context must be the canonical non-serialized AuthorizationContext")
+    result = module.evaluate_trusted_policy_decision(request, authorization_context)
+    request_sha256 = _policy_request_sha256(request)
+    _TRUSTED_POLICY_REGISTRY[(task_identity, capability, request_sha256)] = dict(result)
+    return {
+        "task_identity": task_identity,
+        "adapter_capability": capability,
+        "request_sha256": request_sha256,
+        "decision": result.get("decision"),
+    }
+
+
+def _policy_evaluation(work_unit: dict[str, Any], params: dict[str, Any], capability: str) -> dict[str, Any] | None:
     for source in (params, work_unit):
-        decision = source.get("policy_decision") if isinstance(source, dict) else None
-        if isinstance(decision, dict):
-            payloads.append(decision)
-    return payloads
+        if not isinstance(source, dict):
+            continue
+        evaluations = _as_list(source.get("policy_evaluations"))
+        singular = source.get(POLICY_EVALUATION_FIELD)
+        if singular is not None:
+            evaluations.append(singular)
+        for evaluation in evaluations:
+            if isinstance(evaluation, dict) and str(evaluation.get("adapter_capability") or "") == capability:
+                return evaluation
+    return None
 
 
-def _normalize_policy_status(status: Any) -> str:
-    normalized = str(status or "").strip().lower().replace("-", "_")
-    return normalized
+def canonical_policy_result(
+    work_unit: dict[str, Any],
+    params: dict[str, Any],
+    capability: str,
+) -> tuple[dict[str, Any] | None, str]:
+    """Recompute a structured Policy request; caller-supplied allow/status is never authoritative."""
+
+    evaluation = _policy_evaluation(work_unit, params, capability)
+    if evaluation is None:
+        return None, "canonical policy_evaluation is required"
+    if str(evaluation.get("adapter_capability") or "") != capability:
+        return None, f"policy_evaluation.adapter_capability must equal {capability}"
+    request = evaluation.get("request")
+    if not isinstance(request, dict):
+        return None, "policy_evaluation.request must be an object"
+    try:
+        module = _policy_engine_module()
+        if "authorization_context" in evaluation:
+            return None, "serialized policy_evaluation.authorization_context is never authority"
+        if capability in EXPLICIT_AUTHORIZATION_CAPABILITIES:
+            params_identity = _task_identity(work_unit, params)
+            request_sha256 = _policy_request_sha256(request)
+            result = _TRUSTED_POLICY_REGISTRY.get((params_identity, capability, request_sha256))
+            if result is None:
+                return None, f"{capability} requires trusted same-process canonical Policy authorization"
+        else:
+            result = module.evaluate_policy_decision(request)
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        return None, f"canonical Policy evaluation failed: {type(exc).__name__}: {exc}"
+    supplied_result = evaluation.get("result")
+    if supplied_result is not None and supplied_result != result:
+        return None, "policy_evaluation.result does not match canonical recomputation"
+    return result, ""
 
 
-def _policy_status(work_unit: dict[str, Any], params: dict[str, Any]) -> str:
-    candidates: list[str] = []
-    for source in (params, work_unit):
-        decision = source.get("policy_decision") if isinstance(source, dict) else None
-        if isinstance(decision, dict):
-            status = _normalize_policy_status(decision.get("status"))
-            if status:
-                candidates.append(status)
-        status = _normalize_policy_status(source.get("policy_decision_status")) if isinstance(source, dict) else ""
-        if status:
-            candidates.append(status)
-    for blocked_status in (POLICY_BLOCKED, POLICY_NEEDS_USER_DECISION):
-        if blocked_status in candidates:
-            return blocked_status
-    for allowed_status in (POLICY_APPROVED, POLICY_NOT_REQUIRED):
-        if allowed_status in candidates:
-            return allowed_status
-    return ""
-
-
-def _policy_approved_for(work_unit: dict[str, Any], params: dict[str, Any], capability: str) -> bool:
-    status = _policy_status(work_unit, params)
-    if status != POLICY_APPROVED:
-        return False
-    approved: list[str] = []
-    for decision in _policy_decision_payloads(work_unit, params):
-        approved.extend(_string_list(decision.get("approved_capabilities")))
-        approved.extend(_string_list(decision.get("capabilities")))
-    for source in (params, work_unit):
-        if isinstance(source, dict):
-            approved.extend(_string_list(source.get("approved_capabilities")))
-    if not approved:
-        return False
-    approved_set = set(approved)
-    return capability in approved_set
+def policy_allows(work_unit: dict[str, Any], params: dict[str, Any], capability: str) -> bool:
+    result, error = canonical_policy_result(work_unit, params, capability)
+    return not error and isinstance(result, dict) and result.get("decision") == "allow"
 
 
 def _policy_bypass_error(work_unit: dict[str, Any], params: dict[str, Any], capability: str) -> tuple[str, str]:
-    if _policy_approved_for(work_unit, params, capability):
+    if policy_allows(work_unit, params, capability):
         return "", ""
     return "policy_decision_required", f"{capability}=true requires approved Policy Decision"
 
@@ -310,7 +375,7 @@ def _execution_risk_error(work_unit: dict[str, Any], params: dict[str, Any], act
     if risk in {"", "unspecified", "readonly", "read_only", "test", "selftest"}:
         return "", ""
     capability = f"{action}_{risk}"
-    if _policy_approved_for(work_unit, params, capability) or _policy_approved_for(work_unit, params, f"{action}_non_readonly"):
+    if policy_allows(work_unit, params, capability) or policy_allows(work_unit, params, f"{action}_non_readonly"):
         return "", ""
     return "policy_decision_required", f"execution_risk={risk} requires approved Policy Decision for {action}"
 
@@ -794,23 +859,17 @@ def _api_mutation_policy_error(
 ) -> tuple[str, str]:
     if method in {"GET", "HEAD"} and not has_body:
         return "", ""
-    if _policy_approved_for(work_unit, params, "call_api_mutating"):
+    if policy_allows(work_unit, params, "call_api_mutating"):
         return "", ""
     return "policy_decision_required", "mutating API calls require approved Policy Decision for call_api_mutating"
 
 
 def _command_from_params(work_unit: dict[str, Any], params: dict[str, Any]) -> tuple[list[str] | str, bool, str, str]:
     command = params.get("command") or params.get("argv")
-    allow_shell = bool(params.get("allow_shell") or work_unit.get("allow_shell"))
     if isinstance(command, list) and all(isinstance(item, (str, int, float)) for item in command):
         return [str(item) for item in command], False, "", ""
-    if isinstance(command, str) and allow_shell:
-        policy_error, policy_message = _policy_bypass_error(work_unit, params, "allow_shell")
-        if policy_error:
-            return [], False, policy_error, policy_message
-        return command, True, "", ""
     if isinstance(command, str):
-        return [], False, "shell_command_requires_allow_shell", "command must be argv list unless allow_shell=true"
+        return command, True, "", ""
     return [], False, "command_required", "command or argv is required"
 
 
@@ -822,9 +881,6 @@ def _execute_command(work_unit: dict[str, Any], started: float) -> dict[str, Any
     command, shell, command_error, command_message = _command_from_params(work_unit, params)
     if command_error:
         return _blocked(work_unit, "execute_command", started, command_error, command_message)
-    risk_error, risk_message = _execution_risk_error(work_unit, params, "execute_command")
-    if risk_error:
-        return _blocked(work_unit, "execute_command", started, risk_error, risk_message)
     preview_error, preview_message = _preview_policy_error(work_unit, params)
     if preview_error:
         return _blocked(work_unit, "execute_command", started, preview_error, preview_message)
@@ -945,9 +1001,6 @@ def _start_process(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
     root, root_error = _artifact_root(params)
     if root is None:
         return _blocked(work_unit, "start_process", started, root_error, "params.artifact_root or ARTIFACT_ROOT is required")
-    policy_error, policy_message = _policy_bypass_error(work_unit, params, "start_process")
-    if policy_error:
-        return _blocked(work_unit, "start_process", started, policy_error, policy_message)
     command, shell, command_error, command_message = _command_from_params(work_unit, params)
     if command_error:
         return _blocked(work_unit, "start_process", started, command_error, command_message)
@@ -1008,19 +1061,74 @@ def _start_process(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
         wait_seconds = 0
     if wait_seconds > 0:
         time.sleep(min(wait_seconds, 5))
+    task_identity = _task_identity(work_unit, params)
+    process_identity = _process_identity(proc.pid)
+    if not task_identity or not process_identity:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+        return _failed(
+            work_unit,
+            "start_process",
+            started,
+            "process_identity_unavailable",
+            "start_process could not create a task-bound OS process identity",
+        )
     pid_path = ""
     if requested_pid_file is not None:
         pid_path = _write_text(root, "pid.txt", str(proc.pid))
         requested_pid_file.parent.mkdir(parents=True, exist_ok=True)
         requested_pid_file.write_text(str(proc.pid), encoding="utf-8")
     command_path = _write_json(root, "start-process.json", _command_metadata(command, shell=shell, cwd=cwd, pid=proc.pid))
+    command_digest = hashlib.sha256(
+        json.dumps(command, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    process_record_path = _write_json(
+        root,
+        "process-ownership.json",
+        {
+            "schema_version": "process-ownership/v1",
+            "task_identity": task_identity,
+            "pid": proc.pid,
+            "creation_identity": process_identity["creation_identity"],
+            "executable": process_identity["executable"],
+            "command_sha256": command_digest,
+            "runtime_started_at": _iso(started),
+            "status": "running" if proc.poll() is None else "exited",
+        },
+    )
+    _TRUSTED_PROCESS_REGISTRY[str(Path(process_record_path).resolve())] = {
+        "schema_version": "process-ownership/v1",
+        "task_identity": task_identity,
+        "pid": proc.pid,
+        "creation_identity": process_identity["creation_identity"],
+        "executable": process_identity["executable"],
+        "command_sha256": command_digest,
+        "runtime_started_at": _iso(started),
+        "status": "running" if proc.poll() is None else "exited",
+    }
     result = _base_result(work_unit, "start_process", started)
     result["success"] = proc.poll() is None
     result["status"] = "executed" if result["success"] else "failed"
     result["execution_claim"] = "executed"
     result["state_change"] = f"process started with pid {proc.pid}"
-    result["observation"]["process_state"] = {"pid": proc.pid, "alive": proc.poll() is None, "returncode": proc.poll()}
-    result["evidence"]["artifacts"] = [command_path, str(root / "process.stdout.log"), str(root / "process.stderr.log")]
+    result["observation"]["process_state"] = {
+        "pid": proc.pid,
+        "alive": proc.poll() is None,
+        "returncode": proc.poll(),
+        "process_started_by_current_task": True,
+        "task_identity": task_identity,
+        "process_record": process_record_path,
+        "creation_identity": process_identity["creation_identity"],
+        "executable": process_identity["executable"],
+    }
+    result["evidence"]["artifacts"] = [
+        command_path,
+        process_record_path,
+        str(root / "process.stdout.log"),
+        str(root / "process.stderr.log"),
+    ]
     if pid_path:
         result["evidence"]["artifacts"].append(pid_path)
     return _finish(result, started)
@@ -1029,11 +1137,21 @@ def _start_process(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
 def _stop_process(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
     params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
     pid = params.get("pid")
-    direct_pid = _value_present(pid)
-    stop_capability = "stop_process_by_pid" if direct_pid else "stop_process"
-    policy_error, policy_message = _policy_bypass_error(work_unit, params, stop_capability)
-    if policy_error:
-        return _blocked(work_unit, "stop_process", started, policy_error, policy_message)
+    record: dict[str, Any] | None = None
+    record_path: Path | None = None
+    if params.get("process_record"):
+        record, record_path, record_error, record_message = _load_owned_process_record(work_unit, params)
+        if record_error or record is None:
+            return _blocked(work_unit, "stop_process", started, record_error, record_message)
+        pid = record.get("pid")
+    elif not policy_allows(work_unit, params, "stop_process"):
+        return _blocked(
+            work_unit,
+            "stop_process",
+            started,
+            "process_ownership_required",
+            "stop_process requires a verified task-local process record or a canonical true-risk Policy allow",
+        )
     if not pid and params.get("pid_file"):
         try:
             pid_file, pid_error, pid_message = _guard_single_path(
@@ -1069,7 +1187,19 @@ def _stop_process(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
     result["status"] = "executed"
     result["execution_claim"] = "executed"
     result["state_change"] = f"sent signal {signum} to pid {normalized_pid}"
-    result["observation"]["process_state"] = {"pid": normalized_pid, "signal": signum}
+    result["observation"]["process_state"] = {
+        "pid": normalized_pid,
+        "signal": signum,
+        "task_identity": record.get("task_identity") if record else None,
+        "ownership_verified": record is not None,
+    }
+    if record is not None and record_path is not None:
+        _TRUSTED_PROCESS_REGISTRY.pop(str(record_path), None)
+        record["status"] = "termination-signal-sent"
+        record["termination_signal"] = signum
+        record["termination_requested_at"] = _iso(_now())
+        record_path.write_text(json.dumps(record, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        result["evidence"]["artifacts"] = [str(record_path)]
     return _finish(result, started)
 
 
@@ -1279,6 +1409,129 @@ def _pid_alive(pid: int) -> bool:
     return proc.returncode == 0 and str(pid) in proc.stdout
 
 
+def _process_identity(pid: int) -> dict[str, str]:
+    """Return an OS-backed identity that changes when a PID is reused."""
+
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            process_query_limited_information = 0x1000
+            handle = ctypes.windll.kernel32.OpenProcess(process_query_limited_information, False, pid)
+            if not handle:
+                return {}
+            try:
+                creation = wintypes.FILETIME()
+                exit_time = wintypes.FILETIME()
+                kernel = wintypes.FILETIME()
+                user = wintypes.FILETIME()
+                if not ctypes.windll.kernel32.GetProcessTimes(
+                    handle,
+                    ctypes.byref(creation),
+                    ctypes.byref(exit_time),
+                    ctypes.byref(kernel),
+                    ctypes.byref(user),
+                ):
+                    return {}
+                size = wintypes.DWORD(32768)
+                buffer = ctypes.create_unicode_buffer(size.value)
+                if not ctypes.windll.kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                    return {}
+                created = (int(creation.dwHighDateTime) << 32) | int(creation.dwLowDateTime)
+                return {"creation_identity": f"windows-filetime:{created}", "executable": buffer.value}
+            finally:
+                ctypes.windll.kernel32.CloseHandle(handle)
+        except (AttributeError, OSError, ValueError):
+            return {}
+    proc_root = Path("/proc") / str(pid)
+    if proc_root.is_dir():
+        try:
+            stat_fields = (proc_root / "stat").read_text(encoding="utf-8").split()
+            executable = str((proc_root / "exe").resolve(strict=True))
+            if len(stat_fields) > 21:
+                return {"creation_identity": f"proc-start-ticks:{stat_fields[21]}", "executable": executable}
+        except (OSError, ValueError):
+            return {}
+    try:
+        proc = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "lstart=", "-o", "comm="],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    except OSError:
+        return {}
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    if proc.returncode != 0 or not lines:
+        return {}
+    return {"creation_identity": f"ps:{lines[0]}", "executable": lines[-1]}
+
+
+def _task_identity(work_unit: dict[str, Any], params: dict[str, Any]) -> str:
+    for source in (params, work_unit):
+        if not isinstance(source, dict):
+            continue
+        for key in ("task_identity", "task_id", "workflow_id", "run_id", "scope_key"):
+            value = str(source.get(key) or "").strip()
+            if value:
+                return value
+    return str(work_unit.get("id") or work_unit.get("work_unit_id") or "").strip()
+
+
+def _load_owned_process_record(
+    work_unit: dict[str, Any],
+    params: dict[str, Any],
+) -> tuple[dict[str, Any] | None, Path | None, str, str]:
+    raw_record = str(params.get("process_record") or "").strip()
+    if not raw_record:
+        return None, None, "process_record_required", "task-owned process operation requires process_record from start_process"
+    root, root_error = _artifact_root(params)
+    if root is None:
+        return None, None, root_error, "task-owned process operation requires the original artifact_root"
+    record_path = Path(raw_record).expanduser().resolve()
+    expected_path = (root / "process-ownership.json").resolve()
+    if record_path != expected_path:
+        return None, None, "process_record_path_mismatch", "process_record must be the canonical record in artifact_root"
+    trusted_record = _TRUSTED_PROCESS_REGISTRY.get(str(record_path))
+    if trusted_record is None or trusted_record.get("status") != "running":
+        return None, None, "process_registry_miss", "process record is not active in this trusted runtime process"
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return None, None, "process_record_invalid", f"cannot read process ownership record: {type(exc).__name__}: {exc}"
+    if not isinstance(record, dict) or record.get("schema_version") != "process-ownership/v1":
+        return None, None, "process_record_invalid", "process ownership record schema is invalid"
+    if record != trusted_record:
+        return None, None, "process_record_projection_mismatch", "serialized process record differs from trusted runtime registry"
+    task_identity = _task_identity(work_unit, params)
+    if not task_identity or record.get("task_identity") != task_identity:
+        return None, None, "process_task_identity_mismatch", "process ownership record belongs to a different task"
+    try:
+        pid = int(record.get("pid"))
+    except (TypeError, ValueError):
+        return None, None, "process_record_invalid", "process ownership record pid is invalid"
+    supplied_pid = params.get("pid")
+    if _value_present(supplied_pid):
+        try:
+            if int(supplied_pid) != pid:
+                return None, None, "process_record_pid_mismatch", "supplied pid does not match process ownership record"
+        except (TypeError, ValueError):
+            return None, None, "invalid_pid", "pid must be an integer"
+    current_identity = _process_identity(pid)
+    if not current_identity:
+        return None, None, "process_identity_unavailable", "the recorded process no longer has a verifiable OS identity"
+    if (
+        current_identity.get("creation_identity") != record.get("creation_identity")
+        or current_identity.get("executable") != record.get("executable")
+    ):
+        return None, None, "process_identity_mismatch", "pid now belongs to a different process identity"
+    return record, record_path, "", ""
+
+
 def _observe_backend(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
     params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
     root, root_error = _artifact_root(params)
@@ -1286,30 +1539,11 @@ def _observe_backend(work_unit: dict[str, Any], started: float) -> dict[str, Any
         return _blocked(work_unit, "observe_backend", started, root_error, "params.artifact_root or ARTIFACT_ROOT is required")
     backend: dict[str, Any] = {}
     pid_value = params.get("pid")
-    if params.get("pid_file"):
-        pid_file_source = str(params.get("pid_file_source") or "").strip()
-        if pid_file_source != "runtime_execution_start_process":
-            return _blocked(
-                work_unit,
-                "observe_backend",
-                started,
-                "pid_file_source_required",
-                "observe_backend pid_file requires pid_file_source=runtime_execution_start_process",
-            )
-        try:
-            pid_file, pid_error, pid_message = _guard_single_path(
-                work_unit,
-                params,
-                str(params["pid_file"]),
-                base=Path(os.getcwd()),
-                purpose="pid_file",
-                require_explicit_allowed=True,
-            )
-            if pid_error or pid_file is None:
-                return _blocked(work_unit, "observe_backend", started, pid_error, pid_message)
-            pid_value = pid_file.read_text(encoding="utf-8").strip()
-        except OSError as exc:
-            return _failed(work_unit, "observe_backend", started, "pid_file_read_failed", f"{type(exc).__name__}: {exc}")
+    if params.get("process_record"):
+        record, _record_path, record_error, record_message = _load_owned_process_record(work_unit, params)
+        if record_error or record is None:
+            return _blocked(work_unit, "observe_backend", started, record_error, record_message)
+        pid_value = record.get("pid")
     elif _value_present(pid_value):
         policy_error, policy_message = _policy_bypass_error(work_unit, params, "observe_backend_by_pid")
         if policy_error:

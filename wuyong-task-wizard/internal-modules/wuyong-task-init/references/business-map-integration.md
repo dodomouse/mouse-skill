@@ -17,8 +17,9 @@ task-init 中维护另一份类别列表。实际治理仍由 `business_source_l
 validator `passed` 只证明结构合同成立；source、claim、node 必须非空，且存在
 `review_required` gap 时集成仍为 `partial`，不得把 project init 提升为完整 `pass`。
 
-未获业务知识写授权时，manifest 只保存请求 proposal，不创建知识根。新知识根获授权时
-直接读取官方 `target-kb-config-template.yml`，只定制 `target_kb.root` 与已授权的目标
-配置路径，再生成最小 README 和 verification-gap 页面；不得复制维护模板字段。后续治理
-文件完全由 `wuyong-business-map` 负责。既有知识根不会被 bootstrap 覆盖，验证失败时
-保持 `blocked`。
+明确 initialize/refresh 任务直接授权项目内知识根。缺失知识根时调用
+`wuyong-business-map/scripts/business_kb_bootstrap.py`，在同一原子 transaction 内生成空
+source registry、ontology、graph manifest、索引和配置；不虚构 source、claim、node 或 edge，
+也不需要第二次确认。该空治理结构对“初始化知识库”这一产物目标是 `ready`，知识内容仍明确为
+`proposal_only_until_evidence`，不宣称已经形成 verified knowledge。既有知识根不会被 bootstrap
+覆盖，非官方且验证失败时保持 `blocked`。

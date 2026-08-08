@@ -12,10 +12,12 @@
 
 ```yaml
 current_user_task_overrides_project_suggestion: true
-project_policy_does_not_grant_write_access: true
-code_map_does_not_grant_write_access: true
-business_map_does_not_grant_write_access: true
+project_policy_is_advisory_for_future_tasks: true
+current_task_authorizes_necessary_repository_local_changes: true
+maps_do_not_override_no_touch_or_readonly: true
 ```
 
-项目画像、地图、知识与静态扫描都不能把路径加入当前任务的 `change_scope_map`。Material
-Expansion 仍必须由当前用户请求和当前 Scope Session 授权。
+项目画像、地图、知识与静态扫描可以为最终 `change_scope_map` 提供因果证据，但不能把无关修改
+包装成必要支持，也不能覆盖 `no_touch`、readonly/freeze 或仓库边界。package/schema/protocol/CI/
+migration 等 material change 只增加相关验证，不触发 scope expansion 用户确认；真正执行生产
+migration 仍由 Policy 的生产边界处理。

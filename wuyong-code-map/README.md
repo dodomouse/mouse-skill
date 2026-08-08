@@ -24,7 +24,7 @@ python3 scripts/run_code_map_selftest.py
 - `impact`
 - `behavior`
 
-V0.2 的 JSON / SQLite 只是后续真实扫描器和 code review integration 的基础。当前实现不扫描真实项目，不实现语言 AST 扫描器，不写入真实项目 `.code-map`。
+V0.2 发布时的 JSON / SQLite 只是后续真实扫描器和 code review integration 的基础；这段是版本能力说明，不代表当前生成路径。当前实现仍不提供完整语言 AST，但已能从真实仓库静态扫描结果生成项目内 canonical `.code-map` artifact。
 
 ## V0.4 能力
 
@@ -36,9 +36,9 @@ python3 wuyong-code-map/scripts/diff_node_candidates.py --code-map-json wuyong-c
 python3 scripts/run_code_map_project_scan_plan_selftest.py
 ```
 
-V0.4 只做 deterministic synthetic selftest、授权模型、浅层候选识别和 diff-to-node 候选映射。它不访问 project-specific，不扫描真实业务项目，不实现 AST，不执行项目命令，不写真实 `.code-map`。
+V0.4 发布时只提供 deterministic synthetic selftest、边界模型、浅层候选识别和 diff-to-node 候选映射。当前 generate/update 路径已在同一 repository/no-touch 边界内组合这些候选和 V0.5 builder，持久化真实项目 artifact；候选仍是 `未验证`，不执行项目命令。
 
-真实项目使用前必须提供授权文件或显式授权参数。候选索引、测试覆盖候选和 diff 节点候选映射默认都是 `未验证`，只能作为 changed-node 建议、补测建议和人工确认入口，不能作为已验证事实或阻断级评审依据。
+当前任务明确要求生成、更新或分析代码地图时可以直接扫描当前仓库；边界配置只负责 exclude、`no_touch` 和仓库外显式目标。候选索引、测试覆盖候选和 diff 节点候选映射默认都是 `未验证`，只能作为 changed-node 建议与补测建议，不能作为已验证事实或阻断级评审依据。
 
 ## V0.5 能力
 
@@ -66,10 +66,10 @@ V0.5 的输入是 V0.4 `project_scan_plan.py` 生成的 scan-plan JSON，不直�
 
 ## V0.6 完整代码理解底座
 
-V0.6 增加授权后的只读扫描结果、标准库启发式结构提取、结构结果图谱构建、图谱审查、新鲜度 / 增量 / diff overlay、查询增强、静态探索导出、导览和分享包：
+V0.6 增加当前任务内的扫描结果、标准库启发式结构提取、结构结果图谱构建、图谱审查、新鲜度 / 增量 / diff overlay、查询增强、静态探索导出、导览和分享包：
 
 ```bash
-python3 wuyong-code-map/scripts/project_scan_result.py --project-root <project-root> --authorization <authorization.yaml> --format json
+python3 wuyong-code-map/scripts/project_scan_result.py --project-root <project-root> --format json
 python3 wuyong-code-map/scripts/extract_structure.py --project-root <project-root> --file <relative-or-absolute-file> --format json
 python3 wuyong-code-map/scripts/static_graph_builder.py --scan-plan-json <scan-plan.json> --structure-result-json <scan-result.json> --scan-result-json <scan-result.json> --format json
 python3 wuyong-code-map/scripts/graph_review.py --code-map-json <code-map.json> --format json
@@ -87,16 +87,20 @@ python3 wuyong-code-map/scripts/guided_tour.py --code-map-json wuyong-code-map/s
 python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --output-dir <share-pack> --force
 ```
 
-`project_scan_result.py` 和 `extract_structure.py` 只在显式授权后读取允许路径；`no_touch_paths` 命中时不得读取内容。结构提取是标准库启发式候选，覆盖 Python、TS/JS、Go、Java、Rust、Shell、PowerShell、Batch、SQL、Markdown、YAML / JSON / TOML、Docker、CI、Terraform / K8s、GraphQL、Protobuf 和 OpenAPI 等常见文件类型，输出默认都是 `未验证`。
+用户明确要求生成、更新或分析当前项目代码地图时，该任务直接授权读取当前仓库并写入项目内 `.code-map`；`project_scan_result.py` 和 `extract_structure.py` 仍严格跳过 `no_touch_paths` 和仓库外路径。`--authorization` 只保留为兼容边界配置，`--write-authorized` 是无交互的 deprecated no-op。结构提取是标准库启发式候选，覆盖 Python、TS/JS、Go、Java、Rust、Shell、PowerShell、Batch、SQL、Markdown、YAML / JSON / TOML、Docker、CI、Terraform / K8s、GraphQL、Protobuf 和 OpenAPI 等常见文件类型，输出默认都是 `未验证`。
+
+`project_scan_plan.py --out-dir .code-map` 会在受检的 repository/no-touch 边界内原子物化 `扫描计划.json`、`code-map.json`、`graph/nodes.jsonl`、`graph/edges.jsonl`、`graph/evidence.jsonl`、查询索引以及 `index/manifest.json`。Manifest 保存每个 artifact 的 SHA-256 和字节数；图谱只记录扫描器实际观察到的仓库、文件和静态候选，不制造业务事实。现有 symlink、reparse point 或 junction 输出根/父路径会被拒绝。
+
+已拥有项目级原子 transaction 的内部调用方可导入 `project_scan_plan.py` 的 `build_canonical_artifact_bundle(scan_plan)`。它返回从 `.code-map/` 起算的 POSIX 相对路径到 bytes 的映射，不写目标仓库；Task Init 应把该映射直接并入自己的 candidate-writes，不建立第二套写入授权或生命周期。
 
 `graph_review.py` 只检查 referential / evidence / confidence / boundary / freshness / raw-evidence / code-review-safety 约束。`diff_overlay.py` 只输出影响候选，不能说明无风险。stale graph 不能用于阻断级 review。dashboard、explorer data、guided tour 和 share pack 都只是图谱投影，不能成为事实源。
 
-这些脚本不安装依赖、不联网、不启动服务、不复制 Understand-Anything 源码。它们只从已有 code-map JSON 或授权扫描结果生成候选图谱、`explorer-data.json`、单文件 `dashboard.html`、确定性 `guided-tour.md` 和 share pack manifest，并保留所有置信度和证据编号。
+这些脚本不安装依赖、不联网、不启动服务、不复制 Understand-Anything 源码。它们只从已有 code-map JSON 或当前任务扫描结果生成候选图谱、`explorer-data.json`、单文件 `dashboard.html`、确定性 `guided-tour.md` 和 share pack manifest，并保留所有置信度和证据编号。
 
 ## 边界
 
 - 不绑定 project-specific 或任何具体项目。
-- 不默认扫描真实项目。
+- 只有当前任务要求生成、更新或分析代码地图时扫描真实项目。
 - 不直接把 V0.5 scan-plan 或 V0.6 structure-result 图谱构建当成真实项目扫描。
 - 不把具体项目业务知识写入 aiskill。
 - 不把 synthetic 示例推广成真实项目事实。
@@ -108,7 +112,7 @@ python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-
 - 不 vendor Understand-Anything 或其他外部项目源码；外部资料吸收只保留来源、摘要、claim map、采纳 / 拒绝结论和本地改写建议。
 - 不把外部交互 dashboard、guided tour、share graph 设计复制为源码；本地只做 no-vendor 的静态投影和模板。
 - 不把测试覆盖候选边当成真实测试覆盖、风险已消除或评审阻断依据。
-- 写入具体项目 `.code-map` 前必须得到用户确认。
+- 当前任务要求生成或更新代码地图时直接写项目内 `.code-map`；仓库外写入仍要求用户指定目标。
 - 真实项目地图应保存在具体项目的 `.code-map` 或用户指定知识库。
 - aiskill 只保存通用方法、schema、模板、证据规则、查询内核和集成协议。
 
@@ -116,7 +120,7 @@ python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-
 
 - `scripts/code_map.py`：V0.2 synthetic code-map validate / export / SQLite / query / impact / behavior CLI。
 - `scripts/project_scan_plan.py`：V0.4 项目只读扫描计划和候选索引 CLI。
-- `scripts/project_scan_result.py`：V0.6 授权只读扫描结果、语言 / 类别识别、fingerprint、allowed / exclude / no-touch / scope、JSON / Markdown 输出 CLI。
+- `scripts/project_scan_result.py`：V0.6 当前任务授权的扫描结果、语言 / 类别识别、fingerprint、exclude / no-touch / scope、JSON / Markdown 输出 CLI。
 - `scripts/extract_structure.py`：V0.6 标准库启发式结构提取 CLI。
 - `scripts/diff_node_candidates.py`：V0.4 diff-to-node 候选映射 CLI。
 - `scripts/static_graph_builder.py`：V0.5 scan-plan 和 V0.6 structure-result 到最小 code-map graph / JSONL / SQLite 的构建 CLI。
@@ -131,7 +135,7 @@ python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-
 - `references/`：代码地图总体架构、图谱模型、扫描阶段、证据规则、评审集成、业务行为映射、架构评审规则、项目画像规范、项目代码地图实例协议和历史迁移说明。
 - `references/外部图谱工具no-vendor摄取.md`：Understand Anything no-vendor intake 和本地采纳决策。
 - `references/静态探索导出与分享包.md`：explorer data、dashboard、guided tour 和 share pack 输出协议。
-- `templates/`：代码地图配置、项目画像、授权、只读扫描计划、diff 节点候选映射、节点和边示例、影响查询报告、业务行为地图、架构评审、代码评审查询、no-vendor intake、dashboard、guided tour 和 share pack 模板。
+- `templates/`：代码地图配置、项目画像、兼容边界配置、扫描计划、diff 节点候选映射、节点和边示例、影响查询报告、业务行为地图、架构评审、代码评审查询、no-vendor intake、dashboard、guided tour 和 share pack 模板。
 - `selftests/合成代码地图示例.json`：不包含真实项目业务知识的 synthetic 示例。
 - `selftests/fixtures/synthetic-project/`：V0.4 synthetic 项目 fixture，用于验证只读扫描计划协议。
 - `scripts/self-test.sh` / `scripts/self-test.ps1`：结构、迁移、V0.2 查询内核、V0.4 只读扫描计划、V0.5 最小静态图谱构建和 V0.6 full-flow 自检。

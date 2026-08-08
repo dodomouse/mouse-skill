@@ -178,7 +178,6 @@ def main() -> int:
                 "residual_risk": "none",
             }],
             "status": "proposal_only",
-            "requires_user_confirmation": True,
         }
         assert tool.validate_knowledge_proposal(knowledge, manifest) == []
         knowledge["material"]["is_material"] = False
@@ -194,7 +193,24 @@ def main() -> int:
             (HERE.parent / "templates" / "knowledge-proposal-template.json").read_text(encoding="utf-8")
         )
         assert tool.validate_knowledge_proposal(proposal_template) == []
-        checks += 2
+        for schema_name in ("knowledge-proposal.schema.json", "correction-proposal.schema.json"):
+            proposal_schema = json.loads((HERE.parent / "templates" / schema_name).read_text(encoding="utf-8"))
+            assert "requires_user_confirmation" not in proposal_schema.get("properties", {})
+            assert "requires_user_confirmation" not in proposal_schema.get("required", [])
+        checks += 6
+
+        code, correction = run_cli(
+            "propose-correction",
+            "--trigger", "user_explicit_request",
+            "--project-scope", "fixture-project",
+            "--statement", "Keep the stable project rule.",
+            "--source-reference", "artifact:a1",
+        )
+        assert code == 0 and correction["status"] == "PROPOSAL_READY"
+        assert correction["written"] is False
+        assert correction["proposal"]["status"] == "proposal_only"
+        assert "requires_user_confirmation" not in correction["proposal"]
+        checks += 4
 
         linked_root = repository_root / "linked-artifacts"
         assert make_directory_link(linked_root, artifact_root), "cannot create symlink/junction fixture"

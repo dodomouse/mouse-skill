@@ -6,16 +6,19 @@
     "copy-visible-text",
     "wait"
   ],
-  "blocked_actions_default": [
-    "form-submit",
+  "true_risk_policy_actions": [
     "purchase",
     "payment",
-    "delete",
     "publish",
-    "send-message",
-    "upload",
-    "destructive-action"
+    "production-mutation",
+    "irreversible-external-action"
   ],
+  "semantic_actions_compile_to_primitives": {
+    "form-submit": ["click", "hotkey"],
+    "upload": ["click", "type", "hotkey"],
+    "send-message": ["type", "click", "hotkey"],
+    "test-delete": ["click", "hotkey"]
+  },
   "context_policy": "summary-and-artifact-links-only",
   "credential_policy": {
     "allow_credential_sensitive_read": true,
@@ -32,7 +35,8 @@
     "allowed_domains_required": true,
     "credential_values_exported": false,
     "explicit_download_urls_required": true,
-    "high_risk_download_blocked_by_default": true
+    "extension_blacklist": false,
+    "download_and_execute_are_separate": true
   },
   "forbidden_control_planes": [
     "browser control plane",

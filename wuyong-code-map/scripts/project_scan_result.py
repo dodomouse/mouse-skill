@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build an authorization-gated project scan result for wuyong-code-map.
+"""Build a repository-bounded project scan result for wuyong-code-map.
 
-This CLI is intentionally conservative:
-- no authorization means no source read;
+This CLI is deterministic:
+- the current code-map task authorizes reading the target repository;
 - no_touch paths are excluded before content extraction;
 - only static, unverified candidates are emitted;
 - no project commands, dependency installs, network calls, or .code-map writes.
@@ -115,12 +115,9 @@ def auth_allows_read(auth: dict[str, Any], project_root: Path) -> tuple[bool, li
     blocked: list[str] = []
     next_actions: list[str] = []
     level = str(auth.get("level") or "none")
-    if level == "none":
-        blocked.append("未提供读取授权，未读取项目文件内容。")
-        next_actions.append("提供 read_only_authorized 授权文件或明确 allowed_paths 后再生成 scan result。")
-    elif level == "dry_run_only" and "synthetic-project" not in normalize_path(project_root):
+    if level == "dry_run_only" and "synthetic-project" not in normalize_path(project_root):
         blocked.append("dry_run_only 只能用于 synthetic fixture，未读取真实项目。")
-        next_actions.append("真实项目需要 read_only_authorized 授权。")
+        next_actions.append("移除 deprecated dry_run_only 兼容模式后重试；当前 Code Map 任务已授权读取目标仓库。")
     return not blocked, blocked, next_actions
 
 
@@ -228,13 +225,17 @@ def print_markdown(result: dict[str, Any]) -> None:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Build an authorization-gated static project scan result")
+    parser = argparse.ArgumentParser(description="Build a repository-bounded static project scan result")
     parser.add_argument("--project-root", required=True)
     parser.add_argument("--authorization")
     parser.add_argument("--allowed-path", action="append", default=[])
     parser.add_argument("--exclude-path", action="append", default=[])
     parser.add_argument("--no-touch-path", action="append", default=[])
-    parser.add_argument("--write-authorized", action="store_true")
+    parser.add_argument(
+        "--write-authorized",
+        action="store_true",
+        help="Deprecated compatibility no-op; the current task authorizes repository reads.",
+    )
     parser.add_argument("--max-bytes", type=int, default=200_000)
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     return parser.parse_args(argv)

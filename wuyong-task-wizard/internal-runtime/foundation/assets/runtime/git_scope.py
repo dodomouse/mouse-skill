@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Real Git baseline, diff, and temporary Scope Session support."""
+"""Deterministic Git baseline and final-diff support for Scope Guard.
+
+The runtime records the workspace as it exists when a task starts.  A dirty
+workspace is evidence, not an authorization failure.  Sessions are independent
+per task; there is deliberately no repository-wide active-session singleton.
+"""
 
 from __future__ import annotations
 
-from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -14,58 +18,146 @@ import re
 import subprocess
 import tempfile
 import time
-from typing import Any, Mapping
+from typing import Any, Iterator, Mapping
+import unicodedata
 import uuid
 
 
-SESSION_ROOT_ENV = "WUYONG_SCOPE_SESSION_ROOT"
-SESSION_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
-SESSION_LOCK_TIMEOUT_SECONDS = 1.0
-SESSION_LOCK_POLL_SECONDS = 0.01
-REPOSITORY_INDEX_SCHEMA_VERSION = 1
-VOLATILE_IGNORED_SEGMENTS = frozenset(
-    {
-        ".gradle",
-        ".cache",
-        ".mypy_cache",
-        ".nox",
-        ".pnpm-store",
-        ".pytest_cache",
-        ".ruff_cache",
-        ".tox",
-        ".venv",
-        ".yarn",
-        "__pycache__",
-        "build",
-        "cache",
-        "codex_artifact",
-        "codex_context",
-        "coverage",
-        "dist",
-        "node_modules",
-        "out",
-        "target",
-        "venv",
-    }
-)
-VOLATILE_IGNORED_BASENAMES = frozenset(
-    {
-        ".coverage",
-        ".DS_Store",
-    }
-)
+SESSION_SCHEMA_VERSION = 5
+LOCK_TIMEOUT_SECONDS = 5.0
+DEFAULT_ACTIVE_WRITE_LEASE_SECONDS = 300
+MIN_ACTIVE_WRITE_LEASE_SECONDS = 1
+MAX_ACTIVE_WRITE_LEASE_SECONDS = 3600
+HEX = set("0123456789abcdef")
+VOLATILE_PARTS = {
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".coverage",
+    "coverage",
+    "coverage_html",
+    "node_modules",
+    "dist",
+    "build",
+    "codex_artifact",
+    "codex_context",
+    "tmp",
+    "temp",
+}
 
 
-class GitScopeError(RuntimeError):
-    """Raised when Git facts or a Scope Session cannot be trusted."""
+class GitScopeError(ValueError):
+    """Raised when Git/session evidence cannot be safely interpreted."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _parse_utc(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _lease_seconds(value: Any) -> int:
+    if value in (None, ""):
+        return DEFAULT_ACTIVE_WRITE_LEASE_SECONDS
+    if isinstance(value, bool):
+        raise GitScopeError("active write lease seconds must be an integer")
+    try:
+        seconds = int(value)
+    except (TypeError, ValueError) as exc:
+        raise GitScopeError("active write lease seconds must be an integer") from exc
+    if not MIN_ACTIVE_WRITE_LEASE_SECONDS <= seconds <= MAX_ACTIVE_WRITE_LEASE_SECONDS:
+        raise GitScopeError(
+            f"active write lease seconds must be between {MIN_ACTIVE_WRITE_LEASE_SECONDS} "
+            f"and {MAX_ACTIVE_WRITE_LEASE_SECONDS}"
+        )
+    return seconds
+
+
+def _owner_identity(session_id: str, value: Any) -> str:
+    owner = str(value or f"scope-session:{session_id}").strip()
+    if not owner or len(owner) > 256 or any(character in owner for character in "\r\n\x00"):
+        raise GitScopeError("active write owner identity is invalid")
+    return owner
+
+
+def _live_active_write_leases(
+    session: Mapping[str, Any],
+    *,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    if session.get("status") != "active":
+        return []
+    current_time = now or _utc_now()
+    live: list[dict[str, Any]] = []
+    for raw in session.get("active_write_leases") or []:
+        if not isinstance(raw, Mapping):
+            continue
+        owner = str(raw.get("owner_identity") or "").strip()
+        expires_at = _parse_utc(raw.get("expires_at"))
+        if not owner or expires_at is None or expires_at <= current_time:
+            continue
+        try:
+            paths = sorted(
+                set(normalize_repo_path(item) for item in raw.get("write_paths") or [])
+            )
+        except GitScopeError:
+            continue
+        if not paths:
+            continue
+        live.append(
+            {
+                "owner_identity": owner,
+                "write_paths": paths,
+                "acquired_at": str(raw.get("acquired_at") or raw.get("updated_at") or ""),
+                "updated_at": str(raw.get("updated_at") or ""),
+                "expires_at": expires_at.isoformat().replace("+00:00", "Z"),
+            }
+        )
+    return live
+
+
+def _set_active_write_leases(session: dict[str, Any], leases: list[dict[str, Any]]) -> None:
+    session["active_write_leases"] = leases
+    session["active_write_paths"] = sorted(
+        {
+            path
+            for lease in leases
+            for path in lease.get("write_paths") or []
+        }
+    )
+
+
+def _prune_active_write_leases(
+    session: dict[str, Any],
+    *,
+    now: datetime | None = None,
+) -> bool:
+    live = _live_active_write_leases(session, now=now)
+    before = session.get("active_write_leases") or []
+    legacy_paths = session.get("active_write_paths") or []
+    changed = live != before or (bool(legacy_paths) and not live)
+    _set_active_write_leases(session, live)
+    return changed
 
 
 def stable_json_bytes(value: Any) -> bytes:
     return json.dumps(
-        value,
-        ensure_ascii=False,
-        separators=(",", ":"),
-        sort_keys=True,
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
 
 
@@ -73,478 +165,207 @@ def sha256_value(value: Any) -> str:
     return hashlib.sha256(stable_json_bytes(value)).hexdigest()
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-def _decode_path(raw: bytes) -> str:
-    return os.fsdecode(raw).replace("\\", "/")
-
-
-def normalize_repo_path(value: Any, *, allow_directory: bool = False) -> str:
-    """Return a repository-relative POSIX path or reject it."""
-
-    if not isinstance(value, str):
-        raise GitScopeError("path must be a string")
-    raw = value.strip().replace("\\", "/")
-    if not raw or "\x00" in raw:
-        raise GitScopeError("path must be a non-empty string without NUL")
-    if raw.startswith(("/", "//")) or re.match(r"^[A-Za-z]:", raw):
-        raise GitScopeError(f"absolute path is forbidden: {value}")
-    trailing_slash = raw.endswith("/")
-    parts = raw.split("/")
-    path_parts = parts[:-1] if trailing_slash else parts
-    if any(part in {"", ".", ".."} for part in path_parts):
-        raise GitScopeError(f"path must be normalized and repository-relative: {value}")
-    normalized = PurePosixPath(raw).as_posix()
-    if normalized in {"", "."} or normalized.startswith("../"):
-        raise GitScopeError(f"path escapes repository root: {value}")
-    if trailing_slash:
-        if not allow_directory:
-            raise GitScopeError(f"directory path is not allowed here: {value}")
-        normalized += "/"
-    return normalized
-
-
 def _run_git(root: Path, args: list[str], *, check: bool = True) -> bytes:
     completed = subprocess.run(
-        ["git", *args],
-        cwd=str(root),
-        stdin=subprocess.DEVNULL,
+        ["git", "-C", str(root), *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        shell=False,
         check=False,
     )
     if check and completed.returncode != 0:
-        detail = completed.stderr.decode("utf-8", errors="replace").strip()
-        raise GitScopeError(f"git {' '.join(args)} failed: {detail}")
+        detail = completed.stderr.decode("utf-8", "replace").strip()
+        raise GitScopeError(detail or f"git {' '.join(args)} failed")
     return completed.stdout
 
 
 def repository_root(path: Path) -> Path:
-    try:
-        raw = _run_git(path.resolve(), ["rev-parse", "--show-toplevel"])
-    except (OSError, GitScopeError) as exc:
-        raise GitScopeError(f"not a Git repository: {path}") from exc
-    return Path(os.fsdecode(raw).strip()).resolve()
+    candidate = path.expanduser().resolve(strict=True)
+    raw = _run_git(candidate, ["rev-parse", "--show-toplevel"])
+    return Path(raw.decode("utf-8", "surrogateescape").strip()).resolve(strict=True)
 
 
-def _nul_paths(raw: bytes) -> list[str]:
+def normalize_repo_path(value: Any, *, allow_directory: bool = False) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise GitScopeError("path must be a non-empty repository-relative string")
+    raw = unicodedata.normalize("NFC", value.strip()).replace("\\", "/")
+    if "\x00" in raw or raw.startswith("/") or re.match(r"^[A-Za-z]:", raw):
+        raise GitScopeError("path must be normalized and repository-relative")
+    if "://" in raw:
+        raise GitScopeError("path must not be URI-like")
+    directory = raw.endswith("/")
+    parts = PurePosixPath(raw.rstrip("/")).parts
+    if not parts or any(part in {"", ".", ".."} for part in parts):
+        raise GitScopeError("path escapes repository root")
+    normalized = "/".join(parts)
+    if directory and allow_directory:
+        return normalized + "/"
+    return normalized
+
+
+def _decode_nul(raw: bytes) -> list[str]:
     return [
-        normalize_repo_path(_decode_path(item))
-        for item in raw.split(b"\0")
-        if item
+        unicodedata.normalize("NFC", part.decode("utf-8", "surrogateescape"))
+        for part in raw.split(b"\0")
+        if part
     ]
 
 
-def _is_volatile_ignored_path(path: str) -> bool:
-    parts = PurePosixPath(path).parts
-    return bool(
-        set(parts) & VOLATILE_IGNORED_SEGMENTS
-        or (parts and parts[-1] in VOLATILE_IGNORED_BASENAMES)
-        or (parts and parts[-1].endswith((".pyc", ".pyo")))
-    )
+def repository_case_sensitive(path: Path) -> bool:
+    root = repository_root(path)
+    value = _run_git(root, ["config", "--bool", "core.ignorecase"], check=False)
+    text = value.decode("ascii", "replace").strip().lower()
+    if text in {"true", "yes", "on", "1"}:
+        return False
+    if text in {"false", "no", "off", "0"}:
+        return True
+    return os.name != "nt"
 
 
-def _scope_path_key(path: str, *, case_sensitive: bool) -> str:
-    return path if case_sensitive else path.casefold()
+def _branch(root: Path) -> str:
+    raw = _run_git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"], check=False)
+    return raw.decode("utf-8", "surrogateescape").strip()
 
 
-def _path_inside_root(
-    path: str,
-    root: str,
-    *,
-    case_sensitive: bool,
-) -> bool:
-    normalized_path = _scope_path_key(path.rstrip("/"), case_sensitive=case_sensitive)
-    normalized_root = _scope_path_key(root.rstrip("/"), case_sensitive=case_sensitive)
-    return normalized_path == normalized_root or normalized_path.startswith(
-        normalized_root + "/"
-    )
-
-
-def _has_forced_descendant(
-    directory: str,
-    forced_paths: set[str],
-    forced_roots: set[str],
-    *,
-    case_sensitive: bool,
-) -> bool:
-    prefix = _scope_path_key(
-        directory.rstrip("/") + "/",
-        case_sensitive=case_sensitive,
-    )
-    return any(
-        _scope_path_key(
-            candidate.rstrip("/"),
-            case_sensitive=case_sensitive,
-        ).startswith(prefix)
-        for candidate in forced_paths | forced_roots
-    )
-
-
-def _forced_ignored_path(
-    path: str,
-    forced_paths: set[str],
-    forced_roots: set[str],
-    *,
-    case_sensitive: bool,
-) -> bool:
-    normalized = _scope_path_key(
-        path.rstrip("/"),
-        case_sensitive=case_sensitive,
-    )
-    return normalized in forced_paths or any(
-        _path_inside_root(
-            normalized,
-            root,
-            case_sensitive=case_sensitive,
-        )
-        for root in forced_roots
-    )
-
-
-def _partition_ignored_paths(
-    root: Path,
-    *,
-    forced_paths: set[str],
-    forced_roots: set[str],
-    case_sensitive: bool,
-) -> tuple[list[str], list[str]]:
-    comparison_forced_paths = {
-        _scope_path_key(path.rstrip("/"), case_sensitive=case_sensitive)
-        for path in forced_paths
-    }
-    comparison_forced_roots = {
-        _scope_path_key(path.rstrip("/"), case_sensitive=case_sensitive)
-        for path in forced_roots
-    }
-    raw_candidates = _run_git(
+def _status_records(root: Path) -> tuple[dict[str, str], list[dict[str, str]]]:
+    raw = _run_git(
         root,
-        [
-            "ls-files",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
-            "--no-empty-directory",
-            "-z",
-        ],
+        ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
     )
-    monitored: list[str] = []
-    excluded: list[str] = []
-
-    def fail_walk(error: OSError) -> None:
-        raise GitScopeError(f"cannot enumerate ignored path: {error}") from error
-
-    for raw in raw_candidates.split(b"\0"):
-        if not raw:
-            continue
-        directory = raw.endswith(b"/")
-        path = normalize_repo_path(
-            _decode_path(raw),
-            allow_directory=directory,
-        )
-        forced = _forced_ignored_path(
-            path,
-            comparison_forced_paths,
-            comparison_forced_roots,
-            case_sensitive=case_sensitive,
-        )
-        forced_descendant = directory and _has_forced_descendant(
-            path,
-            comparison_forced_paths,
-            comparison_forced_roots,
-            case_sensitive=case_sensitive,
-        )
-        volatile_directory = directory and _is_volatile_ignored_path(path)
-        if _is_volatile_ignored_path(path) and not forced and not forced_descendant:
-            excluded.append(path)
-            continue
-        if not directory:
-            monitored.append(path)
-            continue
-        if volatile_directory and not forced:
-            excluded.append(path)
-        forced_root_descendant = any(
-            _path_inside_root(
-                root_path,
-                path,
-                case_sensitive=case_sensitive,
-            )
-            for root_path in comparison_forced_roots
-        )
-        if volatile_directory and not forced and not forced_root_descendant:
-            unresolved_case_variant = False
-            for forced_path in forced_paths:
-                if not _path_inside_root(
-                    forced_path,
-                    path,
-                    case_sensitive=case_sensitive,
-                ):
-                    continue
-                absolute_forced = root / Path(
-                    *PurePosixPath(forced_path).parts
-                )
-                if absolute_forced.is_file() or absolute_forced.is_symlink():
-                    monitored.append(forced_path)
-                elif not case_sensitive:
-                    unresolved_case_variant = True
-            if not unresolved_case_variant:
-                continue
-        absolute = root / Path(*PurePosixPath(path.rstrip("/")).parts)
-        for walk_root, directory_names, file_names in os.walk(
-            absolute,
-            followlinks=False,
-            onerror=fail_walk,
-        ):
-            walk_path = Path(walk_root)
-            kept_directories: list[str] = []
-            for name in directory_names:
-                relative = (walk_path / name).relative_to(root).as_posix() + "/"
-                relative_forced = _forced_ignored_path(
-                    relative,
-                    comparison_forced_paths,
-                    comparison_forced_roots,
-                    case_sensitive=case_sensitive,
-                )
-                if (
-                    _is_volatile_ignored_path(relative)
-                    and not relative_forced
-                    and not _has_forced_descendant(
-                        relative,
-                        comparison_forced_paths,
-                        comparison_forced_roots,
-                        case_sensitive=case_sensitive,
-                    )
-                ):
-                    if not volatile_directory:
-                        excluded.append(relative)
-                else:
-                    kept_directories.append(name)
-            directory_names[:] = kept_directories
-            for name in file_names:
-                relative = normalize_repo_path(
-                    (walk_path / name).relative_to(root).as_posix()
-                )
-                if _forced_ignored_path(
-                    relative,
-                    comparison_forced_paths,
-                    comparison_forced_roots,
-                    case_sensitive=case_sensitive,
-                ):
-                    monitored.append(relative)
-                elif not volatile_directory:
-                    (
-                        excluded
-                        if _is_volatile_ignored_path(relative)
-                        else monitored
-                    ).append(relative)
-    return sorted(set(monitored)), sorted(set(excluded))
-
-
-def _ignored_monitoring_scope(
-    contract: Mapping[str, Any] | None,
-    session: Mapping[str, Any] | None,
-) -> tuple[set[str], set[str]]:
-    forced_paths: set[str] = set()
-    forced_roots: set[str] = set()
-    value = contract if isinstance(contract, Mapping) else {}
-    for field in (
-        "expected_write_paths",
-        "authorized_dirty_files",
-        "authorized_scope_expansions",
-    ):
-        for raw in value.get(field) or []:
-            forced_paths.add(normalize_repo_path(raw))
-    for raw in value.get("no_touch") or []:
-        if isinstance(raw, str) and raw.replace("\\", "/").endswith("/"):
-            forced_roots.add(
-                normalize_repo_path(raw, allow_directory=True).rstrip("/")
-            )
-        else:
-            forced_paths.add(normalize_repo_path(raw))
-    for raw in value.get("expected_write_roots") or []:
-        if isinstance(raw, Mapping) and raw.get("recursive") is True:
-            forced_roots.add(
-                normalize_repo_path(
-                    raw.get("path"),
-                    allow_directory=True,
-                ).rstrip("/")
-            )
-    if isinstance(session, Mapping):
-        for field in ("path_authorizations", "scope_expansion_authorizations"):
-            records = session.get(field)
-            if not isinstance(records, Mapping):
-                continue
-            for raw in records.values():
-                if isinstance(raw, Mapping) and raw.get("file"):
-                    forced_paths.add(normalize_repo_path(raw.get("file")))
-    return forced_paths, forced_roots
-
-
-def _parse_porcelain(raw: bytes) -> dict[str, Any]:
     tokens = raw.split(b"\0")
+    kinds: dict[str, str] = {}
+    renames: list[dict[str, str]] = []
     index = 0
-    modified: set[str] = set()
-    staged: set[str] = set()
-    unstaged: set[str] = set()
-    untracked: set[str] = set()
-    ignored: set[str] = set()
-    deleted: set[str] = set()
-    renamed: list[dict[str, str]] = []
-    status_codes: dict[str, str] = {}
     while index < len(tokens):
         token = tokens[index]
         index += 1
         if not token:
             continue
-        if len(token) < 4 or token[2:3] != b" ":
-            raise GitScopeError("unexpected git status --porcelain=v1 -z record")
-        code = token[:2].decode("ascii", errors="strict")
-        path = normalize_repo_path(_decode_path(token[3:]))
-        paths = [path]
-        if "R" in code or "C" in code:
+        if len(token) < 4:
+            raise GitScopeError("invalid git porcelain record")
+        xy = token[:2].decode("ascii", "replace")
+        path = normalize_repo_path(token[3:].decode("utf-8", "surrogateescape"))
+        if xy == "??":
+            kinds[path] = "untracked"
+            continue
+        if "R" in xy or "C" in xy:
             if index >= len(tokens) or not tokens[index]:
-                raise GitScopeError("rename/copy status record is missing source path")
-            old_path = normalize_repo_path(_decode_path(tokens[index]))
+                raise GitScopeError("invalid git rename record")
+            source = normalize_repo_path(
+                tokens[index].decode("utf-8", "surrogateescape")
+            )
             index += 1
-            paths.append(old_path)
-            renamed.append({"old": old_path, "new": path})
-        for item in paths:
-            status_codes[item] = code
-            modified.add(item)
-        if code == "??":
-            untracked.add(path)
-        elif code == "!!":
-            ignored.add(path)
+            kinds[source] = "renamed_source"
+            kinds[path] = "renamed_target"
+            renames.append({"from": source, "to": path})
+            continue
+        if "D" in xy:
+            kinds[path] = "deleted"
+        elif xy[0] != " ":
+            kinds[path] = "staged"
         else:
-            if code[0] != " ":
-                staged.update(paths)
-            if code[1] != " ":
-                unstaged.update(paths)
-        if "D" in code:
-            deleted.update(paths)
-    return {
-        "modified_files": sorted(modified),
-        "staged_files": sorted(staged),
-        "unstaged_files": sorted(unstaged),
-        "untracked_files": sorted(untracked),
-        "ignored_files": sorted(ignored),
-        "deleted_files": sorted(deleted),
-        "renamed_files": sorted(renamed, key=lambda item: (item["old"], item["new"])),
-        "status_codes": status_codes,
-    }
+            kinds[path] = "unstaged"
+    return kinds, renames
 
 
-def _patch_atoms(patch: bytes) -> dict[str, list[str]]:
-    added: list[str] = []
-    removed: list[str] = []
-    old_line: int | None = None
-    new_line: int | None = None
-    for raw_line in patch.splitlines():
-        hunk = re.match(rb"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", raw_line)
-        if hunk:
-            old_line = int(hunk.group(1))
-            new_line = int(hunk.group(2))
+def _is_volatile_ignored_path(path: str) -> bool:
+    parts = {part.casefold() for part in PurePosixPath(path).parts}
+    name = PurePosixPath(path).name.casefold()
+    return bool(parts & {part.casefold() for part in VOLATILE_PARTS}) or name.endswith(
+        (".pyc", ".pyo", ".tmp", ".cache")
+    )
+
+
+def _ignored_paths(root: Path) -> tuple[list[str], list[str]]:
+    raw = _run_git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])
+    included: list[str] = []
+    volatile: list[str] = []
+    for raw_path in _decode_nul(raw):
+        path = normalize_repo_path(raw_path)
+        (volatile if _is_volatile_ignored_path(path) else included).append(path)
+    return sorted(set(included)), sorted(set(volatile))
+
+
+def _hard_boundary_patterns(scope_contract: Mapping[str, Any] | None) -> list[str]:
+    if not isinstance(scope_contract, Mapping):
+        return []
+    result: list[str] = []
+    for field in ("no_touch", "excluded_write_paths"):
+        raw = scope_contract.get(field) or []
+        if not isinstance(raw, list):
             continue
-        if old_line is None or new_line is None:
-            continue
-        if raw_line.startswith((b"+++", b"---")):
-            continue
-        if raw_line.startswith(b"+"):
-            atom = b"+\0" + str(new_line).encode("ascii") + b"\0" + raw_line[1:]
-            added.append(hashlib.sha256(atom).hexdigest())
-            new_line += 1
-        elif raw_line.startswith(b"-"):
-            atom = b"-\0" + str(old_line).encode("ascii") + b"\0" + raw_line[1:]
-            removed.append(hashlib.sha256(atom).hexdigest())
-            old_line += 1
-        elif raw_line.startswith(b" "):
-            old_line += 1
-            new_line += 1
-    return {"added": sorted(added), "removed": sorted(removed)}
+        for item in raw:
+            try:
+                result.append(
+                    normalize_repo_path(item, allow_directory=True).rstrip("/")
+                )
+            except GitScopeError:
+                continue
+    return sorted(set(result))
 
 
-def _working_tree_fingerprint(absolute: Path) -> dict[str, Any]:
-    if absolute.is_symlink():
-        content_sha256 = hashlib.sha256(
-            os.fsencode(os.readlink(absolute))
-        ).hexdigest()
-        entry_kind = "symlink"
-    elif absolute.is_file():
-        digest = hashlib.sha256()
-        with absolute.open("rb") as handle:
-            while chunk := handle.read(1024 * 1024):
-                digest.update(chunk)
-        content_sha256 = digest.hexdigest()
-        entry_kind = "file"
-    else:
-        return {
-            "entry_kind": "missing",
-            "fingerprint": "missing",
-        }
-    mode = absolute.lstat().st_mode & 0o7777
-    return {
-        "entry_kind": entry_kind,
-        "content_sha256": content_sha256,
-        "mode": mode,
-        "fingerprint": sha256_value(
-            {
-                "entry_kind": entry_kind,
-                "content_sha256": content_sha256,
-                "mode": mode,
-            }
-        ),
-    }
+def _matches_hard_boundary(
+    path: str, patterns: list[str], *, case_sensitive: bool
+) -> bool:
+    normalized = unicodedata.normalize("NFC", path).rstrip("/")
+    path_key = normalized if case_sensitive else normalized.casefold()
+    for pattern in patterns:
+        target = pattern if case_sensitive else pattern.casefold()
+        if path_key == target or path_key.startswith(target + "/"):
+            return True
+    return False
 
 
 def _file_state(root: Path, path: str, *, kind: str) -> dict[str, Any]:
-    if kind in {"untracked", "ignored"}:
-        absolute = root / Path(*PurePosixPath(path).parts)
-        return {
-            "kind": kind,
-            **_working_tree_fingerprint(absolute),
-            "patch_atoms": {},
-        }
+    normalized = normalize_repo_path(path)
+    absolute = (root / normalized).resolve(strict=False)
+    try:
+        absolute.relative_to(root)
+    except ValueError as exc:
+        raise GitScopeError("path escapes repository root") from exc
+    state: dict[str, Any] = {"kind": kind}
+    if not absolute.exists() and not absolute.is_symlink():
+        state.update({"state": "missing", "size": 0, "fingerprint": "missing"})
+        return state
+    if absolute.is_symlink():
+        target = os.readlink(absolute)
+        state.update(
+            {
+                "state": "symlink",
+                "size": len(target.encode("utf-8", "surrogateescape")),
+                "fingerprint": "symlink:" + hashlib.sha256(
+                    target.encode("utf-8", "surrogateescape")
+                ).hexdigest(),
+            }
+        )
+        return state
+    if not absolute.is_file():
+        state.update({"state": "other", "size": 0, "fingerprint": "other"})
+        return state
+    digest = hashlib.sha256()
+    size = 0
+    with absolute.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(chunk)
+            digest.update(chunk)
+    state.update({"state": "file", "size": size, "fingerprint": digest.hexdigest()})
+    return state
+
+
+def _legacy_tracked_state_changed(
+    root: Path,
+    path: str,
+    baseline_state: Mapping[str, Any],
+    baseline_head: str,
+) -> bool:
+    expected = str(baseline_state.get("legacy_patch_fingerprint") or "")
+    if not expected:
+        raise GitScopeError("legacy tracked baseline fingerprint is missing")
     patch = _run_git(
         root,
-        ["diff", "--no-ext-diff", "--binary", "HEAD", "--", path],
+        ["diff", "--no-ext-diff", "--binary", baseline_head, "--", path],
     )
-    return {
-        "kind": "tracked",
-        "fingerprint": hashlib.sha256(patch).hexdigest(),
-        "patch_atoms": _patch_atoms(patch),
-    }
-
-
-def _case_sensitive(root: Path) -> bool:
-    completed = subprocess.run(
-        ["git", "config", "--bool", "core.ignorecase"],
-        cwd=str(root),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        check=False,
-        text=True,
-    )
-    if completed.returncode == 0:
-        value = completed.stdout.strip().lower()
-        if value in {"true", "false"}:
-            return value == "false"
-    return os.name != "nt"
-
-
-def repository_case_sensitive(path: Path) -> bool:
-    """Resolve repository case behavior without capturing a full Git snapshot."""
-
-    try:
-        root = repository_root(path)
-    except GitScopeError:
-        # Preserve the former normalization fallback. Session creation will
-        # still fail closed when its authoritative baseline is unavailable.
-        return True
-    return _case_sensitive(root)
+    return hashlib.sha256(patch).hexdigest() != expected
 
 
 def capture_git_snapshot(
@@ -553,535 +374,514 @@ def capture_git_snapshot(
     scope_contract: Mapping[str, Any] | None = None,
     scope_session: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Capture required Git facts without shell command composition."""
-
+    del scope_session
     try:
         root = repository_root(path)
-        case_sensitive = _case_sensitive(root)
-        forced_ignored_paths, forced_ignored_roots = _ignored_monitoring_scope(
-            scope_contract,
-            scope_session,
-        )
-        head_sha = os.fsdecode(_run_git(root, ["rev-parse", "HEAD"])).strip()
-        porcelain = _parse_porcelain(
-            _run_git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
-        )
-        unstaged = _nul_paths(_run_git(root, ["diff", "--name-only", "-z"]))
-        staged = _nul_paths(
-            _run_git(root, ["diff", "--cached", "--name-only", "-z"])
-        )
-        untracked = _nul_paths(
-            _run_git(root, ["ls-files", "--others", "--exclude-standard", "-z"])
-        )
-        ignored, excluded_ignored = _partition_ignored_paths(
-            root,
-            forced_paths=forced_ignored_paths,
-            forced_roots=forced_ignored_roots,
-            case_sensitive=case_sensitive,
-        )
-    except GitScopeError as exc:
-        return {
-            "scope_baseline_status": "unavailable",
-            "reason": str(exc),
-            "captured_at": _now(),
-        }
-    untracked_set = set(untracked)
-    ignored_set = set(ignored)
-    dirty = sorted(set(unstaged) | set(staged) | untracked_set | ignored_set)
-    try:
-        file_states = {
-            item: _file_state(
-                root,
-                item,
-                kind=(
-                    "ignored"
-                    if item in ignored_set
-                    else "untracked"
-                    if item in untracked_set
-                    else "tracked"
-                ),
+        head = _run_git(root, ["rev-parse", "HEAD"]).decode("ascii").strip()
+        kinds, renames = _status_records(root)
+        ignored, volatile = _ignored_paths(root)
+        case_sensitive = repository_case_sensitive(root)
+        hard_boundaries = _hard_boundary_patterns(scope_contract)
+        boundary_volatile = {
+            item
+            for item in volatile
+            if _matches_hard_boundary(
+                item, hard_boundaries, case_sensitive=case_sensitive
             )
-            for item in dirty
         }
-    except (OSError, GitScopeError) as exc:
+        ignored = sorted(set(ignored) | boundary_volatile)
+        volatile = sorted(set(volatile) - boundary_volatile)
+        for item in ignored:
+            kinds.setdefault(item, "ignored")
+        states = {
+            item: _file_state(root, item, kind=kind)
+            for item, kind in sorted(kinds.items())
+        }
+    except (OSError, GitScopeError, UnicodeError) as exc:
         return {
+            "status": "unverified",
             "scope_baseline_status": "unavailable",
-            "reason": f"cannot fingerprint Git working tree: {exc}",
-            "captured_at": _now(),
+            "reason": "scope_baseline_unavailable",
+            "detail": str(exc),
         }
     return {
         "status": "in_scope",
         "scope_baseline_status": "available",
         "repository_root": str(root),
-        "head_sha": head_sha,
-        "unstaged_files": sorted(set(unstaged)),
-        "staged_files": sorted(set(staged)),
-        "untracked_files": sorted(set(untracked)),
+        "head_sha": head,
+        "branch": _branch(root),
+        "unstaged_files": sorted(p for p, k in kinds.items() if k == "unstaged"),
+        "staged_files": sorted(p for p, k in kinds.items() if k == "staged"),
+        "untracked_files": sorted(p for p, k in kinds.items() if k == "untracked"),
         "ignored_files": ignored,
-        "excluded_volatile_ignored_paths": excluded_ignored,
-        "preexisting_dirty_files": dirty,
-        "deleted_files": porcelain["deleted_files"],
-        "renamed_files": porcelain["renamed_files"],
-        "file_states": file_states,
+        "excluded_volatile_ignored_paths": volatile,
+        "hard_boundary_volatile_ignored_paths": sorted(boundary_volatile),
+        "preexisting_dirty_files": sorted(kinds),
+        "deleted_files": sorted(p for p, k in kinds.items() if k == "deleted"),
+        "renamed_files": renames,
+        "file_states": states,
         "audit_coverage": {
-            "tracked_changes": "complete",
-            "untracked_non_ignored": "complete",
-            "ignored_nonvolatile": "complete",
-            "ignored_volatile": "excluded_by_policy",
-            "enumeration": "git_directory_pruned_then_nonvolatile_walk",
-            "excluded_volatile_ignored_paths": excluded_ignored,
-            "forced_ignored_paths": sorted(forced_ignored_paths),
-            "forced_ignored_roots": sorted(forced_ignored_roots),
-            "volatile_ignored_segments": sorted(VOLATILE_IGNORED_SEGMENTS),
-            "volatile_ignored_basenames": sorted(VOLATILE_IGNORED_BASENAMES),
+            "git_status": True,
+            "staged": True,
+            "unstaged": True,
+            "untracked": True,
+            "ignored_nonvolatile": True,
+            "volatile_ignored_excluded": True,
+            "rename": True,
+            "delete": True,
+            "head": True,
+            "branch": True,
         },
         "case_sensitive": case_sensitive,
         "captured_at": _now(),
     }
 
 
-def _counter_subset(required: list[str], observed: list[str]) -> bool:
-    needed = Counter(required)
-    actual = Counter(observed)
-    return all(actual[key] >= count for key, count in needed.items())
-
-
-def baseline_patch_preserved(
-    baseline_state: Mapping[str, Any],
-    current_state: Mapping[str, Any],
-) -> bool:
-    """Conservatively prove that every baseline text-diff atom still exists."""
-
-    if baseline_state.get("kind") != "tracked" or current_state.get("kind") != "tracked":
-        return False
-    baseline_atoms = baseline_state.get("patch_atoms")
-    current_atoms = current_state.get("patch_atoms")
-    if not isinstance(baseline_atoms, Mapping) or not isinstance(
-        current_atoms, Mapping
-    ):
-        return False
-    if not baseline_atoms.get("added") and not baseline_atoms.get("removed"):
-        return baseline_state.get("fingerprint") == current_state.get("fingerprint")
-    return _counter_subset(
-        list(baseline_atoms.get("added") or []),
-        list(current_atoms.get("added") or []),
-    ) and _counter_subset(
-        list(baseline_atoms.get("removed") or []),
-        list(current_atoms.get("removed") or []),
-    )
-
-
-def calculate_target_path_diff(
-    session: Mapping[str, Any],
-    path: str,
-) -> dict[str, Any]:
-    """Compare one late-authorization target to the bound Git baseline.
-
-    Final scope audits still use :func:`calculate_actual_diff`.  This bounded
-    path only proves that one requested target was not written before its late
-    authorization, avoiding a content fingerprint for every unrelated dirty
-    file in a large repository.
-    """
-
-    baseline = session.get("scope_baseline")
-    if not isinstance(baseline, Mapping) or baseline.get(
-        "scope_baseline_status"
-    ) != "available":
-        return {
-            "status": "unverified",
-            "reason": "scope_baseline_unavailable",
-            "actual_changed_files": [],
-        }
-    normalized = normalize_repo_path(path)
-    root = Path(str(session["repository_root"])).resolve()
-    try:
-        head_sha = os.fsdecode(_run_git(root, ["rev-parse", "HEAD"])).strip()
-        case_sensitive = _case_sensitive(root)
-        if case_sensitive != bool(baseline.get("case_sensitive", True)):
-            return {
-                "status": "blocked",
-                "reason": "git_case_semantics_changed",
-                "actual_changed_files": [],
-            }
-        target_status = _parse_porcelain(
-            _run_git(
-                root,
-                [
-                    "status",
-                    "--porcelain=v1",
-                    "-z",
-                    "--untracked-files=all",
-                    "--ignored=matching",
-                    "--",
-                    normalized,
-                ],
-            )
-        )
-    except (OSError, GitScopeError) as exc:
-        return {
-            "status": "blocked",
-            "reason": "git_diff_unavailable",
-            "detail": str(exc),
-            "actual_changed_files": [],
-        }
-    if head_sha != session.get("baseline_head_sha"):
-        return {
-            "status": "blocked",
-            "reason": "git_head_changed",
-            "baseline_head_sha": session.get("baseline_head_sha"),
-            "head_sha": head_sha,
-            "actual_changed_files": [],
-        }
-
-    target_key = _scope_path_key(normalized, case_sensitive=case_sensitive)
-    def keys(values: Any) -> set[str]:
-        return {
-            _scope_path_key(item, case_sensitive=case_sensitive)
-            for item in values or []
-        }
-    dirty_keys = keys(target_status.get("modified_files")) | keys(
-        target_status.get("ignored_files")
-    )
-    target_is_dirty = target_key in dirty_keys
-    current_state: dict[str, Any] | None = None
-    if target_is_dirty:
-        kind = (
-            "ignored"
-            if target_key in keys(target_status.get("ignored_files"))
-            else "untracked"
-            if target_key in keys(target_status.get("untracked_files"))
-            else "tracked"
-        )
-        try:
-            current_state = _file_state(root, normalized, kind=kind)
-        except (OSError, GitScopeError) as exc:
-            return {
-                "status": "blocked",
-                "reason": "git_diff_unavailable",
-                "detail": f"cannot fingerprint authorization target: {exc}",
-                "actual_changed_files": [],
-            }
-
-    matching_baselines = [
-        state
-        for candidate, state in dict(baseline.get("file_states") or {}).items()
-        if _scope_path_key(candidate, case_sensitive=case_sensitive) == target_key
-        and isinstance(state, Mapping)
-    ]
-    if len(matching_baselines) > 1:
-        return {
-            "status": "blocked",
-            "reason": "ambiguous_baseline_path_identity",
-            "actual_changed_files": [],
-        }
-    baseline_state = (
-        dict(matching_baselines[0]) if matching_baselines else None
-    )
-    changed = (baseline_state is None) != (current_state is None)
-    if baseline_state is not None and current_state is not None:
-        changed = baseline_state.get("fingerprint") != current_state.get(
-            "fingerprint"
-        )
-    preservation: dict[str, bool] = {}
-    if changed and baseline_state is not None:
-        preservation[normalized] = bool(
-            current_state is not None
-            and baseline_patch_preserved(baseline_state, current_state)
-        )
-
-    actual_changed_files = [normalized] if changed else []
-    missing_state = {
-        "kind": "missing",
-        "entry_kind": "missing",
-        "fingerprint": "missing",
-        "patch_atoms": {},
-    }
-    task_changed_file_states = (
-        {normalized: current_state or missing_state} if changed else {}
-    )
-    deleted = target_key in keys(target_status.get("deleted_files"))
-    renames = list(target_status.get("renamed_files") or [])
-    audit_coverage = dict(baseline.get("audit_coverage") or {})
-    audit_coverage["authorization_snapshot"] = "exact_target_path"
-    if "ignored_files" not in baseline:
-        audit_coverage["ignored_nonvolatile"] = "legacy_baseline_unavailable"
-    return {
-        "status": "available",
-        "head_sha": head_sha,
-        "modified_files": [normalized] if target_is_dirty else [],
-        "staged_files": (
-            [normalized]
-            if target_key in keys(target_status.get("staged_files"))
-            else []
-        ),
-        "untracked_files": (
-            [normalized]
-            if current_state is not None
-            and current_state.get("kind") == "untracked"
-            else []
-        ),
-        "ignored_files": (
-            [normalized]
-            if current_state is not None
-            and current_state.get("kind") == "ignored"
-            else []
-        ),
-        "deleted_files": [normalized] if deleted else [],
-        "renamed_files": renames,
-        "actual_changed_files": actual_changed_files,
-        "task_changed_file_states": task_changed_file_states,
-        "task_diff_sha256": sha256_value(
-            {
-                "head_sha": head_sha,
-                "actual_changed_files": actual_changed_files,
-                "changed_file_states": task_changed_file_states,
-                "deleted_files": [normalized] if deleted and changed else [],
-                "renamed_files": renames,
-            }
-        ),
-        "repository_dirty_files": [normalized] if target_is_dirty else [],
-        "dirty_patch_preservation": preservation,
-        "current_file_states": (
-            {normalized: current_state} if current_state is not None else {}
-        ),
-        "audit_coverage": audit_coverage,
-        "captured_at": _now(),
-    }
-
-
-def calculate_actual_diff(session: Mapping[str, Any]) -> dict[str, Any]:
-    """Calculate task changes by comparing real current Git state to the baseline."""
-
-    baseline = session.get("scope_baseline")
-    if not isinstance(baseline, Mapping) or baseline.get(
-        "scope_baseline_status"
-    ) != "available":
-        return {
-            "status": "unverified",
-            "reason": "scope_baseline_unavailable",
-            "actual_changed_files": [],
-        }
-    current = capture_git_snapshot(
-        Path(str(session["repository_root"])),
-        scope_contract=session.get("scope_contract"),
-        scope_session=session,
-    )
-    if current.get("scope_baseline_status") != "available":
-        return {
-            "status": "blocked",
-            "reason": "git_diff_unavailable",
-            "detail": current.get("reason", ""),
-            "actual_changed_files": [],
-        }
-    if current.get("head_sha") != session.get("baseline_head_sha"):
-        return {
-            "status": "blocked",
-            "reason": "git_head_changed",
-            "baseline_head_sha": session.get("baseline_head_sha"),
-            "head_sha": current.get("head_sha"),
-            "actual_changed_files": [],
-        }
-    baseline_states = dict(baseline.get("file_states") or {})
-    current_states = dict(current.get("file_states") or {})
-    legacy_ignored_baseline = "ignored_files" not in baseline
-    if legacy_ignored_baseline:
-        current_states = {
-            path: state
-            for path, state in current_states.items()
-            if state.get("kind") != "ignored"
-        }
-    all_paths = sorted(set(baseline_states) | set(current_states))
-    task_changed: list[str] = []
-    preservation: dict[str, bool] = {}
-    for path in all_paths:
-        before = baseline_states.get(path)
-        after = current_states.get(path)
-        if before is None or after is None:
-            task_changed.append(path)
-            if before is not None:
-                preservation[path] = False
-            continue
-        if before.get("fingerprint") != after.get("fingerprint"):
-            task_changed.append(path)
-            preservation[path] = baseline_patch_preserved(before, after)
-    for rename in current.get("renamed_files") or []:
-        for value in (rename.get("old"), rename.get("new")):
-            if value and value not in task_changed:
-                task_changed.append(value)
-    task_changed = sorted(task_changed)
-    changed_file_states = {
-        path: current_states.get(
-            path,
-            {
-                "kind": "missing",
-                "entry_kind": "missing",
-                "fingerprint": "missing",
-                "patch_atoms": {},
-            },
-        )
-        for path in task_changed
-    }
-    task_renames = sorted(
-        [
-            dict(rename)
-            for rename in current.get("renamed_files") or []
-            if rename.get("old") in task_changed or rename.get("new") in task_changed
-        ],
-        key=lambda item: (str(item.get("old", "")), str(item.get("new", ""))),
-    )
-    task_deletions = sorted(
-        set(current.get("deleted_files") or []) & set(task_changed)
-    )
-    task_diff_sha256 = sha256_value(
-        {
-            "head_sha": current["head_sha"],
-            "actual_changed_files": task_changed,
-            "changed_file_states": changed_file_states,
-            "deleted_files": task_deletions,
-            "renamed_files": task_renames,
-        }
-    )
-    audit_coverage = dict(current["audit_coverage"])
-    if legacy_ignored_baseline:
-        audit_coverage["ignored_nonvolatile"] = "legacy_baseline_unavailable"
-    return {
-        "status": "available",
-        "head_sha": current["head_sha"],
-        "modified_files": current["preexisting_dirty_files"],
-        "staged_files": current["staged_files"],
-        "untracked_files": current["untracked_files"],
-        "ignored_files": current["ignored_files"],
-        "deleted_files": current["deleted_files"],
-        "renamed_files": current["renamed_files"],
-        "actual_changed_files": task_changed,
-        "task_changed_file_states": changed_file_states,
-        "task_diff_sha256": task_diff_sha256,
-        "repository_dirty_files": current["preexisting_dirty_files"],
-        "dirty_patch_preservation": preservation,
-        "current_file_states": current_states,
-        "audit_coverage": audit_coverage,
-        "captured_at": current["captured_at"],
-    }
-
-
 def session_root(value: Path | None = None) -> Path:
-    raw = value or (
-        Path(os.environ[SESSION_ROOT_ENV])
-        if os.environ.get(SESSION_ROOT_ENV)
-        else Path(tempfile.gettempdir()) / "wuyong-scope-sessions"
-    )
-    return raw.resolve()
-
-
-def repository_index_root() -> Path:
-    """Return the process-independent index root for canonical repositories."""
-
-    root = (
-        Path(tempfile.gettempdir()) / "wuyong-scope-repository-index"
-    ).resolve()
+    root = (value or (Path(tempfile.gettempdir()) / "wuyong-scope-sessions")).expanduser().resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        root.chmod(0o700)
-    except OSError:
-        pass
     return root
 
 
-def _repository_index_path(repository: Path) -> Path:
-    repository_key = sha256_value(str(repository.resolve()))
-    return repository_index_root() / f"{repository_key}.json"
+def repository_index_root() -> Path:
+    """Compatibility diagnostic; no active-session index is maintained."""
+    return session_root() / "repository-index-retired"
 
 
 def _session_path(session_id: str, root: Path | None = None) -> Path:
-    if not SESSION_ID_PATTERN.fullmatch(session_id):
+    if not isinstance(session_id, str) or len(session_id) != 32 or any(c not in HEX for c in session_id):
         raise GitScopeError("invalid scope_session_id")
     return session_root(root) / f"{session_id}.json"
 
 
+def _with_integrity(session: Mapping[str, Any]) -> dict[str, Any]:
+    result = dict(session)
+    result.pop("session_integrity_sha256", None)
+    result["session_integrity_sha256"] = sha256_value(result)
+    return result
+
+
+def _legacy_text_list(value: Any, field: str) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise GitScopeError(f"legacy scope contract {field} must be an array")
+    result: list[str] = []
+    for item in value:
+        text = str(item or "").strip()
+        if not text:
+            raise GitScopeError(f"legacy scope contract {field} contains an empty item")
+        result.append(text)
+    return result
+
+
+def _canonicalize_legacy_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
+    goal = str(contract.get("primary_goal") or "").strip()
+    if not goal:
+        raise GitScopeError("legacy scope contract primary_goal is required")
+    acceptance: list[dict[str, str]] = []
+    seen: set[str] = set()
+    raw_acceptance = contract.get("acceptance") or []
+    if not isinstance(raw_acceptance, list):
+        raise GitScopeError("legacy scope contract acceptance must be an array")
+    for index, item in enumerate(raw_acceptance):
+        if isinstance(item, str):
+            identifier = f"A{index + 1}"
+            criterion = item.strip()
+        elif isinstance(item, Mapping):
+            identifier = str(item.get("id") or f"A{index + 1}").strip()
+            criterion = str(
+                item.get("criterion") or item.get("text") or identifier
+            ).strip()
+        else:
+            raise GitScopeError("legacy scope contract acceptance item is invalid")
+        if not identifier or not criterion or identifier in seen:
+            raise GitScopeError("legacy scope contract acceptance is invalid")
+        seen.add(identifier)
+        acceptance.append({"id": identifier, "criterion": criterion})
+
+    def paths(field: str, *, allow_directory: bool = False) -> list[str]:
+        return sorted(
+            set(
+                normalize_repo_path(item, allow_directory=allow_directory)
+                for item in _legacy_text_list(contract.get(field), field)
+            )
+        )
+
+    roots: list[dict[str, Any]] = []
+    raw_roots = contract.get("expected_write_roots") or []
+    if not isinstance(raw_roots, list):
+        raise GitScopeError("legacy scope contract expected_write_roots must be an array")
+    seen_roots: set[str] = set()
+    for item in raw_roots:
+        if isinstance(item, str):
+            path, recursive = normalize_repo_path(item, allow_directory=True).rstrip("/"), True
+        elif isinstance(item, Mapping):
+            path = normalize_repo_path(
+                str(item.get("path") or ""), allow_directory=True
+            ).rstrip("/")
+            recursive = item.get("recursive") is True
+        else:
+            raise GitScopeError("legacy scope contract expected_write_roots item is invalid")
+        if not recursive or path in seen_roots:
+            raise GitScopeError("legacy scope contract expected_write_roots is invalid")
+        seen_roots.add(path)
+        roots.append({"path": path, "recursive": True})
+    normalized: dict[str, Any] = {
+        "scope_semantics_version": 3,
+        "primary_goal": goal,
+        "acceptance": acceptance,
+        "expected_write_paths": paths("expected_write_paths"),
+        "expected_write_roots": sorted(roots, key=lambda item: item["path"]),
+        "no_touch": paths("no_touch", allow_directory=True),
+        "excluded_write_paths": paths(
+            "excluded_write_paths", allow_directory=True
+        ),
+    }
+    primary_output = str(contract.get("primary_output") or "").strip()
+    if primary_output:
+        normalized["primary_output"] = primary_output
+    for field in ("in_scope", "out_of_scope", "constraints", "assumptions"):
+        if field in contract and contract.get(field) is not None:
+            normalized[field] = _legacy_text_list(contract.get(field), field)
+    return normalized
+
+
+def _validated_path_array(baseline: Mapping[str, Any], field: str) -> list[str]:
+    value = baseline.get(field)
+    if not isinstance(value, list):
+        raise GitScopeError(f"scope baseline {field} must be an array")
+    return [normalize_repo_path(item) for item in value]
+
+
+def _validate_scope_baseline_shape(baseline: Mapping[str, Any]) -> None:
+    if baseline.get("scope_baseline_status") != "available" or baseline.get("status") != "in_scope":
+        raise GitScopeError("scope baseline is unavailable")
+    if not isinstance(baseline.get("case_sensitive"), bool):
+        raise GitScopeError("scope baseline case sensitivity is invalid")
+    if not str(baseline.get("captured_at") or ""):
+        raise GitScopeError("scope baseline timestamp is missing")
+    states = baseline.get("file_states")
+    if not isinstance(states, Mapping):
+        raise GitScopeError("scope baseline file_states must be an object")
+    dirty = _validated_path_array(baseline, "preexisting_dirty_files")
+    for field in (
+        "staged_files",
+        "unstaged_files",
+        "untracked_files",
+        "ignored_files",
+        "deleted_files",
+        "excluded_volatile_ignored_paths",
+    ):
+        _validated_path_array(baseline, field)
+    if set(states) != set(dirty):
+        raise GitScopeError("scope baseline file_states do not match dirty files")
+    for path, state in states.items():
+        if normalize_repo_path(path) != path or not isinstance(state, Mapping):
+            raise GitScopeError("scope baseline file state is invalid")
+        if not str(state.get("kind") or "") or not str(state.get("fingerprint") or ""):
+            raise GitScopeError("scope baseline file fingerprint is missing")
+    renames = baseline.get("renamed_files")
+    if not isinstance(renames, list):
+        raise GitScopeError("scope baseline renamed_files must be an array")
+    for item in renames:
+        if not isinstance(item, Mapping):
+            raise GitScopeError("scope baseline rename is invalid")
+        normalize_repo_path(item.get("from"))
+        normalize_repo_path(item.get("to"))
+
+
+def _normalize_legacy_file_states(baseline: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    states = baseline.get("file_states")
+    if not isinstance(states, Mapping):
+        raise GitScopeError("legacy scope baseline file_states must be an object")
+    result: dict[str, dict[str, Any]] = {}
+    for path, raw in states.items():
+        if not isinstance(raw, Mapping) or "patch_atoms" not in raw:
+            raise GitScopeError("legacy scope baseline file state shape is invalid")
+        kind = str(raw.get("kind") or "")
+        fingerprint = str(raw.get("fingerprint") or "")
+        if kind == "tracked":
+            result[path] = {
+                "kind": "tracked",
+                "state": "legacy_tracked_patch",
+                "fingerprint": fingerprint,
+                "legacy_patch_fingerprint": fingerprint,
+            }
+            continue
+        if kind not in {"untracked", "ignored"}:
+            raise GitScopeError("legacy scope baseline file kind is invalid")
+        entry_kind = str(raw.get("entry_kind") or "")
+        content = str(raw.get("content_sha256") or "")
+        if entry_kind == "file" and content:
+            normalized_fingerprint = content
+        elif entry_kind == "symlink" and content:
+            normalized_fingerprint = "symlink:" + content
+        elif entry_kind == "missing":
+            normalized_fingerprint = "missing"
+        else:
+            raise GitScopeError("legacy scope baseline entry fingerprint is invalid")
+        result[path] = {
+            "kind": kind,
+            "state": entry_kind,
+            "fingerprint": normalized_fingerprint,
+        }
+    return result
+
+
+def _legacy_baseline_branch(payload: Mapping[str, Any]) -> str:
+    """Return only a branch that the legacy baseline actually recorded."""
+
+    baseline = payload.get("scope_baseline")
+    if not isinstance(baseline, Mapping):
+        return ""
+    return str(baseline.get("branch") or "").strip()
+
+
+def _validated_repository_identity(
+    repository_value: str, recorded_identity: Any = ""
+) -> tuple[Path, str]:
+    repository = repository_root(Path(repository_value))
+    identity = sha256_value(
+        str(repository).casefold() if os.name == "nt" else str(repository)
+    )
+    recorded = str(recorded_identity or "")
+    if recorded and recorded != identity:
+        raise GitScopeError("scope session repository identity mismatch")
+    return repository, identity
+
+
+def _validate_session_invariants(
+    payload: Mapping[str, Any], session_id: str
+) -> dict[str, Any]:
+    if payload.get("schema_version") != SESSION_SCHEMA_VERSION:
+        raise GitScopeError("unsupported scope session schema version")
+    if payload.get("scope_session_id") != session_id:
+        raise GitScopeError("scope session identity mismatch")
+    if payload.get("status") not in {"active", "closed"}:
+        raise GitScopeError("scope session status is invalid")
+    baseline = payload.get("scope_baseline")
+    contract = payload.get("scope_contract")
+    if not isinstance(baseline, Mapping) or not isinstance(contract, Mapping):
+        raise GitScopeError("scope session is incomplete")
+    _validate_scope_baseline_shape(baseline)
+    if contract.get("scope_semantics_version") != 3:
+        raise GitScopeError("scope contract semantics version is invalid")
+    repository_value = str(payload.get("repository_root") or "").strip()
+    if not repository_value:
+        raise GitScopeError("scope session repository is missing")
+    repository, identity = _validated_repository_identity(
+        repository_value, payload.get("repository_identity_sha256")
+    )
+    baseline_repository = str(baseline.get("repository_root") or "").strip()
+    if not baseline_repository:
+        raise GitScopeError("scope baseline repository is missing")
+    try:
+        baseline_path = Path(baseline_repository).resolve(strict=True)
+    except OSError as exc:
+        raise GitScopeError("scope baseline repository is unavailable") from exc
+    repository_key = str(repository).casefold() if os.name == "nt" else str(repository)
+    baseline_key = (
+        str(baseline_path).casefold() if os.name == "nt" else str(baseline_path)
+    )
+    if baseline_key != repository_key:
+        raise GitScopeError("scope baseline repository mismatch")
+    baseline_head = str(payload.get("baseline_head_sha") or "")
+    if (
+        len(baseline_head) != 40
+        or any(character not in HEX for character in baseline_head)
+        or baseline.get("head_sha") != baseline_head
+    ):
+        raise GitScopeError("scope baseline HEAD mismatch")
+    probe = subprocess.run(
+        ["git", "-C", str(repository), "cat-file", "-e", f"{baseline_head}^{{commit}}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        shell=False,
+        check=False,
+    )
+    if probe.returncode != 0:
+        raise GitScopeError("scope baseline commit is unavailable")
+    if payload.get("scope_contract_sha256") != sha256_value(contract):
+        raise GitScopeError("scope contract hash mismatch")
+    baseline_branch = str(payload.get("baseline_branch") or "")
+    nested_branch = str(baseline.get("branch") or "")
+    if baseline_branch != nested_branch:
+        raise GitScopeError("scope baseline branch mismatch")
+    expected_dirty_hash = sha256_value(baseline.get("file_states") or {})
+    if payload.get("baseline_dirty_snapshot_hash") != expected_dirty_hash:
+        raise GitScopeError("scope baseline state hash mismatch")
+    if not isinstance(payload.get("runtime_bindings"), Mapping):
+        raise GitScopeError("scope runtime bindings are invalid")
+    if not isinstance(payload.get("active_write_paths"), list) or not isinstance(
+        payload.get("active_write_leases"), list
+    ):
+        raise GitScopeError("scope active write state is invalid")
+    result = dict(payload)
+    result["repository_root"] = str(repository)
+    result["repository_identity_sha256"] = identity
+    return result
+
+
+def _migrate_legacy_scope_session(
+    payload: Mapping[str, Any], session_id: str
+) -> dict[str, Any]:
+    """Normalize an integrity-valid pre-v5 session without restoring old gates."""
+
+    if payload.get("session_id") != session_id or payload.get("scope_session_id"):
+        raise GitScopeError("scope session identity mismatch")
+    baseline = payload.get("scope_baseline")
+    contract = payload.get("scope_contract")
+    if not isinstance(baseline, Mapping) or not isinstance(contract, Mapping):
+        raise GitScopeError("legacy scope session is incomplete")
+    _validate_scope_baseline_shape(baseline)
+    repository_value = str(
+        payload.get("repository_root") or baseline.get("repository_root") or ""
+    ).strip()
+    if not repository_value:
+        raise GitScopeError("legacy scope session repository is missing")
+    repository, repository_identity = _validated_repository_identity(
+        repository_value, payload.get("repository_identity_sha256")
+    )
+    baseline_repository = str(baseline.get("repository_root") or "").strip()
+    try:
+        baseline_path = Path(baseline_repository).resolve(strict=True)
+    except OSError as exc:
+        raise GitScopeError("legacy scope baseline repository is unavailable") from exc
+    repository_key = str(repository).casefold() if os.name == "nt" else str(repository)
+    baseline_key = (
+        str(baseline_path).casefold() if os.name == "nt" else str(baseline_path)
+    )
+    if baseline_key != repository_key:
+        raise GitScopeError("legacy scope baseline repository mismatch")
+    legacy_dirty_hash = sha256_value(
+        {
+            "dirty": baseline.get("preexisting_dirty_files") or [],
+            "states": baseline.get("file_states") or {},
+        }
+    )
+    if payload.get("baseline_dirty_snapshot_hash") != legacy_dirty_hash:
+        raise GitScopeError("legacy scope baseline state hash mismatch")
+    expected_patch_hashes = {
+        path: state.get("fingerprint")
+        for path, state in (baseline.get("file_states") or {}).items()
+    }
+    if payload.get("baseline_patch_hashes") != expected_patch_hashes:
+        raise GitScopeError("legacy scope baseline patch hashes mismatch")
+    baseline_copy = dict(baseline)
+    normalized_states = _normalize_legacy_file_states(baseline)
+    volatile_legacy_ignored = {
+        path
+        for path, state in normalized_states.items()
+        if state.get("kind") == "ignored" and _is_volatile_ignored_path(path)
+    }
+    for path in volatile_legacy_ignored:
+        normalized_states.pop(path, None)
+    baseline_copy["file_states"] = normalized_states
+    baseline_copy["preexisting_dirty_files"] = [
+        path
+        for path in baseline.get("preexisting_dirty_files") or []
+        if path not in volatile_legacy_ignored
+    ]
+    baseline_copy["ignored_files"] = [
+        path
+        for path in baseline.get("ignored_files") or []
+        if path not in volatile_legacy_ignored
+    ]
+    baseline_copy["excluded_volatile_ignored_paths"] = sorted(
+        set(baseline.get("excluded_volatile_ignored_paths") or [])
+        | volatile_legacy_ignored
+    )
+    baseline_branch = _legacy_baseline_branch(payload)
+    if baseline_branch:
+        baseline_copy["branch"] = baseline_branch
+    created_at = str(
+        payload.get("created_at") or baseline_copy.get("captured_at") or ""
+    )
+    baseline_head = str(
+        payload.get("baseline_head_sha") or baseline_copy.get("head_sha") or ""
+    )
+    if (
+        len(baseline_head) != 40
+        or any(character not in HEX for character in baseline_head)
+        or baseline_copy.get("head_sha") != baseline_head
+    ):
+        raise GitScopeError("legacy scope baseline HEAD mismatch")
+    probe = subprocess.run(
+        ["git", "-C", str(repository), "cat-file", "-e", f"{baseline_head}^{{commit}}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        shell=False,
+        check=False,
+    )
+    if probe.returncode != 0:
+        raise GitScopeError("legacy scope baseline commit is unavailable")
+    if payload.get("scope_contract_sha256") != sha256_value(contract):
+        raise GitScopeError("legacy scope contract hash mismatch")
+    canonical_contract = _canonicalize_legacy_contract(contract)
+    migrated = {
+        "schema_version": SESSION_SCHEMA_VERSION,
+        "scope_session_id": session_id,
+        "repository_root": str(repository),
+        "repository_identity_sha256": repository_identity,
+        "status": str(payload.get("status") or ""),
+        "scope_contract": canonical_contract,
+        "scope_contract_sha256": sha256_value(canonical_contract),
+        "scope_baseline": baseline_copy,
+        "baseline_head_sha": baseline_head,
+        "baseline_branch": baseline_branch,
+        "baseline_dirty_snapshot_hash": sha256_value(
+            baseline_copy.get("file_states") or {}
+        ),
+        "runtime_bindings": {},
+        "active_write_paths": [],
+        "active_write_leases": [],
+        "created_at": created_at,
+        "updated_at": created_at,
+    }
+    return _validate_session_invariants(_with_integrity(migrated), session_id)
+
+
 @contextmanager
-def _session_lock(path: Path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = path.with_suffix(".lock")
-    deadline = time.monotonic() + SESSION_LOCK_TIMEOUT_SECONDS
+def _session_lock(path: Path) -> Iterator[None]:
+    lock = path.with_suffix(path.suffix + ".lock")
+    deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
     descriptor: int | None = None
     while descriptor is None:
         try:
-            descriptor = os.open(
-                lock_path,
-                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
-                0o600,
-            )
-        except FileExistsError as exc:
+            descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.write(descriptor, stable_json_bytes({"pid": os.getpid(), "created_at": _now()}))
+        except FileExistsError:
             if time.monotonic() >= deadline:
-                raise GitScopeError(
-                    f"scope session lock timeout: {path.stem}"
-                ) from exc
-            time.sleep(SESSION_LOCK_POLL_SECONDS)
+                raise GitScopeError("scope session lock timeout")
+            time.sleep(0.025)
     try:
-        os.write(descriptor, f"{os.getpid()}\n".encode("ascii"))
         yield
-    finally:
-        os.close(descriptor)
-        try:
-            lock_path.unlink()
-        except FileNotFoundError:
-            pass
-
-
-def _validated_session_payload(
-    path: Path,
-    session_id: str,
-    *,
-    require_active: bool,
-) -> dict[str, Any]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise GitScopeError(f"scope session unavailable: {session_id}") from exc
-    if not isinstance(payload, dict) or payload.get("session_id") != session_id:
-        raise GitScopeError("scope session identity mismatch")
-    if require_active and payload.get("status") != "active":
-        raise GitScopeError("scope session is closed or invalid")
-    expected_hash = payload.pop("session_integrity_sha256", None)
-    observed_hash = sha256_value(payload)
-    payload["session_integrity_sha256"] = expected_hash
-    if expected_hash != observed_hash:
-        raise GitScopeError("scope session integrity mismatch")
-    return payload
-
-
-def _atomic_write_session(path: Path, session: Mapping[str, Any]) -> None:
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    descriptor: int | None = None
-    try:
-        descriptor = os.open(
-            temporary,
-            os.O_CREAT | os.O_EXCL | os.O_WRONLY,
-            0o600,
-        )
-        with os.fdopen(descriptor, "wb") as handle:
-            descriptor = None
-            handle.write(stable_json_bytes(dict(session)) + b"\n")
-            handle.flush()
-        os.replace(temporary, path)
     finally:
         if descriptor is not None:
             os.close(descriptor)
         try:
-            temporary.unlink()
+            lock.unlink()
         except FileNotFoundError:
             pass
 
 
-def save_scope_session(
-    session: Mapping[str, Any],
-    root: Path | None = None,
-) -> None:
-    path = _session_path(str(session["session_id"]), root)
-    with _session_lock(path):
-        if path.exists():
-            raise GitScopeError("scope session already exists")
-        _atomic_write_session(path, session)
+def _atomic_write_session(path: Path, session: Mapping[str, Any]) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    descriptor = os.open(temporary, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(stable_json_bytes(session) + b"\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def load_scope_session(
@@ -1091,238 +891,32 @@ def load_scope_session(
     require_active: bool = True,
 ) -> dict[str, Any]:
     path = _session_path(session_id, root)
-    return _validated_session_payload(
-        path,
-        session_id,
-        require_active=require_active,
-    )
-
-
-def _with_integrity(session: dict[str, Any]) -> dict[str, Any]:
-    session.pop("session_integrity_sha256", None)
-    session["session_integrity_sha256"] = sha256_value(session)
-    return session
-
-
-def _repository_index_record(
-    path: Path,
-    repository: Path,
-) -> dict[str, Any] | None:
-    if not path.exists():
-        return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise GitScopeError(
-            "canonical repository Scope Session index is invalid"
-        ) from exc
+        raise GitScopeError(f"scope session unavailable: {exc}") from exc
     if not isinstance(payload, dict):
-        raise GitScopeError(
-            "canonical repository Scope Session index is invalid"
-        )
-    expected_fields = {
-        "schema_version",
-        "repository_root",
-        "session_id",
-        "session_root",
-        "index_integrity_sha256",
-    }
-    if set(payload) != expected_fields:
-        raise GitScopeError(
-            "canonical repository Scope Session index is invalid"
-        )
-    expected_integrity = payload.pop("index_integrity_sha256", None)
-    observed_integrity = sha256_value(payload)
-    payload["index_integrity_sha256"] = expected_integrity
-    try:
-        indexed_repository = Path(
-            str(payload.get("repository_root") or "")
-        ).resolve()
-        indexed_root = Path(
-            str(payload.get("session_root") or "")
-        ).resolve()
-    except (OSError, RuntimeError) as exc:
-        raise GitScopeError(
-            "canonical repository Scope Session index is invalid"
-        ) from exc
-    if (
-        payload.get("schema_version") != REPOSITORY_INDEX_SCHEMA_VERSION
-        or indexed_repository != repository.resolve()
-        or not SESSION_ID_PATTERN.fullmatch(
-            str(payload.get("session_id") or "")
-        )
-        or not isinstance(expected_integrity, str)
-        or expected_integrity != observed_integrity
-    ):
-        raise GitScopeError(
-            "canonical repository Scope Session index is invalid"
-        )
-    payload["repository_root"] = str(indexed_repository)
-    payload["session_root"] = str(indexed_root)
-    return payload
+        raise GitScopeError("scope session identity mismatch")
+    integrity = payload.get("session_integrity_sha256")
+    if _with_integrity(payload).get("session_integrity_sha256") != integrity:
+        raise GitScopeError("scope session integrity mismatch")
+    if payload.get("scope_session_id") == session_id:
+        normalized = _validate_session_invariants(payload, session_id)
+    elif payload.get("session_id") == session_id and "schema_version" not in payload:
+        normalized = _migrate_legacy_scope_session(payload, session_id)
+    else:
+        raise GitScopeError("scope session identity mismatch")
+    if require_active and normalized.get("status") != "active":
+        raise GitScopeError("scope session is closed or invalid")
+    return normalized
 
 
-def _indexed_active_scope_session(
-    repository: Path,
-    index_path: Path,
-) -> dict[str, Any] | None:
-    record = _repository_index_record(index_path, repository)
-    if record is None:
-        return None
-    session_id = str(record["session_id"])
-    indexed_root = Path(str(record["session_root"]))
-    indexed_path = _session_path(session_id, indexed_root)
-    if not indexed_path.exists():
-        index_path.unlink()
-        return None
-    payload = _validated_session_payload(
-        indexed_path,
-        session_id,
-        require_active=False,
-    )
-    if (
-        payload.get("status") != "active"
-        or Path(str(payload.get("repository_root") or "")).resolve()
-        != repository.resolve()
-    ):
-        raise GitScopeError(
-            "canonical repository Scope Session index is invalid"
-        )
-    return payload
-
-
-def _write_repository_index(
-    repository: Path,
-    session_id: str,
-    root: Path,
-) -> None:
-    record = {
-        "schema_version": REPOSITORY_INDEX_SCHEMA_VERSION,
-        "repository_root": str(repository.resolve()),
-        "session_id": session_id,
-        "session_root": str(root.resolve()),
-    }
-    record["index_integrity_sha256"] = sha256_value(record)
-    _atomic_write_session(
-        _repository_index_path(repository),
-        record,
-    )
-
-
-def _active_scope_session_for_repository(
-    repository: Path,
-    root: Path,
-) -> dict[str, Any] | None:
-    canonical_repository = repository.resolve()
-    if not root.exists():
-        return None
-    for path in sorted(root.glob("*.json")):
-        session_id = path.stem
-        if not SESSION_ID_PATTERN.fullmatch(session_id):
-            continue
-        try:
-            payload = _validated_session_payload(
-                path,
-                session_id,
-                require_active=False,
-            )
-        except GitScopeError:
-            try:
-                untrusted = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if (
-                isinstance(untrusted, Mapping)
-                and untrusted.get("repository_root")
-                and Path(str(untrusted["repository_root"])).resolve()
-                == canonical_repository
-            ):
-                raise GitScopeError(
-                    "existing Scope Session for repository is invalid"
-                )
-            continue
-        if (
-            payload.get("status") == "active"
-            and Path(str(payload.get("repository_root") or "")).resolve()
-            == canonical_repository
-        ):
-            return payload
-    return None
-
-
-def _create_scope_session_record(
-    baseline: Mapping[str, Any],
-    repository_path: Path,
-    contract: Mapping[str, Any],
-    root: Path | None,
-    *,
-    session_id: str | None = None,
-    runtime_bindings: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
-    session_id = session_id or uuid.uuid4().hex
-    if not SESSION_ID_PATTERN.fullmatch(session_id):
-        raise GitScopeError("invalid preallocated scope_session_id")
-    scope_fields = {
-        key: contract.get(key)
-        for key in (
-            "scope_semantics_version",
-            "primary_goal",
-            "primary_output",
-            "acceptance",
-            "expected_write_paths",
-            "expected_write_roots",
-            "no_touch",
-            "excluded_write_paths",
-            "in_scope",
-            "out_of_scope",
-            "constraints",
-            "assumptions",
-            "authorized_dirty_files",
-            "authorized_dirty_file_reason",
-            "authorized_scope_expansions",
-            "resolved_decisions",
-            "change_budget",
-        )
-        if key in contract
-    }
-    session = {
-        "session_id": session_id,
-        "status": "active",
-        "repository_root": str(repository_path),
-        "baseline_head_sha": baseline["head_sha"],
-        "baseline_dirty_snapshot_hash": sha256_value(
-            {
-                "dirty": baseline["preexisting_dirty_files"],
-                "states": baseline["file_states"],
-            }
-        ),
-        "baseline_patch_hashes": {
-            path: state["fingerprint"]
-            for path, state in baseline["file_states"].items()
-        },
-        "scope_baseline": dict(baseline),
-        "scope_contract": scope_fields,
-        "scope_contract_sha256": sha256_value(scope_fields),
-        "path_authorizations": {},
-        "created_at": _now(),
-        "created_by_pid": os.getpid(),
-    }
-    if runtime_bindings:
-        session.update(dict(runtime_bindings))
-    save_scope_session(_with_integrity(session), root)
-    return {
-        "status": "in_scope",
-        "scope_baseline_status": "available",
-        "scope_session_id": session_id,
-        "repository_root": str(repository_path),
-        "baseline_head_sha": baseline["head_sha"],
-        "baseline_dirty_snapshot_hash": session[
-            "baseline_dirty_snapshot_hash"
-        ],
-        "scope_contract_sha256": session["scope_contract_sha256"],
-        "preexisting_dirty_files": baseline["preexisting_dirty_files"],
-        "captured_at": baseline["captured_at"],
-    }
+def save_scope_session(session: Mapping[str, Any], root: Path | None = None) -> None:
+    session_id = str(session.get("scope_session_id") or "")
+    path = _session_path(session_id, root)
+    candidate = _with_integrity(session)
+    _validate_session_invariants(candidate, session_id)
+    _atomic_write_session(path, candidate)
 
 
 def create_scope_session(
@@ -1333,128 +927,520 @@ def create_scope_session(
     session_id: str | None = None,
     runtime_bindings: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    baseline = capture_git_snapshot(
-        repository,
-        scope_contract=contract,
-    )
+    baseline = capture_git_snapshot(repository, scope_contract=contract)
     if baseline.get("scope_baseline_status") != "available":
-        return {
-            "scope_baseline_status": "unavailable",
-            "reason": baseline.get("reason", "Git baseline unavailable"),
-        }
-    repository_path = Path(str(baseline["repository_root"])).resolve()
-    resolved_session_root = session_root(root)
-    try:
-        resolved_session_root.relative_to(repository_path)
-    except ValueError:
-        pass
-    else:
+        return baseline
+    identifier = session_id or uuid.uuid4().hex
+    path = _session_path(identifier, root)
+    repository_path = Path(str(baseline["repository_root"])).resolve(strict=True)
+    if path.resolve(strict=False).is_relative_to(repository_path):
         raise GitScopeError("Scope Session root must be outside the repository")
-    repository_index = _repository_index_path(repository_path)
-    with _session_lock(repository_index):
-        existing = _indexed_active_scope_session(
-            repository_path,
-            repository_index,
-        )
-        if existing is None:
-            existing = _active_scope_session_for_repository(
-                repository_path,
-                resolved_session_root,
-            )
-        if existing is not None:
-            if not repository_index.exists():
-                _write_repository_index(
-                    repository_path,
-                    str(existing["session_id"]),
-                    resolved_session_root,
-                )
-            return {
-                "status": "blocked",
-                "reason": "existing_scope_session_requires_update",
-                "scope_session_id": existing["session_id"],
-                "repository_root": str(repository_path),
-                "scope_contract_sha256": existing.get(
-                    "scope_contract_sha256"
-                ),
-            }
-        created = _create_scope_session_record(
-            baseline,
-            repository_path,
-            contract,
-            root,
-            session_id=session_id,
-            runtime_bindings=runtime_bindings,
-        )
-        try:
-            _write_repository_index(
-                repository_path,
-                str(created["scope_session_id"]),
-                resolved_session_root,
-            )
-        except (GitScopeError, OSError):
-            try:
-                _session_path(
-                    str(created["scope_session_id"]),
-                    resolved_session_root,
-                ).unlink()
-            except FileNotFoundError:
-                pass
-            raise
-        return created
-
-
-def update_scope_session(session: dict[str, Any], root: Path | None = None) -> None:
-    session_id = str(session["session_id"])
-    expected_integrity = session.get("session_integrity_sha256")
-    if not isinstance(expected_integrity, str) or len(expected_integrity) != 64:
-        raise GitScopeError("scope session update requires prior integrity hash")
-    path = _session_path(session_id, root)
+    session = {
+        "schema_version": SESSION_SCHEMA_VERSION,
+        "scope_session_id": identifier,
+        "repository_root": str(repository_path),
+        "repository_identity_sha256": sha256_value(str(repository_path).casefold() if os.name == "nt" else str(repository_path)),
+        "status": "active",
+        "scope_contract": dict(contract),
+        "scope_contract_sha256": sha256_value(contract),
+        "scope_baseline": baseline,
+        "baseline_head_sha": baseline["head_sha"],
+        "baseline_branch": baseline.get("branch", ""),
+        "baseline_dirty_snapshot_hash": sha256_value(baseline.get("file_states", {})),
+        "runtime_bindings": dict(runtime_bindings or {}),
+        "active_write_paths": [],
+        "active_write_leases": [],
+        "created_at": _now(),
+        "updated_at": _now(),
+    }
     with _session_lock(path):
-        current = _validated_session_payload(
-            path,
-            session_id,
-            require_active=True,
-        )
-        if current.get("session_integrity_sha256") != expected_integrity:
+        if path.exists():
+            raise GitScopeError("scope session already exists")
+        _atomic_write_session(path, _with_integrity(session))
+    return load_scope_session(identifier, root)
+
+
+def update_scope_session(
+    session: dict[str, Any],
+    root: Path | None = None,
+    *,
+    reconciled_baseline_branch: str = "",
+) -> None:
+    session_id = str(session.get("scope_session_id") or "")
+    path = _session_path(session_id, root)
+    expected = session.get("session_integrity_sha256")
+    with _session_lock(path):
+        current = load_scope_session(session_id, root)
+        if expected != current.get("session_integrity_sha256"):
             raise GitScopeError("scope session concurrent update detected")
-        updated = _with_integrity(dict(session))
-        _atomic_write_session(path, updated)
-        session.clear()
-        session.update(updated)
+        updated = dict(session)
+        proposed_branch = str(reconciled_baseline_branch or "").strip()
+        current_branch = str(current.get("baseline_branch") or "")
+        incoming_baseline = updated.get("scope_baseline")
+        if not isinstance(incoming_baseline, Mapping):
+            raise GitScopeError("scope baseline is missing")
+        incoming_branch = str(updated.get("baseline_branch") or "")
+        incoming_nested_branch = str(incoming_baseline.get("branch") or "")
+        if incoming_branch != current_branch or incoming_nested_branch != current_branch:
+            raise GitScopeError("baseline branch must use atomic reconciliation")
+        if proposed_branch:
+            live = capture_git_snapshot(Path(str(current["repository_root"])))
+            if live.get("scope_baseline_status") != "available":
+                raise GitScopeError("cannot reconcile baseline branch without Git evidence")
+            if live.get("head_sha") != current.get("baseline_head_sha"):
+                raise GitScopeError(
+                    "baseline branch reconciliation requires unchanged baseline HEAD"
+                )
+            if live.get("branch") != proposed_branch:
+                raise GitScopeError(
+                    "reconciled baseline branch must equal the live Git branch"
+                )
+            if current_branch and current_branch != proposed_branch:
+                raise GitScopeError("recorded baseline branch cannot be replaced")
+            updated["baseline_branch"] = proposed_branch
+            updated["scope_baseline"] = {
+                **incoming_baseline,
+                "branch": proposed_branch,
+            }
+        updated["updated_at"] = _now()
+        candidate = _with_integrity(updated)
+        _validate_session_invariants(candidate, session_id)
+        _atomic_write_session(path, candidate)
 
 
 def close_scope_session(session: dict[str, Any], root: Path | None = None) -> None:
-    session_id = str(session["session_id"])
-    expected_integrity = session.get("session_integrity_sha256")
-    if not isinstance(expected_integrity, str) or len(expected_integrity) != 64:
-        raise GitScopeError("scope session close requires prior integrity hash")
+    session_id = str(session.get("scope_session_id") or "")
     path = _session_path(session_id, root)
+    expected = session.get("session_integrity_sha256")
     with _session_lock(path):
-        current = _validated_session_payload(
-            path,
-            session_id,
-            require_active=True,
-        )
-        if current.get("session_integrity_sha256") != expected_integrity:
+        current = load_scope_session(session_id, root)
+        if expected != current.get("session_integrity_sha256"):
             raise GitScopeError("scope session concurrent close detected")
-        path.unlink()
-    repository = Path(str(session["repository_root"])).resolve()
-    repository_index = _repository_index_path(repository)
-    with _session_lock(repository_index):
-        record = _repository_index_record(
-            repository_index,
-            repository,
+        _set_active_write_leases(current, [])
+        current["status"] = "closed"
+        current["closed_at"] = _now()
+        current["updated_at"] = current["closed_at"]
+        _atomic_write_session(path, _with_integrity(current))
+
+
+def _write_path_key(path: str, *, case_sensitive: bool) -> str:
+    normalized = unicodedata.normalize("NFC", path)
+    return normalized if case_sensitive else normalized.casefold()
+
+
+def register_active_write_paths(
+    session_id: str,
+    paths: list[str],
+    root: Path | None = None,
+    *,
+    owner_identity: str | None = None,
+    lease_seconds: int | None = None,
+) -> dict[str, Any]:
+    """Register concrete task writes for cross-session serialization.
+
+    This is a concurrency ownership record, not a write ACL and not a user
+    authorization step.  Expected-path hints never participate in the check.
+    A repository-scoped coordination lock makes competing registrations atomic.
+    """
+
+    normalized = sorted(set(normalize_repo_path(item) for item in paths))
+    if not normalized:
+        raise GitScopeError("active write paths must not be empty")
+    current = load_scope_session(session_id, root)
+    repository_id = str(current.get("repository_identity_sha256") or "")
+    if not repository_id:
+        raise GitScopeError("scope session repository identity is missing")
+    owner = _owner_identity(session_id, owner_identity)
+    duration = _lease_seconds(lease_seconds)
+    coordination_root = session_root(root) / "repository-write-locks"
+    coordination_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    coordination_path = coordination_root / f"{repository_id}.coord"
+    with _session_lock(coordination_path):
+        now = _utc_now()
+        current = load_scope_session(session_id, root)
+        current_leases = _live_active_write_leases(current, now=now)
+        case_sensitive = current.get("scope_baseline", {}).get("case_sensitive", True) is not False
+        requested_by_key = {
+            _write_path_key(item, case_sensitive=case_sensitive): item
+            for item in normalized
+        }
+        conflicts: list[dict[str, Any]] = []
+        for lease in current_leases:
+            if lease["owner_identity"] == owner:
+                continue
+            peer_by_key = {
+                _write_path_key(item, case_sensitive=case_sensitive): item
+                for item in lease["write_paths"]
+            }
+            overlap = sorted(
+                requested_by_key[key]
+                for key in requested_by_key.keys() & peer_by_key.keys()
+            )
+            if overlap:
+                conflicts.append(
+                    {
+                        "scope_session_id": session_id,
+                        "owner_identity": lease["owner_identity"],
+                        "conflicting_paths": overlap,
+                        "lease_expires_at": lease["expires_at"],
+                    }
+                )
+        for candidate in sorted(session_root(root).glob("*.json")):
+            peer_id = candidate.stem
+            if peer_id == session_id or len(peer_id) != 32 or any(c not in HEX for c in peer_id):
+                continue
+            try:
+                peer = load_scope_session(peer_id, root, require_active=False)
+            except GitScopeError:
+                continue
+            if peer.get("status") != "active" or peer.get("repository_identity_sha256") != repository_id:
+                continue
+            peer_changed = _prune_active_write_leases(peer, now=now)
+            if peer_changed:
+                update_scope_session(peer, root)
+            for peer_lease in peer.get("active_write_leases") or []:
+                peer_by_key = {
+                    _write_path_key(item, case_sensitive=case_sensitive): item
+                    for item in peer_lease.get("write_paths") or []
+                }
+                overlap = sorted(
+                    requested_by_key[key]
+                    for key in requested_by_key.keys() & peer_by_key.keys()
+                )
+                if overlap:
+                    conflicts.append(
+                        {
+                            "scope_session_id": peer_id,
+                            "owner_identity": peer_lease.get("owner_identity"),
+                            "conflicting_paths": overlap,
+                            "lease_expires_at": peer_lease.get("expires_at"),
+                        }
+                    )
+        if conflicts:
+            return {
+                "status": "path_conflict",
+                "action": "serialize",
+                "scope_session_id": session_id,
+                "requested_write_paths": normalized,
+                "conflicts": conflicts,
+            }
+        previous = next(
+            (lease for lease in current_leases if lease["owner_identity"] == owner),
+            None,
         )
+        combined = sorted(set((previous or {}).get("write_paths") or []) | set(normalized))
+        acquired_at = str((previous or {}).get("acquired_at") or now.isoformat().replace("+00:00", "Z"))
+        lease = {
+            "owner_identity": owner,
+            "write_paths": combined,
+            "acquired_at": acquired_at,
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+            "expires_at": (now + timedelta(seconds=duration)).isoformat().replace("+00:00", "Z"),
+        }
+        current_leases = [
+            item for item in current_leases if item["owner_identity"] != owner
+        ]
+        current_leases.append(lease)
+        _set_active_write_leases(current, current_leases)
+        update_scope_session(current, root)
+        return {
+            "status": "write_set_registered",
+            "action": "continue",
+            "scope_session_id": session_id,
+            "active_write_paths": current["active_write_paths"],
+            "active_write_lease": lease,
+            "path_conflict": False,
+        }
+
+
+def unregister_active_write_paths(
+    session_id: str,
+    root: Path | None = None,
+    *,
+    owner_identity: str | None = None,
+) -> dict[str, Any]:
+    """Release one owner's active-write lease; this operation is idempotent."""
+
+    current = load_scope_session(session_id, root)
+    repository_id = str(current.get("repository_identity_sha256") or "")
+    if not repository_id:
+        raise GitScopeError("scope session repository identity is missing")
+    owner = _owner_identity(session_id, owner_identity)
+    coordination_root = session_root(root) / "repository-write-locks"
+    coordination_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    coordination_path = coordination_root / f"{repository_id}.coord"
+    with _session_lock(coordination_path):
+        current = load_scope_session(session_id, root)
+        leases = [
+            lease
+            for lease in _live_active_write_leases(current)
+            if lease["owner_identity"] != owner
+        ]
+        _set_active_write_leases(current, leases)
+        update_scope_session(current, root)
+    return {
+        "status": "write_set_released",
+        "scope_session_id": session_id,
+        "owner_identity": owner,
+        "active_write_paths": current["active_write_paths"],
+    }
+
+
+def _committed_delta(root: Path, baseline_head: str, current_head: str) -> tuple[list[str], list[dict[str, str]], str]:
+    if baseline_head == current_head:
+        return [], [], "not_needed"
+    exists = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "-e", f"{baseline_head}^{{commit}}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        shell=False,
+        check=False,
+    )
+    if exists.returncode != 0:
+        raise GitScopeError("baseline HEAD is unavailable for reconciliation")
+    raw = _run_git(root, ["diff", "--name-status", "-z", baseline_head, current_head])
+    tokens = raw.split(b"\0")
+    files: list[str] = []
+    renames: list[dict[str, str]] = []
+    index = 0
+    while index < len(tokens):
+        if not tokens[index]:
+            index += 1
+            continue
+        status = tokens[index].decode("ascii", "replace")
+        index += 1
+        if index >= len(tokens):
+            raise GitScopeError("invalid committed diff record")
+        first = normalize_repo_path(tokens[index].decode("utf-8", "surrogateescape"))
+        index += 1
+        if status.startswith(("R", "C")):
+            if index >= len(tokens):
+                raise GitScopeError("invalid committed rename record")
+            second = normalize_repo_path(tokens[index].decode("utf-8", "surrogateescape"))
+            index += 1
+            files.extend((first, second))
+            renames.append({"from": first, "to": second})
+        else:
+            files.append(first)
+    ancestor = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "--is-ancestor", baseline_head, current_head],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        shell=False,
+        check=False,
+    )
+    mode = "fast_forward" if ancestor.returncode == 0 else "divergent_diff"
+    return sorted(set(files)), renames, mode
+
+
+def _tracked_paths_differing_from_baseline(
+    root: Path, baseline_head: str
+) -> set[str] | None:
+    """Return one bulk content-level Git delta for tracked working-tree paths.
+
+    On protected Windows worktrees Git can report a stat-only ``M`` entry even
+    when the filtered blob is byte-identical to the baseline commit. Scope is
+    defined by the actual Git content delta, not that status-cache noise.
+    Unexpected Git failures return ``None`` so callers conservatively keep all
+    status candidates.  A single bulk query avoids one Git subprocess per file.
+    """
+
+    if not baseline_head:
+        return None
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-ext-diff",
+            baseline_head,
+            "--",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        shell=False,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return set(_decode_nul(result.stdout))
+
+
+def _legacy_pruned_volatile_segments(
+    baseline: Mapping[str, Any], *, case_sensitive: bool
+) -> set[str]:
+    coverage = baseline.get("audit_coverage")
+    if not isinstance(coverage, Mapping):
+        return set()
+    if coverage.get("ignored_volatile") != "excluded_by_policy":
+        return set()
+    raw = coverage.get("volatile_ignored_segments") or []
+    if not isinstance(raw, list):
+        return set()
+    result: set[str] = set()
+    for item in raw:
         if (
-            record is not None
-            and record.get("session_id") == session_id
-            and Path(str(record.get("session_root"))).resolve()
-            == session_root(root)
+            not isinstance(item, str)
+            or not item.strip()
+            or "/" in item
+            or "\\" in item
         ):
-            repository_index.unlink()
-    session["status"] = "closed"
-    session["closed_at"] = _now()
-    try:
-        path.parent.rmdir()
-    except OSError:
-        pass
+            continue
+        normalized = unicodedata.normalize("NFC", item.strip())
+        result.add(normalized if case_sensitive else normalized.casefold())
+    return result
+
+
+def _path_contains_segment(
+    path: str, segments: set[str], *, case_sensitive: bool
+) -> bool:
+    parts = {
+        part if case_sensitive else part.casefold()
+        for part in PurePosixPath(path).parts
+    }
+    return bool(parts & segments)
+
+
+def calculate_actual_diff(session: Mapping[str, Any]) -> dict[str, Any]:
+    root = repository_root(Path(str(session.get("repository_root") or "")))
+    baseline = session.get("scope_baseline")
+    if not isinstance(baseline, Mapping):
+        raise GitScopeError("scope baseline is missing")
+    scope_contract = session.get("scope_contract")
+    current = capture_git_snapshot(
+        root,
+        scope_contract=scope_contract if isinstance(scope_contract, Mapping) else None,
+    )
+    if current.get("scope_baseline_status") != "available":
+        return current
+    baseline_states = baseline.get("file_states") or {}
+    current_kinds = {
+        **{p: "unstaged" for p in current.get("unstaged_files", [])},
+        **{p: "staged" for p in current.get("staged_files", [])},
+        **{p: "untracked" for p in current.get("untracked_files", [])},
+        **{p: "ignored" for p in current.get("ignored_files", [])},
+        **{p: "deleted" for p in current.get("deleted_files", [])},
+    }
+    current_states = dict(current.get("file_states") or {})
+    case_sensitive = current.get("case_sensitive", True) is not False
+    hard_boundaries = _hard_boundary_patterns(
+        scope_contract if isinstance(scope_contract, Mapping) else None
+    )
+    legacy_boundary_volatile = {
+        path
+        for path in baseline.get("excluded_volatile_ignored_paths") or []
+        if _matches_hard_boundary(
+            path, hard_boundaries, case_sensitive=case_sensitive
+        )
+    }
+    legacy_pruned_segments = _legacy_pruned_volatile_segments(
+        baseline, case_sensitive=case_sensitive
+    )
+    legacy_boundary_volatile.update(
+        path
+        for path in current.get("hard_boundary_volatile_ignored_paths") or []
+        if path not in baseline_states
+        and _path_contains_segment(
+            path, legacy_pruned_segments, case_sensitive=case_sensitive
+        )
+    )
+    candidates = (
+        set(current_kinds) | set(baseline_states) | legacy_boundary_volatile
+    )
+    baseline_head = str(session.get("baseline_head_sha") or baseline.get("head_sha") or "")
+    tracked_content_delta = _tracked_paths_differing_from_baseline(
+        root, baseline_head
+    )
+    changed: set[str] = set()
+    task_states: dict[str, Any] = {}
+    for path in sorted(candidates):
+        before = baseline_states.get(path)
+        now = current_states.get(path)
+        if now is None:
+            now = _file_state(root, path, kind=current_kinds.get(path, "tracked"))
+        if before is None and path in legacy_boundary_volatile:
+            # A legacy pruned hard-boundary path has no task-start content
+            # fingerprint.  No timestamp can prove that explicit no_touch
+            # content was preserved, so the deterministic boundary fails closed.
+            state_changed = True
+        elif before is None:
+            current_kind = current_kinds.get(path, "tracked")
+            state_changed = not (
+                current_kind in {"staged", "unstaged"}
+                and tracked_content_delta is not None
+                and path not in tracked_content_delta
+            )
+        elif before.get("legacy_patch_fingerprint"):
+            state_changed = _legacy_tracked_state_changed(
+                root, path, before, baseline_head
+            )
+        else:
+            state_changed = (
+                before.get("fingerprint") != now.get("fingerprint")
+                or before.get("kind") != now.get("kind")
+            )
+        if state_changed:
+            changed.add(path)
+            task_states[path] = now
+    current_head = str(current.get("head_sha") or "")
+    committed, committed_renames, reconciliation = _committed_delta(root, baseline_head, current_head)
+    baseline_branch = str(session.get("baseline_branch") or baseline.get("branch") or "")
+    current_branch = str(current.get("branch") or "")
+    if not baseline_branch:
+        reconciliation = "legacy_branch_unknown"
+    elif baseline_branch != current_branch:
+        reconciliation = "branch_changed"
+    elif baseline_head != current_head and reconciliation == "divergent_diff":
+        reconciliation = "divergent_history"
+    for path in committed:
+        changed.add(path)
+        task_states[path] = _file_state(root, path, kind="committed")
+    renamed = list(current.get("renamed_files") or []) + committed_renames
+    payload = {
+        "actual_changed_files": sorted(changed),
+        "task_changed_file_states": {key: task_states[key] for key in sorted(task_states)},
+        "current_file_states": current_states,
+        "preexisting_dirty_files": sorted(baseline.get("preexisting_dirty_files") or []),
+        "baseline_file_states": dict(baseline_states),
+        "preexisting_ignored_files": sorted(baseline.get("ignored_files") or []),
+        "excluded_volatile_ignored_paths": sorted(set(baseline.get("excluded_volatile_ignored_paths") or []) | set(current.get("excluded_volatile_ignored_paths") or [])),
+        "legacy_boundary_volatile_paths": sorted(legacy_boundary_volatile),
+        "renamed_files": renamed,
+        "baseline_head_sha": baseline_head,
+        "current_head_sha": current_head,
+        "baseline_branch": baseline_branch,
+        "current_branch": current_branch,
+        "head_reconciled": baseline_head != current_head
+        and reconciliation == "fast_forward",
+        "head_reconciliation": reconciliation,
+    }
+    payload["task_diff_sha256"] = sha256_value(
+        {
+            "files": payload["actual_changed_files"],
+            "states": payload["task_changed_file_states"],
+            "renames": renamed,
+            "heads": [baseline_head, current_head],
+        }
+    )
+    return payload
+
+
+def calculate_target_path_diff(session: Mapping[str, Any], path: str) -> dict[str, Any]:
+    normalized = normalize_repo_path(path)
+    actual = calculate_actual_diff(session)
+    return {
+        "file": normalized,
+        "changed": normalized in set(actual.get("actual_changed_files") or []),
+        "current_state": (actual.get("task_changed_file_states") or {}).get(normalized),
+        "task_diff_sha256": actual.get("task_diff_sha256", ""),
+    }
+
+
+def baseline_patch_preserved(
+    baseline_state: Mapping[str, Any], current_state: Mapping[str, Any]
+) -> bool:
+    """Compatibility diagnostic only; never grants or denies a write."""
+    return baseline_state.get("fingerprint") == current_state.get("fingerprint")

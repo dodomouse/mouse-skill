@@ -7,14 +7,12 @@
   "required": [
     "decision",
     "reason",
-    "required_user_confirmation",
     "safe_alternative",
     "evidence_required_after_action"
   ],
   "properties": {
     "decision": {"enum": ["allow", "block", "needs_user_decision"]},
     "reason": {"type": "string", "minLength": 1},
-    "required_user_confirmation": {"type": "string"},
     "safe_alternative": {"type": "string"},
     "authorization_source": {"type": ["string", "null"]},
     "authorization_instruction_sha256": {

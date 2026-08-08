@@ -1,23 +1,62 @@
 # 工程地图变更记录
 
-本文件记录每次仓库变更对代码结构、代码逻辑和业务功能地图的影响。它是强制维护账本，
-不是 release note，也不替代 Git 历史。
+本文件只记录会改变代码结构、执行链、业务能力或地图事实的仓库变更。它是地图事实账本，
+不是每次普通修改的强制流水账、release note，也不替代 Git 历史。
 
 ## 记录规则
 
-每个仓库变更必须追加一条记录，并包含：
+只有结构、执行链、业务能力或地图事实实际变化时才追加记录，并包含：
 
 - 日期和提交引用；
 - 实际变更范围；
 - `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md` 的影响结论；
 - 实际更新的地图文件；
 - 验证命令和结果；
-- 未更新某张地图时的具体理由。
+- 未更新某张受影响地图时的具体理由。
+
+普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
+流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
 提交引用可写最终 commit SHA、tag，或对尚未创建 commit 的同批变更写
 `本次地图 bootstrap 提交（见 Git history）`，避免文档产生自引用 SHA 循环。
 
 ## 变更
+
+### 2026-08-08 — Conservative gate final ownership and version projection
+
+```yaml
+commit: 本次保守 gate 简化提交（见 Git history）
+change_scope:
+  - discoverable Skill 版本投影同步到 Registry/VERSION 当前事实：Wizard 4.1、Resume 0.3、Code Map 1.1、Business Map 0.6、Workflow Runtime 3.1
+  - process lifecycle 与 task-owned process identity 的 canonical owner 明确为 Execution Adapter；Policy serialized request 和 decision input 不再持有 ownership boolean 或 process lifecycle gate
+  - Scope Drift Runtime 为完整性有效的 pre-v5 Session 增加内存归一化和下一次 CAS 原子持久化：旧合同 allowlist 到 semantics v3，校验 Dirty snapshot/per-path patch/baseline shape，保留旧 tracked/untracked/ignored baseline 的可比 fingerprint；缺失 branch 不猜测，只有 HEAD 未漂移且 live branch 精确匹配时绑定
+  - expected write root 保持纯 advisory：后代无需预写授权，但不会自动分类为 requested change；Direct Session 的同仓并发冲突由 Scope repository-scoped active-write lease 按实际重叠路径串行化
+  - Scope hard-boundary root 无论尾斜杠均递归匹配；Git stat-only tracked 噪声需有 baseline-HEAD 内容 Diff 才计入 actual changed files；ignored codex_context/codex_artifact 保持 runtime evidence 分类，不污染源码 Scope
+  - legacy snapshot 若裁剪 hard-boundary volatile 根且没有内容 fingerprint，保持 fail-closed，不使用 mtime 冒充 no-touch preservation
+  - final Scope audit 仅在确定性结果为 in_scope 时关闭 Session；blocked/unverified 保持 active 并沿用原 task-start baseline 复审
+  - Windows/SafeNet 下完整 Scope wrapper 独立实测约 599 秒、聚合独占运行仍可触及 900 秒尾部；聚合计划将该 CheckSpec 的外层 containment 调整为 1200 秒并作为调度屏障运行，Scope 产品语义、Git oracle、子测试与其他 check timeout 均不变
+  - Execution Adapter 的 localhost/thread/process identity 回归在 full 并发负载下出现一次失败但独立复跑 2/2 PASS；聚合计划仅把该 selftest 设为调度屏障，不改变 adapter runtime、process registry 或网络 oracle
+map_impact:
+  CODE_STRUCTURE_MAP.md:
+    - 更新 5 个 discoverable Skill 的版本投影，不改变公开数量或依赖拓扑
+  CODE_LOGIC_MAP.md:
+    - 将 process start/observe/stop 的 trusted registry、identity match 与 record consumption 归 Execution Adapter
+    - 投影 legacy Scope Session 迁移、保守 branch/HEAD reconciliation、exact-path 与 advisory-root 分类以及 Direct active-write lease
+    - 投影 no-touch root 递归、status-only 内容复核与 Managed runtime roots 的 volatile evidence 边界
+  BUSINESS_FUNCTION_MAP.md:
+    - 用户仍可零额外确认停止 task-owned process，但确定性 ownership 边界由 Execution Adapter 提供
+    - 明确旧 Scope Session 无二次确认恢复、expected root 不自动冒充 requested change，并保持 no-touch/unrelated drift 边界
+    - 明确无尾斜杠 no-touch 仍递归，runtime context/artifact 不冒充普通源码变更
+verification:
+  - python -m json.tool reports/conservative-gate-removal/audit-before.json
+  - python -m json.tool reports/conservative-gate-removal/before-after.json
+  - python scripts/conservative_gate_metrics.py --starting-commit 815eadd004171af41220b8a63c3f71cb6cd8f1e2 --json-out reports/conservative-gate-removal/before-after.json --markdown-out reports/conservative-gate-removal/before-after.md --check
+  - git diff --check -- scripts/conservative_gate_metrics.py reports/conservative-gate-removal docs/project-map
+  - py -3 -X utf8 scripts/run_autonomy_pressure_selftest.py: PASS（13 behavioral scenarios；12 ordinary scenarios observed user_interactions=0；7 true-risk boundaries gated）
+  - py -3 -X utf8 scripts/run_wizard_scope_lock_selftest.py: PASS（Scope core selftest、26 unit cases、runtime mirror sync）
+  - py -3 -X utf8 scripts/run_all_checks_protected.py --mode quick --format json --summary-only --progress never: PASS（71 PASS、1 Windows symlink privilege SKIP、0 failure/timeout；首轮600秒Scope containment timeout保留为前序证据）
+  - py -3 -X utf8 scripts/run_all_checks_protected.py --mode full --format json --summary-only --progress never: PASS（106 PASS、1 Windows symlink privilege SKIP、0 failure/timeout，2107.2s；前两轮Runtime并发失败/Scope 900秒timeout保留为前序证据）
+```
 
 ### 2026-08-06 — GPT-5.6 Skill consolidation 当前架构投影
 

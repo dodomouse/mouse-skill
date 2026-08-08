@@ -8,7 +8,8 @@
 - 不猜技术栈、命令、CI 或源码目录；
 - 空工程的语言、framework、build/test/run 命令保持空并标记 `review_required`；
 - 不覆盖任何已有文件；
-- `AGENTS.md` 只有独立授权时才创建或合并；
+- 当前初始化任务直接创建或合并 `AGENTS.md` managed section；可无歧义修复 marker 时先生成
+  hash 命名备份再修复，用户内容边界真歧义时才阻断；
 - 没有统一术语或 Decision Record 来源时只在画像中保留空引用，不创建空
   `CONTEXT.md`、glossary、ADR 或 decisions 文件；
 - 最终仍生成与 existing-project 相同的项目画像、范围、验证、命令和 manifest。

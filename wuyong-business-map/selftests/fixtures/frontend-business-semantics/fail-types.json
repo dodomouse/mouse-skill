@@ -46,10 +46,7 @@
       "input_data": [],
       "wait_condition": "Rows update",
       "expected_result": "Rows update",
-      "evidence": "test://orders",
-      "execution_mode": ["browser_action"],
-      "authorization_status": ["ordinary_browser_policy"],
-      "executable_action": {"action": "click"}
+      "evidence": "test://orders"
     }]
   }]
 }

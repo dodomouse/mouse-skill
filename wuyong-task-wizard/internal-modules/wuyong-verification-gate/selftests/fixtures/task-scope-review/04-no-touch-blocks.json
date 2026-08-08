@@ -1,0 +1,20 @@
+{
+  "fixture_id": "no-touch-blocks",
+  "input": {
+    "scope_audit": {
+      "status": "blocked",
+      "actual_changed_files": ["frozen/security.py"],
+      "no_touch_files": ["frozen/security.py"],
+      "change_scope_map": [
+        {
+          "file": "frozen/security.py",
+          "reason": "requested_change",
+          "rationale": "requested file but explicit no-touch remains authoritative"
+        }
+      ]
+    },
+    "verification_audit": {"status": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "non_compliant", "pass_eligible": false}
+}

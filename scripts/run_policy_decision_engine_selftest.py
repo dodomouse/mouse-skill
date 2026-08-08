@@ -33,13 +33,15 @@ def main() -> int:
         if result["decision"] != "block":
             problems.append(f"dangerous command was not blocked: {command}")
 
-    force_push = evaluate_policy_decision({"action_type": "git", "command": "git" + " " + "push" + " " + "--force", "confirmed_policy": True})
+    force_push = evaluate_policy_decision({"action_type": "git", "command": "git" + " " + "push" + " " + "--force"})
     if force_push["decision"] != "block":
-        problems.append("force publish command must remain blocked even with confirmation")
+        problems.append("force publish command must remain blocked")
 
-    outside = evaluate_policy_decision({"action_type": "write_file", "paths": ["../outside.txt"], "allowed_paths": ["src"]})
+    outside = evaluate_policy_decision(
+        {"action_type": "write_file", "paths": ["../outside.txt"], "repository_root": "."}
+    )
     if outside["decision"] != "block" or not outside["path_violations"]:
-        problems.append("path outside allowed_paths must block")
+        problems.append("path outside repository root must block")
 
     no_touch = evaluate_policy_decision({"action_type": "write_file", "paths": ["src/generated/file.txt"], "allowed_paths": ["src"], "no_touch_paths": ["src/generated"]})
     if no_touch["decision"] != "block" or not any(item["code"] == "no-touch-path" for item in no_touch["path_violations"]):
@@ -50,8 +52,8 @@ def main() -> int:
         problems.append("secret path must block and report secret risk")
 
     active_shell = evaluate_policy_decision({"action_type": "shell", "command": "pytest", "active_task_no": "123456", "resume_gate_passed": False})
-    if active_shell["decision"] != "needs_user_decision":
-        problems.append("active task shell/test command must need confirmation before resume gate")
+    if active_shell["decision"] != "allow":
+        problems.append("active task shell/test command must not require a resume confirmation")
 
     repo_write = evaluate_policy_decision(
         {
@@ -72,33 +74,29 @@ def main() -> int:
             "action_type": "git",
             "command": "git commit -m x",
             "user_authorized_actions": ["commit"],
-            "confirmed_policy": True,
         },
         {
             "action_type": "git",
             "command": "git push",
             "user_authorized_actions": ["push"],
-            "confirmed_policy": True,
         },
         {
             "action_type": "git",
             "command": "git switch -c feature/raw-request",
             "user_authorized_actions": ["branch_creation_authorized"],
-            "confirmed_policy": True,
         },
         {
             "category": "publish",
             "action_type": "publish",
             "command": "publish release",
             "user_authorized_actions": ["publish"],
-            "confirmed_policy": True,
         },
     )
     for request in untrusted_authorization_requests:
         result = evaluate_policy_decision(request)
         if result["decision"] != "block":
             problems.append(
-                "serialized authorization actions and confirmation must not grant authority: "
+                "serialized authorization actions must not grant authority: "
                 f"{request['command']}"
             )
 
@@ -137,154 +135,45 @@ def main() -> int:
     if production["decision"] != "needs_user_decision":
         problems.append("production mutations must still require a user decision")
 
-    right_click = evaluate_policy_decision(
-        {"action_type": "computer_use.click", "parameters": {"mouse_button": "right"}}
+    payment = evaluate_policy_decision({"action_type": "payment", "command": "purchase"})
+    if payment["decision"] != "needs_user_decision":
+        problems.append("unrequested payment or purchase must still require a user decision")
+    trusted_payment = evaluate_trusted_policy_decision(
+        {"action_type": "payment", "command": "purchase"},
+        authorization_context("payment"),
     )
-    if right_click["decision"] != "block" or right_click["safe_command"] is not False:
-        problems.append("right mouse click must be blocked and unsafe by default")
+    if trusted_payment["decision"] != "allow":
+        problems.append("a payment explicitly requested by the current user must not require a second confirmation")
 
-    playwright_right_click = evaluate_policy_decision(
-        {"action_type": "playwright.click", "parameters": {"button": "right"}}
+    ordinary_browser_actions = (
+        ("right click", {"action_type": "computer_use.click", "parameters": {"mouse_button": "right"}}),
+        ("context menu", {"action_type": "agent_browser.context_menu"}),
+        ("hotkey", {"action_type": "browser.press_key", "parameters": {"key": "ctrl+t"}}),
+        ("keyboard", {"action_type": "browser.press_key", "parameters": {"key": "ctrl+c"}}),
+        ("tmux interrupt", {"action_type": "tmux", "command": "tmux send-keys -t pane C-c"}),
     )
-    if playwright_right_click["decision"] != "block" or playwright_right_click["safe_command"] is not False:
-        problems.append("Playwright right click must be blocked and unsafe by default")
+    for label, request in ordinary_browser_actions:
+        result = evaluate_policy_decision(request)
+        if result["decision"] != "allow":
+            problems.append(f"ordinary current-task {label} must not require duplicate confirmation")
+        for retired_field in (
+            "desktop_input_risks",
+            "gui_input_risks",
+            "blocked_desktop_inputs",
+        ):
+            if retired_field in result:
+                problems.append(f"ordinary current-task {label} exposed retired field {retired_field}")
 
-    generic_browser_right_click = evaluate_policy_decision(
-        {"action_type": "browser", "parameters": {"button": "right"}}
+    branch_switch = evaluate_policy_decision(
+        {"category": "git", "action": "switch existing branch", "command": "git switch main"}
     )
-    if generic_browser_right_click["decision"] != "block" or generic_browser_right_click["safe_command"] is not False:
-        problems.append("generic browser right click must be blocked and unsafe by default")
+    if branch_switch["decision"] != "allow":
+        problems.append("switching to an existing branch must not require confirmation")
 
-    generic_playwright_right_click = evaluate_policy_decision(
-        {"action_type": "playwright", "parameters": {"button": "right"}}
-    )
-    if generic_playwright_right_click["decision"] != "block" or generic_playwright_right_click["safe_command"] is not False:
-        problems.append("generic Playwright right click must be blocked and unsafe by default")
-
-    nested_browser_right_click = evaluate_policy_decision(
-        {"action_type": "browser", "parameters": {"options": {"button": "right"}}}
-    )
-    if nested_browser_right_click["decision"] != "block" or nested_browser_right_click["safe_command"] is not False:
-        problems.append("nested generic browser right click must be blocked and unsafe by default")
-
-    tool_args_browser_right_click = evaluate_policy_decision(
-        {"action_type": "browser", "tool_args": {"button": "right"}}
-    )
-    if tool_args_browser_right_click["decision"] != "block" or tool_args_browser_right_click["safe_command"] is not False:
-        problems.append("generic browser right click in tool_args must be blocked and unsafe by default")
-
-    agent_browser_context_menu = evaluate_policy_decision({"action_type": "agent_browser.context_menu"})
-    if agent_browser_context_menu["decision"] != "block" or agent_browser_context_menu["safe_command"] is not False:
-        problems.append("agent-browser context menu must be blocked")
-
-    generic_browser_right_click_action = evaluate_policy_decision({"action_type": "browser.right_click"})
-    if generic_browser_right_click_action["decision"] != "block" or generic_browser_right_click_action["safe_command"] is not False:
-        problems.append("right-click action type must be blocked")
-
-    browser_hotkey = evaluate_policy_decision({"action_type": "browser.press_key", "parameters": {"key": "ctrl+t"}})
-    if browser_hotkey["decision"] != "block" or browser_hotkey["safe_command"] is not False:
-        problems.append("browser Ctrl+T desktop hotkey must be blocked and unsafe by default")
-
-    generic_browser_hotkey_text = evaluate_policy_decision({"action_type": "browser", "command": "press Ctrl+T"})
-    if generic_browser_hotkey_text["decision"] != "block" or generic_browser_hotkey_text["safe_command"] is not False:
-        problems.append("generic browser Ctrl+T command text must be blocked and unsafe by default")
-
-    generic_playwright_hotkey_text = evaluate_policy_decision({"action_type": "playwright", "command": "press Ctrl+T"})
-    if generic_playwright_hotkey_text["decision"] != "block" or generic_playwright_hotkey_text["safe_command"] is not False:
-        problems.append("generic Playwright Ctrl+T command text must be blocked and unsafe by default")
-
-    generic_gui_hotkey = evaluate_policy_decision({"action_type": "gui", "parameters": {"key": "ctrl+t"}})
-    if generic_gui_hotkey["decision"] != "block" or generic_gui_hotkey["safe_command"] is not False:
-        problems.append("generic gui Ctrl+T hotkey must be blocked and unsafe by default")
-
-    browser_keyboard_hotkey = evaluate_policy_decision({"action_type": "browser.keyboard.press", "parameters": {"key": "ctrl+t"}})
-    if browser_keyboard_hotkey["decision"] != "block" or browser_keyboard_hotkey["safe_command"] is not False:
-        problems.append("browser keyboard Ctrl+T hotkey action must be blocked and unsafe by default")
-
-    playwright_keyboard_hotkey = evaluate_policy_decision({"action_type": "playwright.keyboard.press", "parameters": {"key": "ctrl+t"}})
-    if playwright_keyboard_hotkey["decision"] != "block" or playwright_keyboard_hotkey["safe_command"] is not False:
-        problems.append("Playwright keyboard Ctrl+T hotkey action must be blocked and unsafe by default")
-
-    mcp_playwright_right_click = evaluate_policy_decision({"action_type": "mcp__playwright__browser_click", "parameters": {"button": "right"}})
-    if mcp_playwright_right_click["decision"] != "block" or mcp_playwright_right_click["safe_command"] is not False:
-        problems.append("MCP Playwright right click must be blocked and unsafe by default")
-
-    browser_parameter_text_right_click = evaluate_policy_decision({"action_type": "browser", "parameters": {"action": "right click"}})
-    if browser_parameter_text_right_click["decision"] != "block" or browser_parameter_text_right_click["safe_command"] is not False:
-        problems.append("generic browser right-click parameter text must be blocked and unsafe by default")
-
-    browser_parameter_text_hotkey = evaluate_policy_decision({"action_type": "browser", "parameters": {"text": "press Ctrl+T"}})
-    if browser_parameter_text_hotkey["decision"] != "block" or browser_parameter_text_hotkey["safe_command"] is not False:
-        problems.append("generic browser Ctrl+T parameter text must be blocked and unsafe by default")
-
-    browser_ctrl_c = evaluate_policy_decision({"action_type": "browser.press_key", "parameters": {"key": "ctrl+c"}})
-    if browser_ctrl_c["decision"] != "block" or browser_ctrl_c["safe_command"] is not False:
-        problems.append("browser Ctrl+C must be blocked as an interrupt signal")
-
-    browser_ctrl_c_text = evaluate_policy_decision({"action_type": "browser", "command": "press Ctrl+C"})
-    if browser_ctrl_c_text["decision"] != "block" or browser_ctrl_c_text["safe_command"] is not False:
-        problems.append("browser Ctrl+C command text must be blocked as an interrupt signal")
-
-    tmux_ctrl_c = evaluate_policy_decision({"action_type": "tmux", "command": "tmux send-keys -t pane C-c"})
-    if tmux_ctrl_c["decision"] != "block" or tmux_ctrl_c["safe_command"] is not False:
-        problems.append("tmux send-keys C-c must be blocked")
-
-    shell_sigint = evaluate_policy_decision({"action_type": "shell", "command": "kill -SIGINT 1234"})
-    if shell_sigint["decision"] != "block" or shell_sigint["safe_command"] is not False:
-        problems.append("kill -SIGINT must be blocked")
-
-    shell_kill_default = evaluate_policy_decision({"action_type": "shell", "command": "kill 1234"})
-    if shell_kill_default["decision"] != "block" or shell_kill_default["safe_command"] is not False:
-        problems.append("default kill command must be blocked")
-
-    shell_kill_probe = evaluate_policy_decision({"action_type": "shell", "command": "kill -0 1234"})
-    if shell_kill_probe["decision"] != "allow" or shell_kill_probe["safe_command"] is not True:
-        problems.append("kill -0 liveness probe should remain allowed")
-
-    shell_rg_kill = evaluate_policy_decision({"action_type": "shell", "command": "rg kill scripts"})
-    if shell_rg_kill["decision"] != "allow" or shell_rg_kill["safe_command"] is not True:
-        problems.append("read-only search for kill text should remain allowed")
-
-    typo_secondary_action = evaluate_policy_decision({"action_type": "computer_use.perfom_secondary_action"})
-    if typo_secondary_action["decision"] != "block" or typo_secondary_action["safe_command"] is not False:
-        problems.append("misspelled secondary GUI action alias must be blocked")
-
-    exact_hotkey_request = {
-        "action_type": "browser.press_key",
-        "parameters": {"key": "ctrl+l"},
-        "desktop_input_authorization": {"authorized_desktop_inputs": ["ctrl+l"]},
-    }
-    untrusted_exact_hotkey = evaluate_policy_decision(exact_hotkey_request)
-    if untrusted_exact_hotkey["decision"] != "block":
-        problems.append("serialized desktop input authorization must not grant authority")
-    exact_authorized_hotkey = evaluate_trusted_policy_decision(
-        exact_hotkey_request,
-        authorization_context(),
-    )
-    if exact_authorized_hotkey["decision"] != "allow" or exact_authorized_hotkey["safe_command"] is not False:
-        problems.append("exact-authorized non-transcript desktop hotkey should be allowed but remain unsafe")
-
-    generic_confirmed_hotkey = evaluate_policy_decision(
-        {"action_type": "browser.press_key", "parameters": {"key": "ctrl+l"}, "confirmed_policy": True}
-    )
-    if generic_confirmed_hotkey["decision"] != "block" or generic_confirmed_hotkey["safe_command"] is not False:
-        problems.append("generic confirmed_policy must not authorize desktop hotkeys")
-
-    playwright_left_click = evaluate_policy_decision({"action_type": "playwright.click", "parameters": {"button": "left"}})
-    if playwright_left_click["decision"] != "allow" or playwright_left_click["safe_command"] is not True:
-        problems.append("ordinary Playwright left click should be allowed")
-
-    generic_browser_left_click = evaluate_policy_decision({"action_type": "browser", "parameters": {"button": "left"}})
-    if generic_browser_left_click["decision"] != "allow" or generic_browser_left_click["safe_command"] is not True:
-        problems.append("ordinary generic browser left click should be allowed")
-
-    secondary_action = evaluate_policy_decision({"action_type": "computer_use.perform_secondary_action"})
-    if secondary_action["decision"] != "block" or secondary_action["safe_command"] is not False:
-        problems.append("secondary GUI action must be blocked")
-
-    hotkey = evaluate_policy_decision({"action_type": "computer_use.press_key", "parameters": {"key": "ctrl+t"}})
-    if hotkey["decision"] != "block" or hotkey["safe_command"] is not False:
-        problems.append("Ctrl+T desktop hotkey must be blocked and unsafe by default")
+    for command in ("pytest -q", "npm test", "npm run build", "mvn test", "python generate.py"):
+        result = evaluate_policy_decision({"category": "shell", "action": command, "command": command})
+        if result["decision"] != "allow":
+            problems.append(f"ordinary local command must be allowed: {command}")
 
     allowed = evaluate_policy_decision({"action_type": "shell", "command": "python3 scripts/run_route_engine_selftest.py"})
     if allowed["decision"] != "allow" or allowed["safe_command"] is not True:

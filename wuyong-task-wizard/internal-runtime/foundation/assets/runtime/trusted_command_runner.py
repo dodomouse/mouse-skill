@@ -1,4 +1,7 @@
-"""Execute verification commands and mint same-process opaque capabilities."""
+"""Execute bounded verification commands and capture integrity-bound evidence.
+
+The serialized command result and evidence digest are the Verification Gate inputs.
+"""
 
 from __future__ import annotations
 
@@ -7,77 +10,31 @@ import hashlib
 import json
 import locale
 import os
-import bounded_subprocess
-import secure_evidence_file
 import uuid
-import weakref
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+
+import bounded_subprocess
+import secure_evidence_file
 
 
 PRODUCER = "wuyong-runtime-foundation-trusted-runner"
 SHA256_HEX_LENGTH = 64
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 MAX_TIMEOUT_SECONDS = 3600.0
-_CONSTRUCTOR_SENTINEL = object()
 
 
 class TrustedRunnerError(ValueError):
     """Base trusted runner error."""
 
 
-class CapabilityUnavailableError(TrustedRunnerError):
-    """The live host capability is missing or belongs to another session."""
-
-
-class CapabilitySecurityError(TrustedRunnerError):
-    """The live result or its evidence was changed after execution."""
-
-
-class _TrustedRunCapability:
-    __slots__ = ("__weakref__",)
-
-    def __new__(cls, sentinel: object = None) -> "_TrustedRunCapability":
-        if sentinel is not _CONSTRUCTOR_SENTINEL:
-            raise TypeError("trusted run capabilities are created only by the host runner")
-        return super().__new__(cls)
-
-    def __reduce__(self) -> Any:
-        raise TypeError("trusted run capabilities cannot be serialized")
-
-    def __repr__(self) -> str:
-        return "<opaque trusted-run capability>"
-
-
-@dataclass(frozen=True)
-class _RunRecord:
-    verification_context_sha256: str
-    command_id: str
-    command: tuple[str, ...]
-    returncode: int
-    output_captured: bool
-    output_truncated: bool
-    output_encoding: str | None
-    oracle_status: str
-    oracle_type: str
-    evidence_id: str
-    evidence_reference: str
-    evidence_sha256: str
-
-
 @dataclass(frozen=True)
 class TrustedRunResult:
-    """Serializable result fragments plus a non-serializable live capability."""
+    """Serializable command result and digest-bound evidence."""
 
-    capability: object
     command_result: dict[str, Any]
     evidence: dict[str, str]
-
-
-_LIVE_RUNS: weakref.WeakKeyDictionary[object, _RunRecord] = (
-    weakref.WeakKeyDictionary()
-)
 
 
 def canonical_json_sha256(payload: Any) -> str:
@@ -99,7 +56,12 @@ def file_sha256(path: Path | str) -> str:
 
 
 def verification_context_sha256(payload: Mapping[str, Any]) -> str:
-    """Bind a live execution to acceptance and the audited Scope Lock context."""
+    """Bind execution to final acceptance and authoritative Git scope facts.
+
+    Initial path guesses and pre-write authorization artifacts are deliberately not
+    part of this digest.  Verification binds to the final actual diff, no-touch
+    boundary, baseline record, and post-execution change classification.
+    """
 
     criteria: list[dict[str, Any]] = []
     raw_criteria = payload.get("acceptance_criteria")
@@ -142,57 +104,19 @@ def verification_context_sha256(payload: Mapping[str, Any]) -> str:
             "acceptance_criteria": criteria,
             "repository_root": str(payload.get("repository_root") or ""),
             "scope_session_id": str(payload.get("scope_session_id") or ""),
-            "scope_contract_sha256": str(
-                payload.get("scope_contract_sha256") or ""
-            ),
+            "scope_contract_sha256": str(payload.get("scope_contract_sha256") or ""),
             "baseline_head_sha": str(payload.get("baseline_head_sha") or ""),
             "baseline_dirty_snapshot_hash": str(
                 payload.get("baseline_dirty_snapshot_hash") or ""
             ),
             "actual_diff_source": str(payload.get("actual_diff_source") or ""),
             "task_diff_sha256": str(payload.get("task_diff_sha256") or ""),
-            "actual_changed_files": list(
-                payload.get("actual_changed_files") or []
-            ),
-            "claimed_changed_files": list(
-                payload.get("claimed_changed_files") or []
-            ),
-            "allowed_paths": list(payload.get("allowed_paths") or []),
-            "expected_write_paths": list(
-                payload.get("expected_write_paths") or []
-            ),
-            "expected_write_roots": list(
-                payload.get("expected_write_roots") or []
-            ),
+            "actual_changed_files": list(payload.get("actual_changed_files") or []),
             "no_touch": list(payload.get("no_touch") or []),
             "preexisting_dirty_files": list(
                 payload.get("preexisting_dirty_files") or []
             ),
-            "authorized_dirty_files": list(
-                payload.get("authorized_dirty_files") or []
-            ),
-            "authorized_dirty_file_reason": payload.get(
-                "authorized_dirty_file_reason"
-            )
-            or {},
-            "authorized_scope_expansions": list(
-                payload.get("authorized_scope_expansions") or []
-            ),
-            "scope_expansion_authorizations": list(
-                payload.get("scope_expansion_authorizations") or []
-            ),
             "change_scope_map": list(payload.get("change_scope_map") or []),
-            "change_budget": payload.get("change_budget") or {},
-            "path_authorizations": list(
-                payload.get("path_authorizations") or []
-            ),
-            "path_authorization_records": list(
-                payload.get("path_authorization_records") or []
-            ),
-            "dirty_patch_preservation": payload.get(
-                "dirty_patch_preservation"
-            )
-            or {},
             "renamed_files": list(payload.get("renamed_files") or []),
             "case_sensitive": payload.get("case_sensitive", True),
         }
@@ -252,8 +176,6 @@ def _write_unique_evidence(
     command_id: str,
     payload: bytes,
 ) -> Path:
-    """Create a context-bound evidence file without overwriting prior runs."""
-
     command_hash = hashlib.sha256(command_id.encode("utf-8")).hexdigest()[:16]
     for _ in range(10):
         name = f"{context_sha256[:16]}-{command_hash}-{uuid.uuid4().hex}.log"
@@ -282,8 +204,6 @@ def _write_unique_evidence(
 
 
 def _decode_output(output: bytes) -> tuple[str | None, str | None]:
-    """Strictly decode UTF-8, then the single bounded host-codepage fallback."""
-
     try:
         return output.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
@@ -301,17 +221,23 @@ def _decode_output(output: bytes) -> tuple[str | None, str | None]:
 
 
 def _oracle_result(
-    output: bytes, oracle: Mapping[str, Any] | None
+    output: bytes,
+    oracle: Mapping[str, Any] | None,
+    *,
+    returncode: int,
 ) -> tuple[str, str, str | None]:
-    """Evaluate an explicit deterministic oracle against strictly decoded output."""
-
     if not isinstance(oracle, Mapping):
         return "unverified", "", None
     oracle_type = str(oracle.get("type") or "").strip()
+    if oracle_type == "exit_code":
+        expected = oracle.get("expected", 0)
+        if isinstance(expected, bool) or not isinstance(expected, int):
+            return "unverified", oracle_type, None
+        return ("pass" if returncode == expected else "fail", oracle_type, None)
+
     text, output_encoding = _decode_output(output)
     if text is None:
         return "unverified", oracle_type, None
-
     if oracle_type == "output_contains":
         raw_required = oracle.get("all")
         required = [raw_required] if isinstance(raw_required, str) else list(raw_required or [])
@@ -325,14 +251,12 @@ def _oracle_result(
         ):
             return "unverified", oracle_type, output_encoding
         haystack = text.casefold() if ignore_case else text
-        required_comparands = [item.casefold() for item in required] if ignore_case else required
-        forbidden_comparands = [item.casefold() for item in forbidden] if ignore_case else forbidden
-        passed = all(item in haystack for item in required_comparands) and not any(
-            item in haystack for item in forbidden_comparands
+        required_values = [item.casefold() for item in required] if ignore_case else required
+        forbidden_values = [item.casefold() for item in forbidden] if ignore_case else forbidden
+        passed = all(item in haystack for item in required_values) and not any(
+            item in haystack for item in forbidden_values
         )
         return ("pass" if passed else "fail", oracle_type, output_encoding)
-
-
     if oracle_type == "json_equals":
         field = str(oracle.get("field") or "").strip()
         if not field or "expected" not in oracle:
@@ -350,7 +274,6 @@ def _oracle_result(
             oracle_type,
             output_encoding,
         )
-
     return "unverified", oracle_type, output_encoding
 
 
@@ -365,7 +288,7 @@ def run_trusted_command(
     oracle: Mapping[str, Any] | None = None,
     timeout_seconds: float = 300.0,
 ) -> TrustedRunResult:
-    """Execute argv and return a same-process Verification Gate capability."""
+    """Execute argv and return deterministic command/evidence records."""
 
     context_sha256 = _sha256(
         verification_context_sha256_value, "verification_context_sha256"
@@ -416,16 +339,19 @@ def run_trusted_command(
     elif truncated:
         marker = b"\ntrusted runner: output truncated\n"
         if len(stored_output) >= len(marker):
-            stored_output = stored_output[:-len(marker)] + marker
-    if truncated:
-        oracle_status = "unverified"
-        oracle_type = str((oracle or {}).get("type") or "").strip()
-        output_encoding = "undetermined"
-    else:
-        oracle_status, oracle_type, detected_encoding = _oracle_result(complete_output, oracle)
-        output_encoding = detected_encoding or "undetermined"
+            stored_output = stored_output[: -len(marker)] + marker
+
+    oracle_status, oracle_type, detected_encoding = _oracle_result(
+        complete_output,
+        oracle,
+        returncode=returncode,
+    )
+    output_encoding = detected_encoding or "undetermined"
     if timed_out or returncode != 0:
         oracle_status = "fail"
+    elif truncated and oracle_type != "exit_code":
+        # Output-dependent conclusions must be rerun when their evidence was cut.
+        oracle_status = "unverified"
 
     evidence_path = _write_unique_evidence(
         resolved_evidence_root,
@@ -434,25 +360,7 @@ def run_trusted_command(
         stored_output,
     )
     evidence_sha256 = file_sha256(evidence_path)
-
-    capability = _TrustedRunCapability(_CONSTRUCTOR_SENTINEL)
-    record = _RunRecord(
-        verification_context_sha256=context_sha256,
-        command_id=normalized_command_id,
-        command=tuple(argv),
-        returncode=returncode,
-        output_captured=not truncated,
-        output_truncated=truncated,
-        output_encoding=output_encoding,
-        oracle_status=oracle_status,
-        oracle_type=oracle_type,
-        evidence_id=normalized_evidence_id,
-        evidence_reference=str(evidence_path),
-        evidence_sha256=evidence_sha256,
-    )
-    _LIVE_RUNS[capability] = record
     return TrustedRunResult(
-        capability=capability,
         command_result={
             "id": normalized_command_id,
             "command": argv,
@@ -463,6 +371,11 @@ def run_trusted_command(
             "oracle_status": oracle_status,
             "oracle_type": oracle_type,
             "timed_out": timed_out,
+            "diagnostics": (
+                ["output_truncated_but_exit_code_oracle_authoritative"]
+                if truncated and oracle_status == "pass" and oracle_type == "exit_code"
+                else []
+            ),
         },
         evidence={
             "id": normalized_evidence_id,
@@ -472,90 +385,3 @@ def run_trusted_command(
             "sha256": evidence_sha256,
         },
     )
-
-
-def verify_trusted_run_capability(
-    capability: object,
-    *,
-    expected_verification_context_sha256: str,
-    command_id: str,
-    command: Any,
-    returncode: Any,
-    output_captured: Any,
-    output_truncated: Any,
-    output_encoding: Any,
-    oracle_status: Any,
-    oracle_type: Any,
-    evidence_items: list[Mapping[str, Any]],
-) -> dict[str, Any]:
-    """Consume only a live capability registered by this module instance."""
-
-    try:
-        record = _LIVE_RUNS.get(capability)
-    except TypeError as exc:
-        raise CapabilityUnavailableError(
-            "trusted host capability is unavailable; rerun verification"
-        ) from exc
-    if record is None:
-        raise CapabilityUnavailableError(
-            "trusted host capability is unavailable; rerun verification"
-        )
-    expected_context = _sha256(
-        expected_verification_context_sha256,
-        "expected_verification_context_sha256",
-    )
-    supplied_command = _argv(command)
-    supplied_evidence = [item for item in evidence_items if isinstance(item, Mapping)]
-    expected_evidence = {
-        "id": record.evidence_id,
-        "source_type": "command_output",
-        "command_id": record.command_id,
-        "reference": record.evidence_reference,
-        "sha256": record.evidence_sha256,
-    }
-    mismatches: list[str] = []
-    if record.verification_context_sha256 != expected_context:
-        mismatches.append("verification context")
-    if record.command_id != command_id:
-        mismatches.append("command_id")
-    if list(record.command) != supplied_command:
-        mismatches.append("command")
-    if record.returncode != returncode:
-        mismatches.append("returncode")
-    if record.output_captured is not output_captured:
-        mismatches.append("output_captured")
-    if record.output_truncated is not output_truncated:
-        mismatches.append("output_truncated")
-    if record.output_encoding != output_encoding:
-        mismatches.append("output_encoding")
-    if record.oracle_status != oracle_status:
-        mismatches.append("oracle_status")
-    if record.oracle_type != oracle_type:
-        mismatches.append("oracle_type")
-    if supplied_evidence != [expected_evidence]:
-        mismatches.append("evidence")
-    evidence_path = Path(record.evidence_reference)
-    if not evidence_path.is_file() or file_sha256(evidence_path) != record.evidence_sha256:
-        mismatches.append("evidence content")
-    if mismatches:
-        raise CapabilitySecurityError(
-            f"trusted run capability mismatch: {', '.join(mismatches)}"
-        )
-    return {
-        "producer": PRODUCER,
-        "command_id": record.command_id,
-        "command": list(record.command),
-        "returncode": record.returncode,
-        "output_captured": record.output_captured,
-        "output_truncated": record.output_truncated,
-        "output_encoding": record.output_encoding,
-        "oracle_status": record.oracle_status,
-        "oracle_type": record.oracle_type,
-        "evidence": [
-            {
-                "evidence_id": record.evidence_id,
-                "reference": record.evidence_reference,
-                "sha256": record.evidence_sha256,
-            }
-        ],
-    }

@@ -819,7 +819,7 @@ def _state_identity(
     payload: dict[str, Any],
     binding: dict[str, str],
 ) -> None:
-    for field in ("workflow_id", "run_id", "slice_id"):
+    for field in ("workflow_id", "run_id"):
         value = payload.get(field)
         if not isinstance(value, str) or not SAFE_IDENTIFIER_PATTERN.fullmatch(value):
             raise CheckpointBlockedError(
@@ -828,6 +828,62 @@ def _state_identity(
         if value != binding[field]:
             raise CheckpointBlockedError(
                 f"workflow state {field} conflicts with workflow binding"
+            )
+    if payload.get("schema_version") != "gpt56-runtime-v1":
+        value = payload.get("slice_id")
+        if not isinstance(value, str) or not SAFE_IDENTIFIER_PATTERN.fullmatch(value):
+            raise CheckpointBlockedError(
+                "legacy workflow state slice_id must be a safe 1-128 character identifier"
+            )
+        if value != binding["slice_id"]:
+            raise CheckpointBlockedError(
+                "legacy workflow state slice_id conflicts with workflow binding"
+            )
+        return
+
+    admission_id = payload.get("admission_id")
+    if admission_id != binding["slice_id"]:
+        raise CheckpointBlockedError(
+            "canonical workflow state admission_id conflicts with workflow binding slice_id"
+        )
+    snapshot_binding = payload.get("snapshot_binding")
+    if not isinstance(snapshot_binding, dict):
+        raise CheckpointBlockedError(
+            "canonical workflow state snapshot_binding must be an object"
+        )
+    if "slice_id" in snapshot_binding and snapshot_binding.get("slice_id") != binding["slice_id"]:
+        raise CheckpointBlockedError(
+            "canonical workflow state snapshot_binding.slice_id conflicts with workflow binding"
+        )
+    units = payload.get("work_units")
+    if not isinstance(units, list) or not units:
+        raise CheckpointBlockedError("canonical workflow state work_units must be non-empty")
+    work_unit_ids = {
+        str(unit.get("work_unit_id"))
+        for unit in units
+        if isinstance(unit, dict) and isinstance(unit.get("work_unit_id"), str)
+    }
+    if len(work_unit_ids) != len(units) or any(
+        not SAFE_IDENTIFIER_PATTERN.fullmatch(identifier)
+        for identifier in work_unit_ids
+    ):
+        raise CheckpointBlockedError(
+            "canonical workflow state work-unit identities are invalid"
+        )
+    for field in ("work_unit_id", "active_work_unit_id"):
+        if field in snapshot_binding and snapshot_binding.get(field) not in work_unit_ids:
+            raise CheckpointBlockedError(
+                f"canonical workflow state snapshot_binding.{field} is not a bound work unit"
+            )
+    if "work_unit_ids" in snapshot_binding:
+        bound_units = snapshot_binding.get("work_unit_ids")
+        if (
+            not isinstance(bound_units, list)
+            or not bound_units
+            or any(not isinstance(item, str) or item not in work_unit_ids for item in bound_units)
+        ):
+            raise CheckpointBlockedError(
+                "canonical workflow state snapshot_binding.work_unit_ids are not bound work units"
             )
 
 
@@ -1080,7 +1136,7 @@ def checkpoint(
         safe_project_slug,
         safe_task_id,
     )
-    checkpoint_authorization = snapshot_engine.authorize_managed_checkpoint(
+    persistence_binding = snapshot_engine.bind_managed_checkpoint(
         route,
         admission,
         project_slug=safe_project_slug,
@@ -1103,7 +1159,7 @@ def checkpoint(
             safe_project_slug,
             safe_task_id,
             candidate,
-            authorization=checkpoint_authorization,
+            authorization=persistence_binding,
             create=True,
         )
     else:
@@ -1118,7 +1174,7 @@ def checkpoint(
             safe_project_slug,
             safe_task_id,
             candidate,
-            authorization=checkpoint_authorization,
+            authorization=persistence_binding,
             expected_revision=expected_revision,
             expected_digest=expected_digest,
         )

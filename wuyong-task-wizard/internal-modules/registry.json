@@ -38,6 +38,8 @@
                                           "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/page-observation.md"
                                       ],
                         "scripts":  [
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/chrome_access.py",
+                                        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/chrome_conservative_gate_selftest.py",
                                         "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/linux/self-test.sh",
                                         "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/macos/self-test.sh",
                                         "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.ps1",
@@ -272,7 +274,7 @@
                     {
                         "module_id":  "wuyong-task-init",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "0.3",
+                        "version":  "0.5",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-task-init",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-task-init/module.capability.json",

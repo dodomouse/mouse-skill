@@ -32,20 +32,16 @@ publish_requires_explicit_authorization: true
 理解目标 → 建立最小写入边界 → 原生执行 → 真实验证 → 简短报告
 ```
 
-写入由 `internal-runtime/scope-lock/` 基于真实 Git diff 提供 Dirty Patch、路径、`no_touch`、
-rename、ignored file 和 Changed File claim 保护。高风险动作由
+写入由 `internal-runtime/scope-lock/` 记录真实工作区 baseline，并在最终基于 actual Git diff
+检查 `no_touch`、仓库边界和无关范围漂移；它不审批每个文件，也不为 Dirty Patch 或必要支持
+文件要求 waiver/expansion。高风险动作由
 `internal-modules/wuyong-policy-enforcer/` 决定；完成状态由
 `internal-modules/wuyong-verification-gate/` 决定。
 
 只有显式 workflow/bounded recovery/persistence、跨会话恢复，或多个需要协调的真实独立
-work units 才准入 `wuyong-workflow-runtime` 与 Task Context。Managed Runtime 固定保留 CAS、
-lease、path conflict、failure fingerprint、unknown outcome reconciliation、artifact links 和：
-
-```yaml
-max_iterations: 10
-same_failure_limit: 3
-no_progress_limit: 2
-```
+work units 才准入 `wuyong-workflow-runtime` 与 Task Context。Managed Runtime 保留 CAS、lease、
+path conflict、failure fingerprint、unknown outcome reconciliation 和 artifact links。迭代、同一失败
+与无进展计数只触发 re-plan/补证据；普通本地可逆任务不会因固定次数硬停。
 
 ## 遗留输入
 

@@ -10,6 +10,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -118,6 +119,62 @@ class RuntimeSchemaProjectionTests(unittest.TestCase):
         validate("workflow-state.schema.json", state)
         return state
 
+    def rewrite_state(self, state_path: Path, state: dict) -> None:
+        state["state_digest"] = ORCH._state_digest(state)
+        write_json(state_path, state)
+
+    def expire_lease(self, state: dict) -> None:
+        now = datetime.now(timezone.utc)
+        acquired = ORCH._lease_timestamp(now - timedelta(hours=2))
+        updated = ORCH._lease_timestamp(now - timedelta(hours=1, minutes=30))
+        expires = ORCH._lease_timestamp(now - timedelta(hours=1))
+        lease = state["lease"]
+        lease["acquired_at"] = acquired
+        lease["updated_at"] = updated
+        lease["expires_at"] = expires
+        lease["lease_id"] = ORCH.sha256_payload(
+            [state["workflow_id"], state["run_id"], state["implementation_root"], acquired]
+        )
+
+    def test_lease_is_schema_required_and_load_rejects_invalid_or_inactive(self) -> None:
+        state_path = self.initialize("wf-lease-required", "run-lease-required")
+        state = ORCH.load_state(state_path)
+        without_lease = dict(state)
+        without_lease.pop("lease")
+        errors = list(Draft202012Validator(load_schema("workflow-state.schema.json")).iter_errors(without_lease))
+        self.assertTrue(any(error.validator == "required" for error in errors))
+
+        for mode in ("missing", "malformed", "expired", "released"):
+            with self.subTest(mode=mode):
+                state_path = self.initialize(f"wf-{mode}", f"run-{mode}")
+                state = ORCH.load_state(state_path)
+                if mode == "missing":
+                    state.pop("lease")
+                elif mode == "malformed":
+                    state["lease"].pop("holder_identity")
+                elif mode == "expired":
+                    self.expire_lease(state)
+                else:
+                    state["lease"]["status"] = "released"
+                self.rewrite_state(state_path, state)
+                with self.assertRaisesRegex(ValueError, "workflow lease"):
+                    ORCH.load_state(state_path)
+
+    def test_expired_lease_requires_cas_bound_reacquire_operation(self) -> None:
+        state_path = self.initialize("wf-reacquire", "run-reacquire")
+        state = ORCH.load_state(state_path)
+        self.expire_lease(state)
+        self.rewrite_state(state_path, state)
+        with self.assertRaisesRegex(ValueError, "CAS revision mismatch"):
+            ORCH.reacquire_workflow_lease(state_path, 99)
+        recovered = ORCH.reacquire_workflow_lease(state_path, 0)
+        self.assertEqual(recovered["status"], "workflow_lease_reacquired")
+        self.assertEqual(recovered["revision"], 1)
+        active = ORCH.load_state(state_path)
+        self.assertEqual(active["lease"]["status"], "active")
+        with self.assertRaisesRegex(ValueError, "still active"):
+            ORCH.reacquire_workflow_lease(state_path, 1)
+
     def test_real_lifecycle_outputs_match_canonical_schemas(self) -> None:
         state_path = self.initialize()
         self.validate_state(state_path)
@@ -219,6 +276,15 @@ class RuntimeSchemaProjectionTests(unittest.TestCase):
         self.assertEqual(bound["status"], "bounded_recovery_bound", bound)
         state = self.validate_state(state_path)
         self.assertEqual(state["bounded_recovery"]["max_iterations"], 10)
+        self.assertEqual(
+            state["bounded_recovery"]["threshold_semantics"],
+            "advisory-recovery-signals",
+        )
+        self.assertIsNone(state["bounded_recovery"]["user_iteration_budget"])
+        self.assertIn(
+            "unknown-non-idempotent-external-outcome",
+            state["bounded_recovery"]["hard_stop_conditions"],
+        )
         self.assertEqual(hashlib.sha256(bounded_path.read_bytes()).hexdigest(), state["bounded_recovery"]["state_sha256"])
 
     @staticmethod

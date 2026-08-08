@@ -22,7 +22,7 @@
 
 ## 目标知识库配置
 
-从 `templates/target-kb-config-template.yml` 复制配置草案到用户授权的目标知识库或任务 proposal 中，填写：
+分析请求可以只生成配置草案。用户明确要求初始化、生成、更新或维护知识库时，当前任务直接授权项目内知识库写入；优先使用项目配置或唯一现有 manifest/config，没有候选时由 `scripts/business_kb_bootstrap.py` 初始化 `.business-map`，无需第二次确认。配置包含：
 
 - `target_kb.root`
 - source registry、claim map、ontology、nodes、edges、graph manifest 路径
@@ -30,16 +30,18 @@
 - public / internal / raw artifact policy
 - 业务对象、产品、服务、软件、设备、流程、场景、外部对象和文档类型范围
 
-没有 `target_kb.root` 时，本 skill 只输出 plan / proposal，不扫描或写入外部知识库。
+仓库外 root 只有在用户当前请求给出目标路径时才能使用；多个同等可信 root 无法自动判断时才询问。缺 source registry、ontology 或 graph manifest 时自动创建兼容的最小空结构，不虚构 source 或 claim。
+
+Bootstrap 固定创建 14 个 canonical 空结构/manifest/index 文件，逐文件 exclusive-create、不覆盖既有内容；同一进程发生异常时只回滚本次新建文件。Task Init 再以项目级 transaction 编排这些产物。进程崩溃仍可能留下可识别的部分 bootstrap，下一次运行会保留并补齐；这不是虚假的全文件系统原子提交。
 
 ## 典型任务命令
 
 ```text
 使用 $wuyong-task-wizard，任务：维护一个业务知识库，使用 wuyong-business-map 只读检查 source / claim / graph。
 
-使用 $wuyong-task-wizard，任务：把这批公开资料入库到目标业务知识库，先生成 proposal，不直接写。
+使用 $wuyong-task-wizard，任务：把这批公开资料入库到当前项目业务知识库，自动初始化缺失的 registry 和 ontology。
 
-使用 $wuyong-task-wizard，任务：刷新目标业务知识库的知识图谱，先 plan-only，输出 validation report。
+使用 $wuyong-task-wizard，任务：刷新目标业务知识库的知识图谱并运行 validation。
 
 使用 $wuyong-task-wizard，任务：基于目标知识库生成一份内部培训文档草稿，要求列出 source_id 和 claim_id。
 ```
@@ -47,6 +49,7 @@
 ## 最低验证命令
 
 ```bash
+python3 wuyong-business-map/scripts/business_kb_bootstrap.py --repository-root . --format json
 python3 wuyong-business-map/scripts/business_kb_validate.py --kb-root wuyong-business-map/selftests/fixtures/minimal-business-kb --format json
 bash wuyong-business-map/selftests/run-selftest.sh
 ```
@@ -60,7 +63,7 @@ powershell -ExecutionPolicy Bypass -File wuyong-business-map\selftests\run-selft
 
 ## 输出边界
 
-- 默认输出 plan、proposal、validation report 或 patch plan。
+- 分析/建议请求默认输出 proposal；明确初始化/更新/维护任务直接写入已解析的项目内知识库。
 - 公开输出不能使用 internal_only / restricted source。
 - 参数、能力、兼容性、限制、成本和承诺必须能追溯到 source_id。
 - 静态代码证据不能写成 runtime_verified。

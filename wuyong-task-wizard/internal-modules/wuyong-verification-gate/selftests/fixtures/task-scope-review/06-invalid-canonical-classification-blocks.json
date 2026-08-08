@@ -1,0 +1,15 @@
+{
+  "fixture_id": "invalid-canonical-classification-blocks",
+  "input": {
+    "scope_audit": {
+      "status": "in_scope",
+      "actual_changed_files": ["src/unrelated.py"],
+      "change_scope_map": [
+        {"file": "src/unrelated.py", "reason": "ordinary_source_is_fine"}
+      ]
+    },
+    "verification_audit": {"status": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "non_compliant", "pass_eligible": false}
+}

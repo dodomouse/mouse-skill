@@ -134,6 +134,12 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
         strategy = enriched["recovery_strategy"]
         self.assertEqual(strategy["mode"], "managed-bounded-autonomous")
         self.assertEqual(strategy["max_iterations"], 10)
+        self.assertEqual(strategy["threshold_semantics"], "advisory-recovery-signals")
+        self.assertIsNone(strategy["user_iteration_budget"])
+        self.assertIn(
+            "unknown-non-idempotent-external-outcome",
+            strategy["hard_stop_conditions"],
+        )
         self.assertTrue(strategy["default_continue"])
         self.assertFalse(strategy["automatic_execution"])
         self.assertEqual(strategy["execution_authority"], "wuyong-workflow-runtime")
@@ -181,6 +187,7 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
             "max_iterations",
             "no_progress_limit",
             "same_failure_limit",
+            "user_iteration_budget",
             "loop_depth",
         ):
             self.assertIn(field, properties)
@@ -228,7 +235,7 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
                 self.assertEqual(decision["status"], "not-recoverable")
                 self.assertFalse(decision["replay_allowed"])
 
-    def test_unknown_failure_class_and_non_idempotent_failure_fail_closed(self):
+    def test_unknown_failure_class_blocks_but_known_local_non_idempotent_replans(self):
         unknown = bridge.classify_recovery_failure(
             {
                 "attempt_outcome": "failed",
@@ -247,8 +254,12 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
                 "side_effect_class": "non-idempotent",
             }
         )
-        self.assertEqual(non_idempotent["status"], "not-recoverable")
-        self.assertFalse(non_idempotent["replay_allowed"])
+        self.assertEqual(non_idempotent["status"], "recoverable")
+        self.assertTrue(non_idempotent["replay_allowed"])
+        self.assertEqual(
+            non_idempotent["next_action"],
+            "change-hypothesis-and-replan-known-local-failure",
+        )
 
     def test_blocked_admission_does_not_rewrite_base_route(self):
         blocked_contract = contract()

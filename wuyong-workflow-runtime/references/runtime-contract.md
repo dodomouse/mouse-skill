@@ -18,15 +18,19 @@ no_touch: []
 work_units: []
 ```
 
-固定恢复限制与发布策略可以显式写入，但只能是：
+恢复阈值是 advisory signals；发布策略保持确定性：
 
 ```yaml
 max_iterations: 10
 same_failure_limit: 3
 no_progress_limit: 2
+threshold_semantics: advisory-recovery-signals
+user_iteration_budget: null
 auto_commit_policy: forbidden
 auto_push_policy: forbidden
 ```
+
+只有 `user_iteration_budget` 或其他用户显式 budget 才是硬预算。`10/3/2` 分别触发 summarize-and-continue、change-hypothesis 和 replan/gather-evidence，不构成普通本地工程任务的终止条件。
 
 每个 `work_units[]` 必须包含：
 
@@ -84,6 +88,11 @@ Absolute, UNC, drive-prefixed, URI-like, backslash, NUL, and traversal paths fai
 ## Persistence
 
 Workflow state 位于项目内 `ARTIFACT_ROOT/aiskill-runtime`。状态写入使用 canonical path、锁、atomic replace、revision CAS、digest 与 Artifact integrity 检查。Task Context 负责跨会话 canonical snapshot；Workflow Runtime 只保存 snapshot binding，不建立第二套恢复状态机。
+
+`lease` 是 workflow-state schema 的 required 字段。load/mutation 要求 active、未过期、
+identity/root 一致且 timestamp 单调；missing/malformed/expired/released 均拒绝。过期或已释放
+状态只能通过独立的 `reacquire-lease --expected-revision` 在 canonical lock 内重新获取，新 lease
+重新绑定 workflow/run/root，普通 save 不会补建或复活 lease。
 
 The canonical sibling lock is `workflow-state.json.update.lock`. Acquisition is
 non-blocking with a 30-second bound and validates descriptor/path identity,

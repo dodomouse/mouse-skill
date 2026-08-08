@@ -1,5 +1,7 @@
 # Verification Evidence
 
+`verification_generated_paths` is a non-source post-execution hint only. A source-code suffix is never auto-mapped from that serialized list; generated source needs an explicit `change_scope_map` classification with generator/artifact provenance and is re-audited by Scope.
+
 本目录保存 Wizard 的 Verification 执行合同与 evidence 数据合同，不定义独立认知方法或公开 Skill。
 
 生产入口：
@@ -11,13 +13,11 @@ python foundationctl.py verification run-and-evaluate \
   --cwd <repository>
 ```
 
-`repository_root` 由可信宿主单独提供，不属于 execution contract 的授权字段；canonical root 会绑定到同进程 opaque capability。入口只允许显式的仓库验证命令 profile，拒绝 shell、inline eval、meta-execution、Git 写入、发布/生产/凭据/系统配置和破坏性命令。
+`repository_root` 由调用入口单独提供，不属于 execution contract 的授权字段。入口只允许显式 argv 的仓库验证命令 profile，拒绝 shell 拼接、inline eval、meta-execution、Git 写入、发布/生产/凭据/系统配置和破坏性命令。
 
 该入口在同一受信任 Python 进程中严格校验 execution contract、执行 planned `argv`、采集完整输出、运行显式确定性 oracle、复验 evidence hash，并调用 Verification Gate。入口拒绝未知的顶层或 command 字段、`command` alias，以及调用方预填的 `command_results` 或 `evidence`。
 
-所有 canonical Verification `pass` 都必须收到同进程 Host Router 签发的 opaque route-admission capability，并同时携带与其 `primary_route_id`、policy version/digest、matched trigger、normalization source 和 instruction digest 精确匹配的 `independent_review_requirement` 投影；投影省略或不一致均为 `unverified`。`independent_review_required=true` 只能把 Host 的 `false` 升级为 `true`，`false` 或省略不能证明低风险。纯 JSON CLI 没有 Host capability 注入面，因此低风险和高风险路径都保持 `unverified`，不得 `pass`。
-
-当 effective requirement 为高风险时，canonical Gate 还必须收到由显式 `HostReviewRegistry`、已注册 `HostReviewVerifier`、非序列化 receipt 和真实 reviewer-owned Artifact 共同验证后签发的独立 Review capability；serialized review result、provenance 或 receipt 均不能自授权。
+canonical `run-and-evaluate` 自己运行命令、校验 evidence digest 并判定结果；CLI、Codex 与 Host adapter 使用相同结构化证据即可 `pass`。高风险分类会建议 fresh independent review；宿主不支持时使用 self review、targeted tests 和 residual-risk note。只有当前用户明确把独立 reviewer 设为验收条件时，缺失最终 Diff 上的 fresh review 才阻断完成。
 
 Direct Execution 不传 `--evidence-root`，入口使用系统临时目录，并在 Gate 判定和 hash 复验完成后删除 evidence。Scope Session 同样位于仓库外临时目录并在命令后审计时清理，不进入项目源码或 Git。
 
@@ -38,50 +38,20 @@ python foundationctl.py \
 核心约束：
 
 - 完成状态只能是 `pass | partial | blocked | unverified | waived_by_user`。
-- `pass` 同时要求整数 `returncode=0`、完整 `output_captured=true`、`output_truncated=false` 和由 runner 计算的 `oracle_status=pass`。
-- 只支持有界的 `output_contains` 与 `json_equals` oracle。`output_contains` 必须提供 required `all`，可提供 forbidden `none`，并通过 `ignore_case` 明确大小写规则。通用正则 oracle 被禁用，避免 ReDoS。
+- `pass` 要求整数 `returncode=0` 和有效 oracle。项目标准 test、lint、typecheck、build、compile、validator 可使用 `exit_code` oracle。
+- `output_contains` 与 `json_equals` 仍可用于需要检查具体输出的命令；通用正则 oracle 被禁用，避免 ReDoS。
 - 缺少、未知或配置无效的 oracle 只能阻断生产合同或得到 `unverified`。
-- 输出超过 runner 上限时会保留截断诊断文件，但 `output_captured=false`，不得 `pass`。
-- opaque capability 只存在于执行和 Gate 所在的同一进程；JSON、artifact、worker、cache、自评和跨进程恢复不能携带完成权限。
-- 裸 `evaluate_verification_gate(payload)` 与根级 JSON Gate CLI 只能重新判定为 `unverified`，不能复用旧结果获得 `pass`。
-- Python `bool` 不能作为退出码；waiver 必须记录范围、原因和 `authorized_by=user`。
-  Dirty Patch waiver 还必须来自 `authorize-dirty-waiver` 的 Session receipt，并绑定
-  `baseline_fingerprint` 和当前 `current_fingerprint`；receipt 中的
-  `task_diff_sha256` 只保留签发时 provenance，当前完整任务 Diff 由 live audit 独立
-  审计。它只表示用户接受当前完整内容，相关文件必须报告 `waived_by_user`；不得写成
-  原 Patch 已保留或 Verification `pass`。
-- 有写入时合同提供 `scope_session_id`、Scope Contract Hash、
-  `claimed_changed_files` 与扩展后的 `change_scope_map`；调用者不得提供
-  `actual_changed_files`。实际文件来自 Scope Session 的 Git Diff。Gate 对写任务要求
-  32 位小写十六进制 Session ID、64 位小写 Scope Contract / task diff Hash，以及合法
-  baseline HEAD；任一缺失或格式非法都 fail closed。
-- execution contract 中的 `authorized_scope_expansions` 必须为空；授权路径、
-  `scope_expansion_authorizations` 和 Dirty Patch waiver receipt 只能来自同一 Scope
-  Session 的实时审计。Verification Gate 拒绝调用者预载、复制或拼装 receipt，并核对
-  文件、Acceptance、用户授权引用与被 waiver 文件的当前内容指纹；缺失、陈旧或伪造
-  receipt 均阻断。其他文件变化不使该 receipt 失效，仍由各自 Scope Map 和全局
-  `task_diff_sha256` 审计。
-- 命令执行前先调用部署 Runtime 中的 `scope_guard.py audit-diff`；范围失败时不运行
-  验证命令。命令后重新审计并比较稳定的 `actual_diff.task_diff_sha256`，新增 Lock File、
-  Snapshot、生成代码，或继续改写同一个已授权文件时均返回
-  `verification_command_modified_scope`。写任务任一侧缺少合法 SHA-256 时 fail closed；
-  没有 Changed Files 的只读验证兼容不提供该字段的 Runtime。
-- opaque capability 的 Verification Context Hash 绑定 Scope Session、Scope Contract、
-  baseline HEAD、`task_diff_sha256`、actual/claimed Changed Files、预期路径、`no_touch`、
-  Dirty 授权、Dirty waiver receipt、扩权 receipt、Scope Map 与 Change Budget；修改
-  其中任一项都不能复用 capability。Gate 只接受命令前、命令后 live audit 返回且仍与
-  当前 Session 内容绑定的 receipt；caller-provided receipt 没有完成权限。
+- 输出超过 runner 上限时保留截断诊断文件。若 `exit_code` 是工具合同的 authoritative oracle，可 `pass` 并报告 warning；输出型 oracle 依赖被截内容时保持 `unverified` 并重跑。
+- 裸 `evaluate_verification_gate(payload)` 要求可复算的 evidence digest；`run-and-evaluate` 负责真实运行命令并生成这些证据。
+- Python `bool` 不能作为退出码。真实 `returncode`、timeout、evidence digest 与最终 Scope audit 不能由 caller claim 替代。
+- 命令前后都从 Git 重算 Scope。验证合法产生 Snapshot、生成代码、Lock metadata 或 formatter 变更时，重新分类最终 Diff 并继续；只有最终 `no_touch`、仓库外或无关修改阻断。
+- 最终 Git Diff 是 Changed File 的事实源；caller claim mismatch 只保留诊断，不是完成否决。
 - Scope Contract Hash 自然包含向后兼容的 `primary_output`、`in_scope`、
   `out_of_scope`、`constraints`、`assumptions` 和 `resolved_decisions`。修改非目标、
-  Acceptance 或已解决决定会改变 Hash，使旧 Verification Context capability 失效；
+  Acceptance 与最终 Git Diff 会进入 Verification Context digest；
   获批扩围必须先更新既有 Scope Session，不能新建 Session 或只改执行合同。
-- `actual_changed_files` 与 Claim 不一致返回 `changed_file_claim_mismatch`。未映射、
-  目录级 `no_touch`、未授权 Dirty Patch、非法 reason/authorization source、未授权
-  Material Expansion 或非 `in_scope` Guard 状态均不能返回 `pass`。
-- `allowed_paths` 是访问边界，不是任务范围；允许一个目录不授权修改该目录任意文件。
-- `expected_write_roots` 则是显式递归初始授权与监控根，但仍服从 `no_touch`、Acceptance
-  映射和 live audit；它不能覆盖目录级禁止项。具体 initial `expected_write_paths` 和
-  递归根内后代不会仅因位于业务 module roots 之外而消耗 unexpected module budget。
+- Acceptance 与命令/evidence mapping 可在执行后从实际命令生成。行为变更应尽量提供相关验证；文档、配置、图形和小型重命名不因缺少形式化 source/test pair 而失败。
+- `expected_write_paths`/roots 是初始提示，不是 pre-write ACL；`no_touch` 与 repository boundary 仍是硬边界。
 
 文件：
 

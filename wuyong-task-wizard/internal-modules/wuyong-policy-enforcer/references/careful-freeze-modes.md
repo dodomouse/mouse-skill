@@ -49,5 +49,5 @@
 - no_touch_paths:
 - decision: allow / block / needs_user_decision
 - reason:
-- required_user_confirmation:
+- user_action_required:
 - evidence_required:

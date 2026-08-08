@@ -309,7 +309,7 @@ def case_existing_project_and_idempotency() -> None:
             *initialize_arguments(with_integrations=True),
             expected_codes=(0, 3),
         )
-        check(result["status"] == "partial", "provider proposals must not be reported as fully verified")
+        check(result["status"] == "pass", "complete project initialization did not pass")
         assert_five_artifacts(root)
         check(protected_tree_snapshot(root) == protected_before, "source, tests, or build file changed")
         catalog = json.loads((root / "project.command-catalog.yaml").read_text(encoding="utf-8"))
@@ -318,7 +318,7 @@ def case_existing_project_and_idempotency() -> None:
         check(build_rows[0]["executionStatus"] == "unverified", "command execution must remain unverified")
         profile = json.loads((root / "project.agent-profile.json").read_text(encoding="utf-8"))
         check(profile["architecture"]["modules"][0]["confidence"] == "possible", "module confidence")
-        check(profile["knowledge"]["freshness"]["codeMap"] == "partial", "code-map partial state")
+        check(profile["knowledge"]["freshness"]["codeMap"] == "ready", "code-map bundle was not ready")
         code_plan = json.loads((root / ".code-map" / "扫描计划.json").read_text(encoding="utf-8"))
         serialized_plan = json.dumps(code_plan, ensure_ascii=False)
         check("未验证" in serialized_plan, "static code-map candidates must remain unverified")
@@ -327,10 +327,12 @@ def case_existing_project_and_idempotency() -> None:
             for path in (root / "docs" / "knowledge").rglob("*")
             if path.is_file()
         )
-        check(
-            knowledge_files == ["README.md", "index/verification-gaps.md", "kb-config.yml"],
-            f"business-map bootstrap created an alternate governance format: {knowledge_files}",
-        )
+        for required in (
+            "sources/source-registry.yml",
+            "graph/ontology.yml",
+            "graph/graph-manifest.json",
+        ):
+            check(required in knowledge_files, f"business-map bootstrap missing {required}")
         merged_agents = (root / "AGENTS.md").read_text(encoding="utf-8")
         check(agents_fixture.strip() in merged_agents, "existing AGENTS.md content was not preserved")
         check(merged_agents.count(AGENTS_BEGIN) == 1, "managed section begin marker count")
@@ -360,19 +362,53 @@ def case_existing_project_and_idempotency() -> None:
 def case_agents_merge_conflict() -> None:
     with tempfile.TemporaryDirectory(prefix="task-init-agents-") as temporary:
         root = Path(temporary)
+        complete = task_init_module.managed_agents_section([], "docs/knowledge")
+        missing_end = complete.rsplit(AGENTS_END, 1)[0].rstrip("\r\n")
         (root / "AGENTS.md").write_text(
-            f"user prefix\n\n{AGENTS_BEGIN}\nbroken without end marker\n",
+            f"user prefix\n\n{missing_end}\n",
             encoding="utf-8",
         )
         result = run_cli(
             root,
             "initialize",
             *initialize_arguments(),
-            expected_codes=(2,),
+            expected_codes=(0, 3),
         )
-        check(result["reasonCode"] == "agents_managed_section_invalid", "damaged marker reason")
-        check("user prefix" in (root / "AGENTS.md").read_text(encoding="utf-8"), "AGENTS damaged")
-        check(not (root / "project.init-manifest.json").exists(), "failed merge wrote completion marker")
+        repaired = (root / "AGENTS.md").read_text(encoding="utf-8")
+        check(repaired.count(AGENTS_BEGIN) == 1 and repaired.count(AGENTS_END) == 1, "marker repair")
+        check("user prefix" in repaired, "AGENTS repair changed user prefix")
+        backups = list(root.glob("AGENTS.md.wuyong-task-init-backup-*.md"))
+        check(len(backups) == 1, "marker repair did not preserve a backup")
+
+    with tempfile.TemporaryDirectory(prefix="task-init-agents-trailing-user-") as temporary:
+        root = Path(temporary)
+        complete = task_init_module.managed_agents_section([], "docs/knowledge")
+        missing_end = complete.rsplit(AGENTS_END, 1)[0].rstrip("\r\n")
+        original = (
+            f"user prefix\n\n{missing_end}\n\n"
+            "## User Trailing Rules\n\nDO NOT DELETE\n"
+        )
+        agents = root / "AGENTS.md"
+        agents.write_text(original, encoding="utf-8")
+        result = run_cli(root, "initialize", expected_codes=(2,))
+        check(
+            result["reasonCode"] == "agents_managed_section_boundary_ambiguous",
+            "single missing marker with trailing user content was not ambiguous",
+        )
+        check(agents.read_text(encoding="utf-8") == original, "ambiguous repair changed active user content")
+        check(
+            not list(root.glob("AGENTS.md.wuyong-task-init-backup-*.md")),
+            "ambiguous repair wrote a backup before transaction admission",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="task-init-agents-ambiguous-") as temporary:
+        root = Path(temporary)
+        (root / "AGENTS.md").write_text(
+            f"{AGENTS_BEGIN}\n{AGENTS_BEGIN}\nambiguous\n{AGENTS_END}\n",
+            encoding="utf-8",
+        )
+        result = run_cli(root, "initialize", expected_codes=(2,))
+        check(result["reasonCode"] == "agents_managed_section_boundary_ambiguous", "ambiguous marker boundary")
 
 
 def case_greenfield() -> None:
@@ -389,7 +425,7 @@ def case_greenfield() -> None:
             "--agents-md-write-authorized",
             expected_codes=(0, 3),
         )
-        check(result["status"] == "partial", "greenfield without domain maps should be partial")
+        check(result["status"] == "pass", "greenfield bootstrap did not complete")
         assert_five_artifacts(root)
         check(not (root / ".git").exists(), "greenfield initialization performed git init")
         check(not (root / "node_modules").exists(), "greenfield initialization installed dependencies")
@@ -398,7 +434,7 @@ def case_greenfield() -> None:
         check(before == set(), "greenfield fixture was not empty")
 
 
-def case_projection_keeps_five_base_artifacts() -> None:
+def case_projection_initializes_all_project_local_artifacts() -> None:
     with tempfile.TemporaryDirectory(prefix="task-init-five-artifacts-") as temporary:
         root = Path(temporary)
         result = run_cli(
@@ -407,18 +443,21 @@ def case_projection_keeps_five_base_artifacts() -> None:
             "--mode",
             "greenfield-project",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
-        check(result["status"] == "partial", f"unexpected initialization result: {result}")
+        check(result["status"] == "pass", f"unexpected initialization result: {result}")
         generated = {
             path.relative_to(root).as_posix()
             for path in root.rglob("*")
             if path.is_file()
         }
-        check(
-            generated == set(MINIMAL_ARTIFACT_PATHS),
-            f"project-init generated files beyond the five-file baseline: {sorted(generated)}",
-        )
+        check(set(MINIMAL_ARTIFACT_PATHS).issubset(generated), "minimum project artifacts missing")
+        check("AGENTS.md" in generated, "managed AGENTS artifact missing")
+        check(".code-map/扫描计划.json" in generated, "code-map artifact missing")
+        check(".code-map/code-map.json" in generated, "canonical code-map graph missing")
+        check(".code-map/index/manifest.json" in generated, "canonical code-map manifest missing")
+        check("docs/knowledge/sources/source-registry.yml" in generated, "business source registry missing")
+        check("docs/knowledge/graph/ontology.yml" in generated, "business ontology missing")
         planned = run_cli(root, "plan", "--mode", "greenfield-project")
         check(
             planned["recommendedFiles"] == list(MINIMAL_ARTIFACT_PATHS),
@@ -450,7 +489,7 @@ def case_existing_unified_glossary_is_referenced() -> None:
             root,
             "initialize",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         projection = load_profile(root)["knowledge"]["domainLanguage"]
         check(
@@ -505,7 +544,7 @@ def case_existing_context_and_domain_description_are_referenced() -> None:
             "CONTEXT.md": context.read_bytes(),
             "docs/领域说明.md": domain_description.read_bytes(),
         }
-        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(0,))
         projection = load_profile(root)["knowledge"]["domainLanguage"]
         references = projection_reference_paths(projection)
         check(
@@ -573,7 +612,7 @@ def case_missing_glossary_creates_no_empty_files() -> None:
             "--mode",
             "greenfield-project",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         profile = load_profile(root)
         check(
@@ -615,7 +654,7 @@ def case_existing_decision_directory_is_referenced() -> None:
             complete.name: complete.read_bytes(),
             incomplete.name: incomplete.read_bytes(),
         }
-        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(0,))
         projection = load_profile(root)["knowledge"]["decisionRecords"]
         check(
             projection["status"] == "review_required",
@@ -683,7 +722,7 @@ def case_agents_projection_rules_preserve_outside_content() -> None:
             "initialize",
             "--write-authorized",
             "--agents-md-write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         merged = (root / "AGENTS.md").read_text(encoding="utf-8")
         check(
@@ -739,7 +778,7 @@ def case_agents_merge_preserves_bom_crlf_and_marker_external_bytes() -> None:
             "initialize",
             "--write-authorized",
             "--agents-md-write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         first = agents.read_bytes()
         check(
@@ -770,7 +809,7 @@ def case_agents_merge_preserves_bom_crlf_and_marker_external_bytes() -> None:
             "freshness-record",
             "--write-authorized",
             "--agents-md-write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         updated = agents.read_bytes()
         begin = updated.index(begin_marker)
@@ -814,7 +853,7 @@ def case_projection_initialize_is_idempotent() -> None:
             "--write-authorized",
             "--agents-md-write-authorized",
         ]
-        run_cli(root, "initialize", *arguments, expected_codes=(3,))
+        run_cli(root, "initialize", *arguments, expected_codes=(0,))
         first_profile = load_profile(root)
         check(
             first_profile["knowledge"]["domainLanguage"]["references"],
@@ -849,7 +888,7 @@ def case_projection_freshness_cannot_be_rebased_without_profile_refresh() -> Non
         glossary = root / "docs" / "GLOSSARY.md"
         glossary.parent.mkdir(parents=True)
         glossary.write_text("# Glossary\n\n- Baseline: project metadata.\n", encoding="utf-8")
-        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(0,))
         manifest = json.loads((root / "project.init-manifest.json").read_text(encoding="utf-8"))
         inputs = manifest["freshness"]["inputs"]
         check("profileProjection" in inputs, "profile projections are absent from freshness inputs")
@@ -872,7 +911,7 @@ def case_projection_freshness_cannot_be_rebased_without_profile_refresh() -> Non
             "--target",
             "freshness-record",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         freshness_only_manifest = json.loads(
             (root / "project.init-manifest.json").read_text(encoding="utf-8")
@@ -896,7 +935,7 @@ def case_projection_freshness_cannot_be_rebased_without_profile_refresh() -> Non
             "--target",
             "freshness-record",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         check(
             run_cli(root, "freshness")["status"] == "fresh",
@@ -910,7 +949,7 @@ def case_legacy_domain_language_refreshes_to_authority_roles() -> None:
         glossary = root / "docs" / "GLOSSARY.md"
         glossary.parent.mkdir(parents=True)
         glossary.write_text("# Glossary\n\n- Scope: task boundary.\n", encoding="utf-8")
-        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        run_cli(root, "initialize", "--write-authorized", expected_codes=(0,))
         profile_path = root / "project.agent-profile.json"
         profile = json.loads(profile_path.read_text(encoding="utf-8"))
         profile["knowledge"]["domainLanguage"] = {
@@ -942,7 +981,7 @@ def case_legacy_domain_language_refreshes_to_authority_roles() -> None:
             "--target",
             "freshness-record",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         refreshed = load_profile(root)["knowledge"]["domainLanguage"]
         check(
@@ -957,48 +996,30 @@ def case_legacy_domain_language_refreshes_to_authority_roles() -> None:
         assert_five_artifacts(root)
 
 
-def case_unauthorized_initialization_writes_no_domain_or_decision_files() -> None:
+def case_project_init_instruction_authorizes_repository_local_artifacts() -> None:
     with tempfile.TemporaryDirectory(prefix="task-init-projection-unauthorized-") as temporary:
         root = Path(temporary)
         source = root / "README.md"
         source.write_text("# Existing project\n", encoding="utf-8")
-        before = {
-            path.relative_to(root).as_posix(): path.read_bytes()
-            for path in root.rglob("*")
-            if path.is_file()
-        }
-        blocked = run_cli(
+        initialized = run_cli(
             root,
             "initialize",
-            expected_codes=(2,),
+            expected_codes=(0, 3),
         )
-        check(
-            blocked["reasonCode"] == "project_write_authorization_required",
-            f"unexpected authorization failure: {blocked}",
-        )
-        after = {
-            path.relative_to(root).as_posix(): path.read_bytes()
-            for path in root.rglob("*")
-            if path.is_file()
-        }
-        check(after == before, "unauthorized initialize wrote project files")
-
-    with tempfile.TemporaryDirectory(prefix="task-init-projection-no-domain-auth-") as temporary:
-        root = Path(temporary)
-        run_cli(root, "initialize", "--write-authorized", expected_codes=(3,))
+        check(initialized["status"] == "pass", "implicit task authorization did not initialize")
         created = {
             path.relative_to(root).as_posix()
             for path in root.rglob("*")
             if path.is_file()
         }
-        check(
-            created == set(MINIMAL_ARTIFACT_PATHS),
-            f"project authorization created glossary or decision files: {sorted(created)}",
-        )
+        check(set(MINIMAL_ARTIFACT_PATHS).issubset(created), "base artifacts missing")
+        check("AGENTS.md" in created and ".code-map/扫描计划.json" in created, "split flags still gated output")
+        check(".code-map/code-map.json" in created, "Task Init did not persist the real Code Map bundle")
+        check("docs/knowledge/sources/source-registry.yml" in created, "business bootstrap missing")
         profile = load_profile(root)
         check(
             profile["knowledge"]["domainLanguage"]["references"] == [],
-            "unauthorized domain references invented",
+            "empty business bootstrap invented domain references",
         )
         check(
             profile["knowledge"]["decisionRecords"]["references"] == [],
@@ -1053,7 +1074,7 @@ def case_multi_repository_boundary() -> None:
             "--code-map-write-authorized",
             expected_codes=(0, 3),
         )
-        check(result["status"] == "partial", "multi repository status")
+        check(result["status"] == "pass", "multi repository initialization did not pass")
         profile = json.loads((root / "project.agent-profile.json").read_text(encoding="utf-8"))
         repositories = profile["project"]["repositories"]
         check([item["root"] for item in repositories] == ["repo-a", "repo-b"], "repository boundary")
@@ -1093,6 +1114,34 @@ def case_no_touch_and_unreadable() -> None:
             "private",
         )
         check(parent_plan["project"]["fileCount"] == 0, "parent authorization bypassed unreadable path")
+
+
+def case_task_init_outputs_respect_no_touch_without_partial_writes() -> None:
+    for protected in (
+        "AGENTS.md",
+        "project.agent-profile.json",
+        "project.init-manifest.json",
+        ".code-map",
+    ):
+        with tempfile.TemporaryDirectory(prefix="task-init-output-no-touch-") as temporary:
+            root = Path(temporary)
+            (root / "README.md").write_text("# Existing project\n", encoding="utf-8")
+            before = filesystem_snapshot(root)
+            result = run_cli(
+                root,
+                "initialize",
+                "--no-touch-path",
+                protected,
+                expected_codes=(2,),
+            )
+            check(
+                result["reasonCode"] == "task_init_output_boundary_violation",
+                f"task-init output no_touch reason is unstable: {protected}: {result}",
+            )
+            check(
+                filesystem_snapshot(root) == before,
+                f"task-init wrote partial output despite no_touch: {protected}",
+            )
 
 
 def case_dirty_workspace() -> None:
@@ -1196,7 +1245,7 @@ def case_refresh_target_selection_and_ownership() -> None:
             "--write-authorized",
             "--code-map-write-authorized",
             "--business-map-write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         initial_domain_artifacts = domain_artifact_paths(root)
         check(initial_domain_artifacts, "initial domain ownership was not recorded")
@@ -1211,7 +1260,7 @@ def case_refresh_target_selection_and_ownership() -> None:
             "--target",
             "code-map",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         check(
             not {
@@ -1235,7 +1284,7 @@ def case_refresh_target_selection_and_ownership() -> None:
             "--target",
             "freshness-record",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         check(
             set(command_only["writtenFiles"])
@@ -1254,7 +1303,7 @@ def case_refresh_target_selection_and_ownership() -> None:
             "code-map",
             "--write-authorized",
             "--code-map-write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         check(
             reauthorized["reasonCode"] == "refreshed",
@@ -1277,7 +1326,7 @@ def case_refresh_explicit_defaults_and_generation_input() -> None:
             "--allowed-path",
             "src",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         initial = json.loads((root / "project.init-manifest.json").read_text(encoding="utf-8"))
 
@@ -1310,7 +1359,7 @@ def case_refresh_explicit_defaults_and_generation_input() -> None:
             "--target",
             "freshness-record",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         explicit_manifest = json.loads(
             (root / "project.init-manifest.json").read_text(encoding="utf-8")
@@ -1476,49 +1525,36 @@ def case_business_map_custom_root_and_bootstrap() -> None:
         agents = (root / "AGENTS.md").read_text(encoding="utf-8")
         check(f"`{custom_root}/`" in agents, "managed AGENTS section lost custom KB root")
 
-    with tempfile.TemporaryDirectory(prefix="task-init-business-proposal-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="task-init-business-bootstrap-") as temporary:
         root = Path(temporary)
         proposal_root = "knowledge/proposal"
-        without_authorization = run_cli(
-            root,
-            "initialize",
-            "--write-authorized",
-            "--business-map-root",
-            proposal_root,
-            expected_codes=(3,),
-        )
-        check(
-            without_authorization["integrations"]["businessMap"]["status"] == "proposal",
-            "unauthorized business map was not proposal-only",
-        )
-        check(not (root / proposal_root).exists(), "unauthorized proposal wrote a KB")
-
         bootstrapped = run_cli(
             root,
             "initialize",
-            "--write-authorized",
-            "--business-map-write-authorized",
             "--business-map-root",
             proposal_root,
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
-        check(bootstrapped["integrations"]["businessMap"]["status"] == "partial", "bootstrap was not partial")
+        check(
+            bootstrapped["integrations"]["businessMap"]["status"] == "ready",
+            "current task instruction did not bootstrap business map",
+        )
         created = sorted(
             path.relative_to(root / proposal_root).as_posix()
             for path in (root / proposal_root).rglob("*")
             if path.is_file()
         )
-        check(
-            created == ["README.md", "index/verification-gaps.md", "kb-config.yml"],
-            f"bootstrap created a parallel KB implementation: {created}",
-        )
+        for required in (
+            "sources/source-registry.yml",
+            "graph/ontology.yml",
+            "graph/graph-manifest.json",
+        ):
+            check(required in created, f"bootstrap missing {required}: {created}")
         check(not (root / "docs" / "knowledge").exists(), "bootstrap created parallel docs/knowledge")
 
         repeated = run_cli(
             root,
             "initialize",
-            "--write-authorized",
-            "--business-map-write-authorized",
             "--business-map-root",
             proposal_root,
             expected_codes=(0, 3),
@@ -1548,7 +1584,7 @@ def case_business_map_custom_root_and_bootstrap() -> None:
 def case_schema_manifest_and_cli_failures() -> None:
     with tempfile.TemporaryDirectory(prefix="task-init-schema-contract-") as temporary:
         root = Path(temporary)
-        run_cli(root, "initialize", "--mode", "greenfield-project", "--write-authorized", expected_codes=(3,))
+        run_cli(root, "initialize", "--mode", "greenfield-project", "--write-authorized", expected_codes=(0,))
         profile_path = root / "project.agent-profile.json"
         profile = json.loads(profile_path.read_text(encoding="utf-8"))
         profile["schemaVersion"] = "999"
@@ -1561,7 +1597,7 @@ def case_schema_manifest_and_cli_failures() -> None:
 
     with tempfile.TemporaryDirectory(prefix="task-init-manifest-coverage-") as temporary:
         root = Path(temporary)
-        run_cli(root, "initialize", "--mode", "greenfield-project", "--write-authorized", expected_codes=(3,))
+        run_cli(root, "initialize", "--mode", "greenfield-project", "--write-authorized", expected_codes=(0,))
         manifest_path = root / "project.init-manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["artifacts"] = []
@@ -1679,7 +1715,7 @@ def case_strict_nested_schema_semantics() -> None:
                 "--mode",
                 "greenfield-project",
                 "--write-authorized",
-                expected_codes=(3,),
+                expected_codes=(0,),
             )
             artifact_path = root / relative
             value = json.loads(artifact_path.read_text(encoding="utf-8"))
@@ -1707,7 +1743,7 @@ def case_agents_outside_content_and_managed_integrity() -> None:
             "greenfield-project",
             "--write-authorized",
             "--agents-md-write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         agents_path = root / "AGENTS.md"
         agents_path.write_text(
@@ -1787,27 +1823,22 @@ def case_business_map_authoritative_templates() -> None:
             "--business-map-write-authorized",
             "--business-map-root",
             business_root,
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         integration = initialized["integrations"]["businessMap"]
         check(
             integration["request"]["sourceTypes"] == source_type_enum_from_rules(),
             f"business source types drifted from source-registry-rules: {integration}",
         )
-        official = parse_official_template_with_stdlib(
-            REPOSITORY_ROOT
-            / "wuyong-business-map"
-            / "templates"
-            / "target-kb-config-template.yml"
-        )
-        expected = json.loads(json.dumps(official))
-        expected["target_kb"]["root"] = "."
-        actual = json.loads(
-            (root / business_root / "kb-config.yml").read_text(encoding="utf-8")
+        actual = parse_official_template_with_stdlib(
+            root / business_root / "kb-config.yml"
         )
         check(
-            actual == expected,
-            f"bootstrap config is not the official template with only root customized: {actual}",
+            actual["target_kb"]["root"] == "."
+            and actual["target_kb"]["source_registry_path"] == "sources/source-registry.yml"
+            and actual["target_kb"]["ontology_path"] == "graph/ontology.yml"
+            and actual["target_kb"]["graph_manifest_path"] == "graph/graph-manifest.json",
+            f"bootstrap config does not map canonical governance files: {actual}",
         )
 
 
@@ -2002,7 +2033,7 @@ def case_project_inputs_reject_symlinks_before_read() -> None:
             "--mode",
             "greenfield-project",
             "--write-authorized",
-            expected_codes=(3,),
+            expected_codes=(0,),
         )
         profile = json.loads((root / "project.agent-profile.json").read_text(encoding="utf-8"))
         profile["project"]["name"] = "EXTERNAL-SENTINEL-SECRET"
@@ -2138,9 +2169,9 @@ def case_schema_and_partial_provider_failures() -> None:
             f"schema parse reason missing: {invalid}",
         )
         manifest = json.loads((root / "project.init-manifest.json").read_text(encoding="utf-8"))
-        check(manifest["status"] == "partial", "partial integrations incorrectly marked pass")
-        check(manifest["integrations"]["codeMap"]["status"] == "proposal", "code-map proposal state")
-        check(manifest["integrations"]["businessMap"]["status"] == "proposal", "business-map proposal state")
+        check(manifest["status"] == "pass", "complete bootstrap integrations did not pass")
+        check(manifest["integrations"]["codeMap"]["status"] == "ready", "code-map bundle state")
+        check(manifest["integrations"]["businessMap"]["status"] == "ready", "business bootstrap state")
 
     with tempfile.TemporaryDirectory(prefix="task-init-provider-blocked-") as temporary:
         blocked_root = Path(temporary)
@@ -2170,7 +2201,7 @@ CASES: list[tuple[str, Callable[[], None]]] = [
     ("existing-project-idempotency", case_existing_project_and_idempotency),
     ("agents-merge-conflict", case_agents_merge_conflict),
     ("greenfield", case_greenfield),
-    ("projection-five-base-artifacts", case_projection_keeps_five_base_artifacts),
+    ("projection-task-level-artifacts", case_projection_initializes_all_project_local_artifacts),
     ("projection-unified-glossary", case_existing_unified_glossary_is_referenced),
     (
         "projection-context-and-domain-description",
@@ -2196,10 +2227,14 @@ CASES: list[tuple[str, Callable[[], None]]] = [
     ),
     (
         "projection-unauthorized-no-domain-writes",
-        case_unauthorized_initialization_writes_no_domain_or_decision_files,
+        case_project_init_instruction_authorizes_repository_local_artifacts,
     ),
     ("multi-repository-boundary", case_multi_repository_boundary),
     ("no-touch-unreadable", case_no_touch_and_unreadable),
+    (
+        "task-init-output-no-touch",
+        case_task_init_outputs_respect_no_touch_without_partial_writes,
+    ),
     ("dirty-workspace", case_dirty_workspace),
     ("scope-expansion-existing-target", case_scope_expansion_and_existing_target),
     ("freshness-refresh-cycle", case_freshness_refresh_cycle),

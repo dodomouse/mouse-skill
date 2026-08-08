@@ -36,13 +36,10 @@ proof that arbitrary repository code has no side effects.
 
 Without `--evidence-root` it uses and cleans a system temporary directory after the same-process Gate decision. Persistent evidence requires both `--artifact-root <ARTIFACT_ROOT>` and an `--evidence-root` located inside that root. Both must resolve under `<repository_root>/codex_artifact`; the contract cannot authorize an external evidence location. Command timeout is finite and capped at 3600 seconds.
 
-`foundationctl.py` delegates non-verification commands to `foundationctl_core.py`. Verification implementation and Git scope facts are colocated in `verification_runtime.py`, `verification_gate_runtime.py`, `verification_gate_core.py`, `scope_guard.py`, `git_scope.py`, and `trusted_command_runner.py`; no source-repository-relative import is allowed after deployment. Verification audits the Scope Session before commands and rereads Git afterward. Write tasks compare the stable `actual_diff.task_diff_sha256` on both sides and fail closed when either fingerprint is absent, so formatter, generator, lock-file, snapshot, and same-file mutation side effects cannot pass unnoticed. Read-only verification remains compatible when no Changed Files and no task diff fingerprint exist. Material expansion paths and receipts are accepted only from the live Scope Session audit, never from preloaded execution-contract fields. The opaque capability context binds the session, contract, task diff, actual/claimed files, path constraints, dirty authorization, expansion receipts, Scope Map, and Change Budget.
+`foundationctl.py` delegates non-verification commands to `foundationctl_core.py`. Verification implementation and Git scope facts are colocated in `verification_runtime.py`, `verification_gate_runtime.py`, `verification_gate_core.py`, `scope_guard.py`, `git_scope.py`, and `trusted_command_runner.py`; no source-repository-relative import is allowed after deployment. Verification audits the Scope Session before commands and rereads Git afterward. The final Git diff is authoritative: legitimate formatter, generator, lock-file, or snapshot changes are reclassified into the final scope and reported instead of failing merely because the pre/post diff hash changed. Read-only verification remains compatible when no Changed Files and no task diff fingerprint exist.
 
-Scope 边界补充：`expected_write_roots` 是显式递归初始授权和持续监控根，但始终服从
-`no_touch`；具体 initial `expected_write_paths` 和递归根内后代不会仅因位于业务 module
-roots 外而消耗 unexpected module budget。`authorize-dirty-waiver` 只能在用户接受
-Dirty File 当前完整内容后，由既有 Session 签发绑定 baseline/current fingerprint 的
-receipt；receipt 中 `task_diff_sha256` 只保留签发 provenance。被 waiver 文件内容变化
-会使其失效，其他文件变化仍由各自 Scope Map 和全局 task Diff 审计。Verification 只接受
-live audit receipts，拒绝 caller 预载或拼装。该 waiver 必须报告 `waived_by_user`，不得
-声称原 Patch 已保留或 Verification `pass`。
+Scope 边界补充：任务开始时的真实工作树是 authoritative baseline。Dirty File 只记录为
+`preexisting_dirty_files` 和 baseline state，用于区分任务前修改、保护其不被 reset/restore
+以及最终报告；它没有 waiver、receipt 或人工授权权力。`expected_write_paths` 与
+`expected_write_roots` 只是初始预期，最终由真实 Git diff、任务因果映射、仓库边界和
+`no_touch` 决定范围是否合理。

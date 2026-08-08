@@ -550,6 +550,30 @@
             "failure_fingerprint_required": {
               "type": "boolean"
             },
+            "hard_stop_conditions": {
+              "items": {
+                "enum": [
+                  "unknown-non-idempotent-external-outcome",
+                  "production",
+                  "payment-or-external-cost",
+                  "credential-mutation",
+                  "irreversible-external-action",
+                  "user-defined-budget-exhausted"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "independent_review_fallback": {
+              "const": "self-review-with-targeted-tests",
+              "type": "string"
+            },
+            "lease_reacquire": {
+              "const": "separate-cas-bound-operation",
+              "type": "string"
+            },
             "max_iterations": {
               "minimum": 1,
               "type": "integer"
@@ -562,6 +586,10 @@
               "minimum": 1,
               "type": "integer"
             },
+            "threshold_semantics": {
+              "const": "advisory-recovery-signals",
+              "type": "string"
+            },
             "unknown_outcome_reconciliation_required": {
               "type": "boolean"
             }
@@ -572,7 +600,11 @@
             "no_progress_limit",
             "failure_fingerprint_required",
             "unknown_outcome_reconciliation_required",
-            "evidence_links_required"
+            "evidence_links_required",
+            "threshold_semantics",
+            "hard_stop_conditions",
+            "independent_review_fallback",
+            "lease_reacquire"
           ],
           "type": "object"
         },

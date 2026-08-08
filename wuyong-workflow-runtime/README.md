@@ -17,6 +17,11 @@
 - host-agent adapter；
 - fail-closed persistence。
 
+Canonical workflow state 必须包含 identity/root/timestamp 绑定完整且未过期的 active lease；
+普通 load 和任何 mutation 都拒绝 missing、malformed、expired 或 released lease。过期 lease
+只能通过带 expected revision 的独立 `reacquire-lease` CAS 操作恢复，普通 save 不会静默创建或
+复活 lease。
+
 Runtime 不生成普通任务计划、角色、work units 或 Review 方法。模型提供 work units；Runtime 只校验：
 
 ```yaml
@@ -62,10 +67,15 @@ Task Context secure snapshot、CAS、Windows/POSIX 安全路径和 canonical cur
 max_iterations: 10
 same_failure_limit: 3
 no_progress_limit: 2
+threshold_semantics: advisory-recovery-signals
 unknown_outcome_policy: reconcile-before-retry
 ```
 
-达到任一阈值、预算耗尽或 outcome 未 reconciliation 时停止，不能把 `partial|blocked|unverified` 写成 `pass`。
+达到 `10/3/2` 只生成 recovery signal：总结并在仍有新路径时继续、改变 hypothesis 并深入检查，或 replan / gather evidence。只有用户定义预算耗尽、未知的非幂等外部 outcome、production、payment、credential mutation 或不可逆外部操作才硬停；未 reconciliation 的 unknown outcome 仍禁止 replay。
+
+宿主有 fresh independent verifier 时使用它；没有时采用 self-review + targeted tests，不能仅因
+缺少独立 verifier receipt 阻止普通本地 recovery。已知的本地非幂等失败进入重新规划；只有
+outcome 未知且可能产生非幂等外部副作用时才要求 reconciliation/用户决定。
 
 ## Completion authority
 

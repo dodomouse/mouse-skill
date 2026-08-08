@@ -1,0 +1,13 @@
+{
+  "fixture_id": "explicit-empty-scope-pass",
+  "input": {
+    "scope_audit": {
+      "status": "in_scope",
+      "actual_changed_files": [],
+      "change_scope_map": []
+    },
+    "verification_audit": {"status": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "compliant", "pass_eligible": true}
+}

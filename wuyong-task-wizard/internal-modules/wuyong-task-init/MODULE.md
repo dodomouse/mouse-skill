@@ -73,30 +73,23 @@ validate:
 单独代码地图请求继续交给 `wuyong-code-map`，单独业务知识请求继续交给
 `wuyong-business-map`。`project-init` 不是公开菜单项。
 
-## 权限规则
+## 任务级授权
 
-下列授权彼此独立，不得互相推导：
-
-| 授权 | 允许内容 | 不允许推导 |
-| --- | --- | --- |
-| 读取授权 | 目标项目与显式 allowed paths | 不等于任何写入授权 |
-| 项目目录写入授权 | 五个项目级配置 | 不等于产品源码、地图或知识库写入 |
-| 代码地图写入授权 | 目标项目的 `.code-map/**` | 不等于产品源码写入 |
-| 业务知识写入授权 | 目标项目的授权 knowledge root | 不等于 public publish |
-| `AGENTS.md` 修改授权 | 受管理区域的插入或替换 | 不得覆盖用户区域 |
-| 仓库外写入授权 | 必须由用户另行明确给出 | `--project-root` 不能扩大到其父目录 |
-
-代码地图和业务知识只能在当前用户请求、目标项目路径及当前 Scope Session 允许范围内写入。
-项目级规则只给未来 Scope Lock 提供建议，不能替代未来任务的实时授权。代码地图、业务知识
-和项目画像均不能授予当前或未来任务写权限。
+用户明确要求 initialize/refresh 已授权该任务在目标项目内生成五个项目配置、`.code-map/**`、
+Business Map 最小治理结构和 `AGENTS.md` 受管理区域。四个历史 `--*-write-authorized`
+参数仅作兼容 no-op，不产生用户往返或拆分授权。仓库外路径仍必须来自用户当前指令，
+项目初始化不会授予产品源码修改、publish、commit 或 push 权限。
 
 ## 固定边界
 
 - 不修改 `src/`、`tests/`、构建配置或其他产品文件；
 - 不自动安装依赖、`git init`、创建分支、commit、push、PR 或发布；
 - 不覆盖既有项目配置或用户编辑过的模块产物；
-- `AGENTS.md` 只维护成对标记之间的区域，标记损坏时 fail closed；
+- `AGENTS.md` 只维护可确定的受管理区域；可无歧义修复的 marker 损坏先备份旧内容再自动修复，
+  只有无法确定用户内容边界时阻断；
 - no-touch / unreadable 路径在遍历前剪枝，不读取其内容；
+- 最终 candidate writes 在 transaction 前再次统一匹配 no-touch / unreadable；命中任一基础配置、
+  地图、知识、`AGENTS.md`、备份或 manifest 时零写入阻断；
 - 命令只接受项目文件、CI、包管理配置或用户输入提供的证据；
 - 静态扫描、文件名、目录、import、测试候选和 Agent 解释只能是
   `possible|unverified|review_required`；
@@ -117,7 +110,7 @@ project.command-catalog.yaml
 project.init-manifest.json
 ```
 
-获得独立授权后，还可编排 `.code-map/**`、`docs/knowledge/**` 和 `AGENTS.md` 受管理区域。
+同一初始化任务直接编排 `.code-map/**`、`docs/knowledge/**` 和 `AGENTS.md` 受管理区域。
 JSON-compatible YAML 是无第三方依赖时的确定性落盘格式，仍是合法 YAML 1.2。
 `domainLanguage` 与 `decisionRecords` 是 `project.agent-profile.json#knowledge` 内的可选兼容字段，
 不增加第六个基础产物；旧 `schemaVersion: 1.0` 画像缺少这两个字段时仍可读取和校验。
@@ -126,19 +119,20 @@ JSON-compatible YAML 是无第三方依赖时的确定性落盘格式，仍是�
 
 ```bash
 python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py plan --project-root /absolute/project --mode existing-project --format json
-python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py initialize --project-root /absolute/project --mode existing-project --write-authorized --format json
-python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py refresh --project-root /absolute/project --target code-map --write-authorized --format json
+python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py initialize --project-root /absolute/project --mode existing-project --format json
+python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py refresh --project-root /absolute/project --target code-map --format json
 python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py validate --project-root /absolute/project --strict --format json
 python3 wuyong-task-wizard/internal-modules/wuyong-task-init/scripts/task_init.py freshness --project-root /absolute/project --format json
 ```
 
 所有命令非交互、路径参数化、支持 JSON、具有稳定退出码和 reason code。`plan` 与
-`freshness` 只读；`initialize` / `refresh` 的写入必须显式携带相应授权。
+`freshness` 只读；`initialize` / `refresh` 命令本身即为项目内产物写入授权。
 
 ## 组合关系
 
 - 代码地图：读取 `../../../wuyong-code-map/references/项目代码地图实例协议.md`，
-  调用其 scan-plan 能力并保持 `.code-map/` 目录与可信度规则，不复制第二套图谱格式。
+  调用其无副作用 scan-plan 与 canonical artifact bundle，把返回 bytes 纳入 Task Init 唯一原子
+  transaction；保持 `.code-map/` 目录与可信度规则，不复制第二套图谱格式或 writer 生命周期。
 - 业务知识：复用 `wuyong-business-map` 的 source/claim/ontology/graph/gap 治理；
   无来源结论只写 proposal / review_required。
 - Scope：由 Wizard `internal-runtime/scope-lock/` 在项目写入前建立真实 Session。

@@ -30,16 +30,16 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Workflow Ru
 
 | ID | 能力 | 用户价值 | 关键边界 |
 | --- | --- | --- | --- |
-| `I01` | Scope Lock | Dirty Patch、路径、no-touch 与真实 diff 保护 | 晚扩围先做单目标写前证明；最终验收仍全仓复算 |
-| `I02` | Policy Enforcer | 高风险动作在执行前允许/阻断/询问 | serialized request 不可自授权；host context 绑定 instruction digest，destructive shell 另绑定 exact target/scope；不替代 Scope/Verification |
-| `I03` | Verification Gate | 可证明的 test/oracle/scope/Acceptance completion | 唯一完成权限；PASS 需要 Host route admission，高风险 Review 另需 Host registry provenance |
+| `I01` | Scope drift detector | workspace baseline、no-touch、repository boundary 与 final actual diff | Dirty/expected paths 不是写入 ACL；expected root 后代不自动冒充 requested change；只阻断真实越界、no-touch 与 unrelated change |
+| `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | force push/PR/secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断；不重复确认当前已明确请求 |
+| `I03` | Verification Gate | 可证明的 real command/oracle/final diff/risk-related completion | 唯一完成权限；exit-code oracle 合法，不依赖 opaque Host route/review receipt |
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
 | `I05` | Artifact Provenance | artifact integrity、trace、claim/source 与 proposal | Direct 默认不加载 |
-| `I06` | Chrome Access | 当前登录态浏览器的 credential-sensitive adapter | 显式授权、域边界 |
+| `I06` | Chrome Access | 普通浏览器交互、下载定位与 credential-sensitive adapter | 当前页面任务授权普通输入；raw cookie/token/profile 仍禁止导出 |
 | `I07` | Diagram Designer | renderer、validator、patcher | 真实图形 artifact |
-| `I08` | Task Init | 显式项目 initialize/refresh/validate | 不授予未来写权限 |
+| `I08` | Task Init | 显式项目 initialize/refresh/validate | 当前初始化任务授权全部选定项目内产物；不授予未来无关写权限 |
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
-| `I10` | Internal runtime packages | foundation、execution adapter、decision/test/verification helpers | 不可路由、不对用户可见 |
+| `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers | 不可路由、不对用户可见；persistent Decision runtime 已删除 |
 
 其中 I01 和 I10 是非注册 package；I02–I09 对应 8 个注册内部 Module。
 
@@ -47,25 +47,29 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Workflow Ru
 
 ### 普通任务
 
-用户给出目标后，Wizard 建立最小写入边界，模型原生执行，Verification Gate 依据真实命令和
-diff 收口。没有 route 选择、完整计划、task id、context/artifact、knowledge 写入或 reviewer
+用户给出目标后，Wizard 记录当前 workspace baseline，模型直接修改真正必要的项目内文件并运行
+风险相关验证，最后依据实际 Git diff 收口。没有 path/Dirty/expansion 二次授权、route 选择、
+完整计划、task id、context/artifact、自动 knowledge 写入或 reviewer
 cohort。目标开销：startup references 0、runtime modules 0、runtime artifacts 0。
 
 ### 高风险写入
 
-Scope Lock 保护任务前 Dirty Patch、expected paths/roots、`no_touch` 和 actual diff；Policy
-处理 shell/git/browser/credential/production/irreversible/publish；Verification 将 Changed
-File 映射 Acceptance。任何一层失败都不能由模型自报或另一层通过掩盖。
-大型 Dirty worktree 的 late expansion 不再为每个目标重复散列所有无关文件，但最终 Scope
-audit 仍使用全仓真实 Diff，因此性能优化不降低 Dirty Patch、rename、ignored 或 no-touch 门禁。
-Policy 的 file/root CLI 不接受调用方自报的授权字段；宿主核验当前 user message 后，只能通过
-进程内 `AuthorizationContext` 传递动作级授权并把 instruction digest 带入 decision evidence。
-destructive shell 还要求 command/request/Host target 集合精确相等并全部位于 Host scope；
-broad/unknown/mismatch 或缺绑定固定 block，未授权的可判定 scoped destructive 才返回
-`needs_user_decision`，即便 exact-bound allow 也不标为 `safe_command`。
-Verification PASS 还需要绑定 route/policy/triggers/instruction/normalization、repository/task/
-scope/session 与完整 contract digest 的一次性 host-only admission；纯 JSON CLI、序列化降级字段、
-跨上下文 replay 或重复使用只能得到 fail-closed 结果。
+Scope 记录任务前 Dirty/base states 以区分既有修改与本任务变化，但 Dirty 状态本身无阻断权；
+expected paths/roots 是初始 hint，必要 supporting/test/generated files 可直接修改；只有 exact
+expected path 自动映射 requested change，root 后代仍需确定性 test/generated 分类或执行后的
+supporting rationale。final audit 以 actual diff 分类并保留 `no_touch`、repository boundary、
+rename/ignored/volatile 诊断。完整性有效的旧 Scope Session 会自动归一到 v5；缺失 branch 时只有
+HEAD 未漂移且 live branch 精确匹配才绑定，不要求用户重复确认，也不会把不确定 drift 写成成功。
+无尾斜杠 `no_touch` 仍递归保护目录；Git stat-only 噪声不会冒充 actual diff；Managed Workflow
+的 ignored context/artifact 由独立完整性合同管理，不污染普通源码 Scope。
+旧 Session 若没有显式 hard-boundary 内容指纹，不会用 mtime 猜测为安全；真实用户 `no_touch`
+继续阻断，只有可证明并非用户硬约束的旧 hint 才能通过正常 Scope contract update 移除。
+Policy 允许普通项目内 shell/test/build/browser/knowledge/context 动作；destructive target
+parser、secret、未请求 production/payment/irreversible external/repository-external/publish 与用户
+readonly/freeze 仍是确定性边界。Verification 使用真实命令与最终稳定 diff；标准 exit-code
+oracle、足够的截断摘要和可解释的验证生成变化可以 PASS，不再依赖一次性 opaque Host admission。
+本地 process lifecycle 由 Execution Adapter 的 trusted task-owned process registry 管理，不进入
+Policy serialized request；无 live registry identity 的进程不能因 caller boolean 或记录文件而被停止。
 旧 command guard、普通 reviewer 与独立 review 报告 facade 已移除；Policy 是唯一动作授权判定，
 Verification Gate 是唯一完成判定，底层 helper 不形成重复控制层。
 
@@ -73,21 +77,27 @@ Verification Gate 是唯一完成判定，底层 helper 不形成重复控制层
 
 显式或确需跨会话/有界恢复/独立 work units 的任务，admission 后才创建 project-local
 snapshot 与 artifact。Runtime 保留 CAS、lease/path conflict、failure fingerprint、unknown
-outcome reconciliation、worker identity、artifact links 和 10/3/2 recovery limits。
+outcome reconciliation、worker identity、artifact links 和 adaptive recovery signals。兼容字段
+10/3/2 只触发 change-hypothesis/replan/gather-evidence，不再终止仍有合理新路径的本地任务。
 内部执行只由 `workflow_orchestrator.py` 与 `autonomous_loop.py` 的 canonical admission/state
 合同推进；state 更新使用兼容旧版本且有界等待的安全锁，仓库路径和 result intake fail closed，
 `partial` 只能由同一 worker identity 推进到最终结果，terminal result 不可重开或覆盖。旧
 dispatcher 第二 CLI 已删除，HMAC、预算、deadline、state seal 与验证保障不变。
-Resume 只读校验 canonical snapshot 并回到 Wizard，不建立第二套状态机。
+Resume 只读校验 canonical snapshot 并回到 Wizard，不建立第二套状态机；多个 snapshot 优先按
+explicit id、lease/workflow/run、workspace/branch 匹配与 latest valid incomplete 自动选择，workspace
+drift 优先自动 reconciliation，只有同等可信且业务结果不同才询问。
 
 ### 代码与业务地图
 
-Code Map 保留源码/route/component/dependency/test candidate 和影响图谱；前端 page/component
+Code Map 当前生成/更新任务直接读取目标仓库并写项目内 `.code-map`，不再索取 scan/write
+确认；仍保留 repository boundary 与 `no_touch`。它保留源码/route/component/dependency/test candidate 和影响图谱；前端 page/component
 要求非空 evidence refs 与闭包引用。Business Map 保留页面、控件、业务语义、导航路径、结构化
 manual testcase mapping、source quality、claim/source、adoption、review-required 与 no-vendor；
 外部资料 intake 归 Business Map 并复用 canonical source/claim linter。空 claims、类型绕过、
 review-required adoption 与 vendor token 变体均 fail closed；静态候选和未经证实的 claim 明确
-标为未验证。两者只由显式调用或领域复合触发词 lazy-load，普通 Direct 不加载。
+标为未验证。用户明确初始化/更新 Business Map 时自动选择配置/manifest/项目默认 root，并创建
+缺失的最小 source registry、ontology 与 graph manifest；分析请求仍可 proposal。两者只由显式
+调用或领域复合触发词 lazy-load，普通 Direct 不加载。
 
 ### Artifact、Knowledge 与 Correction
 
@@ -101,15 +111,17 @@ fail closed。稳定知识先以带 material rationale 的 proposal 表达，区
 
 ### 外部与宿主能力
 
-Chrome Access 只在授权 URL/domain 内连接允许的当前会话，credential 原文不进入仓库或
-evidence。内部 execution adapter 对命令做参数级限制、timeout、截断、process identity、
+Chrome Access 允许根据任务复用或启动正常/隔离 Chrome，普通 click/type/hotkey/right-click 与
+任务明确要求的网页状态变化不再重复确认；下载与执行分离，zip/jar/js 等扩展名不因下载本身
+阻断。credential 原文不进入仓库或 evidence，OpenTest/AutoTest 仍禁止由浏览器启动。内部
+execution adapter 对命令做参数级限制、timeout、截断、task-owned process identity、
 artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动单 Agent，不阻断。
 
 ## 业务对象
 
 | 对象 | 所有者 | 说明 |
 | --- | --- | --- |
-| Scope Session | Scope Lock | HEAD、Dirty Patch、路径授权、scope contract、actual diff |
+| Scope Session | Scope drift detector | branch/HEAD、baseline file states、preexisting dirty、actual task diff、no-touch |
 | Policy Decision | Policy Enforcer | action taxonomy 与确定性三态结果 |
 | Verification Evidence | Verification Gate | command/oracle/output/acceptance/scope/review provenance |
 | Current Snapshot | Task Context | project-local 单快照、revision/digest CAS |
@@ -121,11 +133,12 @@ artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动
 
 ## 成功与失败边界
 
-成功需要 Acceptance、真实命令与 oracle、Changed File mapping、scope compliance 全部支持。
+成功需要风险相关的真实命令/oracle、最终 actual diff 与 scope compliance 支持；形式化 mapping
+只在能增加行为变更证据时要求。
 状态只能是 `pass|partial|blocked|unverified|waived_by_user`；waiver、worker 报告、缓存、计划或
-exit 0 无 oracle 都不能冒充 pass。
+无 oracle 的任意命令不能冒充 pass；项目标准 test/lint/typecheck/build 的 exit code 合同本身是合法 oracle。
 
-安全能力不可因模型增强删除：Dirty Patch、no-touch、权限门禁、credential/production/
+安全能力不可因模型增强删除：workspace baseline、no-touch、repository boundary、credential/production/
 irreversible/publish 边界、CAS、lease、failure fingerprint、unknown outcome、artifact
 integrity 和 source/claim provenance 均必须由确定性实现或外部 adapter 支撑。
 

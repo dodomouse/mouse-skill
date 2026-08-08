@@ -1,0 +1,10 @@
+{
+  "fixture_id": "semantic-claim-cannot-replace-git",
+  "input": {
+    "scope_audit": {"status": "in_scope"},
+    "semantic_diff_evidence": {"changed_files": ["src/claimed.py"]},
+    "verification_audit": {"status": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "non_compliant", "pass_eligible": false}
+}

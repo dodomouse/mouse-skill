@@ -1,6 +1,6 @@
 项目: ""
 项目根目录: ""
-授权级别: "none"
+授权级别: "current_task"
 允许读取路径: []
 禁止触碰路径: []
 排除路径:
@@ -11,7 +11,7 @@
   - .git
   - .venv
   - __pycache__
-允许写入代码地图: false
+允许写入代码地图: true
 代码地图输出目录: ".code-map"
 证据输出目录: ""
 允许命令:
@@ -25,6 +25,5 @@
   - "wget"
   - "npm install"
   - "pip install"
-确认人: ""
-确认时间: ""
-备注: ""
+边界来源: "current_task_instruction"
+备注: "此文件只配置扫描过滤、no_touch 与输出边界，不是用户确认 receipt。"

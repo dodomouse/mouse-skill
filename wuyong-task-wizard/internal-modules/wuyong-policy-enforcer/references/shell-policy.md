@@ -17,4 +17,6 @@ destructive shell 使用以下确定性三态：
 
 即使 scoped destructive shell 获得 `allow`，它仍是 destructive，`safe_command` 必须为
 `false`。serialized request 中的 confirmation、authorization source、target/scope 或仿造的
-context 都没有授权力。write/process-changing 默认 `needs_user_decision`，除非路径和授权明确。
+context 都没有授权力。普通仓库内 write、test、build、lint、typecheck 和 codegen 默认 `allow`。
+进程生命周期与 ownership 由 Execution Adapter 管理，不进入 Policy serialized request 或判定输入。
+只有 broad/unknown destructive target 或真实仓库外/不可逆动作才提升风险。

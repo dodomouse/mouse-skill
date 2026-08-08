@@ -57,6 +57,6 @@ edge_types:
 ```
 
 - 目标知识库有 ontology 时，以目标 ontology 为准。
-- 默认 ontology 只作为 bootstrap 草案。
+- 明确初始化/维护任务可自动创建默认最小 ontology；它只定义允许的类型，不生成业务事实。
 - 不得为追求图谱完整而虚构节点和边。
-- unknown node type / edge type 必须 blocked，除非先更新 ontology proposal。
+- unknown node type / edge type 必须先更新 ontology；明确维护任务可在同一任务内更新并重新验证，不要求第二次确认。

@@ -59,9 +59,14 @@ Direct Execution 表示：
 
 发现并复用项目原生测试结构，不强制统一的 `test/` 根目录。原生结构可以是 `tests/`、`test/`、`src/test/java/`、`src/test/kotlin/`、`*.spec.ts`、`*.test.ts`、`*_test.go`、Rust inline tests、CMake test targets 或 `*.Tests` projects。
 
-行为修改必须有 source/test mapping、有效替代验证或明确的 `waived_by_user` 范围。Waiver 不得描述为 verified。
+行为修改按实际风险建立相关 source/test 或替代验证证据；文档、配置、图形、小型重命名和其他
+不适用 source/test 配对的修改不因缺形式化 mapping 而失败。`waived_by_user` 仍不得描述为
+verified 或改写成 pass。
 
-普通小改动由实施者自审 diff、相关测试和明显影响。公共接口或协议、持久化格式、安全/认证/权限、并发或资源生命周期、数据迁移、大范围跨模块重构、合并/发布准备，或用户明确要求时，必须进行独立 review。
+普通小改动由实施者自审 diff、相关测试和明显影响。公共接口或协议、持久化格式、安全/认证/权限、
+并发或资源生命周期、数据迁移、大范围跨模块重构、合并/发布准备建议 fresh independent review；
+宿主不支持真实 fresh reviewer 时，以 self-review、targeted tests 和 residual-risk note 继续完成。
+只有用户当前指令明确把独立 reviewer 验收设为硬条件时，缺少真实独立 review 才阻断完成。
 
 `Superpowers` 只作为遗留输入标记处理：
 

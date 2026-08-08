@@ -8,10 +8,12 @@ preconditions, expected result, related API/state, source evidence and `verified
 
 Each manual/testcase mapping records source, original step, interpreted intent, target page/control, action,
 input, assertion, gap, source evidence and confidence. Each click path has an explicit navigation path; every
-step records instruction, locator, input, wait condition, assertion/evidence and status. A normal
-`left_click` may be executable after ordinary browser policy checks. `right_click`, `context_menu`,
-`secondary_click` and desktop `hotkey` must remain `manual_only` and
-`blocked_until_explicit_desktop_input_authorization`; they cannot carry an executable action.
+step records instruction, locator, input, wait condition, assertion/evidence and status. `left_click`,
+`right_click`, `context_menu`, `secondary_click` and desktop `hotkey` are ordinary business interaction
+semantics. This map does not carry execution authorization, confirmation tokens or `manual_only` policy;
+credential, production and irreversible boundaries remain in Policy/Chrome.
+The schema is closed to unknown fields, and the validator explicitly rejects retired execution-policy fields
+such as `execution_mode`, `authorization_status`, `executable_action` and desktop confirmation markers.
 
 Use `scripts/frontend_business_semantics_validate.py` and
 `templates/frontend-business-semantics.schema.json`.

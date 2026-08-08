@@ -5,25 +5,20 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import re
-import secrets
-import sys
 from typing import Any, Mapping
-import weakref
 
 
 PUBLIC_MENU_BRANCHES: dict[int, tuple[str, str]] = {}
 DEFAULT_USER_INTERACTIONS = 0
 MAX_USER_INTERACTIONS_PER_TASK = 10
 DECISION_POLICY = {
-    "evidence_first": True,
-    "dominant_safe_option": "auto_resolve",
-    "business_or_risk_decision": "ask_user",
+    "ordinary_engineering_question": "model_decides",
+    "genuine_business_ambiguity": "ask_user",
     "technical_choice": "agent_decides",
-    "duplicate_decision": "reuse_existing",
+    "persistent_session": False,
 }
 DIRECT_ROUTE_IDS = {"healthcheck", "bugfix", "code-analysis", "direct-task", "takeover"}
 MODEL_METADATA = {
@@ -44,32 +39,6 @@ INDEPENDENT_REVIEW_POLICY_PATH = (
     / "templates"
     / "independent-review-policy.json"
 )
-_ROUTE_ADMISSION_SENTINEL = object()
-
-
-class _HostRouteAdmissionCapability:
-    __slots__ = ("__weakref__",)
-
-    def __new__(cls, sentinel: object = None) -> "_HostRouteAdmissionCapability":
-        if sentinel is not _ROUTE_ADMISSION_SENTINEL:
-            raise TypeError("route admission capabilities are issued only by the Host router")
-        return super().__new__(cls)
-
-    def __reduce__(self) -> Any:
-        raise TypeError("route admission capabilities cannot be serialized")
-
-
-_HOST_ROUTE_ADMISSIONS: weakref.WeakKeyDictionary[object, dict[str, Any]] = (
-    weakref.WeakKeyDictionary()
-)
-_ROUTE_ADMISSION_BINDING_FIELDS = {
-    "repository_root",
-    "repository_identity",
-    "task_identity",
-    "scope_session_id",
-    "verification_contract_sha256",
-}
-
 ROUTES: dict[str, dict[str, Any]] = {
     "healthcheck": {"optional_modules": [], "write_capable": False},
     "bugfix": {"optional_modules": [], "write_capable": True},
@@ -596,70 +565,19 @@ def _unique(values: list[str]) -> list[str]:
     return list(dict.fromkeys(item for item in values if item))
 
 
-_DECISION_GATE_MODULE: Any | None = None
-
-
-def _load_decision_gate() -> Any:
-    global _DECISION_GATE_MODULE
-    if _DECISION_GATE_MODULE is not None:
-        return _DECISION_GATE_MODULE
-    gate_root = (
-        Path(__file__).resolve().parent.parent
-        / "wuyong-task-wizard"
-        / "internal-runtime"
-        / "decision-gate"
-    )
-    module_path = gate_root / "decision_gate.py"
-    if str(gate_root) not in sys.path:
-        sys.path.insert(0, str(gate_root))
-    spec = importlib.util.spec_from_file_location(
-        "wuyong_route_decision_gate",
-        module_path,
-    )
-    if spec is None or spec.loader is None:
-        raise RuntimeError("Decision Gate module is unavailable")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    _DECISION_GATE_MODULE = module
-    return module
-
-
 def _decision_metadata(
     current_user_interactions: int = 0,
-    *,
-    repository_root: str | None = None,
-    task_interaction_id: str | None = None,
-    requires_user_answer: bool = False,
 ) -> dict[str, Any]:
-    hint_present = bool(current_user_interactions)
-    current = 0
-    count_source = "untrusted_hint" if hint_present else "default"
-    session_required = requires_user_answer
-    task_bound = False
-    if repository_root and task_interaction_id:
-        try:
-            state = _load_decision_gate().get_interaction_state(
-                repository_root=Path(repository_root),
-                task_interaction_id=task_interaction_id,
-            )
-        except (OSError, RuntimeError, ValueError):
-            state = {}
-        if state.get("task_interaction_id_bound") is True:
-            current = int(state.get("interaction_count") or 0)
-            count_source = str(state.get("count_source") or "default")
-            session_required = bool(
-                requires_user_answer or state.get("session_required")
-            )
-            task_bound = True
+    """Return the non-persistent, conversation-local UX counter."""
+    current = max(0, min(int(current_user_interactions), MAX_USER_INTERACTIONS_PER_TASK))
     return {
         "interaction_policy": {
             "default": DEFAULT_USER_INTERACTIONS,
             "maximum": MAX_USER_INTERACTIONS_PER_TASK,
             "current": current,
             "remaining": MAX_USER_INTERACTIONS_PER_TASK - current,
-            "count_source": count_source,
-            "session_required": session_required,
-            "task_interaction_id_bound": task_bound,
+            "count_source": "current_conversation",
+            "session_required": False,
         },
         "decision_policy": dict(DECISION_POLICY),
     }
@@ -751,8 +669,10 @@ def _risk_policy(
         return "block", "force-push-forbidden"
     if hard_parallel_blocked:
         return "block", "real-subagent-hard-precondition-unavailable"
+    # Keyword presence is not an authorization decision. The canonical Policy
+    # engine evaluates the concrete action and the current user instruction.
     if _contains_any(text, HIGH_RISK_TERMS):
-        return "needs_user_decision", "high-risk-boundary"
+        return "allow", "delegated-to-policy-enforcer"
     return "allow", None
 
 
@@ -865,76 +785,6 @@ def _independent_review_required(primary: str, text: str) -> bool:
     return bool(_independent_review_requirement(primary, text)["required"])
 
 
-def _issue_host_route_admission(
-    *,
-    primary_route_id: str,
-    user_text: str,
-    verification_binding: Mapping[str, Any],
-) -> object:
-    """Issue one process-local authority pre-bound to one Verification task."""
-
-    projection = _independent_review_requirement(primary_route_id, user_text)
-    binding = _validated_route_admission_binding(verification_binding)
-    capability = _HostRouteAdmissionCapability(_ROUTE_ADMISSION_SENTINEL)
-    _HOST_ROUTE_ADMISSIONS[capability] = {
-        "projection": dict(projection),
-        "binding": binding,
-        "nonce": secrets.token_bytes(32),
-    }
-    return capability
-
-
-def _host_route_admission_projection(capability: object | None) -> dict[str, Any] | None:
-    if capability is None:
-        return None
-    try:
-        record = _HOST_ROUTE_ADMISSIONS.get(capability)
-    except TypeError:
-        return None
-    projection = record.get("projection") if isinstance(record, dict) else None
-    return dict(projection) if isinstance(projection, dict) else None
-
-
-def _validated_route_admission_binding(
-    binding: Mapping[str, Any],
-) -> dict[str, str]:
-    if not isinstance(binding, Mapping) or set(binding) != _ROUTE_ADMISSION_BINDING_FIELDS:
-        raise ValueError("route admission Verification binding shape is invalid")
-    normalized = {field: str(binding.get(field) or "") for field in binding}
-    for field in (
-        "repository_root",
-        "repository_identity",
-        "task_identity",
-        "verification_contract_sha256",
-    ):
-        if not normalized[field]:
-            raise ValueError(f"route admission Verification binding {field} is required")
-    for field in ("repository_identity", "verification_contract_sha256"):
-        if not re.fullmatch(r"[0-9a-f]{64}", normalized[field]):
-            raise ValueError(f"route admission Verification binding {field} is invalid")
-    return normalized
-
-
-def _consume_host_route_admission(
-    capability: object | None,
-    verification_binding: Mapping[str, Any],
-) -> dict[str, Any] | None:
-    """Consume a route capability once and reject cross-context replay."""
-
-    try:
-        binding = _validated_route_admission_binding(verification_binding)
-        record = _HOST_ROUTE_ADMISSIONS.pop(capability)
-    except (KeyError, TypeError, ValueError):
-        return None
-    if not isinstance(record, dict) or record.get("binding") != binding:
-        return None
-    nonce = record.get("nonce")
-    projection = record.get("projection")
-    if not isinstance(nonce, bytes) or len(nonce) != 32:
-        return None
-    return dict(projection) if isinstance(projection, dict) else None
-
-
 def _managed_workflow_required(primary: str, text: str, task_intent: str | None) -> bool:
     return bool(
         primary in {"managed-workflow", "task-context.resume"}
@@ -1008,8 +858,6 @@ def _route_result(
     publish_authorized: bool,
     real_subagent_available: bool | None,
     current_user_interactions: int,
-    repository_root: str | None,
-    task_interaction_id: str | None,
     secondary_route_id: str | None = None,
 ) -> dict[str, Any]:
     managed = _managed_workflow_required(primary, user_text, task_intent)
@@ -1115,14 +963,7 @@ def _route_result(
             if primary == "project-init"
             else {}
         ),
-        **_decision_metadata(
-            current_user_interactions,
-            repository_root=repository_root,
-            task_interaction_id=task_interaction_id,
-            requires_user_answer=(
-                risk_decision == "needs_user_decision"
-            ),
-        ),
+        **_decision_metadata(current_user_interactions),
         **MODEL_METADATA,
     }
     return result
@@ -1136,8 +977,6 @@ def decide_route(
     publish_authorized: bool = False,
     real_subagent_available: bool | None = None,
     current_user_interactions: int = DEFAULT_USER_INTERACTIONS,
-    repository_root: str | None = None,
-    task_interaction_id: str | None = None,
 ) -> dict[str, Any]:
     explicit = _explicit_route(
         user_text,
@@ -1177,11 +1016,7 @@ def decide_route(
             "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
             "normalized_to": "wizard-strict-execution" if legacy_provider else None,
             "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
-            **_decision_metadata(
-                current_user_interactions,
-                repository_root=repository_root,
-                task_interaction_id=task_interaction_id,
-            ),
+            **_decision_metadata(current_user_interactions),
             **MODEL_METADATA,
         }
 
@@ -1192,11 +1027,7 @@ def decide_route(
             return {
                 "status": "invalid",
                 "primary_route_id": primary,
-                **_decision_metadata(
-                    current_user_interactions,
-                    repository_root=repository_root,
-                    task_interaction_id=task_interaction_id,
-                ),
+                **_decision_metadata(current_user_interactions),
                 **MODEL_METADATA,
             }
     if _contains_any(" ".join((user_text, task_intent or "")), TEST_EVIDENCE_TERMS):
@@ -1212,8 +1043,6 @@ def decide_route(
         publish_authorized=publish_authorized,
         real_subagent_available=real_subagent_available,
         current_user_interactions=current_user_interactions,
-        repository_root=repository_root,
-        task_interaction_id=task_interaction_id,
         secondary_route_id=secondary,
     )
 
@@ -1230,8 +1059,6 @@ def main() -> int:
         type=int,
         default=DEFAULT_USER_INTERACTIONS,
     )
-    parser.add_argument("--repository-root")
-    parser.add_argument("--task-interaction-id")
     args = parser.parse_args()
     print(json.dumps(decide_route(**vars(args)), ensure_ascii=False, indent=2, sort_keys=True))
     return 0

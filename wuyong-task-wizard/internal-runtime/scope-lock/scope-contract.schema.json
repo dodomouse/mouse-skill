@@ -1,36 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dodomouse.local/schemas/scope-contract.schema.json",
-  "title": "Wizard Lightweight Scope Lock",
+  "title": "Wizard Scope Drift Baseline",
+  "description": "Records task intent and advisory write expectations. Expected paths and advisory metrics are not write ACLs.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "primary_goal",
-    "acceptance",
-    "expected_write_paths",
-    "no_touch"
-  ],
+  "required": ["primary_goal"],
   "$defs": {
     "repo_path": {
+      "description": "Repository-relative path input. Runtime normalizes backslashes to POSIX separators and rejects absolute, drive, URI-like, NUL, and parent-traversal paths.",
       "type": "string",
       "minLength": 1,
       "pattern": "^(?!/|[A-Za-z]:|\\.\\.?/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
     }
   },
   "properties": {
-    "scope_semantics_version": {
-      "const": 2,
-      "description": "When present, in_scope/out_of_scope contain semantic business or technical outcomes, never write paths."
-    },
+    "scope_semantics_version": {"const": 3},
     "primary_goal": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
-    "primary_output": {
-      "type": "string",
-      "minLength": 1,
-      "pattern": ".*\\S.*"
-    },
+    "primary_output": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
     "acceptance": {
       "type": "array",
-      "minItems": 1,
       "items": {
         "oneOf": [
           {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
@@ -38,19 +27,19 @@
             "type": "object",
             "additionalProperties": true,
             "required": ["id"],
-            "properties": {
-              "id": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}
-            }
+            "properties": {"id": {"type": "string", "minLength": 1}}
           }
         ]
       }
     },
     "expected_write_paths": {
+      "description": "Initial expectation only; never a pre-write ACL.",
       "type": "array",
       "uniqueItems": true,
       "items": {"$ref": "#/$defs/repo_path"}
     },
     "expected_write_roots": {
+      "description": "Initial expectation only, never a pre-write ACL. Descendants may change without separate authorization, but root membership does not automatically classify them as requested_change; final deterministic category or post-execution rationale is still required.",
       "type": "array",
       "items": {
         "type": "object",
@@ -63,196 +52,25 @@
       }
     },
     "no_touch": {
+      "description": "Explicit user hard-boundary root; exact paths and descendants match regardless of a trailing slash.",
       "type": "array",
       "uniqueItems": true,
       "items": {"$ref": "#/$defs/repo_path"}
     },
     "excluded_write_paths": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {"$ref": "#/$defs/repo_path"},
-      "description": "Optional path exclusions kept separate from semantic out_of_scope."
-    },
-    "in_scope": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": ".*\\S.*"
-      }
-    },
-    "out_of_scope": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": ".*\\S.*"
-      }
-    },
-    "constraints": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": ".*\\S.*"
-      }
-    },
-    "assumptions": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": ".*\\S.*"
-      }
-    },
-    "authorized_dirty_files": {
+      "description": "Explicit task hard-boundary root kept separate from semantic out_of_scope; descendants match regardless of a trailing slash.",
       "type": "array",
       "uniqueItems": true,
       "items": {"$ref": "#/$defs/repo_path"}
     },
-    "authorized_dirty_file_reason": {
+    "in_scope": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "out_of_scope": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "constraints": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "assumptions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "advisory_metrics": {
+      "description": "Non-authorizing planning metrics; never participate in PASS/FAIL.",
       "type": "object",
-      "additionalProperties": {"type": "string", "minLength": 1}
-    },
-    "authorized_scope_expansions": {
-      "type": "array",
-      "maxItems": 0,
-      "description": "Must be empty at create-session; trusted expansion authorization is added later through authorize-expansion.",
-      "uniqueItems": true,
-      "items": {"$ref": "#/$defs/repo_path"}
-    },
-    "resolved_decisions": {
-      "type": "array",
-      "description": "Optional and backward-compatible. Must be empty at create-session; trusted records are appended only by update-existing-session.",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "decision_id": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": ".*\\S.*"
-          },
-          "category": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": ".*\\S.*"
-          },
-          "selected_option_sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "dedupe_key_sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "authorization_reference": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": ".*\\S.*"
-          },
-          "scope_session_id": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{32}$"
-          },
-          "resolved_at": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision_session_id": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{32}$"
-          },
-          "task_interaction_id": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{32}$"
-          },
-          "repository_identity_sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "decision_id_sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "interaction_index": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 10
-          },
-          "receipt_sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "applies_to": {
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": {"type": "string", "minLength": 1}
-          }
-        },
-        "oneOf": [
-          {
-            "required": [
-              "decision_id",
-              "category",
-              "selected_option_sha256",
-              "dedupe_key_sha256",
-              "authorization_reference",
-              "scope_session_id",
-              "resolved_at"
-            ]
-          },
-          {
-            "required": [
-              "decision_session_id",
-              "task_interaction_id",
-              "repository_identity_sha256",
-              "decision_id_sha256",
-              "category",
-              "selected_option_sha256",
-              "dedupe_key_sha256",
-              "interaction_index",
-              "receipt_sha256",
-              "applies_to",
-              "scope_session_id",
-              "resolved_at"
-            ]
-          }
-        ]
-      }
-    },
-    "change_budget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "expected_files",
-        "expected_module_roots",
-        "expected_module_count",
-        "material_expansion_signals"
-      ],
-      "properties": {
-        "expected_files": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {"$ref": "#/$defs/repo_path"}
-        },
-        "expected_module_roots": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {"$ref": "#/$defs/repo_path"}
-        },
-        "expected_module_count": {"type": "integer", "minimum": 0},
-        "material_expansion_signals": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {"type": "string", "minLength": 1}
-        }
-      }
+      "additionalProperties": true
     }
   }
 }

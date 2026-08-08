@@ -4,20 +4,23 @@ Bounded recovery 是 Workflow Runtime 的确定性状态机，不是独立 Skill
 
 ## Admission
 
-只有 Wizard 已授权 managed persistence，完整 admission 边界和 model-provided work units 均通过校验时才可初始化。Policy/Path/Security block、缺少 Verification oracle、credential/production mutation、publish 或缺少可信 Host capability 都 fail closed。
+只有 Wizard 已授权 managed persistence，完整 admission 边界和 model-provided work units 均通过校验时才可初始化。Policy/Path/Security block、缺少行为变更所需的 Verification oracle、credential/production mutation 或 publish 仍 fail closed。没有 fresh independent verifier 时采用 self-review + targeted tests，不构成 admission hard gate。
 
-## Canonical limits
+## Canonical recovery signals
 
 ```yaml
 max_iterations: 10
 same_failure_limit: 3
 no_progress_limit: 2
+threshold_semantics: advisory-recovery-signals
 unknown_outcome_policy: reconcile-before-retry
 ```
 
 每个 attempt 绑定唯一 idempotency key、action hash、failure fingerprint、side-effect class、evidence links、progress delta 与 outcome certainty。
 
-同一 failure fingerprint 达到 3 次、连续 2 次没有可验证进展、达到第 10 次 iteration、预算耗尽或出现未 reconciliation 的 unknown outcome 时，circuit 必须停止。
+同一 failure fingerprint 达到 3 次时要求改变 hypothesis 并深入检查；连续 2 次没有可验证进展时要求 replan 或收集新 evidence；达到第 10 次 iteration 时总结现状，只要仍有合理新路径就继续。上述阈值不是普通本地任务的 terminal state。
+
+硬停止只保留给用户定义预算耗尽、未知的非幂等外部 outcome、production、payment / external cost、credential mutation 与不可逆外部操作。
 
 ## Unknown outcome
 
@@ -28,7 +31,9 @@ Timeout、transport loss 或 Host 返回不确定结果时：
 3. 通过 process identity、system state、artifact evidence 和 verification receipt 对账；
 4. 只有确定没有副作用或已确认结果后，才能选择下一步。
 
-非幂等动作、Policy/Path/Security block、credential/publish 类失败永久不得自动 replay。
+outcome 未知的非幂等外部动作、Policy/Path/Security block、credential/publish 类失败不得自动
+replay。结果已知的本地非幂等失败进入 change-hypothesis/replan；不能仅因 side-effect class
+要求用户决定。
 
 ## Evidence and authority
 

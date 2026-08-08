@@ -29,13 +29,15 @@ def main() -> int:
     assert external.validate([]) == ["payload must be an object"]
     frontend = root / "selftests" / "fixtures" / "frontend-business-semantics"
     good = json.loads((frontend / "pass.json").read_text(encoding="utf-8"))
-    manual = json.loads((frontend / "pass-manual-only.json").read_text(encoding="utf-8"))
-    unsafe = json.loads((frontend / "fail-unsafe-input.json").read_text(encoding="utf-8"))
+    ordinary_input = json.loads((frontend / "pass-ordinary-input.json").read_text(encoding="utf-8"))
     incomplete = json.loads((frontend / "fail-mapping-and-navigation.json").read_text(encoding="utf-8"))
     invalid_types = json.loads((frontend / "fail-types.json").read_text(encoding="utf-8"))
+    deprecated_policy = json.loads((frontend / "fail-deprecated-policy.json").read_text(encoding="utf-8"))
     assert semantics.validate(good) == []
-    assert semantics.validate(manual) == []
-    assert any("manual_only" in item for item in semantics.validate(unsafe))
+    assert semantics.validate(ordinary_input) == []
+    invalid_input = json.loads(json.dumps(ordinary_input))
+    invalid_input["click_paths"][0]["steps"][0]["input_mode"] = "shell"
+    assert any("input_mode is invalid" in item for item in semantics.validate(invalid_input))
     incomplete_problems = semantics.validate(incomplete)
     assert any(".input must be a string" in item for item in incomplete_problems)
     assert any(".gap must be a string" in item for item in incomplete_problems)
@@ -45,6 +47,9 @@ def main() -> int:
     assert any("target_control is required" in item for item in type_problems)
     assert any("status is invalid" in item for item in type_problems)
     assert any("input_mode is invalid" in item for item in type_problems)
+    deprecated_policy_problems = semantics.validate(deprecated_policy)
+    assert any("manual_only is execution policy" in item for item in deprecated_policy_problems)
+    assert any("blocked_until_explicit_desktop_input_authorization is execution policy" in item for item in deprecated_policy_problems)
     fixtures = root / "selftests" / "fixtures" / "external-reference-intake"
     expected = {
         "adopt-empty-claims.json": False,

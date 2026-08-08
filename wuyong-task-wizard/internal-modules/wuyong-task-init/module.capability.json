@@ -16,11 +16,11 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-init/VERSION"
     },
-    "version": "0.3"
+    "version": "0.5"
   },
   "notes": {
     "human_summary": "Wizard 内部项目初始化、刷新和新鲜度检查模块；在五个基础配置内以互斥 role/authoritySource 表达 Business Map projection、用户维护术语输入与重要决策引用。",
-    "manual_review_required": true,
+    "manual_review_required": false,
     "unknowns": [
       "真实项目业务背景和运行命令必须由目标项目证据或用户确认提供",
       "静态项目画像与地图候选不能自动升级为已验证事实"
@@ -30,8 +30,9 @@
     "forbidden_operations": [
       "modify product source or test source",
       "read no-touch or unreadable path contents",
-      "write project files without the matching authorization",
-      "treat project policy, code map, or business map as write authorization",
+      "write any candidate project-init output, repair backup, or manifest inside an explicit no-touch or unreadable boundary",
+      "write outside the target repository without a user-specified path",
+      "treat project policy, code map, or business map as authority to change product behavior",
       "overwrite an existing unmanaged file",
       "create empty CONTEXT, glossary, ADR, or decision placeholder files",
       "copy Business Map claims or terms into a parallel project-profile fact source",
@@ -45,27 +46,24 @@
     "may_push": false,
     "raw_evidence_policy": "artifact-root-only",
     "reads": [
-      "authorized project root and allowed paths",
+      "current-task project root and boundary filters",
       "project README, build/package manifests, CI configuration, API/schema and test structure",
       "wuyong-code-map project instance protocol",
       "wuyong-business-map governance contracts",
       "Wizard Scope Lock and Verification contracts"
     ],
     "requires_user_confirmation": [
-      "project configuration writes",
-      "code-map writes",
-      "business knowledge writes",
-      "AGENTS.md managed-section writes",
-      "repository-external writes"
+      "repository-external writes without a path in the current user instruction",
+      "ambiguous AGENTS.md user-content boundary"
     ],
     "risk_level": "medium",
     "runs_commands": true,
     "uses_git": true,
     "writes": [
-      "five project-level task-init configuration files after project write authorization; domainLanguage and decisionRecords remain optional knowledge entry fields with explicit authority roles",
-      ".code-map candidates only after code-map write authorization",
-      "authorized knowledge root proposals only after business-map write authorization",
-      "AGENTS.md managed section only after AGENTS write authorization"
+      "five project-level task-init configuration files under current-task authorization; domainLanguage and decisionRecords remain optional knowledge entry fields with explicit authority roles",
+      "the real canonical .code-map scan-plan/graph/index/manifest bundle in the same atomic project-init transaction; static facts remain unverified candidates",
+      "project-local Business Map bootstrap with empty source/claim data and deterministic governance files; initialization is ready while knowledge remains proposal-only until evidence exists",
+      "AGENTS.md managed section with byte-preserving outside content and repair backup; a lone marker is repaired only when the remaining bytes exactly match the deterministic template"
     ]
   },
   "routing": {

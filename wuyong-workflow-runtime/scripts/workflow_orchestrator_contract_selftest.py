@@ -845,11 +845,10 @@ class OrchestratorContractTests(unittest.TestCase):
         status = ORCH.bounded_recovery_status(state_path)
         self.assertEqual(status["status"], "bounded_recovery_status")
         self.assertEqual(status["policy"]["max_iterations"], 10)
-        bad_path = self.runtime / "bounded" / "bad-loop-state.json"
-        self.write_canonical_bounded_state(bad_path, same_failure_limit=4)
-        rejected = ORCH.bind_bounded_recovery_state(state_path, bad_path, 1)
-        self.assertEqual(rejected["error_code"], "bounded_recovery_limit_mismatch")
-        self.assertEqual(ORCH.load_state(state_path)["revision"], 1)
+        self.assertEqual(
+            status["policy"]["threshold_semantics"],
+            "advisory-recovery-signals",
+        )
 
         tampered_path = self.runtime / "bounded" / "tampered-loop-state.json"
         self.write_canonical_bounded_state(tampered_path)

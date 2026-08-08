@@ -22,14 +22,6 @@
       "default": false,
       "type": "boolean"
     },
-    "allow_form_submit": {
-      "const": false,
-      "type": "boolean"
-    },
-    "allow_high_risk_download": {
-      "default": false,
-      "type": "boolean"
-    },
     "allow_password_read": {
       "const": false,
       "type": "boolean"
@@ -81,15 +73,21 @@
       ],
       "type": "string"
     },
-    "destructive_actions_allowed": {
-      "const": false,
-      "type": "boolean"
-    },
     "explicit_download_urls": {
       "items": {
         "pattern": "^https?://",
         "type": "string"
       },
+      "type": "array"
+    },
+    "download_auto_finalize_timeout_seconds": {
+      "maximum": 30,
+      "minimum": 0,
+      "type": "number"
+    },
+    "download_search_roots": {
+      "description": "Host-known download directories used for deterministic auto-finalization; this is not a confirmation field.",
+      "items": {"type": "string"},
       "type": "array"
     },
     "max_actions": {
@@ -119,10 +117,6 @@
       "pattern": "^https?://",
       "type": "string"
     },
-    "requires_user_confirmation": {
-      "const": true,
-      "type": "boolean"
-    },
     "restore_clipboard": {
       "default": true,
       "type": "boolean"
@@ -134,7 +128,6 @@
     "mode",
     "allowed_domains",
     "allowed_actions",
-    "requires_user_confirmation",
     "raw_evidence_policy"
   ],
   "title": "Chrome Access Request",

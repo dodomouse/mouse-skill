@@ -492,22 +492,27 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         result["usage_receipt_path"] = usage_receipt["receipt_path"]
         return result, diff_bytes
 
-    def test_default_policy_is_foreground_bounded_ten(self):
+    def test_default_policy_uses_soft_recovery_signals(self):
         policy = loop.build_loop_policy(executable_intent())
         self.assertEqual(policy["schema_version"], "2.0")
         self.assertEqual(policy["max_iterations"], 10)
         self.assertEqual(policy["no_progress_limit"], 2)
         self.assertEqual(policy["same_failure_limit"], 3)
+        self.assertEqual(policy["threshold_semantics"], "advisory-recovery-signals")
+        self.assertIsNone(policy["user_iteration_budget"])
         self.assertTrue(policy["default_continue"])
         self.assertEqual(policy["checkpoint_policy"], "on_exception")
         self.assertFalse(policy["automatic_execution"])
         self.assertEqual(policy["max_loop_depth"], 1)
         self.assertEqual(policy["execution_model"], "foreground-host-mediated")
 
-    def test_smaller_explicit_budget_is_allowed_but_hidden_eleventh_attempt_is_not(self):
+    def test_advisory_threshold_may_exceed_ten_and_user_budget_is_explicit(self):
         self.assertEqual(loop.build_loop_policy(executable_intent(max_iterations=4))["max_iterations"], 4)
-        with self.assertRaisesRegex(ValueError, "new budget decision"):
-            loop.build_loop_policy(executable_intent(max_iterations=11))
+        policy = loop.build_loop_policy(
+            executable_intent(max_iterations=11, user_iteration_budget=12)
+        )
+        self.assertEqual(policy["max_iterations"], 11)
+        self.assertEqual(policy["user_iteration_budget"], 12)
 
     def test_final_goal_auto_admits_only_when_all_gates_are_satisfied(self):
         decision = loop.admit_autonomous_loop(executable_intent(), runnable_slice())
@@ -677,12 +682,22 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         missing_path = runnable_slice()
         del missing_path["allowed_files"]
         cases.append((executable_intent(), missing_path, "allowed_files"))
-        cases.append((executable_intent(independent_verifier_available=False), runnable_slice(), "independent_verifier"))
         for intent, contract, marker in cases:
             with self.subTest(marker=marker):
                 decision = loop.admit_autonomous_loop(intent, contract)
                 self.assertNotEqual(decision["status"], "admitted")
                 self.assertIn(marker, decision["missing_or_blocked"])
+
+    def test_missing_independent_verifier_uses_self_review_and_targeted_tests(self):
+        contract = runnable_slice()
+        contract.pop("verifier_contract", None)
+        decision = loop.admit_autonomous_loop(
+            executable_intent(independent_verifier_available=False), contract
+        )
+        self.assertEqual(decision["status"], "admitted")
+        self.assertEqual(decision["review_mode"], "self-review-with-targeted-tests")
+        self.assertNotIn("independent_verifier", decision["missing_or_blocked"])
+        self.assertNotIn("verifier_contract", decision["missing_or_blocked"])
 
     def test_readonly_admission_allows_empty_write_lists_without_test_oracle(self):
         readonly = runnable_slice()
@@ -701,6 +716,9 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             {"task_kind": "publish"},
             {"mutates_credentials": True},
             {"production_mutation": True},
+            {"paid_external_action": True},
+            {"irreversible_external_action": True},
+            {"unknown_non_idempotent_external_outcome": True},
             {"loop_depth": 2},
         ):
             with self.subTest(updates=updates):
@@ -737,26 +755,41 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(state["status"], "retry_scheduled")
 
-    def test_same_failure_three_times_opens_circuit(self):
+    def test_same_failure_three_times_requests_new_hypothesis_without_stopping(self):
         state = loop.new_loop_state(
             "loop-1", "goal", loop.build_loop_policy(executable_intent(no_progress_limit=5))
         )
         for index in range(1, 4):
             state = loop.start_attempt(state, attempt_id=f"a{index}", idempotency_key=f"k{index}", side_effect_class="idempotent")
             state = loop.record_attempt_result(state, failed_result())
-        self.assertEqual(state["status"], "circuit_open")
+        self.assertEqual(state["status"], "retry_scheduled")
         self.assertEqual(state["same_failure_count"], 3)
+        self.assertIn(
+            "change_hypothesis_and_inspect_deeper",
+            [item["action"] for item in state["recovery_signals"]],
+        )
 
-    def test_two_rounds_without_progress_open_circuit(self):
+    def test_two_rounds_without_progress_requests_replan_without_stopping(self):
         state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         for index in range(1, 3):
             state = loop.start_attempt(state, attempt_id=f"a{index}", idempotency_key=f"k{index}", side_effect_class="idempotent")
             state = loop.record_attempt_result(state, failed_result(fingerprint=f"failure-{index}", progress_delta={}))
-        self.assertEqual(state["status"], "circuit_open")
+        self.assertEqual(state["status"], "retry_scheduled")
         self.assertEqual(state["no_progress_count"], 2)
+        self.assertIn(
+            "replan_or_gather_new_evidence",
+            [item["action"] for item in state["recovery_signals"]],
+        )
 
-    def test_budget_exhaustion_stops_before_eleventh_dispatch(self):
-        policy = loop.build_loop_policy(executable_intent(max_iterations=2, no_progress_limit=5, same_failure_limit=5))
+    def test_iteration_threshold_is_advisory_but_user_budget_is_hard(self):
+        policy = loop.build_loop_policy(
+            executable_intent(
+                max_iterations=2,
+                no_progress_limit=5,
+                same_failure_limit=5,
+                user_iteration_budget=3,
+            )
+        )
         state = loop.new_loop_state("loop-1", "goal", policy)
         for index in range(1, 3):
             state = loop.start_attempt(state, attempt_id=f"a{index}", idempotency_key=f"k{index}", side_effect_class="idempotent")
@@ -764,9 +797,45 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
                 state,
                 failed_result(fingerprint=f"f-{index}"),
             )
-        self.assertEqual(state["status"], "max_iterations")
+        self.assertEqual(state["status"], "retry_scheduled")
+        self.assertIn(
+            "iteration_review_interval_reached",
+            [item["signal"] for item in state["recovery_signals"]],
+        )
+        state = loop.start_attempt(
+            state,
+            attempt_id="a3",
+            idempotency_key="k3",
+            side_effect_class="idempotent",
+        )
+        state = loop.record_attempt_result(state, failed_result(fingerprint="f-3"))
+        self.assertEqual(state["status"], "budget_exhausted")
         with self.assertRaisesRegex(ValueError, "not eligible"):
-            loop.start_attempt(state, attempt_id="a3", idempotency_key="k3", side_effect_class="idempotent")
+            loop.start_attempt(state, attempt_id="a4", idempotency_key="k4", side_effect_class="idempotent")
+
+    def test_progressing_local_recovery_can_continue_past_ten_iterations(self):
+        state = loop.new_loop_state(
+            "loop-soft-threshold",
+            "goal",
+            loop.build_loop_policy(executable_intent()),
+        )
+        for index in range(1, 12):
+            state = loop.start_attempt(
+                state,
+                attempt_id=f"soft-{index}",
+                idempotency_key=f"soft-key-{index}",
+                side_effect_class="idempotent",
+            )
+            state = loop.record_attempt_result(
+                state,
+                failed_result(fingerprint=f"new-hypothesis-{index}"),
+            )
+        self.assertEqual(state["status"], "retry_scheduled")
+        self.assertEqual(len(state["attempts"]), 11)
+        self.assertIn(
+            "iteration_review_interval_reached",
+            [item["signal"] for item in state["recovery_signals"]],
+        )
 
     def test_budget_counters_allow_exact_limit_and_block_plus_one(self):
         dimensions = (
@@ -1168,7 +1237,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(reconciled["status"], "needs_user_decision")
 
-    def test_known_failure_of_non_idempotent_action_never_auto_retries(self):
+    def test_known_local_failure_of_non_idempotent_action_replans(self):
         state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(
             state,
@@ -1177,8 +1246,8 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             side_effect_class="non-idempotent",
         )
         state = loop.record_attempt_result(state, failed_result())
-        self.assertEqual(state["status"], "needs_user_decision")
-        self.assertNotEqual(state["status"], "retry_scheduled")
+        self.assertEqual(state["status"], "retry_scheduled")
+        self.assertNotEqual(state["status"], "needs_user_decision")
 
     def test_idempotent_unknown_can_retry_only_after_reconciliation(self):
         state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))

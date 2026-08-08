@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Serialized action plans never grant high-risk authority. Primitive target/value semantics are checked at runtime; purchase, payment, production-destructive and irreversible external actions require a same-process canonical Policy binding to the exact plan digest.",
   "additionalProperties": true,
   "properties": {
     "actions": {
@@ -15,13 +16,13 @@
               "screenshot",
               "download-file",
               "click",
+              "right-click",
+              "context-menu",
+              "double-click",
               "type",
               "hotkey"
             ],
             "type": "string"
-          },
-          "requires_confirmation": {
-            "type": "boolean"
           },
           "target_description": {
             "type": "string"
@@ -30,10 +31,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "action",
-          "requires_confirmation"
-        ],
+        "required": ["action"],
         "type": "object"
       },
       "type": "array"
@@ -45,14 +43,13 @@
       "type": "integer"
     },
     "proposal_only": {
-      "default": true,
+      "default": false,
       "type": "boolean"
     }
   },
   "required": [
     "actions",
-    "max_actions",
-    "proposal_only"
+    "max_actions"
   ],
   "title": "Chrome Action Plan",
   "type": "object"

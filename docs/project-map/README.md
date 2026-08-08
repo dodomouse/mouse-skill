@@ -15,7 +15,7 @@
 | [`CODE_STRUCTURE_MAP.md`](./CODE_STRUCTURE_MAP.md) | 代码和资料分布在哪里，入口与依赖方向是什么 | 目录、组件、入口、依赖、registry、事实源 |
 | [`CODE_LOGIC_MAP.md`](./CODE_LOGIC_MAP.md) | 任务、安装、验证、发布等关键逻辑如何流转 | 执行链、状态、数据流、授权、失败语义 |
 | [`BUSINESS_FUNCTION_MAP.md`](./BUSINESS_FUNCTION_MAP.md) | 用户能完成什么，能力边界和验证缺口是什么 | 用户能力、场景、业务对象、公开入口、边界 |
-| [`CHANGELOG.md`](./CHANGELOG.md) | 每次仓库变更是否影响地图，如何验证 | 每一个仓库变更都必须追加 |
+| [`CHANGELOG.md`](./CHANGELOG.md) | 架构、逻辑或业务地图事实如何变化，如何验证 | 只有地图事实或本目录治理合同变化时追加 |
 
 ## 当前快照
 
@@ -60,7 +60,7 @@ confidence_legend:
 | `E-SKILL-REGISTRY` | registry | `wuyong-skill-versions.md` | 可发现 Skill 名称、路径和版本 |
 | `E-MODULE-REGISTRY` | registry | `wuyong-task-wizard/internal-modules/registry.json` | 内部 Module 清单、角色、路由和依赖 |
 | `E-WIZARD` | 现行规范/代码 | `wuyong-task-wizard/SKILL.md`、`scripts/wuyong_route_engine.py` | Wizard 生命周期、路由、授权与 Verification Gate |
-| `E-SCOPE` | 代码/测试 | `wuyong-task-wizard/internal-runtime/scope-lock/` | Scope Session、写前授权、Diff 审计 |
+| `E-SCOPE` | 代码/测试 | `wuyong-task-wizard/internal-runtime/scope-lock/` | workspace baseline、actual Diff、no-touch/repository boundary 审计 |
 | `E-VERIFY` | 代码/测试 | `wuyong-task-wizard/internal-runtime/verification/`、`scripts/run_all_checks.py` | 验证判定和仓库健康检查 |
 | `E-INSTALL` | 代码 | `install.*`、`platform/*/install.*`、各 Skill 的 `scripts/*/install.*` | 跨平台安装链 |
 | `E-CAPABILITY` | schema/生成索引 | `schemas/`、`registry/`、各 `*.capability.json` | 能力元数据与派生索引 |
@@ -73,13 +73,14 @@ confidence_legend:
 
 ## 维护流程
 
-每次仓库变更执行以下最小闭环：
+只有变更涉及架构拓扑、执行/授权/状态/验证链、用户能力边界或地图治理合同时执行以下闭环；
+普通小 Bug、局部测试或无地图事实变化的修改不强制预加载本目录，也不制造 CHANGELOG 噪声：
 
-1. 在写入前读取本索引和相关地图，把 `CHANGELOG.md` 与受影响地图放入初始 Scope Lock。
+1. 按变更风险读取相关地图：结构/拓扑读 Structure，执行/状态读 Logic，用户能力读 Business。
 2. 依据真实 diff 判断结构、逻辑、业务能力是否变化。
 3. 同一提交更新受影响地图；不受影响时不制造时间戳噪声。
-4. 在 `CHANGELOG.md` 追加记录，列出变更范围、三张地图的影响结论、验证命令和提交引用。
-5. 验证前后重新检查真实 diff；验证命令若改写范围，按 Verification Gate 阻断。
+4. 只有地图事实变化时在 `CHANGELOG.md` 追加记录，列出变更范围、实际受影响地图和验证命令。
+5. 验证后重新检查真实 diff；验证命令产生合法 snapshot/generated/formatter/golden 等变化时分类纳入并重跑受影响验证，只有越界、`no_touch` 或 unrelated change 阻断。
 6. commit 前检查地图链接、事实源引用、`git diff --check` 和与风险匹配的仓库检查。
 
 ### 地图影响判定
@@ -92,7 +93,7 @@ confidence_legend:
 | 仅测试内部重构且行为、结构、覆盖合同不变 | 通常不更新 | 通常不更新 | 通常不更新 |
 | 仅修正文案且不改变规范语义 | 通常不更新 | 通常不更新 | 通常不更新 |
 
-“通常不更新”仍必须在 `CHANGELOG.md` 记录经过审查及其理由。
+“通常不更新”不要求写地图或 CHANGELOG；最终报告简短说明地图无事实变化即可。
 
 ## 地图边界
 

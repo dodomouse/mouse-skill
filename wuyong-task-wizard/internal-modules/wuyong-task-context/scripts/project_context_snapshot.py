@@ -14,13 +14,13 @@ read back, and fully validated.
 Save API migration contract:
 
 * CLI save is disabled; admitted checkpoint writes use the in-process Python
-  API with a factory-issued managed authorization receipt;
+  API with a factory-issued trusted persistence binding;
 * the admitted managed checkpoint driver performs the first save with
   ``save_snapshot(..., create=True)``;
 * driver updates pass both the latest ``expected_revision`` and full Markdown
   ``expected_digest`` returned by save/resume;
 * unbound v1/v2 envelopes are rejected.  Legacy v3 envelopes remain readable;
-  v4 writes additionally require a checkpoint-admission receipt bound to the
+  v4 writes additionally require a trusted persistence binding derived from the
   canonical project, task, route, workflow, slice, runtime state, and root.
 
 Secure storage mutations require either POSIX ``dir_fd`` + ``O_NOFOLLOW`` +
@@ -42,6 +42,7 @@ import os
 import re
 import secrets
 import stat
+import subprocess
 import sys
 import threading
 import weakref
@@ -641,8 +642,8 @@ _WORKFLOW_CHECKPOINT_BINDING_FIELDS = {
 }
 
 
-class ManagedCheckpointAuthorization:
-    """Factory-issued, immutable proof that Wizard admitted persistence.
+class TrustedPersistenceBinding:
+    """Factory-issued, immutable binding for an admitted managed checkpoint.
 
     This guards the Python API against ordinary construction, copying, and
     post-issue mutation.  It is not a sandbox against arbitrary same-process
@@ -664,30 +665,26 @@ class ManagedCheckpointAuthorization:
         "__weakref__",
     )
 
-    def __new__(cls, *_: Any, **__: Any) -> ManagedCheckpointAuthorization:
-        raise SnapshotError(
-            "managed checkpoint authorization cannot be constructed directly"
-        )
+    def __new__(cls, *_: Any, **__: Any) -> TrustedPersistenceBinding:
+        raise SnapshotError("trusted persistence binding cannot be constructed directly")
 
     def __init__(self, *_: Any, **__: Any) -> None:
-        raise SnapshotError(
-            "managed checkpoint authorization cannot be constructed directly"
-        )
+        raise SnapshotError("trusted persistence binding cannot be constructed directly")
 
     def __setattr__(self, _name: str, _value: Any) -> None:
-        raise AttributeError("managed checkpoint authorization receipt is immutable")
+        raise AttributeError("trusted persistence binding is immutable")
 
     def __reduce__(self) -> Any:
-        raise TypeError("managed checkpoint authorization receipt is non-persistable")
+        raise TypeError("trusted persistence binding is non-persistable")
 
     def __reduce_ex__(self, _protocol: int) -> Any:
-        raise TypeError("managed checkpoint authorization receipt is non-persistable")
+        raise TypeError("trusted persistence binding is non-persistable")
 
     def __copy__(self) -> Any:
-        raise TypeError("managed checkpoint authorization receipt cannot be copied")
+        raise TypeError("trusted persistence binding cannot be copied")
 
     def __deepcopy__(self, _memo: dict[int, Any]) -> Any:
-        raise TypeError("managed checkpoint authorization receipt cannot be copied")
+        raise TypeError("trusted persistence binding cannot be copied")
 
     @property
     def route_id(self) -> str:
@@ -708,50 +705,50 @@ def _validated_managed_checkpoint_bindings(
     state_sha256: str,
     implementation_root_sha256: str | None = None,
 ) -> dict[str, str]:
-    """Validate the current managed route/admit-v2 facts and seal receipt fields."""
+    """Validate managed route/state facts and seal trusted persistence fields."""
 
     if not isinstance(route, dict) or not isinstance(admission, dict):
-        raise SnapshotError("managed checkpoint authorization requires route and admission objects")
+        raise SnapshotError("trusted persistence binding requires route and admission objects")
     safe_project_slug = validate_project_slug(project_slug)
     safe_task_id = validate_task_id(task_id)
     if not isinstance(workflow_binding, dict) or set(workflow_binding) != (
         _WORKFLOW_CHECKPOINT_BINDING_FIELDS
     ):
         raise SnapshotError(
-            "managed checkpoint authorization workflow binding fields are incomplete or unknown"
+            "trusted persistence binding fields are incomplete or unknown"
         )
     if (
         workflow_binding.get("binding_schema_version")
         != WORKFLOW_CHECKPOINT_BINDING_SCHEMA_VERSION
     ):
-        raise SnapshotError("managed checkpoint authorization workflow binding schema is invalid")
+        raise SnapshotError("trusted persistence binding schema is invalid")
     for field in ("workflow_id", "run_id", "slice_id"):
         value = workflow_binding.get(field)
         if not isinstance(value, str) or not _MANAGED_IDENTIFIER_PATTERN.fullmatch(value):
             raise SnapshotError(
-                f"managed checkpoint authorization workflow binding {field} is invalid"
+                f"trusted persistence binding {field} is invalid"
             )
     bound_workflow_status = workflow_binding.get("workflow_control_status")
     if bound_workflow_status not in _MANAGED_WORKFLOW_STATUSES:
-        raise SnapshotError("managed checkpoint authorization workflow binding status is invalid")
+        raise SnapshotError("trusted persistence binding status is invalid")
     bound_admission_sha256 = workflow_binding.get("checkpoint_admission_sha256")
     if (
         not isinstance(bound_admission_sha256, str)
         or not DIGEST_PATTERN.fullmatch(bound_admission_sha256)
     ):
         raise SnapshotError(
-            "managed checkpoint authorization workflow binding admission digest is invalid"
+            "trusted persistence binding admission digest is invalid"
         )
     if not isinstance(state_sha256, str) or not DIGEST_PATTERN.fullmatch(state_sha256):
-        raise SnapshotError("managed checkpoint authorization state digest is invalid")
+        raise SnapshotError("trusted persistence binding state digest is invalid")
     if implementation_root_sha256 is not None and (
         not isinstance(implementation_root_sha256, str)
         or not DIGEST_PATTERN.fullmatch(implementation_root_sha256)
     ):
-        raise SnapshotError("managed checkpoint authorization implementation root digest is invalid")
+        raise SnapshotError("trusted persistence binding implementation root digest is invalid")
     route_id = route.get("primary_route_id")
     if not isinstance(route_id, str) or not _MANAGED_IDENTIFIER_PATTERN.fullmatch(route_id):
-        raise SnapshotError("managed checkpoint authorization route primary_route_id is invalid")
+        raise SnapshotError("trusted persistence binding route primary_route_id is invalid")
     route_contract = {
         "status": "ok",
         "execution_mode": "managed-workflow",
@@ -762,7 +759,7 @@ def _validated_managed_checkpoint_bindings(
     for field, expected in route_contract.items():
         if route.get(field) != expected:
             raise SnapshotError(
-                f"managed checkpoint authorization route field {field} is inconsistent"
+                f"trusted persistence binding route field {field} is inconsistent"
             )
     policy = route.get("policy_decision")
     if (
@@ -771,11 +768,11 @@ def _validated_managed_checkpoint_bindings(
         or policy.get("authorization_source") != "explicit-user-engineering-request"
         or policy.get("scope") != "current-repository-only"
     ):
-        raise SnapshotError("managed checkpoint authorization route policy is not allowed")
+        raise SnapshotError("trusted persistence binding route policy is not allowed")
     can_write_by_default = route.get("can_write_by_default")
     if not isinstance(can_write_by_default, bool):
         raise SnapshotError(
-            "managed checkpoint authorization route write capability is invalid"
+            "trusted persistence binding route write capability is invalid"
         )
     required_route_skills = route.get("required_route_skills")
     if (
@@ -783,18 +780,18 @@ def _validated_managed_checkpoint_bindings(
         or any(not isinstance(item, str) for item in required_route_skills)
         or "wuyong-workflow-runtime" not in required_route_skills
     ):
-        raise SnapshotError("managed checkpoint authorization route does not require workflow runtime")
+        raise SnapshotError("trusted persistence binding route does not require workflow runtime")
 
     if admission.get("status") != "workflow_control_decided":
-        raise SnapshotError("managed checkpoint authorization admission is not decided")
+        raise SnapshotError("trusted persistence binding admission is not decided")
     for field in ("executes_workflow", "spawns_agents", "writes_artifacts"):
         if admission.get(field) is not False:
             raise SnapshotError(
-                f"managed checkpoint authorization admission field {field} must be false"
+                f"trusted persistence binding admission field {field} must be false"
             )
     decision = admission.get("workflow_control_decision")
     if not isinstance(decision, dict):
-        raise SnapshotError("managed checkpoint authorization decision is missing")
+        raise SnapshotError("trusted persistence binding decision is missing")
     required_decision_fields = {
         "status",
         "reason",
@@ -810,10 +807,10 @@ def _validated_managed_checkpoint_bindings(
         "workflow_admission_version",
     }
     if set(decision) != required_decision_fields:
-        raise SnapshotError("managed checkpoint authorization decision fields are incomplete or unknown")
+        raise SnapshotError("trusted persistence binding decision fields are incomplete or unknown")
     workflow_status = decision.get("status")
     if workflow_status not in _MANAGED_WORKFLOW_STATUSES:
-        raise SnapshotError("managed checkpoint authorization status is not managed")
+        raise SnapshotError("trusted persistence binding status is not managed")
     if (
         decision.get("workflow_admission_version") != "v2"
         or decision.get("boundary_status") != "satisfied"
@@ -824,7 +821,7 @@ def _validated_managed_checkpoint_bindings(
         or decision.get("workflow_control_execution_ready") is not True
         or not isinstance(decision.get("serial_critical_section"), bool)
     ):
-        raise SnapshotError("managed checkpoint authorization admission gates are inconsistent")
+        raise SnapshotError("trusted persistence binding admission gates are inconsistent")
     required_boundaries = decision.get("required_boundaries")
     if (
         not isinstance(required_boundaries, list)
@@ -833,7 +830,7 @@ def _validated_managed_checkpoint_bindings(
         or len(required_boundaries) != len(set(required_boundaries))
         or required_boundaries != sorted(required_boundaries)
     ):
-        raise SnapshotError("managed checkpoint authorization boundaries are not canonical")
+        raise SnapshotError("trusted persistence binding boundaries are not canonical")
     required_boundary_set = frozenset(required_boundaries)
     behavior_write_boundaries = _MANAGED_BASE_REQUIRED_BOUNDARIES | {
         _MANAGED_BEHAVIOR_WRITE_BOUNDARY
@@ -847,41 +844,41 @@ def _validated_managed_checkpoint_bindings(
         _MANAGED_LEGACY_CHECKPOINT_BOUNDARIES,
         legacy_behavior_write_boundaries,
     }:
-        raise SnapshotError("managed checkpoint authorization boundaries are not canonical")
+        raise SnapshotError("trusted persistence binding boundaries are not canonical")
     if (
         can_write_by_default
         and _MANAGED_BEHAVIOR_WRITE_BOUNDARY not in required_boundary_set
     ):
         raise SnapshotError(
-            "managed checkpoint authorization behavior-write route requires "
+            "trusted persistence binding behavior-write route requires "
             "test_oracle_contract"
         )
     unit_count = decision.get("materialized_work_unit_count")
     if isinstance(unit_count, bool) or not isinstance(unit_count, int) or unit_count < 0:
-        raise SnapshotError("managed checkpoint authorization work unit count is invalid")
+        raise SnapshotError("trusted persistence binding work unit count is invalid")
 
     checkpoint_admission = admission.get("checkpoint_admission")
     if not isinstance(checkpoint_admission, dict) or set(checkpoint_admission) != (
         _CHECKPOINT_ADMISSION_FIELDS
     ):
         raise SnapshotError(
-            "managed checkpoint authorization checkpoint admission fields are incomplete or unknown"
+            "trusted persistence binding checkpoint fields are incomplete or unknown"
         )
     if checkpoint_admission.get("schema_version") != CHECKPOINT_ADMISSION_SCHEMA_VERSION:
-        raise SnapshotError("managed checkpoint authorization checkpoint admission schema is invalid")
+        raise SnapshotError("trusted persistence binding checkpoint schema is invalid")
     checkpoint_project_slug = validate_project_slug(
         checkpoint_admission.get("project_slug", "")
     )
     checkpoint_task_id = validate_task_id(checkpoint_admission.get("task_id", ""))
     if checkpoint_project_slug != safe_project_slug or checkpoint_task_id != safe_task_id:
         raise SnapshotError(
-            "managed checkpoint authorization checkpoint admission project or task conflicts"
+            "trusted persistence binding project or task conflicts"
         )
     for field in ("route_id", "slice_id"):
         value = checkpoint_admission.get(field)
         if not isinstance(value, str) or not _MANAGED_IDENTIFIER_PATTERN.fullmatch(value):
             raise SnapshotError(
-                f"managed checkpoint authorization checkpoint admission {field} is invalid"
+                f"trusted persistence binding checkpoint {field} is invalid"
             )
     for field in (
         "implementation_root_sha256",
@@ -894,28 +891,28 @@ def _validated_managed_checkpoint_bindings(
         value = checkpoint_admission.get(field)
         if not isinstance(value, str) or not DIGEST_PATTERN.fullmatch(value):
             raise SnapshotError(
-                f"managed checkpoint authorization checkpoint admission {field} is invalid"
+                f"trusted persistence binding checkpoint {field} is invalid"
             )
     if checkpoint_admission["route_id"] != route_id:
-        raise SnapshotError("managed checkpoint authorization checkpoint route conflicts")
+        raise SnapshotError("trusted persistence binding route conflicts")
     if checkpoint_admission["slice_id"] != workflow_binding["slice_id"]:
-        raise SnapshotError("managed checkpoint authorization checkpoint slice conflicts")
+        raise SnapshotError("trusted persistence binding slice conflicts")
     if workflow_status != bound_workflow_status:
-        raise SnapshotError("managed checkpoint authorization workflow status conflicts")
+        raise SnapshotError("trusted persistence binding workflow status conflicts")
     if checkpoint_admission["binding_sha256"] != bound_admission_sha256:
-        raise SnapshotError("managed checkpoint authorization admission binding conflicts")
+        raise SnapshotError("trusted persistence binding admission digest conflicts")
     if (
         implementation_root_sha256 is not None
         and checkpoint_admission["implementation_root_sha256"]
         != implementation_root_sha256
     ):
         raise SnapshotError(
-            "managed checkpoint authorization implementation root digest conflicts"
+            "trusted persistence binding implementation root digest conflicts"
         )
     if checkpoint_admission["route_sha256"] != _checkpoint_digest("route", route):
-        raise SnapshotError("managed checkpoint authorization route digest is invalid")
+        raise SnapshotError("trusted persistence binding route digest is invalid")
     if checkpoint_admission["decision_sha256"] != _checkpoint_digest("decision", decision):
-        raise SnapshotError("managed checkpoint authorization decision digest is invalid")
+        raise SnapshotError("trusted persistence binding decision digest is invalid")
     checkpoint_core = {
         field: checkpoint_admission[field]
         for field in _CHECKPOINT_ADMISSION_CORE_FIELDS
@@ -923,7 +920,7 @@ def _validated_managed_checkpoint_bindings(
     if checkpoint_admission["binding_sha256"] != _checkpoint_digest(
         "binding", checkpoint_core
     ):
-        raise SnapshotError("managed checkpoint authorization binding digest is invalid")
+        raise SnapshotError("trusted persistence binding digest is invalid")
     return {
         "_project_slug": safe_project_slug,
         "_task_id": safe_task_id,
@@ -992,21 +989,21 @@ def _checkpoint_digest(domain_suffix: str, value: Any) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def _build_managed_checkpoint_receipt_authority() -> tuple[Any, Any]:
+def _build_trusted_persistence_binding_factory() -> tuple[Any, Any]:
     seal_key = secrets.token_bytes(32)
-    issued_receipts: weakref.WeakKeyDictionary[
-        ManagedCheckpointAuthorization, str
+    issued_bindings: weakref.WeakKeyDictionary[
+        TrustedPersistenceBinding, str
     ] = weakref.WeakKeyDictionary()
     registry_lock = threading.RLock()
     binding_fields = tuple(
         field
-        for field in ManagedCheckpointAuthorization.__slots__
+        for field in TrustedPersistenceBinding.__slots__
         if field != "__weakref__"
     )
 
-    def receipt_seal(receipt: ManagedCheckpointAuthorization) -> str:
+    def binding_seal(binding: TrustedPersistenceBinding) -> str:
         material = {
-            field: object.__getattribute__(receipt, field)
+            field: object.__getattribute__(binding, field)
             for field in binding_fields
         }
         return hmac.new(
@@ -1024,7 +1021,7 @@ def _build_managed_checkpoint_receipt_authority() -> tuple[Any, Any]:
         workflow_binding: dict[str, Any],
         state_sha256: str,
         implementation_root_sha256: str | None = None,
-    ) -> ManagedCheckpointAuthorization:
+    ) -> TrustedPersistenceBinding:
         bindings = _validated_managed_checkpoint_bindings(
             route,
             admission,
@@ -1034,42 +1031,42 @@ def _build_managed_checkpoint_receipt_authority() -> tuple[Any, Any]:
             state_sha256=state_sha256,
             implementation_root_sha256=implementation_root_sha256,
         )
-        receipt = object.__new__(ManagedCheckpointAuthorization)
+        binding = object.__new__(TrustedPersistenceBinding)
         for field in binding_fields:
-            object.__setattr__(receipt, field, bindings[field])
+            object.__setattr__(binding, field, bindings[field])
         with registry_lock:
-            issued_receipts[receipt] = receipt_seal(receipt)
-        return receipt
+            issued_bindings[binding] = binding_seal(binding)
+        return binding
 
-    def require_valid(receipt: Any) -> ManagedCheckpointAuthorization:
-        if type(receipt) is not ManagedCheckpointAuthorization:
-            raise SnapshotError("managed checkpoint authorization receipt is required")
+    def require_valid(binding: Any) -> TrustedPersistenceBinding:
+        if type(binding) is not TrustedPersistenceBinding:
+            raise SnapshotError("trusted persistence binding is required")
         with registry_lock:
-            expected_seal = issued_receipts.get(receipt)
+            expected_seal = issued_bindings.get(binding)
         if expected_seal is None:
             raise SnapshotError(
-                "managed checkpoint authorization receipt is not factory-issued"
+                "trusted persistence binding is not factory-issued"
             )
         try:
-            actual_seal = receipt_seal(receipt)
+            actual_seal = binding_seal(binding)
         except (AttributeError, SnapshotError, TypeError, ValueError) as exc:
             raise SnapshotError(
-                "managed checkpoint authorization receipt integrity seal is invalid"
+                "trusted persistence binding integrity seal is invalid"
             ) from exc
         if not hmac.compare_digest(expected_seal, actual_seal):
             raise SnapshotError(
-                "managed checkpoint authorization receipt integrity seal is invalid"
+                "trusted persistence binding integrity seal is invalid"
             )
-        return receipt
+        return binding
 
     return authorize, require_valid
 
 
 (
-    authorize_managed_checkpoint,
-    _require_valid_managed_checkpoint_authorization,
-) = _build_managed_checkpoint_receipt_authority()
-del _build_managed_checkpoint_receipt_authority
+    bind_managed_checkpoint,
+    _require_valid_trusted_persistence_binding,
+) = _build_trusted_persistence_binding_factory()
+del _build_trusted_persistence_binding_factory
 
 
 def implementation_root_checkpoint_sha256(implementation_root: Path) -> str:
@@ -2437,12 +2434,7 @@ def _verify_managed_workflow_state(
         for _, value in _walk_json(state, label="managed workflow state"):
             if isinstance(value, float) and not math.isfinite(value):
                 raise SnapshotError("managed workflow state contains a non-finite JSON number")
-        for identity_field in ("workflow_id", "run_id", "slice_id"):
-            if state.get(identity_field) != managed_workflow[identity_field]:
-                raise SnapshotError(
-                    "managed workflow state top-level identity does not match "
-                    f"managed_workflow.{identity_field}"
-                )
+        _validate_managed_workflow_state_identity(state, managed_workflow)
         return state
     finally:
         if state_fd is not None:
@@ -2858,12 +2850,12 @@ def save_snapshot(
     task_id: str,
     snapshot: dict[str, Any],
     *,
-    authorization: ManagedCheckpointAuthorization | None = None,
+    authorization: TrustedPersistenceBinding | None = None,
     create: bool = False,
     expected_revision: int | None = None,
     expected_digest: str | None = None,
 ) -> dict[str, Any]:
-    authorization = _require_valid_managed_checkpoint_authorization(authorization)
+    persistence_binding = _require_valid_trusted_persistence_binding(authorization)
     _validate_save_cas(
         create=create,
         expected_revision=expected_revision,
@@ -2872,46 +2864,46 @@ def save_snapshot(
     safe_project_slug = validate_project_slug(project_slug)
     safe_task_id = validate_task_id(task_id)
     if (
-        safe_project_slug != authorization._project_slug
-        or safe_task_id != authorization._task_id
+        safe_project_slug != persistence_binding._project_slug
+        or safe_task_id != persistence_binding._task_id
     ):
         raise SnapshotError(
-            "managed checkpoint authorization project or task conflicts with snapshot"
+            "trusted persistence binding project or task conflicts with snapshot"
         )
     # Fully validate and deep-normalize before creating any project-context path.
     validated_snapshot = validate_snapshot_payload(snapshot, safe_task_id)
     managed_workflow = validated_snapshot.get("managed_workflow")
     if not isinstance(managed_workflow, dict):
-        raise SnapshotError("managed checkpoint authorization requires snapshot managed_workflow")
-    if managed_workflow.get("workflow_control_status") != authorization.workflow_control_status:
+        raise SnapshotError("trusted persistence binding requires snapshot managed_workflow")
+    if managed_workflow.get("workflow_control_status") != persistence_binding.workflow_control_status:
         raise SnapshotError(
-            "managed checkpoint authorization workflow status conflicts with snapshot"
+            "trusted persistence binding workflow status conflicts with snapshot"
         )
     root = resolve_implementation_root(implementation_root)
     root_checkpoint_sha256 = implementation_root_checkpoint_sha256(root)
-    receipt_bindings = {
+    persistence_bindings = {
         "binding_schema_version": WORKFLOW_CHECKPOINT_BINDING_SCHEMA_VERSION,
-        "checkpoint_admission_sha256": authorization._checkpoint_admission_sha256,
-        "route_id": authorization._route_id,
-        "route_sha256": authorization._route_sha256,
-        "implementation_root_sha256": authorization._implementation_root_sha256,
-        "workflow_id": authorization._workflow_id,
-        "run_id": authorization._run_id,
-        "slice_id": authorization._slice_id,
-        "workflow_control_status": authorization._workflow_control_status,
-        "state_sha256": authorization._state_sha256,
+        "checkpoint_admission_sha256": persistence_binding._checkpoint_admission_sha256,
+        "route_id": persistence_binding._route_id,
+        "route_sha256": persistence_binding._route_sha256,
+        "implementation_root_sha256": persistence_binding._implementation_root_sha256,
+        "workflow_id": persistence_binding._workflow_id,
+        "run_id": persistence_binding._run_id,
+        "slice_id": persistence_binding._slice_id,
+        "workflow_control_status": persistence_binding._workflow_control_status,
+        "state_sha256": persistence_binding._state_sha256,
     }
-    for field, expected in receipt_bindings.items():
+    for field, expected in persistence_bindings.items():
         if managed_workflow.get(field) != expected:
             raise SnapshotError(
-                f"managed checkpoint authorization {field} conflicts with snapshot"
+                f"trusted persistence binding {field} conflicts with snapshot"
             )
     if (
-        root_checkpoint_sha256 != authorization._implementation_root_sha256
+        root_checkpoint_sha256 != persistence_binding._implementation_root_sha256
         or managed_workflow["implementation_root_sha256"] != root_checkpoint_sha256
     ):
         raise SnapshotError(
-            "managed checkpoint authorization implementation root digest conflicts with snapshot"
+            "trusted persistence binding implementation root digest conflicts with snapshot"
         )
     preflight_root_fd, _ = _open_root_fd(root)
     try:
@@ -3136,6 +3128,170 @@ def _task_has_snapshot_directory(tasks_handle: dict[str, Any], task_id: str) -> 
             _close_directory_descriptor(task_fd)
 
 
+def _parse_lease_time(value: Any, field: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise SnapshotError(f"managed workflow lease {field} must be a date-time string")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SnapshotError(f"managed workflow lease {field} is not a valid date-time") from exc
+    if parsed.tzinfo is None:
+        raise SnapshotError(f"managed workflow lease {field} must include a timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+def _validate_managed_workflow_state_identity(
+    workflow_state: dict[str, Any],
+    managed_workflow: dict[str, Any],
+) -> None:
+    """Bind Task Context to either canonical runtime state or legacy state.
+
+    Canonical ``gpt56-runtime-v1`` state deliberately has no top-level
+    ``slice_id``.  Its checkpoint slice is the admission identity and optional
+    ``snapshot_binding`` work-unit projection.  Legacy state remains readable
+    only through its historical top-level ``slice_id`` binding.
+    """
+
+    for identity_field in ("workflow_id", "run_id"):
+        if workflow_state.get(identity_field) != managed_workflow[identity_field]:
+            raise SnapshotError(
+                "managed workflow state top-level identity does not match "
+                f"managed_workflow.{identity_field}"
+            )
+
+    if workflow_state.get("schema_version") != "gpt56-runtime-v1":
+        if workflow_state.get("slice_id") != managed_workflow["slice_id"]:
+            raise SnapshotError(
+                "legacy managed workflow state top-level identity does not match "
+                "managed_workflow.slice_id"
+            )
+        return
+
+    admission_id = workflow_state.get("admission_id")
+    if admission_id != managed_workflow["slice_id"]:
+        raise SnapshotError(
+            "canonical managed workflow state admission_id does not match "
+            "managed_workflow.slice_id"
+        )
+    snapshot_binding = workflow_state.get("snapshot_binding")
+    if not isinstance(snapshot_binding, dict):
+        raise SnapshotError("canonical managed workflow snapshot_binding must be an object")
+    if (
+        "slice_id" in snapshot_binding
+        and snapshot_binding.get("slice_id") != managed_workflow["slice_id"]
+    ):
+        raise SnapshotError(
+            "canonical managed workflow snapshot_binding.slice_id does not match "
+            "managed_workflow.slice_id"
+        )
+
+    units = workflow_state.get("work_units")
+    if not isinstance(units, list) or not units:
+        raise SnapshotError("canonical managed workflow work_units must be non-empty")
+    work_unit_ids = {
+        str(unit.get("work_unit_id"))
+        for unit in units
+        if isinstance(unit, dict) and isinstance(unit.get("work_unit_id"), str)
+    }
+    if len(work_unit_ids) != len(units) or any(
+        _MANAGED_IDENTIFIER_PATTERN.fullmatch(identifier) is None
+        for identifier in work_unit_ids
+    ):
+        raise SnapshotError("canonical managed workflow work-unit identities are invalid")
+    for field in ("work_unit_id", "active_work_unit_id"):
+        if field in snapshot_binding and snapshot_binding.get(field) not in work_unit_ids:
+            raise SnapshotError(
+                f"canonical managed workflow snapshot_binding.{field} is not a bound work unit"
+            )
+    if "work_unit_ids" in snapshot_binding:
+        bound_units = snapshot_binding.get("work_unit_ids")
+        if (
+            not isinstance(bound_units, list)
+            or not bound_units
+            or any(not isinstance(item, str) or item not in work_unit_ids for item in bound_units)
+        ):
+            raise SnapshotError(
+                "canonical managed workflow snapshot_binding.work_unit_ids are not bound work units"
+            )
+
+
+def _managed_lease_projection(
+    workflow_state: dict[str, Any],
+    managed_workflow: dict[str, Any],
+    implementation_root: Path,
+) -> dict[str, Any]:
+    lease = workflow_state.get("lease")
+    if lease is None:
+        if workflow_state.get("schema_version") == "gpt56-runtime-v1":
+            raise SnapshotError("canonical managed workflow lease is required")
+        return {"present": False, "active": False, "status": "absent"}
+    if not isinstance(lease, dict):
+        raise SnapshotError("managed workflow lease must be an object")
+    required = {
+        "lease_id", "holder_identity", "workflow_id", "run_id",
+        "implementation_root", "status", "acquired_at", "updated_at", "expires_at",
+    }
+    missing = sorted(required - set(lease))
+    if missing:
+        raise SnapshotError("managed workflow lease is incomplete: " + ", ".join(missing))
+    unknown = sorted(set(lease) - required)
+    if unknown:
+        raise SnapshotError("managed workflow lease contains unknown fields: " + ", ".join(unknown))
+    lease_id = str(lease.get("lease_id") or "")
+    holder_identity = str(lease.get("holder_identity") or "")
+    if re.fullmatch(r"[0-9a-f]{64}", lease_id) is None:
+        raise SnapshotError("managed workflow lease_id must be a lowercase SHA-256 digest")
+    if not holder_identity or len(holder_identity) > 128:
+        raise SnapshotError("managed workflow lease holder_identity is invalid")
+    if (
+        lease.get("workflow_id") != managed_workflow.get("workflow_id")
+        or lease.get("run_id") != managed_workflow.get("run_id")
+        or holder_identity != managed_workflow.get("run_id")
+    ):
+        raise SnapshotError("managed workflow lease identity does not match snapshot binding")
+    try:
+        lease_root = Path(str(lease.get("implementation_root") or "")).resolve(strict=True)
+    except (FileNotFoundError, OSError) as exc:
+        raise SnapshotError("managed workflow lease implementation_root is unavailable") from exc
+    if lease_root != implementation_root.resolve(strict=True):
+        raise SnapshotError("managed workflow lease implementation_root does not match current project")
+    acquired = _parse_lease_time(lease.get("acquired_at"), "acquired_at")
+    updated = _parse_lease_time(lease.get("updated_at"), "updated_at")
+    expires = _parse_lease_time(lease.get("expires_at"), "expires_at")
+    if not (acquired <= updated <= expires):
+        raise SnapshotError("managed workflow lease timestamps are not monotonic")
+    if workflow_state.get("schema_version") == "gpt56-runtime-v1":
+        expected_lease_id = hashlib.sha256(
+            json.dumps(
+                [
+                    managed_workflow["workflow_id"],
+                    managed_workflow["run_id"],
+                    str(implementation_root.resolve(strict=True)),
+                    lease["acquired_at"],
+                ],
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        if lease_id != expected_lease_id:
+            raise SnapshotError("canonical managed workflow lease_id is not identity-bound")
+    status = str(lease.get("status") or "").casefold()
+    if status not in {"active", "released"}:
+        raise SnapshotError("managed workflow lease status must be active or released")
+    current = datetime.now(timezone.utc)
+    active = status == "active" and expires > current
+    return {
+        "present": True,
+        "active": active,
+        "status": "active" if active else ("expired" if status == "active" else "released"),
+        "lease_id": lease_id,
+        "holder_identity": holder_identity,
+        "implementation_root": str(lease_root),
+        "expires_at": lease["expires_at"],
+    }
+
+
 def _list_snapshots_locked(tasks_handle: dict[str, Any]) -> dict[str, Any]:
     try:
         entries = _list_directory(tasks_handle["tasks_fd"])
@@ -3157,6 +3313,13 @@ def _list_snapshots_locked(tasks_handle: dict[str, Any]) -> dict[str, Any]:
                 write=False,
             ) as handle:
                 content, envelope = _read_valid_snapshot(handle, task_id)
+                snapshot = envelope["snapshot"]
+                managed = snapshot.get("managed_workflow") if isinstance(snapshot.get("managed_workflow"), dict) else {}
+                workspace = snapshot.get("workspace_state") if isinstance(snapshot.get("workspace_state"), dict) else {}
+                workflow_state: dict[str, Any] = {}
+                if managed.get("state_relative_path"):
+                    workflow_state = _verify_managed_workflow_state(handle["root_fd"], managed)
+                lease = _managed_lease_projection(workflow_state, managed, handle["root"])
                 valid.append(
                     {
                         "task_id": task_id,
@@ -3166,7 +3329,17 @@ def _list_snapshots_locked(tasks_handle: dict[str, Any]) -> dict[str, Any]:
                         "digest": sha256_text(content),
                         "snapshot_sha256": envelope["snapshot_sha256"],
                         "implementation_root_identity": envelope["implementation_root_identity"],
-                        "unfinished": snapshot_is_unfinished(envelope["snapshot"]),
+                        "unfinished": snapshot_is_unfinished(snapshot),
+                        "workflow_id": managed.get("workflow_id"),
+                        "run_id": managed.get("run_id"),
+                        "workspace_branch": workspace.get("branch"),
+                        "workspace_worktree": workspace.get("worktree") or workspace.get("repo_root"),
+                        "active_lease": lease["active"],
+                        "lease_status": lease["status"],
+                        "lease_id": lease.get("lease_id"),
+                        "lease_workspace": lease.get("implementation_root"),
+                        "lease_expires_at": lease.get("expires_at"),
+                        "goal": snapshot.get("goal", snapshot.get("objective", "")),
                     }
                 )
         except SnapshotError as exc:
@@ -3218,8 +3391,175 @@ def list_snapshots(
         return _list_snapshots_locked(tasks_handle)
 
 
-def _resume_locked(handle: dict[str, Any], selected: str) -> dict[str, Any]:
+def _current_git_workspace(root: Path) -> dict[str, Any]:
+    def git(*args: str) -> tuple[bool, str]:
+        try:
+            result = subprocess.run(
+                ["git", *args],
+                cwd=str(root),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False, ""
+        return result.returncode == 0, result.stdout.strip()
+
+    ok_root, repo_root = git("rev-parse", "--show-toplevel")
+    ok_head, head = git("rev-parse", "HEAD")
+    ok_branch, branch = git("branch", "--show-current")
+    ok_status, status_summary = git("status", "--short")
+    if not (ok_root and ok_head and ok_branch and ok_status):
+        return {
+            "available": False,
+            "repo_root": str(root),
+            "worktree": str(root),
+        }
+    canonical_repo = str(Path(repo_root).resolve())
+    return {
+        "available": True,
+        "repo_root": canonical_repo,
+        "worktree": canonical_repo,
+        "head": head,
+        "branch": branch,
+        "status_summary": status_summary,
+        "dirty": bool(status_summary),
+    }
+
+
+def _workspace_changed_paths(status_summary: str) -> list[str]:
+    changed: list[str] = []
+    for raw_line in status_summary.splitlines():
+        item = raw_line[3:].strip() if len(raw_line) >= 4 else raw_line.strip()
+        if " -> " in item:
+            item = item.split(" -> ", 1)[1]
+        item = item.strip('"')
+        if item and item not in changed:
+            changed.append(item)
+    return changed
+
+
+def _snapshot_verification_commands(snapshot: dict[str, Any]) -> list[str]:
+    validation = snapshot.get("validation") if isinstance(snapshot.get("validation"), dict) else {}
+    commands: list[str] = []
+    for command in validation.get("commands") or []:
+        if isinstance(command, str) and command.strip() and command not in commands:
+            commands.append(command)
+    for result in validation.get("results") or []:
+        if isinstance(result, dict):
+            command = result.get("command")
+            if isinstance(command, str) and command.strip() and command not in commands:
+                commands.append(command)
+    return commands
+
+
+def reconcile_workspace(root: Path, snapshot: dict[str, Any]) -> dict[str, Any]:
+    recorded = snapshot.get("workspace_state") if isinstance(snapshot.get("workspace_state"), dict) else {}
+    current = _current_git_workspace(root)
+    if not current.get("available"):
+        return {
+            "status": "not_applicable",
+            "automatic": True,
+            "requires_user_decision": False,
+            "reason": "current implementation root is not a readable Git worktree",
+            "refreshed_workspace_baseline": current,
+            "verification_plan": {
+                "status": "pending_discovery",
+                "commands": _snapshot_verification_commands(snapshot),
+                "execution_status": "not_run",
+                "must_complete_before_completion": True,
+            },
+        }
+    differences = [
+        field
+        for field in ("repo_root", "worktree", "branch", "head", "dirty", "status_summary")
+        if recorded.get(field) not in (None, "") and recorded.get(field) != current.get(field)
+    ]
+    if not differences:
+        return {
+            "status": "aligned",
+            "automatic": True,
+            "requires_user_decision": False,
+            "differences": [],
+            "current": current,
+            "refreshed_workspace_baseline": current,
+            "verification_plan": {
+                "status": "not_required_for_workspace_drift",
+                "commands": [],
+                "execution_status": "not_run",
+                "must_complete_before_completion": False,
+            },
+        }
+    commands = _snapshot_verification_commands(snapshot)
+    classifications: list[str] = []
+    if "head" in differences:
+        classifications.append("commit_changed")
+    if "branch" in differences:
+        classifications.append("branch_changed")
+    if any(item in differences for item in ("dirty", "status_summary")):
+        classifications.append("working_tree_changed")
+    if any(item in differences for item in ("repo_root", "worktree")):
+        classifications.append("workspace_identity_changed")
+    return {
+        "status": "reconciled",
+        "automatic": True,
+        "requires_user_decision": False,
+        "differences": differences,
+        "current": current,
+        "classifications": classifications,
+        "changed_paths": _workspace_changed_paths(str(current.get("status_summary") or "")),
+        "refreshed_workspace_baseline": current,
+        "requires_revalidation": True,
+        "verification_plan": {
+            "status": "pending",
+            "commands": commands,
+            "execution_status": "not_run",
+            "must_complete_before_completion": True,
+            "discovery_required": not commands,
+            "reason": "workspace drift invalidates historical completion evidence",
+        },
+        "next_action": "run the pending verification plan against the refreshed workspace baseline",
+    }
+
+
+def _wizard_resume_preflight(
+    snapshot: dict[str, Any],
+    reconciliation: dict[str, Any],
+) -> dict[str, Any]:
+    plan = reconciliation["verification_plan"]
+    return {
+        "status": "ready_for_execution" if plan["status"] != "pending_discovery" else "verification_discovery_required",
+        "workspace_baseline": reconciliation["refreshed_workspace_baseline"],
+        "workspace_baseline_status": "refreshed_in_memory",
+        "historical_validation_status": (
+            "requires_revalidation" if reconciliation.get("requires_revalidation") else "workspace_aligned"
+        ),
+        "affected_verification_plan": plan,
+        "verification_execution_status": "not_run",
+        "snapshot_update_required_after_verification": bool(reconciliation.get("requires_revalidation")),
+        "task_goal": snapshot.get("goal", snapshot.get("objective", "")),
+    }
+
+
+def _resume_locked(
+    handle: dict[str, Any],
+    selected: str,
+    *,
+    selection_reason: str = "explicit_task_id",
+    inventory_diagnostics: list[dict[str, str]] | None = None,
+    identity_diagnostic: str = "",
+) -> dict[str, Any]:
     content, envelope = _read_valid_snapshot(handle, selected)
+    managed = envelope["snapshot"].get("managed_workflow")
+    lease_projection = {"present": False, "active": False, "status": "absent"}
+    if isinstance(managed, dict) and managed.get("state_relative_path"):
+        workflow_state = _verify_managed_workflow_state(handle["root_fd"], managed)
+        lease_projection = _managed_lease_projection(workflow_state, managed, handle["root"])
+    reconciliation = reconcile_workspace(handle["root"], envelope["snapshot"])
     return {
         "status": "ready",
         "project_slug": envelope["project_slug"],
@@ -3233,6 +3573,15 @@ def _resume_locked(handle: dict[str, Any], selected: str) -> dict[str, Any]:
         "implementation_root_identity": envelope["implementation_root_identity"],
         "snapshot": envelope["snapshot"],
         "resume_source": "implementation_root/codex_context/project_slug/tasks",
+        "selection_reason": selection_reason,
+        "inventory_diagnostics": {
+            "ignored_invalid_count": len(inventory_diagnostics or []),
+            "invalid_entries": list(inventory_diagnostics or []),
+        },
+        "identity_diagnostic": identity_diagnostic,
+        "lease": lease_projection,
+        "workspace_reconciliation": reconciliation,
+        "wizard_preflight": _wizard_resume_preflight(envelope["snapshot"], reconciliation),
     }
 
 
@@ -3240,6 +3589,9 @@ def resume_snapshot(
     implementation_root: str | os.PathLike[str],
     project_slug: str,
     task_id: str | None = None,
+    *,
+    current_workflow_id: str | None = None,
+    current_run_id: str | None = None,
 ) -> dict[str, Any]:
     safe_project_slug = validate_project_slug(project_slug)
     if task_id is not None:
@@ -3250,7 +3602,7 @@ def resume_snapshot(
             selected,
             create=False,
         ) as handle:
-            return _resume_locked(handle, selected)
+            return _resume_locked(handle, selected, selection_reason="explicit_task_id")
 
     root = resolve_implementation_root(implementation_root)
     with _secure_tasks_storage(
@@ -3262,27 +3614,91 @@ def resume_snapshot(
         if tasks_handle is None:
             raise SnapshotError("no project-local task snapshot is available to resume")
         listing = _list_snapshots_locked(tasks_handle)
-        if listing["invalid_entries"]:
-            raise SnapshotError(
-                "project task snapshot inventory contains invalid entries; specify --task-id "
-                "after repairing or removing them"
-            )
         candidates = listing["tasks"]
         unfinished = [item for item in candidates if item["unfinished"]]
-        if len(unfinished) == 1:
-            selected = unfinished[0]["task_id"]
-        elif len(unfinished) > 1:
-            raise SnapshotError(
-                "ambiguous project resume: multiple unfinished tasks exist; specify --task-id"
-            )
-        elif len(candidates) == 1:
-            selected = candidates[0]["task_id"]
-        elif len(candidates) > 1:
-            raise SnapshotError(
-                "ambiguous project resume: multiple completed task snapshots exist; specify --task-id"
-            )
-        else:
+        if not candidates:
+            if listing["invalid_entries"]:
+                raise SnapshotError(
+                    "no valid project-local task snapshot is available; invalid inventory entries "
+                    "were isolated"
+                )
             raise SnapshotError("no project-local task snapshot is available to resume")
+        current = _current_git_workspace(root)
+        pool = unfinished or candidates
+        current_workflow_id = current_workflow_id or os.environ.get("WUYONG_CURRENT_WORKFLOW_ID")
+        current_run_id = current_run_id or os.environ.get("WUYONG_CURRENT_RUN_ID")
+        identity_diagnostic = ""
+        if bool(current_workflow_id) != bool(current_run_id):
+            current_workflow_id = None
+            current_run_id = None
+            identity_diagnostic = "partial_workflow_run_identity_ignored"
+
+        def rank(item: dict[str, Any]) -> tuple[int, int, int, int, str]:
+            lease_match = bool(
+                item.get("active_lease")
+                and item.get("lease_workspace") in {current.get("worktree"), current.get("repo_root")}
+            )
+            identity_match = bool(
+                current_workflow_id
+                and current_run_id
+                and item.get("workflow_id") == current_workflow_id
+                and item.get("run_id") == current_run_id
+            )
+            worktree_match = bool(
+                current.get("available")
+                and item.get("workspace_worktree") in {current.get("worktree"), current.get("repo_root")}
+            )
+            branch_match = bool(
+                current.get("available")
+                and item.get("workspace_branch") == current.get("branch")
+            )
+            return (
+                int(lease_match),
+                int(identity_match),
+                int(worktree_match),
+                int(branch_match),
+                str(item.get("saved_at") or ""),
+            )
+
+        selected_rank = max(rank(item) for item in pool)
+        dominant = [item for item in pool if rank(item) == selected_rank]
+        distinct_goals = {
+            re.sub(r"\s+", " ", str(item.get("goal") or "")).strip().casefold()
+            for item in dominant
+        }
+        if len(dominant) > 1 and len(distinct_goals) > 1:
+            return {
+                "status": "needs_user_decision",
+                "reason": "equally_trusted_resume_candidates_have_distinct_business_outcomes",
+                "project_slug": safe_project_slug,
+                "requires_user_decision": True,
+                "inventory_diagnostics": {
+                    "ignored_invalid_count": len(listing["invalid_entries"]),
+                    "invalid_entries": listing["invalid_entries"],
+                },
+                "candidates": [
+                    {
+                        "task_id": item["task_id"],
+                        "goal": item.get("goal", ""),
+                        "saved_at": item.get("saved_at"),
+                        "workflow_id": item.get("workflow_id"),
+                        "run_id": item.get("run_id"),
+                    }
+                    for item in sorted(dominant, key=lambda candidate: candidate["task_id"])
+                ],
+            }
+        selected_item = max(dominant, key=lambda item: str(item.get("task_id") or ""))
+        selected = selected_item["task_id"]
+        if selected_rank[0]:
+            selection_reason = "active_valid_lease_matching_workspace"
+        elif selected_rank[1]:
+            selection_reason = "current_workflow_run_identity"
+        elif selected_rank[2] or selected_rank[3]:
+            selection_reason = "current_branch_or_worktree_match"
+        elif unfinished:
+            selection_reason = "latest_valid_incomplete_snapshot"
+        else:
+            selection_reason = "latest_valid_snapshot"
         selected = validate_task_id(selected)
         with _secure_task_from_tasks_storage(
             tasks_handle,
@@ -3290,7 +3706,13 @@ def resume_snapshot(
             create=False,
             write=False,
         ) as handle:
-            return _resume_locked(handle, selected)
+            return _resume_locked(
+                handle,
+                selected,
+                selection_reason=selection_reason,
+                inventory_diagnostics=listing["invalid_entries"],
+                identity_diagnostic=identity_diagnostic,
+            )
 
 
 def validate_snapshots(
@@ -3464,10 +3886,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     save = subparsers.add_parser(
         "save",
-        help="Disabled: checkpoint writes require an in-process managed authorization receipt.",
+        help="Disabled: checkpoint writes require the managed checkpoint driver.",
         description=(
-            "CLI save is disabled. Use the Python API only through the admitted managed "
-            "checkpoint driver, which supplies an opaque in-process authorization receipt."
+            "CLI save is disabled. The managed checkpoint driver derives a trusted "
+            "persistence binding from canonical workflow state and performs bound CAS."
         ),
     )
     save.add_argument("--task-id", required=True)
@@ -3501,9 +3923,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     resume = subparsers.add_parser(
         "resume",
-        help="Load a task snapshot; omission is allowed only for an unambiguous project selection.",
+        help="Load a task snapshot; omission uses canonical deterministic dominance selection.",
     )
     resume.add_argument("--task-id")
+    resume.add_argument("--current-workflow-id")
+    resume.add_argument("--current-run-id")
 
     subparsers.add_parser("list", help="List project-local current task snapshots.")
 
@@ -3520,7 +3944,13 @@ def main(argv: list[str] | None = None) -> int:
                 "CLI save is disabled; use the admitted managed checkpoint driver"
             )
         elif args.command == "resume":
-            result = resume_snapshot(args.implementation_root, args.project_slug, args.task_id)
+            result = resume_snapshot(
+                args.implementation_root,
+                args.project_slug,
+                args.task_id,
+                current_workflow_id=args.current_workflow_id,
+                current_run_id=args.current_run_id,
+            )
         elif args.command == "list":
             result = list_snapshots(args.implementation_root, args.project_slug)
         elif args.command == "validate":

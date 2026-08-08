@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["workflow_id", "run_id", "workflow_state", "revision", "state_digest", "snapshot_binding", "next_action", "artifact_links"],
+  "required": ["workflow_id", "run_id", "workflow_state", "revision", "state_digest", "snapshot_binding", "next_action", "artifact_links", "lease"],
   "properties": {
     "status": {"const": "resume_packet_ready"},
     "resume_packet_path": {"type": "string"},
@@ -12,7 +12,26 @@
     "state_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "snapshot_binding": {"type": "object"},
     "next_action": {"type": "string", "minLength": 1},
-    "artifact_links": {"type": "array", "items": {"type": "string"}}
+    "artifact_links": {"type": "array", "items": {"type": "string"}},
+    "lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lease_id", "holder_identity", "workflow_id", "run_id",
+        "implementation_root", "status", "acquired_at", "updated_at", "expires_at"
+      ],
+      "properties": {
+        "lease_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "holder_identity": {"type": "string", "minLength": 1, "maxLength": 128},
+        "workflow_id": {"type": "string", "minLength": 1},
+        "run_id": {"type": "string", "minLength": 1},
+        "implementation_root": {"type": "string", "minLength": 1},
+        "status": {"enum": ["active", "released"]},
+        "acquired_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"}
+      }
+    }
   },
   "additionalProperties": false
 }

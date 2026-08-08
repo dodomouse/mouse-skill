@@ -44,7 +44,7 @@ flowchart TD
 | 根级 `wuyong-*/` | 5 个 discoverable Skill 源码 | Skill 实现源 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
-| `wuyong-task-wizard/internal-runtime/` | Scope、decision、test evidence、foundation、execution adapter 等确定性 package | 非路由代码包 |
+| `wuyong-task-wizard/internal-runtime/` | Scope drift、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；persistent Decision Gate 已删除 |
 | `scripts/` | Registry/metadata 生成、安装辅助、验证编排，以及 no-touch CodexMgr 所需的单一状态词表 compatibility script | 自动化实现与非路由兼容边界 |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema 与生成投影 | 派生产物，不是版本权威 |
@@ -61,11 +61,11 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.0 | 唯一公开任务生命周期入口 |
-| `wuyong-task-resume` | 0.2 | project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.0 | 可复算代码图谱、前端源码拓扑和影响查询 |
-| `wuyong-business-map` | 0.5 | source/claim/ontology、外部资料和前端业务语义治理 |
-| `wuyong-workflow-runtime` | 3.0 | admission 后的持久化、恢复、并发与有界恢复 |
+| `wuyong-task-wizard` | 4.1 | 唯一公开任务生命周期入口 |
+| `wuyong-task-resume` | 0.3 | project-local canonical snapshot 只读恢复别名 |
+| `wuyong-code-map` | 1.1 | 可复算代码图谱、前端源码拓扑和影响查询 |
+| `wuyong-business-map` | 0.6 | source/claim/ontology、外部资料和前端业务语义治理 |
+| `wuyong-workflow-runtime` | 3.1 | admission 后的持久化、恢复、并发与有界恢复 |
 
 后三个领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务
 启动加载。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
@@ -76,8 +76,8 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
 | `wuyong-diagram-designer` | 图形 renderer、validator、patcher |
-| `wuyong-policy-enforcer` | 高风险操作的确定性三态判定；serialized request 与 host-only `AuthorizationContext` 分离，destructive shell 另绑定 exact target/scope |
-| `wuyong-verification-gate` | command/oracle/scope/Acceptance completion evidence；context-bound single-use Host route admission 与 13 类 Review provenance |
+| `wuyong-policy-enforcer` | 普通本地可逆动作默认 allow；真实生产/凭据/费用/不可逆/仓库外边界的确定性三态判定 |
+| `wuyong-verification-gate` | real command/oracle/final Git diff/risk-related mapping/review completion evidence；不依赖 opaque Host capability 才能 PASS |
 | `wuyong-task-context` | project-local snapshot、CAS、lease、resume 与平台安全存储 |
 | `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
 | `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、manifest/claim/source digest 闭包与 proposal |
@@ -91,7 +91,6 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 ```text
 wuyong-task-wizard/internal-runtime/
   scope-lock/
-  decision-gate/
   test-evidence/
   foundation/
   execution-adapter/
@@ -101,7 +100,8 @@ wuyong-task-wizard/internal-runtime/
 `foundation/` 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
 `scope-lock/{scope_guard.py,git_scope.py}` 是 Scope 的 canonical owner；`foundation/assets/runtime/`
 中的同名文件是逐字部署镜像，由 `scripts/sync_scope_guard_runtime.py --check` 校验 SHA parity。
-exact-target snapshot 是 `git_scope.py` 的内部写前证明原语，不新增 route 或控制层。
+它记录任务开始时的真实 Git workspace baseline，并在最终从 actual diff 检查 repository boundary、
+`no_touch` 和 unrelated change；不提供 path/expansion/Dirty waiver 的写前审批 API。
 `execution-adapter/` 只保留白名单、无 shell 拼接、timeout、截断标记、artifact 捕获、process
 identity、unknown outcome 与 redaction。它们不得出现在用户菜单或 ordinary direct route。
 `scripts/habit_agent_cleanup_gate.py` 不注册、不路由，只导出 no-touch CodexMgr 已证明消费的
@@ -121,7 +121,7 @@ supported command/required-file 合同中，已与其 stale test 一并移除。
 ```text
 用户目标
   -> Wizard
-    -> Direct: Scope Lock -> native execution -> Verification Gate
+    -> Direct: workspace baseline -> native execution -> final scope drift audit -> Verification Gate
     -> Managed: admission -> Workflow Runtime
        -> Task Context / Artifact Provenance / internal runtime packages
     -> explicit/high-risk: Policy / Chrome / Diagram / Init / Maintenance

@@ -12,6 +12,8 @@
   "max_iterations": 10,
   "same_failure_limit": 3,
   "no_progress_limit": 2,
+  "threshold_semantics": "advisory-recovery-signals",
+  "user_iteration_budget": null,
   "work_units": [
     {
       "work_unit_id": "unit-selftest",

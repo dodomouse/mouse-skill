@@ -70,7 +70,7 @@
           "output_encoding": {"type": "string", "minLength": 1},
           "oracle_status": {"enum": ["pass", "fail", "unverified"]},
           "oracle_type": {
-            "enum": ["output_contains", "json_equals"]
+            "enum": ["exit_code", "output_contains", "json_equals"]
           },
           "timed_out": {"type": "boolean"}
         }
@@ -93,13 +93,12 @@
     },
     "actual_changed_files": {"type": "array", "items": {"type": "string"}},
     "claimed_changed_files": {"type": "array", "items": {"type": "string"}},
-    "allowed_paths": {"type": "array", "items": {"type": "string"}},
+    "allowed_paths": {"type": "array", "items": {"type": "string"}, "description": "Advisory initial path expectation only."},
     "scope_session_id": {"type": "string"},
     "baseline_head_sha": {"type": "string"},
     "expected_write_paths": {"type": "array", "items": {"type": "string"}},
     "no_touch": {"type": "array", "items": {"type": "string"}},
     "preexisting_dirty_files": {"type": "array", "items": {"type": "string"}},
-    "authorized_dirty_files": {"type": "array", "items": {"type": "string"}},
     "change_scope_map": {
       "type": "array",
       "items": {"$ref": "../scope-lock/change-scope-map.schema.json#/$defs/change_scope_entry"}

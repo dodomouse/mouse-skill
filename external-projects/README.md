@@ -10,3 +10,12 @@
 - 不复制第三方仓库、包管理文件、源码目录或构建产物。
 - 更新本地规则前，先更新对应 `upstream-audits/` 文档。
 - 如需引入第三方源码，必须先走仓库治理审批、许可证归因和 no-vendor 例外说明。
+- `related_local_skills` 只能引用当前 public Skill 或已注册 internal Module；兼容 alias 和退休名称不得作为当前 owner。
+- 有真实 upstream audit 时使用 `upstream_audit`；只有 pinned provider provenance 时使用
+  `provenance_registry` + `provenance_provider_id`，不得把无关历史文件标成当前审计。
+
+引用完整性检查：
+
+```bash
+python3 external-projects/validate_registry.py
+```

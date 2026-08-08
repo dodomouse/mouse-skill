@@ -19,9 +19,10 @@
     "autonomous_execution_requested": {"type": "boolean"},
     "independent_verifier_available": {"type": "boolean"},
     "loop_policy": {"enum": ["auto", "forced", "off"], "type": "string"},
-    "max_iterations": {"const": 10, "type": "integer"},
-    "same_failure_limit": {"const": 3, "type": "integer"},
-    "no_progress_limit": {"const": 2, "type": "integer"},
+    "max_iterations": {"minimum": 1, "type": "integer", "description": "Advisory iteration review interval; it is not a hard stop."},
+    "same_failure_limit": {"minimum": 1, "type": "integer", "description": "Advisory change-hypothesis signal threshold."},
+    "no_progress_limit": {"minimum": 1, "type": "integer", "description": "Advisory replan/gather-evidence signal threshold."},
+    "user_iteration_budget": {"minimum": 1, "type": "integer", "description": "Optional explicit user-defined hard iteration budget."},
     "loop_depth": {"minimum": 1, "type": "integer"},
     "policy_decision": {
       "oneOf": [

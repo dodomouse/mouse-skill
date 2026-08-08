@@ -2,7 +2,6 @@
   "actions": [
     {
       "action": "click",
-      "requires_confirmation": true,
       "target_description": "unapproved page button",
       "value": ""
     }

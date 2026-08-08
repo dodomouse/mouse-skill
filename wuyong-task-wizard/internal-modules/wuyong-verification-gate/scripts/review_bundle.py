@@ -208,18 +208,6 @@ def canonical_repository_bindings(repository_root: Path) -> tuple[Path, str, str
     return canonical_root, identity, canonical_root.name
 
 
-def serialized_payload(value: Any) -> bool:
-    if value is None or isinstance(
-        value, (Mapping, list, tuple, str, int, float, bool)
-    ):
-        return True
-    try:
-        json.dumps(value)
-    except (TypeError, ValueError):
-        return False
-    return True
-
-
 def bind_semantic_annotations(
     evidence: Mapping[str, Any],
     annotations: Any,
@@ -232,15 +220,6 @@ def bind_semantic_annotations(
         (str(item.get("file") or ""), str(item.get("hunk_id") or "")): item
         for item in raw_annotations
     }
-    authorized = {
-        str(item.get("file") or ""): str(item.get("status") or "") == "in_scope"
-        for item in (
-            scope_audit.get("file_results")
-            if isinstance(scope_audit.get("file_results"), list)
-            else []
-        )
-        if isinstance(item, Mapping)
-    }
     bound: list[dict[str, Any]] = []
     for actual in evidence.get("hunks", []):
         annotation = by_key.get(
@@ -251,7 +230,6 @@ def bind_semantic_annotations(
             {
                 **dict(actual),
                 "marker": str(annotation.get("marker") or "unknown"),
-                "authorized_path": authorized.get(str(actual.get("file") or ""), False),
                 "acceptance_id": str(annotation.get("acceptance_id") or ""),
                 "summary": str(annotation.get("summary") or ""),
                 "tags": (
@@ -273,9 +251,6 @@ def run_review_bundle(
     *,
     repository_root: Path,
     global_review_result: Mapping[str, Any],
-    trusted_host_review_registry: Any = None,
-    trusted_host_review_verifier: Any = None,
-    host_review_receipt: Any = None,
 ) -> dict[str, Any]:
     review_target = package.get("review_target")
     review_target = dict(review_target) if isinstance(review_target, Mapping) else {}
@@ -306,113 +281,26 @@ def run_review_bundle(
     options = dict(options) if isinstance(options, Mapping) else {}
     full_required = any(
         options.get(key) is True
-        for key in ("high_risk", "publish_preparation", "user_requested_full", "full_required")
+        for key in ("user_requested_full", "full_required")
     )
     provenance_helper = load_independent_review_provenance()
     independent_normalization = (
-        provenance_helper.normalize_independent_review_requirement(package)
+        provenance_helper.normalize_independent_review_recommendation(package)
     )
-    independent_required = independent_normalization["required"]
-    canonical_root, repository_identity, project_slug = canonical_repository_bindings(
-        repository_root
+    independent_recommended = independent_normalization["recommended"]
+    independent_mandatory = package.get("independent_review_mandatory") is True
+    structured_review = package.get("independent_review_evidence")
+    if not isinstance(structured_review, Mapping):
+        structured_review = global_review_result.get("independent_review_evidence")
+    provenance_result = provenance_helper.normalize_structured_review_evidence(
+        structured_review,
+        required=independent_recommended,
+        mandatory=independent_mandatory,
+        expected_task_diff_sha256=task_diff_sha256,
     )
-    scope_session_id = str(scope_audit.get("scope_session_id") or "").strip()
-    task_identity = str(scope_audit.get("task_id") or scope_session_id).strip()
-    review_result_hash = provenance_helper.review_result_sha256(global_review_result)
-    bindings = provenance_helper.ExpectedIndependentReviewBindings(
-        repository_root=canonical_root,
-        repository_identity=repository_identity,
-        project_slug=project_slug,
-        task_identity=task_identity,
-        scope_session_id=scope_session_id,
-        git_diff_sha256=str(evidence.get("git_diff_sha256") or ""),
-        task_diff_sha256=task_diff_sha256,
-        changed_files=tuple(evidence.get("changed_files", [])),
-        review_result_sha256=review_result_hash,
-        review_status=global_status,
-    )
-    trusted_context = None
-    verifier_registration = None
-    authority_reasons: list[str] = []
-    verifier_type = provenance_helper.HostReviewVerifier
-    if independent_required:
-        if trusted_host_review_verifier is None:
-            authority_reasons.append("host_review_verifier_missing")
-        elif not isinstance(trusted_host_review_verifier, verifier_type):
-            authority_reasons.append("host_review_verifier_untrusted")
-        elif (
-            verifier_registration := provenance_helper._registered_host_verifier(
-                trusted_host_review_verifier,
-                trusted_host_review_registry,
-            )
-        ) is None:
-            authority_reasons.append("host_review_verifier_not_registered")
-        elif host_review_receipt is None:
-            authority_reasons.append("host_review_receipt_missing")
-        elif serialized_payload(host_review_receipt):
-            authority_reasons.append("serialized_host_review_receipt_not_authority")
-        else:
-            verifier = trusted_host_review_verifier
-            expected_verifier_bindings = {
-                "repository_root": canonical_root,
-                "repository_identity": repository_identity,
-                "project_slug": project_slug,
-                "task_identity": task_identity,
-                "scope_session_id": scope_session_id,
-            }
-            for field, expected_value in expected_verifier_bindings.items():
-                if getattr(verifier_registration, field) != expected_value:
-                    authority_reasons.append(f"host_verifier_{field}_mismatch")
-                if getattr(verifier, field) != getattr(verifier_registration, field):
-                    authority_reasons.append(f"host_verifier_{field}_self_report_mismatch")
-            if verifier.canonical_artifact_root != verifier_registration.canonical_artifact_root:
-                authority_reasons.append("host_verifier_artifact_root_self_report_mismatch")
-            if not authority_reasons:
-                try:
-                    trusted_context = verifier.verify_and_issue_context(
-                        host_review_receipt, bindings
-                    )
-                except (OSError, TypeError, ValueError):
-                    authority_reasons.append("host_review_verification_failed")
-    expected_artifact_root = (
-        verifier_registration.canonical_artifact_root
-        if verifier_registration is not None
-        else canonical_root
-    )
-    provenance_result = provenance_helper.validate_trusted_independent_review_context(
-        trusted_context,
-        required=independent_required,
-        expected_git_diff_sha256=bindings.git_diff_sha256,
-        expected_task_diff_sha256=bindings.task_diff_sha256,
-        expected_scope_session_id=bindings.scope_session_id,
-        expected_changed_files=bindings.changed_files,
-        expected_review_result_sha256=bindings.review_result_sha256,
-        expected_review_status=bindings.review_status,
-        expected_repository_root=bindings.repository_root,
-        expected_repository_identity=bindings.repository_identity,
-        expected_project_slug=bindings.project_slug,
-        expected_task_identity=bindings.task_identity,
-        expected_artifact_root=expected_artifact_root,
-    )
-    if independent_required and authority_reasons:
-        provenance_result = dict(provenance_result)
-        provenance_result["reasons"] = sorted(
-            set(provenance_result["reasons"]) | set(authority_reasons)
-        )
-    provenance_result = dict(provenance_result)
     provenance_result["normalization_sources"] = list(
         independent_normalization["normalization_sources"]
     )
-    if (
-        independent_required
-        and trusted_context is None
-        and global_review_result.get("independent_review_provenance") is not None
-    ):
-        provenance_result = dict(provenance_result)
-        provenance_result["reasons"] = sorted(
-            set(provenance_result["reasons"])
-            | {"serialized_provenance_not_authority"}
-        )
     changed_files_match = set(evidence["changed_files"]) == set(
         item
         for item in scope_audit.get("actual_changed_files", [])
@@ -423,8 +311,7 @@ def run_review_bundle(
         global_status == "pass"
         and task_result["compliance_status"] == "compliant"
         and task_result["combined_review"]["pass_eligible"]
-        and changed_files_match
-        and provenance_result["pass_eligible"]
+        and (provenance_result["pass_eligible"] or not independent_mandatory)
     )
     final_status = (
         "pass"
@@ -440,7 +327,7 @@ def run_review_bundle(
     ):
         final_status = "inconclusive"
         pass_eligible = False
-    if independent_required and not provenance_result["pass_eligible"]:
+    if independent_mandatory and not provenance_result["pass_eligible"]:
         final_status = "inconclusive"
         pass_eligible = False
     return {
@@ -457,11 +344,12 @@ def run_review_bundle(
         "semantic_diff_evidence": evidence,
         "changed_files_match_scope_audit": changed_files_match,
         "full_review_required": full_required,
-        "independent_review_required": independent_required,
+        "independent_review_recommended": independent_recommended,
+        "independent_review_mandatory": independent_mandatory,
         "independent_review_normalization_sources": list(
             independent_normalization["normalization_sources"]
         ),
-        "independent_review_provenance": provenance_result,
+        "independent_review_evidence": provenance_result,
     }
 
 

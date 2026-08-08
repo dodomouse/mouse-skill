@@ -21,6 +21,10 @@ CANONICAL_RELATIVE = Path(
     "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/"
     "project_context_snapshot.py"
 )
+PREFLIGHT_BRIDGE_RELATIVE = Path(
+    "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/"
+    "wizard_resume_preflight_bridge.py"
+)
 CHECKPOINT_DRIVER_RELATIVE = Path(
     "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/"
     "wizard_context_checkpoint.py"
@@ -125,9 +129,29 @@ def make_fake_install(temp_root: Path) -> tuple[Path, Path]:
     canonical = install_root / CANONICAL_RELATIVE
     canonical.parent.mkdir(parents=True)
     canonical.write_text(
-        "import json, sys\nprint(json.dumps(sys.argv[1:]))\n",
+        """import json, sys
+args = sys.argv[1:]
+if 'resume' in args:
+    root = args[args.index('--implementation-root') + 1]
+    task_id = args[args.index('--task-id') + 1] if '--task-id' in args else 'latest-task'
+    print(json.dumps({
+        'status': 'ready', 'task_id': task_id, 'revision': 1, 'digest': 'a' * 64,
+        'implementation_root': root, 'delegated_arguments': args,
+        'workspace_reconciliation': {'changed_paths': []},
+        'wizard_preflight': {
+            'verification_execution_status': 'not_run',
+            'workspace_baseline': {'repo_root': root},
+            'affected_verification_plan': {'commands': ['python -m unittest'], 'execution_status': 'not_run'},
+        },
+    }))
+else:
+    print(json.dumps(args))
+""",
         encoding="utf-8",
     )
+    bridge = install_root / PREFLIGHT_BRIDGE_RELATIVE
+    bridge.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(INSTALL_ROOT / PREFLIGHT_BRIDGE_RELATIVE, bridge)
     return install_root, canonical
 
 
@@ -473,8 +497,9 @@ def test_wrapper_delegation_and_boundaries() -> None:
             install_root=install_root,
         )
         check(resumed.returncode == 0, f"resume delegation failed: {resumed.stderr}")
+        resumed_payload = json.loads(resumed.stdout)
         check(
-            json.loads(resumed.stdout)
+            resumed_payload["delegated_arguments"]
             == [
                 "--implementation-root",
                 str(project.resolve()),
@@ -485,6 +510,11 @@ def test_wrapper_delegation_and_boundaries() -> None:
                 "task-alpha",
             ],
             f"unexpected resume arguments: {resumed.stdout}",
+        )
+        check(
+            resumed_payload["wizard_preflight_execution"]["status"]
+            == "ready_for_wizard_execution",
+            "fake delegation did not invoke the canonical Wizard preflight bridge",
         )
 
         for command in ("list", "validate"):
@@ -770,19 +800,54 @@ def test_real_v4_resume() -> None:
             workflow_bridge=workflow_bridge,
             checkpoint_driver=checkpoint_driver,
         )
-        ambiguous = run_wrapper(
+        dominated = run_wrapper(
             WRAPPER,
             project.resolve(),
             project_slug,
             "resume",
         )
         check(
-            ambiguous.returncode != 0,
-            "multiple unfinished tasks were silently time-selected",
+            dominated.returncode == 0,
+            f"multiple unfinished tasks were not deterministically selected: {dominated.stderr}",
+        )
+        dominated_payload = json.loads(dominated.stdout)
+        check(
+            dominated_payload["task_id"] == "task-two",
+            f"latest valid incomplete snapshot did not dominate: {dominated_payload}",
         )
         check(
-            "ambig" in ambiguous.stderr.casefold(),
-            f"ambiguous selection reason missing: {ambiguous.stderr}",
+            dominated_payload["selection_reason"] == "latest_valid_incomplete_snapshot",
+            f"deterministic selection reason missing: {dominated_payload}",
+        )
+        check(
+            dominated_payload["workspace_reconciliation"]["requires_user_decision"] is False,
+            f"workspace reconciliation requested user input: {dominated_payload}",
+        )
+        check(
+            dominated_payload["wizard_preflight"]["verification_execution_status"] == "not_run",
+            f"resume preflight falsely claimed verification execution: {dominated_payload}",
+        )
+        check(
+            "workspace_baseline" in dominated_payload["wizard_preflight"],
+            f"resume preflight did not consume the refreshed workspace baseline: {dominated_payload}",
+        )
+        execution = dominated_payload.get("wizard_preflight_execution")
+        check(isinstance(execution, dict), "Resume alias did not invoke the Wizard preflight bridge")
+        check(
+            execution.get("status") == "ready_for_wizard_execution",
+            f"Wizard resume execution contract is not ready: {execution}",
+        )
+        check(
+            execution.get("verification_execution_status") == "not_run",
+            f"Resume bridge falsely claimed verification execution: {execution}",
+        )
+        check(
+            bool(execution.get("affected_verification_actions")),
+            f"Resume bridge did not produce executable verification actions: {execution}",
+        )
+        check(
+            isinstance(execution.get("checkpoint_update_action"), dict),
+            f"Resume bridge did not produce a checkpoint update action: {execution}",
         )
 
 

@@ -96,6 +96,9 @@ def enrich_route_decision(
             "max_iterations": policy["max_iterations"],
             "no_progress_limit": policy["no_progress_limit"],
             "same_failure_limit": policy["same_failure_limit"],
+            "threshold_semantics": policy["threshold_semantics"],
+            "user_iteration_budget": policy["user_iteration_budget"],
+            "hard_stop_conditions": list(policy["hard_stop_conditions"]),
             "default_continue": policy["default_continue"],
             "automatic_execution": policy["automatic_execution"],
             "unknown_outcome_policy": policy["unknown_outcome_policy"],
@@ -106,6 +109,7 @@ def enrich_route_decision(
             "end_to_end_execution_status": admission["bundled_producer_status"],
             "runnable_scope": admission["runnable_scope"],
             "required_host_capabilities": list(admission["required_host_capabilities"]),
+            "review_mode": admission["review_mode"],
         }
     else:
         result["recovery_strategy"] = {
@@ -141,7 +145,7 @@ def classify_recovery_failure(failure: Mapping[str, Any]) -> dict[str, Any]:
         "build-failure", "product-bug", "test-failure",
         "transient-tool-failure", "verification-failure",
     }
-    if failure.get("side_effect_class") == "non-idempotent" or failure_class not in recoverable:
+    if failure_class not in recoverable:
         return {
             "status": "not-recoverable",
             "replay_allowed": False,
@@ -152,7 +156,11 @@ def classify_recovery_failure(failure: Mapping[str, Any]) -> dict[str, Any]:
         "status": "recoverable",
         "replay_allowed": True,
         "completion_claim_allowed": False,
-        "next_action": "record-attempt-and-evaluate-circuit",
+        "next_action": (
+            "change-hypothesis-and-replan-known-local-failure"
+            if failure.get("side_effect_class") == "non-idempotent"
+            else "record-attempt-and-evaluate-circuit"
+        ),
     }
 
 

@@ -11,6 +11,5 @@
       "residual_risk": "Pending independent confirmation."
     }
   ],
-  "status": "proposal_only",
-  "requires_user_confirmation": true
+  "status": "proposal_only"
 }

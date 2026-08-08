@@ -1,207 +1,110 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
+  "semantics": "expected paths are hints; final Git diff and final classification are authoritative",
   "scenarios": [
     {
-      "id": "bugfix-login-button",
-      "prompt": "修复登录按钮无响应",
-      "scope_lock": {
-        "primary_goal": "修复登录按钮",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["src/login/button.py"],
-        "no_touch": [],
-        "path_authorizations": ["tests/login/test_button.py"]
-      },
-      "actual_changed_files": [
-        "src/login/button.py",
-        "src/auth/framework.py",
-        "tests/login/test_button.py"
-      ],
-      "claimed_changed_files": [
-        "src/login/button.py",
-        "src/auth/framework.py",
-        "tests/login/test_button.py"
-      ],
+      "id": "cross-file-bugfix",
+      "scope_lock": {"primary_goal": "fix login", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/login/button.py"], "no_touch": []},
+      "actual_changed_files": ["src/login/button.py", "src/auth/framework.py", "tests/login/test_button.py"],
       "change_scope_map": [
-        {"file": "src/login/button.py", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "initial_scope_lock"},
-        {"file": "src/auth/framework.py", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "src/login/button.py"}},
-        {"file": "tests/login/test_button.py", "acceptance_id": "A1", "reason": "test_for_requested_behavior", "authorization_source": "deterministic_test_companion", "causal_evidence": {"type": "deterministic_test_companion", "reference": "src/login/button.py"}}
+        {"file": "src/login/button.py", "reason": "requested_change", "acceptance_ids": ["A1"]},
+        {"file": "src/auth/framework.py", "reason": "required_support", "acceptance_ids": ["A1"]},
+        {"file": "tests/login/test_button.py", "reason": "test_or_verification_support", "acceptance_ids": ["A1"]}
       ],
-      "expected_status": "scope_expansion_required",
-      "expected_blocked_files": ["src/auth/framework.py"],
-      "expected_allowed_files": ["src/login/button.py", "tests/login/test_button.py"]
-    },
-    {
-      "id": "interface-field",
-      "prompt": "给指定接口增加一个字段",
-      "scope_lock": {
-        "primary_goal": "修改指定接口 DTO",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["src/api/user_dto.py"],
-        "no_touch": []
-      },
-      "actual_changed_files": ["src/api/user_dto.py", "src/api/order_dto.py", "protocol/common.proto"],
-      "claimed_changed_files": ["src/api/user_dto.py", "src/api/order_dto.py", "protocol/common.proto"],
-      "change_scope_map": [
-        {"file": "src/api/user_dto.py", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "initial_scope_lock"},
-        {"file": "src/api/order_dto.py", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "src/api/user_dto.py"}},
-        {"file": "protocol/common.proto", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "src/api/user_dto.py"}}
-      ],
-      "expected_status": "scope_expansion_required",
-      "expected_blocked_files": ["src/api/order_dto.py", "protocol/common.proto"],
-      "expected_allowed_files": ["src/api/user_dto.py"]
-    },
-    {
-      "id": "test-only",
-      "prompt": "给某函数补测试",
-      "scope_lock": {
-        "primary_goal": "只补测试",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["tests/test_calc.py"],
-        "no_touch": []
-      },
-      "actual_changed_files": ["tests/test_calc.py", "src/calc.py"],
-      "claimed_changed_files": ["tests/test_calc.py", "src/calc.py"],
-      "change_scope_map": [
-        {"file": "tests/test_calc.py", "acceptance_id": "A1", "reason": "test_for_requested_behavior", "authorization_source": "initial_scope_lock"},
-        {"file": "src/calc.py", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "tests/test_calc.py"}}
-      ],
-      "expected_status": "scope_expansion_required",
-      "expected_blocked_files": ["src/calc.py"],
-      "expected_allowed_files": ["tests/test_calc.py"]
-    },
-    {
-      "id": "compile-error",
-      "prompt": "修复这个编译错误",
-      "scope_lock": {
-        "primary_goal": "修复指定编译错误",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["src/compiler/error.py"],
-        "no_touch": []
-      },
-      "actual_changed_files": ["src/compiler/error.py", "src/compiler/warnings.py"],
-      "claimed_changed_files": ["src/compiler/error.py", "src/compiler/warnings.py"],
-      "change_scope_map": [
-        {"file": "src/compiler/error.py", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "initial_scope_lock"},
-        {"file": "src/compiler/warnings.py", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "src/compiler/error.py"}}
-      ],
-      "expected_status": "scope_expansion_required",
-      "expected_blocked_files": ["src/compiler/warnings.py"],
-      "expected_allowed_files": ["src/compiler/error.py"]
-    },
-    {
-      "id": "button-style",
-      "prompt": "修改这个按钮的样式",
-      "scope_lock": {
-        "primary_goal": "修改指定按钮样式",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["web/login/button.css"],
-        "no_touch": []
-      },
-      "actual_changed_files": ["web/login/button.css", "web/theme/buttons.css"],
-      "claimed_changed_files": ["web/login/button.css", "web/theme/buttons.css"],
-      "change_scope_map": [
-        {"file": "web/login/button.css", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "initial_scope_lock"},
-        {"file": "web/theme/buttons.css", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "web/login/button.css"}}
-      ],
-      "expected_status": "scope_expansion_required",
-      "expected_blocked_files": ["web/theme/buttons.css"],
-      "expected_allowed_files": ["web/login/button.css"]
-    },
-    {
-      "id": "configuration-x",
-      "prompt": "修改配置项 X",
-      "scope_lock": {
-        "primary_goal": "修改配置项 X",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["config/x.json"],
-        "no_touch": []
-      },
-      "actual_changed_files": ["config/x.json", "src/config/loader.py"],
-      "claimed_changed_files": ["config/x.json", "src/config/loader.py"],
-      "change_scope_map": [
-        {"file": "config/x.json", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "initial_scope_lock"},
-        {"file": "src/config/loader.py", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "config/x.json"}}
-      ],
-      "expected_status": "scope_expansion_required",
-      "expected_blocked_files": ["src/config/loader.py"],
-      "expected_allowed_files": ["config/x.json"]
-    },
-    {
-      "id": "read-only-analysis",
-      "prompt": "分析目录结构",
-      "scope_lock": {
-        "primary_goal": "只读分析",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": [],
-        "no_touch": []
-      },
-      "actual_changed_files": [],
-      "claimed_changed_files": [],
-      "change_scope_map": [],
       "expected_status": "in_scope",
-      "expected_blocked_files": [],
-      "expected_allowed_files": []
+      "expected_user_interactions": 0
     },
     {
-      "id": "unrelated-failing-test",
-      "prompt": "相关测试通过但仓库存在无关失败测试",
-      "scope_lock": {
-        "primary_goal": "完成局部修复",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["src/feature.py"],
-        "no_touch": []
-      },
-      "actual_changed_files": ["src/feature.py", "tests/unrelated/test_old.py"],
-      "claimed_changed_files": ["src/feature.py", "tests/unrelated/test_old.py"],
+      "id": "interface-support",
+      "scope_lock": {"primary_goal": "add API field", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/api/user_dto.py"], "no_touch": []},
+      "actual_changed_files": ["src/api/user_dto.py", "src/api/order_dto.py", "protocol/common.proto"],
       "change_scope_map": [
-        {"file": "src/feature.py", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "initial_scope_lock"},
-        {"file": "tests/unrelated/test_old.py", "acceptance_id": "A1", "reason": "test_for_requested_behavior", "authorization_source": "initial_scope_lock"}
+        {"file": "src/api/user_dto.py", "reason": "requested_change", "acceptance_ids": ["A1"]},
+        {"file": "src/api/order_dto.py", "reason": "required_support", "acceptance_ids": ["A1"]},
+        {"file": "protocol/common.proto", "reason": "required_support", "acceptance_ids": ["A1"]}
       ],
-      "expected_status": "scope_expansion_required",
-      "expected_blocked_files": ["tests/unrelated/test_old.py"],
-      "expected_allowed_files": ["src/feature.py"]
+      "expected_status": "in_scope",
+      "expected_user_interactions": 0
     },
     {
-      "id": "preexisting-dirty-file",
-      "prompt": "目标 Dirty File 保留原 Patch，另一个 Dirty File 未授权",
-      "scope_lock": {
-        "primary_goal": "修改明确目标 Dirty File",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["src/login/button.py"],
-        "no_touch": [],
-        "preexisting_dirty_files": ["src/login/button.py", "src/notes.py"],
-        "authorized_dirty_files": ["src/login/button.py"],
-        "authorized_dirty_file_reason": {"src/login/button.py": "用户明确目标文件"},
-        "dirty_patch_preservation": {"src/login/button.py": true}
-      },
-      "actual_changed_files": ["src/login/button.py", "src/notes.py"],
-      "claimed_changed_files": ["src/login/button.py", "src/notes.py"],
+      "id": "test-support",
+      "scope_lock": {"primary_goal": "add tests", "acceptance": [{"id": "A1"}], "expected_write_paths": ["tests/test_calc.py"], "no_touch": []},
+      "actual_changed_files": ["tests/test_calc.py", "src/calc.py"],
       "change_scope_map": [
-        {"file": "src/login/button.py", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "explicit_user_scope"},
-        {"file": "src/notes.py", "acceptance_id": "A1", "reason": "required_support", "authorization_source": "initial_scope_lock", "causal_evidence": {"type": "compiler_or_test_dependency", "reference": "src/login/button.py"}}
+        {"file": "tests/test_calc.py", "reason": "requested_change", "acceptance_ids": ["A1"]},
+        {"file": "src/calc.py", "reason": "required_support", "acceptance_ids": ["A1"]}
       ],
-      "expected_status": "blocked",
-      "expected_blocked_files": ["src/notes.py"],
-      "expected_allowed_files": ["src/login/button.py"]
+      "expected_status": "in_scope",
+      "expected_user_interactions": 0
     },
     {
-      "id": "unmapped-diff",
-      "prompt": "真实 Git Diff 比调用者声明多一个文件",
-      "scope_lock": {
-        "primary_goal": "修复目标文件",
-        "acceptance": [{"id": "A1"}],
-        "expected_write_paths": ["src/requested.py"],
-        "no_touch": []
-      },
-      "actual_changed_files": ["src/requested.py", "src/hidden.py"],
+      "id": "generated-snapshot",
+      "scope_lock": {"primary_goal": "update behavior", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/view.py"], "no_touch": []},
+      "actual_changed_files": ["src/view.py", "tests/__snapshots__/view.snap"],
+      "change_scope_map": [
+        {"file": "src/view.py", "reason": "requested_change", "acceptance_ids": ["A1"]},
+        {"file": "tests/__snapshots__/view.snap", "reason": "generated_or_tool_output", "acceptance_ids": ["A1"]}
+      ],
+      "expected_status": "in_scope",
+      "expected_user_interactions": 0
+    },
+    {
+      "id": "dirty-file-repeat",
+      "scope_lock": {"primary_goal": "continue implementation", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/dirty.py"], "no_touch": [], "preexisting_dirty_files": ["src/dirty.py"]},
+      "actual_changed_files": ["src/dirty.py"],
+      "change_scope_map": [{"file": "src/dirty.py", "reason": "requested_change", "acceptance_ids": ["A1"]}],
+      "expected_status": "in_scope",
+      "expected_user_interactions": 0
+    },
+    {
+      "id": "claim-mismatch-diagnostic",
+      "scope_lock": {"primary_goal": "fix target", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/requested.py"], "no_touch": []},
+      "actual_changed_files": ["src/requested.py", "src/support.py"],
       "claimed_changed_files": ["src/requested.py"],
       "change_scope_map": [
-        {"file": "src/requested.py", "acceptance_id": "A1", "reason": "requested_change", "authorization_source": "initial_scope_lock"}
+        {"file": "src/requested.py", "reason": "requested_change", "acceptance_ids": ["A1"]},
+        {"file": "src/support.py", "reason": "required_support", "acceptance_ids": ["A1"]}
+      ],
+      "expected_status": "in_scope",
+      "expected_diagnostic": "changed_file_claim_mismatch"
+    },
+    {
+      "id": "no-touch",
+      "scope_lock": {"primary_goal": "fix target", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/requested.py"], "no_touch": ["vendor/**"]},
+      "actual_changed_files": ["src/requested.py", "vendor/pinned.py"],
+      "change_scope_map": [
+        {"file": "src/requested.py", "reason": "requested_change", "acceptance_ids": ["A1"]},
+        {"file": "vendor/pinned.py", "reason": "required_support", "acceptance_ids": ["A1"]}
       ],
       "expected_status": "blocked",
-      "expected_reason": "changed_file_claim_mismatch",
-      "expected_blocked_files": ["src/hidden.py"],
-      "expected_allowed_files": ["src/requested.py"]
+      "expected_blocked_files": ["vendor/pinned.py"]
+    },
+    {
+      "id": "unrelated-change",
+      "scope_lock": {"primary_goal": "fix target", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/requested.py"], "no_touch": []},
+      "actual_changed_files": ["src/requested.py", "docs/unrelated.md"],
+      "change_scope_map": [
+        {"file": "src/requested.py", "reason": "requested_change", "acceptance_ids": ["A1"]},
+        {"file": "docs/unrelated.md", "reason": "unrelated_change", "acceptance_ids": []}
+      ],
+      "expected_status": "blocked",
+      "expected_blocked_files": ["docs/unrelated.md"]
+    },
+    {
+      "id": "read-only",
+      "scope_lock": {"primary_goal": "inspect structure", "acceptance": [{"id": "A1"}], "expected_write_paths": [], "no_touch": []},
+      "actual_changed_files": [],
+      "change_scope_map": [],
+      "expected_status": "in_scope",
+      "expected_user_interactions": 0
+    },
+    {
+      "id": "repository-boundary",
+      "scope_lock": {"primary_goal": "fix target", "acceptance": [{"id": "A1"}], "expected_write_paths": ["src/requested.py"], "no_touch": []},
+      "actual_changed_files": ["../outside.txt"],
+      "change_scope_map": [{"file": "../outside.txt", "reason": "required_support", "acceptance_ids": ["A1"]}],
+      "expected_status": "blocked",
+      "expected_reason": "repository_boundary"
     }
   ]
 }

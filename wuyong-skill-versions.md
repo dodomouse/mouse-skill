@@ -14,33 +14,33 @@ Machine-readable source of truth for repo-managed Codex-discoverable `wuyong-*` 
       "description": "吴勇工程任务的唯一公开入口；为强 Agent 模型提供指令分析、风险授权、按需运行时准入、确定性验证和结果报告，不规定模型如何思考或实施。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.0"
+      "version": "4.1"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
       "name": "wuyong-task-resume",
       "path": "wuyong-task-resume",
-      "version": "0.2"
+      "version": "0.3"
     },
     {
       "description": "确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与 evidence provenance，并审查静态图谱。",
       "name": "wuyong-code-map",
       "path": "wuyong-code-map",
-      "version": "1.0"
+      "version": "1.1"
     },
     {
       "description": "业务知识治理：维护 source registry、claim-source、ontology、graph、验证缺口与可追溯文档，默认检索公开资料。",
       "name": "wuyong-business-map",
       "path": "wuyong-business-map",
-      "version": "0.5"
+      "version": "0.6"
     },
     {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract，不接管普通 Direct Execution。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
-      "version": "3.0"
+      "version": "3.1"
     }
   ],
-  "updated_at": "2026-08-06"
+  "updated_at": "2026-08-08"
 }
 ```

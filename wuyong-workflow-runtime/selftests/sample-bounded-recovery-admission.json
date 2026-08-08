@@ -9,7 +9,7 @@
   "max_change_budget": "two files per bounded attempt",
   "verification_command": "py -3 -m unittest",
   "done_when": "Verification Gate accepts the evidence-bound result",
-  "stop_when": "max_iterations, same_failure_limit or no_progress_limit opens the circuit",
+  "stop_when": "only explicit user budget or true external-risk boundary stops; 10/3/2 emit recovery signals",
   "evidence_required": ["attempt result links", "failure fingerprint", "verification result"],
   "policy_decision": {"decision": "allow"},
   "test_oracle_contract": {"status": "pass"},

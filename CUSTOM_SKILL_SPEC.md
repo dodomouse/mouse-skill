@@ -115,7 +115,7 @@ weak_model_compatibility: best-effort
 ## 按需读取
 
 - `references/x.md`：什么时候读，为什么读，不读会缺什么
-- `scripts/x.py`：什么时候运行，运行前需要哪些 Policy Decision 或授权
+- `scripts/x.py`：什么时候运行、普通项目内动作由当前任务直接授权，以及哪些真实生产/凭据/费用/不可逆/仓库外边界仍需 Policy
 
 ## 交付与验证
 
@@ -163,7 +163,7 @@ weak_model_compatibility: best-effort
 - 不得形成循环触发，例如 A 要求先读 B，B 又要求先读 A。
 - 不得把内部 support component 写成用户必须直接选择的公开入口。
 - 第三方 skill 只能作为外部参考记录到 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`；不得把上游 `SKILL.md` 原文改名放进本地 `wuyong-*`。
-- Skill 或 Module 不得把相关改进解释为当前任务写入授权。所有写任务必须有 Acceptance 和来自真实仓库状态的 Changed File 范围映射；调用者自报不能替代实际 Diff。预期文件外写入必须先获文件授权，无法映射的相邻改进只允许报告。
+- 当前用户任务授权完成目标所必需的普通项目内读写、测试、构建、代码生成和支持文件修改。所有写任务必须以真实 Git actual Diff 为事实源，在执行后把 Changed File 分类为 requested change、required support、test/verification support、generated/tool output 或 unrelated；初始 expected paths 和 caller claim 仅为提示，不能成为 pre-write ACL。明确 `no_touch`、仓库外未指定路径、secret、未请求生产/费用/不可逆外部动作仍必须确定性阻断。
 
 ## README 定位
 
@@ -234,7 +234,7 @@ python3 scripts/run_routing_consistency_selftest.py
 - 不可访问来源必须标记 inaccessible、manual_paste_required、partial 或 unverified，不得补造事实。
 - 营销稿、榜单和观点文章只能作为 recommendation / opinion claim，不能直接写成 verified knowledge。
 - 外部思想要落地时，优先扩展现有 `wuyong-*` skill、reference、template 或 selftest；确有高频、边界清晰、可验证的新流程时才新增 `wuyong-*` skill。
-- `KNOWLEDGE_ROOT` 仍然 proposal-first，verified promotion 需要治理和用户确认。
+- 分析型知识任务可以 proposal-first；用户明确要求初始化、生成、更新或维护知识库时，任务本身授权项目内知识写入。verified promotion 仍需要 source/claim 治理与真实证据，但不重复索取写入确认。
 
 ## Skill Governance Metadata
 

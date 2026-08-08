@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-06T20:06:39Z",
+    "last_synced_at": "2026-08-08T06:51:28Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,12 +20,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:85fd0cd4da8b8ffbf0cf55de5da4e3443eab8c5737d54534b2d46b653d73e362",
+      "aggregate": "sha256:17b703bcca2622b5af1d7eb59d7d27f1143e581bc3418a7f4367bcd86f44dc09",
       "algorithm": "sha256",
       "files": {
-        "wuyong-code-map/README.md": "sha256:a10a53a7682c74350ccd9fd9c6005f8d43cc7a092aaf9972ef387332cb5160d8",
-        "wuyong-code-map/SKILL.md": "sha256:d891070629993d7bfef22ea142df5e729216f33b1c32d37c9034d5ea6e61a6ca",
-        "wuyong-code-map/VERSION": "sha256:5717e7c840171019a4eeab5b79a7f894a4986eaff93d04ec5b12c9a189f594bf",
+        "wuyong-code-map/README.md": "sha256:22b0d788da976f91fdb032e7977ecf775f9c23fe6818e5bf249a2b94bfce8e01",
+        "wuyong-code-map/SKILL.md": "sha256:f3a298a954f258a7aaf309c55c0350314094d90952905ecba8eab3c3b4f7b893",
+        "wuyong-code-map/VERSION": "sha256:1523e9e982ff804c6d979e1bb2c6f3d7bae35307e8ce458bffc0d12a442b98da",
         "wuyong-code-map/references/README.md": "sha256:82920776a9d9fbd57b8ada228cc3b78875dd9f42b6da31aebf8cca5224746740",
         "wuyong-code-map/references/frontend-source-topology.md": "sha256:bf7639c9b3cb8de1e3bf8369c2e6bae01120621489cff4b2db76d1a2890a09a5",
         "wuyong-code-map/references/业务行为映射.md": "sha256:5c42bef3a3a2a02cc710b96abb0cc92b34672b83ede75b4e6228c648f6a0b1ba",
@@ -34,12 +34,12 @@
         "wuyong-code-map/references/代码评审集成.md": "sha256:6e91d91476576016dcad4f23c1ccc5deae8c9bd9a1e8aab08feb6318e6f46216",
         "wuyong-code-map/references/图谱模型.md": "sha256:c30800583c500f9ffd9f06a9cdf1908d41664b3c28cf8c586f5d80d92ba4d8e3",
         "wuyong-code-map/references/外部图谱工具no-vendor摄取.md": "sha256:251eb1e7f87a0efd2a7001e0ee8e9b085e151f9aeaadd16210ec19aeabde5485",
-        "wuyong-code-map/references/扫描阶段.md": "sha256:29b893868c19b6bfba90f6ded0eb100fc7bc5ac8d94a0797b9d70cff6828c968",
+        "wuyong-code-map/references/扫描阶段.md": "sha256:82130e4ce4f83c3c50847a788b227e2e2f4fc90bfcf70267f1c916a13ec91df2",
         "wuyong-code-map/references/架构评审规则.md": "sha256:b1f42c245a2afcfd3e2b7d58079936a934ddf13986af732ed1db61676ed58d55",
         "wuyong-code-map/references/置信度与证据规则.md": "sha256:5df390a449793bb48f30deefb7453360bd499232064ed52f93488dc864712bce",
         "wuyong-code-map/references/静态探索导出与分享包.md": "sha256:dd4d9b71d86b7b193800da39b85cc53db78cfea4545e646371c7b25e7dd95e54",
-        "wuyong-code-map/references/项目代码地图实例协议.md": "sha256:dfe38028d43900f035ec072d725013bf827a99efc3ce461b13d30ebcd1c864b8",
-        "wuyong-code-map/references/项目画像.md": "sha256:4538c379045f84b2dbf5a4b521b3d2d3b4eb2ebc60aa373d5136418b7b0b39b6",
+        "wuyong-code-map/references/项目代码地图实例协议.md": "sha256:3bd6dd9de51cb16f54bb24e940dd35b5c0b01f977240580ca89c6bd4047a9fc1",
+        "wuyong-code-map/references/项目画像.md": "sha256:9739b761c6fa805376760292115c5cb4faad35ccd5b576ab0c2509c5813bd5ca",
         "wuyong-code-map/scripts/build_share_pack.py": "sha256:27c974abb0a0b688ff7308aab56824ece15fe41b6fd3461e2caf98c59cffce89",
         "wuyong-code-map/scripts/code_map.py": "sha256:0df7d732a6adec43de7096766322f84d74eef59785faa8a035850414c48e5246",
         "wuyong-code-map/scripts/code_map_freshness_gate.py": "sha256:54b84f916fddf54324c22e8c312fa8cfe0a339efd4d8c0cad7fe3bb1503f842c",
@@ -61,15 +61,17 @@
         "wuyong-code-map/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-code-map/scripts/macos/install.sh": "sha256:c82b6be95b0941f130e803320ac80fd209640e1da76221f0eda1c863fefd8fd0",
         "wuyong-code-map/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
-        "wuyong-code-map/scripts/project_scan_plan.py": "sha256:f35549e8db29c43d7e884fa505ac7382abb929c300d7e2426c53663d9a8bc2ef",
-        "wuyong-code-map/scripts/project_scan_result.py": "sha256:723028497fc374d7b3dbc937b308e6487baaa87d79ecd618cb4195f782c306a0",
+        "wuyong-code-map/scripts/project_scan_plan.py": "sha256:788aa88b1fbe140c4e887bd4da65c9a6ad36c7c8807122f50036b57b3d14a735",
+        "wuyong-code-map/scripts/project_scan_plan.py.source": "sha256:788aa88b1fbe140c4e887bd4da65c9a6ad36c7c8807122f50036b57b3d14a735",
+        "wuyong-code-map/scripts/project_scan_result.py": "sha256:3fd2847e0049f642e913f54b304339c5cd5e027cfd32a6814cfaae818559b93e",
+        "wuyong-code-map/scripts/project_scan_result.py.source": "sha256:3fd2847e0049f642e913f54b304339c5cd5e027cfd32a6814cfaae818559b93e",
         "wuyong-code-map/scripts/self-test.ps1": "sha256:03c47deed092ce493f62cf410d46b9472e3ead23062eea465e21bb3c62feaa5c",
         "wuyong-code-map/scripts/self-test.sh": "sha256:adaf81e32a04bfde85ec955b5ca6148b78638cbb63b3b85ae14422a7aea3dfd7",
         "wuyong-code-map/scripts/static_graph_builder.py": "sha256:4df43e5c430fd8208bfb97127e4cf08672f6be70c6f44676278c844a9cab2bb1",
         "wuyong-code-map/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-code-map/scripts/windows/self-test.ps1": "sha256:bcb4345f122019d297039839d227efd9c1a09dd80b2bbf56cad6c90992ec55e9",
         "wuyong-code-map/templates/.code-mapignore模板": "sha256:6105df2a818a2a9871c9075a144a49d0c01af57257f97fa9a10b998a744b02a8",
-        "wuyong-code-map/templates/README.md": "sha256:3ccb80bbe0c7bc11108acc56017a7fb7379b0da7cdf8345ba3765ea2eb6512c2",
+        "wuyong-code-map/templates/README.md": "sha256:ef9d6a86c0288d45c94e1c73e56a5b4b4ff28bcbcbb74fbbac6b5313b45c2f20",
         "wuyong-code-map/templates/dashboard静态导出模板.md": "sha256:2c547611e338dcbc1c0213e5049cf303f158699dfcc8d2dcaaf1497df0fcac22",
         "wuyong-code-map/templates/diff节点候选映射模板.md": "sha256:f018473ab2e495693c26e8deb1e98415a44452c3dc725759707807b0041b0d88",
         "wuyong-code-map/templates/explorer数据导出模板.json": "sha256:8e2dd0f2c91eb8e23738b99606b9d7da3ec0147c6341745f20ddc1ce75002238",
@@ -79,14 +81,14 @@
         "wuyong-code-map/templates/share-pack.gitignore模板": "sha256:1c8e39d30d40fb3f81ad7d7b9bf68231c9c91993caa29e799404403ce77aa364",
         "wuyong-code-map/templates/share-pack清单模板.md": "sha256:0bcbfbe6828f3c95a4c8b33ef67c7545b69cde8e75df5375fcd9e50767af8128",
         "wuyong-code-map/templates/业务行为地图模板.md": "sha256:8ce3687c71cc6878de28045ea0794ec5cefb0ab1a9fca04a9dbd536728c42995",
-        "wuyong-code-map/templates/代码地图配置模板.yaml": "sha256:e351fb81276ca2b83d1cf398cb880e748e32d9e2c549d75abd9322eef0cc7992",
+        "wuyong-code-map/templates/代码地图配置模板.yaml": "sha256:88f8ec36af7d08c874b5a2a43069b94c079ef61ed85a8c98ee1a1bbe461c0148",
         "wuyong-code-map/templates/代码评审地图查询模板.md": "sha256:9efd05a14bd72071a5dc6ef3c4e415a1ce268d1a5d6d9fe8825321366145db56",
         "wuyong-code-map/templates/只读扫描计划模板.md": "sha256:3be9403390c9f123d9a1c2614bd3b7cf3cb0e9be1227ad382430e44f43a2ee02",
         "wuyong-code-map/templates/影响查询报告模板.md": "sha256:e98c6b9522a3ce51fd67b0ee8e592e55e0ee3d0660769853801aa11acbba24a4",
         "wuyong-code-map/templates/架构评审模板.md": "sha256:f91e79837cc267a8f546903520e0970e7954d00b745b1c5400fac7183ae98945",
         "wuyong-code-map/templates/节点模型示例.json": "sha256:3a347ab02ab9ba7c031b87f40286aee8ba9392f602877c1fc427efd4a18b910a",
         "wuyong-code-map/templates/边模型示例.json": "sha256:208f749ab041e0cb24a4e25fe6225765043ee23066b317482ab323a18cc548a5",
-        "wuyong-code-map/templates/项目代码地图授权模板.yaml": "sha256:b0eac936570e89c2960894e7c02d98b488d5dc0064f2df25811c1f33062ddb1e",
+        "wuyong-code-map/templates/项目代码地图授权模板.yaml": "sha256:8ed304e71fd461dc6680e622d7d0d1017ab7902ffbc12e908b2af513e863fda6",
         "wuyong-code-map/templates/项目画像模板.yaml": "sha256:7aa0c373578ad64d51e57176ab4084e300b6e154c01a29b1f5e2fb9ba4c782a2"
       }
     },
@@ -99,10 +101,10 @@
   },
   "risk": {
     "forbidden_operations": [
-      "scan real projects without an explicit project root and user authorization",
+      "scan a project without an explicit project root",
       "use V0.5 static_graph_builder.py to directly scan real project source",
-      "read no-touch paths or bypass authorization boundaries",
-      "write a project .code-map directory without user confirmation",
+      "read no-touch paths or bypass repository boundaries",
+      "write a repository-external .code-map directory not named by the current user request",
       "store project-specific business knowledge in aiskill",
       "treat AI inference as verified fact",
       "treat AI-only claims as verified",
@@ -117,33 +119,32 @@
     "may_push": false,
     "raw_evidence_policy": "artifact-root-only",
     "reads": [
-      "authorized project README and docs when a project root is explicitly provided",
-      "authorized source files when a project root is explicitly provided",
+      "project README and docs when a project root is explicitly provided",
+      "source files under the current project root",
       "references/",
       "templates/",
       "selftests/",
       "explicitly provided code-map JSON input",
       "explicitly provided code-map SQLite input",
-      "explicitly authorized project root for V0.4 read-only scan planning",
+      "explicitly provided project root for V0.4 scan planning",
       "explicitly provided scan-plan JSON input for V0.5 static graph building",
-      "explicitly authorized project root for V0.6 read-only scan result and structure extraction",
+      "explicitly provided project root for V0.6 scan result and structure extraction",
       "explicitly provided scan-result, structure-result, freshness, update, overlay, explorer, or dashboard JSON input",
       "synthetic project fixture for V0.4, V0.5, and V0.6 selftests"
     ],
     "requires_user_confirmation": [
-      "scan a real project root",
-      "write any project .code-map directory",
-      "read or write user-specified external knowledge roots"
+      "read or write a repository-external root not named by the current user request",
+      "commit, push, or publish"
     ],
     "risk_level": "medium",
     "runs_commands": true,
     "uses_git": false,
     "writes": [
-      "proposal-only Markdown summaries, manifests, links, or templates when authorized",
-      "project .code-map files only after explicit user confirmation",
+      "Markdown summaries, manifests, links, or templates for the current code-map task",
+      "project .code-map files when the user asks to generate or update the code map",
       "JSONL output directory only when --out-dir is explicitly provided",
       "SQLite output file only when --sqlite is explicitly provided",
-      "V0.5/V0.6 code-map JSON / JSONL / SQLite output only to explicit temporary or user-provided output paths outside the project root",
+      "V0.5/V0.6 code-map JSON / JSONL / SQLite output to project-local .code-map or a repository-external path explicitly named by the current user",
       "explorer data, dashboard HTML, guided tour, and share pack only to explicit output paths and without raw evidence"
     ]
   },
@@ -276,7 +277,7 @@
       "version_file": "wuyong-code-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.0"
+    "version": "1.1"
   },
   "validation": {
     "commands": [
@@ -307,7 +308,7 @@
       "deterministic impact query",
       "evidence provenance",
       "已验证|可能|未验证",
-      "写项目 `.code-map`、创建 project profile 或持久化图谱前必须得到用户确认",
+      "用户明确要求生成、更新或分析当前项目代码地图时，该任务已经授权读取当前仓库并写入项目内 `.code-map`",
       "stale graph 只能 advisory",
       "不接管 workflow"
     ],

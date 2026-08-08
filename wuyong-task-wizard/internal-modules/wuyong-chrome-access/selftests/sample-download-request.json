@@ -4,8 +4,6 @@
   "allow_cookie_read": false,
   "allow_credential_inspection": false,
   "allow_download": true,
-  "allow_form_submit": false,
-  "allow_high_risk_download": false,
   "allow_password_read": false,
   "allow_raw_cookie_export": false,
   "allow_raw_token_export": false,
@@ -24,7 +22,6 @@
     "https://example.invalid/files/"
   ],
   "credential_output_mode": "none",
-  "destructive_actions_allowed": false,
   "explicit_download_urls": [
     "https://example.invalid/files/report.pdf"
   ],
@@ -33,6 +30,5 @@
   "purpose": "下载用户明确授权的 allowed domain 文件",
   "raw_evidence_policy": "artifact-root-only",
   "requested_url": "https://example.invalid/files/report.pdf",
-  "requires_user_confirmation": true,
   "restore_clipboard": true
 }

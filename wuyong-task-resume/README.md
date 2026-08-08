@@ -33,8 +33,16 @@ python3 wuyong-task-resume/scripts/resume_task.py \
 ```
 
 `project_slug` 必须来自当前 Wizard route/checkpoint identity 或用户明确提供的项目
-namespace，不得扫描或猜测。省略 `task_id` 时，只有一个未完成任务才会自动恢复；
-存在多个候选时必须显式指定。
+namespace，不得扫描其他工程。省略 `task_id` 时，canonical reader 按以下 dominance 自动选择：
+显式 task id > 当前 workspace 的 active valid lease > 当前 workflow/run identity > 当前
+branch/worktree 匹配 > 最新有效未完成快照。只有同等可信候选会导致明显不同业务结果时才询问。
+恢复时自动重读 Git/workspace；可解释的 commit、branch 或 working-tree drift 会刷新
+Wizard preflight 的内存 baseline，并生成 `execution_status=not_run` 的受影响验证计划。
+该计划必须随后真实执行，Resume 不伪称已经复验；普通 drift 不阻断命令或要求重复确认。
+Alias 调用 Task Context 的 deterministic preflight bridge，把 canonical preflight 转换为
+`not_run` 的可执行 verification actions 与 revision/digest 绑定的 checkpoint update action。
+损坏 inventory entry 只进入 diagnostics，不阻断唯一有效 candidate；workflow/run identity 必须
+成对提供，半对不会获得 dominance。
 恢复包装器保持只读。返回 Wizard 后，preflight 才可把 alias route packet、
 `resume-preflight` event 与恢复结果中的 revision/digest 交给
 `wizard_context_checkpoint.py`；CAS 冲突必须重新恢复并合并，

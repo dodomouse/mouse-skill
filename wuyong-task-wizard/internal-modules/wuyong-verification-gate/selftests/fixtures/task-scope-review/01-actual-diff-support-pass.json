@@ -1,0 +1,19 @@
+{
+  "fixture_id": "actual-diff-support-pass",
+  "input": {
+    "task_contract": {"claimed_changed_files": ["src/A.cpp"]},
+    "scope_audit": {
+      "status": "in_scope",
+      "actual_changed_files": ["src/A.cpp", "include/B.h", "src/C.cpp", "test/test_a.cpp"],
+      "change_scope_map": [
+        {"file": "src/A.cpp", "reason": "requested_change"},
+        {"file": "include/B.h", "reason": "required_support", "rationale": "header used by the requested implementation"},
+        {"file": "src/C.cpp", "reason": "required_support", "rationale": "implementation used by the requested change"},
+        {"file": "test/test_a.cpp", "reason": "test_or_verification_support"}
+      ]
+    },
+    "verification_audit": {"status": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "compliant", "pass_eligible": true}
+}

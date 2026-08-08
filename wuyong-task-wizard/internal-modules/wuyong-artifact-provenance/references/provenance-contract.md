@@ -22,7 +22,8 @@
 - High-risk and forbidden-to-compress content must remain recallable from raw evidence.
 - Knowledge proposals require a material rationale, classify each statement as `verified`, `assumption`,
   or `not_knowledge`, bind source/manifest digests, and include residual risk.
-- A proposal never promotes itself to verified project knowledge.
+- An unrequested proposal never promotes itself to verified project knowledge. An explicit current-task
+  knowledge/correction write may persist it through the canonical Policy and live Scope path without another confirmation.
 
 ## Integrity and redaction
 
@@ -50,10 +51,11 @@ and a redacted `proposal_only` object. The command has no proposal-root or recei
 JSON object is never a write capability, even if it claims an `allow` decision, an authorization source,
 allowed roots or `no_touch` checks.
 
-If the proposal is material enough to persist, the host must perform a fresh canonical Policy Enforcer
-decision and read the live Scope Session in the same controlled write action. The host's normal Scope
-Lock path/no-touch/diff enforcement owns that write; Artifact Provenance does not create a second receipt,
-issuer, filesystem adapter or lifecycle.
+If the current task explicitly requests persistence, the host performs the canonical Policy Enforcer
+decision and reads the live Scope Session in the same controlled write action. The current task is the
+authorization source, so Artifact Provenance does not request another answer or create a second receipt,
+issuer, filesystem adapter or lifecycle. Without an explicit write
+request, the payload remains proposal-only.
 
 The same anchored read is authoritative for size, identity, SHA-256, JSON interpretation, and secret
 scanning, preventing check-then-read replacement races.

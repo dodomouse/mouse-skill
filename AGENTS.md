@@ -18,18 +18,13 @@ weak_model_compatibility: best-effort
 
 ## 工程地图合同
 
-任何写入前，除本文件与 `README.md` 外，必须阅读：
+工程地图按任务相关性加载，不是每次写入的启动门禁：架构、拓扑或事实源变化读取并更新
+`CODE_STRUCTURE_MAP.md`；执行、授权、状态或验证流变化读取并更新 `CODE_LOGIC_MAP.md`；用户
+可见业务能力变化读取并更新 `BUSINESS_FUNCTION_MAP.md`。普通小 Bug、局部测试、注释和不改变
+地图事实的修改无需加载全部地图。
 
-- `docs/project-map/README.md`
-- `docs/project-map/CODE_STRUCTURE_MAP.md`
-- `docs/project-map/CODE_LOGIC_MAP.md`
-- `docs/project-map/BUSINESS_FUNCTION_MAP.md`
-- `docs/project-map/CHANGELOG.md`
-
-首次 Scope Lock 必须纳入 `docs/project-map/CHANGELOG.md` 和受影响的地图。拓扑或事实源变化
-更新结构图；执行、授权、状态或验证流变化更新逻辑图；用户可见能力和边界变化更新业务图。
-即使正文无变化，也在 CHANGELOG 记录审查范围、理由、验证命令与提交引用。地图只投影当前
-事实，历史仅进入 CHANGELOG。
+只有地图事实真实变化时才更新对应地图和 `docs/project-map/CHANGELOG.md`。不得为了流程给一个
+普通代码修改附加空洞的地图或 CHANGELOG 修改；地图只投影当前事实，历史仅进入 CHANGELOG。
 
 ## 公开入口
 
@@ -61,23 +56,21 @@ Direct Execution 不创建 task id、`codex_context`、`codex_artifact`、runtim
 不加载 Managed Workflow、Task Context、habit、correction 或 knowledge Module，也不例行启动
 reviewer。没有真实业务歧义或风险边界时保持 0 次额外确认；每项任务最多 10 次用户交互。
 
-写任务必须在首次写入前通过
+写任务在执行开始时通过
 `wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py create-session` 从真实 Git
-状态记录 HEAD、Dirty Patch、预期写路径、递归 roots 与 `no_touch`。范围权限使用仓库相对
-POSIX 路径。任务前 Dirty File 默认阻断；只有目标明确且可证明原 Patch 完整保留时才能继续。
-Material Expansion 必须写入前绑定用户授权，不能事后创建新 Session、补授权或用同文件内
-无关整理绕过。Scope Lock 的 schema/README 是范围规则唯一事实源。
+状态记录 HEAD、分支、任务前 Dirty File、baseline file states、预期写路径提示与 `no_touch`。
+任务开始时的真实工作树是 authoritative workspace；Dirty 状态本身不阻断，必要支持文件无需
+逐文件或扩围授权 API。最终 Scope Audit 以真实 Git actual diff 为事实源，
+自动区分 requested change、required support、test/verification support、generated/tool output 和
+unrelated change。只有仓库外、明确 `no_touch`、用户 readonly/freeze 或无法映射到目标的无关
+变更才阻断。Scope Lock 的 schema/README 是范围规则唯一事实源。
 
 ## Managed Workflow
 
-仅在用户显式要求 workflow、bounded recovery 或持久化，任务需要跨会话恢复，或存在多个
-必须协调的真实独立 work units 时准入。固定停止规则：
-
-```yaml
-max_iterations: 10
-same_failure_limit: 3
-no_progress_limit: 2
-```
+仅在用户显式要求 workflow、recovery 或持久化，任务需要跨会话恢复，或存在多个必须协调的
+真实独立 work units 时准入。迭代次数、重复失败和无进展计数是 re-plan、切换假设和补充证据的
+信号，不是普通本地可逆任务的固定停止门；只有用户预算耗尽、unknown non-idempotent external
+outcome、生产、支付、凭据变更或不可逆外部动作才硬停止。
 
 Canonical state、CAS、lease、failure fingerprint、unknown outcome reconciliation、path conflict、
 worker identity、result reconciliation 与 artifact links 由 `wuyong-workflow-runtime` 持有。
@@ -93,8 +86,9 @@ caller provenance，也不把它视为 Host attestation。Worker 结果不能替
 
 ## 不可弱化的强约束
 
-- 永久禁止 force push；未经当前指令授权，阻断 commit、push、publish、仓库外写入、生产变更、
-  不可逆迁移、外部费用和凭据写入。确定性决策只使用 `allow|block|needs_user_decision`。
+- 永久禁止 force push；未经当前指令授权，阻断 commit、push、publish、新分支、仓库外写入、
+  生产变更、不可逆外部动作、外部费用和凭据导出。当前用户任务对其明确要求的动作已经授权，
+  不得再要求第二次 confirmation。确定性决策只使用 `allow|block|needs_user_decision`。
 - 不得创建 PR。未经用户当前指令明确要求，不创建新分支，也不得询问或推动创建。本仓库维护
   默认且必须提交到 `main`；该规则不得传播到其他仓库。
 - 不把 secret、token、cookie、密码、私钥或私有 session 材料写入仓库。
@@ -109,18 +103,21 @@ caller provenance，也不把它视为 Host attestation。Worker 结果不能替
 ## Verification Gate
 
 发现并运行项目原生 test、lint、typecheck、build 或其他验收命令，记录 exit code、完整/截断
-状态、oracle type/status、source/test mapping、Changed File/Acceptance mapping 与 scope compliance。
-`exit_code=0` 但无有效 oracle、输出截断、缺 Acceptance mapping 或 scope review 失败均不得 PASS。
-状态只允许 `pass|partial|blocked|unverified|waived_by_user`，waiver 不等于 pass。
+状态、oracle type/status、风险相关 mapping 与 scope compliance。项目标准命令的
+`returncode == 0` 可以使用 `exit_code` oracle；输出截断但 exit code 足以判定时允许 PASS 并记录
+warning。文档、配置、图形、小型重命名等不因缺少 source/test pair 而失败。状态只允许
+`pass|partial|blocked|unverified|waived_by_user`。
 
 公共 API、协议、持久化格式、安全、认证/授权、并发、资源生命周期、状态机、数据迁移、广泛
-跨模块重构、release/merge readiness 或用户明确要求时，必须使用固定真实 diff 的 fresh-minimal
-独立 review。普通小改动由实施者检查真实 diff 与相关测试。Verification Gate 的 canonical
-schema、review bundle 与 mapping validator 位于 `internal-modules/wuyong-verification-gate/`。
+跨模块重构、release/merge readiness 建议使用固定真实 diff 的 fresh-minimal 独立 review；宿主
+不支持时采用 self-review、targeted tests 与风险说明继续完成。只有用户明确要求独立 reviewer
+验收时才把它设为硬完成条件。Verification Gate 的 canonical schema 和实现位于
+`internal-modules/wuyong-verification-gate/`。
 
-有 Diff 时，命令前后都从真实 Git 状态计算 `actual_changed_files` 和 `task_diff_sha256`；漏报、
-虚报、未映射、`no_touch`、未授权 Dirty、未授权扩围，以及验证过程新增/删除/改写文件均阻断
-PASS。计划、cache、worker 报告、自审或 checklist 不是完成证据。
+有 Diff 时，最终从真实 Git 状态计算 `actual_changed_files`。调用方 claim mismatch 只作诊断；
+验证过程生成 snapshot、codegen、lock、formatter 或 golden file 时重新分类 Diff、纳入合法变更并
+重跑受影响验证，不能仅因前后 hash 不同失败。`no_touch`、仓库越界、真实无关修改和无法解释的
+高风险变化仍阻断。计划、cache、worker 报告或 checklist 不是完成证据。
 
 ## 仓库边界与一致性
 
@@ -138,7 +135,10 @@ changelog、审计报告或 legacy normalization 中保留旧名称，但不得�
 默认不 commit/push；用户点名即只授权点名动作。本仓库提交必须位于 `main`，禁止 force push
 和 PR。不得覆盖或清理用户已有 Dirty Patch。
 
-先发现仓库正式验证入口。广泛变更至少运行：
+先发现仓库正式验证入口。默认使用 targeted tests 加相关 build/lint/typecheck；只有核心
+Scope/Policy/Verification、Registry/installer、跨模块基础设施、release readiness 或用户明确要求
+才运行 full suite。合法的平台不适用或可选依赖 SKIP 可与 PASS 并存，但必须如实报告。广泛变更
+至少运行：
 
 ```bash
 python3 scripts/validate_skills.py

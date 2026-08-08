@@ -1,0 +1,15 @@
+{
+  "fixture_id": "missing-canonical-map-blocks",
+  "input": {
+    "scope_audit": {
+      "status": "in_scope",
+      "actual_changed_files": ["src/login.py", "tests/test_login.py"]
+    },
+    "semantic_diff_evidence": {
+      "changed_files": ["src/login.py", "tests/test_login.py"]
+    },
+    "verification_audit": {"completion_decision": "pass"},
+    "global_review_result": {"status": "pass"}
+  },
+  "expected": {"compliance_status": "non_compliant", "pass_eligible": false}
+}

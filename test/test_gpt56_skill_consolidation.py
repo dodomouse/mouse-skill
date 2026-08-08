@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import inspect
 import json
 import re
-import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
@@ -144,29 +144,27 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
         )
 
     def test_ordinary_direct_execution_has_zero_module_and_persistence_cost(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
-            temp_root = Path(raw)
-            result = self.route_engine.decide_route(
-                user_text="修改一个文件中的错字并运行真实验证",
-                task_intent="direct-task",
-                repository_root=str(temp_root),
-            )
-            self.assertEqual(result["execution_mode"], "direct-execution")
-            self.assertFalse(result["workflow_control_required"])
-            self.assertFalse(result["task_persistence_required"])
-            self.assertEqual(result["runtime_artifacts"], "none")
-            self.assertEqual(result["startup_references_loaded"], 0)
-            self.assertEqual(result["required_route_skills"], [])
-            self.assertEqual(result["optional_modules"], [])
-            self.assertIsNone(result.get("task_id"))
+        self.assertNotIn(
+            "repository_root", inspect.signature(self.route_engine.decide_route).parameters
+        )
+        result = self.route_engine.decide_route(
+            user_text="修改一个文件中的错字并运行真实验证",
+            task_intent="direct-task",
+        )
+        self.assertEqual(result["execution_mode"], "direct-execution")
+        self.assertFalse(result["workflow_control_required"])
+        self.assertFalse(result["task_persistence_required"])
+        self.assertEqual(result["runtime_artifacts"], "none")
+        self.assertEqual(result["startup_references_loaded"], 0)
+        self.assertEqual(result["required_route_skills"], [])
+        self.assertEqual(result["optional_modules"], [])
+        self.assertIsNone(result.get("task_id"))
 
-            loaded = self.loader.command_route(WIZARD_ROOT, "direct-task")
-            self.assertEqual(loaded["status"], "PASS")
-            self.assertEqual(loaded["loaded_module_count"], 0)
-            self.assertEqual(loaded["module_bodies_loaded"], 0)
-            self.assertEqual(loaded["records"], [])
-            self.assertFalse((temp_root / "codex_context").exists())
-            self.assertFalse((temp_root / "codex_artifact").exists())
+        loaded = self.loader.command_route(WIZARD_ROOT, "direct-task")
+        self.assertEqual(loaded["status"], "PASS")
+        self.assertEqual(loaded["loaded_module_count"], 0)
+        self.assertEqual(loaded["module_bodies_loaded"], 0)
+        self.assertEqual(loaded["records"], [])
 
     def test_legacy_aliases_only_normalize_and_load_nothing(self) -> None:
         for alias, expected in LEGACY_ALIASES.items():
@@ -214,6 +212,11 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
         }
         self.assertEqual(module_dirs, REGISTERED_MODULES)
         self.assertFalse(registered & REMOVED_MODULES)
+        for removed_module in REMOVED_MODULES:
+            self.assertFalse(
+                (WIZARD_ROOT / "internal-modules" / removed_module).exists(),
+                removed_module,
+            )
 
     def test_consolidation_reports_trace_deleted_root_logic_components(self) -> None:
         report_root = ROOT / "reports" / "gpt-5.6-skill-consolidation"
@@ -390,7 +393,17 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
             for path in audit["proposed_target"]["unregistered_compatibility_scripts"]
             if (ROOT / path).is_file()
         )
-        self.assertEqual(len(retained_scripts), 205)
+        self.assertTrue(retained_scripts)
+        self.assertFalse(
+            any("decision-gate" in path.parts for path in retained_scripts)
+        )
+        self.assertFalse(
+            any(
+                retired in path.parts
+                for path in retained_scripts
+                for retired in REMOVED_PUBLIC_SKILLS | REMOVED_MODULES
+            )
+        )
 
         generated_at = str(metrics["generated_at"])
         self.assertRegex(generated_at, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -544,10 +557,12 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
     def test_managed_runtime_limits_and_deterministic_suites_are_preserved(self) -> None:
         loop_methods = test_method_names(ROOT / "test" / "test_autonomous_loop_runtime.py")
         expected_loop_methods = {
-            "test_default_policy_is_foreground_bounded_ten",
+            "test_default_policy_uses_soft_recovery_signals",
             "test_final_goal_auto_admits_only_when_all_gates_are_satisfied",
-            "test_same_failure_three_times_opens_circuit",
-            "test_two_rounds_without_progress_open_circuit",
+            "test_same_failure_three_times_requests_new_hypothesis_without_stopping",
+            "test_two_rounds_without_progress_requests_replan_without_stopping",
+            "test_iteration_threshold_is_advisory_but_user_budget_is_hard",
+            "test_progressing_local_recovery_can_continue_past_ten_iterations",
             "test_non_idempotent_timeout_becomes_unknown_and_is_not_replayed",
             "test_failure_fingerprint_ignores_timestamps_and_artifact_paths",
             "test_state_persistence_is_artifact_bounded_atomic_and_hash_checked",
@@ -580,21 +595,28 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
         for marker in ("max_iterations", "same_failure_limit", "no_progress_limit"):
             self.assertIn(marker, workflow_sources)
 
-    def test_scope_and_verification_fail_closed_suites_remain_registered(self) -> None:
+    def test_scope_and_verification_suites_remain_registered(self) -> None:
         scope_readme = (
             WIZARD_ROOT / "internal-runtime" / "scope-lock" / "README.md"
         ).read_text(encoding="utf-8")
         for marker in (
-            "Dirty Patch",
+            "authoritative baseline",
             "expected_write_paths",
             "expected_write_roots",
             "no_touch",
             "actual_changed_files",
-            "claimed_changed_files",
-            "authorize-dirty-waiver",
-            "same-process live audit",
+            "Caller claim",
+            "required_support",
+            "unrelated_change",
         ):
             self.assertIn(marker, scope_readme)
+        for retired_marker in (
+            "authorize-dirty-waiver",
+            "authorize-path",
+            "authorize-expansion",
+            "same-process live audit",
+        ):
+            self.assertNotIn(retired_marker, scope_readme)
 
         verification = (
             WIZARD_ROOT

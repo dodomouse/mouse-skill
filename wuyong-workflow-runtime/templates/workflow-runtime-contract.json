@@ -12,6 +12,16 @@
   "max_iterations": 10,
   "same_failure_limit": 3,
   "no_progress_limit": 2,
+  "threshold_semantics": "advisory-recovery-signals",
+  "user_iteration_budget": null,
+  "hard_stop_conditions": [
+    "unknown-non-idempotent-external-outcome",
+    "production",
+    "payment-or-external-cost",
+    "credential-mutation",
+    "irreversible-external-action",
+    "user-defined-budget-exhausted"
+  ],
   "work_units": [
     {
       "work_unit_id": "unit-example",

@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import hashlib
 import importlib.util
 import json
 import math
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -19,29 +17,7 @@ import trusted_command_runner
 VERIFICATION_GATE_PATH = Path(__file__).resolve().with_name(
     "verification_gate_runtime.py"
 )
-VERIFICATION_MODULE_SCRIPTS = (
-    Path(__file__).resolve().parents[4]
-    / "internal-modules"
-    / "wuyong-verification-gate"
-    / "scripts"
-)
-ROUTE_ENGINE_PATH = (
-    Path(__file__).resolve().parents[5]
-    / "scripts"
-    / "wuyong_route_engine.py"
-)
 MAX_TIMEOUT_SECONDS = 3600.0
-DIRTY_PATCH_WAIVER_DECISION = "accept_current_content_as_authoritative"
-DIRTY_PATCH_WAIVER_FIELDS = (
-    "file",
-    "acceptance_id",
-    "authorization_reference",
-    "decision",
-    "baseline_fingerprint",
-    "current_fingerprint",
-    "task_diff_sha256",
-    "authorized_at",
-)
 
 
 class VerificationRuntimeError(ValueError):
@@ -518,32 +494,6 @@ def _load_gate() -> Any:
     return module
 
 
-def _load_review_modules() -> tuple[Any, Any]:
-    scripts = str(VERIFICATION_MODULE_SCRIPTS)
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    import independent_review_provenance
-    import review_bundle
-
-    return independent_review_provenance, review_bundle
-
-
-def _load_route_engine() -> Any:
-    name = "wuyong_route_engine"
-    existing = sys.modules.get(name)
-    if existing is not None:
-        return existing
-    spec = importlib.util.spec_from_file_location(name, ROUTE_ENGINE_PATH)
-    if spec is None or spec.loader is None:
-        raise VerificationRuntimeError(
-            f"cannot load Host route engine: {ROUTE_ENGINE_PATH}"
-        )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def _load_contract(path: Path) -> dict[str, Any]:
     def reject_nonstandard_number(value: str) -> None:
         raise ValueError(f"non-standard JSON number is forbidden: {value}")
@@ -647,6 +597,12 @@ def _execution_specs(contract: Mapping[str, Any]) -> list[dict[str, Any]]:
                 raise VerificationRuntimeError(
                     f"commands[{index}].oracle json_equals is invalid"
                 )
+        elif oracle_type == "exit_code":
+            _unknown_fields(
+                oracle,
+                {"type"},
+                f"commands[{index}].oracle",
+            )
         else:
             raise VerificationRuntimeError(
                 f"commands[{index}].oracle.type is unsupported"
@@ -691,13 +647,11 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             "expected_write_paths",
             "expected_write_roots",
             "no_touch",
-            "authorized_dirty_files",
-            "authorized_dirty_file_reason",
-            "authorized_scope_expansions",
+            "verification_generated_paths",
             "change_scope_map",
-            "change_budget",
-            "independent_review_required",
-            "independent_review_requirement",
+            "independent_review_recommended",
+            "independent_review_mandatory",
+            "independent_review_evidence",
         },
         "contract",
     )
@@ -716,10 +670,7 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             {"id", "criterion", "status", "command_ids", "evidence_ids"},
             f"acceptance_criteria[{index}]",
         )
-        if not all(
-            key in criterion
-            for key in ("id", "criterion", "status", "command_ids", "evidence_ids")
-        ):
+        if not all(key in criterion for key in ("id", "criterion", "status")):
             raise VerificationRuntimeError(
                 f"acceptance_criteria[{index}] is missing required fields"
             )
@@ -734,15 +685,14 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
                 f"acceptance_criteria[{index}] has invalid id, criterion, or status"
             )
         for field in ("command_ids", "evidence_ids"):
-            value = criterion.get(field)
+            value = criterion.get(field, [])
             if (
                 not isinstance(value, list)
-                or not value
                 or not all(isinstance(item, str) and item.strip() for item in value)
                 or len(value) != len(set(value))
             ):
                 raise VerificationRuntimeError(
-                    f"acceptance_criteria[{index}].{field} must be a unique non-empty string array"
+                    f"acceptance_criteria[{index}].{field} must be a unique string array"
                 )
     for field in (
         "claimed_changed_files",
@@ -750,55 +700,35 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
         "allowed_paths",
         "expected_write_paths",
         "no_touch",
-        "authorized_dirty_files",
-        "authorized_scope_expansions",
+        "verification_generated_paths",
     ):
         value = contract.get(field, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise VerificationRuntimeError(f"{field} must be a string array")
-    if contract.get("authorized_scope_expansions"):
-        raise VerificationRuntimeError(
-            "authorized_scope_expansions cannot be preloaded; "
-            "it is derived from the Scope Session authorization receipts"
-        )
     change_scope_map = contract.get("change_scope_map", [])
     if not isinstance(change_scope_map, list) or not all(
         isinstance(item, Mapping) for item in change_scope_map
     ):
         raise VerificationRuntimeError("change_scope_map must be an object array")
-    change_budget = contract.get("change_budget")
-    if change_budget is not None and not isinstance(change_budget, Mapping):
-        raise VerificationRuntimeError("change_budget must be an object")
-    independent_review_required = contract.get("independent_review_required", False)
-    if type(independent_review_required) is not bool:
-        raise VerificationRuntimeError("independent_review_required must be boolean")
-    serialized_review_requirement = contract.get("independent_review_requirement")
-    if serialized_review_requirement is not None and not isinstance(
-        serialized_review_requirement, Mapping
-    ):
+    independent_review_recommended = contract.get(
+        "independent_review_recommended", False
+    )
+    if type(independent_review_recommended) is not bool:
         raise VerificationRuntimeError(
-            "independent_review_requirement must be an object"
+            "independent_review_recommended must be boolean"
         )
-    if isinstance(serialized_review_requirement, Mapping):
-        requirement_fields = {
-            "required",
-            "primary_route_id",
-            "policy_schema_version",
-            "policy_sha256",
-            "matched_trigger_ids",
-            "policy_load_status",
-            "policy_load_fail_closed_reason",
-            "normalization_sources",
-            "instruction_sha256",
-        }
-        if set(serialized_review_requirement) != requirement_fields:
-            raise VerificationRuntimeError(
-                "independent_review_requirement has an invalid shape"
-            )
-        if type(serialized_review_requirement.get("required")) is not bool:
-            raise VerificationRuntimeError(
-                "independent_review_requirement.required must be boolean"
-            )
+    independent_review_mandatory = contract.get(
+        "independent_review_mandatory", False
+    )
+    if type(independent_review_mandatory) is not bool:
+        raise VerificationRuntimeError(
+            "independent_review_mandatory must be boolean"
+        )
+    review_evidence = contract.get("independent_review_evidence")
+    if review_evidence is not None and not isinstance(review_evidence, Mapping):
+        raise VerificationRuntimeError(
+            "independent_review_evidence must be an object"
+        )
     caller_results = contract.get("command_results")
     caller_evidence = contract.get("evidence")
     if "command_results" in contract and caller_results != []:
@@ -813,7 +743,14 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
     if claimed is None:
         claimed = contract.get("changed_files") or []
     payload = {
-        "acceptance_criteria": deepcopy(criteria),
+        "acceptance_criteria": [
+            {
+                **deepcopy(dict(criterion)),
+                "command_ids": deepcopy(criterion.get("command_ids") or []),
+                "evidence_ids": deepcopy(criterion.get("evidence_ids") or []),
+            }
+            for criterion in criteria
+        ],
         "command_results": [],
         "evidence": [],
         "claimed_changed_files": deepcopy(claimed),
@@ -826,23 +763,11 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
         "expected_write_paths": deepcopy(contract.get("expected_write_paths") or []),
         "expected_write_roots": deepcopy(contract.get("expected_write_roots") or []),
         "no_touch": deepcopy(contract.get("no_touch") or []),
-        "authorized_dirty_files": deepcopy(
-            contract.get("authorized_dirty_files") or []
-        ),
-        "authorized_dirty_file_reason": deepcopy(
-            contract.get("authorized_dirty_file_reason") or {}
-        ),
-        "authorized_scope_expansions": deepcopy(
-            contract.get("authorized_scope_expansions") or []
-        ),
         "change_scope_map": deepcopy(change_scope_map),
-        "independent_review_required": independent_review_required,
-        "serialized_independent_review_requirement": deepcopy(
-            serialized_review_requirement
-        ),
+        "independent_review_recommended": independent_review_recommended,
+        "independent_review_mandatory": independent_review_mandatory,
+        "independent_review_evidence": deepcopy(review_evidence or {}),
     }
-    if change_budget is not None:
-        payload["change_budget"] = deepcopy(change_budget)
     return payload
 
 def _mark_temporary_evidence_cleaned(result: dict[str, Any]) -> None:
@@ -903,7 +828,7 @@ def _task_diff_sha256(audit: Mapping[str, Any] | None) -> str:
     return value
 
 
-def _verification_command_modified_scope(
+def _verification_scope_changed(
     pre_audit: Mapping[str, Any] | None,
     post_audit: Mapping[str, Any],
 ) -> bool:
@@ -924,109 +849,168 @@ def _verification_command_modified_scope(
             and post_task_diff_sha256
             and pre_task_diff_sha256 != post_task_diff_sha256
         )
-        or _scope_audit_waiver_context(pre_audit or {})
-        != _scope_audit_waiver_context(post_audit)
     )
 
 
-def _scope_audit_waiver_context(
-    audit: Mapping[str, Any],
-) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
-    """Project trusted live audit data without carrying patch bodies or atoms."""
+def _verification_change_classification(
+    pre_audit: Mapping[str, Any] | None,
+    post_audit: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Classify verification-produced diff changes before a bounded stable rerun."""
 
-    errors: list[str] = []
-    actual_files = [str(item) for item in audit.get("actual_changed_files") or []]
-    actual_file_set = set(actual_files)
-    actual_diff = audit.get("actual_diff")
-    if not isinstance(actual_diff, Mapping):
-        actual_diff = {}
-    raw_states = (
-        actual_diff.get("task_changed_file_states")
-        or actual_diff.get("current_file_states")
-    )
-    if not isinstance(raw_states, Mapping):
-        raw_states = {}
-    current_file_fingerprints: dict[str, str] = {}
-    for file in actual_files:
-        raw_state = raw_states.get(file)
-        fingerprint = (
-            str(raw_state.get("fingerprint") or "").strip()
-            if isinstance(raw_state, Mapping)
-            else ""
-        )
-        if not fingerprint:
-            errors.append(f"current fingerprint missing for {file}")
-            continue
-        current_file_fingerprints[file] = fingerprint
-
-    raw_receipts = audit.get("scope_audit_dirty_patch_waivers")
-    if raw_receipts is None:
-        raw_receipts = []
-    if not isinstance(raw_receipts, list):
-        return [], dict(sorted(current_file_fingerprints.items())), [
-            *errors,
-            "scope_audit_dirty_patch_waivers must be an array",
-        ]
-    receipts: list[dict[str, str]] = []
-    receipt_files: set[str] = set()
-    for index, raw in enumerate(raw_receipts, start=1):
-        if not isinstance(raw, Mapping):
-            errors.append(
-                f"scope_audit_dirty_patch_waivers[{index}] must be an object"
+    pre_files = set((pre_audit or {}).get("actual_changed_files") or [])
+    post_files = set(post_audit.get("actual_changed_files") or [])
+    candidates = sorted(post_files | (pre_files - post_files))
+    file_results = {
+        str(item.get("file") or ""): dict(item)
+        for item in post_audit.get("file_results") or []
+        if isinstance(item, Mapping) and str(item.get("file") or "")
+    }
+    volatile_roots = {
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        "__pycache__",
+        "build",
+        "coverage",
+        "dist",
+        "tmp",
+    }
+    generated_names = {
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+    }
+    source_suffixes = {
+        ".c", ".cc", ".cpp", ".cs", ".go", ".h", ".hpp", ".java",
+        ".js", ".jsx", ".kt", ".php", ".py", ".rb", ".rs", ".swift",
+        ".ts", ".tsx",
+    }
+    categories: dict[str, list[str]] = {
+        "generated_or_tool_output": [],
+        "volatile_output": [],
+        "source_or_test_change": [],
+        "removed_by_verification": [],
+        "blocking_scope_risk": [],
+    }
+    blocking_reasons: list[str] = []
+    for path in candidates:
+        normalized = path.replace("\\", "/")
+        parts = [part.casefold() for part in normalized.split("/") if part]
+        result = file_results.get(path, {})
+        classification = str(
+            result.get("classification") or result.get("scope_classification") or ""
+        ).casefold()
+        reason = str(result.get("reason") or result.get("status") or "").casefold()
+        if classification == "unrelated_change" or any(
+            marker in reason
+            for marker in (
+                "no_touch_violation",
+                "outside_repository",
+                "repository_boundary_violation",
+                "unrelated_change",
             )
-            continue
-        receipt = {
-            field: str(raw.get(field) or "").strip()
-            for field in DIRTY_PATCH_WAIVER_FIELDS
-        }
-        missing = [field for field, value in receipt.items() if not value]
-        if missing:
-            errors.append(
-                f"scope_audit_dirty_patch_waivers[{index}] missing fields: "
-                + ", ".join(missing)
-            )
-            continue
-        file = receipt["file"]
-        if file in receipt_files:
-            errors.append(f"duplicate dirty patch waiver for {file}")
-            continue
-        receipt_files.add(file)
-        if receipt["decision"] != DIRTY_PATCH_WAIVER_DECISION:
-            errors.append(f"dirty patch waiver for {file} has invalid decision")
-        if file not in actual_file_set:
-            errors.append(
-                f"dirty patch waiver for {file} is not an actual changed file"
-            )
-        if (
-            current_file_fingerprints.get(file)
-            != receipt["current_fingerprint"]
         ):
-            errors.append(
-                f"dirty patch waiver current fingerprint mismatch for {file}"
+            categories["blocking_scope_risk"].append(path)
+            blocking_reasons.append(reason or classification)
+        elif path in pre_files and path not in post_files:
+            categories["removed_by_verification"].append(path)
+        elif any(part in volatile_roots for part in parts) or normalized.casefold().endswith(
+            (".coverage", ".tmp", ".log", ".pyc")
+        ):
+            categories["volatile_output"].append(path)
+        elif (
+            classification == "generated_or_tool_output"
+            or Path(normalized).name.casefold() in generated_names
+            or (
+                (
+                    "snapshot" in Path(normalized).name.casefold()
+                    or "golden" in Path(normalized).name.casefold()
+                )
+                and Path(normalized).suffix.casefold() not in source_suffixes
             )
-        receipts.append(receipt)
-    receipts.sort(key=lambda item: item["file"])
-    return receipts, dict(sorted(current_file_fingerprints.items())), errors
+        ):
+            categories["generated_or_tool_output"].append(path)
+        else:
+            categories["source_or_test_change"].append(path)
+    return {
+        "status": "blocked" if categories["blocking_scope_risk"] else "classified",
+        "categories": categories,
+        "blocking_reasons": sorted(set(blocking_reasons)),
+    }
+
+
+def _posthoc_verification_scope_map(
+    contract: Mapping[str, Any],
+    pre_audit: Mapping[str, Any] | None,
+    blocked_audit: Mapping[str, Any],
+    current_map: list[Mapping[str, Any]],
+) -> list[dict[str, Any]] | None:
+    """Map only clearly verification-produced outputs, then let Scope audit again."""
+
+    if str(blocked_audit.get("reason") or "") != "unrelated_change":
+        return None
+    if blocked_audit.get("no_touch_files") or blocked_audit.get("excluded_files"):
+        return None
+    pre_files = set((pre_audit or {}).get("actual_changed_files") or [])
+    post_files = set(blocked_audit.get("actual_changed_files") or [])
+    blocked_files = set(blocked_audit.get("blocked_files") or [])
+    new_blocked = blocked_files - pre_files
+    if not new_blocked or new_blocked != blocked_files or not new_blocked <= post_files:
+        return None
+    declared = {
+        str(item).replace("\\", "/").strip()
+        for item in contract.get("verification_generated_paths") or []
+        if isinstance(item, str) and item.strip()
+    }
+    volatile_roots = {
+        ".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__",
+        "build", "coverage", "dist", "tmp",
+    }
+    source_suffixes = {
+        ".c", ".cc", ".cpp", ".cs", ".go", ".h", ".hpp", ".java",
+        ".js", ".jsx", ".kt", ".php", ".py", ".rb", ".rs", ".swift",
+        ".ts", ".tsx",
+    }
+    mapped = [dict(item) for item in current_map if isinstance(item, Mapping)]
+    mapped_files = {str(item.get("file") or "").replace("\\", "/") for item in mapped}
+    for path in sorted(new_blocked):
+        normalized = path.replace("\\", "/")
+        name = Path(normalized).name.casefold()
+        parts = {part.casefold() for part in normalized.split("/") if part}
+        explicit = normalized in declared
+        source_file = Path(name).suffix.casefold() in source_suffixes
+        narrow_generated_name = (
+            ("snapshot" in name or "golden" in name)
+            and not source_file
+        )
+        volatile = bool(parts & volatile_roots) or name.endswith(
+            (".coverage", ".log", ".pyc", ".tmp")
+        )
+        # A serialized generated-path hint is not sufficient provenance for
+        # source code. Generated source must already have an explicit Scope
+        # mapping (for example required_support with generator provenance).
+        if source_file or not (explicit or narrow_generated_name or volatile):
+            return None
+        if normalized not in mapped_files:
+            mapped.append(
+                {
+                    "file": normalized,
+                    "reason": "generated_or_tool_output",
+                    "rationale": (
+                        "verification command declared this generated output"
+                        if explicit
+                        else "verification command created a narrow snapshot/golden/volatile output"
+                    ),
+                    "mapping_source": "automatic_final_audit",
+                }
+            )
+            mapped_files.add(normalized)
+    return mapped
 
 
 def _verification_context_sha256(payload: Mapping[str, Any]) -> str:
     base_sha256 = trusted_command_runner.verification_context_sha256(payload)
-    route_binding = {
-        "independent_review_required": payload.get("independent_review_required")
-        is True,
-        "independent_review_admission": deepcopy(
-            payload.get("independent_review_admission")
-        ),
-        "route_review_admission_enforced": payload.get(
-            "route_review_admission_enforced"
-        )
-        is True,
-    }
-    receipts = list(payload.get("dirty_patch_waivers") or [])
-    current_file_fingerprints = dict(
-        payload.get("current_file_fingerprints") or {}
-    )
-    errors = list(payload.get("dirty_patch_waiver_receipt_errors") or [])
     preexisting_ignored_files = sorted(
         {
             str(item).strip()
@@ -1034,65 +1018,15 @@ def _verification_context_sha256(payload: Mapping[str, Any]) -> str:
             if isinstance(item, str) and item.strip()
         }
     )
-    if (
-        not receipts
-        and not current_file_fingerprints
-        and not errors
-        and not preexisting_ignored_files
-        and not any(
-            key in payload
-            for key in (
-                "independent_review_required",
-                "independent_review_admission",
-                "route_review_admission_enforced",
-            )
-        )
-    ):
+    if not preexisting_ignored_files:
         return base_sha256
     return trusted_command_runner.canonical_json_sha256(
         {
-            "domain": "wuyong-verification-context-route-review-v3",
+            "domain": "wuyong-verification-context-v4",
             "base_verification_context_sha256": base_sha256,
-            "route_review_binding": route_binding,
-            "dirty_patch_waivers": receipts,
-            "current_file_fingerprints": current_file_fingerprints,
-            "dirty_patch_waiver_receipt_errors": errors,
             "preexisting_ignored_files": preexisting_ignored_files,
         }
     )
-
-
-def _route_admission_verification_binding(
-    contract: Mapping[str, Any],
-    repository_root: Path,
-) -> dict[str, str]:
-    """Bind Host route authority to one repository and serialized task contract."""
-
-    canonical_root = repository_root.resolve(strict=True)
-    contract_sha256 = trusted_command_runner.canonical_json_sha256(contract)
-    repository_key = os.path.normcase(str(canonical_root))
-    repository_identity = hashlib.sha256(
-        ("wuyong-route-admission-repository-v1\0" + repository_key).encode("utf-8")
-    ).hexdigest()
-    scope_session_id = str(contract.get("scope_session_id") or "").strip()
-    task_identity = scope_session_id or f"verification-contract:{contract_sha256}"
-    return {
-        "repository_root": str(canonical_root),
-        "repository_identity": repository_identity,
-        "task_identity": task_identity,
-        "scope_session_id": scope_session_id,
-        "verification_contract_sha256": contract_sha256,
-    }
-
-
-def host_route_admission_binding(
-    contract_path: Path,
-    repository_root: Path,
-) -> dict[str, str]:
-    """Host helper for issuing a capability before run-and-evaluate."""
-
-    contract = _load_contract(contract_path.resolve(strict=True))
-    return _route_admission_verification_binding(contract, repository_root)
 
 
 def _apply_audit_to_payload(
@@ -1102,29 +1036,6 @@ def _apply_audit_to_payload(
     contract = audit.get("scope_contract")
     if not isinstance(contract, Mapping):
         contract = {}
-    raw_expansion_authorizations = audit.get(
-        "scope_audit_expansion_authorizations"
-    )
-    if not isinstance(raw_expansion_authorizations, list):
-        raw_expansion_authorizations = []
-    expansion_authorizations = [
-        deepcopy(dict(item))
-        for item in raw_expansion_authorizations
-        if isinstance(item, Mapping)
-    ]
-    raw_path_authorizations = audit.get("scope_audit_path_authorizations")
-    if not isinstance(raw_path_authorizations, list):
-        raw_path_authorizations = []
-    path_authorization_records = [
-        deepcopy(dict(item))
-        for item in raw_path_authorizations
-        if isinstance(item, Mapping)
-    ]
-    (
-        dirty_patch_waivers,
-        current_file_fingerprints,
-        dirty_patch_waiver_errors,
-    ) = _scope_audit_waiver_context(audit)
     payload.update(
         {
             "scope_session_id": audit.get("scope_session_id", ""),
@@ -1150,325 +1061,11 @@ def _apply_audit_to_payload(
             "preexisting_ignored_files": list(
                 audit.get("preexisting_ignored_files") or []
             ),
-            "authorized_dirty_files": deepcopy(
-                contract.get("authorized_dirty_files") or []
-            ),
-            "authorized_dirty_file_reason": deepcopy(
-                contract.get("authorized_dirty_file_reason") or {}
-            ),
-            "authorized_scope_expansions": [
-                item["file"]
-                for item in expansion_authorizations
-                if isinstance(item.get("file"), str) and item["file"]
-            ],
-            "scope_expansion_authorizations": expansion_authorizations,
-            "change_budget": deepcopy(contract.get("change_budget") or {}),
-            "dirty_patch_preservation": deepcopy(
-                audit.get("actual_diff", {}).get("dirty_patch_preservation") or {}
-            ),
             "renamed_files": deepcopy(
                 audit.get("actual_diff", {}).get("renamed_files") or []
             ),
-            "path_authorizations": [
-                item.get("file")
-                for item in path_authorization_records
-                if item.get("file")
-            ],
-            "path_authorization_records": path_authorization_records,
-            "dirty_patch_waivers": dirty_patch_waivers,
-            "current_file_fingerprints": current_file_fingerprints,
-            "dirty_patch_waiver_receipt_errors": dirty_patch_waiver_errors,
         }
     )
-
-
-def _issue_host_route_review_admission(
-    gate: Any,
-    payload: dict[str, Any],
-    *,
-    host_route_admission_capability: object | None,
-    verification_binding: Mapping[str, Any],
-) -> tuple[object | None, dict[str, Any]]:
-    """Bind the Host route policy decision into the verification context."""
-
-    payload["route_review_admission_enforced"] = True
-    route_engine = _load_route_engine()
-    consume_capability = getattr(route_engine, "_consume_host_route_admission", None)
-    projection = (
-        consume_capability(host_route_admission_capability, verification_binding)
-        if callable(consume_capability)
-        else None
-    )
-    serialized = payload.pop("serialized_independent_review_requirement", None)
-    serialized_required = payload.get("independent_review_required") is True
-    if isinstance(serialized, Mapping):
-        serialized_required = serialized_required or serialized.get("required") is True
-    if not isinstance(projection, Mapping):
-        payload["independent_review_required"] = serialized_required
-        payload["independent_review_admission"] = {
-            "status": "missing",
-            "authority": "missing",
-            "serialized_upgrade_required": serialized_required,
-        }
-        return None, dict(payload["independent_review_admission"])
-
-    canonical = deepcopy(dict(projection))
-    host_required = canonical.get("required") is True
-    if not isinstance(serialized, Mapping):
-        payload["independent_review_required"] = host_required or serialized_required
-        payload["independent_review_admission"] = canonical
-        return None, {
-            "status": "inconclusive",
-            "authority": "serialized_projection_missing",
-            "pass_eligible": False,
-            "reasons": ["serialized_route_projection_missing"],
-            "projection": canonical,
-        }
-    reasons: list[str] = []
-    primary_goal = str(payload.get("primary_goal") or "")
-    import hashlib
-
-    if canonical.get("instruction_sha256") != hashlib.sha256(
-        primary_goal.encode("utf-8")
-    ).hexdigest():
-        reasons.append("host_route_instruction_digest_mismatch")
-    try:
-        current_policy = route_engine._load_independent_review_policy()
-    except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError):
-        reasons.append("host_route_policy_unavailable")
-    else:
-        if canonical.get("policy_schema_version") != current_policy.get(
-            "schema_version"
-        ):
-            reasons.append("host_route_policy_version_mismatch")
-        if canonical.get("policy_sha256") != current_policy.get("sha256"):
-            reasons.append("host_route_policy_digest_mismatch")
-
-    comparable_fields = (
-        "primary_route_id",
-        "policy_schema_version",
-        "policy_sha256",
-        "matched_trigger_ids",
-        "policy_load_status",
-        "policy_load_fail_closed_reason",
-        "normalization_sources",
-        "instruction_sha256",
-    )
-    for field in comparable_fields:
-        if serialized.get(field) != canonical.get(field):
-            reasons.append(f"serialized_route_projection_{field}_mismatch")
-    serialized_projection_required = serialized.get("required") is True
-    if serialized.get("required") != canonical.get("required") and not (
-        host_required is False and serialized_projection_required is True
-    ):
-        reasons.append("serialized_route_projection_required_mismatch")
-
-    effective_required = host_required or serialized_required
-    canonical["required"] = effective_required
-    sources = [
-        str(item)
-        for item in canonical.get("normalization_sources") or []
-        if isinstance(item, str) and item
-    ]
-    sources.append("serialized_requirement_projection")
-    if serialized_required and host_required is False:
-        sources.append("serialized_contract_required_upgrade")
-    canonical["normalization_sources"] = list(dict.fromkeys(sources))
-    payload["independent_review_required"] = effective_required
-    payload["independent_review_admission"] = canonical
-
-    if reasons:
-        return None, {
-            "status": "inconclusive",
-            "authority": "binding_mismatch",
-            "pass_eligible": False,
-            "reasons": sorted(set(reasons)),
-            "projection": canonical,
-        }
-    gate_core = sys.modules.get(gate.evaluate_verification_gate.__module__)
-    issue_capability = getattr(
-        gate_core,
-        "_issue_route_review_admission_capability",
-        None,
-    )
-    if not callable(issue_capability):
-        return None, {
-            "status": "inconclusive",
-            "authority": "issuer_unavailable",
-            "pass_eligible": False,
-            "reasons": ["route_review_admission_issuer_unavailable"],
-            "projection": canonical,
-        }
-    try:
-        capability = issue_capability(payload, canonical)
-    except (TypeError, ValueError) as exc:
-        return None, {
-            "status": "inconclusive",
-            "authority": "issue_failed",
-            "pass_eligible": False,
-            "reasons": [f"route_review_admission_issue_failed:{exc}"],
-            "projection": canonical,
-        }
-    return capability, {
-        "status": "pass",
-        "authority": "trusted_in_process_host_route",
-        "pass_eligible": True,
-        "reasons": [],
-        "projection": canonical,
-    }
-
-
-def _issue_host_independent_review_capability(
-    gate: Any,
-    payload: Mapping[str, Any],
-    repository_root: Path,
-    *,
-    host_review_registry: object | None,
-    host_review_verifier: object | None,
-    host_review_receipt: object | None,
-    host_review_result: Mapping[str, Any] | None,
-) -> tuple[object | None, dict[str, Any]]:
-    if payload.get("independent_review_required") is not True:
-        return None, {
-            "status": "not_required",
-            "pass_eligible": True,
-            "authority": "not_required",
-            "reasons": [],
-        }
-    reasons: list[str] = []
-    if host_review_registry is None:
-        reasons.append("host_review_registry_missing")
-    if host_review_verifier is None:
-        reasons.append("host_review_verifier_missing")
-    if host_review_receipt is None:
-        reasons.append("host_review_receipt_missing")
-    if not isinstance(host_review_result, Mapping):
-        reasons.append("host_review_result_missing")
-    elif str(host_review_result.get("status") or "").strip().lower() != "pass":
-        reasons.append("host_review_result_not_pass")
-    if reasons:
-        return None, {
-            "status": "inconclusive",
-            "pass_eligible": False,
-            "authority": "missing",
-            "reasons": sorted(set(reasons)),
-        }
-
-    provenance, review_bundle = _load_review_modules()
-    if not isinstance(host_review_registry, provenance.HostReviewRegistry):
-        reasons.append("host_review_registry_untrusted")
-        registration = None
-    else:
-        registration = provenance._registered_host_verifier(
-            host_review_verifier,
-            host_review_registry,
-        )
-        if registration is None:
-            reasons.append("host_review_verifier_not_registered")
-    if registration is not None:
-        artifact_root = registration.canonical_artifact_root
-        if not _inside(artifact_root, repository_root):
-            reasons.append("host_review_artifact_root_outside_repository")
-        else:
-            relative = artifact_root.relative_to(repository_root)
-            if not relative.parts or relative.parts[0].casefold() != "codex_artifact":
-                reasons.append("host_review_artifact_root_not_codex_artifact")
-    if reasons:
-        return None, {
-            "status": "inconclusive",
-            "pass_eligible": False,
-            "authority": "untrusted",
-            "reasons": sorted(set(reasons)),
-        }
-
-    canonical_root, repository_identity, project_slug = (
-        review_bundle.canonical_repository_bindings(repository_root)
-    )
-    scope_session_id = str(payload.get("scope_session_id") or "").strip()
-    task_diff_sha256 = str(payload.get("task_diff_sha256") or "").strip().lower()
-    diff_evidence = review_bundle.build_diff_evidence(
-        canonical_root,
-        {"kind": "local"},
-        authoritative_task_diff_sha256=task_diff_sha256,
-    )
-    changed_files = tuple(diff_evidence.get("changed_files") or ())
-    if set(changed_files) != set(payload.get("actual_changed_files") or ()):
-        reasons.append("host_review_changed_files_mismatch")
-    expected_registration = {
-        "repository_root": canonical_root,
-        "repository_identity": repository_identity,
-        "project_slug": project_slug,
-        "task_identity": scope_session_id,
-        "scope_session_id": scope_session_id,
-    }
-    for field, expected in expected_registration.items():
-        if getattr(registration, field) != expected:
-            reasons.append(f"host_review_registry_{field}_mismatch")
-    if reasons:
-        return None, {
-            "status": "inconclusive",
-            "pass_eligible": False,
-            "authority": "binding_mismatch",
-            "reasons": sorted(set(reasons)),
-        }
-
-    bindings = provenance.ExpectedIndependentReviewBindings(
-        repository_root=canonical_root,
-        repository_identity=repository_identity,
-        project_slug=project_slug,
-        task_identity=scope_session_id,
-        scope_session_id=scope_session_id,
-        git_diff_sha256=str(diff_evidence.get("git_diff_sha256") or ""),
-        task_diff_sha256=task_diff_sha256,
-        changed_files=changed_files,
-        review_result_sha256=provenance.review_result_sha256(host_review_result),
-        review_status="pass",
-    )
-    try:
-        trusted_context = host_review_verifier.verify_and_issue_context(
-            host_review_receipt,
-            bindings,
-        )
-        validation = provenance.validate_trusted_independent_review_context(
-            trusted_context,
-            required=True,
-            expected_git_diff_sha256=bindings.git_diff_sha256,
-            expected_task_diff_sha256=bindings.task_diff_sha256,
-            expected_scope_session_id=bindings.scope_session_id,
-            expected_changed_files=bindings.changed_files,
-            expected_review_result_sha256=bindings.review_result_sha256,
-            expected_review_status=bindings.review_status,
-            expected_repository_root=bindings.repository_root,
-            expected_repository_identity=bindings.repository_identity,
-            expected_project_slug=bindings.project_slug,
-            expected_task_identity=bindings.task_identity,
-            expected_artifact_root=registration.canonical_artifact_root,
-        )
-    except (AttributeError, OSError, TypeError, ValueError) as exc:
-        return None, {
-            "status": "inconclusive",
-            "pass_eligible": False,
-            "authority": "host_verification_failed",
-            "reasons": [f"host_review_verification_failed:{exc}"],
-        }
-    gate_core = sys.modules.get(gate.evaluate_verification_gate.__module__)
-    issue_capability = getattr(
-        gate_core,
-        "_issue_independent_review_capability",
-        None,
-    )
-    if not callable(issue_capability) or validation.get("pass_eligible") is not True:
-        return None, dict(validation)
-    try:
-        capability = issue_capability(payload, validation)
-    except (TypeError, ValueError) as exc:
-        return None, {
-            **dict(validation),
-            "status": "inconclusive",
-            "pass_eligible": False,
-            "reasons": [f"independent_review_capability_issue_failed:{exc}"],
-        }
-    return capability, dict(validation)
 
 
 def _execute(
@@ -1476,13 +1073,6 @@ def _execute(
     repository_root: Path,
     cwd: Path,
     evidence_root: Path,
-    *,
-    route_admission_verification_binding: Mapping[str, Any],
-    host_route_admission_capability: object | None = None,
-    host_review_registry: object | None = None,
-    host_review_verifier: object | None = None,
-    host_review_receipt: object | None = None,
-    host_review_result: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     gate = _load_gate()
     specs = _execution_specs(contract)
@@ -1490,6 +1080,7 @@ def _execute(
     payload["repository_root"] = str(repository_root)
     session_id = str(payload.get("scope_session_id") or "")
     auto_session = False
+    scope_baseline_error = ""
     if not session_id:
         if payload["claimed_changed_files"]:
             snapshot = gate.scope_guard.git_scope.capture_git_snapshot(
@@ -1501,22 +1092,32 @@ def _execute(
                     snapshot,
                 )
             return _scope_blocked_result("scope_session_required_for_changed_files")
-        created = gate.scope_guard.create_session(
-            repository_root,
-            {
-                "primary_goal": payload["primary_goal"] or "read-only verification",
-                "acceptance": payload["acceptance_criteria"],
-                "expected_write_paths": [],
-                "no_touch": [],
-                "change_budget": {
-                    "expected_files": [],
-                    "expected_module_roots": [],
-                    "expected_module_count": 0,
-                    "material_expansion_signals": [],
+        try:
+            created = gate.scope_guard.create_session(
+                repository_root,
+                {
+                    "primary_goal": payload["primary_goal"] or "read-only verification",
+                    "acceptance": [
+                        {
+                            "id": item["id"],
+                            "criterion": item["criterion"],
+                        }
+                        for item in payload["acceptance_criteria"]
+                    ],
+                    "expected_write_paths": [],
+                    "no_touch": [],
                 },
-            },
-        )
-        if created.get("scope_baseline_status") == "available":
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            scope_baseline_error = str(exc)
+            created = {"scope_baseline_status": "unavailable"}
+        created_baseline = created.get("scope_baseline")
+        created_baseline_status = created.get("scope_baseline_status")
+        if isinstance(created_baseline, Mapping):
+            created_baseline_status = created_baseline.get(
+                "scope_baseline_status", created_baseline_status
+            )
+        if created_baseline_status == "available":
             session_id = str(created["scope_session_id"])
             payload["scope_session_id"] = session_id
             payload["scope_contract_sha256"] = created["scope_contract_sha256"]
@@ -1539,87 +1140,47 @@ def _execute(
                 pre_audit,
             )
         _apply_audit_to_payload(payload, pre_audit)
-        if payload.get("dirty_patch_waiver_receipt_errors"):
-            result = _scope_blocked_result(
-                "dirty_patch_waiver_receipt_mismatch",
-                pre_audit,
-            )
-            result["dirty_patch_waivers"] = list(
-                payload.get("dirty_patch_waivers") or []
-            )
-            result["current_file_fingerprints"] = dict(
-                payload.get("current_file_fingerprints") or {}
-            )
-            return result
         if payload["actual_changed_files"] and not payload["task_diff_sha256"]:
             return _scope_blocked_result(
                 "task_diff_fingerprint_required",
                 pre_audit,
             )
-    (
-        route_review_admission_capability,
-        route_review_admission_validation,
-    ) = _issue_host_route_review_admission(
-        gate,
-        payload,
-        host_route_admission_capability=host_route_admission_capability,
-        verification_binding=route_admission_verification_binding,
-    )
-    context_sha256 = _verification_context_sha256(payload)
-    (
-        independent_review_capability,
-        independent_review_validation,
-    ) = _issue_host_independent_review_capability(
-        gate,
-        payload,
-        repository_root,
-        host_review_registry=host_review_registry,
-        host_review_verifier=host_review_verifier,
-        host_review_receipt=host_review_receipt,
-        host_review_result=host_review_result,
-    )
-    live_scope_audit_capability: object | None = None
-    if payload.get("dirty_patch_waivers"):
-        gate_core = sys.modules.get(gate.evaluate_verification_gate.__module__)
-        issue_capability = getattr(
-            gate_core,
-            "_issue_live_scope_audit_capability",
-            None,
-        )
-        if not callable(issue_capability):
-            return _scope_blocked_result(
-                "dirty_patch_waiver_live_audit_capability_unavailable",
-                pre_audit,
+    def execute_verification_pass(context_sha256: str) -> None:
+        command_results: list[dict[str, Any]] = []
+        evidence_items: list[dict[str, Any]] = []
+        for spec in specs:
+            safe_argv = _validate_verification_argv(
+                spec["argv"],
+                cwd,
+                repository_root,
             )
-        try:
-            live_scope_audit_capability = issue_capability(pre_audit, payload)
-        except (TypeError, ValueError) as exc:
-            result = _scope_blocked_result(
-                "dirty_patch_waiver_live_audit_required",
-                pre_audit,
+            run = gate.trusted_runner.run_trusted_command(
+                verification_context_sha256_value=context_sha256,
+                command_id=spec["id"],
+                command=safe_argv,
+                cwd=cwd,
+                evidence_root=evidence_root,
+                evidence_id=spec["evidence_id"],
+                oracle=spec["oracle"],
+                timeout_seconds=spec["timeout_seconds"],
             )
-            result["detail"] = str(exc)
-            return result
-    capabilities: dict[str, object] = {}
-    for spec in specs:
-        safe_argv = _validate_verification_argv(
-            spec["argv"],
-            cwd,
-            repository_root,
-        )
-        run = gate.trusted_runner.run_trusted_command(
-            verification_context_sha256_value=context_sha256,
-            command_id=spec["id"],
-            command=safe_argv,
-            cwd=cwd,
-            evidence_root=evidence_root,
-            evidence_id=spec["evidence_id"],
-            oracle=spec["oracle"],
-            timeout_seconds=spec["timeout_seconds"],
-        )
-        payload["command_results"].append(run.command_result)
-        payload["evidence"].append(run.evidence)
-        capabilities[spec["id"]] = run.capability
+            command_results.append(dict(run.command_result))
+            evidence_items.append(dict(run.evidence))
+        # Only the most recent pass is completion evidence.  Prior-pass logs may
+        # remain as artifacts, but cannot be mistaken for the final stable run.
+        payload["command_results"] = command_results
+        payload["evidence"] = evidence_items
+
+    execute_verification_pass(_verification_context_sha256(payload))
+    verification_scope_unstable = False
+    all_command_ids = [spec["id"] for spec in specs]
+    all_evidence_ids = [spec["evidence_id"] for spec in specs]
+    for criterion in payload["acceptance_criteria"]:
+        if not criterion.get("command_ids"):
+            criterion["command_ids"] = list(all_command_ids)
+        if not criterion.get("evidence_ids"):
+            criterion["evidence_ids"] = list(all_evidence_ids)
+    payload["acceptance_mapping_source"] = "post_execution_generated"
     if session_id:
         post_audit = gate.scope_guard.audit_diff(
             session_id,
@@ -1632,27 +1193,120 @@ def _execute(
         post_files = list(post_audit.get("actual_changed_files") or [])
         pre_task_diff_sha256 = _task_diff_sha256(pre_audit)
         post_task_diff_sha256 = _task_diff_sha256(post_audit)
-        if _verification_command_modified_scope(pre_audit, post_audit):
-            result = _scope_blocked_result(
-                "verification_command_modified_scope",
+        if post_audit.get("status") != "in_scope":
+            posthoc_map = _posthoc_verification_scope_map(
+                contract,
+                pre_audit,
                 post_audit,
+                list(payload["change_scope_map"]),
             )
-            result["pre_verification_actual_changed_files"] = pre_files
-            result["post_verification_actual_changed_files"] = post_files
-            result["pre_verification_task_diff_sha256"] = pre_task_diff_sha256
-            result["post_verification_task_diff_sha256"] = post_task_diff_sha256
-            return result
+            if posthoc_map is not None:
+                payload["change_scope_map"] = posthoc_map
+                post_audit = gate.scope_guard.audit_diff(
+                    session_id,
+                    claimed_changed_files=list(payload["claimed_changed_files"]),
+                    change_scope_map=list(payload["change_scope_map"]),
+                    scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
+                    phase="post_verification_reclassified",
+                )
+                post_files = list(post_audit.get("actual_changed_files") or [])
+                post_task_diff_sha256 = _task_diff_sha256(post_audit)
+            if post_audit.get("status") != "in_scope":
+                return _scope_blocked_result(
+                    str(post_audit.get("reason") or "scope_audit_failed"),
+                    post_audit,
+                )
+        if _verification_scope_changed(pre_audit, post_audit):
+            classification = _verification_change_classification(pre_audit, post_audit)
+            if classification["status"] == "blocked":
+                blocked_audit = dict(post_audit)
+                blocked_audit["verification_change_classification"] = classification
+                return _scope_blocked_result(
+                    "verification_produced_true_scope_violation",
+                    blocked_audit,
+                )
+            _apply_audit_to_payload(payload, post_audit)
+            # Verification may legitimately update snapshots, generated files,
+            # formatter output, or source support.  Re-run once against the new
+            # authoritative diff and require the second pass to be stable.
+            execute_verification_pass(_verification_context_sha256(payload))
+            stable_audit = gate.scope_guard.audit_diff(
+                session_id,
+                claimed_changed_files=list(payload["claimed_changed_files"]),
+                change_scope_map=list(payload["change_scope_map"]),
+                scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
+                phase="post_verification_stability_rerun",
+            )
+            if stable_audit.get("status") != "in_scope":
+                stable_posthoc_map = _posthoc_verification_scope_map(
+                    contract,
+                    post_audit,
+                    stable_audit,
+                    list(payload["change_scope_map"]),
+                )
+                if stable_posthoc_map is not None:
+                    payload["change_scope_map"] = stable_posthoc_map
+                    stable_audit = gate.scope_guard.audit_diff(
+                        session_id,
+                        claimed_changed_files=list(payload["claimed_changed_files"]),
+                        change_scope_map=list(payload["change_scope_map"]),
+                        scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
+                        phase="post_verification_stability_reclassified",
+                    )
+                if stable_audit.get("status") != "in_scope":
+                    return _scope_blocked_result(
+                        str(stable_audit.get("reason") or "scope_audit_failed"),
+                        stable_audit,
+                    )
+            stable_classification = _verification_change_classification(
+                post_audit, stable_audit
+            )
+            if stable_classification["status"] == "blocked":
+                blocked_audit = dict(stable_audit)
+                blocked_audit["verification_change_classification"] = (
+                    stable_classification
+                )
+                return _scope_blocked_result(
+                    "verification_produced_true_scope_violation",
+                    blocked_audit,
+                )
+            verification_scope_unstable = _verification_scope_changed(
+                post_audit, stable_audit
+            )
+            _apply_audit_to_payload(payload, stable_audit)
+            payload["verification_scope_reconciliation"] = {
+                "status": "unstable" if verification_scope_unstable else "reconciled",
+                "pre_verification_actual_changed_files": pre_files,
+                "first_pass_actual_changed_files": post_files,
+                "final_actual_changed_files": list(
+                    stable_audit.get("actual_changed_files") or []
+                ),
+                "pre_verification_task_diff_sha256": pre_task_diff_sha256,
+                "first_pass_task_diff_sha256": post_task_diff_sha256,
+                "final_task_diff_sha256": _task_diff_sha256(stable_audit),
+                "first_pass_classification": classification,
+                "stability_rerun_classification": stable_classification,
+                "verification_passes": 2,
+                "warning": (
+                    "verification output did not stabilize after the bounded rerun"
+                    if verification_scope_unstable
+                    else "verification changed the diff; the stable rerun and final Git state are authoritative"
+                ),
+            }
     result = gate.evaluate_verification_gate(
         payload,
-        trusted_capabilities=capabilities,
-        live_scope_audit_capability=live_scope_audit_capability,
-        independent_review_capability=independent_review_capability,
-        route_review_admission_capability=route_review_admission_capability,
+        execution_trusted=True,
     )
-    result["route_review_admission_validation"] = (
-        route_review_admission_validation
-    )
-    result["independent_review_provenance"] = independent_review_validation
+    if verification_scope_unstable:
+        result["completion_decision"] = "unverified"
+        result["verification_status"] = "unverified"
+        result["reason"] = "verification_scope_did_not_stabilize_after_rerun"
+    if scope_baseline_error:
+        result["scope_baseline_error"] = scope_baseline_error
+    if payload.get("verification_scope_reconciliation"):
+        result["verification_scope_reconciliation"] = dict(
+            payload["verification_scope_reconciliation"]
+        )
     result["status"] = result["completion_decision"].upper()
     if payload.get("task_diff_sha256"):
         result["task_diff_sha256"] = payload["task_diff_sha256"]
@@ -1666,14 +1320,8 @@ def run_and_evaluate(
     cwd: Path,
     evidence_root: Path | None = None,
     artifact_root: Path | None = None,
-    *,
-    host_route_admission_capability: object | None = None,
-    host_review_registry: object | None = None,
-    host_review_verifier: object | None = None,
-    host_review_receipt: object | None = None,
-    host_review_result: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run all planned argv and evaluate their live capabilities in one process."""
+    """Run all planned argv and evaluate digest-bound command evidence."""
 
     resolved_contract = contract_path.resolve(strict=True)
     resolved_repository_root = repository_root.resolve(strict=True)
@@ -1687,10 +1335,6 @@ def run_and_evaluate(
     if not _inside(resolved_cwd, resolved_repository_root):
         raise VerificationRuntimeError("cwd must be inside repository_root")
     contract = _load_contract(resolved_contract)
-    route_admission_verification_binding = _route_admission_verification_binding(
-        contract,
-        resolved_repository_root,
-    )
     if evidence_root is not None:
         if artifact_root is None:
             raise VerificationRuntimeError(
@@ -1725,12 +1369,6 @@ def run_and_evaluate(
             resolved_repository_root,
             resolved_cwd,
             resolved_evidence_root,
-            route_admission_verification_binding=route_admission_verification_binding,
-            host_route_admission_capability=host_route_admission_capability,
-            host_review_registry=host_review_registry,
-            host_review_verifier=host_review_verifier,
-            host_review_receipt=host_review_receipt,
-            host_review_result=host_review_result,
         )
         result["evidence_lifecycle"] = "retained"
         return result
@@ -1740,12 +1378,6 @@ def run_and_evaluate(
             resolved_repository_root,
             resolved_cwd,
             Path(temporary),
-            route_admission_verification_binding=route_admission_verification_binding,
-            host_route_admission_capability=host_route_admission_capability,
-            host_review_registry=host_review_registry,
-            host_review_verifier=host_review_verifier,
-            host_review_receipt=host_review_receipt,
-            host_review_result=host_review_result,
         )
     _mark_temporary_evidence_cleaned(result)
     return result

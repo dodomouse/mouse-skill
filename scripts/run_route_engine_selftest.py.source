@@ -7,7 +7,6 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-import subprocess
 import tempfile
 from typing import Any
 
@@ -15,16 +14,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import wuyong_route_engine as engine  # noqa: E402
-sys.path.insert(
-    0,
-    str(
-        ROOT
-        / "wuyong-task-wizard"
-        / "internal-runtime"
-        / "decision-gate"
-    ),
-)
-import decision_gate  # noqa: E402
 
 
 REMOVED_MODULES = {
@@ -92,9 +81,8 @@ def assert_interaction_policy(
     result: dict[str, Any],
     *,
     current: int = 0,
-    count_source: str = "default",
+    count_source: str = "current_conversation",
     session_required: bool = False,
-    task_interaction_id_bound: bool = False,
 ) -> None:
     expect(
         problems,
@@ -107,7 +95,6 @@ def assert_interaction_policy(
             "remaining": 10 - current,
             "count_source": count_source,
             "session_required": session_required,
-            "task_interaction_id_bound": task_interaction_id_bound,
         },
     )
     expect(
@@ -115,11 +102,10 @@ def assert_interaction_policy(
         f"{label} decision policy",
         result.get("decision_policy"),
         {
-            "evidence_first": True,
-            "dominant_safe_option": "auto_resolve",
-            "business_or_risk_decision": "ask_user",
+            "ordinary_engineering_question": "model_decides",
+            "genuine_business_ambiguity": "ask_user",
             "technical_choice": "agent_decides",
-            "duplicate_decision": "reuse_existing",
+            "persistent_session": False,
         },
     )
     for policy_name in ("interaction_policy", "decision_policy"):
@@ -151,77 +137,8 @@ def main() -> int:
         admission_requirement.get("instruction_sha256"),
         hashlib.sha256(admission_text.encode("utf-8")).hexdigest(),
     )
-    route_binding = {
-        "repository_root": str(ROOT.resolve()),
-        "repository_identity": "a" * 64,
-        "task_identity": "route-selftest-task",
-        "scope_session_id": "route-selftest-session",
-        "verification_contract_sha256": "b" * 64,
-    }
-    route_capability = engine._issue_host_route_admission(
-        primary_route_id="bugfix",
-        user_text=admission_text,
-        verification_binding=route_binding,
-    )
-    route_projection = engine._host_route_admission_projection(route_capability)
-    expect(
-        problems,
-        "opaque route projection",
-        route_projection,
-        admission_requirement,
-    )
-    expect(
-        problems,
-        "route admission primary route binding",
-        route_projection.get("primary_route_id"),
-        "bugfix",
-    )
-    consumed_projection = engine._consume_host_route_admission(
-        route_capability,
-        route_binding,
-    )
-    expect(
-        problems,
-        "route admission consumes with exact Verification binding",
-        consumed_projection,
-        admission_requirement,
-    )
-    expect(
-        problems,
-        "route admission capability is single use",
-        engine._consume_host_route_admission(route_capability, route_binding),
-        None,
-    )
-    for field, tampered_value in (
-        ("repository_root", str(ROOT.resolve().parent)),
-        ("repository_identity", "c" * 64),
-        ("task_identity", "another-route-task"),
-        ("scope_session_id", "another-route-session"),
-        ("verification_contract_sha256", "d" * 64),
-    ):
-        replay_capability = engine._issue_host_route_admission(
-            primary_route_id="bugfix",
-            user_text=admission_text,
-            verification_binding=route_binding,
-        )
-        replay_binding = dict(route_binding)
-        replay_binding[field] = tampered_value
-        expect(
-            problems,
-            f"route admission rejects {field} replay",
-            engine._consume_host_route_admission(
-                replay_capability,
-                replay_binding,
-            ),
-            None,
-        )
-    publish_capability = engine._issue_host_route_admission(
-        primary_route_id="publish.push",
-        user_text=admission_text,
-        verification_binding={**route_binding, "task_identity": "publish-selftest-task"},
-    )
-    publish_projection = engine._host_route_admission_projection(
-        publish_capability
+    publish_projection = engine._independent_review_requirement(
+        "publish.push", admission_text
     )
     expect(
         problems,
@@ -235,18 +152,14 @@ def main() -> int:
         publish_projection.get("primary_route_id"),
         "publish.push",
     )
-    expect(
-        problems,
-        "forged route capability rejected",
-        engine._host_route_admission_projection({}),
-        None,
-    )
-    try:
-        json.dumps(route_capability)
-    except TypeError:
-        pass
-    else:
-        problems.append("opaque route capability must not be JSON serializable")
+    for retired_api in (
+        "_issue_host_route_admission",
+        "_host_route_admission_projection",
+        "_consume_host_route_admission",
+        "_HOST_ROUTE_ADMISSIONS",
+    ):
+        if hasattr(engine, retired_api):
+            problems.append(f"opaque route admission API remains: {retired_api}")
     expect(problems, "bugfix write", bugfix.get("can_write_by_default"), True)
 
     for label, text, expected in (
@@ -447,13 +360,14 @@ def main() -> int:
             problems.append(f"retired route parameter remains: {retired_parameter}")
 
     risky = engine.decide_route(user_text="操作生产环境并执行不可逆数据库迁移")
-    expect(problems, "high-risk decision", risky.get("status"), "needs_user_decision")
-    expect(problems, "high-risk confirmation", risky.get("additional_user_confirmation_required"), True)
+    expect(problems, "high-risk keyword routing", risky.get("status"), "ok")
+    expect(problems, "high-risk duplicate confirmation", risky.get("additional_user_confirmation_required"), False)
+    expect(problems, "high-risk policy delegation", risky.get("policy_decision", {}).get("reason"), "delegated-to-policy-enforcer")
     assert_interaction_policy(
         problems,
         "high-risk",
         risky,
-        session_required=True,
+        session_required=False,
     )
 
     interaction_progress = engine.decide_route(
@@ -464,59 +378,23 @@ def main() -> int:
         problems,
         "interaction progress",
         interaction_progress,
-        current=0,
-        count_source="untrusted_hint",
+        current=7,
+        count_source="current_conversation",
     )
 
-    with tempfile.TemporaryDirectory(prefix="route-decision-state-") as raw:
-        repository = Path(raw) / "repository"
-        repository.mkdir()
-        subprocess.run(
-            ["git", "init", "-q", str(repository)],
-            check=True,
-            capture_output=True,
-        )
-        identity = decision_gate.create_task_identity(
-            repository_root=repository,
-            expires_in_seconds=3600,
-        )
-        decision_gate.evaluate_decision(
-            {
-                "decision_id": "route-count",
-                "category": "business_outcome",
-                "question": "choose",
-                "blocking_reason": "changes outcome",
-                "facts_checked": ["README.md"],
-                "alternatives": ["a", "b"],
-                "recommended_option": "a",
-                "dominant_safe_option": False,
-                "impact_on": ["acceptance"],
-                "interaction_index": 1,
-                "dedupe_key": "route-count",
-                "status": "pending",
-                "evidence_insufficiency": "not in repository",
-                "model_cannot_decide_reason": "user outcome",
-                "answer_impact": "changes acceptance",
-                "recommended_option_not_automatic_reason": "business tradeoff",
-            },
-            task_interaction_id=identity["task_interaction_id"],
-            repository_root=repository,
-        )
-        trusted_progress = engine.decide_route(
-            user_text="操作生产环境并执行不可逆数据库迁移",
-            current_user_interactions=7,
-            repository_root=str(repository),
-            task_interaction_id=identity["task_interaction_id"],
-        )
-        assert_interaction_policy(
-            problems,
-            "trusted interaction progress",
-            trusted_progress,
-            current=1,
-            count_source="decision_session",
-            session_required=True,
-            task_interaction_id_bound=True,
-        )
+    no_session_progress = engine.decide_route(
+        user_text="production migration requested in this task",
+        current_user_interactions=2,
+    )
+    assert_interaction_policy(
+        problems,
+        "conversation-local interaction progress",
+        no_session_progress,
+        current=2,
+    )
+    for removed_parameter in ("repository_root", "task_interaction_id"):
+        if removed_parameter in engine.decide_route.__code__.co_varnames:
+            problems.append(f"persistent decision parameter remains: {removed_parameter}")
 
     for label, text in (
         ("force push leading long flag", "git push --force origin main"),

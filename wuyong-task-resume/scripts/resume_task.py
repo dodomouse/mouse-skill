@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import importlib.machinery
+import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +18,13 @@ CANONICAL_TOOL_PARTS = (
     "wuyong-task-context",
     "scripts",
     "project_context_snapshot.py",
+)
+CANONICAL_BRIDGE_PARTS = (
+    "wuyong-task-wizard",
+    "internal-modules",
+    "wuyong-task-context",
+    "scripts",
+    "wizard_resume_preflight_bridge.py",
 )
 
 
@@ -40,8 +50,10 @@ def _parser() -> argparse.ArgumentParser:
     resume = subparsers.add_parser("resume", help="Load one resumable project task.")
     resume.add_argument(
         "--task-id",
-        help="Exact task id; omit only for canonical unambiguous project-local selection.",
+        help="Exact task id; omit for canonical deterministic project-local dominance selection.",
     )
+    resume.add_argument("--current-workflow-id")
+    resume.add_argument("--current-run-id")
 
     subparsers.add_parser("list", help="List resumable tasks in this project only.")
 
@@ -84,6 +96,25 @@ def _canonical_tool() -> Path:
     return install_root.joinpath(*CANONICAL_TOOL_PARTS)
 
 
+def _canonical_preflight_bridge() -> Path:
+    skill_root = Path(__file__).resolve().parent.parent
+    return skill_root.parent.joinpath(*CANONICAL_BRIDGE_PARTS)
+
+
+def _consume_resume_preflight(payload: dict[str, object]) -> dict[str, object]:
+    bridge_path = _canonical_preflight_bridge()
+    if not bridge_path.is_file():
+        raise RuntimeError(f"sibling_wizard_resume_preflight_bridge_missing: {bridge_path}")
+    loader = importlib.machinery.SourceFileLoader("wizard_resume_preflight_bridge", str(bridge_path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise RuntimeError("cannot load canonical Wizard resume preflight bridge")
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    payload["wizard_preflight_execution"] = module.build_wizard_preflight_execution(payload)
+    return payload
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
@@ -110,9 +141,38 @@ def main(argv: list[str] | None = None) -> int:
     task_id = getattr(args, "task_id", None)
     if task_id:
         command.extend(("--task-id", task_id))
+    if args.command == "resume":
+        if args.current_workflow_id:
+            command.extend(("--current-workflow-id", args.current_workflow_id))
+        if args.current_run_id:
+            command.extend(("--current-run-id", args.current_run_id))
 
-    result = subprocess.run(command, cwd=str(implementation_root), check=False)
-    return result.returncode
+    result = subprocess.run(
+        command,
+        cwd=str(implementation_root),
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if result.returncode != 0:
+        sys.stdout.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        return result.returncode
+    if args.command != "resume":
+        sys.stdout.write(result.stdout)
+        return 0
+    try:
+        payload = json.loads(result.stdout)
+        if not isinstance(payload, dict):
+            raise RuntimeError("canonical resume output is not an object")
+        if payload.get("status") == "ready":
+            payload = _consume_resume_preflight(payload)
+    except (json.JSONDecodeError, RuntimeError, ValueError) as exc:
+        print(f"blocked: resume_preflight_bridge_failed: {exc}", file=sys.stderr)
+        return 4
+    print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
 
 
 if __name__ == "__main__":

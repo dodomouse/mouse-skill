@@ -19,6 +19,7 @@ import tempfile
 import unittest
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -36,6 +37,24 @@ SPEC = importlib.util.spec_from_file_location("project_context_snapshot", TOOL)
 assert SPEC is not None and SPEC.loader is not None
 snapshot_tool = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(snapshot_tool)
+WORKFLOW_ORCHESTRATOR = (
+    ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_orchestrator.py"
+)
+WORKFLOW_SPEC = importlib.util.spec_from_file_location(
+    "project_context_real_workflow_orchestrator", WORKFLOW_ORCHESTRATOR
+)
+assert WORKFLOW_SPEC is not None and WORKFLOW_SPEC.loader is not None
+workflow_orchestrator = importlib.util.module_from_spec(WORKFLOW_SPEC)
+sys.modules[WORKFLOW_SPEC.name] = workflow_orchestrator
+WORKFLOW_SPEC.loader.exec_module(workflow_orchestrator)
+CHECKPOINT_DRIVER = (
+    ROOT
+    / "wuyong-task-wizard"
+    / "internal-modules"
+    / "wuyong-task-context"
+    / "scripts"
+    / "wizard_context_checkpoint.py"
+)
 PROJECT_SLUG = "project"
 MANAGED_BASE_REQUIRED_BOUNDARIES = {
     "allowed_files",
@@ -400,7 +419,7 @@ def managed_authorization(
         "workflow_control_status": workflow_control_status,
         "checkpoint_admission_sha256": checkpoint_admission["binding_sha256"],
     }
-    return snapshot_tool.authorize_managed_checkpoint(
+    return snapshot_tool.bind_managed_checkpoint(
         effective_route,
         admission,
         project_slug=project_slug,
@@ -433,7 +452,7 @@ def authorize_test_packet(
         "workflow_control_status": decision.get("status", "contract-required"),
         "checkpoint_admission_sha256": checkpoint.get("binding_sha256", "0" * 64),
     }
-    return snapshot_tool.authorize_managed_checkpoint(
+    return snapshot_tool.bind_managed_checkpoint(
         route,
         admission,
         project_slug=project_slug,
@@ -521,7 +540,7 @@ def prepare_managed_snapshot(
         "workflow_control_status": binding.get("workflow_control_status"),
         "checkpoint_admission_sha256": binding.get("checkpoint_admission_sha256"),
     }
-    return snapshot_tool.authorize_managed_checkpoint(
+    return snapshot_tool.bind_managed_checkpoint(
         route,
         admission,
         project_slug=PROJECT_SLUG,
@@ -535,6 +554,67 @@ def prepare_managed_snapshot(
 def create_snapshot(project: Path, task_id: str, snapshot: dict[str, object]) -> dict[str, object]:
     project = snapshot_tool.resolve_implementation_root(project)
     snapshot_tool.validate_task_id(task_id)
+    authorization = prepare_managed_snapshot(project, task_id, snapshot)
+    return snapshot_tool.save_snapshot(
+        project,
+        PROJECT_SLUG,
+        task_id,
+        snapshot,
+        authorization=authorization,
+        create=True,
+    )
+
+
+def create_leased_snapshot(
+    project: Path,
+    task_id: str,
+    label: str,
+    *,
+    workflow_id: str,
+    run_id: str,
+    expires_at: datetime,
+    holder_identity: str | None = None,
+) -> dict[str, object]:
+    project = snapshot_tool.resolve_implementation_root(project)
+    snapshot = detailed_snapshot(label)
+    state_relative_path = (
+        f"codex_artifact/aiskill-runtime/runs/{run_id}/"
+        f"workflows/{workflow_id}/workflow-state.json"
+    )
+    acquired = min(
+        datetime.now(timezone.utc) - timedelta(minutes=1),
+        expires_at.astimezone(timezone.utc) - timedelta(minutes=1),
+    )
+    lease = {
+        "lease_id": hashlib.sha256(f"{workflow_id}:{run_id}".encode()).hexdigest(),
+        "holder_identity": holder_identity or run_id,
+        "workflow_id": workflow_id,
+        "run_id": run_id,
+        "implementation_root": str(project),
+        "status": "active",
+        "acquired_at": acquired.isoformat().replace("+00:00", "Z"),
+        "updated_at": acquired.isoformat().replace("+00:00", "Z"),
+        "expires_at": expires_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    state_bytes = managed_workflow_state_bytes(
+        workflow_id=workflow_id,
+        run_id=run_id,
+        slice_id=f"slice-{task_id}",
+        extra={"lease": lease},
+    )
+    state_path = project / state_relative_path
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_bytes(state_bytes)
+    snapshot["managed_workflow"] = {
+        "workflow_id": workflow_id,
+        "run_id": run_id,
+        "slice_id": f"slice-{task_id}",
+        "workflow_control_status": "contract-required",
+        "state_relative_path": state_relative_path,
+        "state_sha256": hashlib.sha256(state_bytes).hexdigest(),
+        "checkpoint_event": "checkpoint",
+        "completion_authority": "Verification Gate",
+    }
     authorization = prepare_managed_snapshot(project, task_id, snapshot)
     return snapshot_tool.save_snapshot(
         project,
@@ -571,6 +651,122 @@ class ProjectContextSnapshotTests(unittest.TestCase):
         project = base / "workspace" / "project"
         project.mkdir(parents=True)
         return project
+
+    def test_real_canonical_workflow_runtime_checkpoints_and_resumes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-real-runtime-") as tmp:
+            project = self.make_project(Path(tmp)).resolve()
+            task_id = "real-runtime-task"
+            workflow_id = "wf-real-runtime"
+            run_id = "run-real-runtime"
+            slice_id = "admission-real-runtime"
+            work_unit_id = "unit-real-runtime"
+            contract = {
+                "workflow_id": workflow_id,
+                "source_run_id": run_id,
+                "admission_id": slice_id,
+                "primary_goal": "prove canonical Workflow and Task Context integration",
+                "primary_output": "resumable canonical snapshot",
+                "allowed_reads": ["src/example.py"],
+                "allowed_writes": ["src/example.py"],
+                "allowed_files": ["src/example.py"],
+                "no_touch": [".git"],
+                "auto_commit_policy": "forbidden",
+                "auto_push_policy": "forbidden",
+                "work_units": [
+                    {
+                        "work_unit_id": work_unit_id,
+                        "depends_on": [],
+                        "allowed_paths": ["src/example.py"],
+                        "acceptance": ["canonical resume succeeds"],
+                        "verification": ["Task Context selftest passes"],
+                        "ownership": "host-agent",
+                        "budget": {"max_files": 1},
+                        "resource_class": "default",
+                    }
+                ],
+                "snapshot_binding": {
+                    "slice_id": slice_id,
+                    "work_unit_id": work_unit_id,
+                },
+            }
+            contract_path = project / "workflow-contract.json"
+            contract_path.write_text(json.dumps(contract), encoding="utf-8")
+            runtime_root = project / "codex_artifact" / "aiskill-runtime"
+            initialized = workflow_orchestrator.initialize_runtime(
+                contract_path, project, runtime_root
+            )
+            self.assertEqual(initialized["status"], "runtime_initialized")
+            state_path = Path(initialized["workflow_state"])
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertNotIn("slice_id", state)
+            self.assertEqual(state["admission_id"], slice_id)
+            self.assertEqual(state["snapshot_binding"]["work_unit_id"], work_unit_id)
+            state_sha256 = hashlib.sha256(state_path.read_bytes()).hexdigest()
+            state_relative_path = state_path.relative_to(project).as_posix()
+
+            route = managed_route_packet()
+            root_sha256 = checkpoint_digest("implementation-root", str(project))
+            admission = managed_admission_packet(
+                "contract-required",
+                route=route,
+                project_slug=PROJECT_SLUG,
+                task_id=task_id,
+                implementation_root_sha256=root_sha256,
+                slice_id=slice_id,
+            )
+            decision = admission["workflow_control_decision"]
+            decision["required_boundaries"] = sorted(
+                "slice_id" if item == "admission_id" else item
+                for item in decision["required_boundaries"]
+            )
+            checkpoint_admission = admission["checkpoint_admission"]
+            checkpoint_admission["decision_sha256"] = checkpoint_digest(
+                "decision", decision
+            )
+            checkpoint_core = {
+                field: value
+                for field, value in checkpoint_admission.items()
+                if field != "binding_sha256"
+            }
+            checkpoint_admission["binding_sha256"] = checkpoint_digest(
+                "binding", checkpoint_core
+            )
+            command = [
+                sys.executable,
+                str(CHECKPOINT_DRIVER),
+                "--implementation-root", str(project),
+                "--project-slug", PROJECT_SLUG,
+                "--route-json", json.dumps(route),
+                "--admission-json", json.dumps(admission),
+                "--event", "checkpoint",
+                "--task-id", task_id,
+                "--state-relative-path", state_relative_path,
+                "--state-sha256", state_sha256,
+                "--snapshot-json", json.dumps(detailed_snapshot("real runtime")),
+            ]
+            checkpoint = subprocess.run(
+                command,
+                cwd=str(project),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(checkpoint.returncode, 0, checkpoint.stderr)
+            checkpoint_result = json.loads(checkpoint.stdout)
+            self.assertEqual(checkpoint_result["status"], "saved")
+            self.assertTrue(checkpoint_result["write_performed"])
+            self.assertNotIn("needs_user_decision", checkpoint.stdout)
+            self.assertNotIn("requires_confirmation", checkpoint.stdout)
+
+            resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG, task_id)
+            self.assertEqual(resumed["status"], "ready")
+            self.assertEqual(resumed["snapshot"]["managed_workflow"]["workflow_id"], workflow_id)
+            self.assertEqual(resumed["snapshot"]["managed_workflow"]["run_id"], run_id)
+            self.assertEqual(resumed["snapshot"]["managed_workflow"]["slice_id"], slice_id)
+            self.assertTrue(resumed["lease"]["active"])
 
     def test_save_uses_atomic_replace_and_retains_one_snapshot(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-atomic-") as tmp:
@@ -901,7 +1097,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             self.assertFalse(fake_task_root.exists())
             self.assertFalse((base / "other-wuyong-root").exists())
 
-    def test_list_reports_latest_but_multiple_unfinished_resume_is_ambiguous(self) -> None:
+    def test_list_and_resume_use_latest_valid_incomplete_dominance(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-latest-") as tmp:
             project = self.make_project(Path(tmp))
             timestamps = iter(
@@ -919,8 +1115,10 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             listing = snapshot_tool.list_snapshots(project, PROJECT_SLUG)
             self.assertEqual(listing["latest_task_id"], "task-b")
             self.assertEqual([item["task_id"] for item in listing["tasks"]], ["task-b", "task-c", "task-a"])
-            with self.assertRaisesRegex(snapshot_tool.SnapshotError, "multiple unfinished"):
-                snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            self.assertEqual(resumed["task_id"], "task-b")
+            self.assertEqual(resumed["selection_reason"], "latest_valid_incomplete_snapshot")
+            self.assertFalse(resumed["workspace_reconciliation"]["requires_user_decision"])
 
     def test_resume_without_task_id_safely_selects_only_unfinished_candidate(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-safe-resume-") as tmp:
@@ -933,7 +1131,159 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             self.assertEqual(resumed["task_id"], "active-b")
             self.assertEqual(resumed["snapshot"]["goal"], "实现 B")
 
-    def test_resume_without_task_id_uses_only_completed_snapshot_or_requires_task_id(self) -> None:
+    def test_resume_dominance_prefers_current_branch_and_reconciles_drift(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-dominance-") as tmp:
+            project = self.make_project(Path(tmp))
+            main_snapshot = detailed_snapshot("main")
+            feature_snapshot = detailed_snapshot("feature")
+            feature_snapshot["workspace_state"]["branch"] = "feature"  # type: ignore[index]
+            timestamps = iter(["2026-07-24T01:00:00.000000Z", "2026-07-24T02:00:00.000000Z"])
+            with mock.patch.object(snapshot_tool, "now_iso", side_effect=lambda: next(timestamps)):
+                create_snapshot(project, "task-main", main_snapshot)
+                create_snapshot(project, "task-feature", feature_snapshot)
+            current = {
+                "available": True,
+                "repo_root": str(project.resolve()),
+                "worktree": str(project.resolve()),
+                "branch": "main",
+                "head": "f" * 40,
+                "dirty": False,
+                "status_summary": "",
+            }
+            with mock.patch.object(snapshot_tool, "_current_git_workspace", return_value=current):
+                resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            self.assertEqual(resumed["task_id"], "task-main")
+            self.assertEqual(resumed["selection_reason"], "current_branch_or_worktree_match")
+            self.assertEqual(resumed["workspace_reconciliation"]["status"], "reconciled")
+            self.assertTrue(resumed["workspace_reconciliation"]["requires_revalidation"])
+            self.assertFalse(resumed["workspace_reconciliation"]["requires_user_decision"])
+            self.assertEqual(resumed["wizard_preflight"]["workspace_baseline"], current)
+            self.assertEqual(
+                resumed["wizard_preflight"]["affected_verification_plan"]["execution_status"],
+                "not_run",
+            )
+            self.assertTrue(
+                resumed["wizard_preflight"]["affected_verification_plan"]["commands"]
+            )
+
+    def test_resume_dominance_validates_active_lease_expiry_and_identity(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-lease-dominance-") as tmp:
+            project = self.make_project(Path(tmp))
+            timestamps = iter(["2026-07-24T01:00:00.000000Z", "2026-07-24T02:00:00.000000Z"])
+            with mock.patch.object(snapshot_tool, "now_iso", side_effect=lambda: next(timestamps)):
+                create_leased_snapshot(
+                    project,
+                    "task-leased",
+                    "leased goal",
+                    workflow_id="wf-leased",
+                    run_id="run-leased",
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                )
+                create_snapshot(project, "task-latest", detailed_snapshot("latest goal"))
+            current = {
+                "available": True,
+                "repo_root": str(project.resolve()),
+                "worktree": str(project.resolve()),
+                "branch": "main",
+                "head": "f" * 40,
+                "dirty": False,
+                "status_summary": "",
+            }
+            with mock.patch.object(snapshot_tool, "_current_git_workspace", return_value=current):
+                resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            self.assertEqual(resumed["task_id"], "task-leased")
+            self.assertEqual(resumed["selection_reason"], "active_valid_lease_matching_workspace")
+
+            invalid_project = self.make_project(Path(tmp) / "invalid")
+            create_leased_snapshot(
+                invalid_project,
+                "task-invalid",
+                "invalid lease",
+                workflow_id="wf-invalid",
+                run_id="run-invalid",
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                holder_identity="other-run",
+            )
+            with self.assertRaisesRegex(snapshot_tool.SnapshotError, "lease identity"):
+                snapshot_tool.resume_snapshot(invalid_project, PROJECT_SLUG, "task-invalid")
+
+    def test_resume_workflow_run_identity_is_a_coherent_pair(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-identity-pair-") as tmp:
+            project = self.make_project(Path(tmp))
+            timestamps = iter(["2026-07-24T01:00:00.000000Z", "2026-07-24T02:00:00.000000Z"])
+            with mock.patch.object(snapshot_tool, "now_iso", side_effect=lambda: next(timestamps)):
+                create_leased_snapshot(
+                    project, "task-one", "one",
+                    workflow_id="wf-one", run_id="run-one",
+                    expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+                )
+                create_leased_snapshot(
+                    project, "task-two", "two",
+                    workflow_id="wf-two", run_id="run-two",
+                    expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+                )
+            current = {"available": False, "repo_root": str(project), "worktree": str(project)}
+            with mock.patch.object(snapshot_tool, "_current_git_workspace", return_value=current):
+                mismatched = snapshot_tool.resume_snapshot(
+                    project, PROJECT_SLUG,
+                    current_workflow_id="wf-one", current_run_id="run-two",
+                )
+                matched = snapshot_tool.resume_snapshot(
+                    project, PROJECT_SLUG,
+                    current_workflow_id="wf-one", current_run_id="run-one",
+                )
+            self.assertEqual(mismatched["task_id"], "task-two")
+            self.assertEqual(mismatched["selection_reason"], "latest_valid_incomplete_snapshot")
+            self.assertEqual(matched["task_id"], "task-one")
+            self.assertEqual(matched["selection_reason"], "current_workflow_run_identity")
+
+            with mock.patch.object(snapshot_tool, "_current_git_workspace", return_value=current):
+                half_pair = snapshot_tool.resume_snapshot(
+                    project, PROJECT_SLUG, current_workflow_id="wf-one"
+                )
+            self.assertEqual(half_pair["task_id"], "task-two")
+            self.assertEqual(half_pair["selection_reason"], "latest_valid_incomplete_snapshot")
+            self.assertEqual(
+                half_pair["identity_diagnostic"], "partial_workflow_run_identity_ignored"
+            )
+
+    def test_invalid_inventory_is_isolated_when_one_valid_candidate_dominates(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-invalid-isolation-") as tmp:
+            project = self.make_project(Path(tmp))
+            create_snapshot(project, "task-valid", detailed_snapshot("valid goal"))
+            invalid = (
+                project / "codex_context" / PROJECT_SLUG / "tasks"
+                / "task-invalid" / "snapshot" / "current-context.md"
+            )
+            invalid.parent.mkdir(parents=True)
+            invalid.write_text("not a canonical snapshot", encoding="utf-8")
+            resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            self.assertEqual(resumed["task_id"], "task-valid")
+            self.assertEqual(resumed["inventory_diagnostics"]["ignored_invalid_count"], 1)
+            self.assertEqual(
+                resumed["inventory_diagnostics"]["invalid_entries"][0]["entry"],
+                "task-invalid",
+            )
+            with self.assertRaises(snapshot_tool.SnapshotError):
+                snapshot_tool.resume_snapshot(project, PROJECT_SLUG, "task-invalid")
+
+    def test_resume_only_asks_for_equal_trust_distinct_business_outcomes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="project-context-true-ambiguity-") as tmp:
+            project = self.make_project(Path(tmp))
+            with mock.patch.object(snapshot_tool, "now_iso", return_value="2026-07-24T01:00:00.000000Z"):
+                create_snapshot(project, "task-a", detailed_snapshot("business A"))
+                create_snapshot(project, "task-b", detailed_snapshot("business B"))
+            with mock.patch.object(
+                snapshot_tool,
+                "_current_git_workspace",
+                return_value={"available": False, "repo_root": str(project), "worktree": str(project)},
+            ):
+                result = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            self.assertEqual(result["status"], "needs_user_decision")
+            self.assertTrue(result["requires_user_decision"])
+            self.assertEqual([item["task_id"] for item in result["candidates"]], ["task-a", "task-b"])
+
+    def test_resume_without_task_id_uses_latest_valid_completed_snapshot(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-completed-resume-") as tmp:
             base = Path(tmp)
             single = self.make_project(base / "single")
@@ -946,8 +1296,9 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             multiple = self.make_project(base / "multiple")
             create_snapshot(multiple, "finished-a", detailed_snapshot("A", status="completed"))
             create_snapshot(multiple, "finished-b", detailed_snapshot("B", status="closed"))
-            with self.assertRaisesRegex(snapshot_tool.SnapshotError, "multiple completed"):
-                snapshot_tool.resume_snapshot(multiple, PROJECT_SLUG)
+            resumed = snapshot_tool.resume_snapshot(multiple, PROJECT_SLUG)
+            self.assertEqual(resumed["task_id"], "finished-b")
+            self.assertEqual(resumed["selection_reason"], "latest_valid_snapshot")
 
     def test_malicious_and_unsafe_task_ids_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-task-id-") as tmp:
@@ -1305,7 +1656,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             ):
                 snapshot_tool._require_secure_storage_platform()
 
-    def test_managed_save_requires_an_authentic_consistent_admission_receipt(self) -> None:
+    def test_managed_save_requires_an_authentic_consistent_persistence_binding(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-managed-authorization-") as tmp:
             project = self.make_project(Path(tmp))
             candidate = detailed_snapshot("authorized")
@@ -1315,12 +1666,12 @@ class ProjectContextSnapshotTests(unittest.TestCase):
 
             with self.assertRaisesRegex(
                 snapshot_tool.SnapshotError,
-                "authorization receipt is required",
+                "trusted persistence binding is required",
             ):
                 snapshot_tool.save_snapshot(
                     project,
                     PROJECT_SLUG,
-                    "missing-receipt",
+                    "missing-binding",
                     candidate,
                     create=True,
                 )
@@ -1370,7 +1721,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 snapshot_tool.SnapshotError,
                 "cannot be constructed directly",
             ):
-                snapshot_tool.ManagedCheckpointAuthorization()
+                snapshot_tool.TrustedPersistenceBinding()
             self.assertFalse(
                 hasattr(
                     snapshot_tool,
@@ -1433,7 +1784,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             )
 
         behavior_write_route = managed_route_packet(can_write_by_default=True)
-        behavior_write_receipt = authorize_test_packet(
+        behavior_write_binding = authorize_test_packet(
             behavior_write_route,
             managed_admission_packet(
                 behavior_write=True,
@@ -1441,19 +1792,19 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             ),
         )
         self.assertIsInstance(
-            behavior_write_receipt,
-            snapshot_tool.ManagedCheckpointAuthorization,
+            behavior_write_binding,
+            snapshot_tool.TrustedPersistenceBinding,
         )
 
     def test_managed_authorization_binds_every_checkpoint_identity_and_is_nonpersistable(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory(prefix="pcs-bound-receipt-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="pcs-bound-binding-") as tmp:
             project = self.make_project(Path(tmp))
-            candidate = detailed_snapshot("bound receipt")
-            receipt = prepare_managed_snapshot(project, "bound-task", candidate)
+            candidate = detailed_snapshot("bound binding")
+            binding = prepare_managed_snapshot(project, "bound-task", candidate)
             with self.assertRaisesRegex(TypeError, "non-persistable"):
-                pickle.dumps(receipt)
+                pickle.dumps(binding)
 
             cases: dict[str, tuple[str, dict[str, object]]] = {}
             for field, value in {
@@ -1484,14 +1835,14 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 with self.subTest(label=label):
                     with self.assertRaisesRegex(
                         snapshot_tool.SnapshotError,
-                        "authorization .*conflicts",
+                        "trusted persistence binding .*conflicts",
                     ):
                         snapshot_tool.save_snapshot(
                             project,
                             PROJECT_SLUG,
                             task_id,
                             mutated,
-                            authorization=receipt,
+                            authorization=binding,
                             create=True,
                         )
             with self.assertRaisesRegex(
@@ -1503,7 +1854,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                     "other-project",
                     "bound-task",
                     candidate,
-                    authorization=receipt,
+                    authorization=binding,
                     create=True,
                 )
             other_project = self.make_project(Path(tmp) / "other")
@@ -1516,7 +1867,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                     PROJECT_SLUG,
                     "bound-task",
                     candidate,
-                    authorization=receipt,
+                    authorization=binding,
                     create=True,
                 )
             self.assertFalse((project / "codex_context").exists())
@@ -1524,10 +1875,10 @@ class ProjectContextSnapshotTests(unittest.TestCase):
     def test_managed_authorization_is_factory_issued_immutable_and_integrity_sealed(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory(prefix="pcs-sealed-receipt-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="pcs-sealed-binding-") as tmp:
             project = self.make_project(Path(tmp))
-            candidate = detailed_snapshot("sealed receipt")
-            receipt = prepare_managed_snapshot(project, "sealed-task", candidate)
+            candidate = detailed_snapshot("sealed binding")
+            binding = prepare_managed_snapshot(project, "sealed-task", candidate)
 
             for field in (
                 "_project_slug",
@@ -1547,14 +1898,14 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                         AttributeError,
                         "immutable|cannot modify",
                     ):
-                        setattr(receipt, field, getattr(receipt, field))
+                        setattr(binding, field, getattr(binding, field))
 
             with self.assertRaisesRegex(TypeError, "non-persistable|cannot be copied"):
-                copy.copy(receipt)
+                copy.copy(binding)
             with self.assertRaisesRegex(TypeError, "non-persistable|cannot be copied"):
-                copy.deepcopy(receipt)
+                copy.deepcopy(binding)
             with self.assertRaisesRegex(TypeError, "non-persistable"):
-                pickle.dumps(receipt)
+                pickle.dumps(binding)
 
             for index, field in enumerate(
                 (
@@ -1597,12 +1948,12 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                         )
 
             cloned = object.__new__(
-                snapshot_tool.ManagedCheckpointAuthorization
+                snapshot_tool.TrustedPersistenceBinding
             )
-            for field in snapshot_tool.ManagedCheckpointAuthorization.__slots__:
+            for field in snapshot_tool.TrustedPersistenceBinding.__slots__:
                 if field == "__weakref__":
                     continue
-                object.__setattr__(cloned, field, getattr(receipt, field))
+                object.__setattr__(cloned, field, getattr(binding, field))
             with self.assertRaisesRegex(
                 snapshot_tool.SnapshotError,
                 "factory-issued",
@@ -1924,7 +2275,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                     )
             self.assertTrue(ancestor_swapped)
 
-    def test_cli_save_is_disabled_without_an_in_process_authorization_receipt(self) -> None:
+    def test_cli_save_is_disabled_without_a_trusted_persistence_binding(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-process-cas-") as tmp:
             project = self.make_project(Path(tmp))
             completed = subprocess.run(

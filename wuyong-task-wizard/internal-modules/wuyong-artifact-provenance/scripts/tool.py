@@ -330,8 +330,8 @@ def validate_knowledge_proposal(
     problems = secret_locations(proposal)
     if proposal.get("schema_version") != "wuyong-knowledge-proposal/v1":
         problems.append("schema_version must be wuyong-knowledge-proposal/v1")
-    if proposal.get("status") != "proposal_only" or proposal.get("requires_user_confirmation") is not True:
-        problems.append("knowledge output must remain proposal_only and require user confirmation")
+    if proposal.get("status") != "proposal_only":
+        problems.append("knowledge output must remain proposal_only until the current task writes it through Policy and Scope")
     if not str(proposal.get("proposal_id", "")).strip():
         problems.append("proposal_id is required")
     material = proposal.get("material")
@@ -523,7 +523,6 @@ def build_correction_proposal(args: argparse.Namespace) -> dict[str, Any]:
         "source_reference": redact_text(args.source_reference.strip()),
         "knowledge_class": "assumption",
         "status": "proposal_only",
-        "requires_user_confirmation": True,
         "allowed_promotion_targets": ["AGENTS.md managed section", ".agent/gotchas.md", "project correction records"],
         "direct_rule_write": False,
     }

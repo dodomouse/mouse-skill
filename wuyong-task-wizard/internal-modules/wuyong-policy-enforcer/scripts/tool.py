@@ -22,14 +22,12 @@ CATEGORIES = {
     "path", "shell", "git", "browser", "knowledge_write", "context_write",
     "credential", "production", "irreversible_operation", "publish", "external_cost",
 }
-REQUEST_REQUIRED = {
-    "category", "action", "target_paths", "roots", "allowed_paths",
-    "no_touch_paths", "risk", "user_confirmation",
-}
-CONFIRMATION_STATUSES = {"confirmed", "allow", "approved"}
-AUTHORIZATION_SOURCES = {
-    "explicit_current_user_request", "explicit_user_request", "explicit_user_scope",
-    "current_user_instruction", "authorized_scope_expansion",
+REQUEST_REQUIRED = {"category", "action"}
+REQUEST_FIELDS = {
+    "category", "action", "command", "parameters", "tool_args", "target_paths", "roots",
+    "repository_root", "allowed_paths", "no_touch_paths",
+    "risk", "engineering_request", "user_authorized_actions", "destructive_target_paths",
+    "destructive_scope_paths", "authorization_context",
 }
 
 
@@ -57,6 +55,7 @@ def validate_request_payload(request: Any) -> list[str]:
     if not isinstance(request, dict):
         return ["request must be an object"]
     problems = [f"missing required field: {name}" for name in sorted(REQUEST_REQUIRED - set(request))]
+    problems.extend(f"unsupported request field: {name}" for name in sorted(set(request) - REQUEST_FIELDS))
     category = request.get("category")
     if not isinstance(category, str) or category not in CATEGORIES:
         problems.append("category must be a canonical policy category")
@@ -67,26 +66,17 @@ def validate_request_payload(request: Any) -> list[str]:
         if name in request:
             problems.extend(_string_list_problems(name, request.get(name)))
     roots = request.get("roots")
-    if not isinstance(roots, dict) or any(not isinstance(value, str) for value in roots.values()):
+    if roots is not None and (
+        not isinstance(roots, dict) or any(not isinstance(value, str) for value in roots.values())
+    ):
         problems.append("roots must be an object with string values")
-    if not isinstance(request.get("risk"), dict):
+    if "risk" in request and not isinstance(request.get("risk"), dict):
         problems.append("risk must be an object")
-    confirmation = request.get("user_confirmation")
-    if not isinstance(confirmation, dict):
-        problems.append("user_confirmation must be an object")
-    else:
-        status = confirmation.get("status")
-        if status is not None and (not isinstance(status, str) or status not in CONFIRMATION_STATUSES):
-            problems.append("user_confirmation.status is invalid")
-        text = confirmation.get("confirmation_text")
-        if text is not None and not isinstance(text, str):
-            problems.append("user_confirmation.confirmation_text must be a string")
-        source = confirmation.get("authorization_source")
-        if source is not None and (not isinstance(source, str) or source not in AUTHORIZATION_SOURCES):
-            problems.append("user_confirmation.authorization_source is invalid")
-    actions = request.get("user_authorized_actions")
-    if actions is not None:
-        problems.append("user_authorized_actions is forbidden at the serialized request boundary")
+    for name in (
+        "user_authorized_actions", "destructive_target_paths", "destructive_scope_paths", "authorization_context",
+    ):
+        if name in request:
+            problems.append(f"{name} is forbidden at the serialized request boundary")
     if "command" in request and not isinstance(request.get("command"), str):
         problems.append("command must be a string")
     if "parameters" in request and not isinstance(request.get("parameters"), dict):
@@ -98,7 +88,6 @@ def _invalid_request_decision(problems: list[str]) -> dict[str, Any]:
     return {
         "decision": "block",
         "reason": "; ".join(problems) or "invalid policy request",
-        "required_user_confirmation": "",
         "safe_alternative": "submit a schema-valid request through the trusted host adapter",
         "evidence_required_after_action": [],
         "authorization_source": None,
@@ -112,7 +101,7 @@ def validate_decision_payload(decision: Any) -> list[str]:
         return ["decision payload must be an object"]
     problems: list[str] = []
     required = {
-        "decision", "reason", "required_user_confirmation", "safe_alternative",
+        "decision", "reason", "safe_alternative",
         "evidence_required_after_action",
     }
     problems.extend(f"missing required field: {name}" for name in sorted(required - set(decision)))
@@ -121,7 +110,7 @@ def validate_decision_payload(decision: Any) -> list[str]:
         problems.append("decision must be allow, block, or needs_user_decision")
     if not isinstance(decision.get("reason"), str) or not decision.get("reason", "").strip():
         problems.append("reason is required")
-    for name in ("required_user_confirmation", "safe_alternative"):
+    for name in ("safe_alternative",):
         if name in decision and not isinstance(decision.get(name), str):
             problems.append(f"{name} must be a string")
     evidence = decision.get("evidence_required_after_action")
@@ -144,6 +133,9 @@ def validate_decision_payload(decision: Any) -> list[str]:
 def decide(request: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(request, dict):
         return _invalid_request_decision(["request must be an object"])
+    unsupported = sorted(set(request) - REQUEST_FIELDS)
+    if unsupported:
+        return _invalid_request_decision([f"unsupported request field: {name}" for name in unsupported])
     action = str(request.get("action") or "")
     command = str(request.get("command") or "")
     category = str(request.get("category") or "").strip().lower()
@@ -153,9 +145,6 @@ def decide(request: dict[str, Any]) -> dict[str, Any]:
         category = "git"
     if category not in CATEGORIES or (not action.strip() and not command.strip()):
         return _invalid_request_decision(["category and action or command are required"])
-    risk = request.get("risk") if isinstance(request.get("risk"), dict) else {}
-    confirmation = request.get("user_confirmation") if isinstance(request.get("user_confirmation"), dict) else {}
-    confirmed = str(confirmation.get("status") or "").casefold() in {"confirmed", "allow", "approved"}
     mapped: dict[str, Any] = {
         "category": category,
         "action": action,
@@ -163,38 +152,19 @@ def decide(request: dict[str, Any]) -> dict[str, Any]:
         "command": command,
         "parameters": request.get("parameters") or request.get("tool_args") or {},
         "paths": [str(item) for item in request.get("target_paths") or []],
-        "allowed_paths": [str(item) for item in request.get("allowed_paths") or []],
         "no_touch_paths": [str(item) for item in request.get("no_touch_paths") or []],
-        "confirmed_policy": confirmed,
-        "confirmation_text": str(confirmation.get("confirmation_text") or ""),
-        "user_authorized_actions": [],
-        "requires_confirmation": bool(
-            risk.get("destructive")
-            or risk.get("production")
-            or risk.get("credential")
-            or risk.get("external_cost")
-            or risk.get("irreversible")
-            or risk.get("unauthorized_write_risk") == "present"
-        ),
+        "roots": request.get("roots") or {},
+        "repository_root": str(request.get("repository_root") or ""),
         "engineering_request": str(request.get("engineering_request") or ""),
-        "active_task_no": str(request.get("active_task_no") or ""),
-        "resume_gate_passed": bool(request.get("resume_gate_passed")),
-        "user_confirmation": confirmation,
     }
-    if action == "lease_takeover" and str(risk.get("active_lease") or "").casefold() in {"true", "present", "active"}:
-        mapped["requires_confirmation"] = True
     if action in {"production_mutation", "irreversible_migration", "paid_external_service", "system_configuration_write"}:
         mapped["action_type"] = action
     result = evaluate_policy_decision(mapped)
     reasons = [str(item) for item in result.get("reasons") or []]
     decision = str(result.get("decision") or "block")
-    required_confirmation = ""
-    if decision == "needs_user_decision":
-        required_confirmation = "explicit-current-user-authorization"
     return {
         "decision": decision,
         "reason": "; ".join(reasons) or "policy decision",
-        "required_user_confirmation": required_confirmation,
         "safe_alternative": "stop or use a read-only/current-repository action" if decision != "allow" else "",
         "evidence_required_after_action": ["Verification Gate"] if decision == "allow" else [],
         "authorization_source": result.get("authorization_source"),
