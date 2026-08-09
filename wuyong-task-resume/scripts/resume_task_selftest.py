@@ -246,10 +246,11 @@ def checkpoint_candidate(
     task_id: str,
     *,
     current_step: str,
+    goal: str = "验证工程本地 canonical v4 恢复",
 ) -> dict[str, Any]:
     return {
         "task_id": task_id,
-        "goal": "验证工程本地 canonical v4 恢复",
+        "goal": goal,
         "status": "in_progress",
         "phase": "execution",
         "route": "managed-workflow",
@@ -426,6 +427,7 @@ def checkpoint_v4(
     checkpoint_driver: Path,
     expected_revision: int | None = None,
     expected_digest: str | None = None,
+    goal: str = "验证工程本地 canonical v4 恢复",
 ) -> dict[str, Any]:
     admission, admission_id = create_admission(
         fixture_root=fixture_root,
@@ -460,7 +462,7 @@ def checkpoint_v4(
         state_sha256,
         "--snapshot-json",
         json.dumps(
-            checkpoint_candidate(task_id, current_step=current_step),
+            checkpoint_candidate(task_id, current_step=current_step, goal=goal),
             ensure_ascii=False,
         ),
     ]
@@ -848,6 +850,29 @@ def test_real_v4_resume() -> None:
         check(
             isinstance(execution.get("checkpoint_update_action"), dict),
             f"Resume bridge did not produce a checkpoint update action: {execution}",
+        )
+
+        checkpoint_v4(
+            fixture_root=fixture_root,
+            implementation_root=project,
+            project_slug=project_slug,
+            task_id="task-other-goal",
+            current_step="different business outcome",
+            goal="publish an unrelated release artifact",
+            workflow_bridge=workflow_bridge,
+            checkpoint_driver=checkpoint_driver,
+        )
+        ambiguous = run_wrapper(WRAPPER, project.resolve(), project_slug, "resume")
+        check(ambiguous.returncode == 0, f"ambiguity discovery failed: {ambiguous.stderr}")
+        ambiguous_payload = json.loads(ambiguous.stdout)
+        check(
+            ambiguous_payload.get("status") == "needs_user_decision",
+            f"latest mismatched goal was selected without evidence: {ambiguous_payload}",
+        )
+        check(
+            ambiguous_payload.get("reason")
+            == "equally_trusted_resume_candidates_have_distinct_business_outcomes",
+            f"resume ambiguity reason is not deterministic: {ambiguous_payload}",
         )
 
 

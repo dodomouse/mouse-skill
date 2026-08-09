@@ -22,6 +22,37 @@
 
 ## 变更
 
+### 2026-08-09 — Deterministic Runtime performance and complexity reduction
+
+```yaml
+commit: 本次 Runtime 性能重构提交（见 Git history）
+change_scope:
+  - Wizard 4.2 / Resume 0.4 / Workflow Runtime 3.2；Task Context 0.20、Verification Gate 1.1、Runtime Foundation 0.9
+  - Scope current-session fast path、request-local observation profile、volatile ignored path pruning、repository active-write index 与 canonical audit reclassification
+  - Verification Runner 复用流式 output digest，Gate 直接消费 FinalScopeAudit；661 LOC deployed Gate 镜像改为 path-anchored thin loader
+  - Workflow 同一事务只做一次 authoritative artifact integrity validation；Resume 使用 metadata shortlist，分离 evidence dominance 与 recency
+  - run_all_checks 建立 resource-class leaf DAG 与 Smoke/Targeted/Full 分层，删除 wrapper/aggregator 的重复 fixture
+  - 删除无生成器和生产消费者的 Workflow capability `.source` sidecar，canonical `skill.capability.json` 保持唯一
+  - 新增 runtime operation-count benchmark、complexity regression guard、hot-path contract 与可追溯性能报告
+map_impact:
+  CODE_STRUCTURE_MAP.md:
+    - 更新 Skill 版本、Scope observation/profile、Verification thin loader、suite resource DAG 与 regression guard 拓扑
+  CODE_LOGIC_MAP.md:
+    - 更新 Observation/reclassification、current/legacy Session 分流、CommandEvidence+FinalScopeAudit、Resume shortlist 与测试分层
+  BUSINESS_FUNCTION_MAP.md:
+    - 投影轻量 baseline/final audit、0 普通确认、latest mismatch ambiguity 与性能回归用户价值
+behavior_contract:
+  ordinary_local_confirmation: 0
+  force_push: block
+  pr_creation: block
+  no_touch: block
+  repository_escape: block
+  raw_secret_export: block
+  production_payment_irreversible: gated
+verification:
+  - 见 reports/runtime-performance-reduction/final-report.md（最终命令、exit code、skip 与耗时）
+```
+
 ### 2026-08-08 — Conservative gate final ownership and version projection
 
 ```yaml

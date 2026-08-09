@@ -96,6 +96,14 @@ def run_selftest() -> list[str]:
         problems.append("quick_checks_raw must include the internal-module route scope contract")
     if internal_route_scope_check not in names(raw_default_without_current):
         problems.append("default Full plan must include the internal-module route scope contract")
+    if "task-context-platform-snapshot-selftest" in names(raw_default_without_current):
+        problems.append(
+            "Full plan must not rerun test_project_context_snapshot.py outside task-context-selftest"
+        )
+    if "verification-module-selftest" in names(raw_default_without_current):
+        problems.append(
+            "Full plan must not rerun the module cases already owned by verification-gate-selftest"
+        )
     for label, checks in (
         ("quick_checks_raw", raw_quick),
         ("default_checks_raw(include_composite_audit=False)", raw_default_without_current),

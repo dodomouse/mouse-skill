@@ -671,7 +671,8 @@
   },
   "measurement_scope": {
     "excluded_files": [
-      "docs/project-map/CHANGELOG.md"
+      "docs/project-map/CHANGELOG.md",
+      "scripts/runtime_complexity_guard.py"
     ],
     "excluded_prefixes": [
       "codexmgr/",

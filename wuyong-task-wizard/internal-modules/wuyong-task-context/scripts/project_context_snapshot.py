@@ -2443,7 +2443,9 @@ def _verify_managed_workflow_state(
             _close_directory_descriptor(descriptor)
 
 
-def _validate_snapshot_references(snapshot: dict[str, Any], root_fd: int) -> None:
+def _validate_snapshot_references(
+    snapshot: dict[str, Any], root_fd: int
+) -> dict[str, Any] | None:
     references: list[tuple[str, str]] = []
     references.extend(
         ("changed_files", item["path"])
@@ -2456,8 +2458,10 @@ def _validate_snapshot_references(snapshot: dict[str, Any], root_fd: int) -> Non
         if "path" in item
     )
     managed_workflow = snapshot.get("managed_workflow")
+    verified_workflow_state: dict[str, Any] | None = None
     if isinstance(managed_workflow, dict) and "state_relative_path" in managed_workflow:
         workflow_state = _verify_managed_workflow_state(root_fd, managed_workflow)
+        verified_workflow_state = workflow_state
         if snapshot["status"] in {"completed", "closed"} and (
             workflow_state.get("status") != "closed_done"
             or workflow_state.get("completion_decision") != "done"
@@ -2487,6 +2491,7 @@ def _validate_snapshot_references(snapshot: dict[str, Any], root_fd: int) -> Non
             )
     for field, value in references:
         _validate_reference_ancestry(root_fd, value, field)
+    return verified_workflow_state
 
 
 def context_root(
@@ -2730,6 +2735,8 @@ def _read_valid_snapshot(
     *,
     clean_orphans: bool = False,
     allowed_temp: str | None = None,
+    validate_references: bool = True,
+    reference_evidence: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     retained = _inspect_task_entries(
         handle,
@@ -2783,7 +2790,12 @@ def _read_valid_snapshot(
         expected_implementation_root=handle["root"],
         expected_implementation_root_identity=handle["root_identity"],
     )
-    _validate_snapshot_references(envelope["snapshot"], handle["root_fd"])
+    if validate_references:
+        workflow_state = _validate_snapshot_references(
+            envelope["snapshot"], handle["root_fd"]
+        )
+        if reference_evidence is not None:
+            reference_evidence["workflow_state"] = workflow_state
     _revalidate_storage(handle)
     return content, envelope
 
@@ -3292,7 +3304,11 @@ def _managed_lease_projection(
     }
 
 
-def _list_snapshots_locked(tasks_handle: dict[str, Any]) -> dict[str, Any]:
+def _list_snapshots_locked(
+    tasks_handle: dict[str, Any],
+    *,
+    shortlist_workflow_leases: bool = False,
+) -> dict[str, Any]:
     try:
         entries = _list_directory(tasks_handle["tasks_fd"])
     except OSError as exc:
@@ -3312,13 +3328,22 @@ def _list_snapshots_locked(tasks_handle: dict[str, Any]) -> dict[str, Any]:
                 create=False,
                 write=False,
             ) as handle:
-                content, envelope = _read_valid_snapshot(handle, task_id)
+                # Resume discovery validates the secure envelope/digest first
+                # and defers workflow references to its shortlist. The public
+                # inventory path keeps full reference validation here.
+                reference_evidence: dict[str, Any] = {}
+                content, envelope = _read_valid_snapshot(
+                    handle,
+                    task_id,
+                    validate_references=not shortlist_workflow_leases,
+                    reference_evidence=reference_evidence,
+                )
                 snapshot = envelope["snapshot"]
                 managed = snapshot.get("managed_workflow") if isinstance(snapshot.get("managed_workflow"), dict) else {}
                 workspace = snapshot.get("workspace_state") if isinstance(snapshot.get("workspace_state"), dict) else {}
-                workflow_state: dict[str, Any] = {}
-                if managed.get("state_relative_path"):
-                    workflow_state = _verify_managed_workflow_state(handle["root_fd"], managed)
+                workflow_state = reference_evidence.get("workflow_state")
+                if not isinstance(workflow_state, dict):
+                    workflow_state = {}
                 lease = _managed_lease_projection(workflow_state, managed, handle["root"])
                 valid.append(
                     {
@@ -3346,6 +3371,46 @@ def _list_snapshots_locked(tasks_handle: dict[str, Any]) -> dict[str, Any]:
             invalid.append({"entry": task_id, "error": str(exc)})
         except OSError:
             invalid.append({"entry": task_id, "error": "cannot safely inspect task entry"})
+
+    lease_candidates: list[dict[str, Any]] = []
+    if shortlist_workflow_leases:
+        unfinished = [item for item in valid if item["unfinished"]]
+        lease_candidates = unfinished or valid
+    for item in list(lease_candidates):
+        try:
+            with _secure_task_from_tasks_storage(
+                tasks_handle,
+                item["task_id"],
+                create=False,
+                write=False,
+            ) as handle:
+                reference_evidence: dict[str, Any] = {}
+                _, envelope = _read_valid_snapshot(
+                    handle,
+                    item["task_id"],
+                    reference_evidence=reference_evidence,
+                )
+                snapshot = envelope["snapshot"]
+                managed = snapshot.get("managed_workflow") if isinstance(snapshot.get("managed_workflow"), dict) else {}
+                workflow_state = reference_evidence.get("workflow_state")
+                if not isinstance(workflow_state, dict):
+                    workflow_state = {}
+                lease = _managed_lease_projection(workflow_state, managed, handle["root"])
+                item.update(
+                    {
+                        "active_lease": lease["active"],
+                        "lease_status": lease["status"],
+                        "lease_id": lease.get("lease_id"),
+                        "lease_workspace": lease.get("implementation_root"),
+                        "lease_expires_at": lease.get("expires_at"),
+                    }
+                )
+        except SnapshotError as exc:
+            valid.remove(item)
+            invalid.append({"entry": item["task_id"], "error": str(exc)})
+        except OSError:
+            valid.remove(item)
+            invalid.append({"entry": item["task_id"], "error": "cannot safely inspect task entry"})
 
     _revalidate_tasks_storage(tasks_handle)
     valid.sort(key=lambda item: (item["saved_at"], item["task_id"]), reverse=True)
@@ -3457,9 +3522,18 @@ def _snapshot_verification_commands(snapshot: dict[str, Any]) -> list[str]:
     return commands
 
 
-def reconcile_workspace(root: Path, snapshot: dict[str, Any]) -> dict[str, Any]:
+def reconcile_workspace(
+    root: Path,
+    snapshot: dict[str, Any],
+    *,
+    current_workspace: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     recorded = snapshot.get("workspace_state") if isinstance(snapshot.get("workspace_state"), dict) else {}
-    current = _current_git_workspace(root)
+    current = (
+        dict(current_workspace)
+        if current_workspace is not None
+        else _current_git_workspace(root)
+    )
     if not current.get("available"):
         return {
             "status": "not_applicable",
@@ -3552,14 +3626,27 @@ def _resume_locked(
     selection_reason: str = "explicit_task_id",
     inventory_diagnostics: list[dict[str, str]] | None = None,
     identity_diagnostic: str = "",
+    current_workspace: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    content, envelope = _read_valid_snapshot(handle, selected)
+    # One canonical read performs both envelope/reference validation and the
+    # final workflow-state binding. Candidate discovery never substitutes for
+    # this selected-candidate validation.
+    reference_evidence: dict[str, Any] = {}
+    content, envelope = _read_valid_snapshot(
+        handle, selected, reference_evidence=reference_evidence
+    )
     managed = envelope["snapshot"].get("managed_workflow")
     lease_projection = {"present": False, "active": False, "status": "absent"}
     if isinstance(managed, dict) and managed.get("state_relative_path"):
-        workflow_state = _verify_managed_workflow_state(handle["root_fd"], managed)
+        workflow_state = reference_evidence.get("workflow_state")
+        if not isinstance(workflow_state, dict):
+            raise SnapshotError("selected managed workflow state evidence is unavailable")
         lease_projection = _managed_lease_projection(workflow_state, managed, handle["root"])
-    reconciliation = reconcile_workspace(handle["root"], envelope["snapshot"])
+    reconciliation = reconcile_workspace(
+        handle["root"],
+        envelope["snapshot"],
+        current_workspace=current_workspace,
+    )
     return {
         "status": "ready",
         "project_slug": envelope["project_slug"],
@@ -3582,6 +3669,80 @@ def _resume_locked(
         "lease": lease_projection,
         "workspace_reconciliation": reconciliation,
         "wizard_preflight": _wizard_resume_preflight(envelope["snapshot"], reconciliation),
+    }
+
+
+def _select_resume_candidate(
+    candidates: list[dict[str, Any]],
+    current_workspace: dict[str, Any],
+    *,
+    current_workflow_id: str | None = None,
+    current_run_id: str | None = None,
+) -> dict[str, Any]:
+    """Select from already-validated lightweight snapshot metadata without I/O."""
+
+    unfinished = [item for item in candidates if item["unfinished"]]
+    pool = unfinished or candidates
+
+    def evidence_rank(item: dict[str, Any]) -> tuple[int, int, int, int]:
+        lease_match = bool(
+            item.get("active_lease")
+            and item.get("lease_workspace")
+            in {current_workspace.get("worktree"), current_workspace.get("repo_root")}
+        )
+        identity_match = bool(
+            current_workflow_id
+            and current_run_id
+            and item.get("workflow_id") == current_workflow_id
+            and item.get("run_id") == current_run_id
+        )
+        worktree_match = bool(
+            current_workspace.get("available")
+            and item.get("workspace_worktree")
+            in {current_workspace.get("worktree"), current_workspace.get("repo_root")}
+        )
+        branch_match = bool(
+            current_workspace.get("available")
+            and item.get("workspace_branch") == current_workspace.get("branch")
+        )
+        return (
+            int(lease_match),
+            int(identity_match),
+            int(worktree_match),
+            int(branch_match),
+        )
+
+    selected_rank = max(evidence_rank(item) for item in pool)
+    dominant = [item for item in pool if evidence_rank(item) == selected_rank]
+    distinct_goals = {
+        re.sub(r"\s+", " ", str(item.get("goal") or "")).strip().casefold()
+        for item in dominant
+    }
+    if len(dominant) > 1 and len(distinct_goals) > 1:
+        return {"status": "ambiguous", "dominant": dominant, "rank": selected_rank}
+
+    selected = max(
+        dominant,
+        key=lambda item: (
+            str(item.get("saved_at") or ""),
+            str(item.get("task_id") or ""),
+        ),
+    )
+    if selected_rank[0]:
+        reason = "active_valid_lease_matching_workspace"
+    elif selected_rank[1]:
+        reason = "current_workflow_run_identity"
+    elif selected_rank[2] or selected_rank[3]:
+        reason = "current_branch_or_worktree_match"
+    elif unfinished:
+        reason = "latest_valid_incomplete_snapshot"
+    else:
+        reason = "latest_valid_snapshot"
+    return {
+        "status": "selected",
+        "selected": selected,
+        "selection_reason": reason,
+        "rank": selected_rank,
     }
 
 
@@ -3613,9 +3774,8 @@ def resume_snapshot(
     ) as tasks_handle:
         if tasks_handle is None:
             raise SnapshotError("no project-local task snapshot is available to resume")
-        listing = _list_snapshots_locked(tasks_handle)
+        listing = _list_snapshots_locked(tasks_handle, shortlist_workflow_leases=True)
         candidates = listing["tasks"]
-        unfinished = [item for item in candidates if item["unfinished"]]
         if not candidates:
             if listing["invalid_entries"]:
                 raise SnapshotError(
@@ -3624,7 +3784,6 @@ def resume_snapshot(
                 )
             raise SnapshotError("no project-local task snapshot is available to resume")
         current = _current_git_workspace(root)
-        pool = unfinished or candidates
         current_workflow_id = current_workflow_id or os.environ.get("WUYONG_CURRENT_WORKFLOW_ID")
         current_run_id = current_run_id or os.environ.get("WUYONG_CURRENT_RUN_ID")
         identity_diagnostic = ""
@@ -3633,45 +3792,20 @@ def resume_snapshot(
             current_run_id = None
             identity_diagnostic = "partial_workflow_run_identity_ignored"
 
-        def rank(item: dict[str, Any]) -> tuple[int, int, int, int, str]:
-            lease_match = bool(
-                item.get("active_lease")
-                and item.get("lease_workspace") in {current.get("worktree"), current.get("repo_root")}
-            )
-            identity_match = bool(
-                current_workflow_id
-                and current_run_id
-                and item.get("workflow_id") == current_workflow_id
-                and item.get("run_id") == current_run_id
-            )
-            worktree_match = bool(
-                current.get("available")
-                and item.get("workspace_worktree") in {current.get("worktree"), current.get("repo_root")}
-            )
-            branch_match = bool(
-                current.get("available")
-                and item.get("workspace_branch") == current.get("branch")
-            )
-            return (
-                int(lease_match),
-                int(identity_match),
-                int(worktree_match),
-                int(branch_match),
-                str(item.get("saved_at") or ""),
-            )
-
-        selected_rank = max(rank(item) for item in pool)
-        dominant = [item for item in pool if rank(item) == selected_rank]
-        distinct_goals = {
-            re.sub(r"\s+", " ", str(item.get("goal") or "")).strip().casefold()
-            for item in dominant
-        }
-        if len(dominant) > 1 and len(distinct_goals) > 1:
+        selection = _select_resume_candidate(
+            candidates,
+            current,
+            current_workflow_id=current_workflow_id,
+            current_run_id=current_run_id,
+        )
+        if selection["status"] == "ambiguous":
+            dominant = selection["dominant"]
             return {
                 "status": "needs_user_decision",
                 "reason": "equally_trusted_resume_candidates_have_distinct_business_outcomes",
                 "project_slug": safe_project_slug,
                 "requires_user_decision": True,
+                "identity_diagnostic": identity_diagnostic,
                 "inventory_diagnostics": {
                     "ignored_invalid_count": len(listing["invalid_entries"]),
                     "invalid_entries": listing["invalid_entries"],
@@ -3687,18 +3821,9 @@ def resume_snapshot(
                     for item in sorted(dominant, key=lambda candidate: candidate["task_id"])
                 ],
             }
-        selected_item = max(dominant, key=lambda item: str(item.get("task_id") or ""))
+        selected_item = selection["selected"]
         selected = selected_item["task_id"]
-        if selected_rank[0]:
-            selection_reason = "active_valid_lease_matching_workspace"
-        elif selected_rank[1]:
-            selection_reason = "current_workflow_run_identity"
-        elif selected_rank[2] or selected_rank[3]:
-            selection_reason = "current_branch_or_worktree_match"
-        elif unfinished:
-            selection_reason = "latest_valid_incomplete_snapshot"
-        else:
-            selection_reason = "latest_valid_snapshot"
+        selection_reason = selection["selection_reason"]
         selected = validate_task_id(selected)
         with _secure_task_from_tasks_storage(
             tasks_handle,
@@ -3712,6 +3837,7 @@ def resume_snapshot(
                 selection_reason=selection_reason,
                 inventory_diagnostics=listing["invalid_entries"],
                 identity_diagnostic=identity_diagnostic,
+                current_workspace=current,
             )
 
 

@@ -67,7 +67,7 @@
         "high-risk-review",
         "publish"
       ],
-      "version": "1.0",
+      "version": "1.1",
       "wizard_branches": [
         "verification",
         "high-risk-review",
@@ -88,7 +88,7 @@
         "project-resume",
         "resume"
       ],
-      "version": "0.19",
+      "version": "0.20",
       "wizard_branches": [
         "managed-workflow",
         "project-resume",

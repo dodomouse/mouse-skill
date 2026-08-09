@@ -11,7 +11,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/VERSION"
     },
-    "version": "1.0"
+    "version": "1.1"
   },
   "notes": {
     "human_summary": "真实验证命令、exit-code/output oracle、最终 Git Diff、风险相关 Acceptance 证据与可选高风险 Review 的单一内部门禁。",

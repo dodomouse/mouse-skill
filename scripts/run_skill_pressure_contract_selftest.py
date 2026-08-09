@@ -182,11 +182,31 @@ def validate_run_all_checks_wiring() -> list[str]:
         }
     ]
     uses = sum(isinstance(node, ast.Name) and node.id == marker for node in ast.walk(tree))
+    capability_assignments = [
+        node for node in tree.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "CAPABILITY_CHECKS"
+    ]
+    capability_uses = sum(
+        isinstance(node, ast.Name) and node.id == marker
+        for assignment in capability_assignments
+        for node in ast.walk(assignment)
+    )
+    quick_uses = sum(
+        isinstance(node, ast.Name) and node.id == marker
+        for function in tree.body
+        if isinstance(function, ast.FunctionDef) and function.name == "quick_checks_raw"
+        for node in ast.walk(function)
+    )
     problems: list[str] = []
     if len(assignments) != 1:
         problems.append("run_all_checks.py must define the pressure selftest exactly once")
-    if uses != 3:
-        problems.append("run_all_checks.py must schedule the pressure selftest in capability and quick checks")
+    if uses != 2 or capability_uses != 1 or quick_uses:
+        problems.append(
+            "run_all_checks.py must schedule the pressure selftest exactly once in "
+            "the Full capability checks; Tier-1 Quick must not duplicate it"
+        )
     return problems
 
 

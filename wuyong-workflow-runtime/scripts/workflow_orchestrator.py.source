@@ -616,7 +616,11 @@ def mutate_state(
     # Validate the caller-supplied state path and CAS token before creating the
     # lock file.  The state is read again under the lock, so this preflight does
     # not replace the authoritative in-lock validation.
-    baseline = load_state(state_path, validate_artifacts=validate_artifacts)
+    # The pre-lock read establishes the trusted runtime root, canonical state
+    # path, lease and CAS revision. Artifact integrity is authoritative only
+    # for the in-lock read below; hashing every bound artifact twice in one
+    # transaction adds no consistency guarantee.
+    baseline = load_state(state_path, validate_artifacts=False)
     baseline_revision = int(baseline.get("revision", 0))
     if baseline_revision != expected_revision:
         raise ValueError(
@@ -1143,7 +1147,9 @@ def record_assignment_event(
 
 
 def ingest_worker_result(state_path: Path, result_path: Path, expected_revision: int) -> dict[str, Any]:
-    baseline = load_state(state_path)
+    # This read only resolves the trusted runtime root. mutate_state performs
+    # the authoritative artifact validation under the state lock.
+    baseline = load_state(state_path, validate_artifacts=False)
     try:
         result_path = ensure_direct_path(result_path, Path(baseline["runtime_root"]))
     except ValueError as exc:
@@ -1233,7 +1239,9 @@ def ingest_worker_result(state_path: Path, result_path: Path, expected_revision:
 
 
 def reconcile_unknown_outcome(state_path: Path, reconciliation_path: Path, expected_revision: int) -> dict[str, Any]:
-    baseline = load_state(state_path)
+    # This read only resolves the trusted runtime root. mutate_state performs
+    # the authoritative artifact validation under the state lock.
+    baseline = load_state(state_path, validate_artifacts=False)
     try:
         reconciliation_path = ensure_direct_path(
             reconciliation_path, Path(baseline["runtime_root"])
@@ -1581,8 +1589,7 @@ def workflow_status(state_path: Path) -> dict[str, Any]:
     }
 
 
-def next_action(state_path: Path) -> dict[str, Any]:
-    state = load_state(state_path)
+def _next_action_from_state(state: dict[str, Any]) -> str:
     if state.get("unknown_outcomes"):
         action = "reconcile_unknown_outcome"
     elif ready_work_units(state):
@@ -1595,7 +1602,12 @@ def next_action(state_path: Path) -> dict[str, Any]:
         action = "bounded_recovery_engine"
     else:
         action = "blocked"
-    return {"status": "next_action_ready", "next_action": action}
+    return action
+
+
+def next_action(state_path: Path) -> dict[str, Any]:
+    state = load_state(state_path)
+    return {"status": "next_action_ready", "next_action": _next_action_from_state(state)}
 
 
 def result_intake_manifest(state_path: Path) -> dict[str, Any]:
@@ -1660,7 +1672,7 @@ def export_resume_packet(state_path: Path) -> dict[str, Any]:
         "revision": state["revision"],
         "state_digest": state["state_digest"],
         "snapshot_binding": state.get("snapshot_binding", {}),
-        "next_action": next_action(state_path)["next_action"],
+        "next_action": _next_action_from_state(state),
         "artifact_links": state.get("artifact_links", []),
         "lease": state.get("lease", {}),
     }

@@ -18,21 +18,31 @@ from run_all_checks import CheckSpec, normalize_check_spec, run_named_checks
 def main() -> int:
     problems: list[str] = []
 
+    try:
+        normalize_check_spec(
+            CheckSpec("invalid-resource", [sys.executable, "-c", "pass"], resource_class=("unknown",))
+        )
+    except ValueError:
+        pass
+    else:
+        problems.append("CheckSpec must reject unknown resource_class values")
+
     quick_check_names = {
         normalize_check_spec(check).name for check in run_all_checks.quick_checks()
     }
-    required_task_context_checks = {
-        "task-context-selftest",
+    required_smoke_checks = {
+        "policy-decision-engine-selftest",
+        "test-oracle-contract-selftest",
         "internal-module-routing-selftest",
         "strong-model-wizard-residual-selftest",
         "git-policy-scope-selftest",
         "internal-module-route-scope-selftest",
     }
-    missing_task_context_checks = sorted(required_task_context_checks - quick_check_names)
-    if missing_task_context_checks:
+    missing_smoke_checks = sorted(required_smoke_checks - quick_check_names)
+    if missing_smoke_checks:
         problems.append(
-            "Quick plan must keep Task Context direct, registry reachability, and residual checks: "
-            + ", ".join(missing_task_context_checks)
+            "Quick plan must keep runtime, boundary, oracle, registry, and residual smoke checks: "
+            + ", ".join(missing_smoke_checks)
         )
 
     full_check_names = {
@@ -46,6 +56,24 @@ def main() -> int:
         problems.append("Full plan must keep the Git policy scope contract")
     if "internal-module-route-scope-selftest" not in full_check_names:
         problems.append("Full plan must keep the internal-module route scope contract")
+    moved_to_full = {
+        "validate-skills",
+        "wizard-scope-lock-selftest",
+        "verification-gate-selftest",
+        "workflow-runtime-selftest",
+        "task-context-selftest",
+        "task-resume-selftest",
+        "autonomy-pressure-selftest",
+    }
+    missing_full = sorted(moved_to_full - full_check_names)
+    if missing_full:
+        problems.append("Full plan lost targeted runtime coverage: " + ", ".join(missing_full))
+    leaked_quick = sorted(moved_to_full & quick_check_names)
+    if leaked_quick:
+        problems.append("Quick plan reruns targeted/full runtime suites: " + ", ".join(leaked_quick))
+    regression_checks = {"runtime-perf-selftest", "runtime-complexity-guard"}
+    if not regression_checks <= full_check_names:
+        problems.append("Full plan lost runtime regression guards")
     verification_gate_checks = [
         normalize_check_spec(check)
         for check in run_all_checks.default_checks_raw(
@@ -58,6 +86,8 @@ def main() -> int:
         problems.append("Default/full plan must contain exactly one verification-gate-selftest")
     elif verification_gate_checks[0].parallel_safe:
         problems.append("verification-gate-selftest must run outside parallel segments")
+    elif "git_repo" not in verification_gate_checks[0].resource_class:
+        problems.append("verification-gate-selftest must declare its git_repo resource")
     planned = [
         ("tuple-ok", [sys.executable, "-c", "print('tuple ok')"]),
         CheckSpec("spec-ok", [sys.executable, "-c", "print('spec ok')"], timeout_seconds=5),
@@ -140,6 +170,38 @@ def main() -> int:
             "verification-gate-selftest scheduling barrier failed: "
             + "; ".join(barrier_violations or ["synthetic barrier check did not pass"])
         )
+
+    active_resources: set[str] = set()
+    resource_conflicts: list[str] = []
+
+    def resource_run_subprocess(name, command, env=None, timeout_seconds=5):
+        del command, env, timeout_seconds
+        resource = "git_repo" if name.startswith("git-") else "process_registry"
+        if resource in active_resources:
+            resource_conflicts.append(resource)
+        active_resources.add(resource)
+        time.sleep(0.03)
+        active_resources.remove(resource)
+        return {
+            "name": name, "command": name, "status": "PASS", "returncode": 0,
+            "stdout_tail": "", "stderr_tail": "",
+        }
+
+    try:
+        run_all_checks.run_subprocess = resource_run_subprocess
+        resource_results = run_named_checks(
+            [
+                CheckSpec("git-a", [sys.executable, "-c", "pass"], resource_class=("git_repo",)),
+                CheckSpec("git-b", [sys.executable, "-c", "pass"], resource_class=("git_repo",)),
+                CheckSpec("process-a", [sys.executable, "-c", "pass"], resource_class=("process_registry",)),
+            ],
+            timeout_seconds=5,
+            workers=3,
+        )
+    finally:
+        run_all_checks.run_subprocess = original_run_subprocess
+    if resource_conflicts or any(item["status"] != "PASS" for item in resource_results):
+        problems.append("checks sharing an exclusive resource_class overlapped")
 
     composite_audits = [
         normalize_check_spec(check)

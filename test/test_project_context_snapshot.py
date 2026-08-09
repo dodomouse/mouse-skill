@@ -1097,7 +1097,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             self.assertFalse(fake_task_root.exists())
             self.assertFalse((base / "other-wuyong-root").exists())
 
-    def test_list_and_resume_use_latest_valid_incomplete_dominance(self) -> None:
+    def test_list_latest_is_metadata_but_distinct_goals_require_evidence(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-latest-") as tmp:
             project = self.make_project(Path(tmp))
             timestamps = iter(
@@ -1116,9 +1116,12 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             self.assertEqual(listing["latest_task_id"], "task-b")
             self.assertEqual([item["task_id"] for item in listing["tasks"]], ["task-b", "task-c", "task-a"])
             resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
-            self.assertEqual(resumed["task_id"], "task-b")
-            self.assertEqual(resumed["selection_reason"], "latest_valid_incomplete_snapshot")
-            self.assertFalse(resumed["workspace_reconciliation"]["requires_user_decision"])
+            self.assertEqual(resumed["status"], "needs_user_decision")
+            self.assertTrue(resumed["requires_user_decision"])
+            self.assertEqual(
+                [item["task_id"] for item in resumed["candidates"]],
+                ["task-a", "task-b", "task-c"],
+            )
 
     def test_resume_without_task_id_safely_selects_only_unfinished_candidate(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-safe-resume-") as tmp:
@@ -1127,9 +1130,19 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             create_snapshot(project, "active-b", detailed_snapshot("B"))
             create_snapshot(project, "finished-c", detailed_snapshot("C", status="closed"))
 
-            resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            with mock.patch.object(
+                snapshot_tool,
+                "_verify_managed_workflow_state",
+                wraps=snapshot_tool._verify_managed_workflow_state,
+            ) as workflow_reads:
+                resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
             self.assertEqual(resumed["task_id"], "active-b")
             self.assertEqual(resumed["snapshot"]["goal"], "实现 B")
+            self.assertEqual(
+                workflow_reads.call_count,
+                2,
+                "completed history must stay out of the workflow-state shortlist",
+            )
 
     def test_resume_dominance_prefers_current_branch_and_reconciles_drift(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-dominance-") as tmp:
@@ -1150,8 +1163,11 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 "dirty": False,
                 "status_summary": "",
             }
-            with mock.patch.object(snapshot_tool, "_current_git_workspace", return_value=current):
+            with mock.patch.object(
+                snapshot_tool, "_current_git_workspace", return_value=current
+            ) as workspace_reads:
                 resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG)
+            self.assertEqual(workspace_reads.call_count, 1)
             self.assertEqual(resumed["task_id"], "task-main")
             self.assertEqual(resumed["selection_reason"], "current_branch_or_worktree_match")
             self.assertEqual(resumed["workspace_reconciliation"]["status"], "reconciled")
@@ -1232,8 +1248,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                     project, PROJECT_SLUG,
                     current_workflow_id="wf-one", current_run_id="run-one",
                 )
-            self.assertEqual(mismatched["task_id"], "task-two")
-            self.assertEqual(mismatched["selection_reason"], "latest_valid_incomplete_snapshot")
+            self.assertEqual(mismatched["status"], "needs_user_decision")
             self.assertEqual(matched["task_id"], "task-one")
             self.assertEqual(matched["selection_reason"], "current_workflow_run_identity")
 
@@ -1241,8 +1256,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 half_pair = snapshot_tool.resume_snapshot(
                     project, PROJECT_SLUG, current_workflow_id="wf-one"
                 )
-            self.assertEqual(half_pair["task_id"], "task-two")
-            self.assertEqual(half_pair["selection_reason"], "latest_valid_incomplete_snapshot")
+            self.assertEqual(half_pair["status"], "needs_user_decision")
             self.assertEqual(
                 half_pair["identity_diagnostic"], "partial_workflow_run_identity_ignored"
             )
@@ -1283,7 +1297,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             self.assertTrue(result["requires_user_decision"])
             self.assertEqual([item["task_id"] for item in result["candidates"]], ["task-a", "task-b"])
 
-    def test_resume_without_task_id_uses_latest_valid_completed_snapshot(self) -> None:
+    def test_completed_resume_requires_goal_evidence_when_multiple(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-completed-resume-") as tmp:
             base = Path(tmp)
             single = self.make_project(base / "single")
@@ -1297,8 +1311,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             create_snapshot(multiple, "finished-a", detailed_snapshot("A", status="completed"))
             create_snapshot(multiple, "finished-b", detailed_snapshot("B", status="closed"))
             resumed = snapshot_tool.resume_snapshot(multiple, PROJECT_SLUG)
-            self.assertEqual(resumed["task_id"], "finished-b")
-            self.assertEqual(resumed["selection_reason"], "latest_valid_snapshot")
+            self.assertEqual(resumed["status"], "needs_user_decision")
+            self.assertTrue(resumed["requires_user_decision"])
 
     def test_malicious_and_unsafe_task_ids_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory(prefix="project-context-task-id-") as tmp:

@@ -41,9 +41,17 @@ def main() -> int:
     problems: list[str] = []
 
     quick_check_names = {run_all_checks.normalize_check_spec(check).name for check in run_all_checks.quick_checks()}
-    for required_check in ("capability-sync-check", "capability-registry-check"):
-        if required_check not in quick_check_names:
-            problems.append(f"quick healthcheck must include {required_check}")
+    if "capability-registry-check" not in quick_check_names:
+        problems.append("Tier-1 Quick healthcheck must include capability-registry-check")
+    full_check_names = {
+        run_all_checks.normalize_check_spec(check).name
+        for check in run_all_checks.default_checks_raw(
+            include_composite_audit=False,
+            include_current_install=False,
+        )
+    }
+    if "capability-sync-check" not in full_check_names:
+        problems.append("Full healthcheck must retain capability-sync-check")
 
     original_run_subprocess = run_all_checks.run_subprocess
     try:

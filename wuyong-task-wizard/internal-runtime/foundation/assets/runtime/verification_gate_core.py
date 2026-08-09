@@ -442,6 +442,47 @@ def _independent_review_result(payload: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _trusted_final_scope_audit(
+    payload: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Accept the canonical Scope audit emitted in this trusted process.
+
+    Scope owns file classification.  Verification validates the small binding
+    surface it consumes instead of projecting the same diff into a second Scope
+    evaluator.  Standalone/untrusted Gate callers still use evaluate_scope_lock.
+    """
+
+    raw = payload.get("final_scope_audit")
+    if not isinstance(raw, Mapping):
+        return None
+    audit = dict(raw)
+    actual_changed_files = [
+        str(item) for item in _list(payload.get("actual_changed_files"))
+    ]
+    if audit.get("status") != "in_scope":
+        return None
+    if list(audit.get("actual_changed_files") or []) != actual_changed_files:
+        return None
+    if _text(audit.get("scope_session_id")) != _text(
+        payload.get("scope_session_id")
+    ):
+        return None
+    if _text(audit.get("scope_contract_sha256")) != _text(
+        payload.get("scope_contract_sha256")
+    ):
+        return None
+    actual_diff = audit.get("actual_diff")
+    if not isinstance(actual_diff, Mapping):
+        return None
+    if _text(actual_diff.get("task_diff_sha256")) != _text(
+        payload.get("task_diff_sha256")
+    ):
+        return None
+    audit.setdefault("change_scope_map", _list(payload.get("change_scope_map")))
+    audit.setdefault("change_scope_mapping_source", "final_audit")
+    return audit
+
+
 def evaluate_verification_gate(
     payload: dict[str, Any],
     *,
@@ -463,52 +504,53 @@ def evaluate_verification_gate(
         payload.get("independent_review_mandatory") is True
     )
     independent_review = _independent_review_result(payload)
-    # Risk classification is evidence, not a second admission ceremony.  The
-    # current task already authorizes ordinary local verification.
-    scope_payload = {
-        "primary_goal": _text(payload.get("primary_goal")) or "verification scope audit",
-        "acceptance": criteria,
-        "expected_write_paths": _list(payload.get("expected_write_paths")),
-        "expected_write_roots": _list(payload.get("expected_write_roots")),
-        "no_touch": _list(payload.get("no_touch")),
-        "preexisting_dirty_files": _list(payload.get("preexisting_dirty_files")),
-        "actual_changed_files": actual_changed_files,
-        "claimed_changed_files": claimed_changed_files,
-        "change_scope_map": _list(payload.get("change_scope_map")),
-        "task_diff_sha256": _text(payload.get("task_diff_sha256")),
-        "renamed_files": _list(payload.get("renamed_files")),
-        "case_sensitive": payload.get("case_sensitive", True),
-    }
-    try:
-        scope_audit = scope_guard.evaluate_scope_lock(
-            scope_payload,
-            trusted_preexisting_ignored_files=_list(
-                payload.get("preexisting_ignored_files")
-            ) if execution_trusted else [],
-        )
-    except (TypeError, ValueError) as exc:
-        scope_audit = {
-            "status": "blocked",
-            "reason": "invalid_scope_lock",
-            "detail": str(exc),
-            "unmapped_changed_files": [],
-            "blocked_files": actual_changed_files,
-            "out_of_scope_files": [],
-            "unreported_actual_files": [],
-            "claimed_but_unchanged_files": [],
+    scope_audit = _trusted_final_scope_audit(payload) if execution_trusted else None
+    if scope_audit is None:
+        # Standalone Gate evaluation has no canonical runtime audit, so retain
+        # the pure Scope fallback without adding another Git observation.
+        scope_payload = {
+            "primary_goal": _text(payload.get("primary_goal")) or "verification scope audit",
+            "acceptance": criteria,
+            "expected_write_paths": _list(payload.get("expected_write_paths")),
+            "expected_write_roots": _list(payload.get("expected_write_roots")),
+            "no_touch": _list(payload.get("no_touch")),
+            "preexisting_dirty_files": _list(payload.get("preexisting_dirty_files")),
+            "actual_changed_files": actual_changed_files,
+            "claimed_changed_files": claimed_changed_files,
+            "change_scope_map": _list(payload.get("change_scope_map")),
+            "task_diff_sha256": _text(payload.get("task_diff_sha256")),
+            "renamed_files": _list(payload.get("renamed_files")),
+            "case_sensitive": payload.get("case_sensitive", True),
         }
+        try:
+            scope_audit = scope_guard.evaluate_scope_lock(
+                scope_payload,
+                trusted_preexisting_ignored_files=_list(
+                    payload.get("preexisting_ignored_files")
+                ) if execution_trusted else [],
+            )
+        except (TypeError, ValueError) as exc:
+            scope_audit = {
+                "status": "blocked",
+                "reason": "invalid_scope_lock",
+                "detail": str(exc),
+                "unmapped_changed_files": [],
+                "blocked_files": actual_changed_files,
+                "out_of_scope_files": [],
+                "unreported_actual_files": [],
+                "claimed_but_unchanged_files": [],
+            }
     # The caller's claims are diagnostic, but the final map used for this
     # deterministic audit is evidence and must remain visible in the result.
     # In particular, Verification Runtime may add a narrowly classified
     # generated/snapshot mapping after a command changes the authoritative
     # Git diff, then rerun Scope and verification to stability.
-    scope_audit = {
-        **scope_audit,
-        "change_scope_map": _list(payload.get("change_scope_map")),
-        "change_scope_mapping_source": _text(
-            payload.get("change_scope_mapping_source")
-        ) or "final_audit",
-    }
+    scope_audit = dict(scope_audit)
+    scope_audit.setdefault("change_scope_map", _list(payload.get("change_scope_map")))
+    scope_audit.setdefault(
+        "change_scope_mapping_source",
+        _text(payload.get("change_scope_mapping_source")) or "final_audit",
+    )
     if (
         actual_changed_files
         and payload.get("actual_diff_source") != "git_scope_session"

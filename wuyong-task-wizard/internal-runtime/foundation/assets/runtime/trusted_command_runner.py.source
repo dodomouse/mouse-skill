@@ -359,7 +359,10 @@ def run_trusted_command(
         normalized_command_id,
         stored_output,
     )
-    evidence_sha256 = file_sha256(evidence_path)
+    # The Gate performs the single authoritative read-back from the secured
+    # evidence path.  Hash the bytes already held by this request here instead
+    # of reading a potentially large output file twice in the same run.
+    evidence_sha256 = hashlib.sha256(stored_output).hexdigest()
     return TrustedRunResult(
         command_result={
             "id": normalized_command_id,

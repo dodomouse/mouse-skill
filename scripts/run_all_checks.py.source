@@ -28,6 +28,8 @@ import sys
 
 import tempfile
 
+import threading
+
 import time
 
 from pathlib import Path
@@ -50,6 +52,17 @@ ROOT = Path(__file__).resolve().parent.parent
 TAIL_LIMIT = 4000
 
 DEFAULT_CHECK_TIMEOUT_SECONDS = 300.0
+
+CHECK_RESOURCE_CLASSES = frozenset(
+    {
+        "cpu",
+        "git_repo",
+        "scope_repository_index",
+        "process_registry",
+        "browser",
+        "filesystem_global",
+    }
+)
 
 SKIP_OUTPUT_MARKERS = (
 
@@ -86,6 +99,8 @@ class CheckSpec:
     writes_repo: bool = False
 
     uses_global_codex_home: bool = False
+
+    resource_class: tuple[str, ...] = ("cpu",)
 
 
 
@@ -187,6 +202,8 @@ VERIFICATION_GATE_SELFTEST = CheckSpec(
 
     parallel_safe=False,
 
+    resource_class=("git_repo",),
+
 )
 
 WIZARD_SCOPE_LOCK_SELFTEST = CheckSpec(
@@ -198,6 +215,8 @@ WIZARD_SCOPE_LOCK_SELFTEST = CheckSpec(
     timeout_seconds=1200,
 
     parallel_safe=False,
+
+    resource_class=("git_repo", "scope_repository_index"),
 
 )
 
@@ -212,6 +231,17 @@ SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
 AUTONOMY_PRESSURE_SELFTEST = (
     "autonomy-pressure-selftest",
     [sys.executable, "scripts/run_autonomy_pressure_selftest.py"],
+)
+
+RUNTIME_PERF_SELFTEST = CheckSpec(
+    "runtime-perf-selftest",
+    [sys.executable, "scripts/runtime_perf_selftest.py"],
+    resource_class=("git_repo", "scope_repository_index"),
+)
+
+RUNTIME_COMPLEXITY_GUARD = (
+    "runtime-complexity-guard",
+    [sys.executable, "scripts/runtime_complexity_guard.py"],
 )
 
 CONSERVATIVE_GATE_METRICS_CHECK = CheckSpec(
@@ -580,6 +610,8 @@ RUNTIME_EXECUTION_SELFTEST = CheckSpec(
     "runtime-execution-selftest",
     [sys.executable, "scripts/run_runtime_execution_selftest.py"],
     parallel_safe=False,
+
+    resource_class=("process_registry", "filesystem_global"),
 )
 CHROME_ACCESS_SELFTEST = (
     "chrome-access-selftest",
@@ -1045,11 +1077,23 @@ def normalize_check_spec(check: CheckLike) -> CheckSpec:
 
     if isinstance(check, CheckSpec):
 
-        return check
+        spec = check
 
-    name, command = check
+    else:
 
-    return CheckSpec(name=str(name), command=command)
+        name, command = check
+
+        spec = CheckSpec(name=str(name), command=command)
+
+    unknown_resources = sorted(set(spec.resource_class) - CHECK_RESOURCE_CLASSES)
+
+    if unknown_resources:
+
+        raise ValueError(
+            f"check {spec.name} declares unknown resource classes: {', '.join(unknown_resources)}"
+        )
+
+    return spec
 
 
 def check_names(checks: Iterable[CheckLike]) -> list[str]:
@@ -1122,6 +1166,13 @@ def run_named_checks(
 
     specs = [normalize_check_spec(check) for check in planned_checks]
 
+    resource_locks = {
+        resource: threading.Lock()
+        for spec in specs
+        for resource in spec.resource_class
+        if resource != "cpu"
+    }
+
     total = len(specs)
 
     worker_count = effective_worker_count(workers, default=DEFAULT_CHECK_WORKERS, job_count=total)
@@ -1138,13 +1189,26 @@ def run_named_checks(
 
         _emit_progress(progress_stream, f"{index + 1}/{total} start {spec.name}")
 
+        held_locks = [resource_locks[name] for name in sorted(set(spec.resource_class) - {"cpu"})]
+
+        acquired_locks: list[threading.Lock] = []
+
         try:
+
+            for lock in held_locks:
+                lock.acquire()
+                acquired_locks.append(lock)
 
             result = run_subprocess(spec.name, spec.command, timeout_seconds=effective_timeout)
 
         except BaseException as exc:  # noqa: BLE001 - healthcheck should report all failures.
 
             result = failed_check_from_exception(spec.name, spec.command, exc)
+
+        finally:
+
+            for lock in reversed(acquired_locks):
+                lock.release()
 
         elapsed = time.monotonic() - started
 
@@ -1652,6 +1716,8 @@ def run_all_skill_selftests(
 
     selftest_workers: int = DEFAULT_SELFTEST_WORKERS,
 
+    exclude_skill_names: set[str] | None = None,
+
 ) -> dict[str, Any]:
 
     platform_dir = platform_dir_name()
@@ -1720,7 +1786,13 @@ def run_all_skill_selftests(
 
     jobs: list[tuple[str, list[str]]] = []
 
+    excluded = set(exclude_skill_names or set())
+
     for skill_dir in sorted(path for path in ROOT.glob("wuyong-*") if (path / "SKILL.md").exists()):
+
+        if skill_dir.name in excluded:
+
+            continue
 
         script = platform_selftest_script(skill_dir)
 
@@ -1759,6 +1831,8 @@ def run_all_skill_selftests(
     outputs.append(f"selftest_workers={worker_count}")
 
     outputs.append(f"selftest_jobs={len(jobs)}")
+
+    outputs.append(f"selftest_excluded={','.join(sorted(excluded))}")
 
 
 
@@ -1927,10 +2001,6 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
         "policy-enforcer-selftest",
         [sys.executable, "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_selftest.py"],
     ),
-    (
-        "verification-module-selftest",
-        [sys.executable, "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py"],
-    ),
     HUMAN_OWNERSHIP_GATE_SELFTEST,
     SECURITY_REVIEW_TRIGGER_SELFTEST,
     TEST_ORACLE_CONTRACT_SELFTEST,
@@ -1976,6 +2046,8 @@ INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
 
 RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     RUNTIME_FOUNDATION_SELFTEST,
+    RUNTIME_PERF_SELFTEST,
+    RUNTIME_COMPLEXITY_GUARD,
     WORKFLOW_RUNTIME_SELFTEST,
     RUNTIME_EXECUTION_SELFTEST,
     CHROME_ACCESS_SELFTEST,
@@ -1983,10 +2055,6 @@ RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
     ("activation-parser-selftest", [sys.executable, "scripts/run_activation_parser_selftest.py"]),
     ("task-context-selftest", [sys.executable, "scripts/run_task_context_selftest.py"]),
-    (
-        "task-context-platform-snapshot-selftest",
-        [sys.executable, "-m", "unittest", "discover", "-s", "test", "-p", "test_project_context_snapshot.py"],
-    ),
     ("task-resume-selftest", [sys.executable, "wuyong-task-resume/scripts/resume_task_selftest.py"]),
 )
 
@@ -2155,39 +2223,26 @@ def quick_checks_raw() -> list[CheckLike]:
 
     return [
         *CORE_REGISTRY_CHECKS,
-        VALIDATE_SKILLS_CHECK,
         DOCS_LIST_SMOKE,
-        SAFE_COMMIT_SELFTEST,
         CODEX_SKILL_BUDGET_AUDIT,
-        *INTERNAL_MODULE_CHECKS,
+        INTERNAL_MODULE_VALIDATE_CHECK,
+        INTERNAL_MODULE_REGISTRY_CHECK,
+        INTERNAL_MODULE_ROUTING_SELFTEST,
+        CAPABILITY_REGISTRY_CHECK,
+        ("capability-validate", [sys.executable, "scripts/validate_skill_capabilities.py"]),
         RUNTIME_FOUNDATION_SELFTEST,
-        RUNTIME_EXECUTION_SELFTEST,
         ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
-        ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
-        ("task-context-selftest", [sys.executable, "scripts/run_task_context_selftest.py"]),
-        CODEXMGR_SCHEMA_SELFTEST,
-        CODEXMGR_WEB_LOCALONLY_SELFTEST,
-        CODEXMGR_START_SCRIPTS_SELFTEST,
-        CODEXMGR_CONTROL_COMMAND_SELFTEST,
-        CODEXMGR_PACKAGE_DATA_SELFTEST,
-        CODEXMGR_MIGRATION_SELFTEST,
-        CODEXMGR_SCHEMA_SNAPSHOT_SELFTEST,
-        CODEXMGR_API_TEST_HELPERS_SELFTEST,
-        CODEXMGR_API_SECURITY_SELFTEST,
-        ("context-observation-compressor-selftest", [sys.executable, "scripts/run_context_observation_compressor_selftest.py"]),
-        ("context-observation-intake-selftest", [sys.executable, "scripts/run_context_observation_intake_selftest.py"]),
-        ("gpt56-skill-consolidation-selftest", [sys.executable, "scripts/run_gpt56_skill_consolidation_selftest.py"]),
-        ("task-resume-selftest", [sys.executable, "wuyong-task-resume/scripts/resume_task_selftest.py"]),
-        TOKEN_ECONOMY_GATE_SELFTEST,
-        CAPABILITY_SYNC_CHECK,
-        CAPABILITY_SCHEMA_SELFTEST,
-        DISCOVERABILITY_CONTRACT_SELFTEST,
-        SKILL_SLIMMING_SELFTEST,
-        SKILL_PRESSURE_CONTRACT_SELFTEST,
+        POLICY_DECISION_ENGINE_SELFTEST,
+        PATH_BOUNDARY_SELFTEST,
+        TEST_ORACLE_CONTRACT_SELFTEST,
+        SCOPE_GUARD_RUNTIME_SYNC_CHECK,
+        RUNTIME_PERF_SELFTEST,
+        RUNTIME_COMPLEXITY_GUARD,
         STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
         GIT_POLICY_SCOPE_SELFTEST,
-        CAPABILITY_REGISTRY_CHECK,
-        *CORE_RULE_SELFTESTS,
+        INTERNAL_MODULE_ROUTE_SCOPE_SELFTEST,
+        HEALTHCHECK_CHECKSPEC_SELFTEST,
+        HEALTHCHECK_CHECKLIST_SELFTEST,
     ]
 
 
@@ -2239,7 +2294,7 @@ def run_checks(
 
     include_install: bool = False,
 
-    include_composite_audit: bool = True,
+    include_composite_audit: bool = False,
 
     include_current_install: bool = False,
 
@@ -2366,6 +2421,16 @@ def run_checks(
                 timeout_seconds=check_timeout_seconds,
 
                 selftest_workers=selftest_workers,
+
+                exclude_skill_names={
+
+                    "wuyong-task-wizard",
+
+                    "wuyong-task-resume",
+
+                    "wuyong-workflow-runtime",
+
+                },
 
             )
 
@@ -2646,7 +2711,7 @@ def main() -> int:
 
         action="store_true",
 
-        help="Compatibility flag; the nested composite audit is included by default outside nested audit runs.",
+        help="Explicitly include the legacy nested composite audit; omitted by default to avoid rerunning leaf checks.",
 
     )
 
@@ -2772,7 +2837,15 @@ def main() -> int:
 
 
 
-    include_composite_audit = not args.no_composite_audit and os.environ.get("WUYONG_AUDIT_NESTED") != "1"
+    include_composite_audit = (
+
+        args.include_composite_audit
+
+        and not args.no_composite_audit
+
+        and os.environ.get("WUYONG_AUDIT_NESTED") != "1"
+
+    )
 
     include_install = args.include_install
 

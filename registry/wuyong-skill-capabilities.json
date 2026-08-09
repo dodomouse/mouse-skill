@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-08T08:33:28Z",
+  "generated_at": "2026-08-09T04:07:35Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -29,10 +29,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:f7b81e62f0c763c344daa57fdc909f888f21b015454de8c7fe4c681dda32105c",
+      "source_hash": "sha256:2a07185ec0ce55d1424aa135a0108b71307bff817e8fc0f239cd843d573796da",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.1",
+      "version": "4.2",
       "wizard_branches": []
     },
     {
@@ -56,10 +56,10 @@
       "risk_level": "high",
       "role": "task-intake",
       "runs_commands": true,
-      "source_hash": "sha256:49ff4a45e6290da751387567531633c306e8da8f82a61e42f480732943931949",
+      "source_hash": "sha256:39a61ffe30bf51a77402ff3c9800e534776c10a4dd891f6eeba99be3495e579f",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "0.3",
+      "version": "0.4",
       "wizard_branches": [
         "project-resume"
       ]
@@ -140,10 +140,10 @@
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:d4524c4aff7160edcae23687888d17f9cc58782e4db0495c04927afae8dae7b3",
+      "source_hash": "sha256:1114175716d49e6608d02ad7562d6524b03bb330164b2e88fd2f7919fc8820e8",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "3.1",
+      "version": "3.2",
       "wizard_branches": []
     }
   ],

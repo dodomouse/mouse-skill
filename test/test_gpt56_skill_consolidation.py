@@ -640,7 +640,7 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
         for command in (
             "run_wizard_scope_lock_selftest.py",
             "run_verification_gate_selftest.py",
-            "wuyong-verification-gate",
+            "VERIFICATION_GATE_SELFTEST",
             "wuyong-artifact-provenance",
             "wuyong-policy-enforcer",
             "run_workflow_runtime_selftest.py",

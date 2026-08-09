@@ -61,11 +61,11 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.1 | 唯一公开任务生命周期入口 |
-| `wuyong-task-resume` | 0.3 | project-local canonical snapshot 只读恢复别名 |
+| `wuyong-task-wizard` | 4.2 | 唯一公开任务生命周期入口 |
+| `wuyong-task-resume` | 0.4 | project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.1 | 可复算代码图谱、前端源码拓扑和影响查询 |
 | `wuyong-business-map` | 0.6 | source/claim/ontology、外部资料和前端业务语义治理 |
-| `wuyong-workflow-runtime` | 3.1 | admission 后的持久化、恢复、并发与有界恢复 |
+| `wuyong-workflow-runtime` | 3.2 | admission 后的持久化、恢复、并发与有界恢复 |
 
 后三个领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务
 启动加载。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
@@ -102,19 +102,31 @@ wuyong-task-wizard/internal-runtime/
 中的同名文件是逐字部署镜像，由 `scripts/sync_scope_guard_runtime.py --check` 校验 SHA parity。
 它记录任务开始时的真实 Git workspace baseline，并在最终从 actual diff 检查 repository boundary、
 `no_touch` 和 unrelated change；不提供 path/expansion/Dirty waiver 的写前审批 API。
+Scope hot path 以 request-local `WorkspaceObservation` 批量采集 Git 事实；后续分类和 Verification
+reclassification 复用同一 observation。current v5 Session 使用无 legacy migration 的 fast load，
+active write 只查询 repository identity 对应的 live index。profile hook 默认关闭，仅测试时记录
+Git subprocess、扫描、SHA 和阶段耗时。
 `execution-adapter/` 只保留白名单、无 shell 拼接、timeout、截断标记、artifact 捕获、process
 identity、unknown outcome 与 redaction。它们不得出现在用户菜单或 ordinary direct route。
 `scripts/habit_agent_cleanup_gate.py` 不注册、不路由，只导出 no-touch CodexMgr 已证明消费的
 `STATUS_VALUES` 四值 persisted completion-safety vocabulary；旧 Habit evaluator、CLI、Skill
 与 dedicated selftest 不随之恢复。
+
+根 Skill capability 的唯一 canonical 文件是 `skill.capability.json`；同步器在该文件上维护
+hybrid manual/generated 投影。无生成器、无生产消费者的 Workflow `skill.capability.json.source`
+sidecar 已删除，相关测试只读取 canonical JSON。SafeNet 所需的脚本 `.source` 不受此规则影响。
 Workflow Runtime 的 canonical runner 是 `workflow_orchestrator.py`，bounded state machine 是
 `autonomous_loop.py`；旧 `autonomous_dispatcher.py` 第二 CLI 无生产调用方且不在 capability 的
 supported command/required-file 合同中，已与其 stale test 一并移除。
 `verification/` 与 `test-evidence/` 是 `wuyong-verification-gate` 调用的确定性执行 package，
 不注册、不独立路由，也不形成第二个 completion authority。旧 command guard facade 已删除，
 命令、Git 与 publish 风险统一由 `wuyong-policy-enforcer` 的 canonical engine 判定。
-根级 Verification self-test 在 `run_all_checks` 中是唯一的非并行 `CheckSpec`；调度器先排空前一
-并行段、独占运行该检查，再启动后一并行段，避免共享 wall-clock deadline 被并发负载污染。
+Verification Gate 的 canonical core 只有一份；`verification_gate_runtime.py` 是 path-anchored thin
+loader，不再维护第三份 661 LOC 逻辑镜像。`run_all_checks` 把 check 组织为 leaf DAG，并用
+`cpu|git_repo|scope_repository_index|process_registry|browser|filesystem_global` resource class 表达
+真实冲突；同一 suite 进程内，每个非 CPU class 使用进程全局锁，同 class 全部串行，CPU 可共享。
+外部并行 suite 不受该锁协调。Quick 只跑 Tier-1 smoke，完整 Runtime fixture 留在 Full。新增 performance/complexity
+guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断。
 
 ## 依赖方向
 

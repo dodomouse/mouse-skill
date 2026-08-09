@@ -471,10 +471,7 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
 
 def run_workflow_identity_reference_contract_case() -> tuple[str, bool, str]:
     root = Path(__file__).resolve().parent.parent
-    paths = (
-        root / "wuyong-workflow-runtime" / "skill.capability.json.source",
-        root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME,
-    )
+    paths = (root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME,)
     problems: list[str] = []
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8"))

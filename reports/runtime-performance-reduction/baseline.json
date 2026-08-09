@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "starting_commit": "981f76f8d88f617b98227216168f738a3ae9d7c5",
+  "branch": "main",
+  "captured_at": "2026-08-09T02:48:00+08:00",
+  "profiling_defaults": {
+    "enabled": false,
+    "clock": "time.perf_counter_ns",
+    "production_output_pollution": false
+  },
+  "sources": {
+    "current_checkout_pre_edit": "targeted wrapper timings and dynamic temporary-repository profiles",
+    "same_commit_prior_evidence": "reports/conservative-gate-removal/final-report.md",
+    "user_observation": "Scope wrapper ~599s; aggregate 900s timeout; full 2107s",
+    "caveat": "quick/autonomy elapsed values were not retained by the same-commit prior report; reported unverified rather than invented"
+  },
+  "scope": {
+    "create_session_ms": 7507.6772,
+    "capture_baseline_ms": 7507.6772,
+    "calculate_actual_diff_ms": null,
+    "final_audit_ms": 8378.1437,
+    "ignored_walk_ms": 0,
+    "tracked_diff_ms": null,
+    "untracked_scan_ms": null,
+    "fingerprint_ms": null,
+    "legacy_session_upgrade_ms": 1165.2451,
+    "no_touch_check_ms": 0.076,
+    "active_write_lease_ms": 5800,
+    "ordinary_create_git_process_count": 12,
+    "ordinary_preverification_audit_git_process_count": 11,
+    "ordinary_final_audit_git_process_count": 13,
+    "verification_observed_audit_git_process_count": 11,
+    "filesystem_walk_count": 0,
+    "ignored_enumerated": 504,
+    "ignored_hashed": 56,
+    "ignored_bytes_hashed": 492298,
+    "synthetic_create_sha256_file_count": 621,
+    "synthetic_final_sha256_file_count": 622,
+    "synthetic_create_bytes_processed": 18491,
+    "synthetic_final_bytes_processed": 18509,
+    "missing_phase_metrics": ["calculate_actual_diff_ms", "tracked_diff_ms", "untracked_scan_ms", "fingerprint_ms"],
+    "note": "synthetic create/final Git/hash/timing and active-write lease values are from the pre-change implementation; legacy/no_touch microsteps are post-change supplemental phase measurements because the pre-change runtime had no phase hook; null means not separately observable at the reference commit"
+  },
+  "verification": {
+    "preflight_ms": null,
+    "command_execution_ms": 315.7,
+    "post_command_diff_ms": null,
+    "evidence_digest_ms": null,
+    "final_gate_ms": 1.09,
+    "generated_diff_reconciliation_ms": null,
+    "generated_scope_audit_total_ms": 25875.4,
+    "scope_audit_mean_ms": 6534.45,
+    "ordinary_total_ms": 20239.9,
+    "generated_total_ms": 36232.2,
+    "ordinary_scope_audit_calls": 2,
+    "generated_scope_audit_calls": 4,
+    "missing_phase_metrics": ["preflight_ms", "post_command_diff_ms", "evidence_digest_ms", "generated_diff_reconciliation_ms"],
+    "measurement_origin": "wrapper/ordinary/generated totals and command/final gate are pre-change; scope_audit_mean_ms is derived from aggregate, not a phase timer",
+    "post_change_supplemental_phase_measurements": {
+      "preflight_ms": 19.2048,
+      "evidence_digest_ms": 0.5879,
+      "final_gate_inclusive_ms": 0.7364
+    }
+  },
+  "workflow": {
+    "admission_ms": 30.039,
+    "state_load_ms": 7.398,
+    "state_save_ms": 5.763,
+    "cas_ms": 25.964,
+    "recovery_evaluation_ms": 0.002,
+    "reconciliation_ms": 52.41,
+    "total_selftest_ms": 26725,
+    "phase_measurement_origin": "post-change supplemental; do not use as before value"
+  },
+  "resume": {
+    "candidate_discovery_ms": 0.89,
+    "candidate_validation_ms": 63.77,
+    "workflow_state_validation_ms": 6.51,
+    "workspace_drift_check_ms": 2188.057,
+    "candidate_selection_ms": 0.047,
+    "total_selftest_ms": 30626,
+    "task_context_selftest_ms": 78333,
+    "phase_measurement_origin": "post-change supplemental; do not use as before value"
+  },
+  "tests": {
+    "scope_selftest_seconds": 794.799,
+    "verification_selftest_seconds": 272.898,
+    "workflow_selftest_seconds": 26.725,
+    "resume_selftest_seconds": 30.626,
+    "autonomy_pressure_seconds": null,
+    "quick_suite_seconds": null,
+    "full_suite_seconds": 2107.2,
+    "missing_test_metrics": ["autonomy_pressure_seconds", "quick_suite_seconds"],
+    "post_change_supplemental_test_seconds": {
+      "autonomy_pressure_seconds": 113.888
+    }
+  },
+  "complexity": {
+    "scope_runtime_loc_before": 2037,
+    "verification_runtime_loc_before": 2434,
+    "workflow_runtime_loc_before": 4904,
+    "resume_runtime_loc_before": 179,
+    "runtime_mirror_loc_before": 783,
+    "runtime_mirror_loc_before_origin": "protected deployed physical line count; not comparable to canonical logical LOC",
+    "legacy_mentions_before": {
+      "scope": 65,
+      "workflow": 5
+    },
+    "duplicate_validation_functions_before": {
+      "scope": 11,
+      "verification": 4,
+      "workflow": 21,
+      "resume": 0
+    },
+    "scope_schema_fields_before": 16
+  },
+  "slow_steps": [
+    {
+      "name": "scope_wrapper",
+      "call_count": 1,
+      "total_ms": 794799,
+      "mean_ms": 794799,
+      "p50_ms": 794799,
+      "p95_ms": 794799,
+      "max_ms": 794799,
+      "bytes_processed": null,
+      "files_scanned": null,
+      "git_process_count": null,
+      "filesystem_walk_count": 0,
+      "sha256_file_count": null,
+      "measurement_status": "wrapper aggregate operation counters not instrumented; one real-worktree baseline observation enumerated 504 ignored paths and hashed 492298 bytes"
+    },
+    {
+      "name": "verification_ordinary_scope_audit",
+      "call_count": 2,
+      "total_ms": 13068.9,
+      "mean_ms": 6534.45,
+      "p50_ms": 6534.45,
+      "p95_ms": 6534.45,
+      "max_ms": 6534.45,
+      "bytes_processed": null,
+      "files_scanned": null,
+      "git_process_count": 22,
+      "filesystem_walk_count": 0,
+      "sha256_file_count": null,
+      "measurement_status": "per-audit bytes/files/SHA not separately instrumented at reference commit"
+    },
+    {
+      "name": "verification_generated_scope_audit",
+      "call_count": 4,
+      "total_ms": 25875.4,
+      "mean_ms": 6468.85,
+      "p50_ms": 6468.85,
+      "p95_ms": 6468.85,
+      "max_ms": 6468.85,
+      "bytes_processed": null,
+      "files_scanned": null,
+      "git_process_count": 44,
+      "filesystem_walk_count": 0,
+      "sha256_file_count": null,
+      "measurement_status": "per-audit bytes/files/SHA not separately instrumented at reference commit"
+    }
+  ]
+}

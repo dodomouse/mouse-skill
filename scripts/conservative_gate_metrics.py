@@ -26,6 +26,9 @@ EXCLUDED_PREFIXES = (
 )
 EXCLUDED_FILES = {
     "docs/project-map/CHANGELOG.md",
+    # Anti-regression validators intentionally retain retired gate vocabulary
+    # as forbidden literals; they are not active product/runtime gates.
+    "scripts/runtime_complexity_guard.py",
 }
 
 METRICS: OrderedDict[str, tuple[str, ...]] = OrderedDict(

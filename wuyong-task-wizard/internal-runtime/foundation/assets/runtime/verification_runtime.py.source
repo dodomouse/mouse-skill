@@ -1038,6 +1038,10 @@ def _apply_audit_to_payload(
         contract = {}
     payload.update(
         {
+            # Verification Gate consumes this canonical Scope result directly.
+            # The projected fields below remain the command-context binding and
+            # backwards-compatible standalone Gate input.
+            "final_scope_audit": dict(audit),
             "scope_session_id": audit.get("scope_session_id", ""),
             "baseline_head_sha": audit.get("baseline_head_sha", ""),
             "baseline_dirty_snapshot_hash": audit.get(
@@ -1081,6 +1085,36 @@ def _execute(
     session_id = str(payload.get("scope_session_id") or "")
     auto_session = False
     scope_baseline_error = ""
+
+    def audit_scope(phase: str) -> dict[str, Any]:
+        return gate.scope_guard.audit_diff(
+            session_id,
+            claimed_changed_files=list(payload["claimed_changed_files"]),
+            change_scope_map=list(payload["change_scope_map"]),
+            scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
+            phase=phase,
+        )
+
+    def reclassify_scope(
+        prior_audit: Mapping[str, Any],
+        phase: str,
+    ) -> dict[str, Any]:
+        reclassify = getattr(gate.scope_guard, "reclassify_audit", None)
+        if callable(reclassify):
+            return reclassify(
+                session_id,
+                prior_audit,
+                claimed_changed_files=list(payload["claimed_changed_files"]),
+                change_scope_map=list(payload["change_scope_map"]),
+                scope_contract_sha256=str(
+                    payload.get("scope_contract_sha256") or ""
+                ),
+                phase=phase,
+            )
+        # Older deployed Scope runtimes have no pure reclassification entry.
+        # Preserve their behavior while current runtimes reuse the bound diff.
+        return audit_scope(phase)
+
     if not session_id:
         if payload["claimed_changed_files"]:
             snapshot = gate.scope_guard.git_scope.capture_git_snapshot(
@@ -1127,13 +1161,7 @@ def _execute(
             payload["actual_diff_source"] = "non_git_read_only"
     pre_audit: dict[str, Any] | None = None
     if session_id:
-        pre_audit = gate.scope_guard.audit_diff(
-            session_id,
-            claimed_changed_files=list(payload["claimed_changed_files"]),
-            change_scope_map=list(payload["change_scope_map"]),
-            scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
-            phase="pre_verification",
-        )
+        pre_audit = audit_scope("pre_verification")
         if pre_audit.get("status") != "in_scope":
             return _scope_blocked_result(
                 str(pre_audit.get("reason") or "scope_audit_failed"),
@@ -1182,13 +1210,7 @@ def _execute(
             criterion["evidence_ids"] = list(all_evidence_ids)
     payload["acceptance_mapping_source"] = "post_execution_generated"
     if session_id:
-        post_audit = gate.scope_guard.audit_diff(
-            session_id,
-            claimed_changed_files=list(payload["claimed_changed_files"]),
-            change_scope_map=list(payload["change_scope_map"]),
-            scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
-            phase="post_verification",
-        )
+        post_audit = audit_scope("post_verification")
         pre_files = list((pre_audit or {}).get("actual_changed_files") or [])
         post_files = list(post_audit.get("actual_changed_files") or [])
         pre_task_diff_sha256 = _task_diff_sha256(pre_audit)
@@ -1202,12 +1224,9 @@ def _execute(
             )
             if posthoc_map is not None:
                 payload["change_scope_map"] = posthoc_map
-                post_audit = gate.scope_guard.audit_diff(
-                    session_id,
-                    claimed_changed_files=list(payload["claimed_changed_files"]),
-                    change_scope_map=list(payload["change_scope_map"]),
-                    scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
-                    phase="post_verification_reclassified",
+                post_audit = reclassify_scope(
+                    post_audit,
+                    "post_verification_reclassified",
                 )
                 post_files = list(post_audit.get("actual_changed_files") or [])
                 post_task_diff_sha256 = _task_diff_sha256(post_audit)
@@ -1230,13 +1249,7 @@ def _execute(
             # formatter output, or source support.  Re-run once against the new
             # authoritative diff and require the second pass to be stable.
             execute_verification_pass(_verification_context_sha256(payload))
-            stable_audit = gate.scope_guard.audit_diff(
-                session_id,
-                claimed_changed_files=list(payload["claimed_changed_files"]),
-                change_scope_map=list(payload["change_scope_map"]),
-                scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
-                phase="post_verification_stability_rerun",
-            )
+            stable_audit = audit_scope("post_verification_stability_rerun")
             if stable_audit.get("status") != "in_scope":
                 stable_posthoc_map = _posthoc_verification_scope_map(
                     contract,
@@ -1246,12 +1259,9 @@ def _execute(
                 )
                 if stable_posthoc_map is not None:
                     payload["change_scope_map"] = stable_posthoc_map
-                    stable_audit = gate.scope_guard.audit_diff(
-                        session_id,
-                        claimed_changed_files=list(payload["claimed_changed_files"]),
-                        change_scope_map=list(payload["change_scope_map"]),
-                        scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
-                        phase="post_verification_stability_reclassified",
+                    stable_audit = reclassify_scope(
+                        stable_audit,
+                        "post_verification_stability_reclassified",
                     )
                 if stable_audit.get("status") != "in_scope":
                     return _scope_blocked_result(

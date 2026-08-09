@@ -371,7 +371,7 @@ class ScopeDriftTests(unittest.TestCase):
                         )
                     self.assertEqual(session_path.read_bytes(), before_load)
 
-    def test_legacy_load_only_migration_does_not_rewrite_session(self):
+    def test_legacy_migration_is_persisted_once_outside_current_hot_path(self):
         with tempfile.TemporaryDirectory(prefix="scope-legacy-load-only-") as temp:
             root = Path(temp)
             repo, sessions = root / "repo", root / "sessions"
@@ -380,14 +380,19 @@ class ScopeDriftTests(unittest.TestCase):
             legacy = self._legacy_session_payload(current)
             session_path = sessions / f"{current['scope_session_id']}.json"
             session_path.write_text(json.dumps(legacy), encoding="utf-8")
-            before_load = session_path.read_bytes()
-
             migrated = guard.git_scope.load_scope_session(
                 current["scope_session_id"], sessions
             )
 
             self.assertEqual(migrated["schema_version"], 5)
-            self.assertEqual(session_path.read_bytes(), before_load)
+            persisted = json.loads(session_path.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["schema_version"], 5)
+            with guard.git_scope.runtime_profile() as profile:
+                guard.git_scope.load_scope_session(
+                    current["scope_session_id"], sessions
+                )
+            self.assertEqual(profile["git_process_count"], 0)
+            self.assertNotIn("legacy_session_upgrade", profile["phase_ms"])
 
     def test_legacy_reconciliation_rejects_advanced_head_without_rewriting(self):
         with tempfile.TemporaryDirectory(prefix="scope-legacy-advanced-head-") as temp:
@@ -402,8 +407,6 @@ class ScopeDriftTests(unittest.TestCase):
             write(repo, "src/advanced.py", "advanced = True\n")
             git(repo, "add", "src/advanced.py")
             git(repo, "commit", "-m", "advance head")
-            before_update = session_path.read_bytes()
-
             with self.assertRaisesRegex(ValueError, "unchanged baseline HEAD"):
                 guard.update_session(
                     current["scope_session_id"],
@@ -413,7 +416,9 @@ class ScopeDriftTests(unittest.TestCase):
                     },
                     session_root=sessions,
                 )
-            self.assertEqual(session_path.read_bytes(), before_update)
+            persisted = json.loads(session_path.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["schema_version"], 5)
+            self.assertEqual(persisted["baseline_head_sha"], current["baseline_head_sha"])
 
     def test_legacy_dirty_baseline_keeps_original_fingerprint_semantics(self):
         with tempfile.TemporaryDirectory(prefix="scope-legacy-dirty-") as temp:
@@ -605,8 +610,9 @@ class ScopeDriftTests(unittest.TestCase):
             excluded = set(
                 session["scope_baseline"]["excluded_volatile_ignored_paths"]
             )
-            self.assertIn("codex_artifact/old.log", excluded)
-            self.assertIn("codex_context/old.json", excluded)
+            self.assertIn("codex_artifact", excluded)
+            self.assertIn("codex_context", excluded)
+            self.assertNotIn("codex_artifact/old.log", excluded)
 
             write(repo, "codex_artifact/new.log", "task evidence\n")
             write(repo, "codex_context/new.json", "{}\n")
@@ -739,6 +745,43 @@ class ScopeDriftTests(unittest.TestCase):
             self.assertIn("src/a.py", result["preexisting_dirty_files"])
             self.assertIn("src/a.py", result["task_changed_files"])
 
+    def test_current_hot_path_profile_and_pure_reclassification(self):
+        with tempfile.TemporaryDirectory(prefix="scope-profile-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            write(repo, "src/a.py", "value = 2\n")
+            with guard.git_scope.runtime_profile() as create_profile:
+                session = guard.create_session(repo, contract(), session_root=sessions)
+            self.assertLessEqual(create_profile["git_process_count"], 6)
+            self.assertEqual(create_profile["filesystem_walk_count"], 0)
+            self.assertEqual(create_profile["full_observation_count"], 1)
+
+            with guard.git_scope.runtime_profile() as load_profile:
+                guard.git_scope.load_scope_session(session["scope_session_id"], sessions)
+            self.assertEqual(load_profile["git_process_count"], 0)
+
+            write(repo, "src/a.py", "value = 3\n")
+            with guard.git_scope.runtime_profile() as audit_profile:
+                audit = guard.audit_diff(
+                    session["scope_session_id"], session_root=sessions
+                )
+            self.assertLessEqual(audit_profile["git_process_count"], 6)
+            self.assertEqual(audit_profile["filesystem_walk_count"], 0)
+            self.assertEqual(audit_profile["full_observation_count"], 1)
+            with guard.git_scope.runtime_profile() as reclassify_profile:
+                reclassified = guard.reclassify_audit(
+                    session["scope_session_id"],
+                    audit,
+                    change_scope_map=[
+                        {"file": "src/a.py", "reason": "requested_change"}
+                    ],
+                    session_root=sessions,
+                )
+            self.assertEqual(reclassify_profile["git_process_count"], 0)
+            self.assertEqual(reclassified["status"], "in_scope")
+            self.assertEqual(reclassified["task_diff_sha256"], audit["task_diff_sha256"])
+
     def test_same_repository_allows_independent_sessions(self):
         with tempfile.TemporaryDirectory(prefix="scope-parallel-") as temp:
             root = Path(temp)
@@ -749,6 +792,118 @@ class ScopeDriftTests(unittest.TestCase):
             self.assertEqual(one["status"], "active")
             self.assertEqual(two["status"], "active")
             self.assertNotEqual(one["scope_session_id"], two["scope_session_id"])
+
+    def test_active_index_skips_stale_legacy_sessions_from_other_repositories(self):
+        with tempfile.TemporaryDirectory(prefix="scope-stale-index-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            stale_id = "e" * 32
+            sessions.mkdir(parents=True, exist_ok=True)
+            (sessions / f"{stale_id}.json").write_text(
+                json.dumps(
+                    {
+                        "session_id": stale_id,
+                        "repository_root": str(root / "deleted-repository"),
+                        "status": "active",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            registered = guard.register_active_writes(
+                session["scope_session_id"],
+                {"write_paths": ["src/a.py"], "owner_identity": "owner"},
+                session_root=sessions,
+            )
+            self.assertEqual(registered["status"], "write_set_registered")
+
+    def test_index_only_crash_lease_blocks_until_bounded_expiry(self):
+        with tempfile.TemporaryDirectory(prefix="scope-index-crash-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            one = guard.create_session(repo, contract(), session_root=sessions)
+            two = guard.create_session(repo, contract(), session_root=sessions)
+            with mock.patch.object(
+                guard.git_scope,
+                "update_scope_session",
+                side_effect=RuntimeError("simulated crash after index save"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "simulated crash"):
+                    guard.register_active_writes(
+                        one["scope_session_id"],
+                        {
+                            "owner_identity": "crashed-owner",
+                            "write_paths": ["src/a.py"],
+                        },
+                        session_root=sessions,
+                    )
+
+            conflict = guard.register_active_writes(
+                two["scope_session_id"],
+                {"owner_identity": "successor", "write_paths": ["src/a.py"]},
+                session_root=sessions,
+            )
+            self.assertEqual(conflict["status"], "path_conflict")
+
+            repository_id = one["repository_identity_sha256"]
+            index_path = (
+                sessions / "repository-write-index" / f"{repository_id}.json"
+            )
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            index["leases"][0]["expires_at"] = "2000-01-01T00:00:00Z"
+            guard.git_scope._write_active_write_index(index_path, index)
+            released = guard.register_active_writes(
+                two["scope_session_id"],
+                {"owner_identity": "successor", "write_paths": ["src/a.py"]},
+                session_root=sessions,
+            )
+            self.assertEqual(released["status"], "write_set_registered")
+
+    def test_index_only_renewal_crash_preserves_expanded_paths(self):
+        with tempfile.TemporaryDirectory(prefix="scope-index-renewal-crash-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            owner = guard.create_session(repo, contract(), session_root=sessions)
+            successor = guard.create_session(repo, contract(), session_root=sessions)
+            first = guard.register_active_writes(
+                owner["scope_session_id"],
+                {
+                    "owner_identity": "renewing-owner",
+                    "write_paths": ["src/a.py"],
+                    "lease_seconds": 60,
+                },
+                session_root=sessions,
+            )
+            self.assertEqual(first["status"], "write_set_registered")
+
+            with mock.patch.object(
+                guard.git_scope,
+                "update_scope_session",
+                side_effect=RuntimeError("simulated renewal projection crash"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "renewal projection"):
+                    guard.register_active_writes(
+                        owner["scope_session_id"],
+                        {
+                            "owner_identity": "renewing-owner",
+                            "write_paths": ["src/expanded.py"],
+                            "lease_seconds": 300,
+                        },
+                        session_root=sessions,
+                    )
+
+            conflict = guard.register_active_writes(
+                successor["scope_session_id"],
+                {
+                    "owner_identity": "successor",
+                    "write_paths": ["src/expanded.py"],
+                },
+                session_root=sessions,
+            )
+            self.assertEqual(conflict["status"], "path_conflict")
 
     def test_concrete_active_write_paths_serialize_only_on_overlap(self):
         with tempfile.TemporaryDirectory(prefix="scope-write-conflict-") as temp:
@@ -823,6 +978,14 @@ class ScopeDriftTests(unittest.TestCase):
             expiring_record["active_write_leases"][0]["expires_at"] = (
                 "2000-01-01T00:00:00Z"
             )
+            index_path = (
+                sessions
+                / "repository-write-index"
+                / f"{expiring['repository_identity_sha256']}.json"
+            )
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            index["leases"][0]["expires_at"] = "2000-01-01T00:00:00Z"
+            guard.git_scope._write_active_write_index(index_path, index)
             guard.git_scope.update_scope_session(expiring_record, sessions)
             reclaimed = guard.register_active_writes(
                 successor["scope_session_id"],
@@ -846,6 +1009,77 @@ class ScopeDriftTests(unittest.TestCase):
                 session_root=sessions,
             )
             self.assertEqual(acquired["status"], "write_set_registered")
+
+    def test_close_index_cleanup_crash_leaves_safe_closed_session(self):
+        with tempfile.TemporaryDirectory(prefix="scope-close-index-crash-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            closing = guard.create_session(repo, contract(), session_root=sessions)
+            successor = guard.create_session(repo, contract(), session_root=sessions)
+            guard.register_active_writes(
+                closing["scope_session_id"],
+                {"write_paths": ["src/closed.py"], "owner_identity": "closing-owner"},
+                session_root=sessions,
+            )
+            record = guard.git_scope.load_scope_session(
+                closing["scope_session_id"], sessions
+            )
+            with mock.patch.object(
+                guard.git_scope,
+                "_write_active_write_index",
+                side_effect=RuntimeError("simulated index cleanup crash"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "index cleanup crash"):
+                    guard.git_scope.close_scope_session(record, sessions)
+
+            closed = guard.git_scope.load_scope_session(
+                closing["scope_session_id"], sessions, require_active=False
+            )
+            self.assertEqual(closed["status"], "closed")
+            self.assertEqual(closed["active_write_leases"], [])
+            repository_id = closing["repository_identity_sha256"]
+            index_path = (
+                sessions / "repository-write-index" / f"{repository_id}.json"
+            )
+            stale_index = json.loads(index_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(stale_index["leases"]), 1)
+
+            acquired = guard.register_active_writes(
+                successor["scope_session_id"],
+                {"write_paths": ["src/closed.py"], "owner_identity": "successor"},
+                session_root=sessions,
+            )
+            self.assertEqual(acquired["status"], "write_set_registered")
+
+    def test_malformed_live_index_lease_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="scope-malformed-index-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            owner = guard.create_session(repo, contract(), session_root=sessions)
+            successor = guard.create_session(repo, contract(), session_root=sessions)
+            guard.register_active_writes(
+                owner["scope_session_id"],
+                {"write_paths": ["src/a.py"], "owner_identity": "owner"},
+                session_root=sessions,
+            )
+            repository_id = owner["repository_identity_sha256"]
+            index_path = (
+                sessions / "repository-write-index" / f"{repository_id}.json"
+            )
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            index["leases"][0]["write_paths"] = "src/a.py"
+            guard.git_scope._write_active_write_index(index_path, index)
+
+            with self.assertRaisesRegex(
+                guard.git_scope.GitScopeError, "active write index live lease is invalid"
+            ):
+                guard.register_active_writes(
+                    successor["scope_session_id"],
+                    {"write_paths": ["src/a.py"], "owner_identity": "successor"},
+                    session_root=sessions,
+                )
 
     def test_head_change_is_automatically_reconciled(self):
         with tempfile.TemporaryDirectory(prefix="scope-head-") as temp:

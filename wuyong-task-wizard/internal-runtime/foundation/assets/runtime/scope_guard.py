@@ -366,8 +366,19 @@ def create_session(
     session_root: Path | None = None,
 ) -> dict[str, Any]:
     repository = git_scope.repository_root(repository_root)
-    normalized = _normalize_contract(repository, contract)
-    return git_scope.create_scope_session(repository, normalized, session_root)
+    case_sensitive = git_scope.repository_case_sensitive(
+        repository, root_is_verified=True
+    )
+    normalized = _normalize_contract(
+        repository, contract, case_sensitive=case_sensitive
+    )
+    return git_scope.create_scope_session(
+        repository,
+        normalized,
+        session_root,
+        repository_verified=True,
+        case_sensitive=case_sensitive,
+    )
 
 
 def update_session(
@@ -446,6 +457,61 @@ def audit_diff(
 ) -> dict[str, Any]:
     session = git_scope.load_scope_session(scope_session_id, session_root)
     actual_diff = git_scope.calculate_actual_diff(session)
+    return _build_scope_audit(
+        session,
+        actual_diff,
+        claimed_changed_files=claimed_changed_files,
+        change_scope_map=change_scope_map,
+        scope_contract_sha256=scope_contract_sha256,
+        phase=phase,
+        session_root=session_root,
+    )
+
+
+def reclassify_audit(
+    scope_session_id: str,
+    prior_audit: Mapping[str, Any],
+    *,
+    claimed_changed_files: list[str] | None = None,
+    change_scope_map: list[Mapping[str, Any]] | None = None,
+    scope_contract_sha256: str = "",
+    phase: str = "pre_verification",
+    session_root: Path | None = None,
+) -> dict[str, Any]:
+    """Reclassify one canonical observation without sampling Git again."""
+
+    session = git_scope.load_scope_session(scope_session_id, session_root)
+    if prior_audit.get("scope_session_id") != scope_session_id:
+        raise ScopeGuardError("prior audit Scope Session identity mismatch")
+    if prior_audit.get("scope_contract_sha256") != session.get("scope_contract_sha256"):
+        raise ScopeGuardError("prior audit Scope contract mismatch")
+    actual_diff = prior_audit.get("actual_diff")
+    if not isinstance(actual_diff, Mapping):
+        raise ScopeGuardError("prior audit actual diff is missing")
+    task_diff_sha256 = str(actual_diff.get("task_diff_sha256") or "")
+    if not task_diff_sha256 or task_diff_sha256 != prior_audit.get("task_diff_sha256"):
+        raise ScopeGuardError("prior audit diff identity mismatch")
+    return _build_scope_audit(
+        session,
+        actual_diff,
+        claimed_changed_files=claimed_changed_files,
+        change_scope_map=change_scope_map,
+        scope_contract_sha256=scope_contract_sha256,
+        phase=phase,
+        session_root=session_root,
+    )
+
+
+def _build_scope_audit(
+    session: Mapping[str, Any],
+    actual_diff: Mapping[str, Any],
+    *,
+    claimed_changed_files: list[str] | None,
+    change_scope_map: list[Mapping[str, Any]] | None,
+    scope_contract_sha256: str,
+    phase: str,
+    session_root: Path | None,
+) -> dict[str, Any]:
     contract = dict(session["scope_contract"])
     payload = {
         **contract,
@@ -458,7 +524,7 @@ def audit_diff(
     result = evaluate_scope_lock(payload)
     result.update(
         {
-            "scope_session_id": scope_session_id,
+            "scope_session_id": session["scope_session_id"],
             "scope_contract": contract,
             "scope_contract_sha256": session["scope_contract_sha256"],
             "provided_scope_contract_sha256": scope_contract_sha256,
@@ -505,7 +571,7 @@ def audit_diff(
             }
         )
     if phase == "final" and result.get("status") == "in_scope":
-        git_scope.close_scope_session(session, session_root)
+        git_scope.close_scope_session(dict(session), session_root)
         result["session_closed"] = True
     elif phase == "final":
         result["session_closed"] = False

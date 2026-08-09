@@ -30,7 +30,7 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Workflow Ru
 
 | ID | 能力 | 用户价值 | 关键边界 |
 | --- | --- | --- | --- |
-| `I01` | Scope drift detector | workspace baseline、no-touch、repository boundary 与 final actual diff | Dirty/expected paths 不是写入 ACL；expected root 后代不自动冒充 requested change；只阻断真实越界、no-touch 与 unrelated change |
+| `I01` | Scope drift detector | 轻量 workspace observation、no-touch、repository boundary 与 final actual diff | Dirty/expected paths 不是写入 ACL；clean tracked 不全量 hash；volatile ignored 不深扫；只阻断真实越界、no-touch 与 unrelated change |
 | `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | force push/PR/secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断；不重复确认当前已明确请求 |
 | `I03` | Verification Gate | 可证明的 real command/oracle/final diff/risk-related completion | 唯一完成权限；exit-code oracle 合法，不依赖 opaque Host route/review receipt |
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
@@ -50,7 +50,8 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Workflow Ru
 用户给出目标后，Wizard 记录当前 workspace baseline，模型直接修改真正必要的项目内文件并运行
 风险相关验证，最后依据实际 Git diff 收口。没有 path/Dirty/expansion 二次授权、route 选择、
 完整计划、task id、context/artifact、自动 knowledge 写入或 reviewer
-cohort。目标开销：startup references 0、runtime modules 0、runtime artifacts 0。
+cohort。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
+workspace observation；普通本地任务用户交互仍为 0。
 
 ### 高风险写入
 
@@ -62,6 +63,9 @@ rename/ignored/volatile 诊断。完整性有效的旧 Scope Session 会自动�
 HEAD 未漂移且 live branch 精确匹配才绑定，不要求用户重复确认，也不会把不确定 drift 写成成功。
 无尾斜杠 `no_touch` 仍递归保护目录；Git stat-only 噪声不会冒充 actual diff；Managed Workflow
 的 ignored context/artifact 由独立完整性合同管理，不污染普通源码 Scope。
+同一 audit phase 的 Git fact 只采集一次；current Session 不进入 legacy migration，verification
+generated diff 的 reclassification 复用同一 canonical observation。volatile ignored tree 只做 Git
+路径裁剪，显式 hard-boundary ignored content 仍计算内容 fingerprint，不能从优化中逃逸。
 旧 Session 若没有显式 hard-boundary 内容指纹，不会用 mtime 猜测为安全；真实用户 `no_touch`
 继续阻断，只有可证明并非用户硬约束的旧 hint 才能通过正常 Scope contract update 移除。
 Policy 允许普通项目内 shell/test/build/browser/knowledge/context 动作；destructive target
@@ -85,7 +89,17 @@ outcome reconciliation、worker identity、artifact links 和 adaptive recovery 
 dispatcher 第二 CLI 已删除，HMAC、预算、deadline、state seal 与验证保障不变。
 Resume 只读校验 canonical snapshot 并回到 Wizard，不建立第二套状态机；多个 snapshot 优先按
 explicit id、lease/workflow/run、workspace/branch 匹配与 latest valid incomplete 自动选择，workspace
-drift 优先自动 reconciliation，只有同等可信且业务结果不同才询问。
+drift 优先自动 reconciliation。latest 不能覆盖业务目标差异：同仓同 branch 的多个不同目标没有
+dominance 时返回 ambiguity，只有同等可信且业务结果不同才询问。completed history 先走轻量
+metadata inventory；存在 unfinished shortlist 时不再为每个 completed 历史任务完整读取 workflow
+state。若全部候选均已完成，仍按安全选择需要验证候选 state。
+
+### 验证分层与性能回归
+
+Quick 是几十秒级 Tier-1 smoke；Targeted 运行对应 Runtime 的完整 selftest；Full 保留发布级全部
+leaf 覆盖。suite DAG 去除 wrapper/aggregator 重复；同一 suite 进程内，同一非 CPU class 的
+Git/index/process/global filesystem 检查使用进程全局锁串行，外部 suite 不受该锁协调。性能回归主要断言 Git subprocess、files hashed、repository walk 和 state-load
+次数，不因机器 wall-clock 波动放宽安全语义或测试覆盖。
 
 ### 代码与业务地图
 

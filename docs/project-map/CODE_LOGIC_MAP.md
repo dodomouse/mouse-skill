@@ -49,6 +49,13 @@ staged/unstaged/untracked/ignored 状态、preexisting dirty file states、初�
 repository root 与 `no_touch`。任务开始时的整个工作树就是 authoritative workspace；Dirty
 本身没有阻断权，连续修改同一 Dirty File 不需要 waiver。
 
+一次完整 `WorkspaceObservation` 批量采集同一一致性时间点的 Git 事实和 request-local FileState；
+分类、mapping、no-touch 与 FinalScopeAudit 纯消费该对象。Direct write 路径在 create 与 final 各采集
+一次；Verification 在命令前后（以及 generated mutation 的 stability 点）仍采集不同一致性时点，
+但同一 diff 的 reclassification 不重新 observation。Clean tracked tree 以 Git HEAD 为
+baseline，不在 task start 全量内容 SHA；ignored 枚举先排除 build/cache/coverage/tmp、
+`codex_context`/`codex_artifact` 等 volatile roots，但显式 no-touch ignored root 仍 fingerprint。
+
 执行期间 expected paths、acceptance、supporting changes、verification plan 与 assumptions 可按
 真实代码事实更新；同一仓库允许多个独立 Session。Direct Session 通过 Scope Drift Runtime 的
 repository-scoped active-write lease 只序列化真正重叠的写路径；它不是 Workflow ownership、路径
@@ -70,7 +77,8 @@ stat-only tracked 噪声只有在相对 baseline HEAD 存在内容 Diff 时才�
 Managed Workflow 的 ignored `codex_context`/`codex_artifact` 由其独立完整性合同管理并从源码
 Scope 的 volatile evidence 中排除，避免旧 baseline coverage 被误认成本任务源码修改。
 
-完整性有效的 pre-v5 Scope Session 先在内存中迁移：旧合同按 allowlist 归一为 semantics v3，
+current v5 Session 走直接 shape/integrity fast load，不调用 legacy migration，也不为 load 重取 Git
+repository identity。只有完整性有效的 pre-v5 Scope Session 进入 slow migration：旧合同按 allowlist 归一为 semantics v3，
 退役 waiver/authorization/receipt/budget 字段被丢弃，旧 Dirty baseline 的 snapshot/patch hash 与
 结构先校验，tracked patch fingerprint 继续相对原 baseline HEAD 复算，不能通过重抓当前工作树吞掉
 任务修改。旧 Session 未记录 branch 时不根据相同 commit 猜测；它保持
@@ -156,7 +164,11 @@ required/missing boundaries 校验。
 
 POSIX 使用 anchored descriptor、`O_NOFOLLOW`、flock 与 inode revalidation；Windows 使用
 verified-parent handles、reparse rejection、named mutex 与 handle-based atomic replace。
-缺少安全原语时 fail closed。Resume 只读校验 snapshot、state、binding 与 CAS metadata，再回到
+缺少安全原语时 fail closed。Resume candidate discovery 安全读取轻量 snapshot metadata inventory；
+存在 unfinished shortlist 时，completed history 不逐个完整加载 workflow state，只有 shortlist 和
+最终选中项做 secure canonical validation；若所有候选都 completed，仍按候选验证必要 state。
+evidence rank 与 recency 分离：latest 只有在 workspace/branch/workflow/同语义证据明确时用于打破
+平局；同仓同 branch 的不同业务目标无 dominance 时返回 ambiguity。Resume 只读校验 snapshot、state、binding 与 CAS metadata，再回到
 Wizard；省略 task id 时按 explicit id > active valid lease matching workspace > current
 workflow/run identity > branch/worktree match > latest valid incomplete 的 dominance 自动选择。
 正常 HEAD、branch 与 dirty workspace drift 自动 reconciliation 并标记受影响验证；只有两个候选
@@ -207,6 +219,10 @@ pass | partial | blocked | unverified | waived_by_user
 抓取 actual diff、分类新变化、纳入最终 scope 并重跑受影响验证；不要求 pre/post
 `task_diff_sha256` 绝对相等。cache/coverage/build/tmp 等 volatile output 从源码审计排除。
 
+Runner 一次流式捕获生成统一 `CommandEvidence`；Scope 生成 canonical `FinalScopeAudit`；Gate 只
+消费两者，不重新解释同一 Diff。generated reconciliation 在 pre/post/stability observation 之间
+复用纯 reclassification；稳定时收敛，持续 mutation 写 `unverified`。
+
 public API、protocol、persistence format、security、authentication、authorization、concurrency、
 resource lifecycle、state machine、data migration、broad cross-module refactor 或 release readiness
 建议 fresh independent review；宿主支持真实 subagent 时使用 fresh reviewer，不支持时 self-review
@@ -220,9 +236,10 @@ route、review lifecycle 或第二个 PASS 判定层。
 Managed admission v2 直接进入 `workflow_orchestrator.py` 与 `autonomous_loop.py`；不再经过旧
 dispatcher 的 initialize/attempt/result facade。HMAC、预算、deadline、state seal、usage、
 reconciliation 和 Verification 约束由这些 canonical runtime 与 Verification Gate suites 覆盖。
-根级 Verification self-test 含 10 秒 wall-clock shared-deadline 回归，在 `run_all_checks` 中标记为
-`parallel_safe=false` 并形成前后调度屏障；这隔离资源竞争假失败，不放宽 deadline 或 containment。
-根级 behavior suite 对整个 quick 聚合使用 900 秒 outer containment，以容纳“并行前段 → 独占 Verification → 并行后段”三阶段；内部单项 child timeout 仍为 300 秒，Verification 自身 deadline 与 PASS oracle 均不放宽。
+验证编排分 Tier-1 Smoke、Targeted、Full。Quick 不嵌套完整 Scope/Verification/Task Context；Full
+保留全部 leaf 覆盖但去除 wrapper/aggregator 重跑。同一 suite 进程内，非 CPU resource class 使用
+进程全局锁，同 class 的 Git/index/process/global filesystem 检查串行；该锁不按 repo key 细分，
+也不协调外部同时启动的 suite。性能修复没有提高 outer timeout。
 Check Version behavior wrapper 对完整的 20 项 Git 关系回归使用 360 秒 outer containment；真实 Windows 运行约 213 秒，内部命令 timeout、只读边界、状态聚合和失败 oracle 不变。
 
 ## 地图与外部资料
@@ -245,6 +262,8 @@ component capability metadata -> generated registry projections
 
 生成脚本只投影事实，不反向发明版本、数量或路径。安装器仅安装 5 个 discoverable Skill；
 被删除 alias 只在集中 legacy normalization 数据中转换，不加载旧目录或增加生命周期。
+根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
+capability `.source` sidecar，避免第二个手工事实源。
 
 ## 失败语义
 
