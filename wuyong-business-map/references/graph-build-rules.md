@@ -30,3 +30,17 @@
 - dangling edge 必须删除或标记 invalid。
 - unknown node type / edge type 必须 blocked。
 - LLM 可提出 implicit relationship proposal，但不得直接写入 reviewed graph。
+
+## Unified Graph IR business projection
+
+- Business Graph 写入共享 Graph IR 时使用 `business` namespace；共享 IR 是交换格式，不取代
+  source registry、claim map 或目标 ontology。
+- Business entity 的 canonical identity 与 alias 分开投影。Alias 使用独立 node 与
+  `alias_of` edge，必须携带可解析的 source/claim evidence；不得仅因文本相同自动合并实体。
+- `same_as` 只表达有证据支持的等价关系。多个实体共享 alias、存在显式 identity conflict，或
+  证据不足时必须保持多个候选并返回 ambiguity，不能按 recency 选一个。
+- Identity conflict 使用显式 `identity_conflict` edge；它是需要审查的事实，不是删除其中一方的指令。
+- Node、alias 与 relation 的时间范围统一使用 `observed_at`、`valid_from`、`valid_to`；历史事实不得
+  因当前查询时点不活跃而从 canonical graph 丢失。
+- Business ↔ Code/System 的 cross-domain bridge 必须引用 Business source/claim evidence，并验证
+  对端 node 存在；静态代码 bridge 仍是 `static_code_evidence`，不能提升为 runtime/business verified。

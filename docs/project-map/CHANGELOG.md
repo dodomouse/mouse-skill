@@ -22,6 +22,21 @@
 
 ## 变更
 
+### 2026-08-09 — Scope Containment + Graph Engineering Foundation
+
+- change_scope:
+  - Wizard 4.3 / Runtime Foundation 1.0 将用户任务语义固化为 immutable Task Scope Kernel；user acceptance/non-goals/constraints/no-touch 不可由普通 update-session 改写，derived acceptance 仅可有来源地追加。
+  - required support 改为 live source/compiler/test/runtime/schema/generated 或 fresh graph-edge 的结构化证据；自由文本 rationale、缺失/陈旧 edge 和 side quest 不能扩张 Scope。
+  - 增加内部 scope-pressure contraction、completion stop 与 follow-up findings 语义，普通本地任务仍为 0 用户确认。
+  - 新增未注册 `wuyong-graph-ir/v1` 单实现/schema，Code Map 1.2 与 Business Map 0.7 通过 legacy adapter 双向消费；没有新增 public Skill、Module 或 route。
+  - Code Map 增加 Python AST extractor 与 regex candidate fallback；Business Map 增加 evidence-backed identity/alias/same_as/conflict/temporal 和六类 cross-domain bridge projection。
+- map_impact:
+  - `CODE_STRUCTURE_MAP.md` 更新内部 Graph IR owner、adapter 和版本拓扑。
+  - `CODE_LOGIC_MAP.md` 更新 immutable Scope/evidence/stop 流与 Graph IR projection/query 流。
+  - `BUSINESS_FUNCTION_MAP.md` 更新统一图谱交换、跨域能力及事实权限边界。
+- verification:
+  - Graph IR、Code adapter/extractor、Business adapter/bridge、Scope creep regressions、runtime operation counts、Quick/Full suite 以本提交最终报告为准。
+
 ### 2026-08-09 — Deterministic Runtime performance and complexity reduction
 
 ```yaml

@@ -28,6 +28,17 @@ def load():
     return module
 
 
+def load_deployed():
+    path = ROOT / "wuyong-task-wizard" / "internal-runtime" / "foundation" / "assets" / "runtime" / "scope_guard.py"
+    spec = importlib.util.spec_from_file_location("scope_drift_deployed_test", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("deployed Scope Guard unavailable")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 guard = load()
 
 
@@ -68,6 +79,38 @@ def contract(**extra):
     }
     result.update(extra)
     return result
+
+
+def canonical_update(session: dict, **extra) -> dict:
+    result = json.loads(json.dumps(session["scope_contract"]))
+    result.update(extra)
+    return result
+
+
+def catalog_entry(repo: Path, target: str, *, kind: str = "test_failure") -> tuple[str, dict]:
+    entry = {
+        "kind": kind,
+        "status": "current",
+        "command": ["pytest", target],
+        "source": "src/a.py",
+        "target": target,
+        "returncode": 1,
+        "oracle": {"type": "exit_code", "status": "fail"},
+    }
+    digest = "sha256:" + hashlib.sha256(guard.stable_json(entry).encode("utf-8")).hexdigest()
+    return digest, entry
+
+
+def acceptance_pass(repo: Path) -> tuple[str, dict]:
+    entry = {
+        "status": "current",
+        "command": ["pytest", "tests"],
+        "source": "src/a.py",
+        "returncode": 0,
+        "oracle": {"type": "exit_code", "status": "pass"},
+    }
+    digest = "sha256:" + hashlib.sha256(guard.stable_json(entry).encode("utf-8")).hexdigest()
+    return digest, entry
 
 
 class ScopeDriftTests(unittest.TestCase):
@@ -119,9 +162,18 @@ class ScopeDriftTests(unittest.TestCase):
                     "patch_atoms": {},
                 }
         baseline["file_states"] = legacy_states
+        kernel = session["scope_contract"]["task_scope_kernel"]
         legacy_contract = {
-            **session["scope_contract"],
             "scope_semantics_version": 2,
+            "primary_goal": kernel["primary_goal"],
+            "primary_output": kernel["primary_output"],
+            "acceptance": kernel["user_acceptance"],
+            "out_of_scope": kernel["non_goals"],
+            "constraints": kernel["user_constraints"],
+            "no_touch": kernel["explicit_no_touch"],
+            "expected_write_paths": session["scope_contract"]["expected_write_paths"],
+            "expected_write_roots": session["scope_contract"]["expected_write_roots"],
+            "excluded_write_paths": session["scope_contract"]["excluded_write_paths"],
             "authorized_dirty_files": [],
             "authorized_dirty_file_reason": {},
             "authorized_scope_expansions": [],
@@ -193,7 +245,7 @@ class ScopeDriftTests(unittest.TestCase):
                 guard.update_session(
                     current["scope_session_id"],
                     {
-                        "updated_scope_contract": contract(),
+                        "updated_scope_contract": canonical_update(current),
                         "reconciled_baseline_branch": "other",
                     },
                     session_root=sessions,
@@ -203,8 +255,8 @@ class ScopeDriftTests(unittest.TestCase):
             updated = guard.update_session(
                 current["scope_session_id"],
                 {
-                    "updated_scope_contract": contract(
-                        expected_write_paths=["src/a.py", "src/support.py"]
+                    "updated_scope_contract": canonical_update(
+                        current, expected_write_paths=["src/a.py", "src/support.py"]
                     ),
                     "reconciled_baseline_branch": "main",
                 },
@@ -411,7 +463,7 @@ class ScopeDriftTests(unittest.TestCase):
                 guard.update_session(
                     current["scope_session_id"],
                     {
-                        "updated_scope_contract": contract(),
+                        "updated_scope_contract": canonical_update(current),
                         "reconciled_baseline_branch": "main",
                     },
                     session_root=sessions,
@@ -441,7 +493,7 @@ class ScopeDriftTests(unittest.TestCase):
             guard.update_session(
                 current["scope_session_id"],
                 {
-                    "updated_scope_contract": contract(),
+                    "updated_scope_contract": canonical_update(current),
                     "reconciled_baseline_branch": "main",
                 },
                 session_root=sessions,
@@ -457,6 +509,7 @@ class ScopeDriftTests(unittest.TestCase):
             write(repo, "src/staged.py", "staged = 2\n")
             write(repo, "notes.txt", "untracked changed\n")
             write(repo, "cache.ignored", "ignored changed\n")
+            staged_digest, staged_evidence = catalog_entry(repo, "src/staged.py")
             changed = guard.audit_diff(
                 current["scope_session_id"],
                 change_scope_map=[
@@ -465,6 +518,11 @@ class ScopeDriftTests(unittest.TestCase):
                         "file": "src/staged.py",
                         "reason": "required_support",
                         "rationale": "staged support fixture",
+                        "support_evidence": {
+                            "kind": "test_failure",
+                            "source": "src/a.py",
+                            "evidence_digest": staged_digest,
+                        },
                     },
                     {
                         "file": "notes.txt",
@@ -475,6 +533,7 @@ class ScopeDriftTests(unittest.TestCase):
                         "reason": "generated_or_tool_output",
                     },
                 ],
+                support_evidence_catalog={staged_digest: staged_evidence},
                 session_root=sessions,
             )
             self.assertEqual(changed["status"], "in_scope")
@@ -484,33 +543,45 @@ class ScopeDriftTests(unittest.TestCase):
             )
 
     def test_necessary_supporting_files_need_no_prewrite_authorization(self):
-        result = guard.evaluate_scope_lock(
-            {
-                **contract(),
-                "actual_changed_files": ["src/a.py", "include/b.h", "src/c.py", "tests/test_a.py"],
-                "change_scope_map": [
-                    {"file": "include/b.h", "reason": "required_support", "rationale": "public declaration"},
-                    {"file": "src/c.py", "reason": "required_support", "rationale": "call-chain implementation"},
-                    {"file": "tests/test_a.py", "reason": "test_or_verification_support"},
-                ],
-            }
-        )
+        with tempfile.TemporaryDirectory(prefix="scope-support-") as temp:
+            repo = Path(temp) / "repo"
+            init_repository(repo)
+            write(repo, "include/b.h", "declaration\n")
+            write(repo, "src/c.py", "implementation\n")
+            first_digest, first_entry = catalog_entry(repo, "include/b.h")
+            second_digest, second_entry = catalog_entry(repo, "src/c.py")
+            result = guard.evaluate_scope_lock(
+                {
+                    **contract(), "repository_root": str(repo),
+                    "actual_changed_files": ["src/a.py", "include/b.h", "src/c.py", "tests/test_a.py"],
+                    "support_evidence_catalog": {first_digest: first_entry, second_digest: second_entry},
+                    "change_scope_map": [
+                        {"file": "include/b.h", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": first_digest}},
+                        {"file": "src/c.py", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": second_digest}},
+                        {"file": "tests/test_a.py", "reason": "test_or_verification_support"},
+                    ],
+                }
+            )
         self.assertEqual(result["status"], "in_scope")
         self.assertNotIn("prewrite_authorization_required", result)
         self.assertNotIn("scope_expansion_required_files", result)
         self.assertNotIn("needs_user_decision_files", result)
 
     def test_claim_mismatch_is_diagnostic_and_git_actual_is_authoritative(self):
-        result = guard.evaluate_scope_lock(
-            {
-                **contract(),
-                "actual_changed_files": ["src/a.py", "src/b.py"],
-                "claimed_changed_files": ["src/a.py", "missing.py"],
-                "change_scope_map": [
-                    {"file": "src/b.py", "reason": "required_support", "rationale": "verified call-chain support"}
-                ],
-            }
-        )
+        with tempfile.TemporaryDirectory(prefix="scope-claim-") as temp:
+            repo = Path(temp) / "repo"
+            init_repository(repo)
+            write(repo, "src/b.py", "support\n")
+            digest, entry = catalog_entry(repo, "src/b.py")
+            result = guard.evaluate_scope_lock(
+                {
+                    **contract(), "repository_root": str(repo),
+                    "actual_changed_files": ["src/a.py", "src/b.py"],
+                    "claimed_changed_files": ["src/a.py", "missing.py"],
+                    "support_evidence_catalog": {digest: entry},
+                    "change_scope_map": [{"file": "src/b.py", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": digest}}],
+                }
+            )
         self.assertEqual(result["status"], "in_scope")
         self.assertFalse(result["changed_file_claim_matches"])
         self.assertEqual(result["unreported_actual_files"], ["src/b.py"])
@@ -575,13 +646,19 @@ class ScopeDriftTests(unittest.TestCase):
                 passed_repo, contract(), session_root=passed_sessions
             )
             write(passed_repo, "src/a.py", "value = 2\n")
+            pass_digest, pass_entry = acceptance_pass(passed_repo)
             passed = guard.audit_diff(
                 passed_session["scope_session_id"],
+                support_evidence_catalog={pass_digest: pass_entry},
+                acceptance_evidence=[{"acceptance_id": "A1", "evidence_digest": pass_digest}],
+                verification_status="pass",
+                completion_result="feature repaired",
                 phase="final",
                 session_root=passed_sessions,
             )
             self.assertEqual(passed["status"], "in_scope")
             self.assertTrue(passed["session_closed"])
+            self.assertTrue(passed["completion_stop"]["stop_modifying"])
             with self.assertRaisesRegex(ValueError, "closed or invalid"):
                 guard.git_scope.load_scope_session(
                     passed_session["scope_session_id"], passed_sessions
@@ -1090,6 +1167,7 @@ class ScopeDriftTests(unittest.TestCase):
             write(repo, "src/support.py", "support = True\n")
             git(repo, "add", ".")
             git(repo, "commit", "-m", "support")
+            support_digest, support_entry = catalog_entry(repo, "src/support.py")
             result = guard.audit_diff(
                 session["scope_session_id"],
                 change_scope_map=[
@@ -1097,8 +1175,14 @@ class ScopeDriftTests(unittest.TestCase):
                         "file": "src/support.py",
                         "reason": "required_support",
                         "rationale": "same-task call-chain support",
+                        "support_evidence": {
+                            "kind": "test_failure",
+                            "source": "src/a.py",
+                            "evidence_digest": support_digest,
+                        },
                     }
                 ],
+                support_evidence_catalog={support_digest: support_entry},
                 session_root=sessions,
             )
             self.assertEqual(result["status"], "in_scope")
@@ -1170,11 +1254,221 @@ class ScopeDriftTests(unittest.TestCase):
             write(repo, "src/a.py", "value = 2\n")
             updated = guard.update_session(
                 session["scope_session_id"],
-                contract(expected_write_paths=["src/a.py", "src/support.py"]),
+                canonical_update(
+                    session, expected_write_paths=["src/a.py", "src/support.py"]
+                ),
                 session_root=sessions,
             )
             self.assertEqual(updated["status"], "scope_session_updated")
             self.assertNotIn("user_confirmation_required", updated)
+
+    def test_task_scope_kernel_is_immutable_and_derived_acceptance_is_append_only(self):
+        with tempfile.TemporaryDirectory(prefix="scope-kernel-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            session = guard.create_session(repo, contract(), session_root=sessions)
+            kernel_fields = (
+                ("primary_goal", "different goal"),
+                ("non_goals", ["different non-goal"]),
+                ("user_acceptance", [{"id": "A1", "criterion": "different result"}]),
+            )
+            for field, value in kernel_fields:
+                changed = canonical_update(session)
+                changed["task_scope_kernel"][field] = value
+                payload = {key: changed["task_scope_kernel"][key] for key in (
+                    "primary_goal", "primary_output", "user_acceptance", "non_goals",
+                    "user_constraints", "explicit_no_touch",
+                )}
+                changed["task_scope_kernel"]["kernel_sha256"] = "sha256:" + hashlib.sha256(
+                    guard.stable_json(payload).encode("utf-8")
+                ).hexdigest()
+                with self.assertRaisesRegex(ValueError, "immutable"):
+                    guard.update_session(session["scope_session_id"], changed, session_root=sessions)
+
+            appended = canonical_update(session)
+            appended["derived_acceptance"] = [{
+                "id": "D1", "criterion": "update the dependent fixture",
+                "derived_from": "user_acceptance:A1",
+            }]
+            appended["verification_plan"] = ["run the targeted regression"]
+            appended["supporting_change_hints"] = ["inspect the direct caller"]
+            updated = guard.update_session(session["scope_session_id"], appended, session_root=sessions)
+            self.assertEqual(updated["scope_contract"]["derived_acceptance"][0]["id"], "D1")
+            self.assertEqual(updated["scope_contract"]["verification_plan"], ["run the targeted regression"])
+            self.assertEqual(updated["scope_contract"]["supporting_change_hints"], ["inspect the direct caller"])
+            rewritten = json.loads(json.dumps(updated["scope_contract"]))
+            rewritten["derived_acceptance"][0]["criterion"] = "rewritten"
+            with self.assertRaisesRegex(ValueError, "append-only"):
+                guard.update_session(session["scope_session_id"], rewritten, session_root=sessions)
+
+    def test_structured_support_evidence_rejects_fake_and_accepts_live_source_and_test(self):
+        with tempfile.TemporaryDirectory(prefix="scope-evidence-") as temp:
+            repo = Path(temp) / "repo"
+            init_repository(repo)
+            write(repo, "src/support.py", "support = True\n")
+            write(repo, "src/a.py", "from src import support  # src/support.py\n")
+            base = {
+                **contract(), "repository_root": str(repo),
+                "actual_changed_files": ["src/support.py"],
+            }
+            fake = [{
+                "file": "src/support.py", "reason": "required_support",
+                "support_evidence": {"kind": "code_reference", "source": "src/support.py:1", "relation": "imports", "target": "src/support.py"},
+            }]
+            with self.assertRaisesRegex(ValueError, "own dependency"):
+                guard.evaluate_scope_lock({**base, "change_scope_map": fake})
+            with self.assertRaisesRegex(ValueError, "structured support_evidence"):
+                guard.evaluate_scope_lock({
+                    **base,
+                    "change_scope_map": [{
+                        "file": "src/support.py", "reason": "required_support",
+                        "rationale": "caller-only rationale is not evidence",
+                    }],
+                })
+
+            valid_source = [{
+                "file": "src/support.py", "reason": "required_support",
+                "support_evidence": {"kind": "code_reference", "source": "src/a.py:1", "relation": "imports", "target": "src/support.py"},
+            }]
+            self.assertEqual(
+                guard.evaluate_scope_lock({**base, "change_scope_map": valid_source})["status"],
+                "in_scope",
+            )
+
+            digest, entry = catalog_entry(repo, "src/support.py")
+            valid_test = [{
+                "file": "src/support.py", "reason": "required_support",
+                "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": digest},
+            }]
+            self.assertEqual(
+                guard.evaluate_scope_lock({
+                    **base, "change_scope_map": valid_test,
+                    "support_evidence_catalog": {digest: entry},
+                })["status"],
+                "in_scope",
+            )
+            forged = dict(entry)
+            forged["target"] = "src/other.py"
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                guard.evaluate_scope_lock({
+                    **base, "change_scope_map": valid_test,
+                    "support_evidence_catalog": {digest: forged},
+                })
+
+    def test_graph_evidence_is_lazy_validated_and_stale_graph_needs_live_fallback(self):
+        with tempfile.TemporaryDirectory(prefix="scope-graph-") as temp:
+            repo = Path(temp) / "repo"
+            init_repository(repo)
+            write(repo, "src/support.py", "support = True\n")
+            write(repo, "src/a.py", "from src import support  # src/support.py\n")
+            graph = {
+                "schema_version": "wuyong-graph-ir/v1", "graph_kind": "business",
+                "graph_id": "login", "namespace": "fixture", "revision": 1,
+                "parent_revision": None, "created_at": "", "updated_at": "",
+                "evidence": [{"id": "E1", "kind": "source", "source_uri": "repo://src/a.py", "source_path": "src/a.py", "source_digest": "sha256:" + hashlib.sha256((repo / "src/a.py").read_bytes()).hexdigest(), "source_version": "1", "source_commit": "", "capture_method": "fixture", "captured_at": "", "extractor": "fixture", "extractor_version": "1", "summary": "login support"}],
+                "nodes": [
+                    {"schema_version": "wuyong-graph-ir/v1", "id": "N1", "namespace": "fixture", "type": "BusinessBehavior", "label": "repair feature", "graph_kind": "business", "aliases": [], "locator": "", "properties": {}, "verification_status": "verified", "confidence": "high", "freshness": "current", "evidence_refs": ["E1"], "source_refs": [], "claim_refs": [], "observed_at": "", "valid_from": "", "valid_to": "", "superseded_by": "", "revision": 1},
+                    {"schema_version": "wuyong-graph-ir/v1", "id": "N2", "namespace": "fixture", "type": "CodeFile", "label": "support", "aliases": [], "locator": "src/support.py", "graph_kind": "business", "properties": {}, "verification_status": "verified", "confidence": "high", "freshness": "current", "evidence_refs": ["E1"], "source_refs": [], "claim_refs": [], "observed_at": "", "valid_from": "", "valid_to": "", "superseded_by": "", "revision": 1},
+                ],
+                "edges": [{"schema_version": "wuyong-graph-ir/v1", "id": "X1", "namespace": "fixture", "type": "depends_on", "source_id": "N1", "target_id": "N2", "label": "depends", "aliases": [], "locator": "", "graph_kind": "business", "properties": {}, "verification_status": "verified", "confidence": "high", "freshness": "current", "evidence_refs": ["E1"], "source_refs": [], "claim_refs": [], "observed_at": "", "valid_from": "", "valid_to": "", "superseded_by": "", "revision": 1}],
+                "applied_changesets": {},
+            }
+            write(repo, "graph.json", json.dumps(graph))
+            graph_ref = {"graph_id": "login", "edge_id": "X1", "graph_revision": 1, "source_id": "N1", "target_id": "N2", "evidence_refs": ["E1"], "artifact_path": "graph.json"}
+            mapping = [{"file": "src/support.py", "reason": "required_support", "support_evidence": {"kind": "graph_edge", "source": "graph.json", "graph_ref": graph_ref}}]
+            base = {**contract(), "repository_root": str(repo), "actual_changed_files": ["src/support.py"], "change_scope_map": mapping}
+            self.assertEqual(guard.evaluate_scope_lock(base)["status"], "in_scope")
+            deployed = load_deployed()
+            self.assertEqual(deployed.evaluate_scope_lock(base)["status"], "in_scope")
+            self.assertEqual(
+                deployed._graph_ir_module_path().resolve(),
+                (SCOPE.parent / "graph-ir" / "unified_graph_ir.py").resolve(),
+            )
+
+            graph["evidence"][0]["source_digest"] = "sha256:" + "0" * 64
+            write(repo, "graph.json", json.dumps(graph))
+            with self.assertRaisesRegex(ValueError, "no current authoritative"):
+                guard.evaluate_scope_lock(base)
+            graph["evidence"][0]["source_digest"] = "sha256:" + hashlib.sha256(
+                (repo / "src/a.py").read_bytes()
+            ).hexdigest()
+
+            graph["edges"][0]["freshness"] = "stale"
+            write(repo, "graph.json", json.dumps(graph))
+            with self.assertRaisesRegex(ValueError, "no current authoritative"):
+                guard.evaluate_scope_lock(base)
+            mapping[0]["support_evidence"] = [
+                mapping[0]["support_evidence"],
+                {"kind": "code_reference", "source": "src/a.py:1", "relation": "imports", "target": "src/support.py"},
+            ]
+            self.assertEqual(guard.evaluate_scope_lock(base)["status"], "in_scope")
+
+            with mock.patch.object(guard, "_validate_graph_evidence", side_effect=AssertionError("eager graph query")):
+                ordinary = guard.evaluate_scope_lock({**contract(), "repository_root": str(repo), "actual_changed_files": ["src/a.py"]})
+            self.assertEqual(ordinary["status"], "in_scope")
+
+    def test_side_quest_advisory_and_completion_stop_require_real_pass_evidence(self):
+        with tempfile.TemporaryDirectory(prefix="scope-completion-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            created = guard.create_session(repo, contract(), session_root=sessions)
+            expanded = canonical_update(created)
+            expanded["derived_acceptance"] = [{"id": "D1", "criterion": "support fixture", "derived_from": "user_acceptance:A1"}]
+            guard.update_session(created["scope_session_id"], expanded, session_root=sessions)
+            write(repo, "tests/test_a.py", "def test_feature(): pass\n")
+            advisory = guard.audit_diff(
+                created["scope_session_id"],
+                change_scope_map=[{"file": "tests/test_a.py", "reason": "test_or_verification_support", "acceptance_id": "D1"}],
+                session_root=sessions,
+            )
+            self.assertTrue(advisory["side_quest_advisory"]["detected"])
+            self.assertEqual(advisory["status"], "blocked")
+            self.assertEqual(advisory["unrelated_change_files"], ["tests/test_a.py"])
+            self.assertNotIn("user_confirmation_required", advisory["scope_pressure_advisory"])
+            self.assertFalse(advisory["side_quest_advisory"]["advisory_only"])
+
+            (repo / "tests/test_a.py").unlink()
+            write(repo, "src/a.py", "value = 2\n")
+
+            incomplete = guard.audit_diff(created["scope_session_id"], phase="final", session_root=sessions)
+            self.assertEqual(incomplete["status"], "unverified")
+            self.assertFalse(incomplete["session_closed"])
+            self.assertTrue(incomplete["completion_stop"]["stop_modifying"])
+            digest, entry = acceptance_pass(repo)
+            completed = guard.audit_diff(
+                created["scope_session_id"], phase="final", session_root=sessions,
+                support_evidence_catalog={digest: entry},
+                acceptance_evidence=[{"acceptance_id": "A1", "evidence_digest": digest}],
+                verification_status="pass", completion_result="feature repaired",
+            )
+            self.assertTrue(completed["task_complete"])
+            self.assertEqual(completed["completion_stop"]["action"], "stop")
+            with self.assertRaisesRegex(ValueError, "closed or invalid"):
+                guard.audit_diff(created["scope_session_id"], session_root=sessions)
+            closed = guard.git_scope.load_scope_session(
+                created["scope_session_id"], sessions, require_active=False
+            )
+            follow_up_contract = json.loads(json.dumps(closed["scope_contract"]))
+            follow_up_contract["follow_up_findings"] = [{
+                "id": "F1", "summary": "optional cleanup remains outside the completed task",
+                "evidence_ref": "src/a.py:1",
+            }]
+            recorded = guard.update_session(
+                created["scope_session_id"], follow_up_contract, session_root=sessions
+            )
+            self.assertEqual(recorded["status"], "follow_up_recorded")
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    created["scope_session_id"], sessions, require_active=False
+                )["status"],
+                "closed",
+            )
+            with self.assertRaisesRegex(ValueError, "only accepts appended"):
+                guard.update_session(
+                    created["scope_session_id"], recorded["scope_contract"], session_root=sessions
+                )
 
     def test_removed_authorization_apis_and_schema_fields_are_absent(self):
         for symbol in ("authorize_dirty_waiver", "authorize_expansion", "authorize_path"):

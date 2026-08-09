@@ -50,6 +50,9 @@ Require-File "scripts/export_dashboard_html.py"
 Require-File "scripts/guided_tour.py"
 Require-File "scripts/build_share_pack.py"
 Require-File "scripts/foundation.py"
+Require-File "scripts/unified_graph_adapter.py"
+Require-File "scripts/python_ast_graph_extractor.py"
+Require-File "scripts/unified_graph_selftest.py"
 Require-File "scripts/frontend_source_map_validate.py"
 Require-File "scripts/frontend_source_map_selftest.py"
 Require-File "templates/frontend-source-map.schema.json"
@@ -139,6 +142,7 @@ if ($python) {
     $rootReviewUpdateDiffSelftest = Join-Path $repoDir "scripts/run_code_map_review_update_diff_selftest.py"
     $rootFullFlowSelftest = Join-Path $repoDir "scripts/run_code_map_full_flow_selftest.py"
     $frontendSourceSelftest = Join-Path $skillDir "scripts/frontend_source_map_selftest.py"
+    $unifiedGraphSelftest = Join-Path $skillDir "scripts/unified_graph_selftest.py"
     & $python.Source @pythonPrefix $codeMapPath validate --input $jsonPath --format json | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "code_map.py validate failed"
@@ -170,6 +174,10 @@ if ($python) {
     & $python.Source @pythonPrefix $frontendSourceSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "frontend_source_map_selftest.py failed"
+    }
+    & $python.Source @pythonPrefix $unifiedGraphSelftest | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Add-Failure "unified_graph_selftest.py failed"
     }
 } else {
     Add-Failure "python3 or python is required for code-map validation"

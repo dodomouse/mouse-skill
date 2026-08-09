@@ -6,6 +6,19 @@
 
 它替代旧的 `wuyong-source-map`。旧的源码地图能力被纳入代码地图的基础静态地图能力。
 
+## Unified Graph IR 1.x
+
+当前集群共享的机器图合同是内部 `wuyong-graph-ir/v1`，canonical 实现与 schema 位于
+`wuyong-task-wizard/internal-runtime/graph-ir/`。它与下文 Code Map 历史能力版本
+V0.2 / V0.4 / V0.5 / V0.6 是不同维度：前者是 Code Map 与 Business Map 共用的 IR component
+version，后者是 Code Map legacy format、扫描器和 builder 的演进版本。
+
+`scripts/unified_graph_adapter.py` 提供 legacy Code Map JSON 的双向语义投影和确定性查询；
+`scripts/python_ast_graph_extractor.py` 对显式 Python 文件使用标准库 AST，语法错误时降级为
+candidate-only regex fallback。stable entity ID 不包含行号或 commit；行号只进入 locator，commit
+只进入 evidence。Graph JSON / JSONL / SQLite index、changeset、temporal query、community summary
+与 context bundle 均由共享 core 提供；SQLite 与 projection 可重建且不是事实源。
+
 ## V0.2 能力
 
 V0.2 增加 deterministic synthetic 最小可执行查询内核：
@@ -132,6 +145,9 @@ python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-
 - `scripts/export_dashboard_html.py`：从 code-map JSON 或 explorer data 生成单文件静态 dashboard。
 - `scripts/guided_tour.py`：基于现有图谱边生成确定性 guided tour。
 - `scripts/build_share_pack.py`：组装不含 raw evidence 的分享包目录。
+- `scripts/unified_graph_adapter.py`：Code Map legacy JSON 与 `wuyong-graph-ir/v1` 双向 adapter、deterministic query。
+- `scripts/python_ast_graph_extractor.py`：Python AST Graph IR extractor 与 candidate-only regex fallback。
+- `scripts/unified_graph_selftest.py`：Graph IR schema、changeset、query、projection、legacy adapter 和 extractor targeted contract。
 - `references/`：代码地图总体架构、图谱模型、扫描阶段、证据规则、评审集成、业务行为映射、架构评审规则、项目画像规范、项目代码地图实例协议和历史迁移说明。
 - `references/外部图谱工具no-vendor摄取.md`：Understand Anything no-vendor intake 和本地采纳决策。
 - `references/静态探索导出与分享包.md`：explorer data、dashboard、guided tour 和 share pack 输出协议。
@@ -150,6 +166,7 @@ python3 scripts/run_code_map_project_scan_result_selftest.py
 python3 scripts/run_code_map_static_graph_builder_selftest.py
 python3 scripts/run_code_map_review_update_diff_selftest.py
 python3 scripts/run_code_map_full_flow_selftest.py
+python3 wuyong-code-map/scripts/unified_graph_selftest.py
 bash wuyong-code-map/scripts/self-test.sh
 python3 -B wuyong-code-map/scripts/export_explorer_data.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --format json
 python3 -B wuyong-code-map/scripts/guided_tour.py --code-map-json wuyong-code-map/selftests/合成代码地图示例.json --format markdown

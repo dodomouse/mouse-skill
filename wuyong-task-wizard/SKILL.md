@@ -50,6 +50,21 @@ Wizard 恰好承担六项职责：
 
 ## 3. Authorization Boundary
 
+Scope Session 创建后，`task_scope_kernel`（目标、输出、用户验收、non-goals、用户约束和明确
+`no_touch`）不可修改。执行中发现的验收项只能进入独立的 append-only
+`derived_acceptance`，不能替换用户验收。必要 supporting file 不要求用户预授权，但最终必须有
+Scope Runtime 验证过的结构化 live source、命令证据或 fresh Graph IR edge；自由文本 rationale
+不能单独证明相关性。Graph/Map 仍按需 lazy-load，普通任务启动和普通 audit 不强制加载；stale
+Graph evidence 只能作为 candidate，缺少 Map 时可由独立 live source evidence 确定性证明关联。
+
+No Side Quest：只绑定派生验收而缺少用户 Acceptance 因果链的修改会降为 `unrelated_change` 并阻断；
+scope pressure 和 contraction review 只产生零确认 advisory；没有可靠
+关联证据的额外修改仍按 unrelated change 阻断。Completion Stop：新语义 Session 只有在全部用户
+验收具有真实 PASS 证据、Verification PASS 且 Scope 无 blocker 时才完成并关闭；完成后停止继续
+修改，关闭后的 update/audit 确定性拒绝。证据不足保持 active/unverified，不向用户追加流程确认。
+完成后新发现只能通过 append-only `follow_up_findings` 记录，保持 Session closed/stop，不能重开或
+扩大已完成任务；除此以外的 closed-session update 和所有后续 audit 仍确定性拒绝。
+
 任何写任务开始时创建轻量 Scope Session，记录真实 Git baseline、任务前 Dirty File、baseline file states、expected hints 与 `no_touch`。当前工作树是 authoritative workspace；Dirty File 可以继续修改，必要支持文件可以直接纳入实现。Scope Lock 不做写前文件审批，最终以 actual Git diff 自动分类 requested change、required support、test/verification support、generated/tool output 和 unrelated change。
 
 真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。

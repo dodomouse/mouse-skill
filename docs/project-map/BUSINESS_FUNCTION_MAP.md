@@ -113,6 +113,13 @@ review-required adoption 与 vendor token 变体均 fail closed；静态候选�
 缺失的最小 source registry、ontology 与 graph manifest；分析请求仍可 proposal。两者只由显式
 调用或领域复合触发词 lazy-load，普通 Direct 不加载。
 
+两个 Map 共享内部 `wuyong-graph-ir/v1` 关系投影，但不新增公开入口。Code Map 可将 legacy 图谱和
+Python AST/regex candidate 适配为稳定实体；Business Map 保留 Source/Claim/ontology 事实链，同时投影
+identity、alias、same_as、conflict、temporal/supersession，并以 evidence-backed bridge 连接业务行为、
+Feature、Business Object、UI/Device 与 Code/API/DB/Test 节点。Graph IR 是离线 JSON/JSONL + SQLite
+索引和 deterministic query 的可重建交换层，不替代领域事实源，也不包含 GraphRAG、embedding 或外部
+Graph DB。普通 Direct 小任务不加载 Code Map、Business Map 或 Graph IR。
+
 ### Artifact、Knowledge 与 Correction
 
 raw logs、trace、截图、录屏、JSON 和二进制进入 Artifact；Context 只保存摘要、manifest、
@@ -143,6 +150,7 @@ artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动
 | Artifact Manifest | Artifact Provenance | 安全路径、anchored identity、hash、size、secret scan 与 evidence/source digest links |
 | Code Graph | Code Map | 节点、边、证据、置信度、影响/行为查询 |
 | Business Knowledge | Business Map | source、claim、ontology、adoption、gap |
+| Unified Graph Projection | 两个 domain adapter + 内部 Graph IR | 稳定 identity、时态关系、evidence exchange 与跨域查询；无事实/完成权限 |
 | Legacy Normalization | Wizard | telemetry-free alias 到 preference/modifier 的无状态转换 |
 
 ## 成功与失败边界

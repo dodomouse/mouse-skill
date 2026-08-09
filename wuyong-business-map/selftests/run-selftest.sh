@@ -11,3 +11,4 @@ python3 "$ROOT/scripts/business_graph_validate.py" --ontology "$FIXTURE/graph/on
 python3 "$ROOT/scripts/business_kb_validate.py" --kb-root "$FIXTURE" --format json
 python3 "$ROOT/scripts/consolidated_intake_selftest.py"
 python3 "$ROOT/scripts/business_kb_bootstrap_selftest.py"
+python3 "$ROOT/scripts/business_graph_ir_adapter_selftest.py"

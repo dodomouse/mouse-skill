@@ -44,6 +44,14 @@ Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普�
 
 ## Scope drift detector
 
+当前 semantics v4 在 Session 创建时固化 `Task Scope Kernel`：primary goal/output、用户 Acceptance、
+non-goals、用户约束和 explicit no-touch 共同参与 kernel digest，普通 `update-session` 不能改写。
+Agent 只能追加有来源的 derived acceptance 和更新 advisory execution hints。`required_support` 必须有
+可验证的 live source、compiler/test/runtime、schema/generated dependency 或 fresh graph-edge evidence；
+自由文本 rationale 不能升级无关文件。图谱缺失、陈旧或未验证时回退 live code/test/runtime 调查，
+不会阻断普通任务。Acceptance 与验证完成且无 Scope/current-goal blocker 后，Session 给出 completion
+stop 并关闭；后续发现只进入 follow-up findings，不继续 side quest，也不新增用户确认。
+
 首次写入前，从真实 Git `-z` 状态建立 task-local Scope Session，记录 branch/HEAD、任务前
 staged/unstaged/untracked/ignored 状态、preexisting dirty file states、初始 expected hints、
 repository root 与 `no_touch`。任务开始时的整个工作树就是 authoritative workspace；Dirty
@@ -243,6 +251,14 @@ reconciliation 和 Verification 约束由这些 canonical runtime 与 Verificati
 Check Version behavior wrapper 对完整的 20 项 Git 关系回归使用 360 秒 outer containment；真实 Windows 运行约 213 秒，内部命令 timeout、只读边界、状态聚合和失败 oracle 不变。
 
 ## 地图与外部资料
+
+Code Map 与 Business Map 通过内部 `wuyong-graph-ir/v1` 交换稳定英文键的 Node、Edge、Evidence 和
+增量 ChangeSet。Code adapter 保留 legacy 中文格式双向投影，Python 优先使用标准库 AST extractor，
+其他语言或语法错误继续作为 regex candidate fallback。Business adapter 保留 legacy payload、
+Source/Claim authority、显式 alias/same_as/conflict 与时态区间，并将引用到的 Code 节点投影为保留
+origin provenance 的 namespace-safe proxy。六类 cross-domain edge 必须闭包引用 Source 与 Claim；
+静态关系保持 candidate，不被图谱提升为运行时 verified。Graph query、SQLite index、community/context
+summary 都是可重建 projection，不拥有事实或 completion authority；普通 Direct 小任务为零 graph load/query。
 
 Code Map 对源码结构、route、component、dependency、test candidate 做可复算图谱，并要求前端
 page/component 具有非空 evidence refs 与闭包引用；Business Map 对页面/控件/业务语义/导航与

@@ -60,3 +60,14 @@ edge_types:
 - 明确初始化/维护任务可自动创建默认最小 ontology；它只定义允许的类型，不生成业务事实。
 - 不得为追求图谱完整而虚构节点和边。
 - unknown node type / edge type 必须先更新 ontology；明确维护任务可在同一任务内更新并重新验证，不要求第二次确认。
+
+共享 Graph IR 的 Business projection 使用通用 `namespace/type/properties` 表达 identity，不要求目标 KB
+把 adapter 内部的 `alias` node 强制加入业务 ontology。目标图谱若持久化这些关系，应显式允许：
+
+- `alias_of`：带 evidence 的别名到 canonical business entity；
+- `same_as`：带 evidence 的跨标识等价，不等同于物理合并；
+- `identity_conflict`：两个 identity/alias 主张冲突，必须保留审查；
+- `implements` / `represented_by` 等 cross-domain bridge：必须保留 Business source/claim evidence，
+  对端仍由其原 domain authority 管理。
+
+Temporal metadata 统一使用 `observed_at`、`valid_from`、`valid_to`，不为每个时期复制新的 edge type。

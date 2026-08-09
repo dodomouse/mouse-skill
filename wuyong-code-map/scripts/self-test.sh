@@ -49,6 +49,9 @@ require_file "scripts/export_dashboard_html.py"
 require_file "scripts/guided_tour.py"
 require_file "scripts/build_share_pack.py"
 require_file "scripts/foundation.py"
+require_file "scripts/unified_graph_adapter.py"
+require_file "scripts/python_ast_graph_extractor.py"
+require_file "scripts/unified_graph_selftest.py"
 require_dir "references"
 require_dir "templates"
 require_dir "selftests"
@@ -130,6 +133,7 @@ if [[ -n "$python_cmd" ]]; then
   "$python_cmd" "$repo_dir/scripts/run_code_map_review_update_diff_selftest.py" >/dev/null || fail "scripts/run_code_map_review_update_diff_selftest.py failed"
   "$python_cmd" "$repo_dir/scripts/run_code_map_full_flow_selftest.py" >/dev/null || fail "scripts/run_code_map_full_flow_selftest.py failed"
   "$python_cmd" "$skill_dir/scripts/frontend_source_map_selftest.py" >/dev/null || fail "frontend_source_map_selftest.py failed"
+  "$python_cmd" "$skill_dir/scripts/unified_graph_selftest.py" >/dev/null || fail "unified_graph_selftest.py failed"
 else
   fail "python3 or python is required for JSON validation"
 fi

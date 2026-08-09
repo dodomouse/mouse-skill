@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuyong.local/schemas/wuyong-graph-ir-v1.schema.json",
+  "title": "Wuyong Unified Graph IR v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "graph_kind", "graph_id", "namespace", "revision", "evidence", "nodes", "edges", "applied_changesets"],
+  "properties": {
+    "schema_version": {"const": "wuyong-graph-ir/v1"},
+    "graph_kind": {"$ref": "#/$defs/graphKind"},
+    "graph_id": {"type": "string", "minLength": 1},
+    "namespace": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "parent_revision": {"type": ["integer", "null"], "minimum": 0},
+    "created_at": {"type": "string"}, "updated_at": {"type": "string"},
+    "applied_changesets": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}},
+    "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}}
+  },
+  "$defs": {
+    "stringArray": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "graphKind": {"enum": ["code", "business", "cross_domain", "task"]},
+    "verificationStatus": {"enum": ["verified", "candidate", "unverified", "contradicted", "superseded"]},
+    "confidence": {"enum": ["high", "medium", "low"]},
+    "freshness": {"enum": ["current", "stale", "unknown"]},
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "source_uri", "source_path", "source_digest", "source_version", "source_commit", "capture_method", "captured_at", "extractor", "extractor_version", "summary"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1}, "kind": {"type": "string", "minLength": 1},
+        "source_uri": {"type": "string", "minLength": 1}, "source_path": {"type": "string"},
+        "source_digest": {"type": "string"}, "source_version": {"type": "string"}, "source_commit": {"type": "string"},
+        "capture_method": {"type": "string"}, "captured_at": {"type": "string"}, "extractor": {"type": "string"},
+        "extractor_version": {"type": "string"}, "summary": {"type": "string"}
+      }
+    },
+    "node": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "graph_kind", "id", "namespace", "type", "label", "aliases", "locator", "properties", "verification_status", "confidence", "freshness", "evidence_refs", "source_refs", "claim_refs", "observed_at", "valid_from", "valid_to", "superseded_by", "revision"],
+      "properties": {
+        "schema_version": {"const": "wuyong-graph-ir/v1"}, "graph_kind": {"$ref": "#/$defs/graphKind"},
+        "id": {"type": "string", "minLength": 1}, "namespace": {"type": "string", "minLength": 1},
+        "type": {"type": "string", "minLength": 1}, "label": {"type": "string"},
+        "aliases": {"$ref": "#/$defs/stringArray"}, "locator": {"type": "string"}, "properties": {"type": "object"},
+        "verification_status": {"$ref": "#/$defs/verificationStatus"}, "confidence": {"$ref": "#/$defs/confidence"},
+        "freshness": {"$ref": "#/$defs/freshness"}, "evidence_refs": {"$ref": "#/$defs/stringArray"},
+        "source_refs": {"$ref": "#/$defs/stringArray"}, "claim_refs": {"$ref": "#/$defs/stringArray"},
+        "observed_at": {"type": "string"}, "valid_from": {"type": "string"}, "valid_to": {"type": "string"},
+        "superseded_by": {"type": "string"}, "revision": {"type": "integer", "minimum": 0}
+      }
+    },
+    "edge": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "graph_kind", "id", "namespace", "type", "label", "aliases", "locator", "properties", "verification_status", "confidence", "freshness", "evidence_refs", "source_refs", "claim_refs", "observed_at", "valid_from", "valid_to", "superseded_by", "revision", "source_id", "target_id"],
+      "properties": {
+        "schema_version": {"const": "wuyong-graph-ir/v1"}, "graph_kind": {"$ref": "#/$defs/graphKind"},
+        "id": {"type": "string", "minLength": 1}, "namespace": {"type": "string", "minLength": 1},
+        "type": {"type": "string", "minLength": 1}, "label": {"type": "string"},
+        "aliases": {"$ref": "#/$defs/stringArray"}, "locator": {"type": "string"}, "properties": {"type": "object"},
+        "verification_status": {"$ref": "#/$defs/verificationStatus"}, "confidence": {"$ref": "#/$defs/confidence"},
+        "freshness": {"$ref": "#/$defs/freshness"}, "evidence_refs": {"$ref": "#/$defs/stringArray"},
+        "source_refs": {"$ref": "#/$defs/stringArray"}, "claim_refs": {"$ref": "#/$defs/stringArray"},
+        "observed_at": {"type": "string"}, "valid_from": {"type": "string"}, "valid_to": {"type": "string"},
+        "superseded_by": {"type": "string"}, "revision": {"type": "integer", "minimum": 0},
+        "source_id": {"type": "string", "minLength": 1}, "target_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "supersede": {
+      "type": "object", "additionalProperties": false, "required": ["id", "superseded_by"],
+      "properties": {"id": {"type": "string", "minLength": 1}, "superseded_by": {"type": "string"}}
+    },
+    "graph_changeset": {
+      "type": "object", "additionalProperties": false,
+      "required": ["changeset_id", "graph_id", "base_revision", "new_revision", "add_nodes", "update_nodes", "supersede_nodes", "remove_nodes", "add_edges", "update_edges", "supersede_edges", "remove_edges", "evidence_refs", "created_at", "author"],
+      "properties": {
+        "changeset_id": {"type": "string", "minLength": 1}, "graph_id": {"type": "string", "minLength": 1},
+        "base_revision": {"type": "integer", "minimum": 0}, "new_revision": {"type": "integer", "minimum": 1},
+        "add_nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+        "update_nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+        "supersede_nodes": {"type": "array", "items": {"$ref": "#/$defs/supersede"}},
+        "remove_nodes": {"$ref": "#/$defs/stringArray"},
+        "add_edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+        "update_edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+        "supersede_edges": {"type": "array", "items": {"$ref": "#/$defs/supersede"}},
+        "remove_edges": {"$ref": "#/$defs/stringArray"}, "evidence_refs": {"$ref": "#/$defs/stringArray"},
+        "created_at": {"type": "string"}, "author": {"type": "string"}
+      }
+    }
+  }
+}

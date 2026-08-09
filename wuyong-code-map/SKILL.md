@@ -9,6 +9,11 @@ description: 确定性代码地图：建立跨层影响、业务行为、架构�
 
 `wuyong-code-map` 是通用领域能力，不绑定具体项目，也不接管 workflow、任务 lifecycle、代码评审或 Verification Gate。它提供 code-map schema、边界受控扫描、静态图谱构建、deterministic impact query、证据与置信度治理。
 
+跨 Code Map / Business Map 的当前机器合同是内部 component `wuyong-graph-ir/v1`，由
+`../wuyong-task-wizard/internal-runtime/graph-ir/` 单点实现。它不改变 legacy Code Map
+V0.2 / V0.4 / V0.5 / V0.6 的格式版本含义。Code Map 通过
+`scripts/unified_graph_adapter.py` 双向适配，不能复制共享 validator 或把 projection 当事实源。
+
 用户明确要求生成、更新或分析当前项目代码地图时，该任务已经授权读取当前仓库并写入项目内 `.code-map`。`allowed_paths` 是可选扫描过滤器而不是写入 ACL；仓库外目标、明确 `no_touch`、readonly 或 freeze 仍是硬边界。
 
 ## 核心对象与可信度
@@ -48,6 +53,7 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 - `graph_review.py`、`code_map_freshness_gate.py`：检查引用、证据、置信度、边界与新鲜度；
 - `code_map_update.py`、`diff_overlay.py`：生成增量更新计划与 changed-node 候选；
 - `export_explorer_data.py`、`guided_tour.py`、`build_share_pack.py`：从显式图谱生成只读投影。
+- `unified_graph_adapter.py`、`python_ast_graph_extractor.py`：消费 `wuyong-graph-ir/v1`，提供 legacy 双向映射、确定性 query 与 Python AST / regex candidate extractor。
 
 `impact` / `behavior` 必须是 deterministic impact query：输入固定图谱与参数时，节点遍历、深度、方向、evidence links 与 gaps 可复算。查询结果仍须结合当前源码、测试与运行证据解释。
 
@@ -97,5 +103,6 @@ residual_risks:
 python3 wuyong-code-map/scripts/code_map.py validate --input wuyong-code-map/selftests/合成代码地图示例.json --format json
 python3 scripts/run_code_map_full_flow_selftest.py
 python3 scripts/run_code_map_review_update_diff_selftest.py
+python3 wuyong-code-map/scripts/unified_graph_selftest.py
 bash wuyong-code-map/scripts/self-test.sh
 ```

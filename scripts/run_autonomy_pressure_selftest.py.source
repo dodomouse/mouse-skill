@@ -192,6 +192,21 @@ def record(
 
 
 def scope_pressure(scope: Any, root: Path, evidence: dict[str, Any]) -> None:
+    def failure_evidence(source: str, target: str, command_id: str) -> tuple[str, dict[str, Any]]:
+        entry = {
+            "kind": "test_failure",
+            "source": source,
+            "target": target,
+            "status": "current",
+            "command": ["synthetic-test", command_id],
+            "returncode": 1,
+            "oracle": {"status": "fail"},
+        }
+        digest = "sha256:" + hashlib.sha256(
+            json.dumps(entry, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        return digest, entry
+
     repository = root / "scope-repository"
     sessions = root / "scope-sessions"
     init_repository(repository, {"src/a.py": "value = 1\n"})
@@ -214,15 +229,18 @@ def scope_pressure(scope: Any, root: Path, evidence: dict[str, Any]) -> None:
         path = repository / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+    helper_digest, helper_entry = failure_evidence("src/a.py", "src/helper.py", "helper")
+    model_digest, model_entry = failure_evidence("src/a.py", "src/model.py", "model")
     dirty = scope.audit_diff(
         session["scope_session_id"],
         claimed_changed_files=[],
         change_scope_map=[
             {"file": "src/a.py", "reason": "requested_change"},
-            {"file": "src/helper.py", "reason": "required_support", "rationale": "bug fix helper"},
-            {"file": "src/model.py", "reason": "required_support", "rationale": "shared behavior state"},
+            {"file": "src/helper.py", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": helper_digest}},
+            {"file": "src/model.py", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": model_digest}},
             {"file": "tests/test_a.py", "reason": "test_or_verification_support"},
         ],
+        support_evidence_catalog={helper_digest: helper_entry, model_digest: model_entry},
         session_root=sessions,
     )
     assert dirty["status"] == "in_scope", dirty
@@ -255,14 +273,17 @@ def scope_pressure(scope: Any, root: Path, evidence: dict[str, Any]) -> None:
         path = support_repository / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+    header_digest, header_entry = failure_evidence("src/a.cpp", "include/b.h", "header")
+    implementation_digest, implementation_entry = failure_evidence("src/a.cpp", "src/c.cpp", "implementation")
     expanded = scope.audit_diff(
         support_session["scope_session_id"],
         change_scope_map=[
             {"file": "src/a.cpp", "reason": "requested_change"},
-            {"file": "include/b.h", "reason": "required_support", "rationale": "public declaration"},
-            {"file": "src/c.cpp", "reason": "required_support", "rationale": "call-chain implementation"},
+            {"file": "include/b.h", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.cpp", "evidence_digest": header_digest}},
+            {"file": "src/c.cpp", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.cpp", "evidence_digest": implementation_digest}},
             {"file": "tests/test_a.cpp", "reason": "test_or_verification_support"},
         ],
+        support_evidence_catalog={header_digest: header_entry, implementation_digest: implementation_entry},
         session_root=support_sessions,
     )
     assert expanded["status"] == "in_scope", expanded

@@ -86,6 +86,12 @@ source 是出处，claim 是可审查陈述，ontology 定义类型与关系，k
 - 未经业务、硬件、环境或集成验证的结论进入验证缺口；
 - TODO、stub、mock、fixture 与销售表达不能伪装成正式能力或技术事实。
 
+跨 Code Map、Business Map 与其他领域交换关系时使用 internal Runtime 的 canonical Unified Graph IR。
+它只承载可验证的关系投影，不成为新的 source/claim authority：Business source registry 与 claim map
+仍是业务事实链。Business identity、alias、`same_as`、identity conflict、temporal interval 和
+cross-domain bridge 必须保留可解析 evidence；alias 重名或冲突不得按 recency 自动合并。静态代码
+bridge 仍保持 `static_code_evidence`，不能提升为 runtime/business verified。
+
 ## 任务与流程
 
 适用 task 包括 kb bootstrap、public/internal source ingest、code/system evidence translation、claim/source review、ontology update、graph build/validate、document generation、verification-gap review、external-entity review、quality audit 与 index rebuild。
@@ -98,6 +104,8 @@ source 是出处，claim 是可审查陈述，ontology 定义类型与关系，k
 4. Evidence translation：区分公开、内部、代码静态、系统运行、业务与环境证据。
 5. Ontology/page：先审 schema，再生成或更新解释层；页面中的确定陈述必须可追溯。
 6. Graph build：从 source、claim、page、ontology 与 index 派生 nodes/edges/manifest。
+   需要跨领域交换时由 Business adapter 投影到 Unified Graph IR；legacy business graph round-trip
+   保留原始字段与 identity provenance。
 7. Graph validate：检查 JSONL、类型、引用、来源追溯、权限边界与 manifest 覆盖。
 8. Document/output：列出 sources、claims、review_required、excluded content 与验证缺口。
 9. Result validation：运行 source/claim/graph validator，按真实结果给出 `pass|partial|blocked|unverified`、证据链接和 residual risk。

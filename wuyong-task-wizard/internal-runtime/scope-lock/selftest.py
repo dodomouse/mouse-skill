@@ -64,6 +64,22 @@ def contract() -> dict:
     }
 
 
+def canonical_update(session: dict, **extra) -> dict:
+    result = json.loads(json.dumps(session["scope_contract"]))
+    result.update(extra)
+    return result
+
+
+def catalog_entry(target: str) -> tuple[str, dict]:
+    entry = {"kind": "test_failure", "status": "current", "command": ["pytest", target], "source": "src/a.py", "target": target, "returncode": 1, "oracle": {"type": "exit_code", "status": "fail"}}
+    return "sha256:" + hashlib.sha256(guard.stable_json(entry).encode("utf-8")).hexdigest(), entry
+
+
+def acceptance_pass() -> tuple[str, dict]:
+    entry = {"status": "current", "command": ["pytest", "tests"], "source": "src/a.py", "returncode": 0, "oracle": {"type": "exit_code", "status": "pass"}}
+    return "sha256:" + hashlib.sha256(guard.stable_json(entry).encode("utf-8")).hexdigest(), entry
+
+
 def legacy_payload(session: dict) -> dict:
     repository_root = Path(session["repository_root"])
     baseline = {
@@ -112,9 +128,15 @@ def legacy_payload(session: dict) -> dict:
                 "patch_atoms": {},
             }
     baseline["file_states"] = legacy_states
+    kernel = session["scope_contract"]["task_scope_kernel"]
     legacy_contract = {
-        **session["scope_contract"],
         "scope_semantics_version": 2,
+        "primary_goal": kernel["primary_goal"], "primary_output": kernel["primary_output"],
+        "acceptance": kernel["user_acceptance"], "out_of_scope": kernel["non_goals"],
+        "constraints": kernel["user_constraints"], "no_touch": kernel["explicit_no_touch"],
+        "expected_write_paths": session["scope_contract"]["expected_write_paths"],
+        "expected_write_roots": session["scope_contract"]["expected_write_roots"],
+        "excluded_write_paths": session["scope_contract"]["excluded_write_paths"],
         "authorized_dirty_files": [],
         "authorized_dirty_file_reason": {},
         "authorized_scope_expansions": [],
@@ -189,7 +211,7 @@ def main() -> int:
         updated = guard.update_session(
             current["scope_session_id"],
             {
-                "updated_scope_contract": contract(),
+                "updated_scope_contract": canonical_update(current),
                 "reconciled_baseline_branch": "main",
             },
             session_root=sessions,
@@ -214,23 +236,26 @@ def main() -> int:
             problems.append("tampered legacy Scope Session was accepted")
 
     # Case B: necessary supporting files are final evidence, not pre-write ACL.
-    expanded = guard.evaluate_scope_lock(
-        {
-            **contract(),
-            "actual_changed_files": [
-                "src/a.py",
-                "src/b.py",
-                "include/c.h",
-                "tests/test_a.py",
-            ],
-            "claimed_changed_files": ["src/a.py"],
-            "change_scope_map": [
-                {"file": "src/b.py", "reason": "required_support", "rationale": "call chain"},
-                {"file": "include/c.h", "reason": "required_support", "rationale": "public declaration"},
-                {"file": "tests/test_a.py", "reason": "test_or_verification_support"},
-            ],
-        }
-    )
+    with tempfile.TemporaryDirectory(prefix="scope-support-selftest-") as temp:
+        support_repo = Path(temp) / "repo"
+        repository(support_repo)
+        write(support_repo / "src" / "b.py", "support = True\n")
+        write(support_repo / "include" / "c.h", "declaration\n")
+        first_digest, first_entry = catalog_entry("src/b.py")
+        second_digest, second_entry = catalog_entry("include/c.h")
+        expanded = guard.evaluate_scope_lock(
+            {
+                **contract(), "repository_root": str(support_repo),
+                "actual_changed_files": ["src/a.py", "src/b.py", "include/c.h", "tests/test_a.py"],
+                "claimed_changed_files": ["src/a.py"],
+                "support_evidence_catalog": {first_digest: first_entry, second_digest: second_entry},
+                "change_scope_map": [
+                    {"file": "src/b.py", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": first_digest}},
+                    {"file": "include/c.h", "reason": "required_support", "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": second_digest}},
+                    {"file": "tests/test_a.py", "reason": "test_or_verification_support"},
+                ],
+            }
+        )
     if expanded.get("status") != "in_scope":
         problems.append("necessary supporting files were treated as authorization expansion")
     if expanded.get("changed_file_claim_matches") is not False:
@@ -332,6 +357,16 @@ def main() -> int:
         expiring_record["active_write_leases"][0]["expires_at"] = (
             "2000-01-01T00:00:00Z"
         )
+        index_path = (
+            sessions
+            / "repository-write-index"
+            / f"{expiring['repository_identity_sha256']}.json"
+        )
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        for indexed_lease in index["leases"]:
+            if indexed_lease.get("scope_session_id") == expiring["scope_session_id"]:
+                indexed_lease["expires_at"] = "2000-01-01T00:00:00Z"
+        guard.git_scope._write_active_write_index(index_path, index)
         guard.git_scope.update_scope_session(expiring_record, sessions)
         after_expiry = guard.register_active_writes(
             successor["scope_session_id"],
@@ -382,6 +417,7 @@ def main() -> int:
         write(repo / "src" / "support.py", "support = True\n")
         run_git(repo, "add", ".")
         run_git(repo, "commit", "-m", "task commit")
+        support_digest, support_entry = catalog_entry("src/support.py")
         head_audit = guard.audit_diff(
             second["scope_session_id"],
             change_scope_map=[
@@ -390,8 +426,10 @@ def main() -> int:
                     "file": "src/support.py",
                     "reason": "required_support",
                     "rationale": "same-task call-chain support committed on the baseline branch",
+                    "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": support_digest},
                 },
             ],
+            support_evidence_catalog={support_digest: support_entry},
             session_root=sessions,
         )
         if head_audit.get("status") != "in_scope" or head_audit.get("head_reconciled") is not True:
@@ -400,7 +438,9 @@ def main() -> int:
             problems.append("committed supporting file was absent from actual diff")
 
         mutable = guard.create_session(repo, contract(), session_root=sessions)
-        updated_contract = {**contract(), "expected_write_paths": ["src/a.py", "src/support.py"]}
+        updated_contract = canonical_update(
+            mutable, expected_write_paths=["src/a.py", "src/support.py"]
+        )
         updated = guard.update_session(
             mutable["scope_session_id"],
             updated_contract,
@@ -429,6 +469,8 @@ def main() -> int:
         else:
             if active_after_block.get("baseline_head_sha") != final_lifecycle.get("baseline_head_sha"):
                 problems.append("blocked final audit replaced the task-start baseline")
+        final_support_digest, final_support_entry = catalog_entry("src/final-lifecycle.py")
+        final_pass_digest, final_pass_entry = acceptance_pass()
         passed_final = guard.audit_diff(
             final_lifecycle["scope_session_id"],
             change_scope_map=[
@@ -436,8 +478,16 @@ def main() -> int:
                     "file": "src/final-lifecycle.py",
                     "reason": "required_support",
                     "rationale": "final lifecycle regression support",
+                    "support_evidence": {"kind": "test_failure", "source": "src/a.py", "evidence_digest": final_support_digest},
                 }
             ],
+            support_evidence_catalog={
+                final_support_digest: final_support_entry,
+                final_pass_digest: final_pass_entry,
+            },
+            acceptance_evidence=[{"acceptance_id": "A1", "evidence_digest": final_pass_digest}],
+            verification_status="pass",
+            completion_result="behavior fixed",
             phase="final",
             session_root=sessions,
         )

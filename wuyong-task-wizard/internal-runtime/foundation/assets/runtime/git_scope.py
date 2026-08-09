@@ -447,8 +447,13 @@ def _hard_boundary_patterns(scope_contract: Mapping[str, Any] | None) -> list[st
     if not isinstance(scope_contract, Mapping):
         return []
     result: list[str] = []
-    for field in ("no_touch", "excluded_write_paths"):
-        raw = scope_contract.get(field) or []
+    kernel = scope_contract.get("task_scope_kernel")
+    canonical_no_touch = (
+        kernel.get("explicit_no_touch")
+        if isinstance(kernel, Mapping)
+        else scope_contract.get("no_touch")
+    )
+    for raw in (canonical_no_touch or [], scope_contract.get("excluded_write_paths") or []):
         if not isinstance(raw, list):
             continue
         for item in raw:
@@ -1033,8 +1038,57 @@ def _validate_session_invariants(
     if not isinstance(baseline, Mapping) or not isinstance(contract, Mapping):
         raise GitScopeError("scope session is incomplete")
     _validate_scope_baseline_shape(baseline)
-    if contract.get("scope_semantics_version") != 3:
+    semantics_version = contract.get("scope_semantics_version")
+    if semantics_version not in {3, 4}:
         raise GitScopeError("scope contract semantics version is invalid")
+    if semantics_version == 4:
+        kernel = contract.get("task_scope_kernel")
+        required_kernel = {
+            "primary_goal",
+            "primary_output",
+            "user_acceptance",
+            "non_goals",
+            "user_constraints",
+            "explicit_no_touch",
+            "kernel_sha256",
+        }
+        if not isinstance(kernel, Mapping) or set(kernel) != required_kernel:
+            raise GitScopeError("task scope kernel is invalid")
+        kernel_payload = {key: kernel[key] for key in required_kernel - {"kernel_sha256"}}
+        if kernel.get("kernel_sha256") != "sha256:" + sha256_value(kernel_payload):
+            raise GitScopeError("task scope kernel hash mismatch")
+        derived = contract.get("derived_acceptance")
+        if not isinstance(derived, list):
+            raise GitScopeError("derived acceptance is invalid")
+        derived_ids: set[str] = set()
+        user_ids = {
+            item.get("id") for item in kernel.get("user_acceptance", [])
+            if isinstance(item, Mapping)
+        }
+        for item in derived:
+            if not isinstance(item, Mapping) or set(item) != {"id", "criterion", "derived_from"}:
+                raise GitScopeError("derived acceptance is invalid")
+            identifier = str(item.get("id") or "").strip()
+            criterion = str(item.get("criterion") or "").strip()
+            source = str(item.get("derived_from") or "").strip()
+            if not identifier or not criterion or not source or identifier in derived_ids or identifier in user_ids:
+                raise GitScopeError("derived acceptance is invalid")
+            if not (source.startswith("user_acceptance:") or source.startswith("evidence:sha256:")):
+                raise GitScopeError("derived acceptance source is invalid")
+            derived_ids.add(identifier)
+        findings = contract.get("follow_up_findings")
+        if not isinstance(findings, list):
+            raise GitScopeError("follow-up findings are invalid")
+        finding_ids: set[str] = set()
+        for item in findings:
+            if not isinstance(item, Mapping) or not {"id", "summary"} <= set(item) or set(item) - {
+                "id", "summary", "evidence_ref"
+            }:
+                raise GitScopeError("follow-up findings are invalid")
+            identifier = str(item.get("id") or "").strip()
+            if not identifier or not str(item.get("summary") or "").strip() or identifier in finding_ids:
+                raise GitScopeError("follow-up findings are invalid")
+            finding_ids.add(identifier)
     repository_value = str(payload.get("repository_root") or "").strip()
     if not repository_value:
         raise GitScopeError("scope session repository is missing")
@@ -1350,12 +1404,17 @@ def update_scope_session(
     root: Path | None = None,
     *,
     reconciled_baseline_branch: str = "",
+    allow_closed_follow_up: bool = False,
 ) -> None:
     session_id = str(session.get("scope_session_id") or "")
     path = _session_path(session_id, root)
     expected = session.get("session_integrity_sha256")
     with _session_lock(path):
-        current = load_scope_session(session_id, root)
+        current = load_scope_session(
+            session_id, root, require_active=not allow_closed_follow_up
+        )
+        if allow_closed_follow_up and current.get("status") != "closed":
+            raise GitScopeError("follow-up update requires a closed Scope Session")
         if expected != current.get("session_integrity_sha256"):
             raise GitScopeError("scope session concurrent update detected")
         updated = dict(session)

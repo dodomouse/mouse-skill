@@ -10,9 +10,11 @@ user goal.  It never asks for dirty-file, path, or expansion authorization.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import sys
 from typing import Any, Mapping
 import unicodedata
@@ -28,6 +30,23 @@ ALLOWED_REASONS = {
 LEGACY_REASON_MAP = {
     "test_for_requested_behavior": "test_or_verification_support",
 }
+SUPPORT_EVIDENCE_KINDS = {
+    "code_reference",
+    "compiler_error",
+    "test_failure",
+    "runtime_trace",
+    "schema_dependency",
+    "graph_edge",
+    "generated_dependency",
+}
+COMMAND_EVIDENCE_KINDS = {"compiler_error", "test_failure", "runtime_trace"}
+LIVE_SOURCE_EVIDENCE_KINDS = {
+    "code_reference",
+    "schema_dependency",
+    "generated_dependency",
+}
+SHA256_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
+SOURCE_LINE_PATTERN = re.compile(r"^(?P<path>.+?)(?:#L|:)(?P<line>[1-9][0-9]*)$")
 
 
 class ScopeGuardError(ValueError):
@@ -107,10 +126,10 @@ def _normalize_roots(value: Any, *, case_sensitive: bool) -> list[dict[str, Any]
     return result
 
 
-def _normalize_acceptance(value: Any) -> list[dict[str, str]]:
+def _normalize_acceptance(value: Any, field: str) -> list[dict[str, str]]:
     result: list[dict[str, str]] = []
     seen: set[str] = set()
-    for index, item in enumerate(_list(value, "acceptance")):
+    for index, item in enumerate(_list(value, field)):
         if isinstance(item, str):
             identifier = f"A{index + 1}"
             text = item.strip()
@@ -118,12 +137,171 @@ def _normalize_acceptance(value: Any) -> list[dict[str, str]]:
             identifier = _text(item.get("id")) or f"A{index + 1}"
             text = _text(item.get("criterion")) or _text(item.get("text")) or identifier
         else:
-            raise ScopeGuardError(f"acceptance[{index}] is invalid")
+            raise ScopeGuardError(f"{field}[{index}] is invalid")
         if not text or identifier in seen:
-            raise ScopeGuardError("acceptance must contain unique non-empty items")
+            raise ScopeGuardError(f"{field} must contain unique non-empty items")
         seen.add(identifier)
         result.append({"id": identifier, "criterion": text})
     return result
+
+
+def _normalize_derived_acceptance(value: Any) -> list[dict[str, str]]:
+    result: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for index, item in enumerate(_list(value, "derived_acceptance")):
+        if not isinstance(item, Mapping) or set(item) != {"id", "criterion", "derived_from"}:
+            raise ScopeGuardError(
+                f"derived_acceptance[{index}] must contain id, criterion, and derived_from"
+            )
+        identifier = _text(item.get("id"))
+        criterion = _text(item.get("criterion"))
+        derived_from = _text(item.get("derived_from"))
+        if not identifier or not criterion or not derived_from or identifier in seen:
+            raise ScopeGuardError("derived_acceptance must contain unique non-empty items")
+        seen.add(identifier)
+        result.append(
+            {"id": identifier, "criterion": criterion, "derived_from": derived_from}
+        )
+    return result
+
+
+def _normalize_follow_up_findings(value: Any) -> list[dict[str, str]]:
+    result: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for index, item in enumerate(_list(value, "follow_up_findings")):
+        if not isinstance(item, Mapping) or not {"id", "summary"} <= set(item) or set(item) - {
+            "id", "summary", "evidence_ref"
+        }:
+            raise ScopeGuardError(f"follow_up_findings[{index}] is invalid")
+        identifier = _text(item.get("id"))
+        summary = _text(item.get("summary"))
+        evidence_ref = _text(item.get("evidence_ref"))
+        if not identifier or not summary or identifier in seen:
+            raise ScopeGuardError("follow_up_findings must contain unique non-empty items")
+        seen.add(identifier)
+        normalized = {"id": identifier, "summary": summary}
+        if evidence_ref:
+            normalized["evidence_ref"] = evidence_ref
+        result.append(normalized)
+    return result
+
+
+def _normalize_text_items(value: Any, field: str) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for index, item in enumerate(_list(value, field)):
+        text = _text(item)
+        if not text or text in seen:
+            raise ScopeGuardError(f"{field}[{index}] must be a unique non-empty string")
+        seen.add(text)
+        result.append(text)
+    return result
+
+
+def _kernel_payload(value: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "primary_goal": value["primary_goal"],
+        "primary_output": value["primary_output"],
+        "user_acceptance": value["user_acceptance"],
+        "non_goals": value["non_goals"],
+        "user_constraints": value["user_constraints"],
+        "explicit_no_touch": value["explicit_no_touch"],
+    }
+
+
+def _with_kernel_hash(value: Mapping[str, Any]) -> dict[str, Any]:
+    payload = _kernel_payload(value)
+    return {**payload, "kernel_sha256": "sha256:" + hashlib.sha256(
+        stable_json(payload).encode("utf-8")
+    ).hexdigest()}
+
+
+def _normalize_task_scope_kernel(
+    contract: Mapping[str, Any],
+    *,
+    case_sensitive: bool,
+    allow_legacy_input: bool,
+) -> dict[str, Any]:
+    raw = contract.get("task_scope_kernel")
+    if isinstance(raw, Mapping):
+        required = {
+            "primary_goal",
+            "primary_output",
+            "user_acceptance",
+            "non_goals",
+            "user_constraints",
+            "explicit_no_touch",
+            "kernel_sha256",
+        }
+        if set(raw) != required:
+            raise ScopeGuardError("task_scope_kernel must contain exactly the canonical fields")
+        goal = _text(raw.get("primary_goal"))
+        if not goal:
+            raise ScopeGuardError("task_scope_kernel.primary_goal is required")
+        primary_output = _text(raw.get("primary_output"))
+        if not primary_output:
+            raise ScopeGuardError("task_scope_kernel.primary_output is required")
+        kernel = {
+            "primary_goal": goal,
+            "primary_output": primary_output,
+            "user_acceptance": _normalize_acceptance(
+                raw.get("user_acceptance"), "task_scope_kernel.user_acceptance"
+            ),
+            "non_goals": _normalize_text_items(
+                raw.get("non_goals"), "task_scope_kernel.non_goals"
+            ),
+            "user_constraints": _normalize_text_items(
+                raw.get("user_constraints"), "task_scope_kernel.user_constraints"
+            ),
+            "explicit_no_touch": _normalize_paths(
+                raw.get("explicit_no_touch"),
+                "task_scope_kernel.explicit_no_touch",
+                case_sensitive=case_sensitive,
+            ),
+        }
+        canonical = _with_kernel_hash(kernel)
+        if raw.get("kernel_sha256") != canonical["kernel_sha256"]:
+            raise ScopeGuardError("task_scope_kernel hash mismatch")
+        return canonical
+    if raw is not None:
+        raise ScopeGuardError("task_scope_kernel must be an object")
+    if not allow_legacy_input:
+        raise ScopeGuardError("updated scope contract requires task_scope_kernel")
+
+    goal = _text(contract.get("primary_goal"))
+    if not goal:
+        raise ScopeGuardError("primary_goal is required")
+    non_goals = contract.get("non_goals")
+    legacy_non_goals = contract.get("out_of_scope")
+    if non_goals is not None and legacy_non_goals is not None:
+        canonical_non_goals = _normalize_text_items(non_goals, "non_goals")
+        compatibility_non_goals = _normalize_text_items(legacy_non_goals, "out_of_scope")
+        if canonical_non_goals != compatibility_non_goals:
+            raise ScopeGuardError("non_goals and out_of_scope compatibility input disagree")
+    else:
+        canonical_non_goals = _normalize_text_items(
+            non_goals if non_goals is not None else legacy_non_goals,
+            "non_goals",
+        )
+    kernel = {
+        "primary_goal": goal,
+        "primary_output": _text(contract.get("primary_output")) or goal,
+        "user_acceptance": _normalize_acceptance(
+            contract.get("user_acceptance", contract.get("acceptance")),
+            "user_acceptance",
+        ),
+        "non_goals": canonical_non_goals,
+        "user_constraints": _normalize_text_items(
+            contract.get("user_constraints", contract.get("constraints")),
+            "user_constraints",
+        ),
+        "explicit_no_touch": _normalize_paths(
+            contract.get("explicit_no_touch", contract.get("no_touch")),
+            "explicit_no_touch",
+            case_sensitive=case_sensitive,
+        ),
+    }
+    return _with_kernel_hash(kernel)
 
 
 def _normalize_contract(
@@ -131,21 +309,64 @@ def _normalize_contract(
     contract: Mapping[str, Any],
     *,
     case_sensitive: bool | None = None,
+    allow_legacy_input: bool = True,
+    immutable_kernel: Mapping[str, Any] | None = None,
+    immutable_derived_acceptance: list[Mapping[str, Any]] | None = None,
+    immutable_follow_up_findings: list[Mapping[str, Any]] | None = None,
+    evidence_catalog: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     if not isinstance(contract, Mapping):
         raise ScopeGuardError("scope contract must be an object")
-    goal = _text(contract.get("primary_goal"))
-    if not goal:
-        raise ScopeGuardError("primary_goal is required")
     sensitive = (
         git_scope.repository_case_sensitive(repository_root)
         if case_sensitive is None
         else case_sensitive
     )
+    kernel = _normalize_task_scope_kernel(
+        contract, case_sensitive=sensitive, allow_legacy_input=allow_legacy_input
+    )
+    if immutable_kernel is not None and kernel != dict(immutable_kernel):
+        raise ScopeGuardError("task_scope_kernel is immutable")
+    user_acceptance = kernel["user_acceptance"]
+    derived_acceptance = _normalize_derived_acceptance(contract.get("derived_acceptance"))
+    user_ids = {item["id"] for item in user_acceptance}
+    derived_ids = {item["id"] for item in derived_acceptance}
+    if user_ids & derived_ids:
+        raise ScopeGuardError("derived_acceptance ids must not shadow user_acceptance")
+    prior_derived = [dict(item) for item in (immutable_derived_acceptance or [])]
+    if derived_acceptance[: len(prior_derived)] != prior_derived:
+        raise ScopeGuardError("derived_acceptance is append-only")
+    if immutable_derived_acceptance is not None and len(derived_acceptance) < len(prior_derived):
+        raise ScopeGuardError("derived_acceptance is append-only")
+    catalog = evidence_catalog or {}
+    for item in derived_acceptance[len(prior_derived) :]:
+        source = item["derived_from"]
+        if source.startswith("user_acceptance:"):
+            if source.removeprefix("user_acceptance:") not in user_ids:
+                raise ScopeGuardError("derived_acceptance references unknown user acceptance")
+        elif source.startswith("evidence:"):
+            digest = source.removeprefix("evidence:")
+            entry = catalog.get(digest)
+            if not SHA256_PATTERN.fullmatch(digest) or not isinstance(entry, Mapping):
+                raise ScopeGuardError("derived_acceptance references unavailable live evidence")
+            if _stable_digest(entry) != digest or entry.get("status") != "current":
+                raise ScopeGuardError("derived_acceptance evidence is stale or corrupt")
+            _live_source(repository_root, entry.get("source"), require_line=False)
+        else:
+            raise ScopeGuardError(
+                "derived_acceptance.derived_from must reference user_acceptance:<id> or evidence:<digest>"
+            )
+    follow_up_findings = _normalize_follow_up_findings(contract.get("follow_up_findings"))
+    prior_findings = [dict(item) for item in (immutable_follow_up_findings or [])]
+    if follow_up_findings[: len(prior_findings)] != prior_findings or len(
+        follow_up_findings
+    ) < len(prior_findings):
+        raise ScopeGuardError("follow_up_findings is append-only")
     normalized: dict[str, Any] = {
-        "scope_semantics_version": 3,
-        "primary_goal": goal,
-        "acceptance": _normalize_acceptance(contract.get("acceptance") or []),
+        "scope_semantics_version": 4,
+        "task_scope_kernel": kernel,
+        "derived_acceptance": derived_acceptance,
+        "follow_up_findings": follow_up_findings,
         "expected_write_paths": _normalize_paths(
             contract.get("expected_write_paths") or [],
             "expected_write_paths",
@@ -155,23 +376,15 @@ def _normalize_contract(
             contract.get("expected_write_roots") or [],
             case_sensitive=sensitive,
         ),
-        "no_touch": _normalize_paths(
-            contract.get("no_touch") or [], "no_touch", case_sensitive=sensitive
-        ),
         "excluded_write_paths": _normalize_paths(
             contract.get("excluded_write_paths") or [],
             "excluded_write_paths",
             case_sensitive=sensitive,
         ),
     }
-    for field in ("primary_output", "in_scope", "out_of_scope", "constraints", "assumptions"):
-        if field == "primary_output":
-            text = _text(contract.get(field))
-            if text:
-                normalized[field] = text
-        elif field in contract:
-            values = [_text(item) for item in _list(contract.get(field), field)]
-            normalized[field] = [item for item in values if item]
+    for field in ("in_scope", "assumptions", "verification_plan", "supporting_change_hints"):
+        if field in contract:
+            normalized[field] = _normalize_text_items(contract.get(field), field)
     advisory = contract.get("advisory_metrics")
     if isinstance(advisory, Mapping):
         normalized["advisory_metrics"] = dict(advisory)
@@ -194,8 +407,395 @@ def _matches(path: str, patterns: list[str], *, case_sensitive: bool) -> bool:
     return False
 
 
-def _mapping_by_file(value: Any, *, case_sensitive: bool) -> dict[str, dict[str, Any]]:
+def _stable_digest(value: Mapping[str, Any]) -> str:
+    return "sha256:" + hashlib.sha256(stable_json(value).encode("utf-8")).hexdigest()
+
+
+def _live_source(
+    repository: Path,
+    locator: Any,
+    *,
+    require_line: bool,
+) -> tuple[str, Path]:
+    raw = _text(locator)
+    matched = SOURCE_LINE_PATTERN.fullmatch(raw)
+    if require_line and matched is None:
+        raise ScopeGuardError("code_reference source requires a repository path#L<line> locator")
+    raw_path = matched.group("path") if matched else raw
+    path = normalize_path(raw_path)
+    root = repository.resolve(strict=True)
+    target = (root / path).resolve(strict=True)
+    if not target.is_relative_to(root) or not target.is_file():
+        raise ScopeGuardError("support evidence source is not a live repository file")
+    if matched:
+        line_number = int(matched.group("line"))
+        with target.open("r", encoding="utf-8", errors="strict") as stream:
+            if not any(index == line_number for index, _ in enumerate(stream, 1)):
+                raise ScopeGuardError("support evidence source line does not exist")
+    return path, target
+
+
+def _validate_live_reference(source_file: Path, target: str, *, kind: str) -> None:
+    """Require the live source itself to name the claimed dependency target."""
+
+    text = source_file.read_text(encoding="utf-8", errors="strict")
+    normalized_target = target.replace("\\", "/")
+    target_path = Path(normalized_target)
+    candidates = {
+        normalized_target,
+        target_path.name,
+        target_path.stem,
+    }
+    if kind == "schema_dependency":
+        # Schema dependencies must be backed by an actual reference-bearing key,
+        # not merely an unrelated occurrence elsewhere in a JSON document.
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ScopeGuardError("schema_dependency source is not valid JSON") from exc
+
+        def referenced(value: Any) -> bool:
+            if isinstance(value, Mapping):
+                return any(
+                    (key in {"$ref", "ref", "schema", "target", "path"}
+                     and isinstance(child, str)
+                     and any(candidate in child.replace("\\", "/") for candidate in candidates))
+                    or referenced(child)
+                    for key, child in value.items()
+                )
+            if isinstance(value, list):
+                return any(referenced(child) for child in value)
+            return False
+
+        if referenced(parsed):
+            return
+    elif any(candidate and candidate in text.replace("\\", "/") for candidate in candidates):
+        return
+    raise ScopeGuardError("live support evidence source does not reference its target")
+
+
+def _normalize_catalog(value: Any) -> dict[str, Mapping[str, Any]]:
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ScopeGuardError("support_evidence_catalog must be an object")
+    result: dict[str, Mapping[str, Any]] = {}
+    for digest, entry in value.items():
+        if not isinstance(digest, str) or not SHA256_PATTERN.fullmatch(digest):
+            raise ScopeGuardError("support evidence catalog digest is invalid")
+        if not isinstance(entry, Mapping) or _stable_digest(entry) != digest:
+            raise ScopeGuardError("support evidence catalog entry digest mismatch")
+        result[digest] = entry
+    return result
+
+
+def _validated_acceptance_passes(
+    value: Any,
+    *,
+    catalog: Mapping[str, Mapping[str, Any]],
+    repository: Path,
+    acceptance_ids: set[str],
+) -> tuple[list[dict[str, str]], list[str]]:
+    result: list[dict[str, str]] = []
+    passed: set[str] = set()
+    for index, raw in enumerate(_list(value, "acceptance_evidence")):
+        if not isinstance(raw, Mapping) or set(raw) != {"acceptance_id", "evidence_digest"}:
+            raise ScopeGuardError(f"acceptance_evidence[{index}] is invalid")
+        acceptance_id = _text(raw.get("acceptance_id"))
+        digest = _text(raw.get("evidence_digest"))
+        entry = catalog.get(digest)
+        if acceptance_id not in acceptance_ids or entry is None:
+            raise ScopeGuardError("acceptance evidence identity is invalid")
+        if entry.get("status") != "current" or entry.get("returncode") != 0:
+            raise ScopeGuardError("acceptance evidence is stale or did not pass")
+        command = entry.get("command")
+        oracle = entry.get("oracle")
+        if not (
+            ((isinstance(command, str) and command.strip()) or (
+                isinstance(command, list)
+                and command
+                and all(isinstance(item, str) and item for item in command)
+            ))
+            and isinstance(oracle, Mapping)
+            and oracle.get("status") == "pass"
+        ):
+            raise ScopeGuardError("acceptance evidence requires a passing command oracle")
+        _live_source(repository, entry.get("source"), require_line=False)
+        if acceptance_id in passed:
+            raise ScopeGuardError("duplicate acceptance evidence")
+        passed.add(acceptance_id)
+        result.append({"acceptance_id": acceptance_id, "evidence_digest": digest})
+    return result, sorted(acceptance_ids - passed)
+
+
+def _validate_command_evidence(
+    evidence: Mapping[str, Any],
+    catalog: Mapping[str, Mapping[str, Any]],
+    repository: Path,
+    file: str,
+) -> dict[str, Any]:
+    digest = _text(evidence.get("evidence_digest"))
+    entry = catalog.get(digest)
+    if entry is None:
+        raise ScopeGuardError("command support evidence digest is not in the live catalog")
+    kind = _text(evidence.get("kind"))
+    if entry.get("kind") != kind or entry.get("status") != "current":
+        raise ScopeGuardError("command support evidence is stale or has the wrong kind")
+    if _text(entry.get("source")) != _text(evidence.get("source")):
+        raise ScopeGuardError("command support evidence source does not match its catalog entry")
+    if normalize_path(entry.get("target")) != file:
+        raise ScopeGuardError("command support evidence is not bound to the changed file")
+    command = entry.get("command")
+    if not (
+        (isinstance(command, str) and command.strip())
+        or (isinstance(command, list) and command and all(isinstance(item, str) and item for item in command))
+    ):
+        raise ScopeGuardError("command support evidence requires a real command")
+    if not isinstance(entry.get("returncode"), int) or not isinstance(entry.get("oracle"), Mapping):
+        raise ScopeGuardError("command support evidence requires returncode and oracle")
+    oracle_status = _text(entry.get("oracle", {}).get("status"))
+    if not oracle_status:
+        raise ScopeGuardError("command support evidence oracle status is missing")
+    _live_source(repository, entry.get("source"), require_line=False)
+    if kind in {"compiler_error", "test_failure"} and entry.get("returncode") == 0:
+        raise ScopeGuardError("failure support evidence must have a nonzero returncode")
+    if kind == "runtime_trace":
+        _live_source(repository, entry.get("trace_locator"), require_line=False)
+    return {**dict(evidence), "evidence_digest": digest, "validation_status": "authoritative"}
+
+
+def _load_graph_artifact(repository: Path, graph_ref: Mapping[str, Any]) -> tuple[dict[str, Any], Path]:
+    artifact_value = graph_ref.get("artifact_path")
+    if not artifact_value:
+        registry_path, registry_file = _live_source(
+            repository, graph_ref.get("registry_path"), require_line=False
+        )
+        registry = json.loads(registry_file.read_text(encoding="utf-8"))
+        if not isinstance(registry, Mapping):
+            raise ScopeGuardError("Graph IR registry is invalid")
+        artifact_value = registry.get(_text(graph_ref.get("graph_id")))
+        if isinstance(artifact_value, Mapping):
+            artifact_value = artifact_value.get("artifact_path")
+        if not artifact_value:
+            raise ScopeGuardError(f"Graph IR registry {registry_path} has no requested graph")
+    artifact_path, artifact_file = _live_source(repository, artifact_value, require_line=False)
+    payload = json.loads(artifact_file.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ScopeGuardError("Graph IR artifact is invalid")
+    return payload, artifact_file
+
+
+def _graph_ir_module_path() -> Path:
+    """Resolve the one Graph IR owner from canonical or deployed layout."""
+
+    runtime_file = Path(__file__).resolve()
+    candidates = [runtime_file.parents[1]]
+    if len(runtime_file.parents) > 3:
+        candidates.append(runtime_file.parents[3])
+    for internal_runtime in candidates:
+        if internal_runtime.name == "internal-runtime":
+            candidate = internal_runtime / "graph-ir" / "unified_graph_ir.py"
+            if candidate.is_file():
+                return candidate
+    raise ScopeGuardError("shared Graph IR validator is unavailable")
+
+
+def _validate_graph_evidence(
+    evidence: Mapping[str, Any],
+    repository: Path,
+    kernel: Mapping[str, Any],
+) -> dict[str, Any]:
+    graph_ref = evidence.get("graph_ref")
+    if not isinstance(graph_ref, Mapping):
+        raise ScopeGuardError("graph_edge support evidence requires graph_ref")
+    try:
+        graph, _ = _load_graph_artifact(repository, graph_ref)
+        module_path = _graph_ir_module_path()
+        spec = importlib.util.spec_from_file_location("wuyong_unified_graph_ir", module_path)
+        if spec is None or spec.loader is None:
+            raise ScopeGuardError("shared Graph IR validator cannot be loaded")
+        module = importlib.util.module_from_spec(spec)
+        previous_module = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            if previous_module is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = previous_module
+        issues = module.validate_graph(graph, strict=True)
+        if issues:
+            raise ScopeGuardError("Graph IR validation returned issues")
+        if graph.get("graph_id") != graph_ref.get("graph_id") or graph.get("revision") != graph_ref.get("graph_revision"):
+            raise ScopeGuardError("Graph IR reference revision is stale")
+        edge = next((item for item in graph.get("edges") or [] if item.get("id") == graph_ref.get("edge_id")), None)
+        if not isinstance(edge, Mapping):
+            raise ScopeGuardError("Graph IR edge is missing")
+        source_id = _text(graph_ref.get("source_id"))
+        target_id = _text(graph_ref.get("target_id"))
+        if not source_id or not target_id:
+            raise ScopeGuardError("Graph IR reference requires source_id and target_id")
+        if edge.get("source_id") != source_id or edge.get("target_id") != target_id:
+            raise ScopeGuardError("Graph IR edge endpoints do not match graph_ref")
+        if edge.get("freshness") != "current" or edge.get("verification_status") != "verified":
+            raise ScopeGuardError("Graph IR edge is stale or unverified")
+        evidence_refs = graph_ref.get("evidence_refs")
+        if not isinstance(evidence_refs, list) or not evidence_refs:
+            raise ScopeGuardError("Graph IR reference requires evidence_refs")
+        edge_refs = set(edge.get("evidence_refs") or [])
+        graph_refs = {
+            item.get("id") for item in graph.get("evidence") or [] if isinstance(item, Mapping)
+        }
+        if not set(evidence_refs) <= edge_refs or not set(evidence_refs) <= graph_refs:
+            raise ScopeGuardError("Graph IR evidence references are stale")
+        evidence_by_id = {
+            item.get("id"): item
+            for item in graph.get("evidence") or []
+            if isinstance(item, Mapping)
+        }
+        live_head = ""
+        for evidence_id in evidence_refs:
+            graph_evidence = evidence_by_id[evidence_id]
+            if not _text(graph_evidence.get("capture_method")) or not _text(
+                graph_evidence.get("extractor")
+            ):
+                raise ScopeGuardError("Graph IR evidence has no capture provenance")
+            _, source_file = _live_source(
+                repository, graph_evidence.get("source_path"), require_line=False
+            )
+            live_digest = "sha256:" + hashlib.sha256(source_file.read_bytes()).hexdigest()
+            if graph_evidence.get("source_digest") != live_digest:
+                raise ScopeGuardError("Graph IR evidence source digest is stale")
+            source_commit = _text(graph_evidence.get("source_commit"))
+            if source_commit:
+                if not live_head:
+                    live_head, _ = git_scope._head_and_branch(repository)
+                if source_commit != live_head:
+                    raise ScopeGuardError("Graph IR evidence source commit is stale")
+        nodes = {
+            item.get("id"): item for item in graph.get("nodes") or [] if isinstance(item, Mapping)
+        }
+        source_node = nodes.get(source_id)
+        target_node = nodes.get(target_id)
+        target = _text(evidence.get("target"))
+        kernel_terms = {
+            term.casefold()
+            for value in (kernel["primary_goal"], kernel["primary_output"])
+            for term in re.findall(r"[\w.-]{4,}", value, flags=re.UNICODE)
+        }
+        source_values = {
+            _text(source_node.get(field)).casefold()
+            for field in ("id", "label", "locator")
+        } if isinstance(source_node, Mapping) else set()
+        if isinstance(source_node, Mapping):
+            source_values.update(
+                _text(item).casefold() for item in source_node.get("aliases") or []
+            )
+        if not source_values or not any(
+            term and any(term in value or value in term for value in source_values if value)
+            for term in kernel_terms
+        ):
+            raise ScopeGuardError("Graph IR edge does not start at the task scope seed")
+        target_values = {
+            _text(target_node.get(field))
+            for field in ("id", "label", "locator")
+        } if isinstance(target_node, Mapping) else set()
+        if isinstance(target_node, Mapping):
+            target_values.update(_text(item) for item in target_node.get("aliases") or [])
+        if target not in target_values:
+            raise ScopeGuardError("Graph IR edge does not connect to the support target")
+        return {**dict(evidence), "validation_status": "authoritative"}
+    except (OSError, ValueError, json.JSONDecodeError, AttributeError) as exc:
+        return {
+            **dict(evidence),
+            "validation_status": "candidate",
+            "validation_detail": str(exc),
+        }
+
+
+def _normalize_support_evidence(
+    value: Any,
+    *,
+    file: str,
+    repository: Path,
+    catalog: Mapping[str, Mapping[str, Any]],
+    kernel: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    raw_items = value if isinstance(value, list) else [value]
+    if not raw_items or raw_items == [None]:
+        raise ScopeGuardError("required_support needs structured support_evidence")
+    result: list[dict[str, Any]] = []
+    authoritative = False
+    for index, raw in enumerate(raw_items):
+        if not isinstance(raw, Mapping):
+            raise ScopeGuardError(f"support_evidence[{index}] must be an object")
+        allowed = {"kind", "source", "relation", "target", "evidence_digest", "graph_ref"}
+        if set(raw) - allowed:
+            raise ScopeGuardError(f"support_evidence[{index}] has unknown fields")
+        kind = _text(raw.get("kind"))
+        source = _text(raw.get("source"))
+        relation = _text(raw.get("relation"))
+        raw_target = raw.get("target")
+        target = normalize_path(raw_target) if raw_target is not None else file
+        if kind not in SUPPORT_EVIDENCE_KINDS or not source or target != file:
+            raise ScopeGuardError(f"support_evidence[{index}] kind/source/target is invalid")
+        if kind in LIVE_SOURCE_EVIDENCE_KINDS and not relation:
+            raise ScopeGuardError(f"support_evidence[{index}] live reference requires relation")
+        normalized = {
+            "kind": kind,
+            "source": source,
+            "relation": relation or kind,
+            "target": target,
+        }
+        digest = _text(raw.get("evidence_digest"))
+        if digest:
+            if not SHA256_PATTERN.fullmatch(digest):
+                raise ScopeGuardError("support evidence digest is invalid")
+            normalized["evidence_digest"] = digest
+        if kind in LIVE_SOURCE_EVIDENCE_KINDS:
+            source_relative, source_path = _live_source(
+                repository, source, require_line=kind == "code_reference"
+            )
+            target_path = (repository.resolve(strict=True) / target).resolve(strict=True)
+            if not target_path.is_relative_to(repository.resolve(strict=True)) or not target_path.is_file():
+                raise ScopeGuardError("support evidence target is not live")
+            if kind == "code_reference" and source_relative == target:
+                raise ScopeGuardError("code_reference cannot cite the target as its own dependency")
+            _validate_live_reference(source_path, target, kind=kind)
+            live_digest = "sha256:" + hashlib.sha256(source_path.read_bytes()).hexdigest()
+            if digest and digest != live_digest:
+                raise ScopeGuardError("live support evidence digest mismatch")
+            normalized["evidence_digest"] = live_digest
+            normalized["validation_status"] = "authoritative"
+        elif kind in COMMAND_EVIDENCE_KINDS:
+            normalized = _validate_command_evidence(
+                {**normalized, "evidence_digest": digest}, catalog, repository, file
+            )
+        else:
+            normalized["graph_ref"] = dict(raw.get("graph_ref") or {})
+            normalized = _validate_graph_evidence(normalized, repository, kernel)
+        authoritative = authoritative or normalized.get("validation_status") == "authoritative"
+        result.append(normalized)
+    if not authoritative:
+        raise ScopeGuardError("required_support has no current authoritative evidence")
+    return result
+
+
+def _mapping_by_file(
+    value: Any,
+    *,
+    case_sensitive: bool,
+    repository: Path,
+    contract: Mapping[str, Any],
+    evidence_catalog: Mapping[str, Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
+    kernel = contract["task_scope_kernel"]
+    acceptance_ids = {
+        item["id"]
+        for item in kernel["user_acceptance"] + list(contract.get("derived_acceptance") or [])
+    }
     for index, raw in enumerate(_list(value, "change_scope_map")):
         if not isinstance(raw, Mapping):
             raise ScopeGuardError(f"change_scope_map[{index}] must be an object")
@@ -204,10 +804,6 @@ def _mapping_by_file(value: Any, *, case_sensitive: bool) -> dict[str, dict[str,
         if reason not in ALLOWED_REASONS:
             raise ScopeGuardError(f"change_scope_map[{index}] has invalid reason")
         rationale = _text(raw.get("rationale")) or _text(raw.get("reference"))
-        if reason == "required_support" and not rationale:
-            raise ScopeGuardError(
-                f"change_scope_map[{index}] required_support needs a final-audit rationale"
-            )
         key = _path_key(file, case_sensitive=case_sensitive)
         if key in result:
             raise ScopeGuardError(f"duplicate change_scope_map entry: {file}")
@@ -219,7 +815,20 @@ def _mapping_by_file(value: Any, *, case_sensitive: bool) -> dict[str, dict[str,
         }
         acceptance_id = _text(raw.get("acceptance_id"))
         if acceptance_id:
+            if acceptance_id not in acceptance_ids:
+                raise ScopeGuardError(f"change_scope_map[{index}] acceptance_id is unknown")
             entry["acceptance_id"] = acceptance_id
+        support_value = raw.get("support_evidence")
+        if reason == "required_support":
+            entry["support_evidence"] = _normalize_support_evidence(
+                support_value,
+                file=file,
+                repository=repository,
+                catalog=evidence_catalog,
+                kernel=kernel,
+            )
+        elif support_value is not None:
+            raise ScopeGuardError("support_evidence is only valid for required_support")
         result[key] = entry
     return result
 
@@ -293,7 +902,13 @@ def evaluate_scope_lock(
         raise ScopeGuardError("scope lock must be an object")
     case_sensitive = payload.get("case_sensitive", True) is not False
     repository = Path(_text(payload.get("repository_root")) or ".")
-    contract = _normalize_contract(repository, payload, case_sensitive=case_sensitive)
+    evidence_catalog = _normalize_catalog(payload.get("support_evidence_catalog"))
+    contract = _normalize_contract(
+        repository,
+        payload,
+        case_sensitive=case_sensitive,
+        evidence_catalog=evidence_catalog,
+    )
     actual = _normalize_paths(
         payload.get("actual_changed_files") or [],
         "actual_changed_files",
@@ -306,7 +921,13 @@ def evaluate_scope_lock(
     )
     actual_by_key = {_path_key(item, case_sensitive=case_sensitive): item for item in actual}
     claim_by_key = {_path_key(item, case_sensitive=case_sensitive): item for item in claims}
-    mapping = _mapping_by_file(payload.get("change_scope_map") or [], case_sensitive=case_sensitive)
+    mapping = _mapping_by_file(
+        payload.get("change_scope_map") or [],
+        case_sensitive=case_sensitive,
+        repository=repository,
+        contract=contract,
+        evidence_catalog=evidence_catalog,
+    )
     final_map = [
         _classify(
             file,
@@ -319,18 +940,30 @@ def evaluate_scope_lock(
     no_touch_files = [
         file
         for file in actual
-        if _matches(file, contract["no_touch"], case_sensitive=case_sensitive)
+        if _matches(
+            file,
+            contract["task_scope_kernel"]["explicit_no_touch"],
+            case_sensitive=case_sensitive,
+        )
     ]
     excluded_files = [
         file
         for file in actual
         if _matches(file, contract["excluded_write_paths"], case_sensitive=case_sensitive)
     ]
+    derived_ids = {item["id"] for item in contract.get("derived_acceptance") or []}
+    side_quest_files = sorted(
+        item["file"] for item in final_map if item.get("acceptance_id") in derived_ids
+    )
+    for item in final_map:
+        if item["file"] in side_quest_files:
+            item["reason"] = "unrelated_change"
+            item["rationale"] = (
+                "derived acceptance cannot expand the immutable user task scope"
+            )
     unrelated = [item["file"] for item in final_map if item["reason"] == "unrelated_change"]
-    blocked = sorted(set(no_touch_files + excluded_files + unrelated))
     unreported = sorted(actual_by_key[key] for key in actual_by_key.keys() - claim_by_key.keys())
     overclaimed = sorted(claim_by_key[key] for key in claim_by_key.keys() - actual_by_key.keys())
-    status = "blocked" if blocked else "in_scope"
     reason = ""
     if no_touch_files:
         reason = "no_touch_violation"
@@ -338,6 +971,17 @@ def evaluate_scope_lock(
         reason = "explicit_excluded_path_violation"
     elif unrelated:
         reason = "unrelated_change"
+    blocked = sorted(set(no_touch_files + excluded_files + unrelated + side_quest_files))
+    status = "blocked" if blocked else "in_scope"
+    counts = {
+        category: sum(1 for item in final_map if item["reason"] == category)
+        for category in sorted(ALLOWED_REASONS)
+    }
+    support_count = counts["required_support"]
+    requested_count = counts["requested_change"]
+    pressure_level = "high" if unrelated else (
+        "elevated" if side_quest_files or support_count > max(2, requested_count * 2) else "low"
+    )
     return {
         "status": status,
         "reason": reason,
@@ -356,6 +1000,22 @@ def evaluate_scope_lock(
         "claim_mismatch_is_diagnostic": True,
         "unmapped_changed_files": [],
         "case_sensitive": case_sensitive,
+        "side_quest_advisory": {
+            "advisory_only": False,
+            "detected": bool(side_quest_files),
+            "files": side_quest_files,
+            "action": "block_as_unrelated" if side_quest_files else "continue",
+        },
+        "scope_pressure_advisory": {
+            "advisory_only": True,
+            "level": pressure_level,
+            "counts": counts,
+        },
+        "contraction_review_advisory": {
+            "advisory_only": True,
+            "recommended": pressure_level != "low",
+            "derived_acceptance_ids": sorted(derived_ids),
+        },
     }
 
 
@@ -388,11 +1048,43 @@ def update_session(
     session_root: Path | None = None,
 ) -> dict[str, Any]:
     """Update task expectations as repository facts become clearer."""
-    session = git_scope.load_scope_session(scope_session_id, session_root)
+    session = git_scope.load_scope_session(
+        scope_session_id, session_root, require_active=False
+    )
     raw_contract = request.get("updated_scope_contract", request)
     if not isinstance(raw_contract, Mapping):
         raise ScopeGuardError("updated scope contract must be an object")
-    normalized = _normalize_contract(Path(session["repository_root"]), raw_contract)
+    existing_contract = session["scope_contract"]
+    existing_normalized = _normalize_contract(
+        Path(session["repository_root"]),
+        existing_contract,
+        case_sensitive=session["scope_baseline"].get("case_sensitive", True),
+        allow_legacy_input=True,
+        immutable_derived_acceptance=existing_contract.get("derived_acceptance") or [],
+        immutable_follow_up_findings=existing_contract.get("follow_up_findings") or [],
+    )
+    evidence_catalog = _normalize_catalog(request.get("support_evidence_catalog"))
+    normalized = _normalize_contract(
+        Path(session["repository_root"]),
+        raw_contract,
+        case_sensitive=session["scope_baseline"].get("case_sensitive", True),
+        allow_legacy_input=False,
+        immutable_kernel=existing_normalized["task_scope_kernel"],
+        immutable_derived_acceptance=existing_normalized["derived_acceptance"],
+        immutable_follow_up_findings=existing_normalized["follow_up_findings"],
+        evidence_catalog=evidence_catalog,
+    )
+    if session.get("status") == "closed":
+        before = dict(existing_normalized)
+        after = dict(normalized)
+        before.pop("follow_up_findings", None)
+        after.pop("follow_up_findings", None)
+        if before != after or len(normalized["follow_up_findings"]) == len(
+            existing_normalized["follow_up_findings"]
+        ):
+            raise ScopeGuardError(
+                "closed Scope Session only accepts appended follow_up_findings"
+            )
     reconciled_branch = _text(request.get("reconciled_baseline_branch"))
     session["scope_contract"] = normalized
     session["scope_contract_sha256"] = git_scope.sha256_value(normalized)
@@ -400,10 +1092,15 @@ def update_session(
         session,
         session_root,
         reconciled_baseline_branch=reconciled_branch,
+        allow_closed_follow_up=session.get("status") == "closed",
     )
-    persisted = git_scope.load_scope_session(scope_session_id, session_root)
+    persisted = git_scope.load_scope_session(
+        scope_session_id, session_root, require_active=session.get("status") != "closed"
+    )
     return {
-        "status": "scope_session_updated",
+        "status": (
+            "follow_up_recorded" if session.get("status") == "closed" else "scope_session_updated"
+        ),
         "scope_session_id": scope_session_id,
         "scope_contract": normalized,
         "scope_contract_sha256": git_scope.sha256_value(normalized),
@@ -451,6 +1148,10 @@ def audit_diff(
     *,
     claimed_changed_files: list[str] | None = None,
     change_scope_map: list[Mapping[str, Any]] | None = None,
+    support_evidence_catalog: Mapping[str, Mapping[str, Any]] | None = None,
+    acceptance_evidence: list[Mapping[str, Any]] | None = None,
+    verification_status: str = "",
+    completion_result: str = "",
     scope_contract_sha256: str = "",
     phase: str = "pre_verification",
     session_root: Path | None = None,
@@ -462,6 +1163,10 @@ def audit_diff(
         actual_diff,
         claimed_changed_files=claimed_changed_files,
         change_scope_map=change_scope_map,
+        support_evidence_catalog=support_evidence_catalog,
+        acceptance_evidence=acceptance_evidence,
+        verification_status=verification_status,
+        completion_result=completion_result,
         scope_contract_sha256=scope_contract_sha256,
         phase=phase,
         session_root=session_root,
@@ -474,6 +1179,10 @@ def reclassify_audit(
     *,
     claimed_changed_files: list[str] | None = None,
     change_scope_map: list[Mapping[str, Any]] | None = None,
+    support_evidence_catalog: Mapping[str, Mapping[str, Any]] | None = None,
+    acceptance_evidence: list[Mapping[str, Any]] | None = None,
+    verification_status: str = "",
+    completion_result: str = "",
     scope_contract_sha256: str = "",
     phase: str = "pre_verification",
     session_root: Path | None = None,
@@ -496,6 +1205,10 @@ def reclassify_audit(
         actual_diff,
         claimed_changed_files=claimed_changed_files,
         change_scope_map=change_scope_map,
+        support_evidence_catalog=support_evidence_catalog,
+        acceptance_evidence=acceptance_evidence,
+        verification_status=verification_status,
+        completion_result=completion_result,
         scope_contract_sha256=scope_contract_sha256,
         phase=phase,
         session_root=session_root,
@@ -508,24 +1221,37 @@ def _build_scope_audit(
     *,
     claimed_changed_files: list[str] | None,
     change_scope_map: list[Mapping[str, Any]] | None,
+    support_evidence_catalog: Mapping[str, Mapping[str, Any]] | None,
+    acceptance_evidence: list[Mapping[str, Any]] | None,
+    verification_status: str,
+    completion_result: str,
     scope_contract_sha256: str,
     phase: str,
     session_root: Path | None,
 ) -> dict[str, Any]:
     contract = dict(session["scope_contract"])
+    canonical_contract = _normalize_contract(
+        Path(session["repository_root"]),
+        contract,
+        case_sensitive=session["scope_baseline"].get("case_sensitive", True),
+        allow_legacy_input=True,
+        immutable_derived_acceptance=contract.get("derived_acceptance") or [],
+        immutable_follow_up_findings=contract.get("follow_up_findings") or [],
+    )
     payload = {
-        **contract,
+        **canonical_contract,
         "repository_root": session["repository_root"],
         "case_sensitive": session["scope_baseline"].get("case_sensitive", True),
         "actual_changed_files": actual_diff.get("actual_changed_files", []),
         "claimed_changed_files": claimed_changed_files or [],
         "change_scope_map": change_scope_map or [],
+        "support_evidence_catalog": dict(support_evidence_catalog or {}),
     }
     result = evaluate_scope_lock(payload)
     result.update(
         {
             "scope_session_id": session["scope_session_id"],
-            "scope_contract": contract,
+            "scope_contract": canonical_contract,
             "scope_contract_sha256": session["scope_contract_sha256"],
             "provided_scope_contract_sha256": scope_contract_sha256,
             "scope_contract_hash_matches": not scope_contract_sha256 or scope_contract_sha256 == session["scope_contract_sha256"],
@@ -570,11 +1296,78 @@ def _build_scope_audit(
                 "unmapped_changed_files": suspicious_files,
             }
         )
-    if phase == "final" and result.get("status") == "in_scope":
-        git_scope.close_scope_session(dict(session), session_root)
-        result["session_closed"] = True
-    elif phase == "final":
-        result["session_closed"] = False
+    if phase == "final":
+        modern_completion = contract.get("scope_semantics_version") == 4
+        if modern_completion:
+            catalog = _normalize_catalog(support_evidence_catalog)
+            kernel = canonical_contract["task_scope_kernel"]
+            user_ids = {item["id"] for item in kernel["user_acceptance"]}
+            validated_acceptance, missing_acceptance = _validated_acceptance_passes(
+                acceptance_evidence,
+                catalog=catalog,
+                repository=Path(session["repository_root"]),
+                acceptance_ids=user_ids,
+            )
+            verified = _text(verification_status) == "pass"
+            completed_result = _text(completion_result)
+            completion_ready = verified and bool(completed_result) and not missing_acceptance
+            if result.get("status") == "in_scope" and completion_ready:
+                git_scope.close_scope_session(dict(session), session_root)
+                result.update(
+                    {
+                        "status": "in_scope",
+                        "task_complete": True,
+                        "session_closed": True,
+                        "completion_stop": {
+                            "status": "task_complete",
+                            "action": "stop",
+                            "stop_modifying": True,
+                            "result": completed_result,
+                            "verification_status": "pass",
+                            "acceptance_evidence": validated_acceptance,
+                            "missing_acceptance_ids": [],
+                        },
+                    }
+                )
+            elif result.get("status") == "in_scope":
+                result.update(
+                    {
+                        "status": "unverified",
+                        "reason": "completion_evidence_incomplete",
+                        "task_complete": False,
+                        "session_closed": False,
+                        "completion_stop": {
+                            "status": "verification_required",
+                            "action": "verify",
+                            "stop_modifying": True,
+                            "result": completed_result,
+                            "verification_status": _text(verification_status) or "missing",
+                            "acceptance_evidence": validated_acceptance,
+                            "missing_acceptance_ids": missing_acceptance,
+                        },
+                    }
+                )
+            else:
+                result.update(
+                    {
+                        "task_complete": False,
+                        "session_closed": False,
+                        "completion_stop": {
+                            "status": "scope_blocked",
+                            "action": "stop",
+                            "stop_modifying": True,
+                            "result": completed_result,
+                            "verification_status": _text(verification_status) or "missing",
+                            "acceptance_evidence": validated_acceptance,
+                            "missing_acceptance_ids": missing_acceptance,
+                        },
+                    }
+                )
+        elif result.get("status") == "in_scope":
+            git_scope.close_scope_session(dict(session), session_root)
+            result["session_closed"] = True
+        else:
+            result["session_closed"] = False
     return result
 
 
@@ -637,6 +1430,10 @@ def main(argv: list[str] | None = None) -> int:
                 args.scope_session_id,
                 claimed_changed_files=payload.get("claimed_changed_files") or [],
                 change_scope_map=payload.get("change_scope_map") or [],
+                support_evidence_catalog=payload.get("support_evidence_catalog") or {},
+                acceptance_evidence=payload.get("acceptance_evidence") or [],
+                verification_status=_text(payload.get("verification_status")),
+                completion_result=_text(payload.get("completion_result")),
                 scope_contract_sha256=_text(payload.get("scope_contract_sha256")),
                 phase=_text(payload.get("phase")) or "pre_verification",
                 session_root=root,
@@ -647,6 +1444,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if result.get("status") in {
         "in_scope",
         "scope_session_updated",
+        "follow_up_recorded",
         "write_set_registered",
         "write_set_released",
         "active",

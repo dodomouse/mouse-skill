@@ -1,76 +1,103 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dodomouse.local/schemas/scope-contract.schema.json",
-  "title": "Wizard Scope Drift Baseline",
-  "description": "Records task intent and advisory write expectations. Expected paths and advisory metrics are not write ACLs.",
+  "title": "Wizard Scope Containment Contract",
+  "description": "The immutable task_scope_kernel is canonical. Legacy aliases are accepted only when create-session normalizes an old input.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["primary_goal"],
+  "anyOf": [
+    {"required": ["task_scope_kernel"]},
+    {"required": ["primary_goal"]}
+  ],
   "$defs": {
     "repo_path": {
-      "description": "Repository-relative path input. Runtime normalizes backslashes to POSIX separators and rejects absolute, drive, URI-like, NUL, and parent-traversal paths.",
-      "type": "string",
-      "minLength": 1,
+      "type": "string", "minLength": 1,
       "pattern": "^(?!/|[A-Za-z]:|\\.\\.?/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "acceptance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "criterion"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+        "criterion": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}
+      }
+    },
+    "text_list": {
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}
+    },
+    "path_list": {
+      "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/repo_path"}
+    },
+    "task_scope_kernel": {
+      "type": "object", "additionalProperties": false,
+      "required": ["primary_goal", "primary_output", "user_acceptance", "non_goals", "user_constraints", "explicit_no_touch", "kernel_sha256"],
+      "properties": {
+        "primary_goal": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+        "primary_output": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+        "user_acceptance": {"type": "array", "items": {"$ref": "#/$defs/acceptance"}},
+        "non_goals": {"$ref": "#/$defs/text_list"},
+        "user_constraints": {"$ref": "#/$defs/text_list"},
+        "explicit_no_touch": {"$ref": "#/$defs/path_list"},
+        "kernel_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    },
+    "legacy_acceptance": {
+      "oneOf": [
+        {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+        {"type": "object", "required": ["id"], "properties": {"id": {"type": "string", "minLength": 1}}}
+      ]
     }
   },
   "properties": {
-    "scope_semantics_version": {"const": 3},
-    "primary_goal": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
-    "primary_output": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
-    "acceptance": {
+    "scope_semantics_version": {"const": 4},
+    "task_scope_kernel": {"$ref": "#/$defs/task_scope_kernel"},
+    "derived_acceptance": {
       "type": "array",
       "items": {
-        "oneOf": [
-          {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
-          {
-            "type": "object",
-            "additionalProperties": true,
-            "required": ["id"],
-            "properties": {"id": {"type": "string", "minLength": 1}}
-          }
-        ]
-      }
-    },
-    "expected_write_paths": {
-      "description": "Initial expectation only; never a pre-write ACL.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": {"$ref": "#/$defs/repo_path"}
-    },
-    "expected_write_roots": {
-      "description": "Initial expectation only, never a pre-write ACL. Descendants may change without separate authorization, but root membership does not automatically classify them as requested_change; final deterministic category or post-execution rationale is still required.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["path", "recursive"],
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "criterion", "derived_from"],
         "properties": {
-          "path": {"$ref": "#/$defs/repo_path"},
-          "recursive": {"const": true}
+          "id": {"type": "string", "minLength": 1},
+          "criterion": {"type": "string", "minLength": 1},
+          "derived_from": {"type": "string", "pattern": "^(?:user_acceptance:.+|evidence:sha256:[0-9a-f]{64})$"}
         }
       }
     },
-    "no_touch": {
-      "description": "Explicit user hard-boundary root; exact paths and descendants match regardless of a trailing slash.",
+    "follow_up_findings": {
+      "description": "Append-only findings recorded after completion; they never reopen or expand the completed task.",
       "type": "array",
-      "uniqueItems": true,
-      "items": {"$ref": "#/$defs/repo_path"}
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "summary"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "summary": {"type": "string", "minLength": 1},
+          "evidence_ref": {"type": "string", "minLength": 1}
+        }
+      }
     },
-    "excluded_write_paths": {
-      "description": "Explicit task hard-boundary root kept separate from semantic out_of_scope; descendants match regardless of a trailing slash.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": {"$ref": "#/$defs/repo_path"}
+    "expected_write_paths": {"description": "Planning hints, never an ACL.", "$ref": "#/$defs/path_list"},
+    "expected_write_roots": {
+      "description": "Planning hints, never an ACL.", "type": "array",
+      "items": {"type": "object", "additionalProperties": false, "required": ["path", "recursive"], "properties": {"path": {"$ref": "#/$defs/repo_path"}, "recursive": {"const": true}}}
     },
-    "in_scope": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-    "out_of_scope": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-    "constraints": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-    "assumptions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-    "advisory_metrics": {
-      "description": "Non-authorizing planning metrics; never participate in PASS/FAIL.",
-      "type": "object",
-      "additionalProperties": true
-    }
+    "excluded_write_paths": {"$ref": "#/$defs/path_list"},
+    "in_scope": {"$ref": "#/$defs/text_list"},
+    "assumptions": {"$ref": "#/$defs/text_list"},
+    "verification_plan": {"$ref": "#/$defs/text_list"},
+    "supporting_change_hints": {"$ref": "#/$defs/text_list"},
+    "advisory_metrics": {"type": "object", "additionalProperties": true},
+
+    "primary_goal": {"description": "create-session compatibility input only", "type": "string", "minLength": 1},
+    "primary_output": {"description": "create-session compatibility input only", "type": "string"},
+    "user_acceptance": {"description": "create-session compatibility input only", "type": "array", "items": {"$ref": "#/$defs/legacy_acceptance"}},
+    "acceptance": {"description": "create-session compatibility input only", "type": "array", "items": {"$ref": "#/$defs/legacy_acceptance"}},
+    "non_goals": {"description": "create-session compatibility input only", "$ref": "#/$defs/text_list"},
+    "out_of_scope": {"description": "create-session compatibility input only", "$ref": "#/$defs/text_list"},
+    "user_constraints": {"description": "create-session compatibility input only", "$ref": "#/$defs/text_list"},
+    "constraints": {"description": "create-session compatibility input only", "$ref": "#/$defs/text_list"},
+    "explicit_no_touch": {"description": "create-session compatibility input only", "$ref": "#/$defs/path_list"},
+    "no_touch": {"description": "create-session compatibility input only", "$ref": "#/$defs/path_list"}
   }
 }

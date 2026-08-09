@@ -1,5 +1,39 @@
 # Scope Drift Runtime
 
+## P0 Scope containment contract
+
+Current semantics v4 persists one immutable `task_scope_kernel`: primary goal,
+primary output, user acceptance, non-goals, user constraints, explicit
+`no_touch`, and their canonical SHA-256. Legacy `acceptance`, `out_of_scope`,
+`constraints`, and `no_touch` names are accepted only by `create-session` and
+are immediately normalized. `update-session` cannot change any kernel field.
+
+`derived_acceptance` is a separate append-only extension. Every addition must
+name its immutable user-acceptance source or a current, digest-verified live
+evidence source. It cannot replace, delete, shadow, or rewrite user acceptance.
+
+`required_support` is admitted only by structured evidence. A free-form
+rationale is optional and never sufficient. Live code/schema/generated
+references must resolve inside the repository and their source contents must
+actually reference the target. Compiler, test, and runtime evidence is bound to
+a canonical catalog entry whose digest is recomputed and whose command, source,
+oracle, return code, status, and target are checked. Graph evidence lazy-loads
+the canonical Graph IR validator only when a `graph_edge` item is present;
+stale graph facts remain candidates and require an independent live source.
+
+Side-quest findings are reclassified as `unrelated_change` and blocked. Scope
+pressure and contraction-review findings remain deterministic advisories and
+never request confirmation.
+For semantics v4, a final audit closes the Session only when every immutable
+user-acceptance item has current PASS evidence, verification status is `pass`,
+the result is explicit, and Scope has no blocker. It then returns
+`completion_stop.stop_modifying=true`; incomplete evidence stays `unverified`
+and active, while a blocked final result stops modification without closing the
+Session. An already closed Session rejects further scope updates and audits.
+The sole closed-session update is an append-only `follow_up_findings` record;
+it preserves `closed`/stop and cannot change scope, acceptance, or workspace
+classification.
+
 本目录提供确定性的 Git 工作区基线和最终范围漂移审计。它不是写入审批器，也不会因为
 Dirty File、预期文件数量、支持文件或普通本地工程动作要求用户确认。
 
@@ -47,12 +81,13 @@ generated_or_tool_output
 unrelated_change
 ```
 
-前四类正常允许；其中 `required_support` 必须来自执行后的显式 `change_scope_map` 且包含非空
-`rationale`。只有 exact expected path 可确定映射为 `requested_change`；expected root 的后代不会
+前四类正常允许；其中 `required_support` 必须来自执行后的显式 `change_scope_map` 且包含经过
+Runtime 验证的结构化 evidence；`rationale` 可选且不能替代 evidence。只有 exact expected path 可确定映射为 `requested_change`；expected root 的后代不会
 自动获得该分类。测试与生成物可按路径确定分类；
 其他未解释的源码或配置变更默认 `unrelated_change` 并阻断，不能自动冒充 supporting change。
 `unrelated_change`、明确 `no_touch` 或 `excluded_write_paths` 会阻断。
-Acceptance、expected paths、assumptions 和 verification plan 可在任务执行中随真实代码事实更新。
+Immutable user acceptance 不可更新；`derived_acceptance` 只能 append。Expected paths、assumptions
+和 verification plan 可在任务执行中随真实代码事实更新。
 
 ## 真正硬边界
 
@@ -119,10 +154,11 @@ fail-closed. A timestamp is not accepted as proof that protected content stayed
 unchanged; only a canonical fingerprinted baseline or removal of a non-user
 boundary through the normal contract update can reconcile it.
 
-A `final` audit closes the Scope Session only after the deterministic result is
-`in_scope`. A blocked or unverified final attempt keeps the Session active so a
-missing mapping, workspace race, or retained hard-boundary violation can be
-corrected and audited again without replacing the task-start baseline.
+A semantics-v4 `final` audit closes the Scope Session only after the result is
+`in_scope`, Verification is `pass`, every immutable user acceptance has current
+PASS evidence, and an explicit completion result exists. Legacy semantics-v3
+Sessions retain the prior in-scope close rule. Blocked or unverified final
+attempts keep the Session active without replacing the task-start baseline.
 
 The persisted-session contract is enforced by
 `git_scope.py::_validate_session_invariants`; `scope-contract.schema.json`

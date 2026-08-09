@@ -71,6 +71,18 @@ powershell -ExecutionPolicy Bypass -File wuyong-business-map\selftests\run-selft
 - 未经硬件 / 环境 / 集成验证不能写成 hardware_verified。
 - raw logs、PDF 原文、截图、trace、录屏、二进制材料和大型 JSON dump 不写入长期正文。
 
+## Unified Graph IR adapter
+
+Business Map 通过 `scripts/business_graph_ir_adapter.py` 与 internal Runtime 的 canonical Unified
+Graph IR 交换关系。IR 是 non-authoritative projection：source registry、claim-source map 和目标
+ontology 继续是事实与类型 authority。
+
+- canonical business identity 与 alias 分离，alias / `same_as` / identity conflict 均需 evidence；
+- `observed_at`、`valid_from`、`valid_to` 保留历史语义，查询时点不删除 canonical 历史事实；
+- Business ↔ Code/System bridge 必须同时验证对端 node 和 Business source/claim evidence；
+- legacy node/edge 的未知字段保留在 adapter extension，支持稳定 round-trip；
+- 不因 alias 文本相同、latest timestamp 或单条静态代码候选自动合并 identity。
+
 ## 后续版本计划
 
 - 增加更严格的目标知识库配置 schema。
