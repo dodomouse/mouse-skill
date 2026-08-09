@@ -282,7 +282,9 @@ def legacy_to_graph(
     nodes: list[Any] = []
     edges: list[Any] = []
     legacy_to_ir: dict[str, str] = {}
-    entity_nodes: dict[str, Any] = {}
+    canonical_owners: dict[str, str] = {}
+    generated_node_ids: set[str] = set()
+    generated_edge_ids: set[str] = set()
     for index, raw in enumerate(legacy_nodes):
         record = dict(raw)
         legacy_id = _text(record.get("id"))
@@ -293,7 +295,17 @@ def legacy_to_graph(
         identity = dict(identity) if isinstance(identity, Mapping) else {}
         canonical_key = _text(identity.get("canonical_key") or legacy_id)
         node_kind = _text(record.get("type") or "BusinessObject")
-        node_id = ir.stable_node_id(NAMESPACE, node_kind, legacy_id)
+        node_id = ir.stable_node_id(NAMESPACE, node_kind, canonical_key)
+        prior_owner = canonical_owners.get(node_id)
+        if prior_owner is not None:
+            raise BusinessGraphAdapterError(
+                "canonical identity collision: "
+                f"{prior_owner!r} and {legacy_id!r} share "
+                f"namespace={NAMESPACE!r}, type={node_kind!r}, "
+                f"canonical_key={canonical_key!r}"
+            )
+        canonical_owners[node_id] = legacy_id
+        generated_node_ids.add(node_id)
         refs = _evidence_ids(
             record, source_evidence, claim_evidence, f"legacy node {legacy_id}", required=False
         )
@@ -330,7 +342,6 @@ def legacy_to_graph(
             superseded_by=_text(record.get("superseded_by")),
         )
         nodes.append(node)
-        entity_nodes[node_id] = node
         legacy_to_ir[legacy_id] = node_id
         aliases = identity.get("aliases")
         if aliases is None:
@@ -348,8 +359,14 @@ def legacy_to_graph(
                 raise BusinessGraphAdapterError(f"legacy node {legacy_id}: alias value is required")
             _validate_interval(alias, f"legacy node {legacy_id} alias {alias_value}")
             alias_kind = _text(alias.get("kind") or "business_term")
-            alias_key = f"{legacy_id}\x1f{alias_kind}\x1f{alias_value}"
+            alias_key = f"{node_id}\x1f{alias_kind}\x1f{alias_value}"
             alias_id = ir.stable_node_id(NAMESPACE, "alias", alias_key)
+            if alias_id in generated_node_ids:
+                raise BusinessGraphAdapterError(
+                    f"legacy node {legacy_id}: duplicate alias identity "
+                    f"kind={alias_kind!r}, value={alias_value!r}"
+                )
+            generated_node_ids.add(alias_id)
             alias_refs = _evidence_ids(
                 alias,
                 source_evidence,
@@ -387,6 +404,11 @@ def legacy_to_graph(
                 )
             )
             edge_id = ir.stable_edge_id(NAMESPACE, "alias_of", alias_id, node_id, alias_key)
+            if edge_id in generated_edge_ids:
+                raise BusinessGraphAdapterError(
+                    f"legacy node {legacy_id}: duplicate generated alias edge"
+                )
+            generated_edge_ids.add(edge_id)
             edges.append(
                 ir.Edge(
                     id=edge_id,
@@ -471,11 +493,19 @@ def legacy_to_graph(
             f"legacy edge {index} {kind}",
             required=kind in EVIDENCE_REQUIRED_EDGE_KINDS or cross_domain,
         )
-        edge_key = _text(record.get("id") or f"{source_key}\x1f{kind}\x1f{target_key}")
+        explicit_edge_key = _text(record.get("id"))
+        edge_key = explicit_edge_key or f"{from_id}\x1f{kind}\x1f{to_id}"
+        edge_id = ir.stable_edge_id(NAMESPACE, kind, from_id, to_id, edge_key)
+        if edge_id in generated_edge_ids:
+            raise BusinessGraphAdapterError(
+                f"legacy edge {index}: duplicate canonical relation identity "
+                f"type={kind!r}, source={source_key!r}, target={target_key!r}"
+            )
+        generated_edge_ids.add(edge_id)
         edge_status, edge_confidence, edge_freshness = _fact_state(record)
         edges.append(
             ir.Edge(
-                id=ir.stable_edge_id(NAMESPACE, kind, from_id, to_id, edge_key),
+                id=edge_id,
                 namespace=NAMESPACE,
                 type=kind,
                 source_id=from_id,

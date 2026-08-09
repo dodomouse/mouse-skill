@@ -37,6 +37,11 @@
   source registry、claim map 或目标 ontology。
 - Business entity 的 canonical identity 与 alias 分开投影。Alias 使用独立 node 与
   `alias_of` edge，必须携带可解析的 source/claim evidence；不得仅因文本相同自动合并实体。
+- 存在显式 `canonical_key` 时，Graph IR entity ID 只由 namespace、type 与该 key 派生；legacy ID、
+  label、locator 与 revision 都是可变 observation，legacy rename 不得改变 entity/alias/relation ID。
+  未迁移的旧记录可暂以 legacy ID 作为兼容 key，但在补齐 canonical key 前不能宣称 rename-stable。
+- 同一 namespace、type 与 `canonical_key` 被多个 legacy entity 主张时必须 fail closed 并报告
+  identity collision；不得以输入顺序、recency 或 last-write-wins 覆盖其中一方。
 - `same_as` 只表达有证据支持的等价关系。多个实体共享 alias、存在显式 identity conflict，或
   证据不足时必须保持多个候选并返回 ambiguity，不能按 recency 选一个。
 - Identity conflict 使用显式 `identity_conflict` edge；它是需要审查的事实，不是删除其中一方的指令。

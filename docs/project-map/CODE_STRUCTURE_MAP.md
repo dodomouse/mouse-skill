@@ -61,10 +61,10 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.3 | 唯一公开任务生命周期入口 |
+| `wuyong-task-wizard` | 4.4 | 唯一公开任务生命周期入口 |
 | `wuyong-task-resume` | 0.4 | project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.2 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
-| `wuyong-business-map` | 0.7 | source/claim/ontology、时态身份、跨域 Graph IR adapter 和业务语义治理 |
+| `wuyong-code-map` | 1.3 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
+| `wuyong-business-map` | 0.8 | source/claim/ontology、时态身份、跨域 Graph IR adapter 和业务语义治理 |
 | `wuyong-workflow-runtime` | 3.2 | admission 后的持久化、恢复、并发与有界恢复 |
 
 后三个领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务
@@ -101,7 +101,8 @@ wuyong-task-wizard/internal-runtime/
 `graph-ir/` 是 Code Map 与 Business Map 共用的、未注册的内部 library：
 `unified_graph_ir.py` 是唯一实现，`unified-graph-ir-v1.schema.json` 固定机器合同。两个 Map 的
 domain adapter 通过 path-anchored loader 消费它；该目录不是 public Skill、Module 或 route，也没有
-手工维护的 deployed mirror。
+手工维护的 deployed mirror。Evidence 分离跨 revision 稳定的 source identity 与具体 observation
+identity；GraphChangeSet 可显式 `add_evidence`，并要求 node 删除同时声明 incident edge 删除。
 
 `foundation/` 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
 `scope-lock/{scope_guard.py,git_scope.py}` 是 Scope 的 canonical owner；`foundation/assets/runtime/`

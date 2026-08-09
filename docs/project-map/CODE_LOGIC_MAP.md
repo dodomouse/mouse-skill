@@ -51,6 +51,10 @@ Agent 只能追加有来源的 derived acceptance 和更新 advisory execution h
 自由文本 rationale 不能升级无关文件。图谱缺失、陈旧或未验证时回退 live code/test/runtime 调查，
 不会阻断普通任务。Acceptance 与验证完成且无 Scope/current-goal blocker 后，Session 给出 completion
 stop 并关闭；后续发现只进入 follow-up findings，不继续 side quest，也不新增用户确认。
+`code_reference` 只在声明的 exact line/span 内验证 relation 与 file/symbol target；Python 的
+calls/imports 优先用 AST 节点及行界证明，其他语言使用有界、relation-specific 文本证据，不再全文搜索。
+Verification/Acceptance 缺失时 action=verify 且先停止继续写；明确失败时 action=
+fix_from_verification_evidence，允许在同一 Kernel 和真实失败证据内修复后重验。
 
 首次写入前，从真实 Git `-z` 状态建立 task-local Scope Session，记录 branch/HEAD、任务前
 staged/unstaged/untracked/ignored 状态、preexisting dirty file states、初始 expected hints、
@@ -259,6 +263,9 @@ Source/Claim authority、显式 alias/same_as/conflict 与时态区间，并将�
 origin provenance 的 namespace-safe proxy。六类 cross-domain edge 必须闭包引用 Source 与 Claim；
 静态关系保持 candidate，不被图谱提升为运行时 verified。Graph query、SQLite index、community/context
 summary 都是可重建 projection，不拥有事实或 completion authority；普通 Direct 小任务为零 graph load/query。
+Graph evidence 的稳定 source identity 不包含 commit/capture；具体 Observation ID 绑定 digest、commit
+与 capture/extractor semantics。ChangeSet 先把 `add_evidence` 加入 candidate evidence set，再校验同批
+node/edge 引用；同 ID 异 payload 冲突，node 删除缺少显式 incident-edge 删除也冲突。
 
 Code Map 对源码结构、route、component、dependency、test candidate 做可复算图谱，并要求前端
 page/component 具有非空 evidence refs 与闭包引用；Business Map 对页面/控件/业务语义/导航与

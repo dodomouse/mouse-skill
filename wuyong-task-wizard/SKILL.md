@@ -56,12 +56,15 @@ Scope Session 创建后，`task_scope_kernel`（目标、输出、用户验收�
 Scope Runtime 验证过的结构化 live source、命令证据或 fresh Graph IR edge；自由文本 rationale
 不能单独证明相关性。Graph/Map 仍按需 lazy-load，普通任务启动和普通 audit 不强制加载；stale
 Graph evidence 只能作为 candidate，缺少 Map 时可由独立 live source evidence 确定性证明关联。
+其中 `code_reference` 必须绑定声明的精确行或有界 span，并按 relation 验证该 span 内的 file/symbol
+引用；目标只在文件其他位置出现不能形成 required-support 证据。
 
 No Side Quest：只绑定派生验收而缺少用户 Acceptance 因果链的修改会降为 `unrelated_change` 并阻断；
 scope pressure 和 contraction review 只产生零确认 advisory；没有可靠
 关联证据的额外修改仍按 unrelated change 阻断。Completion Stop：新语义 Session 只有在全部用户
 验收具有真实 PASS 证据、Verification PASS 且 Scope 无 blocker 时才完成并关闭；完成后停止继续
-修改，关闭后的 update/audit 确定性拒绝。证据不足保持 active/unverified，不向用户追加流程确认。
+修改，关闭后的 update/audit 确定性拒绝。验证未执行或证据不足时停止写代码并转 `verify`；真实
+验证/验收失败时允许且仅允许依据失败证据在同一 Kernel 内修复后重验，不把失败误当完成或扩围。
 完成后新发现只能通过 append-only `follow_up_findings` 记录，保持 Session closed/stop，不能重开或
 扩大已完成任务；除此以外的 closed-session update 和所有后续 audit 仍确定性拒绝。
 

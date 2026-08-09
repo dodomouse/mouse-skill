@@ -22,6 +22,23 @@
 
 ## 变更
 
+### 2026-08-09 — Foundation Correctness Patch
+
+- change_scope:
+  - 版本同步为 Wizard 4.4 / Code Map 1.3 / Business Map 0.8 / Runtime Foundation 1.1；公开 Skill 数量与内部 Module 数量不变。
+  - Business Map 0.8 将显式 canonical key 作为 stable entity ID 输入；legacy ID rename 保持 identity，canonical collision fail closed。
+  - `wuyong-graph-ir/v1` 分离 source identity 与 Evidence Observation，并为 GraphChangeSet 增加 `add_evidence`；node 删除要求显式 incident-edge 删除。
+  - Wizard 4.4 的 `code_reference` 绑定 exact line/span、target file/symbol 与 relation-specific evidence，不再全文搜索 target。
+  - Completion adapter 区分 verification/acceptance missing 与 failed：前者先 verify，后者只依据失败证据修复并重验。
+- map_impact:
+  - `CODE_STRUCTURE_MAP.md` 更新 Graph IR Evidence/ChangeSet 合同及 Skill 版本。
+  - `CODE_LOGIC_MAP.md` 更新 evidence apply 顺序、exact-span 验证与 Completion 状态流。
+  - `BUSINESS_FUNCTION_MAP.md` 更新 canonical business identity、collision 与 observation 投影。
+- exclusions:
+  - 未增加 query、extractor、GraphRAG、embedding、外部 Graph DB、Workflow Task Graph 或 public Skill。
+- verification:
+  - targeted、operation-count、Quick/Full 与最终 Scope Audit 见 `reports/foundation-correctness-patch/final-report.md`。
+
 ### 2026-08-09 — Scope Containment + Graph Engineering Foundation
 
 - change_scope:

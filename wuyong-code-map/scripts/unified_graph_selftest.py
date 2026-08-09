@@ -46,9 +46,27 @@ def test_core_contract() -> None:
     node_keys = set(graph.nodes[0].to_dict()); edge_keys = set(graph.edges[0].to_dict()); evidence_keys = set(graph.evidence[0].to_dict())
     check(node_keys == {"schema_version","graph_kind","id","namespace","type","label","aliases","locator","properties","verification_status","confidence","freshness","evidence_refs","source_refs","claim_refs","observed_at","valid_from","valid_to","superseded_by","revision"}, "Node fields drifted")
     check(edge_keys == node_keys | {"source_id","target_id"}, "Edge fields drifted")
-    check(evidence_keys == {"id","kind","source_uri","source_path","source_digest","source_version","source_commit","capture_method","captured_at","extractor","extractor_version","summary"}, "Evidence fields drifted")
+    check(evidence_keys == {"id","kind","source_uri","source_path","source_digest","source_version","source_commit","capture_method","captured_at","extractor","extractor_version","summary","source_identity"}, "Evidence fields drifted")
     first = IR.stable_evidence_id("x", "file://x", "x", "ast")
-    check(first == IR.stable_evidence_id("x", "file://x", "x", "ast"), "evidence identity unstable")
+    check(first == "x:evidence:ast:28cde80ca0822b5101e137d4", "legacy evidence helper bytes changed")
+    check(IR.stable_evidence_observation_id("x","file://x","x")==IR.stable_evidence_id("x","file://x","x"),"empty observation helper compatibility changed")
+    source_identity=IR.stable_source_identity("x","file://x","x")
+    check(source_identity==IR.stable_source_identity("x","file://x","x") and source_identity!=IR.stable_source_identity("x","file://other","other"),"source identity unstable")
+    observation_a = IR.stable_evidence_observation_id("x", "file://x", "x", "ast", source_digest="sha256:"+"a"*64, extractor="parser", extractor_version="1")
+    observation_b = IR.stable_evidence_observation_id("x", "file://x", "x", "ast", source_digest="sha256:"+"b"*64, extractor="parser", extractor_version="1")
+    check(observation_a != observation_b, "distinct source observations collapsed")
+    check(observation_a == IR.stable_evidence_observation_id("x", "file://x", "x", "ast", source_digest="sha256:"+"a"*64, extractor="parser", extractor_version="1"), "observation identity unstable")
+    check(observation_a == IR.stable_evidence_observation_id("x", "file://x", "x", "ast", source_digest="sha256:"+"a"*64, source_version="display-v2", extractor="parser", extractor_version="1"), "display source_version changed observation identity")
+    check(observation_a != IR.stable_evidence_observation_id("x","file://x","x","ast",source_digest="sha256:"+"a"*64,source_commit="commit-2",extractor="parser",extractor_version="1"),"source commit omitted from observation identity")
+    check(observation_a != IR.stable_evidence_observation_id("x","file://x","x","regex",source_digest="sha256:"+"a"*64,extractor="parser",extractor_version="1"),"capture method omitted from observation identity")
+    check(observation_a != IR.stable_evidence_observation_id("x","file://x","x","ast",source_digest="sha256:"+"a"*64,extractor="parser",extractor_version="2"),"extractor semantics omitted from observation identity")
+    observations = (
+        IR.Evidence(observation_a,"source_file","file://x","x",source_digest="sha256:"+"a"*64,capture_method="ast",extractor="parser",extractor_version="1",source_identity=source_identity),
+        IR.Evidence(observation_b,"source_file","file://x","x",source_digest="sha256:"+"b"*64,capture_method="ast",extractor="parser",extractor_version="1",source_identity=source_identity),
+    )
+    check(not IR.validate_graph(IR.GraphDocument("observations","x","code",evidence=observations)), "multiple observations of one source rejected")
+    legacy_graph = graph.to_dict(); legacy_graph["evidence"][0].pop("source_identity")
+    check(not IR.validate_graph(legacy_graph), "legacy v1 evidence without source_identity rejected")
     invalid = IR.Node("n", "selftest", "function", "bad", graph_kind="code", verification_status="verified")
     broken = IR.GraphDocument("bad", "selftest", "code", nodes=(invalid,))
     check(any(item.code == "verified_without_evidence" for item in IR.validate_graph(broken, strict=False)), "verified evidence rule missing")
@@ -80,6 +98,41 @@ def test_changesets() -> None:
     try: IR.apply_changeset(result.graph,IR.GraphChangeSet("bad-super",graph.graph_id,1,2,supersede_nodes=({"id":original.id,"superseded_by":original.id},)))
     except IR.ChangeSetConflictError: pass
     else: raise AssertionError("self supersession accepted")
+
+    source_identity=IR.stable_source_identity(graph.namespace,"file://generated.py","generated.py")
+    observation_id=IR.stable_evidence_observation_id(graph.namespace,"file://generated.py","generated.py","ast",source_digest="sha256:"+"1"*64,extractor="selftest",extractor_version="1")
+    observation=IR.Evidence(observation_id,"source_file","file://generated.py","generated.py",source_digest="sha256:"+"1"*64,
+                            capture_method="ast",extractor="selftest",extractor_version="1",source_identity=source_identity)
+    generated=IR.Node(IR.stable_node_id(graph.namespace,"function","generated.py:run"),graph.namespace,"function","generated.run",
+                      graph_kind="code",properties={"canonical_key":"generated.py:run"},verification_status="verified",confidence="high",
+                      freshness="current",evidence_refs=(observation.id,),revision=1)
+    generated_edge=IR.Edge(IR.stable_edge_id(graph.namespace,"calls",graph.nodes[1].id,generated.id),graph.namespace,"calls",graph.nodes[1].id,generated.id,
+                           graph_kind="code",verification_status="verified",confidence="high",freshness="current",evidence_refs=(observation.id,),revision=1)
+    observe=IR.GraphChangeSet("cs-observe",graph.graph_id,0,1,add_evidence=(observation,),add_nodes=(generated,),add_edges=(generated_edge,),evidence_refs=(observation.id,))
+    observed=IR.apply_changeset(graph,observe)
+    check(observation in observed.graph.evidence and generated in observed.graph.nodes and generated_edge in observed.graph.edges,"same-revision evidence/facts not applied")
+    check(IR.apply_changeset(observed.graph,observe).idempotent_replay,"evidence changeset replay not idempotent")
+    altered=IR.GraphChangeSet("cs-observe",graph.graph_id,0,1,add_evidence=(IR.Evidence.from_dict({**observation.to_dict(),"summary":"different"}),),
+                              add_nodes=(generated,),add_edges=(generated_edge,),evidence_refs=(observation.id,))
+    check(observe.digest != altered.digest,"evidence omitted from changeset digest")
+    try: IR.apply_changeset(observed.graph,altered)
+    except IR.ChangeSetConflictError: pass
+    else: raise AssertionError("same changeset id with different evidence accepted")
+
+    identical=IR.GraphChangeSet("same-evidence",graph.graph_id,0,1,add_evidence=(graph.evidence[0],),evidence_refs=(graph.evidence[0].id,))
+    identical_result=IR.apply_changeset(graph,identical).graph
+    check(len(identical_result.evidence)==len(graph.evidence),"identical existing evidence was duplicated")
+    conflicting_evidence=IR.Evidence.from_dict({**graph.evidence[0].to_dict(),"summary":"conflict"})
+    try: IR.apply_changeset(graph,IR.GraphChangeSet("different-evidence",graph.graph_id,0,1,add_evidence=(conflicting_evidence,),evidence_refs=(conflicting_evidence.id,)))
+    except IR.ChangeSetConflictError: pass
+    else: raise AssertionError("existing evidence ID with different payload accepted")
+
+    removed_node=graph.nodes[1]; incident=tuple(edge.id for edge in graph.edges if removed_node.id in {edge.source_id,edge.target_id})
+    try: IR.apply_changeset(graph,IR.GraphChangeSet("implicit-cascade",graph.graph_id,0,1,remove_nodes=(removed_node.id,)))
+    except IR.ChangeSetConflictError: pass
+    else: raise AssertionError("node removal implicitly cascaded incident edges")
+    explicit=IR.apply_changeset(graph,IR.GraphChangeSet("explicit-edges",graph.graph_id,0,1,remove_nodes=(removed_node.id,),remove_edges=incident)).graph
+    check(removed_node.id not in {node.id for node in explicit.nodes} and not ({*incident} & {edge.id for edge in explicit.edges}),"explicit incident-edge removal failed")
 
 
 def test_query_projection_storage() -> None:
@@ -197,10 +250,11 @@ def test_architecture_boundaries() -> None:
     schema=json.loads((ROOT/"wuyong-task-wizard/internal-runtime/graph-ir/unified-graph-ir-v1.schema.json").read_text(encoding="utf-8"))
     check(schema["$defs"]["graphKind"]["enum"]==["code","business","cross_domain","task"],"graph_kind schema drifted")
     changeset=set(schema["$defs"]["graph_changeset"]["required"])
-    check({"graph_id","base_revision","new_revision","add_nodes","update_nodes","supersede_nodes","remove_nodes","add_edges","update_edges","supersede_edges","remove_edges","evidence_refs"} <= changeset,"changeset schema incomplete")
+    check({"graph_id","base_revision","new_revision","add_evidence","add_nodes","update_nodes","supersede_nodes","remove_nodes","add_edges","update_edges","supersede_edges","remove_edges","evidence_refs"} <= changeset,"changeset schema incomplete")
     check(set(schema["$defs"]["node"]["required"])==set(IR.Node.__dataclass_fields__),"Node schema/core parity failed")
     check(set(schema["$defs"]["edge"]["required"])==set(IR.Edge.__dataclass_fields__),"Edge schema/core parity failed")
-    check(set(schema["$defs"]["evidence"]["required"])==set(IR.Evidence.__dataclass_fields__),"Evidence schema/core parity failed")
+    check(set(schema["$defs"]["evidence"]["properties"])==set(IR.Evidence.__dataclass_fields__),"Evidence schema/core property parity failed")
+    check(set(schema["$defs"]["evidence"]["required"])==set(IR.Evidence.__dataclass_fields__)-{"source_identity"},"Evidence legacy input compatibility drifted")
     check(changeset==set(IR.GraphChangeSet.__dataclass_fields__),"changeset schema/core parity failed")
     scope=ROOT/"wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py"
     snippet=("import importlib.util,sys; p=sys.argv[1]; s=importlib.util.spec_from_file_location('scope_probe',p); "

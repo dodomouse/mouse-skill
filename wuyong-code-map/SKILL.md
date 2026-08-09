@@ -13,6 +13,9 @@ description: 确定性代码地图：建立跨层影响、业务行为、架构�
 `../wuyong-task-wizard/internal-runtime/graph-ir/` 单点实现。它不改变 legacy Code Map
 V0.2 / V0.4 / V0.5 / V0.6 的格式版本含义。Code Map 通过
 `scripts/unified_graph_adapter.py` 双向适配，不能复制共享 validator 或把 projection 当事实源。
+Graph IR 将稳定 source identity 与具体 Evidence Observation 分离；增量 ChangeSet 可在同一
+revision 显式加入 immutable evidence 及引用它的 node/edge。删除 node 时 incident edge 必须由
+ChangeSet 明确删除，不能隐式级联修改未声明图状态。
 
 用户明确要求生成、更新或分析当前项目代码地图时，该任务已经授权读取当前仓库并写入项目内 `.code-map`。`allowed_paths` 是可选扫描过滤器而不是写入 ACL；仓库外目标、明确 `no_touch`、readonly 或 freeze 仍是硬边界。
 

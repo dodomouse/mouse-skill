@@ -4,6 +4,18 @@
   "title": "Final Actual Change Scope Map",
   "$defs": {
     "repo_path": {"type": "string", "minLength": 1, "pattern": "^(?!/|[A-Za-z]:|\\.\\.?/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"},
+    "source_span": {
+      "oneOf": [
+        {"type": "string", "pattern": "^(?!/|[A-Za-z]:).+(?:#L|:)[1-9][0-9]*(?:-L?[1-9][0-9]*)?$"},
+        {"type": "object", "additionalProperties": false, "required": ["path", "start_line", "end_line"], "properties": {"path": {"$ref": "#/$defs/repo_path"}, "start_line": {"type": "integer", "minimum": 1}, "end_line": {"type": "integer", "minimum": 1}}}
+      ]
+    },
+    "reference_target": {
+      "oneOf": [
+        {"$ref": "#/$defs/repo_path"},
+        {"type": "object", "additionalProperties": false, "required": ["file"], "properties": {"file": {"$ref": "#/$defs/repo_path"}, "symbol": {"type": "string", "minLength": 1}}}
+      ]
+    },
     "graph_ref": {
       "type": "object", "additionalProperties": false,
       "required": ["graph_id", "edge_id", "graph_revision", "source_id", "target_id", "evidence_refs"],
@@ -21,12 +33,15 @@
       "required": ["kind", "source"],
       "properties": {
         "kind": {"enum": ["code_reference", "compiler_error", "test_failure", "runtime_trace", "schema_dependency", "graph_edge", "generated_dependency"]},
-        "source": {"type": "string", "minLength": 1}, "relation": {"type": "string", "minLength": 1},
-        "target": {"$ref": "#/$defs/repo_path"}, "evidence_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "source": {"anyOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/source_span"}]},
+        "relation": {"type": "string", "minLength": 1},
+        "target": {"$ref": "#/$defs/reference_target"}, "evidence_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
         "graph_ref": {"$ref": "#/$defs/graph_ref"}
       },
       "allOf": [
-        {"if": {"properties": {"kind": {"enum": ["code_reference", "schema_dependency", "generated_dependency"]}}}, "then": {"required": ["relation", "target"]}},
+        {"if": {"properties": {"kind": {"const": "code_reference"}}}, "then": {"required": ["relation", "target"], "properties": {"source": {"$ref": "#/$defs/source_span"}, "relation": {"enum": ["calls", "imports", "inherits", "implements", "references", "reads", "writes", "uses", "includes", "schema_ref", "generated_from", "declares"]}}}},
+        {"if": {"properties": {"kind": {"enum": ["schema_dependency", "generated_dependency"]}}}, "then": {"required": ["relation", "target"], "properties": {"source": {"type": "string", "minLength": 1}}}},
+        {"if": {"properties": {"kind": {"enum": ["compiler_error", "test_failure", "runtime_trace", "graph_edge"]}}}, "then": {"properties": {"source": {"type": "string", "minLength": 1}}}},
         {"if": {"properties": {"kind": {"enum": ["compiler_error", "test_failure", "runtime_trace"]}}}, "then": {"required": ["evidence_digest"]}},
         {"if": {"properties": {"kind": {"const": "graph_edge"}}}, "then": {"required": ["graph_ref"]}}
       ]

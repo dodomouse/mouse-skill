@@ -1306,7 +1306,7 @@ class ScopeDriftTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="scope-evidence-") as temp:
             repo = Path(temp) / "repo"
             init_repository(repo)
-            write(repo, "src/support.py", "support = True\n")
+            write(repo, "src/support.py", "def support():\n    return True\n")
             write(repo, "src/a.py", "from src import support  # src/support.py\n")
             base = {
                 **contract(), "repository_root": str(repo),
@@ -1333,6 +1333,80 @@ class ScopeDriftTests(unittest.TestCase):
             }]
             self.assertEqual(
                 guard.evaluate_scope_lock({**base, "change_scope_map": valid_source})["status"],
+                "in_scope",
+            )
+            for locator in (
+                "src/a.py#L1",
+                "src/a.py#L1-L1",
+                {"path": "src/a.py", "start_line": 1, "end_line": 1},
+            ):
+                structured = [{
+                    "file": "src/support.py",
+                    "reason": "required_support",
+                    "support_evidence": {
+                        "kind": "code_reference",
+                        "source": locator,
+                        "relation": "imports",
+                        "target": {"file": "src/support.py", "symbol": "support"},
+                    },
+                }]
+                self.assertEqual(
+                    guard.evaluate_scope_lock({**base, "change_scope_map": structured})["status"],
+                    "in_scope",
+                )
+
+            write(repo, "src/a.py", "unrelated = True\nfrom src import support\n")
+            outside_span = [{
+                "file": "src/support.py", "reason": "required_support",
+                "support_evidence": {
+                    "kind": "code_reference", "source": "src/a.py#L1",
+                    "relation": "imports", "target": {"file": "src/support.py", "symbol": "support"},
+                },
+            }]
+            with self.assertRaisesRegex(ValueError, "exact support evidence span"):
+                guard.evaluate_scope_lock({**base, "change_scope_map": outside_span})
+            with self.assertRaisesRegex(ValueError, "live reference requires relation"):
+                invalid_relation = json.loads(json.dumps(outside_span))
+                invalid_relation[0]["support_evidence"]["relation"] = "mentions"
+                guard.evaluate_scope_lock({**base, "change_scope_map": invalid_relation})
+
+            write(repo, "src/a.py", "support()\n")
+            call_reference = [{
+                "file": "src/support.py", "reason": "required_support",
+                "support_evidence": {
+                    "kind": "code_reference", "source": "src/a.py:1", "relation": "calls",
+                    "target": {"file": "src/support.py", "symbol": "support"},
+                },
+            }]
+            self.assertEqual(
+                guard.evaluate_scope_lock({**base, "change_scope_map": call_reference})["status"],
+                "in_scope",
+            )
+            write(repo, "src/helper.js", "// support() is only a comment\nsupport()\n")
+            textual_call = [{
+                "file": "src/support.py", "reason": "required_support",
+                "support_evidence": {
+                    "kind": "code_reference", "source": "src/helper.js#L1",
+                    "relation": "calls", "target": {"file": "src/support.py", "symbol": "support"},
+                },
+            }]
+            with self.assertRaisesRegex(ValueError, "exact support evidence span"):
+                guard.evaluate_scope_lock({**base, "change_scope_map": textual_call})
+            textual_call[0]["support_evidence"]["source"] = "src/helper.js#L2"
+            self.assertEqual(
+                guard.evaluate_scope_lock({**base, "change_scope_map": textual_call})["status"],
+                "in_scope",
+            )
+            write(repo, "src/helper.sh", "# support() is only a comment\n<!-- support() -->\nsupport()\n")
+            textual_call[0]["support_evidence"]["source"] = "src/helper.sh#L1"
+            with self.assertRaisesRegex(ValueError, "exact support evidence span"):
+                guard.evaluate_scope_lock({**base, "change_scope_map": textual_call})
+            textual_call[0]["support_evidence"]["source"] = "src/helper.sh#L2"
+            with self.assertRaisesRegex(ValueError, "exact support evidence span"):
+                guard.evaluate_scope_lock({**base, "change_scope_map": textual_call})
+            textual_call[0]["support_evidence"]["source"] = "src/helper.sh#L3"
+            self.assertEqual(
+                guard.evaluate_scope_lock({**base, "change_scope_map": textual_call})["status"],
                 "in_scope",
             )
 
@@ -1469,6 +1543,140 @@ class ScopeDriftTests(unittest.TestCase):
                 guard.update_session(
                     created["scope_session_id"], recorded["scope_contract"], session_root=sessions
                 )
+
+    def test_completion_state_distinguishes_missing_failed_blocked_and_timeout(self):
+        with tempfile.TemporaryDirectory(prefix="scope-completion-state-") as temp:
+            root = Path(temp)
+
+            def final_for(
+                name: str,
+                verification_status: str,
+                *,
+                completion_result: str = "",
+                support_evidence_catalog: dict | None = None,
+            ) -> dict:
+                repo, sessions = root / name / "repo", root / name / "sessions"
+                init_repository(repo)
+                created = guard.create_session(repo, contract(), session_root=sessions)
+                write(repo, "src/a.py", "value = 2\n")
+                return guard.audit_diff(
+                    created["scope_session_id"],
+                    phase="final",
+                    verification_status=verification_status,
+                    completion_result=completion_result,
+                    support_evidence_catalog=support_evidence_catalog,
+                    session_root=sessions,
+                )
+
+            missing = final_for("missing", "")
+            self.assertEqual(missing["completion_stop"]["action"], "verify")
+            self.assertTrue(missing["completion_stop"]["stop_modifying"])
+
+            for verification_state in ("not_run", "unverified"):
+                pending = final_for(verification_state, verification_state)
+                self.assertEqual(pending["completion_stop"]["action"], "verify")
+                self.assertTrue(pending["completion_stop"]["stop_modifying"])
+
+            acceptance_missing = final_for(
+                "acceptance-missing", "pass", completion_result="implementation done"
+            )
+            self.assertEqual(acceptance_missing["completion_stop"]["action"], "verify")
+            self.assertEqual(
+                acceptance_missing["completion_stop"]["missing_acceptance_ids"], ["A1"]
+            )
+            self.assertTrue(acceptance_missing["completion_stop"]["stop_modifying"])
+
+            failed = final_for("failed", "failed")
+            self.assertEqual(
+                failed["completion_stop"]["action"], "fix_from_verification_evidence"
+            )
+            self.assertFalse(failed["completion_stop"]["stop_modifying"])
+
+            partial = final_for("partial", "partial")
+            self.assertEqual(partial["completion_stop"]["action"], "verify")
+            self.assertTrue(partial["completion_stop"]["stop_modifying"])
+
+            partial_repo = root / "partial-failure" / "repo"
+            partial_sessions = root / "partial-failure" / "sessions"
+            init_repository(partial_repo)
+            partial_created = guard.create_session(
+                partial_repo, contract(), session_root=partial_sessions
+            )
+            write(partial_repo, "src/a.py", "value = 2\n")
+            partial_digest, partial_entry = catalog_entry(partial_repo, "src/a.py")
+            partial_failure = guard.audit_diff(
+                partial_created["scope_session_id"],
+                phase="final",
+                verification_status="partial",
+                support_evidence_catalog={partial_digest: partial_entry},
+                session_root=partial_sessions,
+            )
+            self.assertEqual(
+                partial_failure["completion_stop"]["action"],
+                "fix_from_verification_evidence",
+            )
+            self.assertFalse(partial_failure["completion_stop"]["stop_modifying"])
+
+            blocked = final_for("blocked", "blocked")
+            self.assertEqual(blocked["status"], "blocked")
+            self.assertEqual(blocked["completion_stop"]["action"], "stop")
+            self.assertTrue(blocked["completion_stop"]["stop_modifying"])
+
+            timed_out = final_for("timeout", "timeout")
+            self.assertEqual(timed_out["reason"], "verification_timeout")
+            self.assertEqual(timed_out["completion_stop"]["action"], "stop")
+            self.assertTrue(timed_out["completion_stop"]["stop_modifying"])
+
+            repo, sessions = root / "acceptance-failed" / "repo", root / "acceptance-failed" / "sessions"
+            init_repository(repo)
+            created = guard.create_session(repo, contract(), session_root=sessions)
+            write(repo, "src/a.py", "value = 2\n")
+            _, failed_entry = acceptance_pass(repo)
+            failed_entry["returncode"] = 1
+            failed_entry["oracle"] = {"type": "exit_code", "status": "fail"}
+            failed_digest = "sha256:" + hashlib.sha256(
+                guard.stable_json(failed_entry).encode("utf-8")
+            ).hexdigest()
+            acceptance_failed = guard.audit_diff(
+                created["scope_session_id"],
+                phase="final",
+                verification_status="pass",
+                completion_result="not complete",
+                support_evidence_catalog={failed_digest: failed_entry},
+                acceptance_evidence=[{
+                    "acceptance_id": "A1", "evidence_digest": failed_digest,
+                }],
+                session_root=sessions,
+            )
+            self.assertEqual(
+                acceptance_failed["completion_stop"]["action"],
+                "fix_from_verification_evidence",
+            )
+            self.assertEqual(acceptance_failed["reason"], "acceptance_failed")
+            self.assertEqual(
+                acceptance_failed["completion_stop"]["status"], "acceptance_failed"
+            )
+            self.assertFalse(acceptance_failed["completion_stop"]["stop_modifying"])
+            self.assertEqual(
+                acceptance_failed["completion_stop"]["failed_acceptance_evidence"][0]["acceptance_id"],
+                "A1",
+            )
+
+            blocked_failed = guard.audit_diff(
+                created["scope_session_id"],
+                phase="final",
+                verification_status="blocked",
+                completion_result="not complete",
+                support_evidence_catalog={failed_digest: failed_entry},
+                acceptance_evidence=[{
+                    "acceptance_id": "A1", "evidence_digest": failed_digest,
+                }],
+                session_root=sessions,
+            )
+            self.assertEqual(blocked_failed["status"], "blocked")
+            self.assertEqual(blocked_failed["reason"], "verification_blocked")
+            self.assertEqual(blocked_failed["completion_stop"]["action"], "stop")
+            self.assertTrue(blocked_failed["completion_stop"]["stop_modifying"])
 
     def test_removed_authorization_apis_and_schema_fields_are_absent(self):
         for symbol in ("authorize_dirty_waiver", "authorize_expansion", "authorize_path"):

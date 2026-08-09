@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-09T06:15:21Z",
+    "last_synced_at": "2026-08-09T08:12:19Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,12 +20,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:ae5b96b35886a9f2a4fc0534eb4b3fb61055bcde8947407301d870b8fc429290",
+      "aggregate": "sha256:a9976ba17c17613cc2fdfee1d992b66659a4e9eadd4de1184f06767e5ae3e267",
       "algorithm": "sha256",
       "files": {
         "wuyong-code-map/README.md": "sha256:8553330ccfc96e69cc200b2998bda62b00dfca97a4f8cb46d81587567d9a9f07",
-        "wuyong-code-map/SKILL.md": "sha256:2ae9f90274ae752f85df3eb47606c5e4ec08babf4a637e9c60fa42681cf76207",
-        "wuyong-code-map/VERSION": "sha256:44804414f85bef9588f60086587fd6e8871b39123c831ec129624f4d81a95fea",
+        "wuyong-code-map/SKILL.md": "sha256:e695464e9e49bc4a2cb6791a80eb23e0ce72108228d1d255e6d855522700e916",
+        "wuyong-code-map/VERSION": "sha256:b6403da9b22abe355ad17208a336e658322c5d1d7ff646ca7b9229237ba4aef4",
         "wuyong-code-map/references/README.md": "sha256:82920776a9d9fbd57b8ada228cc3b78875dd9f42b6da31aebf8cca5224746740",
         "wuyong-code-map/references/frontend-source-topology.md": "sha256:bf7639c9b3cb8de1e3bf8369c2e6bae01120621489cff4b2db76d1a2890a09a5",
         "wuyong-code-map/references/业务行为映射.md": "sha256:5c42bef3a3a2a02cc710b96abb0cc92b34672b83ede75b4e6228c648f6a0b1ba",
@@ -70,7 +70,7 @@
         "wuyong-code-map/scripts/self-test.sh": "sha256:2f18c487f505640a895bd5749702378efa30befd8f86ba4a77d2bae07cc0d789",
         "wuyong-code-map/scripts/static_graph_builder.py": "sha256:4df43e5c430fd8208bfb97127e4cf08672f6be70c6f44676278c844a9cab2bb1",
         "wuyong-code-map/scripts/unified_graph_adapter.py": "sha256:cf1fbcb5c112b9f7b03a968532563a812f657b41b54e0501344c894e578d3729",
-        "wuyong-code-map/scripts/unified_graph_selftest.py": "sha256:e415c8533ba2bd5c82a016f883d65b51de27aed4c407bb00528f37d48810af5f",
+        "wuyong-code-map/scripts/unified_graph_selftest.py": "sha256:0e6bbc2383fef0d09ed86d4d2b3582e7992fdf787a375fdc123d4b0e9943aed2",
         "wuyong-code-map/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-code-map/scripts/windows/self-test.ps1": "sha256:bcb4345f122019d297039839d227efd9c1a09dd80b2bbf56cad6c90992ec55e9",
         "wuyong-code-map/templates/.code-mapignore模板": "sha256:6105df2a818a2a9871c9075a144a49d0c01af57257f97fa9a10b998a744b02a8",
@@ -280,7 +280,7 @@
       "version_file": "wuyong-code-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.2"
+    "version": "1.3"
   },
   "validation": {
     "commands": [

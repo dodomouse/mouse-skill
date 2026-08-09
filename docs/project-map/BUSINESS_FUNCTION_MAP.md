@@ -119,6 +119,10 @@ identity、alias、same_as、conflict、temporal/supersession，并以 evidence-
 Feature、Business Object、UI/Device 与 Code/API/DB/Test 节点。Graph IR 是离线 JSON/JSONL + SQLite
 索引和 deterministic query 的可重建交换层，不替代领域事实源，也不包含 GraphRAG、embedding 或外部
 Graph DB。普通 Direct 小任务不加载 Code Map、Business Map 或 Graph IR。
+显式 Business `canonical_key` 是跨 revision entity identity 来源；legacy ID 改名只改变兼容投影，
+不改变 stable node/alias/relation identity。相同 namespace/type/canonical key 的多条 legacy 主张
+确定性冲突而非 last-write-wins。Evidence source 与具体 observation 分离，增量 revision 可同批加入
+evidence 与引用它的事实，但不会取得 Source/Claim 或 Verification authority。
 
 ### Artifact、Knowledge 与 Correction
 

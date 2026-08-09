@@ -55,8 +55,40 @@ def _stable_id(category: str, namespace: str, type_name: str, parts: Sequence[st
 
 
 def stable_evidence_id(namespace: str, source_uri: str, source_path: str = "", capture_method: str = "") -> str:
-    """Return a stable evidence identity; mutable source version/commit is excluded."""
+    """Return the legacy evidence ID byte-for-byte; do not use for new source identity."""
     return _stable_id("evidence", namespace, capture_method or "source", (source_uri, source_path))
+
+
+def stable_source_identity(namespace: str, source_uri: str, source_path: str = "") -> str:
+    """Identify a source independently of its capture or observation metadata."""
+    return _stable_id("source", namespace, "identity", (source_uri, source_path))
+
+
+def stable_evidence_observation_id(
+    namespace: str,
+    source_uri: str,
+    source_path: str = "",
+    capture_method: str = "",
+    *,
+    source_digest: str = "",
+    source_version: str = "",
+    source_commit: str = "",
+    extractor: str = "",
+    extractor_version: str = "",
+) -> str:
+    """Return an observation ID with an empty-observation legacy fallback.
+
+    An observation binds the stable source, content digest, source commit and
+    capture/extractor semantics. Capture time, summary and the display-oriented
+    ``source_version`` are intentionally excluded, so recapturing the same
+    content at the same commit with the same extractor is idempotent.
+    """
+    del source_version  # accepted for call compatibility; deliberately not identity material
+    if not any((source_digest, source_commit, capture_method, extractor, extractor_version)):
+        return stable_evidence_id(namespace, source_uri, source_path, capture_method)
+    source_identity = stable_source_identity(namespace, source_uri, source_path)
+    observation = (source_identity, source_digest, source_commit, capture_method, extractor, extractor_version)
+    return _stable_id("evidence", namespace, "observation", observation)
 
 
 def stable_node_id(namespace: str, type: str, canonical_key: str) -> str:
@@ -81,11 +113,19 @@ class Evidence:
     extractor: str = ""
     extractor_version: str = ""
     summary: str = ""
+    source_identity: str = ""
+
+    def __post_init__(self) -> None:
+        # Old v1 producers used the observation ID as the source identity.  Keep
+        # those payloads readable while new producers distinguish the two.
+        if not self.source_identity:
+            object.__setattr__(self, "source_identity", self.id)
 
     def to_dict(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in (
             "id", "kind", "source_uri", "source_path", "source_digest", "source_version",
-            "source_commit", "capture_method", "captured_at", "extractor", "extractor_version", "summary")}
+            "source_commit", "capture_method", "captured_at", "extractor", "extractor_version", "summary",
+            "source_identity")}
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Evidence":
@@ -288,12 +328,16 @@ def _validate_fact(item: Node | Edge, path: str, evidence_ids: set[str], issues:
 def validate_graph(graph: GraphDocument | Mapping[str, Any], *, strict: bool = True) -> tuple[ValidationIssue, ...]:
     issues: list[ValidationIssue] = []
     if isinstance(graph, Mapping):
-        shapes = (("$", graph, set(GraphDocument.__dataclass_fields__)),)
+        graph_fields = set(GraphDocument.__dataclass_fields__)
+        shapes = (("$", graph, graph_fields, graph_fields),)
         nested = []
         for collection, cls in (("evidence", Evidence), ("nodes", Node), ("edges", Edge)):
-            nested.extend((f"{collection}[{i}]", value, set(cls.__dataclass_fields__)) for i, value in enumerate(graph.get(collection, ())) if isinstance(value, Mapping))
-        for path, value, required in (*shapes, *nested):
-            actual = set(value); missing = sorted(required-actual); extra = sorted(actual-required)
+            allowed = set(cls.__dataclass_fields__); required = set(allowed)
+            if cls is Evidence:
+                required.remove("source_identity")  # accepted legacy v1 input; current output always includes it
+            nested.extend((f"{collection}[{i}]", value, required, allowed) for i, value in enumerate(graph.get(collection, ())) if isinstance(value, Mapping))
+        for path, value, required, allowed in (*shapes, *nested):
+            actual = set(value); missing = sorted(required-actual); extra = sorted(actual-allowed)
             if missing: issues.append(ValidationIssue("missing_fields",path,",".join(missing)))
             if extra: issues.append(ValidationIssue("unknown_fields",path,",".join(extra)))
     document = graph if isinstance(graph, GraphDocument) else GraphDocument.from_dict(graph)
@@ -304,7 +348,7 @@ def validate_graph(graph: GraphDocument | Mapping[str, Any], *, strict: bool = T
     evidence_ids: set[str] = set(); node_ids: set[str] = set(); edge_ids: set[str] = set()
     for i, item in enumerate(document.evidence):
         path = f"evidence[{i}]"
-        if not item.id or not item.kind or not item.source_uri: issues.append(ValidationIssue("required", path, "id, kind and source_uri are required"))
+        if not item.id or not item.kind or not item.source_uri or not item.source_identity: issues.append(ValidationIssue("required", path, "id, kind, source_uri and source_identity are required"))
         if item.id in evidence_ids: issues.append(ValidationIssue("duplicate_id", f"{path}.id", item.id))
         evidence_ids.add(item.id); _parse_time(item.captured_at, f"{path}.captured_at", issues)
     for label, collection, identifiers in (("nodes", document.nodes, node_ids), ("edges", document.edges, edge_ids)):
@@ -339,6 +383,7 @@ class GraphChangeSet:
     graph_id: str
     base_revision: int
     new_revision: int
+    add_evidence: tuple[Evidence, ...] = ()
     add_nodes: tuple[Node, ...] = ()
     update_nodes: tuple[Node, ...] = ()
     supersede_nodes: tuple[Mapping[str, str], ...] = ()
@@ -355,6 +400,7 @@ class GraphChangeSet:
         return {
             "changeset_id": self.changeset_id, "graph_id": self.graph_id,
             "base_revision": self.base_revision, "new_revision": self.new_revision,
+            "add_evidence": [x.to_dict() for x in self.add_evidence],
             "add_nodes": [x.to_dict() for x in self.add_nodes],
             "update_nodes": [x.to_dict() for x in self.update_nodes],
             "supersede_nodes": [dict(x) for x in self.supersede_nodes],
@@ -370,6 +416,7 @@ class GraphChangeSet:
         return cls(
             changeset_id=str(value.get("changeset_id", "")), graph_id=str(value.get("graph_id", "")),
             base_revision=int(value.get("base_revision", 0)), new_revision=int(value.get("new_revision", 0)),
+            add_evidence=tuple(Evidence.from_dict(x) for x in value.get("add_evidence", ())),
             add_nodes=tuple(Node.from_dict(x) for x in value.get("add_nodes", ())),
             update_nodes=tuple(Node.from_dict(x) for x in value.get("update_nodes", ())),
             supersede_nodes=tuple(_mapping(x) for x in value.get("supersede_nodes", ())),
@@ -402,6 +449,15 @@ def validate_changeset(changeset: GraphChangeSet | Mapping[str, Any], graph: Gra
     change = changeset if isinstance(changeset, GraphChangeSet) else GraphChangeSet.from_dict(changeset)
     if not change.changeset_id or not change.graph_id: issues.append(ValidationIssue("required", "$", "changeset_id and graph_id are required"))
     if change.new_revision != change.base_revision + 1: issues.append(ValidationIssue("revision", "new_revision", "must equal base_revision + 1"))
+    added_evidence_ids: set[str] = set()
+    for i, item in enumerate(change.add_evidence):
+        path = f"add_evidence[{i}]"
+        if not item.id or not item.kind or not item.source_uri or not item.source_identity:
+            issues.append(ValidationIssue("required", path, "id, kind, source_uri and source_identity are required"))
+        if item.id in added_evidence_ids:
+            issues.append(ValidationIssue("duplicate_change_target", f"{path}.id", item.id))
+        added_evidence_ids.add(item.id)
+        _parse_time(item.captured_at, f"{path}.captured_at", issues)
     buckets = (("add_nodes",change.add_nodes),("update_nodes",change.update_nodes),("add_edges",change.add_edges),("update_edges",change.update_edges))
     changed_evidence: set[str] = set()
     seen: set[str] = set()
@@ -411,7 +467,7 @@ def validate_changeset(changeset: GraphChangeSet | Mapping[str, Any], graph: Gra
             seen.add(item.id)
             changed_evidence.update(item.evidence_refs)
             if item.revision != change.new_revision: issues.append(ValidationIssue("fact_revision",f"{name}[{i}].revision","must equal new_revision"))
-    undeclared = changed_evidence - set(change.evidence_refs)
+    undeclared = (changed_evidence | added_evidence_ids) - set(change.evidence_refs)
     if undeclared: issues.append(ValidationIssue("undeclared_evidence","evidence_refs",",".join(sorted(undeclared))))
     for name, values in (("remove_nodes",change.remove_nodes),("remove_edges",change.remove_edges)):
         for i,item in enumerate(values):
@@ -421,8 +477,20 @@ def validate_changeset(changeset: GraphChangeSet | Mapping[str, Any], graph: Gra
         document = graph if isinstance(graph,GraphDocument) else GraphDocument.from_dict(graph)
         if change.graph_id != document.graph_id: issues.append(ValidationIssue("graph_id","graph_id","does not match graph"))
         if change.base_revision != document.revision: issues.append(ValidationIssue("stale_revision","base_revision","does not match graph"))
-        missing = set(change.evidence_refs)-{x.id for x in document.evidence}
+        existing_evidence = {x.id for x in document.evidence}
+        existing_evidence_by_id = {x.id: x for x in document.evidence}
+        for item in change.add_evidence:
+            prior_evidence = existing_evidence_by_id.get(item.id)
+            if prior_evidence is not None and prior_evidence.to_dict() != item.to_dict():
+                issues.append(ValidationIssue("evidence_conflict", "add_evidence", item.id))
+        missing = set(change.evidence_refs) - (existing_evidence | added_evidence_ids)
         if missing: issues.append(ValidationIssue("missing_evidence","evidence_refs",",".join(sorted(missing))))
+        explicit_edge_removals = set(change.remove_edges)
+        for node_id in change.remove_nodes:
+            incident = {edge.id for edge in document.edges if node_id in {edge.source_id, edge.target_id}}
+            implicit = incident - explicit_edge_removals
+            if implicit:
+                issues.append(ValidationIssue("incident_edges_not_removed", "remove_nodes", f"{node_id}: {','.join(sorted(implicit))}"))
     result=tuple(issues)
     if strict and result: raise GraphValidationError(result)
     return result
@@ -445,7 +513,14 @@ def apply_changeset(graph: GraphDocument | Mapping[str, Any], changeset: GraphCh
     except GraphValidationError as error: raise ChangeSetConflictError(str(error)) from error
     evidence = {x.id: x for x in document.evidence}; nodes = {x.id: x for x in document.nodes}; edges = {x.id: x for x in document.edges}
     missing_evidence = set(change.evidence_refs) - set(evidence)
+    missing_evidence -= {x.id for x in change.add_evidence}
     if missing_evidence: raise ChangeSetConflictError("changeset references unknown evidence")
+    for item in change.add_evidence:
+        if item.id in evidence:
+            if evidence[item.id].to_dict() != item.to_dict():
+                raise ChangeSetConflictError(f"add_evidence conflicts: {item.id}")
+            continue
+        evidence[item.id] = item
     for item in change.add_nodes:
         if item.id in nodes: raise ChangeSetConflictError(f"add_nodes already exists: {item.id}")
         nodes[item.id] = item
@@ -459,7 +534,7 @@ def apply_changeset(graph: GraphDocument | Mapping[str, Any], changeset: GraphCh
         nodes[target_id] = replace(nodes[target_id], verification_status="superseded", freshness="stale", superseded_by=successor, revision=change.new_revision)
     for target_id in change.remove_nodes:
         if target_id not in nodes: raise ChangeSetConflictError(f"remove_nodes missing: {target_id}")
-        nodes.pop(target_id); edges = {k:v for k,v in edges.items() if target_id not in {v.source_id,v.target_id}}
+        nodes.pop(target_id)
     for item in change.add_edges:
         if item.id in edges: raise ChangeSetConflictError(f"add_edges already exists: {item.id}")
         edges[item.id] = item
@@ -745,4 +820,4 @@ def quality_metrics(graph: GraphDocument | Mapping[str, Any], *, known_types: It
     }
 
 
-__all__ = ["SCHEMA_VERSION","Evidence","Node","Edge","GraphDocument","ValidationIssue","GraphValidationError","StaleRevisionError","ChangeSetConflictError","GraphChangeSet","ChangeSetResult","QuerySpec","QueryResult","Retriever","GraphRetriever","GraphIndex","ProjectionContract","stable_evidence_id","stable_node_id","stable_edge_id","graph_digest","validate_graph","validate_changeset","apply_changeset","validate_projection","graph_to_json","graph_from_json","graph_to_jsonl","graph_from_jsonl","build_sqlite_index","build_community_projection","build_community_summary_projection","build_context_bundle","quality_metrics"]
+__all__ = ["SCHEMA_VERSION","Evidence","Node","Edge","GraphDocument","ValidationIssue","GraphValidationError","StaleRevisionError","ChangeSetConflictError","GraphChangeSet","ChangeSetResult","QuerySpec","QueryResult","Retriever","GraphRetriever","GraphIndex","ProjectionContract","stable_evidence_id","stable_source_identity","stable_evidence_observation_id","stable_node_id","stable_edge_id","graph_digest","validate_graph","validate_changeset","apply_changeset","validate_projection","graph_to_json","graph_from_json","graph_to_jsonl","graph_from_jsonl","build_sqlite_index","build_community_projection","build_community_summary_projection","build_context_bundle","quality_metrics"]

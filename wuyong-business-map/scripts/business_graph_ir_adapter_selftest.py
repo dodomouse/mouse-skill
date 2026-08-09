@@ -203,6 +203,95 @@ def main() -> int:
     )
     _assert(roundtrip["edges"] == expected_edges, "legacy edge round-trip changed payloads")
 
+    renamed_nodes = copy.deepcopy(legacy_nodes)
+    renamed_edges = copy.deepcopy(legacy_edges)
+    renamed_nodes[0]["id"] = "BUS-CUSTOMER-A-RENAMED"
+    for edge in renamed_edges:
+        if edge.get("source") == "BUS-CUSTOMER-A":
+            edge["source"] = "BUS-CUSTOMER-A-RENAMED"
+        if edge.get("target") == "BUS-CUSTOMER-A":
+            edge["target"] = "BUS-CUSTOMER-A-RENAMED"
+    renamed_graph = adapter.legacy_to_graph(
+        renamed_nodes,
+        renamed_edges,
+        sources,
+        claims,
+        external_graphs=(external,),
+    )
+    original_entities = {
+        (node.type, node.properties.get("canonical_identity")): node.id
+        for node in graph.nodes
+        if node.properties.get("adapter_kind") == "legacy_business_node"
+    }
+    renamed_entities = {
+        (node.type, node.properties.get("canonical_identity")): node.id
+        for node in renamed_graph.nodes
+        if node.properties.get("adapter_kind") == "legacy_business_node"
+    }
+    _assert(
+        renamed_entities == original_entities,
+        "legacy id rename changed canonical business entity IDs",
+    )
+    original_alias_ids = {
+        (node.properties.get("canonical_node_id"), node.properties.get("alias_kind"), node.label): node.id
+        for node in graph.nodes
+        if node.properties.get("adapter_kind") == "business_alias"
+    }
+    renamed_alias_ids = {
+        (node.properties.get("canonical_node_id"), node.properties.get("alias_kind"), node.label): node.id
+        for node in renamed_graph.nodes
+        if node.properties.get("adapter_kind") == "business_alias"
+    }
+    _assert(renamed_alias_ids == original_alias_ids, "legacy id rename changed alias IDs")
+    _assert(
+        {(edge.type, edge.source_id, edge.target_id): edge.id for edge in renamed_graph.edges}
+        == {(edge.type, edge.source_id, edge.target_id): edge.id for edge in graph.edges},
+        "legacy endpoint rename changed canonical relation IDs",
+    )
+    renamed_roundtrip = adapter.graph_to_legacy(renamed_graph)
+    _assert(
+        any(node["id"] == "BUS-CUSTOMER-A-RENAMED" for node in renamed_roundtrip["nodes"]),
+        "legacy rename was not preserved by round-trip",
+    )
+
+    changed_identity_nodes = copy.deepcopy(legacy_nodes)
+    changed_identity_nodes[0]["business_identity"]["canonical_key"] = "customer-account-sonodaq"
+    changed_identity_graph = adapter.legacy_to_graph(
+        changed_identity_nodes,
+        legacy_edges,
+        sources,
+        claims,
+        external_graphs=(external,),
+    )
+    original_customer_id = original_entities[("BusinessObject", "customer-account-a")]
+    changed_customer_id = next(
+        node.id
+        for node in changed_identity_graph.nodes
+        if node.properties.get("legacy_id") == "BUS-CUSTOMER-A"
+    )
+    _assert(
+        changed_customer_id != original_customer_id,
+        "canonical_key change with the same legacy id must change the stable node ID",
+    )
+
+    colliding_nodes = copy.deepcopy(legacy_nodes)
+    collision = copy.deepcopy(colliding_nodes[0])
+    collision["id"] = "BUS-CUSTOMER-A-DUPLICATE"
+    collision["business_identity"]["aliases"] = []
+    colliding_nodes.append(collision)
+    _expect_adapter_error(
+        lambda: adapter.legacy_to_graph(
+            colliding_nodes, legacy_edges, sources, claims, external_graphs=(external,)
+        ),
+        "canonical identity collision",
+    )
+    _expect_adapter_error(
+        lambda: adapter.legacy_to_graph(
+            [collision, *legacy_nodes], legacy_edges, sources, claims, external_graphs=(external,)
+        ),
+        "canonical identity collision",
+    )
+
     missing_claim = copy.deepcopy(legacy_edges)
     missing_claim[2].pop("claim_ids")
     _expect_adapter_error(

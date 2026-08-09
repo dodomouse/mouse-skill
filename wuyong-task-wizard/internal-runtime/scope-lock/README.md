@@ -15,7 +15,13 @@ evidence source. It cannot replace, delete, shadow, or rewrite user acceptance.
 `required_support` is admitted only by structured evidence. A free-form
 rationale is optional and never sufficient. Live code/schema/generated
 references must resolve inside the repository and their source contents must
-actually reference the target. Compiler, test, and runtime evidence is bound to
+actually reference the target. Code references bind an exact source span using
+`path#Lx`, `path:x`, `path#Lx-Ly`, or `{path,start_line,end_line}` and a target
+file with an optional symbol. Python `calls`/`imports`/inheritance and bounded
+name access use AST nodes contained by that span; other languages require a
+relation-specific call/import/include/inheritance/access form inside only the
+specified bounded text, after comment removal. The runtime never searches the rest of the file as a
+fallback. Compiler, test, and runtime evidence is bound to
 a canonical catalog entry whose digest is recomputed and whose command, source,
 oracle, return code, status, and target are checked. Graph evidence lazy-loads
 the canonical Graph IR validator only when a `graph_edge` item is present;
@@ -28,8 +34,10 @@ For semantics v4, a final audit closes the Session only when every immutable
 user-acceptance item has current PASS evidence, verification status is `pass`,
 the result is explicit, and Scope has no blocker. It then returns
 `completion_stop.stop_modifying=true`; incomplete evidence stays `unverified`
-and active, while a blocked final result stops modification without closing the
-Session. An already closed Session rejects further scope updates and audits.
+and active with `verify/stop_modifying=true`. Failed verification returns
+`fix_from_verification_evidence/stop_modifying=false`; blocked or timed-out
+verification stops without closing. An already closed Session rejects further
+scope updates and audits.
 The sole closed-session update is an append-only `follow_up_findings` record;
 it preserves `closed`/stop and cannot change scope, acceptance, or workspace
 classification.

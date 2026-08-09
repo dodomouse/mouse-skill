@@ -91,6 +91,9 @@ source 是出处，claim 是可审查陈述，ontology 定义类型与关系，k
 仍是业务事实链。Business identity、alias、`same_as`、identity conflict、temporal interval 和
 cross-domain bridge 必须保留可解析 evidence；alias 重名或冲突不得按 recency 自动合并。静态代码
 bridge 仍保持 `static_code_evidence`，不能提升为 runtime/business verified。
+存在显式 `canonical_key` 时，Business entity stable ID 只由 namespace、type 与 canonical key
+派生；legacy ID 仅用于兼容投影/round-trip。相同 canonical identity 的多条 legacy 主张必须
+fail closed，不能按输入顺序静默覆盖。
 
 ## 任务与流程
 

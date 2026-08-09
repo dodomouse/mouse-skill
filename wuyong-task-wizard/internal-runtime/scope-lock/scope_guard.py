@@ -10,6 +10,7 @@ user goal.  It never asks for dirty-file, path, or expansion authorization.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import importlib.util
 import json
@@ -46,7 +47,23 @@ LIVE_SOURCE_EVIDENCE_KINDS = {
     "generated_dependency",
 }
 SHA256_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
-SOURCE_LINE_PATTERN = re.compile(r"^(?P<path>.+?)(?:#L|:)(?P<line>[1-9][0-9]*)$")
+SOURCE_SPAN_PATTERN = re.compile(
+    r"^(?P<path>.+?)(?:#L|:)(?P<start>[1-9][0-9]*)(?:-L?(?P<end>[1-9][0-9]*))?$"
+)
+CODE_REFERENCE_RELATIONS = {
+    "calls",
+    "imports",
+    "inherits",
+    "implements",
+    "references",
+    "reads",
+    "writes",
+    "uses",
+    "includes",
+    "schema_ref",
+    "generated_from",
+    "declares",
+}
 
 
 class ScopeGuardError(ValueError):
@@ -411,63 +428,276 @@ def _stable_digest(value: Mapping[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(stable_json(value).encode("utf-8")).hexdigest()
 
 
+def _normalize_source_locator(locator: Any, *, require_span: bool) -> dict[str, Any]:
+    if isinstance(locator, Mapping):
+        if set(locator) != {"path", "start_line", "end_line"}:
+            raise ScopeGuardError(
+                "structured source locator requires path, start_line, and end_line"
+            )
+        path = normalize_path(locator.get("path"))
+        start = locator.get("start_line")
+        end = locator.get("end_line")
+    else:
+        raw = _text(locator)
+        matched = SOURCE_SPAN_PATTERN.fullmatch(raw)
+        if matched:
+            path = normalize_path(matched.group("path"))
+            start = int(matched.group("start"))
+            end = int(matched.group("end") or start)
+        else:
+            path = normalize_path(raw)
+            start = end = None
+    if require_span and (start is None or end is None):
+        raise ScopeGuardError(
+            "code_reference source requires path#Lx, path:x, path#Lx-Ly, or a structured span"
+        )
+    if start is not None and (
+        isinstance(start, bool)
+        or isinstance(end, bool)
+        or not isinstance(start, int)
+        or not isinstance(end, int)
+        or start < 1
+        or end < start
+    ):
+        raise ScopeGuardError("support evidence source span is invalid")
+    return {"path": path, "start_line": start, "end_line": end}
+
+
 def _live_source(
     repository: Path,
     locator: Any,
     *,
     require_line: bool,
 ) -> tuple[str, Path]:
-    raw = _text(locator)
-    matched = SOURCE_LINE_PATTERN.fullmatch(raw)
-    if require_line and matched is None:
-        raise ScopeGuardError("code_reference source requires a repository path#L<line> locator")
-    raw_path = matched.group("path") if matched else raw
-    path = normalize_path(raw_path)
+    normalized = _normalize_source_locator(locator, require_span=require_line)
+    path = normalized["path"]
     root = repository.resolve(strict=True)
     target = (root / path).resolve(strict=True)
     if not target.is_relative_to(root) or not target.is_file():
         raise ScopeGuardError("support evidence source is not a live repository file")
-    if matched:
-        line_number = int(matched.group("line"))
+    if normalized["start_line"] is not None:
+        line_count = 0
         with target.open("r", encoding="utf-8", errors="strict") as stream:
-            if not any(index == line_number for index, _ in enumerate(stream, 1)):
-                raise ScopeGuardError("support evidence source line does not exist")
+            for line_count, _ in enumerate(stream, 1):
+                pass
+        if normalized["end_line"] > line_count:
+            raise ScopeGuardError("support evidence source span does not exist")
     return path, target
 
 
-def _validate_live_reference(source_file: Path, target: str, *, kind: str) -> None:
-    """Require the live source itself to name the claimed dependency target."""
+def _normalize_reference_target(value: Any, *, changed_file: str) -> dict[str, str]:
+    if isinstance(value, Mapping):
+        if not {"file"} <= set(value) or set(value) - {"file", "symbol"}:
+            raise ScopeGuardError("structured support target requires file and optional symbol")
+        file = normalize_path(value.get("file"))
+        symbol = _text(value.get("symbol"))
+    else:
+        file = normalize_path(value)
+        symbol = ""
+    if file != changed_file:
+        raise ScopeGuardError("support evidence target does not match the changed file")
+    result = {"file": file}
+    if symbol:
+        result["symbol"] = symbol
+    return result
 
-    text = source_file.read_text(encoding="utf-8", errors="strict")
-    normalized_target = target.replace("\\", "/")
+
+def _reference_target_file(value: Any) -> str:
+    return _text(value.get("file")) if isinstance(value, Mapping) else _text(value)
+
+
+def _attribute_name(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        prefix = _attribute_name(node.value)
+        return f"{prefix}.{node.attr}" if prefix else node.attr
+    return ""
+
+
+def _validate_live_target_symbol(target_file: Path, symbol: str) -> None:
+    if not symbol or target_file.suffix.casefold() != ".py":
+        return
+    try:
+        tree = ast.parse(target_file.read_text(encoding="utf-8", errors="strict"))
+    except SyntaxError as exc:
+        raise ScopeGuardError("Python support target cannot be parsed") from exc
+    declared: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            declared.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            declared.update(
+                target.id for target in targets if isinstance(target, ast.Name)
+            )
+    if symbol not in declared:
+        raise ScopeGuardError("structured support target symbol is not live")
+
+
+def _node_inside_span(node: ast.AST, start: int, end: int) -> bool:
+    line = getattr(node, "lineno", 0)
+    final = getattr(node, "end_lineno", line)
+    return bool(line and start <= line and final <= end)
+
+
+def _validate_python_reference(
+    source_file: Path,
+    *,
+    start: int,
+    end: int,
+    relation: str,
+    target: Mapping[str, str],
+) -> bool:
+    try:
+        tree = ast.parse(source_file.read_text(encoding="utf-8", errors="strict"))
+    except SyntaxError as exc:
+        raise ScopeGuardError("Python code_reference source cannot be parsed") from exc
+    target_file = target["file"]
+    target_path = Path(target_file)
+    module = target_file.removesuffix(".py").replace("/", ".")
+    symbol = target.get("symbol") or target_path.stem
+    wanted = {symbol, target_path.stem, module, target_file, target_path.name}
+    bounded = [node for node in ast.walk(tree) if _node_inside_span(node, start, end)]
+    if relation == "calls":
+        return any(
+            isinstance(node, ast.Call)
+            and any(
+                name == candidate or name.endswith("." + candidate)
+                for name in {_attribute_name(node.func)}
+                for candidate in wanted
+                if candidate
+            )
+            for node in bounded
+        )
+    if relation in {"imports", "includes"}:
+        for node in bounded:
+            if isinstance(node, ast.Import):
+                names = {alias.name for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                names = {node.module or ""} | {
+                    f"{node.module}.{alias.name}" if node.module else alias.name
+                    for alias in node.names
+                }
+            else:
+                continue
+            if any(
+                name == candidate or name.endswith("." + candidate)
+                for name in names
+                for candidate in wanted
+                if candidate
+            ):
+                return True
+        return False
+    if relation in {"inherits", "implements"}:
+        return any(
+            isinstance(node, ast.ClassDef)
+            and any(
+                name == candidate or name.endswith("." + candidate)
+                for name in (_attribute_name(base) for base in node.bases)
+                for candidate in wanted
+                if candidate
+            )
+            for node in bounded
+        )
+    for node in bounded:
+        if not isinstance(node, (ast.Name, ast.Attribute)):
+            continue
+        if relation == "reads" and not isinstance(getattr(node, "ctx", None), ast.Load):
+            continue
+        if relation == "writes" and not isinstance(getattr(node, "ctx", None), ast.Store):
+            continue
+        name = _attribute_name(node)
+        if any(name == candidate or name.endswith("." + candidate) for candidate in wanted if candidate):
+            return True
+    return False
+
+
+def _validate_live_reference(
+    source_file: Path,
+    locator: Mapping[str, Any],
+    target: Mapping[str, str],
+    *,
+    kind: str,
+    relation: str,
+) -> None:
+    """Validate only the caller-bound source span; never search the whole file."""
+
+    start = locator.get("start_line")
+    end = locator.get("end_line")
+    if not isinstance(start, int) or not isinstance(end, int):
+        raise ScopeGuardError("live support reference requires an exact source span")
+    lines = source_file.read_text(encoding="utf-8", errors="strict").splitlines()
+    text = "\n".join(lines[start - 1 : end])
+    normalized_target = target["file"].replace("\\", "/")
     target_path = Path(normalized_target)
     candidates = {
         normalized_target,
         target_path.name,
-        target_path.stem,
+        target.get("symbol") or target_path.stem,
     }
     if kind == "schema_dependency":
-        # Schema dependencies must be backed by an actual reference-bearing key,
-        # not merely an unrelated occurrence elsewhere in a JSON document.
-        try:
-            parsed = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise ScopeGuardError("schema_dependency source is not valid JSON") from exc
+        # Validate only a bounded JSON/YAML fragment containing a reference key.
+        if re.search(r"(?:\$ref|\bref\b|\bschema\b|\btarget\b|\bpath\b)[\"']?\s*[:=]", text) and any(
+            candidate and candidate in text.replace("\\", "/") for candidate in candidates
+        ):
+            return
+    elif source_file.suffix.casefold() == ".py" and relation in CODE_REFERENCE_RELATIONS:
+        if _validate_python_reference(
+            source_file, start=start, end=end, relation=relation, target=target
+        ):
+            return
+    else:
+        bounded = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+        bounded = re.sub(r"<!--.*?-->", "", bounded, flags=re.DOTALL)
+        bounded = "\n".join(line.split("//", 1)[0] for line in bounded.splitlines())
+        if relation == "includes":
+            bounded = "\n".join(
+                line if re.match(r"^\s*#\s*include\b", line) else line.split("#", 1)[0]
+                for line in bounded.splitlines()
+            )
+        else:
+            bounded = "\n".join(line.split("#", 1)[0] for line in bounded.splitlines())
+        symbol = re.escape(target.get("symbol") or target_path.stem)
+        candidate_pattern = "|".join(
+            re.escape(candidate) for candidate in candidates if candidate
+        )
+        if relation == "calls" and re.search(rf"\b{symbol}\s*\(", bounded):
+            return
+        if relation == "imports" and re.search(
+            rf"\b(?:import|from|require|use|using)\b[^\n]*(?:{candidate_pattern})",
+            bounded,
+        ):
+            return
+        if relation == "includes" and re.search(
+            rf"#\s*include\s*[<\"][^>\"]*(?:{candidate_pattern})[^>\"]*[>\"]",
+            bounded,
+        ):
+            return
+        if relation in {"inherits", "implements"} and re.search(
+            rf"\b(?:extends|inherits|implements)\b[^\n]*\b{symbol}\b", bounded
+        ):
+            return
+        if relation == "writes" and re.search(rf"\b{symbol}\b\s*(?::=|=)", bounded):
+            return
+        if relation in {"reads", "references", "uses", "declares", "generated_from"} and re.search(
+            rf"\b{symbol}\b", bounded
+        ):
+            return
+    raise ScopeGuardError("exact support evidence span does not reference its target")
 
-        def referenced(value: Any) -> bool:
-            if isinstance(value, Mapping):
-                return any(
-                    (key in {"$ref", "ref", "schema", "target", "path"}
-                     and isinstance(child, str)
-                     and any(candidate in child.replace("\\", "/") for candidate in candidates))
-                    or referenced(child)
-                    for key, child in value.items()
-                )
-            if isinstance(value, list):
-                return any(referenced(child) for child in value)
-            return False
 
-        if referenced(parsed):
+def _validate_legacy_live_reference(source_file: Path, target: str, *, kind: str) -> None:
+    """Retain the pre-patch whole-document contract for non-code evidence kinds."""
+
+    text = source_file.read_text(encoding="utf-8", errors="strict")
+    normalized_target = target.replace("\\", "/")
+    target_path = Path(normalized_target)
+    candidates = {normalized_target, target_path.name, target_path.stem}
+    if kind == "schema_dependency":
+        if re.search(r"(?:\$ref|\bref\b|\bschema\b|\btarget\b|\bpath\b)[\"']?\s*[:=]", text) and any(
+            candidate and candidate in text.replace("\\", "/") for candidate in candidates
+        ):
             return
     elif any(candidate and candidate in text.replace("\\", "/") for candidate in candidates):
         return
@@ -495,8 +725,9 @@ def _validated_acceptance_passes(
     catalog: Mapping[str, Mapping[str, Any]],
     repository: Path,
     acceptance_ids: set[str],
-) -> tuple[list[dict[str, str]], list[str]]:
+) -> tuple[list[dict[str, str]], list[str], list[dict[str, str]]]:
     result: list[dict[str, str]] = []
+    failed: list[dict[str, str]] = []
     passed: set[str] = set()
     for index, raw in enumerate(_list(value, "acceptance_evidence")):
         if not isinstance(raw, Mapping) or set(raw) != {"acceptance_id", "evidence_digest"}:
@@ -506,8 +737,8 @@ def _validated_acceptance_passes(
         entry = catalog.get(digest)
         if acceptance_id not in acceptance_ids or entry is None:
             raise ScopeGuardError("acceptance evidence identity is invalid")
-        if entry.get("status") != "current" or entry.get("returncode") != 0:
-            raise ScopeGuardError("acceptance evidence is stale or did not pass")
+        if entry.get("status") != "current" or type(entry.get("returncode")) is not int:
+            raise ScopeGuardError("acceptance evidence is stale or has no return code")
         command = entry.get("command")
         oracle = entry.get("oracle")
         if not (
@@ -517,15 +748,22 @@ def _validated_acceptance_passes(
                 and all(isinstance(item, str) and item for item in command)
             ))
             and isinstance(oracle, Mapping)
-            and oracle.get("status") == "pass"
+            and oracle.get("status") in {"pass", "fail"}
         ):
-            raise ScopeGuardError("acceptance evidence requires a passing command oracle")
+            raise ScopeGuardError("acceptance evidence requires a pass/fail command oracle")
         _live_source(repository, entry.get("source"), require_line=False)
         if acceptance_id in passed:
             raise ScopeGuardError("duplicate acceptance evidence")
         passed.add(acceptance_id)
-        result.append({"acceptance_id": acceptance_id, "evidence_digest": digest})
-    return result, sorted(acceptance_ids - passed)
+        normalized = {"acceptance_id": acceptance_id, "evidence_digest": digest}
+        if entry.get("returncode") == 0 and oracle.get("status") == "pass":
+            result.append(normalized)
+        elif entry.get("returncode") != 0 or oracle.get("status") == "fail":
+            failed.append(normalized)
+        else:
+            raise ScopeGuardError("acceptance evidence oracle and return code disagree")
+    resolved = {item["acceptance_id"] for item in result + failed}
+    return result, sorted(acceptance_ids - resolved), failed
 
 
 def _validate_command_evidence(
@@ -551,7 +789,7 @@ def _validate_command_evidence(
         or (isinstance(command, list) and command and all(isinstance(item, str) and item for item in command))
     ):
         raise ScopeGuardError("command support evidence requires a real command")
-    if not isinstance(entry.get("returncode"), int) or not isinstance(entry.get("oracle"), Mapping):
+    if type(entry.get("returncode")) is not int or not isinstance(entry.get("oracle"), Mapping):
         raise ScopeGuardError("command support evidence requires returncode and oracle")
     oracle_status = _text(entry.get("oracle", {}).get("status"))
     if not oracle_status:
@@ -562,6 +800,42 @@ def _validate_command_evidence(
     if kind == "runtime_trace":
         _live_source(repository, entry.get("trace_locator"), require_line=False)
     return {**dict(evidence), "evidence_digest": digest, "validation_status": "authoritative"}
+
+
+def _catalog_has_verification_failure(
+    catalog: Mapping[str, Mapping[str, Any]], repository: Path
+) -> bool:
+    """Recognize only current, live command evidence already carried by the Gate catalog."""
+
+    for entry in catalog.values():
+        if entry.get("kind") not in COMMAND_EVIDENCE_KINDS or entry.get("status") != "current":
+            continue
+        command = entry.get("command")
+        if not (
+            (isinstance(command, str) and command.strip())
+            or (
+                isinstance(command, list)
+                and command
+                and all(isinstance(item, str) and item for item in command)
+            )
+        ):
+            continue
+        oracle = entry.get("oracle")
+        if (
+            type(entry.get("returncode")) is not int
+            or entry.get("returncode") == 0
+            or not isinstance(oracle, Mapping)
+            or oracle.get("status") != "fail"
+        ):
+            continue
+        try:
+            _live_source(repository, entry.get("source"), require_line=False)
+            if entry.get("kind") == "runtime_trace":
+                _live_source(repository, entry.get("trace_locator"), require_line=False)
+        except (OSError, ScopeGuardError):
+            continue
+        return True
+    return False
 
 
 def _load_graph_artifact(repository: Path, graph_ref: Mapping[str, Any]) -> tuple[dict[str, Any], Path]:
@@ -678,7 +952,7 @@ def _validate_graph_evidence(
         }
         source_node = nodes.get(source_id)
         target_node = nodes.get(target_id)
-        target = _text(evidence.get("target"))
+        target = _reference_target_file(evidence.get("target"))
         kernel_terms = {
             term.casefold()
             for value in (kernel["primary_goal"], kernel["primary_output"])
@@ -734,19 +1008,37 @@ def _normalize_support_evidence(
         if set(raw) - allowed:
             raise ScopeGuardError(f"support_evidence[{index}] has unknown fields")
         kind = _text(raw.get("kind"))
-        source = _text(raw.get("source"))
+        raw_source = raw.get("source")
+        source = _text(raw_source) if not isinstance(raw_source, Mapping) else ""
         relation = _text(raw.get("relation"))
         raw_target = raw.get("target")
-        target = normalize_path(raw_target) if raw_target is not None else file
-        if kind not in SUPPORT_EVIDENCE_KINDS or not source or target != file:
+        target_ref = _normalize_reference_target(
+            raw_target if raw_target is not None else file, changed_file=file
+        )
+        target = target_ref["file"]
+        if kind in LIVE_SOURCE_EVIDENCE_KINDS:
+            source_locator = _normalize_source_locator(
+                raw_source, require_span=kind == "code_reference"
+            )
+            source_valid = bool(source_locator["path"])
+        else:
+            source_locator = None
+            source_valid = bool(source)
+        if kind not in SUPPORT_EVIDENCE_KINDS or not source_valid:
             raise ScopeGuardError(f"support_evidence[{index}] kind/source/target is invalid")
-        if kind in LIVE_SOURCE_EVIDENCE_KINDS and not relation:
+        if kind == "code_reference" and relation not in CODE_REFERENCE_RELATIONS:
+            raise ScopeGuardError(f"support_evidence[{index}] live reference requires relation")
+        if kind in {"schema_dependency", "generated_dependency"} and not relation:
             raise ScopeGuardError(f"support_evidence[{index}] live reference requires relation")
         normalized = {
             "kind": kind,
-            "source": source,
-            "relation": relation or kind,
-            "target": target,
+            "source": (
+                source_locator
+                if kind == "code_reference" or isinstance(raw_source, Mapping)
+                else source
+            ),
+            "relation": relation or "references",
+            "target": target_ref if isinstance(raw_target, Mapping) else target,
         }
         digest = _text(raw.get("evidence_digest"))
         if digest:
@@ -755,14 +1047,24 @@ def _normalize_support_evidence(
             normalized["evidence_digest"] = digest
         if kind in LIVE_SOURCE_EVIDENCE_KINDS:
             source_relative, source_path = _live_source(
-                repository, source, require_line=kind == "code_reference"
+                repository, source_locator, require_line=kind == "code_reference"
             )
             target_path = (repository.resolve(strict=True) / target).resolve(strict=True)
             if not target_path.is_relative_to(repository.resolve(strict=True)) or not target_path.is_file():
                 raise ScopeGuardError("support evidence target is not live")
+            _validate_live_target_symbol(target_path, target_ref.get("symbol", ""))
             if kind == "code_reference" and source_relative == target:
                 raise ScopeGuardError("code_reference cannot cite the target as its own dependency")
-            _validate_live_reference(source_path, target, kind=kind)
+            if kind == "code_reference":
+                _validate_live_reference(
+                    source_path,
+                    source_locator,
+                    target_ref,
+                    kind=kind,
+                    relation=relation,
+                )
+            else:
+                _validate_legacy_live_reference(source_path, target, kind=kind)
             live_digest = "sha256:" + hashlib.sha256(source_path.read_bytes()).hexdigest()
             if digest and digest != live_digest:
                 raise ScopeGuardError("live support evidence digest mismatch")
@@ -1302,15 +1604,24 @@ def _build_scope_audit(
             catalog = _normalize_catalog(support_evidence_catalog)
             kernel = canonical_contract["task_scope_kernel"]
             user_ids = {item["id"] for item in kernel["user_acceptance"]}
-            validated_acceptance, missing_acceptance = _validated_acceptance_passes(
+            validated_acceptance, missing_acceptance, failed_acceptance = _validated_acceptance_passes(
                 acceptance_evidence,
                 catalog=catalog,
                 repository=Path(session["repository_root"]),
                 acceptance_ids=user_ids,
             )
-            verified = _text(verification_status) == "pass"
+            verification_state = _text(verification_status).casefold()
+            catalog_failure = _catalog_has_verification_failure(
+                catalog, Path(session["repository_root"])
+            )
+            verified = verification_state == "pass"
             completed_result = _text(completion_result)
-            completion_ready = verified and bool(completed_result) and not missing_acceptance
+            completion_ready = (
+                verified
+                and bool(completed_result)
+                and not missing_acceptance
+                and not failed_acceptance
+            )
             if result.get("status") == "in_scope" and completion_ready:
                 git_scope.close_scope_session(dict(session), session_root)
                 result.update(
@@ -1326,6 +1637,63 @@ def _build_scope_audit(
                             "verification_status": "pass",
                             "acceptance_evidence": validated_acceptance,
                             "missing_acceptance_ids": [],
+                            "failed_acceptance_evidence": [],
+                        },
+                    }
+                )
+            elif result.get("status") == "in_scope" and verification_state in {
+                "blocked",
+                "timeout",
+                "timed_out",
+            }:
+                timed_out = verification_state in {"timeout", "timed_out"}
+                result.update(
+                    {
+                        "status": "blocked",
+                        "reason": "verification_timeout" if timed_out else "verification_blocked",
+                        "task_complete": False,
+                        "session_closed": False,
+                        "completion_stop": {
+                            "status": "verification_timeout" if timed_out else "verification_blocked",
+                            "action": "stop",
+                            "stop_modifying": True,
+                            "result": completed_result,
+                            "verification_status": verification_state,
+                            "acceptance_evidence": validated_acceptance,
+                            "missing_acceptance_ids": missing_acceptance,
+                            "failed_acceptance_evidence": failed_acceptance,
+                        },
+                    }
+                )
+            elif result.get("status") == "in_scope" and (
+                verification_state in {
+                    "fail",
+                    "failed",
+                }
+                or (verification_state == "partial" and catalog_failure)
+                or failed_acceptance
+            ):
+                failure_reason = (
+                    "verification_failed"
+                    if verification_state in {"fail", "failed"}
+                    or (verification_state == "partial" and catalog_failure)
+                    else "acceptance_failed"
+                )
+                result.update(
+                    {
+                        "status": "unverified",
+                        "reason": failure_reason,
+                        "task_complete": False,
+                        "session_closed": False,
+                        "completion_stop": {
+                            "status": failure_reason,
+                            "action": "fix_from_verification_evidence",
+                            "stop_modifying": False,
+                            "result": completed_result,
+                            "verification_status": verification_state,
+                            "acceptance_evidence": validated_acceptance,
+                            "missing_acceptance_ids": missing_acceptance,
+                            "failed_acceptance_evidence": failed_acceptance,
                         },
                     }
                 )
@@ -1344,6 +1712,7 @@ def _build_scope_audit(
                             "verification_status": _text(verification_status) or "missing",
                             "acceptance_evidence": validated_acceptance,
                             "missing_acceptance_ids": missing_acceptance,
+                            "failed_acceptance_evidence": failed_acceptance,
                         },
                     }
                 )
@@ -1360,6 +1729,7 @@ def _build_scope_audit(
                             "verification_status": _text(verification_status) or "missing",
                             "acceptance_evidence": validated_acceptance,
                             "missing_acceptance_ids": missing_acceptance,
+                            "failed_acceptance_evidence": failed_acceptance,
                         },
                     }
                 )
