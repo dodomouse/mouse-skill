@@ -22,6 +22,21 @@
 
 ## 变更
 
+### 2026-08-10 — Real Parallel Execution Evidence & Spawn Decision Patch
+
+- change_scope:
+  - Host available 且原生 ready-now decision 存在两个以上有意义、安全重叠、无共享写/资源冲突的 work 时，Direct temporary delegation 从“优先考虑”强化为默认 spawn request；仅保留 trivial、真实依赖/冲突、Host 容量和明显委派开销反证。
+  - 新增 task-local ephemeral decision/spawn evidence：ready-now decision、spawn requested、spawn observed、native verified activation 与确定性 fallback reason 分级可观测，不创建 task id/context/artifact。
+  - caller contract interval 继续只证明 observation；只有既有 native Host evidence 可以验证 activation。duplicate discovery 可关联 assignment/runtime/spawn identity，overlap 只作为 concurrency metric，不冒充 A/B speedup。
+- map_impact:
+  - `CODE_LOGIC_MAP.md` 更新默认 spawn decision、ephemeral evidence funnel、native evidence 边界与 identity attribution。
+  - `BUSINESS_FUNCTION_MAP.md` 更新用户可见的 spawn default、fallback 原因和真实 speedup 证据等级。
+  - `CODE_STRUCTURE_MAP.md` 不更新：没有新增 scheduler、Agent runtime、Workflow state machine、Graph infrastructure 或 public Skill，组件拓扑不变。
+- exclusions:
+  - Route 的 adaptive/trivial/Host 三态架构、Managed Workflow、Scope、Verification、Code Map 与 Business Map 实现均未重构。
+- verification:
+  - 见 `reports/real-parallel-execution-evidence/final-report.md`。
+
 ### 2026-08-10 — Real-World Parallel Activation Patch
 
 - change_scope:

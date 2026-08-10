@@ -14,7 +14,7 @@ import re
 import threading
 import weakref
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Any, Mapping
 
@@ -56,6 +56,61 @@ def probe_current_host_delegation() -> dict[str, str]:
     return {"status": "available", "source": "validated-native-current-binding"}
 
 
+def verify_current_host_activation(
+    *,
+    assignment_id: str,
+    scope_kernel_digest: str,
+    decision_digest: str,
+    runtime_agent_id: str | None = None,
+    spawn_call_id: str | None = None,
+    read_scope: list[str] | tuple[str, ...],
+    write_scope: list[str] | tuple[str, ...],
+    started_at: str,
+    finished_at: str,
+    result_reference: str,
+    result_status: str,
+    host_assignment_attestation: object,
+    host_result_attestation: object,
+) -> object:
+    """Consume native Direct attestations and issue one opaque activation capability.
+
+    Unlike caller-supplied interval observations, this function issues a
+    capability only after the installed native provider accepts both the
+    assignment and terminal-result attestations.  The capability is
+    non-copyable, non-serializable and single-use.  It creates no task id,
+    context, artifact, database row, or persistent state.
+
+    Native attestations are consumed assignment-first.  If result validation
+    fails after assignment validation, the operation fails closed and the Host
+    must obtain a fresh assignment/result attestation pair before retrying.
+    """
+
+    try:
+        provider = importlib.import_module("_codex_host_delegation")
+        current_binding = getattr(provider, "current_binding")
+        host_binding = current_binding()
+    except (ImportError, AttributeError) as exc:
+        raise HostDelegationCapabilityError(
+            "native Host delegation capability is unavailable"
+        ) from exc
+    authority = HostDelegationAuthority._from_native_host_binding(host_binding)
+    return authority._verify_direct_activation(
+        assignment_id=assignment_id,
+        scope_kernel_digest=scope_kernel_digest,
+        decision_digest=decision_digest,
+        runtime_agent_id=runtime_agent_id,
+        spawn_call_id=spawn_call_id,
+        read_scope=read_scope,
+        write_scope=write_scope,
+        started_at=started_at,
+        finished_at=finished_at,
+        result_reference=result_reference,
+        result_status=result_status,
+        host_assignment_attestation=host_assignment_attestation,
+        host_result_attestation=host_result_attestation,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _CapabilityRecord:
     kind: str
@@ -63,15 +118,22 @@ class _CapabilityRecord:
 
 
 class _HostDelegationCapability:
-    __slots__ = ("__owner_ref", "__nonce", "__pid")
+    __slots__ = ("__owner_ref", "__owner_keepalive", "__nonce", "__pid")
 
     def __init__(
         self,
         owner: "HostDelegationAuthority",
         nonce: object,
         pid: int,
+        *,
+        retain_owner: bool = False,
     ) -> None:
         object.__setattr__(self, "_HostDelegationCapability__owner_ref", weakref.ref(owner))
+        object.__setattr__(
+            self,
+            "_HostDelegationCapability__owner_keepalive",
+            owner if retain_owner else None,
+        )
         object.__setattr__(self, "_HostDelegationCapability__nonce", nonce)
         object.__setattr__(self, "_HostDelegationCapability__pid", pid)
 
@@ -89,7 +151,10 @@ class _HostDelegationCapability:
         raise TypeError("HostDelegationCapability cannot be serialized")
 
     def _owner(self) -> "HostDelegationAuthority | None":
-        return self.__owner_ref()
+        return self.__owner_keepalive or self.__owner_ref()
+
+    def _release_owner(self) -> None:
+        object.__setattr__(self, "_HostDelegationCapability__owner_keepalive", None)
 
     def _identity(self) -> tuple[object, int]:
         return self.__nonce, self.__pid
@@ -182,10 +247,110 @@ class HostDelegationAuthority:
         values["host_provider"] = "native:_codex_host_delegation:abi1"
         return self._issue("result", values)
 
-    def _issue(self, kind: str, values: dict[str, Any]) -> object:
+    def _verify_direct_activation(
+        self,
+        *,
+        assignment_id: str,
+        scope_kernel_digest: str,
+        decision_digest: str,
+        runtime_agent_id: str | None,
+        spawn_call_id: str | None,
+        read_scope: list[str] | tuple[str, ...],
+        write_scope: list[str] | tuple[str, ...],
+        started_at: str,
+        finished_at: str,
+        result_reference: str,
+        result_status: str,
+        host_assignment_attestation: object,
+        host_result_attestation: object,
+    ) -> object:
+        """Verify one ephemeral Direct assignment against the native Host."""
+
+        identity = _runtime_identity(runtime_agent_id, spawn_call_id)
+        normalized_read_scope = _string_tuple("read_scope", read_scope)
+        normalized_write_scope = _string_tuple("write_scope", write_scope)
+        if not normalized_read_scope and not normalized_write_scope:
+            raise HostDelegationCapabilityError(
+                "read_scope or write_scope must be non-empty"
+            )
+        started = _iso_timestamp("started_at", started_at)
+        finished = _iso_timestamp("finished_at", finished_at)
+        if _parsed_timestamp(finished) <= _parsed_timestamp(started):
+            raise HostDelegationCapabilityError(
+                "finished_at must be later than started_at"
+            )
+        assignment_value = _required_text("assignment_id", assignment_id)
+        scope_digest_value = _canonical_sha256_digest(
+            "scope_kernel_digest", scope_kernel_digest
+        )
+        decision_digest_value = _canonical_sha256_digest(
+            "decision_digest", decision_digest
+        )
+        status_value = _required_text("result_status", result_status).lower()
+        if status_value not in _RESULT_STATUSES:
+            raise HostDelegationCapabilityError(
+                f"result_status must be one of {sorted(_RESULT_STATUSES)}"
+            )
+        assignment_values = {
+            "assignment_id": assignment_value,
+            "scope_kernel_digest": scope_digest_value,
+            "decision_digest": decision_digest_value,
+            **identity,
+            "read_scope": normalized_read_scope,
+            "write_scope": normalized_write_scope,
+            "started_at": started,
+        }
+        result_values = {
+            "assignment_id": assignment_value,
+            "scope_kernel_digest": scope_digest_value,
+            "decision_digest": decision_digest_value,
+            **identity,
+            "result_reference": _required_text("result_reference", result_reference),
+            "status": status_value,
+            "finished_at": finished,
+        }
+        self._consume_native_attestation(
+            "consume_assignment_attestation",
+            host_assignment_attestation,
+            assignment_values,
+        )
+        self._consume_native_attestation(
+            "consume_result_attestation",
+            host_result_attestation,
+            result_values,
+        )
+        return self._issue("direct_activation", {
+            "status": "verified",
+            "source": "native:_codex_host_delegation:abi1",
+            "assignment_id": assignment_value,
+            "scope_kernel_digest": scope_digest_value,
+            "decision_digest": decision_digest_value,
+            **identity,
+            "started_at": started,
+            "finished_at": finished,
+            "read_scope": list(normalized_read_scope),
+            "write_scope": list(normalized_write_scope),
+            "result_reference": result_values["result_reference"],
+            "result_status": status_value,
+            "activation_verified": True,
+            "interval_verified": True,
+        }, retain_owner=True)
+
+    def _issue(
+        self,
+        kind: str,
+        values: dict[str, Any],
+        *,
+        retain_owner: bool = False,
+    ) -> object:
         self._require_current_process()
         nonce = object()
-        capability = _HostDelegationCapability(self, nonce, self._pid)
+        capability = _HostDelegationCapability(
+            self,
+            nonce,
+            self._pid,
+            retain_owner=retain_owner,
+        )
         record = _CapabilityRecord(kind=kind, values=MappingProxyType(dict(values)))
         with self._lock:
             self._records[nonce] = (capability, record)
@@ -296,6 +461,22 @@ def consume_result_capability(
     return _consume_from_owner(capability, kind="result", expected=expected)
 
 
+def consume_direct_activation_capability(capability: object) -> dict[str, Any]:
+    """Single-use projection of native-verified Direct activation evidence.
+
+    Caller-provided mappings and copied/serialized values cannot satisfy this
+    boundary.  As with the existing in-process capability model, this does not
+    authenticate arbitrary application code that deliberately monkeypatches
+    private Python implementation details.
+    """
+
+    return _consume_from_owner(
+        capability,
+        kind="direct_activation",
+        expected={},
+    )
+
+
 def _consume_from_owner(
     capability: object,
     *,
@@ -309,13 +490,25 @@ def _consume_from_owner(
         raise HostDelegationCapabilityError(
             "Host Delegation authority is no longer available"
         )
-    return owner._consume(capability, kind=kind, expected=expected)
+    result = owner._consume(capability, kind=kind, expected=expected)
+    capability._release_owner()
+    return result
 
 
 def _required_text(name: str, value: Any) -> str:
     text = str(value or "").strip()
     if not text:
         raise HostDelegationCapabilityError(f"{name} must be a non-empty string")
+    return text
+
+
+def _canonical_sha256_digest(name: str, value: Any) -> str:
+    text = _required_text(name, value)
+    prefix, separator, digest = text.partition(":")
+    if separator != ":" or prefix != "sha256" or not _SHA256_RE.fullmatch(digest):
+        raise HostDelegationCapabilityError(
+            f"{name} must use canonical sha256:<64 lowercase hex> format"
+        )
     return text
 
 
@@ -358,6 +551,13 @@ def _iso_timestamp(name: str, value: Any) -> str:
     except ValueError as exc:
         raise HostDelegationCapabilityError(f"{name} must be an ISO-8601 timestamp") from exc
     return text
+
+
+def _parsed_timestamp(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed
 
 
 def _normalize_expected(name: str, value: Any) -> Any:
@@ -404,6 +604,8 @@ __all__ = [
     "HostDelegationAuthority",
     "HostDelegationCapabilityError",
     "consume_assignment_capability",
+    "consume_direct_activation_capability",
     "consume_result_capability",
     "probe_current_host_delegation",
+    "verify_current_host_activation",
 ]

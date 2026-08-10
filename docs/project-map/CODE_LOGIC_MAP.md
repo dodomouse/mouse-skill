@@ -49,14 +49,19 @@ Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed
 safely start now?”，把可安全同时开始的 implementation/dependency/test/map 调查分片并行；Map 不可用
 时回退 live search。parallel policy 与宿主 `available|unavailable|unknown` capability 分开；Route 在
 没有显式 compatibility override 时自动尝试已安装的 native Host 只读 probe，该 probe 不构造 authority、
-不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available
-允许 temporary delegation，unavailable 保留 adaptive policy 并回退单 Agent，unknown 保持 host-dependent。
+不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available 且原生 ready-now
+decision 有两个以上有意义、安全重叠、无共享写/资源冲突的 work 时，默认请求 temporary delegation，
+而不是只给出可选建议；只有 trivial work、真实依赖/冲突、Host 容量不足或委派开销明显超过预期收益
+时不请求。unavailable 保留 adaptive policy 并回退单 Agent，unknown 保持 host-dependent。
 完成一个依赖节点后立即重新计算 readiness，只
 等待真正依赖该结果的边，不设置无必要的全局 barrier。分离写路径和无资源冲突验证可并行；共享写
 路径、结果定义所必需的依赖、以及 device/browser/build-output 等冲突资源串行。主 Agent 只做一次
 repo inventory/相关子图查询并分片 context，worker 输出保持紧凑，最终仍只有一个 canonical Git
-observation、FinalScopeAudit 和 Verification Gate。Direct telemetry 只在当前任务内存中聚合真实 Host
-assignment 起止、overlap 和 discovery/git 操作计数；它不调度、不持久化，也不冒充真实 Codex A/B。
+observation、FinalScopeAudit 和 Verification Gate。Direct telemetry 只在当前任务内存中记录 ephemeral
+ready-now decision、spawn request、Host observation/fallback reason，并聚合 assignment 起止、overlap 和
+discovery/git 操作计数；request 与 observation 分离，caller interval 仅为 contract observation，只有既有
+native Host evidence 能验证 activation。worker discovery observation 可关联 assignment 和 runtime/spawn
+identity。该 telemetry 不调度、不持久化；overlap 只作为 concurrency metric，不冒充真实 Codex A/B speedup。
 
 ## Scope drift detector
 

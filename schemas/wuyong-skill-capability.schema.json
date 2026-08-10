@@ -695,7 +695,7 @@
               "type": "string"
             },
             "active_delegation_evidence": {
-              "const": "observed_host_spawn_only",
+              "const": "native_assignment_and_result_attestations_only",
               "type": "string"
             },
             "host_capability_states": {
@@ -750,6 +750,10 @@
               "const": "eligibility_and_host_allowance_only",
               "type": "string"
             },
+            "safe_ready_ge_2_action": {
+              "const": "spawn_temporary_subagents_by_default",
+              "type": "string"
+            },
             "required_identity": {
               "items": {
                 "enum": [
@@ -789,6 +793,7 @@
             "policy",
             "ready_now_analysis_required",
             "route_delegation_decision",
+            "safe_ready_ge_2_action",
             "parallel_when",
             "serialize_only_when",
             "direct_temporary_delegation",

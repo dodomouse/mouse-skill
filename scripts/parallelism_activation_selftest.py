@@ -8,9 +8,11 @@ import json
 from pathlib import Path
 from types import ModuleType
 
+import parallelism_activation_contract as activation_contract
 from parallelism_activation_contract import (
     ActivationContractError,
     build_activation_telemetry,
+    build_parallel_decision as _build_parallel_decision,
     project_host_delegation,
     validate_assignment_context,
 )
@@ -18,6 +20,25 @@ from parallelism_ab_report import compare
 
 
 ROOT = Path(__file__).resolve().parent.parent
+SCOPE_KERNEL_DIGEST = "sha256:" + "a" * 64
+
+
+def build_parallel_decision(**kwargs: object) -> dict[str, object]:
+    return _build_parallel_decision(
+        scope_kernel_digest=SCOPE_KERNEL_DIGEST,
+        **kwargs,
+    )
+
+
+def _ready_item(identifier: str, scope: str, weight: str = "medium") -> dict[str, object]:
+    return {
+        "id": identifier,
+        "goal": f"inspect {scope}",
+        "read_scope": [scope],
+        "write_scope": [],
+        "depends_on": [],
+        "estimated_weight": weight,
+    }
 
 
 def load_route_engine() -> ModuleType:
@@ -93,6 +114,133 @@ def main() -> int:
     assert project_host_delegation(None)["status"] == "unknown"
     assert project_host_delegation({"available": True})["status"] == "available"
 
+    spawn_decision = build_parallel_decision(
+        ready_now=[_ready_item("api", "src/api"), _ready_item("tests", "tests")],
+        host_delegation={"status": "available", "source": "host-contract-fixture"},
+        host_useful_capacity=3,
+    )
+    assert spawn_decision["decision"] == {
+        "spawn_requested": True,
+        "requested_agent_count": 2,
+        "reason": "default-spawn-for-safe-meaningful-overlap",
+        "fallback_reason": None,
+    }, spawn_decision
+    assert spawn_decision["ephemeral"] is True
+    assert spawn_decision["scope_kernel_digest"] == SCOPE_KERNEL_DIGEST
+    assert str(spawn_decision["decision_digest"]).startswith("sha256:")
+
+    one_ready = build_parallel_decision(
+        ready_now=[_ready_item("api", "src/api")], host_delegation=True
+    )
+    assert one_ready["decision"]["spawn_requested"] is False
+    assert one_ready["decision"]["fallback_reason"] == "one_ready_work"
+    unavailable_decision = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"], host_delegation=False
+    )
+    assert unavailable_decision["decision"]["fallback_reason"] == "host_unavailable"
+    assert unavailable_decision["host"]["useful_capacity"] == 0
+    unknown_decision = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"], host_delegation=None
+    )
+    assert unknown_decision["decision"]["fallback_reason"] == "host_unknown"
+    assert unknown_decision["host"]["useful_capacity"] is None
+    conflict_decision = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"],
+        host_delegation=True,
+        shared_write_conflict=True,
+    )
+    assert conflict_decision["decision"]["fallback_reason"] == "shared_write_conflict"
+    dependency_decision = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"],
+        host_delegation=True,
+        dependency_serialization=True,
+    )
+    assert dependency_decision["decision"]["fallback_reason"] == "dependency_serialization"
+    resource_decision = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"],
+        host_delegation=True,
+        resource_conflict=True,
+    )
+    assert resource_decision["decision"]["fallback_reason"] == "resource_conflict"
+    overhead_decision = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"],
+        host_delegation=True,
+        spawn_overhead_not_worth_it=True,
+    )
+    assert overhead_decision["decision"]["fallback_reason"] == "spawn_overhead_not_worth_it"
+    capacity_one = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"],
+        host_delegation=True,
+        host_useful_capacity=1,
+    )
+    assert capacity_one["host"]["useful_capacity"] == 1
+    assert capacity_one["decision"]["spawn_requested"] is False
+    assert capacity_one["decision"]["fallback_reason"] == "host_unavailable"
+    assert capacity_one["decision"]["reason"] == "host-capacity-unavailable"
+    capacity_zero = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"],
+        host_delegation=True,
+        host_useful_capacity=0,
+    )
+    assert capacity_zero["decision"]["reason"] == "host-capacity-unavailable"
+    capacity_telemetry = build_activation_telemetry(
+        host_delegation=True,
+        assignments=[],
+        discovery_observations=[],
+        parallel_decision=capacity_one,
+    )
+    assert capacity_telemetry["parallel_decision"] == capacity_one
+    assert capacity_telemetry["spawn"]["fallback_reason"] == "host_unavailable"
+    dependency_empty = build_parallel_decision(
+        ready_now=[],
+        host_delegation=True,
+        dependency_serialization=True,
+    )
+    assert dependency_empty["decision"]["fallback_reason"] == "dependency_serialization"
+    repeated_decision = build_parallel_decision(
+        ready_now=spawn_decision["ready_now"],
+        host_delegation={"status": "available", "source": "host-contract-fixture"},
+        host_useful_capacity=3,
+    )
+    assert repeated_decision["decision_digest"] == spawn_decision["decision_digest"]
+    empty_decision = build_parallel_decision(ready_now=[], host_delegation=True)
+    assert empty_decision["decision"]["fallback_reason"] == "trivial"
+    for bad_host, bad_capacity in ((False, 1), (None, 0)):
+        try:
+            build_parallel_decision(
+                ready_now=spawn_decision["ready_now"],
+                host_delegation=bad_host,
+                host_useful_capacity=bad_capacity,
+            )
+        except ActivationContractError:
+            pass
+        else:
+            raise AssertionError("Host status must constrain useful capacity")
+    trivial_decision = build_parallel_decision(
+        ready_now=[_ready_item("typo", "README.md", "trivial")],
+        host_delegation=True,
+    )
+    assert trivial_decision["decision"]["fallback_reason"] == "trivial"
+    for trivial_weight in ("tiny", "obviously-trivial"):
+        weighted_trivial = build_parallel_decision(
+            ready_now=[
+                _ready_item(f"{trivial_weight}-a", "README.md", trivial_weight),
+                _ready_item(f"{trivial_weight}-b", "docs", trivial_weight),
+            ],
+            host_delegation=True,
+        )
+        assert weighted_trivial["decision"]["spawn_requested"] is False
+        assert weighted_trivial["decision"]["fallback_reason"] == "trivial"
+    try:
+        build_parallel_decision(
+            ready_now=[_ready_item("noncanonical", "src", "quick")],
+            host_delegation=True,
+        )
+    except ActivationContractError:
+        pass
+    else:
+        raise AssertionError("non-canonical estimated_weight must be rejected")
+
     compact_assignment = validate_assignment_context(
         {
             "goal": "inspect API callers",
@@ -158,16 +306,21 @@ def main() -> int:
                 "actor": "worker:inspect-api",
                 "operation": "git_status",
                 "scope": ".",
+                "assignment_id": "inspect-api",
+                "runtime_agent_id": "runtime-agent-1",
             },
             {
                 "actor": "worker:inspect-tests",
                 "operation": "git_diff",
                 "scope": "tests",
+                "assignment_id": "inspect-tests",
+                "spawn_call_id": "spawn-call-2",
             },
         ],
         files_opened=7,
         verification_duration_seconds=1.25,
         comparison_key="activation-contract-fixture",
+        parallel_decision=spawn_decision,
     )
     execution = telemetry["parallel_execution"]
     discovery = telemetry["shared_discovery"]
@@ -187,6 +340,153 @@ def main() -> int:
     assert telemetry["execution"]["temporary_delegation_observed"] is True, telemetry
     assert telemetry["execution"]["temporary_delegation_active"] is None, telemetry
     assert telemetry["execution"]["activation_verification"] == "unverified", telemetry
+    assert telemetry["spawn"]["requested_count"] == 2, telemetry
+    assert telemetry["spawn"]["observed_count"] == 2, telemetry
+    assert telemetry["spawn"]["activation_verified"] is False, telemetry
+    assert telemetry["spawn"]["status"] == "contract-observed-not-native-verified", telemetry
+    assert telemetry["parallel_funnel"] == {
+        "adaptive_tasks": 1,
+        "ready_now_ge_2": 1,
+        "spawn_requested": 1,
+        "spawn_observed": 1,
+        "spawn_verified": 0,
+    }, telemetry
+    assert not {"task_id", "codex_context", "codex_artifact"}.intersection(telemetry)
+    assert execution["execution_concurrency"]["is_speedup_measurement"] is False
+    assert telemetry["parallel_efficiency"]["status"] == "unverified"
+    assert telemetry["parallel_efficiency"]["metrics"] is None
+    worker_observations = discovery["observations"]
+    assert worker_observations[2]["assignment_id"] == "inspect-api"
+    assert worker_observations[2]["runtime_agent_id"] == "runtime-agent-1"
+    assert worker_observations[3]["spawn_call_id"] == "spawn-call-2"
+
+    requested_not_observed = build_activation_telemetry(
+        host_delegation=True,
+        assignments=[],
+        discovery_observations=[],
+        parallel_decision=spawn_decision,
+    )
+    assert requested_not_observed["spawn"] == {
+        "requested_count": 2,
+        "observed_count": 0,
+        "activation_verified": False,
+        "status": "requested-not-yet-observed",
+        "fallback_reason": None,
+    }
+    terminal_failure = build_activation_telemetry(
+        host_delegation=True,
+        assignments=[],
+        discovery_observations=[],
+        parallel_decision=spawn_decision,
+        spawn_observation_terminal=True,
+        host_spawn_failed=True,
+    )
+    assert terminal_failure["spawn"]["status"] == "host-spawn-failed"
+    assert terminal_failure["spawn"]["fallback_reason"] == "host_spawn_failed"
+    try:
+        build_activation_telemetry(
+            host_delegation=True,
+            assignments=[],
+            discovery_observations=[],
+            parallel_decision=spawn_decision,
+            host_spawn_failed=True,
+        )
+    except ActivationContractError:
+        pass
+    else:
+        raise AssertionError("Host failure requires terminal observation")
+    mapping_only = build_activation_telemetry(
+        host_delegation=True,
+        assignments=[],
+        discovery_observations=[],
+        parallel_decision=spawn_decision,
+        native_activation_capabilities=[
+            {"status": "verified", "activation_verified": True}
+        ],
+    )
+    assert mapping_only["execution"]["temporary_delegation_active"] is None
+    assert mapping_only["spawn"]["activation_verified"] is False
+    assert mapping_only["native_activation"]["valid_count"] == 0
+    assert mapping_only["native_activation"]["failure_count"] == 1
+
+    # Contract-level binding probes use already-consumed projection shapes. They
+    # exercise correlation and partial aggregation only; they are not native
+    # activation evidence and never pass through public telemetry as verified.
+    matching_projection = {
+        "_capability_index": 0,
+        "assignment_id": "api",
+        "scope_kernel_digest": spawn_decision["scope_kernel_digest"],
+        "decision_digest": spawn_decision["decision_digest"],
+        "runtime_agent_id": "runtime-api",
+        "spawn_call_id": None,
+        "started_at": "2026-08-10T10:00:00Z",
+        "finished_at": "2026-08-10T10:00:01Z",
+        "read_scope": ["src/api"],
+        "write_scope": [],
+    }
+    cross_task_projection = {
+        **matching_projection,
+        "_capability_index": 1,
+        "scope_kernel_digest": "sha256:" + "b" * 64,
+    }
+    bound, binding_failures = activation_contract._bind_native_activations(
+        [matching_projection, cross_task_projection],
+        [{"index": 2, "reason": "capability-consumption-rejected"}],
+        spawn_decision,
+    )
+    assert [item["assignment_id"] for item in bound] == ["api"]
+    assert binding_failures == [
+        {"index": 2, "reason": "capability-consumption-rejected"},
+        {
+            "index": 1,
+            "assignment_id": "api",
+            "reason": "scope-kernel-digest-mismatch",
+        },
+    ]
+    wrong_decision_projection = {
+        **matching_projection,
+        "decision_digest": "sha256:" + "c" * 64,
+    }
+    bound, binding_failures = activation_contract._bind_native_activations(
+        [wrong_decision_projection], [], spawn_decision
+    )
+    assert not bound
+    assert binding_failures[0]["reason"] == "decision-digest-mismatch"
+    for field, replacement, expected_reason in (
+        ("assignment_id", "missing", "assignment-not-in-ready-now-decision"),
+        ("read_scope", ["other"], "assignment-read-scope-mismatch"),
+        ("write_scope", ["other"], "assignment-write-scope-mismatch"),
+    ):
+        mismatched = {**matching_projection, field: replacement}
+        bound, binding_failures = activation_contract._bind_native_activations(
+            [mismatched], [], spawn_decision
+        )
+        assert not bound
+        assert binding_failures[0]["reason"] == expected_reason
+    tampered_decision = dict(spawn_decision)
+    tampered_decision["scope_kernel_digest"] = "sha256:" + "d" * 64
+    try:
+        build_activation_telemetry(
+            host_delegation=True,
+            assignments=[],
+            discovery_observations=[],
+            parallel_decision=tampered_decision,
+        )
+    except ActivationContractError:
+        pass
+    else:
+        raise AssertionError("tampered Scope/decision correlation must fail closed")
+    try:
+        build_activation_telemetry(
+            host_delegation=False,
+            assignments=[],
+            discovery_observations=[],
+            parallel_decision=spawn_decision,
+        )
+    except ActivationContractError:
+        pass
+    else:
+        raise AssertionError("decision and telemetry Host status mismatch must fail")
 
     duplicate_assignment = dict(telemetry["parallel_execution"]["assignments"][1])
     duplicate_assignment["assignment_id"] = "inspect-api"
@@ -220,15 +520,30 @@ def main() -> int:
         assignments=[],
         discovery_observations=[
             {"actor": "main", "operation": "repo_inventory", "scope": "./"},
-            {"actor": "worker:a", "operation": "repo_inventory", "scope": "."},
+            {
+                "actor": "worker:a",
+                "operation": "repo_inventory",
+                "scope": ".",
+                "assignment_id": "a",
+                "runtime_agent_id": "runtime-a",
+            },
             {"actor": "main", "operation": "graph_query", "scope": "Login"},
-            {"actor": "worker:b", "operation": "graph_query", "scope": "Login"},
+            {
+                "actor": "worker:b",
+                "operation": "graph_query",
+                "scope": "Login",
+                "assignment_id": "b",
+                "spawn_call_id": "spawn-b",
+            },
         ],
         verification_duration_seconds=0.0,
     )
     assert duplicate_telemetry["shared_discovery"]["duplicate_repo_scan_count"] == 1
     assert duplicate_telemetry["shared_discovery"]["duplicate_graph_query_count"] == 1
     assert duplicate_telemetry["shared_discovery"]["worker_duplicate_after_main_count"] == 2
+    duplicate_workers = duplicate_telemetry["shared_discovery"]["duplicate_discovery_by_worker"]
+    assert duplicate_workers[0]["runtime_agent_id"] == "runtime-a"
+    assert duplicate_workers[1]["spawn_call_id"] == "spawn-b"
     assert duplicate_telemetry["execution"]["temporary_delegation_observed"] is False
     assert duplicate_telemetry["execution"]["temporary_delegation_active"] is None
 
@@ -292,6 +607,12 @@ def main() -> int:
             "host_unknown_host_dependent": True,
         },
         "context_sharding": {"contract_verified": True},
+        "decision_observability": {
+            "safe_ready_ge_2_defaults_to_spawn": True,
+            "fallback_reason_observable": True,
+            "spawn_request_observable": True,
+            "spawn_observation_separate": True,
+        },
         "telemetry": telemetry,
         "duplicate_counter_probe": duplicate_telemetry["shared_discovery"],
         "ab_report_probe": ab_probe,

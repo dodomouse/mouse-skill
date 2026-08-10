@@ -61,6 +61,13 @@ backend/native、Map 子图与 impact 中可同时开始的方向；宿主可委
 强制单 Agent。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
 inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行门禁。
 
+当 Host available 且原生 ready-now decision 给出两个以上有意义、安全重叠、无共享写/资源冲突的
+work 时，用户可预期 Wizard 默认请求 temporary subagents，而非仅“考虑”并行；只有 trivial work、
+真实依赖或冲突、Host 容量不足、或委派/context-transfer 开销明显超过预期收益时回退。当前任务内存
+可区分 ready-now decision、spawn requested、spawn observed 与 native verified activation，并给出确定的
+fallback reason；caller interval 不会升级为 native verified。重复 discovery 可归因到 assignment 与真实
+worker identity。实际 overlap 只报告并发效率，真实 wall-clock speedup 仍要求同类 single/parallel A/B。
+
 ### 高风险写入
 
 Scope 记录任务前 Dirty/base states 以区分既有修改与本任务变化，但 Dirty 状态本身无阻断权；
