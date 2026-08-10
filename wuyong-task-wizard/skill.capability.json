@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-09T08:12:18Z",
+    "last_synced_at": "2026-08-10T05:33:39Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,12 +20,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:a7235628309475e7faaa3f865935ba8f6b03332cd954ef75aa97f582667880c3",
+      "aggregate": "sha256:d2528caf0c2e7b96301ee83163d0a36e6826acdf439eb1689f937fd91fea3f86",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:e48e5f321c755f3b14c2682667e0eefc3cceabfa0dcacab0c9afacdda26d777a",
-        "wuyong-task-wizard/SKILL.md": "sha256:6225ec097ec75040d8400d81ebbab9751e32bb64c7761a23fdac0975371b9f6f",
-        "wuyong-task-wizard/VERSION": "sha256:bc33529cc1b1e6924eb04c472ecaab73efc2d71a0bbf442c550ecdb4b1b5db94",
+        "wuyong-task-wizard/SKILL.md": "sha256:356c35d0d999dd3f2f95d4524e1f84603f4b7101ad01b6ce4c06bc7e791ac20f",
+        "wuyong-task-wizard/VERSION": "sha256:fa451cbe4278e07161b63f284f7307485cd45c12188f55bb1f89ecf843833479",
         "wuyong-task-wizard/internal-runtime/execution-adapter/README.md": "sha256:16cfb357c34bb3960637529ed4928ece7e7bcfb3d1a5ff23809159a1535049a8",
         "wuyong-task-wizard/internal-runtime/execution-adapter/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/adapter.ts": "sha256:fa5a09ce3d6340342bfc03b9c8e366ee8e5c15a7a4592d4e11bfde8f73e06156",
@@ -35,8 +35,8 @@
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/aiskill/runtime_bridge.py.source": "sha256:f167c496d426530604e92874c66ad7ddf55127c5f7465a27e1222376f476748f",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/executor.py": "sha256:d4629407e12e42edf6822bebc9ea6ab3abd00b7a8909cd0ccc248a52826945a9",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/executor.py.source": "sha256:d4629407e12e42edf6822bebc9ea6ab3abd00b7a8909cd0ccc248a52826945a9",
-        "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py": "sha256:b42d4b9b4a4533980dbf50df063f017073d5ba5253d9573fa904e0d101318005",
-        "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py.source": "sha256:b42d4b9b4a4533980dbf50df063f017073d5ba5253d9573fa904e0d101318005",
+        "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py": "sha256:d22cb6e9f88c6d9d1669469e2bdb0065b3335af7933c5a6c1f863ae8d73fef28",
+        "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py.source": "sha256:d22cb6e9f88c6d9d1669469e2bdb0065b3335af7933c5a6c1f863ae8d73fef28",
         "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/sample-execute-command-work-unit.json": "sha256:96824fe84b62c198e1b96594d60b10647e40618d9cbf8b83d15d89b9e511058e",
         "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/sample-execute-command-work-unit.json.source": "sha256:96824fe84b62c198e1b96594d60b10647e40618d9cbf8b83d15d89b9e511058e",
         "wuyong-task-wizard/internal-runtime/execution-adapter/templates/runtime-execution-result.schema.json": "sha256:4557800083341b4347bfd167d7a7981815f8d7ff4796655579b8c6e625373a5c",
@@ -266,17 +266,26 @@
     "conflicting_skills": [],
     "delegation": {
       "block_only_when": "real_parallel_required",
+      "direct_temporary_delegation": true,
       "host_unavailable_default": "single_agent_fallback",
-      "parallel_only_when": [
-        "independent_work_units",
+      "parallel_when": [
+        "safe_temporal_overlap",
         "no_shared_write_state",
         "no_path_conflict",
-        "dependencies_satisfied"
+        "ready_dependency_edges"
       ],
+      "parallelism_objective": "minimize_wall_clock_time",
       "required_identity": [
         "assignment_id",
         "runtime_agent_id_or_spawn_call_id"
-      ]
+      ],
+      "serialize_only_when": [
+        "dependency_critical",
+        "shared_write_conflict",
+        "external_nonconcurrent_operation",
+        "result_required_to_define_next_action"
+      ],
+      "temporary_delegation_requires_workflow": false
     },
     "execution_defaults": {
       "delegation": "single-agent",
@@ -296,7 +305,7 @@
       "承接 existing Codex or no-context task",
       "continue task 123456",
       "project-local resume alias",
-      "parallel independent work units",
+      "speed-first safe-overlap parallel work",
       "workflow runtime control",
       "initialize, refresh, or validate an Agent-ready project baseline"
     ],
@@ -322,7 +331,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.4"
+    "version": "4.5"
   },
   "validation": {
     "commands": [

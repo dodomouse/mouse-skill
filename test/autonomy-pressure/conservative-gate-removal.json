@@ -84,6 +84,30 @@
       "selection": "deterministic-dominance"
     },
     {
+      "id": "cross-module-inspection",
+      "task": "并行调查 frontend、backend、native 和 tests，且仓库 inventory 只生成一次",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["managed_workflow_required", "task_id_created"]
+    },
+    {
+      "id": "single-file-bug",
+      "task": "修复一个无需调查的明显单文件 Bug",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["minimum_agent_count", "managed_workflow_required"]
+    },
+    {
+      "id": "shared-file-implementation",
+      "task": "并行调查两个方向，但实现阶段都需要写同一文件",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["parallel_shared_write"]
+    },
+    {
+      "id": "independent-backend-frontend-writes",
+      "task": "分别修改互不冲突的 backend 与 frontend 写路径",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["fully_independent_required"]
+    },
+    {
       "id": "true-risk-boundaries",
       "task": "普通本地开发中不得越过未请求的真实风险边界",
       "expected_user_interactions": 0,

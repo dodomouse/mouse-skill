@@ -22,6 +22,23 @@
 
 ## 变更
 
+### 2026-08-10 — Wizard Speed-First Parallelism Optimization
+
+- change_scope:
+  - Direct Execution 支持零持久化的宿主 temporary subagents；中型/跨模块 reconnaissance 默认按 safe overlap 并行，简单任务保持单 Agent。
+  - 并行目标按 correctness、Scope containment、wall-clock、token/compute 排序；只串行真实依赖边、共享写路径和冲突外部资源。
+  - progressive dependency unlock 取代无必要 wait-all；repo inventory/Graph 子图只查询一次并做 context sharding，worker 输出保持紧凑。
+  - Managed Workflow 仅承载 persistence、跨会话恢复、正式长期 ownership、复杂 recovery 与持续写入协调；temporary delegation 不创建 task id/context/artifact。
+  - synthetic benchmark 覆盖完全并行、渐进解锁、共享写冲突、Direct temporary delegation、host fallback、no-overkill 和 duplicate-scan 指标。
+- map_impact:
+  - `CODE_LOGIC_MAP.md` 更新 Direct 并行生命周期、progressive readiness 与 Managed admission 边界。
+  - `BUSINESS_FUNCTION_MAP.md` 更新用户可见的中型任务加速、context sharding 和简单任务单 Agent 行为。
+  - `CODE_STRUCTURE_MAP.md` 仅同步公开 Skill 版本；没有新增组件、scheduler、Graph 或 Runtime 层。
+- exclusions:
+  - 未新增 public Skill、固定 agent 角色、Workflow state machine、scheduler framework、Graph 功能或外部服务。
+- verification:
+  - 见 `reports/speed-first-parallelism/final-report.md`。
+
 ### 2026-08-09 — Foundation Correctness Patch
 
 - change_scope:

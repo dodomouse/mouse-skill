@@ -346,7 +346,11 @@ class HostRunnerContractTests(unittest.TestCase):
             receipt = loop.validate_test_result_receipt(
                 state, attempt, produced["test_result_receipt_path"], artifact_root
             )
-            self.assertEqual(receipt["command_argv_sha256"], loop.canonical_json_sha256(command))
+            canonical_command = [receipt["verification_executable_path"], *command[1:]]
+            self.assertEqual(
+                receipt["command_argv_sha256"],
+                loop.canonical_json_sha256(canonical_command),
+            )
             output = Path(receipt["raw_output_artifact_path"]).read_text(encoding="utf-8")
             self.assertIn('["one argument", "--literal-token"]', output)
             telemetry = loop.validate_runner_usage_telemetry(

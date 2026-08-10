@@ -184,7 +184,12 @@ class RuntimeSchemaProjectionTests(unittest.TestCase):
         self.validate_state(state_path)
         assignment = dispatch["dispatch_records"][0]
 
-        validate("host-delegation-packet.schema.json", ORCH.host_delegation_packet(state_path))
+        packet = ORCH.host_delegation_packet(state_path)
+        validate("host-delegation-packet.schema.json", packet)
+        self.assertEqual(packet["parallelism_objective"], "minimize_wall_clock_time")
+        self.assertTrue(packet["parallelize_safe_overlap"])
+        self.assertTrue(packet["serialize_only_when_required"])
+        self.assertNotIn("parallelize_only_independent_work", packet)
         validate("conflict-matrix.schema.json", ORCH.build_path_conflict_matrix(state_path))
         validate("result-intake-manifest.schema.json", ORCH.result_intake_manifest(state_path))
         validate("resume-packet.schema.json", ORCH.export_resume_packet(state_path))

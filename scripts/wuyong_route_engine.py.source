@@ -357,6 +357,16 @@ PARALLEL_TERMS = (
     "parallel agents",
     "subagents",
 )
+SAFE_OVERLAP_DEFAULT_TERMS = (
+    "中型任务",
+    "medium task",
+    "跨模块",
+    "多模块",
+    "cross-module",
+    "cross module",
+    "repository-wide",
+    "全仓调查",
+)
 HARD_REAL_PARALLEL_TERMS = (
     "必须真实并行",
     "真实并行，否则",
@@ -867,6 +877,9 @@ def _route_result(
         else None
     )
     parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
+    safe_overlap_candidate = parallel_requested or _contains_any(
+        user_text, SAFE_OVERLAP_DEFAULT_TERMS
+    )
     hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
     hard_parallel_blocked = hard_parallel and real_subagent_available is not True
     risk_decision, risk_reason = _risk_policy(
@@ -938,10 +951,15 @@ def _route_result(
             **({"reason": risk_reason} if risk_reason else {}),
         },
         "parallelization_preference": (
-            "parallel-independent"
-            if parallel_requested and real_subagent_available is not False
+            "speed-first-safe-overlap"
+            if safe_overlap_candidate and real_subagent_available is not False
             else "single-agent"
         ),
+        "parallelism_objective": "minimize-wall-clock-time",
+        "direct_temporary_delegation": bool(
+            safe_overlap_candidate and real_subagent_available is True and not managed
+        ),
+        "temporary_delegation_requires_workflow": False,
         "delegation_fallback": (
             "block" if hard_parallel else "single-agent-when-real-subagent-unavailable"
         ),

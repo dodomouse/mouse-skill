@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -59,6 +60,21 @@ def require_files() -> list[str]:
 
 def main() -> int:
     required = require_files()
+    schema_projection = (
+        run(
+            "workflow runtime schema projections",
+            [sys.executable, "-m", "unittest", "wuyong-workflow-runtime/selftests/test_runtime_schema_projection.py"],
+        )
+        if importlib.util.find_spec("jsonschema") is not None
+        else {
+            "label": "workflow runtime schema projections",
+            "returncode": 0,
+            "status": "SKIP",
+            "reason": "optional dependency jsonschema unavailable",
+            "stdout_tail": [],
+            "stderr_tail": [],
+        }
+    )
     commands = [
         run(
             "workflow admission contracts",
@@ -68,10 +84,7 @@ def main() -> int:
             "workflow orchestrator contract",
             [sys.executable, "wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py"],
         ),
-        run(
-            "workflow runtime schema projections",
-            [sys.executable, "-m", "unittest", "wuyong-workflow-runtime/selftests/test_runtime_schema_projection.py"],
-        ),
+        schema_projection,
         run(
             "bounded recovery deterministic runtime",
             [sys.executable, "test/test_autonomous_loop_runtime.py"],

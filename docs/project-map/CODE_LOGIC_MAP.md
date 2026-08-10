@@ -12,13 +12,14 @@ flowchart LR
     A --> S[Record Git workspace baseline]
     S --> D{Managed runtime needed?}
     D -->|no| N[Native Direct Execution]
+    N --> T[Single agent or temporary host delegation]
     D -->|yes| M[Workflow Admission]
     M -->|control-only| Z[zero-persistence no-op]
     M -->|blocked| B[blocked + zero write]
     M -->|admitted| W[Workflow Runtime]
     W --> C[Task Context]
     W --> P[Artifact Provenance]
-    N --> V[Verification Gate]
+    T --> V[Verification Gate]
     W --> V
     Z --> F[Final Reporting]
     B --> F
@@ -41,6 +42,14 @@ Runtime Admission、Verification Gate、Final Reporting。模型原生完成普�
 Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普通 direct route
 的启动 references、runtime modules 和 runtime artifacts 均为 0。Scope 只在开始记录 baseline、
 在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
+
+Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。中型及跨模块任务在
+Scope Kernel 建立后先做轻量 `ready_now` 判断，把可安全同时开始的 implementation/dependency/test/
+map 调查分片并行；Map 不可用时回退 live search。完成一个依赖节点后立即重新计算 readiness，只
+等待真正依赖该结果的边，不设置无必要的全局 barrier。分离写路径和无资源冲突验证可并行；共享写
+路径、结果定义所必需的依赖、以及 device/browser/build-output 等冲突资源串行。主 Agent 只做一次
+repo inventory/相关子图查询并分片 context，worker 输出保持紧凑，最终仍只有一个 canonical Git
+observation、FinalScopeAudit 和 Verification Gate。
 
 ## Scope drift detector
 
@@ -126,8 +135,9 @@ closeout 或 publish。
 
 ## Managed Workflow Admission
 
-只在用户显式要求 workflow/recovery/persistence、需要跨会话恢复，或存在多个真实
-独立且需协调的 work units 时 admission。兼容字段继续记录下列自适应恢复信号：
+只在用户显式要求 workflow/recovery/persistence、需要跨会话恢复、长期正式 work-unit ownership、
+复杂 recovery 或多个持续写入 work units 的持久协调时 admission。普通 temporary host delegation
+保持 Direct、零持久化。兼容字段继续记录下列自适应恢复信号：
 
 ```yaml
 max_iterations: 10

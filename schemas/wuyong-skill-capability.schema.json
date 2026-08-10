@@ -698,19 +698,27 @@
               "const": "single_agent_fallback",
               "type": "string"
             },
-            "parallel_only_when": {
+            "direct_temporary_delegation": {
+              "const": true,
+              "type": "boolean"
+            },
+            "parallel_when": {
               "items": {
                 "enum": [
-                  "independent_work_units",
+                  "safe_temporal_overlap",
                   "no_shared_write_state",
                   "no_path_conflict",
-                  "dependencies_satisfied"
+                  "ready_dependency_edges"
                 ],
                 "type": "string"
               },
               "minItems": 1,
               "type": "array",
               "uniqueItems": true
+            },
+            "parallelism_objective": {
+              "const": "minimize_wall_clock_time",
+              "type": "string"
             },
             "required_identity": {
               "items": {
@@ -724,10 +732,32 @@
               "minItems": 2,
               "type": "array",
               "uniqueItems": true
+            },
+            "serialize_only_when": {
+              "items": {
+                "enum": [
+                  "dependency_critical",
+                  "shared_write_conflict",
+                  "external_nonconcurrent_operation",
+                  "result_required_to_define_next_action"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "temporary_delegation_requires_workflow": {
+              "const": false,
+              "type": "boolean"
             }
           },
           "required": [
-            "parallel_only_when",
+            "parallelism_objective",
+            "parallel_when",
+            "serialize_only_when",
+            "direct_temporary_delegation",
+            "temporary_delegation_requires_workflow",
             "required_identity",
             "host_unavailable_default",
             "block_only_when"

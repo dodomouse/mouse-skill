@@ -53,6 +53,12 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Workflow Ru
 cohort。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
 workspace observation；普通本地任务用户交互仍为 0。
 
+中型及跨模块 Direct 任务默认考虑 speed-first safe parallelism：implementation path、上下游依赖、
+tests、frontend/backend/native、Map 子图与 impact 中可同时开始的方向由 temporary subagents 分片调查，
+并在依赖完成时渐进解锁后续工作。不同写路径及无资源冲突验证可并行；共享写路径和真实依赖边串行。
+简单单文件 bug、文档、配置和机械修改仍由单 Agent 完成。主 Agent 复用一次 repo inventory/Graph 子图，
+避免每个 worker 重复 Git 扫描或完整上下文；Map 缺失不构成并行门禁。
+
 ### 高风险写入
 
 Scope 记录任务前 Dirty/base states 以区分既有修改与本任务变化，但 Dirty 状态本身无阻断权；
@@ -79,7 +85,7 @@ Verification Gate 是唯一完成判定，底层 helper 不形成重复控制层
 
 ### Managed Workflow 与恢复
 
-显式或确需跨会话/有界恢复/独立 work units 的任务，admission 后才创建 project-local
+显式或确需跨会话/有界恢复/长期正式 ownership 或持续写入协调的任务，admission 后才创建 project-local
 snapshot 与 artifact。Runtime 保留 CAS、lease/path conflict、failure fingerprint、unknown
 outcome reconciliation、worker identity、artifact links 和 adaptive recovery signals。兼容字段
 10/3/2 只触发 change-hypothesis/replan/gather-evidence，不再终止仍有合理新路径的本地任务。

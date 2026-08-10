@@ -162,6 +162,21 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     if direct.get("startup_references_loaded") != 0:
         problems.append("ordinary task loads startup references")
 
+    direct_parallel = route_engine.decide_route(
+        user_text="跨模块调查并启用多 agents 并行",
+        real_subagent_available=True,
+    )
+    if direct_parallel.get("parallelization_preference") != "speed-first-safe-overlap":
+        problems.append("direct delegation did not select safe-overlap parallelism")
+    if direct_parallel.get("direct_temporary_delegation") is not True:
+        problems.append("direct delegation was not exposed as temporary")
+    if direct_parallel.get("workflow_control_required") is not False:
+        problems.append("direct temporary delegation loaded workflow control")
+    if direct_parallel.get("task_persistence_required") is not False:
+        problems.append("direct temporary delegation loaded persistence")
+    if direct_parallel.get("runtime_artifacts") != "none":
+        problems.append("direct temporary delegation created runtime artifacts")
+
     managed = route_engine.decide_route(
         user_text="$wuyong-workflow-runtime",
         task_intent="workflow-runtime",

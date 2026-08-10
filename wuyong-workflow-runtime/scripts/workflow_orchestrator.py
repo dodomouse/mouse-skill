@@ -1633,7 +1633,9 @@ def host_delegation_packet(state_path: Path) -> dict[str, Any]:
             assignment for assignment in state["assignments"].values()
             if isinstance(assignment, dict) and assignment.get("event") == "ready"
         ],
-        "parallelize_only_independent_work": True,
+        "parallelism_objective": "minimize_wall_clock_time",
+        "parallelize_safe_overlap": True,
+        "serialize_only_when_required": True,
         "shared_write_paths_require_serialization": True,
         "host_without_delegation_falls_back_to_single_agent": True,
         "worker_result_is_not_completion_evidence": True,

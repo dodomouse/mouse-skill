@@ -324,6 +324,79 @@ def main() -> int:
     expect(problems, "legacy external call", legacy.get("external_provider_called"), False)
     assert_direct(problems, "legacy bugfix", legacy)
 
+    direct_parallel = engine.decide_route(
+        user_text="跨模块调查前端、后端、Native 和 tests，启用多 agents 并行",
+        real_subagent_available=True,
+    )
+    assert_direct(problems, "direct temporary delegation", direct_parallel)
+    expect(
+        problems,
+        "safe-overlap preference",
+        direct_parallel.get("parallelization_preference"),
+        "speed-first-safe-overlap",
+    )
+    expect(
+        problems,
+        "parallel objective",
+        direct_parallel.get("parallelism_objective"),
+        "minimize-wall-clock-time",
+    )
+    expect(
+        problems,
+        "direct temporary delegation enabled",
+        direct_parallel.get("direct_temporary_delegation"),
+        True,
+    )
+    expect(
+        problems,
+        "temporary delegation runtime independence",
+        direct_parallel.get("temporary_delegation_requires_workflow"),
+        False,
+    )
+    medium_default = engine.decide_route(
+        user_text="调查这个跨模块功能的实现、依赖和测试",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "medium cross-module default",
+        medium_default.get("parallelization_preference"),
+        "speed-first-safe-overlap",
+    )
+    explicit_medium = engine.decide_route(
+        user_text="处理中型任务的实现、依赖和测试",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "explicit medium-task default",
+        explicit_medium.get("parallelization_preference"),
+        "speed-first-safe-overlap",
+    )
+    trivial = engine.decide_route(
+        user_text="修复单文件一行 typo",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "trivial task remains single agent",
+        trivial.get("parallelization_preference"),
+        "single-agent",
+    )
+    unknown_host = engine.decide_route(user_text="处理中型任务的实现、依赖和测试")
+    expect(
+        problems,
+        "unknown host keeps safe-overlap advisory",
+        unknown_host.get("parallelization_preference"),
+        "speed-first-safe-overlap",
+    )
+    expect(
+        problems,
+        "unknown host does not claim temporary delegation",
+        unknown_host.get("direct_temporary_delegation"),
+        False,
+    )
+
     parallel_fallback = engine.decide_route(
         user_text="实现小功能，启用多 agents 并行",
         real_subagent_available=False,
@@ -335,6 +408,12 @@ def main() -> int:
         "single-agent",
     )
     expect(problems, "parallel fallback status", parallel_fallback.get("status"), "ok")
+    expect(
+        problems,
+        "parallel fallback has no temporary delegation",
+        parallel_fallback.get("direct_temporary_delegation"),
+        False,
+    )
 
     hard_parallel = engine.decide_route(
         user_text="实现小功能，必须真实并行",

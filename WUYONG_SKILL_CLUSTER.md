@@ -10,12 +10,14 @@ Native GPT-5.6 Sol+ engineering
         ▼
 Wizard: instruction / risk / authorization / admission / verification / report
         │
-        ├─ Direct Execution ─ Git baseline/final drift audit + risk-related Verification ─ zero persistence
+        ├─ Direct Execution ─ native single/temporary agents + Git/Verification ─ zero persistence
         │
         └─ admitted Managed Workflow ─ Context / Runtime / Provenance
 ```
 
 Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实仓库/no-touch/secret/外部风险边界、确定性证据、项目持久化、跨会话恢复、宿主 adapter、可复算地图和真实 artifact provenance。
+
+Direct Execution 的并行目标是安全前提下缩短 wall-clock：可同时开始的只读调查、分离写路径和无资源冲突验证优先使用宿主 temporary subagents；只串行真实依赖边、共享写冲突和不可并发外部操作。它不建立 task id、Context、Artifact 或第二套 scheduler；没有 delegation 时回退单 Agent。
 
 ## Public discovery
 

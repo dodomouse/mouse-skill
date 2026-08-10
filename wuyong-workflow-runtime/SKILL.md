@@ -7,7 +7,7 @@ description: Managed Workflow 的确定性持久化、结构化 assignment、有
 
 ## 边界
 
-本能力不是独立任务入口。`wuyong-task-wizard` 仅在用户显式要求持久化或 bounded recovery、需要跨会话恢复，或存在多个必须协调的真实独立 work units 时准入。
+本能力不是独立任务入口。`wuyong-task-wizard` 仅在用户显式要求持久化或 bounded recovery、需要跨会话恢复，或存在多个需要正式 ownership、持续写入与恢复协调的 work units 时准入。
 
 ```yaml
 public_entry: false
@@ -17,6 +17,7 @@ direct_execution_artifacts_created: false
 ```
 
 普通 Direct Execution 不调用 admission、不加载 Task Context，也不创建 `codex_context`、`codex_artifact`、task id 或 runtime state。
+Direct Execution 可以使用宿主原生 temporary subagents 并行完成可安全重叠的只读调查、互不冲突的实现或验证；这种临时委派不等于 Managed Workflow，也不改变上述零持久化合同。
 
 ## Managed Admission
 
@@ -44,7 +45,7 @@ Runtime 保留 lease / 并发保护、failure fingerprint、path ownership 冲�
 
 ## 结构化 Assignment
 
-Host adapter 只消费结构化 dispatch input 和 assignment envelope。每个 Host 报告的派发必须绑定唯一 `assignment_id`、work-unit ownership、验收条件，以及作为 identity reference 的 `runtime_agent_id|spawn_call_id`。Runtime 校验引用的结构、不可变性和结果绑定，但不认证 caller provenance，也不把引用存在视为 Host attestation。共享写路径必须串行；没有真实 delegation 能力时回退当前 agent 串行执行。
+Host adapter 只消费结构化 dispatch input 和 assignment envelope。每个 Host 报告的派发必须绑定唯一 `assignment_id`、work-unit ownership、验收条件，以及作为 identity reference 的 `runtime_agent_id|spawn_call_id`。Runtime 校验引用的结构、不可变性和结果绑定，但不认证 caller provenance，也不把引用存在视为 Host attestation。并行目标是在正确性与 Scope containment 之后最小化 wall-clock：可安全重叠的工作应并行，只串行真实依赖边、共享写冲突或下一步定义所必需的前置结果。共享写路径必须串行；没有真实 delegation 能力时回退当前 agent 串行执行。
 
 Worker 不 commit、不 push，其结果也不是完成证据。未知执行结果必须进入 reconciliation，不能直接重试或声明成功。
 

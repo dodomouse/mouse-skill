@@ -657,6 +657,7 @@ def main() -> int:
                     "artifact_root": str(owned_root),
                     "task_identity": task_identity,
                     "command": [sys.executable, "-c", "import time; time.sleep(30)"],
+                    "wait_seconds": 0.05,
                 },
             }
         )
@@ -751,6 +752,7 @@ def main() -> int:
                     "artifact_root": str(identity_root),
                     "task_identity": "identity-mismatch-task",
                     "command": [sys.executable, "-c", "import time; time.sleep(30)"],
+                    "wait_seconds": 0.05,
                 },
             }
         )

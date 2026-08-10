@@ -301,7 +301,11 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
     require_markers(
         text,
         (
-            "parallelize_only_independent_work: true",
+            "parallelism_objective: minimize_wall_clock_time",
+            "parallelize_safe_overlap: true",
+            "serialize_only_when_required: true",
+            "direct_temporary_delegation: true",
+            "temporary_delegation_requires_workflow: false",
             "shared_write_paths_require_serialization: true",
             "host_without_delegation_falls_back_to_single_agent: true",
             "worker_result_is_not_completion_evidence: true",

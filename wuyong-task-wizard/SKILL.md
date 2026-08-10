@@ -93,21 +93,27 @@ knowledge_update: proposal_only_when_material
 startup_references_loaded: 0
 ```
 
-仅在用户显式要求 workflow、bounded recovery 或持久化，任务确需跨会话恢复，或存在多个真实独立且需协调的 work units 时，才请求 Workflow Runtime admission。只有 admission 返回需要持久化的合同后，才允许加载 Task Context 或创建 project-local `codex_context` / `codex_artifact`。
+仅在用户显式要求 workflow、bounded recovery 或持久化，任务确需跨会话恢复，或存在多个需要正式 ownership、持续写入与恢复协调的 work units 时，才请求 Workflow Runtime admission。临时宿主委派不是 admission 信号；只有 admission 返回需要持久化的合同后，才允许加载 Task Context 或创建 project-local `codex_context` / `codex_artifact`。
 
 Managed Workflow 的 CAS、lease、work-unit state、path conflict、worker identity、failure fingerprint、unknown outcome、artifact links 和 recovery 合同，以 `wuyong-workflow-runtime` 与 `wuyong-task-context` 的 canonical contract 为事实源。重复失败、无进展和迭代次数触发 re-plan，不是普通本地可逆工作的固定停止门。恢复别名只有 `$wuyong-task-resume [<task_id>]`，并且必须自动选择 dominant candidate、尽可能 reconcile workspace 后回到本生命周期。
 
 委派只保留宿主边界：
 
 ```yaml
-parallelize_only_independent_work: true
+parallelism_objective: minimize_wall_clock_time
+parallelize_safe_overlap: true
+serialize_only_when_required: true
+direct_temporary_delegation: true
+temporary_delegation_requires_workflow: false
 shared_write_paths_require_serialization: true
 host_without_delegation_falls_back_to_single_agent: true
 worker_result_is_not_completion_evidence: true
 worker_must_not_commit_or_push: true
 ```
 
-Wizard 不定义固定 agent 数量、角色、cohort、profile 或普通任务切片方法。
+可安全同时开始的调查、实现和验证优先重叠；只串行关键依赖、共享写冲突、外部不可并发操作，或下一动作必须等待其结果的边。中大型任务有两个以上 ready work 时默认考虑并行，简单单文件、文档、配置或机械修改保持单 agent。任务推进后立即重新判断新解锁 work，不设置无必要的 wait-all barrier。临时 assignment 只携带从 Scope Kernel 派生的 goal、read/write scope 和紧凑 output contract；按 repo root、模块、query 或 Graph 子图分片，避免重复全仓扫描。已有 Map 是 context routing 加速器，不是并行门禁。
+
+优先级固定为 Correctness、Scope containment、wall-clock completion time、token/compute efficiency。不同写路径可并行，共享写路径确定性串行；低成本只读 speculative work 可以并行，外部 mutation、不可逆动作和共享写禁止 speculative。Wizard 不定义固定 agent 数量、角色、cohort、profile、scheduler 或新的 Runtime 层。
 
 ## 5. Verification Gate
 

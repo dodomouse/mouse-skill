@@ -2800,7 +2800,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             symlink_state.symlink_to(external_state)
             with self.assertRaisesRegex(
                 snapshot_tool.SnapshotError,
-                "without following symlinks|regular file|identity changed",
+                "without following (?:symlinks|links/reparse points)|regular file|identity changed",
             ):
                 create_snapshot(
                     symlink_project,
@@ -2824,7 +2824,7 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                     short_socket_path.rename(socket_state)
                     with self.assertRaisesRegex(
                         snapshot_tool.SnapshotError,
-                        "without following symlinks|regular file",
+                        "without following (?:symlinks|links/reparse points)|regular file",
                     ):
                         create_snapshot(
                             socket_project,

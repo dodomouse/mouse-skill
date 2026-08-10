@@ -6,7 +6,9 @@
     "status",
     "workflow_id",
     "dispatch_records",
-    "parallelize_only_independent_work",
+    "parallelism_objective",
+    "parallelize_safe_overlap",
+    "serialize_only_when_required",
     "shared_write_paths_require_serialization",
     "host_without_delegation_falls_back_to_single_agent",
     "worker_result_is_not_completion_evidence",
@@ -43,7 +45,9 @@
         }
       }
     },
-    "parallelize_only_independent_work": {"const": true},
+    "parallelism_objective": {"const": "minimize_wall_clock_time"},
+    "parallelize_safe_overlap": {"const": true},
+    "serialize_only_when_required": {"const": true},
     "shared_write_paths_require_serialization": {"const": true},
     "host_without_delegation_falls_back_to_single_agent": {"const": true},
     "worker_result_is_not_completion_evidence": {"const": true},

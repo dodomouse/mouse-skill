@@ -159,11 +159,12 @@ def _consistency_fixture(wizard_root: Path, mutation: str) -> None:
         record["validation_commands"] = [f"python3 {other_rel}"]
     elif mutation == "absolute-interpreter-and-repo-script":
         absolute_selftest = (repo_root / selftest_rel).resolve().as_posix()
+        windows_selftest_rel = selftest_rel.replace("/", "\\")
         capability["validation"]["commands"] = [
             f'"/usr/bin/python3" "{absolute_selftest}"'
         ]
         record["validation_commands"] = [
-            f"py -3 .\\{selftest_rel.replace('/', '\\')}"
+            f"py -3 .\\{windows_selftest_rel}"
         ]
     (repo_root / capability_rel).write_text(stable_json(capability), encoding="utf-8")
     (wizard_root / "internal-modules").mkdir(parents=True, exist_ok=True)

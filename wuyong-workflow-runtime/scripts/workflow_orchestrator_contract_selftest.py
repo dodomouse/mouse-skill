@@ -499,7 +499,10 @@ class OrchestratorContractTests(unittest.TestCase):
         self.assertEqual(rejected["error_code"], "artifact_storage_unsafe")
         self.assertEqual(ORCH.load_state(state_path)["revision"], 2)
         self.assertEqual(list(external_results.iterdir()), [])
-        result_store.rmdir()
+        if result_store.is_symlink():
+            result_store.unlink()
+        else:
+            result_store.rmdir()
 
         good_result = copy.deepcopy(bad_result)
         good_result["evidence_links"] = ["evidence/unit-one.log", "https://example.invalid/evidence/1"]

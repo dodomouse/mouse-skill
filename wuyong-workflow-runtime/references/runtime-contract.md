@@ -1,6 +1,6 @@
 # Workflow Runtime Contract
 
-本合同只在 Wizard 完成 Managed Admission 后存在。Direct Execution 不创建合同、任务编号或运行时状态。
+本合同只在 Wizard 完成 Managed Admission 后存在。Direct Execution 不创建合同、任务编号或运行时状态；宿主原生 temporary subagents 也不会单独触发本合同或持久化。
 
 ## 合同边界
 
@@ -45,7 +45,7 @@ budget:
 resource_class:
 ```
 
-模型提供 work units；Runtime 只校验依赖、路径、`no_touch`、验收、验证、ownership 与 budget。共享写路径必须串行。
+模型提供 work units；Runtime 只校验依赖、路径、`no_touch`、验收、验证、ownership 与 budget。Host 应并行启动可安全重叠且 ready 的 work units，仅沿真实依赖边、共享写冲突或定义下一步所必需的前置结果串行；共享写路径必须串行。
 
 ## Assignment 与结果
 
@@ -65,6 +65,17 @@ budget:
 worker_commit_allowed: false
 worker_push_allowed: false
 ```
+
+Host delegation packet 使用下列 speed-first advisory，并保留确定性安全边界：
+
+```yaml
+parallelism_objective: minimize_wall_clock_time
+parallelize_safe_overlap: true
+serialize_only_when_required: true
+shared_write_paths_require_serialization: true
+```
+
+依赖只阻塞真正依赖该结果的 downstream work；其它 ready work 不因局部依赖形成全局 barrier。
 
 Host 报告派发后，必须通过 `record-worker-assignment-event` 把且仅把一个 `runtime_agent_id` 或 `spawn_call_id` identity reference 绑定到该 assignment。Runtime 不认证 caller provenance，也不把该引用视为 Host attestation；引用绑定不可变。结果 ingest 使用 CAS；assignment、identity、路径或 Artifact 绑定不一致时 fail closed。
 

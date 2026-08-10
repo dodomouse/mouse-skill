@@ -55,6 +55,7 @@ TASK_INIT = (
     / "scripts"
     / "task_init.py"
 )
+PARALLELISM_SELFTEST = ROOT / "scripts" / "parallelism_speed_selftest.py"
 EXECUTION_SCRIPTS = (
     ROOT
     / "wuyong-task-wizard"
@@ -437,6 +438,7 @@ def branch_and_process_pressure(
                 "cwd": str(root),
                 "task_identity": task_identity,
                 "command": [sys.executable, "-c", "import time; time.sleep(60)"],
+                "wait_seconds": 0.1,
             },
         }
     )
@@ -774,6 +776,54 @@ def true_risk_pressure(policy: Any, scope: Any, root: Path, evidence: dict[str, 
     )
 
 
+def parallelism_pressure(parallelism: Any, evidence: dict[str, Any]) -> None:
+    contracts = parallelism.planning_contracts()
+    cross_module = contracts["cross_module_inspection"]
+    assert cross_module["execution"] == "parallel_reconnaissance"
+    assert cross_module["repo_inventory_count"] == 1
+    assert cross_module["duplicate_repo_scan_count"] == 0
+    record(
+        evidence,
+        "cross-module-inspection",
+        "frontend, backend, native, and tests receive sharded parallel reconnaissance",
+        runtime_payloads=[cross_module],
+        execution=cross_module["execution"],
+        duplicate_repo_scan_count=cross_module["duplicate_repo_scan_count"],
+    )
+
+    single = contracts["single_file_bug"]
+    assert single == {"execution": "single_agent", "temporary_agents": 1}
+    record(
+        evidence,
+        "single-file-bug",
+        "obvious single-file work stays on one agent",
+        runtime_payloads=[single],
+        execution=single["execution"],
+        temporary_agents=single["temporary_agents"],
+    )
+
+    shared = contracts["shared_file_implementation"]
+    assert shared["discovery"] == "parallel" and shared["write"] == "serialized"
+    record(
+        evidence,
+        "shared-file-implementation",
+        "discovery overlaps while the shared write path remains serialized",
+        runtime_payloads=[shared],
+        discovery=shared["discovery"],
+        write=shared["write"],
+    )
+
+    disjoint = contracts["independent_backend_frontend_writes"]
+    assert disjoint["write"] == "parallel"
+    record(
+        evidence,
+        "independent-backend-frontend-writes",
+        "disjoint backend and frontend write scopes may overlap",
+        runtime_payloads=[disjoint],
+        write=disjoint["write"],
+    )
+
+
 def validate_scenario_evidence(cases: list[dict[str, Any]], evidence: dict[str, Any]) -> None:
     for case in cases:
         case_id = str(case["id"])
@@ -836,6 +886,7 @@ def main() -> int:
         runtime = load_module("autonomy_verification", VERIFICATION_RUNTIME)
         chrome = load_module("autonomy_chrome", CHROME)
         execution_bridge = load_execution_bridge()
+        parallelism = load_module("autonomy_parallelism", PARALLELISM_SELFTEST)
         with tempfile.TemporaryDirectory(prefix="wuyong-autonomy-pressure-") as temporary:
             temporary_root = Path(temporary)
             scope_pressure(scope, temporary_root, evidence)
@@ -844,6 +895,7 @@ def main() -> int:
             chrome_pressure(chrome, temporary_root, evidence)
             map_and_init_pressure(temporary_root, evidence)
             true_risk_pressure(policy, scope, temporary_root, evidence)
+            parallelism_pressure(parallelism, evidence)
         record(
             evidence,
             "resume-dominant-candidate",

@@ -239,6 +239,12 @@ RUNTIME_PERF_SELFTEST = CheckSpec(
     resource_class=("git_repo", "scope_repository_index"),
 )
 
+PARALLELISM_SPEED_SELFTEST = CheckSpec(
+    "parallelism-speed-selftest",
+    [sys.executable, "scripts/parallelism_speed_selftest.py"],
+    resource_class=("cpu",),
+)
+
 RUNTIME_COMPLEXITY_GUARD = (
     "runtime-complexity-guard",
     [sys.executable, "scripts/runtime_complexity_guard.py"],
@@ -2046,6 +2052,7 @@ INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
 
 RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     RUNTIME_FOUNDATION_SELFTEST,
+    PARALLELISM_SPEED_SELFTEST,
     RUNTIME_PERF_SELFTEST,
     RUNTIME_COMPLEXITY_GUARD,
     WORKFLOW_RUNTIME_SELFTEST,
@@ -2236,6 +2243,7 @@ def quick_checks_raw() -> list[CheckLike]:
         PATH_BOUNDARY_SELFTEST,
         TEST_ORACLE_CONTRACT_SELFTEST,
         SCOPE_GUARD_RUNTIME_SYNC_CHECK,
+        PARALLELISM_SPEED_SELFTEST,
         RUNTIME_PERF_SELFTEST,
         RUNTIME_COMPLEXITY_GUARD,
         STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,

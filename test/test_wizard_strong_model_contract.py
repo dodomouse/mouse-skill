@@ -113,6 +113,45 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "real-subagent-hard-precondition-unavailable",
         )
 
+    def test_direct_temporary_delegation_is_safe_overlap_without_workflow(self):
+        route = engine.decide_route(
+            user_text="跨模块调查 frontend backend native tests，启用多 agents 并行",
+            real_subagent_available=True,
+        )
+        self.assertEqual(route["parallelization_preference"], "speed-first-safe-overlap")
+        self.assertEqual(route["parallelism_objective"], "minimize-wall-clock-time")
+        self.assertTrue(route["direct_temporary_delegation"])
+        self.assertFalse(route["temporary_delegation_requires_workflow"])
+        self.assertEqual(route["execution_mode"], "direct-execution")
+        self.assertFalse(route["workflow_control_required"])
+        self.assertFalse(route["task_persistence_required"])
+        self.assertEqual(route["runtime_artifacts"], "none")
+
+    def test_cross_module_investigation_defaults_to_safe_overlap(self):
+        route = engine.decide_route(
+            user_text="调查跨模块功能的实现、上下游和测试",
+            real_subagent_available=True,
+        )
+        self.assertEqual(route["parallelization_preference"], "speed-first-safe-overlap")
+        self.assertTrue(route["direct_temporary_delegation"])
+
+    def test_explicit_medium_defaults_parallel_but_trivial_stays_single(self):
+        medium = engine.decide_route(
+            user_text="处理中型任务的实现、依赖和测试",
+            real_subagent_available=True,
+        )
+        trivial = engine.decide_route(
+            user_text="修复单文件一行 typo",
+            real_subagent_available=True,
+        )
+        self.assertEqual(medium["parallelization_preference"], "speed-first-safe-overlap")
+        self.assertEqual(trivial["parallelization_preference"], "single-agent")
+
+    def test_unknown_host_keeps_advisory_without_claiming_delegation(self):
+        route = engine.decide_route(user_text="处理中型任务的实现、依赖和测试")
+        self.assertEqual(route["parallelization_preference"], "speed-first-safe-overlap")
+        self.assertFalse(route["direct_temporary_delegation"])
+
     def test_git_write_authorization_is_action_scoped(self):
         for text in (
             "分析 git push 为什么失败",

@@ -1,6 +1,8 @@
 # Wizard Integration
 
-`wuyong-task-wizard` 是任务生命周期入口。Workflow Runtime 仅在 Wizard 已确认需要项目级持久化、跨会话恢复、bounded recovery，或多个必须协调的真实 work units 后进入 admission。
+`wuyong-task-wizard` 是任务生命周期入口。Workflow Runtime 仅在 Wizard 已确认需要项目级持久化、跨会话恢复、bounded recovery，或多个需要正式 ownership、持续写入与恢复协调的 work units 后进入 admission。
+
+普通 Direct Execution 可以直接使用 Host-native temporary subagents 加速可安全重叠的调查、互不冲突的实现和验证。临时多 Agent 本身不进入 admission，不创建 task id、Task Context、`codex_context`、`codex_artifact` 或 Workflow state；宿主无 delegation 时自动回退单 Agent。
 
 ## Admission
 

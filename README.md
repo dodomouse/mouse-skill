@@ -74,7 +74,9 @@ context_persistence: false
 
 写任务仍必须从真实 Git 工作区记录 Scope baseline，并在最终以实际 Diff 检查仓库边界、`no_touch` 和无关修改；它不是逐文件写入审批器。完成仍由真实 Verification Gate 决定，但标准命令的 exit-code oracle、足够的截断摘要以及执行中可解释的生成变化可以形成 PASS，不依赖 opaque Host receipt。
 
-只有显式 workflow、bounded recovery、持久化、跨会话恢复，或多个真实独立且需协调的 work units 才请求 Managed Workflow admission。只有 admission 后才允许创建 project-local `codex_context` / `codex_artifact` 和加载 Task Context。
+Direct Execution 可以使用宿主原生 temporary subagents 加速可安全重叠的调查、实现和验证；这不会加载 Workflow Runtime，也不会创建 task id、`codex_context` 或 `codex_artifact`。中型及跨模块任务优先并行 reconnaissance，简单明确任务仍保持单 Agent；共享写路径、真实依赖边和冲突外部资源继续串行。
+
+只有显式 workflow、bounded recovery、持久化、跨会话恢复，或需要长期正式 ownership、复杂 recovery、多个持续写入 work units 的协调才请求 Managed Workflow admission。只有 admission 后才允许创建 project-local `codex_context` / `codex_artifact` 和加载 Task Context。
 
 ## Windows 与 POSIX 恢复
 

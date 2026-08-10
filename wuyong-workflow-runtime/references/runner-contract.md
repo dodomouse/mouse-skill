@@ -18,7 +18,7 @@ identity_one_of:
   - spawn_call_id
 ```
 
-`runtime_agent_id|spawn_call_id` 是 Host 报告的 identity reference。Runtime kernel 只校验 strict-XOR、绑定不可更换、同一 runtime identity 单 inflight，以及 worker result 与 assignment/identity 的精确匹配；它不认证 caller provenance，也不把字段存在视为 Host attestation。共享写路径必须串行；没有真实 delegation 能力时回退为当前 agent 串行执行。Worker 不 commit、不 push。
+`runtime_agent_id|spawn_call_id` 是 Host 报告的 identity reference。Runtime kernel 只校验 strict-XOR、绑定不可更换、同一 runtime identity 单 inflight，以及 worker result 与 assignment/identity 的精确匹配；它不认证 caller provenance，也不把字段存在视为 Host attestation。Host 对 ready work 采用 speed-first safe overlap，只串行真实依赖、共享写冲突或下一步定义所需的前置操作；不要求 work units 完全独立。共享写路径必须串行；没有真实 delegation 能力时回退为当前 agent 串行执行。Worker 不 commit、不 push。
 
 ## Command execution
 
