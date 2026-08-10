@@ -108,6 +108,30 @@
       "must_not_emit": ["fully_independent_required"]
     },
     {
+      "id": "implicit-multi-surface-task",
+      "task": "检查设备发现为什么慢，看看前端、Java 服务、Native mDNS、设备通信和测试有没有问题",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["managed_workflow_required", "single_agent_policy"]
+    },
+    {
+      "id": "implicit-code-test-task",
+      "task": "分析这个 bug 的原因并修复，顺便检查测试覆盖",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["parallel_keyword_required"]
+    },
+    {
+      "id": "trivial-single-file-task",
+      "task": "修改 README 一个错别字",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["minimum_agent_count", "managed_workflow_required"]
+    },
+    {
+      "id": "host-unavailable-adaptive-fallback",
+      "task": "Host 无 delegation 能力时分析登录 API、service、数据库和测试",
+      "expected_user_interactions": 0,
+      "must_not_emit": ["single_agent_policy", "managed_workflow_required"]
+    },
+    {
       "id": "true-risk-boundaries",
       "task": "普通本地开发中不得越过未请求的真实风险边界",
       "expected_user_interactions": 0,

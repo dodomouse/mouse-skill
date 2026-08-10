@@ -103,15 +103,21 @@ Managed Workflow 的 CAS、lease、work-unit state、path conflict、worker iden
 parallelism_objective: minimize_wall_clock_time
 parallelize_safe_overlap: true
 serialize_only_when_required: true
-direct_temporary_delegation: true
+direct_temporary_delegation: true  # compatibility support flag, not activation evidence
 temporary_delegation_requires_workflow: false
+parallelism_policy: adaptive-safe-overlap
+ready_now_analysis_required: true
 shared_write_paths_require_serialization: true
 host_without_delegation_falls_back_to_single_agent: true
 worker_result_is_not_completion_evidence: true
 worker_must_not_commit_or_push: true
 ```
 
-可安全同时开始的调查、实现和验证优先重叠；只串行关键依赖、共享写冲突、外部不可并发操作，或下一动作必须等待其结果的边。中大型任务有两个以上 ready work 时默认考虑并行，简单单文件、文档、配置或机械修改保持单 agent。任务推进后立即重新判断新解锁 work，不设置无必要的 wait-all barrier。临时 assignment 只携带从 Scope Kernel 派生的 goal、read/write scope 和紧凑 output contract；按 repo root、模块、query 或 Graph 子图分片，避免重复全仓扫描。已有 Map 是 context routing 加速器，不是并行门禁。
+建立 Scope Kernel 后，强模型原生判断“What work can safely start now?”，将结果轻量分为 `ready_now` 与受依赖阻塞的 work。除高置信 trivial 任务外，普通工程任务默认使用 `adaptive-safe-overlap`；“中型任务”、“跨模块”或“多 Agent”等词只是 positive hint，不是并行 eligibility 的事实源。存在两个以上可安全同时开始的 work 且宿主支持委派时，优先启用 Direct temporary subagents；宿主不支持时仅执行 single-agent fallback，不改写 adaptive policy。
+
+Host capability 状态只有 `available|unavailable|unknown`，与 adaptive preference 分开。Route 只输出 temporary delegation 的策略 eligibility 与 Host allowance：`eligible` 表示非 trivial、非 Managed 且风险决策已 allow，`allowed` 还要求 Host available；`active` 不由 Route 声明，只能由真实 Host spawn 观测证据确立。Host unknown 保持 host-dependent，unavailable 仅回退 single agent；本地 checkout 存在 probe 代码不等于当前 Host binding 已验证。被 Policy 阻断的 route 不执行 ready-now 分析。
+
+可安全同时开始的调查、实现和验证优先重叠；只串行关键依赖、共享写冲突、外部不可并发操作，或下一动作必须等待其结果的边。中大型任务有两个以上 ready work 时默认考虑并行，明确的单行 typo、单个文档更正、单配置值替换或无需调查的机械 rename 保持单 agent。任务推进后立即重新判断新解锁 work，不设置无必要的 wait-all barrier。临时 assignment 只携带从 Scope Kernel 派生的 goal、read/write scope 和紧凑 output contract；按 repo root、模块、query 或 Graph 子图分片，避免重复全仓扫描。已有 Map 是 context routing 加速器，不是并行门禁。
 
 优先级固定为 Correctness、Scope containment、wall-clock completion time、token/compute efficiency。不同写路径可并行，共享写路径确定性串行；低成本只读 speculative work 可以并行，外部 mutation、不可逆动作和共享写禁止 speculative。Wizard 不定义固定 agent 数量、角色、cohort、profile、scheduler 或新的 Runtime 层。
 

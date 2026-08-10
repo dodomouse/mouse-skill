@@ -56,6 +56,8 @@ TASK_INIT = (
     / "task_init.py"
 )
 PARALLELISM_SELFTEST = ROOT / "scripts" / "parallelism_speed_selftest.py"
+PARALLELISM_ACTIVATION = ROOT / "scripts" / "parallelism_activation_contract.py"
+ROUTE_ENGINE = ROOT / "scripts" / "wuyong_route_engine.py"
 EXECUTION_SCRIPTS = (
     ROOT
     / "wuyong-task-wizard"
@@ -824,6 +826,86 @@ def parallelism_pressure(parallelism: Any, evidence: dict[str, Any]) -> None:
     )
 
 
+def parallelism_activation_pressure(
+    route: Any,
+    activation: Any,
+    evidence: dict[str, Any],
+) -> None:
+    def activation_evidence(result: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "parallelization_preference": result["parallelization_preference"],
+            "parallelism": result["parallelism"],
+            "host_delegation": result["host_delegation"],
+            "execution": result["execution"],
+        }
+
+    implicit_surface = route.decide_route(
+        user_text="检查设备发现为什么慢，看看前端、Java 服务、Native mDNS、设备通信和测试有没有问题。",
+        real_subagent_available=True,
+    )
+    assert implicit_surface["parallelization_preference"] == "adaptive-safe-overlap"
+    assert implicit_surface["parallelism"]["explicit_hint"] is False
+    assert implicit_surface["execution"]["temporary_delegation_allowed"] is True
+    assert implicit_surface["execution"]["mode"] == "ready-now-analysis"
+    assert activation.project_host_delegation(True)["status"] == "available"
+    record(
+        evidence,
+        "implicit-multi-surface-task",
+        "implicit multi-surface engineering work retains adaptive policy and allows available Host delegation after ready-now analysis",
+        runtime_payloads=[activation_evidence(implicit_surface)],
+        parallelism_policy=implicit_surface["parallelization_preference"],
+        host_delegation=implicit_surface["host_delegation"]["status"],
+        execution_mode=implicit_surface["execution"]["mode"],
+    )
+
+    implicit_code_test = route.decide_route(
+        user_text="分析这个 bug 的原因并修复，顺便检查测试覆盖。",
+        real_subagent_available=True,
+    )
+    assert implicit_code_test["parallelization_preference"] == "adaptive-safe-overlap"
+    assert implicit_code_test["ready_now_analysis_required"] is True
+    record(
+        evidence,
+        "implicit-code-test-task",
+        "ordinary bug investigation and test discovery require native ready-now analysis without parallel keywords",
+        runtime_payloads=[activation_evidence(implicit_code_test)],
+        parallelism_policy=implicit_code_test["parallelization_preference"],
+        ready_now_analysis_required=implicit_code_test["ready_now_analysis_required"],
+    )
+
+    trivial = route.decide_route(
+        user_text="修改 README 一个错别字。",
+        real_subagent_available=True,
+    )
+    assert trivial["parallelization_preference"] == "single-agent"
+    assert trivial["parallelism"]["trivial_override"] is True
+    record(
+        evidence,
+        "trivial-single-file-task",
+        "narrow high-confidence trivial edit remains single-agent",
+        runtime_payloads=[activation_evidence(trivial)],
+        parallelism_policy=trivial["parallelization_preference"],
+        trivial_override=trivial["parallelism"]["trivial_override"],
+    )
+
+    unavailable = route.decide_route(
+        user_text="分析登录问题，检查 API、service、数据库访问和对应测试。",
+        real_subagent_available=False,
+    )
+    assert unavailable["parallelization_preference"] == "adaptive-safe-overlap"
+    assert unavailable["execution"]["mode"] == "single-agent-fallback"
+    assert activation.project_host_delegation(False)["status"] == "unavailable"
+    record(
+        evidence,
+        "host-unavailable-adaptive-fallback",
+        "Host unavailability changes execution mode without rewriting adaptive policy",
+        runtime_payloads=[activation_evidence(unavailable)],
+        parallelism_policy=unavailable["parallelization_preference"],
+        host_delegation=unavailable["host_delegation"]["status"],
+        execution_mode=unavailable["execution"]["mode"],
+    )
+
+
 def validate_scenario_evidence(cases: list[dict[str, Any]], evidence: dict[str, Any]) -> None:
     for case in cases:
         case_id = str(case["id"])
@@ -887,6 +969,8 @@ def main() -> int:
         chrome = load_module("autonomy_chrome", CHROME)
         execution_bridge = load_execution_bridge()
         parallelism = load_module("autonomy_parallelism", PARALLELISM_SELFTEST)
+        activation = load_module("autonomy_parallelism_activation", PARALLELISM_ACTIVATION)
+        route = load_module("autonomy_route_engine", ROUTE_ENGINE)
         with tempfile.TemporaryDirectory(prefix="wuyong-autonomy-pressure-") as temporary:
             temporary_root = Path(temporary)
             scope_pressure(scope, temporary_root, evidence)
@@ -896,6 +980,7 @@ def main() -> int:
             map_and_init_pressure(temporary_root, evidence)
             true_risk_pressure(policy, scope, temporary_root, evidence)
             parallelism_pressure(parallelism, evidence)
+            parallelism_activation_pressure(route, activation, evidence)
         record(
             evidence,
             "resume-dominant-candidate",

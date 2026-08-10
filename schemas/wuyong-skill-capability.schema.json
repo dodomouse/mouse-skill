@@ -636,7 +636,7 @@
               "const": "single_agent_fallback",
               "type": "string"
             },
-            "one_inflight_assignment_per_runtime": {
+            "one_inflight_assignment_per_worker_identity": {
               "type": "boolean"
             },
             "owned_paths_required": {
@@ -679,7 +679,7 @@
             "owned_paths_required",
             "assignment_identity_required",
             "worker_identity_reference_fields",
-            "one_inflight_assignment_per_runtime",
+            "one_inflight_assignment_per_worker_identity",
             "path_conflict_action",
             "default_without_real_delegation",
             "real_parallel_required_without_host",
@@ -694,8 +694,30 @@
               "const": "real_parallel_required",
               "type": "string"
             },
+            "active_delegation_evidence": {
+              "const": "observed_host_spawn_only",
+              "type": "string"
+            },
+            "host_capability_states": {
+              "items": {
+                "enum": [
+                  "available",
+                  "unavailable",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array",
+              "uniqueItems": true
+            },
             "host_unavailable_default": {
               "const": "single_agent_fallback",
+              "type": "string"
+            },
+            "policy": {
+              "const": "adaptive-safe-overlap",
               "type": "string"
             },
             "direct_temporary_delegation": {
@@ -718,6 +740,14 @@
             },
             "parallelism_objective": {
               "const": "minimize_wall_clock_time",
+              "type": "string"
+            },
+            "ready_now_analysis_required": {
+              "const": true,
+              "type": "boolean"
+            },
+            "route_delegation_decision": {
+              "const": "eligibility_and_host_allowance_only",
               "type": "string"
             },
             "required_identity": {
@@ -754,6 +784,11 @@
           },
           "required": [
             "parallelism_objective",
+            "active_delegation_evidence",
+            "host_capability_states",
+            "policy",
+            "ready_now_analysis_required",
+            "route_delegation_decision",
             "parallel_when",
             "serialize_only_when",
             "direct_temporary_delegation",
@@ -773,6 +808,7 @@
             "delegation": {
               "enum": [
                 "single-agent",
+                "adaptive-safe-overlap",
                 "parallel-independent"
               ],
               "type": "string"

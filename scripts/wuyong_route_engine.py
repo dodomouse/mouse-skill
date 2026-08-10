@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 from pathlib import Path
 import re
@@ -357,7 +358,7 @@ PARALLEL_TERMS = (
     "parallel agents",
     "subagents",
 )
-SAFE_OVERLAP_DEFAULT_TERMS = (
+PARALLEL_HINT_TERMS = (
     "中型任务",
     "medium task",
     "跨模块",
@@ -373,6 +374,22 @@ HARD_REAL_PARALLEL_TERMS = (
     "必须使用真实子 agent",
     "must use real subagents",
     "real parallel required",
+)
+TRIVIAL_TASK_PATTERNS = (
+    re.compile(
+        r"^\s*(?:请)?(?:修改|修复|更正)\s*[`'\"]?(?:README(?:\.md)?|文档)[`'\"]?"
+        r"\s*(?:中|里|里的|内)?\s*(?:的)?\s*(?:一个|1\s*个)?\s*(?:错别字|typo)"
+        r"\s*[。.!]?\s*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:请)?(?:修改|修复|更正)?.{0,6}(?:单文件).{0,12}"
+        r"(?:一行|单行).{0,12}(?:错别字|typo|文本替换)\s*[。.!]?\s*$",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^\s*(?:请)?(?:修改单个配置值|简单配置值修改)\s*[。.!]?\s*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:请)?(?:机械(?:式)?\s*rename|mechanical\s+rename)\s*[。.!]?\s*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:please\s+)?(?:fix|correct|change).{0,12}README.{0,12}(?:one\s+)?typo\s*[.!]?\s*$", re.IGNORECASE),
 )
 LEGACY_PROVIDER_TERMS = (
     f"使用 {RETIRED_PROVIDER_WORD}",
@@ -482,6 +499,42 @@ ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
 def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
     lowered = text.lower()
     return any(term.lower() in lowered for term in terms)
+
+
+def _is_high_confidence_trivial(text: str) -> bool:
+    """Return true only for narrow, explicit, investigation-free edits."""
+
+    return any(pattern.search(text) for pattern in TRIVIAL_TASK_PATTERNS)
+
+
+def _project_host_delegation(
+    explicit_availability: bool | None,
+) -> dict[str, str]:
+    """Project an explicit override or the installed read-only Host probe."""
+
+    if explicit_availability is not None:
+        return {
+            "status": "available" if explicit_availability else "unavailable",
+            "source": "explicit-compatibility-override",
+        }
+    try:
+        capability = importlib.import_module(
+            "codexmgr.services.host_delegation_capability"
+        )
+        probe = getattr(capability, "probe_current_host_delegation")
+    except (ImportError, AttributeError):
+        return {"status": "unknown", "source": "installed-capability-probe-unavailable"}
+    try:
+        observation = probe()
+    except Exception:
+        return {"status": "unknown", "source": "installed-capability-probe-unobservable"}
+    if not isinstance(observation, Mapping):
+        return {"status": "unknown", "source": "installed-capability-probe-invalid-result"}
+    status = observation.get("status")
+    source = observation.get("source")
+    if status not in {"available", "unavailable", "unknown"} or not isinstance(source, str):
+        return {"status": "unknown", "source": "installed-capability-probe-invalid-result"}
+    return {"status": status, "source": source}
 
 
 def _project_init_requested(text: str, task_intent: str | None) -> bool:
@@ -876,12 +929,13 @@ def _route_result(
         if primary == "project-init"
         else None
     )
+    host_delegation = _project_host_delegation(real_subagent_available)
+    host_delegation_status = host_delegation["status"]
     parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
-    safe_overlap_candidate = parallel_requested or _contains_any(
-        user_text, SAFE_OVERLAP_DEFAULT_TERMS
-    )
+    parallel_hint = parallel_requested or _contains_any(user_text, PARALLEL_HINT_TERMS)
+    trivial_task = _is_high_confidence_trivial(user_text) and not parallel_requested
     hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
-    hard_parallel_blocked = hard_parallel and real_subagent_available is not True
+    hard_parallel_blocked = hard_parallel and host_delegation_status != "available"
     risk_decision, risk_reason = _risk_policy(
         user_text,
         task_intent=task_intent,
@@ -915,6 +969,27 @@ def _route_result(
         primary,
         user_text,
     )
+    adaptive_parallelism = not trivial_task
+    temporary_delegation_eligible = bool(
+        adaptive_parallelism and not managed and risk_decision == "allow"
+    )
+    temporary_delegation_allowed = bool(
+        temporary_delegation_eligible and host_delegation_status == "available"
+    )
+    temporary_delegation_active = False
+    if trivial_task:
+        delegation_execution_mode = "single-agent"
+    elif managed:
+        delegation_execution_mode = "managed-workflow"
+    elif risk_decision != "allow":
+        delegation_execution_mode = "blocked"
+    elif host_delegation_status == "available":
+        delegation_execution_mode = "ready-now-analysis"
+    elif host_delegation_status == "unavailable":
+        delegation_execution_mode = "single-agent-fallback"
+    else:
+        delegation_execution_mode = "host-dependent"
+    ready_now_analysis_required = temporary_delegation_eligible
     result = {
         "status": status,
         "primary_route_id": primary,
@@ -951,14 +1026,29 @@ def _route_result(
             **({"reason": risk_reason} if risk_reason else {}),
         },
         "parallelization_preference": (
-            "speed-first-safe-overlap"
-            if safe_overlap_candidate and real_subagent_available is not False
-            else "single-agent"
+            "adaptive-safe-overlap" if adaptive_parallelism else "single-agent"
         ),
         "parallelism_objective": "minimize-wall-clock-time",
-        "direct_temporary_delegation": bool(
-            safe_overlap_candidate and real_subagent_available is True and not managed
-        ),
+        "parallelism": {
+            "policy": "adaptive-safe-overlap",
+            "objective": "minimize-wall-clock-time",
+            "explicit_hint": parallel_hint,
+            "trivial_override": trivial_task,
+        },
+        "host_delegation": host_delegation,
+        "execution": {
+            "mode": delegation_execution_mode,
+            "temporary_delegation_eligible": temporary_delegation_eligible,
+            "temporary_delegation_allowed": temporary_delegation_allowed,
+            "temporary_delegation_active": temporary_delegation_active,
+            "capability_dependent": bool(
+                temporary_delegation_eligible and host_delegation_status == "unknown"
+            ),
+            "ready_now_analysis_required": ready_now_analysis_required,
+            "activation_condition": "at-least-two-safe-ready-work-items",
+        },
+        "ready_now_analysis_required": ready_now_analysis_required,
+        "direct_temporary_delegation": temporary_delegation_allowed,
         "temporary_delegation_requires_workflow": False,
         "delegation_fallback": (
             "block" if hard_parallel else "single-agent-when-real-subagent-unavailable"

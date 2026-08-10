@@ -53,11 +53,13 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Workflow Ru
 cohort。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
 workspace observation；普通本地任务用户交互仍为 0。
 
-中型及跨模块 Direct 任务默认考虑 speed-first safe parallelism：implementation path、上下游依赖、
-tests、frontend/backend/native、Map 子图与 impact 中可同时开始的方向由 temporary subagents 分片调查，
-并在依赖完成时渐进解锁后续工作。不同写路径及无资源冲突验证可并行；共享写路径和真实依赖边串行。
-简单单文件 bug、文档、配置和机械修改仍由单 Agent 完成。主 Agent 复用一次 repo inventory/Graph 子图，
-避免每个 worker 重复 Git 扫描或完整上下文；Map 缺失不构成并行门禁。
+普通非 trivial Direct 工程任务默认采用 `adaptive-safe-overlap`，不要求用户说出“中型任务”“跨模块”
+或“多 Agent”。Scope Kernel 后由强模型原生发现 implementation path、上下游依赖、tests、frontend/
+backend/native、Map 子图与 impact 中可同时开始的方向；宿主可委派时 temporary subagents 分片调查，
+不可委派时自动回退单 Agent，能力未知时保持 host-dependent 而不降级 policy。不同写路径及无资源冲突
+验证可并行；共享写路径和真实依赖边串行。只有高置信单行 typo、简单文档/配置值替换等 trivial 任务
+强制单 Agent。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
+inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行门禁。
 
 ### 高风险写入
 

@@ -22,6 +22,23 @@
 
 ## 变更
 
+### 2026-08-10 — Real-World Parallel Activation Patch
+
+- change_scope:
+  - 普通非 trivial 工程任务的 canonical delegation 默认改为 `adaptive-safe-overlap`；Route 的窄 trivial override 与显式关键词提示不再决定一般任务的并行资格。
+  - parallel preference 与 Host `available|unavailable|unknown` capability 分开；Host 可用时允许 Direct temporary delegation，不可用时保留 adaptive policy 并回退单 Agent，未知时保持 host-dependent。
+  - Scope Kernel 后的 `ready_now` 由强模型原生判断；没有新增 planner、scheduler、Agent runtime、固定角色或持久状态。
+  - Direct activation contract 只做内存 telemetry、context sharding 与 observable repo/Graph/Git operation counters；synthetic speed 与真实 Host/Codex 证据明确分级。
+  - Managed metadata 的 inflight 约束校正为每个 worker identity 一项；现有多 ready、无冲突 dispatch 行为保持不变。
+- map_impact:
+  - `CODE_LOGIC_MAP.md` 更新 adaptive route、Host 三态和内存 telemetry 执行流。
+  - `BUSINESS_FUNCTION_MAP.md` 更新无关键词真实任务激活、trivial override 与 observable duplicate discovery 行为。
+  - `CODE_STRUCTURE_MAP.md` 只同步 Wizard 4.6 / Workflow Runtime 3.4 版本与现有 support script；公开 Skill 数和拓扑不变。
+- exclusions:
+  - 未新增 public Skill、scheduler、Agent runtime、固定角色、Workflow state machine、Graph 能力、Scope 或 Verification 重构。
+- verification:
+  - 见 `reports/real-world-parallel-activation/final-report.md`。
+
 ### 2026-08-10 — Wizard Speed-First Parallelism Optimization
 
 - change_scope:

@@ -163,10 +163,10 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         problems.append("ordinary task loads startup references")
 
     direct_parallel = route_engine.decide_route(
-        user_text="跨模块调查并启用多 agents 并行",
+        user_text="分析登录问题，检查 API、service、数据库访问和对应测试。",
         real_subagent_available=True,
     )
-    if direct_parallel.get("parallelization_preference") != "speed-first-safe-overlap":
+    if direct_parallel.get("parallelization_preference") != "adaptive-safe-overlap":
         problems.append("direct delegation did not select safe-overlap parallelism")
     if direct_parallel.get("direct_temporary_delegation") is not True:
         problems.append("direct delegation was not exposed as temporary")

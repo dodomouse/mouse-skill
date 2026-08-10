@@ -7,6 +7,8 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,13 +91,17 @@ class WizardStrongModelContractTests(unittest.TestCase):
         )
         self.assertIsNone(negative["legacy_request"])
 
-    def test_real_subagent_absence_defaults_to_single_agent(self):
+    def test_real_subagent_absence_falls_back_without_changing_policy(self):
         route = engine.decide_route(
             user_text="实现小功能，启用多 agents 并发",
             real_subagent_available=False,
         )
         self.assertEqual(route["status"], "ok")
-        self.assertEqual(route["parallelization_preference"], "single-agent")
+        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(route["host_delegation"]["status"], "unavailable")
+        self.assertEqual(route["execution"]["mode"], "single-agent-fallback")
+        self.assertTrue(route["execution"]["temporary_delegation_eligible"])
+        self.assertFalse(route["execution"]["temporary_delegation_allowed"])
         self.assertEqual(
             route["delegation_fallback"],
             "single-agent-when-real-subagent-unavailable",
@@ -108,19 +114,25 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=False,
         )
         self.assertEqual(route["status"], "block")
+        self.assertFalse(route["execution"]["ready_now_analysis_required"])
+        self.assertFalse(route["execution"]["temporary_delegation_eligible"])
+        self.assertFalse(route["execution"]["temporary_delegation_allowed"])
+        self.assertFalse(route["execution"]["temporary_delegation_active"])
         self.assertEqual(
             route["policy_decision"]["reason"],
             "real-subagent-hard-precondition-unavailable",
         )
 
-    def test_direct_temporary_delegation_is_safe_overlap_without_workflow(self):
+    def test_direct_temporary_delegation_is_compatibility_allowance_without_workflow(self):
         route = engine.decide_route(
             user_text="跨模块调查 frontend backend native tests，启用多 agents 并行",
             real_subagent_available=True,
         )
-        self.assertEqual(route["parallelization_preference"], "speed-first-safe-overlap")
+        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
         self.assertEqual(route["parallelism_objective"], "minimize-wall-clock-time")
         self.assertTrue(route["direct_temporary_delegation"])
+        self.assertFalse(route["execution"]["temporary_delegation_active"])
+        self.assertEqual(route["execution"]["mode"], "ready-now-analysis")
         self.assertFalse(route["temporary_delegation_requires_workflow"])
         self.assertEqual(route["execution_mode"], "direct-execution")
         self.assertFalse(route["workflow_control_required"])
@@ -132,7 +144,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
             user_text="调查跨模块功能的实现、上下游和测试",
             real_subagent_available=True,
         )
-        self.assertEqual(route["parallelization_preference"], "speed-first-safe-overlap")
+        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
         self.assertTrue(route["direct_temporary_delegation"])
 
     def test_explicit_medium_defaults_parallel_but_trivial_stays_single(self):
@@ -144,13 +156,86 @@ class WizardStrongModelContractTests(unittest.TestCase):
             user_text="修复单文件一行 typo",
             real_subagent_available=True,
         )
-        self.assertEqual(medium["parallelization_preference"], "speed-first-safe-overlap")
+        self.assertEqual(medium["parallelization_preference"], "adaptive-safe-overlap")
         self.assertEqual(trivial["parallelization_preference"], "single-agent")
 
-    def test_unknown_host_keeps_advisory_without_claiming_delegation(self):
-        route = engine.decide_route(user_text="处理中型任务的实现、依赖和测试")
-        self.assertEqual(route["parallelization_preference"], "speed-first-safe-overlap")
+        compound = engine.decide_route(
+            user_text="修改 README 一个错别字，并检查架构和测试问题",
+            real_subagent_available=True,
+        )
+        self.assertFalse(compound["parallelism"]["trivial_override"])
+        self.assertEqual(compound["parallelization_preference"], "adaptive-safe-overlap")
+        for text in (
+            "修改后端服务并修改 README 一个错别字",
+            "修改架构并更正 README 一个错别字",
+        ):
+            with self.subTest(text=text):
+                prefixed_compound = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self.assertFalse(prefixed_compound["parallelism"]["trivial_override"])
+                self.assertEqual(
+                    prefixed_compound["parallelization_preference"],
+                    "adaptive-safe-overlap",
+                )
+
+    def test_implicit_real_world_tasks_do_not_require_parallel_keywords(self):
+        for text in (
+            "检查设备发现为什么慢，看看前端、Java 服务、Native mDNS、设备通信和测试有没有问题。",
+            "分析登录问题，检查 API、service、数据库访问和对应测试。",
+            "检查这个仓库是否存在架构问题、测试缺口和性能风险。",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(user_text=text, real_subagent_available=True)
+                self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+                self.assertTrue(route["direct_temporary_delegation"])
+
+    def test_unknown_host_keeps_adaptive_policy_without_claiming_delegation(self):
+        route = engine.decide_route(user_text="检查设备发现为什么慢并检查相关测试")
+        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(route["host_delegation"]["status"], "unknown")
+        self.assertEqual(route["execution"]["mode"], "host-dependent")
+        self.assertTrue(route["execution"]["temporary_delegation_eligible"])
+        self.assertFalse(route["execution"]["temporary_delegation_allowed"])
+        self.assertTrue(route["execution"]["capability_dependent"])
         self.assertFalse(route["direct_temporary_delegation"])
+
+    def test_installed_host_probe_is_projected_without_managed_runtime(self):
+        probe_module = SimpleNamespace(
+            probe_current_host_delegation=lambda: {
+                "status": "available",
+                "source": "validated-native-current-binding",
+            }
+        )
+        with patch.object(engine.importlib, "import_module", return_value=probe_module):
+            route = engine.decide_route(
+                user_text="分析登录问题，检查 service 和对应测试"
+            )
+        self.assertEqual(route["host_delegation"], {
+            "status": "available",
+            "source": "validated-native-current-binding",
+        })
+        self.assertTrue(route["execution"]["temporary_delegation_allowed"])
+        self.assertEqual(route["execution"]["mode"], "ready-now-analysis")
+        self.assertFalse(route["workflow_control_required"])
+        self.assertFalse(route["task_persistence_required"])
+        self.assertEqual(route["runtime_artifacts"], "none")
+
+    def test_rejected_installed_host_probe_falls_back_but_keeps_policy(self):
+        probe_module = SimpleNamespace(
+            probe_current_host_delegation=lambda: {
+                "status": "unavailable",
+                "source": "rejected-native-binding",
+            }
+        )
+        with patch.object(engine.importlib, "import_module", return_value=probe_module):
+            route = engine.decide_route(user_text="实现功能并检查测试")
+        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(route["host_delegation"]["status"], "unavailable")
+        self.assertEqual(route["host_delegation"]["source"], "rejected-native-binding")
+        self.assertEqual(route["execution"]["mode"], "single-agent-fallback")
+        self.assertFalse(route["execution"]["temporary_delegation_allowed"])
 
     def test_git_write_authorization_is_action_scoped(self):
         for text in (

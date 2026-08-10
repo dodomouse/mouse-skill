@@ -245,6 +245,12 @@ PARALLELISM_SPEED_SELFTEST = CheckSpec(
     resource_class=("cpu",),
 )
 
+PARALLELISM_ACTIVATION_SELFTEST = CheckSpec(
+    "parallelism-activation-selftest",
+    [sys.executable, "scripts/parallelism_activation_selftest.py"],
+    resource_class=("cpu",),
+)
+
 RUNTIME_COMPLEXITY_GUARD = (
     "runtime-complexity-guard",
     [sys.executable, "scripts/runtime_complexity_guard.py"],
@@ -2053,6 +2059,7 @@ INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
 RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     RUNTIME_FOUNDATION_SELFTEST,
     PARALLELISM_SPEED_SELFTEST,
+    PARALLELISM_ACTIVATION_SELFTEST,
     RUNTIME_PERF_SELFTEST,
     RUNTIME_COMPLEXITY_GUARD,
     WORKFLOW_RUNTIME_SELFTEST,
@@ -2244,6 +2251,7 @@ def quick_checks_raw() -> list[CheckLike]:
         TEST_ORACLE_CONTRACT_SELFTEST,
         SCOPE_GUARD_RUNTIME_SYNC_CHECK,
         PARALLELISM_SPEED_SELFTEST,
+        PARALLELISM_ACTIVATION_SELFTEST,
         RUNTIME_PERF_SELFTEST,
         RUNTIME_COMPLEXITY_GUARD,
         STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
@@ -2655,6 +2663,16 @@ def summarize_result(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> int:
+
+    # Child security fixtures reject symlinked control roots by design.  macOS
+    # advertises /var/... as its temp directory even though the canonical path
+    # is /private/var/....  Normalize only this runner's child environment so
+    # parallel checks share a real external temp root without weakening any
+    # path-boundary contract or creating transient files in the repository.
+    resolved_temp_root = str(Path(tempfile.gettempdir()).resolve())
+    os.environ.update(
+        {"TMPDIR": resolved_temp_root, "TEMP": resolved_temp_root, "TMP": resolved_temp_root}
+    )
 
     parser = argparse.ArgumentParser(description="Run all deterministic Wuyong skill cluster checks")
 

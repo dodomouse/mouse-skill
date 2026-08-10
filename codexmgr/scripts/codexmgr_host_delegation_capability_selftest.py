@@ -7,6 +7,8 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +23,9 @@ from codexmgr.services.host_delegation_adapter import (  # noqa: E402
 from codexmgr.services.host_delegation_capability import (  # noqa: E402
     HostDelegationAuthority,
     HostDelegationCapabilityError,
+    probe_current_host_delegation,
 )
+from codexmgr.services import host_delegation_capability as capability_module  # noqa: E402
 
 
 def expect_error(callable_value, error_type: type[BaseException], message: str) -> None:
@@ -33,6 +37,43 @@ def expect_error(callable_value, error_type: type[BaseException], message: str) 
 
 
 def main() -> int:
+    with patch.object(
+        capability_module.importlib,
+        "import_module",
+        side_effect=ImportError("native provider absent"),
+    ):
+        absent_probe = probe_current_host_delegation()
+    assert absent_probe == {
+        "status": "unknown",
+        "source": "native-provider-not-installed",
+    }, absent_probe
+
+    binding = object()
+    provider = SimpleNamespace(current_binding=lambda: binding)
+    with (
+        patch.object(capability_module.importlib, "import_module", return_value=provider),
+        patch.object(capability_module, "_validate_native_host_binding", return_value=None),
+    ):
+        available_probe = probe_current_host_delegation()
+    assert available_probe == {
+        "status": "available",
+        "source": "validated-native-current-binding",
+    }, available_probe
+
+    with (
+        patch.object(capability_module.importlib, "import_module", return_value=provider),
+        patch.object(
+            capability_module,
+            "_validate_native_host_binding",
+            side_effect=HostDelegationCapabilityError("invalid native binding"),
+        ),
+    ):
+        rejected_probe = probe_current_host_delegation()
+    assert rejected_probe == {
+        "status": "unavailable",
+        "source": "rejected-native-binding",
+    }, rejected_probe
+
     expect_error(
         HostDelegationAuthority,
         HostDelegationCapabilityError,
@@ -110,6 +151,8 @@ def main() -> int:
                     "authority_not_publicly_constructible",
                     "production_adapter_default_blocked",
                     "native_host_binding_required",
+                    "read_only_native_host_probe",
+                    "invalid_native_binding_rejected",
                     "caller_evidence_cannot_forge_authority",
                     "cli_observation_cannot_satisfy_real_parallel",
                 ],

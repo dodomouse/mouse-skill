@@ -333,7 +333,7 @@ def main() -> int:
         problems,
         "safe-overlap preference",
         direct_parallel.get("parallelization_preference"),
-        "speed-first-safe-overlap",
+        "adaptive-safe-overlap",
     )
     expect(
         problems,
@@ -343,9 +343,21 @@ def main() -> int:
     )
     expect(
         problems,
-        "direct temporary delegation enabled",
+        "direct temporary delegation compatibility allowance",
         direct_parallel.get("direct_temporary_delegation"),
         True,
+    )
+    expect(
+        problems,
+        "route does not claim delegation active before spawn",
+        direct_parallel.get("execution", {}).get("temporary_delegation_active"),
+        False,
+    )
+    expect(
+        problems,
+        "available host enters ready-now analysis",
+        direct_parallel.get("execution", {}).get("mode"),
+        "ready-now-analysis",
     )
     expect(
         problems,
@@ -361,7 +373,7 @@ def main() -> int:
         problems,
         "medium cross-module default",
         medium_default.get("parallelization_preference"),
-        "speed-first-safe-overlap",
+        "adaptive-safe-overlap",
     )
     explicit_medium = engine.decide_route(
         user_text="处理中型任务的实现、依赖和测试",
@@ -371,7 +383,7 @@ def main() -> int:
         problems,
         "explicit medium-task default",
         explicit_medium.get("parallelization_preference"),
-        "speed-first-safe-overlap",
+        "adaptive-safe-overlap",
     )
     trivial = engine.decide_route(
         user_text="修复单文件一行 typo",
@@ -383,18 +395,68 @@ def main() -> int:
         trivial.get("parallelization_preference"),
         "single-agent",
     )
-    unknown_host = engine.decide_route(user_text="处理中型任务的实现、依赖和测试")
+    compound_not_trivial = engine.decide_route(
+        user_text="修改 README 一个错别字，并检查架构和测试问题",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "compound request is not a trivial override",
+        compound_not_trivial.get("parallelism", {}).get("trivial_override"),
+        False,
+    )
+    for text in (
+        "修改后端服务并修改 README 一个错别字",
+        "修改架构并更正 README 一个错别字",
+    ):
+        compound_prefix = engine.decide_route(
+            user_text=text,
+            real_subagent_available=True,
+        )
+        expect(
+            problems,
+            "prefixed compound request is not a trivial override",
+            compound_prefix.get("parallelism", {}).get("trivial_override"),
+            False,
+        )
+    implicit_tasks = (
+        "检查设备发现为什么慢，看看前端、Java 服务、Native mDNS、设备通信和测试有没有问题。",
+        "分析登录问题，检查 API、service、数据库访问和对应测试。",
+        "检查这个仓库是否存在架构问题、测试缺口和性能风险。",
+    )
+    for index, text in enumerate(implicit_tasks, start=1):
+        implicit = engine.decide_route(user_text=text, real_subagent_available=True)
+        expect(
+            problems,
+            f"implicit engineering task {index} adaptive policy",
+            implicit.get("parallelization_preference"),
+            "adaptive-safe-overlap",
+        )
+        expect(
+            problems,
+            f"implicit engineering task {index} compatibility allowance",
+            implicit.get("direct_temporary_delegation"),
+            True,
+        )
+
+    unknown_host = engine.decide_route(user_text=implicit_tasks[0])
     expect(
         problems,
         "unknown host keeps safe-overlap advisory",
         unknown_host.get("parallelization_preference"),
-        "speed-first-safe-overlap",
+        "adaptive-safe-overlap",
     )
     expect(
         problems,
         "unknown host does not claim temporary delegation",
         unknown_host.get("direct_temporary_delegation"),
         False,
+    )
+    expect(
+        problems,
+        "unknown host execution remains host dependent",
+        unknown_host.get("execution", {}).get("mode"),
+        "host-dependent",
     )
 
     parallel_fallback = engine.decide_route(
@@ -405,7 +467,7 @@ def main() -> int:
         problems,
         "parallel fallback",
         parallel_fallback["parallelization_preference"],
-        "single-agent",
+        "adaptive-safe-overlap",
     )
     expect(problems, "parallel fallback status", parallel_fallback.get("status"), "ok")
     expect(
@@ -414,12 +476,24 @@ def main() -> int:
         parallel_fallback.get("direct_temporary_delegation"),
         False,
     )
+    expect(
+        problems,
+        "parallel fallback execution mode",
+        parallel_fallback.get("execution", {}).get("mode"),
+        "single-agent-fallback",
+    )
 
     hard_parallel = engine.decide_route(
         user_text="实现小功能，必须真实并行",
         real_subagent_available=False,
     )
     expect(problems, "hard parallel status", hard_parallel.get("status"), "block")
+    expect(
+        problems,
+        "blocked route skips ready-now analysis",
+        hard_parallel.get("execution", {}).get("ready_now_analysis_required"),
+        False,
+    )
     expect(
         problems,
         "hard parallel reason",

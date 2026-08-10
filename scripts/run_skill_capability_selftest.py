@@ -479,6 +479,10 @@ def run_workflow_identity_reference_contract_case() -> tuple[str, bool, str]:
         bridge = data.get("runtime", {}).get("wizard_bridge", {})
         if gate.get("worker_identity_reference_fields") != ["runtime_agent_id", "spawn_call_id"]:
             problems.append(f"{path.name}: worker identity reference fields are missing")
+        if gate.get("one_inflight_assignment_per_worker_identity") is not True:
+            problems.append(f"{path.name}: per-worker inflight assignment limit is missing")
+        if "one_inflight_assignment_per_runtime" in gate:
+            problems.append(f"{path.name}: ambiguous runtime-wide inflight assignment field remains")
         if "real_identity_fields" in gate:
             problems.append(f"{path.name}: real_identity_fields remains")
         if bridge.get("assignment_identity_reference_fields") != [

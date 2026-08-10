@@ -37,6 +37,7 @@ def main() -> int:
         "strong-model-wizard-residual-selftest",
         "git-policy-scope-selftest",
         "internal-module-route-scope-selftest",
+        "parallelism-activation-selftest",
     }
     missing_smoke_checks = sorted(required_smoke_checks - quick_check_names)
     if missing_smoke_checks:

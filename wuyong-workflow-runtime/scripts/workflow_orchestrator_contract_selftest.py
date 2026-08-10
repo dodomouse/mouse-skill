@@ -407,6 +407,31 @@ class OrchestratorContractTests(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertEqual(list(target.parent.glob("*.tmp-*")), [])
 
+    def test_dispatch_returns_all_nonconflicting_ready_work_units(self) -> None:
+        contract = minimal_contract()
+        contract["work_units"] = [
+            {
+                "work_unit_id": identifier,
+                "depends_on": dependencies,
+                "allowed_paths": [f"src/{identifier}.py"],
+                "acceptance": [f"{identifier} accepted"],
+                "verification": {"command": "python -m unittest"},
+                "ownership": {"owner": "host-worker"},
+                "budget": {"changed_files": 1},
+            }
+            for identifier, dependencies in (("unit-a", []), ("unit-b", []), ("unit-c", ["unit-a"]))
+        ]
+        write_json(self.contract_path, contract)
+
+        state_path, _ = self.initialize()
+        dispatch = ORCH.prepare_worker_dispatch(state_path, 0)
+
+        self.assertEqual(dispatch["status"], "dispatch_ready")
+        self.assertEqual(
+            [record["work_unit_id"] for record in dispatch["dispatch_records"]],
+            ["unit-a", "unit-b"],
+        )
+
     def test_cas_identity_result_and_artifact_boundaries(self) -> None:
         state_path, state = self.initialize()
         self.assertEqual(state["revision"], 0)

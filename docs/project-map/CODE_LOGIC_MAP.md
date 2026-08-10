@@ -43,13 +43,20 @@ Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普�
 的启动 references、runtime modules 和 runtime artifacts 均为 0。Scope 只在开始记录 baseline、
 在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
 
-Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。中型及跨模块任务在
-Scope Kernel 建立后先做轻量 `ready_now` 判断，把可安全同时开始的 implementation/dependency/test/
-map 调查分片并行；Map 不可用时回退 live search。完成一个依赖节点后立即重新计算 readiness，只
+Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。普通非 trivial 工程
+任务默认采用 `adaptive-safe-overlap`；Route 只识别窄 trivial override 和显式正向提示，不把关键词
+作为并行资格事实源，也不推断完整工作 DAG。Scope Kernel 建立后，强模型原生询问 “What work can
+safely start now?”，把可安全同时开始的 implementation/dependency/test/map 调查分片并行；Map 不可用
+时回退 live search。parallel policy 与宿主 `available|unavailable|unknown` capability 分开；Route 在
+没有显式 compatibility override 时自动尝试已安装的 native Host 只读 probe，该 probe 不构造 authority、
+不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available
+允许 temporary delegation，unavailable 保留 adaptive policy 并回退单 Agent，unknown 保持 host-dependent。
+完成一个依赖节点后立即重新计算 readiness，只
 等待真正依赖该结果的边，不设置无必要的全局 barrier。分离写路径和无资源冲突验证可并行；共享写
 路径、结果定义所必需的依赖、以及 device/browser/build-output 等冲突资源串行。主 Agent 只做一次
 repo inventory/相关子图查询并分片 context，worker 输出保持紧凑，最终仍只有一个 canonical Git
-observation、FinalScopeAudit 和 Verification Gate。
+observation、FinalScopeAudit 和 Verification Gate。Direct telemetry 只在当前任务内存中聚合真实 Host
+assignment 起止、overlap 和 discovery/git 操作计数；它不调度、不持久化，也不冒充真实 Codex A/B。
 
 ## Scope drift detector
 

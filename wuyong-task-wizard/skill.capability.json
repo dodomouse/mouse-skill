@@ -8,7 +8,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-10T05:33:39Z",
+    "last_synced_at": "2026-08-10T06:10:04Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -20,12 +20,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:d2528caf0c2e7b96301ee83163d0a36e6826acdf439eb1689f937fd91fea3f86",
+      "aggregate": "sha256:c15d73f18f077fe1fbfe09ab2ebeb1b42c6900e937a174af638e7d6ca84c7f09",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:e48e5f321c755f3b14c2682667e0eefc3cceabfa0dcacab0c9afacdda26d777a",
-        "wuyong-task-wizard/SKILL.md": "sha256:356c35d0d999dd3f2f95d4524e1f84603f4b7101ad01b6ce4c06bc7e791ac20f",
-        "wuyong-task-wizard/VERSION": "sha256:fa451cbe4278e07161b63f284f7307485cd45c12188f55bb1f89ecf843833479",
+        "wuyong-task-wizard/SKILL.md": "sha256:afbc746ad5ccc4013f15ec63e19035f203b872365eadd58604e4b9770387fd62",
+        "wuyong-task-wizard/VERSION": "sha256:8048d1e7e392843de42064d4c1ae59880ce5b149895a2cb79b0680fbf35e488c",
         "wuyong-task-wizard/internal-runtime/execution-adapter/README.md": "sha256:16cfb357c34bb3960637529ed4928ece7e7bcfb3d1a5ff23809159a1535049a8",
         "wuyong-task-wizard/internal-runtime/execution-adapter/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/adapter.ts": "sha256:fa5a09ce3d6340342bfc03b9c8e366ee8e5c15a7a4592d4e11bfde8f73e06156",
@@ -265,8 +265,14 @@
     ],
     "conflicting_skills": [],
     "delegation": {
+      "active_delegation_evidence": "observed_host_spawn_only",
       "block_only_when": "real_parallel_required",
       "direct_temporary_delegation": true,
+      "host_capability_states": [
+        "available",
+        "unavailable",
+        "unknown"
+      ],
       "host_unavailable_default": "single_agent_fallback",
       "parallel_when": [
         "safe_temporal_overlap",
@@ -275,10 +281,13 @@
         "ready_dependency_edges"
       ],
       "parallelism_objective": "minimize_wall_clock_time",
+      "policy": "adaptive-safe-overlap",
+      "ready_now_analysis_required": true,
       "required_identity": [
         "assignment_id",
         "runtime_agent_id_or_spawn_call_id"
       ],
+      "route_delegation_decision": "eligibility_and_host_allowance_only",
       "serialize_only_when": [
         "dependency_critical",
         "shared_write_conflict",
@@ -288,7 +297,7 @@
       "temporary_delegation_requires_workflow": false
     },
     "execution_defaults": {
-      "delegation": "single-agent",
+      "delegation": "adaptive-safe-overlap",
       "isolation": "current-workspace",
       "mode": "direct",
       "plan_visibility": "internal-by-default",
@@ -331,7 +340,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.5"
+    "version": "4.6"
   },
   "validation": {
     "commands": [

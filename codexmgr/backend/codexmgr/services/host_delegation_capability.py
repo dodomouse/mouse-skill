@@ -27,6 +27,35 @@ class HostDelegationCapabilityError(ValueError):
     """Capability 无效、绑定不匹配、跨进程或已消费。"""
 
 
+def probe_current_host_delegation() -> dict[str, str]:
+    """Read and validate the current native Host binding without issuing authority.
+
+    This probe is deliberately observation-only: it does not construct a
+    ``HostDelegationAuthority``, consume attestations, access a database, or
+    persist state.  Absence and an unobservable binding remain ``unknown``;
+    a binding that is present but fails the native validator is rejected.
+    """
+
+    try:
+        provider = importlib.import_module("_codex_host_delegation")
+    except ImportError:
+        return {"status": "unknown", "source": "native-provider-not-installed"}
+    current_binding = getattr(provider, "current_binding", None)
+    if not callable(current_binding):
+        return {"status": "unknown", "source": "native-current-binding-unobservable"}
+    try:
+        host_binding = current_binding()
+    except Exception:  # Native observation failure is not proof of unavailability.
+        return {"status": "unknown", "source": "native-current-binding-unobservable"}
+    if host_binding is None:
+        return {"status": "unknown", "source": "native-current-binding-unobservable"}
+    try:
+        _validate_native_host_binding(host_binding)
+    except HostDelegationCapabilityError:
+        return {"status": "unavailable", "source": "rejected-native-binding"}
+    return {"status": "available", "source": "validated-native-current-binding"}
+
+
 @dataclass(frozen=True, slots=True)
 class _CapabilityRecord:
     kind: str
@@ -376,4 +405,5 @@ __all__ = [
     "HostDelegationCapabilityError",
     "consume_assignment_capability",
     "consume_result_capability",
+    "probe_current_host_delegation",
 ]

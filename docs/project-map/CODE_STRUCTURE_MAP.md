@@ -45,7 +45,7 @@ flowchart TD
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
 | `wuyong-task-wizard/internal-runtime/` | Scope drift、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；persistent Decision Gate 已删除 |
-| `scripts/` | Registry/metadata 生成、安装辅助、验证编排，以及 no-touch CodexMgr 所需的单一状态词表 compatibility script | 自动化实现与非路由兼容边界 |
+| `scripts/` | Registry/metadata 生成、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的单一状态词表 compatibility script | 自动化实现与非路由兼容边界；activation helper 不调度、不执行、不持久化 |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema 与生成投影 | 派生产物，不是版本权威 |
 | `install.*`、`platform/` | 安装 Registry 中的 discoverable Skill | 安装实现 |
@@ -61,11 +61,11 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.5 | 唯一公开任务生命周期入口；Direct 支持零持久化 temporary delegation |
+| `wuyong-task-wizard` | 4.6 | 唯一公开任务生命周期入口；Direct 支持自适应、零持久化 temporary delegation |
 | `wuyong-task-resume` | 0.4 | project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.3 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
 | `wuyong-business-map` | 0.8 | source/claim/ontology、时态身份、跨域 Graph IR adapter 和业务语义治理 |
-| `wuyong-workflow-runtime` | 3.3 | admission 后的持久化、恢复、并发与有界恢复 |
+| `wuyong-workflow-runtime` | 3.4 | admission 后的持久化、恢复、并发与有界恢复 |
 
 后三个领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务
 启动加载。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。

@@ -74,7 +74,7 @@ context_persistence: false
 
 写任务仍必须从真实 Git 工作区记录 Scope baseline，并在最终以实际 Diff 检查仓库边界、`no_touch` 和无关修改；它不是逐文件写入审批器。完成仍由真实 Verification Gate 决定，但标准命令的 exit-code oracle、足够的截断摘要以及执行中可解释的生成变化可以形成 PASS，不依赖 opaque Host receipt。
 
-Direct Execution 可以使用宿主原生 temporary subagents 加速可安全重叠的调查、实现和验证；这不会加载 Workflow Runtime，也不会创建 task id、`codex_context` 或 `codex_artifact`。中型及跨模块任务优先并行 reconnaissance，简单明确任务仍保持单 Agent；共享写路径、真实依赖边和冲突外部资源继续串行。
+Direct Execution 可以使用宿主原生 temporary subagents 加速可安全重叠的调查、实现和验证；这不会加载 Workflow Runtime，也不会创建 task id、`codex_context` 或 `codex_artifact`。普通非 trivial 工程任务默认采用 `adaptive-safe-overlap`：Scope Kernel 后由强模型原生判断当前 `ready_now`，两个以上方向可安全同时开始且宿主提供 delegation primitive 时优先委派。关键词只作正向提示，不是并行资格门禁；明显单行 typo、简单文档/配置值替换等高置信 trivial 任务保持单 Agent。并行偏好与宿主 `available|unavailable|unknown` 能力分开表达；Route 会自动读取已安装的 native Host 只读 capability probe，缺失时保持 unknown，且 probe 代码存在不等于当前 Host binding 已验证。共享写路径、真实依赖边和冲突外部资源继续串行。
 
 只有显式 workflow、bounded recovery、持久化、跨会话恢复，或需要长期正式 ownership、复杂 recovery、多个持续写入 work units 的协调才请求 Managed Workflow admission。只有 admission 后才允许创建 project-local `codex_context` / `codex_artifact` 和加载 Task Context。
 
