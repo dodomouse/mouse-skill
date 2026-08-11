@@ -22,6 +22,23 @@
 
 ## 变更
 
+### 2026-08-11 — Business Knowledge Research Quality & HTML Depth Patch
+
+- change_scope:
+  - `wuyong-business-knowledge` 升级为 1.1.0；Business Map 强依赖、只读边界、默认输出、事实层和统一 Graph IR 保持不变。
+  - Business Map entity 增加 standalone/supporting/excluded research role，显式 conceptual identity 与关系支持 N:1 Topic consolidation；Domain taxonomy 优先复用 Business Map hierarchy，derived navigation 明确不是外部 Claim。
+  - `next-research/update/run` 以 coverage、conflict、freshness、current-sensitive 与 source support 生成真实问题/查询 packet；Host 负责 Web，Python 负责 evidence ingest、下一轮 gap 和 material-review diminishing-return stop rule。
+  - 增加 Claim-bound Topic Synthesis、严格 SHA-256/excerpt integrity、ISO temporal validation、source-class freshness、N/A coverage 与 L4 Expert Depth gate；Review Pack 输出 authority classification。
+  - Topic HTML 从卡片集合提升为带 Overview、概念、领域模型、正常流程、设计理由、示例/误解和 evidence citation 的离线知识文章；Reading/Review 导航、真实关系 SVG、Claim-bound flow SVG 与丰富搜索保持纯静态。
+- map_impact:
+  - `CODE_STRUCTURE_MAP.md` 同步 Skill 1.1.0 与 Topic/Synthesis/Article 结构角色。
+  - `CODE_LOGIC_MAP.md` 投影 entity selection/consolidation、gap-driven multi-round Host contract、incremental update 与 L3/L4 gate。
+  - `BUSINESS_FUNCTION_MAP.md` 投影用户可见的知识文章、authority-aware Review Pack、真实 taxonomy/关系图与增量研究行为。
+- exclusions:
+  - 未新增 Graph DB、embedding/vector database、GraphRAG、SaaS、Scheduler、Task Graph、Agent Runtime 或第二套 Business Map/Source/Graph parser；未修改 Business Map、Code Map、Wizard、Workflow Runtime 或 Graph IR core。
+- verification:
+  - 见 `reports/business-knowledge-quality-depth/final-report.md`。
+
 ### 2026-08-11 — Business Knowledge Skill
 
 - change_scope:

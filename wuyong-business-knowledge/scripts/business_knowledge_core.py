@@ -17,10 +17,10 @@ import shutil
 import sys
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
 OWNER = "wuyong-business-knowledge"
@@ -62,13 +62,26 @@ REQUIRED_DATA_FILES = (
     "relationships.jsonl", "business-map-links.jsonl", "business-rules.jsonl",
     "invariants.jsonl", "failure-modes.jsonl", "edge-cases.jsonl",
     "acceptance-rules.jsonl", "conflicts.jsonl", "manual-notes.jsonl",
-    "research-queries.jsonl",
+    "research-queries.jsonl", "research-rounds.jsonl", "topic-synthesis.jsonl",
 )
 NORMATIVE_LANGUAGE = re.compile(
     r"\b(?:must(?:\s+not)?|should(?:\s+not)?|shall(?:\s+not)?|required|forbidden|prohibited)\b",
     re.IGNORECASE,
 )
 LEVEL_RANK = {"L0": 0, "L1": 1, "L2": 2, "L3": 3, "L4": 4}
+SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+TRACKING_QUERY_KEYS = {
+    "fbclid", "gclid", "mc_cid", "mc_eid", "ref", "ref_src",
+    "utm_campaign", "utm_content", "utm_medium", "utm_source", "utm_term",
+}
+EXPERT_DEPTH_KEYS = (
+    "version_history", "interoperability", "standards_comparison",
+    "advanced_failure_analysis", "industry_variants",
+)
+QUERY_TYPES = {
+    "discovery", "official_standard", "standard_section", "engineering_explanation",
+    "failure_mode", "edge_case", "testing", "compatibility", "version", "industry_reference",
+}
 
 
 class KnowledgeError(RuntimeError):
@@ -405,6 +418,21 @@ def _topic_id(node_id: str) -> str:
     return f"topic-{cleaned or hashlib.sha256(node_id.encode()).hexdigest()[:12]}"
 
 
+def _slug(value: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "-", value.casefold()).strip("-")
+    return cleaned or hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+
+
+def _node_identity(node: Mapping[str, Any], label: str) -> tuple[str, bool]:
+    identity = node.get("business_identity") if isinstance(node.get("business_identity"), dict) else {}
+    explicit = (
+        node.get("knowledge_topic_key") or node.get("topic_canonical_key")
+        or node.get("conceptual_key") or identity.get("canonical_key")
+    )
+    namespace = str(node.get("namespace") or identity.get("namespace") or "business")
+    return f"{_slug(namespace)}:{_slug(str(explicit or label))}", bool(explicit)
+
+
 def _priority(node_type: str, node: Mapping[str, Any]) -> str:
     explicit = str(node.get("priority") or "").lower()
     if explicit in {"critical", "high", "normal", "background"}:
@@ -415,40 +443,184 @@ def _priority(node_type: str, node: Mapping[str, Any]) -> str:
     return "background"
 
 
+def _load_map_relationships(root: Path) -> list[dict[str, Any]]:
+    common = _common()
+    _config, paths = _map_paths(root)
+    rows, errors = common.load_jsonl(paths["edges"])
+    if errors:
+        raise KnowledgeError("business_map_invalid", "Business Map edges are invalid", errors=errors)
+    result = []
+    for index, edge in enumerate(rows, 1):
+        source = str(edge.get("source") or edge.get("source_id") or edge.get("from") or "")
+        target = str(edge.get("target") or edge.get("target_id") or edge.get("to") or "")
+        if source and target:
+            result.append({
+                **edge, "relationship_id": str(edge.get("id") or f"business-map-edge-{index:05d}"),
+                "source_id": source, "target_id": target,
+                "relationship_type": str(edge.get("type") or edge.get("relation") or "related_to"),
+            })
+    return result
+
+
+def _research_role(node_type: str, node: Mapping[str, Any], priority: str, degree: int) -> str:
+    explicit = str(node.get("research_role") or node.get("topic_role") or "").strip().lower()
+    if explicit in {"standalone_topic", "supporting_entity", "excluded"}:
+        return explicit
+    lowered = node_type.casefold()
+    if (
+        lowered in {"source", "claim", "alias", "knowledgepage", "generateddocument", "reviewtask"}
+        or bool(node.get("generated")) or str(node.get("origin") or "").casefold() == "generated"
+    ):
+        return "excluded"
+    owns_behavior = any(bool(node.get(key)) for key in (
+        "owns_business_behavior", "defines_rule", "defines_protocol", "defines_scenario",
+        "independent_review_relevance", "review_relevant",
+    ))
+    if priority in {"critical", "high"} or owns_behavior:
+        return "standalone_topic"
+    if node.get("knowledge_topic_key") or node.get("topic_canonical_key"):
+        return "standalone_topic"
+    # Connected normal entities may own useful engineering context; low-signal
+    # leaf nodes remain supporting concepts. Unknown extension types are never
+    # excluded merely because their type is unfamiliar.
+    if priority == "normal" and (degree > 0 or node.get("summary") or node.get("description")):
+        return "standalone_topic"
+    return "supporting_entity"
+
+
 def load_map_entities(root: Path) -> list[dict[str, Any]]:
     common = _common()
     _config, paths = _map_paths(root)
     nodes, errors = common.load_jsonl(paths["nodes"])
     if errors:
         raise KnowledgeError("business_map_invalid", "Business Map nodes are invalid", errors=errors)
+    relationships = _load_map_relationships(root)
+    degree: dict[str, int] = {}
+    for edge in relationships:
+        degree[edge["source_id"]] = degree.get(edge["source_id"], 0) + 1
+        degree[edge["target_id"]] = degree.get(edge["target_id"], 0) + 1
     entities: list[dict[str, Any]] = []
     for index, node in enumerate(nodes, 1):
         node_id = _node_id(node, index)
         node_type = str(node.get("type") or "Unknown")
         label = str(node.get("label") or node.get("name") or node_id)
         priority = _priority(node_type, node)
+        canonical_key, identity_explicit = _node_identity(node, label)
         entities.append({
             "entity_id": node_id, "type": node_type, "label": label,
             "priority": priority, "source_digest": digest(node), "business_map_node": node,
+            "canonical_key": canonical_key, "canonical_identity_explicit": identity_explicit,
+            "research_role": _research_role(node_type, node, priority, degree.get(node_id, 0)),
+            "declared_topic_role": str(node.get("topic_role") or node.get("research_role") or ""),
+            "extension_topic_role": (
+                str(node.get("topic_role")) if node.get("topic_role")
+                and str(node.get("topic_role")).strip().lower() not in {"standalone_topic", "supporting_entity", "excluded"}
+                else ""
+            ),
         })
     return entities
 
 
-def _research_topic(entity: Mapping[str, Any]) -> dict[str, Any]:
-    priority = str(entity["priority"])
-    target = "L3" if priority in {"critical", "high"} else ("L2" if priority == "normal" else "L1")
-    questions = {
-        dimension: [
-            f"What evidence-backed {dimension.replace('_', ' ')} knowledge about {entity['label']} can materially change a business-correctness code-review decision?"
-        ] for dimension in DIMENSIONS
+def _domain_for_group(group: list[Mapping[str, Any]], relationships: list[dict[str, Any]], by_id: Mapping[str, Mapping[str, Any]]) -> tuple[str, str]:
+    for entity in group:
+        node = entity.get("business_map_node") if isinstance(entity.get("business_map_node"), dict) else {}
+        raw = node.get("domain") or node.get("domain_id") or node.get("category")
+        if raw:
+            return str(raw), "business_map"
+    refs = {str(item["entity_id"]) for item in group}
+    for edge in relationships:
+        if edge["source_id"] not in refs or edge["relationship_type"] not in {"part_of", "belongs_to", "has_domain", "grouped_by"}:
+            continue
+        target = by_id.get(edge["target_id"])
+        if target:
+            return str(target.get("label") or target.get("type") or "Project Domain"), "business_map"
+    node_type = str(group[0].get("type") or "Project").replace("_", " ")
+    lowered = node_type.casefold()
+    if "protocol" in lowered or "standard" in lowered:
+        return "Standards and Protocols", "derived_navigation"
+    if "scenario" in lowered or "process" in lowered or "workflow" in lowered or "behavior" in lowered:
+        return "Business Flows", "derived_navigation"
+    if "device" in lowered:
+        return "Device Capabilities", "derived_navigation"
+    if "data" in lowered or "object" in lowered or "format" in lowered:
+        return "Domain Data", "derived_navigation"
+    if node_type and node_type.casefold() not in {"unknown", "project"}:
+        return f"{node_type} Knowledge", "derived_navigation"
+    return "Project Domain", "derived_navigation"
+
+
+def _question_tree(title: str, context: str, gaps: Iterable[str]) -> tuple[dict[str, list[str]], list[dict[str, Any]]]:
+    questions: dict[str, list[str]] = {}
+    queries: list[dict[str, Any]] = []
+    standards = " ".join(sorted(set(re.findall(r"\b(?:RFC\s*\d+|IEEE\s*\d+(?:-\d+)?|ISO(?:/IEC)?\s*\d+)\b", context, re.I))))
+    context_terms = [item.strip() for item in context.split(" | ") if item.strip() and item.strip() != title][:4]
+    context_hint = ", ".join(context_terms)
+    templates = {
+        "definition": [f"What is the precise boundary of {title}, and which adjacent concepts must not be conflated with it?"],
+        "domain_model": [f"Which actors, identities, objects, states, and relationships define {title}?", f"Can one logical {title} entity appear through multiple endpoints or contexts?"],
+        "business_rules": [f"Which rules and invariants govern the observable behavior of {title}, and why do they exist?"],
+        "standards": [f"Which normative standards or protocol sections define {title}, including scope and conformance language?"],
+        "inputs_outputs": [f"What are the valid inputs, outputs, state transitions, and data semantics for {title}?"],
+        "failure_modes": [f"How must {title} behave when an input, dependency, interface, or peer becomes unavailable?"],
+        "edge_cases": [f"How should {title} handle duplicates, empty state, ambiguous identity, concurrency, and boundary values?"],
+        "compatibility": [f"Which versions, profiles, vendors, or environments change the behavior of {title}?"],
+        "testing": [f"Which conformance, interoperability, negative, recovery, and acceptance scenarios should {title} pass?"],
+        "industry_reference": [f"How do independent industry implementations handle {title}, without treating practice as a normative requirement?"],
     }
+    query_type = {
+        "definition": "discovery", "domain_model": "engineering_explanation", "business_rules": "official_standard",
+        "standards": "official_standard", "inputs_outputs": "engineering_explanation", "failure_modes": "failure_mode",
+        "edge_cases": "edge_case", "compatibility": "compatibility", "testing": "testing",
+        "industry_reference": "industry_reference",
+    }
+    for dimension in gaps:
+        if dimension not in templates:
+            continue
+        questions[dimension] = list(templates[dimension])
+        if context_hint:
+            questions[dimension].append(f"How do the project-context concepts ({context_hint}) constrain this {dimension.replace('_', ' ')} question for {title}?")
+        suffix = {
+            "definition": "definition terminology boundary", "domain_model": "domain model actors states relationships",
+            "business_rules": "business rules invariants official", "standards": "official standard specification requirements",
+            "inputs_outputs": "input output data semantics", "failure_modes": "failure modes expected behavior",
+            "edge_cases": "edge cases duplicate ambiguous boundary", "compatibility": "versions compatibility profiles",
+            "testing": "interoperability conformance testing acceptance", "industry_reference": "industry implementation practice",
+        }[dimension]
+        query = " ".join(part for part in (title, standards or " ".join(context_terms[:2]), suffix) if part).strip()
+        queries.append({"query_type": query_type[dimension], "query": query, "reason": f"close {dimension} knowledge gap"})
+    return questions, queries
+
+
+def _research_topic(group: list[Mapping[str, Any]], domain: str, taxonomy_origin: str) -> dict[str, Any]:
+    standalone = next((item for item in group if item.get("research_role") == "standalone_topic"), group[0])
+    priority = min((str(item["priority"]) for item in group), key=lambda value: ("critical", "high", "normal", "background").index(value))
+    target = "L3" if priority in {"critical", "high"} else ("L2" if priority == "normal" else "L1")
+    context_parts: list[str] = []
+    for item in group:
+        node = item.get("business_map_node", {})
+        for key in ("label", "summary", "description", "standard_id", "protocol_id", "known_facts", "aliases"):
+            raw = node.get(key)
+            if isinstance(raw, list):
+                context_parts.extend(str(value) for value in raw if value)
+            elif raw:
+                context_parts.append(str(raw))
+    context = " | ".join(dict.fromkeys(context_parts))
+    questions, queries = _question_tree(str(standalone["label"]), context, DIMENSIONS)
+    canonical_key = str(standalone["canonical_key"])
     return {
-        "topic_id": _topic_id(str(entity["entity_id"])), "title": entity["label"],
-        "business_map_node_refs": [entity["entity_id"]], "business_map_node_type": entity["type"],
-        "business_map_source_digest": entity["source_digest"], "entity_digest": entity["source_digest"], "priority": priority,
-        "target_level": target, "known": ["project intent and identity from Business Map"],
-        "unknown": list(DIMENSIONS), "critical_questions": questions, "question_tree": questions,
-        "query_families": [f"{dimension.replace('_', ' ')} query" for dimension in DIMENSIONS],
+        "topic_id": _topic_id(canonical_key), "canonical_key": canonical_key, "title": standalone["label"],
+        "research_role": "standalone_topic",
+        "business_map_node_refs": sorted(str(item["entity_id"]) for item in group),
+        "supporting_entity_refs": sorted(str(item["entity_id"]) for item in group if item.get("research_role") == "supporting_entity"),
+        "business_map_node_type": standalone["type"],
+        "business_map_source_digest": digest(sorted(str(item["source_digest"]) for item in group)),
+        "entity_digest": digest(sorted(str(item["source_digest"]) for item in group)), "priority": priority,
+        "domain": domain, "domain_id": _slug(domain), "taxonomy_origin": taxonomy_origin,
+        "target_level": target,
+        "known": list(dict.fromkeys(context_parts)) or ["project intent and identity from Business Map"],
+        "business_context_facts": list(dict.fromkeys(context_parts)),
+        "unknown": list(DIMENSIONS), "knowledge_gaps": [{"knowledge_gap_type": f"missing_{dimension.rstrip('s')}", "dimension": dimension, "reason": f"No review-usable {dimension.replace('_', ' ')} claim is available."} for dimension in DIMENSIONS],
+        "critical_questions": questions, "question_tree": questions, "query_families": queries,
         "review_relevant_expansion_gate": True, "research_status": "planned",
         "why_it_matters_to_code_review": "",
     }
@@ -456,15 +628,84 @@ def _research_topic(entity: Mapping[str, Any]) -> dict[str, Any]:
 
 def plan(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str, Any]:
     entities = load_map_entities(resolution.business_map_root)
-    all_fresh = [_research_topic(entity) for entity in entities]
+    relationships = _load_map_relationships(resolution.business_map_root)
+    by_id = {str(item["entity_id"]): item for item in entities}
+    # Explicit conceptual relations are navigation/identity metadata, not
+    # external facts. They may consolidate nodes without mutating Business Map.
+    parent = {str(item["entity_id"]): str(item["entity_id"]) for item in entities}
+
+    def find(entity_id: str) -> str:
+        while parent[entity_id] != entity_id:
+            parent[entity_id] = parent[parent[entity_id]]
+            entity_id = parent[entity_id]
+        return entity_id
+
+    def union(left: str, right: str) -> None:
+        left_root, right_root = find(left), find(right)
+        if left_root != right_root:
+            # Lexical root makes the deterministic closure independent of edge order.
+            smaller, larger = sorted((left_root, right_root))
+            parent[larger] = smaller
+
+    identity_owner: dict[str, str] = {}
+    for entity in entities:
+        entity_id, identity = str(entity["entity_id"]), str(entity["canonical_key"])
+        if identity in identity_owner:
+            union(entity_id, identity_owner[identity])
+        else:
+            identity_owner[identity] = entity_id
+    for edge in relationships:
+        relation = str(edge["relationship_type"]).casefold()
+        source, target = edge["source_id"], edge["target_id"]
+        if source not in by_id or target not in by_id:
+            continue
+        if any(token in relation for token in ("same_topic", "knowledge_topic", "conceptual_group")) or relation == "same_as":
+            union(source, target)
+        elif relation in {"part_of", "belongs_to", "supports"} and by_id[source]["research_role"] == "supporting_entity" and by_id[target]["research_role"] == "standalone_topic":
+            union(source, target)
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for entity in entities:
+        if entity["research_role"] == "excluded":
+            continue
+        grouped.setdefault(find(str(entity["entity_id"])), []).append(entity)
+    all_fresh: list[dict[str, Any]] = []
+    for group in grouped.values():
+        if not any(item["research_role"] == "standalone_topic" for item in group):
+            continue
+        domain, origin = _domain_for_group(group, relationships, by_id)
+        topic = _research_topic(group, domain, origin)
+        refs = {str(item["entity_id"]) for item in group}
+        relevant_edges = [edge for edge in relationships if edge["source_id"] in refs or edge["target_id"] in refs]
+        topic["business_map_relationship_digest"] = digest(relevant_edges)
+        topic["business_map_source_digest"] = digest({
+            "entities": sorted(str(item["source_digest"]) for item in group),
+            "relationships": relevant_edges,
+        })
+        topic["entity_digest"] = topic["business_map_source_digest"]
+        all_fresh.append(topic)
+    all_fresh.sort(key=lambda item: item["topic_id"])
     fresh = all_fresh
     if topic_filter:
         fresh = [item for item in fresh if topic_filter in {item["topic_id"], *item["business_map_node_refs"]}]
-    existing = {item.get("topic_id"): item for item in read_jsonl(resolution.output_root / "data/research-topics.jsonl")}
+    existing_rows = read_jsonl(resolution.output_root / "data/research-topics.jsonl")
+    existing = {item.get("topic_id"): item for item in existing_rows}
+    existing_by_identity = {
+        str(item.get("canonical_key") or f"business:{_slug(str(item.get('title') or ''))}"): item
+        for item in existing_rows
+    }
+    existing_by_ref = {
+        str(ref): item for item in existing_rows for ref in item.get("business_map_node_refs", [])
+    }
     merged: list[dict[str, Any]] = []
     changed = 0
     for item in fresh:
-        old = existing.get(item["topic_id"])
+        old = existing.get(item["topic_id"]) or existing_by_identity.get(str(item["canonical_key"]))
+        if not old:
+            old = next((existing_by_ref.get(str(ref)) for ref in item["business_map_node_refs"] if str(ref) in existing_by_ref), None)
+        if old:
+            # Preserve the stable public topic id while normalizing legacy v1
+            # rows in memory; no factual confidence or level is promoted.
+            item["topic_id"] = str(old.get("topic_id") or item["topic_id"])
         if old and old.get("business_map_source_digest") == item["business_map_source_digest"]:
             merged.append({**item, **old})
         else:
@@ -472,16 +713,34 @@ def plan(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str
             merged.append({**(old or {}), **item, "refresh_required": bool(old)})
     # Preserve researched knowledge for removed nodes, but mark it orphaned rather than deleting it.
     selected_ids = {item["topic_id"] for item in fresh}
-    current_map_ids = {item["topic_id"] for item in all_fresh}
+    current_entity_ids = {str(item["entity_id"]) for item in entities}
     for key, old in existing.items():
         if key in selected_ids:
             continue
         preserved = dict(old)
-        if key not in current_map_ids:
+        if not current_entity_ids.intersection(str(ref) for ref in old.get("business_map_node_refs", [])):
             preserved["business_map_orphaned"] = True
         else:
             preserved.pop("business_map_orphaned", None)
         merged.append(preserved)
+    topic_for_ref = {str(ref): item["topic_id"] for item in merged for ref in item.get("business_map_node_refs", [])}
+    entity_rows = []
+    for entity in entities:
+        clean = {key: value for key, value in entity.items() if key != "business_map_node"}
+        clean["topic_id"] = topic_for_ref.get(str(entity["entity_id"]), "")
+        entity_rows.append(clean)
+    domains: dict[str, dict[str, Any]] = {}
+    for topic in merged:
+        if topic.get("business_map_orphaned"):
+            continue
+        domain_id = str(topic.get("domain_id") or _slug(str(topic.get("domain") or "Project Domain")))
+        row = domains.setdefault(domain_id, {
+            "domain_id": domain_id, "label": topic.get("domain") or "Project Domain",
+            "taxonomy_origin": topic.get("taxonomy_origin") or "derived_navigation", "topic_ids": [],
+        })
+        row["topic_ids"].append(topic["topic_id"])
+        if topic.get("taxonomy_origin") == "business_map":
+            row["taxonomy_origin"] = "business_map"
     files: dict[str, str] = {
         "config.json": stable_json({
             "schema_version": SCHEMA, "business_map_access": "read_only",
@@ -491,8 +750,13 @@ def plan(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str
             "html_projection": "derived", "freshness_policy": "source-type-and-version-aware",
         }),
         "data/research-topics.jsonl": _jsonl(sorted(merged, key=lambda item: item["topic_id"])),
-        "data/entities.jsonl": _jsonl({key: value for key, value in entity.items() if key != "business_map_node"} for entity in entities),
-        "data/business-map-links.jsonl": _jsonl({"topic_id": _topic_id(str(e["entity_id"])), "business_map_node_id": e["entity_id"], "relation": "derived_from"} for e in entities),
+        "data/entities.jsonl": _jsonl(entity_rows),
+        "data/relationships.jsonl": _jsonl(relationships),
+        "data/business-map-links.jsonl": _jsonl(
+            {"topic_id": topic_for_ref[str(e["entity_id"])], "business_map_node_id": e["entity_id"], "relation": "derived_from"}
+            for e in entities if str(e["entity_id"]) in topic_for_ref
+        ),
+        "data/domain-taxonomy.json": stable_json({"schema_version": SCHEMA, "domains": sorted(domains.values(), key=lambda item: item["domain_id"])}),
     }
     for name in REQUIRED_DATA_FILES:
         relative = f"data/{name}"
@@ -509,8 +773,14 @@ def plan(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str
         "business_map_digest": _map_digest(resolution.business_map_root),
         "entity_digests": {str(item["entity_id"]): str(item["source_digest"]) for item in entities},
         "last_plan_at": now(), "topic_count": len(merged),
+        "research_role_counts": {role: sum(item["research_role"] == role for item in entities) for role in ("standalone_topic", "supporting_entity", "excluded")},
     })
-    return {**resolution.json(), "action": "plan", "topic_count": len(merged), "changed_or_new_topic_count": changed}
+    return {
+        **resolution.json(), "action": "plan", "topic_count": len(merged),
+        "changed_or_new_topic_count": changed,
+        "research_role_counts": {role: sum(item["research_role"] == role for item in entities) for role in ("standalone_topic", "supporting_entity", "excluded")},
+        "domain_count": len(domains),
+    }
 
 
 def empty_graph() -> dict[str, Any]:
@@ -524,10 +794,14 @@ def empty_graph() -> dict[str, Any]:
 def _canonical_url(url: str) -> str:
     parts = urlsplit(url.strip())
     path = parts.path.rstrip("/") or "/"
-    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, parts.query, ""))
+    query = urlencode([
+        (key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key.casefold() not in TRACKING_QUERY_KEYS and not key.casefold().startswith("utm_")
+    ], doseq=True)
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, query, ""))
 
 
-def _load_evidence(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+def _load_evidence(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     data = _read_json(path, None)
     if not isinstance(data, dict):
         raise KnowledgeError("web_evidence_invalid", "web research evidence must be a JSON object")
@@ -535,10 +809,11 @@ def _load_evidence(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any
     claims = [dict(item) for item in data.get("claims", []) if isinstance(item, dict)]
     conflicts = [dict(item) for item in data.get("conflicts", []) if isinstance(item, dict)]
     queries = [dict(item) for item in data.get("queries", []) if isinstance(item, dict)]
+    synthesis = [dict(item) for item in data.get("topic_synthesis", data.get("synthesis", [])) if isinstance(item, dict)]
     if not sources or not claims:
         raise KnowledgeError("web_evidence_invalid", "web research evidence must contain opened sources and extracted claims")
     metadata = dict(data.get("research_round") or {}) if isinstance(data.get("research_round"), dict) else {}
-    return sources, claims, conflicts, queries, metadata
+    return sources, claims, conflicts, queries, synthesis, metadata
 
 
 def _normalize_queries(
@@ -562,21 +837,99 @@ def _normalize_queries(
             errors.append(f"query[{index}]: unknown topic_id {topic_id!r}")
         if not round_value:
             errors.append(f"query[{index}]: round is required")
+        query_type = str(item.get("query_type") or "discovery")
+        if query_type not in QUERY_TYPES:
+            errors.append(f"query[{index}]: unsupported query_type {query_type!r}")
+        parent_query_id = str(item.get("parent_query_id") or "")
+        if parent_query_id and not item.get("reason"):
+            errors.append(f"query[{index}]: evolved query requires reason")
         missing = sorted(set(result_sources) - source_ids)
         if not result_sources or missing:
             errors.append(f"query[{index}]: result source closure failed; missing={missing}")
+        derived_source = str(item.get("derived_from_source_id") or "")
+        if derived_source and derived_source not in source_ids:
+            errors.append(f"query[{index}]: derived_from_source_id closure failed: {derived_source}")
+        normalized_query = re.sub(r"[^\w]+", " ", query.casefold(), flags=re.UNICODE).strip()
         normalized.append({
             **item,
+            "query_id": str(item.get("query_id") or f"query-{digest({'topic': topic_id, 'round': round_value, 'query': normalized_query})[:16]}"),
             "query": query,
-            "normalized_query": query.casefold(),
+            "normalized_query": normalized_query,
             "topic_id": topic_id,
             "round": round_value,
+            "query_type": query_type,
             "result_source_ids": result_sources,
         })
     return normalized, errors
 
 
-def _validate_sources(sources: list[dict[str, Any]]) -> list[str]:
+def _parse_iso(value: Any, *, field: str, owner: str, errors: list[str]) -> datetime | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+            parsed_date = date.fromisoformat(raw)
+            return datetime(parsed_date.year, parsed_date.month, parsed_date.day, tzinfo=timezone.utc)
+        normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+        parsed = datetime.fromisoformat(normalized)
+        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+    except ValueError:
+        errors.append(f"{owner}: {field} must be an ISO-8601 date or datetime")
+        return None
+
+
+def _freshness_class(source: Mapping[str, Any]) -> str:
+    explicit = str(source.get("source_freshness_class") or "")
+    allowed = {
+        "stable_standard", "active_standard", "regulation", "active_software_docs",
+        "active_product_docs", "academic_paper", "engineering_reference", "anecdotal",
+    }
+    if explicit in allowed:
+        return explicit
+    kind = " ".join(str(source.get(key) or "") for key in ("source_type", "publisher", "standard_id", "notes")).casefold()
+    if "regulation" in kind or "government" in kind or "regulator" in kind:
+        return "regulation"
+    if "api" in kind or "software" in kind or "release" in kind:
+        return "active_software_docs"
+    if "product" in kind or "vendor" in kind:
+        return "active_product_docs"
+    if "paper" in kind or "journal" in kind or "academic" in kind:
+        return "academic_paper"
+    if source.get("standard_id") or "standard" in kind or "specification" in kind:
+        return "active_standard" if source.get("current_sensitive") else "stable_standard"
+    if str(source.get("tier")) == "D":
+        return "anecdotal"
+    return "engineering_reference"
+
+
+def _apply_source_freshness(source: dict[str, Any], errors: list[str]) -> None:
+    freshness_class = _freshness_class(source)
+    source["source_freshness_class"] = freshness_class
+    retrieved = _parse_iso(source.get("retrieved_at"), field="retrieved_at", owner=str(source.get("source_id") or "<source>"), errors=errors)
+    current_sensitive = bool(source.get("current_sensitive"))
+    horizons = {
+        "active_standard": 365, "regulation": 180, "active_software_docs": 90,
+        "active_product_docs": 120, "engineering_reference": 730,
+    }
+    horizon = horizons.get(freshness_class)
+    source["freshness_policy"] = {
+        "class": freshness_class,
+        "basis": "version-and-digest" if freshness_class in {"stable_standard", "academic_paper"} else "advisory-review-horizon",
+        "review_horizon_days": horizon,
+    }
+    if source.get("refresh_required"):
+        source["freshness"] = "refresh_required"
+    elif retrieved and horizon and (current_sensitive or freshness_class in {"regulation", "active_software_docs", "active_product_docs"}) and datetime.now(timezone.utc) - retrieved > timedelta(days=horizon):
+        source["freshness"] = "refresh_required"
+        source["refresh_required"] = True
+    elif retrieved and (source.get("version") or source.get("content_digest") or source.get("excerpt_digest")):
+        source.setdefault("freshness", "current")
+    else:
+        source.setdefault("freshness", "unknown")
+
+
+def _validate_sources(sources: list[dict[str, Any]], *, strict_new: bool = False) -> list[str]:
     errors: list[str] = []
     seen_ids: set[str] = set()
     for source in sources:
@@ -597,6 +950,25 @@ def _validate_sources(sources: list[dict[str, Any]]) -> list[str]:
         source.setdefault("retrieved_at", now())
         source.setdefault("status", "available")
         source["url"] = _canonical_url(url) if url else url
+        content_digest = str(source.get("content_digest") or "")
+        excerpt = str(source.get("relevant_excerpt") or "")
+        excerpt_digest = str(source.get("excerpt_digest") or "")
+        if content_digest and SHA256_RE.fullmatch(content_digest):
+            source["integrity_status"] = "verified_content_digest"
+        elif content_digest:
+            if strict_new:
+                errors.append(f"{sid}: content_digest must be sha256:<64 lowercase hex>")
+            source["integrity_status"] = "legacy_unverified"
+        elif excerpt:
+            expected = "sha256:" + hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
+            if not SHA256_RE.fullmatch(excerpt_digest) or excerpt_digest != expected:
+                errors.append(f"{sid}: excerpt_digest must match the UTF-8 relevant_excerpt SHA-256")
+                source["integrity_status"] = "invalid"
+            else:
+                source["integrity_status"] = "verified_excerpt_digest"
+        elif strict_new:
+            errors.append(f"{sid}: new evidence requires a strict content_digest or excerpt_digest")
+        _apply_source_freshness(source, errors)
     return errors
 
 
@@ -639,19 +1011,116 @@ def _validate_claims(claims: list[dict[str, Any]], source_by_id: Mapping[str, Ma
         claim.setdefault("valid_to", "")
         claim.setdefault("superseded_by", "")
         claim.setdefault("conflicts_with", [])
-        valid_from = str(claim.get("valid_from") or "")
-        valid_to = str(claim.get("valid_to") or "")
+        observed = _parse_iso(claim.get("observed_at"), field="observed_at", owner=cid, errors=errors)
+        valid_from = _parse_iso(claim.get("valid_from"), field="valid_from", owner=cid, errors=errors)
+        valid_to = _parse_iso(claim.get("valid_to"), field="valid_to", owner=cid, errors=errors)
         if valid_from and valid_to and valid_from > valid_to:
             errors.append(f"{cid}: valid_from must not be after valid_to")
+        if claim.get("current_sensitive") and any(source_by_id[sid].get("refresh_required") for sid in refs):
+            claim["refresh_required"] = True
+            claim["knowledge_freshness"] = "refresh_required"
     for claim in claims:
         cid = str(claim.get("claim_id") or "")
         superseded_by = str(claim.get("superseded_by") or "")
-        if superseded_by and superseded_by not in seen:
-            errors.append(f"{cid}: superseded_by claim closure failed: {superseded_by}")
+        if superseded_by:
+            if superseded_by == cid:
+                errors.append(f"{cid}: a claim cannot supersede itself")
+            elif superseded_by not in seen:
+                errors.append(f"{cid}: superseded_by claim closure failed: {superseded_by}")
+            else:
+                old_time = _parse_iso(claim.get("valid_to") or claim.get("observed_at"), field="supersession_time", owner=cid, errors=[])
+                newer = next((item for item in claims if str(item.get("claim_id")) == superseded_by), {})
+                new_time = _parse_iso(newer.get("valid_from") or newer.get("observed_at"), field="supersession_time", owner=superseded_by, errors=[])
+                if old_time and new_time and new_time < old_time:
+                    errors.append(f"{cid}: superseding claim {superseded_by} predates the superseded claim")
         missing_conflicts = [str(item) for item in claim.get("conflicts_with") or [] if str(item) not in seen]
         if missing_conflicts:
             errors.append(f"{cid}: conflicts_with claim closure failed: {missing_conflicts}")
     return errors
+
+
+def _validate_synthesis(
+    rows: list[dict[str, Any]], claim_by_id: Mapping[str, Mapping[str, Any]], topic_ids: set[str],
+    source_by_id: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[str]:
+    errors: list[str] = []
+    seen: set[str] = set()
+
+    def support_ids(value: Any) -> set[str]:
+        found: set[str] = set()
+        if isinstance(value, dict):
+            for key in ("claim_refs", "supporting_claim_ids", "claim_ids"):
+                found.update(str(item) for item in value.get(key, []) if item)
+            for nested in value.values():
+                found.update(support_ids(nested))
+        elif isinstance(value, list):
+            for nested in value:
+                found.update(support_ids(nested))
+        return found
+
+    for row in rows:
+        topic_id = str(row.get("topic_id") or "")
+        if not topic_id or topic_id in seen or topic_id not in topic_ids:
+            errors.append(f"synthesis topic_id missing, duplicate, or unknown: {topic_id!r}")
+            continue
+        seen.add(topic_id)
+        factual_sections = (
+            "overview", "why_it_matters_to_code_review", "core_concepts", "domain_model",
+            "normal_flow", "design_rationale", "examples", "common_misunderstandings",
+        )
+        sections: list[tuple[str, Any]] = [(section, row.get(section)) for section in factual_sections]
+        for block in row.get("blocks", []) if isinstance(row.get("blocks"), list) else []:
+            if not isinstance(block, dict):
+                continue
+            block_type = str(block.get("section_type") or block.get("section") or block.get("type") or "")
+            if block_type in factual_sections:
+                sections.append((block_type, block))
+        for section, value in sections:
+            if not value:
+                continue
+            refs = support_ids(value)
+            if not refs:
+                errors.append(f"{topic_id}: factual synthesis section {section} requires supporting_claim_ids")
+                continue
+            missing = sorted(refs - set(claim_by_id))
+            wrong_topic = sorted(ref for ref in refs if ref in claim_by_id and str(claim_by_id[ref].get("topic_id")) != topic_id)
+            if missing or wrong_topic:
+                errors.append(f"{topic_id}: synthesis {section} claim closure failed; missing={missing}, wrong_topic={wrong_topic}")
+                continue
+            if source_by_id is not None:
+                missing_sources = sorted({
+                    str(source_id) for ref in refs for source_id in claim_by_id[ref].get("source_ids", [])
+                    if str(source_id) not in source_by_id
+                })
+                unopened = sorted({
+                    str(source_id) for ref in refs for source_id in claim_by_id[ref].get("source_ids", [])
+                    if str(source_id) in source_by_id
+                    and str(source_by_id[str(source_id)].get("fetch_status") or source_by_id[str(source_id)].get("status") or "")
+                    not in {"fetched", "opened", "available"}
+                })
+                empty_source_claims = sorted(ref for ref in refs if not claim_by_id[ref].get("source_ids"))
+                if missing_sources or unopened or empty_source_claims:
+                    errors.append(
+                        f"{topic_id}: synthesis {section} Claim→opened Source closure failed; "
+                        f"missing={missing_sources}, unopened={unopened}, empty_claims={empty_source_claims}"
+                    )
+    return errors
+
+
+def _authority(claim: Mapping[str, Any], source_by_id: Mapping[str, Mapping[str, Any]]) -> str:
+    refs = [str(item) for item in claim.get("source_ids", [])]
+    tiers = {str(source_by_id.get(item, {}).get("tier") or "") for item in refs}
+    if claim.get("normative") and "A" in tiers:
+        return "normative"
+    if claim.get("claim_type") == "industry_reference":
+        return "industry_reference"
+    if claim.get("verification_status") != "verified" or tiers == {"D"}:
+        return "anecdotal" if tiers == {"D"} else "advisory"
+    if claim.get("support_status") == "corroborated":
+        return "corroborated_practice"
+    if tiers.intersection({"A", "B"}):
+        return "authoritative_engineering"
+    return "advisory"
 
 
 def _validate_conflicts(
@@ -743,7 +1212,102 @@ def _dedupe_conflicts(existing: list[dict[str, Any]], incoming: list[dict[str, A
     return sorted(by_id.values(), key=lambda item: str(item.get("conflict_id")))
 
 
-def _coverage(topics: list[dict[str, Any]], claims: list[dict[str, Any]], conflicts: list[dict[str, Any]]) -> dict[str, Any]:
+def _not_applicable_contract(
+    dimension: str, requested: Mapping[str, Any], topic_claims: list[dict[str, Any]],
+    source_by_id: Mapping[str, Mapping[str, Any]],
+) -> tuple[dict[str, Any] | None, str]:
+    reason = str(requested.get("reason") or "").strip()
+    claim_refs = {str(item) for item in requested.get("claim_refs", requested.get("claim_ids", [])) if item}
+    source_refs = {str(item) for item in requested.get("source_refs", []) if item}
+    assessed_errors: list[str] = []
+    assessed_at = _parse_iso(requested.get("assessed_at"), field="assessed_at", owner=f"dimension:{dimension}", errors=assessed_errors)
+    reopen = requested.get("reopen_conditions")
+    reopen_present = bool(str(reopen).strip()) if isinstance(reopen, str) else bool(reopen) if isinstance(reopen, list) else False
+    claim_by_id = {str(item.get("claim_id")): item for item in topic_claims}
+    if not reason or not claim_refs or not source_refs or not assessed_at or assessed_errors or not reopen_present:
+        return None, "not_applicable_contract"
+    if not claim_refs.issubset(claim_by_id) or not source_refs.issubset(source_by_id):
+        return None, "not_applicable_closure"
+    assessments = [claim_by_id[item] for item in claim_refs]
+    if any(item.get("verification_status") != "verified" or item.get("refresh_required") for item in assessments):
+        return None, "not_applicable_verified_evidence"
+    semantic = all(
+        dimension == str(item.get("assesses_dimension") or "")
+        or dimension in {str(value) for value in item.get("not_applicable_dimensions", [])}
+        for item in assessments
+    )
+    linked_sources = {str(source_id) for item in assessments for source_id in item.get("source_ids", [])}
+    if not semantic or not source_refs.issubset(linked_sources):
+        return None, "not_applicable_semantic_evidence"
+    if dimension in CRITICAL_DIMENSIONS and any(str(source_by_id[item].get("tier")) not in {"A", "B"} for item in source_refs):
+        return None, "not_applicable_critical_authority"
+    return {
+        "status": "not_applicable", "reason": reason,
+        "claim_refs": sorted(claim_refs), "claim_ids": sorted(claim_refs),
+        "source_refs": sorted(source_refs), "assessed_at": requested.get("assessed_at"),
+        "reopen_conditions": reopen,
+    }, ""
+
+
+def _expert_depth_evidence(
+    topic: Mapping[str, Any], topic_claims: list[dict[str, Any]],
+    source_by_id: Mapping[str, Mapping[str, Any]], verified_claim_ids: set[str],
+) -> tuple[dict[str, dict[str, Any]], list[str], bool]:
+    raw = topic.get("expert_depth") if isinstance(topic.get("expert_depth"), dict) else {}
+    kind = str(topic.get("business_map_node_type") or "").casefold()
+    required: set[str] = set()
+    if "protocol" in kind or "standard" in kind:
+        required.update({"version_history", "interoperability", "standards_comparison", "advanced_failure_analysis"})
+    if str(topic.get("target_level") or "") == "L4" or topic.get("expert_target"):
+        required.update({"version_history", "interoperability", "advanced_failure_analysis"})
+    # Callers may increase expert depth, never shrink the kind-derived floor.
+    required.update(str(item) for item in topic.get("expert_depth_required", []) if str(item) in EXPERT_DEPTH_KEYS)
+    claim_by_id = {str(item.get("claim_id")): item for item in topic_claims}
+    details: dict[str, dict[str, Any]] = {}
+    allowed_types = {
+        "version_history": {"compatibility", "standard_requirement"},
+        "interoperability": {"compatibility", "acceptance_rule", "test_requirement"},
+        "standards_comparison": {"standard_requirement", "compatibility"},
+        "advanced_failure_analysis": {"failure_mode", "risk", "acceptance_rule", "test_requirement"},
+        "industry_variants": {"industry_reference", "compatibility"},
+    }
+    for key in EXPERT_DEPTH_KEYS:
+        entry = raw.get(key) if isinstance(raw.get(key), dict) else {}
+        refs = {str(item) for item in entry.get("claim_refs", entry.get("claim_ids", [])) if item}
+        claims_for_key = [claim_by_id[item] for item in refs if item in claim_by_id]
+        source_ids = {str(source_id) for item in claims_for_key for source_id in item.get("source_ids", [])}
+        families = {_source_family(source_by_id[item]) for item in source_ids if item in source_by_id}
+        publishers = {family[0] for family in families}
+        types = {str(item.get("claim_type")) for item in claims_for_key}
+        valid = (
+            entry.get("status") == "covered" and bool(refs) and refs.issubset(verified_claim_ids)
+            and types.issubset(allowed_types[key]) and bool(types)
+            and all(str(source_by_id.get(item, {}).get("tier")) in ({"B", "C"} if key == "industry_variants" else {"A", "B"}) for item in source_ids)
+        )
+        if key == "version_history":
+            valid = valid and "compatibility" in types and any(
+                item.get("valid_from") or item.get("valid_to") or re.search(r"\b(?:version|revision|profile|v\d+)\b", str(item.get("statement") or ""), re.I)
+                for item in claims_for_key
+            ) and any(str(source_by_id.get(item, {}).get("tier")) == "A" for item in source_ids)
+        elif key == "interoperability":
+            valid = valid and "compatibility" in types and bool(types & {"acceptance_rule", "test_requirement"}) and len(families) >= 2
+        elif key == "standards_comparison":
+            valid = valid and "standard_requirement" in types and len({_source_family(source_by_id[item]) for item in source_ids if str(source_by_id.get(item, {}).get("tier")) == "A"}) >= 2
+        elif key == "advanced_failure_analysis":
+            valid = valid and bool(types & {"failure_mode", "risk"}) and bool(types & {"acceptance_rule", "test_requirement"}) and len(families) >= 2
+        elif key == "industry_variants":
+            valid = valid and "industry_reference" in types and len(publishers) >= 2
+        details[key] = {
+            "status": "covered" if valid else "gap", "claim_ids": sorted(refs),
+            "evidence_valid": valid, "required": key in required,
+        }
+    return details, sorted(required), bool(required) and all(details[key]["evidence_valid"] for key in required)
+
+
+def _coverage(
+    topics: list[dict[str, Any]], claims: list[dict[str, Any]], conflicts: list[dict[str, Any]],
+    sources: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     by_topic: dict[str, list[dict[str, Any]]] = {}
     for claim in claims:
         by_topic.setdefault(str(claim.get("topic_id") or ""), []).append(claim)
@@ -751,10 +1315,15 @@ def _coverage(topics: list[dict[str, Any]], claims: list[dict[str, Any]], confli
         str(item.get("topic") or item.get("topic_id") or "")
         for item in conflicts if bool(item.get("unresolved", True)) and str(item.get("severity") or "").lower() == "critical"
     }
+    source_by_id = {str(item.get("source_id")): item for item in (sources or [])}
     rows: list[dict[str, Any]] = []
     for topic in topics:
         topic_id = str(topic["topic_id"])
         scores = {dimension: 0 for dimension in DIMENSIONS}
+        dimension_status: dict[str, dict[str, Any]] = {
+            dimension: {"status": "gap", "reason": "No review-usable evidence is available.", "claim_ids": []}
+            for dimension in DIMENSIONS
+        }
         topic_claims = by_topic.get(topic_id, [])
         structured_fact_gaps: list[str] = []
         for claim in topic_claims:
@@ -769,8 +1338,28 @@ def _coverage(topics: list[dict[str, Any]], claims: list[dict[str, Any]], confli
                         structured_fact_gaps.append(f"{claim.get('claim_id')}:{','.join(missing)}")
                 score = 2 if claim.get("verification_status") == "verified" and not claim.get("refresh_required") and structured else 1
                 scores[dimension] = max(scores[dimension], score)
-        percent = round(sum(scores.values()) / (len(DIMENSIONS) * 2) * 100, 1)
-        critical_gaps = [dimension for dimension in CRITICAL_DIMENSIONS if scores[dimension] < 2]
+                dimension_status[dimension] = {
+                    "status": "covered" if score == 2 else "gap",
+                    "reason": "Verified review-usable evidence." if score == 2 else "Evidence is candidate, stale, or structurally incomplete.",
+                    "claim_ids": sorted({*dimension_status[dimension]["claim_ids"], str(claim.get("claim_id"))}),
+                }
+        requested_status = topic.get("dimension_status") if isinstance(topic.get("dimension_status"), dict) else {}
+        verified_claim_ids = {
+            str(item.get("claim_id")) for item in topic_claims
+            if item.get("verification_status") == "verified" and not item.get("refresh_required")
+        }
+        for dimension, requested in requested_status.items():
+            if dimension not in dimension_status or not isinstance(requested, dict) or requested.get("status") != "not_applicable":
+                continue
+            normalized_na, na_error = _not_applicable_contract(dimension, requested, topic_claims, source_by_id)
+            if normalized_na is None:
+                structured_fact_gaps.append(f"dimension:{dimension}:{na_error}")
+                continue
+            scores[dimension] = 0
+            dimension_status[dimension] = normalized_na
+        applicable = [dimension for dimension in DIMENSIONS if dimension_status[dimension]["status"] != "not_applicable"]
+        percent = round(sum(scores[name] for name in applicable) / max(1, len(applicable) * 2) * 100, 1)
+        critical_gaps = [dimension for dimension in CRITICAL_DIMENSIONS if dimension_status[dimension]["status"] != "not_applicable" and scores[dimension] < 2]
         claim_types = {
             str(item.get("claim_type")) for item in topic_claims
             if item.get("verification_status") == "verified" and not item.get("refresh_required")
@@ -785,14 +1374,32 @@ def _coverage(topics: list[dict[str, Any]], claims: list[dict[str, Any]], confli
                 "edge_cases": bool(claim_types & {"edge_case", "limitation"}),
                 "compatibility": "compatibility" in claim_types,
                 "acceptance_rules": bool(claim_types & {"acceptance_rule", "test_requirement"}),
-            }.items() if not supported
+            }.items() if not supported and dimension_status.get("compatibility" if label == "compatibility" else label, {}).get("status") != "not_applicable"
         ]
+        critical_support_gaps: list[str] = []
+        if source_by_id:
+            for dimension in CRITICAL_DIMENSIONS:
+                if dimension_status[dimension]["status"] == "not_applicable":
+                    continue
+                supported = False
+                for claim in topic_claims:
+                    if CLAIM_DIMENSION.get(str(claim.get("claim_type"))) != dimension or claim.get("verification_status") != "verified" or claim.get("refresh_required"):
+                        continue
+                    authority = _authority(claim, source_by_id)
+                    if authority in {"normative", "authoritative_engineering", "corroborated_practice"}:
+                        supported = True
+                        break
+                if not supported:
+                    critical_support_gaps.append(dimension)
         review_ready = (
             percent >= 80 and not critical_gaps and not review_pack_gaps and topic_id not in unresolved_critical
-            and not refresh_required
-            and all(scores[dimension] >= 1 for dimension in DIMENSIONS if dimension != "industry_reference")
+            and not refresh_required and not critical_support_gaps
+            and all(scores[dimension] >= 1 or dimension_status[dimension]["status"] == "not_applicable" for dimension in DIMENSIONS if dimension != "industry_reference")
         )
-        if review_ready and all(score == 2 for score in scores.values()):
+        expert_depth, expert_required, expert_gate = _expert_depth_evidence(
+            topic, topic_claims, source_by_id, verified_claim_ids,
+        )
+        if review_ready and expert_gate:
             level = "L4"
         elif review_ready:
             level = "L3"
@@ -805,11 +1412,15 @@ def _coverage(topics: list[dict[str, Any]], claims: list[dict[str, Any]], confli
         rows.append({
             "topic_id": topic_id, "priority": topic.get("priority"), "target_level": topic.get("target_level"),
             "knowledge_level": level, "coverage": scores, "coverage_percent": percent,
+            "dimension_status": dimension_status,
             "review_ready": review_ready, "critical_gaps": critical_gaps,
             "review_pack_gaps": review_pack_gaps,
+            "critical_claim_support_gaps": critical_support_gaps,
             "critical_unresolved_conflict": topic_id in unresolved_critical,
             "refresh_required": refresh_required,
             "structured_fact_gaps": sorted(set(structured_fact_gaps)),
+            "expert_depth": expert_depth, "expert_depth_required": expert_required,
+            "expert_depth_gate_met": expert_gate,
         })
     metrics = quality_metrics(rows, claims, conflicts, [])
     return {"schema_version": SCHEMA, "generated_at": now(), "topics": rows, "metrics": metrics}
@@ -837,7 +1448,10 @@ def quality_metrics(coverage_rows: list[dict[str, Any]], claims: list[dict[str, 
         "topic_count": len(coverage_rows),
         "review_ready_topic_count": sum(bool(item.get("review_ready")) for item in coverage_rows),
         "coverage_average": round(sum(float(item.get("coverage_percent", 0)) for item in coverage_rows) / max(1, len(coverage_rows)), 1),
-        "critical_gap_count": sum(len(item.get("critical_gaps") or []) for item in coverage_rows),
+        "critical_gap_count": sum(
+            len(item.get("critical_gaps") or []) for item in coverage_rows
+            if item.get("priority") in {"critical", "high"}
+        ),
         "critical_conflict_count": sum(bool(item.get("unresolved", True)) and str(item.get("severity", "")).lower() == "critical" for item in conflicts),
         "source_count": len(sources), "tier_a_source_count": sum(item.get("tier") == "A" for item in sources),
         "tier_b_source_count": sum(item.get("tier") == "B" for item in sources),
@@ -855,21 +1469,43 @@ def _fact_rows(claims: list[dict[str, Any]], types: set[str]) -> list[dict[str, 
     return [item for item in claims if str(item.get("claim_type")) in types]
 
 
-def _review_pack(topics: list[dict[str, Any]], claims: list[dict[str, Any]], coverage: dict[str, Any]) -> dict[str, Any]:
+def _review_pack(
+    topics: list[dict[str, Any]], claims: list[dict[str, Any]], coverage: dict[str, Any],
+    sources: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     by_topic: dict[str, list[dict[str, Any]]] = {}
     for claim in claims:
         by_topic.setdefault(str(claim.get("topic_id") or ""), []).append(claim)
     coverage_by = {item["topic_id"]: item for item in coverage["topics"]}
+    source_by_id = {str(item.get("source_id")): item for item in (sources or [])}
     entries = []
     for topic in topics:
-        topic_claims = by_topic.get(topic["topic_id"], [])
+        topic_claims = []
+        for raw in by_topic.get(topic["topic_id"], []):
+            item = dict(raw)
+            item["authority"] = _authority(item, source_by_id) if source_by_id else str(item.get("authority") or "advisory")
+            item["review_severity"] = item.get("review_severity") or item.get("severity") or "unspecified"
+            topic_claims.append(item)
         select = lambda *types: [item for item in topic_claims if item.get("claim_type") in types]
-        entries.append({
-            "topic_id": topic["topic_id"], "entity": topic.get("business_map_node_refs", []),
+        authoritative = [item for item in topic_claims if item["authority"] in {"normative", "authoritative_engineering", "corroborated_practice"}]
+        advisory = [item for item in topic_claims if item not in authoritative]
+        categories = {
             "business_rules": select("business_rule"), "invariants": select("invariant"),
             "failure_modes": select("failure_mode", "risk"), "edge_cases": select("edge_case", "limitation"),
             "compatibility": select("compatibility"), "acceptance_rules": select("acceptance_rule", "test_requirement"),
+        }
+        entries.append({
+            "topic_id": topic["topic_id"], "entity": topic.get("business_map_node_refs", []),
+            **categories,
+            "authority_groups": {"authoritative": authoritative, "advisory": advisory},
+            "classified": {
+                name: {
+                    "authoritative": [item for item in values if item["authority"] in {"normative", "authoritative_engineering", "corroborated_practice"}],
+                    "advisory": [item for item in values if item["authority"] not in {"normative", "authoritative_engineering", "corroborated_practice"}],
+                } for name, values in categories.items()
+            },
             "critical_gaps": coverage_by.get(topic["topic_id"], {}).get("critical_gaps", []),
+            "dimension_status": coverage_by.get(topic["topic_id"], {}).get("dimension_status", {}),
             "source_refs": sorted({sid for item in topic_claims for sid in item.get("source_ids", [])}),
             "review_ready": coverage_by.get(topic["topic_id"], {}).get("review_ready", False),
         })
@@ -882,13 +1518,15 @@ def _graph(
     claims: list[dict[str, Any]],
     coverage: Mapping[str, Any],
     conflicts: list[dict[str, Any]],
+    entities: list[dict[str, Any]] | None = None,
+    relationships: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     try:
         from site_renderer import canonical_graph_projection
         return canonical_graph_projection({
             "topics": topics, "sources": sources, "claims": claims,
             "conflicts": conflicts, "coverage": dict(coverage),
-            "entities": [], "relationships": [], "manual_notes": [],
+            "entities": entities or [], "relationships": relationships or [], "manual_notes": [],
             "config": {}, "manifest": {},
         }, "business-knowledge")
     except Exception as exc:
@@ -900,8 +1538,8 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
     if evidence_file is None:
         raise KnowledgeError("web_research_unavailable", "research/update-research requires real web/search/fetch capability and opened-source evidence")
     evidence_file = evidence_file.resolve(strict=True)
-    sources_in, claims_in, conflicts_in, queries_in, research_metadata = _load_evidence(evidence_file)
-    errors = _validate_sources(sources_in)
+    sources_in, claims_in, conflicts_in, queries_in, synthesis_in, research_metadata = _load_evidence(evidence_file)
+    errors = _validate_sources(sources_in, strict_new=True)
     source_by = {str(item.get("source_id")): item for item in sources_in}
     errors.extend(_validate_claims(claims_in, source_by))
     prior_claim_ids = {
@@ -921,7 +1559,10 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
     existing_topic_ids = {
         str(item.get("topic_id")) for item in read_jsonl(resolution.output_root / "data/research-topics.jsonl")
     } if resolution.output_root.exists() else set()
-    map_topic_ids = {_topic_id(str(entity["entity_id"])) for entity in load_map_entities(resolution.business_map_root)}
+    map_topic_ids = {
+        _topic_id(str(entity["canonical_key"])) for entity in load_map_entities(resolution.business_map_root)
+        if entity.get("research_role") == "standalone_topic"
+    }
     allowed_topic_ids = existing_topic_ids | map_topic_ids
     if topic_filter:
         allowed_topic_ids = {item for item in allowed_topic_ids if item == topic_filter}
@@ -944,6 +1585,12 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
     bad_topics = sorted({str(item.get("topic_id") or "") for item in claims_in} - topic_ids)
     if bad_topics:
         raise KnowledgeError("web_evidence_invalid", "claims reference unknown or unselected topics", topic_ids=bad_topics)
+    existing_synthesis = read_jsonl(resolution.output_root / "data/topic-synthesis.jsonl")
+    synthesis_by_topic = {str(item.get("topic_id")): dict(item) for item in existing_synthesis if item.get("topic_id")}
+    for item in synthesis_in:
+        topic_id = str(item.get("topic_id") or "")
+        synthesis_by_topic[topic_id] = {**synthesis_by_topic.get(topic_id, {}), **item}
+    synthesis = sorted(synthesis_by_topic.values(), key=lambda item: str(item.get("topic_id")))
     existing_sources = read_jsonl(resolution.output_root / "data/sources.jsonl")
     existing_by_url = {_canonical_url(str(item.get("url") or "")): item for item in existing_sources}
     changed_urls = {
@@ -952,7 +1599,7 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
         if _canonical_url(str(item.get("url") or "")) in existing_by_url
         and any(
             str(existing_by_url[_canonical_url(str(item.get("url") or ""))].get(field) or "") != str(item.get(field) or "")
-            for field in ("version", "content_digest")
+            for field in ("version", "content_digest", "excerpt_digest")
         )
     }
     confirmed_urls = {
@@ -1009,6 +1656,11 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
     if final_claim_errors:
         raise KnowledgeError("web_evidence_invalid", "merged source/claim registry failed closure validation", errors=final_claim_errors)
     final_claim_by = {str(item.get("claim_id")): item for item in claims}
+    synthesis_errors = _validate_synthesis(
+        synthesis, final_claim_by, {str(item.get("topic_id")) for item in topics}, source_by_final,
+    )
+    if synthesis_errors:
+        raise KnowledgeError("web_evidence_invalid", "topic synthesis failed claim closure validation", errors=synthesis_errors)
     conflict_errors = _validate_conflicts(conflicts, set(final_claim_by), final_claim_by)
     if conflict_errors:
         raise KnowledgeError("web_evidence_invalid", "conflicts failed deterministic closure validation", errors=conflict_errors)
@@ -1023,14 +1675,30 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
         if item.get("query")
     }
     research_queries = sorted(query_by_key.values(), key=lambda item: (str(item.get("topic_id")), str(item.get("round")), str(item.get("query"))))
-    coverage = _coverage(topics, claims, conflicts)
+    # Synthesis may carry navigation/readiness metadata, but never changes a
+    # claim's verification state or invents source provenance.
+    synthesis_by_topic = {str(item.get("topic_id")): item for item in synthesis}
+    for topic in topics:
+        synth = synthesis_by_topic.get(str(topic.get("topic_id")), {})
+        for key in ("dimension_status", "expert_depth", "expert_depth_required"):
+            if key in synth:
+                topic[key] = synth[key]
+    coverage = _coverage(topics, claims, conflicts, sources)
     coverage["metrics"] = quality_metrics(coverage["topics"], claims, conflicts, sources)
-    pack = _review_pack(topics, claims, coverage)
-    graph = _graph(topics, sources, claims, coverage, conflicts)
+    pack = _review_pack(topics, claims, coverage, sources)
+    graph = _graph(
+        topics, sources, claims, coverage, conflicts,
+        read_jsonl(resolution.output_root / "data/entities.jsonl"),
+        read_jsonl(resolution.output_root / "data/relationships.jsonl"),
+    )
     topic_by_id = {str(item.get("topic_id")): item for item in topics}
     proposals = []
     for claim in claims:
-        if claim.get("verification_status") != "verified" or claim.get("claim_type") not in {"business_rule", "invariant", "standard_requirement"}:
+        if (
+            claim.get("verification_status") != "verified"
+            or claim.get("claim_type") not in {"business_rule", "invariant", "standard_requirement", "limitation"}
+            or not str(claim.get("review_relevance") or claim.get("review_impact") or "").strip()
+        ):
             continue
         topic = topic_by_id.get(str(claim.get("topic_id")), {})
         for node_ref in topic.get("business_map_node_refs", []):
@@ -1039,6 +1707,10 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
                 "business_map_node_id": node_ref, "proposed_claim": claim.get("statement", ""),
                 "source_refs": claim.get("source_ids", []), "reason": claim.get("review_relevance", "review-relevant external knowledge"),
                 "confidence": claim.get("confidence", "medium"), "review_required": True,
+                "proposal_type": {
+                    "business_rule": "project_rule_candidate", "invariant": "requirement_candidate",
+                    "standard_requirement": "requirement_candidate", "limitation": "limitation_candidate",
+                }[str(claim.get("claim_type"))],
             })
     research_time = now()
     topic_with_status = []
@@ -1057,12 +1729,48 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
         })
         if review_impacts:
             item["why_it_matters_to_code_review"] = " ".join(review_impacts)
+        synth = synthesis_by_topic.get(str(item["topic_id"]), {})
+        synth_why = synth.get("why_it_matters_to_code_review") if isinstance(synth.get("why_it_matters_to_code_review"), dict) else {}
+        if str(synth_why.get("text") or "").strip():
+            item["why_it_matters_to_code_review"] = str(synth_why["text"]).strip()
         item["knowledge_level"] = cov_by[item["topic_id"]]["knowledge_level"]
         item["review_ready"] = cov_by[item["topic_id"]]["review_ready"]
         topic_with_status.append(item)
+    diminishing = research_metadata.get("material_review_knowledge_added") is False
+    stop_rule = {
+        "stop": (
+            _coverage_target_met(coverage["topics"])
+            and coverage["metrics"]["critical_gap_count"] == 0
+            and coverage["metrics"]["critical_conflict_count"] == 0
+            and not any(row.get("critical_claim_support_gaps") for row in coverage["topics"])
+            and diminishing
+        ),
+        "coverage_target_met": _coverage_target_met(coverage["topics"]),
+        "critical_gap_count": coverage["metrics"]["critical_gap_count"],
+        "critical_conflict_count": coverage["metrics"]["critical_conflict_count"],
+        "critical_claim_support_adequate": not any(row.get("critical_claim_support_gaps") for row in coverage["topics"]),
+        "material_review_knowledge_added": research_metadata.get("material_review_knowledge_added"),
+    }
+    stop_rule["reason"] = "diminishing_return" if stop_rule["stop"] else "coverage-conflict-support-or-material-knowledge-remains"
+    for item in topic_with_status:
+        item["next_research"] = None if stop_rule["stop"] else {"status": "pending_gap_analysis"}
+    existing_rounds = read_jsonl(resolution.output_root / "data/research-rounds.jsonl")
+    round_value = research_metadata.get("round") or len(existing_rounds) + 1
+    round_record = {
+        "round_id": str(research_metadata.get("round_id") or f"round-{round_value}-{digest({'at': research_time, 'queries': [item.get('query_id') for item in queries_in]})[:12]}"),
+        "round": round_value, "observed_at": research_time,
+        "topic_ids": sorted({str(item.get("topic_id")) for item in claims_in}),
+        "query_ids": sorted(str(item.get("query_id")) for item in queries_in),
+        "material_review_knowledge_added": research_metadata.get("material_review_knowledge_added"),
+        "stop_rule": stop_rule,
+    }
+    round_by_id = {str(item.get("round_id")): item for item in [*existing_rounds, round_record] if item.get("round_id")}
+    research_rounds = sorted(round_by_id.values(), key=lambda item: (str(item.get("round")), str(item.get("round_id"))))
     files = {
         "data/research-topics.jsonl": _jsonl(topic_with_status),
+        "data/topic-synthesis.jsonl": _jsonl(synthesis),
         "data/research-queries.jsonl": _jsonl(research_queries),
+        "data/research-rounds.jsonl": _jsonl(research_rounds),
         "data/sources.jsonl": _jsonl(sources), "data/claims.jsonl": _jsonl(claims),
         "data/conflicts.jsonl": _jsonl(conflicts), "data/coverage.json": stable_json(coverage),
         "data/business-rules.jsonl": _jsonl(_fact_rows(claims, {"business_rule"})),
@@ -1083,15 +1791,138 @@ def research(resolution: Resolution, evidence_file: Path | None, *, refresh: boo
             str(source.get("source_id")): str(source.get("freshness") or "unknown") for source in sources
         },
         "last_research_at": research_time, "topic_count": len(topics), "source_count": len(sources), "claim_count": len(claims),
+        "last_research_round": round_record, "last_stop_rule": stop_rule,
     })
-    high_rows = [row for row in coverage["topics"] if row.get("priority") in {"critical", "high"}]
-    diminishing = research_metadata.get("material_review_knowledge_added") is False
-    stop = bool(high_rows) and all(row.get("review_ready") for row in high_rows) and coverage["metrics"]["critical_conflict_count"] == 0 and diminishing
     return {
         **resolution.json(), "status": "pass" if _coverage_target_met(coverage["topics"]) else "partial",
         "action": "research", "research_round": "gap-filling" if refresh else "broad-or-focused",
         "metrics": coverage["metrics"],
-        "stop_rule": {"stop": stop, "reason": "diminishing_return" if stop else "coverage_or_material-knowledge-remains"},
+        "stop_rule": stop_rule,
+    }
+
+
+def _gap_type(dimension: str) -> str:
+    return {
+        "definition": "missing_definition", "domain_model": "missing_domain_model",
+        "business_rules": "missing_rule", "standards": "missing_standard",
+        "inputs_outputs": "missing_io_semantics", "failure_modes": "missing_failure_behavior",
+        "edge_cases": "missing_edge_case", "compatibility": "missing_compatibility",
+        "testing": "missing_testing", "industry_reference": "missing_industry_reference",
+    }.get(dimension, f"missing_{dimension}")
+
+
+def next_research(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str, Any]:
+    if not (resolution.output_root / "manifest.json").exists():
+        plan(resolution, topic_filter=topic_filter)
+    topics = read_jsonl(resolution.output_root / "data/research-topics.jsonl")
+    claims = read_jsonl(resolution.output_root / "data/claims.jsonl")
+    sources = read_jsonl(resolution.output_root / "data/sources.jsonl")
+    conflicts = read_jsonl(resolution.output_root / "data/conflicts.jsonl")
+    queries = read_jsonl(resolution.output_root / "data/research-queries.jsonl")
+    rounds = read_jsonl(resolution.output_root / "data/research-rounds.jsonl")
+    coverage = _coverage(topics, claims, conflicts, sources)
+    by_topic_claims: dict[str, list[dict[str, Any]]] = {}
+    for claim in claims:
+        by_topic_claims.setdefault(str(claim.get("topic_id") or ""), []).append(claim)
+    source_by_id = {str(item.get("source_id")): item for item in sources}
+    unresolved = {
+        str(item.get("topic") or item.get("topic_id") or ""): item
+        for item in conflicts if item.get("unresolved", True)
+    }
+    row_by = {str(item.get("topic_id")): item for item in coverage["topics"]}
+    packets = []
+    for topic in topics:
+        topic_id = str(topic.get("topic_id"))
+        if topic_filter and topic_filter not in {topic_id, *topic.get("business_map_node_refs", [])}:
+            continue
+        row = row_by.get(topic_id, {})
+        gaps: list[dict[str, Any]] = []
+        for dimension, status in (row.get("dimension_status") or {}).items():
+            if status.get("status") == "gap":
+                gaps.append({"knowledge_gap_type": _gap_type(dimension), "dimension": dimension, "reason": status.get("reason")})
+        if unresolved.get(topic_id):
+            gaps.append({"knowledge_gap_type": "conflicting_sources", "dimension": "compatibility", "reason": "Resolve the unresolved conflict with version-specific primary sources."})
+        topic_claims = by_topic_claims.get(topic_id, [])
+        if row.get("refresh_required") or any(item.get("refresh_required") for item in topic_claims):
+            gaps.append({"knowledge_gap_type": "stale_source", "dimension": "compatibility", "reason": "Recheck stale or changed source observations."})
+        if any(item.get("current_sensitive") and item.get("knowledge_freshness") != "current" for item in topic_claims):
+            gaps.append({"knowledge_gap_type": "unknown_version_semantics", "dimension": "compatibility", "reason": "Confirm current-sensitive behavior against the current version."})
+        if topic.get("priority") in {"critical", "high"} and any(
+            item.get("claim_type") in {"business_rule", "invariant", "failure_mode", "edge_case", "test_requirement", "acceptance_rule"}
+            and item.get("support_status") == "single-source" for item in topic_claims
+        ):
+            gaps.append({"knowledge_gap_type": "insufficient_corroboration", "dimension": "business_rules", "reason": "Find an independent authority appropriate to the critical claim type."})
+        target_met = LEVEL_RANK.get(str(row.get("knowledge_level") or "L0"), 0) >= LEVEL_RANK.get(str(row.get("target_level") or "L1"), 1)
+        if target_met:
+            special = {"conflicting_sources", "stale_source", "insufficient_corroboration", "unknown_version_semantics"}
+            gaps = [item for item in gaps if item["knowledge_gap_type"] in special]
+        if not gaps and target_met:
+            continue
+        if not gaps:
+            gaps.append({"knowledge_gap_type": "missing_definition", "dimension": "definition", "reason": "The topic has not reached its target knowledge level."})
+        dimensions = list(dict.fromkeys(str(item.get("dimension") or "definition") for item in gaps))
+        context = " | ".join([
+            str(topic.get("title") or ""),
+            *(str(item) for item in (topic.get("business_context_facts") or topic.get("known") or []) if item),
+        ])
+        questions, query_rows = _question_tree(str(topic.get("title") or topic_id), context, dimensions)
+        if unresolved.get(topic_id):
+            questions.setdefault("compatibility", []).insert(0, f"Which version-specific primary evidence resolves the conflicting claims about {topic.get('title')}?")
+            query_rows.insert(0, {"query_type": "version", "query": f"{topic.get('title')} version compatibility official specification conflict", "reason": "resolve critical conflict"})
+        prior_queries = sorted({str(item.get("normalized_query") or item.get("query") or "") for item in queries if item.get("topic_id") == topic_id})
+        packets.append({
+            "topic_id": topic_id, "priority": topic.get("priority"), "reason": sorted({str(item["knowledge_gap_type"]) for item in gaps}),
+            "business_context": {"title": topic.get("title"), "business_map_node_refs": topic.get("business_map_node_refs", []), "domain": topic.get("domain")},
+            "knowledge_gaps": gaps, "questions": questions, "queries": query_rows,
+            "preferred_source_types": sorted({
+                "primary_normative" if item["dimension"] in {"standards", "business_rules", "compatibility"} else
+                "authoritative_engineering" if item["dimension"] in {"failure_modes", "edge_cases", "testing"} else "authoritative_reference"
+                for item in gaps
+            }),
+            "existing_sources": sorted({sid for item in topic_claims for sid in item.get("source_ids", []) if sid in source_by_id}),
+            "existing_claims": sorted(str(item.get("claim_id")) for item in topic_claims),
+            "do_not_duplicate_queries": prior_queries,
+        })
+    coverage_target = _coverage_target_met(coverage["topics"])
+    critical_conflicts = sum(bool(item.get("unresolved", True)) and str(item.get("severity", "")).lower() == "critical" for item in conflicts)
+    metrics = quality_metrics(coverage["topics"], claims, conflicts, sources)
+    last_stop = rounds[-1].get("stop_rule", {}) if rounds else {}
+    persisted_stop = bool(
+        not packets and last_stop.get("stop") and last_stop.get("material_review_knowledge_added") is False
+        and coverage_target and metrics["critical_gap_count"] == 0 and critical_conflicts == 0
+        and not any(item.get("critical_claim_support_gaps") for item in coverage["topics"])
+    )
+    stop_rule = {
+        "stop": persisted_stop, "coverage_target_met": coverage_target,
+        "critical_gap_count": metrics["critical_gap_count"], "critical_conflict_count": critical_conflicts,
+        "critical_claim_support_adequate": not any(item.get("critical_claim_support_gaps") for item in coverage["topics"]),
+        "material_review_knowledge_added": last_stop.get("material_review_knowledge_added") if rounds else None,
+        "reason": "diminishing_return" if persisted_stop else ("host-research-required" if packets else "diminishing-return-observation-required"),
+    }
+    return {
+        **resolution.json(), "action": "next-research", "status": "research_required" if packets else "pass",
+        "topics_needing_research": packets,
+        "next_research_packet": None if persisted_stop else {"topics_needing_research": packets},
+        "stop_rule": stop_rule,
+    }
+
+
+def update(
+    resolution: Resolution, evidence_file: Path | None = None, *, refresh: bool = False,
+    topic_filter: str | None = None,
+) -> dict[str, Any]:
+    plan_result = plan(resolution, topic_filter=topic_filter)
+    if evidence_file is None:
+        packet = next_research(resolution, topic_filter=topic_filter)
+        return {**packet, "action": "update", "incremental_plan": plan_result}
+    research_result = research(resolution, evidence_file, refresh=True, topic_filter=topic_filter)
+    render_result = render(resolution)
+    validation = validate(resolution)
+    packet = next_research(resolution, topic_filter=topic_filter)
+    return {
+        **packet, "action": "update", "status": "research_required" if packet["topics_needing_research"] else validation["status"],
+        "incremental_plan": plan_result, "research_result": research_result,
+        "render_result": render_result, "validation": validation,
     }
 
 
@@ -1101,6 +1932,7 @@ def status(resolution: Resolution) -> dict[str, Any]:
     current_map_digest = _map_digest(resolution.business_map_root)
     rows = coverage.get("topics", []) if isinstance(coverage, dict) else []
     topics = read_jsonl(resolution.output_root / "data/research-topics.jsonl")
+    next_packet = next_research(resolution) if manifest else None
     return {**resolution.json(), "action": "status", "initialized": bool(manifest), "manifest": manifest,
             "business_map_changed": bool(manifest) and manifest.get("business_map_digest") != current_map_digest,
             "metrics": coverage.get("metrics", {}),
@@ -1109,7 +1941,10 @@ def status(resolution: Resolution) -> dict[str, Any]:
             "change_candidates": sorted({
                 str(item.get("topic_id")) for item in [*rows, *topics]
                 if item.get("refresh_required") or item.get("critical_gaps")
-            })}
+            }),
+            "next_research": next_packet,
+            "next_research_packet": next_packet.get("next_research_packet") if next_packet else None,
+            "stop_rule": next_packet.get("stop_rule") if next_packet else None}
 
 
 def render(resolution: Resolution) -> dict[str, Any]:
@@ -1149,6 +1984,35 @@ def _validate_graph(graph: Mapping[str, Any]) -> list[str]:
     return errors
 
 
+def _canonical_review_pack_from_output(output_root: Path) -> dict[str, Any]:
+    """Rebuild the renderer-owned pack from the current structured facts.
+
+    The renderer computes its manifest snapshot before adding site ownership
+    metadata. Reconstruct that deterministic pre-render manifest and delegate
+    all pack entries and digests to the renderer's canonical helper.
+    """
+    from site_renderer import _normalized_model, _review_pack, load_fact_model
+
+    raw = load_fact_model(output_root)
+    manifest = dict(raw.get("manifest") or {})
+    for key in (
+        "generator", "html_contract", "generated_at", "project", "business_map_source",
+        "site_owned_files", "fact_layer", "html_is_projection",
+    ):
+        manifest.pop(key, None)
+    generated = {
+        str(item) for item in manifest.get("generated_files", [])
+        if str(item).startswith("data/")
+        or str(item) in {
+            "config.json", "graph/graph-ir.json", "review/review-pack.json",
+            "reports/business-map-adoption-proposals.jsonl", "manifest.json",
+        }
+    }
+    manifest["generated_files"] = sorted(generated)
+    raw["manifest"] = manifest
+    return _review_pack(_normalized_model(raw))
+
+
 def validate(resolution: Resolution, *, require_html: bool = True) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -1165,6 +2029,7 @@ def validate(resolution: Resolution, *, require_html: bool = True) -> dict[str, 
     errors.extend(_validate_graph(graph))
     coverage = _read_json(resolution.output_root / "data/coverage.json", {})
     topics = read_jsonl(resolution.output_root / "data/research-topics.jsonl")
+    synthesis = read_jsonl(resolution.output_root / "data/topic-synthesis.jsonl")
     topic_ids = [str(item.get("topic_id") or "") for item in topics]
     unknown_claim_topics = sorted({
         str(item.get("topic_id") or "")
@@ -1173,6 +2038,40 @@ def validate(resolution: Resolution, *, require_html: bool = True) -> dict[str, 
     })
     if unknown_claim_topics:
         errors.append(f"claim/topic closure failed; unknown={unknown_claim_topics}")
+    errors.extend(_validate_synthesis(
+        synthesis, {str(item.get("claim_id")): item for item in claims}, set(topic_ids),
+        {str(item.get("source_id")): item for item in sources},
+    ))
+    entities = read_jsonl(resolution.output_root / "data/entities.jsonl")
+    entity_ids = {str(item.get("entity_id") or "") for item in entities}
+    for entity in entities:
+        role = str(entity.get("research_role") or "standalone_topic")  # v1 compatibility
+        linked_topic = str(entity.get("topic_id") or "")
+        if role not in {"standalone_topic", "supporting_entity", "excluded"}:
+            errors.append(f"{entity.get('entity_id')}: invalid research_role {role!r}")
+        if role == "excluded" and linked_topic:
+            errors.append(f"{entity.get('entity_id')}: excluded entity cannot link to a topic")
+        if linked_topic and linked_topic not in set(topic_ids):
+            errors.append(f"{entity.get('entity_id')}: entity/topic closure failed: {linked_topic}")
+    relationships = read_jsonl(resolution.output_root / "data/relationships.jsonl")
+    for relationship in relationships:
+        if str(relationship.get("source_id") or "") not in entity_ids or str(relationship.get("target_id") or "") not in entity_ids:
+            errors.append(f"{relationship.get('relationship_id')}: relationship/entity closure failed")
+    taxonomy_path = resolution.output_root / "data/domain-taxonomy.json"
+    if taxonomy_path.is_file():
+        taxonomy = _read_json(taxonomy_path, {})
+        taxonomy_topic_ids: list[str] = []
+        for domain in taxonomy.get("domains", []):
+            if domain.get("taxonomy_origin") not in {"business_map", "derived_navigation"}:
+                errors.append(f"{domain.get('domain_id')}: invalid taxonomy_origin")
+            taxonomy_topic_ids.extend(str(item) for item in domain.get("topic_ids", []))
+        active_topic_ids = {str(item.get("topic_id")) for item in topics if not item.get("business_map_orphaned")}
+        missing_taxonomy = sorted(active_topic_ids - set(taxonomy_topic_ids))
+        extra_taxonomy = sorted(set(taxonomy_topic_ids) - set(topic_ids))
+        if missing_taxonomy or extra_taxonomy or len(taxonomy_topic_ids) != len(set(taxonomy_topic_ids)):
+            errors.append(f"domain taxonomy integrity failed; missing={missing_taxonomy}, extra={extra_taxonomy}")
+    else:
+        warnings.append("legacy v1 output has no domain-taxonomy.json; update will derive navigation metadata")
     coverage_ids = [str(item.get("topic_id") or "") for item in coverage.get("topics", [])]
     if len(coverage_ids) != len(set(coverage_ids)):
         errors.append("coverage contains duplicate topic rows")
@@ -1181,16 +2080,54 @@ def validate(resolution: Resolution, *, require_html: bool = True) -> dict[str, 
     if missing_coverage or extra_coverage:
         errors.append(f"topic/coverage closure failed; missing={missing_coverage}, extra={extra_coverage}")
     topic_by_id = {str(item.get("topic_id")): item for item in topics}
+    recalculated = {str(item.get("topic_id")): item for item in _coverage(topics, claims, conflicts, sources)["topics"]}
     for row in coverage.get("topics", []):
         if row.get("review_ready") and (row.get("critical_gaps") or row.get("critical_unresolved_conflict")):
             errors.append(f"{row.get('topic_id')}: invalid Review Ready promotion")
         if row.get("knowledge_level") in {"L3", "L4"} and not row.get("review_ready"):
             errors.append(f"{row.get('topic_id')}: L3/L4 requires review_ready=true")
+        if row.get("knowledge_level") == "L4" and "expert_depth_gate_met" in row and not row.get("expert_depth_gate_met"):
+            errors.append(f"{row.get('topic_id')}: L4 requires expert-depth gate")
+        elif row.get("knowledge_level") == "L4" and "expert_depth_gate_met" not in row:
+            warnings.append(f"{row.get('topic_id')}: legacy L4 has no expert-depth metadata; update will recalculate without promoting facts")
+        expected = recalculated.get(str(row.get("topic_id")), {})
+        if "dimension_status" in row and (
+            row.get("review_ready") != expected.get("review_ready")
+            or row.get("knowledge_level") != expected.get("knowledge_level")
+            or row.get("expert_depth_gate_met") != expected.get("expert_depth_gate_met")
+        ):
+            errors.append(f"{row.get('topic_id')}: readiness/N-A/expert-depth projection does not match canonical coverage")
         if row.get("knowledge_level") in {"L2", "L3", "L4"} and not str(
             topic_by_id.get(str(row.get("topic_id")), {}).get("why_it_matters_to_code_review") or ""
         ).strip():
             errors.append(f"{row.get('topic_id')}: L2+ topic requires why_it_matters_to_code_review")
+    rounds = read_jsonl(resolution.output_root / "data/research-rounds.jsonl")
+    for round_row in rounds:
+        temporal_errors: list[str] = []
+        _parse_iso(round_row.get("observed_at"), field="observed_at", owner=str(round_row.get("round_id") or "<round>"), errors=temporal_errors)
+        errors.extend(temporal_errors)
+    if rounds and rounds[-1].get("stop_rule", {}).get("stop"):
+        stop_evidence = rounds[-1]["stop_rule"]
+        if stop_evidence.get("material_review_knowledge_added") is not False:
+            errors.append("research stop requires persisted material_review_knowledge_added=false")
+        if any(topic.get("next_research") is not None for topic in topics):
+            errors.append("stopped research requires topic next_research=null")
+        expected_metrics = quality_metrics(list(recalculated.values()), claims, conflicts, sources)
+        if not _coverage_target_met(list(recalculated.values())) or expected_metrics["critical_gap_count"] or expected_metrics["critical_conflict_count"]:
+            errors.append("persisted research stop is inconsistent with current coverage/conflicts")
     pack = _read_json(resolution.output_root / "review/review-pack.json", {"entries": []})
+    try:
+        canonical_pack = _canonical_review_pack_from_output(resolution.output_root)
+    except Exception as exc:
+        errors.append(f"Review Pack canonical parity rebuild failed: {exc}")
+        canonical_pack = {}
+    if canonical_pack:
+        if pack.get("snapshot") != canonical_pack.get("snapshot"):
+            errors.append("Review Pack fact/manifest digest parity failed")
+        if pack.get("entries") != canonical_pack.get("entries"):
+            errors.append("Review Pack readiness/knowledge-level/claim/source content parity failed")
+        if pack.get("schema_version") != canonical_pack.get("schema_version"):
+            errors.append("Review Pack schema parity failed")
     pack_by = {item.get("topic_id"): item for item in pack.get("entries", []) if isinstance(item, dict)}
     if set(pack_by) != set(coverage_ids):
         errors.append(

@@ -22,13 +22,30 @@ $wuyong-business-knowledge \
 ```bash
 python3 <skill-root>/scripts/business_knowledge.py discover --format json
 python3 <skill-root>/scripts/business_knowledge.py plan --format json
+python3 <skill-root>/scripts/business_knowledge.py next-research --format json
 python3 <skill-root>/scripts/business_knowledge.py research --format json
+python3 <skill-root>/scripts/business_knowledge.py update --format json
 python3 <skill-root>/scripts/business_knowledge.py render --format json
 python3 <skill-root>/scripts/business_knowledge.py validate --format json
 python3 <skill-root>/scripts/business_knowledge.py run --format json
 ```
 
-`research`/`update-research` 需要 Host 的真实 Web 能力；脚本不会把模型记忆或搜索 snippet 当 evidence。JSON/JSONL/Graph IR 是事实源，HTML 是离线可重建投影。
+`research` 只摄取 Host 使用真实 Web 得到的 opened-source evidence；`next-research` 输出紧凑的下一轮研究 packet；`update` 是增量全流程，缺少 Host evidence 时返回 `research_required`，不会冒充完成。`update-research` 保留为 `update` 的兼容别名。脚本不会把模型记忆或搜索 snippet 当 evidence。研究以 Topic 的 coverage gap 为驱动，每轮记录 query、opened source、Claim 增量和 `next_research`，直到目标 readiness、冲突和 material-review diminishing-return 条件允许停止。
+
+Topic 是稳定的研究/审查单元，可以汇总多个相关 Business Map node；它不会复制或改写 Business Map。更新时比较 Business Map/topic input digest、source version/content digest、freshness、gap 和 conflict，只刷新受影响知识。局部 `--topic` 运行不会把其他仍有效 Topic 当成 orphan。
+
+权威层次是：
+
+```text
+Business Map（只读项目意图）
+  → JSON/JSONL Claim 事实与 coverage
+  → Review Pack（Agent 的确定性审查入口）
+  → HTML Knowledge Articles（人类主阅读界面）
+```
+
+HTML 是离线可重建投影，不是事实源。Topic 页面是带 inline evidence、领域模型、规则、失败模式、边界条件、兼容性和验收清单的知识文章；Reading Mode 保留完整背景，Review Mode 聚焦会改变代码审查结论的内容。
+
+L3 表示核心业务审查已就绪；industry/competitor reference 不作为 L3 强制维度。L4 还要求专家级版本/时序、互操作性、primary evidence、独立佐证、冲突和验收深度，不会仅因 coverage 数值满分自动授予。确实不适用的维度可记录 evidence-backed N/A，但不能用 N/A 隐藏未知知识。
 
 验证：
 

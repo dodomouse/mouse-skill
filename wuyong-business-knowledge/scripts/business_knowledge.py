@@ -12,7 +12,7 @@ from typing import Any
 import business_knowledge_core as core
 
 
-ACTIONS = ("discover", "status", "plan", "research", "update", "update-research", "render", "validate", "run")
+ACTIONS = ("discover", "status", "plan", "next-research", "research", "update", "update-research", "render", "validate", "run")
 
 
 class JsonParser(argparse.ArgumentParser):
@@ -54,22 +54,18 @@ def execute(args: argparse.Namespace, *, project_root: Path | None = None) -> di
         return core.status(resolution)
     if action == "plan":
         return core.plan(resolution, topic_filter=args.topic)
-    if action in {"research", "update-research"}:
-        return core.research(resolution, args.web_evidence_file, refresh=args.refresh or action == "update-research", topic_filter=args.topic)
-    if action == "update":
-        # Update is deterministic incremental planning.  Research remains an
-        # explicit web-gated action so update never invents external evidence.
-        return core.plan(resolution, topic_filter=args.topic)
+    if action == "next-research":
+        return core.next_research(resolution, topic_filter=args.topic)
+    if action == "research":
+        return core.research(resolution, args.web_evidence_file, refresh=args.refresh, topic_filter=args.topic)
+    if action in {"update", "update-research"}:
+        return core.update(resolution, args.web_evidence_file, refresh=args.refresh, topic_filter=args.topic)
     if action == "render":
         return core.render(resolution)
     if action == "validate":
         return core.validate(resolution)
     if action == "run":
-        # research() validates the web capability/evidence before it initializes
-        # the plan, so a web-unavailable run leaves no partial output behind.
-        core.research(resolution, args.web_evidence_file, refresh=args.refresh, topic_filter=args.topic)
-        core.render(resolution)
-        return core.validate(resolution)
+        return core.update(resolution, args.web_evidence_file, refresh=args.refresh, topic_filter=args.topic)
     raise AssertionError(action)
 
 

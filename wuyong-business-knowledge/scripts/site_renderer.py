@@ -41,6 +41,7 @@ FACT_FILES = {
     "conflicts": "conflicts.jsonl",
     "business_map_links": "business-map-links.jsonl",
     "manual_notes": "manual-notes.jsonl",
+    "topic_synthesis": "topic-synthesis.jsonl",
 }
 LEVEL_RANK = {f"L{i}": i for i in range(5)}
 REVIEW_TYPES = {
@@ -147,6 +148,7 @@ def load_fact_model(output_root: str | Path) -> dict[str, Any]:
     data = root / "data"
     model: dict[str, Any] = {key: _jsonl(data / name) for key, name in FACT_FILES.items()}
     model["coverage"] = _json(data / "coverage.json", {})
+    model["domain_taxonomy"] = _json(data / "domain-taxonomy.json", {})
     model["config"] = _json(root / "config.json", {})
     model["manifest"] = _json(root / "manifest.json", {})
     return model
@@ -159,6 +161,7 @@ def _merge_model(output_root: Path, supplied: Mapping[str, Any] | None) -> dict[
     # silently recovered from old generated output.
     result = {key: list(_as_list(supplied.get(key))) for key in FACT_FILES}
     result["coverage"] = dict(supplied.get("coverage") or {})
+    result["domain_taxonomy"] = supplied.get("domain_taxonomy") or {}
     result["config"] = dict(supplied.get("config") or {})
     result["manifest"] = dict(supplied.get("manifest") or {})
     return result
@@ -283,10 +286,49 @@ def _normalized_model(model: Mapping[str, Any]) -> dict[str, Any]:
         "relationships": [dict(x) for x in model.get("relationships", []) if isinstance(x, Mapping)],
         "business_map_links": [dict(x) for x in model.get("business_map_links", []) if isinstance(x, Mapping)],
         "manual_notes": [dict(x) for x in model.get("manual_notes", []) if isinstance(x, Mapping)],
+        "topic_synthesis": [dict(x) for x in model.get("topic_synthesis", []) if isinstance(x, Mapping)],
+        "domain_taxonomy": model.get("domain_taxonomy") or {},
         "coverage": dict(coverage_model),
         "config": dict(model.get("config") or {}),
         "manifest": dict(model.get("manifest") or {}),
     }
+
+
+def _validate_projection_closure(model: Mapping[str, Any]) -> None:
+    """Fail closed when factual article prose cannot reach Claim -> Source."""
+    claims = {item["claim_id"]: item for item in model["claims"]}
+    sources = {item["source_id"] for item in model["sources"]}
+    factual_sections = {
+        "overview", "why_it_matters_to_code_review", "core_concepts", "domain_model",
+        "normal_flow", "design_rationale", "examples", "common_misunderstandings",
+    }
+    errors: list[str] = []
+    for synthesis in model.get("topic_synthesis", []):
+        topic_id = _identifier(synthesis, "topic_id", "id") or "unknown-topic"
+        values: list[tuple[str, Mapping[str, Any]]] = []
+        for section in factual_sections:
+            for value in _as_list(synthesis.get(section)):
+                if isinstance(value, Mapping):
+                    values.append((section, value))
+        for block in _as_list(synthesis.get("blocks")):
+            if isinstance(block, Mapping) and _identifier(block, "section", "section_type") in factual_sections:
+                values.append((_identifier(block, "section", "section_type"), block))
+        for section, value in values:
+            refs = [_text(x) for x in _as_list(
+                value.get("claim_refs") or value.get("supporting_claim_ids") or value.get("claim_ids")
+            ) if _text(x)]
+            if not refs:
+                errors.append(f"{topic_id}:{section}:missing-claim-refs")
+                continue
+            for claim_id in refs:
+                claim = claims.get(claim_id)
+                if claim is None:
+                    errors.append(f"{topic_id}:{section}:unknown-claim:{claim_id}")
+                    continue
+                if not any(source_id in sources for source_id in claim.get("source_ids", [])):
+                    errors.append(f"{topic_id}:{section}:claim-without-source:{claim_id}")
+    if errors:
+        raise RenderError("synthesis provenance closure failed: " + ", ".join(sorted(set(errors))))
 
 
 def _claim_sources(claim: Mapping[str, Any], source_by_id: Mapping[str, Mapping[str, Any]]) -> list[Mapping[str, Any]]:
@@ -336,10 +378,28 @@ def _source_list(sources: Sequence[Mapping[str, Any]], claims: Sequence[Mapping[
         href = _h(url) if urlparse(url).scheme in {"http", "https"} else ""
         title_html = f'<a href="{href}" rel="noopener noreferrer">{title}</a>' if href else title
         refs = ", ".join(_h(x) for x in sorted(set(claim_refs[source_id]))) or "none"
+        dates = []
+        for key, label in (("published_at", "Published"), ("updated_at", "Updated"), ("retrieved_at", "Retrieved")):
+            if source.get(key):
+                dates.append(f'{label} {_h(source.get(key))}')
+        details = [
+            f'Tier {_h(source.get("tier") or "?")}',
+            _h(source.get("source_type") or "unknown type"),
+        ]
+        if source.get("version"):
+            details.append(f'Version {_h(source.get("version"))}')
+        if source.get("standard_id"):
+            details.append(f'Standard {_h(source.get("standard_id"))}')
+        freshness = source.get("knowledge_freshness") or source.get("freshness") or source.get("integrity_status")
+        if freshness:
+            details.append(f'Status {_h(freshness)}')
+        excerpt = _text(source.get("relevant_excerpt"))
         items.append(
             f'<li id="source-{_h(source_id)}"><strong>{title_html}</strong>'
-            f'<div>{_h(source.get("publisher"))} · Tier {_h(source.get("tier") or "?")} · '
-            f'Retrieved {_h(source.get("retrieved_at") or "unknown")}</div><div>Claims: {refs}</div></li>'
+            f'<div>{_h(source.get("publisher") or "Unknown publisher")} · {" · ".join(details)}</div>'
+            f'<div>{" · ".join(dates) or "Dates unknown"}</div><div>Claims ({len(set(claim_refs[source_id]))}): {refs}</div>'
+            + (f'<blockquote>{_h(excerpt)}</blockquote>' if excerpt else "")
+            + '</li>'
         )
     return '<ol class="evidence-list">' + "".join(items) + "</ol>"
 
@@ -399,6 +459,169 @@ def _shell(*, title: str, body: str, topics: Sequence[Mapping[str, Any]], prefix
 <script src="{prefix}assets/search-data.js"></script><script src="{prefix}assets/search.js"></script><script src="{prefix}assets/app.js"></script></body></html>'''
 
 
+def _supporting_claims(
+    value: Mapping[str, Any] | Sequence[Any], claim_by_id: Mapping[str, Mapping[str, Any]],
+    source_by_id: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[Mapping[str, Any]]:
+    if isinstance(value, Mapping):
+        # ``claim_refs`` is the canonical article-block contract.  The older
+        # names remain read-compatible, but never bypass Claim closure.
+        raw_ids = value.get("claim_refs") or value.get("supporting_claim_ids") or value.get("claim_ids")
+    else:
+        raw_ids = []
+    seen: set[str] = set()
+    result = []
+    for claim_id in (_text(x) for x in _as_list(raw_ids)):
+        claim = claim_by_id.get(claim_id)
+        source_closed = source_by_id is None or bool(
+            [source_id for source_id in _as_list(claim.get("source_ids") if claim else []) if source_id in source_by_id]
+        )
+        if claim_id and claim is not None and source_closed and claim_id not in seen:
+            result.append(claim)
+            seen.add(claim_id)
+    return result
+
+
+def _synthesis_section(synthesis: Mapping[str, Any], section: str, *, multiple: bool = False) -> Any:
+    """Read canonical typed blocks first, then the v1 section-shaped form."""
+    blocks = synthesis.get("blocks")
+    if isinstance(blocks, list):
+        matched: list[dict[str, Any]] = []
+        for raw in blocks:
+            if not isinstance(raw, Mapping) or _identifier(raw, "section", "section_type") != section:
+                continue
+            content = raw.get("content")
+            value = dict(content) if isinstance(content, Mapping) else {}
+            value.update({key: item for key, item in raw.items() if key not in {"content", "blocks"}})
+            matched.append(value)
+        if matched:
+            return matched if multiple else matched[0]
+    return synthesis.get(section, [] if multiple else None)
+
+
+def _synthesis_citations(
+    supporting: Sequence[Mapping[str, Any]], source_by_id: Mapping[str, Mapping[str, Any]]
+) -> str:
+    source_ids: list[str] = []
+    claim_links = []
+    for claim in supporting:
+        claim_id = _text(claim.get("claim_id"))
+        if claim_id:
+            claim_links.append(f'<a class="claim-reference" href="#claim-{_h(claim_id)}">{_h(claim_id)}</a>')
+        for source_id in claim.get("source_ids", []):
+            if source_id in source_by_id and source_id not in source_ids:
+                source_ids.append(source_id)
+    citations = " ".join(
+        f'<a class="citation" href="#source-{_h(source_id)}" aria-label="Evidence {index}">[{index}]</a>'
+        for index, source_id in enumerate(source_ids, 1)
+    )
+    provenance = ", ".join(claim_links)
+    if not citations and not provenance:
+        return ""
+    return f'<span class="synthesis-provenance">{citations}<small>Derived from {provenance}</small></span>'
+
+
+def _synthesis_text(value: Any, *keys: str) -> str:
+    if isinstance(value, Mapping):
+        for key in keys:
+            text = _text(value.get(key))
+            if text:
+                return text
+        return ""
+    return _text(value)
+
+
+def _relationship_svg(
+    relationships: Sequence[Mapping[str, Any]], labels: Mapping[str, str], focus_ids: set[str],
+    claim_by_id: Mapping[str, Mapping[str, Any]] | None = None,
+    source_by_id: Mapping[str, Mapping[str, Any]] | None = None,
+) -> str:
+    """Render only relationships present in the fact layer; never infer edges."""
+    rows: list[tuple[str, str, str, str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for relation in relationships:
+        source = _identifier(relation, "source_id", "from", "source")
+        target = _identifier(relation, "target_id", "to", "target")
+        relation_type = _identifier(relation, "type", "relation", "edge_type") or "related_to"
+        claim_refs = [_text(x) for x in _as_list(relation.get("claim_refs")) if _text(x)]
+        source_refs = [_text(x) for x in _as_list(relation.get("source_refs")) if _text(x)]
+        claims = claim_by_id or {}
+        sources = source_by_id or {}
+        claim_closed = bool(claim_refs) and all(
+            claim_id in claims
+            and bool([source_id for source_id in _as_list(claims[claim_id].get("source_ids")) if source_id in sources])
+            for claim_id in claim_refs
+        )
+        source_closed = bool(source_refs) and all(source_id in sources for source_id in source_refs)
+        relation_origin = "external-evidence" if claim_closed or source_closed else "project-context/navigation"
+        status = _identifier(relation, "verification_status", "status") or (
+            "candidate" if relation_origin == "external-evidence" else "recorded"
+        )
+        if not source or not target or source == target:
+            continue
+        if focus_ids and source not in focus_ids and target not in focus_ids:
+            continue
+        key = (source, relation_type, target)
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append((labels.get(source, source), relation_type, labels.get(target, target), status, relation_origin))
+    if not rows:
+        return '<p class="empty">No recorded domain relationship model available yet.</p>'
+    width, row_height = 920, 76
+    height = 24 + len(rows) * row_height
+    parts = []
+    origins: set[str] = set()
+    for index, (source, relation_type, target, status, relation_origin) in enumerate(rows):
+        origins.add(relation_origin)
+        y = 16 + index * row_height
+        parts.append(
+            f'<g data-verification-status="{_h(status)}" data-relationship-origin="{_h(relation_origin)}">'
+            f'<rect x="12" y="{y}" width="300" height="44" rx="4"/>'
+            f'<text x="28" y="{y + 27}">{_h(source[:44])}</text><path d="M312 {y + 22} H608" marker-end="url(#arrow)"/>'
+            f'<text class="edge-label" x="460" y="{y + 15}" text-anchor="middle">{_h(relation_type)}</text>'
+            f'<text class="edge-origin" x="460" y="{y + 34}" text-anchor="middle">{_h(relation_origin)}</text>'
+            f'<rect x="608" y="{y}" width="300" height="44" rx="4"/><text x="624" y="{y + 27}">{_h(target[:44])}</text></g>'
+        )
+    if origins == {"external-evidence"}:
+        aria = "Evidence-backed domain relationships"
+        caption = "Relationships close to recorded Claims and Sources."
+    elif origins == {"project-context/navigation"}:
+        aria = "Project-context domain relationships"
+        caption = "Recorded Business Map relationships shown as project context/navigation; they are not external evidence."
+    else:
+        aria = "Recorded domain relationships"
+        caption = "External-evidence relationships and Business Map project-context/navigation relationships are labelled separately."
+    return (
+        f'<figure class="relationship-figure"><svg class="domain-model" viewBox="0 0 {width} {height}" role="img" '
+        f'aria-label="{_h(aria)}"><defs><marker id="arrow" markerWidth="8" markerHeight="8" '
+        'refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z"/></marker></defs>'
+        f'{"".join(parts)}</svg><figcaption>{_h(caption)}</figcaption></figure>'
+    )
+
+
+def _flow_svg(steps: Sequence[Any], supporting: Sequence[Mapping[str, Any]]) -> str:
+    labels = []
+    for step in steps:
+        label = _synthesis_text(step, "step", "name", "text", "description")
+        if label:
+            labels.append(label)
+    if len(labels) < 2 or not supporting:
+        return ""
+    width = max(720, len(labels) * 210)
+    parts = []
+    for index, label in enumerate(labels):
+        x = 12 + index * 205
+        parts.append(f'<rect x="{x}" y="24" width="170" height="56" rx="5"/><text x="{x + 85}" y="57" text-anchor="middle">{_h(label[:24])}</text>')
+        if index < len(labels) - 1:
+            parts.append(f'<path d="M{x + 170} 52 H{x + 202}" marker-end="url(#flow-arrow)"/>')
+    return (
+        f'<figure class="flow-figure"><svg class="normal-flow" viewBox="0 0 {width} 104" role="img" '
+        'aria-label="Normal business flow"><defs><marker id="flow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">'
+        f'<path d="M0,0 L8,4 L0,8 z"/></marker></defs>{"".join(parts)}</svg><figcaption>Flow derived from claim-bound topic synthesis.</figcaption></figure>'
+    )
+
+
 def _topic_page(topic: Mapping[str, Any], model: Mapping[str, Any], source_by_id: Mapping[str, Mapping[str, Any]]) -> str:
     claims = [x for x in model["claims"] if x.get("topic_id") == topic["topic_id"]]
     claims_by_type: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
@@ -416,14 +639,119 @@ def _topic_page(topic: Mapping[str, Any], model: Mapping[str, Any], source_by_id
     standards = ", ".join(_h(x) for x in standard_names if x) or "None recorded"
     aside = f'''<aside class="context-panel"><h2>Review context</h2><dl><dt>Business Map</dt><dd>{refs}</dd>
 <dt>Main standards</dt><dd>{standards}</dd><dt>Last researched</dt><dd>{_h(topic["last_researched_at"] or "unknown")}</dd></dl></aside>'''
-    sections = []
+    claim_by_id = {x["claim_id"]: x for x in claims}
+    synthesis = next(
+        (x for x in model.get("topic_synthesis", []) if _identifier(x, "topic_id", "id") == topic["topic_id"]), {}
+    )
+    sections: list[tuple[str, str, str]] = []
+    article_sections: list[str] = []
+
+    def add_section(key: str, label: str, content: str, mode: str = "reading-section") -> None:
+        if not content:
+            return
+        sections.append((key, label, mode))
+        article_sections.append(f'<section class="topic-section {mode}" id="{_h(key)}"><h2>{_h(label)}</h2>{content}</section>')
+
+    overview = _synthesis_section(synthesis, "overview") if isinstance(synthesis, Mapping) else None
+    overview_claims = _supporting_claims(overview, claim_by_id, source_by_id) if isinstance(overview, Mapping) else []
+    overview_text = _synthesis_text(overview, "summary", "text") if overview_claims else ""
+    overview_cards = "".join(_claim_card(x, source_by_id) for x in claims_by_type["definition"])
+    add_section(
+        "overview", "Overview",
+        (f'<div class="prose"><p>{_h(overview_text)} {_synthesis_citations(overview_claims, source_by_id)}</p></div>' if overview_text else "") + overview_cards,
+    )
+
+    canonical_why = topic.get("why_it_matters_to_code_review")
+    synthesis_why = _synthesis_section(synthesis, "why_it_matters_to_code_review") if isinstance(synthesis, Mapping) else None
+    why_claims = _supporting_claims(synthesis_why, claim_by_id, source_by_id) if isinstance(synthesis_why, Mapping) else []
+    why_text = _synthesis_text(synthesis_why, "text", "summary") if why_claims else ""
+    project_why = _text(canonical_why or topic.get("why_it_matters") or topic.get("review_relevance"))
+    why_content = (
+        f'<div class="review-callout"><p>{_h(why_text)} {_synthesis_citations(why_claims, source_by_id)}</p></div>'
+        if why_text else ""
+    )
+    if project_why and not why_text:
+        why_content += (
+            '<aside class="project-context-note"><strong>Project context (Business Map; not external evidence)</strong>'
+            f'<p>{_h(project_why)}</p></aside>'
+        )
+    add_section(
+        "why_it_matters_to_code_review", "Why It Matters to Code Review",
+        why_content + "".join(_claim_card(x, source_by_id) for x in claims_by_type["review_relevance"]),
+        "review-section reading-section",
+    )
+
+    concepts = _synthesis_section(synthesis, "core_concepts", multiple=True) if isinstance(synthesis, Mapping) else []
+    concept_items = []
+    for item in _as_list(concepts):
+        if not isinstance(item, Mapping):
+            continue
+        supporting = _supporting_claims(item, claim_by_id, source_by_id)
+        if not supporting:
+            continue
+        name = _synthesis_text(item, "concept", "name")
+        explanation = _synthesis_text(item, "explanation", "text")
+        if name and explanation:
+            concept_items.append(f'<div><dt>{_h(name)}</dt><dd>{_h(explanation)} {_synthesis_citations(supporting, source_by_id)}</dd></div>')
+    concept_html = '<dl class="concept-list">' + "".join(concept_items) + "</dl>" if concept_items else ""
+    concept_html += "".join(_claim_card(x, source_by_id) for x in claims_by_type["core_concepts"])
+    add_section("core_concepts", "Core Concepts", concept_html)
+
+    labels = {x["topic_id"]: x["title"] for x in model["topics"]}
+    for entity in model.get("entities", []):
+        entity_id = _identifier(entity, "entity_id", "node_id", "id")
+        if entity_id:
+            labels[entity_id] = _identifier(entity, "title", "name", "label") or entity_id
+    model_synthesis = _synthesis_section(synthesis, "domain_model") if isinstance(synthesis, Mapping) else None
+    model_claims = _supporting_claims(model_synthesis, claim_by_id, source_by_id) if isinstance(model_synthesis, Mapping) else []
+    model_parts = []
+    if model_claims and isinstance(model_synthesis, Mapping):
+        narrative = _synthesis_text(model_synthesis, "narrative", "text")
+        if narrative:
+            model_parts.append(f'<p>{_h(narrative)} {_synthesis_citations(model_claims, source_by_id)}</p>')
+        for name, label in (("actors", "Actors"), ("objects", "Objects"), ("states", "States")):
+            values = [_synthesis_text(x, "name", "text", "description") for x in _as_list(model_synthesis.get(name))]
+            values = [x for x in values if x]
+            if values:
+                model_parts.append(f'<h3>{label}</h3><ul>' + "".join(f'<li>{_h(x)}</li>' for x in values) + "</ul>")
+    focus_ids = {topic["topic_id"], *topic["business_map_node_refs"]}
+    relationship_html = _relationship_svg(
+        model.get("relationships", []), labels, focus_ids, claim_by_id, source_by_id
+    )
+    model_parts.append(relationship_html)
+    model_parts.extend(_claim_card(x, source_by_id) for x in claims_by_type["domain_model"])
+    add_section("domain_model", "Domain Model", "".join(model_parts))
+
+    flow = _synthesis_section(synthesis, "normal_flow") if isinstance(synthesis, Mapping) else None
+    flow_claims = _supporting_claims(flow, claim_by_id, source_by_id) if isinstance(flow, Mapping) else []
+    flow_steps = _as_list(flow.get("steps")) if isinstance(flow, Mapping) else []
+    flow_items = []
+    if flow_claims:
+        for step in flow_steps:
+            step_claims = _supporting_claims(step, claim_by_id, source_by_id) if isinstance(step, Mapping) else []
+            supporting = step_claims or flow_claims
+            label = _synthesis_text(step, "step", "name", "text", "description")
+            if label:
+                flow_items.append(f'<li>{_h(label)} {_synthesis_citations(supporting, source_by_id)}</li>')
+    flow_html = ('<ol class="flow-steps">' + "".join(flow_items) + "</ol>" + _flow_svg(flow_steps, flow_claims)) if flow_items else ""
+    flow_html += "".join(_claim_card(x, source_by_id) for x in claims_by_type["normal_flow"])
+    add_section("normal_flow", "Normal Business Flow", flow_html)
+
+    rationale = _synthesis_section(synthesis, "design_rationale") if isinstance(synthesis, Mapping) else None
+    rationale_claims = _supporting_claims(rationale, claim_by_id, source_by_id) if isinstance(rationale, Mapping) else []
+    explanations = _as_list(rationale.get("explanations")) if isinstance(rationale, Mapping) and rationale_claims else []
+    rationale_html = "".join(
+        f'<p>{_h(_synthesis_text(x, "explanation", "text"))} {_synthesis_citations(_supporting_claims(x, claim_by_id, source_by_id) or rationale_claims, source_by_id)}</p>'
+        for x in explanations if _synthesis_text(x, "explanation", "text")
+    )
+    add_section("design_rationale", "Design Rationale", rationale_html)
+
     raw_section_fields = {
-        "definition": topic.get("definition") or topic.get("known"),
-        "review_relevance": topic.get("why_it_matters") or topic.get("review_relevance"),
-        "domain_model": topic.get("domain_model"), "core_concepts": topic.get("core_concepts"),
-        "normal_flow": topic.get("normal_flow") or topic.get("basic_flow"),
+        "input_output": topic.get("inputs_outputs"),
     }
     for key, label in TOPIC_SECTIONS:
+        if key in {"definition", "review_relevance", "domain_model", "core_concepts", "normal_flow", "industry_reference", "conflicts", "gaps", "evidence"}:
+            continue
         section_class = "review-section" if key in {"business_rule", "invariant", "failure_mode", "edge_case", "compatibility", "acceptance", "conflicts", "gaps"} else "reading-only"
         content = ""
         if key in raw_section_fields:
@@ -436,18 +764,56 @@ def _topic_page(topic: Mapping[str, Any], model: Mapping[str, Any], source_by_id
                 content = '<ul class="checklist">' + "".join(
                     f'<li id="claim-{_h(x.get("claim_id"))}"><span aria-hidden="true">☐</span> {_h(x.get("statement"))} {_citation_links(x, source_by_id)}</li>' for x in values
                 ) + "</ul>"
-        elif key == "conflicts":
-            content = "".join(_conflict_card(x) for x in conflicts)
-        elif key == "gaps":
-            gaps = topic.get("gaps") or []
-            content = "".join(f'<article class="gap-card"><strong>Knowledge gap</strong><p>{_h(x if not isinstance(x, Mapping) else x.get("question") or x.get("description"))}</p></article>' for x in gaps)
-        elif key == "evidence":
-            content = _source_list(sources, claims)
         else:
             content = "".join(_claim_card(x, source_by_id) for x in claims_by_type[key])
         if content:
-            sections.append(f'<section class="{section_class}" id="{_h(key)}"><h2>{_h(label)}</h2>{content}</section>')
-    return header + aside + "".join(sections)
+            add_section(key, label, content, section_class)
+
+    examples = _synthesis_section(synthesis, "examples", multiple=True) if isinstance(synthesis, Mapping) else []
+    example_html = []
+    for item in _as_list(examples):
+        if not isinstance(item, Mapping):
+            continue
+        supporting = _supporting_claims(item, claim_by_id, source_by_id)
+        if not supporting:
+            continue
+        scenario = _synthesis_text(item, "scenario", "title")
+        explanation = _synthesis_text(item, "explanation", "text")
+        if scenario and explanation:
+            kind = "Illustrative Example" if item.get("illustrative") else "Evidence-backed Example"
+            example_html.append(f'<article class="example"><h3>{_h(scenario)}</h3><p class="example-kind">{kind}</p><p>{_h(explanation)} {_synthesis_citations(supporting, source_by_id)}</p></article>')
+    add_section("worked_examples", "Worked Examples", "".join(example_html))
+
+    misunderstandings = _synthesis_section(synthesis, "common_misunderstandings", multiple=True) if isinstance(synthesis, Mapping) else []
+    misunderstanding_html = []
+    for item in _as_list(misunderstandings):
+        if not isinstance(item, Mapping):
+            continue
+        supporting = _supporting_claims(item, claim_by_id, source_by_id)
+        statement = _synthesis_text(item, "misunderstanding", "statement", "text")
+        correction = _synthesis_text(item, "correction", "explanation")
+        if supporting and statement:
+            misunderstanding_html.append(f'<li><strong>{_h(statement)}</strong>' + (f'<br>{_h(correction)}' if correction else "") + f' {_synthesis_citations(supporting, source_by_id)}</li>')
+    add_section("common_misunderstandings", "Common Misunderstandings", '<ul class="misunderstandings">' + "".join(misunderstanding_html) + "</ul>" if misunderstanding_html else "")
+
+    industry_html = "".join(_claim_card(x, source_by_id) for x in claims_by_type["industry_reference"])
+    add_section("industry_reference", "Industry Reference", industry_html)
+
+    known_types = {key for key, _label in TOPIC_SECTIONS} | {"test_requirement", "acceptance_rule"}
+    additional = [x for x in claims if x["claim_type"] not in known_types]
+    add_section("additional_claims", "Additional Evidence-Backed Claims", "".join(_claim_card(x, source_by_id) for x in additional))
+
+    add_section("conflicts", "Known Conflicts", "".join(_conflict_card(x) for x in conflicts), "review-section")
+    gaps = topic.get("gaps") or []
+    gap_html = "".join(f'<article class="gap-card"><strong>Knowledge gap</strong><p>{_h(x if not isinstance(x, Mapping) else x.get("question") or x.get("description"))}</p></article>' for x in gaps)
+    add_section("gaps", "Knowledge Gaps", gap_html, "review-section")
+    add_section("evidence", "Evidence & Sources", _source_list(sources, claims), "reading-section review-section")
+
+    reading_links = "".join(f'<li><a href="#{_h(key)}">{_h(label)}</a></li>' for key, label, mode in sections if "reading" in mode)
+    review_links = "".join(f'<li><a href="#{_h(key)}">{_h(label)}</a></li>' for key, label, mode in sections if "review" in mode)
+    toc = f'''<nav class="topic-toc" aria-label="Topic sections"><div class="reading-nav"><strong>Reading path</strong><ol>{reading_links}</ol></div>
+<div class="review-nav"><strong>Review path</strong><ol>{review_links}</ol></div></nav>'''
+    return header + toc + aside + '<article class="topic-article">' + "".join(article_sections) + "</article>"
 
 
 def _conflict_card(conflict: Mapping[str, Any]) -> str:
@@ -463,21 +829,69 @@ def _conflict_card(conflict: Mapping[str, Any]) -> str:
     )
 
 
-def _domain_svg(domain_topics: Sequence[Mapping[str, Any]]) -> str:
-    if not domain_topics:
-        return ""
-    width, row_height = 720, 58
-    height = 40 + row_height * len(domain_topics)
-    boxes = []
-    for index, topic in enumerate(domain_topics):
-        y = 18 + index * row_height
-        boxes.append(f'<rect x="18" y="{y}" width="684" height="40" rx="4"/><text x="34" y="{y + 25}">{_h(topic["title"])}</text>')
-        if index:
-            boxes.append(f'<path d="M360 {y - 18} V {y}"/>')
-    return f'<svg class="domain-model" viewBox="0 0 {width} {height}" role="img" aria-label="Domain topic relationship overview">{"".join(boxes)}</svg>'
+def _domain_svg(
+    domain_topics: Sequence[Mapping[str, Any]], relationships: Sequence[Mapping[str, Any]],
+    entities: Sequence[Mapping[str, Any]], claims: Sequence[Mapping[str, Any]], sources: Sequence[Mapping[str, Any]],
+) -> str:
+    labels = {x["topic_id"]: x["title"] for x in domain_topics}
+    focus_ids = set(labels)
+    for topic in domain_topics:
+        focus_ids.update(topic.get("business_map_node_refs", []))
+    for entity in entities:
+        entity_id = _identifier(entity, "entity_id", "node_id", "id")
+        if entity_id:
+            labels[entity_id] = _identifier(entity, "title", "name", "label") or entity_id
+    return _relationship_svg(
+        relationships, labels, focus_ids,
+        {_identifier(item, "claim_id", "id"): item for item in claims},
+        {_identifier(item, "source_id", "id"): item for item in sources},
+    )
+
+
+def _domain_taxonomy_record(model: Mapping[str, Any], domain: str) -> Mapping[str, Any]:
+    taxonomy = model.get("domain_taxonomy") or {}
+    records = taxonomy.get("domains", []) if isinstance(taxonomy, Mapping) else taxonomy
+    if isinstance(records, Mapping):
+        records = [dict(value, domain_id=key) if isinstance(value, Mapping) else {"domain_id": key, "summary": value}
+                   for key, value in records.items()]
+    for record in _as_list(records):
+        if not isinstance(record, Mapping):
+            continue
+        identity = _identifier(record, "domain_id", "id", "name", "title")
+        if identity == domain or _slug(identity) == _slug(domain):
+            return record
+    return {}
+
+
+def _claim_authority(claim: Mapping[str, Any], source_by_id: Mapping[str, Mapping[str, Any]]) -> str:
+    # Authority is a projection of governed evidence, never a trusted label
+    # supplied by a worker/LLM on the Claim itself.
+    claim_type = _text(claim.get("claim_type"))
+    verified = _text(claim.get("verification_status")) == "verified"
+    if claim_type == "industry_reference":
+        return "industry_reference"
+    sources = _claim_sources(claim, source_by_id)
+    tiers = {_text(x.get("tier")).upper() for x in sources}
+    if (claim.get("normative") or claim_type == "standard_requirement") and verified and "A" in tiers:
+        return "normative"
+    if not verified:
+        return "anecdotal" if tiers and tiers <= {"D"} else "advisory"
+    if tiers & {"A", "B"}:
+        return "authoritative_engineering"
+    publishers = {_text(x.get("publisher")).lower() for x in sources if _text(x.get("publisher"))}
+    document_families = {
+        _text(x.get("document_family") or x.get("standard_id") or x.get("url")).lower()
+        for x in sources if _text(x.get("document_family") or x.get("standard_id") or x.get("url"))
+    }
+    if len(publishers) >= 2 and len(document_families) >= 2 and tiers & {"A", "B", "C"}:
+        return "corroborated_practice"
+    if tiers and tiers <= {"D"}:
+        return "anecdotal"
+    return "advisory"
 
 
 def _review_pack(model: Mapping[str, Any]) -> dict[str, Any]:
+    source_by_id = {x["source_id"]: x for x in model["sources"]}
     claims_by_topic: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for claim in model["claims"]:
         claims_by_topic[claim.get("topic_id", "")].append(claim)
@@ -485,14 +899,26 @@ def _review_pack(model: Mapping[str, Any]) -> dict[str, Any]:
     for topic in model["topics"]:
         relevant = claims_by_topic[topic["topic_id"]]
         by_type: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        authoritative: list[dict[str, Any]] = []
+        advisory: list[dict[str, Any]] = []
         for claim in relevant:
+            authority = _claim_authority(claim, source_by_id)
             compact = {
                 key: claim.get(key) for key in (
                     "claim_id", "statement", "severity", "verification_status", "source_ids",
-                    "condition", "expected_behavior", "review_impact", "valid_from", "valid_to",
+                    "condition", "expected_behavior", "review_impact", "valid_from", "valid_to", "normative",
                 ) if claim.get(key) not in (None, "", [])
             }
+            compact["authority"] = authority
+            compact["review_severity"] = claim.get("review_severity") or claim.get("severity") or "normal"
             by_type[claim["claim_type"]].append(compact)
+            (authoritative if authority in {"normative", "authoritative_engineering", "corroborated_practice"} else advisory).append(compact)
+        topic_claim_ids = sorted(_text(claim.get("claim_id")) for claim in relevant if _text(claim.get("claim_id")))
+        topic_conflicts = [
+            dict(conflict) for conflict in model["conflicts"]
+            if _text(conflict.get("topic") or conflict.get("topic_id")) == topic["topic_id"]
+            or bool(set(_text(x) for x in _as_list(conflict.get("claim_ids"))) & set(topic_claim_ids))
+        ]
         entries.append({
             "topic_id": topic["topic_id"], "entity": topic["business_map_node_refs"],
             "title": topic["title"], "knowledge_level": topic["knowledge_level"],
@@ -502,10 +928,37 @@ def _review_pack(model: Mapping[str, Any]) -> dict[str, Any]:
             "edge_cases": by_type["edge_case"] + by_type["limitation"],
             "compatibility": by_type["compatibility"],
             "acceptance_rules": by_type["acceptance_rule"] + by_type["test_requirement"],
+            "authority_groups": {"authoritative": authoritative, "advisory": advisory},
             "critical_gaps": topic["gaps"],
+            "conflicts": topic_conflicts,
+            "claim_refs": topic_claim_ids,
             "source_refs": sorted({source for claim in relevant for source in claim.get("source_ids", [])}),
+            "readiness": {
+                "knowledge_level": topic["knowledge_level"], "target_level": topic["target_level"],
+                "coverage_percent": topic["coverage_percent"], "review_ready": topic["review_ready"],
+                "critical_gap_count": len(topic["gaps"]),
+                "unresolved_conflict_count": sum(1 for conflict in topic_conflicts if conflict.get("unresolved", True)),
+            },
         })
-    return {"schema_version": "wuyong-business-knowledge/v1", "generated_at": _utc_now(), "entries": entries}
+    snapshot_payload = {
+        key: model.get(key, []) for key in (
+            "topics", "sources", "claims", "relationships", "conflicts", "business_map_links", "topic_synthesis"
+        )
+    }
+    canonical_snapshot = json.dumps(snapshot_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    canonical_manifest = json.dumps(model.get("manifest") or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {
+        "schema_version": "wuyong-business-knowledge/v1", "generated_at": _utc_now(),
+        "snapshot": {
+            "algorithm": "sha256",
+            "fact_digest": "sha256:" + hashlib.sha256(canonical_snapshot.encode("utf-8")).hexdigest(),
+            "manifest_digest": "sha256:" + hashlib.sha256(canonical_manifest.encode("utf-8")).hexdigest(),
+            "business_map_snapshot_digest": _text((model.get("manifest") or {}).get("business_map_snapshot_digest")),
+            "topic_count": len(model["topics"]), "claim_count": len(model["claims"]),
+            "source_count": len(model["sources"]),
+        },
+        "entries": entries,
+    }
 
 
 def _load_graph_core() -> Any:
@@ -534,6 +987,7 @@ def _graph_projection(model: Mapping[str, Any], project_name: str) -> dict[str, 
     source_nodes: dict[str, str] = {}
     topic_nodes: dict[str, str] = {}
     claim_nodes: dict[str, str] = {}
+    entity_nodes: dict[str, str] = {}
     evidence = []
     nodes = []
     edges = []
@@ -590,6 +1044,24 @@ def _graph_projection(model: Mapping[str, Any], project_name: str) -> dict[str, 
                        else "current" if topic["knowledge_freshness"] == "current" else "unknown"),
             evidence_refs=linked_evidence, source_refs=linked_source_ids, observed_at=topic["last_researched_at"],
         ))
+    # Preserve every recorded Business Map/supporting entity.  Relationships
+    # must not disappear merely because an endpoint is not a standalone Topic.
+    for entity in model["entities"]:
+        entity_id = _identifier(entity, "entity_id", "node_id", "id")
+        if not entity_id:
+            continue
+        entity_type = _identifier(entity, "type", "entity_type", "node_type") or "BusinessEntity"
+        entity_type = re.sub(r"[^A-Za-z0-9_]", "", entity_type) or "BusinessEntity"
+        node_id = ir.stable_node_id(namespace, entity_type, entity_id)
+        entity_nodes[entity_id] = node_id
+        nodes.append(ir.Node(
+            node_id, namespace, entity_type, _identifier(entity, "title", "name", "label") or entity_id,
+            graph_kind="business", properties={
+                "entity_id": entity_id, "research_role": entity.get("research_role", ""),
+                "business_map_type": _identifier(entity, "type", "entity_type", "node_type"),
+                "project_context": True,
+            }, verification_status="candidate", confidence="medium", freshness="unknown",
+        ))
     claim_types: dict[str, str] = {}
     for claim in model["claims"]:
         claim_id = claim["claim_id"]
@@ -642,15 +1114,47 @@ def _graph_projection(model: Mapping[str, Any], project_name: str) -> dict[str, 
     for relation in model["relationships"]:
         source_key = _identifier(relation, "source_id", "from", "source")
         target_key = _identifier(relation, "target_id", "to", "target")
-        source = topic_nodes.get(source_key) or claim_nodes.get(source_key) or source_nodes.get(source_key)
-        target = topic_nodes.get(target_key) or claim_nodes.get(target_key) or source_nodes.get(target_key)
+        source = topic_nodes.get(source_key) or entity_nodes.get(source_key) or claim_nodes.get(source_key) or source_nodes.get(source_key)
+        target = topic_nodes.get(target_key) or entity_nodes.get(target_key) or claim_nodes.get(target_key) or source_nodes.get(target_key)
         if not source or not target:
-            continue
+            raise RenderError(f"relationship endpoint missing from graph projection: {source_key}->{target_key}")
         edge_type = _identifier(relation, "type", "relation") or "related_to"
+        raw_claim_refs = tuple(_text(value) for value in _as_list(relation.get("claim_refs")) if _text(value))
+        raw_source_refs = tuple(_text(value) for value in _as_list(relation.get("source_refs")) if _text(value))
+        unknown_claim_refs = [value for value in raw_claim_refs if value not in claim_nodes]
+        unknown_source_refs = [value for value in raw_source_refs if value not in source_evidence]
+        if unknown_claim_refs or unknown_source_refs:
+            raise RenderError(
+                f"relationship provenance is dangling: claims={unknown_claim_refs}, sources={unknown_source_refs}"
+            )
+        relation_claim_ids = tuple(
+            x for x in raw_claim_refs if x in claim_nodes
+        )
+        relation_source_ids = tuple(
+            x for x in raw_source_refs if x in source_evidence
+        )
+        for claim_id in relation_claim_ids:
+            relation_source_ids += tuple(
+                x for x in next((claim for claim in model["claims"] if claim["claim_id"] == claim_id), {}).get("source_ids", [])
+                if x in source_evidence and x not in relation_source_ids
+            )
+        relation_evidence = tuple(source_evidence[x] for x in relation_source_ids)
+        evidence_backed = bool(relation_claim_ids or relation_source_ids)
+        relation_verified = bool(relation_claim_ids) and all(
+            _text(next(claim for claim in model["claims"] if claim["claim_id"] == claim_id).get("verification_status"))
+            == "verified" for claim_id in relation_claim_ids
+        )
         edges.append(ir.Edge(
             ir.stable_edge_id(namespace, edge_type, source, target, _identifier(relation, "id", "relationship_id")),
-            namespace, edge_type, source, target, graph_kind="business", verification_status="candidate",
-            confidence="medium", freshness="current", properties={"domain": "business-knowledge"},
+            namespace, edge_type, source, target, graph_kind="business",
+            verification_status=("verified" if relation_verified else "candidate"),
+            confidence=("high" if relation_verified else "medium"), freshness=("current" if evidence_backed else "unknown"),
+            evidence_refs=relation_evidence, source_refs=relation_source_ids, claim_refs=relation_claim_ids,
+            properties={
+                "domain": "business-knowledge",
+                "relationship_origin": "external-evidence" if evidence_backed else "project-context/navigation",
+                "recorded_relationship_id": _identifier(relation, "id", "relationship_id"),
+            },
         ))
     graph = ir.GraphDocument(
         graph_id=f"business-knowledge:{_slug(project_name)}", namespace=namespace, graph_kind="business", revision=0,
@@ -671,32 +1175,60 @@ def canonical_graph_projection(model: Mapping[str, Any], project_name: str = "bu
 
 def _search_index(model: Mapping[str, Any]) -> list[dict[str, Any]]:
     topic_by_id = {x["topic_id"]: x for x in model["topics"]}
+    claim_by_id = {x["claim_id"]: x for x in model["claims"]}
+    source_by_id = {x["source_id"]: x for x in model["sources"]}
+    synthesis_by_topic = {
+        _identifier(x, "topic_id", "id"): x for x in model.get("topic_synthesis", [])
+        if _identifier(x, "topic_id", "id")
+    }
     index: list[dict[str, Any]] = []
     for topic in model["topics"]:
-        text_parts = [topic["title"], *topic["aliases"], _text(topic.get("definition")), _text(topic.get("known")), *topic["main_standards"]]
-        index.append({"id": topic["topic_id"], "kind": "topic", "title": topic["title"], "url": f"topics/{topic['slug']}.html", "text": " ".join(text_parts)})
+        synthesis = synthesis_by_topic.get(topic["topic_id"], {})
+        synthesis_text: list[str] = []
+        synthesis_values = list(synthesis.values()) if isinstance(synthesis, Mapping) else []
+        if isinstance(synthesis, Mapping) and isinstance(synthesis.get("blocks"), list):
+            synthesis_values.extend(synthesis["blocks"])
+        for value in synthesis_values:
+            if isinstance(value, Mapping) and _supporting_claims(value, claim_by_id, source_by_id):
+                synthesis_text.extend(_text(value.get(key)) for key in ("summary", "text", "narrative") if _text(value.get(key)))
+            elif isinstance(value, list):
+                for item in value:
+                    if isinstance(item, Mapping) and _supporting_claims(item, claim_by_id, source_by_id):
+                        synthesis_text.extend(_text(item.get(key)) for key in ("concept", "explanation", "scenario", "misunderstanding", "correction") if _text(item.get(key)))
+        text_parts = [
+            topic["title"], *topic["aliases"], _text(topic.get("definition")), _text(topic.get("known")),
+            _text(topic.get("why_it_matters_to_code_review") or topic.get("why_it_matters") or topic.get("review_relevance")),
+            *topic["main_standards"], *synthesis_text,
+        ]
+        index.append({
+            "id": topic["topic_id"], "kind": "topic", "section_type": "topic", "authority": "navigation",
+            "title": topic["title"], "url": f"topics/{topic['slug']}.html", "text": " ".join(text_parts),
+            "snippet": next((x for x in (_text(topic.get("definition")), *synthesis_text) if x), topic["title"]),
+        })
     for claim in model["claims"]:
         topic = topic_by_id.get(claim.get("topic_id", ""))
         if not topic:
             continue
         index.append({
-            "id": claim["claim_id"], "kind": claim["claim_type"], "title": claim["statement"] or claim["claim_id"],
+            "id": claim["claim_id"], "kind": claim["claim_type"], "section_type": claim["claim_type"],
+            "authority": _claim_authority(claim, source_by_id), "title": claim["statement"] or claim["claim_id"],
             "url": f"topics/{topic['slug']}.html#claim-{claim['claim_id']}",
             "text": " ".join(_text(claim.get(x)) for x in ("statement", "condition", "expected_behavior", "review_impact")),
+            "snippet": _text(claim.get("statement"))[:240],
         })
     return index
 
 
 def _css() -> str:
-    return r'''*{box-sizing:border-box}:root{--ink:#17212b;--muted:#5d6975;--line:#d5dce3;--paper:#fff;--soft:#f4f6f8;--accent:#245a7a;--warn:#865c11;--danger:#8a3535;--ok:#326743;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper)}body{margin:0}.skip-link{position:absolute;left:-999px}.skip-link:focus{left:1rem;top:1rem;background:#fff;padding:.5rem;z-index:10}.topbar{position:sticky;top:0;z-index:5;display:flex;gap:1rem;align-items:center;padding:.65rem 1rem;border-bottom:1px solid var(--line);background:#fff}.brand{font-weight:700;color:var(--ink);text-decoration:none}.search{flex:1;max-width:48rem}.search input{width:100%;padding:.55rem .7rem;border:1px solid #9ba8b4;border-radius:4px;font:inherit}button{padding:.5rem .75rem;border:1px solid #8795a2;border-radius:4px;background:#fff;color:var(--ink);cursor:pointer}.layout{display:grid;grid-template-columns:18rem minmax(0,1fr);min-height:calc(100vh - 3.5rem)}.side-nav{padding:1.2rem;border-right:1px solid var(--line);background:var(--soft)}.side-nav ul{list-style:none;padding:0;margin:.2rem 0}.side-nav ul ul{padding-left:1rem}.side-nav a{display:block;padding:.22rem 0;color:#244d69;text-decoration:none}.domain-link{font-weight:700;margin-top:.55rem}main{width:100%;max-width:78rem;padding:2rem clamp(1rem,3vw,3rem);margin:0 auto}h1,h2,h3{line-height:1.2}h1{font-size:2rem;margin:.2rem 0 1rem}h2{font-size:1.28rem;margin-top:2rem;border-bottom:1px solid var(--line);padding-bottom:.35rem}.eyebrow{text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-size:.8rem}.topic-facts,.metric-grid{display:flex;flex-wrap:wrap;gap:.65rem}.topic-facts span,.metric{border:1px solid var(--line);background:var(--soft);padding:.55rem .7rem;border-radius:4px}.metric{min-width:10rem}.metric strong{display:block;font-size:1.5rem}.context-panel{float:right;width:18rem;margin:0 0 1rem 2rem;padding:1rem;border:1px solid var(--line);background:var(--soft)}dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .75rem}dt{font-weight:700}.knowledge-card,.conflict-card,.gap-card{border:1px solid var(--line);border-left:4px solid var(--accent);padding:.85rem 1rem;margin:.75rem 0;background:#fff}.knowledge-card header,.conflict-card header{display:flex;gap:.55rem;align-items:center}.review-impact{background:var(--soft);padding:.5rem}.conflict-card{border-left-color:var(--danger)}.gap-card{border-left-color:var(--warn)}.badge{display:inline-block;border:1px solid var(--line);border-radius:1rem;padding:.08rem .45rem;font-size:.78rem}.severity-critical,.severity-high{border-color:#a66;color:var(--danger)}.citation{font-size:.78rem;vertical-align:super}.evidence-list li{margin:.7rem 0}.checklist{list-style:none;padding:0}.checklist li{padding:.35rem;border-bottom:1px solid var(--line)}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}caption{text-align:left;font-weight:700;margin:.5rem 0}th,td{text-align:left;vertical-align:top;border:1px solid var(--line);padding:.45rem}.coverage-bar{height:.7rem;background:#e2e7eb;border-radius:1rem;overflow:hidden}.coverage-bar>span{display:block;height:100%;background:var(--accent)}.domain-model{max-width:45rem;width:100%}.domain-model rect{fill:#f4f6f8;stroke:#8795a2}.domain-model path{stroke:#8795a2;fill:none}.domain-model text{font-size:14px;fill:#17212b}.search-results{position:fixed;z-index:8;top:3.6rem;left:20rem;right:2rem;max-height:70vh;overflow:auto;background:#fff;border:1px solid #8795a2;box-shadow:0 6px 18px #0002;padding:.5rem}.search-results a{display:block;padding:.55rem;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}.search-results small{color:var(--muted)}body.review-mode .reading-only{display:none}body.review-mode .review-section{border-left:3px solid var(--accent);padding-left:1rem}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.empty{color:var(--muted);font-style:italic}@media(max-width:820px){.layout{display:block}.side-nav{border-right:0;border-bottom:1px solid var(--line)}.context-panel{float:none;width:auto;margin:1rem 0}.topbar{flex-wrap:wrap}.search{order:3;flex-basis:100%}.search-results{left:1rem;right:1rem}.metric{min-width:8rem}}@media print{.topbar,.side-nav,.search-results,#mode-toggle{display:none!important}.layout{display:block}main{max-width:none;padding:0}.knowledge-card,.conflict-card,.gap-card{break-inside:avoid}a{color:inherit;text-decoration:none}}'''
+    return r'''*{box-sizing:border-box}:root{--ink:#17212b;--muted:#5d6975;--line:#d5dce3;--paper:#fff;--soft:#f4f6f8;--accent:#245a7a;--warn:#865c11;--danger:#8a3535;--ok:#326743;font:15px/1.62 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper)}body{margin:0}.skip-link{position:absolute;left:-999px}.skip-link:focus{left:1rem;top:1rem;background:#fff;padding:.5rem;z-index:10}.topbar{position:sticky;top:0;z-index:5;display:flex;gap:1rem;align-items:center;padding:.65rem 1rem;border-bottom:1px solid var(--line);background:#fff}.brand{font-weight:700;color:var(--ink);text-decoration:none}.search{flex:1;max-width:48rem}.search input{width:100%;padding:.55rem .7rem;border:1px solid #9ba8b4;border-radius:4px;font:inherit}button{padding:.5rem .75rem;border:1px solid #8795a2;border-radius:4px;background:#fff;color:var(--ink);cursor:pointer}.layout{display:grid;grid-template-columns:18rem minmax(0,1fr);min-height:calc(100vh - 3.5rem)}.side-nav{padding:1.2rem;border-right:1px solid var(--line);background:var(--soft)}.side-nav ul{list-style:none;padding:0;margin:.2rem 0}.side-nav ul ul{padding-left:1rem}.side-nav a{display:block;padding:.22rem 0;color:#244d69;text-decoration:none}.domain-link{font-weight:700;margin-top:.55rem}main{width:100%;max-width:78rem;padding:2rem clamp(1rem,3vw,3rem);margin:0 auto}h1,h2,h3{line-height:1.2}h1{font-size:2rem;margin:.2rem 0 1rem}h2{font-size:1.28rem;margin-top:2.4rem;border-bottom:1px solid var(--line);padding-bottom:.35rem}h3{margin-top:1.4rem}.eyebrow{text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-size:.8rem}.topic-facts,.metric-grid{display:flex;flex-wrap:wrap;gap:.65rem}.topic-facts span,.metric{border:1px solid var(--line);background:var(--soft);padding:.55rem .7rem;border-radius:4px}.metric{min-width:10rem}.metric strong{display:block;font-size:1.5rem}.context-panel{float:right;width:18rem;margin:0 0 1rem 2rem;padding:1rem;border:1px solid var(--line);background:var(--soft)}.topic-article{display:flex;flex-direction:column;max-width:54rem}.topic-section{order:2;scroll-margin-top:5rem}.topic-section .prose,.topic-section>p{max-width:48rem}.topic-toc{max-width:48rem;margin:1.5rem 0;padding:1rem;border:1px solid var(--line);background:var(--soft)}.topic-toc ol{columns:2;margin:.5rem 0}.topic-toc a{color:var(--accent)}.review-nav{display:none}.review-callout{border-left:4px solid var(--accent);padding:.35rem 1rem;background:var(--soft)}.concept-list{display:block}.concept-list>div{margin:.8rem 0}.concept-list dd{margin:.25rem 0 0 1rem}.synthesis-provenance{white-space:nowrap}.synthesis-provenance small{display:block;color:var(--muted);white-space:normal}.claim-reference{font-family:ui-monospace,monospace;font-size:.8rem}.example{padding:.3rem 1rem;border-left:3px solid var(--line)}.example-kind{color:var(--muted);font-size:.85rem}.flow-steps{max-width:45rem}.relationship-figure,.flow-figure{margin:1rem 0;overflow-x:auto}.relationship-figure figcaption,.flow-figure figcaption{color:var(--muted);font-size:.85rem}.normal-flow{min-width:650px;max-width:100%;height:auto}.normal-flow rect{fill:var(--soft);stroke:#8795a2}.normal-flow path{stroke:#8795a2;fill:none}.normal-flow text{font-size:13px;fill:var(--ink)}dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .75rem}dt{font-weight:700}.knowledge-card,.conflict-card,.gap-card{border:1px solid var(--line);border-left:4px solid var(--accent);padding:.85rem 1rem;margin:.75rem 0;background:#fff}.knowledge-card header,.conflict-card header{display:flex;gap:.55rem;align-items:center}.review-impact{background:var(--soft);padding:.5rem}.conflict-card{border-left-color:var(--danger)}.gap-card{border-left-color:var(--warn)}.badge{display:inline-block;border:1px solid var(--line);border-radius:1rem;padding:.08rem .45rem;font-size:.78rem}.severity-critical,.severity-high{border-color:#a66;color:var(--danger)}.citation{font-size:.78rem;vertical-align:super}.evidence-list li{margin:1rem 0}.evidence-list blockquote{margin:.5rem 0;padding:.5rem 1rem;border-left:3px solid var(--line);color:var(--muted)}.checklist{list-style:none;padding:0}.checklist li{padding:.35rem;border-bottom:1px solid var(--line)}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}caption{text-align:left;font-weight:700;margin:.5rem 0}th,td{text-align:left;vertical-align:top;border:1px solid var(--line);padding:.45rem}.coverage-bar{height:.7rem;background:#e2e7eb;border-radius:1rem;overflow:hidden}.coverage-bar>span{display:block;height:100%;background:var(--accent)}.domain-model{min-width:680px;max-width:57rem;width:100%}.domain-model rect{fill:#f4f6f8;stroke:#8795a2}.domain-model path{stroke:#8795a2;fill:none}.domain-model marker path{fill:#8795a2}.domain-model text{font-size:14px;fill:#17212b}.domain-model .edge-label{font-size:12px;fill:var(--muted)}.search-results{position:fixed;z-index:8;top:3.6rem;left:20rem;right:2rem;max-height:70vh;overflow:auto;background:#fff;border:1px solid #8795a2;box-shadow:0 6px 18px #0002;padding:.5rem}.search-results a{display:block;padding:.55rem;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}.search-results small{color:var(--muted)}body.review-mode .reading-nav{display:none}body.review-mode .review-nav{display:block}body.review-mode .topic-article>.review-section{order:1;border-left:3px solid var(--accent);padding-left:1rem}body.review-mode .topic-article>.reading-only{order:3;color:#43505b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.empty{color:var(--muted);font-style:italic}@media(max-width:820px){.layout{display:block}.side-nav{border-right:0;border-bottom:1px solid var(--line)}.context-panel{float:none;width:auto;margin:1rem 0}.topbar{flex-wrap:wrap}.search{order:3;flex-basis:100%}.search-results{left:1rem;right:1rem}.metric{min-width:8rem}.topic-toc ol{columns:1}}@media print{.topbar,.side-nav,.search-results,#mode-toggle{display:none!important}.layout{display:block}main{max-width:none;padding:0}.knowledge-card,.conflict-card,.gap-card,.example{break-inside:avoid}a{color:inherit;text-decoration:none}}'''
 
 
 def _app_js() -> str:
-    return r'''(()=>{const body=document.body,button=document.getElementById("mode-toggle"),query=new URLSearchParams(location.search);let review=query.get("mode")==="review"||localStorage.getItem("bk-mode")==="review";function apply(){body.classList.toggle("review-mode",review);if(button){button.setAttribute("aria-pressed",String(review));button.textContent=review?"Reading mode":"Review mode"}}if(button)button.addEventListener("click",()=>{review=!review;localStorage.setItem("bk-mode",review?"review":"reading");apply()});apply()})();'''
+    return r'''(()=>{const body=document.body,button=document.getElementById("mode-toggle"),query=new URLSearchParams(location.search);let review=query.get("mode")==="review"||localStorage.getItem("bk-mode")==="review";function apply(){body.classList.toggle("review-mode",review);body.classList.toggle("reading-mode",!review);if(button){button.setAttribute("aria-pressed",String(review));button.textContent=review?"Reading mode":"Review mode"}}if(button)button.addEventListener("click",()=>{review=!review;localStorage.setItem("bk-mode",review?"review":"reading");apply()});apply()})();'''
 
 
 def _search_js() -> str:
-    return r'''(()=>{const input=document.getElementById("site-search"),box=document.getElementById("search-results"),data=window.BK_SEARCH_INDEX||[],prefix=document.body.dataset.rootPrefix||"";if(!input||!box)return;const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));input.addEventListener("input",()=>{const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);if(!terms.length){box.hidden=true;box.innerHTML="";return}const hits=data.filter(x=>terms.every(t=>(x.title+" "+x.text+" "+x.kind).toLowerCase().includes(t))).slice(0,30);box.innerHTML=hits.length?hits.map(x=>`<a href="${prefix+encodeURI(x.url)}"><strong>${esc(x.title)}</strong><br><small>${esc(x.kind)}</small></a>`).join(""):"<p>No matching knowledge.</p>";box.hidden=false});document.addEventListener("keydown",e=>{if(e.key==="Escape"){box.hidden=true;input.blur()}})})();'''
+    return r'''(()=>{const input=document.getElementById("site-search"),box=document.getElementById("search-results"),data=window.BK_SEARCH_INDEX||[],prefix=document.body.dataset.rootPrefix||"";if(!input||!box)return;const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));input.addEventListener("input",()=>{const terms=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);if(!terms.length){box.hidden=true;box.innerHTML="";return}const hits=data.filter(x=>terms.every(t=>(x.title+" "+x.text+" "+x.kind+" "+(x.authority||"")).toLowerCase().includes(t))).slice(0,30);box.innerHTML=hits.length?hits.map(x=>`<a href="${prefix+encodeURI(x.url)}"><strong>${esc(x.title)}</strong><br><small>${esc(x.section_type||x.kind)} · ${esc(x.authority||"unclassified")}</small><br><span>${esc((x.snippet||x.text||"").slice(0,180))}</span></a>`).join(""):"<p>No matching knowledge.</p>";box.hidden=false});document.addEventListener("keydown",e=>{if(e.key==="Escape"){box.hidden=true;input.blur()}})})();'''
 
 
 def _write_text(root: Path, relative: str, content: str) -> None:
@@ -774,6 +1306,28 @@ def validate_staged_site(stage: Path) -> list[str]:
         review = _json(stage / "review/review-pack.json", {})
         if review.get("schema_version") != "wuyong-business-knowledge/v1" or not isinstance(review.get("entries"), list):
             issues.append("review-pack:wrong-schema")
+        snapshot = review.get("snapshot") if isinstance(review.get("snapshot"), Mapping) else {}
+        digest_pattern = re.compile(r"^sha256:[0-9a-f]{64}$")
+        if not digest_pattern.fullmatch(_text(snapshot.get("fact_digest"))):
+            issues.append("review-pack:missing-fact-snapshot-digest")
+        if not digest_pattern.fullmatch(_text(snapshot.get("manifest_digest"))):
+            issues.append("review-pack:missing-manifest-digest")
+        for entry in review.get("entries", []):
+            if not isinstance(entry, Mapping):
+                issues.append("review-pack:invalid-entry")
+                continue
+            required = {"claim_refs", "source_refs", "conflicts", "readiness", "authority_groups"}
+            if required - set(entry):
+                issues.append(f"review-pack:incomplete-entry:{_identifier(entry, 'topic_id', 'id')}")
+            claim_refs = set(_text(x) for x in _as_list(entry.get("claim_refs")) if _text(x))
+            packed_claim_refs = {
+                _text(item.get("claim_id"))
+                for group in ("authoritative", "advisory")
+                for item in _as_list((entry.get("authority_groups") or {}).get(group))
+                if isinstance(item, Mapping) and _text(item.get("claim_id"))
+            }
+            if packed_claim_refs != claim_refs:
+                issues.append(f"review-pack:claim-ref-parity:{_identifier(entry, 'topic_id', 'id')}")
         graph = _json(stage / "graph/graph-ir.json", {})
         if graph.get("schema_version") != "wuyong-graph-ir/v1" or graph.get("graph_kind") != "business":
             issues.append("graph-ir:wrong-contract")
@@ -798,6 +1352,7 @@ def render_site(
     """
     root = Path(output_root).resolve()
     facts = _normalized_model(_merge_model(root, model))
+    _validate_projection_closure(facts)
     config = facts["config"]
     project = project_name or _identifier(config, "project", "project_name", "domain") or root.parent.name
     map_source = business_map_source or _identifier(config, "business_map_source", "business_map_root") or "unknown"
@@ -846,12 +1401,26 @@ def render_site(
         for claim in facts["claims"]:
             claims_by_topic[claim.get("topic_id", "")].append(claim)
         for domain, topics in domains.items():
-            important = [claim for topic in topics for claim in claims_by_topic[topic["topic_id"]] if claim["claim_type"] in {"business_rule", "invariant", "standard_requirement"}]
-            domain_sources = {sid for claim in important for sid in claim.get("source_ids", [])}
-            body = f'''<header><p class="eyebrow">Domain</p><h1>{_h(domain)}</h1><p>{len(topics)} knowledge topics; {sum(1 for x in topics if x["review_ready"])} review ready.</p></header>
-<section><h2>Domain model</h2>{_domain_svg(topics)}</section><section><h2>Coverage</h2>{_coverage_table(topics)}</section>
-<section class="review-section"><h2>Critical rules and standards</h2>{''.join(_claim_card(x,source_by_id) for x in important) or '<p class="empty">No critical rule recorded.</p>'}</section>
-<section><h2>Evidence coverage</h2><p>{len(domain_sources)} linked sources.</p>{_source_list([source_by_id[x] for x in sorted(domain_sources) if x in source_by_id], important)}</section>'''
+            domain_claims = [claim for topic in topics for claim in claims_by_topic[topic["topic_id"]]]
+            standards_claims = [x for x in domain_claims if x["claim_type"] == "standard_requirement"]
+            important_rules = [x for x in domain_claims if x["claim_type"] in {"business_rule", "invariant"} and _text(x.get("severity") or x.get("review_severity")) in {"critical", "high"}]
+            failures = [x for x in domain_claims if x["claim_type"] in {"failure_mode", "edge_case", "risk"}]
+            domain_sources = {sid for claim in domain_claims for sid in claim.get("source_ids", [])}
+            taxonomy = _domain_taxonomy_record(facts, domain)
+            summary = _identifier(taxonomy, "summary", "overview", "description")
+            origin = _identifier(taxonomy, "taxonomy_origin", "origin") or "unspecified"
+            domain_gaps = [topic for topic in topics if topic.get("gaps") and topic.get("priority") in {"critical", "high"}]
+            topic_links = "".join(f'<li><a href="../topics/{_h(x["slug"])}.html">{_h(x["title"])}</a> · {_h(x["knowledge_level"])} · {x["coverage_percent"]}%</li>' for x in topics)
+            body = f'''<header><p class="eyebrow">Domain · taxonomy origin: {_h(origin)}</p><h1>{_h(domain)}</h1><p>{_h(summary) if summary else "Navigation domain derived from recorded project taxonomy."}</p>
+<p>{len(topics)} knowledge topics; {sum(1 for x in topics if x["review_ready"])} review ready.</p></header>
+<section><h2>Key Topics</h2><ul>{topic_links}</ul></section>
+<section><h2>Topic Relationships</h2>{_domain_svg(topics, facts["relationships"], facts["entities"], facts["claims"], facts["sources"])}</section>
+<section><h2>Review-Ready Coverage</h2>{_coverage_table(topics)}</section>
+<section><h2>Important Standards</h2>{''.join(_claim_card(x,source_by_id) for x in standards_claims) or '<p class="empty">No domain standard recorded.</p>'}</section>
+<section class="review-section"><h2>High-Severity Rules</h2>{''.join(_claim_card(x,source_by_id) for x in important_rules) or '<p class="empty">No high-severity rule recorded.</p>'}</section>
+<section class="review-section"><h2>Failure Themes</h2>{''.join(_claim_card(x,source_by_id) for x in failures) or '<p class="empty">No failure theme recorded.</p>'}</section>
+<section class="review-section"><h2>Critical Gaps</h2>{''.join(f'<article class="gap-card"><h3>{_h(x["title"])}</h3><p>{_h("; ".join(_text(g if not isinstance(g, Mapping) else g.get("question") or g.get("description")) for g in x["gaps"]))}</p></article>' for x in domain_gaps) or '<p class="empty">No critical domain gap recorded.</p>'}</section>
+<section><h2>Evidence coverage</h2><p>{len(domain_sources)} linked sources.</p>{_source_list([source_by_id[x] for x in sorted(domain_sources) if x in source_by_id], domain_claims)}</section>'''
             _write_text(stage, f"domains/{_slug(domain)}.html", _shell(title=domain, body=body, topics=facts["topics"], prefix="../"))
 
         review_types = {
@@ -888,7 +1457,7 @@ def render_site(
         coverage_body = '<header><p class="eyebrow">Report</p><h1>Coverage</h1></header>' + _coverage_table(facts["topics"])
         _write_text(stage, "reports/coverage.html", _shell(title="Coverage report", body=coverage_body, topics=facts["topics"], prefix="../"))
         gap_body = '<header><p class="eyebrow">Report</p><h1>Critical / High Knowledge Gaps</h1></header>' + "".join(
-            f'<article class="gap-card"><h2>{_h(x["title"])}</h2><p>{_h("; ".join(_text(g if not isinstance(g,Mapping) else g.get("description") or g.get("question")) for g in x["gaps"]))}</p><p><strong>Review impact:</strong> {_h(x.get("review_relevance") or x.get("why_it_matters") or "Gap may prevent business-correctness decisions.")}</p></article>' for x in gaps
+            f'<article class="gap-card"><h2>{_h(x["title"])}</h2><p>{_h("; ".join(_text(g if not isinstance(g,Mapping) else g.get("description") or g.get("question")) for g in x["gaps"]))}</p><p><strong>Review impact:</strong> {_h(x.get("why_it_matters_to_code_review") or x.get("why_it_matters") or x.get("review_relevance") or "Gap may prevent business-correctness decisions.")}</p></article>' for x in gaps
         )
         _write_text(stage, "reports/gaps.html", _shell(title="Gap report", body=gap_body, topics=facts["topics"], prefix="../"))
         conflict_body = '<header><p class="eyebrow">Report</p><h1>Knowledge Conflicts</h1></header>' + ("".join(_conflict_card(x) for x in facts["conflicts"]) or '<p>No conflict recorded.</p>')

@@ -133,9 +133,18 @@ Business Knowledge 不复制 Business Map 或 Code Map。它把 Project Business
 作为强制只读前置，联网补充 External Domain Knowledge，并以 Source→Claim→Knowledge provenance、
 10 维 Coverage Matrix、冲突/时态/新鲜度和 L0–L4 合同判断知识能否用于业务正确性 Review。L3 只有
 business rules、failure modes、edge cases、testing/acceptance 等关键维度均有 review-usable evidence，
-且没有 critical gap/conflict 时才成立。输出默认位于调用时 cwd 的 `business-knowledge/`：JSON/JSONL
-与统一 Graph IR 是事实源，静态 HTML 是可离线浏览、搜索并切换 Reading/Review Mode 的主要人类界面，
-`review/review-pack.json` 为后续 Agent Review 提供规则、不变量、失败模式、边界与验收。研究结论只
+且没有 critical gap/conflict 时才成立；普通 10 维完整 Topic 仍为 L3，只有版本历史、互操作性、标准
+比较或高级失败分析等 Topic-specific Expert Depth 有 Claim 支撑时才升 L4。Business Map node 不再机械
+一对一建页：review-relevant entity 可成为 standalone Topic，概念/对象/子步骤成为 supporting entity，
+source/alias/generated 辅助节点 excluded；显式 conceptual identity/关系支持 N:1 consolidation，Domain
+taxonomy 优先复用 Business Map hierarchy，否则只生成标为 derived_navigation 的导航元数据。
+
+输出默认位于调用时 cwd 的 `business-knowledge/`：JSON/JSONL 与统一 Graph IR 是事实源，Claim-bound
+Topic Synthesis 派生 Overview、核心概念、Domain Model、Normal Flow、设计理由、示例和常见误解；静态
+HTML 以技术知识文章作为可离线浏览、搜索并切换 Reading/Review Mode 的主要人类界面，真实关系与流程
+才投影 inline SVG。`review/review-pack.json` 为后续 Agent Review 提供带 normative/authoritative/
+advisory authority 分类的规则、不变量、失败模式、边界与验收。`update` 根据新/变实体、关系、stale/
+current-sensitive source、gap、conflict 与 single-source critical claim 返回下一轮真实研究 packet。研究结论只
 生成 Business Map adoption proposal，不直接修改 Business Map；没有有效 Business Map 或真实 Web
 能力时 fail closed，不使用模型记忆伪造 Evidence。
 

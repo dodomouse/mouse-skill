@@ -67,7 +67,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 | `wuyong-task-resume` | 0.4 | project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.3 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
 | `wuyong-business-map` | 0.8 | source/claim/ontology、时态身份、跨域 Graph IR adapter 和业务语义治理 |
-| `wuyong-business-knowledge` | 1.0.0 | 只读消费 Business Map，治理外部 Source→Claim→Knowledge、Review Pack 与离线 HTML Knowledge Site |
+| `wuyong-business-knowledge` | 1.1.0 | 只读消费 Business Map，将节点归一为稳定 Topic/Supporting Entity/Domain taxonomy，治理 gap-driven Source→Claim→Synthesis、Review Pack 与离线 Knowledge Article Site |
 | `wuyong-workflow-runtime` | 3.4 | admission 后的持久化、恢复、并发与有界恢复 |
 
 领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务

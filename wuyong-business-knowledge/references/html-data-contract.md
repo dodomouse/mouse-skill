@@ -39,10 +39,12 @@ research, validation, CLI orchestration, and rendering decoupled. The return
 object contains `status`, `html_contract`, `output_root`, `generated_files`,
 `generated_file_count`, and `metrics`.
 
-The renderer first creates a private staged tree, checks required projections,
-internal links, the search index, review-pack schema, Graph IR version, and the
-semantic HTML shell, then uses same-filesystem atomic replacement. It publishes
-`manifest.json` last. A previous `manifest.site_owned_files` list grants
+The renderer first creates a complete private staged snapshot, checks required
+projections, internal links and fragments, search-index/search-data parity,
+review-pack/coverage closure, Graph IR version, and the semantic HTML shell,
+then swaps the whole owned snapshot with rollback on failure. Per-file atomic
+replacement is insufficient because it can expose new Graph/search/pages with
+an old manifest. A previous `manifest.site_owned_files` list grants
 replacement/removal ownership only for those generated paths. Any colliding
 file not listed by that manifest causes a hard failure; unrelated user files
 are preserved.
@@ -77,6 +79,8 @@ still emit the canonical names below.
 ```json
 {
   "topic_id": "device-discovery",
+  "canonical_topic_key": "networking/device-discovery",
+  "topic_role": "review_subject",
   "title": "Device Discovery",
   "domain": "networking",
   "priority": "critical",
@@ -96,8 +100,18 @@ still emit the canonical names below.
     "industry_reference": 1
   },
   "business_map_node_refs": ["BM-NODE-17"],
-  "why_it_matters": "A single-interface scan can be code-correct and business-wrong.",
+  "entity_digest": "sha256:…",
+  "why_it_matters_to_code_review": {
+    "statement": "A single-interface scan can be code-correct and business-wrong.",
+    "claim_refs": ["EDGE-DISCOVERY-004"]
+  },
   "gaps": ["Multi-interface acceptance behavior is not verified."],
+  "next_research": {
+    "trigger": "coverage_gap",
+    "remaining_dimensions": ["testing"],
+    "critical_questions": ["How is multi-interface discovery accepted?"],
+    "required_source_tiers": ["A", "B"]
+  },
   "last_researched_at": "2026-08-11T00:00:00Z",
   "source_latest_checked_at": "2026-08-11T00:00:00Z",
   "knowledge_freshness": "current"
@@ -129,6 +143,21 @@ with an unknown source is a source-closure error upstream and cannot be made
 valid by adding prose to a page. Search-result snippets are discovery material,
 not sources, and therefore cannot enter this chain as verified evidence.
 
+### Synthesis and article blocks
+
+Knowledge prose is stored/projected as typed article blocks, not as an
+untraceable LLM summary. Every factual block has `block_id`, `topic_id`,
+`section`, `claim_refs` and optional presentation text. `claim_refs` must close
+to the Claim registry; every referenced Claim must close to opened Sources.
+Definition/domain-model prose, normal-flow steps and `why_it_matters` follow the
+same rule as rule cards. `manual-notes` are the sole exception and render with a
+visible Human Note label; they do not affect coverage or readiness.
+
+A dimension assessed `not_applicable` renders its evidence-backed rationale and
+reopen condition. Missing/unknown renders as a Knowledge Gap. The renderer must
+never silently omit a required section or turn plan `known/unknown` placeholders
+into synthesized knowledge when Claim-backed blocks exist.
+
 ## Owned projections
 
 The renderer produces:
@@ -136,9 +165,10 @@ The renderer produces:
 - `index.html`: coverage-driven Business Knowledge Dashboard;
 - `domains/*.html`: domain summary, SVG relationship overview, topics, coverage,
   critical rules/standards and evidence count;
-- `topics/*.html`: uniform 17-section topic view with Business Map linkage,
-  review relevance, rules, invariants, failure modes, edge cases, acceptance,
-  conflicts, gaps, and source-linked evidence;
+- `topics/*.html`: uniform evidence-backed Knowledge Article with Business Map
+  linkage, abstract/definition, review relevance, domain model, normal flow,
+  rules, invariants, standards, I/O, failure modes, edge cases, compatibility,
+  acceptance, industry context, conflicts, N/A/gaps and source-linked evidence;
 - `review/index.html` and the five typed review pages;
 - `reports/{coverage,gaps,conflicts,freshness,sources}.html`;
 - `assets/{site.css,app.js,search.js,search-data.js}`;
@@ -158,6 +188,28 @@ print stylesheet. `?mode=review` or the persistent toggle activates Review
 Mode; Reading Mode remains the default. No page needs a CDN, npm, JavaScript
 framework, backend, cookie, login, form submission, or network fetch.
 
+## Knowledge Article contract
+
+The Topic page is the primary human knowledge artifact, not a dashboard card
+collection. Its header binds `topic_id`, canonical key/role, knowledge level,
+target, review readiness, coverage, freshness, Business Map refs, standards,
+source count and last research time to one manifest snapshot. The body follows
+the canonical section order and renders Claim-backed synthesis before evidence.
+
+Every visible factual rule or paragraph has a stable claim/block anchor and
+inline citation links. Every citation target exists on the same page; Domain and
+Review pages that reuse a card also render the corresponding Source anchors.
+Definition and Domain Model Claims receive anchors just like failure/rule cards.
+Search URLs, including `#fragment`, must resolve to generated files and anchors;
+`search-data.js` must be byte-semantic-equivalent to `search-index.json`.
+
+Reading Mode shows the complete article. Review Mode changes emphasis only and
+must not invent, drop or alter facts; it highlights why-it-matters, rules,
+invariants, failure/edge/compatibility/acceptance, conflicts, freshness and
+gaps. A section with no applicable knowledge explicitly shows evidence-backed
+N/A or an unresolved gap. Offline file:// navigation, search, citations and
+mode switching must work without network dependencies.
+
 ## Review pack
 
 `review/review-pack.json` uses the Skill fact-layer contract
@@ -175,9 +227,12 @@ critical_gaps
 source_refs
 ```
 
-This is a projection for a future Business Map → Business Knowledge → Code Map
-business-correctness review. The pack never upgrades topic readiness or claim
-verification.
+This is the authoritative machine-consumption interface for a future Business
+Map → Business Knowledge → Code Map business-correctness review. It is bound to
+the fact/coverage manifest digest; `critical_gaps` comes only from the matching
+coverage row, never plan `unknown`. The pack never upgrades topic readiness or
+claim verification and is invalid if any topic/entity/claim/source ref fails
+closure or its snapshot differs from the fact layer.
 
 ## Unified Graph IR
 
@@ -213,5 +268,15 @@ The Business Knowledge validation gate remains responsible for semantic facts:
 - temporal and freshness rules;
 - manifest, graph, search, review-pack and full HTML link integrity.
 
+Validation additionally checks Topic ↔ coverage ↔ Review Pack one-to-one
+closure, article claim/source anchors, all search URL/fragment targets,
+search-index/search-data parity, projection snapshot digests, evidence-backed
+N/A, and L4 expert-gate evidence. Missing coverage is blocked; valid knowledge
+below its target is `partial`.
+
 Rendering a polished page cannot turn an unverified claim into verified
 knowledge or an incomplete topic into L3 Review Ready.
+
+The HTML renderer consumes existing fact/Graph foundations only. It does not
+modify Business Map, add a database, vector index, GraphRAG, SaaS, scheduler or
+Agent runtime.

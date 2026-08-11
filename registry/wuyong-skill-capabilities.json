@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-11T04:42:08Z",
+  "generated_at": "2026-08-11T06:13:55Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -141,10 +141,10 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:1a9e41b6d19d38b07d4bd1c3cd572e5cf961c342dbc3bae26c8183604419a2e6",
+      "source_hash": "sha256:710263990ea3caa493329b9695a5aac36b68bc72121fb64f6d10130c15f74507",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.0.0",
+      "version": "1.1.0",
       "wizard_branches": [
         "business-knowledge"
       ]

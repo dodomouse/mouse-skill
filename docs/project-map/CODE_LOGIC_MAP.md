@@ -297,14 +297,18 @@ token 变体均 fail closed。两者的静态候选不是完成证据；外部�
 需 review 时保持 review-required/未验证。领域自然语言触发由 route engine 的复合谓词决定，
 普通 Direct 任务不会加载两者。
 
-Business Knowledge 是严格后继流：每个 `discover|status|plan|research|update|render|validate|run`
+Business Knowledge 是严格后继流：每个 `discover|status|plan|next-research|research|update|render|validate|run`
 动作先从调用时 `Path.cwd()` 或显式 `--business-map-root` 解析并验证 Business Map；显式无效、默认
 缺失或多候选分别 fail closed，且缺失时不创建输出、不启动联网。它只读 Business Map，将实体和缺口
-投影为研究主题；`research/update/run` 必须使用真实 Web/Search，并沿 Research Question Tree 建立
-Source→Claim→Knowledge provenance、冲突/时态/新鲜度和 coverage-driven L0–L4 readiness。结构化
-JSON/JSONL/`wuyong-graph-ir/v1` 是事实层，Review Pack 与可离线重建的静态 HTML 是派生层；研究只
-产生 Business Map adoption proposal，不直接回写 Business Map。普通 README、单文件 bug、格式化或
-重构不触发该领域路由。
+按 review relevance 分成 standalone Topic、supporting entity 与 excluded，再按显式 conceptual key/
+关系合并 Topic 并复用 Business Map hierarchy 建立 navigation taxonomy。`plan` 只规划；
+`next-research/update/run` 根据 coverage、conflict、freshness 与 current-sensitive claim 返回紧凑 Host
+research packet；Host 使用真实 Web/Search 后，`research` 沿具体 Question/Query evolution 建立
+Source→Claim→Synthesis provenance，并重复 gap/research 轮次直到 target、关键 support/conflict 和
+material-review diminishing-return stop rule 同时满足。结构化 JSON/JSONL/`wuyong-graph-ir/v1` 是事实层；
+带 authority classification 的 Review Pack 与可离线重建的 Knowledge Article HTML 是派生层。L3 保持
+确定性 Review Ready，L4 另经 Expert Depth gate；研究只产生 Business Map adoption proposal，不直接回写
+Business Map。普通 README、单文件 bug、格式化或重构不触发该领域路由。
 
 ## Registry、安装与生成
 

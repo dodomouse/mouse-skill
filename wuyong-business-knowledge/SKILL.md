@@ -83,6 +83,10 @@ Create/build the Business Map first or specify --business-map-root.
 - 研究以 coverage/readiness/critical gaps/conflicts 和 diminishing return 停止，不按字数、网页数、source 数或固定轮数停止。
 - Web 只允许 search/read/fetch；不登录、不支付、不提交表单、不执行生产 mutation、不下载可执行文件。
 
+Topic 是稳定的“研究与 Review 决策单元”，不是 Business Map node 的机械副本。多个节点若共享同一领域规则、失败边界和验收判断，应以稳定 `canonical_topic_key` 合并到一个 Topic，并完整保留 `business_map_node_refs`；只有会改变 Review 结论的语义差异才拆分。Topic taxonomy 可包含 review subject、cross-cutting rule、standard/profile 与 supporting context，必须保留 extension role/type，不能把 unknown type 丢弃。按 `--topic` 局部规划时，未选但仍存在于 Business Map 的 Topic 不得被标为 orphan。
+
+研究轮次由 gap 驱动。每轮保存实际 query/source/claim 增量，并生成结构化 `next_research`：剩余 gap、下一问题、query family、所需 source tier、触发原因和停止判断。`broad → focused → gap-filling` 是可重复模式，不是固定三轮。Synthesis 只能从已闭包 Claim 形成：每条事实性文章陈述、rule、invariant、failure、edge case、compatibility 和 acceptance 都必须可追到 claim id，再追到 opened source；计划文本、模型摘要或 HTML prose 不得越过 Claim 层成为知识。
+
 ## Review readiness 与事实层
 
 执行 `plan|validate|render` 时按需完整读取 [review-readiness-contract.md](references/review-readiness-contract.md)。
@@ -91,8 +95,12 @@ Create/build the Business Map first or specify --business-map-root.
 - Knowledge Level 为 L0 Unknown、L1 Glossary、L2 Engineering Context、L3 Review Ready、L4 Domain Expert Reference。
 - L3 要求总体 coverage 至少 80%，且 business rules、failure modes、edge cases、testing/acceptance 均为 2，无 critical gap 与 unresolved critical conflict；否则 `review_ready=false`。
 - JSON/JSONL/Graph IR 是唯一事实层，HTML 是可删除、可全量重建的派生投影。人工补充只进入 `data/manual-notes.jsonl` 并标为 Human Note。
-- 每个 L2/L3 Topic 必须回答 “Why It Matters to Code Review”，指出技术上成立但业务上错误的实现。
+- 每个 L2/L3/L4 Topic 必须回答 “Why It Matters to Code Review”，指出技术上成立但业务上错误的实现。
 - `review/review-pack.json` 按 Business Map entity 输出 rules、invariants、failure modes、edge cases、compatibility、acceptance、critical gaps 和 source refs。
+
+Coverage 的适用性与分数分离。维度只有经证据支持并记录 rationale/claim refs 才能标 `not_applicable`；N/A 不计分母，但不得用来掩盖 unknown。critical 维度的 N/A 必须说明为什么对应业务规则、失败、边界或验收在该 Topic 中确实不存在，以及未来什么变化会使它重新适用。`industry_reference` 对 L3 是可选背景，不得因缺少竞品资料否决已经满足核心 Review 合同的 Topic。
+
+L4 不是“十维全为 2”的自动别名。它还要求专家级版本/时序覆盖、互操作或差异分析、规范事实的 primary evidence、关键非规范事实的独立佐证、冲突收敛和足以审查实现与测试的 acceptance 深度；未满足时最高保持 L3。Review Pack 是 Agent 的权威消费入口，但仍是事实层和 `coverage.json` 的确定性派生物：其 readiness、critical gaps 和 claim/source refs 必须与同一 snapshot 完全一致，不能自行补事实或升级状态。
 
 静态站点的数据与页面合同按需读取 [html-data-contract.md](references/html-data-contract.md)。生成站点必须离线可读、支持 file://、全文搜索、键盘导航、打印、窄屏、Reading/Review Mode、统一 Topic 页面、Domain 页面、review 汇总和 coverage/gaps/conflicts/freshness/sources 报告。
 
@@ -102,7 +110,7 @@ Create/build the Business Map first or specify --business-map-root.
 
 ## 原子发布与增量更新
 
-研究和 render 先写 staging，完成结构验证后原子发布。manifest 记录 schema、Business Map digest、entity digests、owned generated files、research time 和 source freshness。第二次运行只研究 new entity、changed entity、stale knowledge、unresolved gap/conflict；HTML 允许全量重建。失败不得留下半写 data 或 index。
+研究和 render 先写完整 staging，完成结构验证后按整批 snapshot 原子发布。manifest 记录 schema、Business Map digest、topic input/entity digests、source version/content digests、owned generated files、research time 和 source freshness。第二次运行只研究 new/changed topic input、stale/refresh-required knowledge、未达 target 的 gap、unresolved conflict 与明确请求的 refresh；保留未被新 evidence 明确 supersede 的 verified knowledge。source version/digest 首次变化必须阻止依赖 Topic 的 L3/L4；后续对相同 version/digest 的 opened evidence 完成复核后才可清除 `refresh_required`。HTML 允许全量重建。失败不得留下新旧混合 data、Graph、Review Pack、search 或 manifest。
 
 ## 交付与验证
 
