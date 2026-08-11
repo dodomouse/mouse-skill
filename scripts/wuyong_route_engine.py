@@ -254,15 +254,37 @@ CODE_MAP_TERMS = (
 )
 BUSINESS_MAP_TERMS = (
     "wuyong-business-map",
-    "业务知识库",
-    "业务知识",
-    "背景知识",
+    "业务地图",
+    "业务知识图谱",
+    "知识库治理",
+    "维护业务知识库",
+    "公开资料入库",
+    "刷新目标业务知识库",
+    "刷新业务知识库",
+    "source registry",
+    "claim map",
     "business map",
-    "business knowledge",
+)
+BUSINESS_KNOWLEDGE_TERMS = (
+    "研究业务背景知识",
+    "联网补充业务知识",
+    "联网补充业务背景知识",
+    "建立业务知识库",
+    "建立业务背景知识库",
+    "完善业务背景知识",
+    "从 business map 扩展行业知识",
+    "research business background knowledge",
+    "research external domain knowledge",
+    "build a business background knowledge base",
+    "expand industry knowledge from business map",
+    "research domain knowledge from business map",
 )
 EXPLICIT_CODE_MAP_RE = re.compile(r"(?<![\w-])\$wuyong-code-map\b", re.IGNORECASE)
 EXPLICIT_BUSINESS_MAP_RE = re.compile(
     r"(?<![\w-])\$wuyong-business-map\b", re.IGNORECASE
+)
+EXPLICIT_BUSINESS_KNOWLEDGE_RE = re.compile(
+    r"(?<![\w-])\$wuyong-business-knowledge\b", re.IGNORECASE
 )
 CODE_MAP_NEGATIVE_RE = re.compile(
     r"(?:不需要|无需|不要|不用|跳过|without)\s*"
@@ -274,6 +296,37 @@ BUSINESS_MAP_NEGATIVE_RE = re.compile(
     r"(?:建立|生成|使用|加载|调用)?\s*"
     r"(?:业务地图|业务知识库|业务知识|知识库治理|business\s+map|business\s+knowledge)",
     re.IGNORECASE,
+)
+BUSINESS_KNOWLEDGE_NEGATIVE_RE = re.compile(
+    r"(?:不需要|无需|不要|不用|跳过|without|do\s+not)\s*"
+    r"(?:研究|建立|生成|使用|加载|调用|补充|完善)?\s*"
+    r"(?:业务背景知识(?:库)?|外部领域知识|business\s+(?:background|domain)\s+knowledge)",
+    re.IGNORECASE,
+)
+BUSINESS_KNOWLEDGE_ORDINARY_TASK_TERMS = (
+    "修改 readme",
+    "改 readme",
+    "修改文档",
+    "改文档",
+    "单文件 bug",
+    "单文件bug",
+    "格式化",
+    "普通代码重构",
+    "普通重构",
+    "fix readme",
+    "edit readme",
+    "format this file",
+    "single-file bug",
+)
+BUSINESS_KNOWLEDGE_RESEARCH_MARKERS = (
+    "研究",
+    "联网",
+    "从 business map",
+    "外部领域知识",
+    "行业资料",
+    "research",
+    "web search",
+    "external domain knowledge",
 )
 FRONTEND_SOURCE_SUBJECT_TERMS = (
     "前端项目",
@@ -581,6 +634,10 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
     selected: list[str] = []
     explicit_code_map = bool(EXPLICIT_CODE_MAP_RE.search(joined))
     explicit_business_map = bool(EXPLICIT_BUSINESS_MAP_RE.search(joined))
+    explicit_business_knowledge = bool(EXPLICIT_BUSINESS_KNOWLEDGE_RE.search(joined))
+    internal_business_knowledge_modifier = (
+        (task_intent or "").strip().casefold() == "business-knowledge"
+    )
     code_map_composite = _contains_any(
         joined, FRONTEND_SOURCE_SUBJECT_TERMS
     ) and _contains_any(joined, SOURCE_STRUCTURE_EVIDENCE_TERMS)
@@ -590,6 +647,20 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
     frontend_business_composite = _contains_any(
         joined, FRONTEND_BUSINESS_SUBJECT_TERMS
     ) and _contains_any(joined, BUSINESS_BEHAVIOR_TERMS)
+    business_knowledge_composite = _contains_any(
+        joined, ("business map", "业务地图")
+    ) and _contains_any(
+        joined,
+        (
+            "联网补充",
+            "扩展行业",
+            "业务背景知识",
+            "行业标准",
+            "失败模式",
+            "research domain knowledge",
+            "expand industry",
+        ),
+    )
 
     code_map_requested = _contains_any(joined, CODE_MAP_TERMS) or code_map_composite
     business_map_requested = (
@@ -597,14 +668,30 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
         or business_provenance_composite
         or frontend_business_composite
     )
+    business_knowledge_requested = (
+        _contains_any(joined, BUSINESS_KNOWLEDGE_TERMS)
+        or business_knowledge_composite
+        or internal_business_knowledge_modifier
+    )
+    ordinary_task_only = _contains_any(
+        joined, BUSINESS_KNOWLEDGE_ORDINARY_TASK_TERMS
+    ) and not _contains_any(joined, BUSINESS_KNOWLEDGE_RESEARCH_MARKERS)
     if explicit_code_map or (
         code_map_requested and not CODE_MAP_NEGATIVE_RE.search(joined)
     ):
         selected.append("wuyong-code-map")
     if explicit_business_map or (
-        business_map_requested and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
+        business_map_requested
+        and not business_knowledge_requested
+        and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
     ):
         selected.append("wuyong-business-map")
+    if explicit_business_knowledge or (
+        business_knowledge_requested
+        and not ordinary_task_only
+        and not BUSINESS_KNOWLEDGE_NEGATIVE_RE.search(joined)
+    ):
+        selected.append("wuyong-business-knowledge")
     return selected
 
 

@@ -19,6 +19,7 @@ PUBLIC_SKILLS = {
     "wuyong-task-resume",
     "wuyong-code-map",
     "wuyong-business-map",
+    "wuyong-business-knowledge",
     "wuyong-workflow-runtime",
 }
 INTERNAL_MODULE_SET = {

@@ -4,7 +4,7 @@ Machine-readable source of truth for repo-managed Codex-discoverable `wuyong-*` 
 
 ```json
 {
-  "discoverable_skill_count": 5,
+  "discoverable_skill_count": 6,
   "internal_module_registry": "wuyong-task-wizard/internal-modules/registry.json",
   "public_entry": "wuyong-task-wizard",
   "registry_scope": "discoverable_skills_only",
@@ -35,12 +35,18 @@ Machine-readable source of truth for repo-managed Codex-discoverable `wuyong-*` 
       "version": "0.8"
     },
     {
+      "description": "基于既有 Business Map 联网研究外部领域知识，以 Source→Claim→Knowledge 证据链生成 Review Pack 与离线 HTML Knowledge Site。",
+      "name": "wuyong-business-knowledge",
+      "path": "wuyong-business-knowledge",
+      "version": "1.0.0"
+    },
+    {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract，不接管普通 Direct Execution。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
       "version": "3.4"
     }
   ],
-  "updated_at": "2026-08-10"
+  "updated_at": "2026-08-11"
 }
 ```

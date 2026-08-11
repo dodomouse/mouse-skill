@@ -297,6 +297,15 @@ token 变体均 fail closed。两者的静态候选不是完成证据；外部�
 需 review 时保持 review-required/未验证。领域自然语言触发由 route engine 的复合谓词决定，
 普通 Direct 任务不会加载两者。
 
+Business Knowledge 是严格后继流：每个 `discover|status|plan|research|update|render|validate|run`
+动作先从调用时 `Path.cwd()` 或显式 `--business-map-root` 解析并验证 Business Map；显式无效、默认
+缺失或多候选分别 fail closed，且缺失时不创建输出、不启动联网。它只读 Business Map，将实体和缺口
+投影为研究主题；`research/update/run` 必须使用真实 Web/Search，并沿 Research Question Tree 建立
+Source→Claim→Knowledge provenance、冲突/时态/新鲜度和 coverage-driven L0–L4 readiness。结构化
+JSON/JSONL/`wuyong-graph-ir/v1` 是事实层，Review Pack 与可离线重建的静态 HTML 是派生层；研究只
+产生 Business Map adoption proposal，不直接回写 Business Map。普通 README、单文件 bug、格式化或
+重构不触发该领域路由。
+
 ## Registry、安装与生成
 
 ```text
@@ -305,7 +314,7 @@ internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
-生成脚本只投影事实，不反向发明版本、数量或路径。安装器仅安装 5 个 discoverable Skill；
+生成脚本只投影事实，不反向发明版本、数量或路径。安装器仅安装 6 个 discoverable Skill；
 被删除 alias 只在集中 legacy normalization 数据中转换，不加载旧目录或增加生命周期。
 根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
 capability `.source` sidecar，避免第二个手工事实源。

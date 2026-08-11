@@ -17,6 +17,7 @@ PUBLIC_SKILLS = {
     "wuyong-task-resume",
     "wuyong-code-map",
     "wuyong-business-map",
+    "wuyong-business-knowledge",
     "wuyong-workflow-runtime",
 }
 LEGACY_CASES = {
@@ -129,7 +130,11 @@ def check_domain_route_cases(
     trigger_cases: dict[str, Any],
     problems: list[str],
 ) -> None:
-    if name not in {"wuyong-code-map", "wuyong-business-map"}:
+    if name not in {
+        "wuyong-code-map",
+        "wuyong-business-map",
+        "wuyong-business-knowledge",
+    }:
         return
     for expected_match, case_key in ((True, "should_trigger"), (False, "should_not_trigger")):
         values = trigger_cases.get(case_key)

@@ -16,6 +16,10 @@ CANONICAL_TARGETS = {
     "wuyong-task-wizard": ("task-wizard", None),
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map"),
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map"),
+    "wuyong-business-knowledge": (
+        "task-wizard+route_modifier=business-knowledge",
+        "business-knowledge",
+    ),
     "wuyong-task-resume": ("task-wizard+route_modifier=project-resume", "project-resume"),
     "wuyong-workflow-runtime": ("task-wizard+route_modifier=workflow-runtime", "workflow-runtime"),
 }

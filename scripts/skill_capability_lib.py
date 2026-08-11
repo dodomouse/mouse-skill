@@ -54,6 +54,7 @@ DISCOVERABLE_CONTRACTS = {
     "wuyong-task-resume": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
     "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
     "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
+    "wuyong-business-knowledge": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
     "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
 }
 
@@ -841,6 +842,11 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
             "python3 test/test_autonomous_loop_runtime.py",
             "python3 test/test_autonomous_workflow_bridge.py",
             "python3 wuyong-workflow-runtime/scripts/workflow_orchestrator.py validate-contract --contract wuyong-workflow-runtime/selftests/sample-workflow-contract.json --format json",
+        ]
+
+    if str(item.get("name") or "") == "wuyong-business-knowledge":
+        return [
+            f"python3 {path_value}/scripts/business_knowledge_selftest.py",
         ]
 
     if str(item.get("name") or "") == "wuyong-chrome-access":

@@ -32,6 +32,13 @@ EXPECTED = {
         True,
         "task-wizard+route_modifier=business-map",
     ),
+    "wuyong-business-knowledge": (
+        False,
+        True,
+        False,
+        True,
+        "task-wizard+route_modifier=business-knowledge",
+    ),
     "wuyong-workflow-runtime": (
         False,
         True,
@@ -83,7 +90,7 @@ def main() -> int:
         for failure in failures:
             print(f"FAIL: {failure}")
         return 1
-    print("PASS: five discoverable skills and one Wizard lifecycle are exact")
+    print("PASS: six discoverable skills and one Wizard lifecycle are exact")
     return 0
 
 

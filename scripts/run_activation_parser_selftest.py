@@ -20,6 +20,10 @@ CANONICAL_TARGETS = {
         "task-wizard+route_modifier=business-map",
         ["business-map"],
     ),
+    "wuyong-business-knowledge": (
+        "task-wizard+route_modifier=business-knowledge",
+        ["business-knowledge"],
+    ),
     "wuyong-task-resume": (
         "task-wizard+route_modifier=project-resume",
         ["project-resume"],

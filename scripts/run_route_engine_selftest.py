@@ -199,12 +199,51 @@ def main() -> int:
             ["wuyong-business-map"],
         ),
         (
+            "explicit business-knowledge priority",
+            "$wuyong-business-knowledge 研究当前项目的外部领域知识。",
+            ["wuyong-business-knowledge"],
+        ),
+        (
+            "business-knowledge natural intent",
+            "从 Business Map 扩展行业知识，为后续业务正确性审查建立证据库。",
+            ["wuyong-business-knowledge"],
+        ),
+        (
+            "business-knowledge path mention does not activate research",
+            "修复 wuyong-business-knowledge/scripts/business_knowledge_selftest.py 的单元测试。",
+            [],
+        ),
+        (
+            "business-knowledge research intent",
+            "联网补充业务知识，并建立业务背景知识库。",
+            ["wuyong-business-knowledge"],
+        ),
+        (
+            "ordinary knowledge wording does not trigger research",
+            "修改 README 里的业务知识说明。",
+            [],
+        ),
+        (
+            "ordinary README wording mentioning knowledge construction does not trigger research",
+            "修改 README，补充如何建立业务知识库的说明。",
+            [],
+        ),
+        (
             "ordinary direct zero-load",
             "修改 README 中的一个错别字。",
             [],
         ),
     ):
         assert_discoverable_skills(problems, label, text, expected)
+
+    expect(
+        problems,
+        "business-knowledge task intent",
+        engine.decide_route(task_intent="business-knowledge").get(
+            "optional_discoverable_skills"
+        ),
+        ["wuyong-business-knowledge"],
+    )
 
     review_policy = json.loads(
         engine.INDEPENDENT_REVIEW_POLICY_PATH.read_text(encoding="utf-8")

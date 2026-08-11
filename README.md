@@ -30,7 +30,7 @@ $wuyong-task-resume [<task_id>]
 
 <!-- GENERATED PROJECTION: wuyong-skill-versions.md + wuyong-task-wizard/internal-modules/registry.json. -->
 
-公开可发现 Skill 共 5 个：
+公开可发现 Skill 共 6 个：
 
 | Skill | 角色 |
 | --- | --- |
@@ -38,9 +38,25 @@ $wuyong-task-resume [<task_id>]
 | `wuyong-task-resume` | 只读 canonical snapshot 恢复别名 |
 | `wuyong-code-map` | 可复算代码图谱、影响和测试候选 |
 | `wuyong-business-map` | source/claim/ontology/业务图谱治理 |
+| `wuyong-business-knowledge` | 基于 Business Map 的外部领域研究、Review Pack 与离线 HTML Knowledge Site |
 | `wuyong-workflow-runtime` | 按需 Managed Workflow、CAS、恢复和 reconciliation |
 
-Code Map、Business Map 和 Workflow Runtime 保留 discoverable，是为了 Codex 在未加载 Wizard 上下文时仍能可靠发现其确定性领域能力；文档和普通用户路径仍是 Wizard-first，它们不会随普通任务启动加载。
+Code Map、Business Map、Business Knowledge 和 Workflow Runtime 保留 discoverable，是为了 Codex 在未加载 Wizard 上下文时仍能可靠发现其确定性领域能力；文档和普通用户路径仍是 Wizard-first，它们不会随普通任务启动加载。三类地图/知识职责严格分开：Code Map 是实现事实，Business Map 是项目业务事实，Business Knowledge 是外部领域事实；Business Knowledge 强依赖已有 Business Map，并保持其只读。
+
+最简单的业务背景知识研究方式：
+
+```text
+cd <project>
+$wuyong-business-knowledge
+```
+
+若 `<project>/.business-map` 有效会自动使用，并默认生成 `./business-knowledge/`；也可显式指定：
+
+```text
+$wuyong-business-knowledge \
+  --business-map-root ./custom-business-map \
+  --output-root ./docs/business-knowledge
+```
 
 注册内部 Module 共 8 个：
 
@@ -92,7 +108,7 @@ Managed Workflow admission 后的 project-local snapshot/context/artifact 写入
 
 ## 安装
 
-仓库根安装器从 `wuyong-skill-versions.md` 读取公开 Registry，只安装登记的 5 个 Skill，并清理明确 retired 的旧公开 facade：
+仓库根安装器从 `wuyong-skill-versions.md` 读取公开 Registry，只安装登记的 6 个 Skill，并清理明确 retired 的旧公开 facade：
 
 ```powershell
 pwsh -File install.ps1

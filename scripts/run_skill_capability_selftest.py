@@ -437,6 +437,7 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
         "wuyong-task-resume": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
         "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
         "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
+        "wuyong-business-knowledge": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
         "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
     }
     expected = {

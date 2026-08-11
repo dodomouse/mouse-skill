@@ -35,6 +35,13 @@ PUBLIC_TERMS = {
         "ontology",
         "frontend",
     ),
+    "wuyong-business-knowledge": (
+        "Business Map",
+        "Source → Claim",
+        "L3 Review Ready",
+        "static offline HTML",
+        "Review Pack",
+    ),
     "wuyong-workflow-runtime": (
         "Managed Workflow",
         "failure fingerprint",
@@ -96,6 +103,11 @@ class SkillFunctionContractTests(unittest.TestCase):
                 )
                 for marker in markers:
                     self.assertIn(marker.casefold(), text.casefold())
+                capability = json.loads(
+                    (root / "skill.capability.json").read_text(encoding="utf-8")
+                )
+                self.assertTrue(capability["skill"].get("discoverable"))
+                self.assertFalse(capability["routing"].get("public_menu_visible"))
 
     def test_registered_internal_capabilities_have_function_contracts(self) -> None:
         registry = json.loads(

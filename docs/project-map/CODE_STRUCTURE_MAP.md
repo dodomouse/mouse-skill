@@ -21,6 +21,7 @@ flowchart TD
     W --> P[Policy Enforcer]
     W --> CM[wuyong-code-map]
     W --> BM[wuyong-business-map]
+    BM --> BK[wuyong-business-knowledge]
     W --> CA[Chrome Access]
     W --> DD[Diagram Designer]
     W --> TI[Task Init]
@@ -29,6 +30,7 @@ flowchart TD
     PUB --> R
     PUB --> CM
     PUB --> BM
+    PUB --> BK
     PUB --> WR
     IREG[internal-modules/registry.json] --> TC
     IREG --> AP
@@ -41,7 +43,7 @@ flowchart TD
 | 区域 | 当前职责 | 权威性 |
 | --- | --- | --- |
 | `README.md`、`AGENTS.md` | AI 导航、仓库级规则和唯一入口 | 现行规范 |
-| 根级 `wuyong-*/` | 5 个 discoverable Skill 源码 | Skill 实现源 |
+| 根级 `wuyong-*/` | 6 个 discoverable Skill 源码 | Skill 实现源 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
 | `wuyong-task-wizard/internal-runtime/` | Scope drift、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；persistent Decision Gate 已删除 |
@@ -57,17 +59,18 @@ flowchart TD
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
 HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context index 或自动加载生命周期。
 
-## Discoverable Skills（5）
+## Discoverable Skills（6）
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.6 | 唯一公开任务生命周期入口；Direct 支持自适应、零持久化 temporary delegation |
+| `wuyong-task-wizard` | 4.7 | 唯一公开任务生命周期入口；Direct 支持自适应、零持久化 temporary delegation |
 | `wuyong-task-resume` | 0.4 | project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.3 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
 | `wuyong-business-map` | 0.8 | source/claim/ontology、时态身份、跨域 Graph IR adapter 和业务语义治理 |
+| `wuyong-business-knowledge` | 1.0.0 | 只读消费 Business Map，治理外部 Source→Claim→Knowledge、Review Pack 与离线 HTML Knowledge Site |
 | `wuyong-workflow-runtime` | 3.4 | admission 后的持久化、恢复、并发与有界恢复 |
 
-后三个领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务
+领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务
 启动加载。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 
 ## Registered Internal Modules（8）
@@ -98,7 +101,7 @@ wuyong-task-wizard/internal-runtime/
   verification/
 ```
 
-`graph-ir/` 是 Code Map 与 Business Map 共用的、未注册的内部 library：
+`graph-ir/` 是 Code Map 与 Business Map 共用、并由 Business Knowledge 直接复用的未注册内部 library：
 `unified_graph_ir.py` 是唯一实现，`unified-graph-ir-v1.schema.json` 固定机器合同。两个 Map 的
 domain adapter 通过 path-anchored loader 消费它；该目录不是 public Skill、Module 或 route，也没有
 手工维护的 deployed mirror。Evidence 分离跨 revision 稳定的 source identity 与具体 observation
@@ -144,7 +147,9 @@ guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断�
     -> Managed: admission -> Workflow Runtime
        -> Task Context / Artifact Provenance / internal runtime packages
     -> explicit/high-risk: Policy / Chrome / Diagram / Init / Maintenance
-    -> domain intent: Code Map / Business Map
+    -> domain intent: Code Map / Business Map / Business Knowledge
+
+Business Map -> Business Knowledge（只读依赖） -> Review Pack / static HTML projection
 
 wuyong-skill-versions.md -> discoverable Skill / VERSION -> installer
 internal-modules/registry.json -> lazy internal modules

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WIZARD_ROOT = ROOT / "wuyong-task-wizard"
 
 PUBLIC_SKILLS = {
+    "wuyong-business-knowledge",
     "wuyong-business-map",
     "wuyong-code-map",
     "wuyong-task-resume",
@@ -196,6 +197,11 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
             if path.is_dir() and (path / "SKILL.md").is_file()
         }
         self.assertEqual(public_dirs, PUBLIC_SKILLS)
+        for name in PUBLIC_SKILLS:
+            with self.subTest(skill=name):
+                capability = load_json(ROOT / name / "skill.capability.json")
+                self.assertTrue(capability["skill"]["discoverable"])
+                self.assertFalse(capability["routing"]["public_menu_visible"])
 
         registry = load_json(WIZARD_ROOT / "internal-modules" / "registry.json")
         registered = {

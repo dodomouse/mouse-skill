@@ -47,6 +47,7 @@ RETIRED_MODULES = {
 }
 EXPECTED_PUBLIC = {
     "wuyong-business-map",
+    "wuyong-business-knowledge",
     "wuyong-code-map",
     "wuyong-task-resume",
     "wuyong-task-wizard",

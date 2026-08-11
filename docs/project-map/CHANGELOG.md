@@ -22,6 +22,21 @@
 
 ## 变更
 
+### 2026-08-11 — Business Knowledge Skill
+
+- change_scope:
+  - 新增 discoverable `wuyong-business-knowledge` 1.0.0；它强依赖并只读消费既有 Business Map，把外部领域知识与 Project Business Truth、Implementation Truth 分层。
+  - 建立 coverage-driven Source→Claim→Knowledge 事实链、L0–L4/L3 Review Ready gate、conflict/temporal/freshness、Review Pack，以及由 JSON/JSONL/`wuyong-graph-ir/v1` 重建的离线 HTML Knowledge Site。
+  - 路由支持显式 `$wuyong-business-knowledge`，自动触发仅覆盖研究业务背景知识、联网补充业务知识和从 Business Map 扩展行业知识等明确意图；普通工程任务保持零加载。
+- map_impact:
+  - `CODE_STRUCTURE_MAP.md` 增加第 6 个 discoverable Skill 及 Business Map→Business Knowledge 只读依赖。
+  - `CODE_LOGIC_MAP.md` 增加 Business Map resolve/validate、真实 Web research、provenance、结构化事实层到 HTML/Review Pack 的派生流。
+  - `BUSINESS_FUNCTION_MAP.md` 增加外部领域证据与业务正确性 Review 能力，并明确不复制 Map、不修改 Graph core。
+- exclusions:
+  - 未新增 Graph DB、embedding/vector database、GraphRAG、SaaS、Scheduler 或 Agent Runtime；未修改统一 Graph IR core；研究只输出 Business Map adoption proposal。
+- verification:
+  - 见 `reports/business-knowledge-skill/final-report.md`。
+
 ### 2026-08-10 — Real Parallel Execution Evidence & Spawn Decision Patch
 
 - change_scope:

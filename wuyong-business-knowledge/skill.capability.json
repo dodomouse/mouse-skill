@@ -1,0 +1,210 @@
+{
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-08-11T04:42:08Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:1a9e41b6d19d38b07d4bd1c3cd572e5cf961c342dbc3bae26c8183604419a2e6",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-business-knowledge/README.md": "sha256:de302d9ef326d15df8e0645b31a443208e7e8b30bcc0aa9d7794cb0b5b3e0994",
+        "wuyong-business-knowledge/SKILL.md": "sha256:77c9ac700cc15a9b2026bd65aded0c74f1a6a5e42ef89dcbe53034d009c1e23d",
+        "wuyong-business-knowledge/VERSION": "sha256:59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03",
+        "wuyong-business-knowledge/references/html-data-contract.md": "sha256:84a71f94a724d26fd3e6e5e9b9bc5142fa3de5fdd3a133b6810a79434b50d8d2",
+        "wuyong-business-knowledge/references/research-contract.md": "sha256:10b65fbec0ba08157c1fb675ef9211d5b5686c413eed2a1e49accb23bd9a9034",
+        "wuyong-business-knowledge/references/review-readiness-contract.md": "sha256:4c0851d14c0eba357564966eae04034adf406d2402886824feb75f82ac52ac52",
+        "wuyong-business-knowledge/scripts/business_knowledge.py": "sha256:7f8b256ef9ccbdcca0dadda631a54d73f0b96ea01ea3cd2511a4dab745890866",
+        "wuyong-business-knowledge/scripts/business_knowledge_core.py": "sha256:4576dbec2e4f1c162ec4f20cb442c732a047e2cbe49f813940746c73af559f8c",
+        "wuyong-business-knowledge/scripts/business_knowledge_selftest.py": "sha256:8d0d991a2d35f7d61c795d1b10262111ac0bb9f9287f53a9a9c8f3de02ffc4aa",
+        "wuyong-business-knowledge/scripts/install.ps1": "sha256:e8f681ac657adf64e05f7f3bafd7a27093986f68f1ae3953b935207d7a74c561",
+        "wuyong-business-knowledge/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
+        "wuyong-business-knowledge/scripts/linux/install.sh": "sha256:2da230d4508130d28bc81ec2e178f05234b134a37780cbf623fdd7234af1a916",
+        "wuyong-business-knowledge/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-business-knowledge/scripts/macos/install.sh": "sha256:2da230d4508130d28bc81ec2e178f05234b134a37780cbf623fdd7234af1a916",
+        "wuyong-business-knowledge/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-business-knowledge/scripts/self-test.ps1": "sha256:40aa00d7456ee0fbe2a81e0681883b597845d8a3ff36df9566659e8777a43bb5",
+        "wuyong-business-knowledge/scripts/self-test.sh": "sha256:7a45c907fead56184e9bcb1a351f3651de76ade74fa50637cbc133b21bc80d2c",
+        "wuyong-business-knowledge/scripts/site_renderer.py": "sha256:f29df369f9595005d21dda37483605d43c021bae342be87fda8330395234ada9",
+        "wuyong-business-knowledge/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
+        "wuyong-business-knowledge/scripts/windows/self-test.ps1": "sha256:bcb4345f122019d297039839d227efd9c1a09dd80b2bbf56cad6c90992ec55e9"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities.py"
+  },
+  "notes": {
+    "human_summary": "以现有 Business Map 为强前置，研究 External Domain Knowledge，建立 Source→Claim provenance、Review Ready coverage、离线 HTML 与 Review Pack。",
+    "manual_review_required": true,
+    "unknowns": [
+      "多个同等可信 Business Map root 必须由下一次调用显式选择",
+      "无法从 primary source 解决的 critical conflict 会阻止 L3"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "create or mutate Business Map",
+      "use model memory or search snippet as verified evidence",
+      "login, payment, form submission or production mutation",
+      "download executable files",
+      "mirror complete copyrighted pages by default",
+      "create Graph DB, embedding/vector database, GraphRAG, SaaS, Scheduler, complex Agent Runtime or second Graph infrastructure",
+      "modify Graph IR core",
+      "force push"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "public-read-search-fetch-only",
+    "raw_evidence_policy": "proposal-only",
+    "reads": [
+      "read-only Business Map under the current cwd or explicit path",
+      "public web standards, protocols, official docs, papers and engineering sources",
+      "existing business-knowledge fact layer and manifest"
+    ],
+    "requires_user_confirmation": [
+      "repository-external output root not named by the current user",
+      "private/login/paid/restricted source access",
+      "commit or push not already requested by the current user"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "current-project business-knowledge output root",
+      "explicit output root named by the current user",
+      "Business Map adoption proposals without Business Map mutation"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-business-knowledge",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=business-knowledge",
+      "reason": "Explicit calls normalize into the Wizard lifecycle while preserving the Business Map dependency and evidence contract.",
+      "syntax": [
+        "$wuyong-business-knowledge <instruction>",
+        "$wuyong-task-wizard $wuyong-business-knowledge <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [
+      "wuyong-business-knowledge/references/html-data-contract.md",
+      "wuyong-business-knowledge/references/research-contract.md",
+      "wuyong-business-knowledge/references/review-readiness-contract.md"
+    ],
+    "selftests": [
+      "wuyong-business-knowledge/scripts/linux/self-test.sh",
+      "wuyong-business-knowledge/scripts/macos/self-test.sh",
+      "wuyong-business-knowledge/scripts/self-test.ps1",
+      "wuyong-business-knowledge/scripts/self-test.sh",
+      "wuyong-business-knowledge/scripts/windows/self-test.ps1",
+      "wuyong-business-knowledge/selftests/README.md"
+    ],
+    "templates": [],
+    "wizard_branches": [
+      "business-knowledge"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-business-map",
+      "wuyong-code-map",
+      "wuyong-task-wizard"
+    ],
+    "conflicting_skills": [
+      "unsourced encyclopedia generation",
+      "direct Business Map mutation",
+      "second graph infrastructure"
+    ],
+    "intent_signatures": [
+      "$wuyong-business-knowledge",
+      "研究业务背景知识",
+      "联网补充业务知识",
+      "建立业务知识库",
+      "完善业务背景知识",
+      "从 Business Map 扩展行业知识",
+      "research domain knowledge from Business Map"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "项目没有现有 Business Map",
+      "普通 README、单文件 Bug、格式化或普通代码重构",
+      "只需要维护项目声称的业务事实或实现事实，应分别使用 Business Map 或 Code Map",
+      "没有真实 Web 能力却要求生成外部 verified knowledge"
+    ],
+    "when_to_use": [
+      "已有 Business Map，需要联网研究外部标准、协议、官方文档、论文和行业工程资料以支撑 business-correctness review",
+      "需要从 Business Map 识别知识缺口并生成 evidence-backed HTML Knowledge Site 或 Review Pack",
+      "从业务角度审查实现但现有领域知识未达到 L3 Review Ready"
+    ]
+  },
+  "schema_version": "1.1",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-business-knowledge",
+    "path": "wuyong-business-knowledge",
+    "public_entry": false,
+    "role": "evidence-knowledge",
+    "source_of_truth": {
+      "skill_md": "wuyong-business-knowledge/SKILL.md",
+      "version_file": "wuyong-business-knowledge/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "1.0.0"
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-business-knowledge/scripts/business_knowledge_selftest.py"
+    ],
+    "covered_by": [
+      "python3 wuyong-business-knowledge/scripts/business_knowledge_selftest.py",
+      "python3 scripts/validate_skills.py",
+      "python3 scripts/validate_skill_capabilities.py",
+      "python3 scripts/build_skill_capability_registry.py --check"
+    ],
+    "required_files": [
+      "wuyong-business-knowledge/README.md",
+      "wuyong-business-knowledge/SKILL.md",
+      "wuyong-business-knowledge/VERSION",
+      "wuyong-business-knowledge/skill.capability.json"
+    ],
+    "required_markers": [
+      "business_map_required: true",
+      "Source → Claim → Knowledge Entity → HTML",
+      "L3 Review Ready",
+      "web_research_unavailable",
+      "business_map_ambiguous"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "修复 README 中的错别字",
+        "格式化这个 Python 文件",
+        "修复普通单文件 bug",
+        "没有 Business Map，凭记忆写一篇行业百科"
+      ],
+      "should_trigger": [
+        "从已有 Business Map 联网补充业务背景知识并生成 review pack",
+        "研究业务背景知识，建立带来源的离线 HTML 知识库",
+        "从 Business Map 扩展行业标准和失败模式"
+      ]
+    }
+  }
+}

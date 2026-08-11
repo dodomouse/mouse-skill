@@ -3,7 +3,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-10T08:10:07Z",
+  "generated_at": "2026-08-11T04:42:08Z",
   "schema_version": "1.1",
   "skills": [
     {
@@ -29,7 +29,7 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:bb110a1627bb08cc39386c8ea96ecfba7bd517ae2121b2e6a3ff55732565e100",
+      "source_hash": "sha256:6047dab270351239d41633cbce1c47f0775fe8b9042e27b0433aab28f3bde7c7",
       "sync_status": "PASS",
       "uses_git": true,
       "version": "4.7",
@@ -118,6 +118,36 @@
       "uses_git": false,
       "version": "0.8",
       "wizard_branches": []
+    },
+    {
+      "activation_priority": "likely",
+      "capability_path": "wuyong-business-knowledge/skill.capability.json",
+      "direct_activation_allowed": true,
+      "discoverable": true,
+      "may_access_credentials": false,
+      "may_access_network": true,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-business-knowledge",
+      "normalization_target": "task-wizard+route_modifier=business-knowledge",
+      "path": "wuyong-business-knowledge",
+      "public_entry": false,
+      "public_modifier": false,
+      "requires_user_confirmation": [
+        "repository-external output root not named by the current user",
+        "private/login/paid/restricted source access",
+        "commit or push not already requested by the current user"
+      ],
+      "risk_level": "medium",
+      "role": "evidence-knowledge",
+      "runs_commands": true,
+      "source_hash": "sha256:1a9e41b6d19d38b07d4bd1c3cd572e5cf961c342dbc3bae26c8183604419a2e6",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "1.0.0",
+      "wizard_branches": [
+        "business-knowledge"
+      ]
     },
     {
       "activation_priority": "conditional",

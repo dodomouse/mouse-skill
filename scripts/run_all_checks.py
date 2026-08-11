@@ -452,6 +452,14 @@ BUSINESS_MAP_FUNCTION_CONTRACT_SELFTEST = CheckSpec(
 
 )
 
+BUSINESS_KNOWLEDGE_SELFTEST = CheckSpec(
+
+    "business-knowledge-selftest",
+
+    [sys.executable, "wuyong-business-knowledge/scripts/business_knowledge_selftest.py"],
+
+)
+
 AISKILL_EFFECTIVENESS_METRICS_SELFTEST = CheckSpec(
 
     "aiskill-effectiveness-metrics-selftest",
@@ -2079,6 +2087,7 @@ CODE_MAP_CHECKS: tuple[CheckLike, ...] = (
     CODE_MAP_STATIC_GRAPH_BUILDER_SELFTEST,
     CODE_MAP_REVIEW_UPDATE_DIFF_SELFTEST,
     CODE_MAP_FULL_FLOW_SELFTEST,
+    BUSINESS_KNOWLEDGE_SELFTEST,
     (
         "business-map-consolidated-intake-selftest",
         [sys.executable, "wuyong-business-map/scripts/consolidated_intake_selftest.py"],

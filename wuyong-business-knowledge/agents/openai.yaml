@@ -1,0 +1,4 @@
+interface:
+  display_name: "Wuyong Business Knowledge"
+  short_description: "Build evidence-backed review knowledge from Business Map"
+default_prompt: "Use $wuyong-business-knowledge to research review-relevant domain knowledge from the current project Business Map."

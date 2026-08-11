@@ -12,7 +12,7 @@ Registry、源码、schema 和测试为准。
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、每任务持久化、公开 route
 菜单、自动知识沉淀、PR 创建或任何 force push。
 
-## 公开能力（5）
+## 公开能力（6）
 
 | ID | 用户能力 | 公开入口 | 默认加载 |
 | --- | --- | --- | --- |
@@ -20,9 +20,10 @@ Registry、源码、schema 和测试为准。
 | `F02` | 恢复当前工程已持久化任务 | `wuyong-task-resume` | 仅显式恢复 |
 | `F03` | 建立/查询可复算代码地图 | `wuyong-code-map` | 仅领域意图 |
 | `F04` | 治理业务知识、外部资料和前端业务语义 | `wuyong-business-map` | 仅领域意图 |
-| `F05` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
+| `F05` | 从 Business Map 研究外部领域知识，生成业务正确性 Review Pack 与离线 Knowledge Site | `wuyong-business-knowledge` | 仅显式或明确研究意图 |
+| `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
 
-Wizard 是唯一任务生命周期入口。Code Map、Business Map、Workflow Runtime 仅因 Codex 领域
+Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Knowledge、Workflow Runtime 仅因 Codex 领域
 触发可靠性保持 discoverable，不构成用户菜单。旧 habit/loop/check-version 名称只无状态
 归一化到当前 Wizard 能力，不安装或加载旧 Skill。
 
@@ -128,12 +129,22 @@ review-required adoption 与 vendor token 变体均 fail closed；静态候选�
 缺失的最小 source registry、ontology 与 graph manifest；分析请求仍可 proposal。两者只由显式
 调用或领域复合触发词 lazy-load，普通 Direct 不加载。
 
-两个 Map 共享内部 `wuyong-graph-ir/v1` 关系投影，但不新增公开入口。Code Map 可将 legacy 图谱和
+Business Knowledge 不复制 Business Map 或 Code Map。它把 Project Business Truth（Business Map）
+作为强制只读前置，联网补充 External Domain Knowledge，并以 Source→Claim→Knowledge provenance、
+10 维 Coverage Matrix、冲突/时态/新鲜度和 L0–L4 合同判断知识能否用于业务正确性 Review。L3 只有
+business rules、failure modes、edge cases、testing/acceptance 等关键维度均有 review-usable evidence，
+且没有 critical gap/conflict 时才成立。输出默认位于调用时 cwd 的 `business-knowledge/`：JSON/JSONL
+与统一 Graph IR 是事实源，静态 HTML 是可离线浏览、搜索并切换 Reading/Review Mode 的主要人类界面，
+`review/review-pack.json` 为后续 Agent Review 提供规则、不变量、失败模式、边界与验收。研究结论只
+生成 Business Map adoption proposal，不直接修改 Business Map；没有有效 Business Map 或真实 Web
+能力时 fail closed，不使用模型记忆伪造 Evidence。
+
+两个 Map 共享内部 `wuyong-graph-ir/v1` 关系投影，Business Knowledge 直接复用该合同且不修改 Graph core。Code Map 可将 legacy 图谱和
 Python AST/regex candidate 适配为稳定实体；Business Map 保留 Source/Claim/ontology 事实链，同时投影
 identity、alias、same_as、conflict、temporal/supersession，并以 evidence-backed bridge 连接业务行为、
 Feature、Business Object、UI/Device 与 Code/API/DB/Test 节点。Graph IR 是离线 JSON/JSONL + SQLite
 索引和 deterministic query 的可重建交换层，不替代领域事实源，也不包含 GraphRAG、embedding 或外部
-Graph DB。普通 Direct 小任务不加载 Code Map、Business Map 或 Graph IR。
+Graph DB。普通 Direct 小任务不加载 Code Map、Business Map、Business Knowledge 或 Graph IR。
 显式 Business `canonical_key` 是跨 revision entity identity 来源；legacy ID 改名只改变兼容投影，
 不改变 stable node/alias/relation identity。相同 namespace/type/canonical key 的多条 legacy 主张
 确定性冲突而非 last-write-wins。Evidence source 与具体 observation 分离，增量 revision 可同批加入
@@ -168,7 +179,9 @@ artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动
 | Workflow State | Workflow Runtime | work units、recovery、reconciliation、ownership |
 | Artifact Manifest | Artifact Provenance | 安全路径、anchored identity、hash、size、secret scan 与 evidence/source digest links |
 | Code Graph | Code Map | 节点、边、证据、置信度、影响/行为查询 |
-| Business Knowledge | Business Map | source、claim、ontology、adoption、gap |
+| Project Business Truth | Business Map | 项目声称的 Product/Feature/Behavior/Scenario/source/claim/ontology |
+| External Domain Knowledge | Business Knowledge | 来源分级、claim、规则、不变量、失败/边界、验收、冲突、时态与 freshness |
+| Review Knowledge Pack | Business Knowledge | 按 Business Map entity 查询的业务正确性审查输入；由结构化事实层生成 |
 | Unified Graph Projection | 两个 domain adapter + 内部 Graph IR | 稳定 identity、时态关系、evidence exchange 与跨域查询；无事实/完成权限 |
 | Legacy Normalization | Wizard | telemetry-free alias 到 preference/modifier 的无状态转换 |
 
@@ -194,4 +207,4 @@ integrity 和 source/claim provenance 均必须由确定性实现或外部 adapt
 ## 更新触发器
 
 公开入口、discoverable 数量、用户场景、内部能力边界、成功/失败状态、持久化与恢复语义、
-Code/Business Map 归属、外部适配或重要验证缺口变化时，同一提交更新本文件和 CHANGELOG。
+Code/Business Map/Business Knowledge 归属、外部适配或重要验证缺口变化时，同一提交更新本文件和 CHANGELOG。
