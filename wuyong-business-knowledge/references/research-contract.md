@@ -8,7 +8,8 @@
 4. Source governance
 5. Claim synthesis、冲突与时序
 6. 增量与停止条件
-7. 安全与 foundation 边界
+7. 命令执行与知识状态
+8. 安全与 foundation 边界
 
 ## 输入与优先级
 
@@ -20,9 +21,9 @@
 
 ## Topic consolidation 与 taxonomy
 
-Topic 是稳定的 research/review subject，不是 Business Map node 的逐节点镜像。规划器先建立 node ↔ Topic linkage，再按未来 Review 决策合并：共享相同定义、规则、失败边界、兼容性与验收判断的 node 使用一个 `canonical_topic_key`；仅当差异会改变实现或测试判断时拆分。合并后的 Topic 必须保留全部 `business_map_node_refs`、aliases、输入 node/edge digest 和 consolidation rationale，不能丢失 provenance。
+Topic 是稳定的 research/review subject，不是 Business Map node 的逐节点镜像。规划器先建立 node ↔ Topic linkage；自动 N:1 合并只接受显式稳定 conceptual identity（且标记为 explicit）、`same_topic|knowledge_topic|conceptual_group|same_as` 等明确等价关系，或关系语义允许的 supporting → standalone 归属。`namespace + normalized label` 只能作为 display slug、candidate hint 或 fallback local key，不能成为 cross-node consolidation authority。合并后的 Topic 必须保留全部 `business_map_node_refs`、aliases、输入 node/edge digest 和 consolidation rationale，不能丢失 provenance。
 
-Topic role 至少可表达 `review_subject|cross_cutting_rule|standard_profile|supporting_context`；domain 与 role 是可扩展 taxonomy，不得把 extension role/type 强制归入固定白名单。supporting/background Topic 只有在知识会改变 Review 结论时才升级研究优先级。Topic title、页面或目录不是 identity；稳定 identity 来自 canonical key 与 Business Map linkage。
+Topic role 至少可表达 `review_subject|cross_cutting_rule|standard_profile|supporting_context`；domain 与 role 是可扩展 taxonomy，不得把 extension role/type 强制归入固定白名单。supporting/background Topic 只有在知识会改变 Review 结论时才升级研究优先级。Topic title、页面或目录不是 identity。显式 conceptual identity 优先作为稳定 canonical identity；否则 identity 至少绑定 Business Map stable node identity 与 namespace，使同一 node 稳定而不同同名 node 不合并。node rename 只有在显式 conceptual identity 不变时保证跨 revision Topic ID 不变，不得通过 label heuristic 猜测 rename。
 
 局部 `--topic` 只限制本轮 plan/research scope。未被选择、但输入 digest 仍存在的 Topic 保持原状态；只有完整 Business Map snapshot 证明所有 linked node 已移除时才标 `business_map_orphaned=true`。合并/拆分产生 identity 迁移时保留 predecessor/successor linkage，不静默复制 verified claims。
 
@@ -62,7 +63,7 @@ stop_if: []
 
 `data/sources.jsonl` 至少保存 source_id、url、title、publisher、source_type、tier、language、published_at、updated_at、retrieved_at、version、standard_id、topics、status/fetch_status、content_digest、document_family、notes。
 
-相同 canonical URL 去重；同 publisher 或 document family 不算独立 corroboration。current standard/product/API/regulation/version 必须检索当前官方资料并记录 retrieved_at/version。
+相同 canonical URL 去重；canonicalization 只移除明确营销 tracking 参数（`utm_*`、`fbclid`、`gclid`、`mc_cid`、`mc_eid`、`ref_src`）。通用 `ref` 以及 `version|v|revision|rev|branch|lang|language|locale|profile|document|id` 等可能改变资源身份的参数必须保留，因此仅 `ref` 不同的 Source 不得错误去重。同 publisher 或 document family 不算独立 corroboration。current standard/product/API/regulation/version 必须检索当前官方资料并记录 retrieved_at/version。
 
 ## Claim synthesis、冲突与时序
 
@@ -70,7 +71,7 @@ stop_if: []
 
 claim type 至少支持 definition、domain_model、business_rule、invariant、standard_requirement、input_output、failure_mode、edge_case、compatibility、test_requirement、acceptance_rule、industry_reference、limitation、risk。
 
-含 MUST/SHOULD/required/forbidden/protocol invariant/legal/standard requirement 的 normative claim，缺少 Tier A 时只能 candidate。Tier D-only claim 不能 normative verified。Industry behavior 固定 `claim_type=industry_reference,normative=false`。
+含 MUST/SHOULD/SHALL/required/forbidden/prohibited 以及中文“必须/应当/不得/禁止/严禁/不允许/不可/要求”等规范措辞的 normative claim，缺少 Tier A 时只能 candidate。单字“应/不应”只在保守的词句边界成立时识别，不得把“对应/响应/适应”等普通词误判为 normative。Tier D-only claim 不能 normative verified。Industry behavior 固定 `claim_type=industry_reference,normative=false`；包含厂商引用的“必须”等措辞也不自动升级为领域规范，真正的 normative Claim 应另行抽取为 `standard_requirement|business_rule` 并闭包到 Tier A。
 
 `normative` 是由 claim type、statement 与 source semantics 推导的保护属性，不能通过输入 `normative=false` 降级。Tier D 只提供 lead/symptom；除明确标为 anecdotal industry reference 外，Tier D 不单独把任何 review rule、failure expectation、edge behavior 或 acceptance 升为 verified。规范性 Claim 必须闭包到至少一个 Tier A opened source。
 
@@ -96,6 +97,10 @@ source version/digest 首次变化时，将 source、依赖 Claim 和 Topic 标�
 只有 high-priority topics 达 target、无 critical gap/conflict、critical claims source support 足够，且新一轮不增加 material review knowledge 时停止。Source 数量本身不是指标。
 
 停止按 Topic 记录，project stop 还要求所有 critical/high Topic 无 active `next_research`。N/A 必须经过 applicability audit，不能算作“研究过”。
+
+## 命令执行与知识状态
+
+CLI exit code 只表示 command execution success/failure，JSON `status` 表示 knowledge lifecycle。`pass|research_required|partial` 返回 0；`blocked|invalid|failed` 以及未知硬错误返回 2。`next-research` 或 `update` 返回 `research_required` 表示下一轮 gap 已生成、等待 Host 执行 Web research 后 ingest，是正常 continuation；覆盖尚未达到 target 的 `partial` 也是非错误状态。Business Map 缺失/歧义、invalid data、无效 Web evidence、输出边界等硬阻断继续 non-zero。
 
 ## 安全与 foundation 边界
 

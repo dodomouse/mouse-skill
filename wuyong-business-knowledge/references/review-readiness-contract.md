@@ -48,6 +48,8 @@ Source id、claim topic_id/source_ids、knowledge claim/source refs、relationsh
 
 Review Pack 是 Agent 执行业务正确性审查的权威消费接口；Agent 不应从 HTML、plan unknown 或自由文本摘要猜测规则。但 Pack 仍是结构化事实、Claim registry 与 `coverage.json` 的确定性 projection，不是第二事实源：critical gaps 只能来自当前 coverage，verification/readiness 不能自行升级，所有条目必须 claim/source closure。Pack 与 coverage/manifest snapshot 不一致时 validation blocked，不得使用旧 Pack Review。
 
+规范性 authority 对中英文一视同仁：verified 的“必须/应当/不得/禁止”等 normative Claim 同样必须闭包到 Tier A，caller 的 `normative=false` 不能绕过。`industry_reference` 即使描述厂商自己的规范措辞也固定为非规范背景，不得进入 L3 normative authority；如需主张领域规则，必须另行抽取正确 claim type 并提供 Tier A。
+
 每个 L2/L3/L4 Topic 保存 evidence-linked `why_it_matters_to_code_review`，说明普通技术 Review 看不出的业务错误。Failure Mode、Edge Case 与 Acceptance 至少保存 id/claim_id、condition、expected_behavior、severity、source_refs、review_impact 和 test_coverage；缺少结构化字段只能作为 basic/candidate，不能让相关维度得 2。Acceptance 输出可执行 checklist，并区分正常、empty、duplicate、disconnect/reconnect、timeout、multi-interface/version mismatch 等适用场景，而不是固定模板冒充 coverage。
 
 ## Quality metrics
@@ -59,3 +61,5 @@ Review Pack 是 Agent 执行业务正确性审查的权威消费接口；Agent �
 Topic 保存 last_researched_at、source_latest_checked_at、knowledge_freshness=`current|aging|stale|unknown|refresh_required`。政策按 source kind/version volatility 区分，不能只用固定 30 天。source version/content digest 改变时，source 及其依赖 Claim/Topic 标 refresh_required，且不得保持 L3/L4；只有下一次对相同 version/digest 的 opened evidence 完成 Claim 复核后才可恢复 current。
 
 更新时比较 Business Map manifest、canonical Topic input/entity digests、existing manifest、source version/content digests、contract version、coverage/next-research gaps 和 conflicts。只追加/刷新 new/changed/stale/refresh-required/unresolved topic；保留未被新 evidence 明确 supersede 的 verified knowledge。局部 `--topic` 不改变未选 Topic 的 ownership/orphan 状态。HTML 可以全量重建，但永远不是 fact source。
+
+Coverage/readiness 状态与 CLI execution outcome 分离。`research_required` 和 `partial` 表示知识生命周期尚在继续但命令成功，exit code 为 0；只有 `blocked|invalid|failed` 等硬错误为 non-zero。任何非错误 exit code 都不能自行把 Topic 升级到 L3/L4，readiness 仍完全由上述 deterministic gates 判定。

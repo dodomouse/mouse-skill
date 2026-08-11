@@ -65,13 +65,21 @@ REQUIRED_DATA_FILES = (
     "research-queries.jsonl", "research-rounds.jsonl", "topic-synthesis.jsonl",
 )
 NORMATIVE_LANGUAGE = re.compile(
-    r"\b(?:must(?:\s+not)?|should(?:\s+not)?|shall(?:\s+not)?|required|forbidden|prohibited)\b",
+    r"(?:"
+    r"\b(?:must(?:\s+not)?|should(?:\s+not)?|shall(?:\s+not)?|required|forbidden|prohibited)\b"
+    r"|必须|应当|不得|禁止|严禁|不可|不允许|要求|应该"
+    # A bare 应 is ambiguous inside ordinary words such as 对应、响应、适应、
+    # 供应、效应 and 反应.  Recognize it only as a modal immediately before a
+    # conservative set of rule predicates; the unambiguous forms above do not
+    # need this contextual guard.
+    r"|(?<![对响适供效反])(?:不应|应)(?=(?:被|由|按|依|为|以|予以|支持|提供|保持|确保|避免|使用|采用|允许|拒绝|返回|执行|满足|符合|遵循|具备|能够|显示|记录|处理|验证|检查|发生|包含|超过|低于|高于|小于|大于|等于|及时|自动|仅|不))"
+    r")",
     re.IGNORECASE,
 )
 LEVEL_RANK = {"L0": 0, "L1": 1, "L2": 2, "L3": 3, "L4": 4}
 SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 TRACKING_QUERY_KEYS = {
-    "fbclid", "gclid", "mc_cid", "mc_eid", "ref", "ref_src",
+    "fbclid", "gclid", "mc_cid", "mc_eid", "ref_src",
     "utm_campaign", "utm_content", "utm_medium", "utm_source", "utm_term",
 }
 EXPERT_DEPTH_KEYS = (
@@ -81,6 +89,9 @@ EXPERT_DEPTH_KEYS = (
 QUERY_TYPES = {
     "discovery", "official_standard", "standard_section", "engineering_explanation",
     "failure_mode", "edge_case", "testing", "compatibility", "version", "industry_reference",
+}
+TOPIC_EQUIVALENCE_RELATION_TYPES = {
+    "same_topic", "knowledge_topic", "conceptual_group", "same_as",
 }
 
 
@@ -423,14 +434,21 @@ def _slug(value: str) -> str:
     return cleaned or hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
 
 
-def _node_identity(node: Mapping[str, Any], label: str) -> tuple[str, bool]:
+def _node_identity(node: Mapping[str, Any], node_id: str) -> tuple[str, bool]:
     identity = node.get("business_identity") if isinstance(node.get("business_identity"), dict) else {}
     explicit = (
         node.get("knowledge_topic_key") or node.get("topic_canonical_key")
         or node.get("conceptual_key") or identity.get("canonical_key")
     )
     namespace = str(node.get("namespace") or identity.get("namespace") or "business")
-    return f"{_slug(namespace)}:{_slug(str(explicit or label))}", bool(explicit)
+    if explicit:
+        return f"{_slug(namespace)}:{_slug(str(explicit))}", True
+    # The normalized label remains useful for display/search, but it is not
+    # evidence that two Business Map nodes represent the same concept.  Bind a
+    # fallback topic identity to the stable map node id instead.
+    node_identity = f"{namespace}\0{node_id}"
+    node_hash = hashlib.sha256(node_identity.encode("utf-8")).hexdigest()[:12]
+    return f"{_slug(namespace)}:business-map-node:{_slug(node_id)}-{node_hash}", False
 
 
 def _priority(node_type: str, node: Mapping[str, Any]) -> str:
@@ -505,7 +523,7 @@ def load_map_entities(root: Path) -> list[dict[str, Any]]:
         node_type = str(node.get("type") or "Unknown")
         label = str(node.get("label") or node.get("name") or node_id)
         priority = _priority(node_type, node)
-        canonical_key, identity_explicit = _node_identity(node, label)
+        canonical_key, identity_explicit = _node_identity(node, node_id)
         entities.append({
             "entity_id": node_id, "type": node_type, "label": label,
             "priority": priority, "source_digest": digest(node), "business_map_node": node,
@@ -592,7 +610,21 @@ def _question_tree(title: str, context: str, gaps: Iterable[str]) -> tuple[dict[
 
 
 def _research_topic(group: list[Mapping[str, Any]], domain: str, taxonomy_origin: str) -> dict[str, Any]:
-    standalone = next((item for item in group if item.get("research_role") == "standalone_topic"), group[0])
+    standalone_candidates = [
+        item for item in group if item.get("research_role") == "standalone_topic"
+    ] or group
+    # Explicit equivalence relations may join multiple standalone nodes whose
+    # local keys differ. An explicit conceptual identity is stronger than a
+    # fallback node-local identity; within each class, lexical selection keeps
+    # the public Topic identity independent of input node order.
+    standalone = min(
+        standalone_candidates,
+        key=lambda item: (
+            not bool(item.get("canonical_identity_explicit")),
+            str(item.get("canonical_key") or ""),
+            str(item.get("entity_id") or ""),
+        ),
+    )
     priority = min((str(item["priority"]) for item in group), key=lambda value: ("critical", "high", "normal", "background").index(value))
     target = "L3" if priority in {"critical", "high"} else ("L2" if priority == "normal" else "L1")
     context_parts: list[str] = []
@@ -650,6 +682,8 @@ def plan(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str
     identity_owner: dict[str, str] = {}
     for entity in entities:
         entity_id, identity = str(entity["entity_id"]), str(entity["canonical_key"])
+        if not entity["canonical_identity_explicit"]:
+            continue
         if identity in identity_owner:
             union(entity_id, identity_owner[identity])
         else:
@@ -659,7 +693,7 @@ def plan(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str
         source, target = edge["source_id"], edge["target_id"]
         if source not in by_id or target not in by_id:
             continue
-        if any(token in relation for token in ("same_topic", "knowledge_topic", "conceptual_group")) or relation == "same_as":
+        if relation in TOPIC_EQUIVALENCE_RELATION_TYPES:
             union(source, target)
         elif relation in {"part_of", "belongs_to", "supports"} and by_id[source]["research_role"] == "supporting_entity" and by_id[target]["research_role"] == "standalone_topic":
             union(source, target)
@@ -690,8 +724,7 @@ def plan(resolution: Resolution, *, topic_filter: str | None = None) -> dict[str
     existing_rows = read_jsonl(resolution.output_root / "data/research-topics.jsonl")
     existing = {item.get("topic_id"): item for item in existing_rows}
     existing_by_identity = {
-        str(item.get("canonical_key") or f"business:{_slug(str(item.get('title') or ''))}"): item
-        for item in existing_rows
+        str(item["canonical_key"]): item for item in existing_rows if item.get("canonical_key")
     }
     existing_by_ref = {
         str(ref): item for item in existing_rows for ref in item.get("business_map_node_refs", [])
@@ -991,7 +1024,14 @@ def _validate_claims(claims: list[dict[str, Any]], source_by_id: Mapping[str, Ma
         tiers = {str(source_by_id[sid].get("tier")) for sid in refs}
         # Normative semantics are derived from the claim, never trusted from a
         # caller-controlled boolean that could downgrade a MUST/SHOULD rule.
-        normative = ctype == "standard_requirement" or bool(NORMATIVE_LANGUAGE.search(str(claim.get("statement") or "")))
+        # Industry examples may quote vendor-specific MUST/必须 wording, but
+        # that does not turn the example into domain-wide normative authority.
+        # All other claim types derive semantics from their statement, so a
+        # caller-provided normative=false cannot downgrade a real rule.
+        normative = False if ctype == "industry_reference" else (
+            ctype == "standard_requirement"
+            or bool(NORMATIVE_LANGUAGE.search(str(claim.get("statement") or "")))
+        )
         claim["normative"] = normative
         verified = str(claim.get("verification_status") or "candidate") == "verified"
         if str(claim.get("verification_status") or "candidate") not in {"verified", "candidate", "unverified", "contradicted", "superseded"}:
@@ -1001,8 +1041,6 @@ def _validate_claims(claims: list[dict[str, Any]], source_by_id: Mapping[str, Ma
         if verified and tiers == {"D"}:
             errors.append(f"{cid}: Tier D-only evidence cannot promote a claim to verified")
         if ctype == "industry_reference":
-            if normative:
-                errors.append(f"{cid}: normative language cannot be classified as industry_reference")
             claim["normative"] = False
         claim.setdefault("observed_at", now())
         claim.setdefault("confidence", "medium")

@@ -13,6 +13,12 @@ import business_knowledge_core as core
 
 
 ACTIONS = ("discover", "status", "plan", "next-research", "research", "update", "update-research", "render", "validate", "run")
+SUCCESSFUL_EXECUTION_STATUSES = frozenset({"pass", "research_required", "partial"})
+
+
+def exit_code_for_status(status: object) -> int:
+    """Map knowledge lifecycle status to command execution success."""
+    return 0 if isinstance(status, str) and status in SUCCESSFUL_EXECUTION_STATUSES else 2
 
 
 class JsonParser(argparse.ArgumentParser):
@@ -78,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         result = {"status": "blocked", "reason": "invalid_data", "message": str(exc)}
     print(core.stable_json(result), end="")
-    return 0 if result.get("status") == "pass" else 2
+    return exit_code_for_status(result.get("status"))
 
 
 if __name__ == "__main__":

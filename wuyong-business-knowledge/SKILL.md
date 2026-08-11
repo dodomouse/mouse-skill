@@ -71,19 +71,21 @@ Create/build the Business Map first or specify --business-map-root.
 
 公共参数至少支持 `--business-map-root`、`--output-root`、`--format json`、`--topic`、`--refresh`。研究由当前强模型原生使用 Host Web 工具执行；脚本只固化输入输出、验证和 readiness 合同，不伪造浏览能力。
 
+CLI exit code 只表示命令是否正常执行，不表示知识是否已经达到目标：`pass|research_required|partial` 返回 0，`blocked|invalid|failed` 及未知硬错误返回 2。`research_required` 是 `plan → next-research → Host Web research → ingest/update` 多轮生命周期的正常 continuation；`partial` 是合法但未达到 target 的知识状态。知识生命周期以 JSON `status` 表达，不能把知识未完成混同为程序失败。
+
 ## Research 与 evidence 合同
 
 执行 `plan|research|update` 时按需完整读取 [research-contract.md](references/research-contract.md)。硬规则：
 
 - 先从 Business Map entity 推导 Knowledge Gap，再展开 `Entity → Dimension → Question → Query Family`；不得使用一个万能 query。
 - research/update 缺少真实 Web 能力时返回 `blocked/web_research_unavailable`。模型记忆与搜索结果 snippet 不能成为 verified external evidence。
-- Source 分 Tier A/B/C/D；规范性 Claim 原则上必须有 Tier A，Tier D 只能发现线索或症状。行业/竞品行为必须为非规范 `industry_reference`。
+- Source 分 Tier A/B/C/D；英文及中文“必须/应当/不得/禁止”等规范性 Claim 原则上必须有 Tier A，且不能因 caller 传入 `normative=false` 而降级；“对应/响应”等词中的单个“应”不得误判。Tier D 只能发现线索或症状。行业/竞品行为必须为非规范 `industry_reference`，即使陈述引用厂商的规范措辞也不能冒充领域规范。
 - 保持 `Source → Claim → Knowledge Entity → HTML`。verified claim 必须闭包到已打开的真实 source；重要非标准事实尽量由两个独立可靠 publisher 佐证，单源必须显式标记。
 - 冲突不得静默择一；保存版本、vendor、observed/valid/superseded 时序。critical unresolved conflict 阻止 L3。
 - 研究以 coverage/readiness/critical gaps/conflicts 和 diminishing return 停止，不按字数、网页数、source 数或固定轮数停止。
 - Web 只允许 search/read/fetch；不登录、不支付、不提交表单、不执行生产 mutation、不下载可执行文件。
 
-Topic 是稳定的“研究与 Review 决策单元”，不是 Business Map node 的机械副本。多个节点若共享同一领域规则、失败边界和验收判断，应以稳定 `canonical_topic_key` 合并到一个 Topic，并完整保留 `business_map_node_refs`；只有会改变 Review 结论的语义差异才拆分。Topic taxonomy 可包含 review subject、cross-cutting rule、standard/profile 与 supporting context，必须保留 extension role/type，不能把 unknown type 丢弃。按 `--topic` 局部规划时，未选但仍存在于 Business Map 的 Topic 不得被标为 orphan。
+Topic 是稳定的“研究与 Review 决策单元”，不是 Business Map node 的机械副本。N:1 合并必须有显式稳定 conceptual identity、`same_topic|knowledge_topic|conceptual_group|same_as` 等明确等价关系，或语义明确的 supporting → standalone 归属关系；相同 label 及其 fallback local key 只能作为显示/candidate hint，不能证明等价。无显式 identity 时 Topic identity 绑定 Business Map stable node identity 与 namespace，因此同一 node 稳定、不同同名 node 不合并；node rename 只有在显式 conceptual identity 不变时保证 Topic ID 不变。合并后完整保留 `business_map_node_refs`。Topic taxonomy 可包含 review subject、cross-cutting rule、standard/profile 与 supporting context，必须保留 extension role/type，不能把 unknown type 丢弃。按 `--topic` 局部规划时，未选但仍存在于 Business Map 的 Topic 不得被标为 orphan。
 
 研究轮次由 gap 驱动。每轮保存实际 query/source/claim 增量，并生成结构化 `next_research`：剩余 gap、下一问题、query family、所需 source tier、触发原因和停止判断。`broad → focused → gap-filling` 是可重复模式，不是固定三轮。Synthesis 只能从已闭包 Claim 形成：每条事实性文章陈述、rule、invariant、failure、edge case、compatibility 和 acceptance 都必须可追到 claim id，再追到 opened source；计划文本、模型摘要或 HTML prose 不得越过 Claim 层成为知识。
 

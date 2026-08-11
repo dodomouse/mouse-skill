@@ -224,6 +224,7 @@ def main() -> int:
         assert process.returncode != 0 and json.loads(process.stdout)["reason"] == "business_map_required"
         assert not (missing / "business-knowledge").exists()
         checks.append("missing-map-zero-write")
+        checks.append("blocked-nonzero-exit")
 
         # Canonical cwd default wins and output follows cwd, not skill location.
         default_project = base / "default"; default_project.mkdir(); default_map = make_map(default_project / ".business-map")
@@ -272,6 +273,231 @@ def main() -> int:
         assert (resolved.output_root / "manifest.json").is_file()
         checks.append("plan-fact-layer")
 
+        # A display label is only a local hint. Distinct stable Business Map
+        # nodes with no explicit conceptual identity remain distinct topics,
+        # even when their labels match exactly.
+        same_label_project = base / "same-label-distinct"; same_label_project.mkdir()
+        same_label_map = make_map(same_label_project / ".business-map")
+        write(same_label_map / "graph/nodes.jsonl", jsonl([
+            {
+                "id": "FEATURE-A", "type": "Feature", "label": "Configuration",
+                "research_role": "standalone_topic", "domain": "Module A",
+            },
+            {
+                "id": "FEATURE-B", "type": "Feature", "label": "Configuration",
+                "research_role": "standalone_topic", "domain": "Module B",
+            },
+        ]))
+        same_label_resolution = core.resolve_all(same_label_project, None, None)
+        same_label_plan = core.plan(same_label_resolution)
+        same_label_topics = core.read_jsonl(
+            same_label_resolution.output_root / "data/research-topics.jsonl"
+        )
+        same_label_entities = core.load_map_entities(same_label_map)
+        assert same_label_plan["topic_count"] == 2
+        assert len({item["topic_id"] for item in same_label_topics}) == 2
+        assert {item["domain"] for item in same_label_topics} == {"Module A", "Module B"}
+        assert not any(item["canonical_identity_explicit"] for item in same_label_entities)
+        checks.append("same-label-no-implicit-topic-merge")
+
+        # An explicit conceptual key remains valid N:1 consolidation evidence.
+        explicit_identity_project = base / "same-label-explicit-identity"
+        explicit_identity_project.mkdir()
+        explicit_identity_map = make_map(explicit_identity_project / ".business-map")
+        write(explicit_identity_map / "graph/nodes.jsonl", jsonl([
+            {
+                "id": "FEATURE-A", "type": "Feature", "label": "Configuration",
+                "research_role": "standalone_topic", "domain": "Module A",
+                "conceptual_key": "shared-configuration",
+            },
+            {
+                "id": "FEATURE-B", "type": "Feature", "label": "Configuration",
+                "research_role": "standalone_topic", "domain": "Module B",
+                "conceptual_key": "shared-configuration",
+            },
+        ]))
+        explicit_identity_resolution = core.resolve_all(explicit_identity_project, None, None)
+        explicit_identity_plan = core.plan(explicit_identity_resolution)
+        explicit_identity_topics = core.read_jsonl(
+            explicit_identity_resolution.output_root / "data/research-topics.jsonl"
+        )
+        assert explicit_identity_plan["topic_count"] == 1
+        assert explicit_identity_topics[0]["business_map_node_refs"] == ["FEATURE-A", "FEATURE-B"]
+        assert all(
+            item["canonical_identity_explicit"]
+            for item in core.load_map_entities(explicit_identity_map)
+        )
+        explicit_identity_topic_id = explicit_identity_topics[0]["topic_id"]
+        renamed_explicit_nodes = core.read_jsonl(explicit_identity_map / "graph/nodes.jsonl")
+        renamed_explicit_nodes[0]["id"] = "FEATURE-A-RENAMED"
+        write(explicit_identity_map / "graph/nodes.jsonl", jsonl(renamed_explicit_nodes))
+        core.plan(explicit_identity_resolution)
+        renamed_explicit_topic = core.read_jsonl(
+            explicit_identity_resolution.output_root / "data/research-topics.jsonl"
+        )[0]
+        assert renamed_explicit_topic["topic_id"] == explicit_identity_topic_id
+        assert renamed_explicit_topic["business_map_node_refs"] == ["FEATURE-A-RENAMED", "FEATURE-B"]
+        checks.append("explicit-identity-topic-merge")
+        checks.append("explicit-identity-rename-stability")
+
+        # Explicit conceptual-equivalence relationships are also valid merge
+        # evidence, independently of label equality.
+        explicit_relation_project = base / "explicit-topic-relation"
+        explicit_relation_project.mkdir()
+        explicit_relation_map = make_map(explicit_relation_project / ".business-map")
+        write(explicit_relation_map / "graph/nodes.jsonl", jsonl([
+            {
+                "id": "TOPIC-A", "type": "Feature", "label": "Configuration",
+                "research_role": "standalone_topic", "domain": "Module A",
+            },
+            {
+                "id": "TOPIC-B", "type": "Feature", "label": "Settings",
+                "research_role": "standalone_topic", "domain": "Module B",
+            },
+        ]))
+        write(explicit_relation_map / "graph/edges.jsonl", jsonl([
+            {"id": "SAME-AB", "from": "TOPIC-A", "to": "TOPIC-B", "type": "same_topic"},
+        ]))
+        explicit_relation_resolution = core.resolve_all(explicit_relation_project, None, None)
+        explicit_relation_plan = core.plan(explicit_relation_resolution)
+        explicit_relation_topics = core.read_jsonl(
+            explicit_relation_resolution.output_root / "data/research-topics.jsonl"
+        )
+        assert explicit_relation_plan["topic_count"] == 1
+        assert explicit_relation_topics[0]["business_map_node_refs"] == ["TOPIC-A", "TOPIC-B"]
+        checks.append("explicit-relation-topic-merge")
+
+        # Relation names are an exact semantic contract, not a substring
+        # heuristic. Negative or merely related relation types must not become
+        # conceptual-equivalence authority.
+        non_equivalence_project = base / "non-equivalence-relations"
+        non_equivalence_project.mkdir()
+        non_equivalence_map = make_map(non_equivalence_project / ".business-map")
+        write(non_equivalence_map / "graph/nodes.jsonl", jsonl([
+            {
+                "id": "NEG-A", "type": "Feature", "label": "Configuration",
+                "research_role": "standalone_topic",
+            },
+            {
+                "id": "NEG-B", "type": "Feature", "label": "Settings",
+                "research_role": "standalone_topic",
+            },
+            {
+                "id": "NEG-C", "type": "Feature", "label": "Preferences",
+                "research_role": "standalone_topic",
+            },
+        ]))
+        write(non_equivalence_map / "graph/edges.jsonl", jsonl([
+            {"id": "NOT-SAME", "from": "NEG-A", "to": "NEG-B", "type": "not_same_topic"},
+            {
+                "id": "RELATED-KNOWLEDGE", "from": "NEG-B", "to": "NEG-C",
+                "type": "related_to_knowledge_topic",
+            },
+        ]))
+        non_equivalence_resolution = core.resolve_all(non_equivalence_project, None, None)
+        non_equivalence_plan = core.plan(non_equivalence_resolution)
+        non_equivalence_topics = core.read_jsonl(
+            non_equivalence_resolution.output_root / "data/research-topics.jsonl"
+        )
+        assert non_equivalence_plan["topic_count"] == 3
+        assert len({item["topic_id"] for item in non_equivalence_topics}) == 3
+        checks.append("non-equivalence-relation-no-topic-merge")
+
+        # Reversing Business Map node order must not change the representative
+        # canonical identity selected for an explicit equivalence group.
+        reversed_relation_project = base / "explicit-topic-relation-reversed"
+        reversed_relation_project.mkdir()
+        reversed_relation_map = make_map(reversed_relation_project / ".business-map")
+        explicit_relation_nodes = core.read_jsonl(explicit_relation_map / "graph/nodes.jsonl")
+        write(reversed_relation_map / "graph/nodes.jsonl", jsonl(list(reversed(explicit_relation_nodes))))
+        write(reversed_relation_map / "graph/edges.jsonl", jsonl([
+            {"id": "SAME-AB", "from": "TOPIC-A", "to": "TOPIC-B", "type": "same_topic"},
+        ]))
+        reversed_relation_resolution = core.resolve_all(reversed_relation_project, None, None)
+        reversed_relation_plan = core.plan(reversed_relation_resolution)
+        reversed_relation_topics = core.read_jsonl(
+            reversed_relation_resolution.output_root / "data/research-topics.jsonl"
+        )
+        assert reversed_relation_plan["topic_count"] == 1
+        assert reversed_relation_topics[0]["canonical_key"] == explicit_relation_topics[0]["canonical_key"]
+        assert reversed_relation_topics[0]["topic_id"] == explicit_relation_topics[0]["topic_id"]
+        assert reversed_relation_topics[0]["title"] == explicit_relation_topics[0]["title"]
+        checks.append("explicit-relation-input-order-stability")
+
+        # Within an explicit relation group, a declared conceptual identity is
+        # the stable representative. A fallback member's map id and input order
+        # therefore cannot take over or perturb the public Topic identity.
+        mixed_identity_project = base / "mixed-explicit-fallback-relation"
+        mixed_identity_project.mkdir()
+        mixed_identity_map = make_map(mixed_identity_project / ".business-map")
+        mixed_explicit_node = {
+            "id": "ZZ-EXPLICIT", "type": "Feature", "label": "Stable Concept",
+            "research_role": "standalone_topic", "conceptual_key": "shared-stable",
+        }
+        mixed_fallback_node = {
+            "id": "AA-FALLBACK", "type": "Feature", "label": "Local Projection",
+            "research_role": "standalone_topic",
+        }
+        write(mixed_identity_map / "graph/nodes.jsonl", jsonl([
+            mixed_fallback_node, mixed_explicit_node,
+        ]))
+        write(mixed_identity_map / "graph/edges.jsonl", jsonl([
+            {"id": "MIXED-SAME", "from": "AA-FALLBACK", "to": "ZZ-EXPLICIT", "type": "same_topic"},
+        ]))
+        mixed_identity_resolution = core.resolve_all(mixed_identity_project, None, None)
+        mixed_identity_plan = core.plan(mixed_identity_resolution)
+        mixed_identity_topic = core.read_jsonl(
+            mixed_identity_resolution.output_root / "data/research-topics.jsonl"
+        )[0]
+        assert mixed_identity_plan["topic_count"] == 1
+        assert mixed_identity_topic["canonical_key"] == "business:shared-stable"
+        assert mixed_identity_topic["title"] == "Stable Concept"
+
+        renamed_mixed_project = base / "mixed-explicit-fallback-relation-renamed"
+        renamed_mixed_project.mkdir()
+        renamed_mixed_map = make_map(renamed_mixed_project / ".business-map")
+        renamed_fallback_node = {
+            **mixed_fallback_node, "id": "00-FALLBACK-RENAMED",
+        }
+        write(renamed_mixed_map / "graph/nodes.jsonl", jsonl([
+            mixed_explicit_node, renamed_fallback_node,
+        ]))
+        write(renamed_mixed_map / "graph/edges.jsonl", jsonl([
+            {
+                "id": "MIXED-SAME", "from": "00-FALLBACK-RENAMED",
+                "to": "ZZ-EXPLICIT", "type": "same_topic",
+            },
+        ]))
+        renamed_mixed_resolution = core.resolve_all(renamed_mixed_project, None, None)
+        renamed_mixed_plan = core.plan(renamed_mixed_resolution)
+        renamed_mixed_topic = core.read_jsonl(
+            renamed_mixed_resolution.output_root / "data/research-topics.jsonl"
+        )[0]
+        assert renamed_mixed_plan["topic_count"] == 1
+        assert renamed_mixed_topic["canonical_key"] == mixed_identity_topic["canonical_key"]
+        assert renamed_mixed_topic["topic_id"] == mixed_identity_topic["topic_id"]
+        assert renamed_mixed_topic["title"] == mixed_identity_topic["title"]
+        checks.append("mixed-explicit-fallback-representative-stability")
+
+        # Lifecycle continuation is command success even while knowledge still
+        # needs another research round.
+        next_research_process = subprocess.run(
+            [sys.executable, str(cli), "next-research", "--format", "json"],
+            cwd=explicit_relation_project, capture_output=True, text=True, check=False,
+        )
+        next_research_json = json.loads(next_research_process.stdout)
+        assert next_research_json["status"] == "research_required"
+        assert next_research_process.returncode == 0
+        checks.append("research-required-zero-exit")
+        update_process = subprocess.run(
+            [sys.executable, str(cli), "update", "--format", "json"],
+            cwd=explicit_relation_project, capture_output=True, text=True, check=False,
+        )
+        update_json = json.loads(update_process.stdout)
+        assert update_json["status"] == "research_required"
+        assert update_process.returncode == 0
+        checks.append("update-research-required-zero-exit")
+
         # A filtered plan preserves unselected map topics without orphaning them.
         nodes_path = default_map / "graph/nodes.jsonl"
         original_nodes = core.read_jsonl(nodes_path)
@@ -312,6 +538,107 @@ def main() -> int:
         assert any("Tier D-only" in item for item in core._validate_claims([tier_d_definition], {"SRC-A": tier_d}))
         checks.append("normative-tier-gate")
 
+        # Chinese normative semantics are derived from statement text and use
+        # the same Tier A authority gate as English MUST/SHALL claims.
+        tier_b = source("SRC-B")
+        tier_b.update({"tier": "B", "language": "zh"})
+        chinese_normative_claims = [
+            {
+                "claim_id": f"CLM-ZH-{index}", "topic_id": topics[0]["topic_id"],
+                "statement": statement, "claim_type": "business_rule",
+                "source_ids": ["SRC-B"], "verification_status": "verified",
+                "normative": False,
+            }
+            for index, statement in enumerate((
+                "设备必须支持自动发现。",
+                "设备不得使用重复的稳定标识。",
+                "用户应当能够看到错误状态。",
+                "生产环境禁止使用默认凭据。",
+            ), 1)
+        ]
+        chinese_normative_errors = core._validate_claims(
+            chinese_normative_claims, {"SRC-B": tier_b}
+        )
+        assert all(item["normative"] is True for item in chinese_normative_claims)
+        assert sum(
+            "verified normative claim requires a Tier A source" in item
+            for item in chinese_normative_errors
+        ) == len(chinese_normative_claims)
+        checks.append("chinese-normative-detection")
+
+        # A bare 应 inside an ordinary word is not a modal requirement. The
+        # complete modal 应该 remains normative independently of 响应.
+        chinese_descriptive_claims = [
+            {
+                "claim_id": f"CLM-ZH-DESC-{index}", "topic_id": topics[0]["topic_id"],
+                "statement": statement, "claim_type": "business_rule",
+                "source_ids": ["SRC-B"], "verification_status": "verified",
+                "normative": False,
+            }
+            for index, statement in enumerate((
+                "这是对应设备的配置页面。",
+                "系统响应保持稳定。",
+                "该策略适应不同网络环境。",
+            ), 1)
+        ]
+        assert core._validate_claims(chinese_descriptive_claims, {"SRC-B": tier_b}) == []
+        assert not any(item["normative"] for item in chinese_descriptive_claims)
+        chinese_should_claim = {
+            "claim_id": "CLM-ZH-SHOULD", "topic_id": topics[0]["topic_id"],
+            "statement": "系统响应应该保持稳定。", "claim_type": "business_rule",
+            "source_ids": ["SRC-B"], "verification_status": "verified",
+            "normative": False,
+        }
+        chinese_should_errors = core._validate_claims(
+            [chinese_should_claim], {"SRC-B": tier_b}
+        )
+        assert chinese_should_claim["normative"] is True
+        assert any(
+            "verified normative claim requires a Tier A source" in item
+            for item in chinese_should_errors
+        )
+        checks.append("chinese-normative-false-positive-guard")
+
+        # Vendor-specific normative wording remains an industry reference; it
+        # is not promoted to domain-wide normative authority.
+        industry_claim = {
+            "claim_id": "CLM-ZH-INDUSTRY", "topic_id": topics[0]["topic_id"],
+            "statement": "厂商要求设备必须启用自动发现。",
+            "claim_type": "industry_reference", "source_ids": ["SRC-B"],
+            "verification_status": "verified", "normative": True,
+        }
+        assert core._validate_claims([industry_claim], {"SRC-B": tier_b}) == []
+        assert industry_claim["normative"] is False
+        assert core._authority(industry_claim, {"SRC-B": tier_b}) == "industry_reference"
+        checks.append("industry-reference-remains-non-normative")
+
+        # URL identity preserves semantic query parameters such as ref while
+        # removing only known marketing trackers.
+        ref_v1 = core._canonical_url("https://docs.example/spec?ref=v1")
+        ref_v2 = core._canonical_url("https://docs.example/spec?ref=v2")
+        assert ref_v1 == "https://docs.example/spec?ref=v1"
+        assert ref_v2 == "https://docs.example/spec?ref=v2"
+        assert ref_v1 != ref_v2
+        assert core._canonical_url(
+            "https://docs.example/spec?ref=v2&utm_source=x"
+        ) == ref_v2
+        checks.append("url-ref-preserved")
+        assert core._canonical_url(
+            "https://docs.example/spec?utm_source=x&fbclid=f&gclid=g&ref_src=legacy"
+        ) == "https://docs.example/spec"
+        checks.append("tracking-query-removed")
+        distinct_ref_sources = core._dedupe_sources([], [
+            {"source_id": "SRC-REF-V1", "url": ref_v1},
+            {"source_id": "SRC-REF-V2", "url": ref_v2},
+        ])
+        tracking_duplicate_sources = core._dedupe_sources([], [
+            {"source_id": "SRC-CLEAN", "url": "https://docs.example/spec"},
+            {"source_id": "SRC-TRACKED", "url": "https://docs.example/spec?utm_source=x"},
+        ])
+        assert len(distinct_ref_sources) == 2
+        assert len(tracking_duplicate_sources) == 1
+        checks.append("url-ref-distinct-source-identity")
+
         # Valid evidence below the target is partial, never a false PASS/L3.
         low = base / "low.json"
         write(low, json.dumps({"sources": [source()], "claims": [{
@@ -324,6 +651,14 @@ def main() -> int:
         assert core.research(resolved, low)["status"] == "partial"
         core.render(resolved)
         assert core.validate(resolved)["status"] == "partial"
+        partial_process = subprocess.run(
+            [sys.executable, str(cli), "validate", "--format", "json"],
+            cwd=default_project, capture_output=True, text=True, check=False,
+        )
+        partial_json = json.loads(partial_process.stdout)
+        assert partial_json["status"] == "partial"
+        assert partial_process.returncode == 0
+        checks.append("partial-zero-exit")
         checks.append("incomplete-coverage-partial")
 
         # Complete review matrix reaches L3; ordinary completeness is not expert-depth L4.

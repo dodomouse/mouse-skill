@@ -30,9 +30,11 @@ python3 <skill-root>/scripts/business_knowledge.py validate --format json
 python3 <skill-root>/scripts/business_knowledge.py run --format json
 ```
 
-`research` 只摄取 Host 使用真实 Web 得到的 opened-source evidence；`next-research` 输出紧凑的下一轮研究 packet；`update` 是增量全流程，缺少 Host evidence 时返回 `research_required`，不会冒充完成。`update-research` 保留为 `update` 的兼容别名。脚本不会把模型记忆或搜索 snippet 当 evidence。研究以 Topic 的 coverage gap 为驱动，每轮记录 query、opened source、Claim 增量和 `next_research`，直到目标 readiness、冲突和 material-review diminishing-return 条件允许停止。
+`research` 只摄取 Host 使用真实 Web 得到的 opened-source evidence；`next-research` 输出紧凑的下一轮研究 packet；`update` 是增量全流程，缺少 Host evidence 时返回 `research_required`，不会冒充完成。`update-research` 保留为 `update` 的兼容别名。`pass|research_required|partial` 的 CLI exit code 均为 0，表示命令正常执行；`blocked|invalid|failed` 及未知硬错误返回 2。知识是否完成由 JSON `status` 表达，`research_required` 是等待 Host Web research/ingest 的正常 continuation，`partial` 是合法未达 target 状态。脚本不会把模型记忆或搜索 snippet 当 evidence。研究以 Topic 的 coverage gap 为驱动，每轮记录 query、opened source、Claim 增量和 `next_research`，直到目标 readiness、冲突和 material-review diminishing-return 条件允许停止。
 
-Topic 是稳定的研究/审查单元，可以汇总多个相关 Business Map node；它不会复制或改写 Business Map。更新时比较 Business Map/topic input digest、source version/content digest、freshness、gap 和 conflict，只刷新受影响知识。局部 `--topic` 运行不会把其他仍有效 Topic 当成 orphan。
+Topic 是稳定的研究/审查单元，可以汇总多个相关 Business Map node；但合并必须有显式 conceptual identity、明确等价关系或合法 supporting 归属关系，相同 label 不是等价证据。无显式 identity 时，不同同名 node 保持不同的稳定 Topic identity；显式 identity 不变时 node rename 保持 Topic ID。它不会复制或改写 Business Map。更新时比较 Business Map/topic input digest、source version/content digest、freshness、gap 和 conflict，只刷新受影响知识。局部 `--topic` 运行不会把其他仍有效 Topic 当成 orphan。
+
+规范性识别覆盖英文及中文“必须/应当/不得/禁止”等表达，并保守排除“对应/响应”等包含单个“应”的普通词。verified normative Claim 仍要求 Tier A；`industry_reference` 始终非规范。Source URL canonicalization 只移除明确 tracking 参数（如 `utm_*`、`fbclid`、`gclid`、`ref_src`），保留可能参与资源身份的 `ref`、version、revision、branch、locale 等语义参数。
 
 权威层次是：
 

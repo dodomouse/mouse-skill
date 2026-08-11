@@ -274,6 +274,21 @@ search-index/search-data parity, projection snapshot digests, evidence-backed
 N/A, and L4 expert-gate evidence. Missing coverage is blocked; valid knowledge
 below its target is `partial`.
 
+`partial` and `research_required` are successful CLI continuations (exit code
+0), while `blocked`, `invalid`, `failed`, and unknown hard errors are non-zero.
+This execution contract does not relax projection validation or upgrade any
+Topic's knowledge level.
+
+Source links use conservative canonical URLs: remove only known marketing
+tracking parameters such as `utm_*`, `fbclid`, `gclid`, and `ref_src`; preserve
+semantic parameters such as `ref`, version, revision, branch, language, locale,
+profile, document, and id. Topic navigation likewise reflects only explicit
+conceptual identity/equivalence consolidation, never same-label inference.
+
+Chinese normative wording is validated under the same Tier A policy as English.
+The renderer must not infer normative authority from article prose or promote an
+`industry_reference`, even when it quotes vendor-specific words such as “必须”.
+
 Rendering a polished page cannot turn an unverified claim into verified
 knowledge or an incomplete topic into L3 Review Ready.
 
