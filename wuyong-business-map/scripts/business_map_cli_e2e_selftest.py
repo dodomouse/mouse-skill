@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Process-level exit-code tests for the Business Map lifecycle facade."""
+"""CLI argument, exit-code and JSON tests for the Business Map lifecycle facade."""
 
 from __future__ import annotations
 
 import json
-import subprocess
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from business_knowledge_lifecycle import PACK_SCHEMA, digest
+from business_map import main as business_map_main
 
 
 HERE = Path(__file__).resolve().parent
@@ -67,6 +69,7 @@ def candidate_pack(pack_id: str = "PACK-CLI-BUILD") -> dict[str, Any]:
         "producer": "business-map-cli-e2e-selftest",
         "created_at": "2026-08-12T00:00:00Z",
         "scope": {"domain": "cli-e2e"},
+        "target_binding": {"target_mode": "portable", "domain": "project"},
         "source_digest": digest(sources),
         "origin": "explicit_build",
         "sources": sources,
@@ -76,22 +79,20 @@ def candidate_pack(pack_id: str = "PACK-CLI-BUILD") -> dict[str, Any]:
         "verification_gap_candidates": [],
         "conflict_candidates": [],
         "knowledge_page_candidates": [],
-        "proposed_actions": [{"action": "add"}],
+        "proposed_actions": [],
     }
 
 
 def run_cli(*arguments: str, expected_exit: int = 0) -> dict[str, Any]:
-    completed = subprocess.run(
-        ["python3", str(CLI), *arguments],
-        text=True,
-        capture_output=True,
-        check=False,
+    stdout = StringIO()
+    stderr = StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        observed_exit = business_map_main(list(arguments))
+    assert observed_exit == expected_exit, (
+        f"business_map.py {' '.join(arguments)} exited {observed_exit}, "
+        f"expected {expected_exit}\nstdout:\n{stdout.getvalue()}\nstderr:\n{stderr.getvalue()}"
     )
-    assert completed.returncode == expected_exit, (
-        f"business_map.py {' '.join(arguments)} exited {completed.returncode}, "
-        f"expected {expected_exit}\nstdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
-    )
-    stream = completed.stdout if completed.stdout.strip() else completed.stderr
+    stream = stdout.getvalue() if stdout.getvalue().strip() else stderr.getvalue()
     result = json.loads(stream)
     assert isinstance(result, dict)
     return result
@@ -112,8 +113,11 @@ def main() -> int:
             "--candidate-pack", str(pack_path), "--format", "json",
         )
         assert built["status"] == "passed" and built["operation"] == "BUILD"
+        assert built["execution_status"] == "passed" and built["knowledge_status"] == "partial"
+        assert built["structure_built"] is True and built["coverage_state"]["missing_dimension_count"] > 0
         kb_root = repository / ".business-map"
         cases.append("cli-build-exit-zero")
+        cases.append("cli-build-partial-knowledge-status")
 
         current = run_cli("status", "--kb-root", str(kb_root), "--format", "json")
         assert current["status"] == "passed" and current["operation"] == "STATUS"
@@ -138,11 +142,13 @@ def main() -> int:
         cases.append("cli-validate-exit-zero")
 
         knowledge_root = root / "business-knowledge"
+        kb_identity = next(line.split(":", 1)[1].strip() for line in (kb_root / "kb-config.yml").read_text(encoding="utf-8").splitlines() if line.startswith("  identity:"))
         write(
             knowledge_root / "reports/business-map-adoption-proposals.jsonl",
             json.dumps({
                 "proposal_id": "BK-CLI-PROPOSAL",
-                "business_map_node_id": "CLI-DOMAIN",
+            "business_map_node_id": "CLI-DOMAIN",
+            "source_business_map_identity": kb_identity,
                 "proposed_claim": "An external candidate that requires Business Map review.",
                 "source_refs": ["BK-CLI-SOURCE"],
                 "reason": "exercise the read-only bridge",

@@ -310,16 +310,38 @@ material-review diminishing-return stop rule 同时满足。结构化 JSON/JSONL
 确定性 Review Ready，L4 另经 Expert Depth gate；研究只产生 Business Map adoption proposal，不直接回写
 Business Map。普通 README、单文件 bug、格式化或重构不触发该领域路由。
 
-Business Map 的 lightweight CONTEXT 是可重建语言包：仅在 Business Map build/update、ontology/vocabulary 更新或显式 refresh 时，从已选择的 canonical nodes/edges/aliases/conflicts 生成 `projections/CONTEXT.md`。文件头绑定 source manifest/hash/version，`check` 重新计算并逐字比对；stale、人工追加或 unsupported content 阻断。空 Map 不创建投影，CONTEXT 不拥有 claim/source authority。
+Business Map 的 lightweight CONTEXT 是可重建语言包：仅在 Business Map build/update、ontology/vocabulary
+更新或显式 refresh 时，从 committed canonical nodes/edges/aliases/conflicts 生成
+`projections/CONTEXT.md`。PROJECT 固定按 Knowledge Page → per-entity/scope Coverage → CONTEXT →
+projection manifest/check 排序并绑定同一个 committed canonical digest；prepared/publishing transaction
+不得写最终 projection。Important Ambiguities 支持 identity、alias 与单实体 claim/value conflict，但只能
+使用 reviewed、closed conflict evidence。文件头绑定 source manifest/hash/version，`check` 重新计算并
+逐字比对；stale、人工追加或 unsupported content 阻断。空 Map 不创建投影，CONTEXT 不拥有 claim/source
+authority。
 
 Business Map 知识生命周期统一为 `BUILD|MAINTAIN|PROMOTE|PROJECT`。强模型把显式建设、任务观察、
 用户输入、Code Map、runtime 或 Business Knowledge research 组织成 Candidate Pack；
 `business_map.py` 只协调 deterministic bootstrap/admission/freshness/projection/validation。Admission
-按 Source→Claim→Identity→Ontology→Dedup→Conflict→Evidence qualification 给出
-`ADMIT|SUPERSEDE|CONFLICT|REVIEW_REQUIRED|REJECT`，禁止 last-write-wins。Source digest 改变只把
-依赖 claim/entity/relation/page/CONTEXT 标 stale/review_required；证据复核后再按同一 admission chain
-恢复 current。Knowledge Page 的自然语言由强模型撰写，manifest 对 claim/source/entity/relation/gap
-做闭包和 digest 校验。
+区分 Candidate schema valid、Candidate admissible 与 Prospective Business Map valid；prospective snapshot
+复用 canonical validators，PASS 后才以 `prepared|publishing|committed|failed` 轻量 transaction 发布 owned
+files 和 Decision。Crash 后按 before/after digest 与 progress 完成发布、rollback 或安全重算；不准入
+Workflow Runtime，也不因 Candidate 已持久化而永久阻断。
+
+Admission 按 Source→Claim→Identity→Ontology→Dedup→Conflict→Evidence qualification 给出
+`ADMIT|SUPERSEDE|CONFLICT|REVIEW_REQUIRED|REJECT`，并由 machine-readable action contract 约束各 record
+type 的 add/update/supersede/conflict/reject/defer transition。Candidate 的 target KB identity 绑定稳定
+namespace/domain/manifest identity 而非绝对路径，阻断跨 KB 污染；Business Knowledge proposal 保留来源
+Business Map identity。Entity identity 统一为 `namespace+type+canonical_key`，不按 label 合并。Predicate
+cardinality/value semantics 由 ontology 声明；只有 single-valued predicate 在重叠有效期出现不同 object
+才自动 conflict，未声明 single 的 multi-safe facts 可共存，禁止 last-write-wins。
+
+MAINTAIN、PROMOTE source update、source supersession 与后续 refresh 共用 dependency invalidation primitive；
+Source digest/version/state 改变先把依赖 claim/entity/relation/page/CONTEXT 标 stale/review_required，同 Pack
+只能恢复重新形成 evidence closure 的 Claim 及其直接依赖。Coverage 以 Entity/Business Scope Object 为
+单位输出十维状态、aggregate 与 business_scope gap，不与 Business Knowledge Review Ready Coverage 合并。
+Knowledge Page 的自然语言由强模型撰写，manifest 对 claim/source/entity/relation/gap 做闭包和 digest
+校验。所有 operation 分开报告 execution status 与 knowledge status；BUILD 结构成功但 coverage 不完整时
+knowledge 仍是 partial。
 
 ## Context / Invocation / Prompt Governance
 

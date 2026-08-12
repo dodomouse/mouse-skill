@@ -23,12 +23,23 @@ do not load it or create the projection.
 - `review_required`, draft, structure-only and static-code candidates do not
   become Agent context facts. Deprecated aliases enter Avoid; conflicts enter
   Important Ambiguities.
+- Important Ambiguities may represent identity, alias, or claim/value conflict.
+  A claim/value conflict may concern one canonical entity and must retain the
+  predicate, conflicting values, claim refs and source closure; it does not
+  require two entity IDs. Only unresolved conflicts backed by reviewed,
+  closed evidence may be rendered. Candidate prose is never copied into
+  CONTEXT.
 - The projection contains only vocabulary, aliases, core entity identity,
   selected relationships, explicit ambiguities and canonical artifact
   pointers. It excludes source metadata, claim prose, raw evidence and the
   complete graph.
 - Empty Business Maps do not create a projection. Refreshing an empty map may
   remove only a file carrying this generator's ownership marker.
+- Final CONTEXT is generated only from a committed canonical snapshot. A
+  prepared or publishing admission transaction cannot write the final file.
+  PROJECT first refreshes Knowledge Pages, then Coverage, then CONTEXT, and
+  finally checks the projection manifest/bytes against the same committed
+  canonical digest.
 
 Optional target configuration:
 
@@ -53,6 +64,11 @@ are normalized before hashing, so record ordering does not create drift.
 hash is stale source; the same source hash with different Markdown is manual or
 generator drift. Either condition fails validation. Regeneration is the only
 supported repair; do not hand-edit the projection.
+
+A source update or supersession must invalidate dependent claims before any
+same-Pack refresh. Until a reviewed evidence-backed refresh is committed and
+PROJECT completes, `check` must report the previous CONTEXT as stale or invalid;
+an updated Source alone cannot make old dependent facts current.
 
 ```bash
 python3 wuyong-business-map/scripts/business_context_projection.py generate \

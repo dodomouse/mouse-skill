@@ -48,7 +48,7 @@ def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> d
         source = source_by.get(source_id)
         if source is None:
             raise LifecycleError(f"Business Knowledge proposal references unknown source {source_id}")
-        sources.append({
+        source_record = {
             "source_id": source_id,
             "title": source.get("title") or source_id,
             "source_type": source.get("source_type") or "article",
@@ -57,9 +57,12 @@ def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> d
             "evidence_level": source.get("evidence_level") or "secondary",
             "review_status": source.get("review_status") or "review_required",
             "fetch_status": source.get("fetch_status") or "fetched",
-            "url": source.get("url"),
-            "content_digest": source.get("content_digest"),
-        })
+        }
+        if source.get("url"):
+            source_record["url"] = source["url"]
+        if source.get("content_digest"):
+            source_record["content_digest"] = source["content_digest"]
+        sources.append(source_record)
     claims = []
     for proposal in sorted(proposals, key=lambda row: str(row.get("proposal_id"))):
         claims.append({
@@ -75,12 +78,19 @@ def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> d
             "proposal_reason": proposal.get("reason"),
         })
     material = {"proposals": proposals, "sources": [source_by[item] for item in used]}
+    source_identities = {str(row.get("source_business_map_identity") or "").strip() for row in proposals}
+    source_identities.discard("")
+    if len(source_identities) != 1:
+        raise LifecycleError("Business Knowledge proposals require one consistent source Business Map identity")
+    source_identity = next(iter(source_identities))
     return {
         "candidate_pack_id": pack_id or "BKC-" + digest(material).split(":", 1)[1][:16],
         "schema_version": PACK_SCHEMA,
         "producer": "wuyong-business-knowledge/adoption-proposals",
         "created_at": next((str(row.get("created_at")) for row in [*proposals, *source_rows] if row.get("created_at")), "1970-01-01T00:00:00Z"),
         "scope": {"business_knowledge_root": str(root)},
+        "target_binding": {"target_mode": "bound", "target_kb_identity": source_identity},
+        "source_business_map_identity": source_identity,
         "source_digest": digest(sources),
         "origin": "business_knowledge",
         "sources": sources,
@@ -89,21 +99,24 @@ def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> d
         "relationship_candidates": [],
         "verification_gap_candidates": [],
         "conflict_candidates": [],
-        "proposed_actions": [{"action": "defer", "target": row.get("proposal_id")} for row in proposals],
+        "proposed_actions": [{"record_type": "claim", "action": "defer", "target": row.get("proposal_id")} for row in proposals],
     }
 
 
 def project(kb_root: Path) -> dict[str, Any]:
-    context = generate_context(kb_root)
-    cov = coverage(kb_root)
     pages = project_pages(kb_root)
+    cov = coverage(kb_root)
+    context = generate_context(kb_root)
+    checked = check_context(kb_root)
+    projection_statuses = {pages.get("status"), context.get("status"), checked.get("status")}
     return {
-        "status": "passed" if pages["status"] == "passed" else "failed",
+        "status": "passed" if projection_statuses == {"passed"} else "failed",
         "operation": "PROJECT",
         "context": context,
         "coverage_projection": str(kb_root / "index/knowledge-coverage.json"),
         "coverage": cov,
         "knowledge_pages": pages,
+        "projection_check": checked,
     }
 
 
@@ -183,7 +196,9 @@ def main(argv: Iterable[str] | None = None) -> int:
             admitted = promote(root, load_pack(args.candidate_pack))
             projected = project(root)
             checked = validate(root)
-            result = {"status": checked["status"], "operation": "BUILD", "bootstrap": boot, "admission": admitted, "projection": projected, "validation": checked}
+            cov = projected["coverage"]
+            partial = admitted.get("knowledge_status") != "current" or cov.get("aggregate", {}).get("missing_dimension_count", 0) > 0 or bool(cov.get("scope_gaps"))
+            result = {"status": checked["status"], "execution_status": "passed" if checked["status"] in {"passed", "partial"} else "failed", "knowledge_status": "partial" if partial else "current", "operation": "BUILD", "structure_built": True, "canonical_admitted": admitted.get("execution_status") == "passed", "coverage_state": cov.get("aggregate", {}), "review_required_count": admitted.get("decision_counts", {}).get("REVIEW_REQUIRED", 0), "conflict_count": admitted.get("decision_counts", {}).get("CONFLICT", 0), "gap_count": checked.get("lifecycle", {}).get("counts", {}).get("gaps", 0), "bootstrap": boot, "admission": admitted, "projection": projected, "validation": checked}
         elif args.operation == "promote":
             pack = load_pack(args.candidate_pack) if args.candidate_pack else business_knowledge_candidate(args.business_knowledge_root)
             if args.write_candidate_pack:

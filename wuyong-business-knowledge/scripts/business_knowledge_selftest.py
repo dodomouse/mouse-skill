@@ -932,7 +932,7 @@ def main() -> int:
         # claim-bound narrative, real relationship/flow SVGs, and richer search.
         core.render(quality_resolution)
         topic_page = quality_resolution.output_root / "topics" / f"{stable_topic_id}.html"
-        topic_html = topic_page.read_text()
+        topic_html = topic_page.read_text(encoding="utf-8")
         for marker in (
             "Overview", "Why It Matters to Code Review", "Core Concepts", "Domain Model",
             "Normal Business Flow", "Business Rules", "Failure Modes", "Testing / Acceptance", "Evidence",
@@ -941,7 +941,7 @@ def main() -> int:
         assert "scans only one interface" in topic_html
         assert 'class="relationship-figure"' in topic_html and 'class="flow-figure"' in topic_html
         assert 'class="reading-nav"' in topic_html and 'class="review-nav"' in topic_html
-        quality_search = json.loads((quality_resolution.output_root / "search-index.json").read_text())
+        quality_search = json.loads((quality_resolution.output_root / "search-index.json").read_text(encoding="utf-8"))
         assert any("Device discovery finds and resolves" in str(item.get("text")) for item in quality_search)
         assert any(item.get("section_type") and "snippet" in item for item in quality_search)
         assert core.validate(quality_resolution)["status"] == "partial"  # normal PTP/TEDS remain deliberately unresearched
@@ -964,7 +964,7 @@ def main() -> int:
             fake_authority_claim, {"SRC-FAKE-AUTHORITY": fake_tier_d_source},
         ) not in {"normative", "authoritative_engineering", "corroborated_practice"}
 
-        canonical_pack = json.loads((quality_resolution.output_root / "review/review-pack.json").read_text())
+        canonical_pack = json.loads((quality_resolution.output_root / "review/review-pack.json").read_text(encoding="utf-8"))
         tampered_pack = json.loads(json.dumps(canonical_pack))
         tampered_entry = next(item for item in tampered_pack["entries"] if item["topic_id"] == stable_topic_id)
         tampered_entry["review_ready"] = False
@@ -991,7 +991,7 @@ def main() -> int:
             "sources": [], "claims": [], "conflicts": [], "coverage": {"topics": [], "metrics": {}},
             "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
         })
-        canonical_html = (canonical_model_root / "topics/topic-canonical-why.html").read_text()
+        canonical_html = (canonical_model_root / "topics/topic-canonical-why.html").read_text(encoding="utf-8")
         assert "Why It Matters to Code Review" in canonical_html and "Canonical field reaches the article." in canonical_html
         checks.append("canonical-why-rendering")
 
@@ -1024,7 +1024,7 @@ def main() -> int:
             "relationships": [], "entities": [], "domain_taxonomy": {"domains": []},
             "topic_synthesis": claim_refs_synthesis,
         })
-        claim_refs_html = (synthesis_root / "topics/topic-claim-refs.html").read_text()
+        claim_refs_html = (synthesis_root / "topics/topic-claim-refs.html").read_text(encoding="utf-8")
         assert "Claim-ref-bound overview." in claim_refs_html
         unsupported_root = base / "unsupported-synthesis"
         unsupported_model = {
@@ -1045,7 +1045,7 @@ def main() -> int:
         except site_renderer.RenderError:
             pass  # Fail-closed is a valid way to prevent unsupported prose.
         else:
-            unsupported_html = (unsupported_root / "topics/topic-unsupported.html").read_text()
+            unsupported_html = (unsupported_root / "topics/topic-unsupported.html").read_text(encoding="utf-8")
             assert "UNSUPPORTED-SYNTHESIS-MUST-NOT-RENDER" not in unsupported_html
         checks.append("canonical-claim-refs-synthesis")
 
@@ -1171,11 +1171,11 @@ def main() -> int:
             (resolved.output_root / "index.html").unlink()
             core.render(resolved)
             assert (resolved.output_root / "index.html").is_file()
-            search = json.loads((resolved.output_root / "search-index.json").read_text())
+            search = json.loads((resolved.output_root / "search-index.json").read_text(encoding="utf-8"))
             assert any("Device Discovery" in json.dumps(item) for item in search)
             validation = core.validate(resolved)
             assert validation["status"] == "blocked" and any("topic/coverage closure" in item for item in validation["errors"])
-            pack = json.loads((resolved.output_root / "review/review-pack.json").read_text())
+            pack = json.loads((resolved.output_root / "review/review-pack.json").read_text(encoding="utf-8"))
             discovery_entry = next(item for item in pack["entries"] if item["topic_id"] == topics[0]["topic_id"])
             assert discovery_entry["critical_gaps"] == []
             discovery_entry["critical_gaps"] = ["testing"]

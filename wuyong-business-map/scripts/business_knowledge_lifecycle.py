@@ -13,6 +13,7 @@ import json
 import os
 import re
 import tempfile
+import shutil
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +41,14 @@ ORIGINS = {
     "business_knowledge",
 }
 ACTIONS = {"add", "update", "supersede", "conflict", "reject", "defer"}
+ACTION_MATRIX = {
+    "source": {"add", "update", "supersede", "reject", "defer"},
+    "claim": {"add", "update", "supersede", "conflict", "reject", "defer"},
+    "entity": {"add", "update", "conflict", "reject", "defer"},
+    "relationship": {"add", "update", "conflict", "reject", "defer"},
+    "verification_gap": {"add", "update", "supersede", "conflict", "reject", "defer"},
+    "knowledge_page": {"add", "update", "reject", "defer"},
+}
 DECISIONS = {"ADMIT", "SUPERSEDE", "CONFLICT", "REVIEW_REQUIRED", "REJECT"}
 SAFE_EVIDENCE = {
     "official", "official_public_page", "official_public_marketing", "primary",
@@ -51,6 +60,7 @@ COVERAGE_DIMENSIONS = (
 )
 MAX_SHORT_DEFINITION = 160
 SAFE_ARTIFACT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+PACK_SCHEMA_PATH = Path(__file__).resolve().parent.parent / "templates/knowledge-candidate-pack.schema.json"
 
 
 class LifecycleError(ValueError):
@@ -189,6 +199,7 @@ def _paths(kb_root: Path) -> dict[str, Path]:
         "conflicts": config_path(kb_root, config, "conflict_log_path", "index/conflicts.md"),
         "candidates": config_path(kb_root, config, "candidate_root_path", "admission/candidates"),
         "decisions": config_path(kb_root, config, "admission_decision_root_path", "admission/decisions"),
+        "transactions": config_path(kb_root, config, "admission_transaction_root_path", "admission/transactions"),
         "pages": config_path(kb_root, config, "knowledge_page_root_path", "projections/knowledge-pages"),
         "page_manifest": config_path(kb_root, config, "knowledge_page_manifest_path", "projections/knowledge-pages/manifest.json"),
         "coverage": config_path(kb_root, config, "knowledge_coverage_path", "index/knowledge-coverage.json"),
@@ -233,6 +244,7 @@ def _load_state(kb_root: Path) -> dict[str, Any]:
         ),
         "canonical entity",
         lambda row: (
+            _text(row.get("namespace") or row["business_identity"].get("namespace")),
             _text(row.get("type")),
             _text(row["business_identity"].get("canonical_key")),
         ),
@@ -246,18 +258,65 @@ def _load_state(kb_root: Path) -> dict[str, Any]:
         ),
     )
     require_unique(gaps, "gap", lambda row: _text(row.get("gap_id")))
-    return {"kb_root": kb_root, "paths": paths, "sources": sources, "claims": claims, "nodes": nodes, "edges": edges, "gaps": gaps, "ontology": ontology, "ontology_changed": False}
+    return {"kb_root": kb_root, "paths": paths, "config": load_config(kb_root), "sources": sources, "claims": claims, "nodes": nodes, "edges": edges, "gaps": gaps, "ontology": ontology, "ontology_changed": False}
+
+
+def _schema_errors(value: Any, schema: Mapping[str, Any], root: Mapping[str, Any], path: str = "$", *, in_choice: bool = False) -> list[str]:
+    if "$ref" in schema:
+        target: Any = root
+        for part in str(schema["$ref"]).removeprefix("#/").split("/"):
+            target = target[part]
+        return _schema_errors(value, target, root, path, in_choice=in_choice)
+    if "const" in schema and value != schema["const"]:
+        return [f"{path}: must equal {schema['const']!r}"]
+    if "enum" in schema and value not in schema["enum"]:
+        return [f"{path}: value is not in enum"]
+    expected = schema.get("type")
+    expected_types = expected if isinstance(expected, list) else [expected] if expected else []
+    type_ok = not expected_types or any({"object": isinstance(value, Mapping), "array": isinstance(value, list), "string": isinstance(value, str), "integer": isinstance(value, int) and not isinstance(value, bool), "boolean": isinstance(value, bool)}.get(item, value is None if item == "null" else False) for item in expected_types)
+    if not type_ok:
+        return [f"{path}: invalid type"]
+    errors: list[str] = []
+    if isinstance(value, str):
+        if len(value) < int(schema.get("minLength", 0)): errors.append(f"{path}: string is too short")
+        if schema.get("maxLength") is not None and len(value) > int(schema["maxLength"]): errors.append(f"{path}: string is too long")
+        if schema.get("pattern") and not re.fullmatch(str(schema["pattern"]), value): errors.append(f"{path}: string does not match pattern")
+    if isinstance(value, list):
+        if schema.get("uniqueItems") and len({json.dumps(_canonical(item), ensure_ascii=False, sort_keys=True) for item in value}) != len(value): errors.append(f"{path}: duplicate items")
+        if isinstance(schema.get("items"), Mapping):
+            for index, item in enumerate(value): errors.extend(_schema_errors(item, schema["items"], root, f"{path}[{index}]"))
+    if isinstance(value, Mapping):
+        for required in schema.get("required", []):
+            if required not in value: errors.append(f"{path}: missing {required}")
+        properties = schema.get("properties", {})
+        if schema.get("additionalProperties") is False:
+            for key in set(value) - set(properties): errors.append(f"{path}: unsupported field {key}")
+        for key, child in properties.items():
+            if key in value: errors.extend(_schema_errors(value[key], child, root, f"{path}.{key}"))
+        additional = schema.get("additionalProperties")
+        if isinstance(additional, Mapping):
+            for key in set(value) - set(properties): errors.extend(_schema_errors(value[key], additional, root, f"{path}.{key}"))
+    for choice_key in ("anyOf", "oneOf"):
+        if choice_key in schema:
+            matches = sum(not _schema_errors(value, option, root, path, in_choice=True) for option in schema[choice_key])
+            if (choice_key == "anyOf" and matches == 0) or (choice_key == "oneOf" and matches != 1): errors.append(f"{path}: {choice_key} contract failed")
+    for rule in schema.get("allOf", []):
+        condition = rule.get("if")
+        if not condition or not _schema_errors(value, condition, root, path, in_choice=True):
+            if isinstance(rule.get("then"), Mapping): errors.extend(_schema_errors(value, rule["then"], root, path))
+    return [] if in_choice and not errors else errors
 
 
 def validate_pack(pack: Mapping[str, Any]) -> list[str]:
-    errors: list[str] = []
+    schema = json.loads(PACK_SCHEMA_PATH.read_text(encoding="utf-8"))
+    errors: list[str] = _schema_errors(pack, schema, schema)
     required = (
         "candidate_pack_id", "schema_version", "producer", "created_at", "scope",
         "source_digest", "origin", "sources", "claims", "entity_candidates",
         "relationship_candidates", "verification_gap_candidates", "conflict_candidates",
-        "proposed_actions",
+        "proposed_actions", "target_binding",
     )
-    allowed = set(required) | {"knowledge_page_candidates", "ontology_updates"}
+    allowed = set(required) | {"knowledge_page_candidates", "ontology_updates", "source_business_map_identity"}
     for key in sorted(set(pack) - allowed):
         errors.append(f"candidate pack has unsupported field {key}")
     for key in required:
@@ -267,6 +326,17 @@ def validate_pack(pack: Mapping[str, Any]) -> list[str]:
         errors.append(f"schema_version must be {PACK_SCHEMA}")
     if pack.get("origin") not in ORIGINS:
         errors.append(f"invalid origin: {pack.get('origin')!r}")
+    binding = pack.get("target_binding")
+    if not isinstance(binding, Mapping):
+        errors.append("target_binding must be an object")
+    else:
+        mode = binding.get("target_mode")
+        if mode not in {"bound", "portable"}:
+            errors.append("target_binding.target_mode must be bound or portable")
+        if mode == "bound" and not _text(binding.get("target_kb_identity")):
+            errors.append("bound target_binding requires target_kb_identity")
+        if mode == "portable" and not (_text(binding.get("namespace")) or _text(binding.get("domain"))):
+            errors.append("portable target_binding requires namespace or domain")
     if not _text(pack.get("producer")):
         errors.append("producer must be non-empty")
     if not _text(pack.get("created_at")):
@@ -290,8 +360,52 @@ def validate_pack(pack: Mapping[str, Any]) -> list[str]:
         elif any(not isinstance(item, Mapping) for item in pack[key]):
             errors.append(f"{key} items must be objects")
     for item in pack.get("proposed_actions", []):
-        if not isinstance(item, Mapping) or item.get("action") not in ACTIONS:
+        record_type = _text(item.get("record_type")) if isinstance(item, Mapping) else ""
+        action = item.get("action") if isinstance(item, Mapping) else None
+        if record_type not in ACTION_MATRIX or action not in ACTION_MATRIX.get(record_type, set()):
             errors.append(f"invalid proposed action: {item!r}")
+        elif not _text(item.get("target") or item.get("candidate_id")):
+            errors.append(f"proposed action requires target or candidate_id: {item!r}")
+    action_keys = [(_text(item.get("record_type")), _text(item.get("target") or item.get("candidate_id"))) for item in pack.get("proposed_actions", []) if isinstance(item, Mapping)]
+    if len(action_keys) != len(set(action_keys)):
+        errors.append("duplicate proposed action target")
+    source_enums = {
+        "source_type": {"official_webpage", "datasheet", "manual", "whitepaper", "standard", "article", "internal_doc", "code_analysis", "runtime_log", "test_report", "meeting_note", "customer_feedback", "training_material", "user_input", "unknown"},
+        "source_scope": {"public", "internal", "restricted"},
+        "usage_scope": {"public_output_allowed", "internal_only", "reference_only", "do_not_quote"},
+        "evidence_level": {"official", "official_public_page", "official_public_marketing", "primary", "secondary", "internal_claim", "static_code_evidence", "runtime_verified", "business_verified", "hardware_verified", "unknown"},
+        "review_status": {"draft", "review_required", "reviewed", "deprecated", "conflict"},
+        "fetch_status": {"fetched", "partial", "failed", "local_read", "manual_input", "unknown"},
+    }
+    for index, source in enumerate(pack.get("sources", [])):
+        if not isinstance(source, Mapping):
+            continue
+        for field, values in source_enums.items():
+            if field in source and source[field] not in values:
+                errors.append(f"sources[{index}].{field} has invalid canonical value {source[field]!r}")
+        if source.get("source_scope") == "restricted" and source.get("usage_scope") == "public_output_allowed":
+            errors.append(f"sources[{index}] restricted source cannot be public_output_allowed")
+    inline = {
+        "sources": "source", "claims": "claim", "entity_candidates": "entity",
+        "relationship_candidates": "relationship", "verification_gap_candidates": "verification_gap",
+        "knowledge_page_candidates": "knowledge_page",
+    }
+    for collection, record_type in inline.items():
+        for item in pack.get(collection, []):
+            if isinstance(item, Mapping) and "proposed_action" in item and item["proposed_action"] not in ACTION_MATRIX[record_type]:
+                errors.append(f"{record_type} does not support action {item['proposed_action']!r}")
+    for index, claim in enumerate(pack.get("claims", [])):
+        if not isinstance(claim, Mapping):
+            continue
+        start, end = _text(claim.get("valid_from")), _text(claim.get("valid_to"))
+        try:
+            parsed_start, parsed_end = _parse_temporal(start), _parse_temporal(end)
+        except ValueError:
+            parsed_start = parsed_end = None
+            errors.append(f"claims[{index}] has invalid temporal interval")
+            continue
+        if (start and parsed_start is None) or (end and parsed_end is None) or (parsed_start and parsed_end and parsed_end <= parsed_start):
+            errors.append(f"claims[{index}] has invalid temporal interval")
     return errors
 
 
@@ -348,6 +462,99 @@ def _claim_semantic(claim: Mapping[str, Any]) -> tuple[str, str, str]:
     return (_text(claim.get("subject")), _text(claim.get("predicate")), _text(claim.get("object")))
 
 
+def _kb_identity(state: Mapping[str, Any]) -> dict[str, str]:
+    target = state.get("config", {}).get("target_kb", {})
+    target = target if isinstance(target, Mapping) else {}
+    namespace = _text(target.get("namespace") or target.get("domain_name"))
+    domain = _text(target.get("domain_name"))
+    identity = _text(target.get("identity")) or stable_id("KB", namespace, domain, target.get("name"))
+    return {"identity": identity, "namespace": namespace, "domain": domain}
+
+
+def _validate_target_binding(state: Mapping[str, Any], pack: Mapping[str, Any]) -> None:
+    binding = pack["target_binding"]
+    actual = _kb_identity(state)
+    if pack.get("origin") == "business_knowledge" and _text(pack.get("source_business_map_identity")) != actual["identity"]:
+        raise LifecycleError("Business Knowledge source Business Map identity does not match target")
+    if binding["target_mode"] == "bound":
+        if _text(binding.get("target_kb_identity")) != actual["identity"]:
+            raise LifecycleError("candidate target binding does not match this Business Map")
+        return
+    if _text(binding.get("namespace")) and _text(binding.get("namespace")) != actual["namespace"]:
+        raise LifecycleError("portable candidate namespace does not match this Business Map")
+    if _text(binding.get("domain")) and _text(binding.get("domain")) != actual["domain"]:
+        raise LifecycleError("portable candidate domain does not match this Business Map")
+
+
+def _entity_identity(row: Mapping[str, Any], state: Mapping[str, Any]) -> tuple[str, str, str]:
+    identity = row.get("business_identity") if isinstance(row.get("business_identity"), Mapping) else {}
+    namespace = _text(row.get("namespace") or identity.get("namespace"))
+    if not namespace:
+        namespace = _kb_identity(state)["namespace"]
+    return namespace, _text(row.get("type")), _text(identity.get("canonical_key") or row.get("canonical_key"))
+
+
+def _predicate_cardinality(ontology: Mapping[str, Any], predicate: str) -> str:
+    predicates = ontology.get("claim_predicates", {}) if isinstance(ontology, Mapping) else {}
+    semantics = predicates.get(predicate, {}) if isinstance(predicates, Mapping) else {}
+    return _text(semantics.get("cardinality") if isinstance(semantics, Mapping) else "") or "multi"
+
+
+def _intervals_overlap(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
+    left_from, left_to = _parse_temporal(left.get("valid_from")), _parse_temporal(left.get("valid_to"))
+    right_from, right_to = _parse_temporal(right.get("valid_from")), _parse_temporal(right.get("valid_to"))
+    return not ((left_to and right_from and left_to <= right_from) or (right_to and left_from and right_to <= left_from))
+
+
+def _parse_temporal(value: Any) -> datetime | None:
+    text = _text(value)
+    if not text:
+        return None
+    parsed = datetime.fromisoformat(text.removesuffix("Z") + ("+00:00" if text.endswith("Z") else ""))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _reuse_claim_decision(claim: Mapping[str, Any]) -> tuple[str, str]:
+    status = _text(claim.get("knowledge_status") or claim.get("review_status"))
+    review = _text(claim.get("review_status"))
+    if status == "current" and review == "reviewed":
+        return "ADMIT", "reviewed current semantic claim reused"
+    if status == "conflict" or review == "conflict":
+        return "CONFLICT", "existing semantic claim remains conflict"
+    return "REVIEW_REQUIRED", f"existing semantic claim is {status or review or 'not current'}"
+
+
+def invalidate_source_dependencies(state: dict[str, Any], source_ids: Iterable[str]) -> dict[str, list[str] | int]:
+    stale_sources = set(source_ids)
+    stale_claims: set[str] = set()
+    for claim in state["claims"]:
+        if stale_sources.intersection(_list(claim.get("source_ids"))):
+            claim.update({"knowledge_status": "stale", "review_status": "review_required", "refresh_required": True})
+            stale_claims.add(_text(claim.get("claim_id")))
+    stale_nodes: set[str] = set()
+    for node in state["nodes"]:
+        if stale_claims.intersection(_list(node.get("claim_ids"))):
+            node.update({"knowledge_status": "stale", "review_status": "review_required", "freshness_invalidated": True})
+            stale_nodes.add(_text(node.get("id") or node.get("node_id")))
+    stale_edges: set[str] = set()
+    for edge in state["edges"]:
+        if stale_claims.intersection(_list(edge.get("claim_ids"))) or _text(edge.get("source")) in stale_nodes or _text(edge.get("target")) in stale_nodes:
+            edge.update({"knowledge_status": "stale", "review_status": "review_required", "freshness_invalidated": True})
+            stale_edges.add(_text(edge.get("id")))
+    page_count = 0
+    page_manifest = state["paths"]["page_manifest"]
+    if page_manifest.exists():
+        pages = _owned_page_manifest(page_manifest, state["kb_root"])
+        for page in pages.get("pages", []):
+            if stale_sources.intersection(_list(page.get("source_ids"))) or stale_claims.intersection(_list(page.get("claim_ids"))) or stale_nodes.intersection(_list(page.get("subject_entity_ids"))) or stale_edges.intersection(_list(page.get("relationship_ids"))):
+                page["stale"] = True
+                page_count += 1
+        state["prospective_page_manifest"] = pages
+    return {"stale_claim_ids": sorted(stale_claims), "stale_entity_ids": sorted(stale_nodes), "stale_relationship_ids": sorted(stale_edges), "stale_page_count": page_count}
+
+
 def _gap(gap_id: str, reason: str, claim_ids: list[str], source_ids: list[str], *, status: str = "open") -> dict[str, Any]:
     return {
         "gap_id": gap_id, "title": reason, "gap_type": "business",
@@ -364,6 +571,17 @@ def _decision(kind: str, record_type: str, candidate_id: str, canonical_id: str 
     if kind not in DECISIONS:
         raise LifecycleError(f"invalid admission decision {kind}")
     return {"decision": kind, "record_type": record_type, "candidate_id": candidate_id, "canonical_id": canonical_id, "reason": reason}
+
+
+def _knowledge_status(decisions: Iterable[Mapping[str, Any]]) -> str:
+    kinds = {_text(item.get("decision")) for item in decisions}
+    if "CONFLICT" in kinds:
+        return "conflict"
+    if "REVIEW_REQUIRED" in kinds:
+        return "review_required"
+    if "REJECT" in kinds:
+        return "partial"
+    return "current"
 
 
 def _render_gap_index(gaps: Iterable[Mapping[str, Any]]) -> str:
@@ -412,6 +630,163 @@ def _persist_state(state: Mapping[str, Any]) -> list[str]:
     if _persist_graph_manifest(state):
         changed.append(paths["manifest"].relative_to(state["kb_root"]).as_posix())
     return sorted(set(changed))
+
+
+def _state_payloads(state: Mapping[str, Any]) -> dict[str, str]:
+    paths = state["paths"]
+    payloads = {
+        paths["sources"].relative_to(state["kb_root"]).as_posix(): _sources_yaml(state["sources"]),
+        paths["claims"].relative_to(state["kb_root"]).as_posix(): _jsonl(sorted(state["claims"], key=lambda item: _text(item.get("claim_id")))),
+        paths["nodes"].relative_to(state["kb_root"]).as_posix(): _jsonl(sorted(state["nodes"], key=lambda item: _text(item.get("id") or item.get("node_id")))),
+        paths["edges"].relative_to(state["kb_root"]).as_posix(): _jsonl(sorted(state["edges"], key=lambda item: _text(item.get("id")))),
+        paths["gaps"].relative_to(state["kb_root"]).as_posix(): _render_gap_index(state["gaps"]),
+        paths["conflicts"].relative_to(state["kb_root"]).as_posix(): _render_conflicts(state.get("conflicts", [])),
+    }
+    if state.get("ontology_changed"):
+        payloads[paths["ontology"].relative_to(state["kb_root"]).as_posix()] = "\n".join(_yaml_lines(_canonical(state["ontology"]))) + "\n"
+    manifest_path = paths["manifest"]
+    existing = load_structured(manifest_path) if manifest_path.exists() else {}
+    manifest = dict(existing) if isinstance(existing, Mapping) else {}
+    manifest.update({"schema_version": "wuyong-business-map-graph-manifest/v2", "generator": "wuyong-business-map/knowledge-lifecycle", "source_digest": digest(state["sources"]), "claim_digest": digest(state["claims"]), "node_digest": digest(state["nodes"]), "edge_digest": digest(state["edges"])})
+    payloads[manifest_path.relative_to(state["kb_root"]).as_posix()] = stable_json(manifest)
+    if isinstance(state.get("prospective_page_manifest"), Mapping):
+        pages = state["prospective_page_manifest"]
+        payloads[paths["page_manifest"].relative_to(state["kb_root"]).as_posix()] = stable_json(pages)
+    payloads.update(state.get("page_payloads", {}))
+    return payloads
+
+
+def _validate_prospective_state(state: Mapping[str, Any], payloads: Mapping[str, str]) -> dict[str, Any]:
+    from business_kb_validate import validate_kb
+
+    with tempfile.TemporaryDirectory(prefix="business-map-prospective-") as raw:
+        root = Path(raw) / "kb"
+        shutil.copytree(
+            state["kb_root"], root,
+            ignore=shutil.ignore_patterns("transactions", "*.tmp", "__pycache__"),
+        )
+        for relative, content in payloads.items():
+            _atomic_write(root / relative, content)
+        canonical = validate_kb(root)
+        lifecycle = validate_lifecycle(root)
+        lifecycle_errors = [
+            item for item in lifecycle.get("errors", [])
+            if not (item.startswith("knowledge page ") and ("projection is stale" in item or "content or source digest is stale" in item))
+        ]
+        errors = [*canonical.get("errors", []), *lifecycle_errors]
+        failed = canonical.get("status") in {"failed", "blocked"} or bool(lifecycle_errors)
+        return {
+            "status": "failed" if failed else "passed",
+            "canonical": canonical,
+            "lifecycle": lifecycle,
+            "errors": errors,
+        }
+
+
+def _file_digest(path: Path) -> str:
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "missing"
+
+
+def _prepare_transaction(state: Mapping[str, Any], pack_id: str, pack_digest: str, payloads: Mapping[str, str], decisions: list[dict[str, Any]]) -> tuple[Path, dict[str, Any]]:
+    tx_root = state["paths"]["transactions"] / pack_id
+    stage_root = tx_root / "staging"
+    owned = []
+    paths = state["paths"]
+    canonical_order = {
+        paths[key].relative_to(state["kb_root"]).as_posix(): index
+        for index, key in enumerate(("sources", "ontology", "claims", "nodes", "edges", "gaps", "conflicts", "manifest"))
+    }
+    page_root = paths["pages"].relative_to(state["kb_root"]).as_posix().rstrip("/") + "/"
+    page_manifest = paths["page_manifest"].relative_to(state["kb_root"]).as_posix()
+    page_index = paths["page_index"].relative_to(state["kb_root"]).as_posix()
+
+    def publish_order(relative: str) -> tuple[int, int | str]:
+        if relative in canonical_order:
+            return 0, canonical_order[relative]
+        if relative.startswith(page_root) and relative != page_manifest:
+            return 1, relative
+        if relative == page_manifest:
+            return 2, relative
+        if relative == page_index:
+            return 3, relative
+        return 4, relative
+
+    for relative in sorted(payloads, key=publish_order):
+        destination = stage_root / relative
+        _atomic_write(destination, payloads[relative])
+        final = state["kb_root"] / relative
+        owned.append({"path": relative, "before_digest": _file_digest(final), "after_digest": _file_digest(destination), "published": False})
+    decision = {"schema_version": DECISION_SCHEMA, "candidate_pack_id": pack_id, "candidate_pack_digest": pack_digest, "decisions": sorted(decisions, key=lambda item: (item["record_type"], item["candidate_id"], item["decision"])), "changed_canonical_artifacts": [row["path"] for row in owned if row["before_digest"] != row["after_digest"]]}
+    _atomic_write(stage_root / "decision.json", stable_json(decision))
+    tx = {"schema_version": "wuyong-business-map/admission-transaction/v1", "candidate_pack_id": pack_id, "candidate_pack_digest": pack_digest, "status": "prepared", "owned_files": owned, "decision_digest": _file_digest(stage_root / "decision.json")}
+    _atomic_write(tx_root / "transaction.json", stable_json(tx))
+    return tx_root, tx
+
+
+def _publish_transaction(state: Mapping[str, Any], tx_root: Path, tx: dict[str, Any], decision_path: Path, failure_injection: str | None) -> dict[str, Any]:
+    tx_path, stage_root = tx_root / "transaction.json", tx_root / "staging"
+    if tx.get("schema_version") != "wuyong-business-map/admission-transaction/v1" or tx.get("status") not in {"prepared", "publishing", "committed"}:
+        raise LifecycleError("invalid admission transaction state")
+    if not isinstance(tx.get("owned_files"), list) or any(not isinstance(item, Mapping) or not _text(item.get("path")) for item in tx["owned_files"]):
+        raise LifecycleError("invalid admission transaction owned file set")
+    owned_paths = [_text(item["path"]) for item in tx["owned_files"]]
+    if len(owned_paths) != len(set(owned_paths)):
+        raise LifecycleError("duplicate admission transaction owned path")
+    exact_owned = {
+        state["paths"][key].relative_to(state["kb_root"]).as_posix()
+        for key in ("sources", "claims", "ontology", "nodes", "edges", "gaps", "conflicts", "manifest", "page_manifest", "page_index")
+    }
+    page_root_path = state["paths"]["pages"].relative_to(state["kb_root"])
+    page_root = page_root_path.as_posix().rstrip("/") + "/"
+    digest_pattern = re.compile(r"^(?:missing|sha256:[0-9a-f]{64})$")
+    _safe_kb_path(state["kb_root"], tx_root)
+    _safe_kb_path(state["kb_root"], stage_root)
+    for owned in tx["owned_files"]:
+        raw_relative = _text(owned["path"])
+        relative = Path(raw_relative)
+        if relative.is_absolute() or ".." in relative.parts or relative.as_posix().startswith("/") or "\\" in raw_relative or relative.as_posix() != raw_relative:
+            raise LifecycleError("admission transaction path escapes Business Map root")
+        is_page_content = relative.parent.as_posix() == page_root_path.as_posix() and relative.suffix == ".md" and bool(SAFE_ARTIFACT_ID.fullmatch(relative.stem))
+        if relative.as_posix() not in exact_owned and not is_page_content:
+            raise LifecycleError(f"admission transaction does not own path: {relative.as_posix()}")
+        if not digest_pattern.fullmatch(_text(owned.get("before_digest"))) or not digest_pattern.fullmatch(_text(owned.get("after_digest"))) or not isinstance(owned.get("published"), bool):
+            raise LifecycleError(f"invalid admission transaction digest/progress: {relative.as_posix()}")
+        staged = _safe_kb_path(state["kb_root"], stage_root / relative)
+        _safe_kb_path(state["kb_root"], state["kb_root"] / relative)
+        if _file_digest(staged) != owned.get("after_digest"):
+            raise LifecycleError(f"staged owned file digest mismatch: {relative.as_posix()}")
+    staged_decision = stage_root / "decision.json"
+    if _file_digest(staged_decision) != tx.get("decision_digest"):
+        raise LifecycleError("staged decision digest mismatch")
+    staged_record = json.loads(staged_decision.read_text(encoding="utf-8"))
+    if staged_record.get("schema_version") != DECISION_SCHEMA or staged_record.get("candidate_pack_id") != tx.get("candidate_pack_id") or staged_record.get("candidate_pack_digest") != tx.get("candidate_pack_digest"):
+        raise LifecycleError("transaction and staged decision identity mismatch")
+    tx["status"] = "publishing"
+    _atomic_write(tx_path, stable_json(tx))
+    for index, owned in enumerate(tx["owned_files"]):
+        final = _safe_kb_path(state["kb_root"], state["kb_root"] / owned["path"])
+        staged = _safe_kb_path(state["kb_root"], stage_root / owned["path"])
+        observed = _file_digest(final)
+        if observed == owned["after_digest"]:
+            owned["published"] = True
+        elif observed == owned["before_digest"]:
+            _atomic_write(final, staged.read_text(encoding="utf-8"))
+            owned["published"] = True
+        else:
+            raise LifecycleError(f"transaction recovery found external change: {owned['path']}")
+        _atomic_write(tx_path, stable_json(tx))
+        if index == 0 and failure_injection == "publish_first_file":
+            raise LifecycleError("injected failure after first canonical file publish")
+        if failure_injection == "pages_published" and owned["path"].startswith(page_root):
+            raise LifecycleError("injected failure during page publication")
+    if failure_injection == "before_decision":
+        raise LifecycleError("injected failure before decision")
+    if _file_digest(decision_path) not in {"missing", _file_digest(staged_decision)}:
+        raise LifecycleError("decision artifact changed outside transaction")
+    _atomic_write(decision_path, staged_decision.read_text(encoding="utf-8"))
+    tx["status"] = "committed"
+    _atomic_write(tx_path, stable_json(tx))
+    return json.loads(staged_decision.read_text(encoding="utf-8"))
 
 
 def _owned_page_manifest(path: Path, kb_root: Path) -> dict[str, Any]:
@@ -494,7 +869,10 @@ def _page_source_model(state: Mapping[str, Any], refs: Mapping[str, list[str]]) 
     return {key: [lookups[key][item] for item in value] for key, value in refs.items()}
 
 
-def _admit_pages(state: dict[str, Any], candidates: list[Mapping[str, Any]], decisions: list[dict[str, Any]]) -> None:
+def _admit_pages(
+    state: dict[str, Any], candidates: list[Mapping[str, Any]], decisions: list[dict[str, Any]],
+    actions_by_target: Mapping[tuple[str, str], str],
+) -> None:
     if not candidates:
         return
     existing_manifest = state["paths"]["page_manifest"]
@@ -504,8 +882,23 @@ def _admit_pages(state: dict[str, Any], candidates: list[Mapping[str, Any]], dec
         existing_pages = [dict(item) for item in parsed.get("pages", []) if isinstance(item, Mapping)]
     _ensure_owned_page_index(state["paths"]["page_index"])
     manifests_by_id = {_text(item.get("page_id")): item for item in existing_pages}
+    page_payloads: dict[str, str] = {}
     for page in sorted(candidates, key=lambda row: _text(row.get("page_id"))):
         page_id = _text(page.get("page_id")) or stable_id("PAGE", *_list(page.get("subject_entity_ids")))
+        action = _text(page.get("proposed_action") or actions_by_target.get(("knowledge_page", page_id)) or "add")
+        existing = manifests_by_id.get(page_id)
+        if action == "reject":
+            decisions.append(_decision("REJECT", "knowledge_page", page_id, None, "page candidate explicitly rejected"))
+            continue
+        if action == "defer":
+            decisions.append(_decision("REVIEW_REQUIRED", "knowledge_page", page_id, None, "page candidate explicitly deferred"))
+            continue
+        if action == "update" and not existing:
+            decisions.append(_decision("REVIEW_REQUIRED", "knowledge_page", page_id, None, "page update target does not exist"))
+            continue
+        if action == "add" and existing:
+            decisions.append(_decision("ADMIT", "knowledge_page", page_id, page_id, "existing page projection reused"))
+            continue
         if not SAFE_ARTIFACT_ID.fullmatch(page_id):
             decisions.append(_decision("REJECT", "knowledge_page", page_id, None, "page_id is not a safe artifact identifier"))
             continue
@@ -528,7 +921,7 @@ def _admit_pages(state: dict[str, Any], candidates: list[Mapping[str, Any]], dec
         owned = f"<!-- GENERATED KNOWLEDGE PAGE; page_id: {page_id}; DO NOT EDIT MANIFEST -->\n"
         if path.exists() and not path.read_text(encoding="utf-8").startswith(owned):
             raise LifecycleError(f"refusing to overwrite unowned Knowledge Page: {path}")
-        _write_if_changed(path, owned + content + "\n")
+        page_payloads[path.relative_to(state["kb_root"]).as_posix()] = owned + content + "\n"
         manifests_by_id[page_id] = {
             "page_id": page_id, **refs,
             "content_path": path.relative_to(state["kb_root"]).as_posix(),
@@ -539,13 +932,15 @@ def _admit_pages(state: dict[str, Any], candidates: list[Mapping[str, Any]], dec
         decisions.append(_decision("ADMIT", "knowledge_page", page_id, page_id, "closed projection manifest"))
     manifests = [manifests_by_id[key] for key in sorted(manifests_by_id)]
     manifest = {"schema_version": PAGE_MANIFEST_SCHEMA, "owner": PAGE_OWNER, "pages": manifests}
-    _write_if_changed(state["paths"]["page_manifest"], stable_json(manifest))
+    page_payloads[state["paths"]["page_manifest"].relative_to(state["kb_root"]).as_posix()] = stable_json(manifest)
     lines = ["# Knowledge Pages", "", "<!-- GENERATED PROJECTION. SOURCE OF TRUTH: Business Map -->", ""]
     lines.extend(
         f"- [{row['page_id']}]({Path(os.path.relpath(state['kb_root'] / row['content_path'], state['paths']['page_index'].parent)).as_posix()})"
         for row in manifests
     )
-    _write_if_changed(state["paths"]["page_index"], "\n".join(lines) + "\n")
+    page_payloads[state["paths"]["page_index"].relative_to(state["kb_root"]).as_posix()] = "\n".join(lines) + "\n"
+    state["page_payloads"] = page_payloads
+    state["prospective_page_manifest"] = manifest
 
 
 def project_pages(kb_root: Path, *, write: bool = True) -> dict[str, Any]:
@@ -590,45 +985,67 @@ def project_pages(kb_root: Path, *, write: bool = True) -> dict[str, Any]:
     return {"status": "failed" if stale else "passed", "page_count": len(manifest.get("pages", [])), "stale_page_ids": sorted(stale)}
 
 
-def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
+def promote(kb_root: Path, pack: Mapping[str, Any], *, failure_injection: str | None = None) -> dict[str, Any]:
     errors = validate_pack(pack)
     if errors:
         raise LifecycleError("; ".join(errors))
     state = _load_state(kb_root)
+    _validate_target_binding(state, pack)
     state["conflicts"], conflict_errors = extract_json_from_markdown(state["paths"]["conflicts"])
     if conflict_errors:
         raise LifecycleError("; ".join(conflict_errors))
     pack_id = _text(pack["candidate_pack_id"])
     pack_path = state["paths"]["candidates"] / f"{pack_id}.json"
     decision_path = state["paths"]["decisions"] / f"{pack_id}.json"
+    tx_root = state["paths"]["transactions"] / pack_id
+    tx_path = tx_root / "transaction.json"
     canonical_pack = _canonical(dict(pack))
     if pack_path.exists():
         if json.loads(pack_path.read_text(encoding="utf-8")) != canonical_pack:
             raise LifecycleError(f"candidate_pack_id collision: {pack_id}")
         if not decision_path.is_file():
-            raise LifecycleError(f"incomplete prior admission for candidate_pack_id: {pack_id}")
-        prior = json.loads(decision_path.read_text(encoding="utf-8"))
-        if (
-            not isinstance(prior, Mapping)
-            or prior.get("schema_version") != DECISION_SCHEMA
-            or prior.get("candidate_pack_id") != pack_id
-            or prior.get("candidate_pack_digest") != digest(pack)
-            or not isinstance(prior.get("decisions"), list)
-        ):
-            raise LifecycleError(f"invalid prior admission decision for candidate_pack_id: {pack_id}")
-        counts = Counter(_text(item.get("decision")) for item in prior["decisions"] if isinstance(item, Mapping))
-        return {
-            "status": "passed", "operation": "PROMOTE", "candidate_pack_id": pack_id,
-            "idempotent_replay": True,
-            "decision_counts": {key: counts.get(key, 0) for key in sorted(DECISIONS)},
-            "changed_canonical_artifacts": [], "decision_artifact": decision_path.relative_to(kb_root).as_posix(),
-            "decisions": prior["decisions"],
-        }
+            if tx_path.is_file():
+                tx = json.loads(tx_path.read_text(encoding="utf-8"))
+                if tx.get("candidate_pack_digest") != digest(pack):
+                    raise LifecycleError(f"transaction pack digest mismatch: {pack_id}")
+                if tx.get("status") in {"prepared", "publishing", "committed"}:
+                    prior = _publish_transaction(state, tx_root, tx, decision_path, failure_injection)
+                    counts = Counter(_text(item.get("decision")) for item in prior["decisions"])
+                    return {"status": "passed", "execution_status": "passed", "knowledge_status": _knowledge_status(prior["decisions"]), "operation": "PROMOTE", "candidate_pack_id": pack_id, "idempotent_replay": True, "decision_counts": {key: counts.get(key, 0) for key in sorted(DECISIONS)}, "changed_canonical_artifacts": prior.get("changed_canonical_artifacts", []), "decision_artifact": decision_path.relative_to(kb_root).as_posix(), "decisions": prior["decisions"], "transaction": tx_path.relative_to(kb_root).as_posix()}
+                raise LifecycleError(f"invalid transaction status for candidate_pack_id: {pack_id}")
+            # Candidate persistence precedes prospective preparation.  An
+            # identical pack with no transaction is safe to recompute from
+            # the still-canonical state.
+        else:
+            if tx_path.is_file():
+                tx = json.loads(tx_path.read_text(encoding="utf-8"))
+                if tx.get("candidate_pack_id") != pack_id or tx.get("candidate_pack_digest") != digest(pack):
+                    raise LifecycleError(f"transaction pack identity mismatch: {pack_id}")
+                _publish_transaction(state, tx_root, tx, decision_path, None)
+            prior = json.loads(decision_path.read_text(encoding="utf-8"))
+            if (
+                not isinstance(prior, Mapping)
+                or prior.get("schema_version") != DECISION_SCHEMA
+                or prior.get("candidate_pack_id") != pack_id
+                or prior.get("candidate_pack_digest") != digest(pack)
+                or not isinstance(prior.get("decisions"), list)
+            ):
+                raise LifecycleError(f"invalid prior admission decision for candidate_pack_id: {pack_id}")
+            counts = Counter(_text(item.get("decision")) for item in prior["decisions"] if isinstance(item, Mapping))
+            return {
+                "status": "passed", "execution_status": "passed", "knowledge_status": _knowledge_status(prior["decisions"]), "operation": "PROMOTE", "candidate_pack_id": pack_id,
+                "idempotent_replay": True,
+                "decision_counts": {key: counts.get(key, 0) for key in sorted(DECISIONS)},
+                "changed_canonical_artifacts": [], "decision_artifact": decision_path.relative_to(kb_root).as_posix(),
+                "decisions": prior["decisions"],
+            }
     _write_if_changed(pack_path, stable_json(canonical_pack))
+    if failure_injection == "candidate_persisted":
+        raise LifecycleError("injected failure after candidate persisted")
 
     decisions: list[dict[str, Any]] = []
     actions_by_target = {
-        _text(item.get("target") or item.get("candidate_id")): _text(item.get("action"))
+        (_text(item.get("record_type")), _text(item.get("target") or item.get("candidate_id"))): _text(item.get("action"))
         for item in pack.get("proposed_actions", [])
         if isinstance(item, Mapping) and _text(item.get("target") or item.get("candidate_id"))
     }
@@ -652,13 +1069,31 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
                 else:
                     decisions.append(_decision("REVIEW_REQUIRED", "ontology", candidate_id, None, "incidental promotion cannot silently extend ontology"))
             state["ontology"][key] = sorted(current)
+        predicate_updates = ontology_updates.get("claim_predicates", {})
+        if not isinstance(predicate_updates, Mapping):
+            raise LifecycleError("ontology_updates.claim_predicates must be an object")
+        current_predicates = state["ontology"].get("claim_predicates", {})
+        if not isinstance(current_predicates, Mapping):
+            current_predicates = {}
+        current_predicates = dict(current_predicates)
+        for predicate, semantics in sorted(predicate_updates.items()):
+            if not isinstance(semantics, Mapping) or semantics.get("cardinality") not in {"single", "multi"}:
+                raise LifecycleError(f"invalid claim predicate semantics: {predicate}")
+            candidate_id = f"claim_predicates:{predicate}"
+            if pack["origin"] not in {"explicit_build", "explicit_maintain"} and predicate not in current_predicates:
+                decisions.append(_decision("REVIEW_REQUIRED", "ontology", candidate_id, None, "incidental promotion cannot extend predicate semantics"))
+                continue
+            current_predicates[str(predicate)] = dict(semantics)
+            state["ontology_changed"] = True
+            decisions.append(_decision("ADMIT", "ontology", candidate_id, candidate_id, "predicate semantics admitted"))
+        state["ontology"]["claim_predicates"] = current_predicates
     source_by_id = {_text(item.get("source_id")): item for item in state["sources"]}
     source_identity = {_source_identity(item): _text(item.get("source_id")) for item in state["sources"]}
     source_id_map: dict[str, str] = {}
     for raw in sorted(pack["sources"], key=lambda item: json.dumps(_canonical(item), ensure_ascii=False, sort_keys=True)):
         candidate = _normalize_source(raw, _text(pack["origin"]), _text(pack["created_at"]))
         candidate_ref = _text(raw.get("source_id")) or candidate["source_id"]
-        source_action = _text(raw.get("proposed_action") or actions_by_target.get(candidate_ref) or "add")
+        source_action = _text(raw.get("proposed_action") or actions_by_target.get(("source", candidate_ref)) or "add")
         existing_id = source_identity.get(_source_identity(candidate)) or (candidate["source_id"] if candidate["source_id"] in source_by_id else None)
         if source_action == "reject":
             decisions.append(_decision("REJECT", "source", candidate_ref, None, "source candidate explicitly rejected"))
@@ -669,21 +1104,33 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
         if source_action == "update" and not existing_id:
             decisions.append(_decision("REVIEW_REQUIRED", "source", candidate_ref, None, "source update target does not exist"))
             continue
+        if source_action == "supersede":
+            supersedes_id = _text(raw.get("supersedes"))
+            if not supersedes_id or supersedes_id not in source_by_id:
+                decisions.append(_decision("REVIEW_REQUIRED", "source", candidate_ref, None, "source supersession target does not exist"))
+                continue
+            existing_id = supersedes_id
         if existing_id:
             if candidate["source_id"] in source_by_id and _source_identity(source_by_id[candidate["source_id"]]) != _source_identity(candidate):
                 raise LifecycleError(f"source_id collision with different identity: {candidate['source_id']}")
             existing = source_by_id[existing_id]
-            if source_action != "update" and _text(candidate.get("content_digest")) != _text(existing.get("content_digest")):
+            if source_action not in {"update", "supersede"} and _text(candidate.get("content_digest")) != _text(existing.get("content_digest")):
                 raise LifecycleError(f"source identity changed content without reviewed update: {candidate_ref}")
-            if source_action == "update":
+            if source_action in {"update", "supersede"}:
                 if candidate.get("review_status") != "reviewed":
                     decisions.append(_decision("REVIEW_REQUIRED", "source", candidate_ref, existing_id, "source update requires reviewed evidence"))
                     continue
+                changed_source = (
+                    _text(candidate.get("content_digest")) != _text(existing.get("content_digest"))
+                    or _text(candidate.get("version")) != _text(existing.get("version"))
+                )
+                if changed_source:
+                    invalidate_source_dependencies(state, [existing_id])
                 existing.update(candidate)
                 existing.update({"source_id": existing_id, "knowledge_freshness": "current"})
                 existing.pop("observed_content_digest", None)
                 source_id_map[candidate_ref] = existing_id
-                decisions.append(_decision("SUPERSEDE", "source", candidate_ref, existing_id, "reviewed source version replaced prior content"))
+                decisions.append(_decision("SUPERSEDE", "source", candidate_ref, existing_id, "reviewed source supersession" if source_action == "supersede" else "reviewed source version replaced prior content"))
                 continue
             source_id_map[candidate_ref] = existing_id
             decisions.append(_decision("ADMIT", "source", candidate_ref, existing_id, "duplicate source identity reused"))
@@ -704,9 +1151,12 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
         row = dict(raw)
         semantic = _claim_semantic(row)
         candidate_ref = _text(row.get("claim_id")) or stable_id("CLM", *semantic)
-        action = _text(row.get("proposed_action") or actions_by_target.get(candidate_ref) or "add")
+        action = _text(row.get("proposed_action") or actions_by_target.get(("claim", candidate_ref)) or "add")
         if action == "reject":
             decisions.append(_decision("REJECT", "claim", candidate_ref, None, "candidate explicitly rejected"))
+            continue
+        if action == "defer":
+            decisions.append(_decision("REVIEW_REQUIRED", "claim", candidate_ref, None, "candidate explicitly deferred"))
             continue
         if not all(semantic):
             decisions.append(_decision("REJECT", "claim", candidate_ref, None, "subject/predicate/object are required"))
@@ -718,6 +1168,15 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
         if existing_id:
             existing_claim = claim_by_id[existing_id]
             refresh_sources = [source_by_id.get(item) for item in row["source_ids"]]
+            if action == "update":
+                if row.get("review_status") != "reviewed" or not refresh_sources or not all(item is not None and _safe_source(item) for item in refresh_sources):
+                    decisions.append(_decision("REVIEW_REQUIRED", "claim", candidate_ref, existing_id, "claim update requires reviewed evidence closure"))
+                    continue
+                existing_claim.update(row)
+                existing_claim.update({"claim_id": existing_id, "review_status": "reviewed", "knowledge_status": "current"})
+                claim_id_map[candidate_ref] = existing_id
+                decisions.append(_decision("ADMIT", "claim", candidate_ref, existing_id, "existing semantic claim updated with reviewed evidence"))
+                continue
             if (
                 existing_claim.get("knowledge_status") == "stale"
                 and row.get("review_status") == "reviewed"
@@ -727,7 +1186,11 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
                 existing_claim.update(row)
                 existing_claim.update({"claim_id": existing_id, "review_status": "reviewed", "knowledge_status": "current", "refresh_required": False})
             claim_id_map[candidate_ref] = existing_id
-            decisions.append(_decision("ADMIT", "claim", candidate_ref, existing_id, "stale claim refreshed" if existing_claim.get("knowledge_status") == "current" and existing_claim.get("refresh_required") is False else "duplicate semantic claim reused"))
+            kind, reason = _reuse_claim_decision(existing_claim)
+            decisions.append(_decision(kind, "claim", candidate_ref, existing_id, "stale claim refreshed" if kind == "ADMIT" and existing_claim.get("refresh_required") is False else reason))
+            continue
+        if action == "update":
+            decisions.append(_decision("REVIEW_REQUIRED", "claim", candidate_ref, None, "claim update target does not exist"))
             continue
         sources = [source_by_id.get(item) for item in row["source_ids"]]
         safe = bool(sources) and all(item is not None and _safe_source(item) for item in sources)
@@ -741,7 +1204,7 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
                 and bool(_text(row.get("effective_from")))
             )
             safe = safe and decision_fields_closed
-        contradictions = [item for item in subject_predicate.get(semantic[:2], []) if _text(item.get("object")) != semantic[2] and item.get("review_status") == "reviewed" and item.get("knowledge_status", "current") == "current"]
+        contradictions = [item for item in subject_predicate.get(semantic[:2], []) if _predicate_cardinality(state["ontology"], semantic[1]) == "single" and _text(item.get("object")) != semantic[2] and item.get("review_status") == "reviewed" and item.get("knowledge_status", "current") == "current" and _intervals_overlap(item, row)]
         supersedes_id = _text(row.get("supersedes"))
         supersession_target = claim_by_id.get(supersedes_id)
         valid_supersession = bool(
@@ -759,11 +1222,36 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
             row.update({"review_status": "review_required", "knowledge_status": "review_required"})
             decision, reason = "REVIEW_REQUIRED", "supersession target or evidence closure is invalid"
             state["gaps"].append(_gap(stable_id("GAP", row["claim_id"]), reason, [row["claim_id"]], row["source_ids"]))
-        elif contradictions:
+        elif action == "conflict" and not (safe and row.get("review_status") == "reviewed"):
+            row.update({"review_status": "review_required", "knowledge_status": "review_required"})
+            decision, reason = "REVIEW_REQUIRED", "explicit conflict requires reviewed evidence closure"
+            state["gaps"].append(_gap(stable_id("GAP", row["claim_id"]), reason, [row["claim_id"]], row["source_ids"]))
+        elif action == "conflict" or contradictions:
             row.update({"review_status": "conflict", "knowledge_status": "conflict", "business_verified": False, "runtime_verified": False})
             decision = "CONFLICT"
             reason = "contradicts current reviewed claim; last-write-wins forbidden"
-            conflict = {"conflict_id": stable_id("CONFLICT", *semantic[:2], semantic[2]), "subject": semantic[0], "predicate": semantic[1], "candidate_claim_id": row["claim_id"], "existing_claim_ids": sorted(_text(item.get("claim_id")) for item in contradictions), "status": "open"}
+            existing_claim_ids = sorted(_text(item.get("claim_id")) for item in contradictions)
+            conflict_claim_ids = set(existing_claim_ids) | {row["claim_id"]}
+            subject_key = semantic[0].casefold()
+            conflict_entity_ids = {
+                _text(item.get("id") or item.get("node_id"))
+                for item in state["nodes"]
+                if conflict_claim_ids.intersection(_list(item.get("claim_ids")))
+                or subject_key in {
+                    _text(item.get("id") or item.get("node_id")).casefold(),
+                    _text(item.get("label")).casefold(),
+                    _text(item.get("canonical_key") or (item.get("business_identity") or {}).get("canonical_key")).casefold(),
+                }
+            }
+            for entity_candidate in pack["entity_candidates"]:
+                candidate_claim_ids = {claim_id_map.get(item, item) for item in _list(entity_candidate.get("claim_ids"))}
+                if conflict_claim_ids.intersection(candidate_claim_ids):
+                    entity_namespace, entity_type, entity_key = _entity_identity(entity_candidate, state)
+                    conflict_entity_ids.add(stable_id("ENT", entity_namespace, entity_type, entity_key))
+            conflict = {"conflict_id": stable_id("CONFLICT", *semantic[:2], semantic[2]), "subject": semantic[0], "predicate": semantic[1], "candidate_claim_id": row["claim_id"], "existing_claim_ids": existing_claim_ids, "values": sorted({_text(item.get("object")) for item in contradictions} | {semantic[2]}), "status": "open"}
+            if conflict_entity_ids:
+                conflict["entity_ids"] = sorted(conflict_entity_ids)
+                conflict["subject_entity_ids"] = sorted(conflict_entity_ids)
             state["conflicts"].append(conflict)
         elif safe and row.get("review_status") == "reviewed" and not static_only:
             row.update({"review_status": "reviewed", "knowledge_status": "current"})
@@ -783,23 +1271,48 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
         decisions.append(_decision(decision, "claim", candidate_ref, row["claim_id"], reason))
     state["claims"] = sorted(claim_by_id.values(), key=lambda item: _text(item.get("claim_id")))
 
+    # Same-Pack refresh restores only derived facts whose complete claim
+    # closure is current again. Projections remain stale until PROJECT.
+    for node in state["nodes"]:
+        refs = _list(node.get("claim_ids"))
+        if node.get("freshness_invalidated") is True and refs and all(claim_by_id.get(item, {}).get("review_status") == "reviewed" and claim_by_id.get(item, {}).get("knowledge_status", "current") == "current" for item in refs):
+            node.update({"review_status": "reviewed", "knowledge_status": "current"})
+            node.pop("freshness_invalidated", None)
+    current_node_ids = {_text(row.get("id") or row.get("node_id")) for row in state["nodes"] if row.get("review_status") == "reviewed" and row.get("knowledge_status", "current") == "current"}
+    for edge in state["edges"]:
+        refs = _list(edge.get("claim_ids"))
+        if edge.get("freshness_invalidated") is True and refs and _text(edge.get("source")) in current_node_ids and _text(edge.get("target")) in current_node_ids and all(claim_by_id.get(item, {}).get("review_status") == "reviewed" and claim_by_id.get(item, {}).get("knowledge_status", "current") == "current" for item in refs):
+            edge.update({"review_status": "reviewed", "knowledge_status": "current"})
+            edge.pop("freshness_invalidated", None)
+
     node_by_id = {_text(item.get("id") or item.get("node_id")): item for item in state["nodes"]}
     identity_by = {}
     for item in state["nodes"]:
-        identity = item.get("business_identity") if isinstance(item.get("business_identity"), Mapping) else {}
-        key = (_text(item.get("type")), _text(identity.get("canonical_key")))
-        if key[1]:
+        key = _entity_identity(item, state)
+        if key[2]:
             identity_by[key] = _text(item.get("id") or item.get("node_id"))
     node_id_map: dict[str, str] = {}
     node_types = set(state["ontology"].get("node_types", [])) if isinstance(state["ontology"], Mapping) else set()
     for raw in sorted(pack["entity_candidates"], key=lambda item: json.dumps(_canonical(item), ensure_ascii=False, sort_keys=True)):
         candidate_ref = _text(raw.get("id") or raw.get("candidate_id"))
-        node_type = _text(raw.get("type"))
+        action = _text(raw.get("proposed_action") or actions_by_target.get(("entity", candidate_ref)) or "add")
+        if action == "reject":
+            decisions.append(_decision("REJECT", "entity", candidate_ref, None, "entity candidate explicitly rejected"))
+            continue
+        if action == "defer":
+            decisions.append(_decision("REVIEW_REQUIRED", "entity", candidate_ref, None, "entity candidate explicitly deferred"))
+            continue
+        namespace, node_type, canonical_key = _entity_identity(raw, state)
         identity = raw.get("business_identity") if isinstance(raw.get("business_identity"), Mapping) else {}
-        canonical_key = _text(identity.get("canonical_key") or raw.get("canonical_key"))
-        node_id = stable_id("ENT", node_type, canonical_key)
+        node_id = stable_id("ENT", namespace, node_type, canonical_key)
         candidate_ref = candidate_ref or node_id
-        existing_id = identity_by.get((node_type, canonical_key))
+        existing_id = identity_by.get((namespace, node_type, canonical_key))
+        if action == "conflict":
+            decisions.append(_decision("CONFLICT", "entity", candidate_ref, existing_id, "explicit entity identity conflict retained for review"))
+            continue
+        if action == "update" and not existing_id:
+            decisions.append(_decision("REVIEW_REQUIRED", "entity", candidate_ref, None, "entity update target does not exist"))
+            continue
         if existing_id:
             refs = [claim_id_map.get(item, item) for item in _list(raw.get("claim_ids"))]
             claims = [claim_by_id.get(item) for item in refs]
@@ -808,6 +1321,8 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
                 union_refs = sorted(set(_list(existing.get("claim_ids"))) | set(refs))
                 union_claims = [claim_by_id[item] for item in union_refs]
                 existing.update({"claim_ids": union_refs, "source_ids": sorted({sid for claim in union_claims for sid in _list(claim.get("source_ids"))}), "review_status": "reviewed", "knowledge_status": "current"})
+                if "coverage_not_applicable" in raw:
+                    existing["coverage_not_applicable"] = sorted(set(_list(raw.get("coverage_not_applicable"))))
             elif refs:
                 decisions.append(_decision("REVIEW_REQUIRED", "entity", candidate_ref, existing_id, "duplicate identity has unreviewed claim refs"))
                 continue
@@ -830,15 +1345,17 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
         source_refs = sorted({source for claim in claims for source in _list(claim.get("source_ids"))})
         node = {
             "id": node_id, "label": _text(raw.get("label")), "type": node_type,
-            "business_identity": {**dict(identity), "canonical_key": canonical_key},
+            "namespace": namespace, "business_identity": {**dict(identity), "namespace": namespace, "canonical_key": canonical_key},
             "source_ids": source_refs, "claim_ids": refs, "review_status": "reviewed",
             "evidence_status": _text(raw.get("evidence_status") or "business_verified"),
             "knowledge_status": "current", "context_priority": raw.get("context_priority"),
         }
         if definition:
             node["context_glossary"] = {"preferred_term": _text(glossary.get("preferred_term") or node["label"]), "short_definition": definition, "claim_id": definition_ref}
+        if raw.get("coverage_not_applicable"):
+            node["coverage_not_applicable"] = sorted(set(_list(raw.get("coverage_not_applicable"))))
         node_by_id[node_id] = node
-        identity_by[(node_type, canonical_key)] = node_id
+        identity_by[(namespace, node_type, canonical_key)] = node_id
         node_id_map[candidate_ref] = node_id
         decisions.append(_decision("ADMIT", "entity", candidate_ref, node_id, "unique identity with reviewed claim closure"))
     state["nodes"] = sorted(node_by_id.values(), key=lambda item: _text(item.get("id")))
@@ -850,7 +1367,22 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
         target = node_id_map.get(_text(raw.get("target")), _text(raw.get("target")))
         edge_type = _text(raw.get("type"))
         candidate_ref = _text(raw.get("id")) or stable_id("REL", source, edge_type, target)
+        action = _text(raw.get("proposed_action") or actions_by_target.get(("relationship", candidate_ref)) or "add")
+        if action == "reject":
+            decisions.append(_decision("REJECT", "relationship", candidate_ref, None, "relationship candidate explicitly rejected"))
+            continue
+        if action == "defer":
+            decisions.append(_decision("REVIEW_REQUIRED", "relationship", candidate_ref, None, "relationship candidate explicitly deferred"))
+            continue
+        if edge_type not in edge_types:
+            raise LifecycleError(f"relationship candidate uses unknown ontology relation: {edge_type}")
         key = (source, edge_type, target)
+        if action == "conflict" and key in edge_by_key:
+            decisions.append(_decision("CONFLICT", "relationship", candidate_ref, _text(edge_by_key[key].get("id")), "existing relationship retained as unresolved conflict"))
+            continue
+        if action == "update" and key not in edge_by_key:
+            decisions.append(_decision("REVIEW_REQUIRED", "relationship", candidate_ref, None, "relationship update target does not exist"))
+            continue
         if key in edge_by_key:
             refs = [claim_id_map.get(item, item) for item in _list(raw.get("claim_ids"))]
             claims = [claim_by_id.get(item) for item in refs]
@@ -872,9 +1404,9 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
             state["gaps"].append(_gap(stable_id("GAP", candidate_ref), "relationship admission incomplete", refs, []))
             continue
         edge_id = stable_id("REL", *key)
-        edge = {"id": edge_id, "source": source, "target": target, "type": edge_type, "claim_ids": refs, "source_ids": sorted({sid for claim in claims for sid in _list(claim.get("source_ids"))}), "review_status": "reviewed", "knowledge_status": "current"}
+        edge = {"id": edge_id, "source": source, "target": target, "type": edge_type, "claim_ids": refs, "source_ids": sorted({sid for claim in claims for sid in _list(claim.get("source_ids"))}), "review_status": "conflict" if action == "conflict" else "reviewed", "knowledge_status": "conflict" if action == "conflict" else "current"}
         edge_by_key[key] = edge
-        decisions.append(_decision("ADMIT", "relationship", candidate_ref, edge_id, "reviewed relationship closure"))
+        decisions.append(_decision("CONFLICT" if action == "conflict" else "ADMIT", "relationship", candidate_ref, edge_id, "explicit relationship conflict" if action == "conflict" else "reviewed relationship closure"))
     state["edges"] = sorted(edge_by_key.values(), key=lambda item: _text(item.get("id")))
 
     superseded_claim_ids = {
@@ -892,7 +1424,7 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
     gap_by = {_text(item.get("gap_id")): item for item in state["gaps"] if _text(item.get("gap_id"))}
     for raw in pack["verification_gap_candidates"]:
         gap_id = _text(raw.get("gap_id")) or stable_id("GAP", raw.get("reason"), *_list(raw.get("claim_ids")))
-        action = _text(raw.get("proposed_action") or actions_by_target.get(gap_id) or "add")
+        action = _text(raw.get("proposed_action") or actions_by_target.get(("verification_gap", gap_id)) or "add")
         if action == "reject":
             decisions.append(_decision("REJECT", "verification_gap", gap_id, None, "gap candidate explicitly rejected"))
             continue
@@ -926,14 +1458,10 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
                 gap_by[gap_id] = normalized
                 decisions.append(_decision("REVIEW_REQUIRED", "verification_gap", gap_id, gap_id, "gap supersession target or reference closure is invalid"))
         elif action == "defer" or not closed_refs or not _text(normalized.get("required_evidence")):
-            normalized.update({"status": "open", "review_status": "review_required"})
-            gap_by[gap_id] = normalized
             reason = "gap candidate explicitly deferred" if action == "defer" else "gap reference or evidence contract is incomplete"
             decisions.append(_decision("REVIEW_REQUIRED", "verification_gap", gap_id, gap_id, reason))
         elif action == "update" and gap_id not in gap_by:
-            normalized.update({"status": "open", "review_status": "review_required"})
-            gap_by[gap_id] = normalized
-            decisions.append(_decision("REVIEW_REQUIRED", "verification_gap", gap_id, gap_id, "gap update target does not exist"))
+            decisions.append(_decision("REVIEW_REQUIRED", "verification_gap", gap_id, None, "gap update target does not exist"))
         else:
             gap_by[gap_id] = normalized
             decisions.append(_decision("ADMIT", "verification_gap", gap_id, gap_id, "verification gap contract admitted"))
@@ -951,37 +1479,88 @@ def promote(kb_root: Path, pack: Mapping[str, Any]) -> dict[str, Any]:
     state["gaps"] = sorted(gap_by.values(), key=lambda item: _text(item.get("gap_id")))
     conflict_by = {_text(item.get("conflict_id")): item for item in state["conflicts"] if _text(item.get("conflict_id"))}
     state["conflicts"] = sorted(conflict_by.values(), key=lambda item: _text(item.get("conflict_id")))
-    _admit_pages(state, list(pack.get("knowledge_page_candidates", [])), decisions)
-    changed = _persist_state(state)
-    decision_record = {"schema_version": DECISION_SCHEMA, "candidate_pack_id": pack_id, "candidate_pack_digest": digest(pack), "decisions": sorted(decisions, key=lambda item: (item["record_type"], item["candidate_id"], item["decision"])), "changed_canonical_artifacts": changed}
-    _write_if_changed(decision_path, stable_json(decision_record))
+    _admit_pages(state, list(pack.get("knowledge_page_candidates", [])), decisions, actions_by_target)
+    payloads = _state_payloads(state)
+    prospective = _validate_prospective_state(state, payloads)
+    if prospective["status"] != "passed":
+        raise LifecycleError("prospective Business Map validation failed: " + "; ".join(prospective["errors"]))
+    tx_root, tx = _prepare_transaction(state, pack_id, digest(pack), payloads, decisions)
+    if failure_injection == "staging_built":
+        raise LifecycleError("injected failure after prospective staging built")
+    decision_record = _publish_transaction(state, tx_root, tx, decision_path, failure_injection)
+    changed = decision_record["changed_canonical_artifacts"]
     counts = Counter(item["decision"] for item in decisions)
-    return {"status": "passed", "operation": "PROMOTE", "candidate_pack_id": pack_id, "idempotent_replay": False, "decision_counts": {key: counts.get(key, 0) for key in sorted(DECISIONS)}, "changed_canonical_artifacts": changed, "decision_artifact": decision_path.relative_to(kb_root).as_posix(), "decisions": decision_record["decisions"]}
+    return {"status": "passed", "execution_status": "passed", "knowledge_status": _knowledge_status(decisions), "candidate_schema_status": "valid", "candidate_admissibility_status": "admissible", "prospective_business_map_status": "valid", "operation": "PROMOTE", "candidate_pack_id": pack_id, "idempotent_replay": False, "decision_counts": {key: counts.get(key, 0) for key in sorted(DECISIONS)}, "changed_canonical_artifacts": changed, "decision_artifact": decision_path.relative_to(kb_root).as_posix(), "transaction": (tx_root / "transaction.json").relative_to(kb_root).as_posix(), "decisions": decision_record["decisions"]}
 
 
 def coverage(kb_root: Path, *, write: bool = True) -> dict[str, Any]:
     state = _load_state(kb_root)
-    counts = {dimension: Counter({key: 0 for key in ("missing", "candidate", "reviewed", "conflict", "verification_gap")}) for dimension in COVERAGE_DIMENSIONS}
-    mapping = {
-        "identity": [row.get("review_status") for row in state["nodes"]],
-        "definition": ["reviewed" if isinstance(row.get("context_glossary"), Mapping) and row["context_glossary"].get("short_definition") else "missing" for row in state["nodes"]],
-        "relationships": [row.get("review_status") for row in state["edges"]],
-        "source_coverage": [row.get("review_status") for row in state["sources"]],
-        "verification": ["verification_gap" if row.get("status") != "closed" else "reviewed" for row in state["gaps"]],
-    }
-    claim_types = {dimension: [] for dimension in COVERAGE_DIMENSIONS}
+    claims_by = {_text(row.get("claim_id")): row for row in state["claims"]}
+    sources_by = {_text(row.get("source_id")): row for row in state["sources"]}
+    gaps = state["gaps"]
     type_map = {"purpose": {"purpose"}, "business_rules": {"business_rule", "decision", "invariant"}, "workflow": {"workflow", "process"}, "inputs_outputs": {"input", "output", "api"}, "constraints": {"constraint", "limitation", "compatibility"}}
-    for dimension, types in type_map.items():
-        claim_types[dimension] = [row.get("review_status") for row in state["claims"] if row.get("claim_type") in types]
-    mapping.update(claim_types)
-    for dimension in COVERAGE_DIMENSIONS:
-        values = mapping.get(dimension, [])
-        if not values:
-            counts[dimension]["missing"] += 1
-        for value in values:
-            key = "candidate" if value in {"draft", "review_required"} else _text(value or "missing")
-            counts[dimension][key] += 1
-    result = {"schema_version": "wuyong-business-map/knowledge-coverage/v1", "dimensions": {key: dict(sorted(value.items())) for key, value in counts.items()}}
+
+    def state_of(rows: list[Mapping[str, Any]]) -> str:
+        if any(row.get("review_status") == "conflict" or row.get("knowledge_status") == "conflict" for row in rows): return "conflict"
+        if any(row.get("review_status") == "reviewed" and row.get("knowledge_status", "current") == "current" for row in rows): return "reviewed"
+        if rows: return "candidate"
+        return "missing"
+
+    per_entity: dict[str, Any] = {}
+    for node in state["nodes"]:
+        entity_id = _text(node.get("id") or node.get("node_id"))
+        claim_rows = [claims_by[item] for item in _list(node.get("claim_ids")) if item in claims_by]
+        incident = [row for row in state["edges"] if entity_id in {_text(row.get("source")), _text(row.get("target"))}]
+        related_gaps = [row for row in gaps if set(_list(row.get("related_claim_ids"))).intersection(_list(node.get("claim_ids"))) and row.get("status") != "closed"]
+        not_applicable = set(_list(node.get("coverage_not_applicable")))
+        glossary = node.get("context_glossary") if isinstance(node.get("context_glossary"), Mapping) else {}
+        definition_claim = claims_by.get(_text(glossary.get("claim_id")))
+        definition_is_current = bool(
+            definition_claim
+            and _text(definition_claim.get("claim_id")) in set(_list(node.get("claim_ids")))
+            and definition_claim.get("review_status") == "reviewed"
+            and definition_claim.get("knowledge_status", "current") == "current"
+        )
+        source_rows = [sources_by.get(source_id) for claim in claim_rows for source_id in _list(claim.get("source_ids"))]
+        source_closure_current = bool(
+            claim_rows
+            and source_rows
+            and all(
+                source
+                and source.get("review_status") == "reviewed"
+                and source.get("knowledge_freshness", "current") == "current"
+                for source in source_rows
+            )
+            and all(_list(claim.get("source_ids")) for claim in claim_rows)
+        )
+        verification_rows = [row for row in claim_rows if row.get("business_verified") is True]
+        dimensions = {
+            "identity": state_of([node]),
+            "definition": "reviewed" if glossary.get("short_definition") and definition_is_current else "missing",
+            "relationships": state_of(incident),
+            "verification": "verification_gap" if related_gaps else state_of(verification_rows),
+            "source_coverage": "reviewed" if source_closure_current else ("candidate" if claim_rows else "missing"),
+        }
+        for dimension, types in type_map.items():
+            dimensions[dimension] = state_of([row for row in claim_rows if row.get("claim_type") in types])
+        for dimension in not_applicable:
+            if dimension in dimensions:
+                dimensions[dimension] = "not_applicable"
+        per_entity[entity_id] = {"label": _text(node.get("label")), "namespace": _entity_identity(node, state)[0], "dimensions": dimensions}
+    aggregates = Counter()
+    for entity in per_entity.values():
+        for value in entity["dimensions"].values(): aggregates[value] += 1
+    business_scope = state["config"].get("business_scope", {})
+    scope_gaps: list[dict[str, str]] = []
+    if isinstance(business_scope, Mapping):
+        labels = {_text(row.get("label")).casefold() for row in state["nodes"]}
+        for scope_type, expected in business_scope.items():
+            if isinstance(expected, list):
+                for item in expected:
+                    name = _text(item if not isinstance(item, Mapping) else item.get("name") or item.get("id"))
+                    if name and name.casefold() not in labels:
+                        scope_gaps.append({"scope_type": str(scope_type), "expected_object": name, "state": "missing"})
+    result = {"schema_version": "wuyong-business-map/knowledge-coverage/v2", "per_entity": per_entity, "aggregate": {"entity_count": len(per_entity), "reviewed_dimension_count": aggregates["reviewed"], "missing_dimension_count": aggregates["missing"], "conflict_dimension_count": aggregates["conflict"], "verification_gap_count": aggregates["verification_gap"]}, "scope_gaps": scope_gaps}
     if write:
         _atomic_write(state["paths"]["coverage"], stable_json(result))
     return result
@@ -1016,30 +1595,13 @@ def maintain(kb_root: Path, source_states: Mapping[str, Any]) -> dict[str, Any]:
                 source["observed_content_digest"] = incoming
             stale_sources.add(source_id)
             changed.add(source_id)
-    stale_claims: set[str] = set()
-    for claim in state["claims"]:
-        if stale_sources.intersection(_list(claim.get("source_ids"))):
-            claim.update({"knowledge_status": "stale", "review_status": "review_required", "refresh_required": True})
-            stale_claims.add(_text(claim.get("claim_id")))
-    stale_nodes: set[str] = set()
-    for node in state["nodes"]:
-        if stale_claims.intersection(_list(node.get("claim_ids"))):
-            node.update({"knowledge_status": "stale", "review_status": "review_required"})
-            stale_nodes.add(_text(node.get("id")))
-    stale_edges: set[str] = set()
-    for edge in state["edges"]:
-        if stale_claims.intersection(_list(edge.get("claim_ids"))) or _text(edge.get("source")) in stale_nodes or _text(edge.get("target")) in stale_nodes:
-            edge.update({"knowledge_status": "stale", "review_status": "review_required"})
-            stale_edges.add(_text(edge.get("id")))
-    page_count = 0
-    page_manifest = state["paths"]["page_manifest"]
-    if page_manifest.exists():
-        pages = _owned_page_manifest(page_manifest, state["kb_root"])
-        for page in pages.get("pages", []):
-            if stale_sources.intersection(_list(page.get("source_ids"))) or stale_claims.intersection(_list(page.get("claim_ids"))) or stale_nodes.intersection(_list(page.get("subject_entity_ids"))) or stale_edges.intersection(_list(page.get("relationship_ids"))):
-                page["stale"] = True
-                page_count += 1
-        _write_if_changed(page_manifest, stable_json(pages))
+    invalidation = invalidate_source_dependencies(state, stale_sources)
+    stale_claims = set(invalidation["stale_claim_ids"])
+    stale_nodes = set(invalidation["stale_entity_ids"])
+    stale_edges = set(invalidation["stale_relationship_ids"])
+    page_count = int(invalidation["stale_page_count"])
+    if isinstance(state.get("prospective_page_manifest"), Mapping):
+        _write_if_changed(state["paths"]["page_manifest"], stable_json(state["prospective_page_manifest"]))
     artifacts = _persist_state({**state, "conflicts": extract_json_from_markdown(state["paths"]["conflicts"])[0]}) if changed else []
     return {"status": "passed", "operation": "MAINTAIN", "changed_source_ids": sorted(changed), "stale_claim_ids": sorted(stale_claims), "stale_entity_ids": sorted(stale_nodes), "stale_relationship_ids": sorted(stale_edges), "stale_page_count": page_count, "changed_canonical_artifacts": artifacts}
 
@@ -1082,6 +1644,7 @@ def validate_lifecycle(kb_root: Path) -> dict[str, Any]:
         if glossary:
             definition = _text(glossary.get("short_definition"))
             claim = next((item for item in state["claims"] if item.get("claim_id") == glossary.get("claim_id")), None)
-            if len(definition) > MAX_SHORT_DEFINITION or not claim or claim.get("review_status") != "reviewed" or claim.get("knowledge_status", "current") != "current":
+            current_fact = node.get("review_status") == "reviewed" and node.get("knowledge_status", "current") == "current"
+            if len(definition) > MAX_SHORT_DEFINITION or not claim or (current_fact and (claim.get("review_status") != "reviewed" or claim.get("knowledge_status", "current") != "current")):
                 errors.append(f"{node.get('id')}: invalid context_glossary closure")
-    return {"status": "passed" if not errors else "failed", "errors": errors, "counts": {"sources": len(source_ids), "claims": len(claim_ids), "entities": len(node_ids), "relationships": len(edge_ids)}}
+    return {"status": "passed" if not errors else "failed", "errors": errors, "counts": {"sources": len(source_ids), "claims": len(claim_ids), "entities": len(node_ids), "relationships": len(edge_ids), "gaps": sum(1 for row in state["gaps"] if row.get("status") != "closed")}}

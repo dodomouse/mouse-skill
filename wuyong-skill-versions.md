@@ -32,13 +32,13 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "description": "业务知识治理：建设、维护、晋升和投影可追溯的项目 Business Map。",
       "name": "wuyong-business-map",
       "path": "wuyong-business-map",
-      "version": "1.0"
+      "version": "1.1"
     },
     {
       "description": "基于既有 Business Map 联网研究外部领域知识，以 Source→Claim→Knowledge 证据链生成 Review Pack 与离线 HTML Knowledge Site。",
       "name": "wuyong-business-knowledge",
       "path": "wuyong-business-knowledge",
-      "version": "1.2.1"
+      "version": "1.2.2"
     },
     {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract，不接管普通 Direct Execution。",

@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import tempfile
+import uuid
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -28,6 +29,8 @@ IGNORED_DIRECTORY_NAMES = {
 BOOTSTRAP_FILES = {
     "kb-config.yml": """target_kb:
   root: .
+  identity: project-business-map
+  namespace: project
   name: project-business-map
   domain_name: project
   primary_language: zh-CN
@@ -47,6 +50,7 @@ BOOTSTRAP_FILES = {
   todo_or_questions_path: index/todo-or-questions.md
   candidate_root_path: admission/candidates
   admission_decision_root_path: admission/decisions
+  admission_transaction_root_path: admission/transactions
   context_projection_path: projections/CONTEXT.md
   knowledge_page_root_path: projections/knowledge-pages
   knowledge_page_manifest_path: projections/knowledge-pages/manifest.json
@@ -82,6 +86,10 @@ edge_types:
   - supports
   - needs_review
   - part_of
+
+claim_predicates:
+  definition:
+    cardinality: single
 """,
     "graph/nodes.jsonl": "",
     "graph/edges.jsonl": "",
@@ -309,8 +317,24 @@ def bootstrap_business_kb(
 
     created: list[str] = []
     existing: list[str] = []
+    project_key = repository_root.name.strip().casefold() or "project"
+    # Generate the canonical identity once and persist it in kb-config.yml.
+    # A repository basename is suitable as a namespace hint but is not a
+    # globally unique identity: two unrelated repositories commonly share the
+    # same directory name.  A path-derived identity would avoid that collision
+    # only by making repository moves change identity.  The persisted UUID is
+    # location-independent, while _atomic_create preserves an existing config
+    # (and therefore its identity) on every later bootstrap.
+    project_identity = f"kb-{uuid.uuid4().hex}"
+    bootstrap_files = dict(BOOTSTRAP_FILES)
+    bootstrap_files["kb-config.yml"] = (
+        bootstrap_files["kb-config.yml"]
+        .replace("identity: project-business-map", f"identity: {project_identity}", 1)
+        .replace("namespace: project", f"namespace: {project_key}", 1)
+        .replace("name: project-business-map", f"name: {repository_root.name or 'project-business-map'}", 1)
+    )
     try:
-        for relative_path, content in BOOTSTRAP_FILES.items():
+        for relative_path, content in bootstrap_files.items():
             destination = root / relative_path
             if _atomic_create(destination, content, validate_destination):
                 created.append(relative_path)

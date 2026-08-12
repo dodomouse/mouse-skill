@@ -294,14 +294,20 @@ def legacy_to_graph(
         identity = record.get("business_identity")
         identity = dict(identity) if isinstance(identity, Mapping) else {}
         canonical_key = _text(identity.get("canonical_key") or legacy_id)
+        identity_namespace = _text(
+            identity.get("namespace") or record.get("namespace") or NAMESPACE
+        )
         node_kind = _text(record.get("type") or "BusinessObject")
-        node_id = ir.stable_node_id(NAMESPACE, node_kind, canonical_key)
+        stable_identity_key = json.dumps(
+            [identity_namespace, canonical_key], ensure_ascii=False, separators=(",", ":")
+        )
+        node_id = ir.stable_node_id(NAMESPACE, node_kind, stable_identity_key)
         prior_owner = canonical_owners.get(node_id)
         if prior_owner is not None:
             raise BusinessGraphAdapterError(
                 "canonical identity collision: "
                 f"{prior_owner!r} and {legacy_id!r} share "
-                f"namespace={NAMESPACE!r}, type={node_kind!r}, "
+                f"namespace={identity_namespace!r}, type={node_kind!r}, "
                 f"canonical_key={canonical_key!r}"
             )
         canonical_owners[node_id] = legacy_id
@@ -328,6 +334,7 @@ def legacy_to_graph(
                 "domain": "business",
                 "legacy_id": legacy_id,
                 "canonical_identity": canonical_key,
+                "identity_namespace": identity_namespace,
                 "legacy_payload": copy.deepcopy(record),
             },
             verification_status=verification_status,

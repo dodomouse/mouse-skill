@@ -1,5 +1,7 @@
 target_kb:
   root:
+  identity:
+  namespace:
   name:
   domain_name:
   primary_language: zh-CN
@@ -19,6 +21,7 @@ target_kb:
   todo_or_questions_path:
   candidate_root_path: admission/candidates
   admission_decision_root_path: admission/decisions
+  admission_transaction_root_path: admission/transactions
   context_projection_path: projections/CONTEXT.md
   knowledge_page_root_path: projections/knowledge-pages
   knowledge_page_manifest_path: projections/knowledge-pages/manifest.json

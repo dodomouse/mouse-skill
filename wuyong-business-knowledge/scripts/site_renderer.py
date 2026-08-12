@@ -1479,7 +1479,7 @@ def render_site(
         if issues:
             raise RenderError("staged site validation failed: " + "; ".join(issues))
 
-        owned = sorted(str(path.relative_to(stage)) for path in stage.rglob("*") if path.is_file())
+        owned = sorted(path.relative_to(stage).as_posix() for path in stage.rglob("*") if path.is_file())
         manifest = dict(facts.get("manifest") or {})
         prior_generated = set(manifest.get("generated_files") or [])
         manifest.update({

@@ -23,6 +23,13 @@ def validate_graph(ontology_path: Path, nodes_path: Path, edges_path: Path) -> d
         errors.append(f"{ontology_path}: ontology parse failed: {exc}")
     node_types = values(ontology, "node_types")
     edge_types = values(ontology, "edge_types")
+    claim_predicates = ontology.get("claim_predicates", {}) if isinstance(ontology, dict) else {}
+    if not isinstance(claim_predicates, dict):
+        errors.append(f"{ontology_path}: claim_predicates must be an object")
+    else:
+        for predicate, semantics in claim_predicates.items():
+            if not predicate or not isinstance(semantics, dict) or semantics.get("cardinality") not in {"single", "multi"} or set(semantics) - {"cardinality", "value_semantics"} or semantics.get("value_semantics", "unknown") not in {"exclusive", "set", "range", "ordered", "unknown"}:
+                errors.append(f"{ontology_path}: invalid claim predicate cardinality for {predicate!r}")
     if not node_types:
         errors.append(f"{ontology_path}: node_types is empty or missing")
     if not edge_types:

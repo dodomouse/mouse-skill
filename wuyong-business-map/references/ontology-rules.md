@@ -71,3 +71,27 @@ edge_types:
   对端仍由其原 domain authority 管理。
 
 Temporal metadata 统一使用 `observed_at`、`valid_from`、`valid_to`，不为每个时期复制新的 edge type。
+
+## Claim predicate semantics
+
+Claim 的值冲突由目标 ontology 的 `claim_predicates` 显式声明决定，例如：
+
+```yaml
+claim_predicates:
+  current_firmware:
+    cardinality: single
+    value_semantics: exclusive
+  supports_interface:
+    cardinality: multi
+    value_semantics: set
+```
+
+- `cardinality` 的 canonical enum 只有 `single|multi`。未声明 predicate 使用 unknown/multi-safe
+  语义，不得仅因同一 subject/predicate 的 object 不同而自动判为矛盾。
+- 只有 `single` predicate、canonical subject 相同、有效时间区间重叠且 object 不同，才能自动
+  形成 claim/value conflict。时间区间按半开区间 `[valid_from, valid_to)` 比较；边界相接不重叠，
+  缺少一端表示开放区间。
+- `value_semantics` 可选 `exclusive|set|range|ordered|unknown`，用于解释值集合，不得绕过
+  `cardinality` 或自动选择 conflict winner。
+- `claim_predicates` 是 ontology 的一部分；Candidate Pack 只能通过受校验的 `ontology_updates`
+  提议变化，不能把具体 predicate 名称硬编码到 Python 冲突规则中。

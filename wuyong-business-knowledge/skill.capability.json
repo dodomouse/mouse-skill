@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-12T06:13:50Z",
+    "last_synced_at": "2026-08-12T07:57:51Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,18 +40,18 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:10f52058a179f71b1f0805224ae6ca1bb2bf1711bb61853aef60be5a368da8e0",
+      "aggregate": "sha256:0a6edecba25b1d47e2807c964371dc7e659c0a48fd9fa8ec5ce4130da395b013",
       "algorithm": "sha256",
       "files": {
         "wuyong-business-knowledge/README.md": "sha256:8fffc3b21fc0f155dc3da04b716ab44ded32c706b481a7aed4dd5ed151e161a6",
         "wuyong-business-knowledge/SKILL.md": "sha256:3ab1b7d978d5a77d06bce000575fbfe273b895d86567e170b5bd82492a5a7e85",
-        "wuyong-business-knowledge/VERSION": "sha256:6cf4e084b47f33c9b02ef79279d157833868f8f70514169a768be353ee328fea",
+        "wuyong-business-knowledge/VERSION": "sha256:c62a5cc61ac4525935753f5ec284c0a052a4b1da4b3a3580dce2b7d77a2154ae",
         "wuyong-business-knowledge/references/html-data-contract.md": "sha256:c44a2aaf57ec1d4793d1b1dc984710c6d4c003a4473eceae338cdfebceae0b32",
         "wuyong-business-knowledge/references/research-contract.md": "sha256:7abb2232ae10e82c50ede6b6d6bb1eff57a766537edf44dafe1cfc4cd62821ba",
         "wuyong-business-knowledge/references/review-readiness-contract.md": "sha256:ca3172b0d353407b243e93900e20503b42e50a6785d0b5f77fd42bc046e153f0",
         "wuyong-business-knowledge/scripts/business_knowledge.py": "sha256:36a84274e2516516efdb1af143a27ad8042f1eb237ac50186e51c99a058e57cf",
         "wuyong-business-knowledge/scripts/business_knowledge_core.py": "sha256:b2cc0e9646e6dc55ead10fdcdea74d2c4c62d056a693de7b072254fb192ee40f",
-        "wuyong-business-knowledge/scripts/business_knowledge_selftest.py": "sha256:16490c3566fa5d07ce00046abc0fc3d77b306484c81d943276a82dec84fa4598",
+        "wuyong-business-knowledge/scripts/business_knowledge_selftest.py": "sha256:7c9013b1b0bfbc27216d6eb10b37fb0ee7a23d16c29d3fbfec12de5edfb0c000",
         "wuyong-business-knowledge/scripts/install.ps1": "sha256:e8f681ac657adf64e05f7f3bafd7a27093986f68f1ae3953b935207d7a74c561",
         "wuyong-business-knowledge/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-business-knowledge/scripts/linux/install.sh": "sha256:2da230d4508130d28bc81ec2e178f05234b134a37780cbf623fdd7234af1a916",
@@ -60,7 +60,7 @@
         "wuyong-business-knowledge/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-business-knowledge/scripts/self-test.ps1": "sha256:40aa00d7456ee0fbe2a81e0681883b597845d8a3ff36df9566659e8777a43bb5",
         "wuyong-business-knowledge/scripts/self-test.sh": "sha256:7a45c907fead56184e9bcb1a351f3651de76ade74fa50637cbc133b21bc80d2c",
-        "wuyong-business-knowledge/scripts/site_renderer.py": "sha256:7099593399dcfa624915fc0d3f5ae142d7a23d4acfa37d7cbe9294b41616e8a6",
+        "wuyong-business-knowledge/scripts/site_renderer.py": "sha256:cd9067d9506e5d11e158fbdfc91fd62338ab70df252786edaaccb7b69a680e56",
         "wuyong-business-knowledge/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-business-knowledge/scripts/windows/self-test.ps1": "sha256:bcb4345f122019d297039839d227efd9c1a09dd80b2bbf56cad6c90992ec55e9"
       }
@@ -188,7 +188,7 @@
       "version_file": "wuyong-business-knowledge/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.2.1"
+    "version": "1.2.2"
   },
   "validation": {
     "commands": [

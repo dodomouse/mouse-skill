@@ -283,7 +283,7 @@ def main() -> int:
         assert "maps to multiple canonical entities" in original
         assert "`Historical Client` maps to multiple" not in original
         assert "Identity conflict:" in original
-        assert "Knowledge conflict:" in original
+        assert "has unresolved conflicting knowledge" in original
         assert "The canonical customer-facing account." in original
         assert "EDGE-CONFLICT-CANNOT-SUPPORT-FACT" not in original
         assert "UNSUPPORTED CLAIM SENTINEL" not in original

@@ -22,6 +22,19 @@
 
 ## 变更
 
+### 2026-08-12 — Business Map Knowledge Lifecycle Hardening
+
+- change_scope:
+  - 版本事实同步为 Business Map 1.1、Business Knowledge 1.2.2；后者只增加 target-bound proposal bridge 适配，仍不取得 Business Map 写权限。
+  - Business Map admission 在既有 Skill 内升级为 Candidate → prospective staging → full deterministic validation → lightweight transactional publish → Decision；`admission/transactions/` 持有 owned file digest/progress 与 crash retry/recovery，不引入 Workflow Runtime、数据库、公开 Skill 或 Internal Module。
+  - MAINTAIN、PROMOTE source update 与 supersession 共用 dependency invalidation；ontology predicate semantics 决定 single/multi/temporal conflict，Entity identity 使用 namespace/type/canonical_key，Candidate action 与 target KB binding 成为确定性 transition/admission 合同。
+  - PROJECT 只从 committed snapshot 按 Knowledge Page、per-entity/scope Coverage、CONTEXT、manifest/check 排序；operation 分开报告 execution status 与 knowledge status，BUILD 结构成功但知识不完整时保持 partial。
+  - 公开 Skill 仍为 6，Registered Internal Module 仍为 8；Business Knowledge 继续只读，proposal 继续通过 target-bound Candidate Pack 回流唯一 Business Map admission owner。
+- map_impact:
+  - 更新 CODE_STRUCTURE_MAP、CODE_LOGIC_MAP、BUSINESS_FUNCTION_MAP；canonical Source/Claim/Ontology/Graph 仍是事实层，transaction staging 与所有页面/index/CONTEXT 不是第二知识库。
+- validation:
+  - 见本任务最终报告；未创建 commit。
+
 ### 2026-08-12 — Business Map Knowledge Construction Lifecycle
 
 - change_scope:

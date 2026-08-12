@@ -274,6 +274,58 @@ def main() -> int:
         "canonical_key change with the same legacy id must change the stable node ID",
     )
 
+    namespaced_nodes = copy.deepcopy(legacy_nodes)
+    namespaced_nodes[0]["business_identity"]["namespace"] = "hardware"
+    software_channel = copy.deepcopy(namespaced_nodes[0])
+    software_channel["id"] = "BUS-CUSTOMER-A-SOFTWARE"
+    software_channel["business_identity"]["namespace"] = "software"
+    software_channel["business_identity"]["aliases"] = []
+    namespaced_nodes.append(software_channel)
+    namespaced_graph = adapter.legacy_to_graph(
+        namespaced_nodes,
+        legacy_edges,
+        sources,
+        claims,
+        external_graphs=(external,),
+    )
+    namespaced_entities = {
+        node.properties.get("legacy_id"): node
+        for node in namespaced_graph.nodes
+        if node.properties.get("adapter_kind") == "legacy_business_node"
+    }
+    hardware_entity = namespaced_entities["BUS-CUSTOMER-A"]
+    software_entity = namespaced_entities["BUS-CUSTOMER-A-SOFTWARE"]
+    _assert(
+        hardware_entity.id != software_entity.id,
+        "different Business identity namespaces merged equal type/canonical_key entities",
+    )
+    _assert(
+        hardware_entity.namespace == software_entity.namespace == "business",
+        "Business identity namespace must not replace the Graph IR domain namespace",
+    )
+    _assert(
+        hardware_entity.properties.get("identity_namespace") == "hardware"
+        and software_entity.properties.get("identity_namespace") == "software",
+        "Business identity namespace was not preserved in canonical node properties",
+    )
+    reordered_namespaced_graph = adapter.legacy_to_graph(
+        list(reversed(namespaced_nodes)),
+        legacy_edges,
+        sources,
+        claims,
+        external_graphs=(external,),
+    )
+    reordered_ids = {
+        node.properties.get("legacy_id"): node.id
+        for node in reordered_namespaced_graph.nodes
+        if node.properties.get("adapter_kind") == "legacy_business_node"
+    }
+    _assert(
+        reordered_ids["BUS-CUSTOMER-A"] == hardware_entity.id
+        and reordered_ids["BUS-CUSTOMER-A-SOFTWARE"] == software_entity.id,
+        "namespace-aware canonical entity IDs changed with input ordering",
+    )
+
     colliding_nodes = copy.deepcopy(legacy_nodes)
     collision = copy.deepcopy(colliding_nodes[0])
     collision["id"] = "BUS-CUSTOMER-A-DUPLICATE"

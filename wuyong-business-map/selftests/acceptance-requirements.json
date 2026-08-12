@@ -1,23 +1,409 @@
 {
   "schema_version": "wuyong-business-map/acceptance-requirements/v1",
   "requirements": [
-    {"id": "A", "requirement": "conflict claims cannot support normal factual projections", "cases": [{"suite": "context-projection", "case": "conflict-entity-guard"}, {"suite": "context-projection", "case": "conflict-relationship-guard"}, {"suite": "context-projection", "case": "conflict-ambiguity"}]},
-    {"id": "B", "requirement": "accepted regression baseline is distinct from historical comparison", "cases": [{"suite": "context-governance", "case": "deterministic-baseline-and-invocation"}]},
-    {"id": "C", "requirement": "catalog, activation, conditional and active-total context surfaces remain measurable", "cases": [{"suite": "context-governance", "case": "deterministic-baseline-and-invocation"}, {"suite": "context-governance", "case": "conditional-not-always-loaded"}]},
-    {"id": "D", "requirement": "compact context pointers are conditionally reachable and reject invalid topology", "cases": [{"suite": "context-governance", "case": "pointer-missing-orphan-invalid-circular"}]},
-    {"id": "E", "requirement": "BUILD, MAINTAIN, PROMOTE and PROJECT are executable lifecycle operations", "cases": [{"suite": "cli-e2e", "case": "cli-build-exit-zero"}, {"suite": "cli-e2e", "case": "cli-maintain-exit-zero"}, {"suite": "cli-e2e", "case": "cli-promote-exit-zero"}, {"suite": "cli-e2e", "case": "cli-project-exit-zero"}]},
-    {"id": "F", "requirement": "Candidate Pack envelope and item shape are deterministically validated", "cases": [{"suite": "lifecycle", "case": "candidate-pack-envelope-and-item-schema"}, {"suite": "cli-e2e", "case": "cli-promote-failure-exit-nonzero"}]},
-    {"id": "G", "requirement": "the admission owner emits the five canonical decisions", "cases": [{"suite": "lifecycle", "case": "explicit-ontology-admission"}, {"suite": "lifecycle", "case": "explicit-supersession-stales-dependent-fact"}, {"suite": "lifecycle", "case": "promote-conflict-no-last-write-wins"}, {"suite": "lifecycle", "case": "promote-insufficient-evidence-to-gap"}, {"suite": "lifecycle", "case": "explicit-reject-does-not-enter-canonical-map"}]},
-    {"id": "H", "requirement": "only safe closure becomes canonical while incomplete candidates remain review-required", "cases": [{"suite": "lifecycle", "case": "promote-insufficient-evidence-to-gap"}, {"suite": "lifecycle", "case": "knowledge-page-unknown-claim-blocked"}]},
-    {"id": "I", "requirement": "Business Knowledge remains a proposal-to-pack-to-admission bridge", "cases": [{"suite": "lifecycle", "case": "business-knowledge-proposal-through-candidate-admission"}, {"suite": "cli-e2e", "case": "cli-business-knowledge-bridge-exit-zero"}]},
-    {"id": "J", "requirement": "status, build, maintain, promote, project and validate expose process-level exit contracts", "cases": [{"suite": "cli-e2e", "case": "cli-status-exit-zero"}, {"suite": "cli-e2e", "case": "cli-build-exit-zero"}, {"suite": "cli-e2e", "case": "cli-maintain-exit-zero"}, {"suite": "cli-e2e", "case": "cli-promote-exit-zero"}, {"suite": "cli-e2e", "case": "cli-project-exit-zero"}, {"suite": "cli-e2e", "case": "cli-validate-exit-zero"}, {"suite": "cli-e2e", "case": "cli-validate-failure-exit-nonzero"}]},
-    {"id": "K", "requirement": "explicit BUILD constructs a validated Business Map from empty state", "cases": [{"suite": "lifecycle", "case": "build-from-empty-through-projection-validate"}, {"suite": "cli-e2e", "case": "cli-build-exit-zero"}]},
-    {"id": "L", "requirement": "coverage exposes ten dimensions and all governed states", "cases": [{"suite": "lifecycle", "case": "empty-source-registry-and-coverage"}]},
-    {"id": "M", "requirement": "Knowledge Pages require closed manifests and become stale with dependencies", "cases": [{"suite": "lifecycle", "case": "knowledge-page-closed-manifest"}, {"suite": "lifecycle", "case": "knowledge-page-transitive-provenance-closure"}, {"suite": "lifecycle", "case": "direct-page-source-freshness-propagation"}]},
-    {"id": "N", "requirement": "lightweight CONTEXT uses reviewed closed bounded definitions without unsupported claims", "cases": [{"suite": "context-projection", "case": "short-definition-reviewed-closed-bounded"}, {"suite": "context-projection", "case": "unsupported-claim"}, {"suite": "context-projection", "case": "stale"}]},
-    {"id": "O", "requirement": "freshness propagates source changes through dependent knowledge and projections", "cases": [{"suite": "lifecycle", "case": "maintain-propagates-only-dependent-chain"}, {"suite": "lifecycle", "case": "maintain-refresh-revalidates-dependent-chain"}, {"suite": "lifecycle", "case": "digest-mismatch-overrides-unchanged-status"}]},
-    {"id": "P", "requirement": "Code Map static evidence cannot upgrade runtime or business truth", "cases": [{"suite": "lifecycle", "case": "code-static-cannot-upgrade-runtime-business"}]},
-    {"id": "Q", "requirement": "user-provided facts remain distinguished manual sources rather than official evidence", "cases": [{"suite": "lifecycle", "case": "user-source-distinguished-not-official"}]},
-    {"id": "R", "requirement": "decision and ADR claims require rationale, alternatives, scope and effective time", "cases": [{"suite": "lifecycle", "case": "decision-claim-contract-and-gap"}]}
+    {
+      "id": "A",
+      "requirement": "conflict claims cannot support normal factual projections",
+      "cases": [
+        {
+          "suite": "context-projection",
+          "case": "conflict-entity-guard"
+        },
+        {
+          "suite": "context-projection",
+          "case": "conflict-relationship-guard"
+        },
+        {
+          "suite": "context-projection",
+          "case": "conflict-ambiguity"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "requirement": "accepted regression baseline is distinct from historical comparison",
+      "cases": [
+        {
+          "suite": "context-governance",
+          "case": "deterministic-baseline-and-invocation"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "requirement": "catalog, activation, conditional and active-total context surfaces remain measurable",
+      "cases": [
+        {
+          "suite": "context-governance",
+          "case": "deterministic-baseline-and-invocation"
+        },
+        {
+          "suite": "context-governance",
+          "case": "conditional-not-always-loaded"
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "requirement": "compact context pointers are conditionally reachable and reject invalid topology",
+      "cases": [
+        {
+          "suite": "context-governance",
+          "case": "pointer-missing-orphan-invalid-circular"
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "requirement": "BUILD, MAINTAIN, PROMOTE and PROJECT are executable lifecycle operations",
+      "cases": [
+        {
+          "suite": "cli-e2e",
+          "case": "cli-build-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-maintain-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-promote-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-project-exit-zero"
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "requirement": "Candidate Pack envelope and item shape are deterministically validated",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "candidate-pack-envelope-and-item-schema"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-promote-failure-exit-nonzero"
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "requirement": "the admission owner emits the five canonical decisions",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "explicit-ontology-admission"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "explicit-supersession-stales-dependent-fact"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "promote-conflict-no-last-write-wins"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "promote-insufficient-evidence-to-gap"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "explicit-reject-does-not-enter-canonical-map"
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "requirement": "only safe closure becomes canonical while incomplete candidates remain review-required",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "promote-insufficient-evidence-to-gap"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "knowledge-page-unknown-claim-blocked"
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "requirement": "Business Knowledge remains a proposal-to-pack-to-admission bridge",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "business-knowledge-proposal-through-candidate-admission"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-business-knowledge-bridge-exit-zero"
+        }
+      ]
+    },
+    {
+      "id": "J",
+      "requirement": "status, build, maintain, promote, project and validate expose process-level exit contracts",
+      "cases": [
+        {
+          "suite": "cli-e2e",
+          "case": "cli-status-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-build-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-maintain-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-promote-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-project-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-validate-exit-zero"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-validate-failure-exit-nonzero"
+        }
+      ]
+    },
+    {
+      "id": "K",
+      "requirement": "explicit BUILD constructs a validated Business Map from empty state",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "build-from-empty-through-projection-validate"
+        },
+        {
+          "suite": "cli-e2e",
+          "case": "cli-build-exit-zero"
+        }
+      ]
+    },
+    {
+      "id": "L",
+      "requirement": "coverage exposes ten dimensions and all governed states",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "empty-source-registry-and-coverage"
+        }
+      ]
+    },
+    {
+      "id": "M",
+      "requirement": "Knowledge Pages require closed manifests and become stale with dependencies",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "knowledge-page-closed-manifest"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "knowledge-page-transitive-provenance-closure"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "direct-page-source-freshness-propagation"
+        }
+      ]
+    },
+    {
+      "id": "N",
+      "requirement": "lightweight CONTEXT uses reviewed closed bounded definitions without unsupported claims",
+      "cases": [
+        {
+          "suite": "context-projection",
+          "case": "short-definition-reviewed-closed-bounded"
+        },
+        {
+          "suite": "context-projection",
+          "case": "unsupported-claim"
+        },
+        {
+          "suite": "context-projection",
+          "case": "stale"
+        }
+      ]
+    },
+    {
+      "id": "O",
+      "requirement": "freshness propagates source changes through dependent knowledge and projections",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "maintain-propagates-only-dependent-chain"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "maintain-refresh-revalidates-dependent-chain"
+        },
+        {
+          "suite": "lifecycle",
+          "case": "digest-mismatch-overrides-unchanged-status"
+        }
+      ]
+    },
+    {
+      "id": "P",
+      "requirement": "Code Map static evidence cannot upgrade runtime or business truth",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "code-static-cannot-upgrade-runtime-business"
+        }
+      ]
+    },
+    {
+      "id": "Q",
+      "requirement": "user-provided facts remain distinguished manual sources rather than official evidence",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "user-source-distinguished-not-official"
+        }
+      ]
+    },
+    {
+      "id": "R",
+      "requirement": "decision and ADR claims require rationale, alternatives, scope and effective time",
+      "cases": [
+        {
+          "suite": "lifecycle",
+          "case": "decision-claim-contract-and-gap"
+        }
+      ]
+    },
+    {
+      "id": "S",
+      "requirement": "a direct PROMOTE source update invalidates every dependent claim, entity, relationship and page before same-Pack revalidation, while unrelated facts remain current and CONTEXT stays stale until PROJECT",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "direct-source-update-invalidates-dependencies"
+        }
+      ]
+    },
+    {
+      "id": "T",
+      "requirement": "candidate admissibility and full prospective validation reject invalid source enums, restricted/public leakage and invalid ontology without changing any canonical or projection digest",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "prospective-validation-preserves-canonical"
+        }
+      ]
+    },
+    {
+      "id": "U",
+      "requirement": "retry after every admission failure-injection point recovers to the same canonical digest, decision and projection as one clean execution",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "transaction-failure-retry-equivalence"
+        }
+      ]
+    },
+    {
+      "id": "V",
+      "requirement": "multiple reviewed values for a predicate not declared single-valued coexist as current canonical claims without an automatic conflict",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "multi-valued-predicate-coexists"
+        }
+      ]
+    },
+    {
+      "id": "W",
+      "requirement": "only a single-valued predicate with different objects and overlapping validity intervals creates an automatic conflict; adjacent non-overlapping history does not",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "single-valued-predicate-temporal-conflict"
+        }
+      ]
+    },
+    {
+      "id": "X",
+      "requirement": "entity identity is namespace plus type plus canonical_key, separating equal keys across namespaces while stably reusing the same complete identity",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "namespace-aware-entity-identity"
+        }
+      ]
+    },
+    {
+      "id": "Y",
+      "requirement": "the machine-readable action matrix enforces defer, reject, update-missing-target, conflict and unsupported-action effects consistently for every candidate record type",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "candidate-action-matrix-effects"
+        }
+      ]
+    },
+    {
+      "id": "Z",
+      "requirement": "duplicate semantic candidates return decisions derived from the canonical reviewed, conflict, review_required, stale or superseded state rather than unconditional ADMIT",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "duplicate-decision-reflects-canonical-state"
+        }
+      ]
+    },
+    {
+      "id": "AA",
+      "requirement": "an automatic claim/value conflict produced by real PROMOTE is linked to its canonical entity and appears after PROJECT in CONTEXT Important Ambiguities with predicate and conflicting values",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "automatic-claim-conflict-context-ambiguity"
+        }
+      ]
+    },
+    {
+      "id": "AB",
+      "requirement": "candidate target identity prevents a KB-A pack or Business Knowledge proposal from changing KB-B while allowing the same canonical KB identity after a directory move",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "candidate-target-binding"
+        }
+      ]
+    },
+    {
+      "id": "AC",
+      "requirement": "coverage reports per-entity governed dimension states, aggregate counts and business-scope gaps so missing purpose, business_rule and verification are attributable to the correct entity",
+      "cases": [
+        {
+          "suite": "hardening",
+          "case": "per-entity-scope-coverage"
+        }
+      ]
+    },
+    {
+      "id": "AD",
+      "requirement": "BUILD distinguishes successful structure construction from knowledge completeness and reports partial knowledge with coverage, review, conflict and gap counts when required knowledge is missing",
+      "cases": [
+        {
+          "suite": "cli-e2e",
+          "case": "cli-build-partial-knowledge-status"
+        }
+      ]
+    }
   ]
 }

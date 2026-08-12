@@ -4,95 +4,249 @@
   "title": "Knowledge Candidate Pack",
   "type": "object",
   "additionalProperties": false,
+  "x-action-matrix": {
+    "source": ["add", "update", "supersede", "reject", "defer"],
+    "claim": ["add", "update", "supersede", "conflict", "reject", "defer"],
+    "entity": ["add", "update", "conflict", "reject", "defer"],
+    "relationship": ["add", "update", "conflict", "reject", "defer"],
+    "verification_gap": ["add", "update", "supersede", "conflict", "reject", "defer"],
+    "knowledge_page": ["add", "update", "reject", "defer"]
+  },
   "$defs": {
     "idList": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "namespace": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$"},
+    "temporalValue": {"type": "string", "minLength": 1},
+    "sourceType": {"enum": ["official_webpage", "datasheet", "manual", "whitepaper", "standard", "article", "internal_doc", "code_analysis", "runtime_log", "test_report", "meeting_note", "customer_feedback", "training_material", "user_input", "unknown"]},
+    "sourceScope": {"enum": ["public", "internal", "restricted"]},
+    "usageScope": {"enum": ["public_output_allowed", "internal_only", "reference_only", "do_not_quote"]},
+    "evidenceLevel": {"enum": ["official", "official_public_page", "official_public_marketing", "primary", "secondary", "internal_claim", "static_code_evidence", "runtime_verified", "business_verified", "hardware_verified", "unknown"]},
+    "reviewStatus": {"enum": ["draft", "review_required", "reviewed", "deprecated", "conflict"]},
+    "fetchStatus": {"enum": ["fetched", "partial", "failed", "local_read", "manual_input", "unknown"]},
+    "sourceAction": {"enum": ["add", "update", "supersede", "reject", "defer"]},
+    "claimAction": {"enum": ["add", "update", "supersede", "conflict", "reject", "defer"]},
+    "entityAction": {"enum": ["add", "update", "conflict", "reject", "defer"]},
+    "relationshipAction": {"enum": ["add", "update", "conflict", "reject", "defer"]},
+    "verificationGapAction": {"enum": ["add", "update", "supersede", "conflict", "reject", "defer"]},
+    "knowledgePageAction": {"enum": ["add", "update", "reject", "defer"]},
+    "predicateSemantics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cardinality"],
+      "properties": {
+        "cardinality": {"enum": ["single", "multi"]},
+        "value_semantics": {"enum": ["exclusive", "set", "range", "ordered", "unknown"]}
+      }
+    },
+    "targetBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_mode"],
+      "properties": {
+        "target_mode": {"enum": ["bound", "portable"]},
+        "target_kb_identity": {"type": "string", "minLength": 1, "maxLength": 256},
+        "namespace": {"$ref": "#/$defs/namespace"},
+        "domain": {"type": "string", "minLength": 1, "maxLength": 256}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"target_mode": {"const": "bound"}}, "required": ["target_mode"]},
+          "then": {"required": ["target_kb_identity"]}
+        },
+        {
+          "if": {"properties": {"target_mode": {"const": "portable"}}, "required": ["target_mode"]},
+          "then": {"anyOf": [{"required": ["namespace"]}, {"required": ["domain"]}]}
+        }
+      ]
+    },
+    "businessIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonical_key"],
+      "properties": {
+        "namespace": {"$ref": "#/$defs/namespace"},
+        "canonical_key": {"type": "string", "minLength": 1},
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value"],
+            "properties": {
+              "value": {"type": "string", "minLength": 1},
+              "kind": {"type": "string", "minLength": 1},
+              "source_ids": {"$ref": "#/$defs/idList"},
+              "claim_ids": {"$ref": "#/$defs/idList"},
+              "observed_at": {"$ref": "#/$defs/temporalValue"},
+              "valid_from": {"$ref": "#/$defs/temporalValue"},
+              "valid_to": {"$ref": "#/$defs/temporalValue"}
+            }
+          }
+        }
+      }
+    },
     "source": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["title", "review_status"],
       "properties": {
         "source_id": {"type": "string", "minLength": 1},
         "title": {"type": "string", "minLength": 1},
-        "source_type": {"type": "string", "minLength": 1},
-        "source_scope": {"type": "string", "minLength": 1},
-        "usage_scope": {"type": "string", "minLength": 1},
-        "evidence_level": {"type": "string", "minLength": 1},
-        "review_status": {"type": "string", "minLength": 1},
-        "fetch_status": {"type": "string", "minLength": 1},
+        "owner_or_vendor": {"type": "string"},
+        "source_type": {"$ref": "#/$defs/sourceType"},
+        "source_scope": {"$ref": "#/$defs/sourceScope"},
+        "usage_scope": {"$ref": "#/$defs/usageScope"},
+        "evidence_level": {"$ref": "#/$defs/evidenceLevel"},
+        "review_status": {"$ref": "#/$defs/reviewStatus"},
+        "fetch_status": {"$ref": "#/$defs/fetchStatus"},
         "url": {"type": "string", "minLength": 1},
         "local_path": {"type": "string", "minLength": 1},
+        "captured_at": {"$ref": "#/$defs/temporalValue"},
+        "published_at": {"$ref": "#/$defs/temporalValue"},
+        "version": {"type": "string", "minLength": 1},
+        "related_object": {"type": "string", "minLength": 1},
+        "language": {"type": "string", "minLength": 1},
+        "license_or_terms": {"type": "string"},
+        "quote_limit": {"type": ["string", "integer"]},
+        "notes": {"type": "string"},
         "content_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
-        "proposed_action": {"$ref": "#/$defs/actionName"}
+        "supersedes": {"type": "string", "minLength": 1},
+        "proposed_action": {"$ref": "#/$defs/sourceAction"}
       }
     },
     "claim": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["subject", "predicate", "object", "source_ids", "review_status"],
       "properties": {
         "claim_id": {"type": "string", "minLength": 1},
+        "claim_text": {"type": "string"},
         "claim_type": {"type": "string", "minLength": 1},
         "subject": {"type": "string", "minLength": 1},
         "predicate": {"type": "string", "minLength": 1},
         "object": {"type": "string", "minLength": 1},
         "source_ids": {"$ref": "#/$defs/idList"},
-        "review_status": {"type": "string", "minLength": 1},
+        "evidence_level": {"$ref": "#/$defs/evidenceLevel"},
+        "review_status": {"$ref": "#/$defs/reviewStatus"},
+        "allowed_usage": {"type": "string", "minLength": 1},
+        "runtime_verified": {"type": "boolean"},
+        "business_verified": {"type": "boolean"},
+        "hardware_verified": {"type": "boolean"},
+        "public_output_allowed": {"type": "boolean"},
+        "rationale": {"type": "string", "minLength": 1},
+        "alternatives": {"type": "array", "items": {"type": "string"}},
+        "scope": {"type": ["string", "object"]},
+        "effective_from": {"$ref": "#/$defs/temporalValue"},
+        "observed_at": {"$ref": "#/$defs/temporalValue"},
+        "valid_from": {"$ref": "#/$defs/temporalValue"},
+        "valid_to": {"$ref": "#/$defs/temporalValue"},
         "supersedes": {"type": "string", "minLength": 1},
-        "proposed_action": {"$ref": "#/$defs/actionName"}
+        "proposal_reason": {"type": "string"},
+        "notes": {"type": "string"},
+        "proposed_action": {"$ref": "#/$defs/claimAction"}
       }
     },
     "entity": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["type", "claim_ids"],
       "properties": {
         "id": {"type": "string", "minLength": 1},
         "candidate_id": {"type": "string", "minLength": 1},
         "type": {"type": "string", "minLength": 1},
         "label": {"type": "string"},
+        "namespace": {"$ref": "#/$defs/namespace"},
         "canonical_key": {"type": "string", "minLength": 1},
-        "business_identity": {"type": "object"},
+        "business_identity": {"$ref": "#/$defs/businessIdentity"},
         "claim_ids": {"$ref": "#/$defs/idList"},
-        "source_ids": {"$ref": "#/$defs/idList"}
+        "source_ids": {"$ref": "#/$defs/idList"},
+        "context_priority": {"type": ["string", "integer"]},
+        "coverage_not_applicable": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["identity", "definition", "purpose", "relationships", "business_rules", "workflow", "inputs_outputs", "constraints", "verification", "source_coverage"]
+          }
+        },
+        "context_glossary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["short_definition", "claim_id"],
+          "properties": {
+            "preferred_term": {"type": "string"},
+            "short_definition": {"type": "string", "minLength": 1},
+            "claim_id": {"type": "string", "minLength": 1}
+          }
+        },
+        "evidence_status": {"type": "string", "minLength": 1},
+        "observed_at": {"$ref": "#/$defs/temporalValue"},
+        "valid_from": {"$ref": "#/$defs/temporalValue"},
+        "valid_to": {"$ref": "#/$defs/temporalValue"},
+        "proposed_action": {"$ref": "#/$defs/entityAction"}
       },
       "anyOf": [{"required": ["canonical_key"]}, {"required": ["business_identity"]}]
     },
     "relationship": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["source", "target", "type", "claim_ids"],
       "properties": {
         "id": {"type": "string", "minLength": 1},
+        "candidate_id": {"type": "string", "minLength": 1},
         "source": {"type": "string", "minLength": 1},
         "target": {"type": "string", "minLength": 1},
         "type": {"type": "string", "minLength": 1},
-        "claim_ids": {"$ref": "#/$defs/idList"}
+        "claim_ids": {"$ref": "#/$defs/idList"},
+        "source_ids": {"$ref": "#/$defs/idList"},
+        "observed_at": {"$ref": "#/$defs/temporalValue"},
+        "valid_from": {"$ref": "#/$defs/temporalValue"},
+        "valid_to": {"$ref": "#/$defs/temporalValue"},
+        "proposed_action": {"$ref": "#/$defs/relationshipAction"}
       }
     },
     "verificationGap": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "gap_id": {"type": "string", "minLength": 1},
+        "title": {"type": "string", "minLength": 1},
         "reason": {"type": "string", "minLength": 1},
         "required_evidence": {"type": "string", "minLength": 1},
         "claim_ids": {"$ref": "#/$defs/idList"},
         "related_claim_ids": {"$ref": "#/$defs/idList"},
         "source_ids": {"$ref": "#/$defs/idList"},
         "related_source_ids": {"$ref": "#/$defs/idList"},
+        "related_pages": {"$ref": "#/$defs/idList"},
+        "gap_type": {"type": "string", "minLength": 1},
+        "current_evidence": {"type": "string"},
+        "priority": {"enum": ["P0", "P1", "P2", "P3"]},
+        "risk_if_unverified": {"type": "string"},
+        "suggested_validation": {"type": "string"},
+        "owner_suggestion": {"type": "string"},
+        "review_status": {"$ref": "#/$defs/reviewStatus"},
+        "status": {"type": "string", "minLength": 1},
         "supersedes": {"type": "string", "minLength": 1},
-        "proposed_action": {"$ref": "#/$defs/actionName"}
+        "proposed_action": {"$ref": "#/$defs/verificationGapAction"}
       },
       "anyOf": [{"required": ["reason"]}, {"required": ["required_evidence"]}]
     },
     "conflict": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["subject", "predicate"],
       "properties": {
         "conflict_id": {"type": "string", "minLength": 1},
         "subject": {"type": "string", "minLength": 1},
         "predicate": {"type": "string", "minLength": 1},
         "candidate_claim_id": {"type": "string", "minLength": 1},
-        "existing_claim_ids": {"$ref": "#/$defs/idList"}
+        "existing_claim_ids": {"$ref": "#/$defs/idList"},
+        "entity_ids": {"$ref": "#/$defs/idList"},
+        "subject_entity_ids": {"$ref": "#/$defs/idList"},
+        "status": {"type": "string", "minLength": 1}
       }
     },
     "knowledgePage": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["subject_entity_ids", "claim_ids", "source_ids", "content"],
       "properties": {
         "page_id": {"type": "string", "minLength": 1},
@@ -101,10 +255,86 @@
         "relationship_ids": {"$ref": "#/$defs/idList"},
         "gap_ids": {"$ref": "#/$defs/idList"},
         "source_ids": {"$ref": "#/$defs/idList"},
-        "content": {"type": "string", "minLength": 1}
+        "content": {"type": "string", "minLength": 1},
+        "proposed_action": {"$ref": "#/$defs/knowledgePageAction"}
       }
     },
-    "actionName": {"enum": ["add", "update", "supersede", "conflict", "reject", "defer"]}
+    "recordAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["record_type", "action"],
+          "properties": {
+            "record_type": {"const": "source"},
+            "action": {"$ref": "#/$defs/sourceAction"},
+            "target": {"type": "string", "minLength": 1},
+            "candidate_id": {"type": "string", "minLength": 1}
+          },
+          "anyOf": [{"required": ["target"]}, {"required": ["candidate_id"]}]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["record_type", "action"],
+          "properties": {
+            "record_type": {"const": "claim"},
+            "action": {"$ref": "#/$defs/claimAction"},
+            "target": {"type": "string", "minLength": 1},
+            "candidate_id": {"type": "string", "minLength": 1}
+          },
+          "anyOf": [{"required": ["target"]}, {"required": ["candidate_id"]}]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["record_type", "action"],
+          "properties": {
+            "record_type": {"const": "entity"},
+            "action": {"$ref": "#/$defs/entityAction"},
+            "target": {"type": "string", "minLength": 1},
+            "candidate_id": {"type": "string", "minLength": 1}
+          },
+          "anyOf": [{"required": ["target"]}, {"required": ["candidate_id"]}]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["record_type", "action"],
+          "properties": {
+            "record_type": {"const": "relationship"},
+            "action": {"$ref": "#/$defs/relationshipAction"},
+            "target": {"type": "string", "minLength": 1},
+            "candidate_id": {"type": "string", "minLength": 1}
+          },
+          "anyOf": [{"required": ["target"]}, {"required": ["candidate_id"]}]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["record_type", "action"],
+          "properties": {
+            "record_type": {"const": "verification_gap"},
+            "action": {"$ref": "#/$defs/verificationGapAction"},
+            "target": {"type": "string", "minLength": 1},
+            "candidate_id": {"type": "string", "minLength": 1}
+          },
+          "anyOf": [{"required": ["target"]}, {"required": ["candidate_id"]}]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["record_type", "action"],
+          "properties": {
+            "record_type": {"const": "knowledge_page"},
+            "action": {"$ref": "#/$defs/knowledgePageAction"},
+            "target": {"type": "string", "minLength": 1},
+            "candidate_id": {"type": "string", "minLength": 1}
+          },
+          "anyOf": [{"required": ["target"]}, {"required": ["candidate_id"]}]
+        }
+      ]
+    }
   },
   "required": [
     "candidate_pack_id",
@@ -112,6 +342,7 @@
     "producer",
     "created_at",
     "scope",
+    "target_binding",
     "source_digest",
     "origin",
     "sources",
@@ -128,6 +359,8 @@
     "producer": {"type": "string", "minLength": 1},
     "created_at": {"type": "string", "minLength": 1},
     "scope": {"type": ["string", "object"]},
+    "target_binding": {"$ref": "#/$defs/targetBinding"},
+    "source_business_map_identity": {"type": "string", "minLength": 1, "maxLength": 256},
     "source_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
     "origin": {
       "enum": ["explicit_build", "explicit_maintain", "task_observation", "user_input", "internal_document", "public_source", "code_map", "runtime_observation", "business_knowledge"]
@@ -144,21 +377,17 @@
       "additionalProperties": false,
       "properties": {
         "node_types": {"type": "array", "items": {"type": "string", "minLength": 1}},
-        "edge_types": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "edge_types": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "claim_predicates": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"$ref": "#/$defs/predicateSemantics"}
+        }
       }
     },
     "proposed_actions": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["action"],
-        "properties": {
-          "action": {"$ref": "#/$defs/actionName"},
-          "target": {"type": "string", "minLength": 1},
-          "candidate_id": {"type": "string", "minLength": 1}
-        }
-      }
+      "items": {"$ref": "#/$defs/recordAction"}
     }
   }
 }

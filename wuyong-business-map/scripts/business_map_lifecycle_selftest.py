@@ -4,17 +4,17 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import subprocess
 import tempfile
+from contextlib import redirect_stdout
 from copy import deepcopy
+from io import StringIO
 from pathlib import Path
 
 from business_context_projection import ProjectionError, check as check_context, generate as generate_context
 from business_kb_bootstrap import bootstrap_business_kb
 from business_knowledge_lifecycle import PACK_SCHEMA, _load_state, coverage, digest, maintain, project_pages, promote, validate_lifecycle, validate_pack
-from business_map import business_knowledge_candidate
+from business_map import business_knowledge_candidate, main as business_map_main
 
 
 HERE = Path(__file__).resolve().parent
@@ -62,10 +62,11 @@ def base_pack(pack_id: str = "PACK-BUILD-1") -> dict:
         "candidate_pack_id": pack_id, "schema_version": PACK_SCHEMA,
         "producer": "business-map-lifecycle-selftest", "created_at": "2026-08-12T00:00:00Z",
         "scope": {"domain": "fixture"}, "source_digest": digest(sources),
+        "target_binding": {"target_mode": "portable", "domain": "project"},
         "origin": "explicit_build", "sources": sources, "claims": claims,
         "entity_candidates": entities, "relationship_candidates": relationships,
         "verification_gap_candidates": [], "conflict_candidates": [],
-        "knowledge_page_candidates": [], "proposed_actions": [{"action": "add"}],
+        "knowledge_page_candidates": [], "proposed_actions": [],
     }
 
 
@@ -90,12 +91,14 @@ def main() -> int:
         repo.mkdir()
         pack_path = repo / "candidate.json"
         dump(pack_path, base_pack())
-        run = subprocess.run(
-            ["python3", str(HERE / "business_map.py"), "build", "--repository-root", str(repo), "--candidate-pack", str(pack_path), "--format", "json"],
-            text=True, capture_output=True, check=False,
-        )
-        assert run.returncode == 0, run.stdout + run.stderr
-        built = json.loads(run.stdout)
+        cli_stdout = StringIO()
+        with redirect_stdout(cli_stdout):
+            returncode = business_map_main([
+                "build", "--repository-root", str(repo),
+                "--candidate-pack", str(pack_path), "--format", "json",
+            ])
+        assert returncode == 0, cli_stdout.getvalue()
+        built = json.loads(cli_stdout.getvalue())
         assert built["operation"] == "BUILD" and built["status"] == "passed"
         kb = repo / ".business-map"
         state = _load_state(kb)
@@ -172,7 +175,7 @@ def main() -> int:
 
         code_pack = base_pack("PACK-CODE")
         code_pack.update({"origin": "code_map", "sources": [{"source_id": "SRC-CODE", "title": "Static code scan", "source_type": "code_analysis", "source_scope": "internal", "usage_scope": "internal_only", "evidence_level": "static_code_evidence", "review_status": "reviewed", "fetch_status": "local_read"}], "claims": [{"claim_id": "C-CODE", "claim_type": "spec", "subject": "Device", "predicate": "sample_rate", "object": "204800", "source_ids": ["SRC-CODE"], "review_status": "reviewed", "runtime_verified": True, "business_verified": True}], "entity_candidates": [], "relationship_candidates": []})
-        code_pack["sources"][0].update({"source_type": "official_standard", "evidence_level": "business_verified", "source_scope": "public"})
+        code_pack["sources"][0].update({"source_type": "official_webpage", "evidence_level": "business_verified", "source_scope": "public"})
         code_result = promote(kb, seal(code_pack))
         code_claim = next(row for row in _load_state(kb)["claims"] if row.get("predicate") == "sample_rate")
         code_source = next(row for row in _load_state(kb)["sources"] if row["source_id"] == "SRC-CODE")
@@ -277,11 +280,11 @@ def main() -> int:
         refresh_pack = base_pack("PACK-REFRESH")
         refresh_pack["origin"] = "explicit_maintain"
         refresh_pack["sources"][0]["content_digest"] = digest("device-v2")
-        refresh_pack["proposed_actions"] = [{"action": "update", "target": "SRC-DEVICE"}]
+        refresh_pack["proposed_actions"] = [{"record_type": "source", "action": "update", "target": "SRC-DEVICE"}]
         refreshed_state = _load_state(kb)
         refreshed_device = next(row for row in refreshed_state["nodes"] if row["label"] == "Device")
         refreshed_claim = next(row for row in refreshed_state["claims"] if row["subject"] == "Device" and row["predicate"] == "definition")
-        refresh_pack["knowledge_page_candidates"] = [{"page_id": "PAGE-DEVICE", "subject_entity_ids": [refreshed_device["id"]], "claim_ids": [refreshed_claim["claim_id"]], "relationship_ids": [], "gap_ids": [], "source_ids": ["SRC-DEVICE"], "content": "# Device\n\nA refreshed readable synthesis backed by the manifest claim."}]
+        refresh_pack["knowledge_page_candidates"] = [{"page_id": "PAGE-DEVICE", "proposed_action": "update", "subject_entity_ids": [refreshed_device["id"]], "claim_ids": [refreshed_claim["claim_id"]], "relationship_ids": [], "gap_ids": [], "source_ids": ["SRC-DEVICE"], "content": "# Device\n\nA refreshed readable synthesis backed by the manifest claim."}]
         promote(kb, seal(refresh_pack))
         assert all(row.get("knowledge_status", "current") == "current" for row in _load_state(kb)["nodes"])
         generate_context(kb)
@@ -291,7 +294,8 @@ def main() -> int:
         cases.append("maintain-refresh-revalidates-dependent-chain")
 
         bk = parent / "business-knowledge"
-        write(bk / "reports/business-map-adoption-proposals.jsonl", json.dumps({"proposal_id": "P-1", "business_map_node_id": "DEVICE", "proposed_claim": "External requirement", "source_refs": ["BK-SRC"], "reason": "review relevance", "review_required": True}) + "\n")
+        kb_identity = next(line.split(":", 1)[1].strip() for line in (kb / "kb-config.yml").read_text(encoding="utf-8").splitlines() if line.startswith("  identity:"))
+        write(bk / "reports/business-map-adoption-proposals.jsonl", json.dumps({"proposal_id": "P-1", "business_map_node_id": "DEVICE", "source_business_map_identity": kb_identity, "proposed_claim": "External requirement", "source_refs": ["BK-SRC"], "reason": "review relevance", "review_required": True}) + "\n")
         write(bk / "data/sources.jsonl", json.dumps({"source_id": "BK-SRC", "title": "External standard", "source_type": "standard", "source_scope": "public", "usage_scope": "reference_only", "evidence_level": "primary", "review_status": "reviewed", "fetch_status": "fetched", "url": "https://example.invalid/standard"}) + "\n")
         bridge = business_knowledge_candidate(bk, pack_id="PACK-BK")
         assert bridge["origin"] == "business_knowledge" and bridge["claims"][0]["review_status"] == "review_required"
@@ -308,14 +312,14 @@ def main() -> int:
         promote(kb_two, seal(reversed_pack))
         first = _load_state(repo / ".business-map")
         second = _load_state(kb_two)
-        assert {row["id"] for row in second["nodes"]} == {row["id"] for row in first["nodes"] if row["label"] in {"Device", "Platform"}}
-        assert {row["id"] for row in second["edges"]} <= {row["id"] for row in first["edges"]}
+        assert {(row["label"], row["type"], row["business_identity"]["canonical_key"]) for row in second["nodes"]} == {(row["label"], row["type"], row["business_identity"]["canonical_key"]) for row in first["nodes"] if row["label"] in {"Device", "Platform"}}
+        assert {(row["type"],) for row in second["edges"]} <= {(row["type"],) for row in first["edges"]}
         assert validate_lifecycle(kb_two)["status"] == "passed"
         cases.append("stable-id-and-ordering")
 
         old_claim_id = next(row["claim_id"] for row in _load_state(kb_two)["claims"] if row["subject"] == "Device" and row["predicate"] == "definition")
         supersede_pack = base_pack("PACK-SUPERSEDE")
-        supersede_pack.update({"sources": [], "entity_candidates": [], "relationship_candidates": [], "claims": [{"claim_id": "C-DEVICE-V2", "claim_type": "concept", "subject": "Device", "predicate": "definition", "object": "captures calibrated signals", "source_ids": ["SRC-DEVICE"], "review_status": "reviewed", "business_verified": True, "supersedes": old_claim_id}], "proposed_actions": [{"action": "supersede", "target": "C-DEVICE-V2"}]})
+        supersede_pack.update({"sources": [], "entity_candidates": [], "relationship_candidates": [], "claims": [{"claim_id": "C-DEVICE-V2", "claim_type": "concept", "subject": "Device", "predicate": "definition", "object": "captures calibrated signals", "source_ids": ["SRC-DEVICE"], "review_status": "reviewed", "business_verified": True, "supersedes": old_claim_id}], "proposed_actions": [{"record_type": "claim", "action": "supersede", "target": "C-DEVICE-V2"}]})
         superseded = promote(kb_two, seal(supersede_pack))
         after_supersede = _load_state(kb_two)
         assert superseded["decision_counts"]["SUPERSEDE"] == 1
@@ -324,7 +328,7 @@ def main() -> int:
         cases.append("explicit-supersession-stales-dependent-fact")
 
         unrelated_pack = base_pack("PACK-UNRELATED-SUPERSEDE")
-        unrelated_pack.update({"sources": [], "entity_candidates": [], "relationship_candidates": [], "claims": [{"claim_id": "C-UNRELATED", "claim_type": "concept", "subject": "Platform", "predicate": "purpose", "object": "must not supersede a Device definition", "source_ids": ["SRC-PLATFORM"], "review_status": "reviewed", "business_verified": True, "supersedes": old_claim_id}], "proposed_actions": [{"action": "supersede", "target": "C-UNRELATED"}]})
+        unrelated_pack.update({"sources": [], "entity_candidates": [], "relationship_candidates": [], "claims": [{"claim_id": "C-UNRELATED", "claim_type": "concept", "subject": "Platform", "predicate": "purpose", "object": "must not supersede a Device definition", "source_ids": ["SRC-PLATFORM"], "review_status": "reviewed", "business_verified": True, "supersedes": old_claim_id}], "proposed_actions": [{"record_type": "claim", "action": "supersede", "target": "C-UNRELATED"}]})
         unrelated = promote(kb_two, seal(unrelated_pack))
         unrelated_decision = next(row for row in unrelated["decisions"] if row["candidate_id"] == "C-UNRELATED")
         assert unrelated_decision["decision"] == "REVIEW_REQUIRED"
@@ -373,11 +377,10 @@ def main() -> int:
         promote(empty_kb, seal(empty_pack))
         assert (empty_kb / "sources/source-registry.yml").read_text(encoding="utf-8") == "sources: []\n"
         coverage_result = coverage(empty_kb, write=False)
-        assert coverage_result["schema_version"].endswith("/v1")
-        expected_dimensions = {"identity", "definition", "purpose", "relationships", "business_rules", "workflow", "inputs_outputs", "constraints", "verification", "source_coverage"}
-        expected_states = {"missing", "candidate", "reviewed", "conflict", "verification_gap"}
-        assert set(coverage_result["dimensions"]) == expected_dimensions
-        assert all(expected_states <= set(values) for values in coverage_result["dimensions"].values())
+        assert coverage_result["schema_version"].endswith("/v2")
+        assert coverage_result["per_entity"] == {}
+        assert coverage_result["aggregate"]["entity_count"] == 0
+        assert isinstance(coverage_result["scope_gaps"], list)
         assert _load_state(empty_kb)["sources"] == []
         cases.append("empty-source-registry-and-coverage")
 

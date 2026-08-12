@@ -130,12 +130,29 @@ review-required adoption 与 vendor token 变体均 fail closed；静态候选�
 调用或领域复合触发词 lazy-load，普通 Direct 不加载。
 
 Business Map 同时提供 Explicit Knowledge Construction 与 Incidental Knowledge Promotion：前者从空目录
-bootstrap，经 Candidate→Admission 建立 canonical map；后者把任务观察、用户事实、Code Map/runtime
-evidence 或 Business Knowledge proposal 保存为 Candidate，再安全晋升或保留 Gap/Conflict。MAINTAIN
-只传播 source 变化影响的依赖链；PROJECT 生成 Knowledge Page/index 和轻量 Agent Language Pack。
+bootstrap，经 Evidence→Candidate→Prospective Admission→Deterministic Validation→Transactional Publish
+建立 canonical map；后者把任务观察、用户事实、Code Map/runtime evidence 或 Business Knowledge proposal
+保存为 Candidate，再安全晋升或保留 Gap/Conflict。轻量 transaction 可在 Candidate、staging、canonical
+publish、page publication 或 Decision 附近 crash 后 retry/recover，不引入 Workflow Runtime。MAINTAIN、
+PROMOTE source update 与 supersession 共用 invalidation，只让同 Pack 真正重新验证的依赖恢复 current。
+PROJECT 只从 committed snapshot 按 Knowledge Page→Coverage→CONTEXT→check 生成 projection。
 CONTEXT 包含 preferred term、reviewed bounded short definition、aliases、Core Entities/Relationships、
-Important Ambiguities 和 canonical pointers；它保存 source hash、检测 stale/人工漂移，空 Map 不生成，
-详细 source/claim/graph 仍按需查询 Business Map。
+Important Ambiguities 和 canonical pointers；claim/value conflict 可以绑定一个 canonical entity，并显示
+predicate 与冲突 values。它保存 source/canonical hash、检测 stale/人工漂移，空 Map 不生成，详细
+source/claim/graph 仍按需查询 Business Map。
+
+Entity 使用 `namespace+type+canonical_key` 稳定复用，同 key 的 hardware/software identity 不合并。
+Ontology predicate semantics 区分 single 与 multi，并结合 valid_from/valid_to 判断冲突；多值事实默认安全
+共存，single 同期异值进入 Conflict 而不选 winner。Machine-readable Candidate action contract 决定各 record
+type 的 transition，defer/reject/update-missing/conflict 不得降级为普通 fact；duplicate decision 反映 canonical
+review/conflict/stale 状态。Candidate Pack 绑定稳定 target KB identity，目录移动不改变身份，KB-A Pack 不能
+写入 KB-B。
+
+Business Map Coverage 按每个 Entity/Business Scope Object 报告 identity、definition、purpose、relationships、
+business_rules、workflow、inputs_outputs、constraints、verification、source_coverage 的具体状态，并给出
+aggregate 与 config `business_scope` gap；它不与 Business Knowledge Coverage 合并。BUILD/PROMOTE 分开报告
+execution status 与 knowledge status；结构与 transaction 成功但 reviewed knowledge/coverage 不完整时仍明确为
+partial，而不是宣称完整知识库建设成功。
 
 Business Knowledge 不复制 Business Map 或 Code Map。它把 Project Business Truth（Business Map）
 作为强制只读前置，联网补充 External Domain Knowledge，并以 Source→Claim→Knowledge provenance、
