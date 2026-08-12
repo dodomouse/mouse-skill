@@ -60,6 +60,11 @@ CASES = [
     "ambiguous-v1-migration-blocked",
     "kb-wide-writer-lock",
     "unified-conflict-registry-status-count",
+    "duplicate-claim-conflict-reuses-conflict-id",
+    "conflict-claim-authority-fails-closed",
+    "legacy-pre-transaction-v1-read",
+    "v2-decision-without-transaction-blocked",
+    "legacy-pre-transaction-tamper-blocked",
 ]
 CANONICAL_PREFIXES = (
     "sources/",
@@ -467,6 +472,124 @@ def _legacy_v1_pack(pack_id: str) -> dict[str, Any]:
     return _seal(pack)
 
 
+def _write_pre_transaction_admission(
+    kb_root: Path, pack: Mapping[str, Any], *, decision_overrides: Mapping[str, Any] | None = None,
+) -> tuple[Path, Path]:
+    pack_id = str(pack["candidate_pack_id"])
+    candidate_path = kb_root / f"admission/candidates/{pack_id}.json"
+    decision_path = kb_root / f"admission/decisions/{pack_id}.json"
+    decision = {
+        "schema_version": "wuyong-business-map/knowledge-admission-decision/v1",
+        "candidate_pack_id": pack_id,
+        "candidate_pack_digest": digest(pack),
+        "decisions": [{
+            "decision": "ADMIT", "record_type": "claim", "candidate_id": "C-LEGACY",
+            "canonical_id": "CLM-legacy-historical", "reason": "historical reviewed admission",
+        }],
+        "changed_canonical_artifacts": ["graph/claims.json"],
+    }
+    if decision_overrides:
+        decision.update(decision_overrides)
+    _write(candidate_path, json.dumps(pack, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    _write(decision_path, json.dumps(decision, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    return candidate_path, decision_path
+
+
+def test_legacy_pre_transaction_v1_read(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "legacy-pre-transaction-read")
+    pack = _legacy_v1_pack("PACK-LEGACY-PRE-TRANSACTION")
+    candidate_path, decision_path = _write_pre_transaction_admission(kb_root, pack)
+    candidate_before = candidate_path.read_bytes()
+    decision_before = decision_path.read_bytes()
+    canonical_before = _canonical_snapshot(kb_root)
+    tx_root = kb_root / "admission/transactions/PACK-LEGACY-PRE-TRANSACTION"
+    assert not tx_root.exists()
+
+    result = promote(kb_root, deepcopy(pack))
+    assert result["execution_status"] == "passed", result
+    assert result["idempotent_replay"] is True, result
+    assert result["historical_read_only"] is True, result
+    assert result["legacy_pre_transaction"] is True, result
+    assert result["candidate_schema_version"] == PACK_SCHEMA_V1, result
+    assert result["changed_canonical_artifacts"] == [], result
+    assert "transaction" not in result, result
+    assert candidate_path.read_bytes() == candidate_before
+    assert decision_path.read_bytes() == decision_before
+    assert _canonical_snapshot(kb_root) == canonical_before
+    assert not tx_root.exists()
+
+
+def test_v2_decision_without_transaction_blocked(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "v2-decision-without-transaction")
+    pack = _empty_pack("PACK-V2-NO-TRANSACTION")
+    candidate_path, decision_path = _write_pre_transaction_admission(kb_root, pack)
+    before = _canonical_snapshot(kb_root)
+    try:
+        promote(kb_root, deepcopy(pack))
+    except LifecycleError as exc:
+        assert "admission Decision has no transaction provenance" in str(exc), exc
+    else:
+        raise AssertionError("v2 Decision without transaction entered legacy compatibility")
+    assert candidate_path.is_file() and decision_path.is_file()
+    assert _canonical_snapshot(kb_root) == before
+    assert not (kb_root / "admission/transactions/PACK-V2-NO-TRANSACTION").exists()
+
+
+def test_legacy_pre_transaction_tamper_blocked(parent: Path) -> None:
+    cases = {
+        "identity": {"candidate_pack_id": "PACK-WRONG-IDENTITY"},
+        "digest": {"candidate_pack_digest": digest("wrong Candidate")},
+        "missing-digest": {"candidate_pack_digest": None},
+        "modern-v1": {
+            "candidate_schema_version": PACK_SCHEMA_V1,
+            "admitted_as_schema_version": PACK_SCHEMA_V2,
+            "legacy_migration_applied": True,
+        },
+    }
+    for suffix, overrides in cases.items():
+        pack_id = f"PACK-LEGACY-TAMPER-{suffix.upper()}"
+        kb_root = _bootstrap(parent, f"legacy-pre-transaction-tamper-{suffix}")
+        pack = _legacy_v1_pack(pack_id)
+        candidate_path, decision_path = _write_pre_transaction_admission(
+            kb_root, pack, decision_overrides=overrides,
+        )
+        candidate_before = candidate_path.read_bytes()
+        decision_before = decision_path.read_bytes()
+        canonical_before = _canonical_snapshot(kb_root)
+        try:
+            promote(kb_root, deepcopy(pack))
+        except LifecycleError as exc:
+            if suffix == "identity":
+                assert "Decision identity mismatch" in str(exc), exc
+            elif suffix == "digest":
+                assert "Candidate digest mismatch" in str(exc), exc
+            elif suffix == "modern-v1":
+                assert "invalid legacy historical Decision format" in str(exc), exc
+            else:
+                assert "lacks sufficient provenance" in str(exc), exc
+        else:
+            raise AssertionError(f"tampered pre-transaction Decision was accepted: {suffix}")
+        assert candidate_path.read_bytes() == candidate_before
+        assert decision_path.read_bytes() == decision_before
+        assert _canonical_snapshot(kb_root) == canonical_before
+        assert not (kb_root / f"admission/transactions/{pack_id}").exists()
+
+    strict_root = _bootstrap(parent, "legacy-pre-transaction-modern-candidate")
+    strict_pack = _empty_pack("PACK-MODERN-SHAPE-LABELED-V1")
+    strict_pack["schema_version"] = PACK_SCHEMA_V1
+    candidate_path, decision_path = _write_pre_transaction_admission(strict_root, strict_pack)
+    strict_before = _canonical_snapshot(strict_root)
+    try:
+        promote(strict_root, deepcopy(strict_pack))
+    except LifecycleError as exc:
+        assert "admission Decision has no transaction provenance" in str(exc), exc
+    else:
+        raise AssertionError("modern strict Candidate labeled v1 entered pre-transaction compatibility")
+    assert candidate_path.is_file() and decision_path.is_file()
+    assert _canonical_snapshot(strict_root) == strict_before
+    assert not (strict_root / "admission/transactions/PACK-MODERN-SHAPE-LABELED-V1").exists()
+
+
 def test_legacy_v1_compatibility(parent: Path) -> None:
     assert CURRENT_PACK_SCHEMA == PACK_SCHEMA_V2
     kb_root = _bootstrap(parent, "legacy-v1")
@@ -778,6 +901,127 @@ def test_unified_conflict_registry(parent: Path) -> None:
     assert observed_status["conflict_count"] == unresolved_count == len(decision_conflict_ids), observed_status
 
 
+def _claim_conflict_pack(
+    pack_id: str, *, candidate_id: str = "DUP-CONFLICT", explicit: bool = False,
+    subject: str = "Device", predicate: str = "definition", value: str = "conflicting definition",
+) -> dict[str, Any]:
+    claim = {
+        "claim_id": candidate_id, "claim_type": "concept",
+        "subject": subject, "predicate": predicate, "object": value,
+        "source_ids": ["SRC-DEVICE"], "review_status": "reviewed", "business_verified": True,
+    }
+    if explicit:
+        claim["proposed_action"] = "conflict"
+    return _predicate_pack(pack_id, [claim])
+
+
+def _claim_decision_row(result: Mapping[str, Any], candidate_id: str) -> dict[str, Any]:
+    rows = [
+        row for row in result.get("decisions", [])
+        if row.get("record_type") == "claim" and row.get("candidate_id") == candidate_id
+    ]
+    assert len(rows) == 1, (candidate_id, result)
+    return rows[0]
+
+
+def _write_conflicts(kb_root: Path, rows: list[dict[str, Any]]) -> None:
+    _write(
+        kb_root / "index/conflicts.md",
+        "# Conflicts\n\n```json\n" + json.dumps(rows, ensure_ascii=False, indent=2, sort_keys=True) + "\n```\n",
+    )
+
+
+def test_duplicate_claim_conflict_authority(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "duplicate-conflict-authority")
+    promote(kb_root, _base_pack("PACK-DUP-CONFLICT-BASE"))
+    decision_a = _claim_decision_row(
+        promote(kb_root, _claim_conflict_pack("PACK-DUP-CONFLICT-A", candidate_id="DUP-CONFLICT-A")),
+        "DUP-CONFLICT-A",
+    )
+    assert decision_a["decision"] == "CONFLICT" and decision_a.get("conflict_id"), decision_a
+    conflict_id = decision_a["conflict_id"]
+    conflicts_before, errors = extract_json_from_markdown(kb_root / "index/conflicts.md")
+    assert not errors, errors
+    unresolved_before = sum(row.get("status") != "closed" for row in conflicts_before)
+    status_before = business_map_status(kb_root)["conflict_count"]
+    assert sum(row.get("conflict_id") == conflict_id for row in conflicts_before) == 1
+    legacy_authority = next(row for row in conflicts_before if row.get("conflict_id") == conflict_id)
+    legacy_authority.pop("conflict_type")
+    _write_conflicts(kb_root, conflicts_before)
+
+    decision_b = _claim_decision_row(
+        promote(kb_root, _claim_conflict_pack("PACK-DUP-CONFLICT-B", candidate_id="DUP-CONFLICT-B")),
+        "DUP-CONFLICT-B",
+    )
+    assert decision_b["decision"] == "CONFLICT" and decision_b.get("conflict_id") == conflict_id, decision_b
+    conflicts_after, errors = extract_json_from_markdown(kb_root / "index/conflicts.md")
+    assert not errors, errors
+    assert sum(row.get("conflict_id") == conflict_id for row in conflicts_after) == 1
+    assert sum(row.get("status") != "closed" for row in conflicts_after) == unresolved_before
+    assert business_map_status(kb_root)["conflict_count"] == status_before
+
+    explicit_root = _bootstrap(parent, "duplicate-explicit-conflict-authority")
+    promote(explicit_root, _base_pack("PACK-EXPLICIT-CONFLICT-BASE"))
+    explicit_a = _claim_decision_row(
+        promote(explicit_root, _claim_conflict_pack(
+            "PACK-EXPLICIT-CONFLICT-A", candidate_id="EXPLICIT-CONFLICT-A", explicit=True,
+            subject="Explicit Subject", predicate="definition", value="explicit conflict value",
+        )),
+        "EXPLICIT-CONFLICT-A",
+    )
+    explicit_id = explicit_a.get("conflict_id")
+    assert explicit_a["decision"] == "CONFLICT" and explicit_id, explicit_a
+    explicit_b = _claim_decision_row(
+        promote(explicit_root, _claim_conflict_pack(
+            "PACK-EXPLICIT-CONFLICT-B", candidate_id="EXPLICIT-CONFLICT-B", explicit=True,
+            subject="Explicit Subject", predicate="definition", value="explicit conflict value",
+        )),
+        "EXPLICIT-CONFLICT-B",
+    )
+    assert explicit_b["decision"] == "CONFLICT" and explicit_b.get("conflict_id") == explicit_id, explicit_b
+    explicit_rows, errors = extract_json_from_markdown(explicit_root / "index/conflicts.md")
+    assert not errors, errors
+    assert sum(row.get("conflict_id") == explicit_id for row in explicit_rows) == 1
+    assert business_map_status(explicit_root)["conflict_count"] == 1
+
+
+def test_conflict_claim_authority_fail_closed(parent: Path) -> None:
+    missing_root = _bootstrap(parent, "missing-conflict-authority")
+    promote(missing_root, _base_pack("PACK-MISSING-CONFLICT-BASE"))
+    first = _claim_decision_row(
+        promote(missing_root, _claim_conflict_pack("PACK-MISSING-CONFLICT-A", candidate_id="MISSING-CONFLICT-A")),
+        "MISSING-CONFLICT-A",
+    )
+    conflicts, errors = extract_json_from_markdown(missing_root / "index/conflicts.md")
+    assert not errors, errors
+    _write_conflicts(missing_root, [row for row in conflicts if row.get("conflict_id") != first["conflict_id"]])
+    try:
+        promote(missing_root, _claim_conflict_pack("PACK-MISSING-CONFLICT-B", candidate_id="MISSING-CONFLICT-B"))
+    except LifecycleError as exc:
+        assert "canonical conflict claim has no unresolved Conflict Registry record" in str(exc), exc
+    else:
+        raise AssertionError("conflict Claim without canonical authority was not blocked")
+
+    multiple_root = _bootstrap(parent, "multiple-conflict-authorities")
+    promote(multiple_root, _base_pack("PACK-MULTIPLE-CONFLICT-BASE"))
+    first = _claim_decision_row(
+        promote(multiple_root, _claim_conflict_pack("PACK-MULTIPLE-CONFLICT-A", candidate_id="MULTIPLE-CONFLICT-A")),
+        "MULTIPLE-CONFLICT-A",
+    )
+    conflicts, errors = extract_json_from_markdown(multiple_root / "index/conflicts.md")
+    assert not errors, errors
+    authority = next(row for row in conflicts if row.get("conflict_id") == first["conflict_id"])
+    duplicate_authority = deepcopy(authority)
+    duplicate_authority["conflict_id"] = f"{first['conflict_id']}-DUPLICATE"
+    _write_conflicts(multiple_root, [*conflicts, duplicate_authority])
+    try:
+        promote(multiple_root, _claim_conflict_pack("PACK-MULTIPLE-CONFLICT-B", candidate_id="MULTIPLE-CONFLICT-B"))
+    except LifecycleError as exc:
+        assert "canonical conflict claim maps to multiple unresolved conflicts" in str(exc), exc
+    else:
+        raise AssertionError("conflict Claim with ambiguous canonical authority was not blocked")
+
+
 def test_duplicate_decisions(parent: Path) -> None:
     kb_root = _bootstrap(parent, "duplicates")
     promote(kb_root, _base_pack())
@@ -930,6 +1174,9 @@ def main() -> int:
         test_committed_terminal_replay(parent)
         test_committed_replay_without_staging(parent)
         test_committed_decision_repair(parent)
+        test_legacy_pre_transaction_v1_read(parent)
+        test_v2_decision_without_transaction_blocked(parent)
+        test_legacy_pre_transaction_tamper_blocked(parent)
         test_legacy_v1_compatibility(parent)
         test_ambiguous_v1_migration(parent)
         test_writer_lock(parent)
@@ -937,6 +1184,8 @@ def main() -> int:
         test_namespace_identity(parent)
         test_action_matrix(parent)
         test_unified_conflict_registry(parent)
+        test_duplicate_claim_conflict_authority(parent)
+        test_conflict_claim_authority_fail_closed(parent)
         test_duplicate_decisions(parent)
         test_conflict_context(parent)
         test_target_binding(parent)

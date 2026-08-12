@@ -482,6 +482,35 @@
       "cases": [
         {"suite": "hardening", "case": "kb-wide-writer-lock"}
       ]
+    },
+    {
+      "id": "AP",
+      "requirement": "duplicate conflict Claim reuse returns the existing canonical conflict_id without creating another Conflict Registry record",
+      "cases": [
+        {"suite": "hardening", "case": "duplicate-claim-conflict-reuses-conflict-id"}
+      ]
+    },
+    {
+      "id": "AQ",
+      "requirement": "a canonical conflict Claim without one uniquely resolvable unresolved Conflict Registry record fails closed",
+      "cases": [
+        {"suite": "hardening", "case": "conflict-claim-authority-fails-closed"}
+      ]
+    },
+    {
+      "id": "AR",
+      "requirement": "a valid pre-transaction v1 historical Candidate and Decision can be read without canonical writes",
+      "cases": [
+        {"suite": "hardening", "case": "legacy-pre-transaction-v1-read"}
+      ]
+    },
+    {
+      "id": "AS",
+      "requirement": "missing transaction remains invalid for v2 or unverifiable legacy artifacts",
+      "cases": [
+        {"suite": "hardening", "case": "v2-decision-without-transaction-blocked"},
+        {"suite": "hardening", "case": "legacy-pre-transaction-tamper-blocked"}
+      ]
     }
   ]
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execute and validate the machine-readable A-AO acceptance-to-case mapping."""
+"""Execute and validate the machine-readable A-AS acceptance-to-case mapping."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 SKILL_ROOT = HERE.parent
 REPO_ROOT = SKILL_ROOT.parent
 MATRIX = SKILL_ROOT / "selftests/acceptance-requirements.json"
-EXPECTED_REQUIREMENT_IDS = [*list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), *[f"A{letter}" for letter in "ABCDEFGHIJKLMNO"]]
+EXPECTED_REQUIREMENT_IDS = [*list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), *[f"A{letter}" for letter in "ABCDEFGHIJKLMNOPQRS"]]
 SUITES = {
     "lifecycle": HERE / "business_map_lifecycle_selftest.py",
     "context-projection": HERE / "business_context_projection_selftest.py",

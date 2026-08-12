@@ -438,6 +438,11 @@ def validate_pack_v1(pack: Mapping[str, Any]) -> list[str]:
     return [] if not strict_errors else legacy_errors
 
 
+def _is_original_v1_candidate(pack: Mapping[str, Any]) -> bool:
+    legacy_schema = json.loads(PACK_SCHEMA_V1_PATH.read_text(encoding="utf-8"))
+    return not _schema_errors(pack, legacy_schema, legacy_schema)
+
+
 def validate_pack(pack: Mapping[str, Any]) -> list[str]:
     schema_version = pack.get("schema_version")
     if schema_version == PACK_SCHEMA_V1:
@@ -627,6 +632,30 @@ def _reuse_claim_decision(claim: Mapping[str, Any]) -> tuple[str, str]:
     if status == "conflict" or review == "conflict":
         return "CONFLICT", "existing semantic claim remains conflict"
     return "REVIEW_REQUIRED", f"existing semantic claim is {status or review or 'not current'}"
+
+
+def _find_open_conflict_for_claim(conflicts: Iterable[Mapping[str, Any]], claim_id: str) -> str:
+    matches: set[str] = set()
+    for conflict in conflicts:
+        if _text(conflict.get("status")) == "closed":
+            continue
+        conflict_type = _text(conflict.get("conflict_type"))
+        if conflict_type not in {"", "claim_value"}:
+            continue
+        referenced_claim_ids = set(_list(conflict.get("claim_ids")))
+        referenced_claim_ids.update(_list(conflict.get("existing_claim_ids")))
+        candidate_claim_id = _text(conflict.get("candidate_claim_id"))
+        if candidate_claim_id:
+            referenced_claim_ids.add(candidate_claim_id)
+        if claim_id in referenced_claim_ids:
+            conflict_id = _text(conflict.get("conflict_id"))
+            if conflict_id:
+                matches.add(conflict_id)
+    if not matches:
+        raise LifecycleError("canonical conflict claim has no unresolved Conflict Registry record")
+    if len(matches) != 1:
+        raise LifecycleError("canonical conflict claim maps to multiple unresolved conflicts")
+    return next(iter(matches))
 
 
 def invalidate_source_dependencies(state: dict[str, Any], source_ids: Iterable[str]) -> dict[str, list[str] | int]:
@@ -1053,6 +1082,62 @@ def _load_committed_result(
     return dict(prior)
 
 
+def _load_legacy_pre_transaction_result(
+    kb_root: Path, decision_path: Path, *, pack_id: str, pack_digest: str,
+) -> dict[str, Any]:
+    try:
+        prior = json.loads(decision_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise LifecycleError(f"invalid legacy historical Decision: {pack_id}") from exc
+    if not isinstance(prior, Mapping) or prior.get("schema_version") != DECISION_SCHEMA:
+        raise LifecycleError(f"invalid legacy historical Decision schema: {pack_id}")
+    historical_fields = {
+        "schema_version", "candidate_pack_id", "candidate_pack_digest",
+        "decisions", "changed_canonical_artifacts",
+    }
+    if set(prior) != historical_fields:
+        raise LifecycleError(f"invalid legacy historical Decision format: {pack_id}")
+    if prior.get("candidate_pack_id") != pack_id:
+        raise LifecycleError(f"legacy historical Decision identity mismatch: {pack_id}")
+    if not _text(prior.get("candidate_pack_digest")):
+        raise LifecycleError("legacy historical Decision lacks sufficient provenance")
+    if prior.get("candidate_pack_digest") != pack_digest:
+        raise LifecycleError(f"legacy historical Decision Candidate digest mismatch: {pack_id}")
+    rows = prior.get("decisions")
+    historical_decision_fields = {
+        "decision", "record_type", "candidate_id", "canonical_id", "reason",
+    }
+    if not isinstance(rows, list) or any(
+        not isinstance(row, Mapping)
+        or set(row) != historical_decision_fields
+        or _text(row.get("decision")) not in DECISIONS
+        or not _text(row.get("record_type"))
+        or not _text(row.get("candidate_id"))
+        or not _text(row.get("reason"))
+        or (row.get("canonical_id") is not None and not _text(row.get("canonical_id")))
+        for row in rows
+    ):
+        raise LifecycleError(f"invalid legacy historical Decision rows: {pack_id}")
+    changed = prior.get("changed_canonical_artifacts")
+    if not isinstance(changed, list) or any(not isinstance(item, str) or not item for item in changed):
+        raise LifecycleError(f"invalid legacy historical Decision changed artifacts: {pack_id}")
+    counts = Counter(_text(item.get("decision")) for item in rows)
+    return {
+        "status": "passed", "execution_status": "passed", "operation": "PROMOTE",
+        "candidate_pack_id": pack_id,
+        "candidate_schema_version": PACK_SCHEMA_V1,
+        "admitted_schema_version": PACK_SCHEMA_V1,
+        "legacy_migration_applied": False,
+        "idempotent_replay": True,
+        "historical_read_only": True,
+        "legacy_pre_transaction": True,
+        "decision_counts": {key: counts.get(key, 0) for key in sorted(DECISIONS)},
+        "changed_canonical_artifacts": [],
+        "decision_artifact": decision_path.relative_to(kb_root).as_posix(),
+        "decisions": rows,
+    }
+
+
 def _owned_page_manifest(path: Path, kb_root: Path) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -1314,6 +1399,15 @@ def _promote_with_lock_held(kb_root: Path, pack: Mapping[str, Any], *, failure_i
                     migration_applied=bool(tx.get("legacy_migration_applied")),
                 )
             raise LifecycleError(f"invalid transaction status for candidate_pack_id: {pack_id}")
+        if (
+            decision_path.exists()
+            and original_schema_version == PACK_SCHEMA_V1
+            and _is_original_v1_candidate(pack)
+            and not tx_root.exists()
+        ):
+            return _load_legacy_pre_transaction_result(
+                kb_root, decision_path, pack_id=pack_id, pack_digest=original_pack_digest,
+            )
         if decision_path.exists():
             raise LifecycleError(f"admission Decision has no transaction provenance: {pack_id}")
         # Candidate persistence precedes prospective preparation. An identical
@@ -1476,7 +1570,10 @@ def _promote_with_lock_held(kb_root: Path, pack: Mapping[str, Any], *, failure_i
                 existing_claim.update({"claim_id": existing_id, "review_status": "reviewed", "knowledge_status": "current", "refresh_required": False})
             claim_id_map[candidate_ref] = existing_id
             kind, reason = _reuse_claim_decision(existing_claim)
-            decisions.append(_decision(kind, "claim", candidate_ref, existing_id, "stale claim refreshed" if kind == "ADMIT" and existing_claim.get("refresh_required") is False else reason))
+            decision_row = _decision(kind, "claim", candidate_ref, existing_id, "stale claim refreshed" if kind == "ADMIT" and existing_claim.get("refresh_required") is False else reason)
+            if kind == "CONFLICT":
+                decision_row["conflict_id"] = _find_open_conflict_for_claim(state["conflicts"], existing_id)
+            decisions.append(decision_row)
             continue
         if action == "update":
             decisions.append(_decision("REVIEW_REQUIRED", "claim", candidate_ref, None, "claim update target does not exist"))
@@ -2040,6 +2137,11 @@ def validate_lifecycle(kb_root: Path) -> dict[str, Any]:
         unknown = set(_list(claim.get("source_ids"))) - source_ids
         if unknown:
             errors.append(f"{claim.get('claim_id')}: unknown sources {sorted(unknown)}")
+        if claim.get("review_status") == "conflict" or claim.get("knowledge_status") == "conflict":
+            try:
+                _find_open_conflict_for_claim(conflicts, _text(claim.get("claim_id")))
+            except LifecycleError as exc:
+                errors.append(f"{claim.get('claim_id')}: {exc}")
         if claim.get("review_status") == "reviewed" and any(source_by[item].get("review_status") != "reviewed" or source_by[item].get("knowledge_freshness", "current") != "current" for item in _list(claim.get("source_ids")) if item in source_by):
             errors.append(f"{claim.get('claim_id')}: reviewed claim depends on non-current source")
     for record_type, records in (("node", state["nodes"]), ("edge", state["edges"])):

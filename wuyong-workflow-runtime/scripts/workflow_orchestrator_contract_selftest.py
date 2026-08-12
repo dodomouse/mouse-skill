@@ -395,7 +395,7 @@ class OrchestratorContractTests(unittest.TestCase):
         def changed_parent(path: Path, *args, **kwargs):
             nonlocal parent_calls
             result = original_stat(path, *args, **kwargs)
-            if path == target.parent:
+            if path == target.parent and "follow_symlinks" not in kwargs:
                 parent_calls += 1
                 if parent_calls == 2:
                     return SimpleNamespace(st_dev=result.st_dev, st_ino=result.st_ino + 1)
@@ -406,6 +406,7 @@ class OrchestratorContractTests(unittest.TestCase):
                 ORCH.write_json_atomic(target, {"safe": True})
         self.assertFalse(target.exists())
         self.assertEqual(list(target.parent.glob("*.tmp-*")), [])
+        self.assertEqual(parent_calls, 2)
 
     def test_dispatch_returns_all_nonconflicting_ready_work_units(self) -> None:
         contract = minimal_contract()
