@@ -32,3 +32,9 @@ digest 与 generated-from digest。缺任一 canonical ref、引用非 reviewed 
 transaction 未 committed 时写入最终路径。PROJECT 的确定性顺序是 committed canonical snapshot →
 Knowledge Page → Coverage → CONTEXT → projection manifest/check；所有 projection 必须绑定同一个
 committed canonical digest。
+
+Unresolved conflict 的唯一可查询事实源是 canonical `index/conflicts.md`，而不是 admission Decision 历史。
+Coverage/status 从该 registry 推导 conflict 计数；PROJECT 的 Important Ambiguities 只投影仍 open、引用闭合、
+主体进入轻量 Context selection 且具有受支持 ambiguity closure 的记录。Entity identity/alias 仅在 selection
+与 evidence closure 均满足时投影；Relationship、Verification 等不符合轻量 projection contract 的 conflict 仍长期保留在 registry，不得为追求 Context 展示而
+丢弃或改写。

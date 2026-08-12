@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-12T07:57:51Z",
+    "last_synced_at": "2026-08-12T13:26:03Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +40,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:0a6edecba25b1d47e2807c964371dc7e659c0a48fd9fa8ec5ce4130da395b013",
+      "aggregate": "sha256:6758c6209cf24cfbd612456d7fafc99642f2555a419c81bcabc4501d14b27bf8",
       "algorithm": "sha256",
       "files": {
         "wuyong-business-knowledge/README.md": "sha256:8fffc3b21fc0f155dc3da04b716ab44ded32c706b481a7aed4dd5ed151e161a6",
         "wuyong-business-knowledge/SKILL.md": "sha256:3ab1b7d978d5a77d06bce000575fbfe273b895d86567e170b5bd82492a5a7e85",
-        "wuyong-business-knowledge/VERSION": "sha256:c62a5cc61ac4525935753f5ec284c0a052a4b1da4b3a3580dce2b7d77a2154ae",
+        "wuyong-business-knowledge/VERSION": "sha256:d82f34ae9aa41bc4a0cb529a1ac0898fed09d6b479fb1cc44cb66c34f15ee84d",
         "wuyong-business-knowledge/references/html-data-contract.md": "sha256:c44a2aaf57ec1d4793d1b1dc984710c6d4c003a4473eceae338cdfebceae0b32",
         "wuyong-business-knowledge/references/research-contract.md": "sha256:7abb2232ae10e82c50ede6b6d6bb1eff57a766537edf44dafe1cfc4cd62821ba",
         "wuyong-business-knowledge/references/review-readiness-contract.md": "sha256:ca3172b0d353407b243e93900e20503b42e50a6785d0b5f77fd42bc046e153f0",
@@ -188,7 +188,7 @@
       "version_file": "wuyong-business-knowledge/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.2.2"
+    "version": "1.2.3"
   },
   "validation": {
     "commands": [

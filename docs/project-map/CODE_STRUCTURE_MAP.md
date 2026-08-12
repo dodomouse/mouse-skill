@@ -66,8 +66,8 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 | `wuyong-task-wizard` | 4.8.1 | 唯一公开任务生命周期入口；thin contract + conditional references |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.4.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
-| `wuyong-business-map` | 1.1 | Candidate prospective admission、轻量 transaction/recovery、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
-| `wuyong-business-knowledge` | 1.2.2 | 只读消费 Business Map，研究 proposal 通过 Candidate Pack 回流 admission |
+| `wuyong-business-map` | 1.2 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
+| `wuyong-business-knowledge` | 1.2.3 | 只读消费 Business Map，研究 proposal 通过 Candidate Pack v2 回流 admission |
 | `wuyong-workflow-runtime` | 3.5.1 | admission 后的持久化、恢复、并发与有界恢复 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
@@ -107,9 +107,10 @@ domain adapter 通过 path-anchored loader 消费它；该目录不是 public Sk
 identity；GraphChangeSet 可显式 `add_evidence`，并要求 node 删除同时声明 incident edge 删除。
 
 Business Map 的 knowledge hardening 继续位于 `wuyong-business-map/` 内部 deterministic implementation：
-Candidate Pack 先形成 prospective staging snapshot，经既有 Source/Claim/Ontology/Identity/Graph/Gap/
+Candidate Pack v2 是新 admission 合同，v1 仅作为历史读取或确定性 normalization 输入；Pack 先形成 prospective staging snapshot，经既有 Source/Claim/Ontology/Identity/Graph/Gap/
 Conflict/Page/Lifecycle validator 后，才由 `admission/transactions/<pack-id>/transaction.json` 记录 owned
-file set、before/after digest 与 publish progress 并发布 canonical state。该目录不是 Workflow Runtime、
+file set、before/after digest 与 publish progress 并发布 canonical state。`committed` 是不可重放写入的终态，
+staging 可清理；`admission/.writer-lock` 以本机进程证据保护 PROMOTE/MAINTAIN/PROJECT 写入。该目录不是 Workflow Runtime、
 public Skill、Internal Module、数据库或第二知识库；最终 Knowledge Page、Coverage 与 CONTEXT 都是从
 committed canonical snapshot 重建的 projection。公开 Skill 保持 6 个，Registered Internal Module 保持
 8 个。

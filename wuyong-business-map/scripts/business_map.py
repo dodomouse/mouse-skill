@@ -17,6 +17,7 @@ from business_kb_validate import validate_kb
 from business_knowledge_lifecycle import (
     PACK_SCHEMA,
     LifecycleError,
+    _admission_writer_lock,
     _load_state,
     coverage,
     digest,
@@ -104,10 +105,12 @@ def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> d
 
 
 def project(kb_root: Path) -> dict[str, Any]:
-    pages = project_pages(kb_root)
-    cov = coverage(kb_root)
-    context = generate_context(kb_root)
-    checked = check_context(kb_root)
+    state = _load_state(kb_root)
+    with _admission_writer_lock(state, "PROJECT", operation="PROJECT"):
+        pages = project_pages(kb_root)
+        cov = coverage(kb_root)
+        context = generate_context(kb_root)
+        checked = check_context(kb_root)
     projection_statuses = {pages.get("status"), context.get("status"), checked.get("status")}
     return {
         "status": "passed" if projection_statuses == {"passed"} else "failed",
@@ -137,7 +140,9 @@ def status(kb_root: Path) -> dict[str, Any]:
     conflict_rows = []
     if state["paths"]["conflicts"].exists():
         from _business_kb_common import extract_json_from_markdown
-        conflict_rows, _ = extract_json_from_markdown(state["paths"]["conflicts"])
+        conflict_rows, conflict_errors = extract_json_from_markdown(state["paths"]["conflicts"])
+        if conflict_errors:
+            raise LifecycleError("invalid canonical Conflict Registry: " + "; ".join(conflict_errors))
     stale = sum(1 for group in (state["sources"], state["claims"], state["nodes"], state["edges"]) for row in group if row.get("knowledge_freshness") in {"changed", "stale", "unavailable", "superseded"} or row.get("knowledge_status") == "stale")
     try:
         projection = check_context(kb_root)
@@ -198,7 +203,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             checked = validate(root)
             cov = projected["coverage"]
             partial = admitted.get("knowledge_status") != "current" or cov.get("aggregate", {}).get("missing_dimension_count", 0) > 0 or bool(cov.get("scope_gaps"))
-            result = {"status": checked["status"], "execution_status": "passed" if checked["status"] in {"passed", "partial"} else "failed", "knowledge_status": "partial" if partial else "current", "operation": "BUILD", "structure_built": True, "canonical_admitted": admitted.get("execution_status") == "passed", "coverage_state": cov.get("aggregate", {}), "review_required_count": admitted.get("decision_counts", {}).get("REVIEW_REQUIRED", 0), "conflict_count": admitted.get("decision_counts", {}).get("CONFLICT", 0), "gap_count": checked.get("lifecycle", {}).get("counts", {}).get("gaps", 0), "bootstrap": boot, "admission": admitted, "projection": projected, "validation": checked}
+            result = {"status": checked["status"], "execution_status": "passed" if checked["status"] in {"passed", "partial"} else "failed", "knowledge_status": "partial" if partial else "current", "operation": "BUILD", "structure_built": True, "canonical_admitted": admitted.get("execution_status") == "passed", "candidate_schema_version": admitted.get("candidate_schema_version"), "admitted_schema_version": admitted.get("admitted_schema_version"), "legacy_migration_applied": admitted.get("legacy_migration_applied", False), "coverage_state": cov.get("aggregate", {}), "review_required_count": admitted.get("decision_counts", {}).get("REVIEW_REQUIRED", 0), "conflict_count": admitted.get("decision_counts", {}).get("CONFLICT", 0), "gap_count": checked.get("lifecycle", {}).get("counts", {}).get("gaps", 0), "bootstrap": boot, "admission": admitted, "projection": projected, "validation": checked}
         elif args.operation == "promote":
             pack = load_pack(args.candidate_pack) if args.candidate_pack else business_knowledge_candidate(args.business_knowledge_root)
             if args.write_candidate_pack:

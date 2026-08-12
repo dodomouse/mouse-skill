@@ -453,35 +453,39 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
         if edge["type"] == "same_as":
             union(edge["source"], edge["target"])
 
-    alias_owners: dict[str, list[dict[str, Any]]] = {}
-    for alias in aliases + ambiguity_aliases:
-        alias_owners.setdefault(_normalized_term(alias["value"]), []).append(alias)
     ambiguities: list[dict[str, Any]] = []
-    for normalized, rows in sorted(alias_owners.items()):
-        conflicting_rows: set[int] = set()
-        for left_index, left in enumerate(rows):
-            for right_index, right in enumerate(rows[left_index + 1 :], left_index + 1):
-                if (
-                    find(left["entity_id"]) != find(right["entity_id"])
-                    and _overlaps(left, right)
-                ):
-                    conflicting_rows.update((left_index, right_index))
-        if normalized and conflicting_rows:
-            selected_rows = [rows[index] for index in sorted(conflicting_rows)]
-            ambiguities.append({
-                "kind": "alias_conflict",
-                "term": rows[0]["value"],
-                "entity_ids": sorted({row["entity_id"] for row in selected_rows}),
-                "entity_labels": sorted({row["entity_label"] for row in selected_rows}, key=str.casefold),
-            })
-    for edge in conflict_edges:
-        ambiguities.append({"kind": "identity_conflict", **edge})
     for conflict in inputs.get("conflicts", []):
         entity_ids = _strings(conflict.get("entity_ids") or conflict.get("subject_entity_ids"))
         if not entity_ids:
             subject = _text(conflict.get("subject")).casefold()
             entity_ids = sorted(entity["id"] for entity in entities if subject in {_text(entity["id"]).casefold(), _text(entity["label"]).casefold(), _text(entity.get("canonical_key")).casefold()})
         if conflict.get("status", "open") == "closed" or not entity_ids or not set(entity_ids) <= set(selected):
+            continue
+        conflict_type = _text(conflict.get("conflict_type") or "claim_value")
+        if conflict_type == "alias":
+            if len(set(entity_ids)) < 2 or not _closed_refs(conflict, source_ids, ambiguity_claim_ids, required=True):
+                continue
+            ambiguities.append({
+                "kind": "alias_conflict", "conflict_id": _text(conflict.get("conflict_id")),
+                "term": (_strings(conflict.get("values")) or [_text(conflict.get("subject"))])[0],
+                "entity_ids": entity_ids,
+                "entity_labels": sorted((next(item["label"] for item in entities if item["id"] == entity_id) for entity_id in entity_ids), key=str.casefold),
+            })
+            continue
+        if conflict_type == "entity_identity":
+            if len(set(entity_ids)) < 2 or not _closed_refs(conflict, source_ids, ambiguity_claim_ids, required=True):
+                continue
+            ambiguities.append({
+                "kind": "identity_conflict", "conflict_id": _text(conflict.get("conflict_id")),
+                "id": _text(conflict.get("conflict_id")),
+                "source": entity_ids[0], "target": entity_ids[-1],
+                "source_label": next(item["label"] for item in entities if item["id"] == entity_ids[0]),
+                "target_label": next(item["label"] for item in entities if item["id"] == entity_ids[-1]),
+                "type": "identity_conflict", "claim_ids": _strings(conflict.get("claim_ids")),
+                "source_ids": _strings(conflict.get("source_ids")),
+            })
+            continue
+        if conflict_type != "claim_value":
             continue
         claim_refs = _strings(conflict.get("claim_ids") or conflict.get("existing_claim_ids"))
         candidate_claim = _text(conflict.get("candidate_claim_id"))

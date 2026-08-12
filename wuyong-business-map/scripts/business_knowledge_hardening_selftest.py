@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import socket
 import tempfile
 from copy import deepcopy
 from pathlib import Path
@@ -15,7 +17,10 @@ from business_context_projection import ProjectionError, check as check_context
 from _business_kb_common import extract_json_from_markdown
 from business_kb_bootstrap import bootstrap_business_kb
 from business_knowledge_lifecycle import (
+    CURRENT_PACK_SCHEMA,
     PACK_SCHEMA,
+    PACK_SCHEMA_V1,
+    PACK_SCHEMA_V2,
     LifecycleError,
     _load_state,
     coverage,
@@ -24,7 +29,7 @@ from business_knowledge_lifecycle import (
     promote,
     validate_pack,
 )
-from business_map import project
+from business_map import project, status as business_map_status
 
 
 TARGET_ID = "project-business-map"
@@ -47,6 +52,14 @@ CASES = [
     "automatic-claim-conflict-context-ambiguity",
     "candidate-target-binding",
     "per-entity-scope-coverage",
+    "committed-old-pack-no-republish",
+    "committed-replay-without-staging",
+    "committed-decision-repair",
+    "legacy-v1-committed-replay",
+    "legacy-v1-deterministic-migration",
+    "ambiguous-v1-migration-blocked",
+    "kb-wide-writer-lock",
+    "unified-conflict-registry-status-count",
 ]
 CANONICAL_PREFIXES = (
     "sources/",
@@ -372,6 +385,186 @@ def test_transaction_recovery(parent: Path) -> None:
         assert transaction["status"] == "committed", (checkpoint, transaction)
 
 
+def test_committed_terminal_replay(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "committed-terminal")
+    pack_a = _base_pack("PACK-TERMINAL-A")
+    first = promote(kb_root, deepcopy(pack_a))
+    snapshot_a = _canonical_snapshot(kb_root)
+    assert first["idempotent_replay"] is False
+
+    pack_b = _empty_pack("PACK-TERMINAL-B")
+    pack_b["sources"] = [_source("SRC-LATER-STATE")]
+    promote(kb_root, _seal(pack_b))
+    snapshot_b = _canonical_snapshot(kb_root)
+    assert snapshot_b != snapshot_a
+
+    replay = promote(kb_root, deepcopy(pack_a))
+    assert replay["idempotent_replay"] is True, replay
+    assert replay["changed_canonical_artifacts"] == [], replay
+    assert _canonical_snapshot(kb_root) == snapshot_b
+    tx_path = kb_root / "admission/transactions/PACK-TERMINAL-A/transaction.json"
+    assert json.loads(tx_path.read_text(encoding="utf-8"))["status"] == "committed"
+    historical = json.loads((kb_root / "admission/decisions/PACK-TERMINAL-A.json").read_text(encoding="utf-8"))
+    assert replay["decisions"] == historical["decisions"]
+
+
+def test_committed_replay_without_staging(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "committed-no-staging")
+    pack = _base_pack("PACK-NO-STAGING")
+    promote(kb_root, deepcopy(pack))
+    staging = kb_root / "admission/transactions/PACK-NO-STAGING/staging"
+    shutil.rmtree(staging)
+    before = _canonical_snapshot(kb_root)
+    replay = promote(kb_root, deepcopy(pack))
+    assert replay["idempotent_replay"] is True, replay
+    assert replay["changed_canonical_artifacts"] == [], replay
+    assert _canonical_snapshot(kb_root) == before
+    assert not staging.exists()
+
+
+def test_committed_decision_repair(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "committed-decision-repair")
+    pack = _base_pack("PACK-DECISION-REPAIR")
+    promote(kb_root, deepcopy(pack))
+    decision_path = kb_root / "admission/decisions/PACK-DECISION-REPAIR.json"
+    expected_decision = json.loads(decision_path.read_text(encoding="utf-8"))
+    before = _canonical_snapshot(kb_root)
+    decision_path.unlink()
+    replay = promote(kb_root, deepcopy(pack))
+    assert replay["idempotent_replay"] is True, replay
+    assert replay["changed_canonical_artifacts"] == [], replay
+    assert json.loads(decision_path.read_text(encoding="utf-8")) == expected_decision
+    assert _canonical_snapshot(kb_root) == before
+
+
+def _legacy_v1_pack(pack_id: str) -> dict[str, Any]:
+    pack = {
+        "candidate_pack_id": pack_id,
+        "schema_version": PACK_SCHEMA_V1,
+        "producer": "business-knowledge-hardening-selftest-v1",
+        "created_at": "2026-08-12T00:00:00Z",
+        "scope": {"domain": "fixture"},
+        "source_digest": digest([]),
+        "origin": "explicit_build",
+        "sources": [_source("SRC-LEGACY")],
+        "claims": [{
+            "claim_id": "C-LEGACY", "claim_type": "concept",
+            "subject": "LegacyDevice", "predicate": "definition",
+            "object": "legacy device", "source_ids": ["SRC-LEGACY"],
+            "review_status": "reviewed", "business_verified": True,
+        }],
+        "entity_candidates": [{
+            "id": "LEGACY-DEVICE", "type": "BusinessObject",
+            "label": "Legacy Device", "canonical_key": "legacy-device",
+            "claim_ids": ["C-LEGACY"],
+        }],
+        "relationship_candidates": [],
+        "verification_gap_candidates": [],
+        "conflict_candidates": [],
+        "knowledge_page_candidates": [],
+        "proposed_actions": [],
+    }
+    return _seal(pack)
+
+
+def test_legacy_v1_compatibility(parent: Path) -> None:
+    assert CURRENT_PACK_SCHEMA == PACK_SCHEMA_V2
+    kb_root = _bootstrap(parent, "legacy-v1")
+    pack = _legacy_v1_pack("PACK-LEGACY-V1")
+    assert validate_pack(pack) == []
+    strict_v2 = deepcopy(pack)
+    strict_v2["schema_version"] = PACK_SCHEMA_V2
+    assert any("target_binding" in error for error in validate_pack(strict_v2))
+    admitted = promote(kb_root, deepcopy(pack))
+    assert admitted["candidate_schema_version"] == PACK_SCHEMA_V1, admitted
+    assert admitted["admitted_schema_version"] == PACK_SCHEMA_V2, admitted
+    assert admitted["legacy_migration_applied"] is True, admitted
+    stored_candidate = json.loads((kb_root / "admission/candidates/PACK-LEGACY-V1.json").read_text(encoding="utf-8"))
+    assert stored_candidate["schema_version"] == PACK_SCHEMA_V1
+    assert "target_binding" not in stored_candidate
+    assert "namespace" not in stored_candidate["entity_candidates"][0]
+    decision = json.loads((kb_root / "admission/decisions/PACK-LEGACY-V1.json").read_text(encoding="utf-8"))
+    transaction = json.loads((kb_root / "admission/transactions/PACK-LEGACY-V1/transaction.json").read_text(encoding="utf-8"))
+    for record in (decision, transaction):
+        assert record["candidate_schema_version"] == PACK_SCHEMA_V1, record
+        assert record["admitted_as_schema_version"] == PACK_SCHEMA_V2, record
+        assert record["legacy_migration_applied"] is True, record
+        assert record["migration_metadata"]["original_schema_version"] == PACK_SCHEMA_V1, record
+        assert record["migration_metadata"]["normalized_candidate_schema_version"] == PACK_SCHEMA_V2, record
+
+    before = _canonical_snapshot(kb_root)
+    replay = promote(kb_root, deepcopy(pack))
+    assert replay["idempotent_replay"] is True, replay
+    assert replay["legacy_migration_applied"] is True, replay
+    assert replay["changed_canonical_artifacts"] == [], replay
+    assert _canonical_snapshot(kb_root) == before
+
+    # Simulate a committed pre-v2 artifact that has no new provenance fields
+    # and no transaction-embedded Decision. Historical replay must remain
+    # readable without treating it as a new v2 admission.
+    decision_path = kb_root / "admission/decisions/PACK-LEGACY-V1.json"
+    tx_path = kb_root / "admission/transactions/PACK-LEGACY-V1/transaction.json"
+    legacy_decision = json.loads(decision_path.read_text(encoding="utf-8"))
+    legacy_tx = json.loads(tx_path.read_text(encoding="utf-8"))
+    for key in ("candidate_schema_version", "admitted_as_schema_version", "legacy_migration_applied", "migration_metadata"):
+        legacy_decision.pop(key, None)
+        legacy_tx.pop(key, None)
+    legacy_tx.pop("committed_decision", None)
+    _write(decision_path, json.dumps(legacy_decision, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    legacy_tx["decision_digest"] = "sha256:" + __import__("hashlib").sha256(decision_path.read_bytes()).hexdigest()
+    _write(tx_path, json.dumps(legacy_tx, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    replay = promote(kb_root, deepcopy(pack))
+    assert replay["idempotent_replay"] is True and replay["changed_canonical_artifacts"] == [], replay
+    assert replay["candidate_schema_version"] == PACK_SCHEMA_V1, replay
+    assert replay["admitted_schema_version"] == PACK_SCHEMA_V1, replay
+    assert _canonical_snapshot(kb_root) == before
+
+
+def test_ambiguous_v1_migration(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "legacy-v1-ambiguous")
+    pack = _legacy_v1_pack("PACK-LEGACY-AMBIGUOUS")
+    # v1 did not type proposed actions. Reusing a target across record kinds
+    # makes deterministic inference impossible and therefore must fail closed.
+    pack["entity_candidates"][0]["id"] = "C-LEGACY"
+    pack["proposed_actions"] = [{"action": "defer", "target": "C-LEGACY"}]
+    before = _canonical_snapshot(kb_root)
+    try:
+        promote(kb_root, pack)
+    except LifecycleError as exc:
+        assert "legacy candidate requires explicit migration input" in str(exc), exc
+    else:
+        raise AssertionError("ambiguous v1 Candidate was silently migrated")
+    assert _canonical_snapshot(kb_root) == before
+    assert not (kb_root / "admission/candidates/PACK-LEGACY-AMBIGUOUS.json").exists()
+
+
+def test_writer_lock(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "writer-lock")
+    lock_path = kb_root / "admission/.writer-lock"
+    _write(lock_path, json.dumps({
+        "pid": os.getpid(), "host": socket.gethostname(),
+        "started_at": "2026-08-12T00:00:00Z", "operation": "PROMOTE",
+        "candidate_pack_id": "PACK-LOCK-HOLDER",
+    }))
+    before = _canonical_snapshot(kb_root)
+    try:
+        promote(kb_root, _empty_pack("PACK-LOCK-CONTENDER"))
+    except LifecycleError as exc:
+        assert "writer lock is active" in str(exc), exc
+    else:
+        raise AssertionError("concurrent writer attempt was not blocked")
+    assert _canonical_snapshot(kb_root) == before
+    assert lock_path.exists()
+    try:
+        project(kb_root)
+    except LifecycleError as exc:
+        assert "writer lock is active" in str(exc), exc
+    else:
+        raise AssertionError("PROJECT was not blocked by the KB-wide writer lock")
+    assert _canonical_snapshot(kb_root) == before
+    lock_path.unlink()
+
+
 def _predicate_pack(pack_id: str, claims: list[dict[str, Any]]) -> dict[str, Any]:
     pack = _empty_pack(pack_id)
     pack["claims"] = claims
@@ -530,6 +723,61 @@ def test_action_matrix(parent: Path) -> None:
     assert stored.get("claim_type") == "spec" and stored.get("notes") == "reviewed update", stored
 
 
+def test_unified_conflict_registry(parent: Path) -> None:
+    kb_root = _bootstrap(parent, "unified-conflicts")
+    promote(kb_root, _base_pack("PACK-CONFLICT-REGISTRY-BASE"))
+    claim_pack = _predicate_pack("PACK-REGISTRY-CLAIM", [{
+        "claim_id": "C-REGISTRY-CLAIM", "claim_type": "concept",
+        "subject": "Device", "predicate": "definition", "object": "conflicting registry value",
+        "source_ids": ["SRC-DEVICE"], "review_status": "reviewed", "business_verified": True,
+    }])
+    claim_result = promote(kb_root, claim_pack)
+    claim_decision = next(
+        item for item in claim_result["decisions"]
+        if item.get("record_type") == "claim" and item.get("candidate_id") == "C-REGISTRY-CLAIM"
+    )
+    assert claim_decision["decision"] == "CONFLICT" and claim_decision.get("conflict_id"), claim_decision
+    collection = {
+        "entity": "entity_candidates",
+        "relationship": "relationship_candidates",
+        "verification_gap": "verification_gap_candidates",
+    }
+    expected_types = {
+        "claim": "claim_value",
+        "entity": "entity_identity",
+        "relationship": "relationship",
+        "verification_gap": "verification",
+    }
+    decision_conflict_ids: set[str] = {claim_decision["conflict_id"]}
+    for record_type, target_collection in collection.items():
+        state = _load_state(kb_root)
+        candidate_id, candidate = _action_candidate(record_type, "conflict", "REGISTRY", state)
+        pack = _empty_pack(f"PACK-REGISTRY-{record_type.upper()}")
+        pack[target_collection] = [candidate]
+        result = promote(kb_root, _seal(pack))
+        row = next(
+            item for item in result["decisions"]
+            if item.get("record_type") == record_type and item.get("candidate_id") == candidate_id
+        )
+        assert row["decision"] == "CONFLICT", (record_type, row)
+        assert row.get("conflict_id"), (record_type, row)
+        decision_conflict_ids.add(row["conflict_id"])
+
+    conflicts, errors = extract_json_from_markdown(kb_root / "index/conflicts.md")
+    assert not errors, errors
+    registry_by_id = {row["conflict_id"]: row for row in conflicts}
+    assert decision_conflict_ids <= set(registry_by_id), (decision_conflict_ids, registry_by_id)
+    observed_types = {registry_by_id[item]["conflict_type"] for item in decision_conflict_ids}
+    assert observed_types == set(expected_types.values()), observed_types
+    for conflict_id in decision_conflict_ids:
+        row = registry_by_id[conflict_id]
+        assert row["status"] != "closed" and row["review_status"] == "conflict", row
+        assert row.get("candidate_ids") and row.get("created_from_candidate_pack"), row
+    unresolved_count = sum(1 for row in conflicts if row.get("status") != "closed")
+    observed_status = business_map_status(kb_root)
+    assert observed_status["conflict_count"] == unresolved_count == len(decision_conflict_ids), observed_status
+
+
 def test_duplicate_decisions(parent: Path) -> None:
     kb_root = _bootstrap(parent, "duplicates")
     promote(kb_root, _base_pack())
@@ -679,9 +927,16 @@ def main() -> int:
         test_direct_source_update(parent)
         test_prospective_validation(parent)
         test_transaction_recovery(parent)
+        test_committed_terminal_replay(parent)
+        test_committed_replay_without_staging(parent)
+        test_committed_decision_repair(parent)
+        test_legacy_v1_compatibility(parent)
+        test_ambiguous_v1_migration(parent)
+        test_writer_lock(parent)
         test_predicate_semantics(parent)
         test_namespace_identity(parent)
         test_action_matrix(parent)
+        test_unified_conflict_registry(parent)
         test_duplicate_decisions(parent)
         test_conflict_context(parent)
         test_target_binding(parent)

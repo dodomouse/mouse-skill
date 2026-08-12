@@ -404,6 +404,84 @@
           "case": "cli-build-partial-knowledge-status"
         }
       ]
+    },
+    {
+      "id": "AE",
+      "requirement": "a committed transaction is terminal and never republishes canonical artifacts",
+      "cases": [
+        {"suite": "hardening", "case": "committed-old-pack-no-republish"},
+        {"suite": "hardening", "case": "committed-decision-repair"}
+      ]
+    },
+    {
+      "id": "AF",
+      "requirement": "replaying a historical committed Pack after a later KB mutation is a canonical no-op",
+      "cases": [
+        {"suite": "hardening", "case": "committed-old-pack-no-republish"}
+      ]
+    },
+    {
+      "id": "AG",
+      "requirement": "committed replay succeeds without staging artifacts",
+      "cases": [
+        {"suite": "hardening", "case": "committed-replay-without-staging"}
+      ]
+    },
+    {
+      "id": "AH",
+      "requirement": "Candidate Pack v2 is the current strict new-admission contract",
+      "cases": [
+        {"suite": "hardening", "case": "legacy-v1-deterministic-migration"}
+      ]
+    },
+    {
+      "id": "AI",
+      "requirement": "a committed v1 historical admission remains readable and replayable",
+      "cases": [
+        {"suite": "hardening", "case": "legacy-v1-committed-replay"}
+      ]
+    },
+    {
+      "id": "AJ",
+      "requirement": "legacy v1 to v2 normalization is explicit, deterministic and provenance preserving",
+      "cases": [
+        {"suite": "hardening", "case": "legacy-v1-deterministic-migration"}
+      ]
+    },
+    {
+      "id": "AK",
+      "requirement": "an ambiguous legacy Candidate cannot silently migrate",
+      "cases": [
+        {"suite": "hardening", "case": "ambiguous-v1-migration-blocked"}
+      ]
+    },
+    {
+      "id": "AL",
+      "requirement": "Business Knowledge emits Candidate Pack v2 with correct target binding",
+      "cases": [
+        {"suite": "cli-e2e", "case": "business-knowledge-emits-v2-candidate"}
+      ]
+    },
+    {
+      "id": "AM",
+      "requirement": "all unresolved admission conflicts enter the canonical Conflict Registry",
+      "cases": [
+        {"suite": "hardening", "case": "unified-conflict-registry-status-count"}
+      ]
+    },
+    {
+      "id": "AN",
+      "requirement": "status conflict_count equals the canonical Conflict Registry unresolved count",
+      "cases": [
+        {"suite": "hardening", "case": "unified-conflict-registry-status-count"}
+      ]
+    },
+    {
+      "id": "AO",
+      "requirement": "a concurrent lifecycle writer attempt is deterministically blocked",
+      "cases": [
+        {"suite": "hardening", "case": "kb-wide-writer-lock"}
+      ]
     }
   ]
 }

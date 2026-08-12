@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-12T08:48:29Z",
+  "generated_at": "2026-08-12T13:35:22Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -322,11 +322,11 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 10,
-        "conditional_bytes": 35104,
-        "conditional_reference_bytes": 35104,
+        "conditional_bytes": 39327,
+        "conditional_reference_bytes": 39327,
         "conditional_reference_count": 21,
-        "conditional_reference_tokens_estimate": 6675,
-        "conditional_tokens_estimate": 6675,
+        "conditional_reference_tokens_estimate": 7453,
+        "conditional_tokens_estimate": 7453,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 0,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
@@ -386,10 +386,10 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:14b93ba4da4fed14bab6fe47b0cf4bc49a5043e6c94800fee41c4074bde39d94",
+      "source_hash": "sha256:5d1a62077457dd2ad167d68ab047022c9f12dfa086eb2413024e82e910ae1b53",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.1",
+      "version": "1.2",
       "wizard_branches": []
     },
     {
@@ -482,10 +482,10 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:0a6edecba25b1d47e2807c964371dc7e659c0a48fd9fa8ec5ce4130da395b013",
+      "source_hash": "sha256:6758c6209cf24cfbd612456d7fafc99642f2555a419c81bcabc4501d14b27bf8",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.2.2",
+      "version": "1.2.3",
       "wizard_branches": [
         "business-knowledge"
       ]

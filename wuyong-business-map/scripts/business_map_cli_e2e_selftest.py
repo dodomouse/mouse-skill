@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from business_knowledge_lifecycle import PACK_SCHEMA, digest
+from business_knowledge_lifecycle import PACK_SCHEMA, PACK_SCHEMA_V2, digest
 from business_map import main as business_map_main
 
 
@@ -181,7 +181,12 @@ def main() -> int:
         assert bridged["decision_counts"]["REVIEW_REQUIRED"] >= 1
         persisted_bridge = json.loads(bridged_pack.read_text(encoding="utf-8"))
         assert persisted_bridge["origin"] == "business_knowledge"
+        assert persisted_bridge["schema_version"] == PACK_SCHEMA_V2
+        assert persisted_bridge["target_binding"] == {
+            "target_mode": "bound", "target_kb_identity": kb_identity,
+        }
         cases.append("cli-business-knowledge-bridge-exit-zero")
+        cases.append("business-knowledge-emits-v2-candidate")
 
         source_state = root / "source-state.json"
         dump(source_state, {"sources": [{

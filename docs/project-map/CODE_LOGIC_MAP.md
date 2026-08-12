@@ -314,17 +314,20 @@ Business Map 的 lightweight CONTEXT 是可重建语言包：仅在 Business Map
 更新或显式 refresh 时，从 committed canonical nodes/edges/aliases/conflicts 生成
 `projections/CONTEXT.md`。PROJECT 固定按 Knowledge Page → per-entity/scope Coverage → CONTEXT →
 projection manifest/check 排序并绑定同一个 committed canonical digest；prepared/publishing transaction
-不得写最终 projection。Important Ambiguities 支持 identity、alias 与单实体 claim/value conflict，但只能
-使用 reviewed、closed conflict evidence。文件头绑定 source manifest/hash/version，`check` 重新计算并
+不得写最终 projection。Important Ambiguities 只消费 canonical Conflict Registry 中符合 projection closure
+的 unresolved conflict，不遍历历史 Decision 猜测冲突。文件头绑定 source manifest/hash/version，`check` 重新计算并
 逐字比对；stale、人工追加或 unsupported content 阻断。空 Map 不创建投影，CONTEXT 不拥有 claim/source
 authority。
 
 Business Map 知识生命周期统一为 `BUILD|MAINTAIN|PROMOTE|PROJECT`。强模型把显式建设、任务观察、
 用户输入、Code Map、runtime 或 Business Knowledge research 组织成 Candidate Pack；
 `business_map.py` 只协调 deterministic bootstrap/admission/freshness/projection/validation。Admission
-区分 Candidate schema valid、Candidate admissible 与 Prospective Business Map valid；prospective snapshot
-复用 canonical validators，PASS 后才以 `prepared|publishing|committed|failed` 轻量 transaction 发布 owned
-files 和 Decision。Crash 后按 before/after digest 与 progress 完成发布、rollback 或安全重算；不准入
+区分 Candidate schema valid、Candidate admissible 与 Prospective Business Map valid；v2 是当前严格合同，
+未 committed v1 只有在 target、namespace 与 action 都可唯一推导时才显式 normalize 为 v2，原始 artifact 保持 v1。
+Prospective snapshot 复用 canonical validators，PASS 后才以 `prepared|publishing|committed|failed` 轻量 transaction
+发布 owned files 和 Decision。只有 prepared/publishing 可恢复；committed 是 terminal，重放只校验 Candidate/
+Transaction/Decision identity 与 digest 并返回历史 Decision，绝不比较或改写后来演进的 canonical state，且不依赖 staging。
+PROMOTE/MAINTAIN/PROJECT 由 KB-wide 独占文件 writer lock 串行化。Crash 后按 before/after digest 与 progress 完成发布；不准入
 Workflow Runtime，也不因 Candidate 已持久化而永久阻断。
 
 Admission 按 Source→Claim→Identity→Ontology→Dedup→Conflict→Evidence qualification 给出
@@ -334,6 +337,8 @@ namespace/domain/manifest identity 而非绝对路径，阻断跨 KB 污染；Bu
 Business Map identity。Entity identity 统一为 `namespace+type+canonical_key`，不按 label 合并。Predicate
 cardinality/value semantics 由 ontology 声明；只有 single-valued predicate 在重叠有效期出现不同 object
 才自动 conflict，未声明 single 的 multi-safe facts 可共存，禁止 last-write-wins。
+所有未解决的 claim value、entity identity、relationship、verification 或显式 conflict 都写入 canonical
+`index/conflicts.md`；Decision 只记录 admission outcome 并以 `conflict_id` 引用该长期 authority。
 
 MAINTAIN、PROMOTE source update、source supersession 与后续 refresh 共用 dependency invalidation primitive；
 Source digest/version/state 改变先把依赖 claim/entity/relation/page/CONTEXT 标 stale/review_required，同 Pack

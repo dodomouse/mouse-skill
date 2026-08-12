@@ -22,6 +22,18 @@
 
 ## 变更
 
+### 2026-08-12 — Business Map Knowledge Lifecycle Finalization
+
+- change_scope:
+  - Business Map 1.2 将 Candidate Pack v2 定为新 admission 严格合同；v1 保持历史可读，未 committed v1 仅在 target、namespace 与 action 可唯一推导时显式 normalize，原始 Candidate 不改写。Business Knowledge 1.2.3 bridge 输出 v2。
+  - `committed` transaction 成为不可重新 publish 的 terminal state；历史 replay 只验证 Candidate/Transaction/Decision metadata 并返回历史 Decision，不依赖 staging，也不要求当前 canonical 等于历史 before/after digest。
+  - `index/conflicts.md` 统一持有 claim/entity/relationship/verification unresolved conflict；PROMOTE/MAINTAIN/PROJECT 由本地 KB-wide 独占 writer lock 串行化，不引入 Workflow Runtime、数据库或服务。
+- map_impact:
+  - 更新 CODE_STRUCTURE_MAP 与 CODE_LOGIC_MAP；用户可见 BUILD/MAINTAIN/PROMOTE/PROJECT 能力集合未扩展，因此 BUSINESS_FUNCTION_MAP 不变。
+  - 公开 Skill 仍为 6，Registered Internal Module 仍为 8；canonical Knowledge authority 与 Business Knowledge 只读边界不变。
+- validation:
+  - 见本任务最终报告；未创建 commit。
+
 ### 2026-08-12 — Business Map Knowledge Lifecycle Hardening
 
 - change_scope:

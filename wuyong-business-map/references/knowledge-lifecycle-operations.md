@@ -21,10 +21,25 @@ file set、每个文件 before/after digest 与 publish progress。Prospective s
 artifact 与 projection metadata，并复用现有 Source/Claim/Ontology/Identity/Graph/Gap/Conflict/Page/Lifecycle
 validator；validation PASS 前不得修改 final canonical 或 projection。
 
-Publish crash 后，retry 必须能基于 digest 与 progress 完成 publish、rollback 或安全重算 staging，不能因
-Candidate 已存在而永久 blocked。Decision artifact 与 `committed` 状态一致：prepared/publishing 可恢复，
-canonical 已全部发布但 Decision 缺失时可验证 owned file digest 后补齐 Decision；任何无法对账的状态 fail
-closed。最终 canonical、Decision 与 projection 必须和同输入 clean execution 一致。
+状态语义严格为 `prepared → publishing → committed`，其中 `failed` 是 fail-closed/explicit recovery policy；
+`prepared` 可安全重算或开始 publish，`publishing` 只能 finish-forward/reconcile，`committed` 是不可逆回退的
+terminal state。Publish/resume API 只接受 prepared/publishing；committed replay 必须走独立 historical-result
+read path，永远不读历史 canonical before/after digest 决定写入、不改回 publishing、不重新发布 canonical
+file、Knowledge Page 或 Decision，也不得用旧 Transaction 覆盖后来合法状态。相同 Pack replay 返回自己的
+历史 Decision，设置 `idempotent_replay=true` 和 `changed_canonical_artifacts=[]`。
+
+Publish crash 后，retry 必须能基于 digest 与 progress finish-forward 或安全重算 staging，不能因 Candidate
+已存在而永久 blocked。Committed replay 仍须校验原始 Candidate digest、Transaction/Decision identity、
+Decision digest 与 transaction schema，但不要求当前 KB digest 等于当年 before/after 状态。Decision 缺失时，
+只有 Transaction 保存的 committed Decision（或仍存在且 digest 相符的 staged Decision）足以确定性修复；
+修复只写 Decision，绝不重发 canonical files。Decision 被修改、Candidate 缺失或 provenance 无法对账时
+fail closed。Candidate、Decision 与 Transaction metadata 长期保留；staging 只是 recovery artifact，committed
+后可保留或清理，历史 replay 不依赖其永久存在。
+
+会修改同一 canonical Business Map 的 PROMOTE publish/recovery、MAINTAIN 与 PROJECT lifecycle write 由
+`admission/.writer-lock` 串行化。Lock 通过 exclusive create 建立，记录 pid、host、started_at、operation 和
+candidate_pack_id；仅同 host 且进程确定不存在时自动清理 stale lock，其他 active、foreign-host、malformed
+或无法证明 stale 的 lock 一律 fail closed。该锁不引入 Workflow Runtime、数据库、服务进程或用户确认。
 
 PROMOTE 与 BUILD 同时报告 `execution_status` 与 `knowledge_status`。前者表示 admission transaction 或
 BUILD coordination/validation 是否成功，后者只允许表达 canonical knowledge 的

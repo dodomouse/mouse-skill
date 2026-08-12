@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "wuyong-business-map/knowledge-candidate-pack/v1",
+  "$id": "wuyong-business-map/knowledge-candidate-pack/v2",
   "title": "Knowledge Candidate Pack",
   "type": "object",
   "additionalProperties": false,
@@ -235,13 +235,24 @@
       "required": ["subject", "predicate"],
       "properties": {
         "conflict_id": {"type": "string", "minLength": 1},
+        "conflict_type": {"enum": ["claim_value", "entity_identity", "relationship", "verification", "alias", "other"]},
         "subject": {"type": "string", "minLength": 1},
         "predicate": {"type": "string", "minLength": 1},
         "candidate_claim_id": {"type": "string", "minLength": 1},
         "existing_claim_ids": {"$ref": "#/$defs/idList"},
         "entity_ids": {"$ref": "#/$defs/idList"},
         "subject_entity_ids": {"$ref": "#/$defs/idList"},
-        "status": {"type": "string", "minLength": 1}
+        "relationship_ids": {"$ref": "#/$defs/idList"},
+        "claim_ids": {"$ref": "#/$defs/idList"},
+        "gap_ids": {"$ref": "#/$defs/idList"},
+        "candidate_ids": {"$ref": "#/$defs/idList"},
+        "values": {"type": "array"},
+        "source_ids": {"$ref": "#/$defs/idList"},
+        "status": {"type": "string", "minLength": 1},
+        "review_status": {"$ref": "#/$defs/reviewStatus"},
+        "created_from_candidate_pack": {"type": "string", "minLength": 1},
+        "created_at": {"$ref": "#/$defs/temporalValue"},
+        "proposed_action": {"enum": ["conflict", "reject"]}
       }
     },
     "knowledgePage": {
@@ -355,7 +366,7 @@
   ],
   "properties": {
     "candidate_pack_id": {"type": "string", "minLength": 1},
-    "schema_version": {"const": "wuyong-business-map/knowledge-candidate-pack/v1"},
+    "schema_version": {"const": "wuyong-business-map/knowledge-candidate-pack/v2"},
     "producer": {"type": "string", "minLength": 1},
     "created_at": {"type": "string", "minLength": 1},
     "scope": {"type": ["string", "object"]},

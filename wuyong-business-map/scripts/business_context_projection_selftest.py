@@ -235,12 +235,25 @@ edge_types:
     _write(
         root / "index/conflicts.md",
         "# Conflicts\n\n```json\n"
-        + json.dumps([{
-            "conflict_id": "CONFLICT-KNOWLEDGE",
-            "entity_ids": ["BUS-ACCOUNT-A", "BUS-ACCOUNT-B"],
-            "candidate_claim_id": "CLM-CONFLICT",
-            "status": "open",
-        }], ensure_ascii=False, indent=2, sort_keys=True)
+        + json.dumps([
+            {
+                "conflict_id": "CONFLICT-KNOWLEDGE", "conflict_type": "claim_value",
+                "entity_ids": ["BUS-ACCOUNT-A", "BUS-ACCOUNT-B"],
+                "candidate_claim_id": "CLM-CONFLICT", "status": "open",
+            },
+            {
+                "conflict_id": "CONFLICT-ALIAS", "conflict_type": "alias",
+                "subject": "Client", "values": ["Client"],
+                "entity_ids": ["BUS-ACCOUNT-A", "BUS-ACCOUNT-B"],
+                "source_ids": ["SRC-IDENTITY"], "claim_ids": ["CLM-CONFLICT"], "status": "open",
+            },
+            {
+                "conflict_id": "CONFLICT-IDENTITY", "conflict_type": "entity_identity",
+                "subject": "Account identity", "predicate": "canonical_identity",
+                "entity_ids": ["BUS-ACCOUNT-A", "BUS-ACCOUNT-B"],
+                "source_ids": ["SRC-IDENTITY"], "claim_ids": ["CLM-CONFLICT"], "status": "open",
+            },
+        ], ensure_ascii=False, indent=2, sort_keys=True)
         + "\n```\n",
     )
     return sources, claims, nodes, edges

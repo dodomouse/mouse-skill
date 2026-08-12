@@ -2,9 +2,22 @@
 
 在创建 Candidate Pack、执行 promotion、处理 supersession/conflict 或接入 Business Knowledge proposal 时读取。
 
-Candidate schema owner 是 `templates/knowledge-candidate-pack.schema.json`。Pack 是 admission input，
-不是事实层；原始 pack 与 decision artifact 分别保存于 `admission/candidates/` 和
-`admission/decisions/`。
+Candidate protocol 当前版本是
+`wuyong-business-map/knowledge-candidate-pack/v2`，其 schema owner 是
+`templates/knowledge-candidate-pack.schema.json`；
+`wuyong-business-map/knowledge-candidate-pack/v1` 只作为 historical compatibility contract，由
+`templates/knowledge-candidate-pack-v1.schema.json` 校验。新生成 Candidate（包括 Business Knowledge
+bridge）只能使用 v2。Pack 是 admission input，不是事实层；原始 pack 与 decision artifact 分别保存于
+`admission/candidates/` 和 `admission/decisions/`。
+
+Runtime 必须按 `schema_version` dispatch validator，不能用 v2 schema 拒绝已经 committed 的 v1 历史
+artifact。v1 committed replay 校验 Candidate digest、Transaction/Decision identity、Decision digest 和
+transaction schema 后直接返回历史结果，不重新 admission。未 committed v1 只有在当前 target KB identity、
+namespace、action record type 和全部字段都可唯一推导时，才生成内存中的 deterministic v2 admission view；
+原始 Candidate 文件保持 v1。Decision 与 Transaction 明确记录 `candidate_schema_version`、
+`admitted_as_schema_version`、`legacy_migration_applied` 和 migration metadata。任何 target、namespace、
+action 或 legacy field 歧义都 fail closed，并报告 `legacy candidate requires explicit migration input`，不得由
+模型猜测或静默补齐。
 
 Candidate validation 分为三层，不能互相替代：JSON Schema 只证明 Candidate shape/schema valid；
 action、target、evidence 与 transition 棋盘决定 Candidate admissible；完整 prospective snapshot 通过
@@ -51,6 +64,17 @@ Map config 的稳定 identity 一致。该 identity 由 namespace/domain 与 can
 Business Knowledge proposal 必须先转换成 origin=`business_knowledge` 的 Pack，默认保持
 review_required。Code Map 静态证据不能设置 runtime/business verified；user input 必须保持
 manual source identity。
+
+## Canonical conflict authority
+
+所有被 admission 保留的 unresolved knowledge conflict 都写入 Business Map canonical Conflict Registry
+`index/conflicts.md`；Decision 只描述本次 admission outcome，不能替代长期 conflict storage。Claim value、
+entity identity、relationship、verification、alias 与 other conflict 使用同一 record contract，核心字段为
+`conflict_id`、`conflict_type`、`subject`、`predicate`、相关 entity/relationship/claim/gap/candidate/source
+IDs、`values`、`status`、`review_status`、`created_from_candidate_pack` 与 `created_at`，各类型只需携带适用
+字段。产生真实未解决冲突的 `CONFLICT` Decision 必须引用 `conflict_id`；被 `REJECT` 的 Candidate 不进入
+registry。`status.conflict_count` 只统计 registry 中未关闭记录；CONTEXT 也只消费符合其轻量 projection
+contract 的 canonical conflict，不遍历历史 Decision 猜测冲突。
 
 重要业务/架构决定使用 `claim_type: decision`，可携带 rationale、alternatives、scope、effective_from、
 supersedes 和 source refs；如果原始 ADR 已存在，只建立 source/claim/link，原 ADR 继续是环境事实源。
