@@ -46,6 +46,8 @@ def build_data() -> dict[str, Any]:
         module = capability.get("module", {})
         risk = capability.get("risk", {})
         routing = capability.get("routing", {})
+        invocation = capability.get("invocation", {})
+        governance = capability.get("governance", {})
         modules.append(
             {
                 "module_id": module_id,
@@ -54,6 +56,8 @@ def build_data() -> dict[str, Any]:
                 "capability_path": item.get("capability"),
                 "owner": item.get("owner"),
                 "public_discoverable": item.get("public_discoverable"),
+                "invocation": invocation,
+                "governance": governance,
                 "role": module.get("role") or item.get("role"),
                 "risk_level": risk.get("risk_level", item.get("risk_level", "unknown")),
                 "routes": item.get("routes") or [],

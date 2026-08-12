@@ -9,8 +9,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from wuyong_skill_sets import DISCOVERABLE_SKILLS, INTERNAL_MODULES
+from wuyong_skill_sets import PUBLIC_INSTALLABLE_SKILLS, INTERNAL_MODULES
 from wuyong_skill_versions import skill_names
+from context_governance import audit as context_governance_audit
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +36,7 @@ def frontmatter_description(path: Path) -> str:
 
 
 def run_audit() -> dict[str, Any]:
+    context_governance = context_governance_audit(ROOT)
     registry_skill_names = skill_names()
     repo_skill_names = sorted(
         path.name
@@ -80,10 +82,10 @@ def run_audit() -> dict[str, Any]:
         reduction_percentage = round((legacy_estimated_index_chars - estimated_total_index_chars) / legacy_estimated_index_chars * 100, 2)
     problems: list[str] = []
     warnings: list[str] = []
-    if tuple(registry_skill_names) != tuple(DISCOVERABLE_SKILLS):
+    if tuple(registry_skill_names) != tuple(PUBLIC_INSTALLABLE_SKILLS):
         problems.append(
             "DISCOVERABLE_SKILLS must match registry order; "
-            f"registry {registry_skill_names}; shared set {list(DISCOVERABLE_SKILLS)}"
+            f"registry {registry_skill_names}; shared set {list(PUBLIC_INSTALLABLE_SKILLS)}"
         )
     if sorted(registry_skill_names) != repo_skill_names:
         problems.append(
@@ -99,8 +101,10 @@ def run_audit() -> dict[str, Any]:
             warnings.append(f"{item['name']} description exceeds {MAX_DESCRIPTION_CHARS} chars")
     if estimated_total_index_chars > RECOMMENDED_INDEX_CHARS:
         warnings.append(f"estimated index chars exceed recommended {RECOMMENDED_INDEX_CHARS}")
+    problems.extend(context_governance.get("problems", []))
     return {
         "status": "FAIL" if problems else ("WARN" if warnings else "PASS"),
+        "context_governance": context_governance,
         "estimate_note": "This is a repository-side character estimate, not Codex tokenizer output.",
         "discoverable_skill_count": len(registry_skill_names),
         "discoverable_skill_policy": {

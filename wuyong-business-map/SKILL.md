@@ -110,8 +110,9 @@ fail closed，不能按输入顺序静默覆盖。
    需要跨领域交换时由 Business adapter 投影到 Unified Graph IR；legacy business graph round-trip
    保留原始字段与 identity provenance。
 7. Graph validate：检查 JSONL、类型、引用、来源追溯、权限边界与 manifest 覆盖。
-8. Document/output：列出 sources、claims、review_required、excluded content 与验证缺口。
-9. Result validation：运行 source/claim/graph validator，按真实结果给出 `pass|partial|blocked|unverified`、证据链接和 residual risk。
+8. Context projection：Map/ontology 更新或显式 refresh/check 时按下方 pointer 生成/校验 Agent Language Pack。
+9. Document/output：列出 sources、claims、review_required、excluded content 与验证缺口。
+10. Result validation：运行 source/claim/graph validator，按真实结果给出 `pass|partial|blocked|unverified`、证据链接和 residual risk。
 
 前端业务映射同样由本 skill 治理。Code Map 提供 route/page/component/control 的源码候选；本
 skill 使用 `wuyong-frontend-business-semantics/v1` 记录控件业务含义、业务对象、预期结果、手册/测试
@@ -134,6 +135,8 @@ skill 使用 `wuyong-frontend-business-semantics/v1` 记录控件业务含义、
 按需消费结果。本 skill 不复制这些能力的 authority，也不加载已删除的 frontend/external facade。
 
 需要细则时读取 `references/source-registry-rules.md`、`references/claim-source-rules.md`、`references/ontology-rules.md`、`references/graph-build-rules.md`、`references/graph-validation-rules.md`、`references/verification-gap-rules.md`、`references/output-format-policy.md`、`references/external-reference-intake.md`、`references/frontend-business-semantics.md`。
+
+Map/ontology 更新或显式 projection refresh/check 时，读取 `references/context-projection-rules.md`；其他 branch 不加载。
 
 版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`。
 

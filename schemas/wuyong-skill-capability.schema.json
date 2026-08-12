@@ -2,6 +2,43 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "context": {
+      "additionalProperties": false,
+      "properties": {
+        "pointer_manifest": {"const": "registry/context-pointers.json", "type": "string"},
+        "token_estimate_divisor": {"const": 4, "type": "integer"}
+      },
+      "required": ["pointer_manifest", "token_estimate_divisor"],
+      "type": "object"
+    },
+    "governance": {
+      "additionalProperties": false,
+      "properties": {
+        "behavior_delta": {
+          "additionalProperties": false,
+          "properties": {
+            "evidence": {"items": {"type": "string"}, "type": "array"},
+            "measurement_status": {"enum": ["not_measured", "unknown", "measured"], "type": "string"}
+          },
+          "required": ["measurement_status", "evidence"],
+          "type": "object"
+        },
+        "deterministic_value": {"enum": ["none", "low", "medium", "high", "unknown"], "type": "string"},
+        "native_capability_overlap": {"enum": ["none", "low", "medium", "high", "unknown"], "type": "string"}
+      },
+      "required": ["native_capability_overlap", "deterministic_value", "behavior_delta"],
+      "type": "object"
+    },
+    "invocation": {
+      "additionalProperties": false,
+      "properties": {
+        "internal_only": {"const": false, "type": "boolean"},
+        "model_discoverable": {"type": "boolean"},
+        "user_entry": {"type": "boolean"}
+      },
+      "required": ["user_entry", "model_discoverable", "internal_only"],
+      "type": "object"
+    },
     "agent_result_cache": {
       "type": "object"
     },
@@ -912,7 +949,8 @@
     "schema_version": {
       "enum": [
         "1.0",
-        "1.1"
+        "1.1",
+        "1.2"
       ],
       "type": "string"
     },
@@ -1047,6 +1085,9 @@
   },
   "required": [
     "schema_version",
+    "context",
+    "invocation",
+    "governance",
     "skill",
     "scheduling",
     "routing",

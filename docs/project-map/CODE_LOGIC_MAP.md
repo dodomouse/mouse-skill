@@ -310,15 +310,21 @@ material-review diminishing-return stop rule 同时满足。结构化 JSON/JSONL
 确定性 Review Ready，L4 另经 Expert Depth gate；研究只产生 Business Map adoption proposal，不直接回写
 Business Map。普通 README、单文件 bug、格式化或重构不触发该领域路由。
 
+Business Map 的 lightweight CONTEXT 是可重建语言包：仅在 Business Map build/update、ontology/vocabulary 更新或显式 refresh 时，从已选择的 canonical nodes/edges/aliases/conflicts 生成 `projections/CONTEXT.md`。文件头绑定 source manifest/hash/version，`check` 重新计算并逐字比对；stale、人工追加或 unsupported content 阻断。空 Map 不创建投影，CONTEXT 不拥有 claim/source authority。
+
+## Context / Invocation / Prompt Governance
+
+公开 capability 用 `user_entry/model_discoverable/internal_only` 三轴表达 invocation；版本 Registry 只表示 public/installable inventory。`context_governance.py` 从 catalog description、激活 `SKILL.md` 与 pointer manifest 计算 always/conditional bytes 和比较 token，对 baseline 做 delta regression；Context Pointer、Vocabulary、environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由 Skill Maintenance 静态审计。Candidate 不自动删除，authorization/evidence/path/state invariant 受负向 fixture 保护。
+
 ## Registry、安装与生成
 
 ```text
-wuyong-skill-versions.md -> discoverable installer inputs
+wuyong-skill-versions.md -> public/installable installer inputs
 internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
-生成脚本只投影事实，不反向发明版本、数量或路径。安装器仅安装 6 个 discoverable Skill；
+生成脚本只投影事实，不反向发明版本、数量或路径。安装器安装 6 个 public/installable Skill；
 被删除 alias 只在集中 legacy normalization 数据中转换，不加载旧目录或增加生命周期。
 根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
 capability `.source` sidecar，避免第二个手工事实源。

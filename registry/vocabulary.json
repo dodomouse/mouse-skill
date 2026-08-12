@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "terms": [
+    {"term": "Direct Execution", "canonical_definition": "Default non-persistent execution path in the authoritative workspace.", "owner": "wuyong-task-wizard/SKILL.md", "aliases": ["direct"], "avoid": [], "status": "stable"},
+    {"term": "Managed Workflow", "canonical_definition": "Admitted persistent workflow with recovery, ownership and reconciliation contracts.", "owner": "wuyong-workflow-runtime/SKILL.md", "aliases": ["managed runtime"], "avoid": ["Runtime Admission"], "status": "stable"},
+    {"term": "Scope Session", "canonical_definition": "Deterministic task-scope baseline and final-diff audit state.", "owner": "wuyong-task-wizard/internal-runtime/scope-lock/README.md", "aliases": [], "avoid": ["Scope Kernel"], "status": "stable"},
+    {"term": "Verification Gate", "canonical_definition": "Deterministic completion decision based on real commands, oracles and final scope audit.", "owner": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md", "aliases": [], "avoid": [], "status": "stable"},
+    {"term": "Completion Stop", "canonical_definition": "Deprecated prose name for the closed Scope Session invariant.", "owner": "wuyong-task-wizard/internal-runtime/scope-lock/README.md", "aliases": [], "avoid": ["Completion Stop"], "status": "deprecated"}
+  ]
+}

@@ -1,4 +1,6 @@
 {
+  "governance": {"behavior_delta": {"evidence": [], "measurement_status": "not_measured"}, "deterministic_value": "high", "native_capability_overlap": "none"},
+  "invocation": {"internal_only": true, "model_discoverable": false, "user_entry": false},
   "legacy_skill_metadata_sync": {
     "migrated_from": "wuyong-policy-enforcer",
     "previous_last_synced_at": "2026-06-12T01:14:59Z",

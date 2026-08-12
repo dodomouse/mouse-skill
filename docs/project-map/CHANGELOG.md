@@ -22,6 +22,22 @@
 
 ## 变更
 
+### 2026-08-12 — Context Cost / Invocation / Prompt Governance
+
+- change_scope:
+  - capability metadata 增加 user entry、model discovery、internal-only 三轴，以及 native overlap、deterministic value 和未测量 behavior delta；六个 public/installable Skill 与八个 INTERNAL_ONLY Module 数量不变。
+  - Skill Maintenance 增加 Context Cost baseline/delta、Context Pointer、Vocabulary、environment-cache/no-op candidate 和 A/B observation governance；Wizard 将 Scope、Managed Workflow、temporary delegation 与复杂 Verification 分支移入条件 reference。
+  - README/Cluster inventory 改由 Registry/capability 生成并检查 drift；环境成为低成本事实源，README 不再是仓库任务启动必读。
+  - Business Map 增加 source-bound lightweight `projections/CONTEXT.md` generate/check/stale 流，不建立第二知识库。
+- map_impact:
+  - `CODE_STRUCTURE_MAP.md` 增加 governance registry/script 与 Business Map projection 拓扑。
+  - `CODE_LOGIC_MAP.md` 增加成本、invocation、pointer、no-op 与 projection stale 执行链。
+  - `BUSINESS_FUNCTION_MAP.md` 增加 Agent Language Pack 用户能力。
+- exclusions:
+  - 未新增公开 Skill 或内部 Module；未 vendor upstream；未新增认知型 TDD/Debug/Review/Spec/Plan Skill；未改变 commit/push/publish 授权。
+- verification:
+  - 见本任务最终报告；未执行或失败的命令不会记录为 PASS。
+
 ### 2026-08-11 — Business Knowledge Research Quality & HTML Depth Patch
 
 - change_scope:

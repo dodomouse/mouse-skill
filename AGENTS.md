@@ -2,8 +2,7 @@
 
 ## 仓库定位与入口
 
-本仓库维护吴勇自管理的根级 `wuyong-*` Codex skill 及其确定性运行支持。先读
-`README.md`；只有 Claude Code 专属任务才读 `CLAUDE.md`。
+本仓库维护吴勇自管理的根级 `wuyong-*` Codex skill 及其确定性运行支持。环境是事实源：按任务读取 registry、schema、源码与验证入口，不把 `README.md` 设为每次启动必读；只有 Claude Code 专属任务才读 `CLAUDE.md`。
 
 仓库面向强自主工程模型：
 

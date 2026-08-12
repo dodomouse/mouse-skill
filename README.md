@@ -28,37 +28,21 @@ $wuyong-task-resume [<task_id>]
 
 ## 当前能力面
 
-<!-- GENERATED PROJECTION: wuyong-skill-versions.md + wuyong-task-wizard/internal-modules/registry.json. -->
+<!-- BEGIN GENERATED: public-capabilities -->
+<!-- SOURCE OF TRUTH: wuyong-skill-versions.md + skill.capability.json + internal module registry. DO NOT EDIT. -->
 
-公开可发现 Skill 共 6 个：
+公开可安装 Skill 共 6 个；invocation 三轴由 capability metadata 决定：
 
-| Skill | 角色 |
-| --- | --- |
-| `wuyong-task-wizard` | 唯一公开任务生命周期入口 |
-| `wuyong-task-resume` | 只读 canonical snapshot 恢复别名 |
-| `wuyong-code-map` | 可复算代码图谱、影响和测试候选 |
-| `wuyong-business-map` | source/claim/ontology/业务图谱治理 |
-| `wuyong-business-knowledge` | 基于 Business Map 的外部领域研究、Review Pack 与离线 HTML Knowledge Site |
-| `wuyong-workflow-runtime` | 按需 Managed Workflow、CAS、恢复和 reconciliation |
+| Skill | Invocation | 角色 |
+| --- | --- | --- |
+| `wuyong-task-wizard` | `USER_ENTRY+MODEL_DISCOVERABLE` | 唯一公开任务入口 |
+| `wuyong-task-resume` | `USER_ENTRY` | 唯一公开的工程项目恢复别名 |
+| `wuyong-code-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 系统代码地图能力：建立跨层影响、前端源码拓扑、业务行为、架构依赖、测试候选和运行证据链 |
+| `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理 canonical source/claim、外部资料 no-vendor adoption、前端控件业务语义、手册/测试映射、点击路径、ontology、知识图谱与验证缺口 |
+| `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有 Business Map 为强前置，研究 External Domain Knowledge，建立 Source→Claim provenance、Review Ready coverage、离线 HTML 与 Review Pack |
+| `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local workflow persistence, bounded recovery, path conflict, evidence and resume support. The model supplies work units; the runtime validates and persists them. |
 
-Code Map、Business Map、Business Knowledge 和 Workflow Runtime 保留 discoverable，是为了 Codex 在未加载 Wizard 上下文时仍能可靠发现其确定性领域能力；文档和普通用户路径仍是 Wizard-first，它们不会随普通任务启动加载。三类地图/知识职责严格分开：Code Map 是实现事实，Business Map 是项目业务事实，Business Knowledge 是外部领域事实；Business Knowledge 强依赖已有 Business Map，并保持其只读。
-
-最简单的业务背景知识研究方式：
-
-```text
-cd <project>
-$wuyong-business-knowledge
-```
-
-若 `<project>/.business-map` 有效会自动使用，并默认生成 `./business-knowledge/`；也可显式指定：
-
-```text
-$wuyong-business-knowledge \
-  --business-map-root ./custom-business-map \
-  --output-root ./docs/business-knowledge
-```
-
-注册内部 Module 共 8 个：
+注册内部 Module 共 8 个，全部为 `INTERNAL_ONLY`：
 
 ```text
 wuyong-chrome-access
@@ -71,40 +55,18 @@ wuyong-artifact-provenance
 wuyong-skill-maintenance
 ```
 
-Scope drift detector、test-evidence、verification、Runtime Foundation 和 Execution Adapter 是普通内部 package/runtime，不为目录整齐注册成 Module。普通工程澄清由当前对话直接承载，不建立持久 Decision Session 或 receipt runtime。
+Code Map、Business Map 与 Business Knowledge 保持用户可直接调用；Workflow Runtime 也保留兼容用户入口并允许 Wizard 按需发现。内部 Module 不进入公开 Registry。
+<!-- END GENERATED: public-capabilities -->
 
 ## 执行成本合同
 
-普通 Direct Execution：
+Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python3 scripts/context_governance.py --format json` 可得到每个 Skill 的 catalog description、激活 `SKILL.md`、conditional reference、比较 token、baseline delta 与 governance findings；生成 Registry 保存同一投影。Token estimate 只用于比较，不是真实 tokenizer oracle。
 
-```yaml
-startup_required_files: 1
-startup_references_loaded: 0
-runtime_modules_loaded: 0
-runtime_artifacts_created: 0
-task_context_loaded: false
-workflow_loaded: false
-task_id_created: false
-context_persistence: false
-```
-
-写任务仍必须从真实 Git 工作区记录 Scope baseline，并在最终以实际 Diff 检查仓库边界、`no_touch` 和无关修改；它不是逐文件写入审批器。完成仍由真实 Verification Gate 决定，但标准命令的 exit-code oracle、足够的截断摘要以及执行中可解释的生成变化可以形成 PASS，不依赖 opaque Host receipt。
-
-Direct Execution 可以使用宿主原生 temporary subagents 加速可安全重叠的调查、实现和验证；这不会加载 Workflow Runtime，也不会创建 task id、`codex_context` 或 `codex_artifact`。普通非 trivial 工程任务默认采用 `adaptive-safe-overlap`：Scope Kernel 后由强模型原生判断当前 `ready_now`，两个以上方向可安全同时开始且宿主提供 delegation primitive 时优先委派。关键词只作正向提示，不是并行资格门禁；明显单行 typo、简单文档/配置值替换等高置信 trivial 任务保持单 Agent。并行偏好与宿主 `available|unavailable|unknown` 能力分开表达；Route 会自动读取已安装的 native Host 只读 capability probe，缺失时保持 unknown，且 probe 代码存在不等于当前 Host binding 已验证。共享写路径、真实依赖边和冲突外部资源继续串行。
-
-只有显式 workflow、bounded recovery、持久化、跨会话恢复，或需要长期正式 ownership、复杂 recovery、多个持续写入 work units 的协调才请求 Managed Workflow admission。只有 admission 后才允许创建 project-local `codex_context` / `codex_artifact` 和加载 Task Context。
+Direct Execution 保持零持久化；写任务记录真实 Git baseline，最终由 actual Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的 branch 规则只在 Wizard 指针命中后加载。
 
 ## Windows 与 POSIX 恢复
 
-Task Context 的 secure snapshot 支持：
-
-- macOS/Linux：POSIX `dir_fd`、`O_NOFOLLOW`、directory lock 和 anchored replace；
-- Windows：verified-parent handles、reparse-point rejection、named mutex 和 handle-based atomic replace。
-
-只有缺少对应平台安全原语时才 fail closed。Resume 不维护第二套状态机，也不回退到全局 context 或原生 Codex transcript。
-省略 task id 时按 active lease、workflow/run identity、branch/worktree 与 latest valid incomplete
-自动选取唯一最佳候选；正常 HEAD、branch 或 Dirty drift 自动 reconciliation，并只重跑受影响验证。
-Managed Workflow admission 后的 project-local snapshot/context/artifact 写入不需要逐次确认。
+Task Context 的 POSIX/Windows secure snapshot、resume selection 与 reconciliation 以实现、capability 和平台 selftest 为事实源；缺少安全原语时 fail closed，不维护第二套状态机。需要细节时查询 `wuyong-task-context` 和 `wuyong-task-resume` 的 canonical contracts。
 
 ## 安装
 

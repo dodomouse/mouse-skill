@@ -38,12 +38,11 @@
       "paths": []
     },
     "needs_user_decision_paths": {
-      "line_count": 50,
-      "occurrence_count": 50,
-      "path_count": 28,
+      "line_count": 49,
+      "occurrence_count": 49,
+      "path_count": 27,
       "paths": [
         "AGENTS.md",
-        "WUYONG_SKILL_CLUSTER.md",
         "docs/project-map/CODE_LOGIC_MAP.md",
         "scripts/human_ownership_gate.py",
         "scripts/wuyong_route_engine.py",
@@ -721,7 +720,7 @@
       "before": 2
     },
     "needs_user_decision_paths": {
-      "after": 28,
+      "after": 27,
       "before": 37
     },
     "ordinary_local_actions_requiring_confirmation": {

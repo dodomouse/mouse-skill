@@ -21,34 +21,39 @@ Direct Execution 的并行目标是安全前提下缩短 wall-clock：普通非 
 
 ## Public discovery
 
-<!-- GENERATED PROJECTION: wuyong-skill-versions.md. -->
+<!-- BEGIN GENERATED: public-capabilities -->
+<!-- SOURCE OF TRUTH: wuyong-skill-versions.md + skill.capability.json. DO NOT EDIT. -->
 
-| Component | Current role | Default-loaded |
-| --- | --- | --- |
-| `wuyong-task-wizard` | 唯一任务生命周期入口 | yes，且只读这一份入口 |
-| `wuyong-task-resume` | canonical project snapshot 只读恢复 | no |
-| `wuyong-code-map` | 可复算代码图谱 | no |
-| `wuyong-business-map` | source/claim/业务知识治理 | no |
-| `wuyong-workflow-runtime` | Managed persistence/recovery/concurrency | no |
+| Component | Invocation |
+| --- | --- |
+| `wuyong-task-wizard` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-task-resume` | `USER_ENTRY` |
+| `wuyong-code-map` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 
-后三项保留 discoverable 是 Codex 当前领域触发可靠性的需要，不是公开菜单。普通用户仍只需 Wizard。
+Only `model_discoverable=true` descriptions pay catalog context cost; user-only entries remain installed and explicitly callable.
+<!-- END GENERATED: public-capabilities -->
 
 ## Registered internal capabilities
 
-<!-- GENERATED PROJECTION: wuyong-task-wizard/internal-modules/registry.json. -->
+<!-- BEGIN GENERATED: internal-capabilities -->
+<!-- SOURCE OF TRUTH: wuyong-task-wizard/internal-modules/registry.json + module.capability.json. DO NOT EDIT. -->
 
-| Capability | Owner boundary |
-| --- | --- |
-| `wuyong-chrome-access` | 当前登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | renderer、validator、patcher |
-| `wuyong-policy-enforcer` | 普通本地动作默认 allow；真实生产/凭据/费用/不可逆/仓库外边界输出 `allow|block|needs_user_decision` |
-| `wuyong-verification-gate` | real command/oracle/final Git diff/risk-related mapping/review evidence |
-| `wuyong-task-context` | snapshot、CAS、lease、resume、platform storage |
-| `wuyong-task-init` | 用户显式项目初始化/刷新 |
-| `wuyong-artifact-provenance` | managed artifact、trace、claim/source、integrity、proposal |
-| `wuyong-skill-maintenance` | Registry/capability/version maintenance 与外置 Git relation |
+| Capability | Invocation | Role |
+| --- | --- | --- |
+| `wuyong-chrome-access` | `INTERNAL_ONLY` | `execution-support` |
+| `wuyong-diagram-designer` | `INTERNAL_ONLY` | `communication-artifact` |
+| `wuyong-policy-enforcer` | `INTERNAL_ONLY` | `internal-support` |
+| `wuyong-verification-gate` | `INTERNAL_ONLY` | `internal-support` |
+| `wuyong-task-context` | `INTERNAL_ONLY` | `execution-mode` |
+| `wuyong-task-init` | `INTERNAL_ONLY` | `project-initialization` |
+| `wuyong-artifact-provenance` | `INTERNAL_ONLY` | `internal-support` |
+| `wuyong-skill-maintenance` | `INTERNAL_ONLY` | `audit` |
 
-普通 Direct Execution 不按任务类别加载任何 Module。内部能力只接受窄的显式、高风险或 Managed admission。
+普通 Direct Execution 不按任务类别加载 Module；内部能力只由命中 branch 的 Wizard lazy-load。
+<!-- END GENERATED: internal-capabilities -->
 
 ## Unregistered deterministic packages
 

@@ -11,6 +11,7 @@ summary: "Deterministic Skill Registry, version, capability, and upstream-relati
 ## 保留能力
 
 - 使用仓库现有 validator/generator 校验公开 Skill、内部 Module、版本、capability 和生成物一致性。
+- `scripts/context_governance.py` 计算激活与 catalog always-loaded cost、conditional references、baseline delta，并审计 invocation、Context Pointer、Vocabulary、environment-cache candidate 和 native-capability overlap。Candidate 只供人工审计，不自动删除 instruction。
 - `scripts/check_versions.py` 只读比较外置能力包与上游 Git，确定性返回 `equal|ahead|behind|diverged|upstream_unreachable|not_git|not_installed`。
 - Git 比较使用临时 object store，不执行 pull、checkout、merge、reset、upgrade、install、commit、push 或 publish。
 - 不可访问的 upstream 必须报告 `upstream_unreachable`，不得宣称无更新。
@@ -24,5 +25,6 @@ summary: "Deterministic Skill Registry, version, capability, and upstream-relati
 
 ```bash
 python3 wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/selftest.py
+python3 scripts/context_governance.py --format json
 python3 wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py --help
 ```

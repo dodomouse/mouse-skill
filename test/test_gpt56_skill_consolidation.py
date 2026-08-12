@@ -200,7 +200,13 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
         for name in PUBLIC_SKILLS:
             with self.subTest(skill=name):
                 capability = load_json(ROOT / name / "skill.capability.json")
-                self.assertTrue(capability["skill"]["discoverable"])
+                invocation = capability["invocation"]
+                self.assertTrue(invocation["user_entry"])
+                self.assertFalse(invocation["internal_only"])
+                self.assertEqual(
+                    capability["skill"]["discoverable"],
+                    invocation["model_discoverable"],
+                )
                 self.assertFalse(capability["routing"]["public_menu_visible"])
 
         registry = load_json(WIZARD_ROOT / "internal-modules" / "registry.json")

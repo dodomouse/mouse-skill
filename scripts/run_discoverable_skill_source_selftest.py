@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Selftest that discoverable skill consumers use the registry source of truth."""
+"""Selftest that public/installable skill consumers use the registry source of truth."""
 
 from __future__ import annotations
 
@@ -50,14 +50,15 @@ def run_selftest() -> list[str]:
     registry_names = wuyong_skill_versions.skill_names()
     assert_true(registry_names, "registry names must not be empty", problems)
     assert_true(
-        tuple(registry_names) == tuple(wuyong_skill_sets.DISCOVERABLE_SKILLS),
-        "wuyong_skill_sets.DISCOVERABLE_SKILLS must come from registry order",
+        tuple(registry_names) == tuple(wuyong_skill_sets.PUBLIC_INSTALLABLE_SKILLS),
+        "wuyong_skill_sets.PUBLIC_INSTALLABLE_SKILLS must come from registry order",
         problems,
     )
     skill_sets_text = read("scripts/wuyong_skill_sets.py")
     assert_true(
-        "DISCOVERABLE_SKILLS = tuple(skill_names())" in skill_sets_text,
-        "wuyong_skill_sets.DISCOVERABLE_SKILLS must use wuyong_skill_versions.skill_names() as source of truth",
+        "PUBLIC_INSTALLABLE_SKILLS = tuple(skill_names())" in skill_sets_text
+        and "DISCOVERABLE_SKILLS = PUBLIC_INSTALLABLE_SKILLS" in skill_sets_text,
+        "public/installable inventory must use wuyong_skill_versions.skill_names() with a compatibility alias",
         problems,
     )
 

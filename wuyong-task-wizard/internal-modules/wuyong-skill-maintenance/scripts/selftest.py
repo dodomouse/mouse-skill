@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import subprocess
 from pathlib import Path
 
 
@@ -76,7 +77,17 @@ def main() -> int:
         assert result["relation"] == "not_installed"
         assert result["upgrade_available"] is False
 
-    print(json.dumps({"status": "PASS", "checks": 5}, sort_keys=True))
+    root = Path(__file__).resolve().parents[4]
+    context_selftest = subprocess.run(
+        [sys.executable, str(root / "scripts/run_context_governance_selftest.py")],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert context_selftest.returncode == 0, context_selftest.stdout + context_selftest.stderr
+
+    print(json.dumps({"status": "PASS", "checks": 6}, sort_keys=True))
     return 0
 
 

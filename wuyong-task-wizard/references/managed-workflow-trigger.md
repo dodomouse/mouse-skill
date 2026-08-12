@@ -1,5 +1,9 @@
 # Managed Workflow admission
 
-Direct Execution 是默认路径。只有显式 workflow/bounded recovery/persistence、跨会话恢复，或多个真实独立且需协调的 work units 才请求 `wuyong-workflow-runtime` admission。
+本文件只在显式 workflow/bounded recovery/persistence、跨会话恢复，或多个需要正式 ownership、持续写入与恢复协调的 work units 触发 admission 时加载。
 
-只有 admission 返回 `contract-required|full-runtime` 后才创建状态并加载 Task Context。Workflow/Persistence 字段只在 Workflow Runtime 与 Task Context canonical contracts 维护。
+Direct Execution 是默认路径。临时宿主委派不是 admission 信号；重复失败、无进展和迭代次数触发 re-plan，不是普通本地可逆工作的固定停止门。
+
+只有 admission 返回 `contract-required|full-runtime` 后才创建 project-local `codex_context` / `codex_artifact` 并加载 Task Context。CAS、lease、work-unit state、path conflict、worker identity、failure fingerprint、unknown outcome、artifact links 和 recovery 字段只在 Workflow Runtime 与 Task Context canonical contracts 维护。
+
+恢复别名只有 `$wuyong-task-resume [<task_id>]`；它只读校验 canonical snapshot、确定性选择 candidate、reconcile workspace 后返回 Wizard 生命周期，不建立第二套状态机。

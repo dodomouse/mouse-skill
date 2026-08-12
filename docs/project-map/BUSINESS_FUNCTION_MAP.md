@@ -129,6 +129,8 @@ review-required adoption 与 vendor token 变体均 fail closed；静态候选�
 缺失的最小 source registry、ontology 与 graph manifest；分析请求仍可 proposal。两者只由显式
 调用或领域复合触发词 lazy-load，普通 Direct 不加载。
 
+Business Map 可生成轻量 Agent Language Pack：Domain Vocabulary、Avoid/Aliases、Core Entities、Core Relationships、Important Ambiguities 和 canonical pointers。它只投影已选择且有来源闭包的 Map 事实，保存 source hash 并可检测 stale/人工漂移；空 Map 不生成，详细 source/claim/graph 仍按需查询 Business Map。
+
 Business Knowledge 不复制 Business Map 或 Code Map。它把 Project Business Truth（Business Map）
 作为强制只读前置，联网补充 External Domain Knowledge，并以 Source→Claim→Knowledge provenance、
 10 维 Coverage Matrix、冲突/时态/新鲜度和 L0–L4 合同判断知识能否用于业务正确性 Review。L3 只有

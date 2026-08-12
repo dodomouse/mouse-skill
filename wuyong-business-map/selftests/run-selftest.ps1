@@ -49,5 +49,6 @@ Invoke-Python3 (Join-Path $Root "scripts/business_claim_lint.py") --claims (Join
 Invoke-Python3 (Join-Path $Root "scripts/business_graph_validate.py") --ontology (Join-Path $Fixture "graph/ontology.yml") --nodes (Join-Path $Fixture "graph/nodes.jsonl") --edges (Join-Path $Fixture "graph/edges.jsonl") --format json
 Invoke-Python3 (Join-Path $Root "scripts/business_kb_validate.py") --kb-root $Fixture --format json
 Invoke-Python3 (Join-Path $Root "scripts/consolidated_intake_selftest.py")
+Invoke-Python3 (Join-Path $Root "scripts/business_context_projection_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_kb_bootstrap_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_graph_ir_adapter_selftest.py")

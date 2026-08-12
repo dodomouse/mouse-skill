@@ -194,8 +194,13 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
             problems.append(f"{name}: expected at least {minimum} should_trigger cases")
         if not isinstance(should_not_trigger, list) or len(should_not_trigger) < minimum:
             problems.append(f"{name}: expected at least {minimum} should_not_trigger cases")
-        if not natural_cases(should_trigger):
-            problems.append(f"{name}: must include natural-language trigger coverage")
+        invocation = capability.get("invocation", {})
+        if invocation.get("model_discoverable") is True and not natural_cases(should_trigger):
+            problems.append(f"{name}: model-discoverable skill must include natural-language trigger coverage")
+        if invocation.get("model_discoverable") is False:
+            explicit = any(f"$wuyong-{name.removeprefix('wuyong-')}" in case_text(value) for value in should_trigger or [])
+            if not explicit:
+                problems.append(f"{name}: user-only skill must include explicit invocation coverage")
         for value in should_not_trigger if isinstance(should_not_trigger, list) else []:
             text = case_text(value)
             if "选择内部 skill" in text or "请选择 wuyong-" in text:

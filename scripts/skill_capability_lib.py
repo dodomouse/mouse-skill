@@ -43,19 +43,19 @@ CAPABILITY_REGISTRY = "registry/wuyong-skill-capabilities.json"
 
 CAPABILITY_SCHEMA = "schemas/wuyong-skill-capability.schema.json"
 
-CURRENT_SCHEMA_VERSION = "1.1"
-SUPPORTED_SCHEMA_VERSIONS = {"1.0", CURRENT_SCHEMA_VERSION}
+CURRENT_SCHEMA_VERSION = "1.2"
+SUPPORTED_SCHEMA_VERSIONS = {"1.0", "1.1", CURRENT_SCHEMA_VERSION}
 SCHEMA_VERSION = CURRENT_SCHEMA_VERSION
 
 PUBLIC_ENTRY = "wuyong-task-wizard"
 
 DISCOVERABLE_CONTRACTS = {
-    "wuyong-task-wizard": {"public_modifier": False, "normalization_target": "task-wizard"},
-    "wuyong-task-resume": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
-    "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
-    "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
-    "wuyong-business-knowledge": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
-    "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
+    "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
+    "wuyong-task-resume": {"model_discoverable": False, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
+    "wuyong-code-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
+    "wuyong-business-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
+    "wuyong-business-knowledge": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
+    "wuyong-workflow-runtime": {"model_discoverable": True, "public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
 }
 
 DIRECT_ACTIVATION_ALLOWED = set(DISCOVERABLE_CONTRACTS)
@@ -79,6 +79,12 @@ REQUIRED_TOP_LEVEL = (
     "notes",
 
     "metadata_sync",
+
+    "context",
+
+    "invocation",
+
+    "governance",
 
 )
 
@@ -212,6 +218,12 @@ METADATA_SYNC_MANUAL_FIELDS = (
     "notes",
 
     "validation.trigger_eval_cases",
+
+    "context",
+
+    "invocation",
+
+    "governance",
 
 )
 
@@ -927,6 +939,16 @@ def generated_skill_metadata(root: Path, item: dict[str, Any], capability: dict[
 
         result["discoverable"] = True
 
+    invocation = (
+        capability.get("invocation")
+        if isinstance(capability, dict) and schema_version == CURRENT_SCHEMA_VERSION
+        else None
+    )
+
+    if isinstance(invocation, dict) and isinstance(invocation.get("model_discoverable"), bool):
+
+        result["discoverable"] = invocation["model_discoverable"]
+
     return result
 
 
@@ -1573,6 +1595,28 @@ def validate_capabilities(root: Path = ROOT, use_schema: bool = False, use_sync:
 
         skill = capability.get("skill", {}) if isinstance(capability.get("skill"), dict) else {}
 
+        invocation = capability.get("invocation", {}) if isinstance(capability.get("invocation"), dict) else {}
+
+        if schema_version == CURRENT_SCHEMA_VERSION:
+
+            flags = [invocation.get(key) for key in ("user_entry", "model_discoverable", "internal_only")]
+
+            if not all(isinstance(flag, bool) for flag in flags):
+
+                add_problem(problems, "error", rel(root, cap_path), "invocation flags must be boolean")
+
+            if invocation.get("internal_only") is True:
+
+                add_problem(problems, "error", rel(root, cap_path), "public skills must set invocation.internal_only=false")
+
+            if name in {"wuyong-task-wizard", "wuyong-task-resume", "wuyong-code-map", "wuyong-business-map", "wuyong-business-knowledge"} and invocation.get("user_entry") is not True:
+
+                add_problem(problems, "error", rel(root, cap_path), "required USER_ENTRY capability must set invocation.user_entry=true")
+
+            if skill.get("discoverable") is not invocation.get("model_discoverable"):
+
+                add_problem(problems, "error", rel(root, cap_path), "skill.discoverable compatibility field must match invocation.model_discoverable")
+
         cap_name = str(skill.get("name") or "")
 
         cap_path_value = str(skill.get("path") or "")
@@ -1714,10 +1758,10 @@ def validate_capabilities(root: Path = ROOT, use_schema: bool = False, use_sync:
                 add_problem(problems, "error", rel(root, cap_path), "allowed direct activation requires normalization_target")
             contract = DISCOVERABLE_CONTRACTS.get(name)
             if contract is not None:
-                if schema_version != CURRENT_SCHEMA_VERSION:
-                    add_problem(problems, "error", rel(root, cap_path), "discoverable target must use schema_version 1.1")
-                if discoverable is not True:
-                    add_problem(problems, "error", rel(root, cap_path), "discoverable target must set skill.discoverable=true")
+                if schema_version not in {"1.1", CURRENT_SCHEMA_VERSION}:
+                    add_problem(problems, "error", rel(root, cap_path), "discoverable target must use schema_version 1.1 or 1.2")
+                if discoverable is not contract["model_discoverable"]:
+                    add_problem(problems, "error", rel(root, cap_path), "skill.discoverable does not match invocation contract")
                 if public_modifier is not contract["public_modifier"]:
                     add_problem(problems, "error", rel(root, cap_path), "routing.public_modifier does not match discoverable contract")
                 if allowed is not True:
@@ -2167,6 +2211,20 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
 
     registry = load_version_registry(root)
 
+    try:
+
+        from context_governance import audit as context_governance_audit
+
+        context_report = context_governance_audit(root)
+
+        context_by_skill = {row["skill"]: row for row in context_report.get("skills", [])}
+
+    except Exception:
+
+        context_report = {"status": "UNAVAILABLE", "problems": ["context governance audit unavailable"]}
+
+        context_by_skill = {}
+
     skills: list[dict[str, Any]] = []
 
     drift_items = compute_drift_items(root)
@@ -2188,6 +2246,8 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
 
         risk = capability.get("risk", {}) if isinstance(capability.get("risk"), dict) else {}
 
+        context_row = context_by_skill.get(str(item.get("name") or ""), {})
+
         sync_state = capability_sync_state(root, item, capability if capability else None)
 
         if sync_state["status"] != "PASS":
@@ -2200,10 +2260,18 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
 
                 "activation_priority": scheduling.get("activation_priority", ""),
 
+                "context_cost": context_row.get("context_cost", {}),
+
+                "delta_from_baseline": context_row.get("delta_from_baseline", {}),
+
                 "capability_path": rel(root, cap_path),
                 "direct_activation_allowed": bool(direct_activation.get("allowed", False)),
 
                 "discoverable": bool(skill.get("discoverable", False)),
+
+                "invocation": context_row.get("invocation", capability.get("invocation", {})),
+
+                "governance": capability.get("governance", {}),
 
                 "may_access_credentials": risk.get("may_access_credentials", False),
 
@@ -2258,6 +2326,14 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
         "generated_at": generated_at or now_iso8601(),
 
         "schema_version": CURRENT_SCHEMA_VERSION,
+
+        "context_governance": {
+
+            "status": context_report.get("status", "UNAVAILABLE"),
+
+            "problems": context_report.get("problems", []),
+
+        },
 
         "skills": skills,
 

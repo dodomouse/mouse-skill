@@ -298,21 +298,25 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
         "six-responsibility",
         problems,
     )
+    delegation_path = ROOT / "wuyong-task-wizard" / "references" / "temporary-delegation.md"
+    try:
+        delegation_text = read_text(delegation_path)
+    except (OSError, UnicodeError) as exc:
+        add_problem(problems, "wuyong-task-wizard/references/temporary-delegation.md", f"cannot read delegation contract: {exc}")
+        delegation_text = ""
     require_markers(
-        text,
+        delegation_text,
         (
-            "parallelism_objective: minimize_wall_clock_time",
-            "parallelize_safe_overlap: true",
-            "serialize_only_when_required: true",
-            "direct_temporary_delegation: true",
-            "temporary_delegation_requires_workflow: false",
-            "shared_write_paths_require_serialization: true",
-            "host_without_delegation_falls_back_to_single_agent: true",
-            "worker_result_is_not_completion_evidence: true",
-            "worker_must_not_commit_or_push: true",
+            "临时委派不创建 task id",
+            "可安全重叠且无共享写/资源冲突",
+            "共享写路径确定性串行",
+            "available|unavailable|unknown",
+            "Worker 不得 commit/push",
+            "worker result 不是 Verification/Completion evidence",
+            "speedup 保持 `unverified`",
         ),
-        "wuyong-task-wizard/SKILL.md",
-        "delegation boundary",
+        "wuyong-task-wizard/references/temporary-delegation.md",
+        "conditional delegation boundary",
         problems,
     )
     for status in VERIFICATION_STATUSES:

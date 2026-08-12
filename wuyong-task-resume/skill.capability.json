@@ -1,4 +1,21 @@
 {
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": false,
+    "user_entry": true
+  },
   "metadata_sync": {
     "generated_fields": [
       "skill",
@@ -8,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-09T03:17:39Z",
+    "last_synced_at": "2026-08-12T03:59:01Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -16,16 +33,19 @@
       "scheduling",
       "risk",
       "notes",
-      "validation.trigger_eval_cases"
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
     ],
     "mode": "manual",
     "source_hashes": {
-      "aggregate": "sha256:39a61ffe30bf51a77402ff3c9800e534776c10a4dd891f6eeba99be3495e579f",
+      "aggregate": "sha256:19a4738965f2dea174425b85b62a197e57210371cf78a28f5faa6fc0e9fd23e4",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-resume/README.md": "sha256:2a162a9323267764efae8596eaa2f3342e5de369f8de5c8d2acb7f5c9d5c4d8f",
         "wuyong-task-resume/SKILL.md": "sha256:a23bcf119ca8dbe28d947156694955cbfcf125aa8858ecd2fceda608b6da9f23",
-        "wuyong-task-resume/VERSION": "sha256:c36fdbcf57ed3348e59da37beebc5c3696b3e451b7ffe16f2ebb6c9b5ee5916b",
+        "wuyong-task-resume/VERSION": "sha256:8d5c1b5a87c51f970807fc0c2057b3ab3aaf11638ab667dc5956edc8f5bcf138",
         "wuyong-task-resume/scripts/install.ps1": "sha256:89fdafcb6c1dd5d952dbecdede62f49be78daf5c6b462e1cba7919624b1335c5",
         "wuyong-task-resume/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-task-resume/scripts/linux/install.sh": "sha256:b42d2c9f3101b8a74ce9a47339d2a7058762af708c69a9c5f5837664f99efe94",
@@ -149,9 +169,9 @@
       "用户切换 Codex 账号后需要继续同一工程任务。"
     ]
   },
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "skill": {
-    "discoverable": true,
+    "discoverable": false,
     "name": "wuyong-task-resume",
     "path": "wuyong-task-resume",
     "public_entry": false,
@@ -161,7 +181,7 @@
       "version_file": "wuyong-task-resume/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.4"
+    "version": "0.5"
   },
   "validation": {
     "commands": [

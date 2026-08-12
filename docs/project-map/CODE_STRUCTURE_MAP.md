@@ -47,10 +47,10 @@ flowchart TD
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
 | `wuyong-task-wizard/internal-runtime/` | Scope drift、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；persistent Decision Gate 已删除 |
-| `scripts/` | Registry/metadata 生成、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的单一状态词表 compatibility script | 自动化实现与非路由兼容边界；activation helper 不调度、不执行、不持久化 |
+| `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
-| `registry/`、`schemas/` | capability schema 与生成投影 | 派生产物，不是版本权威 |
-| `install.*`、`platform/` | 安装 Registry 中的 discoverable Skill | 安装实现 |
+| `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
+| `install.*`、`platform/` | 安装 Registry 中的 public/installable Skill | 安装实现；不按 model discovery 过滤 user-only entry |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | admitted Managed Workflow 的 context/artifact | 运行产物，不是源码事实源 |
 | `external-projects/`、`upstream-audits/` | 外部资料与历史审计 | 参考材料 |
@@ -59,19 +59,18 @@ flowchart TD
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
 HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context index 或自动加载生命周期。
 
-## Discoverable Skills（6）
+## Public/installable Skills（6）
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.7 | 唯一公开任务生命周期入口；Direct 支持自适应、零持久化 temporary delegation |
-| `wuyong-task-resume` | 0.4 | project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.3 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
-| `wuyong-business-map` | 0.8 | source/claim/ontology、时态身份、跨域 Graph IR adapter 和业务语义治理 |
-| `wuyong-business-knowledge` | 1.1.0 | 只读消费 Business Map，将节点归一为稳定 Topic/Supporting Entity/Domain taxonomy，治理 gap-driven Source→Claim→Synthesis、Review Pack 与离线 Knowledge Article Site |
-| `wuyong-workflow-runtime` | 3.4 | admission 后的持久化、恢复、并发与有界恢复 |
+| `wuyong-task-wizard` | 4.8 | 唯一公开任务生命周期入口；thin contract + conditional references |
+| `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
+| `wuyong-code-map` | 1.4 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
+| `wuyong-business-map` | 0.9 | source/claim/ontology、跨域 Graph IR 与 lightweight CONTEXT projection |
+| `wuyong-business-knowledge` | 1.2.0 | 只读消费 Business Map，治理 gap-driven Source→Claim→Synthesis、Review Pack 与离线 Knowledge Article Site |
+| `wuyong-workflow-runtime` | 3.5 | admission 后的持久化、恢复、并发与有界恢复 |
 
-领域 Skill 保持 discoverable 是为了宿主发现可靠性，不构成公开菜单，也不随普通任务
-启动加载。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
+Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 
 ## Registered Internal Modules（8）
 
@@ -149,6 +148,7 @@ guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断�
     -> explicit/high-risk: Policy / Chrome / Diagram / Init / Maintenance
     -> domain intent: Code Map / Business Map / Business Knowledge
 
+Business Map -> deterministic lightweight `projections/CONTEXT.md` language pack
 Business Map -> Business Knowledge（只读依赖） -> Review Pack / static HTML projection
 
 wuyong-skill-versions.md -> discoverable Skill / VERSION -> installer

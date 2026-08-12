@@ -223,6 +223,36 @@ python3 scripts/run_trigger_eval_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
 ```
 
+## Context / Invocation / Prompt Governance
+
+环境是事实源：Agent 可从 registry、schema、配置、文件布局、CLI `--help`、实际 Git 状态、源码或 capability probe 低成本得到的事实，不复制为长期 instruction。文档副本属于 `environment_cache`；只有查询昂贵、事实分散、需要说明 why，或必须维持稳定人机约定时保留。Candidate audit 只报告，不自动删除；标记为 generated 的投影漂移必须阻断。
+
+Invocation 使用三个独立布尔字段，不用 `discoverable` 一个词混合安装、用户调用和模型发现：
+
+```json
+{"invocation":{"user_entry":true,"model_discoverable":true,"internal_only":false}}
+```
+
+- `user_entry`：用户可以显式调用；公开安装不等同于 model discovery。
+- `model_discoverable`：宿主可以通过 description 隐式发现；description 计入 catalog always-loaded cost。
+- `internal_only`：只能由 Wizard branch lazy-load；与前两项互斥。
+
+Context Cost 使用 `scripts/context_governance.py` 从真实文件计算：LF-normalized UTF-8 bytes、`ceil(Unicode codepoints/4)` 比较 token、catalog description、激活后的 `SKILL.md`、conditional references、pointer 数、重复 instruction、environment-cache candidate 和 native-overlap candidate。Token estimate 不是模型 tokenizer oracle。回归与 `registry/context-cost-baseline.json` 比 delta，不用武断的全局硬 token 上限。
+
+Context Pointer 必须在 `registry/context-pointers.json` 声明 `path`、`load_when` 和 `role`；只有 branch 命中时加载。Validator 阻断 missing、orphan、空 condition/role、循环依赖和启动时 read-all references。正文只保留所有路径共同需要的 orchestration；branch-specific 协议进入 pointer 后的 reference。
+
+Vocabulary 只登记跨文件反复出现且能压缩规则的术语。`registry/vocabulary.json` 为 term、canonical definition、owner、alias/avoid/status 的事实源；其他文件使用 leading word + owner pointer，不复制长定义。优先使用模型已有稳定术语，避免为低频自造词支付解释成本。
+
+每个 Skill/Module 必须声明 `native_capability_overlap`、`deterministic_value` 和 `behavior_delta.measurement_status`。`high overlap + low deterministic value` 派生为 retirement candidate；未执行强模型 baseline/treatment A/B 时只能写 `not_measured|unknown`，不得伪造 success、rework 或 tool-call 数字。No-op audit 将 generic cognitive instruction 标为 `likely_noop`，但 authorization、path/scope guardrail、evidence requirement、tool contract 和 state invariant 不得误删。
+
+最低治理验证：
+
+```bash
+python3 scripts/context_governance.py --format json
+python3 scripts/run_context_governance_selftest.py
+python3 scripts/build_architecture_projections.py --check
+```
+
 ## External Reference / Upstream Article Adoption
 
 外部文章、PDF、网页、GitHub README、论文、报告、第三方 skill 或工具介绍只能作为 no-vendor 参考输入。默认处理方式是先生成 Source Card、Claim Map 和 Adoption Matrix，再决定 already-covered、extend-existing-skill、create-new-wuyong-skill、add-template-only、add-reference-only、external-install-only、reject 或 defer。

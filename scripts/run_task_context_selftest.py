@@ -47,7 +47,9 @@ def run_tool(args: list[str], *, env: dict[str, str] | None = None) -> tuple[int
 
 def test_resolve_and_init() -> None:
     with tempfile.TemporaryDirectory(prefix="task-context-minimal-") as raw:
-        base = Path(raw)
+        # Resolve macOS's /var -> /private/var alias before exercising the
+        # runtime's intentional symlink boundary.
+        base = Path(raw).resolve()
         implementation = base / "workspace"
         implementation.mkdir()
         (implementation / "README.md").write_text("keep-readme", encoding="utf-8")
@@ -96,7 +98,7 @@ def test_resolve_and_init() -> None:
 def test_fail_closed_boundaries() -> int:
     skips = 0
     with tempfile.TemporaryDirectory(prefix="task-context-boundary-") as raw:
-        base = Path(raw)
+        base = Path(raw).resolve()
         env = os.environ.copy()
         env["CONTEXT_ROOT"] = str(base / "outside-context")
         env["ARTIFACT_ROOT"] = str(base / "outside-artifact")

@@ -28,10 +28,13 @@ def load_internal_module_ids_from_registry(path: Path = INTERNAL_MODULE_REGISTRY
     return tuple(module_ids)
 
 
-DISCOVERABLE_SKILLS = tuple(skill_names())
+PUBLIC_INSTALLABLE_SKILLS = tuple(skill_names())
+# Compatibility alias: the version registry is public/installable inventory;
+# model discovery is read from each skill.capability.json invocation block.
+DISCOVERABLE_SKILLS = PUBLIC_INSTALLABLE_SKILLS
 
 PUBLIC_ENTRY_SKILL = "wuyong-task-wizard"
 
 INTERNAL_MODULES = load_internal_module_ids_from_registry()
 
-REPO_MANAGED_WUYONG_NAMES = DISCOVERABLE_SKILLS + INTERNAL_MODULES
+REPO_MANAGED_WUYONG_NAMES = PUBLIC_INSTALLABLE_SKILLS + INTERNAL_MODULES

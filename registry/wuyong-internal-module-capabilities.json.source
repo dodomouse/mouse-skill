@@ -4,6 +4,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "high",
+        "native_capability_overlap": "low"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-chrome-access",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
@@ -21,6 +34,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "medium",
+        "native_capability_overlap": "medium"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-diagram-designer",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
@@ -38,6 +64,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "high",
+        "native_capability_overlap": "none"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-policy-enforcer",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
@@ -57,6 +96,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "high",
+        "native_capability_overlap": "low"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-verification-gate",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
@@ -78,6 +130,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "high",
+        "native_capability_overlap": "none"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-task-context",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
@@ -99,6 +164,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-task-init/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "medium",
+        "native_capability_overlap": "medium"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-task-init",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
@@ -116,6 +194,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "high",
+        "native_capability_overlap": "low"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-artifact-provenance",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
@@ -137,6 +228,19 @@
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/MODULE.md",
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "high",
+        "native_capability_overlap": "low"
+      },
+      "invocation": {
+        "internal_only": true,
+        "model_discoverable": false,
+        "user_entry": false
+      },
       "module_id": "wuyong-skill-maintenance",
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,

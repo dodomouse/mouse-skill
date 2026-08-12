@@ -23,7 +23,10 @@ def _repository(parent: Path, name: str = "project") -> Path:
 def main() -> int:
     symlink_case = "SKIP(platform privilege unavailable)"
     with tempfile.TemporaryDirectory(prefix="business-kb-bootstrap-") as temporary:
-        parent = Path(temporary)
+        # macOS exposes /var as a system symlink to /private/var. Resolve the
+        # harness root so the boundary test exercises project links, not that
+        # platform alias.
+        parent = Path(temporary).resolve()
         repository = _repository(parent)
 
         first = MODULE.bootstrap_business_kb(repository)

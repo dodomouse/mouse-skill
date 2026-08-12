@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "skills": {
+    "wuyong-business-knowledge": [
+      {"path": "wuyong-business-knowledge/references/research-contract.md", "load_when": "plan, research or update needs external-source research and claim admission rules", "role": "research evidence contract"},
+      {"path": "wuyong-business-knowledge/references/review-readiness-contract.md", "load_when": "plan, validate or render evaluates Review Ready coverage", "role": "review readiness contract"},
+      {"path": "wuyong-business-knowledge/references/html-data-contract.md", "load_when": "render generates or validates the offline HTML Knowledge Site", "role": "offline site data contract"}
+    ],
+    "wuyong-business-map": [
+      {"path": "wuyong-business-map/references/source-registry-rules.md", "load_when": "source registry is created, updated or validated", "role": "source registry rules"},
+      {"path": "wuyong-business-map/references/claim-source-rules.md", "load_when": "claims are admitted, linked to sources or validated", "role": "claim provenance rules"},
+      {"path": "wuyong-business-map/references/ontology-rules.md", "load_when": "ontology, entity types or relationship types change", "role": "ontology rules"},
+      {"path": "wuyong-business-map/references/graph-build-rules.md", "load_when": "Business Map graph nodes or edges are built", "role": "graph build rules"},
+      {"path": "wuyong-business-map/references/graph-validation-rules.md", "load_when": "Business Map graph or manifest is validated", "role": "graph validation rules"},
+      {"path": "wuyong-business-map/references/verification-gap-rules.md", "load_when": "verification gaps are created or reviewed", "role": "verification gap rules"},
+      {"path": "wuyong-business-map/references/output-format-policy.md", "load_when": "public or internal Business Map output format is selected", "role": "output boundary"},
+      {"path": "wuyong-business-map/references/external-reference-intake.md", "load_when": "external articles, repositories or documents enter no-vendor intake", "role": "external intake contract"},
+      {"path": "wuyong-business-map/references/frontend-business-semantics.md", "load_when": "frontend controls, click paths or test mappings are modeled", "role": "frontend semantics contract"},
+      {"path": "wuyong-business-map/references/business-knowledge-scope.md", "load_when": "the boundary between project Business Map and external Business Knowledge is evaluated", "role": "knowledge boundary"},
+      {"path": "wuyong-business-map/references/code-and-system-evidence-rules.md", "load_when": "code or system observations are proposed as business evidence", "role": "system evidence rules"},
+      {"path": "wuyong-business-map/references/document-generation-rules.md", "load_when": "Business Map facts generate governed documents", "role": "document projection rules"},
+      {"path": "wuyong-business-map/references/external-entity-public-source-rules.md", "load_when": "external entities require public-source coverage", "role": "external entity sourcing"},
+      {"path": "wuyong-business-map/references/quality-review-checklist.md", "load_when": "a Business Map quality review is explicitly run", "role": "quality review evidence"},
+      {"path": "wuyong-business-map/references/target-kb-layout-contract.md", "load_when": "a target Business Map is initialized or its layout changes", "role": "target layout contract"},
+      {"path": "wuyong-business-map/references/task-type-routing.md", "load_when": "a Business Map request spans multiple intake or generation branches", "role": "task branch routing"},
+      {"path": "wuyong-business-map/references/understand-anything-adoption-notes.md", "load_when": "the historical Understand-Anything no-vendor adoption decision is audited", "role": "historical adoption rationale"},
+      {"path": "wuyong-business-map/references/context-projection-rules.md", "load_when": "Business Map build or ontology update refreshes the lightweight CONTEXT projection, or explicit projection check is requested", "role": "language-pack projection contract"}
+    ],
+    "wuyong-code-map": [
+      {"path": "wuyong-code-map/references/README.md", "load_when": "a human requests the Code Map reference index", "role": "reference index"},
+      {"path": "wuyong-code-map/references/frontend-source-topology.md", "load_when": "frontend routes, components or source topology are mapped", "role": "frontend topology"},
+      {"path": "wuyong-code-map/references/业务行为映射.md", "load_when": "implementation nodes are mapped to business behavior", "role": "behavior mapping"},
+      {"path": "wuyong-code-map/references/从源码地图迁移到代码地图.md", "load_when": "a legacy source map is migrated", "role": "migration rules"},
+      {"path": "wuyong-code-map/references/代码地图总体架构.md", "load_when": "Code Map architecture or storage boundaries change", "role": "architecture contract"},
+      {"path": "wuyong-code-map/references/代码评审集成.md", "load_when": "Code Map evidence is used in review", "role": "review integration"},
+      {"path": "wuyong-code-map/references/图谱模型.md", "load_when": "graph node, edge or provenance schema changes", "role": "graph model"},
+      {"path": "wuyong-code-map/references/外部图谱工具no-vendor摄取.md", "load_when": "external graph output enters no-vendor intake", "role": "external graph intake"},
+      {"path": "wuyong-code-map/references/扫描阶段.md", "load_when": "a repository scan plan or scan result is produced", "role": "scan stages"},
+      {"path": "wuyong-code-map/references/架构评审规则.md", "load_when": "an architecture review uses Code Map evidence", "role": "architecture review"},
+      {"path": "wuyong-code-map/references/置信度与证据规则.md", "load_when": "confidence, freshness or evidence provenance is evaluated", "role": "evidence confidence"},
+      {"path": "wuyong-code-map/references/静态探索导出与分享包.md", "load_when": "static explorer output or share pack is generated", "role": "export contract"},
+      {"path": "wuyong-code-map/references/项目代码地图实例协议.md", "load_when": "a project-local .code-map instance is initialized or validated", "role": "instance protocol"},
+      {"path": "wuyong-code-map/references/项目画像.md", "load_when": "project profile inputs or freshness are evaluated", "role": "project profile"}
+    ],
+    "wuyong-task-resume": [],
+    "wuyong-task-wizard": [
+      {"path": "wuyong-task-wizard/references/legacy-input-normalization.md", "load_when": "an input contains a retired invocation name", "role": "legacy name normalization"},
+      {"path": "wuyong-task-wizard/references/managed-workflow-trigger.md", "load_when": "Managed Workflow admission is considered for persistence, recovery or formal ownership", "role": "managed admission contract"},
+      {"path": "wuyong-task-wizard/references/platform-support.md", "load_when": "admitted persistence or resume needs secure snapshot platform semantics", "role": "platform snapshot boundary"},
+      {"path": "wuyong-task-wizard/references/scope-session.md", "load_when": "a write task creates, updates or final-audits a Scope Session", "role": "scope state contract"},
+      {"path": "wuyong-task-wizard/references/temporary-delegation.md", "load_when": "Direct Execution considers host subagents or reports delegation evidence", "role": "host delegation boundary"},
+      {"path": "wuyong-task-wizard/references/verification-routing.md", "load_when": "verification has high-risk review, generated diff, non-standard oracle or independent reviewer branches", "role": "complex verification routing"}
+    ],
+    "wuyong-workflow-runtime": [
+      {"path": "wuyong-workflow-runtime/references/runtime-contract.md", "load_when": "admission persists workflow state, assignments, CAS or reconciliation", "role": "runtime state contract"},
+      {"path": "wuyong-workflow-runtime/references/autonomous-recovery-v2.md", "load_when": "bounded recovery or unknown outcome reconciliation is active", "role": "recovery contract"},
+      {"path": "wuyong-workflow-runtime/references/wizard-integration.md", "load_when": "Wizard admission, resume or route integration is evaluated", "role": "Wizard integration"},
+      {"path": "wuyong-workflow-runtime/references/runner-contract.md", "load_when": "a deterministic runner executes or validates a work unit", "role": "runner boundary"}
+    ]
+  }
+}

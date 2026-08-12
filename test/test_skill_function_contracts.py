@@ -106,7 +106,13 @@ class SkillFunctionContractTests(unittest.TestCase):
                 capability = json.loads(
                     (root / "skill.capability.json").read_text(encoding="utf-8")
                 )
-                self.assertTrue(capability["skill"].get("discoverable"))
+                invocation = capability["invocation"]
+                self.assertTrue(invocation["user_entry"])
+                self.assertFalse(invocation["internal_only"])
+                self.assertEqual(
+                    capability["skill"].get("discoverable"),
+                    invocation["model_discoverable"],
+                )
                 self.assertFalse(capability["routing"].get("public_menu_visible"))
 
     def test_registered_internal_capabilities_have_function_contracts(self) -> None:

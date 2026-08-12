@@ -570,6 +570,10 @@ INTERNAL_MODULE_REGISTRY_CHECK = (
     "internal-module-registry-check",
     [sys.executable, "scripts/build_internal_module_registry.py", "--check"],
 )
+ARCHITECTURE_PROJECTION_CHECK = (
+    "architecture-projection-check",
+    [sys.executable, "scripts/build_architecture_projections.py", "--check"],
+)
 INTERNAL_MODULE_ROUTING_SELFTEST = (
     "internal-module-routing-selftest",
     [sys.executable, "scripts/run_internal_module_routing_selftest.py"],
@@ -601,6 +605,10 @@ DIAGRAM_DESIGNER_SELFTEST = (
 CODEX_SKILL_BUDGET_AUDIT = (
     "codex-skill-budget-audit",
     [sys.executable, "scripts/audit_codex_skill_budget.py"],
+)
+CONTEXT_GOVERNANCE_SELFTEST = (
+    "context-governance-selftest",
+    [sys.executable, "scripts/run_context_governance_selftest.py"],
 )
 DISCOVERABLE_SKILL_SOURCE_SELFTEST = (
     "discoverable-skill-source-selftest",
@@ -1989,6 +1997,7 @@ CORE_REGISTRY_CHECKS: tuple[CheckLike, ...] = (
     DISCOVERABLE_SKILL_SOURCE_SELFTEST,
     WRITER_SYSTEM_MIGRATION_SELFTEST,
     SKILL_MAP_CONSISTENCY_SELFTEST,
+    ARCHITECTURE_PROJECTION_CHECK,
 )
 
 CORE_SKILL_CHECKS: tuple[CheckLike, ...] = (
@@ -1997,6 +2006,7 @@ CORE_SKILL_CHECKS: tuple[CheckLike, ...] = (
     DOCS_LIST_SMOKE,
     SAFE_COMMIT_SELFTEST,
     CODEX_SKILL_BUDGET_AUDIT,
+    CONTEXT_GOVERNANCE_SELFTEST,
     ("gpt56-skill-consolidation-selftest", [sys.executable, "scripts/run_gpt56_skill_consolidation_selftest.py"]),
     (
         "skill-maintenance-selftest",

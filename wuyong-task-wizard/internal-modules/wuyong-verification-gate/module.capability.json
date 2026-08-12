@@ -1,4 +1,6 @@
 {
+  "governance": {"behavior_delta": {"evidence": [], "measurement_status": "not_measured"}, "deterministic_value": "high", "native_capability_overlap": "low"},
+  "invocation": {"internal_only": true, "model_discoverable": false, "user_entry": false},
   "module": {
     "module_id": "wuyong-verification-gate",
     "owner": "wuyong-task-wizard",
