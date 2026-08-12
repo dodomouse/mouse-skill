@@ -37,6 +37,8 @@ def main() -> int:
     for label, script in (
         ("bootstrap", BUSINESS / "scripts" / "business_kb_bootstrap_selftest.py"),
         ("source/claim/no-vendor", BUSINESS / "scripts" / "consolidated_intake_selftest.py"),
+        ("knowledge lifecycle", BUSINESS / "scripts" / "business_map_lifecycle_selftest.py"),
+        ("context projection", BUSINESS / "scripts" / "business_context_projection_selftest.py"),
     ):
         code, stdout, stderr = run(script)
         if code:
@@ -44,10 +46,15 @@ def main() -> int:
 
     skill_text = (BUSINESS / "SKILL.md").read_text(encoding="utf-8")
     required_phrases = (
-        "该任务本身授权必要的项目内扫描和写入",
-        "scripts/business_kb_bootstrap.py",
-        "不再索取 `TARGET_KB_ROOT`",
-        "不虚构 claim、source、node 或 edge",
+        "唯一 canonical write/admission owner",
+        "`BUILD`",
+        "`MAINTAIN`",
+        "`PROMOTE`",
+        "`PROJECT`",
+        "ADMIT|SUPERSEDE|CONFLICT|REVIEW_REQUIRED|REJECT",
+        "用户明确初始化、生成、更新或维护时，当前任务授权项目内必要扫描与写入",
+        "bootstrap 只创建空 schema，不虚构 source、claim、entity 或 relation",
+        "registry/context-pointers.json",
     )
     for phrase in required_phrases:
         if phrase not in skill_text:

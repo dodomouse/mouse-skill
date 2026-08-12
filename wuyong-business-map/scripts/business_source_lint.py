@@ -9,7 +9,7 @@ from _business_kb_common import JsonArgumentParser, print_result, sources_from_r
 SOURCE_TYPES = {
     "official_webpage", "datasheet", "manual", "whitepaper", "standard", "article",
     "internal_doc", "code_analysis", "runtime_log", "test_report", "meeting_note",
-    "customer_feedback", "training_material", "unknown",
+    "customer_feedback", "training_material", "user_input", "unknown",
 }
 SOURCE_SCOPES = {"public", "internal", "restricted"}
 USAGE_SCOPES = {"public_output_allowed", "internal_only", "reference_only", "do_not_quote"}

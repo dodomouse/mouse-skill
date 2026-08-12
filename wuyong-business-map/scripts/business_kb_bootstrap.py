@@ -45,6 +45,13 @@ BOOTSTRAP_FILES = {
   verification_gap_index_path: index/verification-gaps.md
   conflict_log_path: index/conflicts.md
   todo_or_questions_path: index/todo-or-questions.md
+  candidate_root_path: admission/candidates
+  admission_decision_root_path: admission/decisions
+  context_projection_path: projections/CONTEXT.md
+  knowledge_page_root_path: projections/knowledge-pages
+  knowledge_page_manifest_path: projections/knowledge-pages/manifest.json
+  knowledge_page_index_path: index/knowledge-pages.md
+  knowledge_coverage_path: index/knowledge-coverage.json
 
 business_scope:
   business_objects: []

@@ -16,6 +16,11 @@ ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 CLUSTER = ROOT / "WUYONG_SKILL_CLUSTER.md"
 MODULE_REGISTRY = ROOT / "wuyong-task-wizard/internal-modules/registry.json"
+GENERATED_BLOCK_RE = re.compile(
+    r"<!-- BEGIN GENERATED: (?P<name>[A-Za-z0-9._-]+) -->.*?"
+    r"<!-- END GENERATED: (?P=name) -->",
+    re.S,
+)
 
 
 def skill_rows() -> list[dict[str, Any]]:
@@ -110,18 +115,53 @@ def expected() -> dict[Path, str]:
     return {README: readme, CLUSTER: cluster}
 
 
+def handwritten_duplicate_problems() -> list[str]:
+    """Reject hand-maintained inventory projections outside generated blocks."""
+    skills = [row["name"] for row in skill_rows()]
+    modules = [row["name"] for row in module_rows()]
+    problems: list[str] = []
+    for path in (README, CLUSTER):
+        text = path.read_text(encoding="utf-8")
+        authored = GENERATED_BLOCK_RE.sub("", text)
+        relative = path.relative_to(ROOT).as_posix()
+        for name in (*skills, *modules):
+            if re.search(
+                rf"^\|\s*`?{re.escape(name)}`?\s*\|[^\n]*\|\s*$",
+                authored,
+                re.M,
+            ):
+                problems.append(
+                    f"{relative} contains handwritten duplicate inventory row for {name}"
+                )
+        if re.search(r"公开(?:可安装\s*)?Skill\s*共\s*\d+\s*个", authored):
+            problems.append(f"{relative} contains handwritten duplicate public Skill count")
+        if re.search(r"注册内部\s*Module\s*共\s*\d+\s*个", authored, re.I):
+            problems.append(f"{relative} contains handwritten duplicate internal Module count")
+    return sorted(set(problems))
+
+
+def check_projections() -> list[str]:
+    problems = handwritten_duplicate_problems()
+    for path, rendered in expected().items():
+        if path.read_text(encoding="utf-8") != rendered:
+            problems.append(f"{path.relative_to(ROOT).as_posix()} generated projection is stale")
+    return problems
+
+
+def write_projections() -> list[str]:
+    problems = handwritten_duplicate_problems()
+    if problems:
+        return problems
+    for path, rendered in expected().items():
+        path.write_text(rendered, encoding="utf-8")
+    return []
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    problems: list[str] = []
-    for path, rendered in expected().items():
-        current = path.read_text(encoding="utf-8")
-        if args.check:
-            if current != rendered:
-                problems.append(f"{path.relative_to(ROOT).as_posix()} generated projection is stale")
-        else:
-            path.write_text(rendered, encoding="utf-8")
+    problems = check_projections() if args.check else write_projections()
     print("PASS" if not problems else "FAIL")
     for problem in problems:
         print(f"- {problem}")

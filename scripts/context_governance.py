@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 POINTERS = Path("registry/context-pointers.json")
 VOCABULARY = Path("registry/vocabulary.json")
 BASELINE = Path("registry/context-cost-baseline.json")
+HISTORY = Path("registry/context-cost-history")
 MODULE_REGISTRY = Path("wuyong-task-wizard/internal-modules/registry.json")
 REQUIRED_USER_ENTRIES = {
     "wuyong-task-wizard",
@@ -28,6 +29,9 @@ OVERLAP_VALUES = {"none", "low", "medium", "high", "unknown"}
 DELTA_VALUES = {"not_measured", "unknown", "measured"}
 VOCABULARY_STATUS = {"stable", "candidate", "deprecated"}
 TOKEN_ESTIMATE_DIVISOR = 4
+METRIC_VERSION = "2.0"
+POINTER_REACHABILITY_MARKERS = ("registry/context-pointers.json", "load_when")
+SAFE_BASELINE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 def stable_json(data: Any) -> str:
@@ -182,6 +186,7 @@ def validate_vocabulary(root: Path, data: dict[str, Any]) -> list[str]:
     names: set[str] = set()
     aliases: dict[str, str] = {}
     owner_terms: dict[tuple[str, str], int] = {}
+    alias_graph: dict[str, set[str]] = {}
     for item in terms:
         if not isinstance(item, dict):
             problems.append("registry/vocabulary.json: term entries must be objects")
@@ -208,8 +213,26 @@ def validate_vocabulary(root: Path, data: dict[str, Any]) -> list[str]:
             if normalized == term.casefold():
                 problems.append(f"{term}: circular/self alias {alias!r}")
             aliases[normalized] = term
+            alias_graph.setdefault(normalized, set()).add(term.casefold())
         if status == "deprecated" and not item.get("avoid"):
             problems.append(f"{term}: deprecated term must declare avoid/replacement guidance")
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(node: str) -> None:
+        if node in visiting:
+            problems.append(f"vocabulary circular alias at {node!r}")
+            return
+        if node in visited:
+            return
+        visiting.add(node)
+        for target in alias_graph.get(node, set()):
+            visit(target)
+        visiting.remove(node)
+        visited.add(node)
+
+    for node in sorted(alias_graph):
+        visit(node)
     return problems
 
 
@@ -233,7 +256,19 @@ def validate_governance(name: str, capability: dict[str, Any], problems: list[st
             problems.append(f"{name}: unmeasured behavior_delta must not contain fabricated metrics")
 
 
-def audit(root: Path = ROOT) -> dict[str, Any]:
+def _baseline_row(baseline: dict[str, Any], name: str) -> dict[str, Any]:
+    return baseline.get("skills", {}).get(name, {})
+
+
+def _baseline_active_bytes(row: dict[str, Any]) -> int:
+    return int(row.get("active_total_bytes", row.get("always_loaded_bytes", 0)))
+
+
+def _baseline_active_tokens(row: dict[str, Any]) -> int:
+    return int(row.get("active_total_tokens_estimate", row.get("always_loaded_tokens_estimate", 0)))
+
+
+def audit(root: Path = ROOT, *, enforce_regression: bool = True) -> dict[str, Any]:
     registry = extract_registry(root)
     pointer_data = load_json(root, POINTERS)
     baseline = load_json(root, BASELINE)
@@ -242,6 +277,19 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
     problems: list[str] = []
     warnings: list[str] = []
     skills: list[dict[str, Any]] = []
+    pointer_owner = pointer_data.get("owner")
+    if not isinstance(pointer_owner, str) or not pointer_owner.strip() or not (root / pointer_owner).is_file():
+        problems.append("context pointer registry has no valid canonical owner")
+    history: dict[str, dict[str, Any]] = {}
+    history_root = root / HISTORY
+    if history_root.is_dir():
+        for path in sorted(history_root.glob("*.json")):
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                problems.append(f"invalid context history {path.relative_to(root)}: {exc}")
+                continue
+            history[path.stem] = item
     for item in sorted(registry.get("skills", []), key=lambda row: str(row.get("name") or "")):
         name = str(item.get("name") or "")
         skill_dir = root / str(item.get("path") or "")
@@ -300,32 +348,55 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                 problems.append(f"{name}: orphan references: {missing}")
             if extra:
                 problems.append(f"{name}: pointer manifest has non-reference paths: {extra}")
+        if entries and not all(marker in text for marker in POINTER_REACHABILITY_MARKERS):
+            problems.append(
+                f"{name}: conditional references are not reachable through the canonical pointer manifest"
+            )
         if re.search(r"(?:读取|read|load).{0,30}(?:all|所有|全部).{0,30}references[/\\*]", text, re.I):
             problems.append(f"{name}: startup read-all references regression")
 
         catalog_text = description if invocation.get("model_discoverable") is True else ""
-        always_bytes = len(text.encode("utf-8")) + len(catalog_text.encode("utf-8"))
-        always_tokens = tokens_estimate(text) + tokens_estimate(catalog_text)
+        activation_bytes = len(text.encode("utf-8"))
+        activation_tokens = tokens_estimate(text)
+        catalog_bytes = len(catalog_text.encode("utf-8"))
+        catalog_tokens = tokens_estimate(catalog_text)
+        active_total_bytes = activation_bytes + catalog_bytes
+        active_total_tokens = activation_tokens + catalog_tokens
         conditional_bytes = sum(len(value.encode("utf-8")) for value in conditional_texts)
         conditional_tokens = sum(tokens_estimate(value) for value in conditional_texts)
-        baseline_row = baseline.get("skills", {}).get(name, {})
-        delta_bytes = always_bytes - int(baseline_row.get("always_loaded_bytes", 0))
-        delta_tokens = always_tokens - int(baseline_row.get("always_loaded_tokens_estimate", 0))
-        regression_threshold = max(256, math.ceil(int(baseline_row.get("always_loaded_bytes", 0)) * 0.05))
-        if delta_bytes > regression_threshold:
-            problems.append(f"{name}: always-loaded context regression {delta_bytes} bytes exceeds {regression_threshold}")
+        baseline_row = _baseline_row(baseline, name)
+        accepted_bytes = _baseline_active_bytes(baseline_row)
+        accepted_tokens = _baseline_active_tokens(baseline_row)
+        delta_bytes = active_total_bytes - accepted_bytes
+        delta_tokens = active_total_tokens - accepted_tokens
+        regression_threshold = max(256, math.ceil(accepted_bytes * 0.05))
+        if enforce_regression and delta_bytes > regression_threshold:
+            problems.append(f"{name}: active-total context regression {delta_bytes} bytes exceeds {regression_threshold}")
         noop = audit_instruction_candidates(text)
         cache = environment_cache_candidates(text)
         skills.append({
             "skill": name,
             "context_cost": {
+                "catalog_resident_files": ["catalog:description"] if catalog_text else [],
+                "catalog_resident_bytes": catalog_bytes,
+                "catalog_resident_tokens_estimate": catalog_tokens,
+                "activation_files": [skill_md.relative_to(root).as_posix()],
+                "activation_bytes": activation_bytes,
+                "activation_tokens_estimate": activation_tokens,
+                "conditional_reference_bytes": conditional_bytes,
+                "conditional_reference_tokens_estimate": conditional_tokens,
+                "active_total_bytes": active_total_bytes,
+                "active_total_tokens_estimate": active_total_tokens,
+                # Compatibility projection for metric v1 consumers.  These
+                # fields are derived and deprecated; they do not imply one
+                # shared context lifecycle.
                 "always_loaded_files": [skill_md.relative_to(root).as_posix()] + (["catalog:description"] if catalog_text else []),
-                "always_loaded_bytes": always_bytes,
-                "always_loaded_tokens_estimate": always_tokens,
-                "activation_skill_md_bytes": len(text.encode("utf-8")),
-                "activation_skill_md_tokens_estimate": tokens_estimate(text),
-                "catalog_description_bytes": len(catalog_text.encode("utf-8")),
-                "catalog_description_tokens_estimate": tokens_estimate(catalog_text),
+                "always_loaded_bytes": active_total_bytes,
+                "always_loaded_tokens_estimate": active_total_tokens,
+                "activation_skill_md_bytes": activation_bytes,
+                "activation_skill_md_tokens_estimate": activation_tokens,
+                "catalog_description_bytes": catalog_bytes,
+                "catalog_description_tokens_estimate": catalog_tokens,
                 "pointer_count": len(entries),
                 "conditional_reference_count": len(conditional_texts),
                 "conditional_bytes": conditional_bytes,
@@ -336,10 +407,22 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                 "estimate_note": f"ceil(Unicode codepoints/{TOKEN_ESTIMATE_DIVISOR}); comparison metric, not tokenizer oracle",
             },
             "delta_from_baseline": {
+                "baseline_kind": baseline.get("baseline_kind", "legacy_historical"),
+                "accepted_from": baseline.get("accepted_from", baseline.get("captured_from")),
+                "active_total_bytes": delta_bytes,
+                "active_total_tokens_estimate": delta_tokens,
                 "always_loaded_bytes": delta_bytes,
                 "always_loaded_tokens_estimate": delta_tokens,
                 "regression_threshold_bytes": regression_threshold,
-                "regression": delta_bytes > regression_threshold,
+                "regression": enforce_regression and delta_bytes > regression_threshold,
+                "historical_milestones": {
+                    milestone: {
+                        "active_total_bytes": active_total_bytes - _baseline_active_bytes(_baseline_row(snapshot, name)),
+                        "active_total_tokens_estimate": active_total_tokens - _baseline_active_tokens(_baseline_row(snapshot, name)),
+                    }
+                    for milestone, snapshot in history.items()
+                    if _baseline_row(snapshot, name)
+                },
             },
             "invocation": {**invocation, "classification": invocation_class(invocation)},
             "governance": {
@@ -365,7 +448,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
     problems.extend(validate_vocabulary(root, vocabulary))
     return {
         "status": "FAIL" if problems else ("WARN" if warnings else "PASS"),
-        "metric_version": "1.0",
+        "metric_version": METRIC_VERSION,
         "baseline": BASELINE.as_posix(),
         "skills": skills,
         "modules": modules,
@@ -374,11 +457,63 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
     }
 
 
+def baseline_snapshot(root: Path, captured_from: str) -> dict[str, Any]:
+    result = audit(root, enforce_regression=False)
+    if result["status"] == "FAIL":
+        raise ValueError("cannot advance baseline while governance audit fails: " + "; ".join(result["problems"]))
+    return {
+        "schema_version": "2.0",
+        "baseline_kind": "accepted_regression",
+        "accepted_from": captured_from,
+        "metric_version": METRIC_VERSION,
+        "note": (
+            "Explicitly advanced accepted architecture baseline. LF-normalized UTF-8 bytes and "
+            "ceil(Unicode codepoints/4); estimates are not a tokenizer oracle."
+        ),
+        "skills": {
+            item["skill"]: {
+                key: item["context_cost"][key]
+                for key in (
+                    "catalog_resident_bytes",
+                    "catalog_resident_tokens_estimate",
+                    "activation_bytes",
+                    "activation_tokens_estimate",
+                    "conditional_reference_bytes",
+                    "conditional_reference_tokens_estimate",
+                    "active_total_bytes",
+                    "active_total_tokens_estimate",
+                    "always_loaded_bytes",
+                    "always_loaded_tokens_estimate",
+                )
+            }
+            for item in result["skills"]
+        },
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", nargs="?", choices=("audit", "baseline"), default="audit")
     parser.add_argument("--format", choices=("json", "text"), default="text")
     parser.add_argument("--root", default=str(ROOT), help=argparse.SUPPRESS)
+    parser.add_argument("--captured-from")
+    parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
+    if args.command == "baseline":
+        if not args.write or not args.captured_from:
+            parser.error("baseline requires --write and --captured-from; advancement is never automatic")
+        if not SAFE_BASELINE_ID.fullmatch(args.captured_from):
+            parser.error("--captured-from must be a safe identifier")
+        root = Path(args.root)
+        snapshot = baseline_snapshot(root, args.captured_from)
+        history_path = root / HISTORY / f"{args.captured_from}.json"
+        history_path.parent.mkdir(parents=True, exist_ok=True)
+        if history_path.exists():
+            parser.error(f"historical milestone already exists: {history_path.relative_to(root)}")
+        history_path.write_text(stable_json({**snapshot, "baseline_kind": "historical_milestone"}), encoding="utf-8")
+        (root / BASELINE).write_text(stable_json(snapshot), encoding="utf-8")
+        print(stable_json({"status": "PASS", "baseline": BASELINE.as_posix(), "history": history_path.relative_to(root).as_posix(), "accepted_from": args.captured_from}), end="")
+        return 0
     result = audit(Path(args.root))
     if args.format == "json":
         print(stable_json(result), end="")
@@ -387,7 +522,7 @@ def main() -> int:
         for item in result["skills"]:
             cost = item["context_cost"]
             delta = item["delta_from_baseline"]
-            print(f"{item['skill']}: always={cost['always_loaded_bytes']}B/{cost['always_loaded_tokens_estimate']}t conditional={cost['conditional_bytes']}B pointers={cost['pointer_count']} delta={delta['always_loaded_bytes']}B")
+            print(f"{item['skill']}: catalog={cost['catalog_resident_bytes']}B activation={cost['activation_bytes']}B active_total={cost['active_total_bytes']}B conditional={cost['conditional_reference_bytes']}B pointers={cost['pointer_count']} delta={delta['active_total_bytes']}B")
         if result["problems"]:
             print("problems:")
             for problem in result["problems"]:

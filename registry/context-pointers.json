@@ -1,4 +1,5 @@
 {
+  "owner": "scripts/context_governance.py",
   "schema_version": "1.0",
   "skills": {
     "wuyong-business-knowledge": [
@@ -25,6 +26,9 @@
       {"path": "wuyong-business-map/references/task-type-routing.md", "load_when": "a Business Map request spans multiple intake or generation branches", "role": "task branch routing"},
       {"path": "wuyong-business-map/references/understand-anything-adoption-notes.md", "load_when": "the historical Understand-Anything no-vendor adoption decision is audited", "role": "historical adoption rationale"},
       {"path": "wuyong-business-map/references/context-projection-rules.md", "load_when": "Business Map build or ontology update refreshes the lightweight CONTEXT projection, or explicit projection check is requested", "role": "language-pack projection contract"}
+      ,{"path": "wuyong-business-map/references/knowledge-lifecycle-operations.md", "load_when": "BUILD, MAINTAIN, PROMOTE or PROJECT orchestration is active", "role": "knowledge lifecycle operation contract"}
+      ,{"path": "wuyong-business-map/references/knowledge-candidate-admission.md", "load_when": "a Candidate Pack is created, admitted, superseded, conflicted or converted from Business Knowledge", "role": "candidate and admission contract"}
+      ,{"path": "wuyong-business-map/references/knowledge-freshness-and-pages.md", "load_when": "source freshness, Knowledge Page closure or knowledge coverage is evaluated", "role": "freshness coverage and page contract"}
     ],
     "wuyong-code-map": [
       {"path": "wuyong-code-map/references/README.md", "load_when": "a human requests the Code Map reference index", "role": "reference index"},

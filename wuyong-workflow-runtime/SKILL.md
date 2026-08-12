@@ -65,12 +65,8 @@ threshold_semantics: advisory-recovery-signals
 
 Workflow state、worker result、cache、loop stop 或 checkpoint 都不能替代 Verification Gate。完成仍需真实命令结果、Acceptance 与 Changed File 映射、Scope compliance 和必要的独立 Review。
 
-按需读取：
-
-- `references/runtime-contract.md`：持久化状态、assignment、CAS 和 reconciliation；
-- `references/autonomous-recovery-v2.md`：bounded recovery 与 unknown outcome；
-- `references/wizard-integration.md`：Wizard admission / resume 接口；
-- `references/runner-contract.md`：确定性 runner 与输出边界。
+分支规则只有在对应条件成立时，才按 `../registry/context-pointers.json` 中本 Skill 的
+`load_when` 选择单个 reference；不得启动时 read-all。
 
 验证入口：
 

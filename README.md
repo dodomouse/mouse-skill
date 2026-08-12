@@ -60,7 +60,7 @@ Code Map、Business Map 与 Business Knowledge 保持用户可直接调用；Wor
 
 ## 执行成本合同
 
-Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python3 scripts/context_governance.py --format json` 可得到每个 Skill 的 catalog description、激活 `SKILL.md`、conditional reference、比较 token、baseline delta 与 governance findings；生成 Registry 保存同一投影。Token estimate 只用于比较，不是真实 tokenizer oracle。
+Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python3 scripts/context_governance.py --format json` 可分别得到每个 Skill 的 catalog-resident、activation、conditional-reference、active-total、比较 token、accepted-baseline delta 与 historical milestone delta；生成 Registry 保存兼容投影。Token estimate 只用于比较，不是真实 tokenizer oracle。
 
 Direct Execution 保持零持久化；写任务记录真实 Git baseline，最终由 actual Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的 branch 规则只在 Wizard 指针命中后加载。
 

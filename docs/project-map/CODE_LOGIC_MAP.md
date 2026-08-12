@@ -312,9 +312,18 @@ Business Map。普通 README、单文件 bug、格式化或重构不触发该领
 
 Business Map 的 lightweight CONTEXT 是可重建语言包：仅在 Business Map build/update、ontology/vocabulary 更新或显式 refresh 时，从已选择的 canonical nodes/edges/aliases/conflicts 生成 `projections/CONTEXT.md`。文件头绑定 source manifest/hash/version，`check` 重新计算并逐字比对；stale、人工追加或 unsupported content 阻断。空 Map 不创建投影，CONTEXT 不拥有 claim/source authority。
 
+Business Map 知识生命周期统一为 `BUILD|MAINTAIN|PROMOTE|PROJECT`。强模型把显式建设、任务观察、
+用户输入、Code Map、runtime 或 Business Knowledge research 组织成 Candidate Pack；
+`business_map.py` 只协调 deterministic bootstrap/admission/freshness/projection/validation。Admission
+按 Source→Claim→Identity→Ontology→Dedup→Conflict→Evidence qualification 给出
+`ADMIT|SUPERSEDE|CONFLICT|REVIEW_REQUIRED|REJECT`，禁止 last-write-wins。Source digest 改变只把
+依赖 claim/entity/relation/page/CONTEXT 标 stale/review_required；证据复核后再按同一 admission chain
+恢复 current。Knowledge Page 的自然语言由强模型撰写，manifest 对 claim/source/entity/relation/gap
+做闭包和 digest 校验。
+
 ## Context / Invocation / Prompt Governance
 
-公开 capability 用 `user_entry/model_discoverable/internal_only` 三轴表达 invocation；版本 Registry 只表示 public/installable inventory。`context_governance.py` 从 catalog description、激活 `SKILL.md` 与 pointer manifest 计算 always/conditional bytes 和比较 token，对 baseline 做 delta regression；Context Pointer、Vocabulary、environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由 Skill Maintenance 静态审计。Candidate 不自动删除，authorization/evidence/path/state invariant 受负向 fixture 保护。
+公开 capability 用 `user_entry/model_discoverable/internal_only` 三轴表达 invocation；版本 Registry 只表示 public/installable inventory。`context_governance.py` 分别计算 catalog-resident、activation、conditional 和 active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由静态审计。Candidate 不自动删除，authorization/evidence/path/state invariant 受负向 fixture 保护。
 
 ## Registry、安装与生成
 

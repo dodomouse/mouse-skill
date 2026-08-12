@@ -84,7 +84,7 @@ def run_audit() -> dict[str, Any]:
     warnings: list[str] = []
     if tuple(registry_skill_names) != tuple(PUBLIC_INSTALLABLE_SKILLS):
         problems.append(
-            "DISCOVERABLE_SKILLS must match registry order; "
+            "PUBLIC_INSTALLABLE_SKILLS must match registry order; "
             f"registry {registry_skill_names}; shared set {list(PUBLIC_INSTALLABLE_SKILLS)}"
         )
     if sorted(registry_skill_names) != repo_skill_names:
@@ -106,6 +106,7 @@ def run_audit() -> dict[str, Any]:
         "status": "FAIL" if problems else ("WARN" if warnings else "PASS"),
         "context_governance": context_governance,
         "estimate_note": "This is a repository-side character estimate, not Codex tokenizer output.",
+        "public_installable_skill_count": len(registry_skill_names),
         "discoverable_skill_count": len(registry_skill_names),
         "discoverable_skill_policy": {
             "source_of_truth": "wuyong-skill-versions.md",
@@ -135,7 +136,7 @@ def run_audit() -> dict[str, Any]:
 def print_text(result: dict[str, Any]) -> None:
     print(result["status"])
     for key in (
-        "discoverable_skill_count",
+        "public_installable_skill_count",
         "internal_module_count",
         "total_description_chars",
         "estimated_total_index_chars",

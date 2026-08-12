@@ -100,6 +100,9 @@ Direct Execution 不为了证明收尾而创建 context、artifact、task id、�
 
 ## Canonical implementations
 
+分支规则只有在对应条件成立时，才按 `../registry/context-pointers.json` 中本 Skill 的
+`load_when` 选择单个 reference；不得启动时 read-all。
+
 - Scope Lock: `internal-runtime/scope-lock/`
 - Test evidence discovery: `internal-runtime/test-evidence/`
 - Policy: `internal-modules/wuyong-policy-enforcer/`

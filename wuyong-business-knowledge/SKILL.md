@@ -46,7 +46,7 @@ python3 <skill-root>/scripts/business_knowledge.py run \
 2. `--business-map-root` 最高优先；显式路径无效立即返回 `blocked/business_map_required`，不得搜索替代目录。
 3. 未显式指定时以执行瞬间的 `Path.cwd()` 为搜索根；有效 `<cwd>/.business-map` 优先，否则只在 cwd 内搜索。不得跟随 symlink、junction 或 reparse point；必须裁剪 generated/volatile roots。
 4. 找不到时返回 `blocked/business_map_required`；多个同等候选返回 `blocked/business_map_ambiguous` 和 candidates。不得自动创建或 bootstrap Business Map，也不得开始联网研究。
-5. Business Map 始终只读。研究结论只生成 `reports/business-map-adoption-proposals.jsonl`，不得修改其 source、claim、node、edge 或 verified fact。
+5. Business Map 始终只读。研究结论只生成 `reports/business-map-adoption-proposals.jsonl`，不得修改其 source、claim、node、edge 或 verified fact。需要回流时由 Business Map authority 执行 `business_map.py promote --business-knowledge-root ...`，先转换为 origin=`business_knowledge` 的 Candidate Pack，再 admission；proposal 默认保持 review_required。
 6. 默认输出严格为 `<cwd>/business-knowledge/`。仓库外路径只接受用户明确的 `--output-root`；拒绝 symlink/reparse 越界和 `no_touch`。已有输出只替换 manifest 声明归属的文件，未知用户文件不得覆盖。
 7. 禁止新增 Graph DB、embedding/vector database、GraphRAG、SaaS、Scheduler、复杂 Agent Runtime，禁止复制 Business Map、Code Map 或第二套 Graph 基础设施。Graph 只投影为既有 `wuyong-graph-ir/v1`，不得修改 Graph IR core。
 
@@ -115,6 +115,9 @@ L4 不是“十维全为 2”的自动别名。它还要求专家级版本/时�
 研究和 render 先写完整 staging，完成结构验证后按整批 snapshot 原子发布。manifest 记录 schema、Business Map digest、topic input/entity digests、source version/content digests、owned generated files、research time 和 source freshness。第二次运行只研究 new/changed topic input、stale/refresh-required knowledge、未达 target 的 gap、unresolved conflict 与明确请求的 refresh；保留未被新 evidence 明确 supersede 的 verified knowledge。source version/digest 首次变化必须阻止依赖 Topic 的 L3/L4；后续对相同 version/digest 的 opened evidence 完成复核后才可清除 `refresh_required`。HTML 允许全量重建。失败不得留下新旧混合 data、Graph、Review Pack、search 或 manifest。
 
 ## 交付与验证
+
+分支规则只有在对应条件成立时，才按 `../registry/context-pointers.json` 中本 Skill 的
+`load_when` 选择单个 reference；不得启动时 read-all。
 
 最低验证：
 

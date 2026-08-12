@@ -22,6 +22,17 @@
 
 ## 变更
 
+### 2026-08-12 — Business Map Knowledge Construction Lifecycle
+
+- change_scope:
+  - 修复 conflict claim 支撑 CONTEXT fact 的 admission 漏洞；CONTEXT definition 现在必须 reviewed、current、non-static 且不超过 160 字符。
+  - Context Cost 拆分 catalog/activation/conditional/active-total，accepted regression baseline 与 8c/57d5b14 historical milestones 分离；Context Pointer 增加 registry owner 与 compact reachability gate。
+  - Business Map 1.0 在既有 Skill 内增加 BUILD/MAINTAIN/PROMOTE/PROJECT facade、Knowledge Candidate Pack、唯一 admission、coverage/freshness、Knowledge Page manifest 和 Business Knowledge proposal bridge；公开 Skill 仍为 6、内部 Module 仍为 8。
+- map_impact:
+  - 更新 CODE_STRUCTURE_MAP、CODE_LOGIC_MAP、BUSINESS_FUNCTION_MAP；事实源仍是 registry/schema/source/claim/graph，页面与 CONTEXT 均为 projection。
+- validation:
+  - 见本任务最终报告；未创建 commit。
+
 ### 2026-08-12 — Context Cost / Invocation / Prompt Governance
 
 - change_scope:

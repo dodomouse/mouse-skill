@@ -63,12 +63,12 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.8 | 唯一公开任务生命周期入口；thin contract + conditional references |
+| `wuyong-task-wizard` | 4.8.1 | 唯一公开任务生命周期入口；thin contract + conditional references |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.4 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
-| `wuyong-business-map` | 0.9 | source/claim/ontology、跨域 Graph IR 与 lightweight CONTEXT projection |
-| `wuyong-business-knowledge` | 1.2.0 | 只读消费 Business Map，治理 gap-driven Source→Claim→Synthesis、Review Pack 与离线 Knowledge Article Site |
-| `wuyong-workflow-runtime` | 3.5 | admission 后的持久化、恢复、并发与有界恢复 |
+| `wuyong-code-map` | 1.4.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
+| `wuyong-business-map` | 1.0 | Candidate admission、BUILD/MAINTAIN/PROMOTE/PROJECT、coverage/freshness/pages 与 lightweight CONTEXT |
+| `wuyong-business-knowledge` | 1.2.1 | 只读消费 Business Map，研究 proposal 通过 Candidate Pack 回流 admission |
+| `wuyong-workflow-runtime` | 3.5.1 | admission 后的持久化、恢复、并发与有界恢复 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 

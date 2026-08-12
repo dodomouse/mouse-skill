@@ -10,7 +10,7 @@ Registry、源码、schema 和测试为准。
 成本，而不是用 Skill 教模型如何思考。
 
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、每任务持久化、公开 route
-菜单、自动知识沉淀、PR 创建或任何 force push。
+菜单、无 evidence/admission 的自动知识沉淀、PR 创建或任何 force push。
 
 ## 公开能力（6）
 
@@ -19,7 +19,7 @@ Registry、源码、schema 和测试为准。
 | `F01` | 直接完成普通工程任务 | `wuyong-task-wizard` | Wizard 最小入口 |
 | `F02` | 恢复当前工程已持久化任务 | `wuyong-task-resume` | 仅显式恢复 |
 | `F03` | 建立/查询可复算代码地图 | `wuyong-code-map` | 仅领域意图 |
-| `F04` | 治理业务知识、外部资料和前端业务语义 | `wuyong-business-map` | 仅领域意图 |
+| `F04` | 从空项目建设、增量维护、晋升并投影可追溯 Business Map | `wuyong-business-map` | 显式调用或明确领域意图 |
 | `F05` | 从 Business Map 研究外部领域知识，生成业务正确性 Review Pack 与离线 Knowledge Site | `wuyong-business-knowledge` | 仅显式或明确研究意图 |
 | `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
 
@@ -129,7 +129,13 @@ review-required adoption 与 vendor token 变体均 fail closed；静态候选�
 缺失的最小 source registry、ontology 与 graph manifest；分析请求仍可 proposal。两者只由显式
 调用或领域复合触发词 lazy-load，普通 Direct 不加载。
 
-Business Map 可生成轻量 Agent Language Pack：Domain Vocabulary、Avoid/Aliases、Core Entities、Core Relationships、Important Ambiguities 和 canonical pointers。它只投影已选择且有来源闭包的 Map 事实，保存 source hash 并可检测 stale/人工漂移；空 Map 不生成，详细 source/claim/graph 仍按需查询 Business Map。
+Business Map 同时提供 Explicit Knowledge Construction 与 Incidental Knowledge Promotion：前者从空目录
+bootstrap，经 Candidate→Admission 建立 canonical map；后者把任务观察、用户事实、Code Map/runtime
+evidence 或 Business Knowledge proposal 保存为 Candidate，再安全晋升或保留 Gap/Conflict。MAINTAIN
+只传播 source 变化影响的依赖链；PROJECT 生成 Knowledge Page/index 和轻量 Agent Language Pack。
+CONTEXT 包含 preferred term、reviewed bounded short definition、aliases、Core Entities/Relationships、
+Important Ambiguities 和 canonical pointers；它保存 source hash、检测 stale/人工漂移，空 Map 不生成，
+详细 source/claim/graph 仍按需查询 Business Map。
 
 Business Knowledge 不复制 Business Map 或 Code Map。它把 Project Business Truth（Business Map）
 作为强制只读前置，联网补充 External Domain Knowledge，并以 Source→Claim→Knowledge provenance、

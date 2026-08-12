@@ -98,7 +98,8 @@ residual_risks:
 
 ## 按需读取与验证
 
-需要 schema、扫描、评审、业务映射或项目实例时，读取 `references/图谱模型.md`、`references/扫描阶段.md`、`references/置信度与证据规则.md`、`references/代码评审集成.md`、`references/业务行为映射.md`、`references/项目代码地图实例协议.md`、`references/frontend-source-topology.md`。
+分支规则只有在对应条件成立时，才按 `../registry/context-pointers.json` 中本 Skill 的
+`load_when` 选择单个 reference；不得启动时 read-all。
 
 版本历史与架构叙事统一见 `../README.md` 与 `../WUYONG_SKILL_CLUSTER.md`。
 

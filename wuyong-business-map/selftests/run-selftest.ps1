@@ -50,5 +50,8 @@ Invoke-Python3 (Join-Path $Root "scripts/business_graph_validate.py") --ontology
 Invoke-Python3 (Join-Path $Root "scripts/business_kb_validate.py") --kb-root $Fixture --format json
 Invoke-Python3 (Join-Path $Root "scripts/consolidated_intake_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_context_projection_selftest.py")
+Invoke-Python3 (Join-Path $Root "scripts/business_map_lifecycle_selftest.py")
+Invoke-Python3 (Join-Path $Root "scripts/business_map_cli_e2e_selftest.py")
+Invoke-Python3 (Join-Path $Root "scripts/business_map_acceptance_matrix_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_kb_bootstrap_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_graph_ir_adapter_selftest.py")

@@ -20,6 +20,7 @@ from typing import Any, Iterable, Mapping
 
 from _business_kb_common import (
     config_path,
+    extract_json_from_markdown,
     load_config,
     load_jsonl,
     load_structured,
@@ -48,6 +49,10 @@ VERIFIED_EVIDENCE = {
     "runtime_verified",
     "sourced",
 }
+FACT_SOURCE_EVIDENCE = (VERIFIED_EVIDENCE - {"sourced"}) | {
+    "internal_claim", "official_public_page", "official_public_marketing",
+}
+MAX_SHORT_DEFINITION = 160
 SOURCE_HASH_PATTERN = re.compile(r"^source_digest: (sha256:[0-9a-f]{64})$", re.MULTILINE)
 
 
@@ -157,18 +162,21 @@ def _read_inputs(kb_root: Path, config_file: Path | None = None) -> dict[str, An
         "edges": config_path(kb_root, config, "edges_path", "graph/edges.jsonl"),
         "manifest": config_path(kb_root, config, "graph_manifest_path", "graph/graph-manifest.json"),
     }
+    conflict_path = _safe_path(kb_root, config_path(kb_root, config, "conflict_log_path", "index/conflicts.md"))
     paths: dict[str, Path] = {}
     for name, path in logical_paths.items():
         safe = _safe_path(kb_root, path)
         if not safe.is_file():
             raise ProjectionError(f"canonical {name} file is missing: {safe}")
         paths[name] = safe
+    paths["conflicts"] = conflict_path
 
     nodes, node_errors = load_jsonl(paths["nodes"])
     edges, edge_errors = load_jsonl(paths["edges"])
     claims, claim_errors = load_jsonl(paths["claim_map"])
     sources, source_errors = sources_from_registry(paths["source_registry"])
-    errors = [*node_errors, *edge_errors, *claim_errors, *source_errors]
+    conflicts, conflict_errors = extract_json_from_markdown(conflict_path) if conflict_path.is_file() else ([], [])
+    errors = [*node_errors, *edge_errors, *claim_errors, *source_errors, *conflict_errors]
     if errors:
         raise ProjectionError("invalid Business Map input: " + "; ".join(errors))
     ontology = load_structured(paths["ontology"])
@@ -196,6 +204,7 @@ def _read_inputs(kb_root: Path, config_file: Path | None = None) -> dict[str, An
         "claims": claims,
         "sources": sources,
         "manifest": manifest,
+        "conflicts": conflicts,
     }
     return {
         "kb_root": kb_root,
@@ -210,6 +219,7 @@ def _read_inputs(kb_root: Path, config_file: Path | None = None) -> dict[str, An
         "sources": sources,
         "ontology": ontology,
         "manifest": manifest,
+        "conflicts": conflicts,
         "source_digest": _digest(snapshot),
         "manifest_digest": _digest(manifest),
     }
@@ -252,6 +262,7 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
     if config.get("enabled") is False:
         return {"entities": [], "aliases": [], "avoid": [], "relationships": [], "ambiguities": []}
     source_ids: set[str] = set()
+    fact_source_ids: set[str] = set()
     seen_source_ids: set[str] = set()
     for source in inputs["sources"]:
         source_id = _text(source.get("source_id"))
@@ -263,20 +274,32 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
             and _text(source.get("fetch_status")) not in {"failed", "partial", "unknown"}
         ):
             source_ids.add(source_id)
-    claim_ids: set[str] = set()
+            if _text(source.get("evidence_level")) in FACT_SOURCE_EVIDENCE:
+                fact_source_ids.add(source_id)
+    fact_claim_ids: set[str] = set()
+    ambiguity_claim_ids: set[str] = set()
+    claims_by_id: dict[str, dict[str, Any]] = {}
     seen_claim_ids: set[str] = set()
     for claim in inputs["claims"]:
         claim_id = _text(claim.get("claim_id"))
         if not claim_id or claim_id in seen_claim_ids:
             raise ProjectionError(f"missing or duplicate claim_id: {claim_id!r}")
         seen_claim_ids.add(claim_id)
+        claims_by_id[claim_id] = claim
         claim_sources = _strings(claim.get("source_ids"))
         if (
             _text(claim.get("review_status")) in {"reviewed", "conflict"}
             and claim_sources
             and set(claim_sources) <= source_ids
         ):
-            claim_ids.add(claim_id)
+            ambiguity_claim_ids.add(claim_id)
+        if (
+            _text(claim.get("review_status")) == "reviewed"
+            and _text(claim.get("knowledge_status") or "current") == "current"
+            and claim_sources
+            and set(claim_sources) <= fact_source_ids
+        ):
+            fact_claim_ids.add(claim_id)
     node_types = {_text(item) for item in inputs["ontology"].get("node_types", [])}
     edge_types = {_text(item) for item in inputs["ontology"].get("edge_types", [])}
     nodes_by_id: dict[str, dict[str, Any]] = {}
@@ -312,7 +335,7 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
             raise ProjectionError(f"{node_id}: selected core entity has invalid type {node_type!r}")
         if review != "reviewed" or evidence not in VERIFIED_EVIDENCE:
             raise ProjectionError(f"{node_id}: selected core entity is not reviewed verified business truth")
-        if not _closed_refs(node, source_ids, claim_ids, required=True):
+        if not _closed_refs(node, fact_source_ids, fact_claim_ids, required=True):
             raise ProjectionError(f"{node_id}: selected core entity lacks closed source/claim refs")
         label = _text(node.get("label") or node.get("name"))
         if not label:
@@ -320,11 +343,28 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
         identity = node.get("business_identity")
         identity = identity if isinstance(identity, Mapping) else {}
         canonical_key = _text(identity.get("canonical_key"))
+        glossary = node.get("context_glossary")
+        glossary = glossary if isinstance(glossary, Mapping) else {}
+        definition = _text(glossary.get("short_definition"))
+        definition_claim = _text(glossary.get("claim_id"))
+        if definition:
+            if len(definition) > MAX_SHORT_DEFINITION:
+                raise ProjectionError(f"{node_id}: context short_definition exceeds {MAX_SHORT_DEFINITION} characters")
+            claim = claims_by_id.get(definition_claim, {})
+            if (
+                definition_claim not in fact_claim_ids
+                or definition_claim not in _strings(node.get("claim_ids"))
+                or _text(claim.get("review_status")) != "reviewed"
+            ):
+                raise ProjectionError(f"{node_id}: context short_definition lacks reviewed closed claim")
         row = {
             "id": node_id,
             "type": node_type,
             "label": label,
             "canonical_key": canonical_key,
+            "preferred_term": _text(glossary.get("preferred_term") or label),
+            "short_definition": definition,
+            "definition_claim_id": definition_claim,
             "source_ids": _strings(node.get("source_ids")),
             "claim_ids": _strings(node.get("claim_ids")),
         }
@@ -333,12 +373,14 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
     entities.sort(key=lambda item: (item["label"].casefold(), item["id"]))
 
     aliases: list[dict[str, Any]] = []
+    ambiguity_aliases: list[dict[str, Any]] = []
     avoid: list[dict[str, Any]] = []
     for entity in entities:
         for alias in _alias_rows(selected[entity["id"]]):
             value = _text(alias.get("value"))
             status = _text(alias.get("review_status"))
-            if not value or not _closed_refs(alias, source_ids, claim_ids, required=True):
+            allowed_claim_ids = ambiguity_claim_ids if status == "conflict" else fact_claim_ids
+            if not value or not _closed_refs(alias, source_ids, allowed_claim_ids, required=True):
                 continue
             row = {
                 "value": value,
@@ -352,8 +394,10 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
             }
             if status == "deprecated":
                 avoid.append(row)
-            elif status in {"reviewed", "conflict"}:
+            elif status == "reviewed":
                 aliases.append(row)
+            elif status == "conflict":
+                ambiguity_aliases.append(row)
     alias_key = lambda item: (item["value"].casefold(), item["entity_label"].casefold(), item["entity_id"])
     aliases.sort(key=alias_key)
     avoid.sort(key=alias_key)
@@ -366,7 +410,9 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
         edge_type = _text(edge.get("type") or edge.get("relation"))
         if source not in selected or target not in selected:
             continue
-        if edge_type not in edge_types or not _closed_refs(edge, source_ids, claim_ids, required=True):
+        allowed_claim_ids = ambiguity_claim_ids if edge_type == "identity_conflict" else fact_claim_ids
+        allowed_source_ids = source_ids if edge_type == "identity_conflict" else fact_source_ids
+        if edge_type not in edge_types or not _closed_refs(edge, allowed_source_ids, allowed_claim_ids, required=True):
             continue
         status = _text(edge.get("review_status"))
         row = {
@@ -408,7 +454,7 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
             union(edge["source"], edge["target"])
 
     alias_owners: dict[str, list[dict[str, Any]]] = {}
-    for alias in aliases:
+    for alias in aliases + ambiguity_aliases:
         alias_owners.setdefault(_normalized_term(alias["value"]), []).append(alias)
     ambiguities: list[dict[str, Any]] = []
     for normalized, rows in sorted(alias_owners.items()):
@@ -430,6 +476,23 @@ def build_projection_model(inputs: Mapping[str, Any]) -> dict[str, Any]:
             })
     for edge in conflict_edges:
         ambiguities.append({"kind": "identity_conflict", **edge})
+    for conflict in inputs.get("conflicts", []):
+        entity_ids = _strings(conflict.get("entity_ids"))
+        if conflict.get("status", "open") == "closed" or len(entity_ids) < 2 or not set(entity_ids) <= set(selected):
+            continue
+        claim_refs = _strings(conflict.get("claim_ids") or conflict.get("existing_claim_ids"))
+        candidate_claim = _text(conflict.get("candidate_claim_id"))
+        if candidate_claim:
+            claim_refs.append(candidate_claim)
+        claim_refs = sorted(set(claim_refs))
+        if not claim_refs or not set(claim_refs) <= ambiguity_claim_ids:
+            continue
+        ambiguities.append({
+            "kind": "knowledge_conflict",
+            "conflict_id": _text(conflict.get("conflict_id")),
+            "entity_ids": entity_ids,
+            "entity_labels": sorted((next(item["label"] for item in entities if item["id"] == entity_id) for entity_id in entity_ids), key=str.casefold),
+        })
     ambiguities.sort(
         key=lambda item: (
             item["kind"], _text(item.get("term")).casefold(), _text(item.get("source")), _text(item.get("target"))
@@ -476,7 +539,11 @@ def render_projection(inputs: Mapping[str, Any], model: Mapping[str, Any]) -> st
     ]
     for entity in model["entities"]:
         suffix = f"; key `{_inline(entity['canonical_key'])}`" if entity["canonical_key"] else ""
-        lines.append(f"- `{_inline(entity['label'])}` — `{_inline(entity['type'])}`{suffix}")
+        definition = (
+            f" — {_inline(entity['short_definition'])} (`{_inline(entity['definition_claim_id'])}`)"
+            if entity["short_definition"] else ""
+        )
+        lines.append(f"- `{_inline(entity['preferred_term'])}`{definition}; type `{_inline(entity['type'])}`{suffix}")
     lines.extend(["", "# Avoid / Aliases", ""])
     for alias in model["aliases"]:
         lines.append(
@@ -505,10 +572,14 @@ def render_projection(inputs: Mapping[str, Any], model: Mapping[str, Any]) -> st
             targets = ", ".join(f"`{_inline(value)}`" for value in item["entity_labels"])
             lines.append(f"- `{_inline(item['term'])}` maps to multiple canonical entities: {targets}.")
         else:
-            lines.append(
-                f"- Identity conflict: `{_inline(item['source_label'])}` ↔ "
-                f"`{_inline(item['target_label'])}` (`{_inline(item['id'])}`)."
-            )
+            if item["kind"] == "identity_conflict":
+                lines.append(
+                    f"- Identity conflict: `{_inline(item['source_label'])}` ↔ "
+                    f"`{_inline(item['target_label'])}` (`{_inline(item['id'])}`)."
+                )
+            else:
+                targets = " ↔ ".join(f"`{_inline(value)}`" for value in item["entity_labels"])
+                lines.append(f"- Knowledge conflict: {targets} (`{_inline(item['conflict_id'])}`).")
     lines.extend(["", "# Pointers", ""])
     for label, key in (
         ("Ontology", "ontology"),
@@ -516,6 +587,7 @@ def render_projection(inputs: Mapping[str, Any], model: Mapping[str, Any]) -> st
         ("Relationships", "edges"),
         ("Claims", "claim_map"),
         ("Sources", "source_registry"),
+        ("Conflicts", "conflicts"),
         ("Graph manifest", "manifest"),
     ):
         lines.append(f"- {label}: `{inputs['relative_paths'][key]}`")

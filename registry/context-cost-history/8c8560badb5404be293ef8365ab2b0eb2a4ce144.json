@@ -1,0 +1,14 @@
+{
+  "baseline_kind": "historical_milestone",
+  "captured_from": "8c8560badb5404be293ef8365ab2b0eb2a4ce144",
+  "metric_version": "1.0",
+  "note": "Original pre-governance historical milestone; compatibility fields use the former combined metric.",
+  "skills": {
+    "wuyong-business-knowledge": {"always_loaded_bytes": 12221, "always_loaded_tokens_estimate": 2086, "conditional_bytes": 31624, "conditional_tokens_estimate": 6576},
+    "wuyong-business-map": {"always_loaded_bytes": 9092, "always_loaded_tokens_estimate": 1520, "conditional_bytes": 20048, "conditional_tokens_estimate": 3643},
+    "wuyong-code-map": {"always_loaded_bytes": 7766, "always_loaded_tokens_estimate": 1295, "conditional_bytes": 40875, "conditional_tokens_estimate": 5947},
+    "wuyong-task-resume": {"always_loaded_bytes": 11066, "always_loaded_tokens_estimate": 1750, "conditional_bytes": 0, "conditional_tokens_estimate": 0},
+    "wuyong-task-wizard": {"always_loaded_bytes": 12814, "always_loaded_tokens_estimate": 2052, "conditional_bytes": 1675, "conditional_tokens_estimate": 310},
+    "wuyong-workflow-runtime": {"always_loaded_bytes": 5051, "always_loaded_tokens_estimate": 851, "conditional_bytes": 11976, "conditional_tokens_estimate": 2260}
+  }
+}

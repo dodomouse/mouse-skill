@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Lightweight orchestration facade for Business Map knowledge lifecycle operations."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+from _business_kb_common import JsonArgumentParser, print_result, stable_json
+from business_context_projection import ProjectionError, check as check_context, generate as generate_context
+from business_kb_bootstrap import bootstrap_business_kb
+from business_kb_validate import validate_kb
+from business_knowledge_lifecycle import (
+    PACK_SCHEMA,
+    LifecycleError,
+    _load_state,
+    coverage,
+    digest,
+    maintain,
+    project_pages,
+    promote,
+    validate_lifecycle,
+)
+
+
+def load_pack(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise LifecycleError("candidate pack must be a JSON object")
+    return data
+
+
+def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> dict[str, Any]:
+    proposals_path = root / "reports/business-map-adoption-proposals.jsonl"
+    sources_path = root / "data/sources.jsonl"
+    if not proposals_path.is_file() or not sources_path.is_file():
+        raise LifecycleError("Business Knowledge output lacks proposals or source data")
+    proposals = [json.loads(line) for line in proposals_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    source_rows = [json.loads(line) for line in sources_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    used = sorted({str(item) for row in proposals for item in row.get("source_refs", [])})
+    source_by = {str(row.get("source_id")): row for row in source_rows}
+    sources = []
+    for source_id in used:
+        source = source_by.get(source_id)
+        if source is None:
+            raise LifecycleError(f"Business Knowledge proposal references unknown source {source_id}")
+        sources.append({
+            "source_id": source_id,
+            "title": source.get("title") or source_id,
+            "source_type": source.get("source_type") or "article",
+            "source_scope": source.get("source_scope") or "public",
+            "usage_scope": source.get("usage_scope") or "reference_only",
+            "evidence_level": source.get("evidence_level") or "secondary",
+            "review_status": source.get("review_status") or "review_required",
+            "fetch_status": source.get("fetch_status") or "fetched",
+            "url": source.get("url"),
+            "content_digest": source.get("content_digest"),
+        })
+    claims = []
+    for proposal in sorted(proposals, key=lambda row: str(row.get("proposal_id"))):
+        claims.append({
+            "claim_id": str(proposal.get("proposal_id")),
+            "claim_text": str(proposal.get("proposed_claim") or ""),
+            "claim_type": str(proposal.get("proposal_type") or "concept"),
+            "subject": str(proposal.get("business_map_node_id") or ""),
+            "predicate": "external_research_candidate",
+            "object": str(proposal.get("proposed_claim") or ""),
+            "source_ids": sorted(str(item) for item in proposal.get("source_refs", [])),
+            "review_status": "review_required",
+            "business_verified": False,
+            "proposal_reason": proposal.get("reason"),
+        })
+    material = {"proposals": proposals, "sources": [source_by[item] for item in used]}
+    return {
+        "candidate_pack_id": pack_id or "BKC-" + digest(material).split(":", 1)[1][:16],
+        "schema_version": PACK_SCHEMA,
+        "producer": "wuyong-business-knowledge/adoption-proposals",
+        "created_at": next((str(row.get("created_at")) for row in [*proposals, *source_rows] if row.get("created_at")), "1970-01-01T00:00:00Z"),
+        "scope": {"business_knowledge_root": str(root)},
+        "source_digest": digest(sources),
+        "origin": "business_knowledge",
+        "sources": sources,
+        "claims": claims,
+        "entity_candidates": [],
+        "relationship_candidates": [],
+        "verification_gap_candidates": [],
+        "conflict_candidates": [],
+        "proposed_actions": [{"action": "defer", "target": row.get("proposal_id")} for row in proposals],
+    }
+
+
+def project(kb_root: Path) -> dict[str, Any]:
+    context = generate_context(kb_root)
+    cov = coverage(kb_root)
+    pages = project_pages(kb_root)
+    return {
+        "status": "passed" if pages["status"] == "passed" else "failed",
+        "operation": "PROJECT",
+        "context": context,
+        "coverage_projection": str(kb_root / "index/knowledge-coverage.json"),
+        "coverage": cov,
+        "knowledge_pages": pages,
+    }
+
+
+def validate(kb_root: Path) -> dict[str, Any]:
+    canonical = validate_kb(kb_root)
+    lifecycle = validate_lifecycle(kb_root)
+    try:
+        context = check_context(kb_root)
+    except ProjectionError as exc:
+        context = {"status": "failed", "errors": [str(exc)], "reason": "projection_source_invalid"}
+    statuses = {canonical.get("status"), lifecycle.get("status"), context.get("status")}
+    status = "failed" if "failed" in statuses or "blocked" in statuses else ("partial" if "partial" in statuses else "passed")
+    return {"status": status, "operation": "VALIDATE", "canonical": canonical, "lifecycle": lifecycle, "projection": context}
+
+
+def status(kb_root: Path) -> dict[str, Any]:
+    state = _load_state(kb_root)
+    conflict_rows = []
+    if state["paths"]["conflicts"].exists():
+        from _business_kb_common import extract_json_from_markdown
+        conflict_rows, _ = extract_json_from_markdown(state["paths"]["conflicts"])
+    stale = sum(1 for group in (state["sources"], state["claims"], state["nodes"], state["edges"]) for row in group if row.get("knowledge_freshness") in {"changed", "stale", "unavailable", "superseded"} or row.get("knowledge_status") == "stale")
+    try:
+        projection = check_context(kb_root)
+    except ProjectionError as exc:
+        projection = {"status": "failed", "reason": "canonical_source_stale", "errors": [str(exc)]}
+    cov = coverage(kb_root, write=False)
+    return {
+        "status": "passed",
+        "operation": "STATUS",
+        "knowledge_root": str(kb_root.resolve()),
+        "source_count": len(state["sources"]),
+        "claim_count": len(state["claims"]),
+        "entity_count": len(state["nodes"]),
+        "relationship_count": len(state["edges"]),
+        "gap_count": sum(1 for row in state["gaps"] if row.get("status") != "closed"),
+        "conflict_count": sum(1 for row in conflict_rows if row.get("status") != "closed"),
+        "stale_count": stale,
+        "projection_freshness": "current" if projection.get("status") == "passed" else "stale",
+        "projection": projection,
+        "coverage": cov,
+    }
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = JsonArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="operation", required=True)
+    for name in ("status", "project", "validate"):
+        current = sub.add_parser(name)
+        current.add_argument("--kb-root", required=True, type=Path)
+        current.add_argument("--format", choices=("json",), default="json")
+    promote_parser = sub.add_parser("promote")
+    promote_parser.add_argument("--kb-root", required=True, type=Path)
+    promote_input = promote_parser.add_mutually_exclusive_group(required=True)
+    promote_input.add_argument("--candidate-pack", type=Path)
+    promote_input.add_argument("--business-knowledge-root", type=Path)
+    promote_parser.add_argument("--write-candidate-pack", type=Path)
+    promote_parser.add_argument("--format", choices=("json",), default="json")
+    maintain_parser = sub.add_parser("maintain")
+    maintain_parser.add_argument("--kb-root", required=True, type=Path)
+    maintain_parser.add_argument("--source-state", required=True, type=Path)
+    maintain_parser.add_argument("--format", choices=("json",), default="json")
+    build = sub.add_parser("build")
+    build.add_argument("--repository-root", required=True, type=Path)
+    build.add_argument("--kb-root", type=Path)
+    build.add_argument("--candidate-pack", required=True, type=Path)
+    build.add_argument("--format", choices=("json",), default="json")
+    return parser
+
+
+def main(argv: Iterable[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.operation == "build":
+            boot = bootstrap_business_kb(args.repository_root, args.kb_root)
+            root = Path(str(boot["target_kb_root"]))
+            admitted = promote(root, load_pack(args.candidate_pack))
+            projected = project(root)
+            checked = validate(root)
+            result = {"status": checked["status"], "operation": "BUILD", "bootstrap": boot, "admission": admitted, "projection": projected, "validation": checked}
+        elif args.operation == "promote":
+            pack = load_pack(args.candidate_pack) if args.candidate_pack else business_knowledge_candidate(args.business_knowledge_root)
+            if args.write_candidate_pack:
+                args.write_candidate_pack.parent.mkdir(parents=True, exist_ok=True)
+                args.write_candidate_pack.write_text(stable_json(pack), encoding="utf-8")
+            result = promote(args.kb_root, pack)
+        elif args.operation == "maintain":
+            result = maintain(args.kb_root, json.loads(args.source_state.read_text(encoding="utf-8")))
+        elif args.operation == "project":
+            result = project(args.kb_root)
+        elif args.operation == "validate":
+            result = validate(args.kb_root)
+        else:
+            result = status(args.kb_root)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        result = {"status": "blocked", "operation": args.operation.upper(), "errors": [str(exc)]}
+    return print_result(result)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

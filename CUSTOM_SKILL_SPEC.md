@@ -234,12 +234,14 @@ Invocation 使用三个独立布尔字段，不用 `discoverable` 一个词混�
 ```
 
 - `user_entry`：用户可以显式调用；公开安装不等同于 model discovery。
-- `model_discoverable`：宿主可以通过 description 隐式发现；description 计入 catalog always-loaded cost。
+- `model_discoverable`：宿主可以通过 description 隐式发现；description 计入 `catalog_resident_cost`。
 - `internal_only`：只能由 Wizard branch lazy-load；与前两项互斥。
 
-Context Cost 使用 `scripts/context_governance.py` 从真实文件计算：LF-normalized UTF-8 bytes、`ceil(Unicode codepoints/4)` 比较 token、catalog description、激活后的 `SKILL.md`、conditional references、pointer 数、重复 instruction、environment-cache candidate 和 native-overlap candidate。Token estimate 不是模型 tokenizer oracle。回归与 `registry/context-cost-baseline.json` 比 delta，不用武断的全局硬 token 上限。
+Context Cost 使用 `scripts/context_governance.py` 从真实文件计算：LF-normalized UTF-8 bytes、`ceil(Unicode codepoints/4)` 比较 token，并分别报告 model-discovery description 的 `catalog_resident_cost`、激活后 `SKILL.md` 的 `activation_cost`、按需 references 的 `conditional_context_cost` 和前两者之和 `active_total_cost`。兼容 `always_loaded_*` 只是 deprecated derived projection，不表示相同生命周期。Token estimate 不是 tokenizer oracle。
 
-Context Pointer 必须在 `registry/context-pointers.json` 声明 `path`、`load_when` 和 `role`；只有 branch 命中时加载。Validator 阻断 missing、orphan、空 condition/role、循环依赖和启动时 read-all references。正文只保留所有路径共同需要的 orchestration；branch-specific 协议进入 pointer 后的 reference。
+`registry/context-cost-baseline.json` 只保存显式接受的最新 regression baseline；CI 比较 current → accepted。历史 milestone 保存于 `registry/context-cost-history/`，只用于报告。推进 baseline 必须显式运行 `context_governance.py baseline --write --captured-from ...`，不得由普通检查自动刷新；不用武断的全局硬 token 上限。
+
+Context Pointer registry 必须声明 canonical `owner`，每项声明 `path`、`load_when` 和 `role`；只有 branch 命中时加载。拥有 conditional references 的 Skill 正文只需一个 compact canonical pointer，按 manifest 的 `load_when` 选择，不逐项复制菜单。Validator 阻断 missing、orphan、空 condition/role、循环依赖、不可达 manifest 和启动时 read-all references。
 
 Vocabulary 只登记跨文件反复出现且能压缩规则的术语。`registry/vocabulary.json` 为 term、canonical definition、owner、alias/avoid/status 的事实源；其他文件使用 leading word + owner pointer，不复制长定义。优先使用模型已有稳定术语，避免为低频自造词支付解释成本。
 

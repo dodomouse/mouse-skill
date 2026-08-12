@@ -107,6 +107,7 @@ edge_types:
         _write(root / "graph/claim-source-map.jsonl", "")
         _write(root / "graph/nodes.jsonl", "")
         _write(root / "graph/edges.jsonl", "")
+        _write(root / "index/conflicts.md", "# Conflicts\n")
         return [], [], [], []
 
     sources = [_source("SRC-IDENTITY"), _source("SRC-SECONDARY")]
@@ -117,6 +118,7 @@ edge_types:
         _claim("CLM-REL", "Account A owns Account B"),
         _claim("CLM-CONFLICT", "Client has an explicit identity conflict"),
     ]
+    claims[-1]["review_status"] = "conflict"
     common = {
         "type": "BusinessObject",
         "review_status": "reviewed",
@@ -130,6 +132,11 @@ edge_types:
             "label": "Customer Account",
             "summary": "UNSUPPORTED SUMMARY SENTINEL MUST NOT APPEAR",
             "claim_ids": ["CLM-ACCOUNT-A"],
+            "context_glossary": {
+                "preferred_term": "Customer Account",
+                "short_definition": "The canonical customer-facing account.",
+                "claim_id": "CLM-ACCOUNT-A",
+            },
             "business_identity": {
                 "canonical_key": "customer-account",
                 "aliases": [
@@ -203,6 +210,15 @@ edge_types:
             "claim_ids": ["CLM-REL"],
         },
         {
+            "id": "EDGE-CONFLICT-CANNOT-SUPPORT-FACT",
+            "source": "BUS-ACCOUNT-B",
+            "target": "BUS-ACCOUNT-A",
+            "type": "owns",
+            "review_status": "reviewed",
+            "source_ids": ["SRC-IDENTITY"],
+            "claim_ids": ["CLM-CONFLICT"],
+        },
+        {
             "id": "EDGE-CONFLICT",
             "source": "BUS-ACCOUNT-A",
             "target": "BUS-ACCOUNT-B",
@@ -216,6 +232,17 @@ edge_types:
     _write(root / "graph/claim-source-map.jsonl", _jsonl(claims))
     _write(root / "graph/nodes.jsonl", _jsonl(nodes))
     _write(root / "graph/edges.jsonl", _jsonl(edges))
+    _write(
+        root / "index/conflicts.md",
+        "# Conflicts\n\n```json\n"
+        + json.dumps([{
+            "conflict_id": "CONFLICT-KNOWLEDGE",
+            "entity_ids": ["BUS-ACCOUNT-A", "BUS-ACCOUNT-B"],
+            "candidate_claim_id": "CLM-CONFLICT",
+            "status": "open",
+        }], ensure_ascii=False, indent=2, sort_keys=True)
+        + "\n```\n",
+    )
     return sources, claims, nodes, edges
 
 
@@ -250,15 +277,50 @@ def main() -> int:
         original = output.read_text(encoding="utf-8")
         assert "GENERATED PROJECTION" in original
         assert "SOURCE OF TRUTH: Business Map" in original
-        assert "`Client` → `Billing Account`" in original
+        assert "`Client` → `Billing Account`" not in original
+        assert "`Client` → `Customer Account`" in original
         assert "Avoid `Legacy Client`; use `Customer Account`" in original
         assert "maps to multiple canonical entities" in original
         assert "`Historical Client` maps to multiple" not in original
         assert "Identity conflict:" in original
+        assert "Knowledge conflict:" in original
+        assert "The canonical customer-facing account." in original
+        assert "EDGE-CONFLICT-CANNOT-SUPPORT-FACT" not in original
         assert "UNSUPPORTED CLAIM SENTINEL" not in original
         assert "UNSUPPORTED SUMMARY SENTINEL" not in original
         assert "UNSUPPORTED ALIAS SENTINEL" not in original
         assert projection.check(business_map)["status"] == "passed"
+
+        conflict_only_nodes = [dict(item) for item in nodes]
+        conflict_only_nodes[0] = {**conflict_only_nodes[0], "claim_ids": ["CLM-CONFLICT"]}
+        _write(business_map / "graph/nodes.jsonl", _jsonl(conflict_only_nodes))
+        try:
+            projection.generate(business_map)
+        except projection.ProjectionError as exc:
+            assert "lacks closed source/claim refs" in str(exc)
+        else:
+            raise AssertionError("conflict claim must not support a Core Entity fact")
+        _write(business_map / "graph/nodes.jsonl", _jsonl(nodes))
+
+        long_definition_nodes = [dict(item) for item in nodes]
+        long_definition_nodes[0] = {**long_definition_nodes[0], "context_glossary": {**long_definition_nodes[0]["context_glossary"], "short_definition": "x" * 161}}
+        _write(business_map / "graph/nodes.jsonl", _jsonl(long_definition_nodes))
+        try:
+            projection.generate(business_map)
+        except projection.ProjectionError as exc:
+            assert "short_definition exceeds" in str(exc)
+        else:
+            raise AssertionError("unbounded context short definition must be blocked")
+        conflict_definition_nodes = [dict(item) for item in nodes]
+        conflict_definition_nodes[0] = {**conflict_definition_nodes[0], "context_glossary": {**conflict_definition_nodes[0]["context_glossary"], "claim_id": "CLM-CONFLICT"}}
+        _write(business_map / "graph/nodes.jsonl", _jsonl(conflict_definition_nodes))
+        try:
+            projection.generate(business_map)
+        except projection.ProjectionError as exc:
+            assert "short_definition lacks reviewed closed claim" in str(exc)
+        else:
+            raise AssertionError("conflict claim must not support a short definition")
+        _write(business_map / "graph/nodes.jsonl", _jsonl(nodes))
 
         _write(business_map / "sources/source-registry.yml", _sources_yaml(list(reversed(sources))))
         _write(business_map / "graph/claim-source-map.jsonl", _jsonl(list(reversed(claims))))
@@ -299,6 +361,8 @@ node_types:
         "status": "passed",
         "checks": [
             "missing-map", "empty-map", "valid-map", "aliases", "ambiguity",
+            "conflict-entity-guard", "conflict-relationship-guard", "conflict-ambiguity",
+            "short-definition-reviewed-closed-bounded",
             "unsupported-claim", "deterministic-order", "stale", "regenerate", "manual-drift",
         ],
     }, sort_keys=True))

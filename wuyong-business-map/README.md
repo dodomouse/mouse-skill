@@ -1,6 +1,6 @@
 ﻿# wuyong-business-map
 
-`wuyong-business-map` 是一个根级业务地图 / 业务知识图谱 skill，用于联网检索公开业务资料，并治理任意业务知识库的 source registry、claim-source 映射、ontology、知识页面、知识图谱、验证缺口、外部对象公开资料边界、证据转译和文档生成规则。
+`wuyong-business-map` 是项目 Business Map 的唯一 admission/write authority。它同时支持显式知识库建设和日常任务中的知识晋升，并治理 source、claim、ontology、entity、relationship、Knowledge Page、CONTEXT、freshness 与验证缺口。
 
 它不绑定具体行业、产品、仓库、客户、公司或知识库路径。目标知识库的正文格式可以是 HTML、Markdown 或混合格式；结构化产物可以使用 JSON、JSONL、YAML、CSV 或 SQLite，并由目标知识库配置决定。
 
@@ -46,6 +46,24 @@ Bootstrap 固定创建 14 个 canonical 空结构/manifest/index 文件，逐文
 使用 $wuyong-task-wizard，任务：基于目标知识库生成一份内部培训文档草稿，要求列出 source_id 和 claim_id。
 ```
 
+## Knowledge Construction Lifecycle
+
+`BUILD|MAINTAIN|PROMOTE|PROJECT` 是本 Skill 的 operation，不是新增 Skill。强模型负责从资料生成
+`Knowledge Candidate Pack`，`scripts/business_map.py` 只编排 bootstrap、admission、增量 freshness、
+projection 与 validation：
+
+```bash
+python3 wuyong-business-map/scripts/business_map.py build --repository-root . --candidate-pack candidate.json --format json
+python3 wuyong-business-map/scripts/business_map.py promote --kb-root .business-map --candidate-pack candidate.json --format json
+python3 wuyong-business-map/scripts/business_map.py maintain --kb-root .business-map --source-state source-state.json --format json
+python3 wuyong-business-map/scripts/business_map.py project --kb-root .business-map --format json
+```
+
+Candidate 不是事实。只有 Business Map admission 可以给出
+`ADMIT|SUPERSEDE|CONFLICT|REVIEW_REQUIRED|REJECT` 并修改 canonical artifacts。Business Knowledge
+保持 read-only，只把 research proposal 转成 Candidate Pack；Code Map 静态证据不能自行升级为业务或
+运行事实。Knowledge Page 与 lightweight CONTEXT 都是绑定 claim/source digest 的 projection。
+
 ## 最低验证命令
 
 ```bash
@@ -83,10 +101,7 @@ ontology 继续是事实与类型 authority。
 - legacy node/edge 的未知字段保留在 adapter extension，支持稳定 round-trip；
 - 不因 alias 文本相同、latest timestamp 或单条静态代码候选自动合并 identity。
 
-## 后续版本计划
+## 仍可扩展的适配
 
-- 增加更严格的目标知识库配置 schema。
-- 增加 SQLite graph / claim adapter proposal。
-- 增加 guided tour 草案生成器。
-- 增加 public/internal 文档生成 dry-run 对比。
-- 增加 graph manifest 新鲜度和增量变更检查。
+SQLite graph/claim、guided tour 和 public/internal 文档 dry-run 仍属于未来 adapter/projection；它们
+不得改变 Source→Candidate→Admission→Canonical Knowledge 的 authority chain。

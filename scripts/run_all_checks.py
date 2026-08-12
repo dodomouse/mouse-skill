@@ -574,6 +574,10 @@ ARCHITECTURE_PROJECTION_CHECK = (
     "architecture-projection-check",
     [sys.executable, "scripts/build_architecture_projections.py", "--check"],
 )
+ARCHITECTURE_PROJECTION_SELFTEST = (
+    "architecture-projection-selftest",
+    [sys.executable, "scripts/run_architecture_projection_selftest.py"],
+)
 INTERNAL_MODULE_ROUTING_SELFTEST = (
     "internal-module-routing-selftest",
     [sys.executable, "scripts/run_internal_module_routing_selftest.py"],
@@ -1997,6 +2001,7 @@ CORE_REGISTRY_CHECKS: tuple[CheckLike, ...] = (
     DISCOVERABLE_SKILL_SOURCE_SELFTEST,
     WRITER_SYSTEM_MIGRATION_SELFTEST,
     SKILL_MAP_CONSISTENCY_SELFTEST,
+    ARCHITECTURE_PROJECTION_SELFTEST,
     ARCHITECTURE_PROJECTION_CHECK,
 )
 
