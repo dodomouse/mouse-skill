@@ -167,8 +167,8 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         user_text="分析登录问题，检查 API、service、数据库访问和对应测试。",
         real_subagent_available=True,
     )
-    if direct_parallel.get("parallelization_preference") != "adaptive-safe-overlap":
-        problems.append("direct delegation did not select safe-overlap parallelism")
+    if direct_parallel.get("parallelization_preference") != "opportunistic-safe-fanout":
+        problems.append("direct delegation did not select opportunistic fan-out")
     if direct_parallel.get("direct_temporary_delegation") is not True:
         problems.append("direct delegation was not exposed as temporary")
     if direct_parallel.get("workflow_control_required") is not False:

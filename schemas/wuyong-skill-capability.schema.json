@@ -756,6 +756,49 @@
         "delegation": {
           "additionalProperties": false,
           "properties": {
+            "assistive_fanout": {
+              "additionalProperties": false,
+              "properties": {
+                "blocking_only_when": {
+                  "const": "result_required_to_define_next_action",
+                  "type": "string"
+                },
+                "default_action": {
+                  "const": "spawn_temporary_subagent_by_default",
+                  "type": "string"
+                },
+                "enabled": {
+                  "const": true,
+                  "type": "boolean"
+                },
+                "failure_effect_when_noncritical": {
+                  "const": "delegation_degraded_task_continues",
+                  "type": "string"
+                },
+                "minimum_useful_opportunities": {
+                  "const": 1,
+                  "type": "integer"
+                },
+                "read_only_default": {
+                  "const": "non_blocking_parallel",
+                  "type": "string"
+                },
+                "trivial_task_action": {
+                  "const": "single_agent_preferred",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "enabled",
+                "minimum_useful_opportunities",
+                "default_action",
+                "read_only_default",
+                "blocking_only_when",
+                "failure_effect_when_noncritical",
+                "trivial_task_action"
+              ],
+              "type": "object"
+            },
             "block_only_when": {
               "const": "real_parallel_required",
               "type": "string"
@@ -782,42 +825,61 @@
               "const": "single_agent_fallback",
               "type": "string"
             },
+            "host_unknown_default": {
+              "const": "attempt_one_lightweight_spawn",
+              "type": "string"
+            },
             "policy": {
-              "const": "adaptive-safe-overlap",
+              "const": "opportunistic-safe-fanout",
               "type": "string"
             },
             "direct_temporary_delegation": {
               "const": true,
               "type": "boolean"
             },
-            "parallel_when": {
-              "items": {
-                "enum": [
-                  "safe_temporal_overlap",
-                  "no_shared_write_state",
-                  "no_path_conflict",
-                  "ready_dependency_edges"
-                ],
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array",
-              "uniqueItems": true
-            },
             "parallelism_objective": {
               "const": "minimize_wall_clock_time",
               "type": "string"
             },
-            "ready_now_analysis_required": {
+            "parallel_opportunity_discovery_required": {
               "const": true,
               "type": "boolean"
             },
+            "parallel_writers": {
+              "additionalProperties": false,
+              "properties": {
+                "conflict_action": {
+                  "const": "serialize_conflicting_writers_only",
+                  "type": "string"
+                },
+                "enabled": {
+                  "const": true,
+                  "type": "boolean"
+                },
+                "parallel_condition": {
+                  "const": "disjoint_concrete_write_scope",
+                  "type": "string"
+                },
+                "read_only_helpers_continue_on_conflict": {
+                  "const": true,
+                  "type": "boolean"
+                },
+                "write_scope_required": {
+                  "const": true,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "enabled",
+                "write_scope_required",
+                "parallel_condition",
+                "conflict_action",
+                "read_only_helpers_continue_on_conflict"
+              ],
+              "type": "object"
+            },
             "route_delegation_decision": {
               "const": "eligibility_and_host_allowance_only",
-              "type": "string"
-            },
-            "safe_ready_ge_2_action": {
-              "const": "spawn_temporary_subagents_by_default",
               "type": "string"
             },
             "required_identity": {
@@ -857,15 +919,16 @@
             "active_delegation_evidence",
             "host_capability_states",
             "policy",
-            "ready_now_analysis_required",
+            "parallel_opportunity_discovery_required",
             "route_delegation_decision",
-            "safe_ready_ge_2_action",
-            "parallel_when",
+            "assistive_fanout",
+            "parallel_writers",
             "serialize_only_when",
             "direct_temporary_delegation",
             "temporary_delegation_requires_workflow",
             "required_identity",
             "host_unavailable_default",
+            "host_unknown_default",
             "block_only_when"
           ],
           "type": "object"
@@ -880,7 +943,8 @@
               "enum": [
                 "single-agent",
                 "adaptive-safe-overlap",
-                "parallel-independent"
+                "parallel-independent",
+                "opportunistic-safe-fanout"
               ],
               "type": "string"
             },

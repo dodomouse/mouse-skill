@@ -55,18 +55,17 @@ touched-scope Code Map sync 和 material Business Map admission；无 material k
 full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
 workspace observation；普通本地任务用户交互仍为 0。
 
-普通非 trivial Direct 工程任务默认采用 `adaptive-safe-overlap`，不要求用户说出“中型任务”“跨模块”
+普通非 trivial Direct 工程任务默认采用 `opportunistic-safe-fanout`，不要求用户说出“中型任务”“跨模块”
 或“多 Agent”。Scope Kernel 后由强模型原生发现 implementation path、上下游依赖、tests、frontend/
-backend/native、Map 子图与 impact 中可同时开始的方向；宿主可委派时 temporary subagents 分片调查，
-不可委派时自动回退单 Agent，能力未知时保持 host-dependent 而不降级 policy。不同写路径及无资源冲突
-验证可并行；共享写路径和真实依赖边串行。只有高置信单行 typo、简单文档/配置值替换等 trivial 任务
+backend/native、Map 子图与 impact 中可同时开始的方向；只要有一个有价值的 safe-overlap 辅助工作就
+尽早启动 helper。宿主不可委派时自动回退单 Agent，能力未知时可尝试一次轻量 spawn。不同写路径及无资源冲突
+验证可并行；共享写冲突只串行相关 writer，readonly helper 继续。只有高置信单行 typo 等 trivial 任务
 强制单 Agent。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
 inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行门禁。
 
-当 Host available 且原生 ready-now decision 给出两个以上有意义、安全重叠、无共享写/资源冲突的
-work 时，用户可预期 Wizard 默认请求 temporary subagents，而非仅“考虑”并行；只有 trivial work、
-真实依赖或冲突、Host 容量不足、或委派/context-transfer 开销明显超过预期收益时回退。当前任务内存
-可区分 ready-now decision、spawn requested、spawn observed 与 native verified activation，并给出确定的
+当 Host available 且发现至少一个有意义、安全重叠的辅助机会时，用户可预期 Wizard 默认请求 temporary
+subagent，而非等待两个正式 work units；只有 trivial、无有用机会、本质串行、Host 容量不足或委派开销
+明显超过收益时回退。当前任务内存可区分 opportunity decision、spawn requested、spawn observed 与 native verified activation，并给出确定的
 fallback reason；caller interval 不会升级为 native verified。重复 discovery 可归因到 assignment 与真实
 worker identity。实际 overlap 只报告并发效率，真实 wall-clock speedup 仍要求同类 single/parallel A/B。
 

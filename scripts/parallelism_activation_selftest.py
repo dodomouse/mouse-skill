@@ -13,6 +13,7 @@ from parallelism_activation_contract import (
     ActivationContractError,
     build_activation_telemetry,
     build_parallel_decision as _build_parallel_decision,
+    compose_delegation_outcome,
     project_host_delegation,
     validate_assignment_context,
 )
@@ -30,14 +31,22 @@ def build_parallel_decision(**kwargs: object) -> dict[str, object]:
     )
 
 
-def _ready_item(identifier: str, scope: str, weight: str = "medium") -> dict[str, object]:
+def _opportunity(
+    identifier: str,
+    scope: str,
+    weight: str = "medium",
+    *,
+    write_scope: list[str] | None = None,
+    blocking_dependency: bool = False,
+) -> dict[str, object]:
     return {
         "id": identifier,
         "goal": f"inspect {scope}",
         "read_scope": [scope],
-        "write_scope": [],
+        "write_scope": write_scope or [],
         "depends_on": [],
         "estimated_weight": weight,
+        "blocking_dependency": blocking_dependency,
     }
 
 
@@ -51,7 +60,7 @@ def load_route_engine() -> ModuleType:
     return module
 
 
-def _assert_adaptive(
+def _assert_opportunistic(
     route: dict[str, object],
     host_status: str,
     *,
@@ -63,13 +72,13 @@ def _assert_adaptive(
     assert isinstance(parallelism, dict), route
     assert isinstance(host, dict), route
     assert isinstance(execution, dict), route
-    assert parallelism["policy"] == "adaptive-safe-overlap", route
+    assert parallelism["policy"] == "opportunistic-safe-fanout", route
     assert parallelism["trivial_override"] is False, route
     assert host["status"] == host_status, route
     assert execution["temporary_delegation_eligible"] is True, route
     assert execution["temporary_delegation_allowed"] is delegation_allowed, route
     assert execution["temporary_delegation_active"] is False, route
-    assert execution["ready_now_analysis_required"] is True, route
+    assert execution["parallel_opportunity_discovery_required"] is True, route
 
 
 def main() -> int:
@@ -86,7 +95,27 @@ def main() -> int:
         for text in implicit_cases
     ]
     for route in implicit_routes:
-        _assert_adaptive(route, "available", delegation_allowed=True)
+        _assert_opportunistic(route, "available", delegation_allowed=True)
+
+    pagination = route_engine.decide_route(
+        user_text="修复 API pagination bug",
+        real_subagent_available=True,
+        useful_parallel_opportunities=1,
+    )
+    assert pagination["execution"]["mode"] == "spawn-assistive-by-default"
+    race = route_engine.decide_route(
+        user_text="修复这个 state machine 的 race condition",
+        real_subagent_available=True,
+        useful_parallel_opportunities=1,
+    )
+    assert race["execution"]["mode"] == "spawn-assistive-by-default"
+    many_helpers = route_engine.decide_route(
+        user_text="调查跨模块兼容性问题",
+        real_subagent_available=True,
+        useful_parallel_opportunities=5,
+    )
+    assert many_helpers["execution_mode"] == "direct-execution"
+    assert many_helpers["temporary_delegation_requires_workflow"] is False
 
     trivial = route_engine.decide_route(
         user_text="修改 README 一个错别字。", real_subagent_available=True
@@ -99,15 +128,20 @@ def main() -> int:
     unavailable = route_engine.decide_route(
         user_text=implicit_cases[1], real_subagent_available=False
     )
-    _assert_adaptive(unavailable, "unavailable", delegation_allowed=False)
+    _assert_opportunistic(unavailable, "unavailable", delegation_allowed=False)
     assert unavailable["execution"]["mode"] == "single-agent-fallback", unavailable
     assert unavailable["execution"]["temporary_delegation_active"] is False, unavailable
 
     unknown = route_engine.decide_route(user_text=implicit_cases[2])
-    _assert_adaptive(unknown, "unknown", delegation_allowed=False)
-    assert unknown["execution"]["mode"] == "host-dependent", unknown
+    _assert_opportunistic(unknown, "unknown", delegation_allowed=True)
+    assert unknown["execution"]["mode"] == "opportunity-discovery", unknown
     assert unknown["execution"]["temporary_delegation_active"] is False, unknown
     assert unknown["execution"]["capability_dependent"] is True, unknown
+    unknown_with_opportunity = route_engine.decide_route(
+        user_text=implicit_cases[2], useful_parallel_opportunities=1
+    )
+    assert unknown_with_opportunity["execution"]["mode"] == "lightweight-spawn-probe"
+    assert unknown_with_opportunity["execution"]["lightweight_spawn_attempt_allowed"] is True
 
     assert project_host_delegation(True)["status"] == "available"
     assert project_host_delegation(False)["status"] == "unavailable"
@@ -115,70 +149,95 @@ def main() -> int:
     assert project_host_delegation({"available": True})["status"] == "available"
 
     spawn_decision = build_parallel_decision(
-        ready_now=[_ready_item("api", "src/api"), _ready_item("tests", "tests")],
+        parallel_opportunities=[
+            _opportunity("api", "src/api"),
+            _opportunity("tests", "tests"),
+        ],
         host_delegation={"status": "available", "source": "host-contract-fixture"},
         host_useful_capacity=3,
     )
     assert spawn_decision["decision"] == {
         "spawn_requested": True,
         "requested_agent_count": 2,
-        "reason": "default-spawn-for-safe-meaningful-overlap",
+        "requested_opportunity_ids": ["api", "tests"],
+        "lightweight_host_probe": False,
+        "reason": "default-spawn-for-useful-safe-overlap",
         "fallback_reason": None,
     }, spawn_decision
     assert spawn_decision["ephemeral"] is True
     assert spawn_decision["scope_kernel_digest"] == SCOPE_KERNEL_DIGEST
     assert str(spawn_decision["decision_digest"]).startswith("sha256:")
 
-    one_ready = build_parallel_decision(
-        ready_now=[_ready_item("api", "src/api")], host_delegation=True
+    one_opportunity = build_parallel_decision(
+        parallel_opportunities=[_opportunity("test-scout", "tests")],
+        host_delegation=True,
     )
-    assert one_ready["decision"]["spawn_requested"] is False
-    assert one_ready["decision"]["fallback_reason"] == "one_ready_work"
+    assert one_opportunity["decision"]["spawn_requested"] is True
+    assert one_opportunity["decision"]["requested_agent_count"] == 1
+    assert one_opportunity["decision"]["requested_opportunity_ids"] == ["test-scout"]
     unavailable_decision = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"], host_delegation=False
+        parallel_opportunities=spawn_decision["parallel_opportunities"],
+        host_delegation=False,
     )
     assert unavailable_decision["decision"]["fallback_reason"] == "host_unavailable"
     assert unavailable_decision["host"]["useful_capacity"] == 0
     unknown_decision = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"], host_delegation=None
+        parallel_opportunities=spawn_decision["parallel_opportunities"],
+        host_delegation=None,
     )
-    assert unknown_decision["decision"]["fallback_reason"] == "host_unknown"
+    assert unknown_decision["decision"]["spawn_requested"] is True
+    assert unknown_decision["decision"]["lightweight_host_probe"] is True
+    assert unknown_decision["decision"]["requested_agent_count"] == 1
     assert unknown_decision["host"]["useful_capacity"] is None
     conflict_decision = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"],
+        parallel_opportunities=[
+            _opportunity("writer-a", "src", write_scope=["src/shared.py"]),
+            _opportunity("writer-b", "src", write_scope=["src/shared.py"]),
+            _opportunity("reviewer", "src/shared.py"),
+        ],
         host_delegation=True,
-        shared_write_conflict=True,
     )
-    assert conflict_decision["decision"]["fallback_reason"] == "shared_write_conflict"
+    assert conflict_decision["decision"]["requested_opportunity_ids"] == ["reviewer"]
+    assert conflict_decision["parallel_writers"]["serialized_conflict_groups"] == [
+        ["writer-a", "writer-b"]
+    ]
     dependency_decision = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"],
+        parallel_opportunities=[
+            _opportunity(
+                "protocol-result", "spec", blocking_dependency=True
+            ),
+            _opportunity("test-scout", "tests"),
+        ],
         host_delegation=True,
-        dependency_serialization=True,
     )
-    assert dependency_decision["decision"]["fallback_reason"] == "dependency_serialization"
+    assert dependency_decision["decision"]["requested_opportunity_ids"] == ["test-scout"]
+    assert dependency_decision["assistive_fanout"]["blocking_dependency_ids"] == [
+        "protocol-result"
+    ]
     resource_decision = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"],
+        parallel_opportunities=[
+            _opportunity("writer", "device", write_scope=["device/port"])
+        ],
         host_delegation=True,
         resource_conflict=True,
     )
     assert resource_decision["decision"]["fallback_reason"] == "resource_conflict"
     overhead_decision = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"],
+        parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation=True,
         spawn_overhead_not_worth_it=True,
     )
     assert overhead_decision["decision"]["fallback_reason"] == "spawn_overhead_not_worth_it"
     capacity_one = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"],
+        parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation=True,
         host_useful_capacity=1,
     )
     assert capacity_one["host"]["useful_capacity"] == 1
-    assert capacity_one["decision"]["spawn_requested"] is False
-    assert capacity_one["decision"]["fallback_reason"] == "host_unavailable"
-    assert capacity_one["decision"]["reason"] == "host-capacity-unavailable"
+    assert capacity_one["decision"]["spawn_requested"] is True
+    assert capacity_one["decision"]["requested_agent_count"] == 1
     capacity_zero = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"],
+        parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation=True,
         host_useful_capacity=0,
     )
@@ -190,25 +249,22 @@ def main() -> int:
         parallel_decision=capacity_one,
     )
     assert capacity_telemetry["parallel_decision"] == capacity_one
-    assert capacity_telemetry["spawn"]["fallback_reason"] == "host_unavailable"
-    dependency_empty = build_parallel_decision(
-        ready_now=[],
-        host_delegation=True,
-        dependency_serialization=True,
-    )
-    assert dependency_empty["decision"]["fallback_reason"] == "dependency_serialization"
+    assert capacity_telemetry["spawn"]["requested_count"] == 1
+    assert capacity_telemetry["spawn"]["fallback_reason"] is None
     repeated_decision = build_parallel_decision(
-        ready_now=spawn_decision["ready_now"],
+        parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation={"status": "available", "source": "host-contract-fixture"},
         host_useful_capacity=3,
     )
     assert repeated_decision["decision_digest"] == spawn_decision["decision_digest"]
-    empty_decision = build_parallel_decision(ready_now=[], host_delegation=True)
-    assert empty_decision["decision"]["fallback_reason"] == "trivial"
+    empty_decision = build_parallel_decision(
+        parallel_opportunities=[], host_delegation=True
+    )
+    assert empty_decision["decision"]["fallback_reason"] == "no_useful_parallel_work"
     for bad_host, bad_capacity in ((False, 1), (None, 0)):
         try:
             build_parallel_decision(
-                ready_now=spawn_decision["ready_now"],
+                parallel_opportunities=spawn_decision["parallel_opportunities"],
                 host_delegation=bad_host,
                 host_useful_capacity=bad_capacity,
             )
@@ -217,23 +273,25 @@ def main() -> int:
         else:
             raise AssertionError("Host status must constrain useful capacity")
     trivial_decision = build_parallel_decision(
-        ready_now=[_ready_item("typo", "README.md", "trivial")],
+        parallel_opportunities=[_opportunity("typo", "README.md", "small")],
         host_delegation=True,
+        task_trivial=True,
     )
     assert trivial_decision["decision"]["fallback_reason"] == "trivial"
     for trivial_weight in ("tiny", "obviously-trivial"):
         weighted_trivial = build_parallel_decision(
-            ready_now=[
-                _ready_item(f"{trivial_weight}-a", "README.md", trivial_weight),
-                _ready_item(f"{trivial_weight}-b", "docs", trivial_weight),
+            parallel_opportunities=[
+                _opportunity(f"{trivial_weight}-a", "README.md", trivial_weight),
+                _opportunity(f"{trivial_weight}-b", "docs", trivial_weight),
             ],
             host_delegation=True,
+            task_trivial=True,
         )
         assert weighted_trivial["decision"]["spawn_requested"] is False
         assert weighted_trivial["decision"]["fallback_reason"] == "trivial"
     try:
         build_parallel_decision(
-            ready_now=[_ready_item("noncanonical", "src", "quick")],
+            parallel_opportunities=[_opportunity("noncanonical", "src", "quick")],
             host_delegation=True,
         )
     except ActivationContractError:
@@ -243,24 +301,52 @@ def main() -> int:
 
     compact_assignment = validate_assignment_context(
         {
+            "assignment_id": "inspect-api",
             "goal": "inspect API callers",
             "scope_kernel_digest": "sha256:scope-kernel-example",
             "read_scope": ["src/api"],
             "write_scope": [],
-            "relevant_nodes": ["Login API"],
-            "relevant_files": ["src/api/login.py"],
+            "blocking_dependency": False,
             "output_contract": {
                 "status": True,
                 "findings": True,
-                "relevant_files": True,
-                "evidence": True,
-                "recommended_action": True,
-                "blockers": True,
-                "follow_up_findings": True,
+                "evidence_refs": True,
+                "changed_files": True,
+                "risks": True,
+                "recommended_next_action": True,
             },
         }
     )
     assert compact_assignment["read_scope"] == ["src/api"]
+    assert compact_assignment["write_scope"] == []
+    noncritical_timeout = compose_delegation_outcome(
+        implementation_status="pass",
+        verification_status="pass",
+        helper_results=[
+            {
+                "id": "test-scout",
+                "status": "timed_out",
+                "completion_critical": False,
+                "replacement_evidence": False,
+            }
+        ],
+    )
+    assert noncritical_timeout["delegation_status"] == "degraded"
+    assert noncritical_timeout["overall_status"] == "pass"
+    critical_timeout = compose_delegation_outcome(
+        implementation_status="pass",
+        verification_status="pass",
+        helper_results=[
+            {
+                "id": "protocol-version",
+                "status": "timed_out",
+                "completion_critical": True,
+                "replacement_evidence": False,
+            }
+        ],
+    )
+    assert critical_timeout["blocking_dependency_action"] == "wait"
+    assert critical_timeout["overall_status"] == "unverified"
     try:
         validate_assignment_context(
             {**compact_assignment, "full_task_history": "unsharded conversation"}
@@ -345,8 +431,8 @@ def main() -> int:
     assert telemetry["spawn"]["activation_verified"] is False, telemetry
     assert telemetry["spawn"]["status"] == "contract-observed-not-native-verified", telemetry
     assert telemetry["parallel_funnel"] == {
-        "adaptive_tasks": 1,
-        "ready_now_ge_2": 1,
+        "opportunistic_tasks": 1,
+        "useful_parallel_task_ge_1": 1,
         "spawn_requested": 1,
         "spawn_observed": 1,
         "spawn_verified": 0,
@@ -453,7 +539,11 @@ def main() -> int:
     assert not bound
     assert binding_failures[0]["reason"] == "decision-digest-mismatch"
     for field, replacement, expected_reason in (
-        ("assignment_id", "missing", "assignment-not-in-ready-now-decision"),
+        (
+            "assignment_id",
+            "missing",
+            "assignment-not-in-parallel-opportunity-decision",
+        ),
         ("read_scope", ["other"], "assignment-read-scope-mismatch"),
         ("write_scope", ["other"], "assignment-write-scope-mismatch"),
     ):
@@ -600,15 +690,21 @@ def main() -> int:
         "status": "pass",
         "route_activation": {
             "implicit_nontrivial_cases": len(implicit_routes),
-            "adaptive_without_parallel_keywords": True,
+            "pagination_one_helper_default": True,
+            "single_file_race_readonly_helper_default": True,
+            "five_helpers_remain_direct": True,
+            "opportunistic_without_parallel_keywords": True,
             "trivial_single_agent_override": True,
             "host_available_route_permission": True,
             "host_unavailable_single_agent_fallback": True,
-            "host_unknown_host_dependent": True,
+            "host_unknown_lightweight_probe": True,
         },
         "context_sharding": {"contract_verified": True},
         "decision_observability": {
-            "safe_ready_ge_2_defaults_to_spawn": True,
+            "useful_parallel_task_ge_1_defaults_to_spawn": True,
+            "conflicting_writers_only_are_serialized": True,
+            "noncritical_helper_failure_does_not_downgrade_task": True,
+            "critical_helper_dependency_waits": True,
             "fallback_reason_observable": True,
             "spawn_request_observable": True,
             "spawn_observation_separate": True,

@@ -15,6 +15,7 @@ from typing import Any, Mapping
 PUBLIC_MENU_BRANCHES: dict[int, tuple[str, str]] = {}
 DEFAULT_USER_INTERACTIONS = 0
 MAX_USER_INTERACTIONS_PER_TASK = 10
+DELEGATION_POLICY = "opportunistic-safe-fanout"
 DECISION_POLICY = {
     "ordinary_engineering_question": "model_decides",
     "genuine_business_ambiguity": "ask_user",
@@ -431,13 +432,13 @@ HARD_REAL_PARALLEL_TERMS = (
 TRIVIAL_TASK_PATTERNS = (
     re.compile(
         r"^\s*(?:请)?(?:修改|修复|更正)\s*[`'\"]?(?:README(?:\.md)?|文档)[`'\"]?"
-        r"\s*(?:中|里|里的|内)?\s*(?:的)?\s*(?:一个|1\s*个)?\s*(?:错别字|typo)"
+        r"\s*(?:中|里|里的|内)?\s*(?:的)?\s*(?:一个|1\s*个)?\s*(?:错别字|拼写错误|typo)"
         r"\s*[。.!]?\s*$",
         re.IGNORECASE,
     ),
     re.compile(
         r"^\s*(?:请)?(?:修改|修复|更正)?.{0,6}(?:单文件).{0,12}"
-        r"(?:一行|单行).{0,12}(?:错别字|typo|文本替换)\s*[。.!]?\s*$",
+        r"(?:一行|单行).{0,12}(?:错别字|拼写错误|typo|文本替换)\s*[。.!]?\s*$",
         re.IGNORECASE,
     ),
     re.compile(r"^\s*(?:请)?(?:修改单个配置值|简单配置值修改)\s*[。.!]?\s*$", re.IGNORECASE),
@@ -661,7 +662,6 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
             "expand industry",
         ),
     )
-
     code_map_requested = _contains_any(joined, CODE_MAP_TERMS) or code_map_composite
     business_map_requested = (
         _contains_any(joined, BUSINESS_MAP_TERMS)
@@ -1007,9 +1007,19 @@ def _route_result(
     task_intent: str | None,
     publish_authorized: bool,
     real_subagent_available: bool | None,
+    useful_parallel_opportunities: int | None,
     current_user_interactions: int,
     secondary_route_id: str | None = None,
 ) -> dict[str, Any]:
+    if (
+        useful_parallel_opportunities is not None
+        and (
+            isinstance(useful_parallel_opportunities, bool)
+            or not isinstance(useful_parallel_opportunities, int)
+            or useful_parallel_opportunities < 0
+        )
+    ):
+        raise ValueError("useful_parallel_opportunities must be a non-negative integer or None")
     managed = _managed_workflow_required(primary, user_text, task_intent)
     task_init_action = (
         _project_init_action(user_text, task_intent)
@@ -1020,9 +1030,9 @@ def _route_result(
     host_delegation_status = host_delegation["status"]
     parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
     parallel_hint = parallel_requested or _contains_any(user_text, PARALLEL_HINT_TERMS)
-    trivial_task = _is_high_confidence_trivial(user_text) and not parallel_requested
+    trivial_task = _is_high_confidence_trivial(user_text)
     hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
-    hard_parallel_blocked = hard_parallel and host_delegation_status != "available"
+    hard_parallel_blocked = hard_parallel and host_delegation_status == "unavailable"
     risk_decision, risk_reason = _risk_policy(
         user_text,
         task_intent=task_intent,
@@ -1056,12 +1066,25 @@ def _route_result(
         primary,
         user_text,
     )
-    adaptive_parallelism = not trivial_task
+    opportunistic_parallelism = not trivial_task
+    parallel_opportunity_discovery_required = bool(
+        opportunistic_parallelism and not managed and risk_decision == "allow"
+    )
+    opportunity_discovery_pending = bool(
+        parallel_opportunity_discovery_required
+        and useful_parallel_opportunities is None
+    )
+    useful_parallel_opportunity_found = bool(
+        parallel_opportunity_discovery_required
+        and useful_parallel_opportunities is not None
+        and useful_parallel_opportunities >= 1
+    )
     temporary_delegation_eligible = bool(
-        adaptive_parallelism and not managed and risk_decision == "allow"
+        opportunity_discovery_pending or useful_parallel_opportunity_found
     )
     temporary_delegation_allowed = bool(
-        temporary_delegation_eligible and host_delegation_status == "available"
+        temporary_delegation_eligible
+        and host_delegation_status in {"available", "unknown"}
     )
     temporary_delegation_active = False
     if trivial_task:
@@ -1070,13 +1093,20 @@ def _route_result(
         delegation_execution_mode = "managed-workflow"
     elif risk_decision != "allow":
         delegation_execution_mode = "blocked"
-    elif host_delegation_status == "available":
-        delegation_execution_mode = "ready-now-analysis"
     elif host_delegation_status == "unavailable":
         delegation_execution_mode = "single-agent-fallback"
+    elif useful_parallel_opportunities == 0:
+        delegation_execution_mode = "single-agent-no-useful-opportunity"
+    elif opportunity_discovery_pending:
+        delegation_execution_mode = "opportunity-discovery"
+    elif host_delegation_status == "unknown":
+        delegation_execution_mode = "lightweight-spawn-probe"
     else:
-        delegation_execution_mode = "host-dependent"
-    ready_now_analysis_required = temporary_delegation_eligible
+        delegation_execution_mode = "spawn-assistive-by-default"
+    parallel_opportunity_discovery_required = bool(
+        parallel_opportunity_discovery_required
+        and useful_parallel_opportunities is None
+    )
     result = {
         "status": status,
         "primary_route_id": primary,
@@ -1113,14 +1143,29 @@ def _route_result(
             **({"reason": risk_reason} if risk_reason else {}),
         },
         "parallelization_preference": (
-            "adaptive-safe-overlap" if adaptive_parallelism else "single-agent"
+            DELEGATION_POLICY if opportunistic_parallelism else "single-agent"
         ),
         "parallelism_objective": "minimize-wall-clock-time",
         "parallelism": {
-            "policy": "adaptive-safe-overlap",
+            "policy": DELEGATION_POLICY,
             "objective": "minimize-wall-clock-time",
             "explicit_hint": parallel_hint,
             "trivial_override": trivial_task,
+            "parallel_opportunity_discovery_required": (
+                parallel_opportunity_discovery_required
+            ),
+            "useful_parallel_opportunities": useful_parallel_opportunities,
+            "assistive_fanout": {
+                "minimum_useful_opportunities": 1,
+                "default_action": "spawn_temporary_subagent_by_default",
+                "read_only_default": "non_blocking_parallel",
+            },
+            "parallel_writers": {
+                "parallel_condition": "disjoint_concrete_write_scope",
+                "conflict_action": "serialize_conflicting_writers_only",
+                "read_only_helpers_continue_on_conflict": True,
+            },
+            "host_unknown_default": "attempt_one_lightweight_spawn",
         },
         "host_delegation": host_delegation,
         "execution": {
@@ -1131,14 +1176,21 @@ def _route_result(
             "capability_dependent": bool(
                 temporary_delegation_eligible and host_delegation_status == "unknown"
             ),
-            "ready_now_analysis_required": ready_now_analysis_required,
-            "activation_condition": "at-least-two-safe-ready-work-items",
+            "parallel_opportunity_discovery_required": (
+                parallel_opportunity_discovery_required
+            ),
+            "lightweight_spawn_attempt_allowed": bool(
+                useful_parallel_opportunity_found
+                and host_delegation_status == "unknown"
+            ),
+            "activation_condition": "at-least-one-useful-parallel-opportunity",
         },
-        "ready_now_analysis_required": ready_now_analysis_required,
         "direct_temporary_delegation": temporary_delegation_allowed,
         "temporary_delegation_requires_workflow": False,
         "delegation_fallback": (
-            "block" if hard_parallel else "single-agent-when-real-subagent-unavailable"
+            "block"
+            if hard_parallel_blocked
+            else "single-agent-when-real-subagent-unavailable"
         ),
         "verification_gate": "wuyong-verification-gate",
         "verification_result": "unverified",
@@ -1171,6 +1223,7 @@ def decide_route(
     task_intent: str | None = None,
     publish_authorized: bool = False,
     real_subagent_available: bool | None = None,
+    useful_parallel_opportunities: int | None = None,
     current_user_interactions: int = DEFAULT_USER_INTERACTIONS,
 ) -> dict[str, Any]:
     explicit = _explicit_route(
@@ -1237,6 +1290,7 @@ def decide_route(
         task_intent=task_intent,
         publish_authorized=publish_authorized,
         real_subagent_available=real_subagent_available,
+        useful_parallel_opportunities=useful_parallel_opportunities,
         current_user_interactions=current_user_interactions,
         secondary_route_id=secondary,
     )
@@ -1249,6 +1303,7 @@ def main() -> int:
     parser.add_argument("--task-intent", default=None)
     parser.add_argument("--publish-authorized", action="store_true")
     parser.add_argument("--real-subagent-available", action="store_true", default=None)
+    parser.add_argument("--useful-parallel-opportunities", type=int, default=None)
     parser.add_argument(
         "--current-user-interactions",
         type=int,

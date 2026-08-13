@@ -117,7 +117,12 @@ def planning_contracts() -> dict[str, Any]:
             "duplicate_graph_query_count": 0,
             "read_scopes": [list(unit.read_scope) for unit in cross_module],
         },
-        "single_file_bug": {"execution": "single_agent", "temporary_agents": 1},
+        "single_file_complex_bug": {
+            "execution": "main_plus_readonly_helper",
+            "temporary_agents": 1,
+            "writer_scope": ["src/state_machine.py"],
+            "helper_write_scope": [],
+        },
         "shared_file_implementation": {
             "discovery": "parallel",
             "write": "serialized",
@@ -161,11 +166,23 @@ def benchmark() -> dict[str, Any]:
     assert progressive_ok
 
     conflicting = execute(
-        [WorkUnit("write-a", 0.12, write_scope=("src/shared.py",)),
-         WorkUnit("write-b", 0.12, write_scope=("src/shared.py",))],
-        workers=2,
+        [
+            WorkUnit("write-a", 0.12, write_scope=("src/shared.py",)),
+            WorkUnit("write-b", 0.12, write_scope=("src/shared.py",)),
+            WorkUnit("readonly-review", 0.12, read_scope=("src/shared.py",)),
+        ],
+        workers=3,
     )
-    assert conflicting["actual_parallel_overlap"] == 0
+    conflict_times = {unit["id"]: unit for unit in conflicting["work_units"]}
+    writers_overlap = (
+        conflict_times["write-a"]["started_at"]
+        < conflict_times["write-b"]["finished_at"]
+        and conflict_times["write-b"]["started_at"]
+        < conflict_times["write-a"]["finished_at"]
+    )
+    assert writers_overlap is False
+    assert conflicting["actual_parallel_overlap"] >= 1
+    assert conflicting["peak_agents"] >= 2
     assert conflicting["serialization_due_to_conflict"] >= 1
 
     fallback = execute([WorkUnit("read-a", 0.02), WorkUnit("read-b", 0.02)], workers=4,
@@ -179,7 +196,8 @@ def benchmark() -> dict[str, Any]:
     )
     assert disjoint["actual_parallel_overlap"] >= 1
     contracts = planning_contracts()
-    assert contracts["single_file_bug"]["temporary_agents"] == 1
+    assert contracts["single_file_complex_bug"]["temporary_agents"] == 1
+    assert contracts["single_file_complex_bug"]["helper_write_scope"] == []
     assert contracts["cross_module_inspection"]["duplicate_repo_scan_count"] == 0
     assert len({tuple(scope) for scope in contracts["cross_module_inspection"]["read_scopes"]}) == 4
     assert contracts["direct_medium_read_heavy"]["workflow_loaded"] is False
@@ -210,7 +228,11 @@ def benchmark() -> dict[str, Any]:
                 "unnecessary_barrier_detected": not progressive_ok,
                 "critical_path_length": 0.3,
             },
-            "write_conflict": {**conflicting, "serialization_correct": True},
+            "write_conflict": {
+                **conflicting,
+                "serialization_correct": True,
+                "readonly_helper_continued": True,
+            },
             "host_delegation_unavailable": {**fallback, "single_agent_fallback": True},
             "disjoint_writes": disjoint,
         },

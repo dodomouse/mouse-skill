@@ -95,9 +95,10 @@ class WizardStrongModelContractTests(unittest.TestCase):
         route = engine.decide_route(
             user_text="实现小功能，启用多 agents 并发",
             real_subagent_available=False,
+            useful_parallel_opportunities=1,
         )
         self.assertEqual(route["status"], "ok")
-        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
         self.assertEqual(route["host_delegation"]["status"], "unavailable")
         self.assertEqual(route["execution"]["mode"], "single-agent-fallback")
         self.assertTrue(route["execution"]["temporary_delegation_eligible"])
@@ -114,7 +115,9 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=False,
         )
         self.assertEqual(route["status"], "block")
-        self.assertFalse(route["execution"]["ready_now_analysis_required"])
+        self.assertFalse(
+            route["execution"]["parallel_opportunity_discovery_required"]
+        )
         self.assertFalse(route["execution"]["temporary_delegation_eligible"])
         self.assertFalse(route["execution"]["temporary_delegation_allowed"])
         self.assertFalse(route["execution"]["temporary_delegation_active"])
@@ -127,12 +130,17 @@ class WizardStrongModelContractTests(unittest.TestCase):
         route = engine.decide_route(
             user_text="跨模块调查 frontend backend native tests，启用多 agents 并行",
             real_subagent_available=True,
+            useful_parallel_opportunities=1,
         )
-        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
         self.assertEqual(route["parallelism_objective"], "minimize-wall-clock-time")
         self.assertTrue(route["direct_temporary_delegation"])
         self.assertFalse(route["execution"]["temporary_delegation_active"])
-        self.assertEqual(route["execution"]["mode"], "ready-now-analysis")
+        self.assertEqual(route["execution"]["mode"], "spawn-assistive-by-default")
+        self.assertEqual(
+            route["execution"]["activation_condition"],
+            "at-least-one-useful-parallel-opportunity",
+        )
         self.assertFalse(route["temporary_delegation_requires_workflow"])
         self.assertEqual(route["execution_mode"], "direct-execution")
         self.assertFalse(route["workflow_control_required"])
@@ -144,8 +152,50 @@ class WizardStrongModelContractTests(unittest.TestCase):
             user_text="调查跨模块功能的实现、上下游和测试",
             real_subagent_available=True,
         )
-        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
         self.assertTrue(route["direct_temporary_delegation"])
+
+    def test_non_trivial_route_discovers_one_useful_opportunity(self):
+        discovering = engine.decide_route(
+            user_text="修复 API pagination bug",
+            real_subagent_available=True,
+        )
+        self.assertEqual(discovering["execution"]["mode"], "opportunity-discovery")
+        self.assertTrue(
+            discovering["execution"]["parallel_opportunity_discovery_required"]
+        )
+
+        spawn = engine.decide_route(
+            user_text="修复 API pagination bug",
+            real_subagent_available=True,
+            useful_parallel_opportunities=1,
+        )
+        self.assertEqual(spawn["parallelism"]["policy"], "opportunistic-safe-fanout")
+        self.assertEqual(spawn["execution"]["mode"], "spawn-assistive-by-default")
+        self.assertTrue(spawn["execution"]["temporary_delegation_allowed"])
+
+        none = engine.decide_route(
+            user_text="修复 API pagination bug",
+            real_subagent_available=True,
+            useful_parallel_opportunities=0,
+        )
+        self.assertEqual(none["execution"]["mode"], "single-agent-no-useful-opportunity")
+        self.assertFalse(none["execution"]["temporary_delegation_eligible"])
+
+    def test_temporary_agent_count_never_admits_managed_workflow(self):
+        route = engine.decide_route(
+            user_text="修复 API pagination bug",
+            real_subagent_available=True,
+            useful_parallel_opportunities=5,
+        )
+        self.assertEqual(route["execution_mode"], "direct-execution")
+        self.assertFalse(route["workflow_control_required"])
+        self.assertFalse(route["task_persistence_required"])
+        self.assertFalse(route["temporary_delegation_requires_workflow"])
+        self.assertEqual(
+            route["parallelism"]["parallel_writers"]["conflict_action"],
+            "serialize_conflicting_writers_only",
+        )
 
     def test_explicit_medium_defaults_parallel_but_trivial_stays_single(self):
         medium = engine.decide_route(
@@ -153,10 +203,11 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=True,
         )
         trivial = engine.decide_route(
-            user_text="修复单文件一行 typo",
+            user_text="修复 README 中一个拼写错误",
             real_subagent_available=True,
+            useful_parallel_opportunities=1,
         )
-        self.assertEqual(medium["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(medium["parallelization_preference"], "opportunistic-safe-fanout")
         self.assertEqual(trivial["parallelization_preference"], "single-agent")
 
         compound = engine.decide_route(
@@ -164,7 +215,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=True,
         )
         self.assertFalse(compound["parallelism"]["trivial_override"])
-        self.assertEqual(compound["parallelization_preference"], "adaptive-safe-overlap")
+        self.assertEqual(compound["parallelization_preference"], "opportunistic-safe-fanout")
         for text in (
             "修改后端服务并修改 README 一个错别字",
             "修改架构并更正 README 一个错别字",
@@ -177,7 +228,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
                 self.assertFalse(prefixed_compound["parallelism"]["trivial_override"])
                 self.assertEqual(
                     prefixed_compound["parallelization_preference"],
-                    "adaptive-safe-overlap",
+                    "opportunistic-safe-fanout",
                 )
 
     def test_implicit_real_world_tasks_do_not_require_parallel_keywords(self):
@@ -187,19 +238,34 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "检查这个仓库是否存在架构问题、测试缺口和性能风险。",
         ):
             with self.subTest(text=text):
-                route = engine.decide_route(user_text=text, real_subagent_available=True)
-                self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=1,
+                )
+                self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
                 self.assertTrue(route["direct_temporary_delegation"])
 
-    def test_unknown_host_keeps_adaptive_policy_without_claiming_delegation(self):
-        route = engine.decide_route(user_text="检查设备发现为什么慢并检查相关测试")
-        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+    def test_unknown_host_allows_one_lightweight_spawn_attempt(self):
+        route = engine.decide_route(
+            user_text="检查设备发现为什么慢并检查相关测试",
+            useful_parallel_opportunities=1,
+        )
+        self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
         self.assertEqual(route["host_delegation"]["status"], "unknown")
-        self.assertEqual(route["execution"]["mode"], "host-dependent")
+        self.assertEqual(route["execution"]["mode"], "lightweight-spawn-probe")
         self.assertTrue(route["execution"]["temporary_delegation_eligible"])
-        self.assertFalse(route["execution"]["temporary_delegation_allowed"])
+        self.assertTrue(route["execution"]["temporary_delegation_allowed"])
         self.assertTrue(route["execution"]["capability_dependent"])
-        self.assertFalse(route["direct_temporary_delegation"])
+        self.assertTrue(route["execution"]["lightweight_spawn_attempt_allowed"])
+        self.assertTrue(route["direct_temporary_delegation"])
+
+        hard_request = engine.decide_route(
+            user_text="实现小功能，必须真实并行",
+            useful_parallel_opportunities=1,
+        )
+        self.assertEqual(hard_request["status"], "ok")
+        self.assertEqual(hard_request["execution"]["mode"], "lightweight-spawn-probe")
 
     def test_installed_host_probe_is_projected_without_managed_runtime(self):
         probe_module = SimpleNamespace(
@@ -210,14 +276,15 @@ class WizardStrongModelContractTests(unittest.TestCase):
         )
         with patch.object(engine.importlib, "import_module", return_value=probe_module):
             route = engine.decide_route(
-                user_text="分析登录问题，检查 service 和对应测试"
+                user_text="分析登录问题，检查 service 和对应测试",
+                useful_parallel_opportunities=1,
             )
         self.assertEqual(route["host_delegation"], {
             "status": "available",
             "source": "validated-native-current-binding",
         })
         self.assertTrue(route["execution"]["temporary_delegation_allowed"])
-        self.assertEqual(route["execution"]["mode"], "ready-now-analysis")
+        self.assertEqual(route["execution"]["mode"], "spawn-assistive-by-default")
         self.assertFalse(route["workflow_control_required"])
         self.assertFalse(route["task_persistence_required"])
         self.assertEqual(route["runtime_artifacts"], "none")
@@ -230,8 +297,11 @@ class WizardStrongModelContractTests(unittest.TestCase):
             }
         )
         with patch.object(engine.importlib, "import_module", return_value=probe_module):
-            route = engine.decide_route(user_text="实现功能并检查测试")
-        self.assertEqual(route["parallelization_preference"], "adaptive-safe-overlap")
+            route = engine.decide_route(
+                user_text="实现功能并检查测试",
+                useful_parallel_opportunities=1,
+            )
+        self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
         self.assertEqual(route["host_delegation"]["status"], "unavailable")
         self.assertEqual(route["host_delegation"]["source"], "rejected-native-binding")
         self.assertEqual(route["execution"]["mode"], "single-agent-fallback")

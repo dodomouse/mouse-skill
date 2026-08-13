@@ -44,21 +44,20 @@ Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普�
 在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
 
 Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。普通非 trivial 工程
-任务默认采用 `adaptive-safe-overlap`；Route 只识别窄 trivial override 和显式正向提示，不把关键词
-作为并行资格事实源，也不推断完整工作 DAG。Scope Kernel 建立后，强模型原生询问 “What work can
-safely start now?”，把可安全同时开始的 implementation/dependency/test/map 调查分片并行；Map 不可用
+任务默认采用 `opportunistic-safe-fanout`；Route 只识别窄 trivial override，不把关键词
+作为并行资格事实源，也不推断完整工作 DAG。初始 Scope 建立后，强模型发现任何一个有价值且可安全
+重叠的辅助工作就尽早启动 temporary helper，把 implementation/dependency/test/map 调查分片并行；Map 不可用
 时回退 live search。parallel policy 与宿主 `available|unavailable|unknown` capability 分开；Route 在
 没有显式 compatibility override 时自动尝试已安装的 native Host 只读 probe，该 probe 不构造 authority、
-不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available 且原生 ready-now
-decision 有两个以上有意义、安全重叠、无共享写/资源冲突的 work 时，默认请求 temporary delegation，
-而不是只给出可选建议；只有 trivial work、真实依赖/冲突、Host 容量不足或委派开销明显超过预期收益
-时不请求。unavailable 保留 adaptive policy 并回退单 Agent，unknown 保持 host-dependent。
+不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available 且发现至少一个有意义的
+safe-overlap opportunity 时默认请求 temporary delegation；unknown 可尝试一次轻量 spawn，unavailable
+回退单 Agent。只有 trivial、无有用机会、本质串行或委派开销明显超过收益时保持单 Agent。
 完成一个依赖节点后立即重新计算 readiness，只
 等待真正依赖该结果的边，不设置无必要的全局 barrier。分离写路径和无资源冲突验证可并行；共享写
-路径、结果定义所必需的依赖、以及 device/browser/build-output 等冲突资源串行。主 Agent 只做一次
+路径仅串行相关 writer，readonly helper 与不冲突 writer 继续；结果定义所必需的依赖及冲突资源串行。主 Agent 只做一次
 repo inventory/相关子图查询并分片 context，worker 输出保持紧凑，最终仍只有一个 canonical Git
 observation、FinalScopeAudit 和 Verification Gate。Direct telemetry 只在当前任务内存中记录 ephemeral
-ready-now decision、spawn request、Host observation/fallback reason，并聚合 assignment 起止、overlap 和
+parallel-opportunity decision、spawn request、Host observation/fallback reason，并聚合 assignment 起止、overlap 和
 discovery/git 操作计数；request 与 observation 分离，caller interval 仅为 contract observation，只有既有
 native Host evidence 能验证 activation。worker discovery observation 可关联 assignment 和 runtime/spawn
 identity。该 telemetry 不调度、不持久化；overlap 只作为 concurrency metric，不冒充真实 Codex A/B speedup。

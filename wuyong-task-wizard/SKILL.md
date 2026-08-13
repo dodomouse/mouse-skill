@@ -78,7 +78,7 @@ Dev writes auto-sync touched Code Map and material Business Map after freeze; fu
 
 仅在用户显式要求 workflow、bounded recovery 或持久化，任务确需跨会话恢复，或存在多个需要正式 ownership、持续写入与恢复协调的 work units 时请求 Managed Workflow admission。进入该 branch 后，读取 [`references/managed-workflow-trigger.md`](./references/managed-workflow-trigger.md)；需要 secure snapshot 的平台判定时再读 [`references/platform-support.md`](./references/platform-support.md)。
 
-临时宿主委派不是 admission 信号。Direct 任务实际考虑 subagent、Host capability、共享写串行化或需要报告 overlap/activation evidence 时，读取 [`references/temporary-delegation.md`](./references/temporary-delegation.md)。Worker 不得 commit/push，worker result 不是完成证据。
+非 trivial 的 Direct 任务一旦发现一个可安全重叠的有价值辅助工作，就尽早 fan-out readonly temporary helper；写 worker 仅在 concrete scope 不相交时并行。临时委派不触发 Managed Workflow；详见 [`references/temporary-delegation.md`](./references/temporary-delegation.md)。
 
 ## 5. Verification Gate
 

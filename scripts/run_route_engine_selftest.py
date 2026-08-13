@@ -366,13 +366,14 @@ def main() -> int:
     direct_parallel = engine.decide_route(
         user_text="跨模块调查前端、后端、Native 和 tests，启用多 agents 并行",
         real_subagent_available=True,
+        useful_parallel_opportunities=1,
     )
     assert_direct(problems, "direct temporary delegation", direct_parallel)
     expect(
         problems,
-        "safe-overlap preference",
+        "opportunistic fan-out preference",
         direct_parallel.get("parallelization_preference"),
-        "adaptive-safe-overlap",
+        "opportunistic-safe-fanout",
     )
     expect(
         problems,
@@ -394,9 +395,15 @@ def main() -> int:
     )
     expect(
         problems,
-        "available host enters ready-now analysis",
+        "one useful opportunity spawns by default",
         direct_parallel.get("execution", {}).get("mode"),
-        "ready-now-analysis",
+        "spawn-assistive-by-default",
+    )
+    expect(
+        problems,
+        "one useful opportunity activation condition",
+        direct_parallel.get("execution", {}).get("activation_condition"),
+        "at-least-one-useful-parallel-opportunity",
     )
     expect(
         problems,
@@ -412,7 +419,15 @@ def main() -> int:
         problems,
         "medium cross-module default",
         medium_default.get("parallelization_preference"),
-        "adaptive-safe-overlap",
+        "opportunistic-safe-fanout",
+    )
+    expect(
+        problems,
+        "non-trivial route discovers opportunities",
+        medium_default.get("execution", {}).get(
+            "parallel_opportunity_discovery_required"
+        ),
+        True,
     )
     explicit_medium = engine.decide_route(
         user_text="处理中型任务的实现、依赖和测试",
@@ -422,17 +437,26 @@ def main() -> int:
         problems,
         "explicit medium-task default",
         explicit_medium.get("parallelization_preference"),
-        "adaptive-safe-overlap",
+        "opportunistic-safe-fanout",
     )
     trivial = engine.decide_route(
-        user_text="修复单文件一行 typo",
+        user_text="修复 README 中一个拼写错误",
         real_subagent_available=True,
+        useful_parallel_opportunities=1,
     )
     expect(
         problems,
         "trivial task remains single agent",
         trivial.get("parallelization_preference"),
         "single-agent",
+    )
+    expect(
+        problems,
+        "trivial task skips opportunity discovery",
+        trivial.get("execution", {}).get(
+            "parallel_opportunity_discovery_required"
+        ),
+        False,
     )
     compound_not_trivial = engine.decide_route(
         user_text="修改 README 一个错别字，并检查架构和测试问题",
@@ -464,12 +488,16 @@ def main() -> int:
         "检查这个仓库是否存在架构问题、测试缺口和性能风险。",
     )
     for index, text in enumerate(implicit_tasks, start=1):
-        implicit = engine.decide_route(user_text=text, real_subagent_available=True)
+        implicit = engine.decide_route(
+            user_text=text,
+            real_subagent_available=True,
+            useful_parallel_opportunities=1,
+        )
         expect(
             problems,
             f"implicit engineering task {index} adaptive policy",
             implicit.get("parallelization_preference"),
-            "adaptive-safe-overlap",
+            "opportunistic-safe-fanout",
         )
         expect(
             problems,
@@ -478,35 +506,39 @@ def main() -> int:
             True,
         )
 
-    unknown_host = engine.decide_route(user_text=implicit_tasks[0])
+    unknown_host = engine.decide_route(
+        user_text=implicit_tasks[0],
+        useful_parallel_opportunities=1,
+    )
     expect(
         problems,
-        "unknown host keeps safe-overlap advisory",
+        "unknown host keeps opportunistic policy",
         unknown_host.get("parallelization_preference"),
-        "adaptive-safe-overlap",
+        "opportunistic-safe-fanout",
     )
     expect(
         problems,
-        "unknown host does not claim temporary delegation",
+        "unknown host allows one lightweight attempt",
         unknown_host.get("direct_temporary_delegation"),
-        False,
+        True,
     )
     expect(
         problems,
-        "unknown host execution remains host dependent",
+        "unknown host execution attempts lightweight spawn",
         unknown_host.get("execution", {}).get("mode"),
-        "host-dependent",
+        "lightweight-spawn-probe",
     )
 
     parallel_fallback = engine.decide_route(
         user_text="实现小功能，启用多 agents 并行",
         real_subagent_available=False,
+        useful_parallel_opportunities=1,
     )
     expect(
         problems,
         "parallel fallback",
         parallel_fallback["parallelization_preference"],
-        "adaptive-safe-overlap",
+        "opportunistic-safe-fanout",
     )
     expect(problems, "parallel fallback status", parallel_fallback.get("status"), "ok")
     expect(
@@ -529,9 +561,44 @@ def main() -> int:
     expect(problems, "hard parallel status", hard_parallel.get("status"), "block")
     expect(
         problems,
-        "blocked route skips ready-now analysis",
-        hard_parallel.get("execution", {}).get("ready_now_analysis_required"),
+        "blocked route skips opportunity discovery",
+        hard_parallel.get("execution", {}).get(
+            "parallel_opportunity_discovery_required"
+        ),
         False,
+    )
+
+    no_opportunity = engine.decide_route(
+        user_text="修复 API pagination bug",
+        real_subagent_available=True,
+        useful_parallel_opportunities=0,
+    )
+    expect(
+        problems,
+        "no useful opportunity remains single agent",
+        no_opportunity.get("execution", {}).get("mode"),
+        "single-agent-no-useful-opportunity",
+    )
+
+    many_helpers_direct = engine.decide_route(
+        user_text="修复 API pagination bug",
+        real_subagent_available=True,
+        useful_parallel_opportunities=5,
+    )
+    assert_direct(problems, "many temporary helpers remain direct", many_helpers_direct)
+    expect(
+        problems,
+        "temporary helper count does not trigger workflow",
+        many_helpers_direct.get("temporary_delegation_requires_workflow"),
+        False,
+    )
+    expect(
+        problems,
+        "writer conflicts are locally serialized",
+        many_helpers_direct.get("parallelism", {})
+        .get("parallel_writers", {})
+        .get("conflict_action"),
+        "serialize_conflicting_writers_only",
     )
     expect(
         problems,

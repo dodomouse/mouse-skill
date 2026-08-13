@@ -22,13 +22,13 @@ DISCOVERY_OPERATIONS = frozenset(
     {"repo_inventory", "full_repo_search", "graph_query", "git_status", "git_diff"}
 )
 ASSIGNMENT_FIELDS = (
+    "assignment_id",
     "goal",
     "scope_kernel_digest",
     "read_scope",
     "write_scope",
-    "relevant_nodes",
-    "relevant_files",
     "output_contract",
+    "blocking_dependency",
 )
 FORBIDDEN_CONTEXT_FIELDS = frozenset(
     {"complete_graph", "complete_logs", "full_repo_summary", "full_task_history"}
@@ -36,23 +36,21 @@ FORBIDDEN_CONTEXT_FIELDS = frozenset(
 FALLBACK_REASONS = frozenset(
     {
         "trivial",
-        "one_ready_work",
-        "dependency_serialization",
-        "shared_write_conflict",
+        "no_useful_parallel_work",
         "resource_conflict",
         "host_unavailable",
-        "host_unknown",
         "spawn_overhead_not_worth_it",
         "host_spawn_failed",
     }
 )
-READY_NOW_FIELDS = (
+PARALLEL_OPPORTUNITY_FIELDS = (
     "id",
     "goal",
     "read_scope",
     "write_scope",
     "depends_on",
     "estimated_weight",
+    "blocking_dependency",
 )
 TRIVIAL_ESTIMATED_WEIGHTS = frozenset({"trivial", "tiny", "obviously-trivial"})
 MEANINGFUL_ESTIMATED_WEIGHTS = frozenset({"small", "medium", "large"})
@@ -66,31 +64,48 @@ class ActivationContractError(ValueError):
 def build_parallel_decision(
     *,
     scope_kernel_digest: str,
-    ready_now: Sequence[Mapping[str, Any]],
+    parallel_opportunities: Sequence[Mapping[str, Any]],
     host_delegation: bool | str | Mapping[str, Any] | None,
     host_useful_capacity: int | None = None,
-    dependency_serialization: bool = False,
-    shared_write_conflict: bool = False,
+    task_trivial: bool = False,
     resource_conflict: bool = False,
     spawn_overhead_not_worth_it: bool = False,
 ) -> dict[str, Any]:
-    """Record the model's ephemeral ready-now decision without scheduling work.
+    """Evaluate ephemeral Direct fan-out opportunities without scheduling work.
 
-    Items weighted ``trivial`` do not justify delegation.  With an available
-    Host, two or more other ready items default to a spawn request unless one
-    of the explicit serialization/overhead counterexamples applies.
+    A non-trivial task with one useful safe-overlap opportunity requests an
+    early temporary helper. Read-only helpers remain non-blocking; writer
+    conflicts serialize only the conflicting writers.
     """
 
     scope_digest = _required_digest("scope_kernel_digest", scope_kernel_digest)
     host = project_host_delegation(host_delegation)
-    normalized = [_ready_now_item(item) for item in ready_now]
+    normalized = [_parallel_opportunity(item) for item in parallel_opportunities]
     ids = [item["id"] for item in normalized]
     duplicates = sorted(value for value, count in Counter(ids).items() if count > 1)
     if duplicates:
-        raise ActivationContractError(f"duplicate ready-now id: {duplicates}")
-    meaningful_count = sum(
-        item["estimated_weight"] in MEANINGFUL_ESTIMATED_WEIGHTS for item in normalized
-    )
+        raise ActivationContractError(f"duplicate parallel opportunity id: {duplicates}")
+    task_trivial = _required_boolean("task_trivial", task_trivial)
+    meaningful = [
+        item
+        for item in normalized
+        if item["estimated_weight"] in MEANINGFUL_ESTIMATED_WEIGHTS
+    ]
+    meaningful_count = len(meaningful)
+    assistive = [item for item in meaningful if not item["write_scope"]]
+    writers = [item for item in meaningful if item["write_scope"]]
+    blocking_ids = [item["id"] for item in meaningful if item["blocking_dependency"]]
+    writer_conflicts = _writer_conflict_groups(writers)
+    serialized_writer_ids = sorted({item for group in writer_conflicts for item in group})
+    parallel_writer_ids = [
+        item["id"]
+        for item in writers
+        if item["id"] not in serialized_writer_ids and not item["blocking_dependency"]
+    ]
+    nonblocking_assistive_ids = [
+        item["id"] for item in assistive if not item["blocking_dependency"]
+    ]
+    spawn_candidate_ids = nonblocking_assistive_ids + parallel_writer_ids
     if isinstance(host_useful_capacity, bool) or (
         host_useful_capacity is not None and not isinstance(host_useful_capacity, int)
     ):
@@ -111,69 +126,86 @@ def build_parallel_decision(
         capacity = host_useful_capacity
     host["useful_capacity"] = capacity
 
-    dependency_serialization = _required_boolean(
-        "dependency_serialization", dependency_serialization
-    )
-    shared_write_conflict = _required_boolean(
-        "shared_write_conflict", shared_write_conflict
-    )
     resource_conflict = _required_boolean("resource_conflict", resource_conflict)
     spawn_overhead_not_worth_it = _required_boolean(
         "spawn_overhead_not_worth_it", spawn_overhead_not_worth_it
     )
-    conflicts = {
-        "dependency": dependency_serialization,
-        "write_conflict": shared_write_conflict,
-        "resource_conflict": resource_conflict,
-    }
     spawn_requested = False
+    lightweight_host_probe = False
     fallback_reason: str | None
     reason_detail: str | None = None
-    if dependency_serialization:
-        fallback_reason = "dependency_serialization"
-    elif shared_write_conflict:
-        fallback_reason = "shared_write_conflict"
-    elif resource_conflict:
-        fallback_reason = "resource_conflict"
-    elif not normalized or meaningful_count == 0:
+    if task_trivial:
         fallback_reason = "trivial"
+    elif resource_conflict and not nonblocking_assistive_ids:
+        fallback_reason = "resource_conflict"
+    elif not spawn_candidate_ids:
+        fallback_reason = "no_useful_parallel_work"
+    elif spawn_overhead_not_worth_it:
+        fallback_reason = "spawn_overhead_not_worth_it"
     elif host["status"] == "unavailable":
         fallback_reason = "host_unavailable"
     elif host["status"] == "unknown":
-        fallback_reason = "host_unknown"
-    elif meaningful_count < 2:
-        fallback_reason = "one_ready_work"
-    elif capacity is None or capacity < 2:
+        spawn_requested = True
+        lightweight_host_probe = True
+        fallback_reason = None
+    elif capacity is None or capacity < 1:
         fallback_reason = "host_unavailable"
         reason_detail = "host-capacity-unavailable"
-    elif spawn_overhead_not_worth_it:
-        fallback_reason = "spawn_overhead_not_worth_it"
     else:
         spawn_requested = True
         fallback_reason = None
 
-    requested_count = min(meaningful_count, capacity or 0) if spawn_requested else 0
+    requested_count = (
+        1
+        if lightweight_host_probe
+        else min(len(spawn_candidate_ids), capacity or 0)
+        if spawn_requested
+        else 0
+    )
+    requested_ids = spawn_candidate_ids[:requested_count]
     reason = (
-        "default-spawn-for-safe-meaningful-overlap"
+        "lightweight-host-spawn-probe"
+        if lightweight_host_probe
+        else "default-spawn-for-useful-safe-overlap"
         if spawn_requested
         else reason_detail or fallback_reason
     )
     if fallback_reason is not None and fallback_reason not in FALLBACK_REASONS:
         raise ActivationContractError(f"invalid fallback reason: {fallback_reason}")
     record = {
-        "policy": "adaptive-safe-overlap",
+        "policy": "opportunistic-safe-fanout",
         "scope_kernel_digest": scope_digest,
-        "ready_now": normalized,
-        "ready_now_count": len(normalized),
-        "meaningful_ready_work_count": meaningful_count,
+        "parallel_opportunities": normalized,
+        "parallel_opportunity_count": len(normalized),
+        "useful_parallel_task_count": meaningful_count,
         "host": host,
+        "assistive_fanout": {
+            "enabled": True,
+            "parallel_by_default": True,
+            "nonblocking_ids": nonblocking_assistive_ids,
+            "blocking_dependency_ids": sorted(blocking_ids),
+        },
+        "parallel_writers": {
+            "enabled": True,
+            "parallel_ids": parallel_writer_ids,
+            "serialized_conflict_groups": writer_conflicts,
+            "conflict_action": "serialize_conflicting_writer_only",
+        },
         "decision": {
             "spawn_requested": spawn_requested,
             "requested_agent_count": requested_count,
+            "requested_opportunity_ids": requested_ids,
+            "lightweight_host_probe": lightweight_host_probe,
             "reason": reason,
             "fallback_reason": fallback_reason,
         },
-        "serialization": conflicts,
+        "serialization": {
+            "blocking_dependency_ids": sorted(blocking_ids),
+            "writer_conflict_groups": writer_conflicts,
+            "resource_conflict": resource_conflict,
+        },
+        "managed_workflow_required": False,
+        "task_trivial": task_trivial,
         "ephemeral": True,
     }
     record["decision_digest"] = _stable_digest(record)
@@ -235,17 +267,87 @@ def validate_assignment_context(payload: Mapping[str, Any]) -> dict[str, Any]:
     goal = _required_text("goal", payload["goal"])
     digest = _required_text("scope_kernel_digest", payload["scope_kernel_digest"])
     normalized = {
+        "assignment_id": _required_text("assignment_id", payload["assignment_id"]),
         "goal": goal,
         "scope_kernel_digest": digest,
         "read_scope": _string_list("read_scope", payload["read_scope"]),
         "write_scope": _string_list("write_scope", payload["write_scope"]),
-        "relevant_nodes": _string_list("relevant_nodes", payload["relevant_nodes"]),
-        "relevant_files": _string_list("relevant_files", payload["relevant_files"]),
         "output_contract": _output_contract(payload["output_contract"]),
+        "blocking_dependency": _required_boolean(
+            "blocking_dependency", payload["blocking_dependency"]
+        ),
     }
     if not normalized["read_scope"] and not normalized["write_scope"]:
         raise ActivationContractError("assignment requires a bounded read_scope or write_scope")
     return normalized
+
+
+def compose_delegation_outcome(
+    *,
+    implementation_status: str,
+    verification_status: str,
+    helper_results: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Compose helper degradation without making helpers completion authority."""
+
+    implementation = _required_text("implementation_status", implementation_status)
+    verification = _required_text("verification_status", verification_status)
+    allowed_task_statuses = {"pass", "partial", "blocked", "unverified", "waived_by_user"}
+    if implementation not in allowed_task_statuses or verification not in allowed_task_statuses:
+        raise ActivationContractError("invalid implementation or verification status")
+    normalized: list[dict[str, Any]] = []
+    blocking_failures: list[str] = []
+    degraded: list[str] = []
+    for item in helper_results:
+        if not isinstance(item, Mapping):
+            raise ActivationContractError("helper result must be an object")
+        identifier = _required_text("helper.id", item.get("id"))
+        status = _required_text("helper.status", item.get("status"))
+        if status not in {"completed", "failed", "timed_out", "unavailable", "stale"}:
+            raise ActivationContractError(f"invalid helper status: {status}")
+        completion_critical = _required_boolean(
+            "helper.completion_critical", item.get("completion_critical", False)
+        )
+        replacement_evidence = _required_boolean(
+            "helper.replacement_evidence", item.get("replacement_evidence", False)
+        )
+        failed = status in {"failed", "timed_out", "unavailable"}
+        if failed:
+            degraded.append(identifier)
+            if completion_critical and not replacement_evidence:
+                blocking_failures.append(identifier)
+        normalized.append(
+            {
+                "id": identifier,
+                "status": status,
+                "completion_critical": completion_critical,
+                "replacement_evidence": replacement_evidence,
+            }
+        )
+    if implementation != "pass":
+        overall = implementation
+    elif verification != "pass":
+        overall = verification
+    elif blocking_failures:
+        overall = "unverified"
+    else:
+        overall = "pass"
+    return {
+        "implementation_status": implementation,
+        "verification_status": verification,
+        "delegation_status": (
+            "waiting_for_critical_result"
+            if blocking_failures
+            else "degraded"
+            if degraded
+            else "pass"
+        ),
+        "blocking_dependency_action": "wait" if blocking_failures else "continue",
+        "blocking_helper_ids": blocking_failures,
+        "degraded_helper_ids": degraded,
+        "helper_results": normalized,
+        "overall_status": overall,
+    }
 
 
 def aggregate_parallel_execution(assignments: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -469,7 +571,7 @@ def build_activation_telemetry(
         "schema_version": 1,
         "evidence_level": {
             "policy": "verified",
-            "ready_now_decision": "observed" if decision is not None else "unverified",
+            "parallel_opportunity_decision": "observed" if decision is not None else "unverified",
             "spawn_request": "observed" if decision is not None else "unverified",
             "native_host_spawn": "verified" if activation_verified else "unverified",
             "real_parallel_overlap": (
@@ -563,9 +665,9 @@ def build_activation_telemetry(
         "partial": bool(native_activations and native_failures),
     }
     result["parallel_funnel"] = {
-        "adaptive_tasks": 1 if decision is not None else 0,
-        "ready_now_ge_2": (
-            1 if decision is not None and decision["meaningful_ready_work_count"] >= 2 else 0
+        "opportunistic_tasks": 1 if decision is not None else 0,
+        "useful_parallel_task_ge_1": (
+            1 if decision is not None and decision["useful_parallel_task_count"] >= 1 else 0
         ),
         "spawn_requested": 1 if requested_count > 0 else 0,
         "spawn_observed": 1 if observed_count > 0 else 0,
@@ -640,7 +742,7 @@ def _bind_native_activations(
     valid: list[dict[str, Any]] = []
     rejected = [dict(item) for item in failures]
     ready_by_id = (
-        {item["id"]: item for item in decision["ready_now"]}
+        {item["id"]: item for item in decision["parallel_opportunities"]}
         if decision is not None
         else {}
     )
@@ -661,7 +763,7 @@ def _bind_native_activations(
         elif evidence.get("decision_digest") != decision["decision_digest"]:
             reason = "decision-digest-mismatch"
         elif ready is None:
-            reason = "assignment-not-in-ready-now-decision"
+            reason = "assignment-not-in-parallel-opportunity-decision"
         elif list(evidence.get("read_scope") or []) != ready["read_scope"]:
             reason = "assignment-read-scope-mismatch"
         elif list(evidence.get("write_scope") or []) != ready["write_scope"]:
@@ -714,16 +816,18 @@ def _assignment_interval(item: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _ready_now_item(item: Mapping[str, Any]) -> dict[str, Any]:
+def _parallel_opportunity(item: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(item, Mapping):
-        raise ActivationContractError("ready-now item must be an object")
-    missing = [field for field in READY_NOW_FIELDS if field not in item]
+        raise ActivationContractError("parallel opportunity must be an object")
+    missing = [field for field in PARALLEL_OPPORTUNITY_FIELDS if field not in item]
     if missing:
-        raise ActivationContractError("ready-now item missing fields: " + ", ".join(missing))
-    unexpected = sorted(set(item) - set(READY_NOW_FIELDS))
+        raise ActivationContractError(
+            "parallel opportunity missing fields: " + ", ".join(missing)
+        )
+    unexpected = sorted(set(item) - set(PARALLEL_OPPORTUNITY_FIELDS))
     if unexpected:
         raise ActivationContractError(
-            "ready-now item contains unexpected fields: " + ", ".join(unexpected)
+            "parallel opportunity contains unexpected fields: " + ", ".join(unexpected)
         )
     weight = _required_text("estimated_weight", item["estimated_weight"]).lower()
     if weight not in ESTIMATED_WEIGHTS:
@@ -737,7 +841,53 @@ def _ready_now_item(item: Mapping[str, Any]) -> dict[str, Any]:
         "write_scope": _string_list("write_scope", item["write_scope"]),
         "depends_on": _string_list("depends_on", item["depends_on"]),
         "estimated_weight": weight,
+        "blocking_dependency": _required_boolean(
+            "blocking_dependency", item["blocking_dependency"]
+        ),
     }
+
+
+def _writer_conflict_groups(writers: Sequence[Mapping[str, Any]]) -> list[list[str]]:
+    adjacency: dict[str, set[str]] = {str(item["id"]): set() for item in writers}
+    for index, left in enumerate(writers):
+        for right in writers[index + 1 :]:
+            if any(
+                _scopes_overlap(left_path, right_path)
+                for left_path in left["write_scope"]
+                for right_path in right["write_scope"]
+            ):
+                left_id = str(left["id"])
+                right_id = str(right["id"])
+                adjacency[left_id].add(right_id)
+                adjacency[right_id].add(left_id)
+    groups: list[list[str]] = []
+    seen: set[str] = set()
+    for identifier in sorted(adjacency):
+        if identifier in seen or not adjacency[identifier]:
+            continue
+        pending = [identifier]
+        group: set[str] = set()
+        while pending:
+            current = pending.pop()
+            if current in group:
+                continue
+            group.add(current)
+            pending.extend(adjacency[current] - group)
+        seen.update(group)
+        groups.append(sorted(group))
+    return groups
+
+
+def _scopes_overlap(left: str, right: str) -> bool:
+    left_path = _normalize_scope(left).strip("/")
+    right_path = _normalize_scope(right).strip("/")
+    if left_path == "." or right_path == ".":
+        return True
+    return (
+        left_path == right_path
+        or left_path.startswith(right_path + "/")
+        or right_path.startswith(left_path + "/")
+    )
 
 
 def _validated_parallel_decision(
@@ -769,11 +919,10 @@ def _validated_parallel_decision(
         )
     rebuilt = build_parallel_decision(
         scope_kernel_digest=value.get("scope_kernel_digest", ""),
-        ready_now=value.get("ready_now", []),
+        parallel_opportunities=value.get("parallel_opportunities", []),
         host_delegation=host,
         host_useful_capacity=capacity,
-        dependency_serialization=serialization.get("dependency") is True,
-        shared_write_conflict=serialization.get("write_conflict") is True,
+        task_trivial=value.get("task_trivial", False),
         resource_conflict=serialization.get("resource_conflict") is True,
         spawn_overhead_not_worth_it=(
             decision.get("fallback_reason") == "spawn_overhead_not_worth_it"
@@ -784,7 +933,9 @@ def _validated_parallel_decision(
         or value.get("decision") != rebuilt["decision"]
         or value.get("decision_digest") != rebuilt["decision_digest"]
     ):
-        raise ActivationContractError("parallel_decision outcome does not match ready-now evidence")
+        raise ActivationContractError(
+            "parallel_decision outcome does not match opportunity evidence"
+        )
     return rebuilt
 
 
@@ -894,6 +1045,7 @@ __all__ = [
     "aggregate_parallel_execution",
     "build_parallel_decision",
     "build_activation_telemetry",
+    "compose_delegation_outcome",
     "project_host_delegation",
     "validate_assignment_context",
 ]

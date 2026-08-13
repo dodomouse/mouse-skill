@@ -17,6 +17,13 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-13 — Wizard Opportunistic Temporary Delegation
+
+- Direct Execution 从“至少两个 ready work”改为：非 trivial 且发现至少一个有价值的 safe-overlap 辅助机会时尽早启动 temporary helper；readonly 默认 non-blocking。
+- 写 worker 仍要求 concrete disjoint scope；冲突只串行相关 writer，Host unavailable 回退单 Agent，Host unknown 可轻量尝试，任意 temporary helper 数量均不触发 Managed Workflow。
+- 复用既有纯 activation contract 与 Host delegation，不新增 Skill、Module、scheduler、DB 或持久 runtime；Knowledge Accumulation lifecycle 未变。
+- 更新 `CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`；Wizard minor 版本升至 4.11.0，验证见本任务最终报告，未创建 commit。
+
 ## 2026-08-13 — Development Knowledge Accumulation Reliability Finalization
 
 - Code Map development merge 按 canonical evidence/node/edge ID 唯一合并，并在写前拒绝 duplicate、无效 delete/rename provenance 与 invalid merged graph。

@@ -793,12 +793,14 @@ def parallelism_pressure(parallelism: Any, evidence: dict[str, Any]) -> None:
         duplicate_repo_scan_count=cross_module["duplicate_repo_scan_count"],
     )
 
-    single = contracts["single_file_bug"]
-    assert single == {"execution": "single_agent", "temporary_agents": 1}
+    single = contracts["single_file_complex_bug"]
+    assert single["execution"] == "main_plus_readonly_helper"
+    assert single["temporary_agents"] == 1
+    assert single["helper_write_scope"] == []
     record(
         evidence,
         "single-file-bug",
-        "obvious single-file work stays on one agent",
+        "non-trivial single-file work uses one readonly helper without sharing writes",
         runtime_payloads=[single],
         execution=single["execution"],
         temporary_agents=single["temporary_agents"],
@@ -842,16 +844,17 @@ def parallelism_activation_pressure(
     implicit_surface = route.decide_route(
         user_text="检查设备发现为什么慢，看看前端、Java 服务、Native mDNS、设备通信和测试有没有问题。",
         real_subagent_available=True,
+        useful_parallel_opportunities=1,
     )
-    assert implicit_surface["parallelization_preference"] == "adaptive-safe-overlap"
+    assert implicit_surface["parallelization_preference"] == "opportunistic-safe-fanout"
     assert implicit_surface["parallelism"]["explicit_hint"] is False
     assert implicit_surface["execution"]["temporary_delegation_allowed"] is True
-    assert implicit_surface["execution"]["mode"] == "ready-now-analysis"
+    assert implicit_surface["execution"]["mode"] == "spawn-assistive-by-default"
     assert activation.project_host_delegation(True)["status"] == "available"
     record(
         evidence,
         "implicit-multi-surface-task",
-        "implicit multi-surface engineering work retains adaptive policy and allows available Host delegation after ready-now analysis",
+        "implicit multi-surface engineering work fans out after one useful opportunity",
         runtime_payloads=[activation_evidence(implicit_surface)],
         parallelism_policy=implicit_surface["parallelization_preference"],
         host_delegation=implicit_surface["host_delegation"]["status"],
@@ -861,16 +864,17 @@ def parallelism_activation_pressure(
     implicit_code_test = route.decide_route(
         user_text="分析这个 bug 的原因并修复，顺便检查测试覆盖。",
         real_subagent_available=True,
+        useful_parallel_opportunities=1,
     )
-    assert implicit_code_test["parallelization_preference"] == "adaptive-safe-overlap"
-    assert implicit_code_test["ready_now_analysis_required"] is True
+    assert implicit_code_test["parallelization_preference"] == "opportunistic-safe-fanout"
+    assert implicit_code_test["execution"]["mode"] == "spawn-assistive-by-default"
     record(
         evidence,
         "implicit-code-test-task",
-        "ordinary bug investigation and test discovery require native ready-now analysis without parallel keywords",
+        "ordinary bug investigation fans out one useful helper without parallel keywords",
         runtime_payloads=[activation_evidence(implicit_code_test)],
         parallelism_policy=implicit_code_test["parallelization_preference"],
-        ready_now_analysis_required=implicit_code_test["ready_now_analysis_required"],
+        activation_condition=implicit_code_test["execution"]["activation_condition"],
     )
 
     trivial = route.decide_route(
@@ -891,14 +895,15 @@ def parallelism_activation_pressure(
     unavailable = route.decide_route(
         user_text="分析登录问题，检查 API、service、数据库访问和对应测试。",
         real_subagent_available=False,
+        useful_parallel_opportunities=1,
     )
-    assert unavailable["parallelization_preference"] == "adaptive-safe-overlap"
+    assert unavailable["parallelization_preference"] == "opportunistic-safe-fanout"
     assert unavailable["execution"]["mode"] == "single-agent-fallback"
     assert activation.project_host_delegation(False)["status"] == "unavailable"
     record(
         evidence,
         "host-unavailable-adaptive-fallback",
-        "Host unavailability changes execution mode without rewriting adaptive policy",
+        "Host unavailability changes execution mode without rewriting fan-out policy",
         runtime_payloads=[activation_evidence(unavailable)],
         parallelism_policy=unavailable["parallelization_preference"],
         host_delegation=unavailable["host_delegation"]["status"],
