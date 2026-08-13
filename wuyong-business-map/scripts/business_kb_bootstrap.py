@@ -400,15 +400,30 @@ def bootstrap_business_kb(
 
 
 def mark_explicit_full_build(kb_root: Path) -> dict[str, object]:
-    """Persist the fact that the canonical explicit BUILD completed."""
-    manifest_path = kb_root / "graph/graph-manifest.json"
-    data = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
-    if not isinstance(data, dict):
-        raise ValueError("graph manifest must be an object")
-    data["initialization_mode"] = "explicit_build"
-    data["explicit_full_build_completed"] = True
-    manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return data
+    """Atomically finalize explicit BUILD under the canonical writer lock."""
+    from business_knowledge_lifecycle import (
+        LifecycleError,
+        _admission_writer_lock,
+        _atomic_write,
+        _load_state,
+        stable_json,
+    )
+
+    state = _load_state(kb_root)
+    manifest_path = state["paths"]["manifest"]
+    with _admission_writer_lock(state, "BUILD_FINALIZE", operation="BUILD_FINALIZE"):
+        data = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+        if not isinstance(data, dict):
+            raise LifecycleError("graph manifest must be an object")
+        if data.get("generator") not in {
+            "wuyong-business-map/bootstrap",
+            "wuyong-business-map/knowledge-lifecycle",
+        }:
+            raise LifecycleError("graph manifest is not owned by Business Map")
+        data["initialization_mode"] = "explicit_build"
+        data["explicit_full_build_completed"] = True
+        _atomic_write(manifest_path, stable_json(data))
+        return data
 
 
 def _parser() -> argparse.ArgumentParser:

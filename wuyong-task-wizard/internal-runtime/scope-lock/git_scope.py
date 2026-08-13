@@ -480,9 +480,10 @@ def _matches_hard_boundary(
 
 def _file_state(root: Path, path: str, *, kind: str) -> dict[str, Any]:
     normalized = normalize_repo_path(path)
-    absolute = (root / normalized).resolve(strict=False)
+    canonical_root = root.resolve(strict=False)
+    absolute = (canonical_root / normalized).resolve(strict=False)
     try:
-        absolute.relative_to(root)
+        absolute.relative_to(canonical_root)
     except ValueError as exc:
         raise GitScopeError("path escapes repository root") from exc
     state: dict[str, Any] = {"kind": kind}

@@ -17,6 +17,13 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-13 — Development Knowledge Accumulation Reliability Finalization
+
+- Code Map development merge 按 canonical evidence/node/edge ID 唯一合并，并在写前拒绝 duplicate、无效 delete/rename provenance 与 invalid merged graph。
+- Scope 仅在 task-local ownership candidate 同时获得 canonical manifest/transaction/projection proof 和当前 digest 时接纳 Map artifact；unknown generator、tamper 与非 canonical Map 文件保持 unrelated，no-touch/readonly 优先。
+- Business Map explicit BUILD completion 延后到 PROMOTE、PROJECT、VALIDATE 执行成功后，并由既有 KB writer lock + atomic write 串行持久化；AZ 以真实 readonly、no-touch 和 active-write conflict 场景证明边界。
+- 更新 `CODE_LOGIC_MAP.md` 与 `BUSINESS_FUNCTION_MAP.md`；公开 Skill 与内部 Module 数量、三类 knowledge authority 和 automatic incremental/full BUILD 边界均未改变。验证见本任务最终报告；未创建 commit。
+
 ## 2026-08-13 — Wizard Development Knowledge Accumulation
 
 - 普通 development write task 在 code freeze 后自动执行 touched-scope Code Map 增量同步，并从任务 evidence

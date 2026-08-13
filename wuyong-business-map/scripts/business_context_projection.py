@@ -103,7 +103,14 @@ def _overlaps(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
 def _canonical(value: Any) -> Any:
     """Normalize mappings and set-like source lists for order-independent hashing."""
     if isinstance(value, Mapping):
-        return {str(key): _canonical(value[key]) for key in sorted(value, key=str)}
+        # BUILD completion is operational history, not projected business
+        # truth. Finalizing it after VALIDATE must not stale CONTEXT.
+        ignored = {"initialization_mode", "explicit_full_build_completed"}
+        return {
+            str(key): _canonical(value[key])
+            for key in sorted(value, key=str)
+            if str(key) not in ignored
+        }
     if isinstance(value, list):
         normalized = [_canonical(item) for item in value]
         return sorted(

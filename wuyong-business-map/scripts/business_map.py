@@ -63,6 +63,28 @@ def compose_accumulation_status(
     }
 
 
+def finalize_explicit_build_if_successful(
+    kb_root: Path,
+    bootstrap: dict[str, Any],
+    admission: dict[str, Any],
+    projection: dict[str, Any],
+    validation: dict[str, Any],
+) -> bool:
+    """Set the historical BUILD marker only after the full lifecycle succeeds."""
+    successful = (
+        admission.get("execution_status") == "passed"
+        and projection.get("status") == "passed"
+        and validation.get("status") in {"passed", "partial"}
+    )
+    if not successful:
+        return False
+    mark_explicit_full_build(kb_root)
+    bootstrap["explicit_full_build"] = True
+    bootstrap["explicit_full_build_completed"] = True
+    bootstrap["initialization_mode"] = "explicit_build"
+    return True
+
+
 def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> dict[str, Any]:
     proposals_path = root / "reports/business-map-adoption-proposals.jsonl"
     sources_path = root / "data/sources.jsonl"
@@ -227,13 +249,9 @@ def main(argv: Iterable[str] | None = None) -> int:
             boot = bootstrap_business_kb(args.repository_root, args.kb_root)
             root = Path(str(boot["target_kb_root"]))
             admitted = promote(root, load_pack(args.candidate_pack))
-            if admitted.get("execution_status") == "passed":
-                mark_explicit_full_build(root)
-                boot["explicit_full_build"] = True
-                boot["explicit_full_build_completed"] = True
-                boot["initialization_mode"] = "explicit_build"
             projected = project(root)
             checked = validate(root)
+            finalize_explicit_build_if_successful(root, boot, admitted, projected, checked)
             cov = projected["coverage"]
             partial = admitted.get("knowledge_status") != "current" or cov.get("aggregate", {}).get("missing_dimension_count", 0) > 0 or bool(cov.get("scope_gaps"))
             result = {"status": checked["status"], "execution_status": "passed" if checked["status"] in {"passed", "partial"} else "failed", "knowledge_status": "partial" if partial else "current", "operation": "BUILD", "structure_built": True, "canonical_admitted": admitted.get("execution_status") == "passed", "candidate_schema_version": admitted.get("candidate_schema_version"), "admitted_schema_version": admitted.get("admitted_schema_version"), "legacy_migration_applied": admitted.get("legacy_migration_applied", False), "coverage_state": cov.get("aggregate", {}), "review_required_count": admitted.get("decision_counts", {}).get("REVIEW_REQUIRED", 0), "conflict_count": admitted.get("decision_counts", {}).get("CONFLICT", 0), "gap_count": checked.get("lifecycle", {}).get("counts", {}).get("gaps", 0), "bootstrap": boot, "admission": admitted, "projection": projected, "validation": checked}

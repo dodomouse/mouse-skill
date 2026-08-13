@@ -153,10 +153,41 @@ def build_development_diff_plan(
 
 
 def _item_owned_by_paths(item: dict[str, Any], evidence_by_id: dict[str, dict[str, Any]], paths: set[str]) -> bool:
-    values = [str(item.get(K_LOCATOR, "")), str(item.get("名称", "")), str(item.get("路径", ""))]
+    values = [
+        str(item.get(K_LOCATOR, "")),
+        str(item.get("名称", "")),
+        str(item.get("路径", "")),
+        str(item.get("来源", "")),
+        str(item.get("source_path", "")),
+    ]
     evidence = evidence_by_id.get(str(item.get(K_EVIDENCE_ID, "")), {})
     values.extend([str(evidence.get("来源", "")), str(evidence.get("source_path", ""))])
     return any(_path_matches(value.split(":", 1)[0], paths) for value in values if value)
+
+
+def _merge_development_items(
+    base_items: list[dict[str, Any]],
+    patch_items: list[dict[str, Any]],
+    *,
+    kind: str,
+    strict_conflict: bool = False,
+) -> list[dict[str, Any]]:
+    """Merge canonical IDs exactly once in stable ID order."""
+    by_id: dict[str, dict[str, Any]] = {}
+    for source, items in (("existing", base_items), ("patch", patch_items)):
+        observed: set[str] = set()
+        for item in items:
+            item_id = str(item.get(K_ID, ""))
+            if not item_id:
+                raise CodeMapUpdateError(f"{kind} item is missing canonical id")
+            if item_id in observed:
+                raise CodeMapUpdateError(f"duplicate {kind} id in {source}: {item_id}")
+            observed.add(item_id)
+            prior = by_id.get(item_id)
+            if strict_conflict and prior is not None and prior != item:
+                raise CodeMapUpdateError(f"conflicting {kind} id outside touched ownership: {item_id}")
+            by_id[item_id] = dict(item)
+    return [by_id[item_id] for item_id in sorted(by_id)]
 
 
 def merge_development_graph(
@@ -178,9 +209,14 @@ def merge_development_graph(
     owned_evidence = {str(row.get(K_ID)) for row in base[K_EVIDENCE] if _item_owned_by_paths(row, evidence_by_id, owned_paths)}
     kept_evidence = [row for row in base[K_EVIDENCE] if str(row.get(K_ID)) not in owned_evidence]
     merged = dict(base)
-    merged[K_NODES] = kept_nodes + list(patch.get(K_NODES) or [])
-    merged[K_EDGES] = kept_edges + list(patch.get(K_EDGES) or [])
-    merged[K_EVIDENCE] = kept_evidence + list(patch.get(K_EVIDENCE) or [])
+    merged[K_NODES] = _merge_development_items(kept_nodes, list(patch.get(K_NODES) or []), kind="node")
+    merged[K_EDGES] = _merge_development_items(kept_edges, list(patch.get(K_EDGES) or []), kind="edge")
+    merged[K_EVIDENCE] = _merge_development_items(
+        kept_evidence,
+        list(patch.get(K_EVIDENCE) or []),
+        kind="evidence",
+        strict_conflict=True,
+    )
     prior_metadata = graph_metadata(base)
     prior_full_build = prior_metadata.get("full_build_completed") is True
     metadata = dict(prior_metadata)
@@ -223,6 +259,10 @@ def sync_development_diff(args: argparse.Namespace) -> dict[str, Any]:
 
     repository_root = Path(args.repository_root).resolve(strict=True)
     previous = load_json_file(args.previous_code_map_json) if args.previous_code_map_json and Path(args.previous_code_map_json).exists() else None
+    if previous is not None:
+        previous_validation = validate_map(previous)
+        if previous_validation["status"] != "pass":
+            raise CodeMapUpdateError(f"existing Code Map is invalid: {previous_validation['problems']}")
     touched = [str(value).replace("\\", "/") for value in (args.touched_file or [])]
     direct = [str(value).replace("\\", "/") for value in (args.direct_file or [])]
     deleted = [str(value).replace("\\", "/") for value in (args.deleted_file or [])]
@@ -251,6 +291,9 @@ def sync_development_diff(args: argparse.Namespace) -> dict[str, Any]:
     # The scan result is the deterministic fingerprint source; the digest is
     # intentionally not used to infer deletion.
     patch = static_graph_builder.build_graph_from_inputs(plan_input, None, scan_result)
+    patch_validation = validate_map(patch)
+    if patch_validation["status"] != "pass":
+        raise CodeMapUpdateError(f"development patch graph is invalid: {patch_validation['problems']}")
     plan = build_development_diff_plan(
         previous,
         scan_result,
@@ -261,6 +304,9 @@ def sync_development_diff(args: argparse.Namespace) -> dict[str, Any]:
     merged = merge_development_graph(previous, patch, plan)
     merged.setdefault("元数据", {})["scan_inventory"] = list(scan_result.get("files_read", []))
     merged["元数据"]["last_incremental_sync"] = "development_diff"
+    merged_validation = validate_map(merged)
+    if merged_validation["status"] != "pass":
+        raise CodeMapUpdateError(f"merged Code Map is invalid: {merged_validation['problems']}")
     result = {
         "status": "pass",
         "schema": "wuyong-code-map.development-diff-sync.v1",
@@ -270,6 +316,7 @@ def sync_development_diff(args: argparse.Namespace) -> dict[str, Any]:
         "output_json": "",
         "full_build_requested": False,
         "requires_full_rebuild": False,
+        "validation": merged_validation,
         "notes": ["Automatic development sync is touched-scope only; use explicit full BUILD for a repository scan."],
     }
     if args.out_json:

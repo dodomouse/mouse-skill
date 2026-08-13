@@ -302,6 +302,12 @@ knowledge accumulation checkpoint：以 final actual diff 做 Code Map touched-s
 需要 external domain evidence 时 conditional activation。Map writer 由主任务串行持有，worker 只能回传
 observation/candidate/evidence，sync failure 使 overall status 为 partial，no_touch/readonly 可 waived。
 
+Development knowledge artifact 只有同时出现在 task-local `owned_files` 候选和 canonical Map
+ownership evidence 中才归类为 `generated_or_tool_output`。Code Map 使用 exact generator allowlist、
+canonical manifest path 与 artifact SHA-256/bytes；Business Map 只接受固定 canonical files、闭合的
+admission transaction 或 projection/page manifest，不按目录前缀授权。`owned_files` 本身没有授权权，
+tamper、unknown generator 与非 canonical 文件保持 unrelated；`no_touch`、excluded 与 readonly 始终优先。
+
 Business Knowledge 是严格后继流：每个 `discover|status|plan|next-research|research|update|render|validate|run`
 动作先从调用时 `Path.cwd()` 或显式 `--business-map-root` 解析并验证 Business Map；显式无效、默认
 缺失或多候选分别 fail closed，且缺失时不创建输出、不启动联网。它只读 Business Map，将实体和缺口
@@ -352,6 +358,11 @@ Source digest/version/state 改变先把依赖 claim/entity/relation/page/CONTEX
 Knowledge Page 的自然语言由强模型撰写，manifest 对 claim/source/entity/relation/gap 做闭包和 digest
 校验。所有 operation 分开报告 execution status 与 knowledge status；BUILD 结构成功但 coverage 不完整时
 knowledge 仍是 partial。
+
+显式 Business Map BUILD 的 completion marker 只在 bootstrap、PROMOTE、PROJECT 与 VALIDATE 的执行链成功后，
+通过 KB-wide writer lock 和 atomic write 设置；knowledge partial 不等于执行失败，但 PROJECT/VALIDATE hard
+failure 不得提前声明 completed。Code Map development merge 对 evidence/node/edge canonical ID 唯一合并，
+merged graph 在写入前必须通过 duplicate/provenance validator；重复 sync、delete 与 rename 不得留下重复或旧 current identity。
 
 ## Context / Invocation / Prompt Governance
 

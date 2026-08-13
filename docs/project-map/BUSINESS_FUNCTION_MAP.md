@@ -50,8 +50,9 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Kn
 
 用户给出目标后，Wizard 记录当前 workspace baseline，模型直接修改真正必要的项目内文件并运行
 风险相关验证，最后依据实际 Git diff 收口。没有 path/Dirty/expansion 二次授权、route 选择、
-完整计划、task id、context/artifact、自动 knowledge 写入或 reviewer
-cohort。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
+完整计划、task id、context/artifact 或 reviewer cohort。development write task 在 code freeze 后自动执行
+touched-scope Code Map sync 和 material Business Map admission；无 material knowledge 是正常 no-op，显式
+full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
 workspace observation；普通本地任务用户交互仍为 0。
 
 普通非 trivial Direct 工程任务默认采用 `adaptive-safe-overlap`，不要求用户说出“中型任务”“跨模块”
@@ -119,15 +120,17 @@ Git/index/process/global filesystem 检查使用进程全局锁串行，外部 s
 
 ### 代码与业务地图
 
-Code Map 当前生成/更新任务直接读取目标仓库并写项目内 `.code-map`，不再索取 scan/write
-确认；仍保留 repository boundary 与 `no_touch`。它保留源码/route/component/dependency/test candidate 和影响图谱；前端 page/component
+Code Map 的显式 BUILD/UPDATE 与 Wizard development accumulation 共存；自动路径只读取 final diff 的 touched scope，
+缺失 Map 创建 partial seed，不做 full scan，也不索取二次确认；仍保留 repository boundary 与 `no_touch`。
+它保留源码/route/component/dependency/test candidate 和影响图谱；前端 page/component
 要求非空 evidence refs 与闭包引用。Business Map 保留页面、控件、业务语义、导航路径、结构化
 manual testcase mapping、source quality、claim/source、adoption、review-required 与 no-vendor；
 外部资料 intake 归 Business Map 并复用 canonical source/claim linter。空 claims、类型绕过、
 review-required adoption 与 vendor token 变体均 fail closed；静态候选和未经证实的 claim 明确
-标为未验证。用户明确初始化/更新 Business Map 时自动选择配置/manifest/项目默认 root，并创建
+标为未验证。Wizard 可为 material task evidence 创建 lightweight incremental bootstrap 并走唯一 PROMOTE；
+用户明确初始化/更新 Business Map 时自动选择配置/manifest/项目默认 root，并创建
 缺失的最小 source registry、ontology 与 graph manifest；分析请求仍可 proposal。两者只由显式
-调用或领域复合触发词 lazy-load，普通 Direct 不加载。
+调用、领域复合触发词或 code-freeze 后的 development accumulation 条件路径 lazy-load；普通任务启动不加载。
 
 Business Map 同时提供 Explicit Knowledge Construction 与 Incidental Knowledge Promotion：前者从空目录
 bootstrap，经 Evidence→Candidate→Prospective Admission→Deterministic Validation→Transactional Publish

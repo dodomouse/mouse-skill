@@ -47,6 +47,32 @@ LIVE_SOURCE_EVIDENCE_KINDS = {
     "generated_dependency",
 }
 SHA256_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
+CODE_MAP_GENERATORS = {
+    "wuyong-code-map/project-scan",
+    "wuyong-code-map/development-diff",
+}
+BUSINESS_MAP_GENERATORS = {
+    "wuyong-business-map/bootstrap",
+    "wuyong-business-map/knowledge-lifecycle",
+}
+BUSINESS_MAP_FIXED_ARTIFACTS = {
+    "kb-config.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "sources/source-registry.yml",
+    "graph/claim-source-map.jsonl",
+    "graph/ontology.yml",
+    "graph/nodes.jsonl",
+    "graph/edges.jsonl",
+    "graph/graph-manifest.json",
+    "index/claims.md",
+    "index/sources.md",
+    "index/verification-gaps.md",
+    "index/conflicts.md",
+    "index/todo-or-questions.md",
+    "index/knowledge-pages.md",
+    "index/knowledge-coverage.json",
+}
 SOURCE_SPAN_PATTERN = re.compile(
     r"^(?P<path>.+?)(?:#L|:)(?P<start>[1-9][0-9]*)(?:-L?(?P<end>[1-9][0-9]*))?$"
 )
@@ -1177,6 +1203,150 @@ def _looks_generated(path: str) -> bool:
     )
 
 
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _canonical_json_digest(value: Any) -> str:
+    def canonical(item: Any) -> Any:
+        if isinstance(item, Mapping):
+            ignored = {"initialization_mode", "explicit_full_build_completed"}
+            return {
+                str(key): canonical(item[key])
+                for key in sorted(item, key=str)
+                if str(key) not in ignored
+            }
+        if isinstance(item, list):
+            values = [canonical(entry) for entry in item]
+            return sorted(values, key=lambda entry: stable_json(entry))
+        return item
+
+    return "sha256:" + hashlib.sha256(stable_json(canonical(value)).encode("utf-8")).hexdigest()
+
+
+def _load_json_object(path: Path) -> Mapping[str, Any] | None:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, Mapping) else None
+
+
+def _code_map_artifact_owned(repository: Path, file: str, manifest_path: Path, manifest: Mapping[str, Any]) -> bool:
+    if manifest_path != repository / ".code-map/index/manifest.json":
+        return False
+    generator = str(manifest.get("generator") or "")
+    if manifest.get("schema_version") != "wuyong-code-map-artifact-manifest/v1" or generator not in CODE_MAP_GENERATORS:
+        return False
+    role = manifest.get("artifact_role")
+    if generator == "wuyong-code-map/development-diff" and role != "development_knowledge":
+        return False
+    if role not in {None, "development_knowledge"}:
+        return False
+    relative = file.removeprefix(".code-map/")
+    if relative == "index/manifest.json":
+        return True
+    artifact_path = repository / file
+    if not artifact_path.is_file():
+        return False
+    matches = [item for item in manifest.get("artifacts", []) if isinstance(item, Mapping) and item.get("path") == relative]
+    if len(matches) != 1:
+        return False
+    record = matches[0]
+    expected = str(record.get("sha256") or "")
+    if not re.fullmatch(r"[0-9a-f]{64}", expected) or _sha256_file(artifact_path) != expected:
+        return False
+    expected_bytes = record.get("bytes")
+    return not isinstance(expected_bytes, int) or expected_bytes == artifact_path.stat().st_size
+
+
+def _business_transaction_proves(repository: Path, relative: str) -> bool:
+    parts = Path(relative).parts
+    if len(parts) < 3 or parts[0] != "admission":
+        return False
+    pack_id = ""
+    if parts[1] in {"candidates", "decisions"} and len(parts) == 3 and parts[2].endswith(".json"):
+        pack_id = parts[2][:-5]
+    elif parts[1] == "transactions" and len(parts) >= 4:
+        pack_id = parts[2]
+    if not pack_id or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", pack_id):
+        return False
+    root = repository / ".business-map"
+    tx_path = root / "admission/transactions" / pack_id / "transaction.json"
+    tx = _load_json_object(tx_path)
+    if not tx or tx.get("schema_version") != "wuyong-business-map/admission-transaction/v1" or tx.get("status") != "committed" or tx.get("candidate_pack_id") != pack_id:
+        return False
+    current = root / relative
+    if not current.is_file():
+        return False
+    if parts[1] == "candidates":
+        candidate = _load_json_object(current)
+        return bool(candidate and candidate.get("candidate_pack_id") == pack_id)
+    if parts[1] == "decisions":
+        decision = _load_json_object(current)
+        return bool(
+            decision
+            and decision.get("candidate_pack_id") == pack_id
+            and "sha256:" + _sha256_file(current) == tx.get("decision_digest")
+        )
+    suffix = Path(*parts[3:]).as_posix()
+    if suffix == "transaction.json":
+        return current == tx_path
+    if suffix == "staging/decision.json":
+        return "sha256:" + _sha256_file(current) == tx.get("decision_digest")
+    if suffix.startswith("staging/"):
+        owned_path = suffix.removeprefix("staging/")
+        matches = [item for item in tx.get("owned_files", []) if isinstance(item, Mapping) and item.get("path") == owned_path]
+        return len(matches) == 1 and "sha256:" + _sha256_file(current) == matches[0].get("after_digest")
+    return False
+
+
+def _business_projection_proves(repository: Path, relative: str, graph_manifest: Mapping[str, Any]) -> bool:
+    root = repository / ".business-map"
+    if relative == "projections/CONTEXT.md":
+        path = root / relative
+        if not path.is_file():
+            return False
+        text_value = path.read_text(encoding="utf-8")
+        return (
+            "owner: wuyong-business-map/context-projection" in text_value
+            and f"source_manifest_digest: {_canonical_json_digest(graph_manifest)}" in text_value
+        )
+    page_manifest_path = root / "projections/knowledge-pages/manifest.json"
+    page_manifest = _load_json_object(page_manifest_path)
+    if not page_manifest or page_manifest.get("schema_version") != "wuyong-business-map/knowledge-page-manifest/v1" or page_manifest.get("owner") != "wuyong-business-map":
+        return False
+    if relative == "projections/knowledge-pages/manifest.json":
+        return True
+    matches = [item for item in page_manifest.get("pages", []) if isinstance(item, Mapping) and item.get("content_path") == relative]
+    if len(matches) != 1:
+        return False
+    content_path = root / relative
+    if not content_path.is_file():
+        return False
+    lines = content_path.read_text(encoding="utf-8").splitlines()
+    expected_owner = f"<!-- GENERATED KNOWLEDGE PAGE; page_id: {matches[0].get('page_id')}; DO NOT EDIT MANIFEST -->"
+    body = "\n".join(lines[1:]).strip() if lines and lines[0] == expected_owner else None
+    return body is not None and _canonical_json_digest(body) == matches[0].get("content_digest")
+
+
+def _business_map_artifact_owned(repository: Path, file: str, manifest_path: Path, manifest: Mapping[str, Any]) -> bool:
+    if manifest_path != repository / ".business-map/graph/graph-manifest.json":
+        return False
+    generator = str(manifest.get("generator") or "")
+    valid_schema = manifest.get("schema_version") == "wuyong-business-map-graph-manifest/v2" or manifest.get("bootstrap_version") == 1
+    if not valid_schema or generator not in BUSINESS_MAP_GENERATORS:
+        return False
+    relative = file.removeprefix(".business-map/")
+    if relative in BUSINESS_MAP_FIXED_ARTIFACTS:
+        return (repository / file).is_file()
+    if relative.startswith("admission/"):
+        return _business_transaction_proves(repository, relative)
+    if relative.startswith("projections/"):
+        return _business_projection_proves(repository, relative, manifest)
+    return False
+
+
 def _is_owned_knowledge_artifact(file: str, contract: Mapping[str, Any], *, case_sensitive: bool) -> bool:
     metadata = contract.get("knowledge_artifacts")
     if not isinstance(metadata, Mapping):
@@ -1188,28 +1358,18 @@ def _is_owned_knowledge_artifact(file: str, contract: Mapping[str, Any], *, case
     root = ".code-map" if file == ".code-map" or file.startswith(".code-map/") else ".business-map"
     manifest_key = "code_map_manifest" if root == ".code-map" else "business_map_manifest"
     manifest_value = str(metadata.get(manifest_key) or "")
-    if not manifest_value or not (manifest_value == root or manifest_value.startswith(root + "/")):
+    canonical_manifest = ".code-map/index/manifest.json" if root == ".code-map" else ".business-map/graph/graph-manifest.json"
+    if manifest_value != canonical_manifest:
         return False
     manifest_path = repository / manifest_value
     if not manifest_path.is_file():
         return False
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(manifest, Mapping):
+    manifest = _load_json_object(manifest_path)
+    if manifest is None:
         return False
     if root == ".code-map":
-        if manifest.get("schema_version") != "wuyong-code-map-artifact-manifest/v1":
-            return False
-        relative = file.removeprefix(root + "/")
-        if relative == "index/manifest.json":
-            return True
-        return any(isinstance(item, Mapping) and item.get("path") == relative for item in manifest.get("artifacts", []))
-    if not str(manifest.get("generator", "")).startswith("wuyong-business-map/"):
-        return False
-    relative = file.removeprefix(root + "/")
-    return relative.split("/", 1)[0] in {"sources", "graph", "index", "admission", "projections"} or relative in {"kb-config.yml", "README.md", "CHANGELOG.md"}
+        return _code_map_artifact_owned(repository, file, manifest_path, manifest)
+    return _business_map_artifact_owned(repository, file, manifest_path, manifest)
 
 
 def _classify(

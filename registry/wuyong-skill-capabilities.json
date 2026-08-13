@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-13T03:25:40Z",
+  "generated_at": "2026-08-13T05:26:36Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -101,10 +101,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:5a98a9d1f54bca5a0c4ab3a73852977a223a8047c6f3445bde3632018c355392",
+      "source_hash": "sha256:9cd5ce09b487624132f0898c63d790bab83a7b8f48bc78454e07308ff6d2a746",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.10.0",
+      "version": "4.10.1",
       "wizard_branches": []
     },
     {
@@ -290,10 +290,10 @@
       "risk_level": "medium",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:2c24f3d60e73746d57f246867fdf158a331f3ee0e92b2bd6aff1be04bd413fe0",
+      "source_hash": "sha256:1bce952899dda74862aa156430211f81c6004e2bbbbd031d7fd5318a23357438",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.6.0",
+      "version": "1.6.1",
       "wizard_branches": []
     },
     {
@@ -386,10 +386,10 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:91a65055d6c5d6d497e1467802338d2b7533553883736c22b75f65b248fc229a",
+      "source_hash": "sha256:fb3e83d4ce262b98c2d51fa7b29e360d58cc408ca0e2b5f49192312639502855",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.4.0",
+      "version": "1.4.1",
       "wizard_branches": []
     },
     {

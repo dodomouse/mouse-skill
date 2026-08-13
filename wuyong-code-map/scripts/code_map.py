@@ -142,6 +142,7 @@ def validate_map(data: dict[str, Any]) -> dict[str, Any]:
         edges = []
 
     evidence_by_id: dict[str, dict[str, Any]] = {}
+    evidence_ids: set[str] = set()
     for index, item in enumerate(evidence):
         if not isinstance(item, dict):
             problems.append(f"证据[{index}] 必须是对象")
@@ -150,7 +151,11 @@ def validate_map(data: dict[str, Any]) -> dict[str, Any]:
         if not evidence_id:
             problems.append(f"证据[{index}] 缺少 编号")
             continue
-        evidence_by_id[str(evidence_id)] = item
+        canonical_id = str(evidence_id)
+        if canonical_id in evidence_ids:
+            problems.append(f"duplicate evidence id: {canonical_id}")
+        evidence_ids.add(canonical_id)
+        evidence_by_id[canonical_id] = item
 
     node_ids: set[str] = set()
     for index, node in enumerate(nodes):
@@ -162,9 +167,13 @@ def validate_map(data: dict[str, Any]) -> dict[str, Any]:
                 problems.append(f"节点[{index}] 缺少 {field}")
         node_id = node.get(K_ID)
         if node_id:
-            node_ids.add(str(node_id))
+            canonical_id = str(node_id)
+            if canonical_id in node_ids:
+                problems.append(f"duplicate node id: {canonical_id}")
+            node_ids.add(canonical_id)
         validate_confidence("节点", index, node, evidence_by_id, problems)
 
+    edge_ids: set[str] = set()
     for index, edge in enumerate(edges):
         if not isinstance(edge, dict):
             problems.append(f"边[{index}] 必须是对象")
@@ -172,6 +181,12 @@ def validate_map(data: dict[str, Any]) -> dict[str, Any]:
         for field in (K_ID, K_FROM, K_TO, K_TYPE, K_CONFIDENCE):
             if not edge.get(field):
                 problems.append(f"边[{index}] 缺少 {field}")
+        edge_id = edge.get(K_ID)
+        if edge_id:
+            canonical_id = str(edge_id)
+            if canonical_id in edge_ids:
+                problems.append(f"duplicate edge id: {canonical_id}")
+            edge_ids.add(canonical_id)
         from_id = edge.get(K_FROM)
         to_id = edge.get(K_TO)
         if from_id and str(from_id) not in node_ids:
