@@ -511,6 +511,41 @@
         {"suite": "hardening", "case": "v2-decision-without-transaction-blocked"},
         {"suite": "hardening", "case": "legacy-pre-transaction-tamper-blocked"}
       ]
+    },
+    {
+      "id": "AT",
+      "requirement": "a development write automatically performs touched-scope Code Map incremental sync after code freeze",
+      "cases": [{"suite": "wizard-accumulation", "case": "development-write-code-map-incremental"}]
+    },
+    {
+      "id": "AU",
+      "requirement": "a development write evaluates material Business Map knowledge and automatically promotes closed-evidence candidates",
+      "cases": [{"suite": "wizard-accumulation", "case": "material-candidate-promote"}]
+    },
+    {
+      "id": "AV",
+      "requirement": "no-material tasks are a clean Business Map no-op and repeated candidates reuse canonical claims",
+      "cases": [{"suite": "wizard-accumulation", "case": "no-material-and-dedup"}]
+    },
+    {
+      "id": "AW",
+      "requirement": "missing maps use lightweight partial bootstrap and never imply full BUILD",
+      "cases": [{"suite": "wizard-accumulation", "case": "missing-map-partial-bootstrap"}]
+    },
+    {
+      "id": "AX",
+      "requirement": "static code cannot become business truth without qualifying evidence",
+      "cases": [{"suite": "wizard-accumulation", "case": "static-code-review-required"}]
+    },
+    {
+      "id": "AY",
+      "requirement": "Business Knowledge remains conditional and map sync failure is visible as partial",
+      "cases": [{"suite": "wizard-accumulation", "case": "conditional-research-and-failure-status"}]
+    },
+    {
+      "id": "AZ",
+      "requirement": "explicit no_touch or readonly waives automatic accumulation and workers cannot concurrently write maps",
+      "cases": [{"suite": "wizard-accumulation", "case": "boundary-and-serialization"}]
     }
   ]
 }

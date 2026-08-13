@@ -16,6 +16,20 @@
     "model_discoverable": true,
     "user_entry": true
   },
+  "knowledge_accumulation": {
+    "automatic_activation": "wizard_development_write_task",
+    "business_map": {
+      "business_knowledge_research": "conditional_only",
+      "full_build_automatic": false,
+      "mode": "material_candidate_promote"
+    },
+    "code_map": {
+      "full_build_automatic": false,
+      "mode": "touched_scope_incremental"
+    },
+    "explicit_entries_retained": true,
+    "worker_map_writes": "forbidden"
+  },
   "metadata_sync": {
     "generated_fields": [
       "skill",
@@ -25,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-12T06:05:27Z",
+    "last_synced_at": "2026-08-13T01:51:21Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +54,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:e333c3a22bbf1e3f0387073627597b030845901d42ed2fec89bd0bce531c3891",
+      "aggregate": "sha256:6c9bdf44762250f02bb69c2b4676297540d01e1b4e44565827c99aa6fd6d908d",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:e48e5f321c755f3b14c2682667e0eefc3cceabfa0dcacab0c9afacdda26d777a",
-        "wuyong-task-wizard/SKILL.md": "sha256:b09f9b3a6ef8177c780f0491521d6e4e6fafd66a33ec6c477e58bf96aeb0c486",
-        "wuyong-task-wizard/VERSION": "sha256:446b9ff40300e993b0d4f9d437080d725228176b8ef4b7b8fc71e2a5b8acf4ea",
+        "wuyong-task-wizard/SKILL.md": "sha256:95d03a62b11baeff574899afb7726db40d6664e0ba103e6de2eccc81abbe7975",
+        "wuyong-task-wizard/VERSION": "sha256:b9c635e14ee1fd055bbf8779b20efb85b5eff17d66df342c4735683297373176",
         "wuyong-task-wizard/internal-runtime/execution-adapter/README.md": "sha256:16cfb357c34bb3960637529ed4928ece7e7bcfb3d1a5ff23809159a1535049a8",
         "wuyong-task-wizard/internal-runtime/execution-adapter/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/adapter.ts": "sha256:fa5a09ce3d6340342bfc03b9c8e366ee8e5c15a7a4592d4e11bfde8f73e06156",
@@ -146,6 +160,7 @@
         "wuyong-task-wizard/internal-runtime/verification/verification-evidence.schema.json": "sha256:31f2548e68d04736761fa3cb0a99e3a51458d22cfccb56c3b70951c91ab7aefa",
         "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract-template.json": "sha256:a5145872add6f19273357e879af1b2171adfc7d6b5100c02f9d68ec8d0020c46",
         "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json": "sha256:89d499bc7ad16714c91e6ab21cd784ed0eb226d79441bf42ee08627f07246ad1",
+        "wuyong-task-wizard/references/development-knowledge-accumulation.md": "sha256:17e4720b90542153a4192b956fc0362b9186f005d221be03422412851d10c760",
         "wuyong-task-wizard/references/legacy-input-normalization.md": "sha256:5194b19bcf1d90a3b5b98244162aea6800acf2345b72b595b85d3325c70ecbed",
         "wuyong-task-wizard/references/managed-workflow-trigger.md": "sha256:56453ab68ffa080979df7995f8f3d03434fc9e1d3e9bfeb76273b03dcb66e380",
         "wuyong-task-wizard/references/platform-support.md": "sha256:26d28f74ffff57880f9b72c77b751203aba49973b98a068984aa1a2dc7a55769",
@@ -241,6 +256,7 @@
     "public_menu_visible": false,
     "public_modifier": false,
     "references": [
+      "wuyong-task-wizard/references/development-knowledge-accumulation.md",
       "wuyong-task-wizard/references/legacy-input-normalization.md",
       "wuyong-task-wizard/references/managed-workflow-trigger.md",
       "wuyong-task-wizard/references/platform-support.md",
@@ -365,7 +381,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.8.1"
+    "version": "4.9.0"
   },
   "validation": {
     "commands": [
@@ -414,6 +430,9 @@
         "Use Wuyong to handle this task",
         "健康检查",
         "修 bug and verify the result",
+        "修复这个 API 的分页 bug，并保留任务中确认的业务规则",
+        "新增设备最多支持 24 通道的限制，规格就是 24 通道",
+        "按 IEC 某标准实现滤波，但当前项目知识不足以验证正确性",
         "analyze code impact",
         "develop a 小任务",
         "split this 大项目 into executable tasks",
@@ -423,7 +442,9 @@
         "use $wuyong-task-wizard to split tasks and keep independent agents in parallel",
         "初始化当前仓库的 AI 开发约束体系",
         "刷新当前工程的代码地图和背景知识",
-        "检查项目画像是否过期"
+        "检查项目画像是否过期",
+        "重命名 FooService，不改变业务行为",
+        "修复 README 拼写"
       ]
     }
   }

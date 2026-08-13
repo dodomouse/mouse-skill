@@ -295,7 +295,12 @@ manual testcase mappings、source registry、claim/source、adoption/no-vendor �
 Intake 复用 canonical source/claim linter，空 claims、review-required adoption、类型绕过和 vendor
 token 变体均 fail closed。两者的静态候选不是完成证据；外部资料不可访问、来源不足或 adoption
 需 review 时保持 review-required/未验证。领域自然语言触发由 route engine 的复合谓词决定，
-普通 Direct 任务不会加载两者。
+普通只读/非开发 Direct 任务不会加载两者。development write task 在 code freeze 后进入 Wizard
+knowledge accumulation checkpoint：以 final actual diff 做 Code Map touched-scope incremental sync，
+再做 material evidence assessment 和 Business Map Candidate→PROMOTE；缺图只做 partial/bootstrap，
+不触发 full BUILD。Canonical Business Map 变化才 PROJECT；Business Knowledge 仍只读且仅在当前任务确实
+需要 external domain evidence 时 conditional activation。Map writer 由主任务串行持有，worker 只能回传
+observation/candidate/evidence，sync failure 使 overall status 为 partial，no_touch/readonly 可 waived。
 
 Business Knowledge 是严格后继流：每个 `discover|status|plan|next-research|research|update|render|validate|run`
 动作先从调用时 `Path.cwd()` 或显式 `--business-map-root` 解析并验证 Business Map；显式无效、默认

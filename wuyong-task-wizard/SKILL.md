@@ -67,9 +67,14 @@ task_id_created: false
 task_context_loaded: false
 workflow_loaded: false
 context_persistence: false
-knowledge_update: proposal_only_when_material
+development_knowledge_accumulation: incremental
+code_map_update: automatic_incremental
+business_map_promotion: automatic_when_material
+external_business_research: conditional_only
 startup_references_loaded: 0
 ```
+
+Dev writes auto-sync touched Code Map and material Business Map after freeze; full BUILD/research stay gated. [`references/development-knowledge-accumulation.md`](./references/development-knowledge-accumulation.md)
 
 仅在用户显式要求 workflow、bounded recovery 或持久化，任务确需跨会话恢复，或存在多个需要正式 ownership、持续写入与恢复协调的 work units 时请求 Managed Workflow admission。进入该 branch 后，读取 [`references/managed-workflow-trigger.md`](./references/managed-workflow-trigger.md)；需要 secure snapshot 的平台判定时再读 [`references/platform-support.md`](./references/platform-support.md)。
 

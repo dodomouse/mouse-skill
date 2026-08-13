@@ -16,6 +16,20 @@
     "model_discoverable": true,
     "user_entry": true
   },
+  "knowledge_accumulation": {
+    "automatic_activation": "wizard_development_write_task",
+    "business_map": {
+      "business_knowledge_research": "conditional_only",
+      "full_build_automatic": false,
+      "mode": "material_candidate_promote"
+    },
+    "code_map": {
+      "full_build_automatic": false,
+      "mode": "touched_scope_incremental"
+    },
+    "explicit_entries_retained": true,
+    "worker_map_writes": "forbidden"
+  },
   "metadata_sync": {
     "generated_fields": [
       "skill",
@@ -25,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-12T06:05:27Z",
+    "last_synced_at": "2026-08-13T01:50:44Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +54,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:2ee34aa4e9f2c1a57c1f14b3535a3a9206a774c6b5b3be4d3bc78898cc974cad",
+      "aggregate": "sha256:1e44bc9af48978a3577a9d1be2024cb56aa3e41a2a1aaa4d09e2c82021a27583",
       "algorithm": "sha256",
       "files": {
         "wuyong-code-map/README.md": "sha256:8553330ccfc96e69cc200b2998bda62b00dfca97a4f8cb46d81587567d9a9f07",
-        "wuyong-code-map/SKILL.md": "sha256:c37330c6f34d453a6a2538a307d67423c284699c063a2c504ec1bc97dcd39fa5",
-        "wuyong-code-map/VERSION": "sha256:7d072b48526b023950e4c48db01e8c273554a6401119f5691e7589ba9bc65d9d",
+        "wuyong-code-map/SKILL.md": "sha256:255a13a319e0b5d7efa3079365fcae3f86efd7a6abf8c00a9380e41392e5ce5b",
+        "wuyong-code-map/VERSION": "sha256:acb57a7135b2d7d6e665f67f056e21353023b93835f54def1ae523bf76f1bfb3",
         "wuyong-code-map/references/README.md": "sha256:82920776a9d9fbd57b8ada228cc3b78875dd9f42b6da31aebf8cca5224746740",
         "wuyong-code-map/references/frontend-source-topology.md": "sha256:bf7639c9b3cb8de1e3bf8369c2e6bae01120621489cff4b2db76d1a2890a09a5",
         "wuyong-code-map/references/业务行为映射.md": "sha256:5c42bef3a3a2a02cc710b96abb0cc92b34672b83ede75b4e6228c648f6a0b1ba",
@@ -300,7 +314,7 @@
       "version_file": "wuyong-code-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.4.1"
+    "version": "1.5.0"
   },
   "validation": {
     "commands": [
@@ -331,7 +345,7 @@
       "deterministic impact query",
       "evidence provenance",
       "已验证|可能|未验证",
-      "用户明确要求生成、更新或分析当前项目代码地图时，该任务已经授权读取当前仓库并写入项目内 `.code-map`",
+      "touched-scope incremental sync",
       "stale graph 只能 advisory",
       "不接管 workflow"
     ],
@@ -344,6 +358,7 @@
       "should_trigger": [
         "分析这个前端项目的页面、路由、组件、依赖、控件和测试候选，并保留源码证据。",
         "请为这个软件项目建立系统代码地图，覆盖业务行为链路、接口、数据库和测试影响。",
+        "development write task 完成后只对 touched scope 做 Code Map incremental sync，不做 full BUILD",
         "代码评审前先查询代码地图，分析 PR diff 会影响哪些业务行为、设备命令和外部系统。",
         "把旧的代码地图能力迁移为通用 code map，并定义节点、边、证据和置信度规则。"
       ]

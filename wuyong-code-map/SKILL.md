@@ -17,7 +17,10 @@ Graph IR 将稳定 source identity 与具体 Evidence Observation 分离；增�
 revision 显式加入 immutable evidence 及引用它的 node/edge。删除 node 时 incident edge 必须由
 ChangeSet 明确删除，不能隐式级联修改未声明图状态。
 
-用户明确要求生成、更新或分析当前项目代码地图时，该任务已经授权读取当前仓库并写入项目内 `.code-map`。`allowed_paths` 是可选扫描过滤器而不是写入 ACL；仓库外目标、明确 `no_touch`、readonly 或 freeze 仍是硬边界。
+Code Map 有两个入口：用户显式 BUILD/UPDATE/QUERY（完整 BUILD 保留），或 Wizard development write task
+在 code freeze 后按 final actual diff 做 touched-scope incremental sync。复用现有 plan/update/overlay/candidate
+脚本；缺图只建 `coverage_mode: incremental`、`coverage_status: partial`、`full_build_completed: false` seed，
+不自动全仓 BUILD。用户明确生成/更新/分析时已授权项目内 `.code-map` 写入；no_touch、readonly、freeze 和仓库边界仍硬约束。
 
 ## 核心对象与可信度
 

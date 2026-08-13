@@ -29,6 +29,9 @@ projection，不得反向成为事实源。
 - `PROJECT`：从当前 canonical map 复算 lightweight CONTEXT、Knowledge Page manifest 和 indexes；
   stale projection 不得冒充当前事实。
 
+除显式 BUILD 外，Wizard development write task 在 code freeze 后可从 evidence 提取 material Candidate 并经
+`PROMOTE` admission；缺图只做 lightweight partial bootstrap（不等同 BUILD），无 material candidate 是正常 no-op。
+
 统一入口：
 
 ```bash

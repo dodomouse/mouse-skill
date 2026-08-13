@@ -16,13 +16,14 @@ HERE = Path(__file__).resolve().parent
 SKILL_ROOT = HERE.parent
 REPO_ROOT = SKILL_ROOT.parent
 MATRIX = SKILL_ROOT / "selftests/acceptance-requirements.json"
-EXPECTED_REQUIREMENT_IDS = [*list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), *[f"A{letter}" for letter in "ABCDEFGHIJKLMNOPQRS"]]
+EXPECTED_REQUIREMENT_IDS = [*list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), *[f"A{letter}" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]]
 SUITES = {
     "lifecycle": HERE / "business_map_lifecycle_selftest.py",
     "context-projection": HERE / "business_context_projection_selftest.py",
     "context-governance": REPO_ROOT / "scripts/run_context_governance_selftest.py",
     "cli-e2e": HERE / "business_map_cli_e2e_selftest.py",
     "hardening": HERE / "business_knowledge_hardening_selftest.py",
+    "wizard-accumulation": HERE / "development_knowledge_accumulation_selftest.py",
 }
 
 

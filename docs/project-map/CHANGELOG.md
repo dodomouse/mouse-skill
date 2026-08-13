@@ -17,6 +17,17 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-13 — Wizard Development Knowledge Accumulation
+
+- 普通 development write task 在 code freeze 后自动执行 touched-scope Code Map 增量同步，并从任务 evidence
+  评估 material Candidate，经现有 Business Map PROMOTE admission；显式 BUILD 保留，自动路径不做 full scan/full
+  BUILD，也不默认触发外部 Business Knowledge research。
+- 缺失 Map 只允许 partial/incremental seed/bootstrap；static code 不升级为 business truth，worker 不并发写 Map，
+  no-material 是正常 no-op，Map failure 对最终状态可见。更新 `CODE_LOGIC_MAP.md`；没有新增 public Skill、Internal
+  Module、Workflow Runtime dependency、数据库或第二知识库。
+- verification: canonical full suite PASS（108 PASS、4 SKIP、0 failure）；context governance、Scope Audit、trigger/
+  routing、Map lifecycle/acceptance 与 capability registry PASS。
+
 提交引用可写最终 commit SHA、tag，或对尚未创建 commit 的同批变更写
 `本次地图 bootstrap 提交（见 Git history）`，避免文档产生自引用 SHA 循环。
 

@@ -39,6 +39,35 @@
       "required": ["user_entry", "model_discoverable", "internal_only"],
       "type": "object"
     },
+    "knowledge_accumulation": {
+      "additionalProperties": false,
+      "properties": {
+        "automatic_activation": {"enum": ["wizard_development_write_task"], "type": "string"},
+        "code_map": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"const": "touched_scope_incremental", "type": "string"},
+            "full_build_automatic": {"const": false, "type": "boolean"}
+          },
+          "required": ["mode", "full_build_automatic"],
+          "type": "object"
+        },
+        "business_map": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"const": "material_candidate_promote", "type": "string"},
+            "full_build_automatic": {"const": false, "type": "boolean"},
+            "business_knowledge_research": {"const": "conditional_only", "type": "string"}
+          },
+          "required": ["mode", "full_build_automatic", "business_knowledge_research"],
+          "type": "object"
+        },
+        "explicit_entries_retained": {"const": true, "type": "boolean"},
+        "worker_map_writes": {"const": "forbidden", "type": "string"}
+      },
+      "required": ["automatic_activation", "code_map", "business_map", "explicit_entries_retained", "worker_map_writes"],
+      "type": "object"
+    },
     "agent_result_cache": {
       "type": "object"
     },

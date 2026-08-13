@@ -7,28 +7,28 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-12T14:44:24Z",
+  "generated_at": "2026-08-13T01:51:22Z",
   "schema_version": "1.2",
   "skills": [
     {
       "activation_priority": "required",
       "capability_path": "wuyong-task-wizard/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 6825,
+        "activation_bytes": 7175,
         "activation_files": [
           "wuyong-task-wizard/SKILL.md"
         ],
-        "activation_skill_md_bytes": 6825,
-        "activation_skill_md_tokens_estimate": 1160,
-        "activation_tokens_estimate": 1160,
-        "active_total_bytes": 7018,
-        "active_total_tokens_estimate": 1178,
-        "always_loaded_bytes": 7018,
+        "activation_skill_md_bytes": 7175,
+        "activation_skill_md_tokens_estimate": 1248,
+        "activation_tokens_estimate": 1248,
+        "active_total_bytes": 7368,
+        "active_total_tokens_estimate": 1266,
+        "always_loaded_bytes": 7368,
         "always_loaded_files": [
           "wuyong-task-wizard/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 1178,
+        "always_loaded_tokens_estimate": 1266,
         "catalog_description_bytes": 193,
         "catalog_description_tokens_estimate": 18,
         "catalog_resident_bytes": 193,
@@ -36,32 +36,32 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 18,
-        "conditional_bytes": 4901,
-        "conditional_reference_bytes": 4901,
-        "conditional_reference_count": 6,
-        "conditional_reference_tokens_estimate": 827,
-        "conditional_tokens_estimate": 827,
+        "conditional_bytes": 10695,
+        "conditional_reference_bytes": 10695,
+        "conditional_reference_count": 7,
+        "conditional_reference_tokens_estimate": 1894,
+        "conditional_tokens_estimate": 1894,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 2,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
         "native_capability_overlap_count": 0,
-        "pointer_count": 6
+        "pointer_count": 7
       },
       "delta_from_baseline": {
         "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": 0,
-        "active_total_tokens_estimate": 0,
-        "always_loaded_bytes": 0,
-        "always_loaded_tokens_estimate": 0,
+        "active_total_bytes": 350,
+        "active_total_tokens_estimate": 88,
+        "always_loaded_bytes": 350,
+        "always_loaded_tokens_estimate": 88,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
-            "active_total_bytes": 171,
-            "active_total_tokens_estimate": 27
+            "active_total_bytes": 521,
+            "active_total_tokens_estimate": 115
           },
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
-            "active_total_bytes": -5796,
-            "active_total_tokens_estimate": -874
+            "active_total_bytes": -5446,
+            "active_total_tokens_estimate": -786
           }
         },
         "regression": false,
@@ -101,10 +101,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:e333c3a22bbf1e3f0387073627597b030845901d42ed2fec89bd0bce531c3891",
+      "source_hash": "sha256:6c9bdf44762250f02bb69c2b4676297540d01e1b4e44565827c99aa6fd6d908d",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.8.1",
+      "version": "4.9.0",
       "wizard_branches": []
     },
     {
@@ -205,21 +205,21 @@
       "activation_priority": "likely",
       "capability_path": "wuyong-code-map/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 7447,
+        "activation_bytes": 7684,
         "activation_files": [
           "wuyong-code-map/SKILL.md"
         ],
-        "activation_skill_md_bytes": 7447,
-        "activation_skill_md_tokens_estimate": 1253,
-        "activation_tokens_estimate": 1253,
-        "active_total_bytes": 7590,
-        "active_total_tokens_estimate": 1269,
-        "always_loaded_bytes": 7590,
+        "activation_skill_md_bytes": 7684,
+        "activation_skill_md_tokens_estimate": 1311,
+        "activation_tokens_estimate": 1311,
+        "active_total_bytes": 7827,
+        "active_total_tokens_estimate": 1327,
+        "always_loaded_bytes": 7827,
         "always_loaded_files": [
           "wuyong-code-map/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 1269,
+        "always_loaded_tokens_estimate": 1327,
         "catalog_description_bytes": 143,
         "catalog_description_tokens_estimate": 16,
         "catalog_resident_bytes": 143,
@@ -240,19 +240,19 @@
       },
       "delta_from_baseline": {
         "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": 0,
-        "active_total_tokens_estimate": 0,
-        "always_loaded_bytes": 0,
-        "always_loaded_tokens_estimate": 0,
+        "active_total_bytes": 237,
+        "active_total_tokens_estimate": 58,
+        "always_loaded_bytes": 237,
+        "always_loaded_tokens_estimate": 58,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
-            "active_total_bytes": -176,
-            "active_total_tokens_estimate": -26
+            "active_total_bytes": 61,
+            "active_total_tokens_estimate": 32
           },
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
-            "active_total_bytes": -176,
-            "active_total_tokens_estimate": -26
+            "active_total_bytes": 61,
+            "active_total_tokens_estimate": 32
           }
         },
         "regression": false,
@@ -290,31 +290,31 @@
       "risk_level": "medium",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:2ee34aa4e9f2c1a57c1f14b3535a3a9206a774c6b5b3be4d3bc78898cc974cad",
+      "source_hash": "sha256:1e44bc9af48978a3577a9d1be2024cb56aa3e41a2a1aaa4d09e2c82021a27583",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.4.1",
+      "version": "1.5.0",
       "wizard_branches": []
     },
     {
       "activation_priority": "likely",
       "capability_path": "wuyong-business-map/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 5880,
+        "activation_bytes": 6131,
         "activation_files": [
           "wuyong-business-map/SKILL.md"
         ],
-        "activation_skill_md_bytes": 5880,
-        "activation_skill_md_tokens_estimate": 1072,
-        "activation_tokens_estimate": 1072,
-        "active_total_bytes": 5968,
-        "active_total_tokens_estimate": 1082,
-        "always_loaded_bytes": 5968,
+        "activation_skill_md_bytes": 6131,
+        "activation_skill_md_tokens_estimate": 1121,
+        "activation_tokens_estimate": 1121,
+        "active_total_bytes": 6219,
+        "active_total_tokens_estimate": 1131,
+        "always_loaded_bytes": 6219,
         "always_loaded_files": [
           "wuyong-business-map/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 1082,
+        "always_loaded_tokens_estimate": 1131,
         "catalog_description_bytes": 88,
         "catalog_description_tokens_estimate": 10,
         "catalog_resident_bytes": 88,
@@ -335,19 +335,19 @@
       },
       "delta_from_baseline": {
         "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": 0,
-        "active_total_tokens_estimate": 0,
-        "always_loaded_bytes": 0,
-        "always_loaded_tokens_estimate": 0,
+        "active_total_bytes": 251,
+        "active_total_tokens_estimate": 49,
+        "always_loaded_bytes": 251,
+        "always_loaded_tokens_estimate": 49,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
-            "active_total_bytes": -3388,
-            "active_total_tokens_estimate": -489
+            "active_total_bytes": -3137,
+            "active_total_tokens_estimate": -440
           },
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
-            "active_total_bytes": -3124,
-            "active_total_tokens_estimate": -438
+            "active_total_bytes": -2873,
+            "active_total_tokens_estimate": -389
           }
         },
         "regression": false,
@@ -386,10 +386,10 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:4daa6a5dba2d9b132e0a5c6e399def97bd7db67e75e678ddd04185dfe36fda1d",
+      "source_hash": "sha256:64de7c5c7232e446cec5f8e583609f647074e6ec8df7f0dd46e7f375bd9c6a03",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "1.2",
+      "version": "1.3.0",
       "wizard_branches": []
     },
     {
