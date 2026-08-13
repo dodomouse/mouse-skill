@@ -308,8 +308,9 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
         delegation_text,
         (
             "不创建 task id、`codex_context`、`codex_artifact`",
-            "非 trivial 且发现一个有价值的 safe-overlap",
-            "Readonly helper 默认 non-blocking",
+            "Initial scope 后立刻做 early fan-out check",
+            "Blocking readonly helper 也应尽早 spawn",
+            "其他 Readonly helper 默认 non-blocking",
             "冲突只串行相关 writer",
             "Host unknown",
             "Worker 不写 Maps，不 commit/push/publish",

@@ -45,15 +45,15 @@ Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普�
 
 Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。普通非 trivial 工程
 任务默认采用 `opportunistic-safe-fanout`；Route 只识别窄 trivial override，不把关键词
-作为并行资格事实源，也不推断完整工作 DAG。初始 Scope 建立后，强模型发现任何一个有价值且可安全
-重叠的辅助工作就尽早启动 temporary helper，把 implementation/dependency/test/map 调查分片并行；Map 不可用
+作为并行资格事实源，也不推断完整工作 DAG。初始 Scope 建立后立即执行 early fan-out checkpoint；强模型
+发现首个有价值且可安全重叠的辅助工作就启动 temporary helper，把 implementation/dependency/test/map 调查分片并行；Map 不可用
 时回退 live search。parallel policy 与宿主 `available|unavailable|unknown` capability 分开；Route 在
 没有显式 compatibility override 时自动尝试已安装的 native Host 只读 probe，该 probe 不构造 authority、
 不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available 且发现至少一个有意义的
 safe-overlap opportunity 时默认请求 temporary delegation；unknown 可尝试一次轻量 spawn，unavailable
 回退单 Agent。只有 trivial、无有用机会、本质串行或委派开销明显超过收益时保持单 Agent。
-完成一个依赖节点后立即重新计算 readiness，只
-等待真正依赖该结果的边，不设置无必要的全局 barrier。分离写路径和无资源冲突验证可并行；共享写
+blocking readonly helper 也先启动，Main 继续不依赖该结果的工作，只在真实 consumer edge 等待，且不设置全局 barrier；
+首轮新 surface 与 verification 阶段可再次 fan-out。分离写路径和无资源冲突验证可并行；共享写
 路径仅串行相关 writer，readonly helper 与不冲突 writer 继续；结果定义所必需的依赖及冲突资源串行。主 Agent 只做一次
 repo inventory/相关子图查询并分片 context，worker 输出保持紧凑，最终仍只有一个 canonical Git
 observation、FinalScopeAudit 和 Verification Gate。Direct telemetry 只在当前任务内存中记录 ephemeral

@@ -16,6 +16,8 @@ PUBLIC_MENU_BRANCHES: dict[int, tuple[str, str]] = {}
 DEFAULT_USER_INTERACTIONS = 0
 MAX_USER_INTERACTIONS_PER_TASK = 10
 DELEGATION_POLICY = "opportunistic-safe-fanout"
+EARLY_FANOUT_CHECKPOINT = "post-initial-scope-pre-deep-discovery"
+EARLY_OPPORTUNITY_ACTION = "discover-first-useful-helper-then-spawn"
 DECISION_POLICY = {
     "ordinary_engineering_question": "model_decides",
     "genuine_business_ambiguity": "ask_user",
@@ -1155,6 +1157,12 @@ def _route_result(
                 parallel_opportunity_discovery_required
             ),
             "useful_parallel_opportunities": useful_parallel_opportunities,
+            "early_fanout": {
+                "checkpoint": EARLY_FANOUT_CHECKPOINT,
+                "opportunity_discovery_action": EARLY_OPPORTUNITY_ACTION,
+                "first_useful_action": "spawn-immediately",
+                "blocking_helper_policy": "spawn-early-wait-at-consumer",
+            },
             "assistive_fanout": {
                 "minimum_useful_opportunities": 1,
                 "default_action": "spawn_temporary_subagent_by_default",
@@ -1178,6 +1186,16 @@ def _route_result(
             ),
             "parallel_opportunity_discovery_required": (
                 parallel_opportunity_discovery_required
+            ),
+            "fanout_checkpoint": (
+                EARLY_FANOUT_CHECKPOINT
+                if parallel_opportunity_discovery_required
+                else None
+            ),
+            "opportunity_discovery_action": (
+                EARLY_OPPORTUNITY_ACTION
+                if parallel_opportunity_discovery_required
+                else None
             ),
             "lightweight_spawn_attempt_allowed": bool(
                 useful_parallel_opportunity_found

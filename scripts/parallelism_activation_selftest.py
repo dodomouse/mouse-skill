@@ -34,7 +34,6 @@ def build_parallel_decision(**kwargs: object) -> dict[str, object]:
 def _opportunity(
     identifier: str,
     scope: str,
-    weight: str = "medium",
     *,
     write_scope: list[str] | None = None,
     blocking_dependency: bool = False,
@@ -44,8 +43,6 @@ def _opportunity(
         "goal": f"inspect {scope}",
         "read_scope": [scope],
         "write_scope": write_scope or [],
-        "depends_on": [],
-        "estimated_weight": weight,
         "blocking_dependency": blocking_dependency,
     }
 
@@ -79,6 +76,12 @@ def _assert_opportunistic(
     assert execution["temporary_delegation_allowed"] is delegation_allowed, route
     assert execution["temporary_delegation_active"] is False, route
     assert execution["parallel_opportunity_discovery_required"] is True, route
+    assert execution["fanout_checkpoint"] == (
+        "post-initial-scope-pre-deep-discovery"
+    ), route
+    assert execution["opportunity_discovery_action"] == (
+        "discover-first-useful-helper-then-spawn"
+    ), route
 
 
 def main() -> int:
@@ -175,6 +178,13 @@ def main() -> int:
     assert one_opportunity["decision"]["spawn_requested"] is True
     assert one_opportunity["decision"]["requested_agent_count"] == 1
     assert one_opportunity["decision"]["requested_opportunity_ids"] == ["test-scout"]
+    assert set(one_opportunity["parallel_opportunities"][0]) == {
+        "id",
+        "goal",
+        "read_scope",
+        "write_scope",
+        "blocking_dependency",
+    }
     unavailable_decision = build_parallel_decision(
         parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation=False,
@@ -210,9 +220,40 @@ def main() -> int:
         ],
         host_delegation=True,
     )
-    assert dependency_decision["decision"]["requested_opportunity_ids"] == ["test-scout"]
+    assert dependency_decision["decision"]["requested_opportunity_ids"] == [
+        "protocol-result",
+        "test-scout",
+    ]
     assert dependency_decision["assistive_fanout"]["blocking_dependency_ids"] == [
         "protocol-result"
+    ]
+    assert dependency_decision["assistive_fanout"]["wait_at_consumer_ids"] == [
+        "protocol-result"
+    ]
+    blocking_only = build_parallel_decision(
+        parallel_opportunities=[
+            _opportunity("protocol-only", "spec", blocking_dependency=True)
+        ],
+        host_delegation=True,
+    )
+    assert blocking_only["decision"]["requested_opportunity_ids"] == ["protocol-only"]
+    blocking_capacity_one = build_parallel_decision(
+        parallel_opportunities=dependency_decision["parallel_opportunities"],
+        host_delegation=True,
+        host_useful_capacity=1,
+    )
+    assert blocking_capacity_one["decision"]["requested_opportunity_ids"] == [
+        "protocol-result"
+    ]
+    unknown_blocking = build_parallel_decision(
+        parallel_opportunities=[
+            _opportunity("protocol-probe", "spec", blocking_dependency=True)
+        ],
+        host_delegation=None,
+    )
+    assert unknown_blocking["decision"]["lightweight_host_probe"] is True
+    assert unknown_blocking["decision"]["requested_opportunity_ids"] == [
+        "protocol-probe"
     ]
     resource_decision = build_parallel_decision(
         parallel_opportunities=[
@@ -222,6 +263,21 @@ def main() -> int:
         resource_conflict=True,
     )
     assert resource_decision["decision"]["fallback_reason"] == "resource_conflict"
+    mixed_resource_decision = build_parallel_decision(
+        parallel_opportunities=[
+            _opportunity("writer-held", "device", write_scope=["device/port"]),
+            _opportunity("tests-readonly", "tests"),
+        ],
+        host_delegation=True,
+        resource_conflict=True,
+    )
+    assert mixed_resource_decision["decision"]["requested_opportunity_ids"] == [
+        "tests-readonly"
+    ]
+    assert mixed_resource_decision["parallel_writers"]["held_ids"] == ["writer-held"]
+    assert mixed_resource_decision["serialization"][
+        "resource_conflict_writer_ids"
+    ] == ["writer-held"]
     overhead_decision = build_parallel_decision(
         parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation=True,
@@ -273,31 +329,23 @@ def main() -> int:
         else:
             raise AssertionError("Host status must constrain useful capacity")
     trivial_decision = build_parallel_decision(
-        parallel_opportunities=[_opportunity("typo", "README.md", "small")],
+        parallel_opportunities=[_opportunity("typo", "README.md")],
         host_delegation=True,
         task_trivial=True,
     )
     assert trivial_decision["decision"]["fallback_reason"] == "trivial"
-    for trivial_weight in ("tiny", "obviously-trivial"):
-        weighted_trivial = build_parallel_decision(
-            parallel_opportunities=[
-                _opportunity(f"{trivial_weight}-a", "README.md", trivial_weight),
-                _opportunity(f"{trivial_weight}-b", "docs", trivial_weight),
-            ],
-            host_delegation=True,
-            task_trivial=True,
-        )
-        assert weighted_trivial["decision"]["spawn_requested"] is False
-        assert weighted_trivial["decision"]["fallback_reason"] == "trivial"
-    try:
-        build_parallel_decision(
-            parallel_opportunities=[_opportunity("noncanonical", "src", "quick")],
-            host_delegation=True,
-        )
-    except ActivationContractError:
-        pass
-    else:
-        raise AssertionError("non-canonical estimated_weight must be rejected")
+    for retired_field, value in (("estimated_weight", "small"), ("depends_on", [])):
+        try:
+            build_parallel_decision(
+                parallel_opportunities=[
+                    {**_opportunity("legacy", "src"), retired_field: value}
+                ],
+                host_delegation=True,
+            )
+        except ActivationContractError:
+            pass
+        else:
+            raise AssertionError(f"retired opportunity field accepted: {retired_field}")
 
     compact_assignment = validate_assignment_context(
         {
@@ -702,7 +750,11 @@ def main() -> int:
         "context_sharding": {"contract_verified": True},
         "decision_observability": {
             "useful_parallel_task_ge_1_defaults_to_spawn": True,
+            "blocking_helper_spawns_early": True,
+            "blocking_helper_prioritized_at_capacity_one": True,
+            "wait_occurs_at_consumer_only": True,
             "conflicting_writers_only_are_serialized": True,
+            "resource_conflict_holds_writer_not_reader": True,
             "noncritical_helper_failure_does_not_downgrade_task": True,
             "critical_helper_dependency_waits": True,
             "fallback_reason_observable": True,

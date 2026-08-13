@@ -429,6 +429,18 @@ def main() -> int:
         ),
         True,
     )
+    expect(
+        problems,
+        "early fan-out checkpoint",
+        medium_default.get("execution", {}).get("fanout_checkpoint"),
+        "post-initial-scope-pre-deep-discovery",
+    )
+    expect(
+        problems,
+        "early fan-out next action",
+        medium_default.get("execution", {}).get("opportunity_discovery_action"),
+        "discover-first-useful-helper-then-spawn",
+    )
     explicit_medium = engine.decide_route(
         user_text="处理中型任务的实现、依赖和测试",
         real_subagent_available=True,

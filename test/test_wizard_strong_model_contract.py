@@ -164,6 +164,18 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertTrue(
             discovering["execution"]["parallel_opportunity_discovery_required"]
         )
+        self.assertEqual(
+            discovering["execution"]["fanout_checkpoint"],
+            "post-initial-scope-pre-deep-discovery",
+        )
+        self.assertEqual(
+            discovering["execution"]["opportunity_discovery_action"],
+            "discover-first-useful-helper-then-spawn",
+        )
+        self.assertEqual(
+            discovering["parallelism"]["early_fanout"]["blocking_helper_policy"],
+            "spawn-early-wait-at-consumer",
+        )
 
         spawn = engine.decide_route(
             user_text="修复 API pagination bug",

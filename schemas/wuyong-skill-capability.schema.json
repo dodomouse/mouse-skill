@@ -799,6 +799,34 @@
               ],
               "type": "object"
             },
+            "early_fanout": {
+              "additionalProperties": false,
+              "properties": {
+                "blocking_helper_policy": {
+                  "const": "spawn_early_wait_at_consumer",
+                  "type": "string"
+                },
+                "checkpoint": {
+                  "const": "post_initial_scope_pre_deep_discovery",
+                  "type": "string"
+                },
+                "first_useful_action": {
+                  "const": "spawn_immediately",
+                  "type": "string"
+                },
+                "opportunity_discovery_action": {
+                  "const": "discover_first_useful_helper_then_spawn",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "checkpoint",
+                "opportunity_discovery_action",
+                "first_useful_action",
+                "blocking_helper_policy"
+              ],
+              "type": "object"
+            },
             "block_only_when": {
               "const": "real_parallel_required",
               "type": "string"
@@ -922,6 +950,7 @@
             "parallel_opportunity_discovery_required",
             "route_delegation_decision",
             "assistive_fanout",
+            "early_fanout",
             "parallel_writers",
             "serialize_only_when",
             "direct_temporary_delegation",
@@ -942,7 +971,6 @@
             "delegation": {
               "enum": [
                 "single-agent",
-                "adaptive-safe-overlap",
                 "parallel-independent",
                 "opportunistic-safe-fanout"
               ],

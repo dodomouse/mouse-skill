@@ -48,13 +48,8 @@ PARALLEL_OPPORTUNITY_FIELDS = (
     "goal",
     "read_scope",
     "write_scope",
-    "depends_on",
-    "estimated_weight",
     "blocking_dependency",
 )
-TRIVIAL_ESTIMATED_WEIGHTS = frozenset({"trivial", "tiny", "obviously-trivial"})
-MEANINGFUL_ESTIMATED_WEIGHTS = frozenset({"small", "medium", "large"})
-ESTIMATED_WEIGHTS = TRIVIAL_ESTIMATED_WEIGHTS | MEANINGFUL_ESTIMATED_WEIGHTS
 
 
 class ActivationContractError(ValueError):
@@ -86,26 +81,40 @@ def build_parallel_decision(
     if duplicates:
         raise ActivationContractError(f"duplicate parallel opportunity id: {duplicates}")
     task_trivial = _required_boolean("task_trivial", task_trivial)
-    meaningful = [
-        item
-        for item in normalized
-        if item["estimated_weight"] in MEANINGFUL_ESTIMATED_WEIGHTS
-    ]
+    # Inclusion is the strong model's judgment that the opportunity is useful.
+    # Deterministic policy only enforces safety and Host capacity.
+    meaningful = normalized
     meaningful_count = len(meaningful)
     assistive = [item for item in meaningful if not item["write_scope"]]
     writers = [item for item in meaningful if item["write_scope"]]
     blocking_ids = [item["id"] for item in meaningful if item["blocking_dependency"]]
+    blocking_assistive_ids = [
+        item["id"] for item in assistive if item["blocking_dependency"]
+    ]
     writer_conflicts = _writer_conflict_groups(writers)
     serialized_writer_ids = sorted({item for group in writer_conflicts for item in group})
+    blocking_writer_ids = [
+        item["id"] for item in writers if item["blocking_dependency"]
+    ]
+    resource_conflict = _required_boolean("resource_conflict", resource_conflict)
+    held_writer_ids = sorted(
+        set(serialized_writer_ids)
+        | set(blocking_writer_ids)
+        | ({item["id"] for item in writers} if resource_conflict else set())
+    )
     parallel_writer_ids = [
         item["id"]
         for item in writers
-        if item["id"] not in serialized_writer_ids and not item["blocking_dependency"]
+        if item["id"] not in held_writer_ids
     ]
     nonblocking_assistive_ids = [
         item["id"] for item in assistive if not item["blocking_dependency"]
     ]
-    spawn_candidate_ids = nonblocking_assistive_ids + parallel_writer_ids
+    # Blocking read-only work is usually on the critical path: start it first,
+    # continue independent Main work, and wait only at its consumer edge.
+    spawn_candidate_ids = (
+        blocking_assistive_ids + nonblocking_assistive_ids + parallel_writer_ids
+    )
     if isinstance(host_useful_capacity, bool) or (
         host_useful_capacity is not None and not isinstance(host_useful_capacity, int)
     ):
@@ -126,7 +135,6 @@ def build_parallel_decision(
         capacity = host_useful_capacity
     host["useful_capacity"] = capacity
 
-    resource_conflict = _required_boolean("resource_conflict", resource_conflict)
     spawn_overhead_not_worth_it = _required_boolean(
         "spawn_overhead_not_worth_it", spawn_overhead_not_worth_it
     )
@@ -136,7 +144,7 @@ def build_parallel_decision(
     reason_detail: str | None = None
     if task_trivial:
         fallback_reason = "trivial"
-    elif resource_conflict and not nonblocking_assistive_ids:
+    elif resource_conflict and not assistive:
         fallback_reason = "resource_conflict"
     elif not spawn_candidate_ids:
         fallback_reason = "no_useful_parallel_work"
@@ -182,12 +190,19 @@ def build_parallel_decision(
         "assistive_fanout": {
             "enabled": True,
             "parallel_by_default": True,
+            "spawn_ids": [
+                item
+                for item in requested_ids
+                if item in {entry["id"] for entry in assistive}
+            ],
             "nonblocking_ids": nonblocking_assistive_ids,
-            "blocking_dependency_ids": sorted(blocking_ids),
+            "blocking_dependency_ids": blocking_assistive_ids,
+            "wait_at_consumer_ids": blocking_assistive_ids,
         },
         "parallel_writers": {
             "enabled": True,
             "parallel_ids": parallel_writer_ids,
+            "held_ids": held_writer_ids,
             "serialized_conflict_groups": writer_conflicts,
             "conflict_action": "serialize_conflicting_writer_only",
         },
@@ -202,6 +217,10 @@ def build_parallel_decision(
         "serialization": {
             "blocking_dependency_ids": sorted(blocking_ids),
             "writer_conflict_groups": writer_conflicts,
+            "held_writer_ids": held_writer_ids,
+            "resource_conflict_writer_ids": (
+                [item["id"] for item in writers] if resource_conflict else []
+            ),
             "resource_conflict": resource_conflict,
         },
         "managed_workflow_required": False,
@@ -829,18 +848,11 @@ def _parallel_opportunity(item: Mapping[str, Any]) -> dict[str, Any]:
         raise ActivationContractError(
             "parallel opportunity contains unexpected fields: " + ", ".join(unexpected)
         )
-    weight = _required_text("estimated_weight", item["estimated_weight"]).lower()
-    if weight not in ESTIMATED_WEIGHTS:
-        raise ActivationContractError(
-            f"estimated_weight must be one of {sorted(ESTIMATED_WEIGHTS)}"
-        )
     return {
         "id": _required_text("id", item["id"]),
         "goal": _required_text("goal", item["goal"]),
         "read_scope": _string_list("read_scope", item["read_scope"]),
         "write_scope": _string_list("write_scope", item["write_scope"]),
-        "depends_on": _string_list("depends_on", item["depends_on"]),
-        "estimated_weight": weight,
         "blocking_dependency": _required_boolean(
             "blocking_dependency", item["blocking_dependency"]
         ),
@@ -907,6 +919,11 @@ def _validated_parallel_decision(
     decision = value.get("decision")
     if not isinstance(decision, Mapping):
         raise ActivationContractError("parallel_decision.decision must be an object")
+    resource_conflict = serialization.get("resource_conflict", False)
+    if not isinstance(resource_conflict, bool):
+        raise ActivationContractError(
+            "parallel_decision.serialization.resource_conflict must be boolean"
+        )
     capacity = host.get("useful_capacity")
     if host.get("status") == "unknown":
         if capacity is not None:
@@ -923,7 +940,7 @@ def _validated_parallel_decision(
         host_delegation=host,
         host_useful_capacity=capacity,
         task_trivial=value.get("task_trivial", False),
-        resource_conflict=serialization.get("resource_conflict") is True,
+        resource_conflict=resource_conflict,
         spawn_overhead_not_worth_it=(
             decision.get("fallback_reason") == "spawn_overhead_not_worth_it"
         ),

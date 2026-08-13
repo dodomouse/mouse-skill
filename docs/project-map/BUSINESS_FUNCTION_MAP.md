@@ -57,8 +57,9 @@ workspace observation；普通本地任务用户交互仍为 0。
 
 普通非 trivial Direct 工程任务默认采用 `opportunistic-safe-fanout`，不要求用户说出“中型任务”“跨模块”
 或“多 Agent”。Scope Kernel 后由强模型原生发现 implementation path、上下游依赖、tests、frontend/
-backend/native、Map 子图与 impact 中可同时开始的方向；只要有一个有价值的 safe-overlap 辅助工作就
-尽早启动 helper。宿主不可委派时自动回退单 Agent，能力未知时可尝试一次轻量 spawn。不同写路径及无资源冲突
+backend/native、Map 子图与 impact 中可同时开始的方向；initial scope 后即检查，发现首个有价值的
+safe-overlap helper 就启动。blocking readonly helper 同样立即启动，Main 仅在真实消费点等待；新 surface
+与 verification 可再次 fan-out。宿主不可委派时自动回退单 Agent，能力未知时可尝试一次轻量 spawn。不同写路径及无资源冲突
 验证可并行；共享写冲突只串行相关 writer，readonly helper 继续。只有高置信单行 typo 等 trivial 任务
 强制单 Agent。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
 inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行门禁。

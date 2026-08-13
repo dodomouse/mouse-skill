@@ -17,6 +17,13 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-13 — Wizard Early Fan-out Hardening
+
+- Direct Execution 在 initial scope 后、deep exploration 前显式执行 early fan-out checkpoint；blocking readonly helper 也立即 spawn，只在真实 consumer edge 等待，并允许新 surface 与 verification 阶段再次 fan-out。
+- Temporary opportunity contract 删除未执行的 `depends_on` 与无行为收益的 `estimated_weight`；Host 容量有限时 blocking helper 优先，resource conflict 只冻结相关 writer，readonly helper 继续。
+- Route、capability、conditional context pointer 与行为测试同步该合同；不新增 scheduler、DAG、Runtime 或持久状态，Knowledge Accumulation lifecycle 未变。
+- 更新 `CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`；Wizard patch 版本升至 4.11.1，验证见本任务最终报告，未创建 commit。
+
 ## 2026-08-13 — Wizard Opportunistic Temporary Delegation
 
 - Direct Execution 从“至少两个 ready work”改为：非 trivial 且发现至少一个有价值的 safe-overlap 辅助机会时尽早启动 temporary helper；readonly 默认 non-blocking。
