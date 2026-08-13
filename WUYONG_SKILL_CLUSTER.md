@@ -17,7 +17,7 @@ Wizard: instruction / risk / authorization / admission / verification / report
 
 Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实仓库/no-touch/secret/外部风险边界、确定性证据、项目持久化、跨会话恢复、宿主 adapter、可复算地图和真实 artifact provenance。
 
-Direct Execution 的并行目标是安全前提下缩短 wall-clock：普通非 trivial 工程任务采用 `opportunistic-safe-fanout`，initial scope 后即寻找首个有价值的 safe-overlap helper 并尽早启动；blocking readonly helper 同样先启动，只在真实 consumer edge 等待。分离写路径可并行，资源或共享写冲突只冻结相关 writer；宿主 unavailable 时回退单 Agent，unknown 时轻量 probe。该能力不建立 task id、Context、Artifact 或第二套 scheduler。
+Direct Execution 的并行目标是安全前提下缩短 wall-clock：普通非 trivial 工程任务采用 `opportunistic-safe-fanout`，initial scope 后即寻找首个有价值的 safe-overlap helper 并尽早启动；blocking readonly helper 同样先请求，只有 Host 已观察到的 requested helper 才成为 consumer-edge wait target。分离写路径可并行，精确 resource-conflict writer ID 或共享写冲突只冻结相关 writer；宿主 unavailable 时回退单 Agent，unknown 时轻量 probe。该能力不建立 task id、Context、Artifact 或第二套 scheduler。Wizard 最终用户报告在所有动作结束后采样 Host-local clock，并以带 UTC offset 的系统时间作为最后一行。
 
 ## Public discovery
 

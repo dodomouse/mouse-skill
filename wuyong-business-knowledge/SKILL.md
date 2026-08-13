@@ -108,7 +108,7 @@ L4 不是“十维全为 2”的自动别名。它还要求专家级版本/时�
 
 ## 并行研究
 
-沿用 Wizard 的 `adaptive-safe-overlap`：不同 Topic/Question 且无共享写状态时可用临时 subagents 并行研究；不固定角色或 agent 数，不新增 scheduler。按 canonical URL、publisher/document family 和 normalized query 去重，由主任务合并 Claim；worker 结果不替代 Verification Gate。
+沿用 Wizard 的 `opportunistic-safe-fanout`：不同 Topic/Question 且无共享写状态时可用临时 subagents 并行研究；不固定角色或 agent 数，不新增 scheduler。按 canonical URL、publisher/document family 和 normalized query 去重，由主任务合并 Claim；worker 结果不替代 Verification Gate。
 
 ## 原子发布与增量更新
 

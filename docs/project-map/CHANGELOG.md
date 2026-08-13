@@ -17,6 +17,13 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-13 — Wizard Multi-Agent Consistency + Final System Time
+
+- blocking readonly opportunity、spawn request、Host observation 与 consumer-edge wait 分层：只有 capacity 内 requested 且已观察到的 helper 才是 wait target，Host unavailable 或 spawn failure 不制造永久依赖。
+- resource conflict 的 canonical authority 改为精确 `resource_conflict_writer_ids`；只冻结命中 writer，unknown、readonly 和 duplicate ID fail closed，其他 writer/helper 继续。
+- Wizard Final Reporting 在全部最终动作完成后采样 Host-local clock，并以带 UTC offset 的系统时间作为所有任务状态的最后一行；不新增 Runtime、Scheduler 或持久状态。
+- 更新 `CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`；Wizard minor 版本升至 4.12.0，验证见本任务最终报告，未创建 commit。
+
 ## 2026-08-13 — Wizard Early Fan-out Hardening
 
 - Direct Execution 在 initial scope 后、deep exploration 前显式执行 early fan-out checkpoint；blocking readonly helper 也立即 spawn，只在真实 consumer edge 等待，并允许新 surface 与 verification 阶段再次 fan-out。

@@ -63,7 +63,7 @@ def build_parallel_decision(
     host_delegation: bool | str | Mapping[str, Any] | None,
     host_useful_capacity: int | None = None,
     task_trivial: bool = False,
-    resource_conflict: bool = False,
+    resource_conflict_writer_ids: Sequence[str] = (),
     spawn_overhead_not_worth_it: bool = False,
 ) -> dict[str, Any]:
     """Evaluate ephemeral Direct fan-out opportunities without scheduling work.
@@ -96,11 +96,35 @@ def build_parallel_decision(
     blocking_writer_ids = [
         item["id"] for item in writers if item["blocking_dependency"]
     ]
-    resource_conflict = _required_boolean("resource_conflict", resource_conflict)
+    resource_conflict_ids = _string_list(
+        "resource_conflict_writer_ids", resource_conflict_writer_ids
+    )
+    duplicate_resource_ids = sorted(
+        value
+        for value, count in Counter(resource_conflict_ids).items()
+        if count > 1
+    )
+    if duplicate_resource_ids:
+        raise ActivationContractError(
+            f"duplicate resource conflict writer id: {duplicate_resource_ids}"
+        )
+    opportunity_by_id = {item["id"]: item for item in meaningful}
+    unknown_resource_ids = sorted(set(resource_conflict_ids) - set(opportunity_by_id))
+    if unknown_resource_ids:
+        raise ActivationContractError(
+            f"unknown resource conflict writer id: {unknown_resource_ids}"
+        )
+    readonly_resource_ids = sorted(
+        item for item in resource_conflict_ids if not opportunity_by_id[item]["write_scope"]
+    )
+    if readonly_resource_ids:
+        raise ActivationContractError(
+            f"resource conflict id is not a writer: {readonly_resource_ids}"
+        )
     held_writer_ids = sorted(
         set(serialized_writer_ids)
         | set(blocking_writer_ids)
-        | ({item["id"] for item in writers} if resource_conflict else set())
+        | set(resource_conflict_ids)
     )
     parallel_writer_ids = [
         item["id"]
@@ -144,7 +168,7 @@ def build_parallel_decision(
     reason_detail: str | None = None
     if task_trivial:
         fallback_reason = "trivial"
-    elif resource_conflict and not assistive:
+    elif resource_conflict_ids and not spawn_candidate_ids:
         fallback_reason = "resource_conflict"
     elif not spawn_candidate_ids:
         fallback_reason = "no_useful_parallel_work"
@@ -171,6 +195,9 @@ def build_parallel_decision(
         else 0
     )
     requested_ids = spawn_candidate_ids[:requested_count]
+    requested_blocking_ids = [
+        item for item in requested_ids if item in set(blocking_assistive_ids)
+    ]
     reason = (
         "lightweight-host-spawn-probe"
         if lightweight_host_probe
@@ -197,7 +224,8 @@ def build_parallel_decision(
             ],
             "nonblocking_ids": nonblocking_assistive_ids,
             "blocking_dependency_ids": blocking_assistive_ids,
-            "wait_at_consumer_ids": blocking_assistive_ids,
+            "requested_blocking_ids": requested_blocking_ids,
+            "wait_at_consumer_ids": requested_blocking_ids,
         },
         "parallel_writers": {
             "enabled": True,
@@ -219,9 +247,8 @@ def build_parallel_decision(
             "writer_conflict_groups": writer_conflicts,
             "held_writer_ids": held_writer_ids,
             "resource_conflict_writer_ids": (
-                [item["id"] for item in writers] if resource_conflict else []
+                resource_conflict_ids
             ),
-            "resource_conflict": resource_conflict,
         },
         "managed_workflow_required": False,
         "task_trivial": task_trivial,
@@ -559,6 +586,8 @@ def build_activation_telemetry(
     parallel_execution = aggregate_parallel_execution(assignments)
     discovery = aggregate_discovery_observations(discovery_observations)
     decision = _validated_parallel_decision(parallel_decision)
+    if decision is not None:
+        _validate_observed_assignments(parallel_execution["assignments"], decision)
     spawn_observation_terminal = _required_boolean(
         "spawn_observation_terminal", spawn_observation_terminal
     )
@@ -647,6 +676,11 @@ def build_activation_telemetry(
         parallel_execution["reported_assignment_interval_count"],
         native_execution["reported_assignment_interval_count"],
     )
+    result["blocking_helpers"] = _blocking_helper_state(
+        decision,
+        observed_assignments=parallel_execution["assignments"],
+        native_assignments=native_execution["assignments"],
+    )
     result["spawn"] = {
         "requested_count": requested_count,
         "observed_count": observed_count,
@@ -706,6 +740,69 @@ def build_activation_telemetry(
     return result
 
 
+def _blocking_helper_state(
+    decision: Mapping[str, Any] | None,
+    *,
+    observed_assignments: Sequence[Mapping[str, Any]],
+    native_assignments: Sequence[Mapping[str, Any]],
+) -> dict[str, list[str]]:
+    """Project request, observation and native activation without conflating them."""
+
+    if decision is None:
+        dependency_ids: list[str] = []
+        requested_ids: list[str] = []
+    else:
+        dependency_ids = list(
+            decision["assistive_fanout"]["blocking_dependency_ids"]
+        )
+        requested_ids = list(
+            decision["assistive_fanout"]["requested_blocking_ids"]
+        )
+    observed_ids = {
+        str(item.get("assignment_id") or "")
+        for item in [*observed_assignments, *native_assignments]
+    }
+    native_ids = {
+        str(item.get("assignment_id") or "") for item in native_assignments
+    }
+    observed_blocking_ids = [item for item in requested_ids if item in observed_ids]
+    active_blocking_ids = [item for item in requested_ids if item in native_ids]
+    return {
+        "blocking_dependency_ids": dependency_ids,
+        "requested_blocking_ids": requested_ids,
+        "observed_blocking_ids": observed_blocking_ids,
+        "active_blocking_ids": active_blocking_ids,
+        "wait_at_consumer_ids": observed_blocking_ids,
+    }
+
+
+def _validate_observed_assignments(
+    assignments: Sequence[Mapping[str, Any]],
+    decision: Mapping[str, Any],
+) -> None:
+    """Reject caller observations that were not requested by this decision."""
+
+    requested = set(decision["decision"]["requested_opportunity_ids"])
+    opportunity_by_id = {
+        item["id"]: item for item in decision["parallel_opportunities"]
+    }
+    for assignment in assignments:
+        assignment_id = str(assignment.get("assignment_id") or "")
+        if assignment_id not in requested:
+            raise ActivationContractError(
+                f"observed assignment was not requested: {assignment_id}"
+            )
+        opportunity = opportunity_by_id[assignment_id]
+        if assignment["read_scope"] != opportunity["read_scope"]:
+            raise ActivationContractError(
+                f"observed assignment read_scope mismatch: {assignment_id}"
+            )
+        if assignment["write_scope"] != opportunity["write_scope"]:
+            raise ActivationContractError(
+                f"observed assignment write_scope mismatch: {assignment_id}"
+            )
+
+
 def _consume_native_activations(
     capabilities: Sequence[object],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -761,7 +858,11 @@ def _bind_native_activations(
     valid: list[dict[str, Any]] = []
     rejected = [dict(item) for item in failures]
     ready_by_id = (
-        {item["id"]: item for item in decision["parallel_opportunities"]}
+        {
+            item["id"]: item
+            for item in decision["parallel_opportunities"]
+            if item["id"] in decision["decision"]["requested_opportunity_ids"]
+        }
         if decision is not None
         else {}
     )
@@ -782,7 +883,7 @@ def _bind_native_activations(
         elif evidence.get("decision_digest") != decision["decision_digest"]:
             reason = "decision-digest-mismatch"
         elif ready is None:
-            reason = "assignment-not-in-parallel-opportunity-decision"
+            reason = "assignment-not-requested-by-parallel-decision"
         elif list(evidence.get("read_scope") or []) != ready["read_scope"]:
             reason = "assignment-read-scope-mismatch"
         elif list(evidence.get("write_scope") or []) != ready["write_scope"]:
@@ -919,11 +1020,9 @@ def _validated_parallel_decision(
     decision = value.get("decision")
     if not isinstance(decision, Mapping):
         raise ActivationContractError("parallel_decision.decision must be an object")
-    resource_conflict = serialization.get("resource_conflict", False)
-    if not isinstance(resource_conflict, bool):
-        raise ActivationContractError(
-            "parallel_decision.serialization.resource_conflict must be boolean"
-        )
+    resource_conflict_writer_ids = serialization.get(
+        "resource_conflict_writer_ids", []
+    )
     capacity = host.get("useful_capacity")
     if host.get("status") == "unknown":
         if capacity is not None:
@@ -940,16 +1039,16 @@ def _validated_parallel_decision(
         host_delegation=host,
         host_useful_capacity=capacity,
         task_trivial=value.get("task_trivial", False),
-        resource_conflict=resource_conflict,
+        resource_conflict_writer_ids=resource_conflict_writer_ids,
         spawn_overhead_not_worth_it=(
             decision.get("fallback_reason") == "spawn_overhead_not_worth_it"
         ),
     )
-    if (
-        value.get("policy") != rebuilt["policy"]
-        or value.get("decision") != rebuilt["decision"]
-        or value.get("decision_digest") != rebuilt["decision_digest"]
-    ):
+    claimed_body = dict(value)
+    claimed_digest = claimed_body.pop("decision_digest", None)
+    if claimed_digest != _stable_digest(claimed_body):
+        raise ActivationContractError("parallel_decision digest does not match claimed body")
+    if dict(value) != rebuilt:
         raise ActivationContractError(
             "parallel_decision outcome does not match opportunity evidence"
         )

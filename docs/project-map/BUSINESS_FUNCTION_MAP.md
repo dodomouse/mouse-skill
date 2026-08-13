@@ -60,7 +60,7 @@ workspace observation；普通本地任务用户交互仍为 0。
 backend/native、Map 子图与 impact 中可同时开始的方向；initial scope 后即检查，发现首个有价值的
 safe-overlap helper 就启动。blocking readonly helper 同样立即启动，Main 仅在真实消费点等待；新 surface
 与 verification 可再次 fan-out。宿主不可委派时自动回退单 Agent，能力未知时可尝试一次轻量 spawn。不同写路径及无资源冲突
-验证可并行；共享写冲突只串行相关 writer，readonly helper 继续。只有高置信单行 typo 等 trivial 任务
+验证可并行；只有 capacity 内已请求且 Host 已观察到的 blocking helper 才成为等待目标；共享写冲突或精确命名的 resource-conflict writer 只串行相关 writer，readonly helper 与其他 writer 继续。只有高置信单行 typo 等 trivial 任务
 强制单 Agent。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
 inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行门禁。
 
@@ -69,6 +69,10 @@ subagent，而非等待两个正式 work units；只有 trivial、无有用机�
 明显超过收益时回退。当前任务内存可区分 opportunity decision、spawn requested、spawn observed 与 native verified activation，并给出确定的
 fallback reason；caller interval 不会升级为 native verified。重复 discovery 可归因到 assignment 与真实
 worker identity。实际 overlap 只报告并发效率，真实 wall-clock speedup 仍要求同类 single/parallel A/B。
+
+Wizard 对 PASS、partial、blocked、unverified 和 readonly 任务统一在所有最终动作完成后读取 Host-local
+system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见报告最后一行；
+时间读取失败显示 `unavailable`，不会伪造时区或改变主任务正确性状态。
 
 ### 高风险写入
 

@@ -238,12 +238,25 @@ def main() -> int:
     )
     assert blocking_only["decision"]["requested_opportunity_ids"] == ["protocol-only"]
     blocking_capacity_one = build_parallel_decision(
-        parallel_opportunities=dependency_decision["parallel_opportunities"],
+        parallel_opportunities=[
+            _opportunity("blocking-a", "spec/a", blocking_dependency=True),
+            _opportunity("blocking-b", "spec/b", blocking_dependency=True),
+        ],
         host_delegation=True,
         host_useful_capacity=1,
     )
     assert blocking_capacity_one["decision"]["requested_opportunity_ids"] == [
-        "protocol-result"
+        "blocking-a"
+    ]
+    assert blocking_capacity_one["assistive_fanout"]["blocking_dependency_ids"] == [
+        "blocking-a",
+        "blocking-b",
+    ]
+    assert blocking_capacity_one["assistive_fanout"]["requested_blocking_ids"] == [
+        "blocking-a"
+    ]
+    assert blocking_capacity_one["assistive_fanout"]["wait_at_consumer_ids"] == [
+        "blocking-a"
     ]
     unknown_blocking = build_parallel_decision(
         parallel_opportunities=[
@@ -255,12 +268,21 @@ def main() -> int:
     assert unknown_blocking["decision"]["requested_opportunity_ids"] == [
         "protocol-probe"
     ]
+    unavailable_blocking = build_parallel_decision(
+        parallel_opportunities=[
+            _opportunity("blocked-by-host", "spec", blocking_dependency=True)
+        ],
+        host_delegation=False,
+    )
+    assert unavailable_blocking["decision"]["requested_opportunity_ids"] == []
+    assert unavailable_blocking["assistive_fanout"]["requested_blocking_ids"] == []
+    assert unavailable_blocking["assistive_fanout"]["wait_at_consumer_ids"] == []
     resource_decision = build_parallel_decision(
         parallel_opportunities=[
             _opportunity("writer", "device", write_scope=["device/port"])
         ],
         host_delegation=True,
-        resource_conflict=True,
+        resource_conflict_writer_ids=["writer"],
     )
     assert resource_decision["decision"]["fallback_reason"] == "resource_conflict"
     mixed_resource_decision = build_parallel_decision(
@@ -269,7 +291,7 @@ def main() -> int:
             _opportunity("tests-readonly", "tests"),
         ],
         host_delegation=True,
-        resource_conflict=True,
+        resource_conflict_writer_ids=["writer-held"],
     )
     assert mixed_resource_decision["decision"]["requested_opportunity_ids"] == [
         "tests-readonly"
@@ -278,6 +300,63 @@ def main() -> int:
     assert mixed_resource_decision["serialization"][
         "resource_conflict_writer_ids"
     ] == ["writer-held"]
+    local_resource_decision = build_parallel_decision(
+        parallel_opportunities=[
+            _opportunity("writer-device", "device", write_scope=["device/port"]),
+            _opportunity("writer-ui", "ui", write_scope=["ui/view.py"]),
+            _opportunity("readonly-tests", "tests"),
+        ],
+        host_delegation=True,
+        resource_conflict_writer_ids=["writer-device"],
+    )
+    assert local_resource_decision["decision"]["requested_opportunity_ids"] == [
+        "readonly-tests",
+        "writer-ui",
+    ]
+    assert local_resource_decision["parallel_writers"]["held_ids"] == [
+        "writer-device"
+    ]
+    path_and_resource_local = build_parallel_decision(
+        parallel_opportunities=[
+            _opportunity("writer-a", "src", write_scope=["src/shared.py"]),
+            _opportunity("writer-b", "src", write_scope=["src/shared.py"]),
+            _opportunity("writer-clean", "ui", write_scope=["ui/view.py"]),
+            _opportunity("readonly-review", "tests"),
+        ],
+        host_delegation=True,
+    )
+    assert path_and_resource_local["decision"]["requested_opportunity_ids"] == [
+        "readonly-review",
+        "writer-clean",
+    ]
+    assert path_and_resource_local["parallel_writers"]["held_ids"] == [
+        "writer-a",
+        "writer-b",
+    ]
+    for invalid_conflicts in (["missing"], ["readonly-tests"], ["writer-ui", "writer-ui"]):
+        try:
+            build_parallel_decision(
+                parallel_opportunities=local_resource_decision["parallel_opportunities"],
+                host_delegation=True,
+                resource_conflict_writer_ids=invalid_conflicts,
+            )
+        except ActivationContractError:
+            pass
+        else:
+            raise AssertionError(
+                f"invalid resource conflict writer ids accepted: {invalid_conflicts}"
+            )
+    empty_resource_conflicts = build_parallel_decision(
+        parallel_opportunities=[
+            _opportunity("writer-free", "src", write_scope=["src/free.py"])
+        ],
+        host_delegation=True,
+        resource_conflict_writer_ids=[],
+    )
+    assert empty_resource_conflicts["parallel_writers"]["held_ids"] == []
+    assert empty_resource_conflicts["decision"]["requested_opportunity_ids"] == [
+        "writer-free"
+    ]
     overhead_decision = build_parallel_decision(
         parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation=True,
@@ -408,7 +487,7 @@ def main() -> int:
         host_delegation={"status": "available", "source": "host-contract-fixture"},
         assignments=[
             {
-                "assignment_id": "inspect-api",
+                "assignment_id": "api",
                 "runtime_agent_id": "runtime-agent-1",
                 "started_at": "2026-08-10T10:00:00Z",
                 "finished_at": "2026-08-10T10:00:04Z",
@@ -416,7 +495,7 @@ def main() -> int:
                 "write_scope": [],
             },
             {
-                "assignment_id": "inspect-tests",
+                "assignment_id": "tests",
                 "spawn_call_id": "spawn-call-2",
                 "started_at": "2026-08-10T10:00:01Z",
                 "finished_at": "2026-08-10T10:00:03Z",
@@ -437,17 +516,17 @@ def main() -> int:
                 "scope": "Login",
             },
             {
-                "actor": "worker:inspect-api",
+                "actor": "worker:api",
                 "operation": "git_status",
                 "scope": ".",
-                "assignment_id": "inspect-api",
+                "assignment_id": "api",
                 "runtime_agent_id": "runtime-agent-1",
             },
             {
-                "actor": "worker:inspect-tests",
+                "actor": "worker:tests",
                 "operation": "git_diff",
                 "scope": "tests",
-                "assignment_id": "inspect-tests",
+                "assignment_id": "tests",
                 "spawn_call_id": "spawn-call-2",
             },
         ],
@@ -490,7 +569,7 @@ def main() -> int:
     assert telemetry["parallel_efficiency"]["status"] == "unverified"
     assert telemetry["parallel_efficiency"]["metrics"] is None
     worker_observations = discovery["observations"]
-    assert worker_observations[2]["assignment_id"] == "inspect-api"
+    assert worker_observations[2]["assignment_id"] == "api"
     assert worker_observations[2]["runtime_agent_id"] == "runtime-agent-1"
     assert worker_observations[3]["spawn_call_id"] == "spawn-call-2"
 
@@ -517,6 +596,80 @@ def main() -> int:
     )
     assert terminal_failure["spawn"]["status"] == "host-spawn-failed"
     assert terminal_failure["spawn"]["fallback_reason"] == "host_spawn_failed"
+    blocking_requested_not_observed = build_activation_telemetry(
+        host_delegation=True,
+        assignments=[],
+        discovery_observations=[],
+        parallel_decision=blocking_capacity_one,
+    )
+    assert blocking_requested_not_observed["blocking_helpers"] == {
+        "blocking_dependency_ids": ["blocking-a", "blocking-b"],
+        "requested_blocking_ids": ["blocking-a"],
+        "observed_blocking_ids": [],
+        "active_blocking_ids": [],
+        "wait_at_consumer_ids": [],
+    }
+    blocking_terminal_failure = build_activation_telemetry(
+        host_delegation=True,
+        assignments=[],
+        discovery_observations=[],
+        parallel_decision=blocking_capacity_one,
+        spawn_observation_terminal=True,
+        host_spawn_failed=True,
+    )
+    assert blocking_terminal_failure["spawn"]["status"] == "host-spawn-failed"
+    assert blocking_terminal_failure["blocking_helpers"]["observed_blocking_ids"] == []
+    assert blocking_terminal_failure["blocking_helpers"]["active_blocking_ids"] == []
+    assert blocking_terminal_failure["blocking_helpers"]["wait_at_consumer_ids"] == []
+    blocking_observed = build_activation_telemetry(
+        host_delegation=True,
+        assignments=[
+            {
+                "assignment_id": "blocking-a",
+                "runtime_agent_id": "runtime-blocking-a",
+                "started_at": "2026-08-10T10:00:00Z",
+                "finished_at": "2026-08-10T10:00:01Z",
+                "read_scope": ["spec/a"],
+                "write_scope": [],
+            }
+        ],
+        discovery_observations=[],
+        parallel_decision=blocking_capacity_one,
+    )
+    assert blocking_observed["blocking_helpers"]["observed_blocking_ids"] == [
+        "blocking-a"
+    ]
+    assert blocking_observed["blocking_helpers"]["active_blocking_ids"] == []
+    assert blocking_observed["blocking_helpers"]["wait_at_consumer_ids"] == [
+        "blocking-a"
+    ]
+    try:
+        build_activation_telemetry(
+            host_delegation=True,
+            assignments=[
+                {
+                    "assignment_id": "blocking-b",
+                    "runtime_agent_id": "runtime-blocking-b",
+                    "started_at": "2026-08-10T10:00:00Z",
+                    "finished_at": "2026-08-10T10:00:01Z",
+                    "read_scope": ["spec/b"],
+                    "write_scope": [],
+                }
+            ],
+            discovery_observations=[],
+            parallel_decision=blocking_capacity_one,
+        )
+    except ActivationContractError:
+        pass
+    else:
+        raise AssertionError("unrequested blocking observation must fail closed")
+    blocking_native_state = activation_contract._blocking_helper_state(
+        blocking_capacity_one,
+        observed_assignments=[],
+        native_assignments=[{"assignment_id": "blocking-a"}],
+    )
+    assert blocking_native_state["active_blocking_ids"] == ["blocking-a"]
+    assert blocking_native_state["wait_at_consumer_ids"] == ["blocking-a"]
     try:
         build_activation_telemetry(
             host_delegation=True,
@@ -590,7 +743,7 @@ def main() -> int:
         (
             "assignment_id",
             "missing",
-            "assignment-not-in-parallel-opportunity-decision",
+            "assignment-not-requested-by-parallel-decision",
         ),
         ("read_scope", ["other"], "assignment-read-scope-mismatch"),
         ("write_scope", ["other"], "assignment-write-scope-mismatch"),
@@ -601,6 +754,20 @@ def main() -> int:
         )
         assert not bound
         assert binding_failures[0]["reason"] == expected_reason
+    unrequested_blocking_projection = {
+        **matching_projection,
+        "assignment_id": "blocking-b",
+        "scope_kernel_digest": blocking_capacity_one["scope_kernel_digest"],
+        "decision_digest": blocking_capacity_one["decision_digest"],
+        "read_scope": ["spec/b"],
+    }
+    bound, binding_failures = activation_contract._bind_native_activations(
+        [unrequested_blocking_projection], [], blocking_capacity_one
+    )
+    assert not bound
+    assert binding_failures[0]["reason"] == (
+        "assignment-not-requested-by-parallel-decision"
+    )
     tampered_decision = dict(spawn_decision)
     tampered_decision["scope_kernel_digest"] = "sha256:" + "d" * 64
     try:
@@ -614,6 +781,22 @@ def main() -> int:
         pass
     else:
         raise AssertionError("tampered Scope/decision correlation must fail closed")
+    tampered_wait = json.loads(json.dumps(blocking_capacity_one))
+    tampered_wait["assistive_fanout"]["wait_at_consumer_ids"] = [
+        "blocking-a",
+        "blocking-b",
+    ]
+    try:
+        build_activation_telemetry(
+            host_delegation=True,
+            assignments=[],
+            discovery_observations=[],
+            parallel_decision=tampered_wait,
+        )
+    except ActivationContractError:
+        pass
+    else:
+        raise AssertionError("tampered blocking wait projection must fail closed")
     try:
         build_activation_telemetry(
             host_delegation=False,
@@ -627,7 +810,7 @@ def main() -> int:
         raise AssertionError("decision and telemetry Host status mismatch must fail")
 
     duplicate_assignment = dict(telemetry["parallel_execution"]["assignments"][1])
-    duplicate_assignment["assignment_id"] = "inspect-api"
+    duplicate_assignment["assignment_id"] = "api"
     try:
         build_activation_telemetry(
             host_delegation=True,

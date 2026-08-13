@@ -29,6 +29,27 @@
       "required": ["native_capability_overlap", "deterministic_value", "behavior_delta"],
       "type": "object"
     },
+    "final_reporting": {
+      "additionalProperties": false,
+      "properties": {
+        "system_time": {
+          "additionalProperties": false,
+          "properties": {
+            "entrypoint": {"const": "wuyong-task-wizard/scripts/system_time.py", "type": "string"},
+            "format": {"const": "YYYY-MM-DD HH:MM:SS ±HH:MM", "type": "string"},
+            "position": {"const": "final_line", "type": "string"},
+            "required": {"const": true, "type": "boolean"},
+            "sample_at": {"const": "report_completion", "type": "string"},
+            "source": {"const": "host_local_clock", "type": "string"},
+            "timezone": {"const": "system_local", "type": "string"}
+          },
+          "required": ["required", "source", "sample_at", "timezone", "format", "position", "entrypoint"],
+          "type": "object"
+        }
+      },
+      "required": ["system_time"],
+      "type": "object"
+    },
     "invocation": {
       "additionalProperties": false,
       "properties": {
@@ -817,13 +838,18 @@
                 "opportunity_discovery_action": {
                   "const": "discover_first_useful_helper_then_spawn",
                   "type": "string"
+                },
+                "wait_target_policy": {
+                  "const": "requested_then_observed_only",
+                  "type": "string"
                 }
               },
               "required": [
                 "checkpoint",
                 "opportunity_discovery_action",
                 "first_useful_action",
-                "blocking_helper_policy"
+                "blocking_helper_policy",
+                "wait_target_policy"
               ],
               "type": "object"
             },
@@ -892,6 +918,10 @@
                   "const": true,
                   "type": "boolean"
                 },
+                "resource_conflict_action": {
+                  "const": "hold_named_writers_only",
+                  "type": "string"
+                },
                 "write_scope_required": {
                   "const": true,
                   "type": "boolean"
@@ -902,7 +932,8 @@
                 "write_scope_required",
                 "parallel_condition",
                 "conflict_action",
-                "read_only_helpers_continue_on_conflict"
+                "read_only_helpers_continue_on_conflict",
+                "resource_conflict_action"
               ],
               "type": "object"
             },

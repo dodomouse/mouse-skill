@@ -52,15 +52,20 @@ Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed
 不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available 且发现至少一个有意义的
 safe-overlap opportunity 时默认请求 temporary delegation；unknown 可尝试一次轻量 spawn，unavailable
 回退单 Agent。只有 trivial、无有用机会、本质串行或委派开销明显超过收益时保持单 Agent。
-blocking readonly helper 也先启动，Main 继续不依赖该结果的工作，只在真实 consumer edge 等待，且不设置全局 barrier；
+blocking readonly helper 也先请求，Main 继续不依赖该结果的工作；只有 capacity 内已 requested 且 Host 已观察到的 helper 才在真实 consumer edge 成为 wait target，未请求、unavailable 或 spawn failure 不制造等待，且不设置全局 barrier；
 首轮新 surface 与 verification 阶段可再次 fan-out。分离写路径和无资源冲突验证可并行；共享写
-路径仅串行相关 writer，readonly helper 与不冲突 writer 继续；结果定义所必需的依赖及冲突资源串行。主 Agent 只做一次
+路径或精确 `resource_conflict_writer_ids` 仅串行相关 writer，readonly helper 与不冲突 writer 继续；unknown、readonly 或重复 resource-conflict ID fail closed。结果定义所必需的依赖及冲突资源串行。主 Agent 只做一次
 repo inventory/相关子图查询并分片 context，worker 输出保持紧凑，最终仍只有一个 canonical Git
 observation、FinalScopeAudit 和 Verification Gate。Direct telemetry 只在当前任务内存中记录 ephemeral
 parallel-opportunity decision、spawn request、Host observation/fallback reason，并聚合 assignment 起止、overlap 和
 discovery/git 操作计数；request 与 observation 分离，caller interval 仅为 contract observation，只有既有
 native Host evidence 能验证 activation。worker discovery observation 可关联 assignment 和 runtime/spawn
 identity。该 telemetry 不调度、不持久化；overlap 只作为 concurrency metric，不冒充真实 Codex A/B speedup。
+
+Final Reporting 在 Implementation、Verification、Knowledge Accumulation、Final Scope Audit 以及已授权的
+commit/push 全部结束后才读取 Host OS local clock。所有最终状态与 readonly 任务都以
+`系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见最后一行；读取失败如实输出 `unavailable`，
+不改变产品任务 Verification 状态，且该行之后不得再输出内容。
 
 ## Scope drift detector
 

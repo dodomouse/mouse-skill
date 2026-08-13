@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ RETIRED_PROVIDER_WORD = "super" + "powers"
 RETIRED_PROVIDER_DISPLAY = "Super" + "powers"
 ROUTE_ENGINE = ROOT / "scripts" / "wuyong_route_engine.py"
 ACTIVATION_PARSER = ROOT / "scripts" / "parse_task_wizard_activation.py"
+WIZARD_CAPABILITY = ROOT / "wuyong-task-wizard" / "skill.capability.json"
 REMOVED_MODULES = {
     "wuyong-bugfix-discipline",
     "wuyong-diagnose-loop",
@@ -40,6 +42,19 @@ activation = load_module(ACTIVATION_PARSER, "wizard_strong_model_activation")
 
 
 class WizardStrongModelContractTests(unittest.TestCase):
+    def test_final_reporting_uses_host_clock_as_the_last_visible_line(self):
+        capability = json.loads(WIZARD_CAPABILITY.read_text(encoding="utf-8"))
+        contract = capability["final_reporting"]["system_time"]
+        self.assertEqual(contract["source"], "host_local_clock")
+        self.assertEqual(contract["sample_at"], "report_completion")
+        self.assertEqual(contract["timezone"], "system_local")
+        self.assertEqual(contract["position"], "final_line")
+        self.assertEqual(
+            contract["entrypoint"], "wuyong-task-wizard/scripts/system_time.py"
+        )
+        self.assertTrue((ROOT / contract["entrypoint"]).is_file())
+        self.assertTrue(contract["required"])
+
     def test_model_metadata_declares_strong_agentic_baseline(self):
         route = engine.decide_route(user_text="修复这个 bug")
         self.assertEqual(route["minimum_model_class"], "strong-agentic-coding-model")

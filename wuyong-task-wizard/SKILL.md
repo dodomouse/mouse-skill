@@ -94,12 +94,7 @@ pass | partial | blocked | unverified | waived_by_user
 
 ## 6. Final Reporting
 
-面向用户简短报告：
-
-- 实际结果和变更范围；
-- 运行过的验证及其真实状态；
-- 未解决问题、跳过项和 residual risk；
-- 只有用户明确授权时才报告 commit、push 或 publish 结果。
+简短报告实际结果/范围、验证状态、跳过项与 residual risk；仅在用户授权时报告 publish 结果。最终可见行必须是在报告完成时采样的 Host-local `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM`，其后无内容。
 
 Direct Execution 不为了证明收尾而创建 context、artifact、task id、完整计划或知识记录。Managed Workflow 只将摘要、handoff、manifest 和 links 写入 `CONTEXT_ROOT`；raw logs、trace、截图、录屏、JSON dump 和二进制证据写入 `ARTIFACT_ROOT`。知识只在材料稳定且有来源时提出 proposal，不自动宣称为 verified knowledge。
 
