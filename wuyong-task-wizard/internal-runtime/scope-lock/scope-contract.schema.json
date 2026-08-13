@@ -29,6 +29,16 @@
     "path_list": {
       "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/repo_path"}
     },
+    "knowledge_artifacts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mode", "owned_files"],
+      "properties": {
+        "mode": {"const": "development_write"},
+        "owned_files": {"$ref": "#/$defs/path_list"},
+        "code_map_manifest": {"$ref": "#/$defs/repo_path"},
+        "business_map_manifest": {"$ref": "#/$defs/repo_path"}
+      }
+    },
     "task_scope_kernel": {
       "type": "object", "additionalProperties": false,
       "required": ["primary_goal", "primary_output", "user_acceptance", "non_goals", "user_constraints", "explicit_no_touch", "kernel_sha256"],
@@ -83,6 +93,7 @@
       "items": {"type": "object", "additionalProperties": false, "required": ["path", "recursive"], "properties": {"path": {"$ref": "#/$defs/repo_path"}, "recursive": {"const": true}}}
     },
     "excluded_write_paths": {"$ref": "#/$defs/path_list"},
+    "knowledge_artifacts": {"$ref": "#/$defs/knowledge_artifacts"},
     "in_scope": {"$ref": "#/$defs/text_list"},
     "assumptions": {"$ref": "#/$defs/text_list"},
     "verification_plan": {"$ref": "#/$defs/text_list"},

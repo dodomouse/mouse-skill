@@ -12,7 +12,7 @@ from typing import Any, Iterable
 
 from _business_kb_common import JsonArgumentParser, print_result, stable_json
 from business_context_projection import ProjectionError, check as check_context, generate as generate_context
-from business_kb_bootstrap import bootstrap_business_kb
+from business_kb_bootstrap import bootstrap_business_kb, mark_explicit_full_build
 from business_kb_validate import validate_kb
 from business_knowledge_lifecycle import (
     PACK_SCHEMA,
@@ -33,6 +33,34 @@ def load_pack(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise LifecycleError("candidate pack must be a JSON object")
     return data
+
+
+def compose_accumulation_status(
+    implementation_status: str,
+    verification_status: str,
+    code_map_sync_status: str,
+    business_map_sync_status: str,
+) -> dict[str, str]:
+    """Compose the Wizard report status without hiding map-sync failures."""
+    implementation = str(implementation_status)
+    verification = str(verification_status)
+    code_map = str(code_map_sync_status)
+    business_map = str(business_map_sync_status)
+    if implementation != "pass":
+        overall = implementation
+    elif verification != "pass":
+        overall = verification
+    elif code_map in {"failed", "blocked", "partial"} or business_map in {"failed", "blocked", "partial"}:
+        overall = "partial"
+    else:
+        overall = "pass"
+    return {
+        "implementation_status": implementation,
+        "verification_status": verification,
+        "code_map_sync_status": code_map,
+        "business_map_sync_status": business_map,
+        "overall_status": overall,
+    }
 
 
 def business_knowledge_candidate(root: Path, *, pack_id: str | None = None) -> dict[str, Any]:
@@ -199,6 +227,11 @@ def main(argv: Iterable[str] | None = None) -> int:
             boot = bootstrap_business_kb(args.repository_root, args.kb_root)
             root = Path(str(boot["target_kb_root"]))
             admitted = promote(root, load_pack(args.candidate_pack))
+            if admitted.get("execution_status") == "passed":
+                mark_explicit_full_build(root)
+                boot["explicit_full_build"] = True
+                boot["explicit_full_build_completed"] = True
+                boot["initialization_mode"] = "explicit_build"
             projected = project(root)
             checked = validate(root)
             cov = projected["coverage"]

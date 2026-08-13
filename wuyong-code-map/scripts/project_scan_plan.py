@@ -151,7 +151,9 @@ def matches_named_exclude(relative: Path, excludes: set[str]) -> bool:
 
 
 def is_allowed(path: Path, allowed_paths: list[Path]) -> bool:
-    return any(is_relative_to(path, allowed) for allowed in allowed_paths)
+    # A file-scoped allowlist still needs to traverse its parent directories,
+    # but it must not broaden into sibling files or directories.
+    return any(is_relative_to(path, allowed) or is_relative_to(allowed, path) for allowed in allowed_paths)
 
 
 def is_no_touch(path: Path, no_touch_paths: list[Path]) -> bool:
@@ -542,6 +544,8 @@ def _artifact_manifest(stage: Path, graph: dict[str, Any], scan_plan: dict[str, 
         )
     return {
         "schema_version": "wuyong-code-map-artifact-manifest/v1",
+        "generator": "wuyong-code-map/project-scan",
+        "artifact_role": "development_knowledge",
         "project_root": scan_plan["project_root"],
         "confidence": "unverified",
         "node_count": len(graph.get("节点", [])),

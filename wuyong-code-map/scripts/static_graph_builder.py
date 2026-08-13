@@ -259,6 +259,9 @@ def graph_metadata(
         "review_blocking_allowed": False,
         "dashboard_is_fact_source": False,
         "staleness_policy": "stale_or_unknown_graph_cannot_support_blocking_review",
+        "coverage_mode": "full",
+        "coverage_status": "full",
+        "full_build_completed": True,
     }
     if scan_result:
         metadata["source"] = "project-scan-result+structure-result+scan-plan"

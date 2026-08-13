@@ -57,6 +57,10 @@ BOOTSTRAP_FILES = {
   knowledge_page_index_path: index/knowledge-pages.md
   knowledge_coverage_path: index/knowledge-coverage.json
 
+knowledge_lifecycle:
+  initialization_mode: explicit_build
+  explicit_full_build_completed: false
+
 business_scope:
   business_objects: []
   products: []
@@ -96,6 +100,8 @@ claim_predicates:
     "graph/graph-manifest.json": json.dumps(
         {
             "bootstrap_version": 1,
+            "initialization_mode": "explicit_build",
+            "explicit_full_build_completed": False,
             "claim_map": "claim-source-map.jsonl",
             "edges": "edges.jsonl",
             "generator": "wuyong-business-map/bootstrap",
@@ -275,7 +281,10 @@ def bootstrap_business_kb(
     *,
     external_root_specified_by_user: bool = False,
     no_touch_paths: Iterable[Path] = (),
+    mode: str = "explicit_build",
 ) -> dict[str, object]:
+    if mode not in {"explicit_build", "incremental_accumulation"}:
+        raise ValueError("mode must be explicit_build or incremental_accumulation")
     repository_root = repository_root.resolve(strict=True)
     root, selection_reason = resolve_target_root(
         repository_root,
@@ -332,7 +341,12 @@ def bootstrap_business_kb(
         .replace("identity: project-business-map", f"identity: {project_identity}", 1)
         .replace("namespace: project", f"namespace: {project_key}", 1)
         .replace("name: project-business-map", f"name: {repository_root.name or 'project-business-map'}", 1)
+        .replace("initialization_mode: explicit_build", f"initialization_mode: {mode}", 1)
     )
+    manifest_seed = json.loads(bootstrap_files["graph/graph-manifest.json"])
+    manifest_seed["initialization_mode"] = mode
+    manifest_seed["explicit_full_build_completed"] = False
+    bootstrap_files["graph/graph-manifest.json"] = json.dumps(manifest_seed, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     try:
         for relative_path, content in bootstrap_files.items():
             destination = root / relative_path
@@ -356,6 +370,17 @@ def bootstrap_business_kb(
             except OSError:
                 pass
         raise
+    manifest_path = root / "graph/graph-manifest.json"
+    persisted_state: dict[str, object] = {}
+    if manifest_path.is_file():
+        try:
+            persisted = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(persisted, dict):
+                persisted_state = persisted
+        except (OSError, ValueError):
+            persisted_state = {}
+    effective_mode = persisted_state.get("initialization_mode", mode)
+    explicit_completed = persisted_state.get("explicit_full_build_completed", False)
     return {
         "status": "pass",
         "target_kb_root": str(root),
@@ -365,7 +390,25 @@ def bootstrap_business_kb(
         "user_interactions": 0,
         "transaction_scope": "in-process rollback; Task Init provides project-level atomic integration",
         "next_action": "ingest-evidence-and-build-claims",
+        "structure_initialized": True,
+        "knowledge_status": "partial",
+        "build_mode": effective_mode,
+        "initialization_mode": effective_mode,
+        "explicit_full_build": explicit_completed is True,
+        "explicit_full_build_completed": explicit_completed if isinstance(explicit_completed, bool) else None,
     }
+
+
+def mark_explicit_full_build(kb_root: Path) -> dict[str, object]:
+    """Persist the fact that the canonical explicit BUILD completed."""
+    manifest_path = kb_root / "graph/graph-manifest.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    if not isinstance(data, dict):
+        raise ValueError("graph manifest must be an object")
+    data["initialization_mode"] = "explicit_build"
+    data["explicit_full_build_completed"] = True
+    manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return data
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -385,6 +428,7 @@ def _parser() -> argparse.ArgumentParser:
         help="Repository-relative or absolute no_touch boundary; may be repeated.",
     )
     parser.add_argument("--format", choices=("json",), default="json")
+    parser.add_argument("--mode", choices=("explicit_build", "incremental_accumulation"), default="explicit_build")
     return parser
 
 
@@ -396,6 +440,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             args.kb_root,
             external_root_specified_by_user=args.external_root_specified_by_user,
             no_touch_paths=args.no_touch_path,
+            mode=args.mode,
         )
     except BootstrapAmbiguityError as exc:
         result = {

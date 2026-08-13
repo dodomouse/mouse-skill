@@ -380,6 +380,7 @@ def _normalize_contract(
     ) < len(prior_findings):
         raise ScopeGuardError("follow_up_findings is append-only")
     normalized: dict[str, Any] = {
+        "repository_root": str(repository_root),
         "scope_semantics_version": 4,
         "task_scope_kernel": kernel,
         "derived_acceptance": derived_acceptance,
@@ -399,6 +400,24 @@ def _normalize_contract(
             case_sensitive=sensitive,
         ),
     }
+    knowledge_artifacts = contract.get("knowledge_artifacts")
+    if knowledge_artifacts is not None:
+        if not isinstance(knowledge_artifacts, Mapping):
+            raise ScopeGuardError("knowledge_artifacts must be an object")
+        if knowledge_artifacts.get("mode") != "development_write":
+            raise ScopeGuardError("knowledge_artifacts.mode must be development_write")
+        owned = _normalize_paths(knowledge_artifacts.get("owned_files"), "knowledge_artifacts.owned_files", case_sensitive=sensitive)
+        if not owned:
+            raise ScopeGuardError("knowledge_artifacts.owned_files must not be empty")
+        for path in owned:
+            if not (path == ".code-map" or path.startswith(".code-map/") or path == ".business-map" or path.startswith(".business-map/")):
+                raise ScopeGuardError("knowledge artifact is outside canonical map roots")
+        normalized["knowledge_artifacts"] = {
+            "mode": "development_write",
+            "owned_files": owned,
+            "code_map_manifest": normalize_path(knowledge_artifacts.get("code_map_manifest"), allow_directory=False) if knowledge_artifacts.get("code_map_manifest") else "",
+            "business_map_manifest": normalize_path(knowledge_artifacts.get("business_map_manifest"), allow_directory=False) if knowledge_artifacts.get("business_map_manifest") else "",
+        }
     for field in ("in_scope", "assumptions", "verification_plan", "supporting_change_hints"):
         if field in contract:
             normalized[field] = _normalize_text_items(contract.get(field), field)
@@ -1158,6 +1177,41 @@ def _looks_generated(path: str) -> bool:
     )
 
 
+def _is_owned_knowledge_artifact(file: str, contract: Mapping[str, Any], *, case_sensitive: bool) -> bool:
+    metadata = contract.get("knowledge_artifacts")
+    if not isinstance(metadata, Mapping):
+        return False
+    owned = metadata.get("owned_files") or []
+    if not any(_path_key(file, case_sensitive=case_sensitive) == _path_key(item, case_sensitive=case_sensitive) for item in owned):
+        return False
+    repository = Path(_text(contract.get("repository_root")) or ".").resolve()
+    root = ".code-map" if file == ".code-map" or file.startswith(".code-map/") else ".business-map"
+    manifest_key = "code_map_manifest" if root == ".code-map" else "business_map_manifest"
+    manifest_value = str(metadata.get(manifest_key) or "")
+    if not manifest_value or not (manifest_value == root or manifest_value.startswith(root + "/")):
+        return False
+    manifest_path = repository / manifest_value
+    if not manifest_path.is_file():
+        return False
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(manifest, Mapping):
+        return False
+    if root == ".code-map":
+        if manifest.get("schema_version") != "wuyong-code-map-artifact-manifest/v1":
+            return False
+        relative = file.removeprefix(root + "/")
+        if relative == "index/manifest.json":
+            return True
+        return any(isinstance(item, Mapping) and item.get("path") == relative for item in manifest.get("artifacts", []))
+    if not str(manifest.get("generator", "")).startswith("wuyong-business-map/"):
+        return False
+    relative = file.removeprefix(root + "/")
+    return relative.split("/", 1)[0] in {"sources", "graph", "index", "admission", "projections"} or relative in {"kb-config.yml", "README.md", "CHANGELOG.md"}
+
+
 def _classify(
     file: str,
     *,
@@ -1169,6 +1223,14 @@ def _classify(
     explicit = mapping.get(key)
     if explicit is not None:
         return dict(explicit)
+    if _is_owned_knowledge_artifact(file, contract, case_sensitive=case_sensitive):
+        return {
+            "file": file,
+            "reason": "generated_or_tool_output",
+            "rationale": "canonical development knowledge artifact owned by a validated map manifest",
+            "mapping_source": "automatic_development_knowledge_accumulation",
+            "artifact_role": "development_knowledge",
+        }
     expected = contract.get("expected_write_paths") or []
     if any(
         _path_key(file, case_sensitive=case_sensitive)
