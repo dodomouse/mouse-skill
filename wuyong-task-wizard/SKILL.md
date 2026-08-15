@@ -56,6 +56,8 @@ Wizard 恰好承担六项职责：
 
 真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。
 
+强限制：没有用户当前消息的显式创建新分支命令，绝对不允许创建新分支；提交、隔离、并发、Worktree、PR 或发布均不得推导授权。缺少 `branch-creation-authorized` 时直接 `block`，不得询问或建议；切换已有分支和只读查询除外。
+
 ## 4. Optional Runtime Admission
 
 Direct Execution 是默认路径：

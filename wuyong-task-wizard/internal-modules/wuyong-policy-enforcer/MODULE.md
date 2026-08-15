@@ -43,7 +43,7 @@ allow | block | needs_user_decision
 ## Permanent and explicit boundaries
 
 - force push 和 PR creation 永久 `block`；
-- 新分支只接受用户当前指令的明确创建要求，缺失时 `block`；
+- 没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支；提交代码、隔离工作、并发协作、Worktree、PR 或发布流程都不能推导该授权。新分支只接受用户当前指令的明确创建要求，缺失 `branch-creation-authorized` 时直接 `block`，不得询问或建议创建分支；
 - commit、push、publish 只接受当前用户指令的动作级授权；file/root CLI 永远不能靠 JSON 中的
   normalized action、target/scope 或仿造 context 自授权 commit、push、创建分支
   或 destructive shell；

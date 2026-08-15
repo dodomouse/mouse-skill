@@ -38,6 +38,8 @@ publish_requires_explicit_authorization: true
 `internal-modules/wuyong-policy-enforcer/` 决定；完成状态由
 `internal-modules/wuyong-verification-gate/` 决定。
 
+强限制：没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支。提交代码、隔离工作、并发协作、Worktree、PR 或发布流程都不能推导该授权；缺少 `branch-creation-authorized` 时必须直接 `block`，不得询问或建议创建分支。切换已有分支和只读查询不属于创建新分支。
+
 只有显式 workflow/bounded recovery/persistence、跨会话恢复，或多个需要协调的真实独立
 work units 才准入 `wuyong-workflow-runtime` 与 Task Context。Managed Runtime 保留 CAS、lease、
 path conflict、failure fingerprint、unknown outcome reconciliation 和 artifact links。迭代、同一失败

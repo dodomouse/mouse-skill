@@ -19,14 +19,28 @@ POLICY_TOOL = (
 )
 REQUIRED = {
     "AGENTS.md": (
-        "未经用户当前指令明确要求，不创建新分支",
+        "没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支",
+        "绝对不允许创建新分支",
         "本仓库提交必须位于 `main`",
         "禁止 force push",
         "不得创建 PR",
     ),
     "wuyong-task-wizard/SKILL.md": (
         "Force push 和 PR 永久禁止",
+        "绝对不允许创建新分支",
         "明确要求后不得二次确认",
+    ),
+    "wuyong-task-wizard/README.md": (
+        "绝对不允许创建新分支",
+        "branch-creation-authorized",
+    ),
+    "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md": (
+        "绝对不允许创建新分支",
+        "branch-creation-authorized",
+    ),
+    "wuyong-task-wizard/internal-modules/wuyong-task-init/templates/agents-md-managed-section-template.md": (
+        "绝对不允许创建新分支",
+        "branch-creation-authorized",
     ),
     "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md": (
         "不允许 force push",

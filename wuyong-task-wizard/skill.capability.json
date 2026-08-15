@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-13T07:21:51Z",
+    "last_synced_at": "2026-08-15T07:32:42Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,11 +65,11 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:a369a7dca26d02fc2d04f40c6706683c7ff700c3f8d800f7544394b8e0225a8f",
+      "aggregate": "sha256:74ee8135dd72e98ac5213d930021dc48c69c337f859c684e42b9ee0dad415fcb",
       "algorithm": "sha256",
       "files": {
-        "wuyong-task-wizard/README.md": "sha256:e48e5f321c755f3b14c2682667e0eefc3cceabfa0dcacab0c9afacdda26d777a",
-        "wuyong-task-wizard/SKILL.md": "sha256:5107262051d004ed92159834b650e4619b9ab774c69850c2afd40c08134cff3f",
+        "wuyong-task-wizard/README.md": "sha256:d2f428955d1c69910daffdb214a3a9761bb3f5f1b6488a057ad8df2a5fa4fad4",
+        "wuyong-task-wizard/SKILL.md": "sha256:276700be6edf29bfedade214abc1767b4d701532430b09926882d495a2bb2dad",
         "wuyong-task-wizard/VERSION": "sha256:993c755e59f22a5682bbfae5ede84455d72761a248d5e15813c14dd39ce4b60e",
         "wuyong-task-wizard/internal-runtime/execution-adapter/README.md": "sha256:16cfb357c34bb3960637529ed4928ece7e7bcfb3d1a5ff23809159a1535049a8",
         "wuyong-task-wizard/internal-runtime/execution-adapter/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
@@ -210,7 +210,7 @@
     "weak_model_compatibility": "best-effort"
   },
   "notes": {
-    "human_summary": "唯一公开任务入口；普通本地可逆工程动作由当前任务直接授权，Scope 记录基线并审计最终 actual diff；新分支只接受用户当前显式创建指令，PR 创建与 force push 永久阻断，Verification 以真实命令和最终 Git 状态判定。",
+    "human_summary": "唯一公开任务入口；普通本地可逆工程动作由当前任务直接授权，Scope 记录基线并审计最终 actual diff；没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支，PR 创建与 force push 永久阻断，Verification 以真实命令和最终 Git 状态判定。",
     "manual_review_required": false,
     "unknowns": []
   },

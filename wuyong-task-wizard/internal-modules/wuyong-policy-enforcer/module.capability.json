@@ -29,7 +29,7 @@
     "version": "0.11"
   },
   "notes": {
-    "human_summary": "统一确定性 Policy Decision：普通仓库内写入、测试/构建、已有分支切换和普通浏览器输入默认 allow；force push、PR、未授权新分支、secret、仓库逃逸及未请求 production/payment/irreversible action 保持真实边界；destructive shell 对 parsed/request/Host target 集合做精确匹配并校验 scope containment；进程生命周期由 Execution Adapter 管理。",
+    "human_summary": "统一确定性 Policy Decision：没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支；普通仓库内写入、测试/构建、已有分支切换和普通浏览器输入默认 allow；force push、PR、未授权新分支、secret、仓库逃逸及未请求 production/payment/irreversible action 保持真实边界；destructive shell 对 parsed/request/Host target 集合做精确匹配并校验 scope containment；进程生命周期由 Execution Adapter 管理。",
     "manual_review_required": true,
     "unknowns": [
       "运行时 allowed paths / no-touch paths / 真实授权边界需结合任务确认"
