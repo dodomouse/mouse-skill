@@ -40,6 +40,11 @@ Wizard 恰好负责：Instruction Analysis、Risk Classification、Authorization
 Optional Runtime Admission、Verification Gate、Final Reporting。普通任务由模型原生执行；
 不得展示 route 菜单或要求用户选择内部能力。
 
+方案讨论必须保持独立判断：把用户的判断和假设视为待验证 claim，而不是默认事实。以仓库事实、
+可复现实证、约束和权衡为依据，主动指出错误前提、反例、隐含成本与更优替代方案；禁止谄媚、
+拍马屁、迎合式同意或无证据赞美，但不为反对而反对。证据不足时明确不确定性；除非目标有歧义、
+不安全或未授权，不得借挑战前提改写用户目标。
+
 退役调用名与外部 provider 标记仅由 `internal-modules/legacy-invocation-map.json`
 无状态归一化，不加载旧 Skill、不创建 artifact、不增加确认或生命周期。
 
@@ -54,6 +59,11 @@ Instruction Analysis → Risk/Authorization → Native Execution → Verificatio
 Direct Execution 不创建 task id、`codex_context`、`codex_artifact`、runtime ledger、worktree，
 不加载 Managed Workflow、Task Context、habit、correction 或 knowledge Module，也不例行启动
 reviewer。没有真实业务歧义或风险边界时保持 0 次额外确认；每项任务最多 10 次用户交互。
+每次 Wizard 激活都必须启用宿主原生 multi-agent：Main 在初始 Scope 后主动物化并立即请求至少
+一个安全 helper，trivial 任务也使用最小只读 helper。实际数量继续按 Host 容量、安全重叠、依赖
+和写冲突动态决定；整个 task tree 同时存活的 agent 总数最多 5 个，Main 计入，因此 helper/worker
+合计最多 4 个。每次 spawn 前由 Host 基于真实 live task-tree agent 数原子扣减 slot；nested spawn、
+verification 再 fan-out 和 Managed worker 共用同一上限。Host unavailable 时必须显式降级单 Agent。
 
 写任务在执行开始时通过
 `wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py create-session` 从真实 Git
@@ -78,7 +88,8 @@ Task Context 只保存轻量索引、resume、lease、registry、snapshot 和链
 `ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact` 放 raw log、trace、截图、视频、JSON dump
 与二进制。持久化失败必须 fail closed；Direct Execution 对两根目录零写入。
 
-并发只用于无共享写状态或路径冲突的 work units。共享写路径必须串行化；无 delegation 的宿主
+每次 Wizard 激活至少使用一个安全 helper；并发写仍只用于无共享写状态或路径冲突的 work units。
+共享写路径必须串行化；无 delegation 的宿主
 自动回退单 agent。Worker 必须绑定唯一 ownership、acceptance、`assignment_id` 与 Host 报告的
 agent identity reference，不 commit、不 push；Runtime 只校验该引用的结构和状态绑定，不认证
 caller provenance，也不把它视为 Host attestation。Worker 结果不能替代 Verification Gate。

@@ -17,11 +17,23 @@ DEFAULT_USER_INTERACTIONS = 0
 MAX_USER_INTERACTIONS_PER_TASK = 10
 DELEGATION_POLICY = "opportunistic-safe-fanout"
 EARLY_FANOUT_CHECKPOINT = "post-initial-scope-pre-deep-discovery"
-EARLY_OPPORTUNITY_ACTION = "discover-first-useful-helper-then-spawn"
+EARLY_OPPORTUNITY_ACTION = "materialize-first-safe-helper-and-spawn"
+MAX_CONCURRENT_AGENTS = 5
+MAIN_AGENT_SLOTS = 1
+MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
+MINIMUM_WIZARD_HELPERS = 1
 DECISION_POLICY = {
     "ordinary_engineering_question": "model_decides",
     "genuine_business_ambiguity": "ask_user",
     "technical_choice": "agent_decides",
+    "solution_discussion_basis": "evidence_over_user_agreement",
+    "unsupported_user_premise": "challenge_with_evidence",
+    "better_supported_alternative": "recommend_with_tradeoffs",
+    "material_counterevidence": "must_report",
+    "sycophancy": "forbidden",
+    "user_goal_boundary": (
+        "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized"
+    ),
     "persistent_session": False,
 }
 DIRECT_ROUTE_IDS = {"healthcheck", "bugfix", "code-analysis", "direct-task", "takeover"}
@@ -1010,6 +1022,7 @@ def _route_result(
     publish_authorized: bool,
     real_subagent_available: bool | None,
     useful_parallel_opportunities: int | None,
+    active_agent_count: int,
     current_user_interactions: int,
     secondary_route_id: str | None = None,
 ) -> dict[str, Any]:
@@ -1022,6 +1035,15 @@ def _route_result(
         )
     ):
         raise ValueError("useful_parallel_opportunities must be a non-negative integer or None")
+    if (
+        isinstance(active_agent_count, bool)
+        or not isinstance(active_agent_count, int)
+        or active_agent_count < 1
+        or active_agent_count > MAX_CONCURRENT_AGENTS
+    ):
+        raise ValueError(
+            f"active_agent_count must be an integer between 1 and {MAX_CONCURRENT_AGENTS}"
+        )
     managed = _managed_workflow_required(primary, user_text, task_intent)
     task_init_action = (
         _project_init_action(user_text, task_intent)
@@ -1068,43 +1090,50 @@ def _route_result(
         primary,
         user_text,
     )
-    opportunistic_parallelism = not trivial_task
+    opportunistic_parallelism = True
     parallel_opportunity_discovery_required = bool(
-        opportunistic_parallelism and not managed and risk_decision == "allow"
+        opportunistic_parallelism and risk_decision == "allow"
     )
-    opportunity_discovery_pending = bool(
-        parallel_opportunity_discovery_required
-        and useful_parallel_opportunities is None
+    minimum_new_helpers = (
+        MINIMUM_WIZARD_HELPERS if active_agent_count == MAIN_AGENT_SLOTS else 0
     )
-    useful_parallel_opportunity_found = bool(
-        parallel_opportunity_discovery_required
-        and useful_parallel_opportunities is not None
-        and useful_parallel_opportunities >= 1
+    effective_useful_parallel_opportunities = (
+        max(minimum_new_helpers, useful_parallel_opportunities or 0)
+        if parallel_opportunity_discovery_required
+        else 0
     )
+    available_agent_slots = MAX_CONCURRENT_AGENTS - active_agent_count
     temporary_delegation_eligible = bool(
-        opportunity_discovery_pending or useful_parallel_opportunity_found
+        parallel_opportunity_discovery_required
+        and effective_useful_parallel_opportunities > 0
     )
     temporary_delegation_allowed = bool(
         temporary_delegation_eligible
+        and available_agent_slots > 0
         and host_delegation_status in {"available", "unknown"}
     )
     temporary_delegation_active = False
-    if trivial_task:
-        delegation_execution_mode = "single-agent"
-    elif managed:
+    requested_helper_count = (
+        min(effective_useful_parallel_opportunities, available_agent_slots)
+        if temporary_delegation_allowed and host_delegation_status == "available"
+        else MINIMUM_WIZARD_HELPERS
+        if temporary_delegation_allowed and host_delegation_status == "unknown"
+        else 0
+    )
+    if managed:
         delegation_execution_mode = "managed-workflow"
     elif risk_decision != "allow":
         delegation_execution_mode = "blocked"
+    elif active_agent_count >= 2 and available_agent_slots == 0:
+        delegation_execution_mode = "multi-agent-capacity-reached"
+    elif active_agent_count >= 2 and requested_helper_count == 0:
+        delegation_execution_mode = "multi-agent-already-active"
     elif host_delegation_status == "unavailable":
         delegation_execution_mode = "single-agent-fallback"
-    elif useful_parallel_opportunities == 0:
-        delegation_execution_mode = "single-agent-no-useful-opportunity"
-    elif opportunity_discovery_pending:
-        delegation_execution_mode = "opportunity-discovery"
     elif host_delegation_status == "unknown":
         delegation_execution_mode = "lightweight-spawn-probe"
     else:
-        delegation_execution_mode = "spawn-assistive-by-default"
+        delegation_execution_mode = "spawn-required-by-wizard"
     parallel_opportunity_discovery_required = bool(
         parallel_opportunity_discovery_required
         and useful_parallel_opportunities is None
@@ -1144,19 +1173,40 @@ def _route_result(
             "scope": "current-repository-only",
             **({"reason": risk_reason} if risk_reason else {}),
         },
-        "parallelization_preference": (
-            DELEGATION_POLICY if opportunistic_parallelism else "single-agent"
-        ),
+        "parallelization_preference": DELEGATION_POLICY,
         "parallelism_objective": "minimize-wall-clock-time",
         "parallelism": {
             "policy": DELEGATION_POLICY,
             "objective": "minimize-wall-clock-time",
             "explicit_hint": parallel_hint,
-            "trivial_override": trivial_task,
+            "trivial_override": False,
+            "task_shape_trivial": trivial_task,
+            "wizard_multi_agent_required": True,
             "parallel_opportunity_discovery_required": (
                 parallel_opportunity_discovery_required
             ),
             "useful_parallel_opportunities": useful_parallel_opportunities,
+            "effective_useful_parallel_opportunities": (
+                effective_useful_parallel_opportunities
+            ),
+            "opportunity_count_source": (
+                "caller-observed"
+                if useful_parallel_opportunities is not None
+                else "host-caller-active-count"
+                if active_agent_count > MAIN_AGENT_SLOTS
+                else "wizard-mandatory-default-helper"
+            ),
+            "agent_concurrency": {
+                "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+                "main_agent_slots": MAIN_AGENT_SLOTS,
+                "max_concurrent_helpers": MAX_CONCURRENT_HELPERS,
+                "includes_main_agent": True,
+                "task_tree_live_agent_count": active_agent_count,
+                "task_tree_live_agent_count_source": "host-caller-input",
+                "available_agent_slots": available_agent_slots,
+                "nested_spawn_counts_toward_limit": True,
+                "host_must_enforce_before_spawn": True,
+            },
             "early_fanout": {
                 "checkpoint": EARLY_FANOUT_CHECKPOINT,
                 "opportunity_discovery_action": EARLY_OPPORTUNITY_ACTION,
@@ -1165,7 +1215,8 @@ def _route_result(
             },
             "assistive_fanout": {
                 "minimum_useful_opportunities": 1,
-                "default_action": "spawn_temporary_subagent_by_default",
+                "minimum_helpers_per_wizard_activation": MINIMUM_WIZARD_HELPERS,
+                "default_action": "spawn_temporary_subagent_required",
                 "read_only_default": "non_blocking_parallel",
             },
             "parallel_writers": {
@@ -1181,6 +1232,25 @@ def _route_result(
             "temporary_delegation_eligible": temporary_delegation_eligible,
             "temporary_delegation_allowed": temporary_delegation_allowed,
             "temporary_delegation_active": temporary_delegation_active,
+            "host_action_required": bool(
+                requested_helper_count > 0
+            ),
+            "host_action": (
+                "spawn_temporary_subagent"
+                if requested_helper_count > 0
+                else "single_agent_fallback"
+                if host_delegation_status == "unavailable"
+                else "none"
+            ),
+            "requested_helper_count": requested_helper_count,
+            "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+            "max_concurrent_helpers": MAX_CONCURRENT_HELPERS,
+            "includes_main_agent": True,
+            "task_tree_live_agent_count": active_agent_count,
+            "task_tree_live_agent_count_source": "host-caller-input",
+            "available_agent_slots": available_agent_slots,
+            "nested_spawn_counts_toward_limit": True,
+            "host_must_enforce_before_spawn": True,
             "capability_dependent": bool(
                 temporary_delegation_eligible and host_delegation_status == "unknown"
             ),
@@ -1198,10 +1268,10 @@ def _route_result(
                 else None
             ),
             "lightweight_spawn_attempt_allowed": bool(
-                useful_parallel_opportunity_found
+                temporary_delegation_eligible
                 and host_delegation_status == "unknown"
             ),
-            "activation_condition": "at-least-one-useful-parallel-opportunity",
+            "activation_condition": "every-wizard-activation-with-host-capability",
         },
         "direct_temporary_delegation": temporary_delegation_allowed,
         "temporary_delegation_requires_workflow": False,
@@ -1242,6 +1312,7 @@ def decide_route(
     publish_authorized: bool = False,
     real_subagent_available: bool | None = None,
     useful_parallel_opportunities: int | None = None,
+    active_agent_count: int = MAIN_AGENT_SLOTS,
     current_user_interactions: int = DEFAULT_USER_INTERACTIONS,
 ) -> dict[str, Any]:
     explicit = _explicit_route(
@@ -1309,6 +1380,7 @@ def decide_route(
         publish_authorized=publish_authorized,
         real_subagent_available=real_subagent_available,
         useful_parallel_opportunities=useful_parallel_opportunities,
+        active_agent_count=active_agent_count,
         current_user_interactions=current_user_interactions,
         secondary_route_id=secondary,
     )
@@ -1322,6 +1394,7 @@ def main() -> int:
     parser.add_argument("--publish-authorized", action="store_true")
     parser.add_argument("--real-subagent-available", action="store_true", default=None)
     parser.add_argument("--useful-parallel-opportunities", type=int, default=None)
+    parser.add_argument("--active-agent-count", type=int, default=MAIN_AGENT_SLOTS)
     parser.add_argument(
         "--current-user-interactions",
         type=int,

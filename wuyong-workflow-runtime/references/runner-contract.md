@@ -20,6 +20,8 @@ identity_one_of:
 
 `runtime_agent_id|spawn_call_id` 是 Host 报告的 identity reference。Runtime kernel 只校验 strict-XOR、绑定不可更换、同一 runtime identity 单 inflight，以及 worker result 与 assignment/identity 的精确匹配；它不认证 caller provenance，也不把字段存在视为 Host attestation。Host 对 ready work 采用 speed-first safe overlap，只串行真实依赖、共享写冲突或下一步定义所需的前置操作；不要求 work units 完全独立。共享写路径必须串行；没有真实 delegation 能力时回退为当前 agent 串行执行。Worker 不 commit、不 push。
 
+并发容量固定为整个 Wizard task tree 最多 5 个 agents，Main 占 1 个，所有 helper/worker/nested spawn 共用剩余 4 个 slots。Runtime 将 `ready|dispatched|reattached|partial|unknown_outcome|stale` assignment 计为当前 Workflow 内 reservation，并在 CAS 锁内有界补位；Host 的实际 spawn budget 为 `min(packet ready records, 5 - host live task-tree agents)`，必须原子限流。
+
 ## Command execution
 
 确定性 execution adapter 使用参数数组和命令白名单，不拼接 shell。结果记录 timeout、process identity、exit code、output captured、output truncated、artifact links 与 outcome certainty，并在写入 Artifact 前脱敏。

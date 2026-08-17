@@ -107,9 +107,17 @@ class RuntimeSchemaProjectionTests(unittest.TestCase):
         self.project.mkdir(parents=True)
         self.runtime = self.project / "codex_artifact" / "aiskill-runtime"
 
-    def initialize(self, workflow_id: str = "wf-schema", run_id: str = "run-schema") -> Path:
+    def initialize(
+        self,
+        workflow_id: str = "wf-schema",
+        run_id: str = "run-schema",
+        work_units: list[dict] | None = None,
+    ) -> Path:
         contract_path = self.project / f"{workflow_id}.json"
-        write_json(contract_path, contract(workflow_id, run_id))
+        payload = contract(workflow_id, run_id)
+        if work_units is not None:
+            payload["work_units"] = work_units
+        write_json(contract_path, payload)
         result = ORCH.initialize_runtime(contract_path, self.project, self.runtime)
         self.assertEqual(result["status"], "runtime_initialized", result)
         return Path(result["workflow_state"])
@@ -188,6 +196,17 @@ class RuntimeSchemaProjectionTests(unittest.TestCase):
         validate("host-delegation-packet.schema.json", packet)
         self.assertEqual(packet["parallelism_objective"], "minimize_wall_clock_time")
         self.assertTrue(packet["parallelize_safe_overlap"])
+        self.assertEqual(packet["max_concurrent_agents"], 5)
+        self.assertEqual(packet["main_agent_slots"], 1)
+        self.assertEqual(packet["max_concurrent_workers"], 4)
+        self.assertEqual(packet["reservation_scope"], "current_workflow_only")
+        self.assertEqual(
+            packet["host_spawn_budget_policy"],
+            "min(packet_ready_records,5-host_live_task_tree_agents)",
+        )
+        self.assertTrue(packet["includes_main_agent"])
+        self.assertTrue(packet["nested_spawn_counts_toward_limit"])
+        self.assertTrue(packet["host_must_enforce_task_tree_limit"])
         self.assertTrue(packet["serialize_only_when_required"])
         self.assertNotIn("parallelize_only_independent_work", packet)
         validate("conflict-matrix.schema.json", ORCH.build_path_conflict_matrix(state_path))
@@ -247,6 +266,105 @@ class RuntimeSchemaProjectionTests(unittest.TestCase):
         self.assertEqual(index["status"], "artifact_index_built")
         validate("artifact-index.schema.json", json.loads(Path(index["artifact_index_path"]).read_text(encoding="utf-8")))
         self.validate_state(state_path)
+
+    def test_managed_dispatch_reserves_at_most_four_worker_slots(self) -> None:
+        units = [
+            {
+                "work_unit_id": f"unit-{index}",
+                "depends_on": [],
+                "allowed_paths": [f"src/{index}.py"],
+                "acceptance": [f"unit {index} accepted"],
+                "verification": {"command": "python -m unittest"},
+                "ownership": {"owner": "host-worker"},
+                "budget": {"changed_files": 1},
+            }
+            for index in range(6)
+        ]
+        state_path = self.initialize("wf-cap-five", "run-cap-five", units)
+        first = ORCH.prepare_worker_dispatch(state_path, 0)
+        self.assertEqual(len(first["dispatch_records"]), 4)
+        self.assertEqual(first["reserved_worker_slots"], 4)
+        self.assertEqual(first["available_worker_slots"], 0)
+
+        full = ORCH.prepare_worker_dispatch(state_path, 1)
+        self.assertEqual(full["status"], "dispatch_capacity_reached")
+        self.assertEqual(full["dispatch_records"], [])
+        self.assertIn("dispatch_capacity_reached", ORCH.CLI_SUCCESS)
+
+        assignment = first["dispatch_records"][0]
+        recorded = ORCH.record_assignment_event(
+            state_path,
+            expected_revision=1,
+            event="dispatched",
+            work_unit_id=assignment["work_unit_id"],
+            assignment_id=assignment["assignment_id"],
+            runtime_agent_id="agent-cap-one",
+            spawn_call_id="",
+        )
+        self.assertEqual(recorded["status"], "assignment_event_recorded")
+        incoming = self.runtime / "incoming" / "cap-one.json"
+        write_json(
+            incoming,
+            {
+                "work_unit_id": assignment["work_unit_id"],
+                "assignment_id": assignment["assignment_id"],
+                "runtime_agent_id": "agent-cap-one",
+                "status": "done",
+                "evidence_links": ["https://example.invalid/evidence/cap-one"],
+                "commit_performed": False,
+                "push_performed": False,
+            },
+        )
+        ingested = ORCH.ingest_worker_result(state_path, incoming, 2)
+        self.assertEqual(ingested["status"], "worker_result_ingested")
+        refill = ORCH.prepare_worker_dispatch(state_path, 3)
+        self.assertEqual(len(refill["dispatch_records"]), 1)
+        self.assertEqual(refill["reserved_worker_slots"], 4)
+
+    def test_stale_assignments_keep_slots_and_route_to_reconciliation(self) -> None:
+        units = [
+            {
+                "work_unit_id": f"stale-{index}",
+                "depends_on": [],
+                "allowed_paths": [f"src/stale-{index}.py"],
+                "acceptance": [f"stale {index} accepted"],
+                "verification": {"command": "python -m unittest"},
+                "ownership": {"owner": "host-worker"},
+                "budget": {"changed_files": 1},
+            }
+            for index in range(5)
+        ]
+        state_path = self.initialize("wf-stale-slots", "run-stale-slots", units)
+        dispatch = ORCH.prepare_worker_dispatch(state_path, 0)
+        revision = 1
+        for index, assignment in enumerate(dispatch["dispatch_records"]):
+            ORCH.record_assignment_event(
+                state_path,
+                expected_revision=revision,
+                event="dispatched",
+                work_unit_id=assignment["work_unit_id"],
+                assignment_id=assignment["assignment_id"],
+                runtime_agent_id=f"agent-stale-{index}",
+                spawn_call_id="",
+            )
+            revision += 1
+            ORCH.record_assignment_event(
+                state_path,
+                expected_revision=revision,
+                event="stale",
+                work_unit_id=assignment["work_unit_id"],
+                assignment_id=assignment["assignment_id"],
+                runtime_agent_id=f"agent-stale-{index}",
+                spawn_call_id="",
+            )
+            revision += 1
+
+        action = ORCH.next_action(state_path)
+        self.assertEqual(action["next_action"], "reconcile_stale_assignment")
+        full = ORCH.prepare_worker_dispatch(state_path, revision)
+        self.assertEqual(full["status"], "dispatch_capacity_reached")
+        self.assertEqual(full["reserved_worker_slots"], 4)
+        self.assertEqual(full["available_worker_slots"], 0)
 
     def test_bound_bounded_recovery_state_matches_workflow_schema(self) -> None:
         state_path = self.initialize("wf-bounded", "run-bounded")

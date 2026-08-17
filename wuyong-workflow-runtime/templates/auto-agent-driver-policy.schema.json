@@ -4,7 +4,7 @@
   "type": "object",
   "required": [
     "default_driver",
-    "max_concurrent_agents",
+    "max_concurrent_workers",
     "max_ticks",
     "max_runtime_seconds",
     "allow_write_tasks",
@@ -17,7 +17,13 @@
   ],
   "properties": {
     "default_driver": { "type": "string", "default": "auto-host-readonly" },
-    "max_concurrent_agents": { "type": "integer", "minimum": 1, "default": 4 },
+    "max_concurrent_workers": {
+      "description": "Maximum delegated workers; Main occupies the fifth task-tree agent slot.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 4
+    },
     "max_ticks": { "type": "integer", "minimum": 1, "default": 100 },
     "max_runtime_seconds": { "type": "integer", "minimum": 1, "default": 3600 },
     "allow_write_tasks": { "type": "boolean", "default": false },

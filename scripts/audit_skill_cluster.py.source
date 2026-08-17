@@ -13,7 +13,7 @@ from typing import Any, Iterable
 
 
 ROOT = Path(__file__).resolve().parent.parent
-EXPECTED_PUBLIC_SKILLS = 5
+EXPECTED_PUBLIC_SKILLS = 6
 EXPECTED_INTERNAL_MODULES = 8
 EXPECTED_PUBLIC_ENTRY = "wuyong-task-wizard"
 EXPECTED_WIZARD_MAX_LINES = 300
@@ -298,21 +298,27 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
         "six-responsibility",
         problems,
     )
+    delegation_path = ROOT / "wuyong-task-wizard" / "references" / "temporary-delegation.md"
+    try:
+        delegation_text = read_text(delegation_path)
+    except (OSError, UnicodeError) as exc:
+        add_problem(problems, "wuyong-task-wizard/references/temporary-delegation.md", f"cannot read delegation contract: {exc}")
+        delegation_text = ""
     require_markers(
-        text,
+        delegation_text,
         (
-            "parallelism_objective: minimize_wall_clock_time",
-            "parallelize_safe_overlap: true",
-            "serialize_only_when_required: true",
-            "direct_temporary_delegation: true",
-            "temporary_delegation_requires_workflow: false",
-            "shared_write_paths_require_serialization: true",
-            "host_without_delegation_falls_back_to_single_agent: true",
-            "worker_result_is_not_completion_evidence: true",
-            "worker_must_not_commit_or_push: true",
+            "不创建 task id、`codex_context`、`codex_artifact`",
+            "multi-agent",
+            "Blocking readonly helper 也应尽早 spawn",
+            "其他 Readonly helper 默认 non-blocking",
+            "冲突只串行相关 writer",
+            "Host unknown",
+            "Worker 不写 Maps，不 commit/push/publish",
+            "self-report 不是完成证据",
+            "speedup 为 `unverified`",
         ),
-        "wuyong-task-wizard/SKILL.md",
-        "delegation boundary",
+        "wuyong-task-wizard/references/temporary-delegation.md",
+        "conditional delegation boundary",
         problems,
     )
     for status in VERIFICATION_STATUSES:

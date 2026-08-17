@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-15T07:32:42Z",
+    "last_synced_at": "2026-08-17T11:57:58Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,12 +65,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:74ee8135dd72e98ac5213d930021dc48c69c337f859c684e42b9ee0dad415fcb",
+      "aggregate": "sha256:78e63b19e04f6e371d772937cfff7ac1ad376bc9c22d5e76a414bd7097ca96fd",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:d2f428955d1c69910daffdb214a3a9761bb3f5f1b6488a057ad8df2a5fa4fad4",
-        "wuyong-task-wizard/SKILL.md": "sha256:276700be6edf29bfedade214abc1767b4d701532430b09926882d495a2bb2dad",
-        "wuyong-task-wizard/VERSION": "sha256:993c755e59f22a5682bbfae5ede84455d72761a248d5e15813c14dd39ce4b60e",
+        "wuyong-task-wizard/SKILL.md": "sha256:340f7715b7df36cb652c2dd9d131ecd92e5ca05aa4a8aea90cdee85840dcad2f",
+        "wuyong-task-wizard/VERSION": "sha256:a929fa8bbe6cc5b5435d2b3e77376a9bbdfc874aa05c1018b4b7e363ab7e3e7b",
         "wuyong-task-wizard/internal-runtime/execution-adapter/README.md": "sha256:16cfb357c34bb3960637529ed4928ece7e7bcfb3d1a5ff23809159a1535049a8",
         "wuyong-task-wizard/internal-runtime/execution-adapter/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/adapter.ts": "sha256:fa5a09ce3d6340342bfc03b9c8e366ee8e5c15a7a4592d4e11bfde8f73e06156",
@@ -176,7 +176,7 @@
         "wuyong-task-wizard/references/managed-workflow-trigger.md": "sha256:2ff2d5fbd1bf117fb54878901c7ae9e75bb87fd19d4e1a4ef8d7e91a5b68235a",
         "wuyong-task-wizard/references/platform-support.md": "sha256:26d28f74ffff57880f9b72c77b751203aba49973b98a068984aa1a2dc7a55769",
         "wuyong-task-wizard/references/scope-session.md": "sha256:5a3665b7631719bf6bfb0dd7d78d8cd93f34cf28e05db6cb95ed98fb4d00d192",
-        "wuyong-task-wizard/references/temporary-delegation.md": "sha256:fc8449c8d73e4f8e6aa7237209911b1d6fdba13959b31054e8169d30614f4a03",
+        "wuyong-task-wizard/references/temporary-delegation.md": "sha256:7d1a77160b3ade7b27399051e14acf71c63a1502dfdd93a9fb6edc474b9ab8d9",
         "wuyong-task-wizard/references/verification-routing.md": "sha256:9dc724908e18d143e79b7765090150dad6dfe02e71339299131af8e6c4fd11eb",
         "wuyong-task-wizard/scripts/cli_provider_adapter.py": "sha256:8d73531ad9ff0ed72c291f2f7364ce15ec11f487cd47d16e23a8c7fc6fdbfb7a",
         "wuyong-task-wizard/scripts/cli_readonly_audit_runner.py": "sha256:ce9756b22ff4b2de18c8274e9a7c9452214306940d4cd2b3bbf0bcb9422cb543",
@@ -318,14 +318,24 @@
     "conflicting_skills": [],
     "delegation": {
       "active_delegation_evidence": "native_assignment_and_result_attestations_only",
+      "agent_concurrency": {
+        "host_must_enforce_before_spawn": true,
+        "includes_main_agent": true,
+        "main_agent_slots": 1,
+        "max_concurrent_agents": 5,
+        "max_concurrent_helpers": 4,
+        "nested_spawn_counts_toward_limit": true,
+        "spawn_slot_policy": "host_observed_task_tree_total_before_each_spawn"
+      },
       "assistive_fanout": {
         "blocking_only_when": "result_required_to_define_next_action",
-        "default_action": "spawn_temporary_subagent_by_default",
+        "default_action": "spawn_temporary_subagent_required",
         "enabled": true,
         "failure_effect_when_noncritical": "delegation_degraded_task_continues",
+        "minimum_helpers_per_wizard_activation": 1,
         "minimum_useful_opportunities": 1,
         "read_only_default": "non_blocking_parallel",
-        "trivial_task_action": "single_agent_preferred"
+        "trivial_task_action": "spawn_one_minimal_helper"
       },
       "block_only_when": "real_parallel_required",
       "direct_temporary_delegation": true,
@@ -333,7 +343,7 @@
         "blocking_helper_policy": "spawn_early_wait_at_consumer",
         "checkpoint": "post_initial_scope_pre_deep_discovery",
         "first_useful_action": "spawn_immediately",
-        "opportunity_discovery_action": "discover_first_useful_helper_then_spawn",
+        "opportunity_discovery_action": "materialize_first_safe_helper_and_spawn",
         "wait_target_policy": "requested_then_observed_only"
       },
       "host_capability_states": [
@@ -358,7 +368,7 @@
         "assignment_id",
         "runtime_agent_id_or_spawn_call_id"
       ],
-      "route_delegation_decision": "eligibility_and_host_allowance_only",
+      "route_delegation_decision": "host_action_required_with_separate_activation_evidence",
       "serialize_only_when": [
         "dependency_critical",
         "shared_write_conflict",
@@ -390,6 +400,20 @@
       "initialize, refresh, or validate an Agent-ready project baseline"
     ],
     "menu_branches": [],
+    "solution_discussion": {
+      "agreement_requires_evidence": true,
+      "challenge_user_assumptions": true,
+      "epistemic_status_of_user_judgment": "claim_to_verify_not_default_truth",
+      "preferred_response": "evidence_tradeoffs_counterexamples_and_better_alternatives",
+      "prohibited_behaviors": [
+        "sycophancy",
+        "flattery",
+        "agreement_for_user_appeasement",
+        "unsupported_praise"
+      ],
+      "uncertainty_must_be_explicit": true,
+      "user_goal_boundary": "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized"
+    },
     "when_not_to_use": [
       "用户明确只要解释某个内部 skill 文档",
       "用户要求安装第三方 skill",
@@ -411,7 +435,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.12.0"
+    "version": "4.13.0"
   },
   "validation": {
     "commands": [
@@ -450,6 +474,8 @@
       "high_risk_policy_gate: true",
       "completion_authority: verification_gate",
       "publish_requires_explicit_authorization: true",
+      "用户判断是待验证输入",
+      "禁止谄媚、迎合式同意与无证据赞美",
       "系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM"
     ],
     "trigger_eval_cases": {

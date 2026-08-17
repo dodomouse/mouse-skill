@@ -18,6 +18,26 @@ from skill_capability_lib import CAPABILITY_FILENAME, stable_json, sync_capabili
 
 def base_capability(name: str, version: str, path: str, public_entry: bool = False) -> dict[str, Any]:
     return {
+        "context": {
+            "pointer_manifest": "registry/context-pointers.json",
+            "token_estimate_divisor": 4,
+        },
+        "governance": {
+            "behavior_delta": {"evidence": [], "measurement_status": "not_measured"},
+            "deterministic_value": "medium",
+            "native_capability_overlap": "unknown",
+        },
+        "invocation": {
+            "internal_only": False,
+            "model_discoverable": name != "wuyong-task-resume",
+            "user_entry": name in {
+                "wuyong-task-wizard",
+                "wuyong-task-resume",
+                "wuyong-code-map",
+                "wuyong-business-map",
+                "wuyong-business-knowledge",
+            },
+        },
         "notes": {
             "human_summary": f"Synthetic capability for {name}.",
             "manual_review_required": False,
@@ -78,6 +98,26 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
             "menu_branches": [],
             "when_not_to_use": [f"unrelated request for {name}"],
             "when_to_use": [f"use {name} in synthetic fixture"],
+            **(
+                {
+                    "solution_discussion": {
+                        "agreement_requires_evidence": True,
+                        "challenge_user_assumptions": True,
+                        "epistemic_status_of_user_judgment": "claim_to_verify_not_default_truth",
+                        "preferred_response": "evidence_tradeoffs_counterexamples_and_better_alternatives",
+                        "prohibited_behaviors": [
+                            "sycophancy",
+                            "flattery",
+                            "agreement_for_user_appeasement",
+                            "unsupported_praise",
+                        ],
+                        "uncertainty_must_be_explicit": True,
+                        "user_goal_boundary": "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized",
+                    }
+                }
+                if name == "wuyong-task-wizard"
+                else {}
+            ),
         },
         "schema_version": "1.0",
         "skill": {
@@ -310,6 +350,24 @@ def run_schema_case(name: str, mutate: Any, expect_pass: bool) -> tuple[str, boo
         shutil.rmtree(root, ignore_errors=True)
 
 
+def run_builtin_conditional_schema_case() -> tuple[str, bool, str]:
+    root = make_root()
+    try:
+        schema = skill_capability_lib.load_capability_schema(root)
+        path = root / "wuyong-task-wizard" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["scheduling"]["solution_discussion"]
+        problems = skill_capability_lib.minimal_json_schema_validate(data, schema)
+        ok = bool(problems)
+        return (
+            "builtin minimal schema requires Wizard solution discussion",
+            ok,
+            "PASS" if ok else "FAIL",
+        )
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def prepare_non_wizard_public_entry_fixture(root: Path) -> Path:
     write_registry(
         root,
@@ -413,7 +471,7 @@ def run_generated_skill_metadata_cases() -> list[tuple[str, bool, str]]:
                 legacy_metadata.get("discoverable", "missing"),
             ),
             (
-                "generated metadata adds discoverable to 1.1 target",
+                "generated metadata adds discoverable to current target",
                 current_metadata.get("discoverable") is True,
                 current_metadata.get("discoverable"),
             ),
@@ -433,16 +491,17 @@ def run_generated_skill_metadata_cases() -> list[tuple[str, bool, str]]:
 
 def run_constant_contract_case() -> tuple[str, bool, str]:
     expected_contracts = {
-        "wuyong-task-wizard": {"public_modifier": False, "normalization_target": "task-wizard"},
-        "wuyong-task-resume": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
-        "wuyong-code-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
-        "wuyong-business-map": {"public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
-        "wuyong-workflow-runtime": {"public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
+        "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
+        "wuyong-task-resume": {"model_discoverable": False, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
+        "wuyong-code-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
+        "wuyong-business-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
+        "wuyong-business-knowledge": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
+        "wuyong-workflow-runtime": {"model_discoverable": True, "public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
     }
     expected = {
-        "CURRENT_SCHEMA_VERSION": "1.1",
-        "SUPPORTED_SCHEMA_VERSIONS": ["1.0", "1.1"],
-        "SCHEMA_VERSION": "1.1",
+        "CURRENT_SCHEMA_VERSION": "1.2",
+        "SUPPORTED_SCHEMA_VERSIONS": ["1.0", "1.1", "1.2"],
+        "SCHEMA_VERSION": "1.2",
         "DISCOVERABLE_CONTRACTS": expected_contracts,
         "DIRECT_ACTIVATION_ALLOWED": sorted(expected_contracts),
         "PROMPT_PACKS_ROUTING_FIELD_PRESENT": False,
@@ -508,7 +567,7 @@ def run_registry_projection_case() -> tuple[str, bool, str]:
             root,
             "wuyong-task-wizard",
             {
-                "schema_version": "1.1",
+                "schema_version": skill_capability_lib.CURRENT_SCHEMA_VERSION,
                 "skill.discoverable": True,
                 "routing.public_modifier": False,
                 "routing.direct_activation.normalization_target": "task-wizard",
@@ -538,13 +597,13 @@ def run_registry_projection_case() -> tuple[str, bool, str]:
             ),
         }
         expected = {
-            "schema_version": "1.1",
+            "schema_version": skill_capability_lib.CURRENT_SCHEMA_VERSION,
             "current": (True, False, True, "task-wizard"),
             "legacy": (False, False, legacy_allowed, ""),
         }
         ok = actual == expected
         return (
-            "registry emits exact 1.1 and legacy discoverability projections",
+            "registry emits exact current and legacy discoverability projections",
             ok,
             "PASS" if ok else f"expected={expected!r} actual={actual!r}",
         )
@@ -671,6 +730,7 @@ def run_sync_case(name: str, mutate: Any, expect_pass: bool, write_first: bool =
 
 def main() -> int:
     cases: list[tuple[str, bool, str]] = []
+    cases.append(run_builtin_conditional_schema_case())
     cases.append(run_case("valid metadata passes", lambda root: None, True))
     cases.append(run_case("missing capability fails", lambda root: (root / "wuyong-code-map" / CAPABILITY_FILENAME).unlink(), False))
 
@@ -919,7 +979,7 @@ def main() -> int:
                 name,
                 {
                     **values,
-                    "expected_error": "discoverable target must use schema_version 1.1",
+                    "expected_error": "discoverable target must use schema_version 1.1 or 1.2",
                 },
             )
         )

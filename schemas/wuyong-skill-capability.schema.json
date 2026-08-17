@@ -1,5 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "skill": {
+            "properties": {"name": {"const": "wuyong-task-wizard"}},
+            "required": ["name"]
+          }
+        },
+        "required": ["skill"]
+      },
+      "then": {
+        "properties": {
+          "scheduling": {"required": ["solution_discussion"]}
+        }
+      }
+    }
+  ],
   "additionalProperties": false,
   "properties": {
     "context": {
@@ -723,6 +741,30 @@
               "const": "single_agent_fallback",
               "type": "string"
             },
+            "host_must_enforce_task_tree_limit": {
+              "const": true,
+              "type": "boolean"
+            },
+            "includes_main_agent": {
+              "const": true,
+              "type": "boolean"
+            },
+            "main_agent_slots": {
+              "const": 1,
+              "type": "integer"
+            },
+            "max_concurrent_agents": {
+              "const": 5,
+              "type": "integer"
+            },
+            "max_concurrent_workers": {
+              "const": 4,
+              "type": "integer"
+            },
+            "nested_spawn_counts_toward_limit": {
+              "const": true,
+              "type": "boolean"
+            },
             "one_inflight_assignment_per_worker_identity": {
               "type": "boolean"
             },
@@ -769,6 +811,12 @@
             "one_inflight_assignment_per_worker_identity",
             "path_conflict_action",
             "default_without_real_delegation",
+            "max_concurrent_agents",
+            "main_agent_slots",
+            "max_concurrent_workers",
+            "includes_main_agent",
+            "nested_spawn_counts_toward_limit",
+            "host_must_enforce_task_tree_limit",
             "real_parallel_required_without_host",
             "worker_result_is_completion_evidence"
           ],
@@ -785,7 +833,7 @@
                   "type": "string"
                 },
                 "default_action": {
-                  "const": "spawn_temporary_subagent_by_default",
+                  "const": "spawn_temporary_subagent_required",
                   "type": "string"
                 },
                 "enabled": {
@@ -800,23 +848,53 @@
                   "const": 1,
                   "type": "integer"
                 },
+                "minimum_helpers_per_wizard_activation": {
+                  "const": 1,
+                  "type": "integer"
+                },
                 "read_only_default": {
                   "const": "non_blocking_parallel",
                   "type": "string"
                 },
                 "trivial_task_action": {
-                  "const": "single_agent_preferred",
+                  "const": "spawn_one_minimal_helper",
                   "type": "string"
                 }
               },
               "required": [
                 "enabled",
                 "minimum_useful_opportunities",
+                "minimum_helpers_per_wizard_activation",
                 "default_action",
                 "read_only_default",
                 "blocking_only_when",
                 "failure_effect_when_noncritical",
                 "trivial_task_action"
+              ],
+              "type": "object"
+            },
+            "agent_concurrency": {
+              "additionalProperties": false,
+              "properties": {
+                "host_must_enforce_before_spawn": {"const": true, "type": "boolean"},
+                "includes_main_agent": {"const": true, "type": "boolean"},
+                "main_agent_slots": {"const": 1, "type": "integer"},
+                "max_concurrent_agents": {"const": 5, "type": "integer"},
+                "max_concurrent_helpers": {"const": 4, "type": "integer"},
+                "nested_spawn_counts_toward_limit": {"const": true, "type": "boolean"},
+                "spawn_slot_policy": {
+                  "const": "host_observed_task_tree_total_before_each_spawn",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "max_concurrent_agents",
+                "main_agent_slots",
+                "max_concurrent_helpers",
+                "includes_main_agent",
+                "nested_spawn_counts_toward_limit",
+                "host_must_enforce_before_spawn",
+                "spawn_slot_policy"
               ],
               "type": "object"
             },
@@ -836,7 +914,7 @@
                   "type": "string"
                 },
                 "opportunity_discovery_action": {
-                  "const": "discover_first_useful_helper_then_spawn",
+                  "const": "materialize_first_safe_helper_and_spawn",
                   "type": "string"
                 },
                 "wait_target_policy": {
@@ -938,7 +1016,7 @@
               "type": "object"
             },
             "route_delegation_decision": {
-              "const": "eligibility_and_host_allowance_only",
+              "const": "host_action_required_with_separate_activation_evidence",
               "type": "string"
             },
             "required_identity": {
@@ -980,6 +1058,7 @@
             "policy",
             "parallel_opportunity_discovery_required",
             "route_delegation_decision",
+            "agent_concurrency",
             "assistive_fanout",
             "early_fanout",
             "parallel_writers",
@@ -1047,6 +1126,51 @@
             "plan_visibility",
             "runtime_artifacts",
             "user_confirmations"
+          ],
+          "type": "object"
+        },
+        "solution_discussion": {
+          "additionalProperties": false,
+          "properties": {
+            "agreement_requires_evidence": {"const": true, "type": "boolean"},
+            "challenge_user_assumptions": {"const": true, "type": "boolean"},
+            "epistemic_status_of_user_judgment": {
+              "const": "claim_to_verify_not_default_truth",
+              "type": "string"
+            },
+            "preferred_response": {
+              "const": "evidence_tradeoffs_counterexamples_and_better_alternatives",
+              "type": "string"
+            },
+            "prohibited_behaviors": {
+              "items": {
+                "enum": [
+                  "sycophancy",
+                  "flattery",
+                  "agreement_for_user_appeasement",
+                  "unsupported_praise"
+                ],
+                "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "uncertainty_must_be_explicit": {"const": true, "type": "boolean"},
+            "user_goal_boundary": {
+              "const": "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized",
+              "type": "string"
+            }
+          },
+          "required": [
+            "epistemic_status_of_user_judgment",
+            "agreement_requires_evidence",
+            "challenge_user_assumptions",
+            "preferred_response",
+            "prohibited_behaviors",
+            "uncertainty_must_be_explicit",
+            "user_goal_boundary"
           ],
           "type": "object"
         },

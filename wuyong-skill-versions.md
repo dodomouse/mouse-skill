@@ -14,7 +14,7 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "description": "吴勇工程任务的唯一公开入口；为强 Agent 模型提供指令分析、风险授权、按需运行时准入、确定性验证和结果报告，不规定模型如何思考或实施。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.12.0"
+      "version": "4.13.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -44,9 +44,9 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract，不接管普通 Direct Execution。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
-      "version": "3.5.1"
+      "version": "3.6.0"
     }
   ],
-  "updated_at": "2026-08-13"
+  "updated_at": "2026-08-17"
 }
 ```

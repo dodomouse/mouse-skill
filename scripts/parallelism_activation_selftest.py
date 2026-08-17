@@ -80,7 +80,7 @@ def _assert_opportunistic(
         "post-initial-scope-pre-deep-discovery"
     ), route
     assert execution["opportunity_discovery_action"] == (
-        "discover-first-useful-helper-then-spawn"
+        "materialize-first-safe-helper-and-spawn"
     ), route
 
 
@@ -105,13 +105,13 @@ def main() -> int:
         real_subagent_available=True,
         useful_parallel_opportunities=1,
     )
-    assert pagination["execution"]["mode"] == "spawn-assistive-by-default"
+    assert pagination["execution"]["mode"] == "spawn-required-by-wizard"
     race = route_engine.decide_route(
         user_text="修复这个 state machine 的 race condition",
         real_subagent_available=True,
         useful_parallel_opportunities=1,
     )
-    assert race["execution"]["mode"] == "spawn-assistive-by-default"
+    assert race["execution"]["mode"] == "spawn-required-by-wizard"
     many_helpers = route_engine.decide_route(
         user_text="调查跨模块兼容性问题",
         real_subagent_available=True,
@@ -123,9 +123,11 @@ def main() -> int:
     trivial = route_engine.decide_route(
         user_text="修改 README 一个错别字。", real_subagent_available=True
     )
-    assert trivial["parallelism"]["trivial_override"] is True, trivial
-    assert trivial["parallelization_preference"] == "single-agent", trivial
-    assert trivial["execution"]["mode"] == "single-agent", trivial
+    assert trivial["parallelism"]["trivial_override"] is False, trivial
+    assert trivial["parallelism"]["task_shape_trivial"] is True, trivial
+    assert trivial["parallelization_preference"] == "opportunistic-safe-fanout", trivial
+    assert trivial["execution"]["mode"] == "spawn-required-by-wizard", trivial
+    assert trivial["execution"]["requested_helper_count"] == 1, trivial
     assert trivial["execution"]["temporary_delegation_active"] is False, trivial
 
     unavailable = route_engine.decide_route(
@@ -137,7 +139,7 @@ def main() -> int:
 
     unknown = route_engine.decide_route(user_text=implicit_cases[2])
     _assert_opportunistic(unknown, "unknown", delegation_allowed=True)
-    assert unknown["execution"]["mode"] == "opportunity-discovery", unknown
+    assert unknown["execution"]["mode"] == "lightweight-spawn-probe", unknown
     assert unknown["execution"]["temporary_delegation_active"] is False, unknown
     assert unknown["execution"]["capability_dependent"] is True, unknown
     unknown_with_opportunity = route_engine.decide_route(
@@ -279,12 +281,15 @@ def main() -> int:
     assert unavailable_blocking["assistive_fanout"]["wait_at_consumer_ids"] == []
     resource_decision = build_parallel_decision(
         parallel_opportunities=[
-            _opportunity("writer", "device", write_scope=["device/port"])
+            _opportunity("writer", "device", write_scope=["device/port"]),
+            _opportunity("resource-review", "tests"),
         ],
         host_delegation=True,
         resource_conflict_writer_ids=["writer"],
     )
-    assert resource_decision["decision"]["fallback_reason"] == "resource_conflict"
+    assert resource_decision["decision"]["requested_opportunity_ids"] == [
+        "resource-review"
+    ]
     mixed_resource_decision = build_parallel_decision(
         parallel_opportunities=[
             _opportunity("writer-held", "device", write_scope=["device/port"]),
@@ -357,12 +362,16 @@ def main() -> int:
     assert empty_resource_conflicts["decision"]["requested_opportunity_ids"] == [
         "writer-free"
     ]
-    overhead_decision = build_parallel_decision(
-        parallel_opportunities=spawn_decision["parallel_opportunities"],
-        host_delegation=True,
-        spawn_overhead_not_worth_it=True,
-    )
-    assert overhead_decision["decision"]["fallback_reason"] == "spawn_overhead_not_worth_it"
+    try:
+        build_parallel_decision(
+            parallel_opportunities=spawn_decision["parallel_opportunities"],
+            host_delegation=True,
+            spawn_overhead_not_worth_it=True,
+        )
+    except ActivationContractError as exc:
+        assert "cannot suppress" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("spawn overhead suppressed the mandatory Wizard helper")
     capacity_one = build_parallel_decision(
         parallel_opportunities=spawn_decision["parallel_opportunities"],
         host_delegation=True,
@@ -377,6 +386,30 @@ def main() -> int:
         host_useful_capacity=0,
     )
     assert capacity_zero["decision"]["reason"] == "host-capacity-unavailable"
+    many_opportunities = [_opportunity(f"helper-{index}", f"scope/{index}") for index in range(10)]
+    capped = build_parallel_decision(
+        parallel_opportunities=many_opportunities,
+        host_delegation=True,
+        host_useful_capacity=10,
+    )
+    assert capped["decision"]["requested_agent_count"] == 4
+    assert capped["agent_concurrency"]["max_concurrent_agents"] == 5
+    assert capped["agent_concurrency"]["max_concurrent_helpers"] == 4
+    one_slot = build_parallel_decision(
+        parallel_opportunities=many_opportunities,
+        host_delegation=True,
+        host_useful_capacity=10,
+        active_agent_count=4,
+    )
+    assert one_slot["decision"]["requested_agent_count"] == 1
+    at_limit = build_parallel_decision(
+        parallel_opportunities=many_opportunities,
+        host_delegation=True,
+        host_useful_capacity=10,
+        active_agent_count=5,
+    )
+    assert at_limit["decision"]["requested_agent_count"] == 0
+    assert at_limit["decision"]["fallback_reason"] == "agent_concurrency_limit"
     capacity_telemetry = build_activation_telemetry(
         host_delegation=True,
         assignments=[],
@@ -392,10 +425,12 @@ def main() -> int:
         host_useful_capacity=3,
     )
     assert repeated_decision["decision_digest"] == spawn_decision["decision_digest"]
-    empty_decision = build_parallel_decision(
-        parallel_opportunities=[], host_delegation=True
-    )
-    assert empty_decision["decision"]["fallback_reason"] == "no_useful_parallel_work"
+    try:
+        build_parallel_decision(parallel_opportunities=[], host_delegation=True)
+    except ActivationContractError as exc:
+        assert "requires at least one" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("empty Wizard helper opportunity was accepted")
     for bad_host, bad_capacity in ((False, 1), (None, 0)):
         try:
             build_parallel_decision(
@@ -412,7 +447,8 @@ def main() -> int:
         host_delegation=True,
         task_trivial=True,
     )
-    assert trivial_decision["decision"]["fallback_reason"] == "trivial"
+    assert trivial_decision["decision"]["spawn_requested"] is True
+    assert trivial_decision["decision"]["requested_agent_count"] == 1
     for retired_field, value in (("estimated_weight", "small"), ("depends_on", [])):
         try:
             build_parallel_decision(
@@ -540,6 +576,103 @@ def main() -> int:
     assert execution["reported_assignment_interval_count"] == 2, telemetry
     assert execution["spawn_count"] is None, telemetry
     assert execution["peak_concurrent_agents"] == 2, telemetry
+    assert execution["peak_concurrent_helpers"] == 2, telemetry
+    assert execution["peak_concurrent_agents_including_main"] == 3, telemetry
+    assert execution["measurement_scope"] == "reported_assignment_batch_plus_main", telemetry
+    assert execution["task_tree_peak_agents_upper_bound"] == 3, telemetry
+
+    near_cap_decision = build_parallel_decision(
+        task_trivial=False,
+        host_delegation={
+            "status": "available",
+            "source": "host-contract-fixture",
+            "useful_capacity": 4,
+        },
+        parallel_opportunities=[_opportunity("last-slot", "src/last-slot")],
+        host_useful_capacity=4,
+        active_agent_count=4,
+    )
+    near_cap_telemetry = build_activation_telemetry(
+        host_delegation={
+            "status": "available",
+            "source": "host-contract-fixture",
+            "useful_capacity": 4,
+        },
+        assignments=[
+            {
+                "assignment_id": "last-slot",
+                "runtime_agent_id": "runtime-last-slot",
+                "started_at": "2026-08-17T00:00:00Z",
+                "finished_at": "2026-08-17T00:00:10Z",
+                "read_scope": ["src/last-slot"],
+                "write_scope": [],
+            }
+        ],
+        discovery_observations=[],
+        parallel_decision=near_cap_decision,
+    )
+    assert (
+        near_cap_telemetry["parallel_execution"]["task_tree_peak_agents_upper_bound"]
+        == 5
+    ), near_cap_telemetry
+    near_cap_native_projection = {
+        "_capability_index": 0,
+        "status": "verified",
+        "source": "native:_codex_host_delegation:abi1",
+        "activation_verified": True,
+        "interval_verified": True,
+        "assignment_id": "last-slot",
+        "scope_kernel_digest": near_cap_decision["scope_kernel_digest"],
+        "decision_digest": near_cap_decision["decision_digest"],
+        "runtime_agent_id": "runtime-native-last-slot",
+        "spawn_call_id": None,
+        "started_at": "2026-08-17T00:00:00Z",
+        "finished_at": "2026-08-17T00:00:10Z",
+        "read_scope": ["src/last-slot"],
+        "write_scope": [],
+    }
+    original_consume_native = activation_contract._consume_native_activations
+    activation_contract._consume_native_activations = lambda capabilities: (
+        [near_cap_native_projection],
+        [],
+    )
+    try:
+        near_cap_native_only = build_activation_telemetry(
+            host_delegation={
+                "status": "available",
+                "source": "host-contract-fixture",
+                "useful_capacity": 4,
+            },
+            assignments=[],
+            discovery_observations=[],
+            parallel_decision=near_cap_decision,
+            native_activation_capabilities=[object()],
+        )
+    finally:
+        activation_contract._consume_native_activations = original_consume_native
+    assert near_cap_native_only["spawn"]["activation_verified"] is True
+    assert (
+        near_cap_native_only["parallel_execution"]["task_tree_peak_agents_upper_bound"]
+        == 5
+    ), near_cap_native_only
+
+    too_many_overlapping_helpers = [
+        {
+            "assignment_id": f"overflow-{index}",
+            "runtime_agent_id": f"runtime-overflow-{index}",
+            "started_at": "2026-08-17T00:00:00Z",
+            "finished_at": "2026-08-17T00:00:10Z",
+            "read_scope": [f"scope-{index}"],
+            "write_scope": [],
+        }
+        for index in range(5)
+    ]
+    try:
+        activation_contract.aggregate_parallel_execution(too_many_overlapping_helpers)
+    except activation_contract.ActivationContractError as exc:
+        assert "exceeds the task-tree ceiling" in str(exc), exc
+    else:
+        raise AssertionError("five concurrent helpers must exceed Main-inclusive ceiling")
     assert execution["wall_clock_seconds"] == 4.0, telemetry
     assert execution["estimated_serial_work_seconds"] == 6.0, telemetry
     assert execution["agent_seconds_overlap"] == 2.0, telemetry
@@ -923,9 +1056,9 @@ def main() -> int:
             "implicit_nontrivial_cases": len(implicit_routes),
             "pagination_one_helper_default": True,
             "single_file_race_readonly_helper_default": True,
-            "five_helpers_remain_direct": True,
+            "many_helpers_remain_direct_but_cap_at_four": True,
             "opportunistic_without_parallel_keywords": True,
-            "trivial_single_agent_override": True,
+            "trivial_wizard_task_starts_minimal_helper": True,
             "host_available_route_permission": True,
             "host_unavailable_single_agent_fallback": True,
             "host_unknown_lightweight_probe": True,

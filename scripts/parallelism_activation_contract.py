@@ -18,6 +18,10 @@ from typing import Any
 
 
 HOST_DELEGATION_STATES = frozenset({"available", "unavailable", "unknown"})
+MAX_CONCURRENT_AGENTS = 5
+MAIN_AGENT_SLOTS = 1
+MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
+MINIMUM_WIZARD_HELPERS = 1
 DISCOVERY_OPERATIONS = frozenset(
     {"repo_inventory", "full_repo_search", "graph_query", "git_status", "git_diff"}
 )
@@ -35,11 +39,8 @@ FORBIDDEN_CONTEXT_FIELDS = frozenset(
 )
 FALLBACK_REASONS = frozenset(
     {
-        "trivial",
-        "no_useful_parallel_work",
-        "resource_conflict",
+        "agent_concurrency_limit",
         "host_unavailable",
-        "spawn_overhead_not_worth_it",
         "host_spawn_failed",
     }
 )
@@ -62,20 +63,33 @@ def build_parallel_decision(
     parallel_opportunities: Sequence[Mapping[str, Any]],
     host_delegation: bool | str | Mapping[str, Any] | None,
     host_useful_capacity: int | None = None,
+    active_agent_count: int = MAIN_AGENT_SLOTS,
     task_trivial: bool = False,
     resource_conflict_writer_ids: Sequence[str] = (),
     spawn_overhead_not_worth_it: bool = False,
 ) -> dict[str, Any]:
     """Evaluate ephemeral Direct fan-out opportunities without scheduling work.
 
-    A non-trivial task with one useful safe-overlap opportunity requests an
-    early temporary helper. Read-only helpers remain non-blocking; writer
-    conflicts serialize only the conflicting writers.
+    Every Wizard activation must request at least one temporary helper when the
+    Host can delegate. Read-only helpers remain non-blocking; writer conflicts
+    serialize only the conflicting writers. Main plus helpers never exceeds 5.
     """
 
     scope_digest = _required_digest("scope_kernel_digest", scope_kernel_digest)
     host = project_host_delegation(host_delegation)
+    if isinstance(active_agent_count, bool) or not isinstance(active_agent_count, int):
+        raise ActivationContractError("active_agent_count must be an integer")
+    if active_agent_count < MAIN_AGENT_SLOTS or active_agent_count > MAX_CONCURRENT_AGENTS:
+        raise ActivationContractError(
+            f"active_agent_count must be between {MAIN_AGENT_SLOTS} and {MAX_CONCURRENT_AGENTS}"
+        )
+    active_helper_count = active_agent_count - MAIN_AGENT_SLOTS
+    available_helper_slots = MAX_CONCURRENT_HELPERS - active_helper_count
     normalized = [_parallel_opportunity(item) for item in parallel_opportunities]
+    if len(normalized) < MINIMUM_WIZARD_HELPERS:
+        raise ActivationContractError(
+            "Wizard activation requires at least one materialized helper opportunity"
+        )
     ids = [item["id"] for item in normalized]
     duplicates = sorted(value for value, count in Counter(ids).items() if count > 1)
     if duplicates:
@@ -139,6 +153,10 @@ def build_parallel_decision(
     spawn_candidate_ids = (
         blocking_assistive_ids + nonblocking_assistive_ids + parallel_writer_ids
     )
+    if not spawn_candidate_ids:
+        raise ActivationContractError(
+            "Wizard activation requires at least one safe spawn candidate"
+        )
     if isinstance(host_useful_capacity, bool) or (
         host_useful_capacity is not None and not isinstance(host_useful_capacity, int)
     ):
@@ -154,26 +172,24 @@ def build_parallel_decision(
             raise ActivationContractError("unknown Host capacity must remain unknown")
         capacity = None
     elif host_useful_capacity is None:
-        capacity = meaningful_count
+        capacity = min(meaningful_count, available_helper_slots)
     else:
-        capacity = host_useful_capacity
+        capacity = min(host_useful_capacity, available_helper_slots)
     host["useful_capacity"] = capacity
 
     spawn_overhead_not_worth_it = _required_boolean(
         "spawn_overhead_not_worth_it", spawn_overhead_not_worth_it
     )
+    if spawn_overhead_not_worth_it:
+        raise ActivationContractError(
+            "spawn overhead cannot suppress the mandatory Wizard helper"
+        )
     spawn_requested = False
     lightweight_host_probe = False
     fallback_reason: str | None
     reason_detail: str | None = None
-    if task_trivial:
-        fallback_reason = "trivial"
-    elif resource_conflict_ids and not spawn_candidate_ids:
-        fallback_reason = "resource_conflict"
-    elif not spawn_candidate_ids:
-        fallback_reason = "no_useful_parallel_work"
-    elif spawn_overhead_not_worth_it:
-        fallback_reason = "spawn_overhead_not_worth_it"
+    if available_helper_slots == 0:
+        fallback_reason = "agent_concurrency_limit"
     elif host["status"] == "unavailable":
         fallback_reason = "host_unavailable"
     elif host["status"] == "unknown":
@@ -241,6 +257,17 @@ def build_parallel_decision(
             "lightweight_host_probe": lightweight_host_probe,
             "reason": reason,
             "fallback_reason": fallback_reason,
+        },
+        "agent_concurrency": {
+            "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+            "main_agent_slots": MAIN_AGENT_SLOTS,
+            "max_concurrent_helpers": MAX_CONCURRENT_HELPERS,
+            "includes_main_agent": True,
+            "task_tree_live_agent_count": active_agent_count,
+            "active_helper_count": active_helper_count,
+            "available_helper_slots": available_helper_slots,
+            "nested_spawn_counts_toward_limit": True,
+            "host_must_enforce_before_spawn": True,
         },
         "serialization": {
             "blocking_dependency_ids": sorted(blocking_ids),
@@ -405,6 +432,9 @@ def aggregate_parallel_execution(assignments: Sequence[Mapping[str, Any]]) -> di
             "reported_assignment_interval_count": 0,
             "spawn_count": None,
             "peak_concurrent_agents": 0,
+            "peak_concurrent_helpers": 0,
+            "peak_concurrent_agents_including_main": MAIN_AGENT_SLOTS,
+            "measurement_scope": "reported_assignment_batch_plus_main",
             "peak_agents": 0,
             "wall_clock_seconds": 0.0,
             "estimated_serial_work_seconds": 0.0,
@@ -449,6 +479,11 @@ def aggregate_parallel_execution(assignments: Sequence[Mapping[str, Any]]) -> di
         [(item["_start"], item["_finish"]) for item in normalized]
     )
     peak, concurrent_wall_time = _concurrency_metrics(normalized)
+    if peak > MAX_CONCURRENT_HELPERS:
+        raise ActivationContractError(
+            "Host-observed helper concurrency exceeds the task-tree ceiling: "
+            f"{peak} helpers plus Main > {MAX_CONCURRENT_AGENTS} agents"
+        )
     public_assignments = [
         {key: value for key, value in item.items() if not key.startswith("_")}
         for item in normalized
@@ -457,6 +492,9 @@ def aggregate_parallel_execution(assignments: Sequence[Mapping[str, Any]]) -> di
         "reported_assignment_interval_count": len(normalized),
         "spawn_count": None,
         "peak_concurrent_agents": peak,
+        "peak_concurrent_helpers": peak,
+        "peak_concurrent_agents_including_main": peak + MAIN_AGENT_SLOTS,
+        "measurement_scope": "reported_assignment_batch_plus_main",
         "peak_agents": peak,
         "wall_clock_seconds": round(wall_clock, 6),
         "estimated_serial_work_seconds": round(serial_work, 6),
@@ -610,6 +648,30 @@ def build_activation_telemetry(
         decision,
     )
     native_execution = aggregate_parallel_execution(native_activations)
+    if decision is not None:
+        initial_helpers = decision["agent_concurrency"]["active_helper_count"]
+        observed_peak_helpers = max(
+            parallel_execution["peak_concurrent_helpers"],
+            native_execution["peak_concurrent_helpers"],
+        )
+        task_tree_peak_upper_bound = (
+            MAIN_AGENT_SLOTS + initial_helpers + observed_peak_helpers
+        )
+        if task_tree_peak_upper_bound > MAX_CONCURRENT_AGENTS:
+            raise ActivationContractError(
+                "reported assignments plus pre-existing helpers exceed the task-tree ceiling"
+            )
+        parallel_execution["preexisting_active_helpers"] = initial_helpers
+        parallel_execution["observed_peak_helpers_including_native"] = (
+            observed_peak_helpers
+        )
+        parallel_execution["task_tree_peak_agents_upper_bound"] = (
+            task_tree_peak_upper_bound
+        )
+    else:
+        parallel_execution["preexisting_active_helpers"] = None
+        parallel_execution["observed_peak_helpers_including_native"] = None
+        parallel_execution["task_tree_peak_agents_upper_bound"] = None
     activation_verified = bool(native_activations)
     if files_opened is not None:
         if not isinstance(files_opened, int) or files_opened < 0:
@@ -1020,6 +1082,11 @@ def _validated_parallel_decision(
     decision = value.get("decision")
     if not isinstance(decision, Mapping):
         raise ActivationContractError("parallel_decision.decision must be an object")
+    agent_concurrency = value.get("agent_concurrency")
+    if not isinstance(agent_concurrency, Mapping):
+        raise ActivationContractError(
+            "parallel_decision.agent_concurrency must be an object"
+        )
     resource_conflict_writer_ids = serialization.get(
         "resource_conflict_writer_ids", []
     )
@@ -1038,6 +1105,9 @@ def _validated_parallel_decision(
         parallel_opportunities=value.get("parallel_opportunities", []),
         host_delegation=host,
         host_useful_capacity=capacity,
+        active_agent_count=agent_concurrency.get(
+            "task_tree_live_agent_count", MAIN_AGENT_SLOTS
+        ),
         task_trivial=value.get("task_trivial", False),
         resource_conflict_writer_ids=resource_conflict_writer_ids,
         spawn_overhead_not_worth_it=(

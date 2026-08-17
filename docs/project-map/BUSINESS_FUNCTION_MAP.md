@@ -55,24 +55,27 @@ touched-scope Code Map sync 和 material Business Map admission；无 material k
 full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
 workspace observation；普通本地任务用户交互仍为 0。
 
-普通非 trivial Direct 工程任务默认采用 `opportunistic-safe-fanout`，不要求用户说出“中型任务”“跨模块”
-或“多 Agent”。Scope Kernel 后由强模型原生发现 implementation path、上下游依赖、tests、frontend/
-backend/native、Map 子图与 impact 中可同时开始的方向；initial scope 后即检查，发现首个有价值的
-safe-overlap helper 就启动。blocking readonly helper 同样立即启动，Main 仅在真实消费点等待；新 surface
+每次 Wizard 激活都必须采用 `opportunistic-safe-fanout` 并启用 multi-agent，不要求用户说出“中型任务”“跨模块”
+或“多 Agent”。Scope Kernel 后由强模型主动物化至少一个安全 helper；普通任务可从 implementation path、上下游依赖、tests、frontend/
+backend/native、Map 子图与 impact 中选择，trivial 或纯串行实现则使用最小只读复核 helper。blocking readonly helper 同样立即启动，Main 仅在真实消费点等待；新 surface
 与 verification 可再次 fan-out。宿主不可委派时自动回退单 Agent，能力未知时可尝试一次轻量 spawn。不同写路径及无资源冲突
-验证可并行；只有 capacity 内已请求且 Host 已观察到的 blocking helper 才成为等待目标；共享写冲突或精确命名的 resource-conflict writer 只串行相关 writer，readonly helper 与其他 writer 继续。只有高置信单行 typo 等 trivial 任务
-强制单 Agent。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
+验证可并行；只有 capacity 内已请求且 Host 已观察到的 blocking helper 才成为等待目标；共享写冲突或精确命名的 resource-conflict writer 只串行相关 writer，readonly helper 与其他 writer 继续。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
 inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行门禁。
 
-当 Host available 且发现至少一个有意义、安全重叠的辅助机会时，用户可预期 Wizard 默认请求 temporary
-subagent，而非等待两个正式 work units；只有 trivial、无有用机会、本质串行、Host 容量不足或委派开销
-明显超过收益时回退。当前任务内存可区分 opportunity decision、spawn requested、spawn observed 与 native verified activation，并给出确定的
+当 Host available 时，用户可预期 Wizard 每次激活至少请求一个 temporary subagent；额外数量继续按
+安全重叠、依赖、冲突、Host 容量与 live task-tree agents 动态决定。整个 task tree 同时最多 5 个 agents，
+Main 计入，Direct/Managed/verification/nested helpers 合计最多 4 个；Host unavailable 才显式回退。
+当前任务内存可区分 opportunity decision、spawn requested、spawn observed 与 native verified activation，并给出确定的
 fallback reason；caller interval 不会升级为 native verified。重复 discovery 可归因到 assignment 与真实
 worker identity。实际 overlap 只报告并发效率，真实 wall-clock speedup 仍要求同类 single/parallel A/B。
 
 Wizard 对 PASS、partial、blocked、unverified 和 readonly 任务统一在所有最终动作完成后读取 Host-local
 system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见报告最后一行；
 时间读取失败显示 `unavailable`，不会伪造时区或改变主任务正确性状态。
+
+### 方案讨论
+
+用户可预期 Wizard 不会把其判断当作默认事实，也不会为了迎合而隐藏反例或更优方案。Wizard 会用证据、约束和权衡验证前提；判断正确时可以明确支持，错误或证据不足时会分别说明反证或不确定性，同时保持用户目标与授权边界不变。
 
 ### 高风险写入
 

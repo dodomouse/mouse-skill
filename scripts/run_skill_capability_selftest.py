@@ -98,6 +98,26 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
             "menu_branches": [],
             "when_not_to_use": [f"unrelated request for {name}"],
             "when_to_use": [f"use {name} in synthetic fixture"],
+            **(
+                {
+                    "solution_discussion": {
+                        "agreement_requires_evidence": True,
+                        "challenge_user_assumptions": True,
+                        "epistemic_status_of_user_judgment": "claim_to_verify_not_default_truth",
+                        "preferred_response": "evidence_tradeoffs_counterexamples_and_better_alternatives",
+                        "prohibited_behaviors": [
+                            "sycophancy",
+                            "flattery",
+                            "agreement_for_user_appeasement",
+                            "unsupported_praise",
+                        ],
+                        "uncertainty_must_be_explicit": True,
+                        "user_goal_boundary": "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized",
+                    }
+                }
+                if name == "wuyong-task-wizard"
+                else {}
+            ),
         },
         "schema_version": "1.0",
         "skill": {
@@ -326,6 +346,24 @@ def run_schema_case(name: str, mutate: Any, expect_pass: bool) -> tuple[str, boo
         passed = result["status"] == "PASS"
         ok = passed is expect_pass
         return name, ok, result["status"]
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def run_builtin_conditional_schema_case() -> tuple[str, bool, str]:
+    root = make_root()
+    try:
+        schema = skill_capability_lib.load_capability_schema(root)
+        path = root / "wuyong-task-wizard" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["scheduling"]["solution_discussion"]
+        problems = skill_capability_lib.minimal_json_schema_validate(data, schema)
+        ok = bool(problems)
+        return (
+            "builtin minimal schema requires Wizard solution discussion",
+            ok,
+            "PASS" if ok else "FAIL",
+        )
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -692,6 +730,7 @@ def run_sync_case(name: str, mutate: Any, expect_pass: bool, write_first: bool =
 
 def main() -> int:
     cases: list[tuple[str, bool, str]] = []
+    cases.append(run_builtin_conditional_schema_case())
     cases.append(run_case("valid metadata passes", lambda root: None, True))
     cases.append(run_case("missing capability fails", lambda root: (root / "wuyong-code-map" / CAPABILITY_FILENAME).unlink(), False))
 

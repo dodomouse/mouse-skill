@@ -52,7 +52,7 @@
       {"path": "wuyong-task-wizard/references/managed-workflow-trigger.md", "load_when": "Managed Workflow admission is considered for persistence, recovery or formal ownership", "role": "managed admission contract"},
       {"path": "wuyong-task-wizard/references/platform-support.md", "load_when": "admitted persistence or resume needs secure snapshot platform semantics", "role": "platform snapshot boundary"},
       {"path": "wuyong-task-wizard/references/scope-session.md", "load_when": "a write task creates, updates or final-audits a Scope Session", "role": "scope state contract"},
-      {"path": "wuyong-task-wizard/references/temporary-delegation.md", "load_when": "a non-trivial Direct task begins its early fan-out check after initial scope, considers a temporary helper or writer, or reports delegation evidence", "role": "opportunistic host delegation boundary"},
+      {"path": "wuyong-task-wizard/references/temporary-delegation.md", "load_when": "every Wizard activation begins its mandatory early fan-out check after initial scope, considers a temporary helper or writer, or reports delegation evidence", "role": "mandatory bounded host delegation boundary"},
       {"path": "wuyong-task-wizard/references/development-knowledge-accumulation.md", "load_when": "a development_write_task has a final diff or Wizard knowledge sync is needed", "role": "incremental development knowledge accumulation contract"},
       {"path": "wuyong-task-wizard/references/verification-routing.md", "load_when": "verification has high-risk review, generated diff, non-standard oracle or independent reviewer branches", "role": "complex verification routing"}
     ],

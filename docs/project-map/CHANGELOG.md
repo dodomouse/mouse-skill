@@ -17,6 +17,14 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-17 — Wizard Mandatory Multi-Agent + Task-Tree Ceiling
+
+- Wizard 方案讨论新增 evidence-over-agreement 合同：用户判断是待验证 claim，不是默认事实；Agent 必须报告反例、代价和更优方案，禁止谄媚、迎合式同意与无证据赞美，同时不得为反对而反对或改写用户目标。
+- 每次 Wizard 激活都必须请求至少一个安全 helper；trivial 与纯串行实现使用最小只读 helper，Host unavailable 时显式降级，unknown 时必须轻量尝试。
+- Direct route/activation 从 Host-observed live task-tree count 扣减 spawn slots；Main 计入，整个 task tree 同时最多 5 个 agents，Direct、Managed、verification 与 nested spawn 合计最多 4 个 helpers/workers。
+- Managed Workflow 在 CAS 锁内限制 assignment reservations，`ready|dispatched|reattached|partial|unknown_outcome|stale` 均占 slot，终态/cleaned 后才补位；Host packet 固定投影 5/1/4 上限并要求 spawn 前再次原子检查。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`；Wizard 升至 4.13.0，Workflow Runtime 升至 3.6.0。验证见本任务最终报告。
+
 ## 2026-08-13 — Wizard Multi-Agent Consistency + Final System Time
 
 - blocking readonly opportunity、spawn request、Host observation 与 consumer-edge wait 分层：只有 capacity 内 requested 且已观察到的 helper 才是 wait target，Host unavailable 或 spawn failure 不制造永久依赖。

@@ -105,6 +105,12 @@ def assert_interaction_policy(
             "ordinary_engineering_question": "model_decides",
             "genuine_business_ambiguity": "ask_user",
             "technical_choice": "agent_decides",
+            "solution_discussion_basis": "evidence_over_user_agreement",
+            "unsupported_user_premise": "challenge_with_evidence",
+            "better_supported_alternative": "recommend_with_tradeoffs",
+            "material_counterevidence": "must_report",
+            "sycophancy": "forbidden",
+            "user_goal_boundary": "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized",
             "persistent_session": False,
         },
     )
@@ -352,6 +358,24 @@ def main() -> int:
     expect(problems, "managed route", managed.get("primary_route_id"), "managed-workflow")
     expect(problems, "managed mode", managed.get("execution_mode"), "managed-workflow")
     expect(problems, "managed persistence", managed.get("task_persistence_required"), True)
+    expect(
+        problems,
+        "managed wizard helper request",
+        managed.get("execution", {}).get("requested_helper_count"),
+        1,
+    )
+    expect(
+        problems,
+        "managed wizard host action",
+        managed.get("execution", {}).get("host_action_required"),
+        True,
+    )
+    expect(
+        problems,
+        "managed wizard multi-agent contract",
+        managed.get("parallelism", {}).get("wizard_multi_agent_required"),
+        True,
+    )
     assert_interaction_policy(problems, "managed", managed)
     if "wuyong-workflow-runtime" not in managed.get("required_route_skills", []):
         problems.append("managed route must require workflow runtime")
@@ -397,13 +421,13 @@ def main() -> int:
         problems,
         "one useful opportunity spawns by default",
         direct_parallel.get("execution", {}).get("mode"),
-        "spawn-assistive-by-default",
+        "spawn-required-by-wizard",
     )
     expect(
         problems,
         "one useful opportunity activation condition",
         direct_parallel.get("execution", {}).get("activation_condition"),
-        "at-least-one-useful-parallel-opportunity",
+        "every-wizard-activation-with-host-capability",
     )
     expect(
         problems,
@@ -439,7 +463,7 @@ def main() -> int:
         problems,
         "early fan-out next action",
         medium_default.get("execution", {}).get("opportunity_discovery_action"),
-        "discover-first-useful-helper-then-spawn",
+        "materialize-first-safe-helper-and-spawn",
     )
     explicit_medium = engine.decide_route(
         user_text="处理中型任务的实现、依赖和测试",
@@ -458,9 +482,9 @@ def main() -> int:
     )
     expect(
         problems,
-        "trivial task remains single agent",
+        "trivial Wizard task still requires multi-agent",
         trivial.get("parallelization_preference"),
-        "single-agent",
+        "opportunistic-safe-fanout",
     )
     expect(
         problems,
@@ -589,7 +613,7 @@ def main() -> int:
         problems,
         "no useful opportunity remains single agent",
         no_opportunity.get("execution", {}).get("mode"),
-        "single-agent-no-useful-opportunity",
+        "spawn-required-by-wizard",
     )
 
     many_helpers_direct = engine.decide_route(

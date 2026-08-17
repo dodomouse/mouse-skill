@@ -849,7 +849,7 @@ def parallelism_activation_pressure(
     assert implicit_surface["parallelization_preference"] == "opportunistic-safe-fanout"
     assert implicit_surface["parallelism"]["explicit_hint"] is False
     assert implicit_surface["execution"]["temporary_delegation_allowed"] is True
-    assert implicit_surface["execution"]["mode"] == "spawn-assistive-by-default"
+    assert implicit_surface["execution"]["mode"] == "spawn-required-by-wizard"
     assert activation.project_host_delegation(True)["status"] == "available"
     record(
         evidence,
@@ -867,7 +867,7 @@ def parallelism_activation_pressure(
         useful_parallel_opportunities=1,
     )
     assert implicit_code_test["parallelization_preference"] == "opportunistic-safe-fanout"
-    assert implicit_code_test["execution"]["mode"] == "spawn-assistive-by-default"
+    assert implicit_code_test["execution"]["mode"] == "spawn-required-by-wizard"
     record(
         evidence,
         "implicit-code-test-task",
@@ -881,12 +881,14 @@ def parallelism_activation_pressure(
         user_text="修改 README 一个错别字。",
         real_subagent_available=True,
     )
-    assert trivial["parallelization_preference"] == "single-agent"
-    assert trivial["parallelism"]["trivial_override"] is True
+    assert trivial["parallelization_preference"] == "opportunistic-safe-fanout"
+    assert trivial["parallelism"]["trivial_override"] is False
+    assert trivial["execution"]["mode"] == "spawn-required-by-wizard"
+    assert trivial["execution"]["requested_helper_count"] == 1
     record(
         evidence,
         "trivial-single-file-task",
-        "narrow high-confidence trivial edit remains single-agent",
+        "every Wizard task including a trivial edit starts a minimal helper",
         runtime_payloads=[activation_evidence(trivial)],
         parallelism_policy=trivial["parallelization_preference"],
         trivial_override=trivial["parallelism"]["trivial_override"],

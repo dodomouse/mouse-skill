@@ -35,7 +35,9 @@ Wizard 恰好承担六项职责：
 
 从用户指令和仓库事实中确定 Acceptance、授权边界和真实业务歧义。当前任务已授权完成目标所需的仓库内读写、测试、构建、格式化、codegen 和本任务进程生命周期；只有答案会改变业务结果，或涉及未请求的生产、支付、凭据、不可逆外部动作时才询问一个最小问题。
 
-旧显式名称只按 [`internal-modules/legacy-invocation-map.json`](./internal-modules/legacy-invocation-map.json) 归一化。归一化不加载被删除组件、不创建 artifact、不增加确认、不恢复旧生命周期。`Superpowers` 只归一化为 `wizard-strict-execution`，不调用外部 provider。
+方案讨论以证据而非迎合为准。用户判断是待验证输入，不默认正确；必须检验前提，报告反例、代价和更优方案。禁止谄媚、迎合式同意与无证据赞美；证据不足须说明，且不得借挑战改写已授权目标。
+
+旧名称只由 [`internal-modules/legacy-invocation-map.json`](./internal-modules/legacy-invocation-map.json) 无状态归一化；不加载旧组件、创建 artifact 或调用外部 provider。
 
 ## 2. Risk Classification
 
@@ -50,7 +52,7 @@ Wizard 恰好承担六项职责：
 
 ## 3. Authorization Boundary
 
-写任务开始时创建 Scope Session，记录真实 Git baseline、任务前 Dirty File、baseline file states、expected hints 与 `no_touch`。`task_scope_kernel` 和用户 Acceptance 不可修改；执行中发现的验收项只能 append 到 `derived_acceptance`。当前工作树是 authoritative workspace，最终 actual Git diff 自动分类 requested change、required support、test/verification support、generated/tool output 和 unrelated change；`no_touch`、仓库越界和无可靠关联证据的额外修改阻断。
+写任务先创建 Scope Session 并记录 Git baseline、Dirty、expected hints 与 `no_touch`；Scope Kernel/用户 Acceptance 不可改写。最终 actual diff 分类收口，`no_touch`、仓库越界和无可靠关联的额外修改阻断。
 
 当写任务创建或更新 Scope Session、证明 required support、执行 final audit 或处理 closed Session 时，读取 [`references/scope-session.md`](./references/scope-session.md)；普通只读任务不加载它。
 
@@ -78,9 +80,9 @@ startup_references_loaded: 0
 
 Dev writes auto-sync touched Code Map and material Business Map after freeze; full BUILD/research stay gated. [`references/development-knowledge-accumulation.md`](./references/development-knowledge-accumulation.md)
 
-仅在用户显式要求 workflow、bounded recovery 或持久化，任务确需跨会话恢复，或存在多个需要正式 ownership、持续写入与恢复协调的 work units 时请求 Managed Workflow admission。进入该 branch 后，读取 [`references/managed-workflow-trigger.md`](./references/managed-workflow-trigger.md)；需要 secure snapshot 的平台判定时再读 [`references/platform-support.md`](./references/platform-support.md)。
+仅在用户显式要求 workflow/recovery/持久化、任务需跨会话恢复或多个正式 work units 协调时准入 Managed Workflow；细则见 [`references/managed-workflow-trigger.md`](./references/managed-workflow-trigger.md)，secure snapshot 判定再读 [`references/platform-support.md`](./references/platform-support.md)。
 
-Initial scope 后，非 trivial Direct 任务发现首个 safe-overlap helper 就立即 spawn，Main 继续；写 worker 仅在 concrete scope 不相交时并行。临时委派不触发 Managed Workflow；详见 [`references/temporary-delegation.md`](./references/temporary-delegation.md)。
+每次 Wizard 激活至少启动一个安全 helper（trivial 使用最小只读 helper）；总 task tree 上限 5 且含 Main，数量及 Host fallback/冲突规则见 [`references/temporary-delegation.md`](./references/temporary-delegation.md)。
 
 ## 5. Verification Gate
 

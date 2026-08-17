@@ -47,6 +47,7 @@ Runtime 保留 lease / 并发保护、failure fingerprint、path ownership 冲�
 
 Host adapter 只消费结构化 dispatch input 和 assignment envelope。每个 Host 报告的派发必须绑定唯一 `assignment_id`、work-unit ownership、验收条件，以及作为 identity reference 的 `runtime_agent_id|spawn_call_id`。Runtime 校验引用的结构、不可变性和结果绑定，但不认证 caller provenance，也不把引用存在视为 Host attestation。并行目标是在正确性与 Scope containment 之后最小化 wall-clock：可安全重叠的工作应并行，只串行真实依赖边、共享写冲突或下一步定义所必需的前置结果。共享写路径必须串行；没有真实 delegation 能力时回退当前 agent 串行执行。
 同一 Host worker identity 同时最多绑定一个 inflight assignment；该约束不是 runtime-wide 单 assignment 限制，不影响多个不冲突 ready work units 同时派发。
+Wizard task tree 上限 5 且含 Main；Runtime 在 CAS 内最多保留 4 个 worker slots，非终态占槽，Host 在 spawn 前执行跨模式总上限。
 
 Worker 不 commit、不 push，其结果也不是完成证据。未知执行结果必须进入 reconciliation，不能直接重试或声明成功。
 

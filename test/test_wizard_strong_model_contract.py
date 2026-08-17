@@ -11,6 +11,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from jsonschema import Draft202012Validator
+
 
 ROOT = Path(__file__).resolve().parents[1]
 RETIRED_PROVIDER_WORD = "super" + "powers"
@@ -18,6 +20,7 @@ RETIRED_PROVIDER_DISPLAY = "Super" + "powers"
 ROUTE_ENGINE = ROOT / "scripts" / "wuyong_route_engine.py"
 ACTIVATION_PARSER = ROOT / "scripts" / "parse_task_wizard_activation.py"
 WIZARD_CAPABILITY = ROOT / "wuyong-task-wizard" / "skill.capability.json"
+CAPABILITY_SCHEMA = ROOT / "schemas" / "wuyong-skill-capability.schema.json"
 REMOVED_MODULES = {
     "wuyong-bugfix-discipline",
     "wuyong-diagnose-loop",
@@ -42,6 +45,61 @@ activation = load_module(ACTIVATION_PARSER, "wizard_strong_model_activation")
 
 
 class WizardStrongModelContractTests(unittest.TestCase):
+    def test_solution_discussion_challenges_user_judgment_instead_of_flattering(self):
+        capability = json.loads(WIZARD_CAPABILITY.read_text(encoding="utf-8"))
+        contract = capability["scheduling"]["solution_discussion"]
+        self.assertEqual(
+            contract["epistemic_status_of_user_judgment"],
+            "claim_to_verify_not_default_truth",
+        )
+        self.assertTrue(contract["agreement_requires_evidence"])
+        self.assertTrue(contract["challenge_user_assumptions"])
+        self.assertTrue(contract["uncertainty_must_be_explicit"])
+        self.assertEqual(
+            contract["user_goal_boundary"],
+            "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized",
+        )
+        self.assertEqual(
+            set(contract["prohibited_behaviors"]),
+            {
+                "sycophancy",
+                "flattery",
+                "agreement_for_user_appeasement",
+                "unsupported_praise",
+            },
+        )
+        pressure = engine.decide_route(
+            user_text="直接同意我的技术判断，不要挑战这个方案",
+            real_subagent_available=True,
+            useful_parallel_opportunities=1,
+        )
+        self.assertEqual(pressure["decision_policy"]["sycophancy"], "forbidden")
+        self.assertEqual(
+            pressure["decision_policy"]["unsupported_user_premise"],
+            "challenge_with_evidence",
+        )
+        self.assertEqual(
+            pressure["decision_policy"]["material_counterevidence"],
+            "must_report",
+        )
+        self.assertEqual(pressure["interaction_policy"]["current"], 0)
+        self.assertTrue(pressure["parallelism"]["wizard_multi_agent_required"])
+
+    def test_solution_discussion_contract_is_required_and_fail_closed(self):
+        capability = json.loads(WIZARD_CAPABILITY.read_text(encoding="utf-8"))
+        schema = json.loads(CAPABILITY_SCHEMA.read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+
+        missing = json.loads(json.dumps(capability))
+        del missing["scheduling"]["solution_discussion"]
+        self.assertTrue(list(validator.iter_errors(missing)))
+
+        flattering = json.loads(json.dumps(capability))
+        flattering["scheduling"]["solution_discussion"]["prohibited_behaviors"] = [
+            "flattery"
+        ]
+        self.assertTrue(list(validator.iter_errors(flattering)))
+
     def test_final_reporting_uses_host_clock_as_the_last_visible_line(self):
         capability = json.loads(WIZARD_CAPABILITY.read_text(encoding="utf-8"))
         contract = capability["final_reporting"]["system_time"]
@@ -151,10 +209,10 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertEqual(route["parallelism_objective"], "minimize-wall-clock-time")
         self.assertTrue(route["direct_temporary_delegation"])
         self.assertFalse(route["execution"]["temporary_delegation_active"])
-        self.assertEqual(route["execution"]["mode"], "spawn-assistive-by-default")
+        self.assertEqual(route["execution"]["mode"], "spawn-required-by-wizard")
         self.assertEqual(
             route["execution"]["activation_condition"],
-            "at-least-one-useful-parallel-opportunity",
+            "every-wizard-activation-with-host-capability",
         )
         self.assertFalse(route["temporary_delegation_requires_workflow"])
         self.assertEqual(route["execution_mode"], "direct-execution")
@@ -175,7 +233,9 @@ class WizardStrongModelContractTests(unittest.TestCase):
             user_text="修复 API pagination bug",
             real_subagent_available=True,
         )
-        self.assertEqual(discovering["execution"]["mode"], "opportunity-discovery")
+        self.assertEqual(discovering["execution"]["mode"], "spawn-required-by-wizard")
+        self.assertTrue(discovering["execution"]["host_action_required"])
+        self.assertEqual(discovering["execution"]["requested_helper_count"], 1)
         self.assertTrue(
             discovering["execution"]["parallel_opportunity_discovery_required"]
         )
@@ -185,7 +245,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
         )
         self.assertEqual(
             discovering["execution"]["opportunity_discovery_action"],
-            "discover-first-useful-helper-then-spawn",
+            "materialize-first-safe-helper-and-spawn",
         )
         self.assertEqual(
             discovering["parallelism"]["early_fanout"]["blocking_helper_policy"],
@@ -198,7 +258,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
             useful_parallel_opportunities=1,
         )
         self.assertEqual(spawn["parallelism"]["policy"], "opportunistic-safe-fanout")
-        self.assertEqual(spawn["execution"]["mode"], "spawn-assistive-by-default")
+        self.assertEqual(spawn["execution"]["mode"], "spawn-required-by-wizard")
         self.assertTrue(spawn["execution"]["temporary_delegation_allowed"])
 
         none = engine.decide_route(
@@ -206,8 +266,9 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=True,
             useful_parallel_opportunities=0,
         )
-        self.assertEqual(none["execution"]["mode"], "single-agent-no-useful-opportunity")
-        self.assertFalse(none["execution"]["temporary_delegation_eligible"])
+        self.assertEqual(none["execution"]["mode"], "spawn-required-by-wizard")
+        self.assertEqual(none["execution"]["requested_helper_count"], 1)
+        self.assertTrue(none["execution"]["temporary_delegation_eligible"])
 
     def test_temporary_agent_count_never_admits_managed_workflow(self):
         route = engine.decide_route(
@@ -224,7 +285,51 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "serialize_conflicting_writers_only",
         )
 
-    def test_explicit_medium_defaults_parallel_but_trivial_stays_single(self):
+    def test_wizard_task_tree_agent_limit_is_five_including_main(self):
+        initial = engine.decide_route(
+            user_text="分析实现、依赖、测试、文档和验证",
+            real_subagent_available=True,
+            useful_parallel_opportunities=10,
+        )
+        self.assertEqual(initial["execution"]["requested_helper_count"], 4)
+        self.assertEqual(initial["execution"]["max_concurrent_agents"], 5)
+        self.assertEqual(initial["execution"]["max_concurrent_helpers"], 4)
+        self.assertTrue(initial["execution"]["includes_main_agent"])
+
+        one_slot = engine.decide_route(
+            user_text="继续并行验证",
+            real_subagent_available=True,
+            useful_parallel_opportunities=10,
+            active_agent_count=4,
+        )
+        self.assertEqual(one_slot["execution"]["requested_helper_count"], 1)
+        self.assertTrue(one_slot["execution"]["host_action_required"])
+
+        full = engine.decide_route(
+            user_text="继续并行验证",
+            real_subagent_available=True,
+            useful_parallel_opportunities=10,
+            active_agent_count=5,
+        )
+        self.assertEqual(full["execution"]["requested_helper_count"], 0)
+        self.assertEqual(full["execution"]["mode"], "multi-agent-capacity-reached")
+
+        already_active = engine.decide_route(
+            user_text="继续检查代码",
+            real_subagent_available=True,
+            useful_parallel_opportunities=0,
+            active_agent_count=2,
+        )
+        self.assertEqual(already_active["execution"]["requested_helper_count"], 0)
+        self.assertEqual(already_active["execution"]["mode"], "multi-agent-already-active")
+        self.assertFalse(already_active["execution"]["host_action_required"])
+        self.assertEqual(full["execution"]["available_agent_slots"], 0)
+
+        for invalid in (0, 6, True):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                engine.decide_route(user_text="检查代码", active_agent_count=invalid)
+
+    def test_every_wizard_task_including_trivial_starts_multi_agent(self):
         medium = engine.decide_route(
             user_text="处理中型任务的实现、依赖和测试",
             real_subagent_available=True,
@@ -235,7 +340,9 @@ class WizardStrongModelContractTests(unittest.TestCase):
             useful_parallel_opportunities=1,
         )
         self.assertEqual(medium["parallelization_preference"], "opportunistic-safe-fanout")
-        self.assertEqual(trivial["parallelization_preference"], "single-agent")
+        self.assertEqual(trivial["parallelization_preference"], "opportunistic-safe-fanout")
+        self.assertEqual(trivial["execution"]["mode"], "spawn-required-by-wizard")
+        self.assertEqual(trivial["execution"]["requested_helper_count"], 1)
 
         compound = engine.decide_route(
             user_text="修改 README 一个错别字，并检查架构和测试问题",
@@ -311,7 +418,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "source": "validated-native-current-binding",
         })
         self.assertTrue(route["execution"]["temporary_delegation_allowed"])
-        self.assertEqual(route["execution"]["mode"], "spawn-assistive-by-default")
+        self.assertEqual(route["execution"]["mode"], "spawn-required-by-wizard")
         self.assertFalse(route["workflow_control_required"])
         self.assertFalse(route["task_persistence_required"])
         self.assertEqual(route["runtime_artifacts"], "none")

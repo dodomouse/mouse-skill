@@ -1331,6 +1331,26 @@ def minimal_json_schema_validate(instance: Any, schema: dict[str, Any], path: st
 
         return problems
 
+    all_of = schema.get("allOf")
+    if isinstance(all_of, list):
+        for index, subschema in enumerate(all_of):
+            if isinstance(subschema, dict):
+                problems.extend(
+                    minimal_json_schema_validate(instance, subschema, f"{path}.allOf[{index}]")
+                )
+
+    condition = schema.get("if")
+    if isinstance(condition, dict):
+        condition_matches = not minimal_json_schema_validate(
+            instance, condition, f"{path}.if"
+        )
+        selected = schema.get("then") if condition_matches else schema.get("else")
+        if isinstance(selected, dict):
+            branch = "then" if condition_matches else "else"
+            problems.extend(
+                minimal_json_schema_validate(instance, selected, f"{path}.{branch}")
+            )
+
 
 
     if "const" in schema and instance != schema["const"]:

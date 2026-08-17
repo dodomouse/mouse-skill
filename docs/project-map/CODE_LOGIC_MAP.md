@@ -32,6 +32,8 @@ Runtime Admission、Verification Gate、Final Reporting。模型原生完成普�
 
 ## Direct Execution
 
+Instruction Analysis 的方案讨论采用 evidence-over-agreement：用户判断只作为待验证 claim；Agent 必须报告 material counterevidence、反例、成本与更优替代方案。允许有证据地同意，但禁止谄媚、迎合式同意和无证据赞美；挑战前提不改变用户目标或授权边界。
+
 默认路径：
 
 ```text
@@ -43,15 +45,15 @@ Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普�
 的启动 references、runtime modules 和 runtime artifacts 均为 0。Scope 只在开始记录 baseline、
 在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
 
-Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。普通非 trivial 工程
-任务默认采用 `opportunistic-safe-fanout`；Route 只识别窄 trivial override，不把关键词
-作为并行资格事实源，也不推断完整工作 DAG。初始 Scope 建立后立即执行 early fan-out checkpoint；强模型
-发现首个有价值且可安全重叠的辅助工作就启动 temporary helper，把 implementation/dependency/test/map 调查分片并行；Map 不可用
+Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。每次 Wizard 激活
+都必须启用 multi-agent，并采用 `opportunistic-safe-fanout`；Route 不把关键词作为并行资格事实源，也
+不推断完整工作 DAG。初始 Scope 建立后立即执行 early fan-out checkpoint；强模型主动物化并启动至少
+一个安全 helper，把 implementation/dependency/test/map 调查或最小只读复核分片并行；trivial 与纯串行实现也使用最小只读 helper，Map 不可用
 时回退 live search。parallel policy 与宿主 `available|unavailable|unknown` capability 分开；Route 在
 没有显式 compatibility override 时自动尝试已安装的 native Host 只读 probe，该 probe 不构造 authority、
 不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available 且发现至少一个有意义的
-safe-overlap opportunity 时默认请求 temporary delegation；unknown 可尝试一次轻量 spawn，unavailable
-回退单 Agent。只有 trivial、无有用机会、本质串行或委派开销明显超过收益时保持单 Agent。
+safe-overlap opportunity 时继续按现有逻辑增加 temporary delegation；unknown 必须尝试一次轻量 spawn，unavailable
+显式回退单 Agent。`spawn_overhead_not_worth_it` 不再能取消 Wizard 的首个 mandatory helper。
 blocking readonly helper 也先请求，Main 继续不依赖该结果的工作；只有 capacity 内已 requested 且 Host 已观察到的 helper 才在真实 consumer edge 成为 wait target，未请求、unavailable 或 spawn failure 不制造等待，且不设置全局 barrier；
 首轮新 surface 与 verification 阶段可再次 fan-out。分离写路径和无资源冲突验证可并行；共享写
 路径或精确 `resource_conflict_writer_ids` 仅串行相关 writer，readonly helper 与不冲突 writer 继续；unknown、readonly 或重复 resource-conflict ID fail closed。结果定义所必需的依赖及冲突资源串行。主 Agent 只做一次
@@ -61,6 +63,10 @@ parallel-opportunity decision、spawn request、Host observation/fallback reason
 discovery/git 操作计数；request 与 observation 分离，caller interval 仅为 contract observation，只有既有
 native Host evidence 能验证 activation。worker discovery observation 可关联 assignment 和 runtime/spawn
 identity。该 telemetry 不调度、不持久化；overlap 只作为 concurrency metric，不冒充真实 Codex A/B speedup。
+整个 Wizard task tree 同时最多 5 个 agents，Main 占 1 个，Direct helper、Managed worker、verification
+helper 与 nested spawn 共用剩余 4 个 slots。Route/activation 每次请求都扣除 Host-observed live total；
+Workflow Runtime 在 CAS 锁内把 `ready|dispatched|reattached|partial|unknown_outcome|stale` 计作 reservation，
+最多补足 4 个 workers。Host 在真实 spawn 前仍需原子执行 task-tree 总上限，单批 clamp 不能替代该检查。
 
 Final Reporting 在 Implementation、Verification、Knowledge Accumulation、Final Scope Audit 以及已授权的
 commit/push 全部结束后才读取 Host OS local clock。所有最终状态与 readonly 任务都以

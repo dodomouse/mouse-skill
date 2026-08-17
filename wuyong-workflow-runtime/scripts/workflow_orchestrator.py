@@ -35,6 +35,12 @@ RECOVERY_HARD_STOP_CONDITIONS = [
 ]
 WORKFLOW_STATE_LOCK_TIMEOUT_SECONDS = 30.0
 WORKFLOW_LEASE_SECONDS = 30 * 60
+MAX_CONCURRENT_AGENTS = 5
+MAIN_AGENT_SLOTS = 1
+MAX_CONCURRENT_WORKERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
+SLOT_RESERVING_ASSIGNMENT_EVENTS = {
+    "ready", "dispatched", "reattached", "partial", "unknown_outcome", "stale",
+}
 SAFE_ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,126}[A-Za-z0-9])?\Z")
 WINDOWS_REPARSE_ATTRIBUTE = 0x400
 TERMINAL_UNIT_STATUSES = {"done", "failed", "blocked", "cancelled"}
@@ -990,13 +996,23 @@ def _unit_map(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {unit_id(unit): unit for unit in state.get("work_units", []) if isinstance(unit, dict)}
 
 
+def _reserved_worker_slots(state: dict[str, Any], exclude: str = "") -> int:
+    return sum(
+        1
+        for identifier, assignment in state.get("assignments", {}).items()
+        if identifier != exclude
+        and isinstance(assignment, dict)
+        and assignment.get("event") in SLOT_RESERVING_ASSIGNMENT_EVENTS
+    )
+
+
 def _active_paths(state: dict[str, Any], exclude: str = "") -> list[str]:
     units = _unit_map(state)
     active: list[str] = []
     for identifier, assignment in state.get("assignments", {}).items():
         if identifier == exclude or not isinstance(assignment, dict):
             continue
-        if assignment.get("event") in {"dispatched", "reattached"}:
+        if assignment.get("event") in SLOT_RESERVING_ASSIGNMENT_EVENTS:
             active.extend(string_list(units.get(identifier, {}).get("allowed_paths")))
     return active
 
@@ -1021,7 +1037,29 @@ def ready_work_units(state: dict[str, Any]) -> list[dict[str, Any]]:
 
 def prepare_worker_dispatch(state_path: Path, expected_revision: int) -> dict[str, Any]:
     with mutate_state(state_path, expected_revision) as state:
-        ready = ready_work_units(state)
+        reserved_worker_slots = _reserved_worker_slots(state)
+        if reserved_worker_slots > MAX_CONCURRENT_WORKERS:
+            return abort_transaction(
+                state,
+                {"status": "FAIL", "error_code": "agent_concurrency_invariant_violated"},
+            )
+        available_worker_slots = max(
+            0, MAX_CONCURRENT_WORKERS - reserved_worker_slots
+        )
+        if available_worker_slots == 0:
+            return abort_transaction(
+                state,
+                {
+                    "status": "dispatch_capacity_reached",
+                    "workflow_state": str(state_path),
+                    "dispatch_records": [],
+                    "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+                    "max_concurrent_workers": MAX_CONCURRENT_WORKERS,
+                    "reserved_worker_slots": reserved_worker_slots,
+                    "available_worker_slots": 0,
+                },
+            )
+        ready = ready_work_units(state)[:available_worker_slots]
         if not ready:
             return abort_transaction(
                 state,
@@ -1053,7 +1091,15 @@ def prepare_worker_dispatch(state_path: Path, expected_revision: int) -> dict[st
             state["work_unit_states"][identifier] = "ready"
             records.append(record)
         state["status"] = "dispatch_ready" if records else state["status"]
-    return {"status": "dispatch_ready", "workflow_state": str(state_path), "dispatch_records": records}
+    return {
+        "status": "dispatch_ready",
+        "workflow_state": str(state_path),
+        "dispatch_records": records,
+        "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+        "max_concurrent_workers": MAX_CONCURRENT_WORKERS,
+        "reserved_worker_slots": reserved_worker_slots + len(records),
+        "available_worker_slots": available_worker_slots - len(records),
+    }
 
 
 def record_assignment_event(
@@ -1126,6 +1172,23 @@ def record_assignment_event(
                 state,
                 {"status": "FAIL", "error_code": "work_unit_already_completed"},
             )
+        if event in {"dispatched", "reattached"}:
+            if _reserved_worker_slots(state, exclude=work_unit_id) >= MAX_CONCURRENT_WORKERS:
+                return abort_transaction(
+                    state,
+                    {"status": "FAIL", "error_code": "agent_concurrency_limit"},
+                )
+            for other_id, other in state.get("assignments", {}).items():
+                if other_id == work_unit_id or not isinstance(other, dict):
+                    continue
+                if other.get("event") not in SLOT_RESERVING_ASSIGNMENT_EVENTS:
+                    continue
+                other_identity = other.get("runtime_agent_id") or other.get("spawn_call_id")
+                if other_identity and other_identity == incoming_identity:
+                    return abort_transaction(
+                        state,
+                        {"status": "FAIL", "error_code": "worker_identity_already_inflight"},
+                    )
         assignment.update(
             {
                 "event": event,
@@ -1592,7 +1655,9 @@ def workflow_status(state_path: Path) -> dict[str, Any]:
 def _next_action_from_state(state: dict[str, Any]) -> str:
     if state.get("unknown_outcomes"):
         action = "reconcile_unknown_outcome"
-    elif ready_work_units(state):
+    elif any(value == "stale" for value in state["work_unit_states"].values()):
+        action = "reconcile_stale_assignment"
+    elif ready_work_units(state) and _reserved_worker_slots(state) < MAX_CONCURRENT_WORKERS:
         action = "prepare_worker_dispatch"
     elif any(value in {"ready", "running", "partial"} for value in state["work_unit_states"].values()):
         action = "await_worker_results"
@@ -1626,6 +1691,10 @@ def result_intake_manifest(state_path: Path) -> dict[str, Any]:
 
 def host_delegation_packet(state_path: Path) -> dict[str, Any]:
     state = load_state(state_path)
+    reserved_worker_slots = _reserved_worker_slots(state)
+    if reserved_worker_slots > MAX_CONCURRENT_WORKERS:
+        raise ValueError("agent concurrency invariant violated")
+    available_worker_slots = max(0, MAX_CONCURRENT_WORKERS - reserved_worker_slots)
     return {
         "status": "host_delegation_packet_ready",
         "workflow_id": state["workflow_id"],
@@ -1635,6 +1704,18 @@ def host_delegation_packet(state_path: Path) -> dict[str, Any]:
         ],
         "parallelism_objective": "minimize_wall_clock_time",
         "parallelize_safe_overlap": True,
+        "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+        "main_agent_slots": MAIN_AGENT_SLOTS,
+        "max_concurrent_workers": MAX_CONCURRENT_WORKERS,
+        "reserved_worker_slots": reserved_worker_slots,
+        "available_worker_slots": available_worker_slots,
+        "reservation_scope": "current_workflow_only",
+        "host_spawn_budget_policy": (
+            "min(packet_ready_records,5-host_live_task_tree_agents)"
+        ),
+        "includes_main_agent": True,
+        "nested_spawn_counts_toward_limit": True,
+        "host_must_enforce_task_tree_limit": True,
         "serialize_only_when_required": True,
         "shared_write_paths_require_serialization": True,
         "host_without_delegation_falls_back_to_single_agent": True,
@@ -1800,7 +1881,7 @@ def repair_workflow_state(state_path: Path, mode: str, expected_revision: int | 
 
 
 CLI_SUCCESS = {
-    "OK", "runtime_initialized", "dispatch_ready", "dispatch_empty", "assignment_event_recorded",
+    "OK", "runtime_initialized", "dispatch_ready", "dispatch_empty", "dispatch_capacity_reached", "assignment_event_recorded",
     "worker_result_ingested", "unknown_outcome_reconciled", "path_conflicts_checked",
     "evidence_ledger_built", "bounded_recovery_bound", "bounded_recovery_unbound",
     "bounded_recovery_status", "workflow_status",

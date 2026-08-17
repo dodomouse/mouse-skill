@@ -71,6 +71,10 @@ Host delegation packet 使用下列 speed-first advisory，并保留确定性安
 ```yaml
 parallelism_objective: minimize_wall_clock_time
 parallelize_safe_overlap: true
+max_concurrent_agents_including_main: 5
+main_agent_slots: 1
+max_concurrent_workers: 4
+nested_spawn_counts_toward_limit: true
 serialize_only_when_required: true
 shared_write_paths_require_serialization: true
 ```
