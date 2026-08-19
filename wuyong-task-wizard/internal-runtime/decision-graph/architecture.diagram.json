@@ -1,0 +1,191 @@
+{
+  "canvas": {
+    "height": 900,
+    "width": 1600
+  },
+  "description": "Wizard 准入 Managed Workflow，Decision Graph 保存不可变 Decision 记录与可重建关系投影，既有组件继续拥有各自事实。",
+  "diagram_id": "architecture",
+  "edges": [
+    {
+      "branch_role": "control",
+      "direction": "forward",
+      "id": "wizard-managed",
+      "label": "准入",
+      "source": "wizard",
+      "source_port": "bottom",
+      "target": "managed-workflow",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "control",
+      "direction": "forward",
+      "id": "managed-graph",
+      "label": "按需记录",
+      "source": "managed-workflow",
+      "source_port": "bottom",
+      "target": "decision-graph",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "data",
+      "direction": "forward",
+      "id": "graph-business",
+      "label": "规范引用",
+      "source": "decision-graph",
+      "source_port": "bottom",
+      "target": "business-map",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "data",
+      "direction": "forward",
+      "id": "graph-workflow",
+      "label": "规范引用",
+      "source": "decision-graph",
+      "source_port": "bottom",
+      "target": "workflow-runtime",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "data",
+      "direction": "forward",
+      "id": "graph-policy",
+      "label": "规范引用",
+      "source": "decision-graph",
+      "source_port": "bottom",
+      "target": "policy-enforcer",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "data",
+      "direction": "forward",
+      "id": "graph-artifact",
+      "label": "规范引用",
+      "source": "decision-graph",
+      "source_port": "bottom",
+      "target": "artifact-provenance",
+      "target_port": "top"
+    },
+    {
+      "branch_role": "data",
+      "direction": "forward",
+      "id": "graph-verification",
+      "label": "规范引用",
+      "source": "decision-graph",
+      "source_port": "bottom",
+      "target": "verification-gate",
+      "target_port": "top"
+    }
+  ],
+  "footer": {
+    "text": "图 = 规范引用 + 因果关系 + 可重建投影；既有组件继续拥有事实。"
+  },
+  "groups": [],
+  "kind": "architecture",
+  "lanes": [],
+  "layout": {
+    "direction": "TB",
+    "mode": "auto-layered"
+  },
+  "nodes": [
+    {
+      "height": 88,
+      "id": "wizard",
+      "order": 0,
+      "rank": 0,
+      "text": "Wizard\n统一任务入口与准入判断",
+      "type": "service",
+      "width": 330,
+      "x": 80,
+      "y": 90
+    },
+    {
+      "height": 94,
+      "id": "managed-workflow",
+      "order": 0,
+      "rank": 1,
+      "text": "Managed Workflow\n只有获准持久化的工作流进入下层",
+      "type": "component",
+      "width": 410,
+      "x": 80,
+      "y": 280
+    },
+    {
+      "height": 102,
+      "id": "decision-graph",
+      "order": 0,
+      "rank": 2,
+      "text": "Decision Graph\n不可变 Decision 记录 + 关系语义 + 可重建投影",
+      "type": "component",
+      "width": 520,
+      "x": 80,
+      "y": 486
+    },
+    {
+      "height": 112,
+      "id": "business-map",
+      "order": 0,
+      "rank": 3,
+      "text": "Business Map\nClaim / Source\n业务事实权威",
+      "type": "storage",
+      "width": 245,
+      "x": 80,
+      "y": 714
+    },
+    {
+      "height": 112,
+      "id": "workflow-runtime",
+      "order": 1,
+      "rank": 3,
+      "text": "Workflow Runtime\nWorkUnit / lease / CAS\n工作流状态权威",
+      "type": "storage",
+      "width": 245,
+      "x": 373,
+      "y": 714
+    },
+    {
+      "height": 112,
+      "id": "policy-enforcer",
+      "order": 2,
+      "rank": 3,
+      "text": "Policy Enforcer\nPolicy\n动作授权判定权威",
+      "type": "storage",
+      "width": 245,
+      "x": 666,
+      "y": 714
+    },
+    {
+      "height": 112,
+      "id": "artifact-provenance",
+      "order": 3,
+      "rank": 3,
+      "text": "Artifact Provenance\nArtifact / SHA-256\n产物来源权威",
+      "type": "storage",
+      "width": 245,
+      "x": 959,
+      "y": 714
+    },
+    {
+      "height": 112,
+      "id": "verification-gate",
+      "order": 4,
+      "rank": 3,
+      "text": "Verification Gate\nVerification result\n唯一完成判定权威",
+      "type": "storage",
+      "width": 245,
+      "x": 1252,
+      "y": 714
+    }
+  ],
+  "outputs": {
+    "formats": [
+      "svg",
+      "html"
+    ]
+  },
+  "panels": [],
+  "schema_version": "1.0",
+  "subtitle": "阅读方向：自上而下；虚线表示只保存规范引用",
+  "theme": {},
+  "title": "Decision / Execution Graph（决策/执行图）"
+}

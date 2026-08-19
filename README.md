@@ -64,6 +64,8 @@ Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python
 
 Direct Execution 保持零持久化；写任务记录真实 Git baseline，最终由 actual Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的 branch 规则只在 Wizard 指针命中后加载。
 
+需要持久决策轨迹的 admitted Managed Workflow 可按需使用未注册的 `internal-runtime/decision-graph`：它只保存不可变 Decision、规范引用与因果关系，并生成可重建投影；不加入普通启动上下文，不改变 Direct Execution 的零持久化合同，也不接管 Workflow、Business Map、Artifact、Policy 或 Verification 的权威数据。
+
 ## Windows 与 POSIX 恢复
 
 Task Context 的 POSIX/Windows secure snapshot、resume selection 与 reconciliation 以实现、capability 和平台 selftest 为事实源；缺少安全原语时 fail closed，不维护第二套状态机。需要细节时查询 `wuyong-task-context` 和 `wuyong-task-resume` 的 canonical contracts。

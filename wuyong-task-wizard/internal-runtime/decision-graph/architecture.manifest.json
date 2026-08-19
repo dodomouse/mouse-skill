@@ -1,0 +1,12 @@
+{
+  "diagram_id": "architecture",
+  "outputs": {
+    "diagram_spec": "architecture.diagram.json",
+    "html": "architecture.html",
+    "svg": "architecture.svg",
+    "validation": "architecture.validation.json"
+  },
+  "png_status": "not_requested",
+  "spec_sha256": "7c95af2c8196020451b205a2c39a1439336607ed22473bf67c80911bbd2e89fc",
+  "validation_status": "pass"
+}

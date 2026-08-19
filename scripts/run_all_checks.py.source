@@ -606,6 +606,26 @@ SKILL_MAP_CONSISTENCY_SELFTEST = (
     "skill-map-consistency-selftest",
     [sys.executable, "scripts/run_skill_map_consistency_selftest.py"],
 )
+ARCHITECTURE_PROJECTION_SELFTEST = (
+    "architecture-projection-selftest",
+    [sys.executable, "scripts/run_architecture_projection_selftest.py"],
+)
+ARCHITECTURE_PROJECTION_CHECK = (
+    "architecture-projection-check",
+    [sys.executable, "scripts/build_architecture_projections.py", "--check"],
+)
+CONTEXT_GOVERNANCE_SELFTEST = (
+    "context-governance-selftest",
+    [sys.executable, "scripts/run_context_governance_selftest.py"],
+)
+BUSINESS_KNOWLEDGE_SELFTEST = CheckSpec(
+    "business-knowledge-selftest",
+    [
+        sys.executable,
+        "wuyong-business-knowledge/scripts/business_knowledge_selftest.py",
+    ],
+    resource_class=("cpu",),
+)
 HEALTHCHECK_CHECKLIST_SELFTEST = CheckSpec(
     "healthcheck-checklist-selftest",
     [sys.executable, "scripts/run_healthcheck_checklist_selftest.py"],
@@ -617,6 +637,10 @@ RUNTIME_FOUNDATION_SELFTEST = (
 WORKFLOW_RUNTIME_SELFTEST = (
     "workflow-runtime-selftest",
     [sys.executable, "scripts/run_workflow_runtime_selftest.py"],
+)
+DECISION_GRAPH_SELFTEST = (
+    "decision-graph-selftest",
+    [sys.executable, "scripts/run_decision_graph_selftest.py"],
 )
 RUNTIME_EXECUTION_SELFTEST = CheckSpec(
     "runtime-execution-selftest",
@@ -1981,6 +2005,8 @@ CORE_REGISTRY_CHECKS: tuple[CheckLike, ...] = (
     DISCOVERABLE_SKILL_SOURCE_SELFTEST,
     WRITER_SYSTEM_MIGRATION_SELFTEST,
     SKILL_MAP_CONSISTENCY_SELFTEST,
+    ARCHITECTURE_PROJECTION_SELFTEST,
+    ARCHITECTURE_PROJECTION_CHECK,
 )
 
 CORE_SKILL_CHECKS: tuple[CheckLike, ...] = (
@@ -1989,6 +2015,7 @@ CORE_SKILL_CHECKS: tuple[CheckLike, ...] = (
     DOCS_LIST_SMOKE,
     SAFE_COMMIT_SELFTEST,
     CODEX_SKILL_BUDGET_AUDIT,
+    CONTEXT_GOVERNANCE_SELFTEST,
     ("gpt56-skill-consolidation-selftest", [sys.executable, "scripts/run_gpt56_skill_consolidation_selftest.py"]),
     (
         "skill-maintenance-selftest",
@@ -2063,6 +2090,7 @@ RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     RUNTIME_PERF_SELFTEST,
     RUNTIME_COMPLEXITY_GUARD,
     WORKFLOW_RUNTIME_SELFTEST,
+    DECISION_GRAPH_SELFTEST,
     RUNTIME_EXECUTION_SELFTEST,
     CHROME_ACCESS_SELFTEST,
     ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
@@ -2079,6 +2107,7 @@ CODE_MAP_CHECKS: tuple[CheckLike, ...] = (
     CODE_MAP_STATIC_GRAPH_BUILDER_SELFTEST,
     CODE_MAP_REVIEW_UPDATE_DIFF_SELFTEST,
     CODE_MAP_FULL_FLOW_SELFTEST,
+    BUSINESS_KNOWLEDGE_SELFTEST,
     (
         "business-map-consolidated-intake-selftest",
         [sys.executable, "wuyong-business-map/scripts/consolidated_intake_selftest.py"],
@@ -2245,6 +2274,7 @@ def quick_checks_raw() -> list[CheckLike]:
         CAPABILITY_REGISTRY_CHECK,
         ("capability-validate", [sys.executable, "scripts/validate_skill_capabilities.py"]),
         RUNTIME_FOUNDATION_SELFTEST,
+        DECISION_GRAPH_SELFTEST,
         ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
         POLICY_DECISION_ENGINE_SELFTEST,
         PATH_BOUNDARY_SELFTEST,

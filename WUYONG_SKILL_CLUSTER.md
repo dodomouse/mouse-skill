@@ -12,7 +12,7 @@ Wizard: instruction / risk / authorization / admission / verification / report
         │
         ├─ Direct Execution ─ native single/temporary agents + Git/Verification ─ zero persistence
         │
-        └─ admitted Managed Workflow ─ Context / Runtime / Provenance
+        └─ admitted Managed Workflow ─ Context / Runtime / Provenance / Decision Graph
 ```
 
 Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实仓库/no-touch/secret/外部风险边界、确定性证据、项目持久化、跨会话恢复、宿主 adapter、可复算地图和真实 artifact provenance。
@@ -62,13 +62,15 @@ Only `model_discoverable=true` descriptions pay catalog context cost; user-only 
 ```text
 wuyong-task-wizard/internal-runtime/
   scope-lock/
+  graph-ir/
+  decision-graph/
   test-evidence/
   verification/
   foundation/
   execution-adapter/
 ```
 
-它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。普通工程澄清直接使用当前对话，不建立 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
+它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。`decision-graph/` 只在 admitted Managed Workflow 需要持久决策轨迹时按需记录不可变 Decision 与关系，并从这些记录重建非权威投影；普通工程澄清仍直接使用当前对话，不恢复已退役的 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
 
 ## Canonical ownership
 
@@ -81,6 +83,7 @@ wuyong-task-wizard/internal-runtime/
 | Policy | `wuyong-policy-enforcer` schema + `policy_engine.py` |
 | Verification | `wuyong-verification-gate` + canonical runtime/test-evidence |
 | Workflow persistence | `wuyong-workflow-runtime` contracts |
+| Engineering Decision records and causal projection | `internal-runtime/decision-graph` schema/runtime；其他对象仍归各自 owner |
 | Snapshot/resume | `wuyong-task-context` contracts and platform adapters |
 | Artifact/provenance | `wuyong-artifact-provenance` schemas/scripts |
 | Code/business knowledge | Code Map and Business Map schemas/validators |

@@ -34,8 +34,9 @@ revision/digest CAS、安全读取、lease/并发保护和跨会话恢复。普�
 - POSIX 使用 anchored descriptors、`O_NOFOLLOW`、directory `flock` 与 inode
   revalidation；Windows 使用 verified-parent handles、reparse rejection、named mutex 与
   handle-based atomic replace。
-- `scripts/secure_control_file.py` 对 route/admission/snapshot input 做平台安全读取；没有安全
-  原语时 fail closed，不使用 check-then-open fallback。
+- `scripts/secure_control_file.py` 对 route/admission/snapshot input 做平台安全读取，并为已获授权的
+  runtime root 提供有根目录约束、digest CAS、anchored temp 与 atomic replace 的小型控制文件写入；
+  没有安全原语时 fail closed，不使用 check-then-open fallback。
 - lease 或等价并发保护阻止同一 namespace 的并发 writer；registry 只存轻量索引和 links，
   不复制 canonical state。
 - Markdown snapshot 只存 bounded summary、control block 与清理后的 artifact links；raw
@@ -76,7 +77,7 @@ all_skill_documents_default: false
 
 - `scripts/project_context_snapshot.py`：canonical snapshot v4、CAS 与平台适配选择。
 - `scripts/windows_snapshot_storage.py`：Windows verified-parent/reparse-safe 存储。
-- `scripts/secure_control_file.py`：POSIX/Windows 控制文件安全读取。
+- `scripts/secure_control_file.py`：POSIX/Windows 控制文件安全读取与有根目录约束原子写入。
 - `scripts/wizard_context_checkpoint.py`：从 canonical admission/state 派生 trusted persistence binding 并执行 bound CAS 的 checkpoint driver。
 - `scripts/resume_load_plan.py`：minimal resume bootstrap。
 - `scripts/wizard_resume_preflight_bridge.py`：生成 Wizard verification/checkpoint actions。

@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-17T11:57:58Z",
+    "last_synced_at": "2026-08-19T09:50:28Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,12 +65,24 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:78e63b19e04f6e371d772937cfff7ac1ad376bc9c22d5e76a414bd7097ca96fd",
+      "aggregate": "sha256:bcb18c944b5c93f681283ab8659b43a6486288f7a761931b23294db6c264a49d",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:d2f428955d1c69910daffdb214a3a9761bb3f5f1b6488a057ad8df2a5fa4fad4",
         "wuyong-task-wizard/SKILL.md": "sha256:340f7715b7df36cb652c2dd9d131ecd92e5ca05aa4a8aea90cdee85840dcad2f",
         "wuyong-task-wizard/VERSION": "sha256:a929fa8bbe6cc5b5435d2b3e77376a9bbdfc874aa05c1018b4b7e363ab7e3e7b",
+        "wuyong-task-wizard/internal-runtime/decision-graph/README.md": "sha256:3edfcc0bf6730cd32c12d511338d2db33cad766b7bea344a68d6d906a74bfb8a",
+        "wuyong-task-wizard/internal-runtime/decision-graph/architecture.diagram.json": "sha256:7c95af2c8196020451b205a2c39a1439336607ed22473bf67c80911bbd2e89fc",
+        "wuyong-task-wizard/internal-runtime/decision-graph/architecture.html": "sha256:3109754412166a86310e79ac177c053786ad34259045a874aa9edd43d69cb8a9",
+        "wuyong-task-wizard/internal-runtime/decision-graph/architecture.manifest.json": "sha256:e502ad101ff68470c76a854136e09753af7ed7008e243d55d72ddcab728aa456",
+        "wuyong-task-wizard/internal-runtime/decision-graph/architecture.svg": "sha256:5fdf30df8e2614af1fc1b2dc83b69be57f70f8429a185b0ee378949c0b256be6",
+        "wuyong-task-wizard/internal-runtime/decision-graph/architecture.validation.json": "sha256:0405388bd045bef42dee5a9908a3fdc9af11b9b70b517ba45294c9821f735451",
+        "wuyong-task-wizard/internal-runtime/decision-graph/decision-graph-projection.schema.json": "sha256:81320634ce58dfe0fc8da0869becf0fc7858fa0f47c7cb398779248523d31be6",
+        "wuyong-task-wizard/internal-runtime/decision-graph/decision-graph-store.schema.json": "sha256:5a79062079f756000ba84ac2e75d2935c5625daebc20ced3f3abd3f52c31baa1",
+        "wuyong-task-wizard/internal-runtime/decision-graph/decision-record.schema.json": "sha256:727f47c7e58d68e2d9bda5d49994d3ae432acedbc055d264f5aca42bcdbdea19",
+        "wuyong-task-wizard/internal-runtime/decision-graph/decision_graph.py": "sha256:2f35eff43be1196a5c6d271ccd1c672c6a088523f15381fcaf2cc4fee5eaa6ef",
+        "wuyong-task-wizard/internal-runtime/decision-graph/examples/minimal_closure.py": "sha256:3c718d52fae74cd5b1e6b2efd5af0ca562ae498f5083684e84c6486919395dec",
+        "wuyong-task-wizard/internal-runtime/decision-graph/selftests/test_decision_graph.py": "sha256:138d7cf76d80a41c527c22c652db10e5b1c153dbf2c45364e3673605eed33a7a",
         "wuyong-task-wizard/internal-runtime/execution-adapter/README.md": "sha256:16cfb357c34bb3960637529ed4928ece7e7bcfb3d1a5ff23809159a1535049a8",
         "wuyong-task-wizard/internal-runtime/execution-adapter/VERSION": "sha256:a6311009c6c322ca8ac2e620cff5204f0c3af23115d403293a0cb5be36796688",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/adapter.ts": "sha256:fa5a09ce3d6340342bfc03b9c8e366ee8e5c15a7a4592d4e11bfde8f73e06156",
@@ -278,6 +290,7 @@
     ],
     "selftests": [
       "scripts/run_optimize_test_gate_selftest.py",
+      "wuyong-task-wizard/internal-runtime/decision-graph/selftests/test_decision_graph.py",
       "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py",
       "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py.source",
       "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/sample-execute-command-work-unit.json",

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuyong.local/schemas/decision-graph-projection-v1.json",
+  "title": "Rebuildable decision graph projection v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "non_authoritative", "source_store_digest",
+    "source_revision", "generated_at", "graph", "projection_digest"
+  ],
+  "properties": {
+    "schema_version": {"const": "wuyong-decision-graph-projection/v1"},
+    "non_authoritative": {"const": true},
+    "source_store_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source_revision": {"type": "integer", "minimum": 0},
+    "generated_at": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"},
+    "graph": {"$ref": "https://wuyong.local/schemas/wuyong-graph-ir-v1.schema.json"},
+    "projection_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

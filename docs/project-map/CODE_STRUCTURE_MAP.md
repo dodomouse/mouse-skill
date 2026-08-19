@@ -46,7 +46,7 @@ flowchart TD
 | 根级 `wuyong-*/` | 6 个 discoverable Skill 源码 | Skill 实现源 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
-| `wuyong-task-wizard/internal-runtime/` | Scope drift、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；persistent Decision Gate 已删除 |
+| `wuyong-task-wizard/internal-runtime/` | Scope drift、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；旧 Decision Session / Decision Gate 仍已删除，新 Decision Graph 不是生命周期 |
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
@@ -94,6 +94,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 wuyong-task-wizard/internal-runtime/
   scope-lock/
   graph-ir/
+  decision-graph/
   test-evidence/
   foundation/
   execution-adapter/
@@ -105,6 +106,14 @@ wuyong-task-wizard/internal-runtime/
 domain adapter 通过 path-anchored loader 消费它；该目录不是 public Skill、Module 或 route，也没有
 手工维护的 deployed mirror。Evidence 分离跨 revision 稳定的 source identity 与具体 observation
 identity；GraphChangeSet 可显式 `add_evidence`，并要求 node 删除同时声明 incident edge 删除。
+
+`decision-graph/` 是 Graph IR 的 task-domain adapter（任务领域适配器）：它拥有不可变工程 Decision
+记录、固定关系语义、完整性校验、双向因果查询、先例候选、影响分析和可重建投影，但不注册为
+Skill 或 Module。节点只保存各 canonical owner 的规范引用；Action 与 Outcome 在 v1 不建立独立
+节点，前者没有现成稳定 `action_id`，后者仍由 WorkUnit result 与 Verification 结果拥有；先例结果只
+聚合计划选择、规范引用与原样验证结果。字段级合同、
+CLI、经过实际渲染检查的架构图和边界说明见
+[`internal-runtime/decision-graph/README.md`](../../wuyong-task-wizard/internal-runtime/decision-graph/README.md)。
 
 Business Map 的 knowledge hardening 继续位于 `wuyong-business-map/` 内部 deterministic implementation：
 Candidate Pack v2 是新 admission 合同，v1 仅作为历史读取或确定性 normalization 输入；Pack 先形成 prospective staging snapshot，经既有 Source/Claim/Ontology/Identity/Graph/Gap/
@@ -184,9 +193,23 @@ canonical workflow state：
 <IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json.update.lock
 ```
 
+按需 Decision Graph 记录与投影：
+
+```text
+<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/decision-graph/decision-records.json
+<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/decision-graph/graph-index.json
+```
+
+`decision-records.json` 是追加式不可变记录集合；`graph-index.json` 固定
+`non_authoritative=true`，删除或损坏后可从记录完全重建。canonical record mutation 只在 active workflow
+lease、workflow revision CAS 与 store digest CAS 都成立时写入；store update 还必须保持身份、revision
+严格增加、`updated_at` 单调不回退和旧记录完整超集。非权威投影也可在 inactive workflow 上由显式
+`rebuild` 持 workflow state lock、重读最新 store 后安全恢复。两者作为 artifact links 绑定回 canonical workflow state。
+
 POSIX adapter 使用 anchored descriptors/flock/inode revalidation；Windows adapter 使用
 verified-parent handles、reparse rejection、named mutex 与 handle-based replace。控制文件由
-Task Context 的 `secure_control_file.py` 安全读取。raw evidence 只进入 `codex_artifact`，
+Task Context 的 `secure_control_file.py` 安全读写；新增的有根目录约束原子写接口复用同一
+Windows handle/POSIX `dir_fd` 机制。raw evidence 只进入 `codex_artifact`，
 Markdown context 只保存摘要、manifest、handoff 与 links。Artifact Provenance 从同一 anchored
 read 绑定 path/size/object/ancestor identity 与 SHA-256；claim 只能通过 `evidence_refs` 闭包引用
 manifest，knowledge proposal 的 `source_links` 也绑定 manifest digest。真实 bytes 的 secret 扫描

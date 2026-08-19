@@ -40,7 +40,7 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Kn
 | `I07` | Diagram Designer | renderer、validator、patcher | 真实图形 artifact |
 | `I08` | Task Init | 显式项目 initialize/refresh/validate | 当前初始化任务授权全部选定项目内产物；不授予未来无关写权限 |
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
-| `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers | 不可路由、不对用户可见；persistent Decision runtime 已删除 |
+| `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers，以及 Managed Workflow 按需 Decision 因果追踪 | 不可路由、不对用户可见；旧 Decision Session 已删除，新图只记录关系且可重建 |
 
 其中 I01 和 I10 是非注册 package；I02–I09 对应 8 个注册内部 Module。
 
@@ -111,6 +111,10 @@ outcome reconciliation、worker identity、artifact links 和 adaptive recovery 
 合同推进；state 更新使用兼容旧版本且有界等待的安全锁，仓库路径和 result intake fail closed，
 `partial` 只能由同一 worker identity 推进到最终结果，terminal result 不可重开或覆盖。旧
 dispatcher 第二 CLI 已删除，HMAC、预算、deadline、state seal 与验证保障不变。
+当 admitted Managed Workflow 明确需要 persistent decision trace 时，用户还可以得到“依据什么、哪个
+Decision 导致哪个 WorkUnit、哪个 Artifact 由什么验证、失效后影响哪里、同类历史结果如何”的确定性
+查询。该能力不增加公开入口或普通 Direct Execution 成本；先例是结构化候选，不使用向量数据库，
+影响分析只报告复核范围，不篡改 Workflow、Business Map、Artifact、Policy 或 Verification 的状态。
 Resume 只读校验 canonical snapshot 并回到 Wizard，不建立第二套状态机；多个 snapshot 优先按
 explicit id、lease/workflow/run、workspace/branch 匹配与 latest valid incomplete 自动选择，workspace
 drift 优先自动 reconciliation。latest 不能覆盖业务目标差异：同仓同 branch 的多个不同目标没有

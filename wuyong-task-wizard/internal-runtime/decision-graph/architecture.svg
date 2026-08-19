@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="diagram-title diagram-desc">
+<title id="diagram-title">Decision / Execution Graph（决策/执行图）</title>
+<desc id="diagram-desc">Wizard 准入 Managed Workflow，Decision Graph 保存不可变 Decision 记录与可重建关系投影，既有组件继续拥有各自事实。</desc>
+<defs>
+<marker id="arrow-forward" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#2f3a45"/></marker>
+</defs>
+<rect id="canvas-background" x="0" y="0" width="1600" height="900" fill="#ffffff"/>
+<style>text{font-family:"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;fill:#111827;font-size:14px} .edge-label{font-size:12px;font-weight:600} .node-title{font-weight:600}</style>
+<g id="edges">
+<path id="edge-wizard-managed" d="M 245.0 178.0 L 245.0 229.0 L 285.0 229.0 L 285.0 280.0" fill="none" stroke="#2f3a45" stroke-width="2" marker-end="url(#arrow-forward)"/>
+<text id="edge-label-wizard-managed" class="edge-label" x="265.0" y="223.0" text-anchor="middle">准入</text>
+<path id="edge-managed-graph" d="M 285.0 374.0 L 285.0 430.0 L 340.0 430.0 L 340.0 486.0" fill="none" stroke="#2f3a45" stroke-width="2" marker-end="url(#arrow-forward)"/>
+<text id="edge-label-managed-graph" class="edge-label" x="312.5" y="424.0" text-anchor="middle">按需记录</text>
+<path id="edge-graph-business" d="M 340.0 588.0 L 340.0 651.0 L 202.5 651.0 L 202.5 714.0" fill="none" stroke="#2f3a45" stroke-width="2" marker-end="url(#arrow-forward)"/>
+<text id="edge-label-graph-business" class="edge-label" x="271.2" y="645.0" text-anchor="middle">规范引用</text>
+<path id="edge-graph-workflow" d="M 340.0 588.0 L 340.0 651.0 L 495.5 651.0 L 495.5 714.0" fill="none" stroke="#2f3a45" stroke-width="2" marker-end="url(#arrow-forward)"/>
+<text id="edge-label-graph-workflow" class="edge-label" x="417.8" y="645.0" text-anchor="middle">规范引用</text>
+<path id="edge-graph-policy" d="M 340.0 588.0 L 340.0 651.0 L 788.5 651.0 L 788.5 714.0" fill="none" stroke="#2f3a45" stroke-width="2" marker-end="url(#arrow-forward)"/>
+<text id="edge-label-graph-policy" class="edge-label" x="564.2" y="645.0" text-anchor="middle">规范引用</text>
+<path id="edge-graph-artifact" d="M 340.0 588.0 L 340.0 651.0 L 1081.5 651.0 L 1081.5 714.0" fill="none" stroke="#2f3a45" stroke-width="2" marker-end="url(#arrow-forward)"/>
+<text id="edge-label-graph-artifact" class="edge-label" x="710.8" y="645.0" text-anchor="middle">规范引用</text>
+<path id="edge-graph-verification" d="M 340.0 588.0 L 340.0 651.0 L 1374.5 651.0 L 1374.5 714.0" fill="none" stroke="#2f3a45" stroke-width="2" marker-end="url(#arrow-forward)"/>
+<text id="edge-label-graph-verification" class="edge-label" x="857.2" y="645.0" text-anchor="middle">规范引用</text>
+</g>
+<g id="nodes">
+<g id="node-artifact-provenance">
+<rect x="959.0" y="714.0" width="245.0" height="112.0" rx="8" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<path d="M959.0,730.0 C999.0,744.0 1164.0,744.0 1204.0,730.0" fill="none" stroke="#2f3a45" stroke-width="1.5"/>
+<text x="1081.5" y="752.0" text-anchor="middle" dominant-baseline="middle">Artifact Provenance</text>
+<text x="1081.5" y="770.0" text-anchor="middle" dominant-baseline="middle">Artifact / SHA-256</text>
+<text x="1081.5" y="788.0" text-anchor="middle" dominant-baseline="middle">产物来源权威</text>
+</g>
+<g id="node-business-map">
+<rect x="80.0" y="714.0" width="245.0" height="112.0" rx="8" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<path d="M80.0,730.0 C120.0,744.0 285.0,744.0 325.0,730.0" fill="none" stroke="#2f3a45" stroke-width="1.5"/>
+<text x="202.5" y="752.0" text-anchor="middle" dominant-baseline="middle">Business Map</text>
+<text x="202.5" y="770.0" text-anchor="middle" dominant-baseline="middle">Claim / Source</text>
+<text x="202.5" y="788.0" text-anchor="middle" dominant-baseline="middle">业务事实权威</text>
+</g>
+<g id="node-decision-graph">
+<rect x="80.0" y="486.0" width="520.0" height="102.0" rx="6" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<text x="340.0" y="528.0" text-anchor="middle" dominant-baseline="middle">Decision Graph</text>
+<text x="340.0" y="546.0" text-anchor="middle" dominant-baseline="middle">不可变 Decision 记录 + 关系语义 + 可重建投影</text>
+</g>
+<g id="node-managed-workflow">
+<rect x="80.0" y="280.0" width="410.0" height="94.0" rx="6" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<text x="285.0" y="318.0" text-anchor="middle" dominant-baseline="middle">Managed Workflow</text>
+<text x="285.0" y="336.0" text-anchor="middle" dominant-baseline="middle">只有获准持久化的工作流进入下层</text>
+</g>
+<g id="node-policy-enforcer">
+<rect x="666.0" y="714.0" width="245.0" height="112.0" rx="8" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<path d="M666.0,730.0 C706.0,744.0 871.0,744.0 911.0,730.0" fill="none" stroke="#2f3a45" stroke-width="1.5"/>
+<text x="788.5" y="752.0" text-anchor="middle" dominant-baseline="middle">Policy Enforcer</text>
+<text x="788.5" y="770.0" text-anchor="middle" dominant-baseline="middle">Policy</text>
+<text x="788.5" y="788.0" text-anchor="middle" dominant-baseline="middle">动作授权判定权威</text>
+</g>
+<g id="node-verification-gate">
+<rect x="1252.0" y="714.0" width="245.0" height="112.0" rx="8" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<path d="M1252.0,730.0 C1292.0,744.0 1457.0,744.0 1497.0,730.0" fill="none" stroke="#2f3a45" stroke-width="1.5"/>
+<text x="1374.5" y="752.0" text-anchor="middle" dominant-baseline="middle">Verification Gate</text>
+<text x="1374.5" y="770.0" text-anchor="middle" dominant-baseline="middle">Verification result</text>
+<text x="1374.5" y="788.0" text-anchor="middle" dominant-baseline="middle">唯一完成判定权威</text>
+</g>
+<g id="node-wizard">
+<rect x="80.0" y="90.0" width="330.0" height="88.0" rx="6" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<text x="245.0" y="125.0" text-anchor="middle" dominant-baseline="middle">Wizard</text>
+<text x="245.0" y="143.0" text-anchor="middle" dominant-baseline="middle">统一任务入口与准入判断</text>
+</g>
+<g id="node-workflow-runtime">
+<rect x="373.0" y="714.0" width="245.0" height="112.0" rx="8" fill="#ffffff" stroke="#2f3a45" stroke-width="2"/>
+<path d="M373.0,730.0 C413.0,744.0 578.0,744.0 618.0,730.0" fill="none" stroke="#2f3a45" stroke-width="1.5"/>
+<text x="495.5" y="752.0" text-anchor="middle" dominant-baseline="middle">Workflow Runtime</text>
+<text x="495.5" y="770.0" text-anchor="middle" dominant-baseline="middle">WorkUnit / lease / CAS</text>
+<text x="495.5" y="788.0" text-anchor="middle" dominant-baseline="middle">工作流状态权威</text>
+</g>
+</g>
+<g id="footer"><rect x="24" y="846" width="1552" height="34" rx="6" fill="#f1f5f9" stroke="#cbd5e1"/><text x="800.0" y="868" text-anchor="middle">图 = 规范引用 + 因果关系 + 可重建投影；既有组件继续拥有事实。</text></g>
+</svg>

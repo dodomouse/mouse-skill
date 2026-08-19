@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuyong.local/schemas/decision-graph-store-v1.json",
+  "title": "Wuyong decision graph append-only record store v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "namespace", "workflow_ref", "revision",
+    "created_at", "updated_at", "records", "store_digest"
+  ],
+  "properties": {
+    "schema_version": {"const": "wuyong-decision-graph-store/v1"},
+    "namespace": {"type": "string", "minLength": 1, "maxLength": 256},
+    "workflow_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workflow_id", "run_id"],
+      "properties": {
+        "workflow_id": {"type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?$"},
+        "run_id": {"type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?$"}
+      }
+    },
+    "revision": {"type": "integer", "minimum": 0},
+    "created_at": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"},
+    "updated_at": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"},
+    "records": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {"$ref": "https://wuyong.local/schemas/decision-record-v1.json"},
+          {"$ref": "#/$defs/nodeRecord"},
+          {"$ref": "#/$defs/relationshipRecord"}
+        ]
+      }
+    },
+    "store_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "canonicalRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "canonical_id"],
+      "properties": {
+        "owner": {"type": "string", "minLength": 1},
+        "canonical_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "status": {"enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]},
+        "ref_kind": {"type": "string", "minLength": 1, "maxLength": 64}
+      }
+    },
+    "nodeRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version", "record_type", "record_id", "record_digest",
+        "node_id", "node_type", "canonical_ref", "created_at"
+      ],
+      "properties": {
+        "schema_version": {"const": "wuyong-decision-graph-node/v1"},
+        "record_type": {"const": "node"},
+        "record_id": {"type": "string", "pattern": "^record:[0-9a-f]{64}$"},
+        "record_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "node_id": {"type": "string", "minLength": 1},
+        "node_type": {"enum": ["Task", "Decision", "Claim", "Source", "Policy", "WorkUnit", "Artifact", "Verification"]},
+        "canonical_ref": {"$ref": "#/$defs/canonicalRef"},
+        "created_at": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"node_type": {"const": "Task"}}, "required": ["node_type"]},
+          "then": {"properties": {"canonical_ref": {"properties": {"owner": {"const": "wuyong-workflow-runtime"}}}}}
+        },
+        {
+          "if": {"properties": {"node_type": {"const": "Decision"}}, "required": ["node_type"]},
+          "then": {"properties": {"canonical_ref": {"required": ["sha256"], "properties": {"owner": {"const": "wuyong-decision-graph"}}}}}
+        },
+        {
+          "if": {"properties": {"node_type": {"const": "Claim"}}, "required": ["node_type"]},
+          "then": {"properties": {"canonical_ref": {"properties": {"owner": {"const": "wuyong-business-map"}}}}}
+        },
+        {
+          "if": {"properties": {"node_type": {"const": "Source"}}, "required": ["node_type"]},
+          "then": {"properties": {"canonical_ref": {"properties": {"owner": {"const": "wuyong-business-map"}}}}}
+        },
+        {
+          "if": {"properties": {"node_type": {"const": "Policy"}}, "required": ["node_type"]},
+          "then": {"properties": {"canonical_ref": {"required": ["sha256"], "properties": {"owner": {"const": "wuyong-policy-enforcer"}}}}}
+        },
+        {
+          "if": {"properties": {"node_type": {"const": "WorkUnit"}}, "required": ["node_type"]},
+          "then": {"properties": {"canonical_ref": {"properties": {"owner": {"const": "wuyong-workflow-runtime"}}}}}
+        },
+        {
+          "if": {"properties": {"node_type": {"const": "Artifact"}}, "required": ["node_type"]},
+          "then": {"properties": {"canonical_ref": {"required": ["sha256"], "properties": {"owner": {"const": "wuyong-artifact-provenance"}}}}}
+        },
+        {
+          "if": {
+            "properties": {"node_type": {"const": "Verification"}},
+            "required": ["node_type"]
+          },
+          "then": {
+            "properties": {
+              "canonical_ref": {
+                "allOf": [
+                  {"required": ["sha256", "status", "ref_kind"]},
+                  {"properties": {
+                    "owner": {"const": "wuyong-verification-gate"},
+                    "ref_kind": {"const": "acceptance_criterion"}
+                  }}
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "canonical_ref": {"not": {"required": ["status"]}}
+            }
+          }
+        }
+      ]
+    },
+    "relationshipRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version", "record_type", "record_id", "record_digest",
+        "relationship_id", "edge_type", "source_id", "target_id",
+        "created_at", "metadata"
+      ],
+      "properties": {
+        "schema_version": {"const": "wuyong-decision-graph-relationship/v1"},
+        "record_type": {"const": "relationship"},
+        "record_id": {"type": "string", "pattern": "^record:[0-9a-f]{64}$"},
+        "record_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "relationship_id": {"type": "string", "minLength": 1},
+        "edge_type": {"enum": ["BASED_ON", "DERIVED_FROM", "CAUSES", "DEPENDS_ON", "PRODUCED", "VERIFIED_BY", "GOVERNED_BY", "INVALIDATED_BY", "SUPERSEDES", "BLOCKED_BY", "AFFECTS", "SATISFIES", "VIOLATES"]},
+        "source_id": {"type": "string", "minLength": 1},
+        "target_id": {"type": "string", "minLength": 1},
+        "created_at": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"},
+        "metadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reason_summary": {"type": "string", "maxLength": 2000}
+          }
+        }
+      }
+    }
+  }
+}

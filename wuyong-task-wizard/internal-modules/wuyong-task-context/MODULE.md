@@ -69,8 +69,10 @@ wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/wizard_context_c
   revalidation 和 atomic replace。
 - Windows：verified-parent handles、reparse-point rejection、拒绝
   `FILE_SHARE_DELETE` 的祖先句柄、named mutex 和 handle-based atomic replace。
-- 控制文件统一由 `scripts/secure_control_file.py` 安全读取；symlink、junction、reparse
-  point、special file、路径交换、读中 identity/size/mtime/ctime 变化均 fail closed。
+- 控制文件统一由 `scripts/secure_control_file.py` 安全读写；读取绑定对象与祖先 identity，写入还要求
+  authorized root、canonical relative path、bounded bytes、exclusive create 或 digest CAS，并使用
+  anchored temporary file + atomic replace。symlink、junction、reparse point、special file、路径交换
+  和 identity drift 均 fail closed。
 - 缺少平台所需安全原语时返回 `unsupported secure snapshot platform`；不得退化为
   check-then-open 或用户目录 fallback。
 

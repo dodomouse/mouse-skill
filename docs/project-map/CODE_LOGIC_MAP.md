@@ -184,6 +184,26 @@ contract 与 work-unit path 只接受仓库相对 POSIX 路径。state 更新锁
 read 摄取；assignment/result 显式状态迁移禁止 terminal 后重开或覆盖，`partial` 只允许同一
 identity 继续推进到一个最终结果，仍不具完成权。
 
+需要持久工程决策轨迹时，Workflow Runtime 在同一 active lease 和 expected revision 下按需调用
+`internal-runtime/decision-graph`。模型只提交 Decision candidate、公开的
+`rationale_summary`、结构化 `outcome` 与真实 basis references；确定性 runtime 生成稳定 ID、拒绝
+思维过程字段、校验固定节点/关系矩阵与因果环，并把 canonical record/projection 路径加入既有
+`artifact_links`。它不复制 work-unit/assignment/worker/verification 状态，也不新增任务或 Decision
+生命周期。
+
+```text
+canonical owners
+      ↓ 只读引用
+immutable Decision / relationship records
+      ↓ deterministic rebuild
+non-authoritative graph projection
+```
+
+因果查询将存储关系规范化为“原因 → 受影响对象”：`BASED_ON` 等依赖关系按 target→source，
+`CAUSES|PRODUCED|VERIFIED_BY` 按 source→target。`trace` 可正反遍历；`impact` 只报告 direct/
+transitive 影响并标记 projection review required，不修改其他 owner；`find_precedents` 只做结构化
+候选生成，并明确区分 `planned_outcome`、WorkUnit/Artifact 规范引用与原样 Verification 结果。
+
 ## Snapshot 与 Resume
 
 admitted workflow 将唯一 current snapshot 写入：

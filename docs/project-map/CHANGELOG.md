@@ -17,6 +17,14 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-19 — Managed Decision / Execution Graph
+
+- 新增未注册的 `internal-runtime/decision-graph` task-domain adapter，复用统一 Graph IR 的稳定标识、排序与图结构；没有新增公开 Skill、Module、route、数据库或普通启动上下文。
+- Decision 成为不可变一等记录，只允许公开理由摘要、真实 basis references 与结构化 outcome；递归拒绝任何思维过程或模型置信度字段。
+- 固定 8 类引用节点与 13 类关系，新增端点矩阵、悬空/重复/摘要/时间/路径校验、组合因果环与 `SUPERSEDES` 环检测，并提供正反 trace、结构化 precedent、direct/transitive impact 和 point-in-time 基础。
+- admitted Managed Workflow 通过既有 lease、workflow revision CAS、artifact links 与 Task Context 跨平台安全 I/O 持久化；Decision records 拒绝删减/回滚，`graph-index.json` 是并发摘要复核、可删除重建的非权威投影。Direct Execution 仍为零持久化。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`；公开 Skill 与注册内部 Module 数量不变。验证见本任务最终报告，未创建 commit。
+
 ## 2026-08-17 — Wizard Mandatory Multi-Agent + Task-Tree Ceiling
 
 - Wizard 方案讨论新增 evidence-over-agreement 合同：用户判断是待验证 claim，不是默认事实；Agent 必须报告反例、代价和更优方案，禁止谄媚、迎合式同意与无证据赞美，同时不得为反对而反对或改写用户目标。
