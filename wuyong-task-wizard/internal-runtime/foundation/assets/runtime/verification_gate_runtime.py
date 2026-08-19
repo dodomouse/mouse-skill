@@ -31,11 +31,26 @@ if core is None:
             sys.path.remove(runtime_path)
 
 evaluate_verification_gate = core.evaluate_verification_gate
+verification_context_receipt = core.verification_context_receipt
+validate_verification_context_receipt = core.validate_verification_context_receipt
+verification_criterion_receipt = core.verification_criterion_receipt
+verification_result_receipt = core.verification_result_receipt
+validate_verification_result_receipt = core.validate_verification_result_receipt
 main = core.main
 scope_guard = core.scope_guard
 trusted_runner = core.trusted_runner
 
-__all__ = ["evaluate_verification_gate", "main", "scope_guard", "trusted_runner"]
+__all__ = [
+    "evaluate_verification_gate",
+    "verification_context_receipt",
+    "validate_verification_context_receipt",
+    "verification_criterion_receipt",
+    "verification_result_receipt",
+    "validate_verification_result_receipt",
+    "main",
+    "scope_guard",
+    "trusted_runner",
+]
 
 
 if __name__ == "__main__":

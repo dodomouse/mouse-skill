@@ -115,6 +115,9 @@ dispatcher 第二 CLI 已删除，HMAC、预算、deadline、state seal 与验�
 Decision 导致哪个 WorkUnit、哪个 Artifact 由什么验证、失效后影响哪里、同类历史结果如何”的确定性
 查询。该能力不增加公开入口或普通 Direct Execution 成本；先例是结构化候选，不使用向量数据库，
 影响分析只报告复核范围，不篡改 Workflow、Business Map、Artifact、Policy 或 Verification 的状态。
+只有实质工程 Decision 才创建记录；明确 precedent/impact/trace 查询只读既有 Managed 记录。各权威
+系统先完成自身提交，Wizard/host 再执行增量图同步，worker result 或普通 artifact link 不会被冒充为
+Artifact Provenance 或 Verification Gate 结果。
 Resume 只读校验 canonical snapshot 并回到 Wizard，不建立第二套状态机；多个 snapshot 优先按
 explicit id、lease/workflow/run、workspace/branch 匹配与 latest valid incomplete 自动选择，workspace
 drift 优先自动 reconciliation。latest 不能覆盖业务目标差异：同仓同 branch 的多个不同目标没有

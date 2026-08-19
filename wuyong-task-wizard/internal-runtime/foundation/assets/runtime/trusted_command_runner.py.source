@@ -55,12 +55,13 @@ def file_sha256(path: Path | str) -> str:
     return digest.hexdigest()
 
 
-def verification_context_sha256(payload: Mapping[str, Any]) -> str:
-    """Bind execution to final acceptance and authoritative Git scope facts.
+def verification_context_material(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the normalized material bound to a verification execution.
 
     Initial path guesses and pre-write authorization artifacts are deliberately not
     part of this digest.  Verification binds to the final actual diff, no-touch
-    boundary, baseline record, and post-execution change classification.
+    boundary, baseline record, post-execution change classification, and any
+    canonical execution subjects supplied by the Managed Workflow adapter.
     """
 
     criteria: list[dict[str, Any]] = []
@@ -80,6 +81,7 @@ def verification_context_sha256(payload: Mapping[str, Any]) -> str:
                         "status": str(raw.get("status") or ""),
                         "command_ids": list(raw.get("command_ids") or []),
                         "evidence_ids": list(raw.get("evidence_ids") or []),
+                        "subject_ids": list(raw.get("subject_ids") or []),
                         "waiver": (
                             dict(raw["waiver"])
                             if isinstance(raw.get("waiver"), Mapping)
@@ -95,32 +97,62 @@ def verification_context_sha256(payload: Mapping[str, Any]) -> str:
                         "status": "",
                         "command_ids": [],
                         "evidence_ids": [],
+                        "subject_ids": [],
                         "waiver": {},
                     }
                 )
-    return canonical_json_sha256(
-        {
-            "primary_goal": str(payload.get("primary_goal") or ""),
-            "acceptance_criteria": criteria,
-            "repository_root": str(payload.get("repository_root") or ""),
-            "scope_session_id": str(payload.get("scope_session_id") or ""),
-            "scope_contract_sha256": str(payload.get("scope_contract_sha256") or ""),
-            "baseline_head_sha": str(payload.get("baseline_head_sha") or ""),
-            "baseline_dirty_snapshot_hash": str(
-                payload.get("baseline_dirty_snapshot_hash") or ""
-            ),
-            "actual_diff_source": str(payload.get("actual_diff_source") or ""),
-            "task_diff_sha256": str(payload.get("task_diff_sha256") or ""),
-            "actual_changed_files": list(payload.get("actual_changed_files") or []),
-            "no_touch": list(payload.get("no_touch") or []),
-            "preexisting_dirty_files": list(
-                payload.get("preexisting_dirty_files") or []
-            ),
-            "change_scope_map": list(payload.get("change_scope_map") or []),
-            "renamed_files": list(payload.get("renamed_files") or []),
-            "case_sensitive": payload.get("case_sensitive", True),
-        }
-    )
+    return {
+        "primary_goal": str(payload.get("primary_goal") or ""),
+        "acceptance_criteria": criteria,
+        "verification_subjects": list(payload.get("verification_subjects") or []),
+        "verification_command_specs": list(
+            payload.get("verification_command_specs") or []
+        ),
+        "repository_root": str(payload.get("repository_root") or ""),
+        "scope_session_id": str(payload.get("scope_session_id") or ""),
+        "scope_contract_sha256": str(payload.get("scope_contract_sha256") or ""),
+        "baseline_head_sha": str(payload.get("baseline_head_sha") or ""),
+        "baseline_dirty_snapshot_hash": str(
+            payload.get("baseline_dirty_snapshot_hash") or ""
+        ),
+        "actual_diff_source": str(payload.get("actual_diff_source") or ""),
+        "task_diff_sha256": str(payload.get("task_diff_sha256") or ""),
+        "actual_changed_files": list(payload.get("actual_changed_files") or []),
+        "no_touch": list(payload.get("no_touch") or []),
+        "preexisting_dirty_files": list(
+            payload.get("preexisting_dirty_files") or []
+        ),
+        "change_scope_map": list(payload.get("change_scope_map") or []),
+        "renamed_files": list(payload.get("renamed_files") or []),
+        "case_sensitive": payload.get("case_sensitive", True),
+    }
+
+
+def verification_context_sha256(payload: Mapping[str, Any]) -> str:
+    """Hash normalized verification context material."""
+
+    return canonical_json_sha256(verification_context_material(payload))
+
+
+def command_spec_material(
+    *,
+    command_id: str,
+    command: Sequence[str],
+    cwd: Path | str,
+    evidence_id: str,
+    oracle: Mapping[str, Any] | None,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    """Return the exact deterministic command plan bound to its output."""
+
+    return {
+        "command_id": str(command_id),
+        "argv": list(command),
+        "cwd": str(Path(cwd).resolve(strict=True)),
+        "evidence_id": str(evidence_id),
+        "oracle": dict(oracle or {"type": "exit_code"}),
+        "timeout_seconds": float(timeout_seconds),
+    }
 
 
 def _sha256(value: Any, field: str) -> str:
@@ -313,6 +345,15 @@ def run_trusted_command(
         or not (0 < float(timeout_seconds) <= MAX_TIMEOUT_SECONDS)
     ):
         raise TrustedRunnerError("timeout_seconds must be positive and <= 3600")
+    command_spec = command_spec_material(
+        command_id=normalized_command_id,
+        command=argv,
+        cwd=resolved_cwd,
+        evidence_id=normalized_evidence_id,
+        oracle=oracle,
+        timeout_seconds=float(timeout_seconds),
+    )
+    command_spec_sha256 = canonical_json_sha256(command_spec)
 
     try:
         completed = bounded_subprocess.run_bounded(
@@ -379,6 +420,8 @@ def run_trusted_command(
                 if truncated and oracle_status == "pass" and oracle_type == "exit_code"
                 else []
             ),
+            "verification_context_sha256": context_sha256,
+            "command_spec_sha256": command_spec_sha256,
         },
         evidence={
             "id": normalized_evidence_id,
@@ -386,5 +429,7 @@ def run_trusted_command(
             "command_id": normalized_command_id,
             "reference": str(evidence_path),
             "sha256": evidence_sha256,
+            "verification_context_sha256": context_sha256,
+            "command_spec_sha256": command_spec_sha256,
         },
     )

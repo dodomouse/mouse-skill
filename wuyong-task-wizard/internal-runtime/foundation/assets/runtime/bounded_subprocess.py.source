@@ -281,6 +281,14 @@ def run_bounded(
         reader.join(timeout=reader_join_timeout)
     if reader.is_alive():
         raise BoundedSubprocessError("output reader did not terminate")
+    # The reader has observed EOF and released the BufferedReader lock. Close
+    # the parent handle now so repeated Managed verification cannot accumulate
+    # process pipe handles in the long-lived host.
+    if process.stdout is not None:
+        try:
+            process.stdout.close()
+        except OSError as exc:
+            raise BoundedSubprocessError("failed to close subprocess output") from exc
     if reader_errors:
         raise BoundedSubprocessError(
             f"output reader failed: {reader_errors[0]}"

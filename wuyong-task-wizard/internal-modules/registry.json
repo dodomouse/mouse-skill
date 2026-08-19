@@ -172,7 +172,7 @@
                     {
                         "module_id":  "wuyong-verification-gate",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "1.0",
+                        "version":  "1.2",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-verification-gate",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-verification-gate/module.capability.json",
@@ -196,7 +196,8 @@
                                           "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-provenance.schema.json",
                                           "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/task-scope-review.schema.json",
                                           "wuyong-task-wizard/internal-runtime/verification/verification-evidence.schema.json",
-                                          "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json"
+                                          "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json",
+                                          "wuyong-task-wizard/internal-runtime/verification/verification-result-receipt.schema.json"
                                       ],
                         "scripts":  [
                                         "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/selftest.py"

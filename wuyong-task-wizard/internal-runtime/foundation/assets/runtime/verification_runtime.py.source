@@ -652,6 +652,7 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             "independent_review_recommended",
             "independent_review_mandatory",
             "independent_review_evidence",
+            "verification_subjects",
         },
         "contract",
     )
@@ -667,7 +668,7 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             )
         _unknown_fields(
             criterion,
-            {"id", "criterion", "status", "command_ids", "evidence_ids"},
+            {"id", "criterion", "status", "command_ids", "evidence_ids", "subject_ids"},
             f"acceptance_criteria[{index}]",
         )
         if not all(key in criterion for key in ("id", "criterion", "status")):
@@ -684,7 +685,7 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
             raise VerificationRuntimeError(
                 f"acceptance_criteria[{index}] has invalid id, criterion, or status"
             )
-        for field in ("command_ids", "evidence_ids"):
+        for field in ("command_ids", "evidence_ids", "subject_ids"):
             value = criterion.get(field, [])
             if (
                 not isinstance(value, list)
@@ -742,12 +743,96 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
     claimed = contract.get("claimed_changed_files")
     if claimed is None:
         claimed = contract.get("changed_files") or []
+    raw_subjects = contract.get("verification_subjects") or []
+    if not isinstance(raw_subjects, list):
+        raise VerificationRuntimeError("verification_subjects must be an object array")
+    subjects: list[dict[str, Any]] = []
+    seen_work_units: set[tuple[str, str, str]] = set()
+    for index, raw_subject in enumerate(raw_subjects, start=1):
+        if not isinstance(raw_subject, Mapping):
+            raise VerificationRuntimeError(
+                f"verification_subjects[{index}] must be an object"
+            )
+        _unknown_fields(
+            raw_subject,
+            {"subject_id", "workflow_id", "run_id", "work_unit_id", "result_sha256", "artifacts"},
+            f"verification_subjects[{index}]",
+        )
+        required = ("workflow_id", "run_id", "work_unit_id", "result_sha256", "artifacts")
+        if not all(field in raw_subject for field in required):
+            raise VerificationRuntimeError(
+                f"verification_subjects[{index}] is missing required fields"
+            )
+        workflow_id = str(raw_subject["workflow_id"])
+        run_id = str(raw_subject["run_id"])
+        work_unit_id = str(raw_subject["work_unit_id"])
+        result_sha256 = str(raw_subject["result_sha256"]).lower()
+        if not all(value and len(value) <= 256 for value in (workflow_id, run_id, work_unit_id)):
+            raise VerificationRuntimeError(
+                f"verification_subjects[{index}] identity is invalid"
+            )
+        if len(result_sha256) != 64 or any(
+            character not in "0123456789abcdef" for character in result_sha256
+        ):
+            raise VerificationRuntimeError(
+                f"verification_subjects[{index}].result_sha256 is invalid"
+            )
+        identity = (workflow_id, run_id, work_unit_id)
+        if identity in seen_work_units:
+            raise VerificationRuntimeError("verification_subjects contains a duplicate WorkUnit")
+        seen_work_units.add(identity)
+        raw_artifacts = raw_subject["artifacts"]
+        if not isinstance(raw_artifacts, list):
+            raise VerificationRuntimeError(
+                f"verification_subjects[{index}].artifacts must be an object array"
+            )
+        artifacts: list[dict[str, str]] = []
+        seen_artifacts: set[str] = set()
+        for artifact_index, raw_artifact in enumerate(raw_artifacts, start=1):
+            if not isinstance(raw_artifact, Mapping) or set(raw_artifact) != {
+                "artifact_id", "sha256"
+            }:
+                raise VerificationRuntimeError(
+                    f"verification_subjects[{index}].artifacts[{artifact_index}] is invalid"
+                )
+            artifact_id = str(raw_artifact["artifact_id"])
+            artifact_sha256 = str(raw_artifact["sha256"]).lower()
+            if not artifact_id or len(artifact_id) > 256 or artifact_id in seen_artifacts:
+                raise VerificationRuntimeError(
+                    f"verification_subjects[{index}] has an invalid or duplicate Artifact"
+                )
+            if len(artifact_sha256) != 64 or any(
+                character not in "0123456789abcdef" for character in artifact_sha256
+            ):
+                raise VerificationRuntimeError(
+                    f"verification_subjects[{index}] Artifact digest is invalid"
+                )
+            seen_artifacts.add(artifact_id)
+            artifacts.append({"artifact_id": artifact_id, "sha256": artifact_sha256})
+        subject = {
+                "workflow_id": workflow_id,
+                "run_id": run_id,
+                "work_unit_id": work_unit_id,
+                "result_sha256": result_sha256,
+                "artifacts": sorted(artifacts, key=lambda item: item["artifact_id"]),
+        }
+        subject["subject_id"] = (
+            "managed-subject:"
+            + trusted_command_runner.canonical_json_sha256(subject)
+        )
+        if raw_subject.get("subject_id") not in {None, subject["subject_id"]}:
+            raise VerificationRuntimeError(
+                f"verification_subjects[{index}].subject_id does not match its canonical material"
+            )
+        subjects.append(subject)
+    subjects.sort(key=lambda item: (item["workflow_id"], item["run_id"], item["work_unit_id"]))
     payload = {
         "acceptance_criteria": [
             {
                 **deepcopy(dict(criterion)),
                 "command_ids": deepcopy(criterion.get("command_ids") or []),
                 "evidence_ids": deepcopy(criterion.get("evidence_ids") or []),
+                "subject_ids": deepcopy(criterion.get("subject_ids") or []),
             }
             for criterion in criteria
         ],
@@ -767,7 +852,21 @@ def _gate_payload(contract: Mapping[str, Any]) -> dict[str, Any]:
         "independent_review_recommended": independent_review_recommended,
         "independent_review_mandatory": independent_review_mandatory,
         "independent_review_evidence": deepcopy(review_evidence or {}),
+        "verification_subjects": subjects,
     }
+    subject_ids = {item["subject_id"] for item in subjects}
+    for criterion in payload["acceptance_criteria"]:
+        if len(subjects) == 1 and not criterion["subject_ids"]:
+            criterion["subject_ids"] = sorted(subject_ids)
+        elif len(subjects) > 1 and not criterion["subject_ids"]:
+            raise VerificationRuntimeError(
+                "each criterion must select verification subjects when more than one exists"
+            )
+        unknown = set(criterion["subject_ids"]) - subject_ids
+        if unknown:
+            raise VerificationRuntimeError(
+                "acceptance criterion references an unknown verification subject"
+            )
     return payload
 
 def _mark_temporary_evidence_cleaned(result: dict[str, Any]) -> None:
@@ -1173,19 +1272,35 @@ def _execute(
                 "task_diff_fingerprint_required",
                 pre_audit,
             )
+    execution_specs = [
+        {
+            **spec,
+            "argv": _validate_verification_argv(
+                spec["argv"], cwd, repository_root
+            ),
+        }
+        for spec in specs
+    ]
+    payload["verification_command_specs"] = [
+        trusted_command_runner.command_spec_material(
+            command_id=spec["id"],
+            command=spec["argv"],
+            cwd=cwd,
+            evidence_id=spec["evidence_id"],
+            oracle=spec["oracle"],
+            timeout_seconds=spec["timeout_seconds"],
+        )
+        for spec in execution_specs
+    ]
+
     def execute_verification_pass(context_sha256: str) -> None:
         command_results: list[dict[str, Any]] = []
         evidence_items: list[dict[str, Any]] = []
-        for spec in specs:
-            safe_argv = _validate_verification_argv(
-                spec["argv"],
-                cwd,
-                repository_root,
-            )
+        for spec in execution_specs:
             run = gate.trusted_runner.run_trusted_command(
                 verification_context_sha256_value=context_sha256,
                 command_id=spec["id"],
-                command=safe_argv,
+                command=spec["argv"],
                 cwd=cwd,
                 evidence_root=evidence_root,
                 evidence_id=spec["evidence_id"],
@@ -1199,16 +1314,18 @@ def _execute(
         payload["command_results"] = command_results
         payload["evidence"] = evidence_items
 
-    execute_verification_pass(_verification_context_sha256(payload))
-    verification_scope_unstable = False
-    all_command_ids = [spec["id"] for spec in specs]
-    all_evidence_ids = [spec["evidence_id"] for spec in specs]
+    all_command_ids = [spec["id"] for spec in execution_specs]
+    all_evidence_ids = [spec["evidence_id"] for spec in execution_specs]
     for criterion in payload["acceptance_criteria"]:
         if not criterion.get("command_ids"):
             criterion["command_ids"] = list(all_command_ids)
         if not criterion.get("evidence_ids"):
             criterion["evidence_ids"] = list(all_evidence_ids)
     payload["acceptance_mapping_source"] = "post_execution_generated"
+    # Finalize the deterministic acceptance mapping before command execution so
+    # command evidence and the eventual Gate result share one context digest.
+    execute_verification_pass(_verification_context_sha256(payload))
+    verification_scope_unstable = False
     if session_id:
         post_audit = audit_scope("post_verification")
         pre_files = list((pre_audit or {}).get("actual_changed_files") or [])

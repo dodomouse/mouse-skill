@@ -184,12 +184,16 @@ contract 与 work-unit path 只接受仓库相对 POSIX 路径。state 更新锁
 read 摄取；assignment/result 显式状态迁移禁止 terminal 后重开或覆盖，`partial` 只允许同一
 identity 继续推进到一个最终结果，仍不具完成权。
 
-需要持久工程决策轨迹时，Workflow Runtime 在同一 active lease 和 expected revision 下按需调用
-`internal-runtime/decision-graph`。模型只提交 Decision candidate、公开的
+需要持久工程决策轨迹时，Wizard/host 只在 admitted Managed Workflow 出现实质工程 Decision 后，
+于 canonical owner mutation 提交且释放锁后按需调用 `internal-runtime/decision-graph` 的 managed
+adapter；没有实质 Decision 时不创建图文件。模型只提交 Decision candidate、公开的
 `rationale_summary`、结构化 `outcome` 与真实 basis references；确定性 runtime 生成稳定 ID、拒绝
 思维过程字段、校验固定节点/关系矩阵与因果环，并把 canonical record/projection 路径加入既有
 `artifact_links`。它不复制 work-unit/assignment/worker/verification 状态，也不新增任务或 Decision
-生命周期。
+生命周期。Runtime 不反向导入 adapter，也不从 assignment/result/reconciliation 的状态锁内回调图
+写入；Artifact 与 Verification 关系只在各自 canonical owner 提交后增量同步。Managed adapter 先从
+canonical WorkUnit result 与 Provenance manifest 派生 Gate 验证执行对象；只有 Gate 自有的上下文与
+单项验收收据可建立 `VERIFIED_BY`，单项验收状态与整体完成状态保持分离。
 
 ```text
 canonical owners

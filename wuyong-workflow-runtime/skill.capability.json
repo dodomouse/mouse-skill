@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-17T11:57:59Z",
+    "last_synced_at": "2026-08-19T12:56:46Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,7 +40,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:5b5c13974b957d9d5f878b89fe13299bc91286163c4e5d13ff2f022427f54c3d",
+      "aggregate": "sha256:4f6e21b6f291105750afdf5dda7f1f65049a6d22a3c027e5dbb3b1d8d598e98a",
       "algorithm": "sha256",
       "files": {
         "wuyong-workflow-runtime/README.md": "sha256:a1fad67a663de1a91c8f2cef4c304610384ef407eb9a08724ad587a7e1a56e3c",
@@ -49,7 +49,7 @@
         "wuyong-workflow-runtime/references/autonomous-recovery-v2.md": "sha256:3c838b44c071a8ed671bd73399c7d1639b76b7981e78fb360dac5985f1bba25c",
         "wuyong-workflow-runtime/references/runner-contract.md": "sha256:942b96d656f1c2eb95a47646b92f2110204575381ba7d3b80d015990c7b4aa73",
         "wuyong-workflow-runtime/references/runtime-contract.md": "sha256:6a1f2d47b68f21917ec4a1f2680dec9ed3ea12d7d790bef7d968286bdd98649f",
-        "wuyong-workflow-runtime/references/wizard-integration.md": "sha256:587ed39c2f63c3cbb69a39d471f8faa3be2560fabfcc8534bcb9a2efbf9afba1",
+        "wuyong-workflow-runtime/references/wizard-integration.md": "sha256:ead83e8447550d2097cbf50cacbc3fa63795823a316a7e9390f06f290217849a",
         "wuyong-workflow-runtime/scripts/auto_agent_driver.py": "sha256:4aaeb2b5f2bb2fc65367a624f9df3fdfbafc7a7505cb0898a3119ebc54cb7258",
         "wuyong-workflow-runtime/scripts/auto_agent_driver.py.source": "sha256:4aaeb2b5f2bb2fc65367a624f9df3fdfbafc7a7505cb0898a3119ebc54cb7258",
         "wuyong-workflow-runtime/scripts/autonomous_host_runner.py": "sha256:e6442fd69bdc5feb9a1330e478f73e16913747a617318e7c6e27ecbbcdfa30e4",

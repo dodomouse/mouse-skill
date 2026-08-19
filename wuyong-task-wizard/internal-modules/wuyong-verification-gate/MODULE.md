@@ -29,6 +29,12 @@ description: 内部确定性验证门禁：执行真实项目验证，并把 Acc
 - 调用方 JSON 中的 `independent`、`relationship` 或完整 serialized provenance 均不拥有 authority，不能使 Review 通过。
 - 普通 Direct Execution 不因本 Module 创建 runtime、context、artifact 或 task id。
 
+## Managed Workflow 结果收据
+
+Verification Gate 拥有 Managed Workflow 验证结果收据的字段合同、摘要绑定和可重放校验。唯一字段事实源是 `../../internal-runtime/verification/verification-result-receipt.schema.json`；本说明不复制该合同。
+
+只有已准入的 Managed Workflow 在保留命令证据时才能持久化结果收据。Managed Decision Graph 适配器调用 Verification Gate owner API 生成并校验公开结果投影，通过安全 I/O 写入当前 workflow 的固定收据目录，再借 Workflow Runtime 的修订号 CAS 把根内链接附加到既有 `artifact_links`。适配器和 Workflow Runtime 都不能修改或升级验收项状态与整体完成状态；普通 Direct Execution 不读取或写入结果收据。
+
 ## 高风险独立 Review
 
 以下变更需要 fresh-minimal 独立 Review：public API、protocol、persistence format、security、authentication、authorization、concurrency、resource lifecycle、state machine、data migration、broad cross-module refactor、release/merge readiness，以及用户明确要求的 Review。

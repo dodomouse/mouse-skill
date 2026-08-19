@@ -45,6 +45,7 @@
         "canonical_id": {"type": "string", "minLength": 1, "maxLength": 256},
         "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "status": {"enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]},
+        "completion_status": {"enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]},
         "ref_kind": {"type": "string", "minLength": 1, "maxLength": 64}
       }
     },
@@ -114,7 +115,12 @@
           },
           "else": {
             "properties": {
-              "canonical_ref": {"not": {"required": ["status"]}}
+              "canonical_ref": {
+                "allOf": [
+                  {"not": {"required": ["status"]}},
+                  {"not": {"required": ["completion_status"]}}
+                ]
+              }
             }
           }
         }

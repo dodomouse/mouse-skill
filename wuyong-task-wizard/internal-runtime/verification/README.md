@@ -35,6 +35,8 @@ python foundationctl.py \
 
 `artifact_root` 必须解析到 `<repository_root>/codex_artifact` 内，`evidence_root` 必须继续位于该 `artifact_root` 内；execution contract 不能授权外置 Evidence 路径。`timeout_seconds` 必须为有限正数且不超过 3600 秒。每次运行使用绑定 verification context、command id 和唯一 run nonce 的 exclusive-create 文件名，不覆盖历史 evidence。
 
+已准入的 Managed Workflow 可在保留原始 evidence 后持久化 Verification Gate 拥有的不可变结果收据。Managed Decision Graph 适配器调用 Gate owner API 生成并校验公开结果投影，通过安全 I/O 写入当前 workflow/run 的固定 `verification-results/` 目录，再借 Workflow Runtime 的修订号 CAS 附加根内 `artifact_links`。后续显式同步会扫描这个有界目录，因此即使收据写入后链接或图提交中断，也能重新校验并补齐；Direct Execution 不加载或写入该收据。
+
 核心约束：
 
 - 完成状态只能是 `pass | partial | blocked | unverified | waived_by_user`。
@@ -59,3 +61,4 @@ python foundationctl.py \
 - `verification-execution-contract-template.json`：生产入口模板。
 - `verification-evidence.schema.json`：runner 生成的 evidence 数据合同。
 - `verification-evidence-template.json`：空的持久化结果模板。
+- `verification-result-receipt.schema.json`：Managed Workflow 中 Verification Gate 结果收据的唯一字段合同。

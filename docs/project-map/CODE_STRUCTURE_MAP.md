@@ -107,11 +107,13 @@ domain adapter 通过 path-anchored loader 消费它；该目录不是 public Sk
 手工维护的 deployed mirror。Evidence 分离跨 revision 稳定的 source identity 与具体 observation
 identity；GraphChangeSet 可显式 `add_evidence`，并要求 node 删除同时声明 incident edge 删除。
 
-`decision-graph/` 是 Graph IR 的 task-domain adapter（任务领域适配器）：它拥有不可变工程 Decision
+`decision-graph/` 是 Graph IR 的 task-domain adapter（任务领域适配器）：`decision_graph.py` 拥有不可变工程 Decision
 记录、固定关系语义、完整性校验、双向因果查询、先例候选、影响分析和可重建投影，但不注册为
 Skill 或 Module。节点只保存各 canonical owner 的规范引用；Action 与 Outcome 在 v1 不建立独立
 节点，前者没有现成稳定 `action_id`，后者仍由 WorkUnit result 与 Verification 结果拥有；先例结果只
-聚合计划选择、规范引用与原样验证结果。字段级合同、
+聚合计划选择、规范引用与原样验证结果。`managed_integration.py` 是 Wizard/host 的 post-commit
+组合 adapter：canonical owner 先提交并释放锁，它再派生 workflow/run 作用域身份、验证引用闭包并
+批量写图；Runtime 不反向导入它。字段级合同、
 CLI、经过实际渲染检查的架构图和边界说明见
 [`internal-runtime/decision-graph/README.md`](../../wuyong-task-wizard/internal-runtime/decision-graph/README.md)。
 
@@ -191,7 +193,10 @@ canonical workflow state：
 ```text
 <IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json
 <IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json.update.lock
+<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/verification-results/<receipt_sha256>.json
 ```
+
+Workflow Runtime 持有 workflow state、更新锁与收据链接；Verification Gate 持有结果收据的字段合同、摘要和验收结论；Managed Decision Graph adapter 安全写入固定收据路径，并通过 Runtime 的修订号 CAS 附加链接。
 
 按需 Decision Graph 记录与投影：
 

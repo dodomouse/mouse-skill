@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.local/schemas/verification-result-receipt.schema.json",
+  "title": "Wizard Verification Result Receipt",
+  "description": "Immutable owner projection of a retained Managed Workflow Verification Gate result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "gate_result",
+    "gate_result_sha256",
+    "receipt_sha256"
+  ],
+  "properties": {
+    "schema_version": {"const": "wuyong-verification-result-receipt/v1"},
+    "gate_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verification_context_sha256",
+        "verification_context_receipt",
+        "completion_decision",
+        "verification_status",
+        "acceptance_mapping_source",
+        "acceptance_matrix",
+        "command_results",
+        "accepted_evidence",
+        "evidence_lifecycle"
+      ],
+      "properties": {
+        "verification_context_sha256": {"$ref": "#/$defs/sha256"},
+        "verification_context_receipt": {"$ref": "#/$defs/context_receipt"},
+        "completion_decision": {"$ref": "#/$defs/final_status"},
+        "verification_status": {"$ref": "#/$defs/final_status"},
+        "acceptance_mapping_source": {"const": "post_execution_generated"},
+        "acceptance_matrix": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/acceptance_row"}
+        },
+        "command_results": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/command_result"}
+        },
+        "accepted_evidence": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/accepted_evidence"}
+        },
+        "evidence_lifecycle": {"const": "retained"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"completion_decision": {"const": "pass"}}},
+          "then": {"properties": {"verification_status": {"const": "pass"}}}
+        },
+        {
+          "if": {"properties": {"completion_decision": {"const": "partial"}}},
+          "then": {"properties": {"verification_status": {"const": "partial"}}}
+        },
+        {
+          "if": {"properties": {"completion_decision": {"const": "blocked"}}},
+          "then": {"properties": {"verification_status": {"const": "blocked"}}}
+        },
+        {
+          "if": {"properties": {"completion_decision": {"const": "unverified"}}},
+          "then": {"properties": {"verification_status": {"const": "unverified"}}}
+        },
+        {
+          "if": {"properties": {"completion_decision": {"const": "waived_by_user"}}},
+          "then": {"properties": {"verification_status": {"const": "waived_by_user"}}}
+        }
+      ]
+    },
+    "gate_result_sha256": {"$ref": "#/$defs/sha256"},
+    "receipt_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "final_status": {
+      "enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]
+    },
+    "context_receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "material",
+        "preexisting_ignored_files",
+        "verification_context_sha256",
+        "gate_input",
+        "gate_input_sha256",
+        "receipt_sha256"
+      ],
+      "properties": {
+        "schema_version": {"const": "wuyong-verification-context-receipt/v1"},
+        "material": {"type": "object"},
+        "preexisting_ignored_files": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "verification_context_sha256": {"$ref": "#/$defs/sha256"},
+        "gate_input": {"type": "object"},
+        "gate_input_sha256": {"$ref": "#/$defs/sha256"},
+        "receipt_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "acceptance_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "criterion",
+        "status",
+        "command_ids",
+        "evidence_ids",
+        "subject_ids"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "criterion": {"type": "string", "minLength": 1},
+        "status": {"$ref": "#/$defs/final_status"},
+        "command_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "subject_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^managed-subject:[0-9a-f]{64}$"}
+        },
+        "waiver": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scope", "reason", "authorized_by"],
+          "properties": {
+            "scope": {"type": "string", "minLength": 1},
+            "reason": {"type": "string", "minLength": 1},
+            "authorized_by": {"const": "user"}
+          }
+        }
+      }
+    },
+    "command_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command_id",
+        "command",
+        "returncode",
+        "output_captured",
+        "output_truncated",
+        "output_encoding",
+        "oracle_status",
+        "oracle_type",
+        "result"
+      ],
+      "properties": {
+        "command_id": {"type": "string", "minLength": 1},
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "returncode": {"type": "integer"},
+        "output_captured": {"type": "boolean"},
+        "output_truncated": {"type": "boolean"},
+        "output_encoding": {"type": "string", "minLength": 1},
+        "oracle_status": {"enum": ["pass", "fail", "unverified"]},
+        "oracle_type": {"enum": ["exit_code", "output_contains", "json_equals"]},
+        "result": {"enum": ["pass", "partial", "unverified"]},
+        "warnings": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "reasons": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "accepted_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_id",
+        "source_type",
+        "command_id",
+        "reference",
+        "sha256",
+        "valid"
+      ],
+      "properties": {
+        "evidence_id": {"type": "string", "minLength": 1},
+        "source_type": {"const": "command_output"},
+        "command_id": {"type": "string", "minLength": 1},
+        "reference": {"type": "string", "minLength": 1},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "valid": {"const": true}
+      }
+    }
+  }
+}

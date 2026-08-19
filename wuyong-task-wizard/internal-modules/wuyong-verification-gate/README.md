@@ -9,6 +9,7 @@ Task Scope review consumes canonical Scope audit fields `actual_changed_files`, 
 - 项目命令与 source/test 发现：`../../internal-runtime/test-evidence/`
 - 命令执行与 oracle：`../../internal-runtime/foundation/assets/runtime/`
 - Verification schema：`../../internal-runtime/verification/`
+- Managed Workflow 结果收据 schema：`../../internal-runtime/verification/verification-result-receipt.schema.json`
 - 固定 Git Diff 与 Task/Scope Review：`scripts/`
 - 独立 Review provenance schema：`templates/independent-review-provenance.schema.json`
 - 独立 Review provenance validator：`scripts/independent_review_provenance.py`
@@ -21,5 +22,7 @@ Task Scope review consumes canonical Scope audit fields `actual_changed_files`, 
 高风险 policy trigger 是 review 建议信号。宿主支持真实 subagent 时使用 fresh reviewer；不支持时使用实施者 self review、targeted tests 和 residual-risk note。只有当前用户明确要求独立 reviewer 验收时，缺少最终 Diff 上的结构化 fresh-review evidence 才是硬完成条件。
 
 Verification 仍保留 evidence 路径边界、SHA-256、symlink/reparse 检查、命令 argv/timeout 和 secret redaction；这些是确定性证据保护，不是用户确认。
+
+Managed Workflow 需要跨会话恢复验证关系时，Managed Decision Graph 适配器调用 Verification Gate owner API 生成并校验可重放的不可变结果收据，再通过安全 I/O 将其写入当前 workflow 的固定目录。该收据由 Verification Gate 拥有并按独立 schema 校验，只保存 owner 定义的公开结果投影；适配器借 Workflow Runtime 的修订号 CAS 附加根内 `artifact_links`，并在后续显式同步时安全发现、重放和引用收据，不复制或升级验收项状态或整体完成状态。普通 Direct Execution 不生成该收据。
 
 `independent-review-provenance.schema.json` 只约束普通结构化 review evidence；不存在第二个 completion authority。

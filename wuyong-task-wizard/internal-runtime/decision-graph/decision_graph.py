@@ -162,6 +162,7 @@ _REPOSITORY_ROOT = _TASK_WIZARD_ROOT.parent
 _GRAPH_IR: Any | None = None
 _SECURE_IO: Any | None = None
 _WORKFLOW_RUNTIME: Any | None = None
+_MANAGED_INTEGRATION: Any | None = None
 
 
 def graph_ir() -> Any:
@@ -196,6 +197,79 @@ def workflow_runtime() -> Any:
             _REPOSITORY_ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_orchestrator.py",
         )
     return _WORKFLOW_RUNTIME
+
+
+def managed_integration() -> Any:
+    global _MANAGED_INTEGRATION
+    if _MANAGED_INTEGRATION is None:
+        _MANAGED_INTEGRATION = _load_module(
+            "wuyong_decision_graph_managed_integration",
+            _PACKAGE_ROOT / "managed_integration.py",
+        )
+    return _MANAGED_INTEGRATION
+
+
+def managed_task_ref(workflow_state: Mapping[str, Any]) -> dict[str, Any]:
+    return managed_integration().managed_task_ref(
+        sys.modules[__name__], workflow_state
+    )
+
+
+def managed_work_unit_ref(
+    workflow_state: Mapping[str, Any], work_unit_id: str
+) -> dict[str, Any]:
+    return managed_integration().managed_work_unit_ref(
+        sys.modules[__name__], workflow_state, work_unit_id
+    )
+
+
+def activate_managed_decision_trace(
+    workflow_state_path: str | os.PathLike[str], **kwargs: Any
+) -> dict[str, Any]:
+    return managed_integration().activate_managed_decision_trace(
+        sys.modules[__name__], workflow_state_path, **kwargs
+    )
+
+
+def capture_managed_decision(
+    workflow_state_path: str | os.PathLike[str], **kwargs: Any
+) -> dict[str, Any]:
+    return managed_integration().capture_managed_decision(
+        sys.modules[__name__], workflow_state_path, **kwargs
+    )
+
+
+def sync_managed_decision_graph(
+    workflow_state_path: str | os.PathLike[str], **kwargs: Any
+) -> dict[str, Any]:
+    return managed_integration().sync_managed_decision_graph(
+        sys.modules[__name__], workflow_state_path, **kwargs
+    )
+
+
+def build_managed_verification_subjects(
+    workflow_state_path: str | os.PathLike[str], **kwargs: Any
+) -> list[dict[str, Any]]:
+    return managed_integration().build_managed_verification_subjects(
+        sys.modules[__name__], workflow_state_path, **kwargs
+    )
+
+
+def validate_managed_graph(
+    workflow_state_path: str | os.PathLike[str], **kwargs: Any
+) -> dict[str, Any]:
+    return managed_integration().validate_managed_graph(
+        sys.modules[__name__], workflow_state_path, **kwargs
+    )
+
+
+def validate_canonical_closure(
+    store: Mapping[str, Any],
+    indexes: Mapping[str, Mapping[str, Mapping[str, Any]]],
+) -> list[dict[str, str]]:
+    return managed_integration().validate_canonical_closure(
+        sys.modules[__name__], store, indexes
+    )
 
 
 def canonical_json(value: Any) -> str:
@@ -320,7 +394,9 @@ def validate_canonical_ref(node_type: str, value: Any) -> dict[str, Any]:
         raise DecisionGraphError(f"unknown node type: {node_type}")
     if not isinstance(value, Mapping):
         raise DecisionGraphError(f"{node_type} canonical_ref must be an object")
-    allowed = {"owner", "canonical_id", "sha256", "status", "ref_kind"}
+    allowed = {
+        "owner", "canonical_id", "sha256", "status", "completion_status", "ref_kind"
+    }
     _require_exact_fields(value, {"owner", "canonical_id"}, allowed, f"{node_type}.canonical_ref")
     result = deepcopy(dict(value))
     if result["owner"] != CANONICAL_OWNER[node_type]:
@@ -338,6 +414,14 @@ def validate_canonical_ref(node_type: str, value: Any) -> dict[str, Any]:
         not isinstance(status, str) or status not in VERIFICATION_RESULTS
     ):
         raise DecisionGraphError(f"{node_type}.canonical_ref.status is invalid")
+    completion_status = result.get("completion_status")
+    if completion_status is not None and (
+        not isinstance(completion_status, str)
+        or completion_status not in VERIFICATION_RESULTS
+    ):
+        raise DecisionGraphError(
+            f"{node_type}.canonical_ref.completion_status is invalid"
+        )
     ref_kind = result.get("ref_kind")
     if ref_kind is not None and (
         not isinstance(ref_kind, str) or not ref_kind or len(ref_kind) > 64
@@ -350,8 +434,10 @@ def validate_canonical_ref(node_type: str, value: Any) -> dict[str, Any]:
             raise DecisionGraphError(
                 "Verification canonical_ref requires an exact acceptance-criterion status"
             )
-    elif status is not None:
-        raise DecisionGraphError(f"only Verification canonical_ref may contain status")
+    elif status is not None or completion_status is not None:
+        raise DecisionGraphError(
+            "only Verification canonical_ref may contain verification statuses"
+        )
     return result
 
 
@@ -1435,13 +1521,19 @@ def find_precedents(
             key=lambda item: (item["owner"], item["canonical_id"], item.get("sha256", "")),
         )
         if verification_result and not any(
-            item.get("status") == verification_result for item in verification_refs
+            item.get("completion_status", item.get("status")) == verification_result
+            for item in verification_refs
         ):
             continue
         validity = current_validity(store, decision_id)
         basis_ref_values = [deepcopy(item["canonical_ref"]) for item in basis_records]
         planned_outcome = deepcopy(decision["outcome"])
-        verification_results = sorted({item["status"] for item in verification_refs})
+        verification_results = sorted(
+            {
+                item.get("completion_status", item["status"])
+                for item in verification_refs
+            }
+        )
         results.append(
             {
                 "decision_id": decision_id,
@@ -1515,11 +1607,31 @@ def build_canonical_indexes(
     indexes: dict[str, dict[str, dict[str, Any]]] = {}
     if workflow_state is not None:
         work_units = workflow_state.get("work_units", [])
-        indexes["WorkUnit"] = {
-            str(item["work_unit_id"]): {}
-            for item in work_units
-            if isinstance(item, Mapping) and item.get("work_unit_id")
-        }
+        if workflow_state.get("workflow_id") and workflow_state.get("run_id"):
+            task_reference = managed_task_ref(workflow_state)
+            indexes["Task"] = {
+                task_reference["canonical_id"]: {
+                    "ref_kind": task_reference["ref_kind"]
+                }
+            }
+            indexes["WorkUnit"] = {}
+            for item in work_units:
+                if not isinstance(item, Mapping) or not item.get("work_unit_id"):
+                    continue
+                reference = managed_work_unit_ref(
+                    workflow_state, str(item["work_unit_id"])
+                )
+                indexes["WorkUnit"][reference["canonical_id"]] = {
+                    "ref_kind": reference["ref_kind"]
+                }
+        else:
+            # Preserve the Phase 1 pure-helper input used by existing callers;
+            # Managed capture never uses these unscoped identities.
+            indexes["WorkUnit"] = {
+                str(item["work_unit_id"]): {}
+                for item in work_units
+                if isinstance(item, Mapping) and item.get("work_unit_id")
+            }
     if business_map is not None:
         indexes["Claim"] = {
             str(item["claim_id"]): {}
@@ -1582,7 +1694,7 @@ def validate_canonical_references(
                 {"code": "canonical_ref_missing", "node_id": node_id, "node_type": node_type}
             )
             continue
-        for field in ("sha256", "status", "ref_kind"):
+        for field in ("sha256", "status", "completion_status", "ref_kind"):
             if field in reference and authoritative.get(field) != reference[field]:
                 issues.append(
                     {
@@ -1807,12 +1919,14 @@ def managed_repository(
     return repository, state
 
 
-def mutate_managed_graph(
+def _mutate_managed_graph(
     workflow_state_path: str | os.PathLike[str],
     *,
     expected_revision: int,
     created_at: str,
     mutation: Callable[[dict[str, Any]], tuple[dict[str, Any], Any]],
+    additional_artifact_links: Sequence[str] = (),
+    prepare_artifact_links: Callable[[Mapping[str, Any]], Sequence[str]] | None = None,
 ) -> dict[str, Any]:
     runtime = workflow_runtime()
     state_path = Path(workflow_state_path)
@@ -1836,7 +1950,11 @@ def mutate_managed_graph(
                 "workflow_id": state["workflow_id"], "run_id": state["run_id"]
             }:
                 raise DecisionGraphError("Decision Graph store is bound to another workflow")
-        except (FileNotFoundError, secure_io().SecureControlFileError):
+        except (FileNotFoundError, secure_io().SecureControlFileError) as exc:
+            if isinstance(exc, secure_io().SecureControlFileError) and not isinstance(
+                exc.__cause__, FileNotFoundError
+            ):
+                raise
             create = True
             expected_store_digest = None
             current = empty_store(
@@ -1845,11 +1963,50 @@ def mutate_managed_graph(
                 created_at=created_at,
             )
         updated, mutation_result = mutation(current)
+        links = set(runtime.string_list(state.get("artifact_links")))
+        required_links = {str(repository.store_path), str(repository.projection_path)}
+        prepared_links = (
+            prepare_artifact_links(state) if prepare_artifact_links is not None else ()
+        )
+        for raw_link in (*additional_artifact_links, *prepared_links):
+            link = str(raw_link)
+            try:
+                runtime.local_artifact_path(link, Path(str(state["runtime_root"])))
+            except ValueError as exc:
+                raise DecisionGraphError(
+                    f"Decision Graph additional artifact link is out of bounds: {link}"
+                ) from exc
+            required_links.add(link)
+        graph_changed = updated["store_digest"] != current["store_digest"] or create
+        projection_valid = False
+        if not graph_changed:
+            try:
+                repository.load_projection(updated, rebuild_if_needed=False)
+                projection_valid = True
+            except (DecisionGraphError, FileNotFoundError, secure_io().SecureControlFileError):
+                projection_valid = False
+        if not graph_changed and projection_valid and required_links.issubset(links):
+            return {
+                "status": "unchanged",
+                "workflow_revision": expected_revision,
+                "store_revision": updated["revision"],
+                "store_digest": updated["store_digest"],
+                "result": mutation_result,
+                "persistence": {"status": "already_synchronized"},
+            }
         commit = repository.commit(
             updated, create=create, expected_store_digest=expected_store_digest
         )
-        links = set(runtime.string_list(state.get("artifact_links")))
-        links.update({str(repository.store_path), str(repository.projection_path)})
+        links.update(required_links)
+        if not graph_changed and links == set(runtime.string_list(state.get("artifact_links"))):
+            return {
+                "status": "recorded" if graph_changed else "unchanged",
+                "workflow_revision": expected_revision,
+                "store_revision": updated["revision"],
+                "store_digest": updated["store_digest"],
+                "result": mutation_result,
+                "persistence": commit,
+            }
         state["artifact_links"] = sorted(links)
         runtime.save_state(state_path, state, expected_revision=expected_revision)
         return {
@@ -1900,11 +2057,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    for name in ("register-node", "record-decision"):
-        command = commands.add_parser(name)
-        command.add_argument("--workflow-state", required=True)
-        command.add_argument("--expected-revision", required=True, type=int)
-        command.add_argument("--input", required=True)
+    register = commands.add_parser("register-node")
+    register.add_argument("--workflow-state", required=True)
+    register.add_argument("--expected-revision", required=True, type=int)
+    register.add_argument("--input", required=True)
+
+    capture = commands.add_parser("record-decision")
+    capture.add_argument("--workflow-state", required=True)
+    capture.add_argument("--expected-revision", required=True, type=int)
+    capture.add_argument("--input", required=True)
+
+    synchronize = commands.add_parser("sync")
+    synchronize.add_argument("--workflow-state", required=True)
+    synchronize.add_argument("--expected-revision", required=True, type=int)
+    synchronize.add_argument("--input", required=True)
 
     link = commands.add_parser("link")
     link.add_argument("--workflow-state", required=True)
@@ -1954,6 +2120,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     validate = commands.add_parser("validate")
     validate.add_argument("--workflow-state", required=True)
+    validate.add_argument("--input", default="")
 
     rebuild = commands.add_parser("rebuild")
     rebuild.add_argument("--workflow-state", required=True)
@@ -1988,10 +2155,55 @@ def _record_decision_from_input(
     )
 
 
+CANONICAL_INPUT_FIELDS = frozenset(
+    {
+        "business_map_root",
+        "policy_decisions",
+        "artifact_manifest_paths",
+        "verification_results",
+    }
+)
+
+
+def _managed_capture_input(value: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    canonical = {
+        key: deepcopy(value[key]) for key in CANONICAL_INPUT_FIELDS if key in value
+    }
+    candidate = {
+        key: deepcopy(item)
+        for key, item in value.items()
+        if key not in CANONICAL_INPUT_FIELDS
+    }
+    return candidate, canonical
+
+
+def _managed_sync_input(value: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+    allowed = {
+        "created_at",
+        "business_map_root",
+        "policy_decisions",
+        "verification_bindings",
+    }
+    _require_exact_fields(
+        value, {"created_at"}, allowed, "Decision Graph sync input"
+    )
+    created_at = str(value["created_at"])
+    _parse_timestamp(created_at, "sync.created_at")
+    return created_at, {
+        key: deepcopy(value[key])
+        for key in allowed - {"created_at"}
+        if key in value
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.command in {"register-node", "record-decision"}:
+        if args.command in {"register-node", "link"}:
+            raise DecisionGraphError(
+                f"{args.command} is a low-level library/selftest primitive and cannot mutate Managed Workflow storage"
+            )
+        if args.command in {"record-decision", "sync"}:
             _, workflow_state = managed_repository(args.workflow_state, require_active=True)
             value = _read_json_argument(
                 args.input,
@@ -1999,44 +2211,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                 allowed_root=workflow_state["implementation_root"],
             )
             created_at = str(value.get("created_at", ""))
-            if args.command == "register-node":
-                _require_exact_fields(
-                    value,
-                    {"node_type", "canonical_ref", "created_at"},
-                    {"node_type", "canonical_ref", "created_at"},
-                    "register-node input",
-                )
-                mutation = lambda store: register_node(
-                    store,
-                    node_type=value["node_type"],
-                    canonical_ref=value["canonical_ref"],
-                    created_at=value["created_at"],
+            if args.command == "record-decision":
+                candidate, canonical = _managed_capture_input(value)
+                result = activate_managed_decision_trace(
+                    args.workflow_state,
+                    material_decision=True,
+                    expected_revision=args.expected_revision,
+                    candidate=candidate,
+                    **canonical,
                 )
             else:
-                mutation = lambda store: _record_decision_from_input(store, value)
-            result = mutate_managed_graph(
-                args.workflow_state,
-                expected_revision=args.expected_revision,
-                created_at=created_at,
-                mutation=mutation,
-            )
-        elif args.command == "link":
-            metadata = {"reason_summary": args.reason_summary} if args.reason_summary else {}
-            result = mutate_managed_graph(
-                args.workflow_state,
-                expected_revision=args.expected_revision,
-                created_at=args.created_at,
-                mutation=lambda store: add_relationship(
-                    store,
-                    edge_type=args.edge_type,
-                    source_id=args.source_id,
-                    target_id=args.target_id,
-                    created_at=args.created_at,
-                    metadata=metadata,
-                ),
-            )
+                created_at, canonical = _managed_sync_input(value)
+                result = sync_managed_decision_graph(
+                    args.workflow_state,
+                    expected_revision=args.expected_revision,
+                    created_at=created_at,
+                    **canonical,
+                )
         elif args.command == "invalidate":
-            result = mutate_managed_graph(
+            result = _mutate_managed_graph(
                 args.workflow_state,
                 expected_revision=args.expected_revision,
                 created_at=args.created_at,
@@ -2081,14 +2274,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             _, store = _load_managed_store(args.workflow_state)
             result = analyze_impact(store, args.node_id, max_depth=args.max_depth, as_of=args.as_of)
         elif args.command == "validate":
-            repository, store = _load_managed_store(args.workflow_state)
-            projection = repository.load_projection(store, rebuild_if_needed=False)
-            validate_projection(projection, store)
-            result = {
-                "status": "valid",
-                "store_digest": store["store_digest"],
-                "projection_digest": projection["projection_digest"],
-            }
+            canonical: dict[str, Any] = {}
+            if args.input:
+                _, workflow_state = managed_repository(
+                    args.workflow_state, require_active=False
+                )
+                value = _read_json_argument(
+                    args.input,
+                    "validate input",
+                    allowed_root=workflow_state["implementation_root"],
+                )
+                _require_exact_fields(
+                    value, set(), set(CANONICAL_INPUT_FIELDS), "validate input"
+                )
+                canonical = deepcopy(value)
+            result = validate_managed_graph(
+                args.workflow_state, **canonical
+            )
         elif args.command == "rebuild":
             state_path = Path(args.workflow_state)
             with workflow_runtime().state_lock(state_path):
@@ -2144,9 +2346,12 @@ __all__ = [
     "store_from_json",
     "build_canonical_indexes",
     "validate_canonical_references",
-    "DecisionGraphRepository",
-    "managed_repository",
-    "mutate_managed_graph",
+    "validate_canonical_closure",
+    "activate_managed_decision_trace",
+    "capture_managed_decision",
+    "sync_managed_decision_graph",
+    "build_managed_verification_subjects",
+    "validate_managed_graph",
     "stable_node_ref_id",
     "stable_decision_id",
 ]

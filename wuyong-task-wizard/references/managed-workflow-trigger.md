@@ -6,4 +6,9 @@ Direct Execution 是默认路径。临时宿主委派及其数量不是 admissio
 
 只有 admission 返回 `contract-required|full-runtime` 后才创建 project-local `codex_context` / `codex_artifact` 并加载 Task Context。CAS、lease、work-unit state、path conflict、worker identity、failure fingerprint、unknown outcome、artifact links 和 recovery 字段只在 Workflow Runtime 与 Task Context canonical contracts 维护。
 
+Decision trace 不是 Managed admission 的前置条件，也不扩大 admission。只有 canonical workflow state
+已经创建后，实质工程 Decision 才触发按需记录；无实质 Decision 时保持 no-op。明确的 precedent、
+impact 或 trace 请求只能读取已存在的 Managed Workflow 记录。激活和查询细则见
+[`decision-trace.md`](./decision-trace.md)。
+
 恢复别名只有 `$wuyong-task-resume [<task_id>]`；它只读校验 canonical snapshot、确定性选择 candidate、reconcile workspace 后返回 Wizard 生命周期，不建立第二套状态机。

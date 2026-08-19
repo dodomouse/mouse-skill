@@ -29,6 +29,11 @@
             "items": {"type": "string", "minLength": 1},
             "uniqueItems": true
           },
+          "subject_ids": {
+            "type": "array",
+            "items": {"type": "string", "pattern": "^managed-subject:[0-9a-f]{64}$"},
+            "uniqueItems": true
+          },
           "waiver": {
             "type": "object",
             "additionalProperties": false,
@@ -55,7 +60,9 @@
           "output_truncated",
           "output_encoding",
           "oracle_status",
-          "oracle_type"
+          "oracle_type",
+          "verification_context_sha256",
+          "command_spec_sha256"
         ],
         "properties": {
           "id": {"type": "string", "minLength": 1},
@@ -72,7 +79,10 @@
           "oracle_type": {
             "enum": ["exit_code", "output_contains", "json_equals"]
           },
-          "timed_out": {"type": "boolean"}
+          "timed_out": {"type": "boolean"},
+          "diagnostics": {"type": "array", "items": {"type": "string"}},
+          "verification_context_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "command_spec_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
         }
       }
     },
@@ -81,13 +91,18 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "source_type", "command_id", "reference", "sha256"],
+        "required": [
+          "id", "source_type", "command_id", "reference", "sha256",
+          "verification_context_sha256", "command_spec_sha256"
+        ],
         "properties": {
           "id": {"type": "string", "minLength": 1},
           "source_type": {"const": "command_output"},
           "command_id": {"type": "string", "minLength": 1},
           "reference": {"type": "string", "minLength": 1},
-          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "verification_context_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "command_spec_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
         }
       }
     },

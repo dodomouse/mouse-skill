@@ -20,6 +20,7 @@
           "status": {"const": "pass"},
           "command_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}},
           "evidence_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"}}
+          ,"subject_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^managed-subject:[0-9a-f]{64}$"}}
         }
       }
     },
@@ -100,6 +101,35 @@
       "type": "boolean",
       "default": false,
       "description": "Advisory risk signal. The runtime uses fresh review when available and otherwise records self-review, targeted verification and residual risk."
+    },
+    "verification_subjects": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["workflow_id", "run_id", "work_unit_id", "result_sha256", "artifacts"],
+        "properties": {
+          "subject_id": {"type": "string", "pattern": "^managed-subject:[0-9a-f]{64}$"},
+          "workflow_id": {"type": "string", "minLength": 1, "maxLength": 256},
+          "run_id": {"type": "string", "minLength": 1, "maxLength": 256},
+          "work_unit_id": {"type": "string", "minLength": 1, "maxLength": 256},
+          "result_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "artifacts": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["artifact_id", "sha256"],
+              "properties": {
+                "artifact_id": {"type": "string", "minLength": 1, "maxLength": 256},
+                "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+              }
+            }
+          }
+        }
+      }
     },
     "independent_review_mandatory": {
       "type": "boolean",

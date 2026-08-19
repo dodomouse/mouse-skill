@@ -23,6 +23,10 @@
 - Decision 成为不可变一等记录，只允许公开理由摘要、真实 basis references 与结构化 outcome；递归拒绝任何思维过程或模型置信度字段。
 - 固定 8 类引用节点与 13 类关系，新增端点矩阵、悬空/重复/摘要/时间/路径校验、组合因果环与 `SUPERSEDES` 环检测，并提供正反 trace、结构化 precedent、direct/transitive impact 和 point-in-time 基础。
 - admitted Managed Workflow 通过既有 lease、workflow revision CAS、artifact links 与 Task Context 跨平台安全 I/O 持久化；Decision records 拒绝删减/回滚，`graph-index.json` 是并发摘要复核、可删除重建的非权威投影。Direct Execution 仍为零持久化。
+- 新增 Wizard/host post-commit managed adapter：仅在实质工程 Decision 时激活，派生 workflow/run 作用域的 Task/WorkUnit 引用，并在 Artifact Provenance 或 Verification Gate 提交后增量同步；Runtime 不在状态锁内回调 Graph，无实质 Decision 时不创建图文件。
+- Managed 验证先从 canonical WorkUnit result 与 Artifact Provenance manifest 派生 Gate 验证执行对象，再以 Gate 自有的上下文与单项验收收据建立关系；单项验收状态与整体完成状态分开保留，底层 `register-node` / `link` 不能写入 Managed 存储。
+- Verification Gate 1.2 与 Runtime Foundation 1.2 新增可重放的不可变结果收据；收据安全写入当前 workflow 的 runtime artifact 目录并通过既有 `artifact_links` 绑定，进程恢复后的显式图同步可发现收据并补齐尚未提交的验证关系，不增加第二套状态机。
+- 新增按需 `decision-trace.md` context reference；只在 admitted Managed + material Decision，或明确读取既有 precedent/impact/trace 时加载，不加入 startup context、不注册新 Skill/Module。
 - 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`；公开 Skill 与注册内部 Module 数量不变。验证见本任务最终报告，未创建 commit。
 
 ## 2026-08-17 — Wizard Mandatory Multi-Agent + Task-Tree Ceiling

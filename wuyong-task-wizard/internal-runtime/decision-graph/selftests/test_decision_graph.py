@@ -1212,96 +1212,18 @@ class IntegrationAndBoundaryTests(unittest.TestCase):
         self.assertEqual("runtime_initialized", result["status"])
         return Path(result["workflow_state"])
 
-    def test_managed_mutation_binds_workflow_lease_cas_and_artifact_links(self) -> None:
-        state_path = self.initialize_workflow()
-        state = WORKFLOW.load_state(state_path)
-        result = DG.mutate_managed_graph(
-            state_path,
-            expected_revision=state["revision"],
-            created_at=T0,
-            mutation=lambda store: DG.register_node(
-                store, node_type="Claim", canonical_ref=claim_ref(), created_at=T0
-            ),
-        )
-        self.assertEqual("recorded", result["status"])
-        updated = WORKFLOW.load_state(state_path, validate_artifacts=False)
-        self.assertEqual(state["revision"] + 1, updated["revision"])
-        repository, loaded_state = DG.managed_repository(
-            state_path, require_active=True
-        )
-        self.assertEqual(updated["workflow_id"], loaded_state["workflow_id"])
-        self.assertEqual(2, len([item for item in updated["artifact_links"] if "decision-graph" in item]))
-        self.assertTrue(DG.validate_store(repository.load_store()))
-        with self.assertRaisesRegex(DG.DecisionGraphError, "workflow CAS"):
-            DG.mutate_managed_graph(
-                state_path,
-                expected_revision=state["revision"],
-                created_at=T1,
-                mutation=lambda store: DG.register_node(
-                    store, node_type="Source", canonical_ref={"owner": "wuyong-business-map", "canonical_id": "S1"}, created_at=T1
-                ),
-            )
+    def test_managed_low_level_mutation_is_not_a_public_api(self) -> None:
+        self.assertFalse(hasattr(DG, "mutate_managed_graph"))
+        self.assertNotIn("mutate_managed_graph", DG.__all__)
+        self.assertTrue(hasattr(DG, "activate_managed_decision_trace"))
+        self.assertTrue(hasattr(DG, "sync_managed_decision_graph"))
 
-    def test_artifact_link_save_failure_converges_on_idempotent_retry(self) -> None:
-        state_path = self.initialize_workflow()
-        baseline = WORKFLOW.load_state(state_path, validate_artifacts=False)
-
-        def mutation(store: dict) -> tuple[dict, str]:
-            return DG.register_node(
-                store,
-                node_type="Claim",
-                canonical_ref=claim_ref(),
-                created_at=T0,
-            )
-
-        with mock.patch.object(
-            WORKFLOW,
-            "save_state",
-            side_effect=RuntimeError("injected workflow artifact-link save failure"),
-        ):
-            with self.assertRaisesRegex(RuntimeError, "artifact-link save failure"):
-                DG.mutate_managed_graph(
-                    state_path,
-                    expected_revision=baseline["revision"],
-                    created_at=T0,
-                    mutation=mutation,
-                )
-
-        unchanged = WORKFLOW.load_state(state_path, validate_artifacts=False)
-        self.assertEqual(baseline["revision"], unchanged["revision"])
-        self.assertEqual(baseline["artifact_links"], unchanged["artifact_links"])
-        repository, _ = DG.managed_repository(state_path, require_active=True)
-        committed = repository.load_store()
-        committed_digest = committed["store_digest"]
-        claim_nodes = [
-            item
-            for item in committed["records"]
-            if item.get("record_type") == "node" and item.get("node_type") == "Claim"
-        ]
-        self.assertEqual(1, len(claim_nodes))
-
-        retried = DG.mutate_managed_graph(
-            state_path,
-            expected_revision=baseline["revision"],
-            created_at=T0,
-            mutation=mutation,
-        )
-        self.assertEqual("recorded", retried["status"])
-        self.assertEqual(committed_digest, retried["store_digest"])
-        converged = WORKFLOW.load_state(state_path, validate_artifacts=False)
-        self.assertEqual(baseline["revision"] + 1, converged["revision"])
-        self.assertEqual(
-            2,
-            len(
-                [
-                    item
-                    for item in converged["artifact_links"]
-                    if "decision-graph" in item
-                ]
-            ),
-        )
-        final_store = repository.load_store()
-        self.assertEqual(committed, final_store)
+    def test_low_level_library_primitives_remain_available_only_for_unit_tests(self) -> None:
+        self.assertTrue(callable(DG.register_node))
+        self.assertTrue(callable(DG.add_relationship))
+        parser = DG.build_parser()
+        self.assertIsNotNone(parser)
+        self.assertNotIn("mutate_managed_graph", DG.__all__)
 
     def test_canonical_owner_indexes_validate_real_reference_shapes(self) -> None:
         policy = {
@@ -1495,209 +1417,52 @@ class CliContractTests(unittest.TestCase):
             str(self.write_input(payload)),
         )
 
-    def test_subprocess_cli_runs_causal_precedent_impact_and_rebuild_closure(self) -> None:
-        revision = WORKFLOW.load_state(
-            self.state_path, validate_artifacts=False
-        )["revision"]
-        claim_result = self.mutate_cli(
+    def test_managed_cli_low_level_mutators_are_disabled_without_writes(self) -> None:
+        baseline = WORKFLOW.load_state(self.state_path, validate_artifacts=False)
+        register_error = self.run_cli(
             "register-node",
-            revision,
-            {
-                "node_type": "Claim",
-                "canonical_ref": claim_ref(),
-                "created_at": T0,
-            },
+            "--workflow-state",
+            str(self.state_path),
+            "--expected-revision",
+            str(baseline["revision"]),
+            "--input",
+            str(
+                self.write_input(
+                    {
+                        "node_type": "Task",
+                        "canonical_ref": DG.managed_task_ref(baseline),
+                        "created_at": T0,
+                    }
+                )
+            ),
+            expected_code=2,
         )
-        claim_id = claim_result["result"]
-        revision = claim_result["workflow_revision"]
+        self.assertEqual("error", register_error["status"])
+        self.assertIn("low-level", register_error["error"])
+        link_error = self.run_cli(
+            "link",
+            "--workflow-state",
+            str(self.state_path),
+            "--expected-revision",
+            str(baseline["revision"]),
+            "--edge-type",
+            "CAUSES",
+            "--source-id",
+            "forged-source",
+            "--target-id",
+            "forged-target",
+            "--created-at",
+            T0,
+            expected_code=2,
+        )
+        self.assertEqual("error", link_error["status"])
+        self.assertIn("low-level", link_error["error"])
+        after = WORKFLOW.load_state(self.state_path, validate_artifacts=False)
+        self.assertEqual(baseline["revision"], after["revision"])
+        self.assertEqual(baseline["artifact_links"], after["artifact_links"])
         repository, _ = DG.managed_repository(self.state_path, require_active=True)
-        early_store = repository.load_store()
-        stale_cli_projection = repository.load_projection(early_store)
-        decision_result = self.mutate_cli(
-            "record-decision",
-            revision,
-            {
-                "decision_key": "cli-compatibility-decision",
-                "category": "compatibility_verification",
-                "authority": "accepted",
-                "task_ref": task_ref(),
-                "created_at": T0,
-                "rationale_summary": "Compatibility verification is required.",
-                "basis_refs": [claim_id],
-                "outcome": {
-                    "kind": "run_compatibility_tests",
-                    "summary": "Run the public API compatibility suite.",
-                },
-                "metadata": {
-                    "task_type": "api_change",
-                    "affected_paths": ["src/public_api.py"],
-                    "tags": ["compatibility"],
-                    "context_summary": "A public API signature changed.",
-                },
-            },
-        )
-        decision_id = decision_result["result"]
-        revision = decision_result["workflow_revision"]
-
-        registered_ids: dict[str, str] = {}
-        for key, payload in (
-            (
-                "work_unit",
-                {
-                    "node_type": "WorkUnit",
-                    "canonical_ref": work_unit_ref(),
-                    "created_at": T0,
-                },
-            ),
-            (
-                "artifact",
-                {
-                    "node_type": "Artifact",
-                    "canonical_ref": artifact_ref(),
-                    "created_at": T0,
-                },
-            ),
-            (
-                "verification",
-                {
-                    "node_type": "Verification",
-                    "canonical_ref": verification_ref(),
-                    "created_at": T0,
-                },
-            ),
-        ):
-            result = self.mutate_cli("register-node", revision, payload)
-            registered_ids[key] = result["result"]
-            revision = result["workflow_revision"]
-
-        for edge_type, source_id, target_id in (
-            ("CAUSES", decision_id, registered_ids["work_unit"]),
-            ("PRODUCED", registered_ids["work_unit"], registered_ids["artifact"]),
-            (
-                "VERIFIED_BY",
-                registered_ids["artifact"],
-                registered_ids["verification"],
-            ),
-        ):
-            result = self.run_cli(
-                "link",
-                "--workflow-state",
-                str(self.state_path),
-                "--expected-revision",
-                str(revision),
-                "--edge-type",
-                edge_type,
-                "--source-id",
-                source_id,
-                "--target-id",
-                target_id,
-                "--created-at",
-                T0,
-            )
-            revision = result["workflow_revision"]
-
-        forward = self.run_cli(
-            "trace",
-            "--workflow-state",
-            str(self.state_path),
-            "--node-id",
-            decision_id,
-            "--direction",
-            "descendants",
-        )
-        self.assertEqual(
-            ["Decision", "WorkUnit", "Artifact", "Verification"],
-            [item["node_type"] for item in forward["nodes"]],
-        )
-        reverse = self.run_cli(
-            "trace",
-            "--workflow-state",
-            str(self.state_path),
-            "--node-id",
-            registered_ids["verification"],
-            "--direction",
-            "ancestors",
-        )
-        reverse_types = [item["node_type"] for item in reverse["nodes"]]
-        for node_type in (
-            "Verification",
-            "Artifact",
-            "WorkUnit",
-            "Decision",
-            "Claim",
-            "Task",
-        ):
-            self.assertIn(node_type, reverse_types)
-        self.assertLess(reverse_types.index("Artifact"), reverse_types.index("WorkUnit"))
-        self.assertLess(reverse_types.index("WorkUnit"), reverse_types.index("Decision"))
-        self.assertLess(reverse_types.index("Decision"), reverse_types.index("Claim"))
-
-        precedents = self.run_cli(
-            "precedents",
-            "--workflow-state",
-            str(self.state_path),
-            "--category",
-            "compatibility_verification",
-            "--verification-result",
-            "pass",
-        )
-        self.assertEqual([decision_id], [item["decision_id"] for item in precedents])
-        self.assertEqual(
-            "run_compatibility_tests",
-            precedents[0]["planned_outcome"]["kind"],
-        )
-        self.assertEqual(["pass"], precedents[0]["verification_results"])
-        impact = self.run_cli(
-            "impact",
-            "--workflow-state",
-            str(self.state_path),
-            "--node-id",
-            claim_id,
-        )
-        self.assertEqual(
-            {decision_id, *registered_ids.values()},
-            {
-                item["node_id"]
-                for item in impact["direct_impact"] + impact["transitive_impact"]
-            },
-        )
-        valid = self.run_cli(
-            "validate", "--workflow-state", str(self.state_path)
-        )
-        self.assertEqual("valid", valid["status"])
-
-        current_projection_digest = hashlib.sha256(
-            repository.projection_path.read_bytes()
-        ).hexdigest()
-        DG.secure_io().atomic_write_secure_text(
-            repository.artifact_root,
-            repository.projection_relative.replace("/", os.sep),
-            DG.canonical_json(stale_cli_projection),
-            limit=DG.MAX_PROJECTION_BYTES,
-            label="stale CLI projection fixture",
-            create=False,
-            expected_sha256=current_projection_digest,
-            create_parents=True,
-        )
-        rebuilt = self.run_cli(
-            "rebuild", "--workflow-state", str(self.state_path)
-        )
-        self.assertEqual("rebuilt", rebuilt["status"])
-        self.assertEqual(valid["store_digest"], rebuilt["store_digest"])
-        rebuilt_projection = repository.load_projection(repository.load_store())
-        self.assertEqual(
-            valid["store_digest"], rebuilt_projection["source_store_digest"]
-        )
-        after_rebuild = self.run_cli(
-            "trace",
-            "--workflow-state",
-            str(self.state_path),
-            "--node-id",
-            decision_id,
-            "--direction",
-            "descendants",
-        )
-        self.assertEqual(forward, after_rebuild)
+        self.assertFalse(repository.store_path.exists())
+        self.assertFalse(repository.projection_path.exists())
 
     def test_cli_invalid_input_returns_exit_two_without_workflow_mutation(self) -> None:
         baseline = WORKFLOW.load_state(self.state_path, validate_artifacts=False)
@@ -1723,7 +1488,7 @@ class CliContractTests(unittest.TestCase):
             expected_code=2,
         )
         self.assertEqual("error", error["status"])
-        self.assertIn("unknown node type", error["error"])
+        self.assertIn("low-level", error["error"])
         after = WORKFLOW.load_state(self.state_path, validate_artifacts=False)
         self.assertEqual(baseline["revision"], after["revision"])
         self.assertEqual(baseline["artifact_links"], after["artifact_links"])
@@ -1746,7 +1511,7 @@ class CliContractTests(unittest.TestCase):
         for input_path in (str(outside), os.path.join("..", "outside-input.json")):
             with self.subTest(input_path=input_path):
                 error = self.run_cli(
-                    "register-node",
+                    "record-decision",
                     "--workflow-state",
                     str(self.state_path),
                     "--expected-revision",

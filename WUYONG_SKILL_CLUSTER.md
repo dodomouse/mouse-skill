@@ -70,7 +70,7 @@ wuyong-task-wizard/internal-runtime/
   execution-adapter/
 ```
 
-它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。`decision-graph/` 只在 admitted Managed Workflow 需要持久决策轨迹时按需记录不可变 Decision 与关系，并从这些记录重建非权威投影；普通工程澄清仍直接使用当前对话，不恢复已退役的 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
+它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。`decision-graph/` 只在 admitted Managed Workflow 存在实质工程 Decision，或明确读取既有 precedent/impact/trace 时按需加载；canonical owner 提交后由 Wizard/host 组合 adapter 记录不可变 Decision 与关系，并从这些记录重建非权威投影。无实质 Decision 时不创建图文件；普通工程澄清仍直接使用当前对话，不恢复已退役的 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
 
 ## Canonical ownership
 
@@ -83,7 +83,7 @@ wuyong-task-wizard/internal-runtime/
 | Policy | `wuyong-policy-enforcer` schema + `policy_engine.py` |
 | Verification | `wuyong-verification-gate` + canonical runtime/test-evidence |
 | Workflow persistence | `wuyong-workflow-runtime` contracts |
-| Engineering Decision records and causal projection | `internal-runtime/decision-graph` schema/runtime；其他对象仍归各自 owner |
+| Engineering Decision records and causal projection | `internal-runtime/decision-graph` schema/runtime + post-commit managed adapter；其他对象仍归各自 owner |
 | Snapshot/resume | `wuyong-task-context` contracts and platform adapters |
 | Artifact/provenance | `wuyong-artifact-provenance` schemas/scripts |
 | Code/business knowledge | Code Map and Business Map schemas/validators |

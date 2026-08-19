@@ -13,7 +13,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/VERSION"
     },
-    "version": "1.1"
+    "version": "1.2"
   },
   "notes": {
     "human_summary": "真实验证命令、exit-code/output oracle、最终 Git Diff、风险相关 Acceptance 证据与可选高风险 Review 的单一内部门禁。",
@@ -71,7 +71,8 @@
       "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-provenance.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/task-scope-review.schema.json",
       "wuyong-task-wizard/internal-runtime/verification/verification-evidence.schema.json",
-      "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json"
+      "wuyong-task-wizard/internal-runtime/verification/verification-execution-contract.schema.json",
+      "wuyong-task-wizard/internal-runtime/verification/verification-result-receipt.schema.json"
     ],
     "wizard_branches": [
       "verification",
@@ -119,7 +120,8 @@
       "wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/task_scope_review.py",
       "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-policy.json",
       "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/independent-review-provenance.schema.json",
-      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/task-scope-review.schema.json"
+      "wuyong-task-wizard/internal-modules/wuyong-verification-gate/templates/task-scope-review.schema.json",
+      "wuyong-task-wizard/internal-runtime/verification/verification-result-receipt.schema.json"
     ],
     "required_markers": [
       "name:",
