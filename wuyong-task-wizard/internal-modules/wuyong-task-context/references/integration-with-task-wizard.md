@@ -113,6 +113,14 @@ checkpoint update action，不能只透传字段或冒充验证已执行。
 成功 save/resume 返回的 `revision` 与完整 Markdown `digest` 作为 CAS 条件。保存失败时
 保留旧快照，成功后 snapshot 目录只保留 `current-context.md`，不创建 backup 或 history。
 
+CAS update 会把既有 current snapshot 视为 historical base，并完整校验它的 snapshot
+schema/envelope、`revision` 与完整 Markdown `digest`。Workflow state 在两个 checkpoint
+之间可以合法推进，因此不会要求 historical base 中已被替换的 `state_sha256` 仍与 live
+canonical state bytes 相同。相反，driver 输入的 `--state-sha256` 必须匹配当前 canonical
+state，新候选必须严格绑定该 state；原子替换后重新读取的 current snapshot 也必须再次严格
+通过当前 canonical state 引用校验。错误 state 在 save 前失败，错误 revision/digest CAS 在
+replace 前失败，两类失败均保持旧 `current-context.md` 字节不变。
+
 新写入 schema 是 `wuyong-project-task-context/v4`。legacy v3 只允许安全
 resume/list/validate；从 v3 继续必须重新通过 v1 admission、由 driver 自动物化的 v1
 workflow binding 与 driver v3，取得绑定当前 state/identity 的 trusted persistence binding，并使用 v3 最近 revision + 完整

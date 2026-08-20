@@ -8,10 +8,10 @@ Diagram verification 分为互不替代的两层。
 
 - request contract、type mapping、version/capability evidence 已通过；
 - `validate <type> <source> --json` return code 为 0，receipt 可解析且 `ok=true`；
-- `deliver <type> <source> <output.html> --json` return code 为 0，receipt 可解析且 `ok=true`；
+- `deliver <type> <source> <output.html> --json` return code 为 0，receipt 可解析且 `ok=true`；与 HTML 同 stem 的精确 receipt sidecar 必须存在，其 raw bytes 与 stdout 完全一致，并绑定原 source 与最终 output identity；
 - request 要求独立产物时，`export <output.html> --svg <output.svg> --png <output.png> --json` return code 为 0，receipt 绑定原 HTML 与两个输出，且 SVG/PNG 签名、bytes/SHA-256 重算一致；
 - artifact 存在，bytes/SHA-256 与 receipt 匹配；
-- `visual_check=required` 时实际运行 `visual-check <output.html> --json`，exit 0 且 containment、capture 与九项 objective receipt 成功；exit 2/skipped/unavailable 不能算 PASS；
+- `visual_check=required` 时实际运行 `visual-check <output.html> --json`，exit 0 且 containment、capture 与十项 objective receipt 成功；exit 2/skipped/unavailable 不能算 PASS；
 - diagnostics、argv、return code、stdout digest、stderr summary、receipt raw object 与 artifact provenance 被记录；
 - stdout/stderr 的 observed bytes、SHA、独立 truncation flags 与 `termination_reason` 被记录；limit/timeout/非 completed boundary 均 fail closed 并清理进程树；
 - automated visual-check 通过后，人工 `visual_review_status` 仍为 `pending`，除非有独立人工证据。
@@ -73,6 +73,6 @@ adapter 不拥有这些判断。其 `DiagramResult.task_verification` 必须是�
 - unsupported type 与 fallback decision 对相同输入确定一致。
 - legacy DiagramSpec/patch migration 显式且有 compatibility tests。
 - hermetic/fake CLI tests 只证明 mouse-skill route、facade、failure classification 与 evidence normalization，不能替代真实 Archify E2E。
-- 真实验收矩阵必须覆盖 architecture、workflow、sequence、dataflow、lifecycle 五类 deliver + visual-check、architecture compare，以及 stable-ID patch 后的 validate/deliver/visual-check；compare 本身以 base/head、完整性、receipt sidecar 与 delta 输出摘要为 oracle，不伪造未请求的 visual-check。所有 source、receipt、HTML、截图和 contact sheet 都要复算 bytes/SHA-256。
+- 真实验收矩阵必须覆盖 architecture、workflow、sequence、dataflow、lifecycle 五类 deliver + export + visual-check、architecture compare，以及 stable-ID patch 后的 validate/deliver/export/visual-check；compare 本身以 base/head、完整性、receipt sidecar 与 delta 输出摘要为 oracle，不伪造未请求的 visual-check。所有 source、receipt、HTML、SVG、PNG、截图和 contact sheet 都要复算 bytes/SHA-256。
 - 自动 containment/capture PASS 只产生 engine evidence；没有独立人工权威时 `visual_review_status` 必须保持 `pending`。
-- Wave D2 的 5/5 deliver、1/1 compare、1/1 patch 真实 run 只证明上述矩阵；其他 mouse diagram kinds、headless export 与人工视觉质量仍不得写成已验证。
+- Wave D3 的 5/5 deliver+export+visual-check、1/1 compare、1/1 patch 真实 run 只证明上述矩阵；其他 mouse diagram kinds 与人工视觉质量仍不得写成已验证。仓库内五类 SVG/PNG review bundle 是可复核投影，不把 automated objective PASS 提升为人工或任务 PASS。

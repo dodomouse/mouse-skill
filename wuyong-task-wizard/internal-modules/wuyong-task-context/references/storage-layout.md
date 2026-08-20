@@ -25,6 +25,12 @@ blocked admission 或 `route-not-ok` 失败且零写。
 `wuyong-project-task-context/v4`；v3 只读，迁移也必须重新取得 admission、trusted persistence binding
 并执行 bound CAS。
 
+更新中的既有 `current-context.md` 是 historical CAS base：仍完整验证 snapshot
+schema/envelope、revision 与完整 Markdown digest，但不要求其引用的、已由 Workflow 合法推进
+替换的 state hash 继续匹配 live canonical bytes。新候选必须绑定 checkpoint driver 验证的当前
+canonical state；原子替换后的唯一 current snapshot 再按当前 state 做严格引用校验。错误 state
+或 revision/digest CAS 均在 replace 前失败，目录与旧快照保持不变。
+
 目录存在或 payload 合法不代表已授权。只有 checkpoint driver 安全重读 canonical state、
 校验 route/admission/workflow binding 后生成的进程内
 `TrustedPersistenceBinding`，才能调用 save。binding 不能由 CLI/JSON 注入或持久化。

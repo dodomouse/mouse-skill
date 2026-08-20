@@ -16,7 +16,9 @@
 
 - `missing`：尚无快照；只有 `admitted` 状态可以首次创建。
 - `current`：唯一 `current-context.md` 已通过完整校验。
-- `updating`：使用最近 `revision` 与完整 Markdown `digest` 做 CAS 更新。
+- `updating`：使用最近 `revision` 与完整 Markdown `digest` 做 CAS 更新；完整验证 historical
+  snapshot base 的 envelope/CAS 身份，但允许其 workflow-state hash 已被合法推进后的
+  canonical state 替换，并把新候选重新绑定到当前 state。
 - `conflict`：CAS、路径身份或并发锁检查失败；保留旧 current snapshot。
 - `blocked-platform`：宿主既不满足 POSIX `dir_fd`、`O_NOFOLLOW|O_NONBLOCK`、
   directory `flock` 与 inode revalidation，也不满足 Windows verified-parent handle、
@@ -43,7 +45,11 @@
    exclusive create 或 bound CAS update。CLI/低层直接 save、外部自造 binding 和
    Direct/control-only 请求 binding 一律拒绝。
 5. 每次 checkpoint 先形成完整候选并验证，再 flush/fsync，最后原子替换
-   `snapshot/current-context.md`；更新必须通过 CAS。
+   `snapshot/current-context.md`；更新必须通过 CAS。CAS update 对 historical base 完整校验
+   snapshot envelope、revision 与 full Markdown digest，但不要求它记录的、已被后续合法推进
+   替换的 workflow-state hash 仍为 live。候选必须严格绑定 checkpoint driver 已验证的当前
+   canonical state，commit 后的 current snapshot 还必须按该 live state 再次完整验证；错误
+   state 或 CAS 都在替换前失败并保持旧 current snapshot 不变。
 6. 每次 resume/list/validate 都通过平台安全存储 adapter 从已验证父目录重新打开并校验
    这一份 current snapshot；POSIX 使用 anchored descriptor，Windows 使用拒绝 reparse
    point 的相对 handle；读取前后复验 regular-file 类型、目录项/打开对象 identity 及

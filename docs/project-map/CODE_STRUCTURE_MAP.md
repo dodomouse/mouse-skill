@@ -28,7 +28,7 @@ flowchart TD
     IREG --> DD[Diagram Capability / Facade / Adapter]
     DD --> AC[Archify public CLI contract]
     AC --> AE[Archify independent external engine]
-    AE --> DO[HTML + JSON receipt + visual-check sidecars / viewer-interactive exports]
+    AE --> DO[transactional HTML + same-stem JSON receipt + public SVG/PNG export + visual-check sidecars]
     W --> TI[Task Init]
     W --> SM[Skill Maintenance]
     PUB[wuyong-skill-versions.md] --> W
@@ -68,7 +68,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.14.0 | 唯一公开任务生命周期入口；thin contract + conditional references + diagram activation bridge |
+| `wuyong-task-wizard` | 4.15.0 | 唯一公开任务生命周期入口；thin contract + conditional references + diagram activation bridge |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.4.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
 | `wuyong-business-map` | 1.2 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
@@ -82,10 +82,10 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | Module | 当前边界 |
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | diagram intent/type routing、请求/结果适配、Archify 探测与公开 CLI invocation、receipt normalization、验证/产物集成，以及显式 legacy compatibility |
+| `wuyong-diagram-designer` | 0.4；diagram intent/type routing、请求/结果适配、Archify 探测与公开 CLI invocation、receipt normalization、验证/产物集成，以及显式 legacy compatibility |
 | `wuyong-policy-enforcer` | 普通本地可逆动作默认 allow；真实生产/凭据/费用/不可逆/仓库外边界的确定性三态判定 |
 | `wuyong-verification-gate` | real command/oracle/final Git diff/risk-related mapping/review completion evidence；不依赖 opaque Host capability 才能 PASS |
-| `wuyong-task-context` | project-local snapshot、CAS、lease、resume 与平台安全存储 |
+| `wuyong-task-context` | 0.22；project-local snapshot、CAS、lease、resume 与平台安全存储 |
 | `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
 | `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、manifest/claim/source digest 闭包与 proposal |
 | `wuyong-skill-maintenance` | Registry/capability/version 与外置 Git relation |
@@ -100,8 +100,8 @@ Wizard 安装包内的确定性 route engine 产生 `optional_modules`，activat
 只以 argv list 调用 Archify 的公开 CLI 并归一化 receipt、diagnostics 与 artifact identity；正式实现
 不硬编码开发机路径、不 import Archify 内部模块，也不复制其 schema、layout、routing、renderer、
 viewer 或 diagram-specific validator。Typed IR、diagram validation、layout/routing、rendering、viewer、
-export、visual-check 与 architecture delta 均由独立 Archify 项目拥有；Archify 2.15.0 的 SVG/PNG 等
-格式只由 viewer interactive export 提供，adapter 没有可依赖的 headless export CLI。旧 `DiagramSpec`
+export、visual-check 与 architecture delta 均由独立 Archify 项目拥有；Archify 2.16.0 提供公开
+headless `export` CLI，并将 `deliver` 的 HTML 与同 stem JSON receipt 作为事务交付对。旧 `DiagramSpec`
 与本仓 renderer 只保留为显式 compatibility/fallback，不与 Archify 竞争主引擎所有权。
 
 ## Unregistered Deterministic Packages
@@ -142,7 +142,7 @@ public Skill、Internal Module、数据库或第二知识库；最终 Knowledge 
 committed canonical snapshot 重建的 projection。公开 Skill 保持 6 个，Registered Internal Module 保持
 8 个。
 
-`foundation/` 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
+`foundation/` 1.3 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
 `scope-lock/{scope_guard.py,git_scope.py}` 是 Scope 的 canonical owner；`foundation/assets/runtime/`
 中的同名文件是逐字部署镜像，由 `scripts/sync_scope_guard_runtime.py --check` 校验 SHA parity。
 它记录任务开始时的真实 Git workspace baseline，并在最终从 actual diff 检查 repository boundary、

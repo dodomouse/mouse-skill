@@ -338,7 +338,7 @@ def scope_and_status_cases(cases: list[str]) -> None:
     cases.append("no-touch-waives-business-map")
 
     writer_repo = fixture()
-    session_root = Path(tempfile.mkdtemp(prefix="development-map-writers-", dir="/private/tmp"))
+    session_root = Path(tempfile.mkdtemp(prefix="development-map-writers-"))
     writer_contract = {"primary_goal": "serialize map writers", "expected_write_paths": [".code-map/code-map.json"]}
     main_session = create_session(writer_repo, writer_contract, session_root=session_root)
     worker_session = create_session(writer_repo, writer_contract, session_root=session_root)

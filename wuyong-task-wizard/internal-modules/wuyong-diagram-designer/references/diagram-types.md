@@ -49,6 +49,6 @@ Class C 不设置 engine type。仅在 fallback policy 明确允许且 legacy ba
 - `visual-check`：针对已交付 HTML；若 request 设置 `required`，它是必需 capability。
 - `compare`：仅 `architecture`；其他 type 直接 `CAPABILITY_UNSUPPORTED`。
 - `patch`：是 mouse-skill orchestration；修改 source 后仍需对应 type 的 validate/deliver。
-- standalone SVG/PNG export：在公开 contract 未提供前属于 unsupported capability，不能由本模块重写 renderer 补齐。
+- standalone SVG/PNG export：Archify 2.16 已提供公开 `export` contract；本模块只编排并验证该原生能力，不重写 renderer。
 
 每次 routing 都必须返回 `requested_type`、`engine_type`、`mapping_class`、`semantic_loss` 与 `required_capabilities`。

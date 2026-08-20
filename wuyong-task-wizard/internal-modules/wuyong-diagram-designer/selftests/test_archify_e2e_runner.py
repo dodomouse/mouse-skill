@@ -28,6 +28,16 @@ def identity(path: Path) -> dict[str, object]:
     return {"path": str(path.resolve()), "bytes": len(value), "sha256": hashlib.sha256(value).hexdigest()}
 
 
+def stat_view(*, device: int, inode: int, size: int, modified_ns: int) -> object:
+    return mock.Mock(
+        st_mode=runner.stat.S_IFREG | 0o600,
+        st_dev=device,
+        st_ino=inode,
+        st_size=size,
+        st_mtime_ns=modified_ns,
+    )
+
+
 def normalized_phase(name: str, argv: list[str], raw: dict[str, object], schema: object = 1) -> dict[str, object]:
     encoded = runner._stable_json(raw).encode("utf-8")
     digest = hashlib.sha256(encoded).hexdigest()
@@ -99,6 +109,36 @@ class ArchifyE2ERunnerTests(unittest.TestCase):
     def layout(self, spec: object) -> object:
         return runner._create_layout(spec, self.run_dir, self.run_temp)
 
+    def simulated_stable_read(
+        self,
+        payload: bytes,
+        *,
+        authored: object,
+        opened_before: object,
+        opened_after: object | None = None,
+        final: object | None = None,
+        trusted: bool = True,
+        maximum_bytes: int | None = None,
+        system: str = "Windows",
+    ) -> tuple[dict[str, object], bytes, tuple[int, int, int, int, int]]:
+        target = self.root / "simulated-protected-runner.py"
+        stream = mock.MagicMock()
+        stream.__enter__.return_value = stream
+        stream.__exit__.return_value = False
+        stream.fileno.return_value = 37
+        stream.read.return_value = payload
+        with (
+            mock.patch.object(Path, "lstat", side_effect=[authored, final or authored]),
+            mock.patch.object(Path, "open", return_value=stream),
+            mock.patch.object(runner.os, "fstat", side_effect=[opened_before, opened_after or opened_before]),
+            mock.patch.object(runner.platform, "system", return_value=system),
+        ):
+            return runner._read_stable_regular_file(
+                target,
+                maximum_bytes=maximum_bytes,
+                trusted_windows_protected_source=trusted,
+            )
+
     def test_matrix_is_exact_sha_pinned_production_recipe_and_all_requests_are_schema_valid(self) -> None:
         specs = runner._load_case_specs()
         self.assertEqual(len(specs), 7)
@@ -144,7 +184,7 @@ class ArchifyE2ERunnerTests(unittest.TestCase):
         compare = next(item for item in specs if item.operation == "compare")
         self.assertEqual(("compare",), compare.expected_phases)
         expected_origins = {
-            "architecture": "bb948d6ed28e574a939edcf96297aa088bb8c252b258d047da1bd5fad0a01d98",
+            "architecture": "969b3c3a322a27e36eb5e7dd10a87536ede9fab5f1a080ce6ab009f9ee44cf0d",
             "workflow": "6b26a4f5fc61c5bbf8d016a3f6dba6a03555d11c3809338c43f962b79ad80e8c",
             "sequence": "4a57f189edff7ba720212fd30541036c5f76b56a2676e5f8cb94dc4efdbbc886",
             "dataflow": "811ef842f3ea2e6741b4363c646a3a2fef961bdf211e40504c8f42792982540e",
@@ -298,6 +338,93 @@ class ArchifyE2ERunnerTests(unittest.TestCase):
                 target.unlink(missing_ok=True)
                 os.replace(backup, target)
         self.assertEqual(target.read_bytes(), original_bytes)
+
+    def test_contract_identities_accept_real_stable_windows_protected_views(self) -> None:
+        for source in (runner.RUNNER, runner.FACADE, runner.ADAPTER, runner.SEMANTIC_PATCH):
+            with self.subTest(source=source.name):
+                observed = runner._file_identity(
+                    source,
+                    trusted_windows_protected_source=True,
+                )
+                payload = source.read_bytes()
+                self.assertEqual(observed["bytes"], len(payload))
+                self.assertEqual(observed["sha256"], hashlib.sha256(payload).hexdigest())
+
+    def test_trusted_windows_protected_reader_accepts_only_stable_same_inode_dual_view(self) -> None:
+        payload = b"protected runner payload\n"
+        authored = stat_view(device=11, inode=73, size=len(payload) + 4096, modified_ns=100)
+        opened = stat_view(device=22, inode=73, size=len(payload), modified_ns=100)
+
+        observed, consumed, final_identity = self.simulated_stable_read(
+            payload,
+            authored=authored,
+            opened_before=opened,
+        )
+        self.assertEqual(consumed, payload)
+        self.assertEqual(observed["bytes"], len(payload))
+        self.assertEqual(final_identity, runner._stat_identity(authored))
+
+        with self.assertRaisesRegex(OSError, "replaced before it was opened"):
+            self.simulated_stable_read(
+                payload,
+                authored=authored,
+                opened_before=opened,
+                trusted=False,
+            )
+        with self.assertRaisesRegex(OSError, "replaced before it was opened"):
+            self.simulated_stable_read(
+                payload,
+                authored=authored,
+                opened_before=opened,
+                system="Linux",
+            )
+        with self.assertRaisesRegex(OSError, "replaced before it was opened"):
+            self.simulated_stable_read(
+                payload,
+                authored=authored,
+                opened_before=stat_view(device=22, inode=74, size=len(payload), modified_ns=100),
+            )
+
+    def test_trusted_windows_protected_reader_rejects_each_view_changing_during_read(self) -> None:
+        payload = b"protected runner payload\n"
+        authored = stat_view(device=11, inode=73, size=len(payload) + 4096, modified_ns=100)
+        opened = stat_view(device=22, inode=73, size=len(payload), modified_ns=100)
+        changed_open = stat_view(device=22, inode=73, size=len(payload), modified_ns=101)
+        changed_path = stat_view(device=11, inode=73, size=len(payload) + 4096, modified_ns=101)
+
+        for label, opened_after, final in (
+            ("opened handle", changed_open, authored),
+            ("authored path", opened, changed_path),
+        ):
+            with self.subTest(view=label):
+                with self.assertRaisesRegex(OSError, "changed or was replaced"):
+                    self.simulated_stable_read(
+                        payload,
+                        authored=authored,
+                        opened_before=opened,
+                        opened_after=opened_after,
+                        final=final,
+                    )
+
+    def test_trusted_windows_protected_reader_binds_payload_to_opened_size_and_limit(self) -> None:
+        payload = b"protected runner payload\n"
+        authored = stat_view(device=11, inode=73, size=len(payload) + 4096, modified_ns=100)
+        oversized_open = stat_view(device=22, inode=73, size=len(payload) + 1, modified_ns=100)
+        opened = stat_view(device=22, inode=73, size=len(payload), modified_ns=100)
+
+        with self.assertRaisesRegex(OSError, "changed or was replaced"):
+            self.simulated_stable_read(
+                payload,
+                authored=authored,
+                opened_before=oversized_open,
+            )
+        with self.assertRaisesRegex(ValueError, "byte limit"):
+            self.simulated_stable_read(
+                payload,
+                authored=authored,
+                opened_before=opened,
+                maximum_bytes=len(payload) - 1,
+            )
 
     def test_git_state_capture_is_read_only_and_preserves_raw_porcelain(self) -> None:
         repository = self.root / "archify-repository"

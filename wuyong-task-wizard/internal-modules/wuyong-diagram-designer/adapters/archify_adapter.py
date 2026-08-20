@@ -76,7 +76,24 @@ DEFAULT_CAPTURE_BYTES = 1_048_576
 MAX_STDERR_SUMMARY_BYTES = 4096
 MAX_EXPORT_SVG_BYTES = 32 * 1024 * 1024
 MAX_EXPORT_PNG_BYTES = 64 * 1024 * 1024
+MAX_VISUAL_CONTACT_SHEET_BYTES = 32 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+EXPECTED_CONTAINMENT_VIEWPORTS = frozenset(
+    {
+        (1440, 900, "light"),
+        (1600, 1000, "light"),
+        (1920, 1080, "light"),
+        (2048, 1320, "light"),
+    }
+)
+EXPECTED_SCREENSHOT_CAPTURES = frozenset(
+    {
+        (1440, 900, "light"),
+        (1440, 900, "dark"),
+        (2048, 1320, "light"),
+        (2048, 1320, "dark"),
+    }
+)
 SAFE_INHERITED_ENV_KEYS = frozenset(
     {
         "ARCHIFY_BIN",
@@ -159,23 +176,23 @@ def _stat_identity(value: os.stat_result) -> tuple[int, int, int, int, int]:
 def _read_stable_regular_file(
     path: Path,
     *,
-    maximum_bytes: int | None = None,
+    maximum_bytes: int,
 ) -> tuple[dict[str, Any], bytes, tuple[int, int, int, int, int]]:
     authored = path.lstat()
     if not stat.S_ISREG(authored.st_mode):
         raise OSError("evidence path must be a regular file")
-    if maximum_bytes is not None and authored.st_size > maximum_bytes:
+    if authored.st_size > maximum_bytes:
         raise ValueError(f"evidence file exceeds the {maximum_bytes}-byte limit")
     with path.open("rb") as handle:
         opened_before = os.fstat(handle.fileno())
         if not stat.S_ISREG(opened_before.st_mode) or _stat_identity(opened_before) != _stat_identity(authored):
             raise OSError("evidence path was replaced before it was opened")
-        payload = handle.read() if maximum_bytes is None else handle.read(maximum_bytes + 1)
+        payload = handle.read(maximum_bytes + 1)
         opened_after = os.fstat(handle.fileno())
     final = path.lstat()
     if (
         len(payload) != authored.st_size
-        or (maximum_bytes is not None and len(payload) > maximum_bytes)
+        or len(payload) > maximum_bytes
         or _stat_identity(opened_after) != _stat_identity(authored)
         or _stat_identity(final) != _stat_identity(authored)
     ):
@@ -189,8 +206,51 @@ def _read_stable_regular_file(
     return identity, payload, _stat_identity(final)
 
 
+IDENTITY_READ_CHUNK_BYTES = 1024 * 1024
+
+
+def _read_stable_regular_file_identity(
+    path: Path,
+) -> tuple[dict[str, Any], tuple[int, int, int, int, int]]:
+    """Hash one stable regular file without retaining its provider-owned payload."""
+
+    authored = path.lstat()
+    if not stat.S_ISREG(authored.st_mode):
+        raise OSError("evidence path must be a regular file")
+    digest = hashlib.sha256()
+    bytes_read = 0
+    remaining = authored.st_size
+    with path.open("rb") as handle:
+        opened_before = os.fstat(handle.fileno())
+        if not stat.S_ISREG(opened_before.st_mode) or _stat_identity(opened_before) != _stat_identity(authored):
+            raise OSError("evidence path was replaced before it was opened")
+        while remaining:
+            chunk = handle.read(min(IDENTITY_READ_CHUNK_BYTES, remaining))
+            if not chunk:
+                break
+            bytes_read += len(chunk)
+            remaining -= len(chunk)
+            digest.update(chunk)
+        trailing = handle.read(1)
+        opened_after = os.fstat(handle.fileno())
+    final = path.lstat()
+    if (
+        bytes_read != authored.st_size
+        or bool(trailing)
+        or _stat_identity(opened_after) != _stat_identity(authored)
+        or _stat_identity(final) != _stat_identity(authored)
+    ):
+        raise OSError("evidence file changed while it was being read")
+    identity = {
+        "path": str(path.resolve()),
+        "bytes": bytes_read,
+        "sha256": digest.hexdigest(),
+    }
+    return identity, _stat_identity(final)
+
+
 def _read_identity(path: Path) -> dict[str, Any]:
-    identity, _, _ = _read_stable_regular_file(path)
+    identity, _ = _read_stable_regular_file_identity(path)
     return identity
 
 
@@ -261,7 +321,7 @@ def _delivery_binding(output: Path, *, maximum_bytes: int) -> dict[str, Any]:
         and Path(delivery["output"]).resolve() == output
     ):
         raise ValueError("delivery receipt command, type, input, or output contract is invalid")
-    artifact_identity, _, artifact_stat = _read_stable_regular_file(output)
+    artifact_identity, artifact_stat = _read_stable_regular_file_identity(output)
     artifact = delivery.get("artifact")
     if not (
         isinstance(artifact, dict)
@@ -384,7 +444,7 @@ def _binding_unchanged(binding: Mapping[str, Any], output: Path) -> bool:
         if not isinstance(expected_identity, dict) or not isinstance(expected_stat, tuple):
             return False
         try:
-            current_identity, _, current_stat = _read_stable_regular_file(path)
+            current_identity, current_stat = _read_stable_regular_file_identity(path)
         except (OSError, ValueError):
             return False
         if current_identity != expected_identity or current_stat != expected_stat:
@@ -1473,15 +1533,39 @@ class ArchifyAdapter:
                 "expectedCriticalLabels": expected_inventory["criticalLabelCount"],
             }
         )
+        valid_containment_viewports = (
+            isinstance(containment, dict)
+            and containment.get("status") == "pass"
+            and isinstance(containment.get("viewports"), list)
+            and len(containment["viewports"]) == len(EXPECTED_CONTAINMENT_VIEWPORTS)
+            and all(
+                isinstance(item, dict)
+                and type(item.get("width")) is int
+                and type(item.get("height")) is int
+                and isinstance(item.get("theme"), str)
+                and item.get("ok") is True
+                and item.get("overflowX") is False
+                and item.get("overflowY") is False
+                for item in containment["viewports"]
+            )
+            and {
+                (item["width"], item["height"], item["theme"])
+                for item in containment["viewports"]
+            }
+            == EXPECTED_CONTAINMENT_VIEWPORTS
+        )
         valid_screenshots = (
             isinstance(screenshots, list)
-            and bool(screenshots)
-            and len(screenshots) <= 16
+            and len(screenshots) == len(EXPECTED_SCREENSHOT_CAPTURES)
             and all(
                 isinstance(item, dict)
                 and isinstance(item.get("file"), str)
                 and bool(item.get("file"))
-                and isinstance(item.get("bytes"), int)
+                and Path(item["file"]).suffix == ".png"
+                and type(item.get("width")) is int
+                and type(item.get("height")) is int
+                and isinstance(item.get("theme"), str)
+                and type(item.get("bytes")) is int
                 and item.get("bytes") > 0
                 and isinstance(item.get("sha256"), str)
                 and re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is not None
@@ -1490,6 +1574,11 @@ class ArchifyAdapter:
                 and item.get("overflowY") is False
                 for item in screenshots
             )
+            and {
+                (item["width"], item["height"], item["theme"])
+                for item in screenshots
+            }
+            == EXPECTED_SCREENSHOT_CAPTURES
         )
         valid_sidecars = (
             isinstance(sidecars, dict)
@@ -1516,7 +1605,7 @@ class ArchifyAdapter:
         valid_contact_evidence = (
             isinstance(contact_evidence, dict)
             and contact_evidence.get("file") == contact_sheet
-            and isinstance(contact_evidence.get("bytes"), int)
+            and type(contact_evidence.get("bytes")) is int
             and contact_evidence.get("bytes") > 0
             and isinstance(contact_evidence.get("sha256"), str)
             and re.fullmatch(r"[0-9a-f]{64}", contact_evidence["sha256"]) is not None
@@ -1528,8 +1617,7 @@ class ArchifyAdapter:
             and Path(str(artifact.get("path"))).resolve() == output
             and artifact.get("sha256") == artifact_identity["sha256"]
             and artifact.get("bytes") == artifact_identity["bytes"]
-            and isinstance(containment, dict)
-            and containment.get("status") == "pass"
+            and valid_containment_viewports
             and isinstance(captures, dict)
             and captures.get("status") == "pass"
             and valid_screenshots
@@ -1571,15 +1659,27 @@ class ArchifyAdapter:
                     raise OSError("declared sidecar is not a regular file")
                 if raw_candidate.parent.resolve() != output.parent:
                     raise OSError("declared sidecar parent escapes the artifact directory")
-                maximum = (
-                    self.config.max_capture_bytes + 1024
-                    if raw_candidate.suffix.casefold() == ".json"
-                    else None
-                )
-                candidate_identity, candidate_payload, _ = _read_stable_regular_file(
-                    raw_candidate,
-                    maximum_bytes=maximum,
-                )
+                if role == "visual_receipt" and raw_candidate.suffix == ".json":
+                    candidate_identity, candidate_payload, _ = _read_stable_regular_file(
+                        raw_candidate,
+                        maximum_bytes=self.config.max_capture_bytes + 1024,
+                    )
+                elif role.startswith("visual_screenshot_") and raw_candidate.suffix == ".png":
+                    candidate_identity, png_payload, _ = _read_stable_regular_file(
+                        raw_candidate,
+                        maximum_bytes=MAX_EXPORT_PNG_BYTES,
+                    )
+                    _validate_png(png_payload)
+                    del png_payload
+                    candidate_payload = None
+                elif role in {"visual_contactSheet", "visual_contact_sheet"} and raw_candidate.suffix == ".html":
+                    candidate_identity, _, _ = _read_stable_regular_file(
+                        raw_candidate,
+                        maximum_bytes=MAX_VISUAL_CONTACT_SHEET_BYTES,
+                    )
+                    candidate_payload = None
+                else:
+                    raise ValueError("visual-check sidecar role has an invalid file extension")
                 candidate = Path(candidate_identity["path"])
             except (OSError, ValueError) as exc:
                 phase["status"] = "fail"
@@ -1592,7 +1692,8 @@ class ArchifyAdapter:
                 phase["receipt_error"] = "visual-check sidecar is missing or escapes the delivered artifact directory"
                 return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
             seen.add(candidate)
-            sidecar_payloads[candidate] = candidate_payload
+            if candidate_payload is not None:
+                sidecar_payloads[candidate] = candidate_payload
             media_type = "application/json" if candidate.suffix.casefold() == ".json" else "text/html" if candidate.suffix.casefold() == ".html" else "image/png"
             artifacts.append({"role": role, "media_type": media_type, **candidate_identity})
         roles = {str(item.get("role")) for item in artifacts}

@@ -48,6 +48,8 @@ task id、context 或 artifact。
 Diagram Capability 只在 diagram route 命中后发现已配置的独立 Archify 安装，并以 argv list 调用
 其公开 CLI；本仓不 vendor、不自动安装或 import Archify internals。常规 adapter/capability/verification
 selftests 位于该 Module 的 `selftests/`，真实 Archify E2E 由 `selftests/run_archify_e2e.py` 显式 opt-in。
+真实 Agent 向前调用冒烟由 `selftests/run_agent_forward_smoke.py --live-agent-smoke` 显式 opt-in；它验证
+宿主 Agent 到公开 facade/adapter 的调用链，不替代完整 Archify E2E 或 Verification Gate。
 Archify engine receipt 不是 mouse-skill task PASS，legacy renderer 也不是默认 engine。
 
 ## 仓库维护

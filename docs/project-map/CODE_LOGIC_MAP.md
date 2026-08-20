@@ -102,10 +102,18 @@ Adapter 从显式 executable、`ARCHIFY_BIN`、configured install/`ARCHIFY_ROOT`
 type capability。探测只在 diagram route 激活后发生；它不读取 Archify renderer、schema 或其他内部
 实现，也不把 Archify 的 receipt 字段合同复制为 mouse-skill 的第二 schema。
 
-调用只经过 Archify 的公开 `validate`、`deliver`、`visual-check` 和 `compare` CLI contract，并以
-argv list 捕获 exit code、bounded stdout/stderr、JSON receipt、diagnostics 与 artifact digest。
+调用只经过 Archify 的公开 `validate`、`deliver`、`export`、`visual-check` 和 `compare` CLI contract，并以
+argv list 捕获 exit code、bounded stdout/stderr、strict JSON receipt、diagnostics 与 artifact digest。
+标准交付事务为 `validate` → `deliver` → 按请求 `export` → 按 policy `visual-check`：`deliver` 的 HTML
+与同 stem JSON receipt 必须相邻且同时存在，sidecar bytes 必须精确等于 stdout bytes，并绑定当前
+Typed Source、HTML 的 path/bytes/SHA-256；public `export` receipt 继续绑定未变的 HTML 与隔离 SVG/PNG。
+adapter 还从 Typed Source 复算 node/edge semantic fingerprint，并在后续阶段前复验 source、HTML、
+receipt 的文件 identity，阻断交付后的替换或 TOCTOU 漂移。
+
+外部命令由统一有界 runner 增量采集 stdout/stderr；非 UTF-8、非严格 RFC JSON、字节超限或 timeout
+均 fail closed，超限与 timeout 会终止完整 task-owned process tree，而不是只结束直接 CLI 进程。
 missing executable、unsupported version/capability、non-zero exit、timeout、invalid receipt、digest
-mismatch、validation/delivery/visual-check failure 均 fail closed。Legacy fallback 只允许在 invocation
+mismatch、validation/delivery/export/visual-check failure 均 fail closed。Legacy fallback 只允许在 invocation
 开始前确认 type 不支持、engine 不可用或 version/capability 不满足，并且请求显式允许且 legacy
 backend 确实覆盖所需能力；Archify 已执行后的失败不得通过 fallback 掩盖。
 
@@ -264,6 +272,11 @@ Task Context 使用 exclusive create 或 revision + full Markdown digest CAS，�
 workflow/run/state path/state digest。current v4 的顶层 `snapshot.route` 必须与
 `managed_workflow.route_id` 相等；该交叉不变量同时由保存、Markdown 解析和 Resume
 validator fail closed 校验，不能用自洽重算的 snapshot checksum 绕过。失败保留旧 snapshot。
+
+checkpoint 更新把既有 current snapshot 作为 historical CAS base：它的 schema/envelope、revision
+和完整 Markdown digest 仍须校验，但 Workflow 合法推进后，不再错误要求历史 snapshot 的旧 state
+hash 等于 live canonical state。driver 提供的新候选必须在写入前绑定当前 canonical state，原子替换后
+再次按同一 current state 复验；错误 current state 或错误 revision/digest CAS 都在替换前失败且不改写旧快照。
 
 checkpoint admission 直接消费 Wizard 的 current managed route：`execution_mode` 与
 workflow/persistence/artifact 三个门槛确定执行模式，`required_route_skills` 绑定 Workflow

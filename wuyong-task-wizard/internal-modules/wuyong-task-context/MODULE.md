@@ -57,6 +57,13 @@ Workflow admission 后由 checkpoint driver 自动产生。首次保存必须 ex
 create；更新必须携带最近一次成功 save/resume 返回的 `revision` 与完整 Markdown
 `digest`。写入在同目录 flush/fsync、完整回读校验后原子替换；冲突或失败保留旧快照。
 
+更新时，既有 current snapshot 是 historical CAS base：其 schema/envelope、revision 与完整
+Markdown digest 仍必须完整通过校验，但若 Workflow 已合法推进，不再要求该历史快照记录的
+workflow-state hash 仍与 live canonical state 相同。checkpoint driver 提供的新 state 必须是
+当前 canonical state，新候选在写入前严格绑定它；原子替换后的 current snapshot 还会再次按
+当前 canonical state 做完整引用校验。错误 state 在进入保存前失败，错误 CAS 在替换前失败，
+两者都不改写旧快照。
+
 checkpoint 入口：
 
 ```text

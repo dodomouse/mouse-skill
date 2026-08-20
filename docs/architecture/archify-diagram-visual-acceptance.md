@@ -1,56 +1,86 @@
 # Archify Diagram Visual Acceptance
 
-Status: automated/model review complete; human review not performed
+Status: automated objective evidence accepted; human review not performed
 
-This is a stable summary of the Wave D2 review bundle. It does not promote Archify automated
-containment/capture to a human visual PASS and does not claim that Archify is aesthetically better
-than the legacy renderer.
+This is the stable summary of the Wave D3 review bundle. It reports deterministic engine checks
+and artifact identities. It does not promote automated containment, capture or visual objectives
+to subjective human approval and does not claim that Archify is aesthetically better than the
+legacy renderer.
 
-## Evidence bundle
+## Evidence bundles
 
-- Review index:
-  `D:\codex\mouse-skill-wave-d2\real-e2e-final-v3\output\wave-d2-final-20260820-v3\visual-review\index.html`
-  (`13076` bytes; SHA-256
-  `88bcc729313feae6154a033cd23018f2867abd5d6fce45ede2dbaecb74ae7b81`)
-- Review manifest:
-  `D:\codex\mouse-skill-wave-d2\real-e2e-final-v3\output\wave-d2-final-20260820-v3\visual-review\manifest.json`
-  (`14648` bytes; SHA-256
-  `6ac9238fba1ea4ccddd534ff7319fee3e465873aca061e3feb6a83c993eda491`)
 - Raw E2E evidence:
-  `D:\codex\mouse-skill-wave-d2\real-e2e-final-v3\output\wave-d2-final-20260820-v3\archify-e2e-evidence.json`
-  (`284948` bytes; SHA-256
-  `3e68104be5647febb983210c7e05b8f75d75764738c31c0d6427eb7577fd5780`)
+  `D:\codex\mouse-skill-wave-d3\medium-e2e\wave-d3-medium-final-20260820-06\archify-e2e-evidence.json`
+  (`404916` bytes; SHA-256
+  `40afd96710404defac1bb46e815935d4915439c6290310ca1b1f0e6012b2af75`)
+- External review index:
+  `D:\codex\mouse-skill-wave-d3\medium-e2e\wave-d3-medium-final-20260820-06\visual-review\index.html`
+  (`14792` bytes; SHA-256
+  `954eb8dba4f318bcdbda9b271c1b4348609f6a768324aea9b1015397c5ef17ba`)
+- External review manifest:
+  `D:\codex\mouse-skill-wave-d3\medium-e2e\wave-d3-medium-final-20260820-06\visual-review\manifest.json`
+  (`19311` bytes; SHA-256
+  `fc97a62eddb31206ac548d3fadf0ddf5686e8acdb709095008aca546ccf1e3a2`)
+- Repository review bundle:
+  [`wave-d3-diagram-review/`](./wave-d3-diagram-review/README.md), bound by
+  [`manifest.json`](./wave-d3-diagram-review/manifest.json)
 
-The manifest is the byte-level inventory: it records the path, byte count and SHA-256 of each
-primary HTML, visual receipt, contact sheet and screenshot, plus the compare receipt and patched
-source. The bundle contains 42 visual assets plus three auxiliary artifacts, including six contact
-sheets and 24 screenshots: light/dark at `1440x900` and `2048x1320` for the five Archify types,
-plus the stable-ID patched architecture. All 45 entries are individually enumerated.
+The raw bundle contains `60` visual assets plus `3` auxiliary artifacts. Each of the six visual
+cases has a primary HTML, same-stem delivery receipt, SVG and PNG export, visual receipt, contact
+sheet, and four screenshots: light/dark at `1440x900` and `2048x1320`. Compare contributes its
+HTML and receipt; stable-ID patch contributes the patched source. Every one of the `63` normalized
+artifact identities is enumerated and recomputed.
 
-## Objective and model-assisted review
+The repository bundle projects ten reviewable files—SVG and PNG for architecture, workflow,
+sequence, dataflow and lifecycle. Its manifest binds the raw evidence identity, automated
+objective IDs, semantic inventories and exact bytes/SHA-256. The patched architecture remains in
+external raw evidence rather than being duplicated into this five-type review projection.
 
-All 24 screenshots were inspected. The authority is `automated/model review`, not a human reviewer.
+## Automated objective results
 
-| Diagram | Views inspected | Overflow/crop | Unreadable labels | Node overlap | Obvious line-through | Observation |
-|---|---:|---|---|---|---|---|
-| architecture | 4 | none observed | none observed | none observed | none observed | Complete multi-node layout in both themes. |
-| workflow | 4 | none observed | none observed | none observed | none observed | Minimal fixture is legible but intentionally sparse. |
-| sequence | 4 | none observed | none observed | none observed | none observed | Request/response labels are legible; layout is sparse. |
-| dataflow | 4 | none observed | none observed | none observed | none observed | Producer-to-consumer flow is clear; large unused area remains. |
-| lifecycle | 4 | none observed | none observed | none observed | none observed | Two-state path is clear; empty lanes make the fixture visibly sparse. |
-| patched architecture | 4 | none observed | none observed | none observed | none observed | Patched cache position is visible and routing remains readable. |
+Every visual case passed all ten objectives with zero diagnostics:
 
-Archify's receipt also reported containment and captures as pass with screenshot `overflow=false`.
-Those machine checks and the observations above do not establish subjective visual quality,
-semantic correctness, accessibility, or business truth. No human reviewer signed this bundle.
+1. `semantic-inventory`
+2. `valid-svg`
+3. `node-bounds`
+4. `node-overlaps`
+5. `text-clip-overflow`
+6. `edge-crosses-unrelated-node`
+7. `arrowheads-present`
+8. `canvas-utilization`
+9. `minimum-font-size`
+10. `critical-labels-visible`
 
-## Authority and measurement status
+| Diagram | Nodes | Edges | Critical labels | Minimum font | Objectives | Diagnostics |
+|---|---:|---:|---:|---:|---:|---:|
+| architecture | 12 | 15 | 25 | 8.7 px | 10/10 | 0 |
+| workflow | 12 | 12 | 18 | 8.2 px | 10/10 | 0 |
+| sequence | 7 | 14 | 21 | 8.0 px | 10/10 | 0 |
+| dataflow | 12 | 14 | 26 | 8.5 px | 10/10 | 0 |
+| lifecycle | 11 | 10 | 15 | 8.7 px | 10/10 | 0 |
+| patched architecture | 8 | 7 | 13 | 12.3 px | 10/10 | 0 |
 
+The five unpatched semantic inventories above are repeated in the repository review manifest;
+the patched inventory is available only in the full external evidence. These checks establish
+the named deterministic properties for the captured viewports. They do not establish subjective
+visual quality, accessibility, semantic correctness or business truth.
+
+## Authority and current status
+
+- `automated_verification=pass`
 - `visual_review_status=pending`
 - `human_review_status=not_performed`
 - `task_verification.status=not_evaluated`
-- `module.capability.json` keeps `behavior_delta.measurement_status=not_measured` and empty evidence,
-  because this run did not produce a controlled legacy-versus-Archify behavior comparison.
+- `module.capability.json` keeps `behavior_delta.measurement_status=not_measured` with empty
+  evidence because no controlled legacy-versus-Archify behavior comparison was performed.
 
-The screenshots are visual-check evidence sidecars, not formal SVG/PNG exports. The absence of a
-headless export CLI remains an upstream gap and is not repaired inside mouse-skill.
+No human reviewer has signed this bundle. A human may use the repository SVG/PNG pairs or the
+external index for review, but until explicit review evidence exists the status must remain
+`pending`/`not_performed`.
+
+## Historical boundary
+
+Wave D2 used Archify 2.15 and recorded screenshots as visual-check sidecars; no public headless
+export contract existed. Wave D3 uses Archify 2.16 public receipt-bound SVG/PNG export, so that
+old export limitation is resolved for the verified five types and stable-ID patched architecture.
+The human-review and task-verification authority boundaries are unchanged.

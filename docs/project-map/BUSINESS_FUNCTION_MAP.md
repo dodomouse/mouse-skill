@@ -86,10 +86,15 @@ system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH
 任务上下文、类型路由、输入/输出适配、engine 可用性与能力探测、调用结果归一化，以及与 Policy、
 Artifact 和 Verification 的衔接；Archify 负责 Typed IR、schema、diagram-specific validation、
 layout/routing、rendering、viewer、visual-check、export 与 architecture delta。
+Archify 2.16 的 `deliver` 将 HTML 与同 stem JSON receipt 作为事务交付对，公开 headless `export`
+生成独立 SVG/PNG；adapter 验证 source/output/receipt identity 后，才把这些产物交给后续验证。
+自动 visual-check 对每个视觉 case 计算十项 objective，但其通过只表示自动 engine evidence；
+`visual_review_status=pending`、human review 未执行与 `task_verification=not_evaluated` 保持权威分离，
+不能由自动截图、receipt 或模型检查越权升级。
 
 engine 不可用、版本/能力不足或类型不支持时，结果必须明确失败或按请求允许的 deterministic legacy
 compatibility fallback 处理；CLI 已开始执行后的 non-zero exit、无效 receipt 或 validation/delivery/
-visual-check failure 不得降级到旧 renderer 来伪造成功。Archify 的 artifact/receipt PASS 只构成 engine
+export/visual-check failure 不得降级到旧 renderer 来伪造成功。Archify 的 artifact/receipt PASS 只构成 engine
 evidence：Direct 模式在本次任务内临时交给 Gate，Managed 模式才通过既有 Artifact Provenance 与
 Workflow links 持久化。无论哪种模式，只有 Verification Gate 能结合任务范围、事实正确性和验收条件
 判定最终状态。
@@ -124,6 +129,9 @@ Verification Gate 是唯一完成判定，底层 helper 不形成重复控制层
 snapshot 与 artifact。Runtime 保留 CAS、lease/path conflict、failure fingerprint、unknown
 outcome reconciliation、worker identity、artifact links 和 adaptive recovery signals。兼容字段
 10/3/2 只触发 change-hypothesis/replan/gather-evidence，不再终止仍有合理新路径的本地任务。
+Task Context 更新时把旧 current snapshot 作为 historical revision/digest CAS base，同时要求新候选
+绑定 Workflow 已推进后的 current canonical state；历史 state hash 不冒充当前事实，错误的当前 state
+或 CAS 条件都在原子替换前失败并保留旧快照。
 内部执行只由 `workflow_orchestrator.py` 与 `autonomous_loop.py` 的 canonical admission/state
 合同推进；state 更新使用兼容旧版本且有界等待的安全锁，仓库路径和 result intake fail closed，
 `partial` 只能由同一 worker identity 推进到最终结果，terminal result 不可重开或覆盖。旧
@@ -245,11 +253,11 @@ Archify 是 MIT License 的独立外部 Diagram Engine；mouse-skill 只发现�
 | Scope Session | Scope drift detector | branch/HEAD、baseline file states、preexisting dirty、actual task diff、no-touch |
 | Policy Decision | Policy Enforcer | action taxonomy 与确定性三态结果 |
 | Verification Evidence | Verification Gate | command/oracle/output/acceptance/scope/review provenance |
-| Current Snapshot | Task Context | project-local 单快照、revision/digest CAS |
+| Current Snapshot | Task Context | project-local 单快照；historical revision/digest CAS base 与 current canonical workflow state 分离绑定 |
 | Workflow State | Workflow Runtime | work units、recovery、reconciliation、ownership |
 | Artifact Manifest | Artifact Provenance | 安全路径、anchored identity、hash、size、secret scan 与 evidence/source digest links |
 | Diagram Request / Result | Diagram Capability | mouse-skill task context 与 opaque Archify source/receipt 之间的稳定适配；不复制 Archify IR 或 receipt schema |
-| Diagram Engine Evidence | Archify + Diagram Capability adapter | engine validation/delivery/visual-check 结果与 artifact identity；不拥有 task completion 状态 |
+| Diagram Engine Evidence | Archify + Diagram Capability adapter | engine validation/transactional delivery/public export/十项 visual-check 结果与 artifact identity；不拥有人类视觉审查或 task completion 状态 |
 | Code Graph | Code Map | 节点、边、证据、置信度、影响/行为查询 |
 | Project Business Truth | Business Map | 项目声称的 Product/Feature/Behavior/Scenario/source/claim/ontology |
 | External Domain Knowledge | Business Knowledge | 来源分级、claim、规则、不变量、失败/边界、验收、冲突、时态与 freshness |

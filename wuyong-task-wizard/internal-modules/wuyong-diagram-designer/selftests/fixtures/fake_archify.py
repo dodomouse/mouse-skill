@@ -456,7 +456,7 @@ def visual_sidecars(output_path: Path, receipt: dict[str, Any], mode: str) -> No
     for width, height in ((1440, 900), (2048, 1320)):
         for theme in ("light", "dark"):
             image = Path(f"{base}.{width}x{height}.{theme}.png")
-            image_bytes = f"fake png {width}x{height} {theme}\n".encode("ascii")
+            image_bytes = ONE_PIXEL_PNG
             image.write_bytes(image_bytes)
             screenshots.append(
                 {
@@ -486,6 +486,39 @@ def visual_sidecars(output_path: Path, receipt: dict[str, Any], mode: str) -> No
         receipt["captures"]["screenshots"][0]["sha256"] = "0" * 64
     elif mode == "contact-identity-mismatch":
         receipt["captures"]["contactSheetEvidence"]["sha256"] = "0" * 64
+    elif mode == "capture-bool-bytes":
+        receipt["captures"]["screenshots"][0]["bytes"] = True
+    elif mode == "capture-missing":
+        receipt["captures"]["screenshots"].pop()
+    elif mode == "capture-duplicate":
+        receipt["captures"]["screenshots"][-1].update(
+            {
+                "width": receipt["captures"]["screenshots"][0]["width"],
+                "height": receipt["captures"]["screenshots"][0]["height"],
+                "theme": receipt["captures"]["screenshots"][0]["theme"],
+            }
+        )
+    elif mode == "capture-wrong-size":
+        receipt["captures"]["screenshots"][0]["width"] = 1439
+    elif mode == "capture-wrong-theme":
+        receipt["captures"]["screenshots"][0]["theme"] = "sepia"
+    elif mode == "capture-wrong-extension":
+        screenshot = output_path.parent / receipt["captures"]["screenshots"][0]["file"]
+        renamed = screenshot.with_suffix(".jpg")
+        os.replace(screenshot, renamed)
+        receipt["captures"]["screenshots"][0]["file"] = renamed.name
+    elif mode == "capture-invalid-png":
+        screenshot = output_path.parent / receipt["captures"]["screenshots"][0]["file"]
+        invalid = b"not a png\n"
+        screenshot.write_bytes(invalid)
+        receipt["captures"]["screenshots"][0]["bytes"] = len(invalid)
+        receipt["captures"]["screenshots"][0]["sha256"] = sha256(invalid)
+    elif mode == "contact-wrong-extension":
+        renamed = contact.with_suffix(".txt")
+        os.replace(contact, renamed)
+        contact = renamed
+        receipt["captures"]["contactSheet"] = contact.name
+        receipt["captures"]["contactSheetEvidence"]["file"] = contact.name
     receipt["sidecars"] = {"receipt": receipt_path.name, "contactSheet": contact.name}
     if mode == "missing-sidecar":
         contact.unlink()
@@ -532,7 +565,30 @@ def visual_check_command(args: list[str], mode: str) -> int:
         "artifact": {"path": str(output_path), "sha256": sha256(artifact), "bytes": len(artifact)},
         "state": {"detail": "read", "motion": "still"},
         "chrome": {"status": "available", "executable": "fake-chrome"},
-        "containment": {"status": "pass", "viewports": []},
+        "containment": {
+            "status": "pass",
+            "viewports": [
+                {
+                    "width": width,
+                    "height": height,
+                    "theme": "light",
+                    "innerWidth": width,
+                    "innerHeight": height,
+                    "scrollWidth": width,
+                    "scrollHeight": height,
+                    "overflowX": False,
+                    "overflowY": False,
+                    "ok": True,
+                    "resolvedTheme": "light",
+                }
+                for width, height in (
+                    (1440, 900),
+                    (1600, 1000),
+                    (1920, 1080),
+                    (2048, 1320),
+                )
+            ],
+        },
         "artifactChecks": {
             "status": "bound-pass",
             "source": delivery_receipt_path.name,
@@ -595,6 +651,18 @@ def visual_check_command(args: list[str], mode: str) -> int:
         success["artifactChecks"]["inventory"]["nodeFingerprint"] = "0" * 64
     elif mode == "semantic-observed-mismatch":
         success["objectiveChecks"]["checks"][0]["observed"]["expectedNodes"] += 1
+    elif mode == "containment-empty":
+        success["containment"]["viewports"] = []
+    elif mode == "containment-missing":
+        success["containment"]["viewports"].pop()
+    elif mode == "containment-duplicate":
+        success["containment"]["viewports"][-1] = dict(success["containment"]["viewports"][0])
+    elif mode == "containment-wrong-size":
+        success["containment"]["viewports"][0]["width"] = 1439
+    elif mode == "containment-wrong-theme":
+        success["containment"]["viewports"][0]["theme"] = "dark"
+    elif mode == "containment-bool-width":
+        success["containment"]["viewports"][0]["width"] = True
     visual_sidecars(output_path, success, mode)
     if mode == "mutate-artifact":
         output_path.write_text("mutated by fake visual-check\n", encoding="utf-8")

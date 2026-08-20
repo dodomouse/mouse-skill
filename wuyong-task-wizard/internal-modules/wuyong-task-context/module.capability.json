@@ -14,7 +14,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "0.21",
+    "version": "0.22",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
@@ -32,7 +32,8 @@
     "conflicting_skills": [],
     "intent_signatures": [
       "admitted Managed Workflow requires a project-local canonical snapshot",
-      "project Resume alias validates canonical snapshot, CAS and workspace drift"
+      "project Resume alias validates canonical snapshot, CAS and workspace drift",
+      "checkpoint CAS rebinds an intact historical snapshot base to the current canonical Workflow state"
     ],
     "menu_branches": ["managed-workflow", "project-resume"],
     "when_not_to_use": [
@@ -149,7 +150,7 @@
     }
   },
   "notes": {
-    "human_summary": "Project-local canonical snapshot/CAS, canonical Workflow workflow/run/admission/work-unit binding, platform-safe storage, deterministic resume dominance and automatic Git/workspace drift reconciliation. Direct Execution is zero persistence.",
+    "human_summary": "Project-local canonical snapshot/CAS with safe historical-base rebind to the current canonical Workflow state, canonical workflow/run/admission/work-unit binding, platform-safe storage, deterministic resume dominance and automatic Git/workspace drift reconciliation. Direct Execution is zero persistence.",
     "manual_review_required": false,
     "unknowns": [
       "runtime allowed paths and no-touch boundaries remain bound to the current admission"

@@ -327,6 +327,22 @@ class AgentForwardSmokeRunnerTests(unittest.TestCase):
         with self.assertRaises(runner.SmokeError):
             runner._parse_final_message(runner.TraceEvidence((), json.dumps(bad)), validator)
 
+    def test_final_schema_const_and_enum_subschemas_declare_types(self) -> None:
+        def assert_service_compatible(schema: object, path: tuple[object, ...] = ()) -> None:
+            if isinstance(schema, dict):
+                if "const" in schema or "enum" in schema:
+                    self.assertIn("type", schema, f"missing type at {path}")
+                for key, value in schema.items():
+                    assert_service_compatible(value, (*path, key))
+            elif isinstance(schema, list):
+                for index, value in enumerate(schema):
+                    assert_service_compatible(value, (*path, index))
+
+        schema = runner._final_response_schema()
+        assert_service_compatible(schema)
+        for name in ("schema_version", "case_id", "outcome", "public_entry"):
+            self.assertEqual("string", schema["properties"][name]["type"])
+
     @unittest.skipUnless(os.name == "nt", "Windows D-drive policy test")
     def test_validation_requires_explicit_opt_in_and_d_drive(self) -> None:
         parser = runner._parser()

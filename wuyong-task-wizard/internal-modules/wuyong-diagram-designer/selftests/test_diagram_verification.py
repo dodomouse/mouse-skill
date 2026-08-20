@@ -86,7 +86,10 @@ class DiagramVerificationTests(unittest.TestCase):
         self.result_dir.mkdir()
         self.artifact_dir.mkdir()
         self.source = self.input_dir / "source.json"
-        self.source.write_text('{"schema_version":1}\n', encoding="utf-8")
+        self.source.write_text(
+            '{"schema_version":1,"diagram_type":"architecture","components":[],"connections":[]}\n',
+            encoding="utf-8",
+        )
 
     def tearDown(self) -> None:
         self._temporary.cleanup()
@@ -346,7 +349,11 @@ class DiagramVerificationTests(unittest.TestCase):
 
     def test_visual_pass_keeps_manual_review_pending_and_task_unevaluated(self) -> None:
         result = execute_diagram_request(self.request(visual="required"), config=self.config())
-        self.assertEqual(result["adapter_status"], "SUCCESS")
+        self.assertEqual(
+            result["adapter_status"],
+            "SUCCESS",
+            json.dumps(result, ensure_ascii=False, sort_keys=True),
+        )
         self.assertEqual(result["engine_evidence"]["visual_review_status"], "pending")
         self.assertTrue(any(item["source_phase"] == "visual-check" for item in result["engine_evidence"]["artifacts"]))
         self.assert_result(result)

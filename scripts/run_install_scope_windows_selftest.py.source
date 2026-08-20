@@ -281,7 +281,18 @@ def case_root_installer_default_check_only_does_not_write_codex_config(powershel
         env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
         env["CODEX_HOME"] = str(codex_home)
         result = run_powershell(
-            [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "install.ps1"), "--scope", "user", "--copy"],
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(ROOT / "install.ps1"),
+                "--scope",
+                "user",
+                "--copy",
+                "--skip-external-dependencies",
+            ],
             env,
         )
         assert_result_ok(result, "root installer default check-only smoke")
@@ -306,6 +317,7 @@ def case_root_installer_link_installs_all_skills_as_links(powershell: str) -> No
                 "--scope",
                 "user",
                 "--link",
+                "--skip-external-dependencies",
                 "--skip-codex-tui-keymap-check",
             ],
             env,
@@ -329,7 +341,8 @@ def case_root_installer_link_fallback_copies_all_skills(powershell: str) -> None
         env["CODEX_HOME"] = str(codex_home)
         ps_command = (
             "function New-Item { throw 'forced symlink failure' }; "
-            f"& '{ROOT / 'install.ps1'}' --scope user --link --skip-codex-tui-keymap-check"
+            f"& '{ROOT / 'install.ps1'}' --scope user --link "
+            "--skip-external-dependencies --skip-codex-tui-keymap-check"
         )
         result = run_powershell(
             [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_command],

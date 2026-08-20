@@ -40,6 +40,7 @@ CLI request/result 也不得放在 artifact 目录中。这样无需了解 sidec
 ```text
 archify validate <type> <input.json> --quality <profile> --json [--repo-root <path>]
 archify deliver <type> <input.json> <output.html> --quality <profile> --json [--repo-root <path>]
+archify export <output.html> --svg <output.svg> --png <output.png> --json
 archify visual-check <output.html> --json
 ```
 
@@ -105,6 +106,8 @@ mouse-skill 0.2 的兼容基线是 Archify `>=2.15.0,<3.0.0`、receipt `schemaVe
 - exit code 非零一律不是 PASS；
 - exit code 为零但 JSON 缺失、混入不可解析内容、`ok` 非 true 或 contract 不受支持，一律 fail closed；
 - `validate` failure → `VALIDATION_FAILED`；`deliver` failure → `DELIVERY_FAILED`；
+- `deliver` 的 stdout raw bytes 必须与同 stem receipt sidecar 完全相等，sidecar 必须绑定原 source 与最终 HTML identity；不一致即 `DELIVERY_FAILED`；
+- `export` failure → `EXPORT_FAILED`；成功 receipt 必须绑定输入 HTML 与输出 SVG/PNG，且签名、bytes/SHA-256 经独立重算一致；
 - `visual-check` exit 0 且有效 receipt 才是 automated PASS；exit 1 → `VISUAL_CHECK_FAILED`；exit 2（例如 Chrome unavailable/skipped）也不是 PASS；
 - delivery artifact 必须存在并与 receipt digest/bytes 一致后才进入 provenance；
 - 不得因 legacy fallback 覆盖已经执行过的 Archify failure。
@@ -113,12 +116,12 @@ mouse-skill 0.2 的兼容基线是 Archify `>=2.15.0,<3.0.0`、receipt `schemaVe
 
 `ARCHIFY_GAP`：当前 CLI 缺少机器可读的 version/capability discovery（例如 `doctor --json`）。adapter 可用公开 package metadata或显式 known-version configuration 解决已配置安装；无法证明版本的 PATH-only 安装必须 fail closed。建议 Archify 未来提供 version/capability JSON，但这不要求 mouse-skill 修改 Archify。
 
-`ARCHIFY_GAP`：当前无统一 unattended standalone SVG/PNG export JSON receipt contract。mouse-skill 不自行实现 export；请求该 capability 时返回 `CAPABILITY_UNSUPPORTED`，除非公开 Archify CLI 后续提供并进入兼容矩阵。
+已解决的历史 `ARCHIFY_GAP`：Archify 2.15 尚无统一 unattended standalone SVG/PNG export JSON receipt contract。Archify 2.16 已提供公开 `export --svg --png --json`，并进入 mouse-skill 兼容矩阵；mouse-skill 仅校验 public receipt 与文件 identity，不自行实现或复制 exporter。
 
 `ARCHIFY_GAP`：`visual-check` 结果不是与 validate/deliver 完全相同的 structured diagnostics envelope。adapter 只保留其公开 receipt 为 opaque evidence，不虚构 diagnostics。
 
 ## Fake/unit 与真实 E2E
 
-常规 selftest 通过 fake CLI 覆盖 unavailable、version/capability、receipt、timeout、digest、path 与 process lifecycle 等 deterministic 边界；这些结果不证明真实 Archify 可以渲染任一 Typed IR。真实验收必须使用独立安装的公开 CLI，运行五类 deliver + visual-check、architecture compare 与 stable-ID patch 后的 validate/deliver/visual-check，并把全部输入、输出和 sidecar identity 写入仓库外 D 盘 evidence。两类测试都不得把 engine PASS 改写成 task PASS。
+常规 selftest 通过 fake CLI 覆盖 unavailable、version/capability、receipt、timeout、digest、path 与 process lifecycle 等 deterministic 边界；这些结果不证明真实 Archify 可以渲染任一 Typed IR。真实验收必须使用独立安装的公开 CLI，运行五类 deliver + export + visual-check、architecture compare 与 stable-ID patch 后的 validate/deliver/export/visual-check，并把全部输入、输出和 sidecar identity 写入仓库外 D 盘 evidence。两类测试都不得把 engine PASS 改写成 task PASS。
 
-Wave D2 的真实 opt-in run 已验证 `architecture|workflow|sequence|dataflow|lifecycle` 五类 deliver + visual-check、`compare architecture`，以及 mouse stable-ID patch 后的 validate/deliver/visual-check。compare 只要求公开 compare receipt、base/head identity、完整性和 delta 输出摘要，不虚构未请求的 visual-check。除此矩阵之外的类型、export 和人工视觉审查仍是未验证/不支持能力；常规 fake tests 与 hermetic runner contract tests 不得冒充这次外部引擎运行。稳定摘要见仓库根 `docs/architecture/archify-diagram-e2e-evidence.md` 与 `docs/architecture/archify-diagram-visual-acceptance.md`。
+Wave D3 的真实 opt-in run 已用 Archify 2.16 验证 `architecture|workflow|sequence|dataflow|lifecycle` 五类 deliver + SVG/PNG export + visual-check、`compare architecture`，以及 mouse stable-ID patch 后的 validate/deliver/export/visual-check。compare 只要求公开 compare receipt、base/head identity、完整性和 delta 输出摘要，不虚构未请求的 visual-check。十项 automated visual objectives 均通过并投影五类 SVG/PNG 到仓库 review bundle；人工视觉审查仍为 `not_performed`、`visual_review_status` 仍为 `pending`，task verification 仍为 `not_evaluated`。除此矩阵之外的类型仍未验证；常规 fake tests 与 hermetic runner contract tests 不得冒充这次外部引擎运行。稳定摘要见仓库根 `docs/architecture/archify-diagram-e2e-evidence.md`、`docs/architecture/archify-diagram-visual-acceptance.md` 与 `docs/architecture/wave-d3-diagram-review/manifest.json`。

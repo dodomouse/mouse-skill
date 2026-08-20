@@ -17,6 +17,24 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-20 — Wave D3 Diagram 生产交付与 Task Context checkpoint 修复
+
+- Wizard 升至 4.15.0、Diagram Capability 升至 0.4、Runtime Foundation 升至 1.3、Task Context
+  升至 0.22；独立 Archify 2.16.0 的公开合同新增 headless `export`，`deliver` 的 HTML 与同 stem
+  JSON receipt 成为事务交付对，SVG/PNG 不再依赖 viewer interactive export。
+- Diagram adapter/runner 对 receipt 使用 bounded strict JSON，验证 stdout/sidecar 精确 bytes、
+  source/output path/bytes/SHA-256、semantic fingerprint 与阶段间文件 identity；超限/timeout 清理
+  完整 task-owned process tree，交付后的替换和 TOCTOU 漂移 fail closed。
+- Wave D3 对 architecture、workflow、sequence、dataflow、lifecycle 与 stable-ID patch 路径执行
+  public deliver/export/visual-check，自动证据每 case 的十项 objective 均通过；自动结果仍保持
+  `visual_review_status=pending`、human review 未执行和 `task_verification=not_evaluated`，不取得
+  人类视觉审查或 mouse-skill task PASS 权限。
+- Task Context checkpoint 将旧 current snapshot 明确作为 historical revision/digest CAS base，
+  将新候选绑定 Workflow 推进后的 current canonical state；旧 state hash 不再错误阻断合法推进，
+  错误 current state 或 CAS 仍在原子替换前失败并保留旧快照。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`、本 CHANGELOG 与
+  `tools.md` 的真实 Agent smoke 入口；源码、registry/capability 和完整验证结果见本轮提交与最终报告。
+
 ## 2026-08-20 — Wave D2 Diagram 公共激活与完整 Archify 验收
 
 - 补齐 `$wuyong-task-wizard` 的真实 diagram 激活闭环：安装包内确定性 route engine 只在明确绘图意图时产生 `optional_modules`，activation bridge 从 internal registry 解析 `wuyong-diagram-designer` facade；用户无需知道内部 Module，普通或否定绘图请求保持零 Archify probe。

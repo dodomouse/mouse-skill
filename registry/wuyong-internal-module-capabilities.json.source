@@ -55,7 +55,7 @@
       "routes": [
         "diagram"
       ],
-      "version": "0.3",
+      "version": "0.4",
       "wizard_branches": [
         "diagram"
       ]
@@ -153,7 +153,7 @@
         "project-resume",
         "resume"
       ],
-      "version": "0.21",
+      "version": "0.22",
       "wizard_branches": [
         "managed-workflow",
         "project-resume",

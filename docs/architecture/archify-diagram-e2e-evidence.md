@@ -1,103 +1,103 @@
 # Archify Diagram Integration E2E Evidence
 
-Status: accepted Wave D2 external-engine evidence
+Status: accepted Wave D3 external-engine evidence
 
-This document is the stable repository projection of an opt-in, native-Windows run against the
-independent Archify checkout. The complete machine evidence and all generated artifacts remain
-outside the repository under `D:\codex`; none of these paths is a production dependency.
+This document is the stable repository projection of an opt-in native-Windows run against the
+independent Archify checkout. Complete machine evidence remains under `D:\codex`; these external
+paths are evidence locations, not production dependencies.
 
 ## Final accepted run
 
-- Run ID: `wave-d2-final-20260820-v3`
-- Archify package: `2.15.0`
-- Archify repository before/after HEAD:
-  `82e63c9ec3cc169b87d2829faae061f3dac8dba1`
-- Archify porcelain before/after: empty; `head_and_porcelain_unchanged=true`
+- Run ID: `wave-d3-medium-final-20260820-06`
+- Archify package: `2.16.0`
+- Archify repository HEAD before/after:
+  `89b4554ccc8d03cfed62603568099582cba62334`
+- Archify HEAD and porcelain identity before/after: unchanged
 - Profile: `showcase`
 - Result: `7/7 pass` (`5` deliver, `1` compare, `1` stable-ID patch)
 - Raw evidence:
-  `D:\codex\mouse-skill-wave-d2\real-e2e-final-v3\output\wave-d2-final-20260820-v3\archify-e2e-evidence.json`
-- Raw evidence identity: `284948` bytes, SHA-256
-  `3e68104be5647febb983210c7e05b8f75d75764738c31c0d6427eb7577fd5780`
+  `D:\codex\mouse-skill-wave-d3\medium-e2e\wave-d3-medium-final-20260820-06\archify-e2e-evidence.json`
+- Raw evidence identity: `404916` bytes, SHA-256
+  `40afd96710404defac1bb46e815935d4915439c6290310ca1b1f0e6012b2af75`
 
-The runner invoked only the public Archify CLI through the Diagram facade. Every command used an
-argv list with `shell=False`; temp, browser profile, source copies, requests, results, HTML,
-receipts and captures were placed under the D-drive run roots.
+The runner invoked only the public Archify CLI through the Diagram facade. Commands used argv
+lists with no shell. Inputs, requests/results, temp state, browser profiles and artifacts were
+separated under the authorized D-drive roots.
 
-| Case | Operation/phases | Exit | Checks | Normalized artifacts | Visual status | Task status |
-|---|---|---:|---:|---:|---|---|
-| architecture | validate → deliver → visual-check | 0 | 60/60 | 7 | pending | not_evaluated |
-| workflow | validate → deliver → visual-check | 0 | 60/60 | 7 | pending | not_evaluated |
-| sequence | validate → deliver → visual-check | 0 | 60/60 | 7 | pending | not_evaluated |
-| dataflow | validate → deliver → visual-check | 0 | 60/60 | 7 | pending | not_evaluated |
-| lifecycle | validate → deliver → visual-check | 0 | 60/60 | 7 | pending | not_evaluated |
-| architecture compare | compare | 0 | 38/38 | 2 | not_requested | not_evaluated |
-| architecture stable-ID patch | patch → validate → deliver → visual-check | 0 | 70/70 | 8 | pending | not_evaluated |
+| Case | Operation/phases | Result | Automated objectives | Visual status | Task status |
+|---|---|---|---|---|---|
+| architecture | validate → deliver → export → visual-check | pass | 10/10 | pending | not_evaluated |
+| workflow | validate → deliver → export → visual-check | pass | 10/10 | pending | not_evaluated |
+| sequence | validate → deliver → export → visual-check | pass | 10/10 | pending | not_evaluated |
+| dataflow | validate → deliver → export → visual-check | pass | 10/10 | pending | not_evaluated |
+| lifecycle | validate → deliver → export → visual-check | pass | 10/10 | pending | not_evaluated |
+| architecture compare | compare | pass | not requested | not_requested | not_evaluated |
+| architecture stable-ID patch | patch → validate → deliver → export → visual-check | pass | 10/10 | pending | not_evaluated |
 
-The five deliver cases used non-empty Typed IR candidates. The four compact workflow, sequence,
-dataflow and lifecycle candidates are test-only data declared in the E2E matrix; they are not a
-runtime converter, do not duplicate the Archify schema, and retain the identity of the public
-example used as provenance.
+The five deliver cases use non-empty medium-production Typed IR candidates. Candidate
+materialization is test-only provenance data, not a runtime converter and not a copy of the
+Archify schema.
 
-## Operation-specific evidence
+## Contract and identity evidence
 
-- Deliver: each validate/deliver receipt was schema version 1 with `ok=true`; its type, source,
-  quality, output, composition/check counts and reported artifact identity matched independently
-  recomputed bytes and SHA-256.
-- Compare: base and head remained byte-identical before/after invocation; the receipt reported
-  `completeness=complete`, an authored proof level, bound both source identities, matched the
-  adjacent receipt sidecar and output identity, and proved the expected component/connection
-  summary.
-- Stable-ID patch: exactly one `cache` component was selected and only its `pos` changed to
-  `[640, 100]`; the original source and patch envelope were unchanged. The synthetic mouse-owned
-  patch receipt bound the patched source, after which Archify validate/deliver/visual-check all
-  used that unchanged source.
-- Across all cases, sources, baselines, patch envelopes, requests and public fixture origins had
-  zero mutation; every phase and normalized artifact identity was recomputed from disk.
+- Deliver: each successful Archify deliver JSON stdout was byte-identical to the exact same-stem
+  delivery receipt sidecar. The sidecar bound the source and final HTML; paths, bytes and
+  SHA-256 were independently recomputed.
+- Export: each of the six visual cases published receipt-bound SVG and PNG using Archify's
+  public `export` command. Signatures, paths, bytes and SHA-256 matched recomputation.
+- Visual-check: each visual receipt bound the delivered HTML and sidecars. All ten objectives
+  passed with zero diagnostics for every visual case.
+- Compare: base/head inputs remained byte-identical. The public receipt bound both inputs, the
+  delta HTML and its same-stem sidecar, and reported complete authored evidence.
+- Stable-ID patch: exactly one requested stable-ID target changed. The original source and patch
+  envelope remained unchanged; the patched source then passed validate, deliver, export and
+  visual-check.
+- Repository safety: the runner recorded identical Archify HEAD and porcelain snapshots before
+  and after the run. The checkout was already dirty with this task's release work; the E2E did
+  not mutate it.
 
-## Visual bundle
+## Artifact inventory
 
-Six cases required visual-check (five deliver cases plus the patched architecture). The accepted
-bundle contains 42 visual assets plus three auxiliary artifacts:
+The accepted bundle enumerates `63` normalized artifacts: `60` visual assets plus `3` auxiliary
+artifacts.
 
-- 6 primary HTML artifacts;
-- 6 visual receipts and 6 contact sheets;
-- 24 screenshots: `1440x900` and `2048x1320`, light and dark, for every visual case;
+- 6 primary HTML artifacts and 6 same-stem delivery receipts;
+- 6 SVG and 6 PNG exports;
+- 6 visual receipts, 6 contact sheets and 24 screenshots (`1440x900` and `2048x1320`, light and
+  dark, for each visual case);
 - 1 compare HTML, 1 compare receipt and 1 patched source.
 
-The review index is
-`D:\codex\mouse-skill-wave-d2\real-e2e-final-v3\output\wave-d2-final-20260820-v3\visual-review\index.html`
-(`13076` bytes, SHA-256
-`88bcc729313feae6154a033cd23018f2867abd5d6fce45ede2dbaecb74ae7b81`). The manifest is
-`D:\codex\mouse-skill-wave-d2\real-e2e-final-v3\output\wave-d2-final-20260820-v3\visual-review\manifest.json`
-(`14648` bytes, SHA-256
-`6ac9238fba1ea4ccddd534ff7319fee3e465873aca061e3feb6a83c993eda491`). It records bytes and
-SHA-256 for every artifact and screenshot. The stable visual assessment is documented in
-[Archify Diagram Visual Acceptance](./archify-diagram-visual-acceptance.md).
+External review index:
+`D:\codex\mouse-skill-wave-d3\medium-e2e\wave-d3-medium-final-20260820-06\visual-review\index.html`
+(`14792` bytes, SHA-256
+`954eb8dba4f318bcdbda9b271c1b4348609f6a768324aea9b1015397c5ef17ba`).
 
-Automated containment/capture passed, but `visual_review_status` remains `pending` and
-`human_review_status` remains `not_performed`. Engine evidence therefore proves only the diagram
-contract; every DiagramResult keeps `task_verification.status=not_evaluated`.
+External review manifest:
+`D:\codex\mouse-skill-wave-d3\medium-e2e\wave-d3-medium-final-20260820-06\visual-review\manifest.json`
+(`19311` bytes, SHA-256
+`fc97a62eddb31206ac548d3fadf0ddf5686e8acdb709095008aca546ccf1e3a2`).
 
-The preceding `v2` run also completed all seven engine cases, but its external review manifest
-omitted the patched-source auxiliary artifact while still counting it. That evidence inventory
-was therefore superseded rather than accepted as final. The `v3` runner fails closed unless all
-45 normalized artifacts are both counted and individually enumerated.
+For durable review without depending on the external run root, the five unpatched deliver types'
+SVG/PNG exports and their identities are projected into
+[`wave-d3-diagram-review/`](./wave-d3-diagram-review/README.md). Its
+[`manifest.json`](./wave-d3-diagram-review/manifest.json) binds this evidence SHA, all ten
+objective IDs, semantic inventories and the ten projected file identities. The patched export
+remains in raw evidence and is not represented as a sixth repository review pair.
 
-## Preserved first acceptance run
+Automated containment, capture, export and objective checks passed. Nevertheless,
+`visual_review_status=pending`, `human_review_status=not_performed`, and every DiagramResult keeps
+`task_verification.status=not_evaluated`. Engine evidence does not establish subjective visual
+approval, business truth or task completion.
 
-The first 7-case acceptance run is retained instead of being hidden. It completed architecture
-deliver and stable-ID patch but failed workflow, sequence, dataflow, lifecycle and compare during
-required visual-check because the public showcase examples overflowed vertically in this fixed
-capture contract.
+## Preserved historical evidence
 
-- Raw evidence:
-  `D:\codex\mouse-skill-wave-d2\real-e2e-final\output\wave-d2-final-20260820\archify-e2e-evidence.json`
-- Identity: `321889` bytes, SHA-256
-  `61bfec8cbae8ee35b1de208746e8e9794efc76f32cb551b3ba1833319c72e888`
-- Result: `2/7 pass`, `5/7 fail`; Archify HEAD/status still unchanged.
+Wave D2 remains historical evidence for the Archify 2.15 delivery/visual-check boundary. Its
+accepted run `wave-d2-final-20260820-v3` passed five deliver cases, compare and stable-ID patch,
+but did not prove a public headless export contract. Wave D3 supersedes D2 as the current
+acceptance projection because Archify 2.16 adds public receipt-bound SVG/PNG export and the
+ten-objective automated checks.
 
-The accepted run did not add retries, sleeps, relaxed checks or a second rendering path. It used
-deterministic, test-only minimal candidates for the four deliver types and correctly treated
-compare as a receipt/identity operation without claiming a visual review that the acceptance
-contract did not request.
+Attempts `-02` and `-03` failed final evidence collection on Windows SafeNet-protected Python
+identities; `-05` later failed closed on a stale mixed-EOL fixture digest. They are retained as
+failed runs and are not acceptance evidence. Run `-06` is the accepted fresh result after the
+trusted-source identity and canonical-LF fixture boundaries were applied consistently.

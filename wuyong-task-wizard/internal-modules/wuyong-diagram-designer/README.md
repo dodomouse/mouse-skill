@@ -19,4 +19,4 @@ mouse-skill 侧的稳定产物是：
 
 常规 selftest 使用 fake Archify 验证错误矩阵和公共软件链，不能冒充外部引擎验收。`selftests/run_archify_e2e.py` 是独立 opt-in runner，用于五种固定中型 Typed IR 的 delivery/export/visual-check、architecture compare 与 stable-ID patch 的真实 Archify evidence；`selftests/run_agent_forward_smoke.py --live-agent-smoke` 则从自然语言和公开 Wizard 指令开始验证登录 Agent，二者不能互相替代。
 
-Wave D2 已真实验证五类 deliver + visual-check、architecture compare 和 stable-ID patch 闭环；稳定摘要位于仓库根 `docs/architecture/archify-diagram-e2e-evidence.md`。截图的 automated/model review 单独记录，`visualReview` 仍为 `pending`，没有人工或任务完成权限。
+Wave D3 已用 Archify 2.16 真实验证五类 deliver + receipt-bound SVG/PNG export + visual-check、architecture compare 和 stable-ID patch 闭环；稳定摘要位于仓库根 `docs/architecture/archify-diagram-e2e-evidence.md`，五类 SVG/PNG 复核投影位于 `docs/architecture/wave-d3-diagram-review/`。十项 automated objective 已通过，但 `visualReview` 仍为 `pending`、`human_review_status` 为 `not_performed`，这些 engine evidence 没有任务完成权限。

@@ -28,6 +28,11 @@ revision/digest CAS、安全读取、lease/并发保护和跨会话恢复。普�
   trusted persistence binding 和 bound CAS。
 - 首次保存 exclusive create；更新使用最近 revision + 完整 Markdown digest；原子替换失败
   时保留旧文件。
+- checkpoint 更新把既有 current snapshot 作为 historical CAS base：仍完整验证其 schema/
+  envelope、revision 与完整 Markdown digest，但不要求该快照所绑定、已被后续合法推进替换的
+  workflow-state hash 仍等于 live canonical state。新候选在写入前必须严格绑定当前 canonical
+  state，原子替换后的 current snapshot 也必须再次通过同一 live state 引用校验；错误的当前
+  state 或 CAS 条件都失败且不改写旧快照。
 - route/admission/project/task/slice/workflow/run/state path/state digest 绑定不一致时零写；
   canonical Workflow state 只在顶层持有 workflow/run，checkpoint slice 绑定真实
   `admission_id`，可选 `snapshot_binding` work-unit 投影必须属于 canonical `work_units`。

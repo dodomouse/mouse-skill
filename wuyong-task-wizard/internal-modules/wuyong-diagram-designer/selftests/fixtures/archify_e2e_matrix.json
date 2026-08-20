@@ -6,7 +6,7 @@
       "operation": "deliver",
       "diagram_type": "architecture",
       "source_fixture": "production-deployment.architecture.json",
-      "origin_sha256": "bb948d6ed28e574a939edcf96297aa088bb8c252b258d047da1bd5fad0a01d98",
+      "origin_sha256": "969b3c3a322a27e36eb5e7dd10a87536ede9fab5f1a080ce6ab009f9ee44cf0d",
       "array_additions": {
         "connections": [
           {

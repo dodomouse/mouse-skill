@@ -226,24 +226,35 @@ def _read_stable_regular_file(
     path: Path,
     *,
     maximum_bytes: int | None = None,
+    trusted_windows_protected_source: bool = False,
 ) -> tuple[dict[str, Any], bytes, tuple[int, int, int, int, int]]:
     authored = path.lstat()
     if not stat.S_ISREG(authored.st_mode):
         raise OSError("evidence path must be a regular file")
-    if maximum_bytes is not None and authored.st_size > maximum_bytes:
-        raise ValueError(f"evidence file exceeds the {maximum_bytes}-byte limit")
+    authored_identity = _stat_identity(authored)
     with path.open("rb") as stream:
         opened_before = os.fstat(stream.fileno())
-        if not stat.S_ISREG(opened_before.st_mode) or _stat_identity(opened_before) != _stat_identity(authored):
+        opened_identity = _stat_identity(opened_before)
+        protected_dual_view = (
+            trusted_windows_protected_source
+            and platform.system() == "Windows"
+            and stat.S_ISREG(opened_before.st_mode)
+            and opened_before.st_ino == authored.st_ino
+        )
+        if not stat.S_ISREG(opened_before.st_mode) or (
+            opened_identity != authored_identity and not protected_dual_view
+        ):
             raise OSError("evidence path was replaced before it was opened")
+        if maximum_bytes is not None and opened_before.st_size > maximum_bytes:
+            raise ValueError(f"evidence file exceeds the {maximum_bytes}-byte limit")
         payload = stream.read() if maximum_bytes is None else stream.read(maximum_bytes + 1)
         opened_after = os.fstat(stream.fileno())
     final = path.lstat()
     if (
-        len(payload) != authored.st_size
+        len(payload) != opened_before.st_size
         or (maximum_bytes is not None and len(payload) > maximum_bytes)
-        or _stat_identity(opened_after) != _stat_identity(authored)
-        or _stat_identity(final) != _stat_identity(authored)
+        or _stat_identity(opened_after) != opened_identity
+        or _stat_identity(final) != authored_identity
     ):
         raise OSError("evidence file changed or was replaced while it was being read")
     identity = {
@@ -254,8 +265,11 @@ def _read_stable_regular_file(
     return identity, payload, _stat_identity(final)
 
 
-def _file_identity(path: Path) -> dict[str, Any]:
-    identity, _, _ = _read_stable_regular_file(path)
+def _file_identity(path: Path, *, trusted_windows_protected_source: bool = False) -> dict[str, Any]:
+    identity, _, _ = _read_stable_regular_file(
+        path,
+        trusted_windows_protected_source=trusted_windows_protected_source,
+    )
     return identity
 
 
@@ -2257,10 +2271,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         },
         "configuration": _configuration(args, output_root, temp_root, fixtures_root),
         "contract": {
-            "runner": _file_identity(RUNNER),
-            "facade": _file_identity(FACADE),
-            "adapter": _file_identity(ADAPTER),
-            "semantic_patch": _file_identity(SEMANTIC_PATCH),
+            "runner": _file_identity(RUNNER, trusted_windows_protected_source=True),
+            "facade": _file_identity(FACADE, trusted_windows_protected_source=True),
+            "adapter": _file_identity(ADAPTER, trusted_windows_protected_source=True),
+            "semantic_patch": _file_identity(SEMANTIC_PATCH, trusted_windows_protected_source=True),
             "matrix_recipe": _file_identity(MATRIX_SPEC),
             "request_schema": _file_identity(REQUEST_SCHEMA),
             "request_schema_id": schemas["request"].get("$id"),

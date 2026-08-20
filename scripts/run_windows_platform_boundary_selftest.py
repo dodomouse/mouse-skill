@@ -14,6 +14,7 @@ BARE_POWERSHELL = re.compile(r"^\s*&?\s*powershell(?:\.exe)?(?:\s|$)", re.IGNORE
 UNSAFE_PID_PROBE = re.compile(r"os\.kill\s*\([^,\n]+,\s*0\s*\)")
 PID_PROBE_ALLOWLIST = {
     "scripts/run_windows_platform_boundary_selftest.py",
+    "wuyong-task-wizard/internal-runtime/foundation/selftests/test_bounded_subprocess.py",
     "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/process_liveness.py",
 }
 

@@ -51,7 +51,7 @@
     ],
     "summary": "Internal diagram routing, Archify CLI adaptation, receipt/provenance integration, deterministic fallback, and explicit legacy compatibility; Archify remains the independent Diagram Engine.",
     "verified_real_e2e": {
-      "archify_version": "2.15.0",
+      "archify_version": "2.16.0",
       "deliver_types": [
         "architecture",
         "workflow",
@@ -62,10 +62,11 @@
       "evidence": "docs/architecture/archify-diagram-e2e-evidence.md",
       "human_review_status": "not_performed",
       "operations": [
-        "deliver+visual-check",
+        "deliver+export+visual-check",
         "architecture compare",
-        "stable-ID patch+validate+deliver+visual-check"
+        "stable-ID patch+validate+deliver+export+visual-check"
       ],
+      "review_bundle": "docs/architecture/wave-d3-diagram-review/manifest.json",
       "task_verification_status": "not_evaluated",
       "visual_review_status": "pending"
     }

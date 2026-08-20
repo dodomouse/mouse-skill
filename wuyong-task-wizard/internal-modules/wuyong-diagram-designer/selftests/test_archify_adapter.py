@@ -24,10 +24,11 @@ if str(ADAPTER_DIR) not in sys.path:
 from archify_adapter import (  # noqa: E402
     ArchifyAdapter,
     ArchifyConfig,
+    IDENTITY_READ_CHUNK_BYTES,
     REQUIRED_CHECKS,
     REQUIRED_OBJECTIVE_CHECKS,
     SUPPORTED_TYPES,
-    _read_stable_regular_file,
+    _read_identity,
     _semantic_fingerprint,
     _semantic_text,
 )
@@ -584,6 +585,20 @@ class ArchifyAdapterTests(unittest.TestCase):
             "visual-receipt-not-regular",
             "capture-identity-mismatch",
             "contact-identity-mismatch",
+            "containment-empty",
+            "containment-missing",
+            "containment-duplicate",
+            "containment-wrong-size",
+            "containment-wrong-theme",
+            "containment-bool-width",
+            "capture-missing",
+            "capture-duplicate",
+            "capture-wrong-size",
+            "capture-wrong-theme",
+            "capture-bool-bytes",
+            "capture-wrong-extension",
+            "capture-invalid-png",
+            "contact-wrong-extension",
         )
         for mode in modes:
             with self.subTest(mode=mode):
@@ -629,7 +644,84 @@ class ArchifyAdapterTests(unittest.TestCase):
 
         with mock.patch.object(Path, "open", replacing_open):
             with self.assertRaisesRegex(OSError, "replaced before it was opened"):
-                _read_stable_regular_file(target)
+                _read_identity(target)
+
+    def test_identity_read_hashes_large_files_in_bounded_chunks(self) -> None:
+        target = self.root / "large-provider-artifact.html"
+        payload = b"A" * (IDENTITY_READ_CHUNK_BYTES * 3 + 17)
+        target.write_bytes(payload)
+        original_open = Path.open
+        read_sizes: list[int] = []
+
+        class TrackingReader:
+            def __init__(self, handle: object) -> None:
+                self.handle = handle
+
+            def __enter__(self) -> "TrackingReader":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                self.handle.close()  # type: ignore[attr-defined]
+
+            def fileno(self) -> int:
+                return self.handle.fileno()  # type: ignore[attr-defined,no-any-return]
+
+            def read(self, size: int = -1) -> bytes:
+                if size < 0:
+                    raise AssertionError("identity reads must always provide a bounded chunk size")
+                read_sizes.append(size)
+                return self.handle.read(size)  # type: ignore[attr-defined,no-any-return]
+
+        def tracking_open(path: Path, *args: object, **kwargs: object) -> object:
+            handle = original_open(path, *args, **kwargs)
+            return TrackingReader(handle) if path == target else handle
+
+        with mock.patch.object(Path, "open", tracking_open):
+            identity = _read_identity(target)
+
+        self.assertEqual(identity["bytes"], len(payload))
+        self.assertEqual(identity["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertGreater(len(read_sizes), 3)
+        self.assertTrue(all(0 < size <= IDENTITY_READ_CHUNK_BYTES for size in read_sizes))
+
+    def test_identity_read_rejects_identity_change_during_hashing(self) -> None:
+        target = self.root / "identity-race.html"
+        target.write_bytes(b"A" * (IDENTITY_READ_CHUNK_BYTES + 1))
+        original_open = Path.open
+        changed = False
+
+        class ReplacingReader:
+            def __init__(self, handle: object) -> None:
+                self.handle = handle
+
+            def __enter__(self) -> "ReplacingReader":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                self.handle.close()  # type: ignore[attr-defined]
+
+            def fileno(self) -> int:
+                return self.handle.fileno()  # type: ignore[attr-defined,no-any-return]
+
+            def read(self, size: int = -1) -> bytes:
+                nonlocal changed
+                chunk = self.handle.read(size)  # type: ignore[attr-defined,no-any-return]
+                if chunk and not changed:
+                    changed = True
+                    current = target.stat()
+                    os.utime(
+                        target,
+                        ns=(current.st_atime_ns, current.st_mtime_ns + 1_000_000_000),
+                    )
+                return chunk
+
+        def replacing_during_read(path: Path, *args: object, **kwargs: object) -> object:
+            handle = original_open(path, *args, **kwargs)
+            return ReplacingReader(handle) if path == target else handle
+
+        with mock.patch.object(Path, "open", replacing_during_read):
+            with self.assertRaisesRegex(OSError, "changed while it was being read"):
+                _read_identity(target)
 
     def test_nonfinite_visual_and_comparison_sidecars_fail_closed(self) -> None:
         delivery_source = self.source("nonfinite delivery source.json")
