@@ -334,6 +334,71 @@ def main() -> int:
     expect(problems, "feature route", feature.get("primary_route_id"), "direct-task")
     assert_direct(problems, "feature", feature)
     expect(problems, "test evidence route", feature.get("secondary_route_id"), "execution.test-evidence")
+    expect(problems, "feature diagram modules", feature.get("optional_modules"), [])
+
+    diagram_cases = (
+        ("architecture-cn", "请绘制系统架构图", None),
+        ("workflow-en", "Create a workflow diagram.", None),
+        ("sequence-cn", "画一张 API 调用时序图", None),
+        ("dataflow-en", "Generate a dataflow diagram for the event pipeline.", None),
+        ("lifecycle-cn", "绘制订单生命周期图", None),
+        ("topology-en", "Draw the network topology.", None),
+        ("dependency-en", "Render a dependency graph for these modules.", None),
+        ("state-cn", "画出任务状态机", None),
+        ("er-en", "Create an ER diagram for the entities.", None),
+        ("org-en", "Draw an org chart for the team.", None),
+        ("stable-edit-cn", "把架构图中的 Redis 节点移到 API 右侧", None),
+        ("stable-edit-en", "Reposition the Redis node in the architecture diagram.", None),
+        ("adjust-workflow-cn", "调整工作流图中的审批节点", None),
+        ("explicit-intent", "", "diagram"),
+    )
+    for label, text, task_intent in diagram_cases:
+        diagram = engine.decide_route(user_text=text, task_intent=task_intent)
+        assert_direct(problems, f"diagram {label}", diagram)
+        secondary = str(diagram.get("secondary_route_id") or "")
+        if not secondary.endswith(".diagram"):
+            problems.append(
+                f"diagram {label}: expected diagram secondary route, got {secondary!r}"
+            )
+        expect(
+            problems,
+            f"diagram {label} modules",
+            diagram.get("optional_modules"),
+            ["wuyong-diagram-designer"],
+        )
+
+    diagram_negative_cases = (
+        ("text-only-cn", "只用文字解释系统架构，不要画图。", None),
+        ("do-not-draw-en", "Do not draw a sequence diagram; text only.", None),
+        (
+            "concept-only-en",
+            "Explain network topology and dependency graph concepts.",
+            None,
+        ),
+        (
+            "without-drawing-en",
+            "Explain the architecture diagram without drawing anything.",
+            None,
+        ),
+        (
+            "without-rendering-en",
+            "Explain the workflow diagram without rendering it.",
+            None,
+        ),
+        (
+            "without-creating-en",
+            "Describe the dataflow without creating a diagram.",
+            None,
+        ),
+        ("negative-explicit-intent", "不要画图，只用文字说明。", "diagram"),
+    )
+    for label, text, task_intent in diagram_negative_cases:
+        non_diagram = engine.decide_route(user_text=text, task_intent=task_intent)
+        assert_direct(problems, f"non-diagram {label}", non_diagram)
+        if str(non_diagram.get("secondary_route_id") or "").endswith(".diagram"):
+            problems.append(f"non-diagram {label}: negative intent activated diagram route")
+        if "wuyong-diagram-designer" in non_diagram.get("optional_modules", []):
+            problems.append(f"non-diagram {label}: negative intent loaded diagram module")
 
     version_audit = engine.decide_route(user_text="检查 skill 版本并比较上游版本")
     expect(
@@ -347,6 +412,25 @@ def main() -> int:
     expect(problems, "analysis route", analysis.get("primary_route_id"), "code-analysis")
     assert_direct(problems, "analysis", analysis)
     expect(problems, "analysis write", analysis.get("can_write_by_default"), False)
+    expect(problems, "analysis secondary route", analysis.get("secondary_route_id"), None)
+    expect(problems, "analysis optional modules", analysis.get("optional_modules"), [])
+
+    draw_conclusions = engine.decide_route(
+        user_text="Draw conclusions about the architecture."
+    )
+    assert_direct(problems, "draw conclusions", draw_conclusions)
+    expect(
+        problems,
+        "draw conclusions secondary route",
+        draw_conclusions.get("secondary_route_id"),
+        None,
+    )
+    expect(
+        problems,
+        "draw conclusions optional modules",
+        draw_conclusions.get("optional_modules"),
+        [],
+    )
 
     health = engine.decide_route(user_text="运行仓库健康检查")
     assert_direct(problems, "healthcheck", health)

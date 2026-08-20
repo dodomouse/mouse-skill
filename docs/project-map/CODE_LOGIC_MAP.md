@@ -44,6 +44,8 @@ Instruction Analysis 的方案讨论采用 evidence-over-agreement：用户判�
 Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普通 direct route
 的启动 references、runtime modules 和 runtime artifacts 均为 0。Scope 只在开始记录 baseline、
 在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
+Diagram Capability 不是普通 route 的启动依赖；只有明确 diagram intent 命中时才按需加载和探测
+外部 engine。
 
 Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。每次 Wizard 激活
 都必须启用 multi-agent，并采用 `opportunistic-safe-fanout`；Route 不把关键词作为并行资格事实源，也
@@ -72,6 +74,38 @@ Final Reporting 在 Implementation、Verification、Knowledge Accumulation、Fin
 commit/push 全部结束后才读取 Host OS local clock。所有最终状态与 readonly 任务都以
 `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见最后一行；读取失败如实输出 `unavailable`，
 不改变产品任务 Verification 状态，且该行之后不得再输出内容。
+
+## Diagram Capability 与 Archify Engine
+
+明确 diagram intent 命中后，Wizard 才 lazy-load `wuyong-diagram-designer`。稳定执行边界是：
+
+```text
+task context + DiagramRequest
+  -> normalize type/source/output/policy
+  -> resolve and probe configured Archify installation
+  -> invoke Archify public CLI
+  -> normalize receipt/diagnostics/artifact identity into DiagramResult
+  -> Verification Gate evaluates task-level acceptance and truth
+```
+
+Adapter 从显式 executable、`ARCHIFY_BIN`、configured install/`ARCHIFY_ROOT` 或 `PATH` 解析 launcher，
+以公开 help/doctor 能力和独立安装的 package metadata 检查 availability、version、command 与 diagram
+type capability。探测只在 diagram route 激活后发生；它不读取 Archify renderer、schema 或其他内部
+实现，也不把 Archify 的 receipt 字段合同复制为 mouse-skill 的第二 schema。
+
+调用只经过 Archify 的公开 `validate`、`deliver`、`visual-check` 和 `compare` CLI contract，并以
+argv list 捕获 exit code、bounded stdout/stderr、JSON receipt、diagnostics 与 artifact digest。
+missing executable、unsupported version/capability、non-zero exit、timeout、invalid receipt、digest
+mismatch、validation/delivery/visual-check failure 均 fail closed。Legacy fallback 只允许在 invocation
+开始前确认 type 不支持、engine 不可用或 version/capability 不满足，并且请求显式允许且 legacy
+backend 确实覆盖所需能力；Archify 已执行后的失败不得通过 fallback 掩盖。
+
+Archify PASS 是 diagram engine evidence，只证明 artifact 通过对应 engine 检查；图中的业务/代码事实、
+任务范围、required artifact 与整体完成状态仍由 mouse-skill Verification Gate 判定。Direct Execution
+只在当前任务内把 receipt 与 digest 作为 ephemeral command/artifact evidence，不因此创建
+`codex_context`、`codex_artifact` 或 provenance ledger；admitted Managed Workflow 才可由现有 Workflow
+Runtime 和 Artifact Provenance 持久化 artifact manifest/evidence link。本 Capability 只返回归一化结果，
+不拥有 task state、manifest schema 或 PASS 权限。
 
 ## Scope drift detector
 

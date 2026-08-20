@@ -416,7 +416,56 @@ TEST_EVIDENCE_TERMS = (
     "regression test",
     "source/test mapping",
 )
-DIAGRAM_TERMS = ("流程图", "架构图", "调用链图", "mermaid", "diagram")
+DIAGRAM_TASK_INTENTS = {
+    "diagram",
+    "architecture-diagram",
+    "workflow-diagram",
+    "sequence-diagram",
+    "dataflow-diagram",
+    "lifecycle-diagram",
+}
+DIAGRAM_DRAW_ACTION_RE = re.compile(
+    r"(?:画|绘制|制图|重画)",
+    re.IGNORECASE,
+)
+DIAGRAM_ARTIFACT_ACTION_RE = re.compile(
+    r"(?:生成|创建|制作|输出|更新|修改|编辑|修正|移(?:动|到|至)?|调整|重新定位)|"
+    r"\b(?:create|generate|make|build|produce|output|update|edit|patch|fix|draw|drawing|"
+    r"render|rendering|redraw|move|moving|reposition|repositioning|adjust|adjusting)\b",
+    re.IGNORECASE,
+)
+DIAGRAM_TYPE_RE = re.compile(
+    r"(?:图形?|架构|工作流|流程|时序|序列|数据流|生命周期|调用链|拓扑|依赖关系|"
+    r"状态机|实体关系|组织结构)|"
+    r"\b(?:architecture|workflow|sequence|data\s*flow|life\s*cycle|call\s+chain|"
+    r"topology|dependency|state\s+(?:machine|transition)|entity\s+relationship|"
+    r"org(?:anisation|anization)?\s+chart|er\s+diagram|mermaid|diagram|chart|graph)\b",
+    re.IGNORECASE,
+)
+DIAGRAM_ARTIFACT_RE = re.compile(
+    r"(?:流程图|工作流图|架构图|调用链图|时序图|序列图|数据流图|生命周期图|拓扑图|"
+    r"网络拓扑|依赖(?:关系)?图|状态(?:机)?图|实体关系图|组织(?:结构)?图|组件图|部署图|"
+    r"审批流程图|诊断流程图|er\s*图)|"
+    r"\b(?:architecture|workflow|sequence|data\s*flow|life\s*cycle|topology|dependency|"
+    r"state\s+(?:machine|transition)|entity\s+relationship)\s+(?:diagram|chart|graph)\b|"
+    r"\b(?:network\s+topology|dependency\s+graph|org(?:anisation|anization)?\s+chart|"
+    r"er\s+diagram|mermaid|diagram)\b",
+    re.IGNORECASE,
+)
+DIAGRAM_NEGATIVE_RE = re.compile(
+    r"(?:不要|不需要|无需|不用|禁止|不准)\s*(?:画|绘制|制图|生成|创建|制作|输出|渲染)"
+    r"[^\r\n。！？]{0,48}(?:图|图形)|"
+    r"(?:图|图形|diagram|chart|graph)[^\r\n。！？.!?]{0,48}(?:不画|不绘制|不要画|不要绘制|"
+    r"do\s+not\s+draw|don't\s+draw|dont\s+draw)|"
+    r"(?:do\s+not|don't|dont|never)\s+(?:draw|create|generate|render|produce|output)"
+    r"[^\r\n.!?]{0,80}(?:diagram|chart|graph)|"
+    r"(?:without\s+(?:drawing|rendering|creating)(?:\s+(?:an?\s+)?(?:diagram|chart|graph)s?|"
+    r"\s+(?:anything|one|it)|(?=\s*(?:$|[.;!?])))|"
+    r"without\s+(?:an?\s+)?(?:diagram|chart|graph)|no\s+(?:diagram|chart|graph)|"
+    r"text[-\s]*only|only\s+(?:provide\s+|use\s+)?text|只(?:要|用|需)?(?:纯)?文字|"
+    r"仅用文字|纯文字(?:即可|输出|说明|解释)?)",
+    re.IGNORECASE,
+)
 PARALLEL_TERMS = (
     "多 agents",
     "多agents",
@@ -567,6 +616,25 @@ ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
 def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
     lowered = text.lower()
     return any(term.lower() in lowered for term in terms)
+
+
+def _diagram_requested(text: str, task_intent: str | None) -> bool:
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    if DIAGRAM_NEGATIVE_RE.search(joined):
+        return False
+    normalized_intent = str(task_intent or "").strip().casefold()
+    if normalized_intent in DIAGRAM_TASK_INTENTS:
+        return True
+    return bool(
+        (
+            DIAGRAM_DRAW_ACTION_RE.search(joined)
+            and DIAGRAM_TYPE_RE.search(joined)
+        )
+        or (
+            DIAGRAM_ARTIFACT_ACTION_RE.search(joined)
+            and DIAGRAM_ARTIFACT_RE.search(joined)
+        )
+    )
 
 
 def _is_high_confidence_trivial(text: str) -> bool:
@@ -969,7 +1037,7 @@ def _infer_primary(text: str, task_intent: str | None) -> str | None:
             return route
     if _contains_any(joined, TEST_EVIDENCE_TERMS):
         return "direct-task"
-    if _contains_any(joined, DIAGRAM_TERMS):
+    if _diagram_requested(text, task_intent):
         return "code-analysis"
     domain_skills = _domain_discoverable_skills(text, task_intent)
     if domain_skills == ["wuyong-code-map"]:
@@ -1369,7 +1437,7 @@ def decide_route(
             }
     if _contains_any(" ".join((user_text, task_intent or "")), TEST_EVIDENCE_TERMS):
         secondary = "execution.test-evidence"
-    if _contains_any(" ".join((user_text, task_intent or "")), DIAGRAM_TERMS):
+    if _diagram_requested(user_text, task_intent):
         secondary = f"{primary}.diagram"
 
     return _route_result(

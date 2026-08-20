@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mouse-skill.local/schemas/wuyong-stable-id-patch-v1.json",
+  "title": "Wuyong Stable-ID Patch v1",
+  "description": "Minimal semantic patch envelope. The changes object follows the selected engine's public Typed Source contract and remains opaque to this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "operations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "wuyong-stable-id-patch/v1"
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/setById"
+      }
+    }
+  },
+  "$defs": {
+    "setById": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "target_id",
+        "target_kind",
+        "match_policy",
+        "changes"
+      ],
+      "properties": {
+        "op": {
+          "const": "set_by_id"
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_kind": {
+          "enum": [
+            "node",
+            "relationship"
+          ]
+        },
+        "match_policy": {
+          "const": "exactly_one"
+        },
+        "changes": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "not": {
+              "const": "id"
+            }
+          },
+          "additionalProperties": true
+        }
+      }
+    }
+  }
+}

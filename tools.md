@@ -29,7 +29,12 @@ task id、context 或 artifact。
 - Code Map：`wuyong-code-map/scripts/`
 - Business Map：`wuyong-business-map/scripts/`
 - Chrome Access：`wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/`
-- Diagram Designer：`wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/`
+- Diagram Capability facade：
+  `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_capability.py`
+- Archify CLI adapter：
+  `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/adapters/archify_adapter.py`
+- Diagram legacy compatibility：`wuyong-task-wizard/internal-modules/wuyong-diagram-designer/compatibility/`
+  与同 Module 的旧 `render_diagram.py`、`validate_diagram.py`、`patch_diagram.py`
 - Skill Maintenance/version audit：
   `wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py`
 - CLI-Anything：可选外部 CLI 适配来源记录在 `EXTERNAL_SKILLS.md`；本仓不 vendor、不自动安装，
@@ -38,6 +43,11 @@ task id、context 或 artifact。
   先通过 Policy 和当前用户显式授权，创建 PR 永久阻断。
 - CodexMgr：现有 `codexmgr/` 是明确 `no_touch` 的外部控制面；只处理本地进程、队列和
   metadata，不执行 shell、Git、浏览器、commit、push 或 publish。
+
+Diagram Capability 只在 diagram route 命中后发现已配置的独立 Archify 安装，并以 argv list 调用
+其公开 CLI；本仓不 vendor、不自动安装或 import Archify internals。常规 adapter/capability/verification
+selftests 位于该 Module 的 `selftests/`，真实 Archify E2E 由 `selftests/run_archify_e2e.py` 显式 opt-in。
+Archify engine receipt 不是 mouse-skill task PASS，legacy renderer 也不是默认 engine。
 
 ## 仓库维护
 

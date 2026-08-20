@@ -17,6 +17,14 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-20 — Diagram Capability 接入独立 Archify Engine
+
+- `wuyong-diagram-designer` 从自有 renderer/validator 定位收敛为 diagram intent 命中后才加载的内部 Capability / Facade / Adapter；公开 Skill 与注册内部 Module 数量不变，普通非 diagram route 不探测或加载 Archify。
+- 高质量 diagram 的 Typed IR、schema、validation、layout/routing、rendering、viewer、visual-check、export 与 architecture delta 明确由独立 MIT 项目 Archify 拥有；mouse-skill 不 vendor、复制或 import Archify internals，只调用其公开 CLI。
+- Adapter 边界投影为 resolve/probe、argv invocation、receipt/diagnostics/artifact identity normalization 与 fail-closed 分类；legacy `DiagramSpec`/renderer 只保留显式 compatibility fallback，且不得在 Archify invocation 已失败后掩盖失败。
+- Archify engine evidence 与 mouse-skill task verification 分层：Direct 只在本任务内临时消费 receipt/digest，admitted Managed 才通过既有 Artifact Provenance 与 Workflow links 持久化；只有 Verification Gate 拥有 task PASS 权限。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md` 与本 CHANGELOG；字段级合同仍以 capability/schema/源码为准，地图没有复制 Archify receipt 或 IR schema。验证见本任务最终报告，未创建 commit。
+
 ## 2026-08-19 — Managed Decision / Execution Graph
 
 - 新增未注册的 `internal-runtime/decision-graph` task-domain adapter，复用统一 Graph IR 的稳定标识、排序与图结构；没有新增公开 Skill、Module、route、数据库或普通启动上下文。

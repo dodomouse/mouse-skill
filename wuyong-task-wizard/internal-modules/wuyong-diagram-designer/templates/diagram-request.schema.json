@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mouse-skill.local/schemas/wuyong-diagram-request-v1.json",
+  "title": "MouseSkill DiagramRequest v1",
+  "description": "Mouse-skill diagram capability request. Archify Typed IR is referenced by path and remains opaque.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "request_id",
+    "operation",
+    "diagram_type",
+    "source",
+    "output",
+    "backend_policy"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "wuyong-diagram-request/v1"
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operation": {
+      "enum": [
+        "validate",
+        "deliver",
+        "compare",
+        "patch"
+      ]
+    },
+    "diagram_type": {
+      "enum": [
+        "flowchart",
+        "workflow",
+        "architecture",
+        "component",
+        "deployment",
+        "topology",
+        "data-flow",
+        "dataflow",
+        "state-machine",
+        "sequence",
+        "swimlane",
+        "dependency",
+        "decision-tree",
+        "organization",
+        "entity-relationship",
+        "lifecycle",
+        "infographic"
+      ]
+    },
+    "source": {
+      "$ref": "#/$defs/sourceReference"
+    },
+    "baseline": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sourceReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "patch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/patchReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "output": {
+      "description": "Requested artifact and compatibility profile. When visual_check is required, the artifact directory must be isolated from source/baseline/patch/patched-source and from CLI request/result files because Archify writes receipt and capture sidecars beside the HTML.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quality",
+        "visual_check"
+      ],
+      "properties": {
+        "artifact_path": {
+          "description": "HTML output. With visual_check=required its parent must be isolated from all input and CLI evidence directories because Archify writes adjacent sidecars.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\.[Hh][Tt][Mm][Ll]$"
+        },
+        "patched_source_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\.[Jj][Ss][Oo][Nn]$"
+        },
+        "quality": {
+          "description": "Archify accepts standard/showcase; the explicit legacy compatibility backend accepts legacy_basic only.",
+            "enum": [
+            "standard",
+            "showcase",
+            "legacy_basic"
+          ]
+        },
+        "visual_check": {
+          "description": "required invokes Archify visual-check and therefore requires an isolated artifact directory; skip creates no visual-check sidecars.",
+          "enum": [
+            "required",
+            "skip"
+          ]
+        }
+      }
+    },
+    "repository": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "root"
+          ],
+          "properties": {
+            "root": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "backend_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "legacy_fallback",
+        "semantic_loss"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "archify_required",
+            "archify_preferred"
+          ]
+        },
+        "legacy_fallback": {
+            "description": "Allow permits legacy fallback only when all required capabilities match, including an explicit quality=legacy_basic request.",
+            "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "semantic_loss": {
+          "enum": [
+            "reject",
+            "allow"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "deliver"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "output": {
+            "required": [
+              "artifact_path"
+            ],
+            "properties": {
+              "patched_source_path": false
+            }
+          },
+          "baseline": {
+            "type": "null"
+          },
+          "patch": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "validate"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "baseline": {
+            "type": "null"
+          },
+          "patch": {
+            "type": "null"
+          },
+          "output": {
+            "properties": {
+              "artifact_path": false,
+              "patched_source_path": false,
+              "visual_check": {
+                "const": "skip"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "compare"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "required": [
+          "baseline"
+        ],
+        "properties": {
+          "diagram_type": {
+            "const": "architecture"
+          },
+          "source": {
+            "properties": {
+              "format": {
+                "const": "archify_typed_ir"
+              }
+            }
+          },
+          "baseline": {
+            "$ref": "#/$defs/sourceReference",
+            "properties": {
+              "format": {
+                "const": "archify_typed_ir"
+              }
+            }
+          },
+          "patch": {
+            "type": "null"
+          },
+          "output": {
+            "required": [
+              "artifact_path"
+            ],
+            "properties": {
+              "patched_source_path": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "patch"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "required": [
+          "patch"
+        ],
+        "properties": {
+          "source": {
+            "properties": {
+              "format": {
+                "const": "archify_typed_ir"
+              }
+            }
+          },
+          "baseline": {
+            "type": "null"
+          },
+          "patch": {
+            "$ref": "#/$defs/patchReference"
+          },
+          "output": {
+            "required": [
+              "artifact_path",
+              "patched_source_path"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sourceReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "path"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "archify_typed_ir",
+            "legacy_diagram_spec_1_0"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "patchReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "path"
+      ],
+      "properties": {
+        "format": {
+          "const": "wuyong-stable-id-patch/v1"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -23,7 +23,10 @@ flowchart TD
     W --> BM[wuyong-business-map]
     BM --> BK[wuyong-business-knowledge]
     W --> CA[Chrome Access]
-    W --> DD[Diagram Designer]
+    W -. diagram intent only .-> DD[Diagram Capability / Facade / Adapter]
+    DD --> AC[Archify public CLI contract]
+    AC --> AE[Archify independent external engine]
+    AE --> DO[HTML + JSON receipt + visual-check sidecars / viewer-interactive exports]
     W --> TI[Task Init]
     W --> SM[Skill Maintenance]
     PUB[wuyong-skill-versions.md] --> W
@@ -53,7 +56,7 @@ flowchart TD
 | `install.*`、`platform/` | 安装 Registry 中的 public/installable Skill | 安装实现；不按 model discovery 过滤 user-only entry |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | admitted Managed Workflow 的 context/artifact | 运行产物，不是源码事实源 |
-| `external-projects/`、`upstream-audits/` | 外部资料与历史审计 | 参考材料 |
+| `external-projects/`、`upstream-audits/` | 外部项目安装/集成资料与历史审计；Archify 仍位于独立代码库 | 参考与集成边界，不是 vendored source |
 
 `prompt-packs/` 与无调用方的 `templates/agent-friendly-project/` 已删除。普通任务不再通过
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
@@ -77,7 +80,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | Module | 当前边界 |
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | 图形 renderer、validator、patcher |
+| `wuyong-diagram-designer` | diagram intent/type routing、请求/结果适配、Archify 探测与公开 CLI invocation、receipt normalization、验证/产物集成，以及显式 legacy compatibility |
 | `wuyong-policy-enforcer` | 普通本地可逆动作默认 allow；真实生产/凭据/费用/不可逆/仓库外边界的确定性三态判定 |
 | `wuyong-verification-gate` | real command/oracle/final Git diff/risk-related mapping/review completion evidence；不依赖 opaque Host capability 才能 PASS |
 | `wuyong-task-context` | project-local snapshot、CAS、lease、resume 与平台安全存储 |
@@ -85,8 +88,17 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、manifest/claim/source digest 闭包与 proposal |
 | `wuyong-skill-maintenance` | Registry/capability/version 与外置 Git relation |
 
-精确 route 与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。Direct routes
-加载 0 个 Module；纯 library、schema、validator 与 adapter 不注册为 Module。
+精确 route 与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。普通非 diagram Direct
+route 加载 0 个 Module；纯 library、schema、validator 与 adapter 不注册为 Module。
+
+`wuyong-diagram-designer` 是 diagram intent 命中后才加载的内部 Capability / Facade / Adapter，
+不是第二个 Diagram Engine。它通过显式 executable、环境配置、已配置安装或 `PATH` 发现 Archify，
+只以 argv list 调用 Archify 的公开 CLI 并归一化 receipt、diagnostics 与 artifact identity；正式实现
+不硬编码开发机路径、不 import Archify 内部模块，也不复制其 schema、layout、routing、renderer、
+viewer 或 diagram-specific validator。Typed IR、diagram validation、layout/routing、rendering、viewer、
+export、visual-check 与 architecture delta 均由独立 Archify 项目拥有；Archify 2.15.0 的 SVG/PNG 等
+格式只由 viewer interactive export 提供，adapter 没有可依赖的 headless export CLI。旧 `DiagramSpec`
+与本仓 renderer 只保留为显式 compatibility/fallback，不与 Archify 竞争主引擎所有权。
 
 ## Unregistered Deterministic Packages
 
@@ -165,7 +177,8 @@ guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断�
     -> Direct: workspace baseline -> native execution -> final scope drift audit -> Verification Gate
     -> Managed: admission -> Workflow Runtime
        -> Task Context / Artifact Provenance / internal runtime packages
-    -> explicit/high-risk: Policy / Chrome / Diagram / Init / Maintenance
+    -> explicit/high-risk: Policy / Chrome / Init / Maintenance
+    -> diagram intent: Diagram Capability -> Archify public CLI -> independent Diagram Engine
     -> domain intent: Code Map / Business Map / Business Knowledge
 
 Business Map -> deterministic lightweight `projections/CONTEXT.md` language pack
@@ -178,7 +191,8 @@ source + contracts -> tests/selftests -> verification
 ```
 
 不可倒置：生成 Registry 不覆盖版本事实源；internal Module 不成为公开入口；snapshot、worker
-result、cache、地图和运行 artifact 不拥有完成权限；运行产物不成为源码或长期知识的默认事实源。
+result、cache、地图和运行 artifact 不拥有完成权限；运行产物不成为源码或长期知识的默认事实源；
+Archify engine evidence 不取得 mouse-skill task completion authority。
 
 ## Runtime 与平台结构
 

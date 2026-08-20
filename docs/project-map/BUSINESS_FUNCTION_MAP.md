@@ -37,7 +37,7 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Kn
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
 | `I05` | Artifact Provenance | artifact integrity、trace、claim/source 与 proposal | Direct 默认不加载 |
 | `I06` | Chrome Access | 普通浏览器交互、下载定位与 credential-sensitive adapter | 当前页面任务授权普通输入；raw cookie/token/profile 仍禁止导出 |
-| `I07` | Diagram Designer | renderer、validator、patcher | 真实图形 artifact |
+| `I07` | Diagram Capability / Facade / Adapter | 按需路由绘图意图，调用独立 Archify Engine，并归一化 engine evidence | 不拥有 Archify IR/schema/layout/renderer；legacy renderer 仅作显式 compatibility fallback；engine PASS 不等于 task PASS |
 | `I08` | Task Init | 显式项目 initialize/refresh/validate | 当前初始化任务授权全部选定项目内产物；不授予未来无关写权限 |
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
 | `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers，以及 Managed Workflow 按需 Decision 因果追踪 | 不可路由、不对用户可见；旧 Decision Session 已删除，新图只记录关系且可重建 |
@@ -76,6 +76,21 @@ system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH
 ### 方案讨论
 
 用户可预期 Wizard 不会把其判断当作默认事实，也不会为了迎合而隐藏反例或更优方案。Wizard 会用证据、约束和权衡验证前提；判断正确时可以明确支持，错误或证据不足时会分别说明反证或不确定性，同时保持用户目标与授权边界不变。
+
+### Diagram artifact
+
+用户明确要求 architecture、workflow、sequence、dataflow、lifecycle 等 diagram 时，Wizard 才加载
+内部 Diagram Capability，并通过稳定公开 CLI 使用独立安装的 Archify Engine。mouse-skill 负责
+任务上下文、类型路由、输入/输出适配、engine 可用性与能力探测、调用结果归一化，以及与 Policy、
+Artifact 和 Verification 的衔接；Archify 负责 Typed IR、schema、diagram-specific validation、
+layout/routing、rendering、viewer、visual-check、export 与 architecture delta。
+
+engine 不可用、版本/能力不足或类型不支持时，结果必须明确失败或按请求允许的 deterministic legacy
+compatibility fallback 处理；CLI 已开始执行后的 non-zero exit、无效 receipt 或 validation/delivery/
+visual-check failure 不得降级到旧 renderer 来伪造成功。Archify 的 artifact/receipt PASS 只构成 engine
+evidence：Direct 模式在本次任务内临时交给 Gate，Managed 模式才通过既有 Artifact Provenance 与
+Workflow links 持久化。无论哪种模式，只有 Verification Gate 能结合任务范围、事实正确性和验收条件
+判定最终状态。
 
 ### 高风险写入
 
@@ -218,6 +233,8 @@ Chrome Access 允许根据任务复用或启动正常/隔离 Chrome，普通 cli
 阻断。credential 原文不进入仓库或 evidence，OpenTest/AutoTest 仍禁止由浏览器启动。内部
 execution adapter 对命令做参数级限制、timeout、截断、task-owned process identity、
 artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动单 Agent，不阻断。
+Archify 是 MIT License 的独立外部 Diagram Engine；mouse-skill 只发现已配置安装并调用公开 CLI，
+不自动安装、不复制源码、不 import engine internals，也不把开发环境仓库路径写入正式合同。
 
 ## 业务对象
 
@@ -229,6 +246,8 @@ artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动
 | Current Snapshot | Task Context | project-local 单快照、revision/digest CAS |
 | Workflow State | Workflow Runtime | work units、recovery、reconciliation、ownership |
 | Artifact Manifest | Artifact Provenance | 安全路径、anchored identity、hash、size、secret scan 与 evidence/source digest links |
+| Diagram Request / Result | Diagram Capability | mouse-skill task context 与 opaque Archify source/receipt 之间的稳定适配；不复制 Archify IR 或 receipt schema |
+| Diagram Engine Evidence | Archify + Diagram Capability adapter | engine validation/delivery/visual-check 结果与 artifact identity；不拥有 task completion 状态 |
 | Code Graph | Code Map | 节点、边、证据、置信度、影响/行为查询 |
 | Project Business Truth | Business Map | 项目声称的 Product/Feature/Behavior/Scenario/source/claim/ontology |
 | External Domain Knowledge | Business Knowledge | 来源分级、claim、规则、不变量、失败/边界、验收、冲突、时态与 freshness |
@@ -252,6 +271,8 @@ integrity 和 source/claim provenance 均必须由确定性实现或外部 adapt
 - 当前 Windows 主机可运行 Windows snapshot 与静态 fixture；POSIX 专项行为需由 Linux/macOS
   环境实际执行，不能把 Windows 上的 skip 写成 pass。
 - 浏览器、生产系统和 credential-sensitive 外部动作仍依赖真实宿主授权与可用 adapter。
+- Archify 需要独立安装且满足受支持的公开 CLI version/capability；缺失或不兼容时 Diagram Capability
+  fail closed，只有请求明确允许且类型/能力完整覆盖时才可进入 legacy compatibility fallback。
 - restricted evidence 当前没有平台 adapter，Artifact Provenance 会 fail closed，而不是把 SKIP 或调用方自报 redaction 写成 PASS。
 - 静态代码/业务图谱证明结构和 provenance，不自动证明运行时业务行为。
 
