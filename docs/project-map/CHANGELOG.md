@@ -25,6 +25,22 @@
 - Archify engine evidence 与 mouse-skill task verification 分层：Direct 只在本任务内临时消费 receipt/digest，admitted Managed 才通过既有 Artifact Provenance 与 Workflow links 持久化；只有 Verification Gate 拥有 task PASS 权限。
 - 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md` 与本 CHANGELOG；字段级合同仍以 capability/schema/源码为准，地图没有复制 Archify receipt 或 IR schema。验证见本任务最终报告，未创建 commit。
 
+## 2026-08-19 — SafeNet Protected Healthcheck Plan Closure
+
+- 确认仓库内不存在 `run_all_checks.py.source` 到 SafeNet 受保护镜像的合法物化器；`.source` 继续是
+  人工维护的编排事实源，受保护 `.py` 继续是执行镜像，没有新增写入式复制器、同步器或物化命令。
+- Windows 受保护命令行（protected CLI）改为固定的生效计划启动器（effective bootstrap）：继续复用受保护 `run_all_checks.py` 的唯一
+  执行、并发、状态、退出码和摘要实现，仅在镜像缺项时补入规范固定的
+  `decision-graph-selftest`，不维护第二份完整检查列表。
+- 每次启动在运行任何检查前以 sidecar 内固定的规范化换行后的 UTF-8 整文件 SHA-256 绑定权威源码
+  并在读取前后复核，
+  同时以抽象语法树（AST）只读解析源码内唯一的静态投影 literal；受保护基础计划和生效计划摘要
+  只从该 source-owned literal 取得并校验。不导入或执行 `.source`，未授权的节点、顺序或
+  `CheckSpec` 漂移直接失败即阻断（fail closed）。
+  未来镜像包含规范完全一致的 Decision Graph 检查时，兼容补充自动不执行（no-op）。
+- 更新 `scripts/README.md`、`CODE_STRUCTURE_MAP.md` 与 `CODE_LOGIC_MAP.md`；公开 Skill、注册内部
+  Module、capability、Registry 和业务功能地图均不变。验证见本任务最终报告。
+
 ## 2026-08-19 — Managed Decision / Execution Graph
 
 - 新增未注册的 `internal-runtime/decision-graph` task-domain adapter，复用统一 Graph IR 的稳定标识、排序与图结构；没有新增公开 Skill、Module、route、数据库或普通启动上下文。

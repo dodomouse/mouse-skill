@@ -342,6 +342,15 @@ reconciliation 和 Verification 约束由这些 canonical runtime 与 Verificati
 保留全部 leaf 覆盖但去除 wrapper/aggregator 重跑。同一 suite 进程内，非 CPU resource class 使用
 进程全局锁，同 class 的 Git/index/process/global filesystem 检查串行；该锁不按 repo key 细分，
 也不协调外部同时启动的 suite。性能修复没有提高 outer timeout。
+Windows SafeNet 路径由 `run_all_checks_protected.py` 创建仓库外字节码缓存，并把命令行（CLI）参数
+固定传给 `run_all_checks_effective_protected.py`；受保护的 `run_all_checks.py` 仍是唯一执行器、状态
+分类器和摘要生成器。固定启动器（bootstrap）在任何检查执行前，以 sidecar 内固定的规范化换行后的
+UTF-8 整文件 SHA-256 绑定人工维护源码并在读取前后复核，同时以抽象语法树（AST）只读解析源码内
+唯一的静态投影 literal；受保护基础计划与生效计划摘要只从该 source-owned literal 取得并校验。它不导入或执行
+`.source`；唯一允许补入的节点是规范
+固定的 `decision-graph-selftest`，其余名称、顺序或 `CheckSpec` 差异全部失败即阻断（fail closed）。
+仓库没有该 SafeNet 镜像的合法物化器，兼容层不提供写入式同步，也不维护第二份检查编排；镜像
+未来已含完全一致的 Decision Graph 检查时，补充逻辑自动不执行（no-op）。
 Check Version behavior wrapper 对完整的 20 项 Git 关系回归使用 360 秒 outer containment；真实 Windows 运行约 213 秒，内部命令 timeout、只读边界、状态聚合和失败 oracle 不变。
 
 ## 地图与外部资料

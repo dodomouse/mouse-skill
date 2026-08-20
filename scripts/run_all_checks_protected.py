@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Run the canonical healthcheck with a SafeNet-compatible bytecode environment.
 
-This launcher owns no healthcheck selection or execution logic. It creates an
-unguessable cache root outside the repository, disables implicit bytecode
-writes, and delegates the original arguments to ``run_all_checks.py``.
+This launcher owns no general healthcheck selection or execution logic. It
+creates an unguessable cache root outside the repository, disables implicit
+bytecode writes, and delegates the original arguments to the fixed protected
+plan bootstrap. The bootstrap keeps ``run_all_checks.py`` as the sole runner
+and installs only the repository-owned bounded extension after plan parity is
+verified.
 
 The setup phase invokes no child or plugin code. Protection against an active
 same-identity actor replacing the directory between ``mkdir`` and the first
@@ -32,6 +35,7 @@ from typing import Callable, Iterator, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 CANONICAL_HEALTHCHECK = ROOT / "scripts" / "run_all_checks.py"
+EFFECTIVE_PROTECTED_HEALTHCHECK = ROOT / "scripts" / "run_all_checks_effective_protected.py"
 PREFIX_STEM = "wuyong-tracked-pycache-"
 PYCACHE_LEAF = "pycache"
 INFRASTRUCTURE_ERROR = 2
@@ -207,10 +211,20 @@ def _healthcheck_args(args: Sequence[str], env: Mapping[str, str]) -> list[str]:
     return resolved
 
 
+def _validated_program(path: Path) -> Path:
+    if not os.path.lexists(path) or _is_indirect(path) or not path.is_file():
+        raise ValueError(f"protected healthcheck program must be a direct regular file: {path}")
+    resolved = path.resolve(strict=True)
+    if not _is_within(resolved, ROOT.resolve(strict=True)):
+        raise ValueError(f"protected healthcheck program escapes repository root: {path}")
+    return resolved
+
+
 Runner = Callable[..., subprocess.CompletedProcess[object]]
 
 
-def run(
+def _run_program(
+    program: Path,
     args: Sequence[str],
     *,
     base_env: Mapping[str, str] | None = None,
@@ -223,14 +237,56 @@ def run(
         temp_root=temp_root,
         nonce=nonce,
     ) as (env, _prefix):
-        command = [sys.executable, str(CANONICAL_HEALTHCHECK), *_healthcheck_args(args, env)]
+        _validated_program(CANONICAL_HEALTHCHECK)
+        target = _validated_program(program)
+        command = [sys.executable, str(target), *_healthcheck_args(args, env)]
         completed = runner(command, cwd=ROOT, env=env, shell=False, check=False)
     return int(completed.returncode)
 
 
+def run(
+    args: Sequence[str],
+    *,
+    base_env: Mapping[str, str] | None = None,
+    temp_root: Path | None = None,
+    nonce: str | None = None,
+    runner: Runner = subprocess.run,
+) -> int:
+    """Delegate to the unextended protected mirror (legacy low-level API)."""
+
+    return _run_program(
+        CANONICAL_HEALTHCHECK,
+        args,
+        base_env=base_env,
+        temp_root=temp_root,
+        nonce=nonce,
+        runner=runner,
+    )
+
+
+def run_effective(
+    args: Sequence[str],
+    *,
+    base_env: Mapping[str, str] | None = None,
+    temp_root: Path | None = None,
+    nonce: str | None = None,
+    runner: Runner = subprocess.run,
+) -> int:
+    """Run the parity-checked effective protected plan used by the CLI."""
+
+    return _run_program(
+        EFFECTIVE_PROTECTED_HEALTHCHECK,
+        args,
+        base_env=base_env,
+        temp_root=temp_root,
+        nonce=nonce,
+        runner=runner,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     try:
-        return run(list(sys.argv[1:] if argv is None else argv))
+        return run_effective(list(sys.argv[1:] if argv is None else argv))
     except (FileExistsError, NotADirectoryError, OSError, RuntimeError, ValueError) as exc:
         print(f"protected-source healthcheck blocked: {exc}", file=sys.stderr)
         return INFRASTRUCTURE_ERROR

@@ -14,6 +14,8 @@ import concurrent.futures
 
 from dataclasses import dataclass
 
+import hashlib
+
 import json
 
 import os
@@ -642,6 +644,104 @@ DECISION_GRAPH_SELFTEST = (
     "decision-graph-selftest",
     [sys.executable, "scripts/run_decision_graph_selftest.py"],
 )
+PROTECTED_PLAN_PROJECTION = {
+    "schema_version": "wuyong-protected-healthcheck-plan-projection/v1",
+    "plans": (
+        {
+            "key": "quick",
+            "mode": "quick",
+            "source_count": 33,
+            "protected_base_count": 32,
+            "protected_base_digest": "sha256:601b7e589c3501fe8c3d6319ef286804161187d311bc8f89209c1ab1276bacbd",
+            "source_plan_digest": "sha256:cfdee55e1765fc3bea23e5f50ce57cbe145bc1fbfc7ad7ca887468ae5660d1d8",
+        },
+        {
+            "key": "full-c0-i0-fnone", "mode": "full", "source_count": 112,
+            "protected_base_count": 111,
+            "protected_base_digest": "sha256:c6d9ccbc5c03d5c07e5e4cc74e99100253178ac9869cd893182fa45208f7d97d",
+            "source_plan_digest": "sha256:c7ce86a4ccc10bf420e354cab33171eeeae638327458907fa3d4e5e3b14d8240",
+        },
+        {
+            "key": "full-c0-i0-frun", "mode": "full", "source_count": 113,
+            "protected_base_count": 112, "include_frontend_build": True,
+            "protected_base_digest": "sha256:0c95b9f784e6f4c00878cbaac9d7773105980fc7d6da475a572989366957e139",
+            "source_plan_digest": "sha256:2bb00d70d4c90de2fbc62702f78568bf6fabba2145fae1ca6ff410c349af0895",
+        },
+        {
+            "key": "full-c0-i0-frequire", "mode": "full", "source_count": 113,
+            "protected_base_count": 112, "require_frontend_build": True,
+            "protected_base_digest": "sha256:9fce2d5ba3b15da0e84d3c01d3c155f52ee757264a2b5f4470f5067965e98db1",
+            "source_plan_digest": "sha256:4d9983a92c200ee7a21a46b19e15ef6ccf18797d5504eb598f5ab74859a91534",
+        },
+        {
+            "key": "full-c0-i1-fnone", "mode": "full", "source_count": 113,
+            "protected_base_count": 112, "include_current_install": True,
+            "protected_base_digest": "sha256:f143511380aebd0feaea301ce48a71db91782b6dfebc00817be4b3afcbade7f5",
+            "source_plan_digest": "sha256:3fdadfdf9612d1839c595dfb7ab39b8929046c966aa74ca46e3c857fd3858d0b",
+        },
+        {
+            "key": "full-c0-i1-frun", "mode": "full", "source_count": 114,
+            "protected_base_count": 113, "include_current_install": True,
+            "include_frontend_build": True,
+            "protected_base_digest": "sha256:03403fd1a9a32eb3599c7411077881caa9454a6cd5825593ce68697a889fec7a",
+            "source_plan_digest": "sha256:797c6671485921d2fcdc0a058f00ced2cb12762648e2b00578cc0bd014017080",
+        },
+        {
+            "key": "full-c0-i1-frequire", "mode": "full", "source_count": 114,
+            "protected_base_count": 113, "include_current_install": True,
+            "require_frontend_build": True,
+            "protected_base_digest": "sha256:dc6c51d7ac6c271e9cf96f4263ca2427304bc406d99d89dc915e6ccfa19d30e1",
+            "source_plan_digest": "sha256:a7f6dbc7045768804e73a342c75bbdcb7b7d82432e0e404b66898defeff4784b",
+        },
+        {
+            "key": "full-c1-i0-fnone", "mode": "full", "source_count": 113,
+            "protected_base_count": 112, "include_composite_audit": True,
+            "protected_base_digest": "sha256:5606304dfb6f59d624eec2bed1831f07151baaf085357f6a7220c498593263ec",
+            "source_plan_digest": "sha256:e832bec43e88244235b7ec958def408ceb29fefbfa2c1c2fd2cef3f9076dcd04",
+        },
+        {
+            "key": "full-c1-i0-frun", "mode": "full", "source_count": 114,
+            "protected_base_count": 113, "include_composite_audit": True,
+            "include_frontend_build": True,
+            "protected_base_digest": "sha256:958661e04d7a23874c2427c3e9550d8a4e2dcc9aeaa9ff672f2b66ea25fd5393",
+            "source_plan_digest": "sha256:66cc49ec3850a0e342b734ed50e748326168edeb369d3b1ba8ed82e125d42576",
+        },
+        {
+            "key": "full-c1-i0-frequire", "mode": "full", "source_count": 114,
+            "protected_base_count": 113, "include_composite_audit": True,
+            "require_frontend_build": True,
+            "protected_base_digest": "sha256:3c538aba62712b5995756566fdf6762765d0c84cfded85fa31f4770d701a05bd",
+            "source_plan_digest": "sha256:6fcf50d4886bc7c9fc57d37405eb2af41802eb0a4f04ad680b3f0f22104df811",
+        },
+        {
+            "key": "full-c1-i1-fnone", "mode": "full", "source_count": 114,
+            "protected_base_count": 113, "include_composite_audit": True,
+            "include_current_install": True,
+            "protected_base_digest": "sha256:ea1f7a62f089d24f0d041e4eab3e3259cf24a4440c0e4d3ba3ee195da022d14a",
+            "source_plan_digest": "sha256:5eb73eb0f27ae81f5a6db8c9241c7e24ab7220290d81e36c8d0dcf47e76ed284",
+        },
+        {
+            "key": "full-c1-i1-frun", "mode": "full", "source_count": 115,
+            "protected_base_count": 114, "include_composite_audit": True,
+            "include_current_install": True, "include_frontend_build": True,
+            "protected_base_digest": "sha256:fe94db17d48872cdce000e0c60031d35868399bec391472ea448d1a0c8731cec",
+            "source_plan_digest": "sha256:bb6eda41ef0055c4ba1a4fd2f71ada80daba1a94788cc2ff71b6fe7a2f6194c9",
+        },
+        {
+            "key": "full-c1-i1-frequire", "mode": "full", "source_count": 115,
+            "protected_base_count": 114, "include_composite_audit": True,
+            "include_current_install": True, "require_frontend_build": True,
+            "protected_base_digest": "sha256:8073605409027bf7935abd8d7fa8eb6bd040ebd5f1405020b1092c027afba7e2",
+            "source_plan_digest": "sha256:54000d9190e8615216358612bbd375fe98e09714bedeb66c4277dc8412f37669",
+        },
+        {
+            "key": "current-install", "mode": "current-install", "source_count": 2,
+            "protected_base_count": 2,
+            "protected_base_digest": "sha256:6b12dafb4f924c65eb93dae88281cac5dc1ebd03f45e02e8640cbb01e5eeb8c3",
+            "source_plan_digest": "sha256:6b12dafb4f924c65eb93dae88281cac5dc1ebd03f45e02e8640cbb01e5eeb8c3",
+        },
+    ),
+}
 RUNTIME_EXECUTION_SELFTEST = CheckSpec(
     "runtime-execution-selftest",
     [sys.executable, "scripts/run_runtime_execution_selftest.py"],
@@ -2336,6 +2436,234 @@ def current_install_checks() -> list[CheckLike]:
 
 
 
+def _protected_projection_plan_digest(checks: Iterable[CheckLike]) -> str:
+
+    projected: list[dict[str, Any]] = []
+
+    for check in checks:
+
+        spec = normalize_check_spec(check)
+
+        if isinstance(spec.command, str):
+
+            command_kind = "shell"
+
+            command: list[str] | str = spec.command
+
+        else:
+
+            command_kind = "argv"
+
+            command = list(spec.command)
+
+            if command and Path(command[0]).resolve() == Path(sys.executable).resolve():
+
+                command[0] = "<python>"
+
+        projected.append(
+
+            {
+
+                "name": spec.name,
+
+                "command_kind": command_kind,
+
+                "command": command,
+
+                "timeout_seconds": spec.timeout_seconds,
+
+                "parallel_safe": spec.parallel_safe,
+
+                "writes_repo": spec.writes_repo,
+
+                "uses_global_codex_home": spec.uses_global_codex_home,
+
+                "resource_class": list(spec.resource_class),
+
+            }
+
+        )
+
+    material = json.dumps(
+
+        projected,
+
+        ensure_ascii=False,
+
+        sort_keys=True,
+
+        separators=(",", ":"),
+
+    ).encode("utf-8")
+
+    return "sha256:" + hashlib.sha256(material).hexdigest()
+
+
+
+def validate_protected_plan_projection() -> list[str]:
+
+    """Recompute the authored plans against their literal protected projection."""
+
+    problems: list[str] = []
+
+    value = PROTECTED_PLAN_PROJECTION
+
+    if value.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v1":
+
+        return ["protected plan projection schema_version is invalid"]
+
+    rows = value.get("plans")
+
+    if not isinstance(rows, tuple):
+
+        return ["protected plan projection plans must be a literal tuple"]
+
+    expected_keys = {"quick", "current-install"}
+
+    expected_keys.update(
+
+        f"full-c{int(composite)}-i{int(current)}-f{frontend}"
+
+        for composite in (False, True)
+
+        for current in (False, True)
+
+        for frontend in ("none", "run", "require")
+
+    )
+
+    observed_keys: list[str] = []
+
+    allowed_fields = {
+
+        "key", "mode", "source_count", "protected_base_count",
+
+        "protected_base_digest", "source_plan_digest", "include_composite_audit",
+
+        "include_current_install", "include_frontend_build", "require_frontend_build",
+
+    }
+
+    for index, row in enumerate(rows):
+
+        if not isinstance(row, dict) or set(row) - allowed_fields:
+
+            problems.append(f"protected plan projection row {index} has invalid fields")
+
+            continue
+
+        key = row.get("key")
+
+        mode = row.get("mode")
+
+        if not isinstance(key, str) or mode not in {"quick", "full", "current-install"}:
+
+            problems.append(f"protected plan projection row {index} has invalid identity")
+
+            continue
+
+        observed_keys.append(key)
+
+        if mode == "quick":
+
+            checks = quick_checks_raw()
+
+            expected_key = "quick"
+
+        elif mode == "current-install":
+
+            checks = current_install_checks()
+
+            expected_key = "current-install"
+
+        else:
+
+            composite = bool(row.get("include_composite_audit", False))
+
+            current = bool(row.get("include_current_install", False))
+
+            include_frontend = bool(row.get("include_frontend_build", False))
+
+            require_frontend = bool(row.get("require_frontend_build", False))
+
+            if include_frontend and require_frontend:
+
+                problems.append(f"protected plan projection {key} selects two frontend modes")
+
+                continue
+
+            frontend = "require" if require_frontend else "run" if include_frontend else "none"
+
+            expected_key = f"full-c{int(composite)}-i{int(current)}-f{frontend}"
+
+            checks = default_checks_raw(
+
+                include_composite_audit=composite,
+
+                include_current_install=current,
+
+                include_frontend_build=include_frontend,
+
+                require_frontend_build=require_frontend,
+
+            )
+
+        if key != expected_key:
+
+            problems.append(f"protected plan projection key does not match its options: {key}")
+
+        digest = row.get("source_plan_digest")
+
+        count = row.get("source_count")
+
+        if count != len(checks) or digest != _protected_projection_plan_digest(checks):
+
+            problems.append(f"authored healthcheck plan does not match projection: {key}")
+
+        names = check_names(checks)
+
+        expected_decision_graph_count = 0 if mode == "current-install" else 1
+
+        if names.count("decision-graph-selftest") != expected_decision_graph_count:
+
+            problems.append(f"authored Decision Graph coverage is invalid: {key}")
+
+        for digest_field in ("protected_base_digest", "source_plan_digest"):
+
+            digest_value = row.get(digest_field)
+
+            if (
+
+                not isinstance(digest_value, str)
+
+                or not digest_value.startswith("sha256:")
+
+                or len(digest_value) != 71
+
+            ):
+
+                problems.append(f"protected plan projection {key} has invalid {digest_field}")
+
+        base_count = row.get("protected_base_count")
+
+        if not isinstance(base_count, int) or isinstance(base_count, bool) or base_count < 0:
+
+            problems.append(f"protected plan projection {key} has invalid protected_base_count")
+
+    duplicate_keys = sorted({key for key in observed_keys if observed_keys.count(key) > 1})
+
+    if duplicate_keys:
+
+        problems.append(f"protected plan projection has duplicate keys: {duplicate_keys}")
+
+    if set(observed_keys) != expected_keys:
+
+        problems.append("protected plan projection does not cover every signed plan variant")
+
+    return problems
+
+
+
 def run_checks(
 
     include_install: bool = False,
@@ -2612,6 +2940,39 @@ def print_text(result: dict[str, Any]) -> None:
 
 
 
+def decision_graph_evidence(checks: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    evidence: list[dict[str, Any]] = []
+    for check in checks:
+        if check.get("name") != "decision-graph-selftest":
+            continue
+        projected: dict[str, Any] = {
+            "name": "decision-graph-selftest",
+            "status": str(check.get("status", "")),
+            "returncode": check.get("returncode"),
+        }
+        for line in reversed(str(check.get("stdout_tail", "")).splitlines()):
+            try:
+                payload = json.loads(line)
+            except (json.JSONDecodeError, TypeError):
+                continue
+            if not isinstance(payload, dict):
+                continue
+            tests = payload.get("tests")
+            if isinstance(tests, int) and not isinstance(tests, bool) and tests >= 0:
+                projected.update(
+                    {
+                        "selftest_status": payload.get("status"),
+                        "tests": tests,
+                        "failures": payload.get("failures"),
+                        "errors": payload.get("errors"),
+                        "skipped": payload.get("skipped"),
+                    }
+                )
+            break
+        evidence.append(projected)
+    return evidence
+
+
 def summarize_result(result: dict[str, Any]) -> dict[str, Any]:
 
     """Return bounded machine-readable evidence for chat/polling surfaces."""
@@ -2676,6 +3037,7 @@ def summarize_result(result: dict[str, Any]) -> dict[str, Any]:
 
         "check_count": len(checks),
 
+        "evidence_checks": decision_graph_evidence(checks),
         "output_policy": {
 
             "summary_only": True,
@@ -2693,6 +3055,22 @@ def summarize_result(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> int:
+
+    projection_problems = validate_protected_plan_projection()
+
+    if projection_problems:
+
+        print(
+
+            "healthcheck plan projection blocked: "
+
+            + json.dumps(projection_problems, ensure_ascii=True, separators=(",", ":")),
+
+            file=sys.stderr,
+
+        )
+
+        return 2
 
     # Child security fixtures reject symlinked control roots by design.  macOS
     # advertises /var/... as its temp directory even though the canonical path
@@ -2716,7 +3094,7 @@ def main() -> int:
 
         help=(
 
-            "With --format json, print bounded status metadata and non-PASS check names only. "
+            "With --format json, print bounded status metadata, non-PASS check names, and named required evidence. "
 
             "Use this for polling/chat surfaces; redirect full JSON to a file when details are needed."
 

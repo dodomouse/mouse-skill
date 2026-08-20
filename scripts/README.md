@@ -5,8 +5,16 @@
 
 ## 主验证入口
 
-- `run_all_checks.py`：canonical 本地检查编排。
-- `run_all_checks_protected.py`：Windows SafeNet-compatible launcher；不放宽检查与超时。
+- `run_all_checks.py.source`：人工维护的检查计划与编排权威源码（authored source of truth）。
+- `run_all_checks.py`：SafeNet 受保护的可执行镜像；继续独占检查执行、状态分类和结果摘要，
+  不是第二份人工维护的编排源码。
+- `run_all_checks_protected.py`：Windows SafeNet-compatible launcher；命令行（CLI）固定委派
+  `run_all_checks_effective_protected.py`，不接受调用方扩展检查，也不放宽检查与超时。
+- `protected_healthcheck_plan.py`：以固定的规范化换行后的 UTF-8 整文件 SHA-256 绑定权威源码，
+  并在读取前后复核；同时
+  只读解析源码中唯一的静态抽象语法树（AST）literal，再校验该 literal 中的受保护基础计划摘要
+  和生效计划摘要（effective plan digest）。仅在镜像尚未包含同规范检查时补入
+  `decision-graph-selftest`，不复制完整检查列表。
 - `validate_skills.py`：discoverable Skill 结构验证。
 - `validate_internal_modules.py`：8 个 lazy internal Module 结构与 Registry 验证。
 - `validate_skill_capabilities.py`：capability schema、路径、marker 与同步验证。
@@ -50,7 +58,14 @@
 
 ## 生成与保护规则
 
-- `.source` 文件是受保护生成脚本的 UTF-8 source of truth；修改后必须运行相应生成/同步检查。
+- `.source` 文件是受保护生成脚本的 UTF-8 source of truth；修改后必须运行对应的合法生成/同步
+  检查。仓库内没有 `run_all_checks.py.source` 到 SafeNet 镜像的授权物化器，不得为此新增写入式
+  copy/sync 工具或直接改写受保护镜像。
+- 受保护健康检查（protected healthcheck）启动前以 sidecar 内固定的上述 SHA-256 绑定权威源码
+  并在读取前后复核，同时只读解析源码内唯一的静态 AST literal，再据该 source-owned literal
+  校验受保护基础/生效计划摘要；不导入或执行 `.source`。任一摘要、节点规范或顺序出现未授权
+  差异时，在执行检查前失败即阻断（fail closed）；未来镜像已经包含规范完全一致的
+  `decision-graph-selftest` 时，兼容补充自动不执行（no-op）。
 - 自动生成的 Registry 只投影 source-of-truth，不反向覆盖版本、路径或能力合同。
 - root activation parser 是 normalization 的唯一实现；packaged parser 只委派该 canonical
   implementation。旧 habit/loop/check-version 只返回集中 normalization 结果，不创建 artifact
