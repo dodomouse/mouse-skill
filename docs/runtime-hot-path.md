@@ -77,6 +77,6 @@ identity、branch/worktree 和其他确定性证据。Recency 只在已有明确
   扫描和 SHA 次数；wall clock 只作诊断。
 - `scripts/runtime_complexity_guard.py` 阻止退役授权架构和重复 Scope truth 层重新出现，并输出当前
   静态复杂度指标。
-- `scripts/run_all_checks.py` 的 leaf check 只在 DAG 中出现一次；suite/group 不应嵌套重跑相同
+- `scripts/run_all_checks.py.source` 的 leaf check 只在 DAG 中出现一次；suite/group 不应嵌套重跑相同
   fixture。同一 suite invocation 内，相同非 CPU resource class 以进程全局锁串行，CPU 可共享；
   不同外部 suite invocation 不由该锁协调。

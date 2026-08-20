@@ -246,7 +246,7 @@
       "last_result": "pass",
       "evidence": "codex_artifact/verification/protected-source-healthcheck.txt",
       "acceptance": [
-        "Protected-source healthchecks delegate to canonical run_all_checks.py without duplicating the check plan.",
+        "The Windows protected entry delegates to the fixed effective-plan bootstrap; run_all_checks.py remains the sole protected executor without becoming an independent user entry.",
         "Child Python processes use a random external owner directory and nested pycache with implicit bytecode writes disabled.",
         "POSIX owner/mode and both post-creation directory identities are verified before delegation.",
         "Setup invokes no child or plugin code; an active same-identity actor racing the initial mkdir/identity read is outside the compatibility launcher's threat model.",
@@ -254,8 +254,8 @@
         "Deeper or escaped relocations are ownership-ambiguous and preserved instead of triggering an uncontrolled recursive scan.",
         "Repo-local pyc files do not trigger tracked-source Git fallback.",
         "Unsafe in-repository or pre-existing prefixes fail closed.",
-        "The protected-host launcher supplies a 600-second outer check watchdog only when no explicit CLI or environment override exists, including valid argparse abbreviations.",
-        "CI reserves enough job time to run both full and full-install protected gates without changing their internal semantic timeouts."
+        "The protected-host launcher preserves caller timeout arguments and environment values without injecting a broader global default; the authored Decision Graph CheckSpec owns its bounded 600-second timeout.",
+        "CI runs the authored POSIX full-install entry on Linux/macOS and the effective protected full-install entry on Windows without changing their internal semantic timeouts."
       ],
       "updated_at": "2026-07-15T00:00:00Z"
     },
@@ -716,30 +716,38 @@
         {
           "source_file": "scripts/run_all_checks.py",
           "test_files": [
-            "scripts/run_healthcheck_checkspec_selftest.py"
+            "scripts/run_healthcheck_checkspec_selftest.py",
+            "scripts/run_protected_healthcheck_plan_selftest.py",
+            "scripts/run_healthcheck_canonical_entry_selftest.py"
           ],
-          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
         },
         {
           "source_file": "scripts/run_all_checks.py.source",
           "test_files": [
-            "scripts/run_healthcheck_checkspec_selftest.py"
+            "scripts/run_healthcheck_checkspec_selftest.py",
+            "scripts/run_protected_healthcheck_plan_selftest.py",
+            "scripts/run_healthcheck_canonical_entry_selftest.py"
           ],
-          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
         },
         {
           "source_file": "scripts/run_healthcheck_checkspec_selftest.py",
           "test_files": [
-            "scripts/run_healthcheck_checkspec_selftest.py"
+            "scripts/run_healthcheck_checkspec_selftest.py",
+            "scripts/run_protected_healthcheck_plan_selftest.py",
+            "scripts/run_healthcheck_canonical_entry_selftest.py"
           ],
-          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
         },
         {
           "source_file": "scripts/run_healthcheck_checkspec_selftest.py.source",
           "test_files": [
-            "scripts/run_healthcheck_checkspec_selftest.py"
+            "scripts/run_healthcheck_checkspec_selftest.py",
+            "scripts/run_protected_healthcheck_plan_selftest.py",
+            "scripts/run_healthcheck_canonical_entry_selftest.py"
           ],
-          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && git diff --no-index --quiet scripts/run_all_checks.py scripts/run_all_checks.py.source && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py && git diff --no-index --quiet scripts/run_healthcheck_checkspec_selftest.py scripts/run_healthcheck_checkspec_selftest.py.source"
         }
       ],
       "test_files": [
@@ -901,13 +909,13 @@
         },
         {
           "source_file": "scripts/run_all_checks.py",
-          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py"],
-          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py"
+          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py", "scripts/run_protected_healthcheck_plan_selftest.py", "scripts/run_healthcheck_canonical_entry_selftest.py"],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py"
         },
         {
           "source_file": "scripts/run_all_checks.py.source",
-          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py"],
-          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py"
+          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py", "scripts/run_protected_healthcheck_plan_selftest.py", "scripts/run_healthcheck_canonical_entry_selftest.py"],
+          "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py"
         }
       ],
       "test_files": [

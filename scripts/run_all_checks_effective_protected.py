@@ -19,19 +19,27 @@ ROOT = Path(__file__).resolve().parent.parent
 INFRASTRUCTURE_ERROR = 2
 
 
+def load_effective_runner():
+    """Load one protected runner instance after installing the bounded effective plan."""
+
+    required_checks, projections, _reports = protected_healthcheck_plan.load_and_assert_current_plan(
+        ROOT,
+        run_all_checks,
+    )
+    protected_healthcheck_plan.install_effective_protected_plan(
+        run_all_checks,
+        required_checks,
+        projections,
+        source_root=ROOT,
+    )
+    return run_all_checks
+
+
 def main() -> int:
     try:
-        projections, _reports = protected_healthcheck_plan.load_and_assert_current_plan(
-            ROOT,
-            run_all_checks,
-        )
-        protected_healthcheck_plan.install_effective_protected_plan(
-            run_all_checks,
-            projections,
-            source_root=ROOT,
-        )
-        run_all_checks.configure_output_streams()
-        return int(run_all_checks.main())
+        runner = load_effective_runner()
+        runner.configure_output_streams()
+        return int(runner.main())
     except (AttributeError, OSError, RuntimeError, TypeError, ValueError) as exc:
         print(f"protected healthcheck plan blocked: {exc}", file=sys.stderr)
         return INFRASTRUCTURE_ERROR

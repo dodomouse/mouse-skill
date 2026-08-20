@@ -156,10 +156,11 @@ python3 scripts/wuyong_skill_versions.py verify
 python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_internal_module_registry.py --check
 python3 scripts/build_skill_capability_registry.py --check
-python3 scripts/run_all_checks.py --mode full --format json --summary-only
+python3 scripts/run_all_checks.py.source --mode full --format json --summary-only
 ```
 
-Windows 因 SafeNet 保护字节无法直接扫描时，使用等价参数的
+Linux、macOS 与普通 POSIX 工作区直接执行人工维护的 `.source` 正式入口。Windows 因 SafeNet
+保护字节无法直接扫描时，使用等价参数的
 `py -3 scripts/run_all_checks_protected.py`；该 wrapper 不放宽测试。无法运行另一平台专项测试时，
 只能记录 SKIP，不得伪造 PASS。
 

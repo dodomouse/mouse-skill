@@ -360,6 +360,12 @@ UTF-8 整文件 SHA-256 绑定人工维护源码并在读取前后复核，同�
 固定的 `decision-graph-selftest`，其余名称、顺序或 `CheckSpec` 差异全部失败即阻断（fail closed）。
 仓库没有该 SafeNet 镜像的合法物化器，兼容层不提供写入式同步，也不维护第二份检查编排；镜像
 未来已含完全一致的 Decision Graph 检查时，补充逻辑自动不执行（no-op）。
+Linux、macOS 与普通 POSIX 的正式命令行直接执行人工维护的
+`python3 scripts/run_all_checks.py.source ...`；Windows SafeNet 的正式命令行继续执行
+`py -3 scripts/run_all_checks_protected.py ...`。POSIX 直接执行人工维护计划；Windows 生效计划通过
+源码拥有的静态投影绑定到同一检查语义，内部受保护镜像 `scripts/run_all_checks.py` 不再作为独立
+用户入口。`audit_skill_cluster --include-all-checks` 复用同一生效计划加载器。Decision Graph 保持
+CPU 可并发检查并使用 600 秒单项超时；两条入口的全局默认均为 300 秒，其他检查的预算不变。
 Check Version behavior wrapper 对完整的 20 项 Git 关系回归使用 360 秒 outer containment；真实 Windows 运行约 213 秒，内部命令 timeout、只读边界、状态聚合和失败 oracle 不变。
 
 ## 地图与外部资料

@@ -495,9 +495,10 @@ def run_all_checks_compat(audit: dict[str, Any]) -> None:
     scripts_dir = ROOT / "scripts"
     sys.path.insert(0, str(scripts_dir))
     try:
-        from run_all_checks import run_checks
+        from run_all_checks_effective_protected import load_effective_runner
 
-        result = run_checks(
+        runner = load_effective_runner()
+        result = runner.run_checks(
             include_install=False,
             include_composite_audit=False,
             mode="quick",
@@ -515,7 +516,11 @@ def run_all_checks_compat(audit: dict[str, Any]) -> None:
             pass
     audit["all_checks"] = result
     if result.get("status") != "PASS":
-        add_problem(audit["problems"], "scripts/run_all_checks.py", "include-all-checks aggregate failed")
+        add_problem(
+            audit["problems"],
+            "scripts/run_all_checks_effective_protected.py",
+            "include-all-checks aggregate failed",
+        )
 
 
 def build_audit(args: argparse.Namespace) -> dict[str, Any]:

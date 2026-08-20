@@ -98,13 +98,19 @@ bash install.sh
 
 ## 验证
 
-Windows SafeNet 工作区优先：
+Linux、macOS 与普通 POSIX 工作区使用人工维护的正式入口：
+
+```bash
+python3 scripts/run_all_checks.py.source --mode full --format json --summary-only
+```
+
+Windows SafeNet 工作区使用受保护正式入口：
 
 ```powershell
 py -3 scripts/run_all_checks_protected.py --mode quick --format json --summary-only
 ```
 
-跨平台 canonical 入口：
+其余确定性校验命令：
 
 ```bash
 python3 scripts/validate_skills.py
@@ -112,7 +118,8 @@ python3 scripts/wuyong_skill_versions.py verify
 python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_internal_module_registry.py --check
 python3 scripts/build_skill_capability_registry.py --check
-python3 scripts/run_all_checks.py --mode full --format json --summary-only
 ```
+
+`scripts/run_all_checks.py` 仅是内部 SafeNet 受保护执行镜像，不是独立的用户正式入口。
 
 计划、worker 输出、cache 或 checklist 不是 PASS 证据。`partial|blocked|unverified|waived_by_user` 不得写成 `pass`。

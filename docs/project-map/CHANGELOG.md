@@ -24,6 +24,21 @@
 - 视觉 evidence 只记录自动 containment/capture 与 model review，稳定摘要写入 `docs/architecture/archify-diagram-visual-acceptance.md`，`visualReview` 保持 `pending`；Archify engine PASS 仍不拥有 task PASS 权限。
 - Wizard 升至 4.14.0，Diagram Capability 升至 0.3；同步 capability、registry、context pointer、source/mirror/projection、地图与验证合同。真实命令和前后 protected baseline 见本轮最终报告。
 
+## 2026-08-20 — Healthcheck Canonical Entry 与单项超时闭环
+
+- 收口两条正式命令：Linux、macOS 与普通 POSIX 直接执行人工维护的
+  `run_all_checks.py.source`，Windows SafeNet 继续执行 `run_all_checks_protected.py`；内部受保护
+  `run_all_checks.py` 镜像不再被文档声明为独立用户入口，也没有被直接改写或物化。
+- Decision Graph 检查改用 600 秒单项超时；全局 300 秒默认值、并发属性和 CPU 资源分类不变。
+  Windows wrapper 不再注入全局 600 秒参数；计划摘要继续覆盖完整 `CheckSpec`，因此命令、超时、
+  并发或资源分类漂移都会在执行前失败。
+- CI 按平台执行对应正式入口，并在三平台运行入口合同与受保护计划一致性短测；没有新增第二套
+  检查列表、调度器、状态分类器或摘要实现。
+- 根行为测试按宿主选择正式入口；`audit_skill_cluster --include-all-checks` 复用既有生效计划加载器，
+  不再绕过唯一 Decision Graph 补项。固定入口验证覆盖当前文档、CI、测试清单与这两条内部调用。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md` 与本 CHANGELOG；Decision Graph 业务逻辑、
+  公开 Skill、注册内部 Module、capability、Registry 和业务功能地图均不变。
+
 ## 2026-08-20 — Diagram Capability 接入独立 Archify Engine
 
 - `wuyong-diagram-designer` 从自有 renderer/validator 定位收敛为 diagram intent 命中后才加载的内部 Capability / Facade / Adapter；公开 Skill 与注册内部 Module 数量不变，普通非 diagram route 不探测或加载 Archify。

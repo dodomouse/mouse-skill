@@ -58,6 +58,7 @@ Archify engine receipt 不是 mouse-skill task PASS，legacy renderer 也不是�
 - `python3 scripts/build_internal_module_registry.py --check`
 - `python3 scripts/build_skill_capability_registry.py --check`
 - `python3 scripts/docs_list.py`
+- POSIX/Linux/macOS：`python3 scripts/run_all_checks.py.source <canonical args>`
 - Windows SafeNet 环境：`py -3 scripts/run_all_checks_protected.py <canonical args>`
 
 `safe_commit.py` 只提交显式文件；commit/push 仍要求用户当前指令授权，force push 永久禁止。

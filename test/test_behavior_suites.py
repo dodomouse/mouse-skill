@@ -21,6 +21,11 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 CHILD_GUARD_ENV = "AISKILL_BEHAVIOR_SUITE_CHILD"
+ROOT_HEALTHCHECK_ENTRY = (
+    "scripts/run_all_checks_protected.py"
+    if os.name == "nt"
+    else "scripts/run_all_checks.py.source"
+)
 
 
 @dataclass(frozen=True)
@@ -35,7 +40,7 @@ class BehaviorSuite:
 SUITES = (
     BehaviorSuite(
         suite_id="root_quick_healthcheck",
-        argv=(sys.executable, "scripts/run_all_checks.py", "--mode", "quick", "--format", "json", "--summary-only"),
+        argv=(sys.executable, ROOT_HEALTHCHECK_ENTRY, "--mode", "quick", "--format", "json", "--summary-only"),
         timeout_seconds=900,
         required_output=('"status": "PASS"',),
     ),

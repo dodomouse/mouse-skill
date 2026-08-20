@@ -300,8 +300,6 @@ class ProtectedSourceHealthcheckTests(unittest.TestCase):
                 str(ROOT / "scripts" / "run_all_checks.py"),
                 "--mode",
                 "quick",
-                "--check-timeout-seconds",
-                "600",
             ],
         )
         self.assertEqual(observed["cwd"], ROOT)

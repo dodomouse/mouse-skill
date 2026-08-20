@@ -30,7 +30,8 @@ PYTHON_TOKEN = "<python>"
 DECISION_GRAPH_CHECK_NAME = "decision-graph-selftest"
 INFRASTRUCTURE_ERROR = 2
 CANONICAL_SOURCE_RELATIVE_PATH = Path("scripts") / "run_all_checks.py.source"
-CANONICAL_SOURCE_SHA256 = "sha256:8b40ead141fa0cb71c0ea139335dd8a38dcace40935d0707212624bc09c892b0"
+SOURCE_ROOT = Path(__file__).resolve().parent.parent
+CANONICAL_SOURCE_SHA256 = "sha256:5778847b811c4f6729b50c3c1ae54644350ce72f0fd5d70991f1987464b9705e"
 MAX_CANONICAL_SOURCE_BYTES = 1024 * 1024
 
 
@@ -41,23 +42,32 @@ class PlanContractError(RuntimeError):
 @dataclass(frozen=True)
 class RequiredProtectedCheck:
     name: str
-    script: str
+    command: tuple[str, ...]
+    timeout_seconds: int | float
+    parallel_safe: bool
+    writes_repo: bool
+    uses_global_codex_home: bool
+    resource_class: tuple[str, ...]
     quick_after: str
     full_after: str
 
-    def checklike(self, python_executable: str) -> tuple[str, list[str]]:
-        return self.name, [python_executable, self.script]
+    def checklike(self, python_executable: str, normalize_check_spec: Normalizer) -> Any:
+        argv = list(self.command)
+        if not argv or argv[0] != PYTHON_TOKEN:
+            raise PlanContractError(f"required protected check {self.name} is not a Python argv")
+        argv[0] = python_executable
+        prototype = normalize_check_spec((self.name, argv))
+        return type(prototype)(
+            name=self.name,
+            command=argv,
+            timeout_seconds=self.timeout_seconds,
+            parallel_safe=self.parallel_safe,
+            writes_repo=self.writes_repo,
+            uses_global_codex_home=self.uses_global_codex_home,
+            resource_class=self.resource_class,
+        )
 
 
-REQUIRED_PROTECTED_CHECKS: tuple[RequiredProtectedCheck, ...] = (
-    RequiredProtectedCheck(
-        name=DECISION_GRAPH_CHECK_NAME,
-        script="scripts/run_decision_graph_selftest.py",
-        quick_after="runtime-foundation-selftest",
-        full_after="workflow-runtime-selftest",
-    ),
-)
-_REQUIRED_BY_NAME = {item.name: item for item in REQUIRED_PROTECTED_CHECKS}
 SUMMARY_EVIDENCE_CHECK_NAMES = frozenset({DECISION_GRAPH_CHECK_NAME})
 
 
@@ -142,12 +152,24 @@ class PlanProjection:
 Normalizer = Callable[[Any], Any]
 
 
-def required_checklike(name: str, python_executable: str) -> tuple[str, list[str]]:
-    try:
-        definition = _REQUIRED_BY_NAME[name]
-    except KeyError as exc:
-        raise PlanContractError(f"unknown protected healthcheck extension: {name}") from exc
-    return definition.checklike(python_executable)
+def required_checklike(
+    name: str,
+    python_executable: str,
+    *,
+    normalize_check_spec: Normalizer,
+    required_checks: Sequence[RequiredProtectedCheck] | None = None,
+) -> Any:
+    definitions = (
+        tuple(required_checks)
+        if required_checks is not None
+        else load_source_required_checks(SOURCE_ROOT)
+    )
+    matches = [item for item in definitions if item.name == name]
+    if len(matches) != 1:
+        raise PlanContractError(
+            f"expected one protected healthcheck extension {name}, found {len(matches)}"
+        )
+    return matches[0].checklike(python_executable, normalize_check_spec)
 
 
 def _normalize_command(command: Any, python_executable: str) -> tuple[str, tuple[str, ...] | str]:
@@ -218,9 +240,15 @@ def augment_plan(
     *,
     normalize_check_spec: Normalizer,
     python_executable: str,
+    required_checks: Sequence[RequiredProtectedCheck] | None = None,
 ) -> list[Any]:
-    """Return the protected base plan plus the fixed repository extension."""
+    """Return the protected base plan plus the source-owned fixed extension."""
 
+    definitions = (
+        tuple(required_checks)
+        if required_checks is not None
+        else load_source_required_checks(SOURCE_ROOT)
+    )
     if mode not in {"quick", "full"}:
         raise PlanContractError(f"unsupported protected healthcheck mode: {mode}")
     extended = list(checks)
@@ -233,7 +261,7 @@ def augment_plan(
     if duplicates:
         raise PlanContractError(f"protected base plan has duplicate check names: {list(duplicates)}")
 
-    for required in REQUIRED_PROTECTED_CHECKS:
+    for required in definitions:
         current = normalize_plan(
             extended,
             normalize_check_spec=normalize_check_spec,
@@ -243,7 +271,7 @@ def augment_plan(
         if required.name in current_names:
             existing = current[current_names.index(required.name)]
             expected = normalize_spec(
-                required.checklike(python_executable),
+                required.checklike(python_executable, normalize_check_spec),
                 normalize_check_spec=normalize_check_spec,
                 python_executable=python_executable,
             )
@@ -260,7 +288,7 @@ def augment_plan(
             )
         extended.insert(
             anchor_indexes[0] + 1,
-            required.checklike(python_executable),
+            required.checklike(python_executable, normalize_check_spec),
         )
     return extended
 
@@ -289,9 +317,15 @@ def compare_plans(
     source_normalizer: Normalizer,
     protected_normalizer: Normalizer,
     python_executable: str,
+    required_checks: Sequence[RequiredProtectedCheck] | None = None,
 ) -> PlanParityReport:
     """Compare the authored source plan with the effective protected plan."""
 
+    definitions = (
+        tuple(required_checks)
+        if required_checks is not None
+        else load_source_required_checks(SOURCE_ROOT)
+    )
     try:
         source = normalize_plan(
             source_checks,
@@ -308,6 +342,7 @@ def compare_plans(
             protected_base_checks,
             normalize_check_spec=protected_normalizer,
             python_executable=python_executable,
+            required_checks=definitions,
         )
         effective = normalize_plan(
             effective_checklikes,
@@ -347,11 +382,11 @@ def compare_plans(
 
     required_expected = {
         item.name: normalize_spec(
-            item.checklike(python_executable),
+            item.checklike(python_executable, source_normalizer),
             normalize_check_spec=source_normalizer,
             python_executable=python_executable,
         )
-        for item in REQUIRED_PROTECTED_CHECKS
+        for item in definitions
     }
     for name, expected in required_expected.items():
         source_matches = [spec for spec in source if spec.name == name]
@@ -514,9 +549,7 @@ def _valid_digest(value: Any) -> bool:
     return all(character in "0123456789abcdef" for character in value[7:])
 
 
-def load_source_plan_projections(root: Path) -> tuple[PlanProjection, ...]:
-    """Parse the source-owned literal projection with no source execution."""
-
+def _load_source_projection_payload(root: Path) -> dict[str, Any]:
     source_text = _canonical_source_text(root)
     observed_digest = "sha256:" + hashlib.sha256(source_text.encode("utf-8")).hexdigest()
     if observed_digest != CANONICAL_SOURCE_SHA256:
@@ -550,10 +583,85 @@ def load_source_plan_projections(root: Path) -> tuple[PlanProjection, ...]:
         payload = ast.literal_eval(candidates[0])
     except (TypeError, ValueError) as exc:
         raise PlanContractError("PROTECTED_PLAN_PROJECTION must be a static literal") from exc
-    if not isinstance(payload, dict) or set(payload) != {"schema_version", "plans"}:
+    if not isinstance(payload, dict) or set(payload) != {
+        "schema_version",
+        "required_checks",
+        "plans",
+    }:
         raise PlanContractError("PROTECTED_PLAN_PROJECTION has invalid top-level fields")
-    if payload.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v1":
+    if payload.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v2":
         raise PlanContractError("PROTECTED_PLAN_PROJECTION schema_version is invalid")
+    return payload
+
+
+def load_source_required_checks(root: Path) -> tuple[RequiredProtectedCheck, ...]:
+    """Parse the one source-owned protected extension without executing source."""
+
+    payload = _load_source_projection_payload(root)
+    rows = payload.get("required_checks")
+    if not isinstance(rows, tuple) or len(rows) != 1:
+        raise PlanContractError("PROTECTED_PLAN_PROJECTION must declare one required check")
+    required_fields = {
+        "name",
+        "command",
+        "timeout_seconds",
+        "parallel_safe",
+        "writes_repo",
+        "uses_global_codex_home",
+        "resource_class",
+        "quick_after",
+        "full_after",
+    }
+    row = rows[0]
+    if not isinstance(row, dict) or set(row) != required_fields:
+        raise PlanContractError("PROTECTED_PLAN_PROJECTION required check fields are invalid")
+    command = row.get("command")
+    timeout = row.get("timeout_seconds")
+    resources = row.get("resource_class")
+    if row.get("name") != DECISION_GRAPH_CHECK_NAME:
+        raise PlanContractError("the only protected extension must be decision-graph-selftest")
+    if command != (PYTHON_TOKEN, "scripts/run_decision_graph_selftest.py"):
+        raise PlanContractError("the protected Decision Graph command is invalid")
+    if (
+        not isinstance(timeout, (int, float))
+        or isinstance(timeout, bool)
+        or timeout <= 0
+        or timeout > 3600
+    ):
+        raise PlanContractError("the protected Decision Graph timeout is invalid")
+    if not all(
+        isinstance(row.get(field), bool)
+        for field in ("parallel_safe", "writes_repo", "uses_global_codex_home")
+    ):
+        raise PlanContractError("the protected Decision Graph execution flags are invalid")
+    if not isinstance(resources, tuple) or not resources or not all(
+        isinstance(item, str) and item for item in resources
+    ):
+        raise PlanContractError("the protected Decision Graph resource classes are invalid")
+    if not all(
+        isinstance(row.get(field), str) and row.get(field)
+        for field in ("quick_after", "full_after")
+    ):
+        raise PlanContractError("the protected Decision Graph anchors are invalid")
+    return (
+        RequiredProtectedCheck(
+            name=str(row["name"]),
+            command=tuple(command),
+            timeout_seconds=timeout,
+            parallel_safe=bool(row["parallel_safe"]),
+            writes_repo=bool(row["writes_repo"]),
+            uses_global_codex_home=bool(row["uses_global_codex_home"]),
+            resource_class=tuple(resources),
+            quick_after=str(row["quick_after"]),
+            full_after=str(row["full_after"]),
+        ),
+    )
+
+
+def load_source_plan_projections(root: Path) -> tuple[PlanProjection, ...]:
+    """Parse the source-owned literal projection with no source execution."""
+
+    payload = _load_source_projection_payload(root)
     rows = payload.get("plans")
     if not isinstance(rows, tuple):
         raise PlanContractError("PROTECTED_PLAN_PROJECTION plans must be a literal tuple")
@@ -670,6 +778,7 @@ def _validate_projection(
     projection: PlanProjection,
     checks: Sequence[Any],
     protected_module: ModuleType,
+    required_checks: Sequence[RequiredProtectedCheck],
 ) -> tuple[list[Any], bool]:
     normalized = normalize_plan(
         checks,
@@ -707,6 +816,7 @@ def _validate_projection(
         checks,
         normalize_check_spec=protected_module.normalize_check_spec,
         python_executable=sys.executable,
+        required_checks=required_checks,
     )
     normalized_effective = normalize_plan(
         effective,
@@ -772,6 +882,7 @@ def current_plan_reports(root: Path, protected_module: ModuleType) -> tuple[Plan
     quick_problems: list[str] = []
     full_problems: list[str] = []
     materialized_states: set[bool] = set()
+    required_checks: tuple[RequiredProtectedCheck, ...] = ()
     projections: tuple[PlanProjection, ...] = ()
     observed_source_digest: str | None = None
     try:
@@ -781,6 +892,7 @@ def current_plan_reports(root: Path, protected_module: ModuleType) -> tuple[Plan
                 "canonical healthcheck source sha256 drift: "
                 f"expected={CANONICAL_SOURCE_SHA256}, observed={observed_source_digest}"
             )
+        required_checks = load_source_required_checks(root)
         projections = load_source_plan_projections(root)
     except (OSError, PlanContractError) as exc:
         common_problems.append(str(exc))
@@ -788,7 +900,12 @@ def current_plan_reports(root: Path, protected_module: ModuleType) -> tuple[Plan
     for projection in projections:
         try:
             checks = _projection_checks(projection, protected_module)
-            _effective, materialized = _validate_projection(projection, checks, protected_module)
+            _effective, materialized = _validate_projection(
+                projection,
+                checks,
+                protected_module,
+                required_checks,
+            )
             if projection.mode != "current-install":
                 materialized_states.add(materialized)
         except (AttributeError, OSError, PlanContractError, TypeError, ValueError) as exc:
@@ -839,19 +956,26 @@ def assert_current_plan_parity(root: Path, protected_module: ModuleType) -> tupl
 def load_and_assert_current_plan(
     root: Path,
     protected_module: ModuleType,
-) -> tuple[tuple[PlanProjection, ...], tuple[PlanParityReport, ...]]:
+) -> tuple[
+    tuple[RequiredProtectedCheck, ...],
+    tuple[PlanProjection, ...],
+    tuple[PlanParityReport, ...],
+]:
     """Return one fixed source contract after before/after parity validation."""
 
-    before = load_source_plan_projections(root)
+    before_required = load_source_required_checks(root)
+    before_projections = load_source_plan_projections(root)
     reports = assert_current_plan_parity(root, protected_module)
-    after = load_source_plan_projections(root)
-    if before != after:
+    after_required = load_source_required_checks(root)
+    after_projections = load_source_plan_projections(root)
+    if before_required != after_required or before_projections != after_projections:
         raise PlanContractError("canonical healthcheck source changed during parity validation")
-    return after, reports
+    return after_required, after_projections, reports
 
 
 def install_effective_protected_plan(
     protected_module: ModuleType,
+    required_checks: Sequence[RequiredProtectedCheck],
     projections: Sequence[PlanProjection],
     *,
     source_root: Path,
@@ -868,7 +992,10 @@ def install_effective_protected_plan(
         raise PlanContractError("source plan projection has duplicate keys")
 
     def assert_source_contract() -> None:
-        if load_source_plan_projections(source_root) != tuple(projections):
+        if (
+            load_source_required_checks(source_root) != tuple(required_checks)
+            or load_source_plan_projections(source_root) != tuple(projections)
+        ):
             raise PlanContractError("canonical healthcheck source contract changed during execution")
 
     def quick_checks_raw() -> list[Any]:
@@ -877,6 +1004,7 @@ def install_effective_protected_plan(
             projection_by_key["quick"],
             original_quick_raw(),
             protected_module,
+            required_checks,
         )
         return effective
 
@@ -892,6 +1020,7 @@ def install_effective_protected_plan(
             projection,
             original_default_raw(*args, **kwargs),
             protected_module,
+            required_checks,
         )
         return effective
 

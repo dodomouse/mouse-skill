@@ -58,7 +58,18 @@ jobs:
       - name: Validate protected-source healthcheck environment
         run: python test/test_protected_source_healthcheck.py
 
-      - name: Run deterministic full-install checks
+      - name: Validate protected healthcheck plan parity
+        run: python scripts/run_protected_healthcheck_plan_selftest.py
+
+      - name: Validate canonical healthcheck entries
+        run: python scripts/run_healthcheck_canonical_entry_selftest.py
+
+      - name: Run authored full-install checks (POSIX)
+        if: runner.os != 'Windows'
+        run: python scripts/run_all_checks.py.source --mode full-install --format json --summary-only
+
+      - name: Run effective protected full-install checks (Windows)
+        if: runner.os == 'Windows'
         run: python scripts/run_all_checks_protected.py --mode full-install --format json --summary-only
 
       - name: Check working tree diff

@@ -68,7 +68,10 @@ py -3 scripts\wuyong_skill_versions.py verify
 py -3 scripts\validate_skill_capabilities.py
 py -3 scripts\build_internal_module_registry.py --check
 py -3 scripts\build_skill_capability_registry.py --check
-py -3 scripts\run_all_checks_protected.py --mode quick
+py -3 scripts/run_all_checks_protected.py --mode quick
 ```
+
+上述 healthcheck 命令是 Windows SafeNet 正式入口；POSIX/Linux/macOS 使用
+`python3 scripts/run_all_checks.py.source --mode quick`。
 
 更具体的字段合同只在各 canonical owner 的 schema、README 和脚本中维护，Wizard 不复制。

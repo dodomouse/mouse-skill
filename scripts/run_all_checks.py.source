@@ -640,12 +640,21 @@ WORKFLOW_RUNTIME_SELFTEST = (
     "workflow-runtime-selftest",
     [sys.executable, "scripts/run_workflow_runtime_selftest.py"],
 )
-DECISION_GRAPH_SELFTEST = (
-    "decision-graph-selftest",
-    [sys.executable, "scripts/run_decision_graph_selftest.py"],
-)
 PROTECTED_PLAN_PROJECTION = {
-    "schema_version": "wuyong-protected-healthcheck-plan-projection/v1",
+    "schema_version": "wuyong-protected-healthcheck-plan-projection/v2",
+    "required_checks": (
+        {
+            "name": "decision-graph-selftest",
+            "command": ("<python>", "scripts/run_decision_graph_selftest.py"),
+            "timeout_seconds": 600,
+            "parallel_safe": True,
+            "writes_repo": False,
+            "uses_global_codex_home": False,
+            "resource_class": ("cpu",),
+            "quick_after": "runtime-foundation-selftest",
+            "full_after": "workflow-runtime-selftest",
+        },
+    ),
     "plans": (
         {
             "key": "quick",
@@ -653,86 +662,86 @@ PROTECTED_PLAN_PROJECTION = {
             "source_count": 33,
             "protected_base_count": 32,
             "protected_base_digest": "sha256:601b7e589c3501fe8c3d6319ef286804161187d311bc8f89209c1ab1276bacbd",
-            "source_plan_digest": "sha256:cfdee55e1765fc3bea23e5f50ce57cbe145bc1fbfc7ad7ca887468ae5660d1d8",
+            "source_plan_digest": "sha256:890e21415dce7693a2abfddee386bce78e6d2228962a8df3773dcfe46284d31c",
         },
         {
             "key": "full-c0-i0-fnone", "mode": "full", "source_count": 112,
             "protected_base_count": 111,
             "protected_base_digest": "sha256:c6d9ccbc5c03d5c07e5e4cc74e99100253178ac9869cd893182fa45208f7d97d",
-            "source_plan_digest": "sha256:c7ce86a4ccc10bf420e354cab33171eeeae638327458907fa3d4e5e3b14d8240",
+            "source_plan_digest": "sha256:9a14302607505991bcbb26322e819fa374d893a59b75faff029800c1e4445633",
         },
         {
             "key": "full-c0-i0-frun", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_frontend_build": True,
             "protected_base_digest": "sha256:0c95b9f784e6f4c00878cbaac9d7773105980fc7d6da475a572989366957e139",
-            "source_plan_digest": "sha256:2bb00d70d4c90de2fbc62702f78568bf6fabba2145fae1ca6ff410c349af0895",
+            "source_plan_digest": "sha256:3bb93546b8d50ec5f033c14c951ef7f34c6ec06c7e5518ed1bbe01e6bb3c3b9a",
         },
         {
             "key": "full-c0-i0-frequire", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "require_frontend_build": True,
             "protected_base_digest": "sha256:9fce2d5ba3b15da0e84d3c01d3c155f52ee757264a2b5f4470f5067965e98db1",
-            "source_plan_digest": "sha256:4d9983a92c200ee7a21a46b19e15ef6ccf18797d5504eb598f5ab74859a91534",
+            "source_plan_digest": "sha256:07f8779e80032e21a6fa4f9c4157f15d48ddaa211a5465a9cb335b1ddbdcaa05",
         },
         {
             "key": "full-c0-i1-fnone", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_current_install": True,
             "protected_base_digest": "sha256:f143511380aebd0feaea301ce48a71db91782b6dfebc00817be4b3afcbade7f5",
-            "source_plan_digest": "sha256:3fdadfdf9612d1839c595dfb7ab39b8929046c966aa74ca46e3c857fd3858d0b",
+            "source_plan_digest": "sha256:8a3fcbad885cf717f14897f0923c6e9c005afa4956307d2eff4d0a621a6e708f",
         },
         {
             "key": "full-c0-i1-frun", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_current_install": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:03403fd1a9a32eb3599c7411077881caa9454a6cd5825593ce68697a889fec7a",
-            "source_plan_digest": "sha256:797c6671485921d2fcdc0a058f00ced2cb12762648e2b00578cc0bd014017080",
+            "source_plan_digest": "sha256:1d45429fb564a1b10c2203ce7b2e1b7ffebe408dea08a3ec75871eb29466db2c",
         },
         {
             "key": "full-c0-i1-frequire", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_current_install": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:dc6c51d7ac6c271e9cf96f4263ca2427304bc406d99d89dc915e6ccfa19d30e1",
-            "source_plan_digest": "sha256:a7f6dbc7045768804e73a342c75bbdcb7b7d82432e0e404b66898defeff4784b",
+            "source_plan_digest": "sha256:10287a19c70e315f1acbab9e82e070eeae510bb77860de001ed8692a307d9151",
         },
         {
             "key": "full-c1-i0-fnone", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_composite_audit": True,
             "protected_base_digest": "sha256:5606304dfb6f59d624eec2bed1831f07151baaf085357f6a7220c498593263ec",
-            "source_plan_digest": "sha256:e832bec43e88244235b7ec958def408ceb29fefbfa2c1c2fd2cef3f9076dcd04",
+            "source_plan_digest": "sha256:796de71e2488eb3afadbb3d55e731ac5a100e61547718b59de76d833d4b70585",
         },
         {
             "key": "full-c1-i0-frun", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:958661e04d7a23874c2427c3e9550d8a4e2dcc9aeaa9ff672f2b66ea25fd5393",
-            "source_plan_digest": "sha256:66cc49ec3850a0e342b734ed50e748326168edeb369d3b1ba8ed82e125d42576",
+            "source_plan_digest": "sha256:294cc5cf9f9123d51147342804b68f64ea5bd95106e980be85926990f5f4eab6",
         },
         {
             "key": "full-c1-i0-frequire", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:3c538aba62712b5995756566fdf6762765d0c84cfded85fa31f4770d701a05bd",
-            "source_plan_digest": "sha256:6fcf50d4886bc7c9fc57d37405eb2af41802eb0a4f04ad680b3f0f22104df811",
+            "source_plan_digest": "sha256:a8aa03c9dd31e09bad03fe8f1ee915b226ba90d7efcf8986654b3e8dffd582d7",
         },
         {
             "key": "full-c1-i1-fnone", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_current_install": True,
             "protected_base_digest": "sha256:ea1f7a62f089d24f0d041e4eab3e3259cf24a4440c0e4d3ba3ee195da022d14a",
-            "source_plan_digest": "sha256:5eb73eb0f27ae81f5a6db8c9241c7e24ab7220290d81e36c8d0dcf47e76ed284",
+            "source_plan_digest": "sha256:7c781557727d25f2a2ece35e2d6af0d02418025118cfca629cf0525819ff75c0",
         },
         {
             "key": "full-c1-i1-frun", "mode": "full", "source_count": 115,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "include_frontend_build": True,
             "protected_base_digest": "sha256:fe94db17d48872cdce000e0c60031d35868399bec391472ea448d1a0c8731cec",
-            "source_plan_digest": "sha256:bb6eda41ef0055c4ba1a4fd2f71ada80daba1a94788cc2ff71b6fe7a2f6194c9",
+            "source_plan_digest": "sha256:459622986bb9e5c807971a8c8b18d5c0821a94bcdfc81eb654c95719224b9319",
         },
         {
             "key": "full-c1-i1-frequire", "mode": "full", "source_count": 115,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "require_frontend_build": True,
             "protected_base_digest": "sha256:8073605409027bf7935abd8d7fa8eb6bd040ebd5f1405020b1092c027afba7e2",
-            "source_plan_digest": "sha256:54000d9190e8615216358612bbd375fe98e09714bedeb66c4277dc8412f37669",
+            "source_plan_digest": "sha256:bbccbb140ee9fd167d5ae64f33b37f234eef0dfa822f7ad08b002e3200d1bc58",
         },
         {
             "key": "current-install", "mode": "current-install", "source_count": 2,
@@ -742,6 +751,16 @@ PROTECTED_PLAN_PROJECTION = {
         },
     ),
 }
+_DECISION_GRAPH_CONTRACT = PROTECTED_PLAN_PROJECTION["required_checks"][0]
+DECISION_GRAPH_SELFTEST = CheckSpec(
+    _DECISION_GRAPH_CONTRACT["name"],
+    [sys.executable, *_DECISION_GRAPH_CONTRACT["command"][1:]],
+    timeout_seconds=_DECISION_GRAPH_CONTRACT["timeout_seconds"],
+    parallel_safe=_DECISION_GRAPH_CONTRACT["parallel_safe"],
+    writes_repo=_DECISION_GRAPH_CONTRACT["writes_repo"],
+    uses_global_codex_home=_DECISION_GRAPH_CONTRACT["uses_global_codex_home"],
+    resource_class=_DECISION_GRAPH_CONTRACT["resource_class"],
+)
 RUNTIME_EXECUTION_SELFTEST = CheckSpec(
     "runtime-execution-selftest",
     [sys.executable, "scripts/run_runtime_execution_selftest.py"],
@@ -2508,9 +2527,147 @@ def validate_protected_plan_projection() -> list[str]:
 
     value = PROTECTED_PLAN_PROJECTION
 
-    if value.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v1":
+    if set(value) != {"schema_version", "required_checks", "plans"}:
+
+        return ["protected plan projection top-level fields are invalid"]
+
+    if value.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v2":
 
         return ["protected plan projection schema_version is invalid"]
+
+    required_checks = value.get("required_checks")
+
+    required_fields = {
+
+        "name", "command", "timeout_seconds", "parallel_safe", "writes_repo",
+
+        "uses_global_codex_home", "resource_class", "quick_after", "full_after",
+
+    }
+
+    if not isinstance(required_checks, tuple) or len(required_checks) != 1:
+
+        return ["protected plan projection must declare exactly one required check"]
+
+    required = required_checks[0]
+
+    if not isinstance(required, dict) or set(required) != required_fields:
+
+        problems.append("protected plan projection required check fields are invalid")
+
+    else:
+
+        timeout = required.get("timeout_seconds")
+
+        if required.get("name") != "decision-graph-selftest":
+
+            problems.append("protected plan projection required check name is invalid")
+
+        if required.get("command") != (
+
+            "<python>", "scripts/run_decision_graph_selftest.py",
+
+        ):
+
+            problems.append("protected plan projection required check command is invalid")
+
+        if (
+
+            not isinstance(timeout, (int, float))
+
+            or isinstance(timeout, bool)
+
+            or timeout <= 0
+
+            or timeout > 3600
+
+        ):
+
+            problems.append("protected plan projection required check timeout is invalid")
+
+        if not all(
+
+            isinstance(required.get(field), bool)
+
+            for field in ("parallel_safe", "writes_repo", "uses_global_codex_home")
+
+        ):
+
+            problems.append("protected plan projection required check flags are invalid")
+
+        resources = required.get("resource_class")
+
+        if not isinstance(resources, tuple) or not resources or not all(
+
+            isinstance(item, str) and item for item in resources
+
+        ):
+
+            problems.append("protected plan projection required check resource classes are invalid")
+
+        if not all(
+
+            isinstance(required.get(field), str) and required.get(field)
+
+            for field in ("quick_after", "full_after")
+
+        ):
+
+            problems.append("protected plan projection required check anchors are invalid")
+
+        spec = normalize_check_spec(DECISION_GRAPH_SELFTEST)
+
+        command = list(spec.command) if not isinstance(spec.command, str) else spec.command
+
+        if isinstance(command, list) and command:
+
+            command[0] = "<python>"
+
+        observed_required = {
+
+            "name": spec.name,
+
+            "command": tuple(command) if isinstance(command, list) else command,
+
+            "timeout_seconds": spec.timeout_seconds,
+
+            "parallel_safe": spec.parallel_safe,
+
+            "writes_repo": spec.writes_repo,
+
+            "uses_global_codex_home": spec.uses_global_codex_home,
+
+            "resource_class": tuple(spec.resource_class),
+
+            "quick_after": required.get("quick_after"),
+
+            "full_after": required.get("full_after"),
+
+        }
+
+        if observed_required != required:
+
+            problems.append("authored Decision Graph CheckSpec does not match required projection")
+
+        for mode, checks, anchor_field in (
+
+            ("quick", quick_checks_raw(), "quick_after"),
+
+            ("full", default_checks_raw(False, False), "full_after"),
+
+        ):
+
+            names = [normalize_check_spec(check).name for check in checks]
+
+            anchor = required.get(anchor_field)
+
+            if names.count("decision-graph-selftest") != 1 or names.count(anchor) != 1:
+
+                problems.append(f"authored {mode} plan required check or anchor is not unique")
+
+            elif names.index("decision-graph-selftest") != names.index(anchor) + 1:
+
+                problems.append(f"authored {mode} plan required check anchor is invalid")
 
     rows = value.get("plans")
 

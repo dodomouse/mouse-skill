@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-20T04:23:13Z",
+    "last_synced_at": "2026-08-20T06:22:44Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,10 +65,10 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:da941cca049ceaa7d05c2b44af515391e2b113b20fe1a4313a33c9da9f003c8c",
+      "aggregate": "sha256:d5f5f61be01d188cf8814ee657af5bd4a980e70e96302561e4e3ae5bd621b1a1",
       "algorithm": "sha256",
       "files": {
-        "wuyong-task-wizard/README.md": "sha256:d2f428955d1c69910daffdb214a3a9761bb3f5f1b6488a057ad8df2a5fa4fad4",
+        "wuyong-task-wizard/README.md": "sha256:48c345f9bd59045ff2e7569c213650e5a24ffcf82db5f2a7b841696877301343",
         "wuyong-task-wizard/SKILL.md": "sha256:fd4201daf84718a130239b45b9728de66cab8533227f862e4e046b026a73c818",
         "wuyong-task-wizard/VERSION": "sha256:12c6cdcd87861ef3f46466fadaf2433f9374d89134d53f247dd494fd29825fd5",
         "wuyong-task-wizard/internal-runtime/decision-graph/README.md": "sha256:27b24448be1431b1978fb6a0d24d891c2f7d1982e5c29d5471cd50f1ce80cf62",

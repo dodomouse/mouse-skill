@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import builtins
+from copy import deepcopy
 from dataclasses import asdict, dataclass, replace
 import importlib.machinery
 import importlib.util
@@ -111,7 +112,15 @@ def load_source_healthcheck_for_test() -> object:
 
 class RequiredPlanSpecTests(unittest.TestCase):
     def test_required_specs_are_static_and_complete(self) -> None:
-        decision = normalized([plan.required_checklike(DECISION_GRAPH, PYTHON)])[0]
+        required_checks = plan.load_source_required_checks(ROOT)
+        decision = normalized([
+            plan.required_checklike(
+                DECISION_GRAPH,
+                PYTHON,
+                normalize_check_spec=normalize_synthetic,
+                required_checks=required_checks,
+            )
+        ])[0]
 
         self.assertEqual(
             asdict(decision),
@@ -119,7 +128,7 @@ class RequiredPlanSpecTests(unittest.TestCase):
                 "name": DECISION_GRAPH,
                 "command_kind": "argv",
                 "command": (plan.PYTHON_TOKEN, "scripts/run_decision_graph_selftest.py"),
-                "timeout_seconds": None,
+                "timeout_seconds": 600,
                 "parallel_safe": True,
                 "writes_repo": False,
                 "uses_global_codex_home": False,
@@ -127,11 +136,26 @@ class RequiredPlanSpecTests(unittest.TestCase):
             },
         )
         self.assertEqual(
-            tuple(item.name for item in plan.REQUIRED_PROTECTED_CHECKS),
-            (DECISION_GRAPH,),
+            asdict(required_checks[0]),
+            {
+                "name": DECISION_GRAPH,
+                "command": (plan.PYTHON_TOKEN, "scripts/run_decision_graph_selftest.py"),
+                "timeout_seconds": 600,
+                "parallel_safe": True,
+                "writes_repo": False,
+                "uses_global_codex_home": False,
+                "resource_class": ("cpu",),
+                "quick_after": QUICK_ANCHOR,
+                "full_after": FULL_ANCHOR,
+            },
         )
         with self.assertRaises(plan.PlanContractError):
-            plan.required_checklike("protected-healthcheck-plan-parity-selftest", PYTHON)
+            plan.required_checklike(
+                "protected-healthcheck-plan-parity-selftest",
+                PYTHON,
+                normalize_check_spec=normalize_synthetic,
+                required_checks=required_checks,
+            )
 
     def test_normalization_compares_every_execution_field(self) -> None:
         original = check(
@@ -294,9 +318,71 @@ class EffectiveProtectedPlanTests(unittest.TestCase):
 
         self.assertEqual(report.status, "fail")
         self.assertIn(DECISION_GRAPH, "\n".join(report.problems))
-        expected = normalized([plan.required_checklike(DECISION_GRAPH, PYTHON)])[0]
+        expected = normalized([plan.required_checklike(DECISION_GRAPH, PYTHON, normalize_check_spec=normalize_synthetic)])[0]
         actual = next(item for item in normalized(changed) if item.name == DECISION_GRAPH)
         self.assertNotEqual(actual, expected)
+
+    def test_timeout_only_drift_is_rejected(self) -> None:
+        protected_base = base_plan("quick")
+        source = plan.augment_plan(
+            "quick",
+            protected_base,
+            normalize_check_spec=normalize_synthetic,
+            python_executable=PYTHON,
+        )
+        changed = [
+            replace(normalize_synthetic(item), timeout_seconds=599)
+            if normalize_synthetic(item).name == DECISION_GRAPH
+            else item
+            for item in source
+        ]
+
+        report = plan.compare_plans(
+            "quick",
+            changed,
+            protected_base,
+            source_normalizer=normalize_synthetic,
+            protected_normalizer=normalize_synthetic,
+            python_executable=PYTHON,
+        )
+
+        self.assertEqual(report.status, "fail")
+        self.assertEqual(report.changed_specs, (DECISION_GRAPH,))
+        self.assertIn(DECISION_GRAPH, "\n".join(report.problems))
+
+    def test_source_and_effective_decision_graph_specs_match(self) -> None:
+        source_module = load_source_healthcheck_for_test()
+        source_item = next(
+            item
+            for item in source_module.quick_checks_raw()
+            if source_module.normalize_check_spec(item).name == DECISION_GRAPH
+        )
+        effective = plan.augment_plan(
+            "quick",
+            protected_run_all.quick_checks_raw(),
+            normalize_check_spec=protected_run_all.normalize_check_spec,
+            python_executable=sys.executable,
+        )
+        effective_item = next(
+            item
+            for item in effective
+            if protected_run_all.normalize_check_spec(item).name == DECISION_GRAPH
+        )
+        source_spec = plan.normalize_spec(
+            source_item,
+            normalize_check_spec=source_module.normalize_check_spec,
+            python_executable=sys.executable,
+        )
+        effective_spec = plan.normalize_spec(
+            effective_item,
+            normalize_check_spec=protected_run_all.normalize_check_spec,
+            python_executable=sys.executable,
+        )
+
+        self.assertEqual(source_spec, effective_spec)
+        self.assertEqual(source_spec.timeout_seconds, 600)
+        self.assertTrue(source_spec.parallel_safe)
+        self.assertEqual(source_spec.resource_class, ("cpu",))
 
     def test_duplicate_names_fail_closed(self) -> None:
         for duplicated in (DECISION_GRAPH, "ordinary"):
@@ -305,8 +391,8 @@ class EffectiveProtectedPlanTests(unittest.TestCase):
                 if duplicated == DECISION_GRAPH:
                     base.extend(
                         [
-                            plan.required_checklike(duplicated, PYTHON),
-                            plan.required_checklike(duplicated, PYTHON),
+                            plan.required_checklike(duplicated, PYTHON, normalize_check_spec=normalize_synthetic),
+                            plan.required_checklike(duplicated, PYTHON, normalize_check_spec=normalize_synthetic),
                         ]
                     )
                 else:
@@ -320,7 +406,7 @@ class EffectiveProtectedPlanTests(unittest.TestCase):
                     )
 
     def test_existing_exact_decision_graph_check_is_idempotent(self) -> None:
-        base = [*base_plan("quick"), plan.required_checklike(DECISION_GRAPH, PYTHON)]
+        base = [*base_plan("quick"), plan.required_checklike(DECISION_GRAPH, PYTHON, normalize_check_spec=normalize_synthetic)]
 
         augmented = plan.augment_plan(
             "quick",
@@ -556,8 +642,6 @@ class ProtectedWrapperDelegationTests(unittest.TestCase):
                 "quick",
                 "--synthetic-value",
                 dangerous,
-                "--check-timeout-seconds",
-                "600",
             ],
         )
         self.assertEqual(observed["command"].count(dangerous), 1)  # type: ignore[union-attr]
@@ -601,6 +685,7 @@ class ProtectedPlanInstallationTests(unittest.TestCase):
 
         plan.install_effective_protected_plan(
             protected_module,
+            plan.load_source_required_checks(ROOT),
             plan.load_source_plan_projections(ROOT),
             source_root=ROOT,
         )
@@ -640,8 +725,11 @@ class StaticPlanProjectionTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            with self.assertRaisesRegex(plan.PlanContractError, "source.*sha256|sha256.*source"):
+            with self.assertRaisesRegex(plan.PlanContractError, "source.*sha256|sha256.*source") as raised:
                 plan.assert_current_plan_parity(root, protected_run_all)
+            message = str(raised.exception)
+            self.assertIn(f"expected={plan.CANONICAL_SOURCE_SHA256}", message)
+            self.assertIn("observed=sha256:", message)
 
     def test_protected_base_digest_mismatch_fails_closed(self) -> None:
         class ProtectedRunnerProxy:
@@ -749,6 +837,33 @@ class StaticPlanProjectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(plan.PlanContractError, "static literal"):
                     plan.load_source_plan_projections(root)
 
+    def test_required_check_literal_schema_rejects_invalid_fields(self) -> None:
+        payload = plan._load_source_projection_payload(ROOT)
+        cases = (
+            ("command", "command", (plan.PYTHON_TOKEN, "scripts/not-decision-graph.py")),
+            ("timeout", "timeout_seconds", -1),
+            ("flags", "parallel_safe", "yes"),
+            ("resource", "resource_class", ()),
+            ("anchors", "quick_after", ""),
+        )
+        for label, field, value in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temp_dir:
+                fixture = deepcopy(payload)
+                required = dict(fixture["required_checks"][0])
+                required[field] = value
+                fixture["required_checks"] = (required,)
+                root = Path(temp_dir)
+                source = root / plan.CANONICAL_SOURCE_RELATIVE_PATH
+                source.parent.mkdir(parents=True)
+                source.write_text(
+                    f"PROTECTED_PLAN_PROJECTION = {fixture!r}\n",
+                    encoding="utf-8",
+                )
+                digest = plan.canonical_source_digest(root)
+                with mock.patch.object(plan, "CANONICAL_SOURCE_SHA256", digest):
+                    with self.assertRaisesRegex(plan.PlanContractError, label):
+                        plan.load_source_required_checks(root)
+
     def test_source_file_symlink_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             base = Path(temp_dir)
@@ -831,6 +946,7 @@ class StaticPlanProjectionTests(unittest.TestCase):
         protected_module = SyntheticProtectedModule()
         plan.install_effective_protected_plan(
             protected_module,
+            plan.load_source_required_checks(ROOT),
             projections,
             source_root=ROOT,
         )
@@ -869,6 +985,7 @@ class SourceOwnedProjectionTests(unittest.TestCase):
         quick["source_plan_digest"] = "sha256:" + "0" * 64
         self.source.PROTECTED_PLAN_PROJECTION = {
             "schema_version": original["schema_version"],
+            "required_checks": original["required_checks"],
             "plans": tuple(rows),
         }
         try:
@@ -877,6 +994,54 @@ class SourceOwnedProjectionTests(unittest.TestCase):
             self.source.PROTECTED_PLAN_PROJECTION = original
 
         self.assertIn("authored healthcheck plan does not match projection: quick", problems)
+
+    def test_source_native_projection_rejects_invalid_required_timeout(self) -> None:
+        original = self.source.PROTECTED_PLAN_PROJECTION
+        required = dict(original["required_checks"][0])
+        required["timeout_seconds"] = -1
+        self.source.PROTECTED_PLAN_PROJECTION = {
+            "schema_version": original["schema_version"],
+            "required_checks": (required,),
+            "plans": original["plans"],
+        }
+        try:
+            problems = self.source.validate_protected_plan_projection()
+        finally:
+            self.source.PROTECTED_PLAN_PROJECTION = original
+
+        self.assertIn("protected plan projection required check timeout is invalid", problems)
+
+    def test_source_native_projection_detects_required_timeout_drift(self) -> None:
+        original = self.source.PROTECTED_PLAN_PROJECTION
+        required = dict(original["required_checks"][0])
+        required["timeout_seconds"] = 599
+        self.source.PROTECTED_PLAN_PROJECTION = {
+            "schema_version": original["schema_version"],
+            "required_checks": (required,),
+            "plans": original["plans"],
+        }
+        try:
+            problems = self.source.validate_protected_plan_projection()
+        finally:
+            self.source.PROTECTED_PLAN_PROJECTION = original
+
+        self.assertIn("authored Decision Graph CheckSpec does not match required projection", problems)
+
+    def test_source_native_projection_detects_required_anchor_drift(self) -> None:
+        original = self.source.PROTECTED_PLAN_PROJECTION
+        required = dict(original["required_checks"][0])
+        required["quick_after"] = "healthcheck-checklist-selftest"
+        self.source.PROTECTED_PLAN_PROJECTION = {
+            "schema_version": original["schema_version"],
+            "required_checks": (required,),
+            "plans": original["plans"],
+        }
+        try:
+            problems = self.source.validate_protected_plan_projection()
+        finally:
+            self.source.PROTECTED_PLAN_PROJECTION = original
+
+        self.assertIn("authored quick plan required check anchor is invalid", problems)
 
     def test_source_and_helper_evidence_projections_are_equivalent(self) -> None:
         fixtures = (

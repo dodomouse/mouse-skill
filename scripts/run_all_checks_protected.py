@@ -39,10 +39,6 @@ EFFECTIVE_PROTECTED_HEALTHCHECK = ROOT / "scripts" / "run_all_checks_effective_p
 PREFIX_STEM = "wuyong-tracked-pycache-"
 PYCACHE_LEAF = "pycache"
 INFRASTRUCTURE_ERROR = 2
-DEFAULT_PROTECTED_CHECK_TIMEOUT_SECONDS = "600"
-CHECK_TIMEOUT_FLAG = "--check-timeout-seconds"
-CHECK_TIMEOUT_ENV = "WUYONG_HEALTHCHECK_CHECK_TIMEOUT_SECONDS"
-CHECK_TIMEOUT_UNIQUE_PREFIX = "--check-t"
 
 
 def _is_within(candidate: Path, root: Path) -> bool:
@@ -199,18 +195,6 @@ def protected_source_env(
         _cleanup_cache_claim(claim)
 
 
-def _healthcheck_args(args: Sequence[str], env: Mapping[str, str]) -> list[str]:
-    resolved = list(args)
-    explicit = any(
-        CHECK_TIMEOUT_FLAG.startswith(item.split("=", 1)[0])
-        and item.split("=", 1)[0].startswith(CHECK_TIMEOUT_UNIQUE_PREFIX)
-        for item in resolved
-    )
-    if not explicit and not str(env.get(CHECK_TIMEOUT_ENV, "")).strip():
-        resolved.extend([CHECK_TIMEOUT_FLAG, DEFAULT_PROTECTED_CHECK_TIMEOUT_SECONDS])
-    return resolved
-
-
 def _validated_program(path: Path) -> Path:
     if not os.path.lexists(path) or _is_indirect(path) or not path.is_file():
         raise ValueError(f"protected healthcheck program must be a direct regular file: {path}")
@@ -239,7 +223,7 @@ def _run_program(
     ) as (env, _prefix):
         _validated_program(CANONICAL_HEALTHCHECK)
         target = _validated_program(program)
-        command = [sys.executable, str(target), *_healthcheck_args(args, env)]
+        command = [sys.executable, str(target), *args]
         completed = runner(command, cwd=ROOT, env=env, shell=False, check=False)
     return int(completed.returncode)
 

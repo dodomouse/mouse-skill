@@ -61,7 +61,7 @@ confidence_legend:
 | `E-MODULE-REGISTRY` | registry | `wuyong-task-wizard/internal-modules/registry.json` | 内部 Module 清单、角色、路由和依赖 |
 | `E-WIZARD` | 现行规范/代码 | `wuyong-task-wizard/SKILL.md`、`scripts/wuyong_route_engine.py` | Wizard 生命周期、路由、授权与 Verification Gate |
 | `E-SCOPE` | 代码/测试 | `wuyong-task-wizard/internal-runtime/scope-lock/` | workspace baseline、actual Diff、no-touch/repository boundary 审计 |
-| `E-VERIFY` | 代码/测试 | `wuyong-task-wizard/internal-runtime/verification/`、`scripts/run_all_checks.py` | 验证判定和仓库健康检查 |
+| `E-VERIFY` | 代码/测试 | `wuyong-task-wizard/internal-runtime/verification/`、`scripts/run_all_checks.py.source`、`scripts/run_all_checks_protected.py` | 验证判定和平台正式健康检查入口 |
 | `E-INSTALL` | 代码 | `install.*`、`platform/*/install.*`、各 Skill 的 `scripts/*/install.*` | 跨平台安装链 |
 | `E-CAPABILITY` | schema/生成索引 | `schemas/`、`registry/`、各 `*.capability.json` | 能力元数据与派生索引 |
 | `E-TEST` | 测试 | `test/`、`selftests/`、各组件 `selftests/` | 契约、行为和端到端验证 |

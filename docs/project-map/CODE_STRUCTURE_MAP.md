@@ -161,14 +161,20 @@ identity、unknown outcome 与 redaction。它们不得出现在用户菜单或 
 hybrid manual/generated 投影。无生成器、无生产消费者的 Workflow `skill.capability.json.source`
 sidecar 已删除，相关测试只读取 canonical JSON。SafeNet 所需的脚本 `.source` 不受此规则影响。
 `scripts/run_all_checks.py.source` 是人工维护的编排事实源，`scripts/run_all_checks.py` 是 SafeNet
-受保护的可执行镜像；仓库内没有二者之间的合法物化器。Windows 命令行（CLI）通过固定启动器
+受保护的内部可执行镜像；仓库内没有二者之间的合法物化器。Linux、macOS 与普通 POSIX 的正式
+入口是 `python3 scripts/run_all_checks.py.source ...`；Windows SafeNet 的正式入口是
+`py -3 scripts/run_all_checks_protected.py ...`。Windows 命令行（CLI）通过固定启动器
 `run_all_checks_effective_protected.py` 加载镜像，`protected_healthcheck_plan.py` 以 sidecar 内固定的
 规范化换行后的 UTF-8 整文件 SHA-256 绑定权威源码并在读取前后复核，同时以抽象语法树（AST）
 只读解析源码内唯一的静态投影 literal；受保护基础计划和生效计划摘要只从该 source-owned literal
 取得并校验，必要时
 补入唯一的
 `decision-graph-selftest`。该组合不执行 `.source`、不复制完整检查列表、不提供写入式同步；镜像
-已经包含规范完全一致的 DG 检查时不再补入（no-op），原 `run_all_checks.py` 仍独占执行和结果摘要。
+已经包含规范完全一致的 DG 检查时不再补入（no-op），原 `run_all_checks.py` 仍独占受保护路径的
+执行和结果摘要，但不是独立用户入口。
+`scripts/healthcheck_canonical_entry.py` 与 `run_healthcheck_canonical_entry_selftest.py` 只验证固定的
+入口文档、CI、行为测试和兼容调用声明，不保存 quick/full 检查列表；
+`audit_skill_cluster --include-all-checks` 复用 `run_all_checks_effective_protected.py` 的加载器。
 Workflow Runtime 的 canonical runner 是 `workflow_orchestrator.py`，bounded state machine 是
 `autonomous_loop.py`；旧 `autonomous_dispatcher.py` 第二 CLI 无生产调用方且不在 capability 的
 supported command/required-file 合同中，已与其 stale test 一并移除。

@@ -93,7 +93,13 @@ external_provider_called: false
 纯文档变更使用根级 healthcheck：
 
 ```bash
-python3 scripts/run_all_checks.py --mode quick
+python3 scripts/run_all_checks.py.source --mode quick
+```
+
+Windows SafeNet 环境使用受保护入口，并保留等价参数：
+
+```powershell
+py -3 scripts/run_all_checks_protected.py --mode quick
 ```
 
 更广泛的变更使用匹配的检查：
@@ -105,7 +111,13 @@ python3 scripts/validate_skill_capabilities.py
 python3 scripts/build_skill_capability_registry.py --check
 python3 scripts/run_trigger_eval_selftest.py
 python3 scripts/run_routing_consistency_selftest.py
-python3 scripts/run_all_checks.py --mode full --format json --summary-only
+python3 scripts/run_all_checks.py.source --mode full --format json --summary-only
+```
+
+Windows SafeNet 环境对应执行：
+
+```powershell
+py -3 scripts/run_all_checks_protected.py --mode full --format json --summary-only
 ```
 
 存在 diff 时，在最终收口前检查其影响。完成声明必须列出实际运行的命令和结果。未运行验证时写明 `unverified`；不得把 partial、blocked、failed、waived 或缺少证据描述为 pass。
