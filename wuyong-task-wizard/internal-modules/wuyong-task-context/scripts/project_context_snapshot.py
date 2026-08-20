@@ -2946,7 +2946,15 @@ def save_snapshot(
         else:
             if retained_before != 1:
                 raise SnapshotError("update CAS failed: no current snapshot exists")
-            previous_content, previous_envelope = _read_valid_snapshot(handle, safe_task_id)
+            # The CAS base is historical: a canonical workflow state may have
+            # advanced before its replacement checkpoint is persisted.  Keep
+            # full envelope/digest validation, but bind live references only
+            # for the new candidate and the committed current snapshot.
+            previous_content, previous_envelope = _read_valid_snapshot(
+                handle,
+                safe_task_id,
+                validate_references=False,
+            )
             current_digest = sha256_text(previous_content)
             if (
                 previous_envelope["revision"] != expected_revision
@@ -3006,11 +3014,14 @@ def save_snapshot(
                     raise SnapshotError("exclusive create CAS conflict: a current snapshot appeared")
             else:
                 assert previous_content is not None
+                # Re-read the same historical CAS base without requiring its
+                # superseded workflow-state digest to remain live.
                 current_content, current_envelope = _read_valid_snapshot(
                     handle,
                     safe_task_id,
                     clean_orphans=False,
                     allowed_temp=temporary_name,
+                    validate_references=False,
                 )
                 if (
                     current_envelope["revision"] != expected_revision

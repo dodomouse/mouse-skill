@@ -33,6 +33,7 @@ RESULT_SCHEMA_VERSION = "wuyong-diagram-result/v1"
 PATCH_SCHEMA_VERSION = "wuyong-stable-id-patch/v1"
 TASK_VERIFICATION_REASON = "diagram engine evidence does not establish task truth"
 MAX_CONTRACT_BYTES = 4 * 1024 * 1024
+MAX_STDERR_SUMMARY_CHARS = 4096
 
 OPERATIONS = frozenset({"validate", "deliver", "compare", "patch"})
 DIAGRAM_TYPES = frozenset(
@@ -96,6 +97,7 @@ ADAPTER_STATUSES = frozenset(
         "INVOCATION_FAILED",
         "VALIDATION_FAILED",
         "DELIVERY_FAILED",
+        "EXPORT_FAILED",
         "VISUAL_CHECK_FAILED",
         "COMPARISON_FAILED",
         "PATCH_FAILED",
@@ -108,6 +110,17 @@ def _stable_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
+def _strict_json_loads(value: str) -> Any:
+    def reject_constant(constant: str) -> Any:
+        raise json.JSONDecodeError(
+            f"non-finite numeric constant {constant!r} is not valid RFC JSON",
+            value,
+            0,
+        )
+
+    return json.loads(value, parse_constant=reject_constant)
+
+
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -117,7 +130,7 @@ def _read_contract_json(path: Path, label: str) -> Any:
         data = stream.read(MAX_CONTRACT_BYTES + 1)
     if len(data) > MAX_CONTRACT_BYTES:
         raise ValueError(f"{label} exceeds the {MAX_CONTRACT_BYTES}-byte contract limit")
-    return json.loads(data.decode("utf-8"))
+    return _strict_json_loads(data.decode("utf-8"))
 
 
 def _read_contract_text(path: Path, label: str) -> str:
@@ -160,7 +173,13 @@ def _identity_matches(path: Path, expected: Mapping[str, Any]) -> bool:
     return size == expected.get("bytes") and digest == expected.get("sha256")
 
 
-def route_diagram_type(diagram_type: str, operation: str, visual_check: str, quality: str = "showcase") -> dict[str, Any]:
+def route_diagram_type(
+    diagram_type: str,
+    operation: str,
+    visual_check: str,
+    quality: str = "showcase",
+    export_requested: bool = False,
+) -> dict[str, Any]:
     engine_type, mapping_class, loss = ROUTING_TABLE[diagram_type]
     capabilities: list[str] = []
     if operation == "validate":
@@ -173,6 +192,8 @@ def route_diagram_type(diagram_type: str, operation: str, visual_check: str, qua
         capabilities.extend(("stable-id-patch", "validate", "deliver"))
     if visual_check == "required":
         capabilities.append("visual-check")
+    if export_requested:
+        capabilities.append("export")
     capabilities.append(f"quality:{quality}")
     if engine_type:
         capabilities.append(f"type:{engine_type}")
@@ -260,6 +281,24 @@ def _validate_patch_document(path_value: str, errors: list[str]) -> None:
             errors.append(f"{prefix}.changes cannot modify id")
 
 
+def _validate_export_request(value: Any, errors: list[str]) -> None:
+    if not isinstance(value, dict):
+        errors.append("output.export must be an object")
+        return
+    _unknown_fields(value, {"svg_path", "png_path", "theme"}, "output.export", errors)
+    svg_path = value.get("svg_path")
+    png_path = value.get("png_path")
+    if not _nonempty_string(svg_path) or Path(svg_path).suffix.casefold() != ".svg":
+        errors.append("output.export.svg_path must be a non-empty .svg path")
+    if not _nonempty_string(png_path) or Path(png_path).suffix.casefold() != ".png":
+        errors.append("output.export.png_path must be a non-empty .png path")
+    if value.get("theme") not in {"light", "dark"}:
+        errors.append("output.export.theme must be light or dark")
+    if _nonempty_string(svg_path) and _nonempty_string(png_path):
+        if _paths_alias(Path(svg_path).expanduser(), Path(png_path).expanduser()):
+            errors.append("output.export SVG and PNG paths must be distinct")
+
+
 def validate_diagram_request(request: Any) -> list[str]:
     """Validate the complete MouseSkill DiagramRequest v1 contract."""
 
@@ -300,11 +339,19 @@ def validate_diagram_request(request: Any) -> list[str]:
         errors.append("output must be an object")
         output = {}
     else:
-        _unknown_fields(output, {"artifact_path", "patched_source_path", "quality", "visual_check"}, "output", errors)
+        _unknown_fields(
+            output,
+            {"artifact_path", "patched_source_path", "export", "quality", "visual_check"},
+            "output",
+            errors,
+        )
     if output.get("quality") not in {"standard", "showcase", "legacy_basic"}:
         errors.append("output.quality must be standard, showcase, or legacy_basic")
     if output.get("visual_check") not in {"required", "skip"}:
         errors.append("output.visual_check must be required or skip")
+    export_request = output.get("export")
+    if export_request is not None:
+        _validate_export_request(export_request, errors)
 
     baseline = request.get("baseline")
     patch_reference = request.get("patch")
@@ -313,8 +360,8 @@ def validate_diagram_request(request: Any) -> list[str]:
             errors.append("validate does not accept baseline")
         if patch_reference is not None:
             errors.append("validate does not accept patch")
-        if "artifact_path" in output or "patched_source_path" in output:
-            errors.append("validate does not accept artifact_path or patched_source_path")
+        if "artifact_path" in output or "patched_source_path" in output or "export" in output:
+            errors.append("validate does not accept artifact_path, patched_source_path, or export")
         if output.get("visual_check") not in {None, "skip"}:
             errors.append("validate requires visual_check=skip")
     elif operation == "deliver":
@@ -444,6 +491,45 @@ def validate_diagram_request(request: Any) -> list[str]:
             if isinstance(reference, dict) and _nonempty_string(reference.get("path")):
                 if _paths_alias(receipt_path, Path(reference["path"])):
                     errors.append(f"compare receipt must not overwrite {label}")
+
+    if isinstance(export_request, dict):
+        export_paths = [
+            Path(export_request[name]).expanduser().resolve()
+            for name in ("svg_path", "png_path")
+            if _nonempty_string(export_request.get(name))
+        ]
+        protected_paths: list[tuple[str, Path]] = []
+        for label, reference in (
+            ("source", request.get("source")),
+            ("baseline", request.get("baseline")),
+            ("patch", request.get("patch")),
+        ):
+            if isinstance(reference, dict) and _nonempty_string(reference.get("path")):
+                protected_paths.append((label, Path(reference["path"]).expanduser().resolve()))
+        for label in ("artifact_path", "patched_source_path"):
+            if _nonempty_string(output.get(label)):
+                protected_paths.append((label, Path(output[label]).expanduser().resolve()))
+        if operation == "compare" and _nonempty_string(output.get("artifact_path")):
+            protected_paths.append(
+                ("compare receipt", Path(output["artifact_path"]).expanduser().resolve().with_suffix(".receipt.json"))
+            )
+        if output.get("visual_check") == "required" and _nonempty_string(output.get("artifact_path")):
+            artifact = Path(output["artifact_path"]).expanduser().resolve()
+            stem = artifact.with_suffix("")
+            protected_paths.extend(
+                [
+                    ("visual receipt", Path(f"{stem}.visual-check.json")),
+                    ("visual contact sheet", Path(f"{stem}.visual-check.html")),
+                    ("visual screenshot", Path(f"{stem}.visual-check.1440x900.light.png")),
+                    ("visual screenshot", Path(f"{stem}.visual-check.1440x900.dark.png")),
+                    ("visual screenshot", Path(f"{stem}.visual-check.2048x1320.light.png")),
+                    ("visual screenshot", Path(f"{stem}.visual-check.2048x1320.dark.png")),
+                ]
+            )
+        for export_path in export_paths:
+            for label, protected in protected_paths:
+                if _paths_alias(export_path, protected):
+                    errors.append(f"output.export path must not overwrite {label}")
     return errors
 
 
@@ -554,6 +640,20 @@ def _normalize_phase(value: Mapping[str, Any], phase_override: str | None = None
     status = value.get("status")
     if status not in {"pass", "fail", "skipped", "unverified"}:
         status = "pass" if returncode == 0 and not value.get("timed_out") and not value.get("launch_error") else "fail"
+    termination_reason = str(value.get("termination_reason") or "unknown")
+    if termination_reason not in {
+        "completed",
+        "timeout",
+        "stdout_limit",
+        "stderr_limit",
+        "stdout_stderr_limit",
+        "capture_error",
+        "invalid_configuration",
+        "runner_error",
+        "not_applicable",
+        "unknown",
+    }:
+        termination_reason = "unknown"
     return {
         "phase": phase_override or str(value.get("phase") or "probe"),
         "status": status,
@@ -563,8 +663,11 @@ def _normalize_phase(value: Mapping[str, Any], phase_override: str | None = None
         "stdout_sha256": value.get("stdout_sha256") if isinstance(value.get("stdout_sha256"), str) else None,
         "stderr_summary": str(value.get("stderr_summary") or ""),
         "stderr_sha256": value.get("stderr_sha256") if isinstance(value.get("stderr_sha256"), str) else None,
+        "stdout_bytes": _nonnegative_int(value.get("stdout_bytes")),
+        "stderr_bytes": _nonnegative_int(value.get("stderr_bytes")),
         "stdout_truncated": bool(value.get("stdout_truncated", False)),
         "stderr_truncated": bool(value.get("stderr_truncated", False)),
+        "termination_reason": termination_reason,
         "launch_error": str(value["launch_error"]) if value.get("launch_error") else None,
         "duration_ms": _nonnegative_int(value.get("duration_ms")),
         "receipt_error": str(value["receipt_error"]) if value.get("receipt_error") else None,
@@ -607,6 +710,8 @@ def _append_artifact(result: dict[str, Any], value: Mapping[str, Any], phase: st
     role = str(value.get("role") or "diagram_artifact")
     receipt_match: bool | None = None
     if success and phase in {"deliver", "compare"}:
+        receipt_match = True
+    elif success and phase == "export" and role in {"diagram_svg", "diagram_png"}:
         receipt_match = True
     elif success and phase == "visual-check" and role in {"diagram_html", "visual_receipt"}:
         receipt_match = True
@@ -676,8 +781,11 @@ def _synthetic_phase(
         "timed_out": False,
         "stdout_sha256": _sha256_bytes(encoded),
         "stderr_sha256": _sha256_bytes(stderr.encode("utf-8")),
+        "stdout_bytes": len(encoded),
+        "stderr_bytes": len(stderr.encode("utf-8")),
         "stdout_truncated": False,
         "stderr_truncated": False,
+        "termination_reason": "not_applicable",
         "launch_error": None,
         "duration_ms": 0,
         "stderr_summary": stderr,
@@ -967,8 +1075,87 @@ def _probe_requirements(request: Mapping[str, Any], routing: Mapping[str, Any]) 
     )
     if request["output"]["visual_check"] == "required":
         commands.append("visual-check")
+    if isinstance(request["output"].get("export"), dict):
+        commands.append("export")
     engine_type = routing.get("engine_type")
     return commands, [str(engine_type)] if engine_type else []
+
+
+def _successful_probe_observations_error(value: Any) -> str | None:
+    if not isinstance(value, list) or len(value) != 2:
+        return "AVAILABLE probe must contain exactly one help and one doctor observation"
+    required_fields = {
+        "phase",
+        "argv",
+        "returncode",
+        "timed_out",
+        "termination_reason",
+        "launch_error",
+        "stdout_sha256",
+        "stderr_sha256",
+        "stdout_bytes",
+        "stderr_bytes",
+        "stdout_truncated",
+        "stderr_truncated",
+        "stderr_summary",
+        "receipt_error",
+        "duration_ms",
+    }
+    observations: dict[str, Mapping[str, Any]] = {}
+    empty_sha256 = _sha256_bytes(b"")
+    for index, observation in enumerate(value):
+        if not isinstance(observation, dict):
+            return f"AVAILABLE probe observation[{index}] must be an object"
+        missing = sorted(required_fields - set(observation))
+        if missing:
+            return f"AVAILABLE probe observation[{index}] is missing fields: {', '.join(missing)}"
+        phase = observation.get("phase")
+        if phase not in {"help", "doctor"} or phase in observations:
+            return "AVAILABLE probe observations must identify unique help and doctor phases"
+        argv = observation.get("argv")
+        if not isinstance(argv, list) or not argv or any(
+            not isinstance(item, str) or not item for item in argv
+        ):
+            return f"AVAILABLE probe {phase} observation has invalid argv evidence"
+        if observation.get("returncode") != 0 or isinstance(observation.get("returncode"), bool):
+            return f"AVAILABLE probe {phase} observation did not return exit code 0"
+        if observation.get("timed_out") is not False:
+            return f"AVAILABLE probe {phase} observation timed out"
+        if observation.get("stdout_truncated") is not False or observation.get("stderr_truncated") is not False:
+            return f"AVAILABLE probe {phase} observation contains truncated output"
+        if observation.get("launch_error") is not None:
+            return f"AVAILABLE probe {phase} observation contains a launch error"
+        if observation.get("receipt_error") is not None:
+            return f"AVAILABLE probe {phase} observation contains a receipt error"
+        if observation.get("termination_reason") != "completed":
+            return f"AVAILABLE probe {phase} observation did not complete its process boundary"
+        duration_ms = observation.get("duration_ms")
+        if not isinstance(duration_ms, int) or isinstance(duration_ms, bool) or duration_ms < 0:
+            return f"AVAILABLE probe {phase} observation has invalid duration evidence"
+        stderr_summary = observation.get("stderr_summary")
+        if not isinstance(stderr_summary, str) or len(stderr_summary) > MAX_STDERR_SUMMARY_CHARS:
+            return f"AVAILABLE probe {phase} observation has invalid stderr summary evidence"
+        for stream in ("stdout", "stderr"):
+            byte_count = observation.get(f"{stream}_bytes")
+            digest = observation.get(f"{stream}_sha256")
+            if not isinstance(byte_count, int) or isinstance(byte_count, bool) or byte_count < 0:
+                return f"AVAILABLE probe {phase} observation has invalid {stream} byte evidence"
+            if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+                return f"AVAILABLE probe {phase} observation has invalid {stream} digest evidence"
+            if (byte_count == 0) != (digest == empty_sha256):
+                return f"AVAILABLE probe {phase} observation has inconsistent {stream} identity evidence"
+        observations[str(phase)] = observation
+    if set(observations) != {"help", "doctor"}:
+        return "AVAILABLE probe must bind both help and doctor observations"
+    help_argv = observations["help"]["argv"]
+    doctor_argv = observations["doctor"]["argv"]
+    if help_argv[-1] != "--help" or doctor_argv[-1] != "doctor":
+        return "AVAILABLE probe observation argv does not bind help and doctor commands"
+    if help_argv[:-1] != doctor_argv[:-1]:
+        return "AVAILABLE probe observations do not bind the same Archify launcher"
+    if observations["help"]["stdout_bytes"] <= 0:
+        return "AVAILABLE probe help observation contains no capability output"
+    return None
 
 
 def _probe_contract_error(probe: Any, commands: Sequence[str], types: Sequence[str]) -> str | None:
@@ -997,6 +1184,9 @@ def _probe_contract_error(probe: Any, commands: Sequence[str], types: Sequence[s
         return "AVAILABLE probe is missing a supported version"
     if probe.get("version_source") not in {"configured", "package_metadata"}:
         return "AVAILABLE probe has no trusted version source"
+    observation_error = _successful_probe_observations_error(probe.get("observations"))
+    if observation_error:
+        return observation_error
     if not isinstance(observed_commands, list) or not set(commands) <= {str(item) for item in observed_commands}:
         return "AVAILABLE probe does not prove all required commands"
     if not isinstance(observed_types, list) or not set(types) <= {str(item) for item in observed_types}:
@@ -1022,6 +1212,8 @@ def _success_outcome_error(outcome: Mapping[str, Any], phase_name: str, expected
         return f"{phase_name} SUCCESS contains timeout, launch, or receipt error evidence"
     if phase.get("stdout_truncated") is not False or phase.get("stderr_truncated") is not False:
         return f"{phase_name} SUCCESS contains truncated process evidence"
+    if phase.get("termination_reason") != "completed":
+        return f"{phase_name} SUCCESS did not complete its process boundary"
     if not isinstance(phase.get("argv"), list) or not phase["argv"]:
         return f"{phase_name} SUCCESS is missing argv evidence"
     stdout_sha = phase.get("stdout_sha256")
@@ -1097,6 +1289,36 @@ def _execute_archify(
             return None
         return outcome
 
+    def run_requested_export() -> bool:
+        export_request = output.get("export")
+        if not isinstance(export_request, dict):
+            return True
+        outcome = run_phase(
+            "export",
+            adapter.export,
+            output["artifact_path"],
+            export_request["svg_path"],
+            export_request["png_path"],
+            theme=export_request["theme"],
+            expected_artifact=export_request["svg_path"],
+        )
+        if outcome is None:
+            return False
+        expected = {
+            "diagram_svg": Path(export_request["svg_path"]).resolve(),
+            "diagram_png": Path(export_request["png_path"]).resolve(),
+        }
+        artifacts = outcome.get("artifacts")
+        actual = {
+            str(item.get("role")): Path(str(item.get("path"))).resolve()
+            for item in artifacts or []
+            if isinstance(item, dict) and _nonempty_string(item.get("path"))
+        }
+        if actual != expected:
+            _finish_failure(result, "INVOCATION_FAILED", "export SUCCESS did not bind exactly the requested SVG and PNG")
+            return False
+        return True
+
     operation = request["operation"]
     if operation == "validate":
         if run_phase("validate", adapter.validate, engine_type, source, quality=quality, repo_root=repo_root) is None:
@@ -1114,6 +1336,8 @@ def _execute_archify(
             repo_root=repo_root,
             expected_artifact=output["artifact_path"],
         ) is None:
+            return result
+        if not run_requested_export():
             return result
         if output["visual_check"] == "required":
             if run_phase(
@@ -1133,6 +1357,8 @@ def _execute_archify(
             repo_root=repo_root,
             expected_artifact=output["artifact_path"],
         ) is None:
+            return result
+        if not run_requested_export():
             return result
         if output["visual_check"] == "required":
             if run_phase(
@@ -1217,6 +1443,18 @@ def _execute_archify(
                 _normalize_diagnostic({"code": "patch/identity-changed", "severity": "error", "message": reason}, "adapter", "deliver")
             )
             return _finish_failure(result, "INVOCATION_FAILED", reason)
+        if not run_requested_export():
+            return result
+        if not _identity_matches(patched_source, expected_patch_identity):
+            reason = "patched source identity changed during Archify export"
+            result["engine_evidence"]["diagnostics"].append(
+                _normalize_diagnostic(
+                    {"code": "patch/identity-changed", "severity": "error", "message": reason},
+                    "adapter",
+                    "export",
+                )
+            )
+            return _finish_failure(result, "INVOCATION_FAILED", reason)
         if output["visual_check"] == "required":
             if run_phase(
                 "visual-check", adapter.visual_check, output["artifact_path"], expected_artifact=output["artifact_path"]
@@ -1254,6 +1492,7 @@ def execute_diagram_request(
         request["operation"],
         request["output"]["visual_check"],
         request["output"]["quality"],
+        isinstance(request["output"].get("export"), dict),
     )
     result = _base_result(request, routing)
     legacy = legacy_backend or LegacyDiagramBackend()
@@ -1336,6 +1575,11 @@ def _predicted_output_paths(request: Any) -> list[tuple[str, Path]]:
         for field in ("artifact_path", "patched_source_path"):
             if _nonempty_string(output.get(field)):
                 predicted.append((f"output.{field}", Path(output[field])))
+        export_request = output.get("export")
+        if isinstance(export_request, dict):
+            for field in ("svg_path", "png_path"):
+                if _nonempty_string(export_request.get(field)):
+                    predicted.append((f"output.export.{field}", Path(export_request[field])))
         if request.get("operation") == "compare" and _nonempty_string(output.get("artifact_path")):
             predicted.append(("compare.receipt", Path(output["artifact_path"]).resolve().with_suffix(".receipt.json")))
         if output.get("visual_check") == "required" and _nonempty_string(output.get("artifact_path")):

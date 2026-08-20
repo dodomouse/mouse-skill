@@ -306,6 +306,7 @@
         "INVOCATION_FAILED",
         "VALIDATION_FAILED",
         "DELIVERY_FAILED",
+        "EXPORT_FAILED",
         "VISUAL_CHECK_FAILED",
         "COMPARISON_FAILED",
         "PATCH_FAILED",
@@ -322,6 +323,9 @@
         "returncode",
         "timed_out",
         "stdout_sha256",
+        "stdout_bytes",
+        "stderr_bytes",
+        "termination_reason",
         "stderr_summary",
         "receipt"
       ],
@@ -331,6 +335,7 @@
             "probe",
             "validate",
             "deliver",
+            "export",
             "visual-check",
             "compare",
             "patch",
@@ -368,7 +373,8 @@
           "pattern": "^[0-9a-f]{64}$"
         },
         "stderr_summary": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 4096
         },
         "stderr_sha256": {
           "type": [
@@ -377,11 +383,33 @@
           ],
           "pattern": "^[0-9a-f]{64}$"
         },
+        "stdout_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stderr_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
         "stdout_truncated": {
           "type": "boolean"
         },
         "stderr_truncated": {
           "type": "boolean"
+        },
+        "termination_reason": {
+          "enum": [
+            "completed",
+            "timeout",
+            "stdout_limit",
+            "stderr_limit",
+            "stdout_stderr_limit",
+            "capture_error",
+            "invalid_configuration",
+            "runner_error",
+            "not_applicable",
+            "unknown"
+          ]
         },
         "launch_error": {
           "type": [
@@ -500,8 +528,9 @@
         },
         "source_phase": {
           "enum": [
-                "deliver",
-                "visual-check",
+            "deliver",
+            "export",
+            "visual-check",
                 "compare",
             "patch",
             "legacy"

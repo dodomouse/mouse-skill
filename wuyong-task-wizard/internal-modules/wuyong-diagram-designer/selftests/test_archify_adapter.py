@@ -21,7 +21,16 @@ FAKE_CLI = Path(__file__).resolve().parent / "fixtures" / "fake_archify.py"
 if str(ADAPTER_DIR) not in sys.path:
     sys.path.insert(0, str(ADAPTER_DIR))
 
-from archify_adapter import ArchifyAdapter, ArchifyConfig, REQUIRED_CHECKS, SUPPORTED_TYPES  # noqa: E402
+from archify_adapter import (  # noqa: E402
+    ArchifyAdapter,
+    ArchifyConfig,
+    REQUIRED_CHECKS,
+    REQUIRED_OBJECTIVE_CHECKS,
+    SUPPORTED_TYPES,
+    _read_stable_regular_file,
+    _semantic_fingerprint,
+    _semantic_text,
+)
 
 
 def _windows_process_is_alive(pid: int) -> bool:
@@ -67,6 +76,30 @@ class ArchifyAdapterTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._temporary.cleanup()
 
+    def test_semantic_fingerprint_matches_archify_utf16_and_unicode_vectors(self) -> None:
+        self.assertEqual(
+            _semantic_fingerprint([["B_sq-LSVV", ""], ["B_sQ", ""]]),
+            "7e7102d55f0ea38f038e5676406ff27f3851f7d90fd2688f625440d5aa338b8f",
+        )
+        normalized_whitespace = _semantic_text(
+            "\u0085alpha\u00a0\u2028\ufeffbeta\u3000"
+        )
+        bounded = _semantic_text(f"{'A' * 238}\U0001f680BC")
+        bounded_emoji = _semantic_text("\U0001f680" * 241)
+        self.assertEqual(normalized_whitespace, "alpha beta")
+        self.assertEqual(bounded, f"{'A' * 238}\U0001f680B")
+        self.assertEqual(len(bounded_emoji), 240)
+        self.assertEqual(
+            _semantic_fingerprint(
+                [
+                    ["B_sq-LSVV", normalized_whitespace],
+                    ["B_sQ", bounded],
+                    ["emoji_241", bounded_emoji],
+                ]
+            ),
+            "7dba94b76821ef6b685bdfa55d36c00519f9a8e1cb698b8a198798a7ce3af69e",
+        )
+
     def config(
         self,
         *,
@@ -91,13 +124,110 @@ class ArchifyAdapterTests(unittest.TestCase):
     def source(self, name: str = "diagram source.json") -> Path:
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('{"schema_version":1}\n', encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "diagram_type": "architecture",
+                    "components": [
+                        {"id": "api", "label": "API"},
+                        {"id": "store", "label": "Store"},
+                    ],
+                    "connections": [
+                        {"id": "write", "from": "api", "to": "store", "label": "write"}
+                    ],
+                },
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         return path
 
     def artifact(self, name: str = "delivered diagram.html") -> Path:
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("<!doctype html><title>Delivered</title>\n", encoding="utf-8")
+        source = path.with_suffix(".source.json")
+        source.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "diagram_type": "architecture",
+                    "components": [
+                        {"id": "api", "label": "API"},
+                        {"id": "store", "label": "Store"},
+                    ],
+                    "connections": [
+                        {"id": "write", "from": "api", "to": "store", "label": "write"}
+                    ],
+                },
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        source_bytes = source.read_bytes()
+        artifact_bytes = path.read_bytes()
+        path.with_suffix(".receipt.json").write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 1,
+                    "ok": True,
+                    "command": "deliver",
+                    "type": "architecture",
+                    "input": str(source.resolve()),
+                    "output": str(path.resolve()),
+                    "specification": {
+                        "bytes": len(source_bytes),
+                        "sha256": hashlib.sha256(source_bytes).hexdigest(),
+                    },
+                    "artifact": {
+                        "bytes": len(artifact_bytes),
+                        "sha256": hashlib.sha256(artifact_bytes).hexdigest(),
+                    },
+                    "validation": {
+                        "checksPassed": len(REQUIRED_CHECKS),
+                        "checkCount": len(REQUIRED_CHECKS),
+                        "compositionStatus": "pass",
+                    },
+                },
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        return path
+
+    def nonfinite_receipt_cli(self, label: str, constant: str) -> Path:
+        path = self.root / f"nonfinite receipt {label}.py"
+        path.write_text(
+            "print('{\"schemaVersion\":1,\"ok\":true,\"command\":\"validate\","
+            "\"type\":\"architecture\",\"nonfinite\":"
+            + constant
+            + "}')\n",
+            encoding="utf-8",
+        )
+        return path
+
+    def nonfinite_sidecar_cli(self, label: str, target: Path, constant: str) -> Path:
+        path = self.root / f"nonfinite sidecar {label}.py"
+        path.write_text(
+            "import runpy\n"
+            "from pathlib import Path\n"
+            "exit_code = 0\n"
+            "try:\n"
+            f"    runpy.run_path({str(FAKE_CLI)!r}, run_name='__main__')\n"
+            "except SystemExit as exc:\n"
+            "    exit_code = exc.code\n"
+            f"target = Path({str(target)!r})\n"
+            "encoded = target.read_text(encoding='utf-8').rstrip()\n"
+            f"constant = {constant!r}\n"
+            "target.write_text(encoded[:-1] + ', \"nonfinite\": ' + constant + '}\\n', "
+            "encoding='utf-8')\n"
+            "raise SystemExit(exit_code)\n",
+            encoding="utf-8",
+        )
         return path
 
     def test_probe_available(self) -> None:
@@ -186,6 +316,33 @@ class ArchifyAdapterTests(unittest.TestCase):
                 self.assertFalse(result["phase"]["receipt"]["valid"])
                 self.assertIn("not exactly one JSON receipt", result["reason"])
 
+    def test_nonfinite_stdout_receipts_fail_closed(self) -> None:
+        source = self.source()
+        for label, constant in (
+            ("nan", "NaN"),
+            ("infinity", "Infinity"),
+            ("negative-infinity", "-Infinity"),
+        ):
+            with self.subTest(constant=constant):
+                result = ArchifyAdapter(
+                    self.config(executable=self.nonfinite_receipt_cli(label, constant))
+                ).validate("architecture", source)
+                self.assertEqual("INVOCATION_FAILED", result["status"])
+                self.assertFalse(result["phase"]["receipt"]["valid"])
+                self.assertIn("non-finite numeric constant", result["reason"])
+
+    def test_nonfinite_package_metadata_is_not_accepted(self) -> None:
+        package_root = self.root / "archify-package"
+        package_root.mkdir()
+        adapter = ArchifyAdapter(self.config())
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                (package_root / "package.json").write_text(
+                    '{"name":"archify","version":' + constant + ',"bin":"bin/archify.js"}\n',
+                    encoding="utf-8",
+                )
+                self.assertEqual((None, None), adapter._package_metadata(package_root))
+
     def test_nonzero_valid_failure_normalizes_diagnostics(self) -> None:
         result = ArchifyAdapter(
             self.config(environment={"FAKE_ARCHIFY_VALIDATE_MODE": "valid-failure"})
@@ -211,10 +368,20 @@ class ArchifyAdapterTests(unittest.TestCase):
     def test_validate_success_contract(self) -> None:
         result = ArchifyAdapter(self.config()).validate("lifecycle", self.source())
         self.assertEqual(result["status"], "SUCCESS")
+        phase = result["phase"]
         receipt = result["phase"]["receipt"]["raw"]
         self.assertEqual({item["name"] for item in receipt["checks"]}, set(REQUIRED_CHECKS))
         self.assertEqual(receipt["composition"]["profile"], "showcase")
         self.assertEqual(receipt["composition"]["summary"], {"errors": 0, "warnings": 0})
+        expected_stdout = (json.dumps(receipt, ensure_ascii=False) + os.linesep).encode("utf-8")
+        self.assertEqual(phase["termination_reason"], "completed")
+        self.assertFalse(phase["timed_out"])
+        self.assertFalse(phase["stdout_truncated"])
+        self.assertFalse(phase["stderr_truncated"])
+        self.assertEqual(phase["stdout_bytes"], len(expected_stdout))
+        self.assertEqual(phase["stderr_bytes"], 0)
+        self.assertEqual(phase["stdout_sha256"], hashlib.sha256(expected_stdout).hexdigest())
+        self.assertEqual(phase["stderr_sha256"], hashlib.sha256(b"").hexdigest())
 
     def test_deliver_failure(self) -> None:
         output = self.root / "failure output.html"
@@ -226,7 +393,17 @@ class ArchifyAdapterTests(unittest.TestCase):
         self.assertEqual(result["phase"]["diagnostics"][0]["code"], "fake/deliver-failed")
 
     def test_deliver_identity_and_receipt_identity_mismatches(self) -> None:
-        for mode in ("identity-mismatch", "output-mismatch", "command-mismatch", "type-mismatch"):
+        for mode in (
+            "identity-mismatch",
+            "input-mismatch",
+            "output-mismatch",
+            "command-mismatch",
+            "type-mismatch",
+            "missing-sidecar",
+            "sidecar-mismatch",
+            "sidecar-not-regular",
+            "oversized-sidecar",
+        ):
             with self.subTest(mode=mode):
                 output = self.root / f"{mode} output.html"
                 result = ArchifyAdapter(
@@ -246,6 +423,116 @@ class ArchifyAdapterTests(unittest.TestCase):
         self.assertEqual(Path(artifact["path"]), output.resolve())
         self.assertEqual(artifact["bytes"], output.stat().st_size)
         self.assertEqual(result["phase"]["receipt"]["raw"]["validation"]["checkCount"], len(REQUIRED_CHECKS))
+        delivery_receipt = result["artifacts"][1]
+        receipt_path = output.with_suffix(".receipt.json")
+        self.assertEqual(delivery_receipt["role"], "delivery_receipt")
+        self.assertEqual(Path(delivery_receipt["path"]), receipt_path.resolve())
+        self.assertEqual(delivery_receipt["sha256"], result["phase"]["stdout_sha256"])
+        self.assertEqual(
+            json.loads(receipt_path.read_text(encoding="utf-8")),
+            result["phase"]["receipt"]["raw"],
+        )
+
+    def test_export_success_binds_html_svg_and_png(self) -> None:
+        artifact = self.artifact()
+        artifact_before = artifact.read_bytes()
+        svg = self.root / "exports" / "diagram.svg"
+        png = self.root / "exports" / "diagram.png"
+        result = ArchifyAdapter(self.config()).export(artifact, svg, png, theme="light")
+        self.assertEqual(result["status"], "SUCCESS")
+        self.assertEqual(result["phase"]["phase"], "export")
+        self.assertEqual(result["phase"]["termination_reason"], "completed")
+        self.assertEqual(
+            result["phase"]["receipt"]["raw"]["observedTempRoot"],
+            str((self.root / "engine temp").resolve()),
+        )
+        self.assertEqual(artifact.read_bytes(), artifact_before)
+        self.assertEqual(
+            {item["role"] for item in result["artifacts"]},
+            {"diagram_svg", "diagram_png"},
+        )
+        for item in result["artifacts"]:
+            path = Path(item["path"])
+            self.assertTrue(path.is_file())
+            self.assertEqual(item["bytes"], len(path.read_bytes()))
+            self.assertEqual(item["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_export_contract_mismatch_and_aliases_fail_closed(self) -> None:
+        for mode in ("valid-failure", "identity-mismatch", "output-mismatch", "mutate-source"):
+            with self.subTest(mode=mode):
+                case = self.root / mode
+                artifact = self.artifact(f"{mode}/diagram.html")
+                result = ArchifyAdapter(
+                    self.config(environment={"FAKE_ARCHIFY_EXPORT_MODE": mode})
+                ).export(artifact, case / "diagram.svg", case / "diagram.png")
+                self.assertNotEqual(result["status"], "SUCCESS")
+        artifact = self.artifact("alias/diagram.html")
+        result = ArchifyAdapter(self.config()).export(
+            artifact,
+            artifact,
+            self.root / "alias" / "diagram.png",
+        )
+        self.assertEqual(result["status"], "INVOCATION_FAILED")
+
+    def test_export_rejects_malformed_svg_and_png_and_removes_both_outputs(self) -> None:
+        modes = (
+            "malformed-svg-root",
+            "malformed-svg-end",
+            "malformed-png-ihdr",
+            "malformed-png-iend",
+        )
+        for mode in modes:
+            with self.subTest(mode=mode):
+                case = self.root / mode
+                svg = case / "diagram.svg"
+                png = case / "diagram.png"
+                result = ArchifyAdapter(
+                    self.config(environment={"FAKE_ARCHIFY_EXPORT_MODE": mode})
+                ).export(self.artifact(f"{mode}/diagram.html"), svg, png)
+                self.assertEqual(result["status"], "INVOCATION_FAILED")
+                self.assertIn("format or identity verification failed", result["reason"])
+                self.assertFalse(svg.exists())
+                self.assertFalse(png.exists())
+
+    def test_export_failure_cleans_only_exact_previously_absent_outputs(self) -> None:
+        for mode in ("partial-output-failure", "partial-pair-failure"):
+            with self.subTest(mode=mode):
+                case = self.root / mode
+                svg = case / "diagram.svg"
+                png = case / "diagram.png"
+                result = ArchifyAdapter(
+                    self.config(environment={"FAKE_ARCHIFY_EXPORT_MODE": mode})
+                ).export(self.artifact(f"{mode}/diagram.html"), svg, png)
+                self.assertEqual(result["status"], "EXPORT_FAILED")
+                self.assertFalse(svg.exists())
+                self.assertFalse(png.exists())
+
+        blocked = self.root / "cleanup-blocked"
+        svg = blocked / "diagram.svg"
+        png = blocked / "diagram.png"
+        result = ArchifyAdapter(
+            self.config(environment={"FAKE_ARCHIFY_EXPORT_MODE": "cleanup-blocked"})
+        ).export(self.artifact("cleanup-blocked/diagram.html"), svg, png)
+        self.assertEqual(result["status"], "INVOCATION_FAILED")
+        self.assertIn("partial-output cleanup failed", result["reason"])
+        self.assertIn("output remained after cleanup", result["phase"]["receipt_error"])
+        self.assertTrue(svg.is_dir())
+        self.assertFalse(png.exists())
+
+    def test_export_never_removes_a_preexisting_output(self) -> None:
+        case = self.root / "preexisting"
+        svg = case / "diagram.svg"
+        png = case / "diagram.png"
+        case.mkdir(parents=True)
+        svg.write_text("owned by caller\n", encoding="utf-8")
+        argv_log = case / "argv.jsonl"
+        result = ArchifyAdapter(
+            self.config(environment={"FAKE_ARCHIFY_ARGV_LOG": str(argv_log)})
+        ).export(self.artifact("preexisting/diagram.html"), svg, png)
+        self.assertEqual(result["status"], "INVOCATION_FAILED")
+        self.assertEqual(svg.read_text(encoding="utf-8"), "owned by caller\n")
+        self.assertFalse(png.exists())
+        self.assertFalse(argv_log.exists(), "preexisting output must fail before the child starts")
 
     def test_visual_failure_and_skip(self) -> None:
         output = self.artifact()
@@ -267,6 +554,12 @@ class ArchifyAdapterTests(unittest.TestCase):
         result = ArchifyAdapter(self.config()).visual_check(output)
         self.assertEqual(result["status"], "SUCCESS")
         self.assertEqual(result["visual_review_status"], "pending")
+        receipt = result["phase"]["receipt"]["raw"]
+        self.assertEqual(receipt["artifactChecks"]["status"], "bound-pass")
+        self.assertEqual(
+            {item["id"] for item in receipt["objectiveChecks"]["checks"]},
+            set(REQUIRED_OBJECTIVE_CHECKS),
+        )
         roles = {item["role"] for item in result["artifacts"]}
         self.assertIn("diagram_html", roles)
         self.assertIn("visual_receipt", roles)
@@ -275,7 +568,23 @@ class ArchifyAdapterTests(unittest.TestCase):
             self.assertIn(f"visual_screenshot_{index}", roles)
 
     def test_visual_sidecar_contract_mismatches_fail_closed(self) -> None:
-        modes = ("missing-sidecar", "escaping-sidecar", "receipt-mismatch")
+        modes = (
+            "missing-sidecar",
+            "escaping-sidecar",
+            "receipt-mismatch",
+            "objective-mismatch",
+            "artifact-checks-unavailable",
+            "artifact-checks-ignored",
+            "semantic-inventory-missing",
+            "artifact-checks-source-mismatch",
+            "artifact-checks-validation-mismatch",
+            "artifact-checks-inventory-mismatch",
+            "artifact-checks-fingerprint-mismatch",
+            "semantic-observed-mismatch",
+            "visual-receipt-not-regular",
+            "capture-identity-mismatch",
+            "contact-identity-mismatch",
+        )
         for mode in modes:
             with self.subTest(mode=mode):
                 output = self.artifact(f"{mode} delivered.html")
@@ -285,6 +594,91 @@ class ArchifyAdapterTests(unittest.TestCase):
                 self.assertEqual(result["status"], "INVOCATION_FAILED")
                 self.assertEqual(result["phase"]["status"], "fail")
                 self.assertTrue(result["phase"]["receipt"]["valid"])
+
+    def test_visual_rejects_empty_mutated_or_source_unbound_delivery_receipt(self) -> None:
+        for mutation in ("empty", "artifact", "source"):
+            with self.subTest(mutation=mutation):
+                output = self.artifact(f"delivery-binding-{mutation}.html")
+                receipt_path = output.with_suffix(".receipt.json")
+                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+                if mutation == "empty":
+                    receipt = {}
+                elif mutation == "artifact":
+                    receipt["artifact"]["sha256"] = "0" * 64
+                else:
+                    Path(receipt["input"]).write_bytes(b"{" + b" " * 10 + b"}\n")
+                receipt_path.write_text(json.dumps(receipt, ensure_ascii=False) + "\n", encoding="utf-8")
+                result = ArchifyAdapter(self.config()).visual_check(output)
+                self.assertEqual(result["status"], "INVOCATION_FAILED")
+                self.assertIn("delivery evidence could not be bound", result["reason"])
+
+    def test_stable_file_read_rejects_same_size_path_replacement(self) -> None:
+        target = self.root / "stable-read.json"
+        replacement = self.root / "stable-read-replacement.json"
+        target.write_bytes(b"AAAA")
+        replacement.write_bytes(b"BBBB")
+        original_open = Path.open
+        replaced = False
+
+        def replacing_open(path: Path, *args: object, **kwargs: object) -> object:
+            nonlocal replaced
+            if path == target and not replaced:
+                replaced = True
+                os.replace(replacement, target)
+            return original_open(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", replacing_open):
+            with self.assertRaisesRegex(OSError, "replaced before it was opened"):
+                _read_stable_regular_file(target)
+
+    def test_nonfinite_visual_and_comparison_sidecars_fail_closed(self) -> None:
+        delivery_source = self.source("nonfinite delivery source.json")
+        delivery_output = self.root / "nonfinite delivery.html"
+        delivery_receipt = delivery_output.with_suffix(".receipt.json")
+        delivery_result = ArchifyAdapter(
+            self.config(
+                executable=self.nonfinite_sidecar_cli(
+                    "delivery",
+                    delivery_receipt,
+                    "NaN",
+                )
+            )
+        ).deliver("architecture", delivery_source, delivery_output)
+        self.assertEqual("INVOCATION_FAILED", delivery_result["status"])
+        self.assertEqual("fail", delivery_result["phase"]["status"])
+        self.assertIn("non-finite numeric constant", delivery_result["reason"])
+
+        visual_output = self.artifact("nonfinite visual.html")
+        visual_receipt = self.root / "nonfinite visual.visual-check.json"
+        visual_result = ArchifyAdapter(
+            self.config(
+                executable=self.nonfinite_sidecar_cli(
+                    "visual",
+                    visual_receipt,
+                    "Infinity",
+                )
+            )
+        ).visual_check(visual_output)
+        self.assertEqual("INVOCATION_FAILED", visual_result["status"])
+        self.assertEqual("fail", visual_result["phase"]["status"])
+        self.assertIn("non-finite numeric constant", visual_result["reason"])
+
+        base = self.source("nonfinite comparison base.json")
+        head = self.source("nonfinite comparison head.json")
+        comparison_output = self.root / "nonfinite comparison.html"
+        comparison_receipt = comparison_output.with_suffix(".receipt.json")
+        comparison_result = ArchifyAdapter(
+            self.config(
+                executable=self.nonfinite_sidecar_cli(
+                    "comparison",
+                    comparison_receipt,
+                    "-Infinity",
+                )
+            )
+        ).compare(base, head, comparison_output)
+        self.assertEqual("INVOCATION_FAILED", comparison_result["status"])
+        self.assertEqual("fail", comparison_result["phase"]["status"])
+        self.assertIn("non-finite numeric constant", comparison_result["reason"])
 
     def test_timeout_is_invocation_failure(self) -> None:
         result = ArchifyAdapter(
@@ -340,15 +734,110 @@ class ArchifyAdapterTests(unittest.TestCase):
                 "--json",
             ]
         )
-        self.assertTrue(observation.stdout_truncated)
-        self.assertTrue(observation.stderr_truncated)
+        self.assertTrue(observation.stdout_truncated or observation.stderr_truncated)
         self.assertLessEqual(len(observation.stdout.encode("utf-8")), 512)
         self.assertLessEqual(len(observation.stderr.encode("utf-8")), 512)
+        self.assertIn(
+            observation.termination_reason,
+            {"stdout_limit", "stderr_limit", "stdout_stderr_limit"},
+        )
+        if observation.termination_reason == "stdout_limit":
+            self.assertTrue(observation.stdout_truncated)
+        elif observation.termination_reason == "stderr_limit":
+            self.assertTrue(observation.stderr_truncated)
+        else:
+            self.assertTrue(observation.stdout_truncated and observation.stderr_truncated)
+        self.assertGreaterEqual(observation.stdout_bytes, len(observation.stdout.encode("utf-8")))
+        self.assertGreaterEqual(observation.stderr_bytes, len(observation.stderr.encode("utf-8")))
 
         result = adapter.validate("architecture", source)
         self.assertEqual(result["status"], "INVOCATION_FAILED")
-        self.assertTrue(result["phase"]["stdout_truncated"])
-        self.assertLessEqual(len(result["phase"]["stderr_summary"].encode("utf-8")), 512)
+        phase = result["phase"]
+        self.assertTrue(phase["stdout_truncated"] or phase["stderr_truncated"])
+        self.assertLessEqual(len(phase["stderr_summary"].encode("utf-8")), 512)
+        self.assertIn(
+            phase["termination_reason"],
+            {"stdout_limit", "stderr_limit", "stdout_stderr_limit"},
+        )
+        if phase["termination_reason"] == "stdout_limit":
+            self.assertTrue(phase["stdout_truncated"])
+        elif phase["termination_reason"] == "stderr_limit":
+            self.assertTrue(phase["stderr_truncated"])
+        else:
+            self.assertTrue(phase["stdout_truncated"] and phase["stderr_truncated"])
+        self.assertFalse(phase["timed_out"])
+
+    def test_invalid_utf8_keeps_raw_byte_evidence_and_fails_closed(self) -> None:
+        expected_stdout = b"\xff\xfeinvalid stdout\n"
+        expected_stderr = b"\x80\x81invalid stderr\n"
+        source = self.source()
+        adapter = ArchifyAdapter(
+            self.config(environment={"FAKE_ARCHIFY_VALIDATE_MODE": "invalid-utf8"})
+        )
+        launcher, error = adapter.resolve()
+        self.assertIsNone(error)
+        self.assertIsNotNone(launcher)
+        assert launcher is not None
+        observation = adapter.run_process(
+            [
+                *launcher.argv_prefix,
+                "validate",
+                "architecture",
+                str(source),
+                "--quality",
+                "showcase",
+                "--json",
+            ]
+        )
+        self.assertEqual(observation.returncode, 0)
+        self.assertEqual(observation.termination_reason, "completed")
+        self.assertFalse(observation.stdout_truncated)
+        self.assertFalse(observation.stderr_truncated)
+        self.assertEqual(observation.stdout_bytes, len(expected_stdout))
+        self.assertEqual(observation.stderr_bytes, len(expected_stderr))
+        self.assertEqual(observation.stdout_sha256, hashlib.sha256(expected_stdout).hexdigest())
+        self.assertEqual(observation.stderr_sha256, hashlib.sha256(expected_stderr).hexdigest())
+        self.assertEqual(observation.stdout, "")
+        self.assertEqual(observation.stdout_decode_error, "process stdout is not valid UTF-8")
+        self.assertIn("\ufffd", observation.stderr)
+
+        result = adapter.validate("architecture", source)
+        self.assertEqual(result["status"], "INVOCATION_FAILED")
+        phase = result["phase"]
+        self.assertEqual(phase["termination_reason"], "completed")
+        self.assertEqual(phase["stdout_bytes"], len(expected_stdout))
+        self.assertEqual(phase["stderr_bytes"], len(expected_stderr))
+        self.assertEqual(phase["stdout_sha256"], hashlib.sha256(expected_stdout).hexdigest())
+        self.assertEqual(phase["stderr_sha256"], hashlib.sha256(expected_stderr).hexdigest())
+        self.assertEqual(result["reason"], "process stdout is not valid UTF-8")
+        self.assertEqual(phase["receipt_error"], "process stdout is not valid UTF-8")
+
+    def test_invalid_utf8_inside_json_string_cannot_be_repaired_or_leaked(self) -> None:
+        secret = b"embedded-invalid-utf8-secret"
+        stdout = (
+            b'{"schemaVersion":1,"command":"validate","type":"architecture","ok":true,'
+            b'"checks":[],"composition":{},"untrusted":"'
+            + secret
+            + b':\xff"}'
+        )
+        fake_cli = self.root / "invalid-utf8-json-archify.py"
+        fake_cli.write_text(
+            "import os\n"
+            f"os.write(1, {stdout!r})\n",
+            encoding="utf-8",
+        )
+        adapter = ArchifyAdapter(self.config(executable=fake_cli))
+        result = adapter.validate("architecture", self.source())
+
+        self.assertEqual(result["status"], "INVOCATION_FAILED")
+        self.assertEqual(result["reason"], "process stdout is not valid UTF-8")
+        self.assertNotIn(secret.decode("ascii"), json.dumps(result, ensure_ascii=False))
+        phase = result["phase"]
+        self.assertEqual(phase["termination_reason"], "completed")
+        self.assertEqual(phase["stdout_bytes"], len(stdout))
+        self.assertEqual(phase["stdout_sha256"], hashlib.sha256(stdout).hexdigest())
+        self.assertEqual(phase["receipt_error"], "process stdout is not valid UTF-8")
+        self.assertEqual(phase["receipt"]["raw"], {})
 
     @unittest.skipUnless(os.name == "nt", "Windows process-tree assertion is Windows-specific")
     def test_timeout_cleans_up_spawned_grandchild(self) -> None:

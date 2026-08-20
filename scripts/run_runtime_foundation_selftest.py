@@ -15,6 +15,7 @@ FOUNDATION = ROOT / "wuyong-task-wizard" / "internal-runtime" / "foundation"
 TESTS = (
     FOUNDATION / "selftests" / "test_runtime_contract.py",
     FOUNDATION / "selftests" / "test_project_runtime_init.py",
+    FOUNDATION / "selftests" / "test_bounded_subprocess.py",
 )
 
 

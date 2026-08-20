@@ -15,7 +15,7 @@
 | `source` | `{format,path}`；format 只能显式为原生 Archify IR 或 legacy DiagramSpec 1.0 |
 | `baseline` | `compare` 必需的基线 source；其他操作为空 |
 | `patch` | `patch` 必需的 stable-ID patch reference；其他操作为空 |
-| `output` | artifact/patched-source 路径、quality 与 visual-check policy；Archify 为 `standard|showcase`，legacy compatibility 为显式 `legacy_basic` |
+| `output` | artifact/patched-source 路径、可选 SVG/PNG export、quality 与 visual-check policy；Archify 为 `standard|showcase`，legacy compatibility 为显式 `legacy_basic` |
 | `repository` | 可选 repo root；只有 Archify 支持该命令/type 时传递 |
 | `backend_policy` | required/preferred、是否允许 legacy、是否允许有损映射 |
 
@@ -42,6 +42,7 @@ INVOCATION_FAILED
 VALIDATION_FAILED
 DELIVERY_FAILED
 VISUAL_CHECK_FAILED
+EXPORT_FAILED
 COMPARISON_FAILED
 PATCH_FAILED
 LEGACY_FALLBACK_FAILED
@@ -82,8 +83,10 @@ Direct Execution 把 result、receipt digest、artifact digest 作为当前 Veri
 ## 不变量
 
 - 任何不认识的 request schema、operation、type、receipt 或 status 都 fail closed。
-- process exit code 与 receipt 必须同时满足对应命令 contract；不得只看 stdout 文本包含 `PASS`。
+- process exit code、`termination_reason=completed` 与 receipt 必须同时满足对应命令 contract；不得只看 stdout 文本包含 `PASS`。
+- stdout/stderr 分别有硬字节上限；超限或 timeout 必须终止完整 task-owned process tree，并记录 observed bytes/SHA、截断状态和终止原因。
 - artifact digest/bytes 与 receipt 不一致时失败。
+- 请求 export 时，SVG/PNG 必须是新的隔离路径，签名、bytes/SHA 与 public export receipt 全部一致；不得从 HTML 自行抽取或复刻 exporter。
 - `validate` 成功不得声称生成 artifact；任何成功 phase 提供的 artifact 都必须重新计算 bytes/SHA-256。
-- `visual-check` 的自动 containment/capture PASS 不等于人工 visual review；人工状态仍为 `pending`。
+- `visual-check` 的自动 containment/capture/objective PASS 不等于人工 visual review；人工状态仍为 `pending`。
 - error path 也必须返回可解析的 `DiagramResult`，保留已获取的 command evidence。

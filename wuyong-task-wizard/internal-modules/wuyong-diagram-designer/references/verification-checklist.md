@@ -9,9 +9,11 @@ Diagram verification 分为互不替代的两层。
 - request contract、type mapping、version/capability evidence 已通过；
 - `validate <type> <source> --json` return code 为 0，receipt 可解析且 `ok=true`；
 - `deliver <type> <source> <output.html> --json` return code 为 0，receipt 可解析且 `ok=true`；
+- request 要求独立产物时，`export <output.html> --svg <output.svg> --png <output.png> --json` return code 为 0，receipt 绑定原 HTML 与两个输出，且 SVG/PNG 签名、bytes/SHA-256 重算一致；
 - artifact 存在，bytes/SHA-256 与 receipt 匹配；
-- `visual_check=required` 时实际运行 `visual-check <output.html> --json`，exit 0 且 receipt 成功；exit 2/skipped/unavailable 不能算 PASS；
+- `visual_check=required` 时实际运行 `visual-check <output.html> --json`，exit 0 且 containment、capture 与九项 objective receipt 成功；exit 2/skipped/unavailable 不能算 PASS；
 - diagnostics、argv、return code、stdout digest、stderr summary、receipt raw object 与 artifact provenance 被记录；
+- stdout/stderr 的 observed bytes、SHA、独立 truncation flags 与 `termination_reason` 被记录；limit/timeout/非 completed boundary 均 fail closed 并清理进程树；
 - automated visual-check 通过后，人工 `visual_review_status` 仍为 `pending`，除非有独立人工证据。
 
 对 `validate`、`compare`、`patch` 只运行其 contract 所需 phase，但不得省略相应 receipt 与 digest 验证。
@@ -25,6 +27,7 @@ CAPABILITY_UNSUPPORTED
 INVOCATION_FAILED
 VALIDATION_FAILED
 DELIVERY_FAILED
+EXPORT_FAILED
 VISUAL_CHECK_FAILED
 COMPARISON_FAILED
 PATCH_FAILED

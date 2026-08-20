@@ -26,6 +26,7 @@ DIRECT_ROUTES = {
     "takeover",
     "direct-execution",
 }
+MAX_REGISTRY_BYTES = 1024 * 1024
 
 
 def _registry_path(wizard_root: Path) -> Path:
@@ -33,7 +34,17 @@ def _registry_path(wizard_root: Path) -> Path:
 
 
 def _load_registry(wizard_root: Path) -> dict[str, Any]:
-    payload = json.loads(_registry_path(wizard_root).read_text(encoding="utf-8"))
+    registry_root = (wizard_root / "internal-modules").resolve()
+    path = _registry_path(wizard_root).resolve()
+    try:
+        path.relative_to(registry_root)
+    except ValueError as exc:
+        raise ValueError("internal registry path escapes the installed Wizard") from exc
+    with path.open("rb") as stream:
+        encoded = stream.read(MAX_REGISTRY_BYTES + 1)
+    if len(encoded) > MAX_REGISTRY_BYTES:
+        raise ValueError(f"internal registry exceeds {MAX_REGISTRY_BYTES} bytes")
+    payload = json.loads(encoded.decode("utf-8"))
     if not isinstance(payload, dict) or not isinstance(payload.get("modules"), list):
         raise ValueError("internal registry must contain a modules array")
     return payload

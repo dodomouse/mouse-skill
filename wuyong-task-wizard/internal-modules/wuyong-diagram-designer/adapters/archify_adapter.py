@@ -9,22 +9,38 @@ mouse-skill needs in order to classify an invocation truthfully.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import math
 import os
 import re
-import signal
 import shutil
-import subprocess
+import stat
+import struct
 import sys
-import threading
 import time
+import xml.etree.ElementTree as ET
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 
 SUPPORTED_TYPES = frozenset({"architecture", "workflow", "sequence", "dataflow", "lifecycle"})
+SEMANTIC_COLLECTIONS = {
+    "architecture": "components",
+    "workflow": "nodes",
+    "sequence": "participants",
+    "dataflow": "nodes",
+    "lifecycle": "states",
+}
+RELATIONSHIP_COLLECTIONS = {
+    "architecture": "connections",
+    "workflow": "edges",
+    "sequence": "messages",
+    "dataflow": "flows",
+    "lifecycle": "transitions",
+}
 REQUIRED_COMMANDS = frozenset({"validate", "deliver", "visual-check"})
 REQUIRED_CHECKS = frozenset(
     {
@@ -39,10 +55,28 @@ REQUIRED_CHECKS = frozenset(
         "legend_clearance",
     }
 )
+REQUIRED_OBJECTIVE_CHECKS = frozenset(
+    {
+        "semantic-inventory",
+        "valid-svg",
+        "node-bounds",
+        "node-overlaps",
+        "text-clip-overflow",
+        "edge-crosses-unrelated-node",
+        "arrowheads-present",
+        "canvas-utilization",
+        "minimum-font-size",
+        "critical-labels-visible",
+    }
+)
 MINIMUM_VERSION = (2, 15, 0)
 MAXIMUM_VERSION_EXCLUSIVE = (3, 0, 0)
 RECEIPT_SCHEMA_VERSION = 1
 DEFAULT_CAPTURE_BYTES = 1_048_576
+MAX_STDERR_SUMMARY_BYTES = 4096
+MAX_EXPORT_SVG_BYTES = 32 * 1024 * 1024
+MAX_EXPORT_PNG_BYTES = 64 * 1024 * 1024
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SAFE_INHERITED_ENV_KEYS = frozenset(
     {
         "ARCHIFY_BIN",
@@ -79,24 +113,85 @@ SENSITIVE_TEXT_RE = re.compile(
     r"(?i)\b(token|secret|password|passwd|cookie|credential|api[_-]?key)\b(\s*[:=]\s*)([^\s,;]+)|"
     r"\bbearer\s+[^\s,;]+"
 )
+BOUNDED_RUNNER_PATH = (
+    Path(__file__).resolve().parents[3]
+    / "internal-runtime"
+    / "foundation"
+    / "assets"
+    / "runtime"
+    / "bounded_subprocess.py"
+)
+
+
+def _load_bounded_runner() -> Any:
+    name = "_wuyong_diagram_bounded_subprocess"
+    spec = importlib.util.spec_from_file_location(name, BOUNDED_RUNNER_PATH)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load canonical bounded runner: {BOUNDED_RUNNER_PATH}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+BOUNDED_RUNNER = _load_bounded_runner()
 
 
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _read_identity(path: Path) -> dict[str, Any]:
+def _strict_json_loads(value: str) -> Any:
+    def reject_constant(constant: str) -> Any:
+        raise json.JSONDecodeError(
+            f"non-finite numeric constant {constant!r} is not valid RFC JSON",
+            value,
+            0,
+        )
+
+    return json.loads(value, parse_constant=reject_constant)
+
+
+def _stat_identity(value: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (value.st_mode, value.st_dev, value.st_ino, value.st_size, value.st_mtime_ns)
+
+
+def _read_stable_regular_file(
+    path: Path,
+    *,
+    maximum_bytes: int | None = None,
+) -> tuple[dict[str, Any], bytes, tuple[int, int, int, int, int]]:
+    authored = path.lstat()
+    if not stat.S_ISREG(authored.st_mode):
+        raise OSError("evidence path must be a regular file")
+    if maximum_bytes is not None and authored.st_size > maximum_bytes:
+        raise ValueError(f"evidence file exceeds the {maximum_bytes}-byte limit")
+    with path.open("rb") as handle:
+        opened_before = os.fstat(handle.fileno())
+        if not stat.S_ISREG(opened_before.st_mode) or _stat_identity(opened_before) != _stat_identity(authored):
+            raise OSError("evidence path was replaced before it was opened")
+        payload = handle.read() if maximum_bytes is None else handle.read(maximum_bytes + 1)
+        opened_after = os.fstat(handle.fileno())
+    final = path.lstat()
+    if (
+        len(payload) != authored.st_size
+        or (maximum_bytes is not None and len(payload) > maximum_bytes)
+        or _stat_identity(opened_after) != _stat_identity(authored)
+        or _stat_identity(final) != _stat_identity(authored)
+    ):
+        raise OSError("evidence file changed while it was being read")
     resolved = path.resolve()
-    digest = hashlib.sha256()
-    total = 0
-    with resolved.open("rb") as handle:
-        while True:
-            chunk = handle.read(1_048_576)
-            if not chunk:
-                break
-            total += len(chunk)
-            digest.update(chunk)
-    return {"path": str(resolved), "bytes": total, "sha256": digest.hexdigest()}
+    identity = {
+        "path": str(resolved),
+        "bytes": len(payload),
+        "sha256": _sha256_bytes(payload),
+    }
+    return identity, payload, _stat_identity(final)
+
+
+def _read_identity(path: Path) -> dict[str, Any]:
+    identity, _, _ = _read_stable_regular_file(path)
+    return identity
 
 
 def _paths_alias(left: Path, right: Path) -> bool:
@@ -111,6 +206,289 @@ def _paths_alias(left: Path, right: Path) -> bool:
 def _identity_matches(identity: Mapping[str, Any], path: Path) -> bool:
     current = _read_identity(path)
     return current["bytes"] == identity.get("bytes") and current["sha256"] == identity.get("sha256")
+
+
+SEMANTIC_WHITESPACE_RE = re.compile(
+    "[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
+)
+
+
+def _semantic_text(value: Any, limit: int = 240) -> str:
+    normalized = SEMANTIC_WHITESPACE_RE.sub(
+        " ",
+        str(value if value is not None else ""),
+    ).strip(" ")
+    return "".join(list(normalized)[:limit])
+
+
+def _semantic_fingerprint(records: Sequence[Sequence[Any]]) -> str:
+    def encode(value: Sequence[Any]) -> str:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    normalized = [
+        [str(value if value is not None else "") for value in record]
+        for record in records
+    ]
+    ordered = sorted(
+        normalized,
+        key=lambda record: encode(record).encode("utf-16-be", "surrogatepass"),
+    )
+    return _sha256_bytes(
+        json.dumps(ordered, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    )
+
+
+def _delivery_binding(output: Path, *, maximum_bytes: int) -> dict[str, Any]:
+    receipt_path = output.with_suffix(".receipt.json") if output.suffix else Path(f"{output}.receipt.json")
+    if receipt_path.parent != output.parent or _paths_alias(receipt_path, output):
+        raise ValueError("delivery receipt path is not a distinct adjacent sidecar")
+    receipt_identity, receipt_payload, receipt_stat = _read_stable_regular_file(
+        receipt_path,
+        maximum_bytes=maximum_bytes,
+    )
+    try:
+        delivery = _strict_json_loads(receipt_payload.decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError(f"delivery receipt is not bounded strict JSON: {exc}") from exc
+    if not isinstance(delivery, dict) or not (
+        delivery.get("schemaVersion") == RECEIPT_SCHEMA_VERSION
+        and delivery.get("ok") is True
+        and delivery.get("command") == "deliver"
+        and delivery.get("type") in SUPPORTED_TYPES
+        and isinstance(delivery.get("input"), str)
+        and Path(delivery["input"]).is_absolute()
+        and isinstance(delivery.get("output"), str)
+        and Path(delivery["output"]).resolve() == output
+    ):
+        raise ValueError("delivery receipt command, type, input, or output contract is invalid")
+    artifact_identity, _, artifact_stat = _read_stable_regular_file(output)
+    artifact = delivery.get("artifact")
+    if not (
+        isinstance(artifact, dict)
+        and artifact.get("bytes") == artifact_identity["bytes"]
+        and artifact.get("sha256") == artifact_identity["sha256"]
+    ):
+        raise ValueError("delivery receipt does not bind the current HTML identity")
+    source_path = Path(delivery["input"])
+    source_identity, source_payload, source_stat = _read_stable_regular_file(
+        source_path,
+        maximum_bytes=maximum_bytes,
+    )
+    specification = delivery.get("specification")
+    if not (
+        isinstance(specification, dict)
+        and specification.get("bytes") == source_identity["bytes"]
+        and specification.get("sha256") == source_identity["sha256"]
+    ):
+        raise ValueError("delivery receipt does not bind the current Typed Source identity")
+    try:
+        typed_source = _strict_json_loads(source_payload.decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError(f"delivery Typed Source is not bounded strict JSON: {exc}") from exc
+    diagram_type = delivery["type"]
+    node_collection = SEMANTIC_COLLECTIONS[diagram_type]
+    edge_collection = RELATIONSHIP_COLLECTIONS[diagram_type]
+    nodes = typed_source.get(node_collection) if isinstance(typed_source, dict) else None
+    edges = typed_source.get(edge_collection) if isinstance(typed_source, dict) else None
+    if not (
+        isinstance(typed_source, dict)
+        and typed_source.get("diagram_type") == diagram_type
+        and isinstance(nodes, list)
+        and isinstance(edges, list)
+        and all(
+            isinstance(item, dict)
+            and isinstance(item.get("id"), str)
+            and bool(item["id"])
+            and isinstance(item.get("label"), str)
+            and bool(item["label"])
+            for item in nodes
+        )
+        and len({item["id"] for item in nodes}) == len(nodes)
+        and all(
+            isinstance(item, dict)
+            and isinstance(item.get("from"), str)
+            and bool(item["from"])
+            and isinstance(item.get("to"), str)
+            and bool(item["to"])
+            for item in edges
+        )
+    ):
+        raise ValueError("delivery Typed Source semantic inventory shape is invalid")
+    validation = delivery.get("validation")
+    if not (
+        isinstance(validation, dict)
+        and type(validation.get("checksPassed")) is int
+        and type(validation.get("checkCount")) is int
+        and validation["checkCount"] > 0
+        and validation["checksPassed"] == validation["checkCount"]
+        and validation.get("compositionStatus") == "pass"
+    ):
+        raise ValueError("delivery validation envelope is not a passing projection source")
+    validation_projection = {
+        "checksPassed": validation["checksPassed"],
+        "checkCount": validation["checkCount"],
+        "compositionStatus": validation["compositionStatus"],
+    }
+    inventory = {
+        "diagramType": diagram_type,
+        "nodeCount": len(nodes),
+        "edgeCount": len(edges),
+        "criticalLabelCount": len(nodes)
+        + sum(bool(_semantic_text(item.get("label"))) for item in edges),
+        "nodeFingerprint": _semantic_fingerprint(
+            [
+                [_semantic_text(item.get("id"), 120), _semantic_text(item.get("label"))]
+                for item in nodes
+            ]
+        ),
+        "edgeFingerprint": _semantic_fingerprint(
+            [
+                [
+                    str(index),
+                    _semantic_text(item.get("id"), 120) if item.get("id") is not None else "",
+                    _semantic_text(item.get("from"), 120),
+                    _semantic_text(item.get("to"), 120),
+                    _semantic_text(item.get("label")) if item.get("label") is not None else "",
+                ]
+                for index, item in enumerate(edges)
+            ]
+        ),
+        "specification": {
+            "file": source_path.name,
+            "bytes": source_identity["bytes"],
+            "sha256": source_identity["sha256"],
+        },
+    }
+    return {
+        "receipt_path": receipt_path,
+        "receipt_identity": receipt_identity,
+        "receipt_stat": receipt_stat,
+        "delivery": delivery,
+        "artifact_identity": artifact_identity,
+        "artifact_stat": artifact_stat,
+        "source_path": source_path,
+        "source_identity": source_identity,
+        "source_stat": source_stat,
+        "validation_projection": validation_projection,
+        "inventory": inventory,
+    }
+
+
+def _binding_unchanged(binding: Mapping[str, Any], output: Path) -> bool:
+    paths = (
+        (output, binding.get("artifact_identity"), binding.get("artifact_stat")),
+        (Path(str(binding.get("receipt_path"))), binding.get("receipt_identity"), binding.get("receipt_stat")),
+        (Path(str(binding.get("source_path"))), binding.get("source_identity"), binding.get("source_stat")),
+    )
+    for path, expected_identity, expected_stat in paths:
+        if not isinstance(expected_identity, dict) or not isinstance(expected_stat, tuple):
+            return False
+        try:
+            current_identity, _, current_stat = _read_stable_regular_file(path)
+        except (OSError, ValueError):
+            return False
+        if current_identity != expected_identity or current_stat != expected_stat:
+            return False
+    return True
+
+
+def _read_export_output(path: Path, *, maximum_bytes: int) -> tuple[dict[str, Any], bytes]:
+    identity, payload, _ = _read_stable_regular_file(path, maximum_bytes=maximum_bytes)
+    return identity, payload
+
+
+def _validate_standalone_svg(payload: bytes) -> None:
+    try:
+        text = payload.decode("utf-8-sig", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError("SVG output is not strict UTF-8") from exc
+    if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
+        raise ValueError("SVG output must not declare a document type or entity")
+    prefix = text.lstrip()
+    prefix = re.sub(r"^<\?xml[^>]*>\s*", "", prefix, count=1, flags=re.IGNORECASE)
+    if re.match(r"^<svg(?:\s|>)", prefix, flags=re.IGNORECASE) is None:
+        raise ValueError("SVG output does not start with a standalone svg root")
+    if re.search(r"</svg>\s*$", text, flags=re.IGNORECASE) is None:
+        raise ValueError("SVG output does not end with its svg root")
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise ValueError("SVG output is not well-formed XML") from exc
+    local_name = str(root.tag).rsplit("}", 1)[-1]
+    if local_name != "svg":
+        raise ValueError("SVG output XML root is not svg")
+
+
+def _validate_png(payload: bytes) -> None:
+    if not payload.startswith(PNG_SIGNATURE):
+        raise ValueError("PNG output signature is invalid")
+    offset = len(PNG_SIGNATURE)
+    chunk_index = 0
+    saw_iend = False
+    while offset < len(payload):
+        if len(payload) - offset < 12:
+            raise ValueError("PNG output contains a truncated chunk")
+        length = struct.unpack(">I", payload[offset : offset + 4])[0]
+        chunk_type = payload[offset + 4 : offset + 8]
+        chunk_end = offset + 12 + length
+        if chunk_end > len(payload):
+            raise ValueError("PNG output contains a truncated chunk payload")
+        chunk_payload = payload[offset + 8 : offset + 8 + length]
+        expected_crc = struct.unpack(">I", payload[offset + 8 + length : chunk_end])[0]
+        actual_crc = zlib.crc32(chunk_type + chunk_payload) & 0xFFFFFFFF
+        if expected_crc != actual_crc:
+            raise ValueError("PNG output contains a chunk CRC mismatch")
+        if chunk_index == 0 and (chunk_type != b"IHDR" or length != 13):
+            raise ValueError("PNG output does not start with a valid IHDR chunk")
+        if chunk_type == b"IEND":
+            if length != 0 or chunk_end != len(payload):
+                raise ValueError("PNG output does not end with an empty IEND chunk")
+            saw_iend = True
+        elif saw_iend:
+            raise ValueError("PNG output contains data after IEND")
+        offset = chunk_end
+        chunk_index += 1
+    if chunk_index == 0 or not saw_iend:
+        raise ValueError("PNG output is missing its IEND chunk")
+
+
+def _prove_path_absent(path: Path) -> tuple[bool, str | None]:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True, None
+    except OSError as exc:
+        return False, f"could not establish output absence: {exc}"
+    return False, "export output must be a new path"
+
+
+def _cleanup_new_export_outputs(paths: Sequence[Path]) -> tuple[bool, str]:
+    errors: list[str] = []
+    removed: list[str] = []
+    for output in paths[:2]:
+        try:
+            output.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            errors.append(f"{output}: pre-cleanup lstat failed: {exc}")
+            continue
+        try:
+            output.unlink()
+            removed.append(str(output))
+        except OSError as exc:
+            errors.append(f"{output}: exact-path unlink failed: {exc}")
+    for output in paths[:2]:
+        try:
+            output.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            errors.append(f"{output}: cleanup verification failed: {exc}")
+        else:
+            errors.append(f"{output}: output remained after cleanup")
+    detail = "; ".join(errors) if errors else f"removed {len(removed)} task-owned partial output(s)"
+    return not errors, detail[:2048]
 
 
 def _version_tuple(value: str) -> tuple[int, int, int] | None:
@@ -149,10 +527,14 @@ class ProcessObservation:
     stderr: str
     stdout_sha256: str
     stderr_sha256: str
+    stdout_bytes: int
+    stderr_bytes: int
     stdout_truncated: bool
     stderr_truncated: bool
     timed_out: bool
+    termination_reason: str
     launch_error: str | None
+    stdout_decode_error: str | None
     duration_ms: int
 
     def evidence(self, phase: str) -> dict[str, Any]:
@@ -161,13 +543,17 @@ class ProcessObservation:
             "argv": list(self.argv),
             "returncode": self.returncode,
             "timed_out": self.timed_out,
+            "termination_reason": self.termination_reason,
             "launch_error": self.launch_error,
             "duration_ms": self.duration_ms,
             "stdout_sha256": self.stdout_sha256,
             "stderr_sha256": self.stderr_sha256,
+            "stdout_bytes": self.stdout_bytes,
+            "stderr_bytes": self.stderr_bytes,
             "stdout_truncated": self.stdout_truncated,
             "stderr_truncated": self.stderr_truncated,
             "stderr_summary": self.stderr,
+            "receipt_error": self.stdout_decode_error,
         }
 
 
@@ -179,51 +565,6 @@ class ResolvedLauncher:
     package_root: Path | None
     version: str | None
     version_source: str
-
-
-class _BoundedStreamCollector:
-    """Drain one child stream without retaining more than the evidence limit."""
-
-    def __init__(self, limit: int, limit_event: threading.Event) -> None:
-        self.limit = max(0, int(limit))
-        self.limit_event = limit_event
-        self.captured = bytearray()
-        self.digest = hashlib.sha256()
-        self.total = 0
-        self.error: OSError | None = None
-
-    def drain(self, stream: Any) -> None:
-        try:
-            while True:
-                chunk = stream.read(65_536)
-                if not chunk:
-                    break
-                self.digest.update(chunk)
-                self.total += len(chunk)
-                remaining = self.limit - len(self.captured)
-                if remaining > 0:
-                    self.captured.extend(chunk[:remaining])
-                if self.total > self.limit:
-                    self.limit_event.set()
-        except OSError as exc:
-            self.error = exc
-            self.limit_event.set()
-        finally:
-            try:
-                stream.close()
-            except OSError:
-                pass
-
-    @property
-    def truncated(self) -> bool:
-        return self.total > self.limit
-
-    @property
-    def sha256(self) -> str:
-        return self.digest.hexdigest()
-
-    def text(self) -> str:
-        return bytes(self.captured).decode("utf-8", errors="replace")
 
 
 class ArchifyAdapter:
@@ -251,6 +592,7 @@ class ArchifyAdapter:
             temp_root.mkdir(parents=True, exist_ok=True)
             env["TEMP"] = str(temp_root)
             env["TMP"] = str(temp_root)
+            env["ARCHIFY_TMPDIR"] = str(temp_root)
         return env
 
     def _redact_text(self, value: str) -> str:
@@ -280,7 +622,7 @@ class ArchifyAdapter:
     def _package_metadata(self, root: Path) -> tuple[str | None, str | None]:
         package_path = root / "package.json"
         try:
-            payload = json.loads(package_path.read_text(encoding="utf-8"))
+            payload = _strict_json_loads(package_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None, None
         if payload.get("name") != "archify":
@@ -453,44 +795,6 @@ class ArchifyAdapter:
             return None, "ARCHIFY_ROOT does not expose public package metadata and an archify bin entry"
         return None, "Archify was not found via explicit executable, ARCHIFY_BIN, PATH, or ARCHIFY_ROOT"
 
-    def _terminate_process_tree(self, process: subprocess.Popen[bytes], env: Mapping[str, str]) -> None:
-        """Best-effort termination of the complete task-owned process tree."""
-
-        if process.poll() is not None:
-            return
-        if os.name == "nt":
-            taskkill = self._which("taskkill.exe", env) or self._which("taskkill", env)
-            if taskkill:
-                try:
-                    subprocess.run(
-                        [taskkill, "/PID", str(process.pid), "/T", "/F"],
-                        cwd=self.config.cwd,
-                        env=dict(env),
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        shell=False,
-                        timeout=5,
-                        check=False,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                    )
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
-        else:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except (OSError, ProcessLookupError):
-                pass
-        if process.poll() is None:
-            try:
-                process.kill()
-            except OSError:
-                pass
-        try:
-            process.wait(timeout=5)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-
     def run_process(self, argv: Sequence[str], *, timeout_seconds: float | None = None) -> ProcessObservation:
         started = time.monotonic()
         argv_values = tuple(str(item) for item in argv)
@@ -512,85 +816,53 @@ class ArchifyAdapter:
                 stderr="",
                 stdout_sha256=_sha256_bytes(b""),
                 stderr_sha256=_sha256_bytes(b""),
+                stdout_bytes=0,
+                stderr_bytes=0,
                 stdout_truncated=False,
                 stderr_truncated=False,
                 timed_out=False,
+                termination_reason="invalid_configuration",
                 launch_error=message,
+                stdout_decode_error=None,
                 duration_ms=round((time.monotonic() - started) * 1000),
             )
-        limit_event = threading.Event()
-        stdout_collector = _BoundedStreamCollector(capture_limit, limit_event)
-        stderr_collector = _BoundedStreamCollector(capture_limit, limit_event)
-        process: subprocess.Popen[bytes] | None = None
-        timed_out = False
         try:
-            process = subprocess.Popen(
-                list(argv_values),
-                cwd=self.config.cwd,
+            completed = BOUNDED_RUNNER.run_bounded_streams(
+                argv_values,
+                cwd=Path(self.config.cwd).resolve() if self.config.cwd else Path.cwd(),
                 env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                shell=False,
-                start_new_session=os.name != "nt",
-                creationflags=(
-                    getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
-                ),
+                timeout_seconds=timeout,
+                max_stdout_bytes=capture_limit,
+                max_stderr_bytes=capture_limit,
             )
-            assert process.stdout is not None and process.stderr is not None
-            stdout_thread = threading.Thread(
-                target=stdout_collector.drain,
-                args=(process.stdout,),
-                name="archify-stdout",
-                daemon=True,
-            )
-            stderr_thread = threading.Thread(
-                target=stderr_collector.drain,
-                args=(process.stderr,),
-                name="archify-stderr",
-                daemon=True,
-            )
-            stdout_thread.start()
-            stderr_thread.start()
-            deadline = started + max(0.0, float(timeout))
-            while process.poll() is None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    timed_out = True
-                    self._terminate_process_tree(process, env)
-                    break
-                if limit_event.wait(timeout=min(0.02, remaining)):
-                    self._terminate_process_tree(process, env)
-                    break
             try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self._terminate_process_tree(process, env)
-            stdout_thread.join(timeout=5)
-            stderr_thread.join(timeout=5)
-            capture_error = stdout_collector.error or stderr_collector.error
-            if capture_error is not None:
-                launch_error = self._redact_text(f"process output capture failed: {capture_error}")
-            elif stdout_thread.is_alive() or stderr_thread.is_alive():
-                launch_error = "process output capture did not close after termination"
-            else:
-                launch_error = None
+                stdout = completed.stdout.decode("utf-8", errors="strict")
+                stdout_decode_error = None
+            except UnicodeDecodeError:
+                stdout = ""
+                stdout_decode_error = "process stdout is not valid UTF-8"
+            stderr = self._redact_text(completed.stderr.decode("utf-8", errors="replace"))
+            stderr = stderr.encode("utf-8")[:MAX_STDERR_SUMMARY_BYTES].decode(
+                "utf-8", errors="replace"
+            )
             return ProcessObservation(
                 argv=argv_values,
-                returncode=None if timed_out else process.returncode,
-                stdout=stdout_collector.text(),
-                stderr=self._redact_text(stderr_collector.text()),
-                stdout_sha256=stdout_collector.sha256,
-                stderr_sha256=stderr_collector.sha256,
-                stdout_truncated=stdout_collector.truncated,
-                stderr_truncated=stderr_collector.truncated,
-                timed_out=timed_out,
-                launch_error=launch_error,
+                returncode=None if completed.timed_out else completed.returncode,
+                stdout=stdout,
+                stderr=stderr,
+                stdout_sha256=completed.stdout_sha256,
+                stderr_sha256=completed.stderr_sha256,
+                stdout_bytes=completed.stdout_bytes,
+                stderr_bytes=completed.stderr_bytes,
+                stdout_truncated=completed.stdout_truncated,
+                stderr_truncated=completed.stderr_truncated,
+                timed_out=completed.timed_out,
+                termination_reason=completed.termination_reason,
+                launch_error=None,
+                stdout_decode_error=stdout_decode_error,
                 duration_ms=round((time.monotonic() - started) * 1000),
             )
-        except OSError as exc:
-            if process is not None:
-                self._terminate_process_tree(process, env)
+        except (OSError, BOUNDED_RUNNER.BoundedSubprocessError) as exc:
             message = self._redact_text(str(exc))
             return ProcessObservation(
                 argv=argv_values,
@@ -599,16 +871,16 @@ class ArchifyAdapter:
                 stderr="",
                 stdout_sha256=_sha256_bytes(b""),
                 stderr_sha256=_sha256_bytes(b""),
+                stdout_bytes=0,
+                stderr_bytes=0,
                 stdout_truncated=False,
                 stderr_truncated=False,
                 timed_out=False,
+                termination_reason="runner_error",
                 launch_error=message,
+                stdout_decode_error=None,
                 duration_ms=round((time.monotonic() - started) * 1000),
             )
-        except BaseException:
-            if process is not None:
-                self._terminate_process_tree(process, env)
-            raise
 
     def _commands_from_help(self, text: str) -> set[str]:
         return set(re.findall(r"^\s*archify\s+([a-z][a-z-]*)\b", text, flags=re.MULTILINE))
@@ -656,11 +928,13 @@ class ArchifyAdapter:
         ]
         if (
             help_observation.launch_error
+            or help_observation.stdout_decode_error
             or help_observation.timed_out
             or help_observation.stdout_truncated
             or help_observation.stderr_truncated
             or help_observation.returncode != 0
             or doctor_observation.launch_error
+            or doctor_observation.stdout_decode_error
             or doctor_observation.timed_out
             or doctor_observation.stdout_truncated
             or doctor_observation.stderr_truncated
@@ -737,8 +1011,10 @@ class ArchifyAdapter:
             return None, "process timed out"
         if observation.stdout_truncated or observation.stderr_truncated:
             return None, "process output exceeded the bounded capture limit"
+        if observation.stdout_decode_error:
+            return None, observation.stdout_decode_error
         try:
-            receipt = json.loads(observation.stdout.strip())
+            receipt = _strict_json_loads(observation.stdout.strip())
         except (ValueError, TypeError) as exc:
             return None, f"stdout is not exactly one JSON receipt: {exc}"
         if not isinstance(receipt, dict):
@@ -888,8 +1164,14 @@ class ArchifyAdapter:
             return {"status": "CAPABILITY_UNSUPPORTED", "reason": "--repo-root is architecture-only"}
         source = Path(input_path).resolve()
         output = Path(output_path).resolve()
+        receipt_path = output.with_suffix(".receipt.json") if output.suffix else Path(f"{output}.receipt.json")
         if _paths_alias(source, output):
             return {"status": "INVOCATION_FAILED", "reason": "delivery output must not alias the source"}
+        if _paths_alias(receipt_path, source) or _paths_alias(receipt_path, output):
+            return {
+                "status": "INVOCATION_FAILED",
+                "reason": "delivery HTML, receipt sidecar, and source paths must be distinct",
+            }
         try:
             source_identity = _read_identity(source)
         except OSError as exc:
@@ -914,14 +1196,26 @@ class ArchifyAdapter:
             return {"status": "DELIVERY_FAILED", "reason": str(receipt.get("error") or "delivery failed"), "phase": phase}
         try:
             artifact_identity = _read_identity(output)
+            if receipt_path.parent != output.parent:
+                raise OSError("delivery receipt path escapes the artifact directory")
+            receipt_identity, receipt_payload, _ = _read_stable_regular_file(
+                receipt_path,
+                maximum_bytes=self.config.max_capture_bytes + 1024,
+            )
+            sidecar_receipt = _strict_json_loads(receipt_payload.decode("utf-8"))
         except OSError as exc:
             phase["status"] = "fail"
-            phase["receipt_error"] = f"delivered artifact identity could not be recomputed: {exc}"
+            phase["receipt_error"] = f"delivered artifact or receipt identity could not be recomputed: {exc}"
+            return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
+        except (UnicodeError, ValueError) as exc:
+            phase["status"] = "fail"
+            phase["receipt_error"] = f"delivery receipt sidecar is not bounded strict JSON: {exc}"
             return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
         specification = receipt.get("specification") if receipt else None
         artifact = receipt.get("artifact") if receipt else None
         validation = receipt.get("validation") if receipt else None
         output_matches = receipt and Path(str(receipt.get("output"))).resolve() == output
+        input_matches = receipt and Path(str(receipt.get("input"))).resolve() == source
         identity_matches = (
             isinstance(specification, dict)
             and specification.get("sha256") == source_identity["sha256"]
@@ -941,34 +1235,169 @@ class ArchifyAdapter:
             and validation.get("errors") == 0
             and (quality != "showcase" or validation.get("warnings") == 0)
         )
-        if not (output_matches and identity_matches and validation_ok):
+        sidecar_matches = (
+            sidecar_receipt == receipt
+            and receipt_identity["sha256"] == observation.stdout_sha256
+        )
+        if not (input_matches and output_matches and identity_matches and validation_ok and sidecar_matches):
             phase["status"] = "fail"
-            phase["receipt_error"] = "success receipt output, digest, byte count, or validation summary did not match"
+            phase["receipt_error"] = (
+                "success receipt input/output, digest, byte count, validation summary, or adjacent sidecar did not match"
+            )
             return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
         return {
             "status": "SUCCESS",
             "phase": phase,
-            "artifacts": [{"role": "diagram_html", "media_type": "text/html", **artifact_identity}],
+            "artifacts": [
+                {"role": "diagram_html", "media_type": "text/html", **artifact_identity},
+                {"role": "delivery_receipt", "media_type": "application/json", **receipt_identity},
+            ],
+            "diagnostics": [],
+        }
+
+    def export(
+        self,
+        artifact_path: str | Path,
+        svg_path: str | Path,
+        png_path: str | Path,
+        *,
+        theme: str = "dark",
+    ) -> dict[str, Any]:
+        """Export one delivered HTML through Archify's public headless export CLI."""
+
+        artifact = Path(artifact_path).resolve()
+        svg = Path(svg_path).resolve()
+        png = Path(png_path).resolve()
+        if theme not in {"light", "dark"}:
+            return {"status": "INVOCATION_FAILED", "reason": "export theme must be light or dark"}
+        if svg.suffix.casefold() != ".svg" or png.suffix.casefold() != ".png":
+            return {"status": "INVOCATION_FAILED", "reason": "export outputs must end with .svg and .png"}
+        outputs = (svg, png)
+        if _paths_alias(svg, png) or any(_paths_alias(artifact, output) for output in outputs):
+            return {"status": "INVOCATION_FAILED", "reason": "export input, SVG, and PNG paths must be distinct"}
+        for output in outputs:
+            absent, absence_error = _prove_path_absent(output)
+            if not absent:
+                return {"status": "INVOCATION_FAILED", "reason": str(absence_error)}
+        try:
+            artifact_identity = _read_identity(artifact)
+        except OSError as exc:
+            return {"status": "INVOCATION_FAILED", "reason": f"export artifact could not be read: {exc}"}
+
+        argv = [
+            *self._base_argv("export"),
+            str(artifact),
+            "--svg",
+            str(svg),
+            "--png",
+            str(png),
+            "--theme",
+            theme,
+            "--json",
+        ]
+        observation = self.run_process(argv)
+        receipt, error = self._receipt(observation, expected_command="export", expected_type=None)
+        phase = self._phase_result("export", observation, receipt, error)
+
+        def failed(status: str, reason: str) -> dict[str, Any]:
+            cleanup_ok, cleanup_detail = _cleanup_new_export_outputs(outputs)
+            if not cleanup_ok:
+                cleanup_error = f"export partial-output cleanup failed: {cleanup_detail}"
+                phase["status"] = "fail"
+                phase["receipt_error"] = cleanup_error
+                return {
+                    "status": "INVOCATION_FAILED",
+                    "reason": f"{reason}; {cleanup_error}",
+                    "phase": phase,
+                }
+            return {"status": status, "reason": reason, "phase": phase}
+
+        try:
+            artifact_unchanged = _identity_matches(artifact_identity, artifact)
+        except OSError:
+            artifact_unchanged = False
+        if not artifact_unchanged:
+            phase["status"] = "fail"
+            phase["receipt_error"] = "Archify export mutated the delivered HTML"
+            return failed("INVOCATION_FAILED", phase["receipt_error"])
+        if error:
+            return failed("INVOCATION_FAILED", error)
+        if receipt and receipt.get("ok") is False:
+            failure = receipt.get("error")
+            reason = failure.get("message") if isinstance(failure, dict) else failure
+            return failed("EXPORT_FAILED", str(reason or "export failed"))
+
+        try:
+            svg_identity, svg_payload = _read_export_output(svg, maximum_bytes=MAX_EXPORT_SVG_BYTES)
+            png_identity, png_payload = _read_export_output(png, maximum_bytes=MAX_EXPORT_PNG_BYTES)
+            _validate_standalone_svg(svg_payload)
+            _validate_png(png_payload)
+        except (OSError, ValueError) as exc:
+            phase["status"] = "fail"
+            phase["receipt_error"] = f"export output format or identity verification failed: {exc}"
+            return failed("INVOCATION_FAILED", phase["receipt_error"])
+        artifact_receipt = receipt.get("artifact") if receipt else None
+        output_receipts = receipt.get("outputs") if receipt else None
+        chrome = receipt.get("chrome") if receipt else None
+        expected_outputs = {"svg": (svg, svg_identity), "png": (png, png_identity)}
+        outputs_match = isinstance(output_receipts, dict) and set(output_receipts) == set(expected_outputs)
+        if outputs_match:
+            for name, (expected_path, expected_identity) in expected_outputs.items():
+                evidence = output_receipts.get(name)
+                if not (
+                    isinstance(evidence, dict)
+                    and Path(str(evidence.get("path"))).resolve() == expected_path
+                    and evidence.get("bytes") == expected_identity["bytes"]
+                    and evidence.get("sha256") == expected_identity["sha256"]
+                ):
+                    outputs_match = False
+                    break
+        valid_success = (
+            receipt.get("status") == "pass"
+            and receipt.get("theme") == theme
+            and receipt.get("inputUnchanged") is True
+            and isinstance(artifact_receipt, dict)
+            and Path(str(artifact_receipt.get("path"))).resolve() == artifact
+            and artifact_receipt.get("bytes") == artifact_identity["bytes"]
+            and artifact_receipt.get("sha256") == artifact_identity["sha256"]
+            and outputs_match
+            and isinstance(chrome, dict)
+            and chrome.get("status") == "available"
+        )
+        if not valid_success:
+            phase["status"] = "fail"
+            phase["receipt_error"] = "export receipt did not bind the HTML, SVG, PNG, theme, and output identities"
+            return failed("INVOCATION_FAILED", phase["receipt_error"])
+        return {
+            "status": "SUCCESS",
+            "phase": phase,
+            "artifacts": [
+                {"role": "diagram_svg", "media_type": "image/svg+xml", **svg_identity},
+                {"role": "diagram_png", "media_type": "image/png", **png_identity},
+            ],
             "diagnostics": [],
         }
 
     def visual_check(self, output_path: str | Path) -> dict[str, Any]:
         output = Path(output_path).resolve()
         try:
-            artifact_identity = _read_identity(output)
-        except OSError as exc:
-            return {"status": "INVOCATION_FAILED", "reason": f"visual-check artifact could not be read: {exc}"}
+            delivery_binding = _delivery_binding(
+                output,
+                maximum_bytes=self.config.max_capture_bytes + 1024,
+            )
+            artifact_identity = delivery_binding["artifact_identity"]
+        except (OSError, UnicodeError, ValueError) as exc:
+            return {
+                "status": "INVOCATION_FAILED",
+                "reason": f"visual-check delivery evidence could not be bound: {exc}",
+            }
         argv = [*self._base_argv("visual-check"), str(output), "--json"]
         observation = self.run_process(argv)
         receipt, error = self._receipt(observation, expected_command="visual-check", expected_type=None)
         phase = self._phase_result("visual-check", observation, receipt, error)
-        try:
-            artifact_unchanged = _identity_matches(artifact_identity, output)
-        except OSError:
-            artifact_unchanged = False
-        if not artifact_unchanged:
+        if not _binding_unchanged(delivery_binding, output):
             phase["status"] = "fail"
-            phase["receipt_error"] = "Archify visual-check mutated the delivered artifact"
+            phase["receipt_error"] = "Archify visual-check mutated or replaced delivery-bound evidence"
             return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
         if error:
             return {"status": "INVOCATION_FAILED", "reason": error, "phase": phase}
@@ -985,7 +1414,65 @@ class ArchifyAdapter:
         captures = receipt.get("captures") if receipt else None
         screenshots = captures.get("screenshots") if isinstance(captures, dict) else None
         contact_sheet = captures.get("contactSheet") if isinstance(captures, dict) else None
+        contact_evidence = captures.get("contactSheetEvidence") if isinstance(captures, dict) else None
         sidecars = receipt.get("sidecars") if receipt else None
+        objective = receipt.get("objectiveChecks") if receipt else None
+        objective_checks = objective.get("checks") if isinstance(objective, dict) else None
+        objective_ids = {
+            str(item.get("id"))
+            for item in objective_checks or []
+            if isinstance(item, dict) and item.get("status") == "pass"
+        }
+        diagnostics = receipt.get("diagnostics") if receipt else None
+        artifact_checks = receipt.get("artifactChecks") if receipt else None
+        artifact_inventory = artifact_checks.get("inventory") if isinstance(artifact_checks, dict) else None
+        inventory_specification = (
+            artifact_inventory.get("specification") if isinstance(artifact_inventory, dict) else None
+        )
+        expected_inventory = delivery_binding["inventory"]
+        semantic_rows = [
+            item
+            for item in objective_checks or []
+            if isinstance(item, dict) and item.get("id") == "semantic-inventory"
+        ]
+        semantic_observed = semantic_rows[0].get("observed") if len(semantic_rows) == 1 else None
+        valid_artifact_binding = (
+            isinstance(artifact_checks, dict)
+            and set(artifact_checks) == {"status", "source", "validation", "inventory"}
+            and artifact_checks.get("status") == "bound-pass"
+            and artifact_checks.get("source") == Path(delivery_binding["receipt_path"]).name
+            and artifact_checks.get("validation") == delivery_binding["validation_projection"]
+            and isinstance(artifact_inventory, dict)
+            and set(artifact_inventory)
+            == {
+                "diagramType",
+                "nodeCount",
+                "edgeCount",
+                "criticalLabelCount",
+                "nodeFingerprint",
+                "edgeFingerprint",
+                "specification",
+            }
+            and isinstance(artifact_inventory.get("diagramType"), str)
+            and type(artifact_inventory.get("nodeCount")) is int
+            and type(artifact_inventory.get("edgeCount")) is int
+            and type(artifact_inventory.get("criticalLabelCount")) is int
+            and artifact_inventory == expected_inventory
+            and isinstance(inventory_specification, dict)
+            and set(inventory_specification) == {"file", "bytes", "sha256"}
+            and inventory_specification.get("file") == Path(delivery_binding["source_path"]).name
+            and inventory_specification.get("bytes") == delivery_binding["source_identity"]["bytes"]
+            and inventory_specification.get("sha256") == delivery_binding["source_identity"]["sha256"]
+            and len(semantic_rows) == 1
+            and semantic_rows[0].get("status") == "pass"
+            and semantic_observed
+            == {
+                "mismatchedViewports": 0,
+                "expectedNodes": expected_inventory["nodeCount"],
+                "expectedEdges": expected_inventory["edgeCount"],
+                "expectedCriticalLabels": expected_inventory["criticalLabelCount"],
+            }
+        )
         valid_screenshots = (
             isinstance(screenshots, list)
             and bool(screenshots)
@@ -994,6 +1481,10 @@ class ArchifyAdapter:
                 isinstance(item, dict)
                 and isinstance(item.get("file"), str)
                 and bool(item.get("file"))
+                and isinstance(item.get("bytes"), int)
+                and item.get("bytes") > 0
+                and isinstance(item.get("sha256"), str)
+                and re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is not None
                 and item.get("ok") is True
                 and item.get("overflowX") is False
                 and item.get("overflowY") is False
@@ -1010,6 +1501,26 @@ class ArchifyAdapter:
             and isinstance(contact_sheet, str)
             and contact_sheet == sidecars.get("contactSheet")
         )
+        valid_objective = (
+            isinstance(objective, dict)
+            and objective.get("status") == "pass"
+            and isinstance(objective_checks, list)
+            and len(objective_checks) == len(REQUIRED_OBJECTIVE_CHECKS)
+            and objective_ids == REQUIRED_OBJECTIVE_CHECKS
+            and isinstance(diagnostics, list)
+            and diagnostics == []
+            and receipt.get("diagnosticCount") == 0
+            and receipt.get("diagnosticsTruncated") is False
+            and valid_artifact_binding
+        )
+        valid_contact_evidence = (
+            isinstance(contact_evidence, dict)
+            and contact_evidence.get("file") == contact_sheet
+            and isinstance(contact_evidence.get("bytes"), int)
+            and contact_evidence.get("bytes") > 0
+            and isinstance(contact_evidence.get("sha256"), str)
+            and re.fullmatch(r"[0-9a-f]{64}", contact_evidence["sha256"]) is not None
+        )
         valid_success = (
             receipt.get("status") == "pass"
             and receipt.get("visualReview") == "pending"
@@ -1023,12 +1534,17 @@ class ArchifyAdapter:
             and captures.get("status") == "pass"
             and valid_screenshots
             and valid_sidecars
+            and valid_objective
+            and valid_contact_evidence
         )
         if not valid_success:
             phase["status"] = "fail"
-            phase["receipt_error"] = "visual-check success receipt did not satisfy containment/capture/identity contract"
+            phase["receipt_error"] = (
+                "visual-check success receipt did not satisfy containment, objective, capture, or identity contract"
+            )
             return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
         artifacts = [{"role": "diagram_html", "media_type": "text/html", **artifact_identity}]
+        sidecar_payloads: dict[Path, bytes] = {}
         sidecar_values: list[tuple[str, str]] = []
         if isinstance(sidecars, dict):
             for role, value in sidecars.items():
@@ -1046,19 +1562,39 @@ class ArchifyAdapter:
             sidecar_values.append(("visual_contact_sheet", contact_sheet))
         seen: set[Path] = {output}
         for role, value in sidecar_values:
-            candidate = Path(value)
-            if not candidate.is_absolute():
-                candidate = output.parent / candidate
-            candidate = candidate.resolve()
+            raw_candidate = Path(value)
+            if not raw_candidate.is_absolute():
+                raw_candidate = output.parent / raw_candidate
+            try:
+                declared_sidecar = raw_candidate.lstat()
+                if not stat.S_ISREG(declared_sidecar.st_mode):
+                    raise OSError("declared sidecar is not a regular file")
+                if raw_candidate.parent.resolve() != output.parent:
+                    raise OSError("declared sidecar parent escapes the artifact directory")
+                maximum = (
+                    self.config.max_capture_bytes + 1024
+                    if raw_candidate.suffix.casefold() == ".json"
+                    else None
+                )
+                candidate_identity, candidate_payload, _ = _read_stable_regular_file(
+                    raw_candidate,
+                    maximum_bytes=maximum,
+                )
+                candidate = Path(candidate_identity["path"])
+            except (OSError, ValueError) as exc:
+                phase["status"] = "fail"
+                phase["receipt_error"] = f"visual-check sidecar is missing, unsafe, or unstable: {exc}"
+                return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
             if candidate in seen:
                 continue
-            if candidate.parent != output.parent or not candidate.is_file():
+            if candidate.parent != output.parent:
                 phase["status"] = "fail"
                 phase["receipt_error"] = "visual-check sidecar is missing or escapes the delivered artifact directory"
                 return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
             seen.add(candidate)
+            sidecar_payloads[candidate] = candidate_payload
             media_type = "application/json" if candidate.suffix.casefold() == ".json" else "text/html" if candidate.suffix.casefold() == ".html" else "image/png"
-            artifacts.append({"role": role, "media_type": media_type, **_read_identity(candidate)})
+            artifacts.append({"role": role, "media_type": media_type, **candidate_identity})
         roles = {str(item.get("role")) for item in artifacts}
         required_roles = {"visual_receipt", "visual_contactSheet"} | {
             f"visual_screenshot_{index}" for index in range(len(screenshots or []))
@@ -1067,11 +1603,37 @@ class ArchifyAdapter:
             phase["status"] = "fail"
             phase["receipt_error"] = "visual-check receipt did not bind every required sidecar and screenshot"
             return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
+        artifact_by_path = {Path(str(item["path"])).resolve(): item for item in artifacts}
+        identity_claims: list[tuple[Mapping[str, Any], Path]] = []
+        for item in screenshots or []:
+            if not isinstance(item, dict):
+                continue
+            candidate = Path(str(item.get("file")))
+            if not candidate.is_absolute():
+                candidate = output.parent / candidate
+            identity_claims.append((item, candidate.resolve()))
+        if isinstance(contact_evidence, dict):
+            candidate = Path(str(contact_evidence.get("file")))
+            if not candidate.is_absolute():
+                candidate = output.parent / candidate
+            identity_claims.append((contact_evidence, candidate.resolve()))
+        for claim, candidate in identity_claims:
+            actual = artifact_by_path.get(candidate)
+            if not (
+                isinstance(actual, dict)
+                and actual.get("bytes") == claim.get("bytes")
+                and actual.get("sha256") == claim.get("sha256")
+            ):
+                phase["status"] = "fail"
+                phase["receipt_error"] = "visual-check capture identity does not match current sidecar bytes"
+                return {"status": "INVOCATION_FAILED", "reason": phase["receipt_error"], "phase": phase}
         receipt_artifact = next(item for item in artifacts if item.get("role") == "visual_receipt")
         try:
             if int(receipt_artifact["bytes"]) > self.config.max_capture_bytes + 1024:
                 raise ValueError("receipt sidecar exceeds the bounded JSON evidence limit")
-            sidecar_receipt = json.loads(Path(str(receipt_artifact["path"])).read_text(encoding="utf-8"))
+            sidecar_receipt = _strict_json_loads(
+                sidecar_payloads[Path(str(receipt_artifact["path"]))].decode("utf-8")
+            )
         except (OSError, UnicodeError, ValueError) as exc:
             phase["status"] = "fail"
             phase["receipt_error"] = f"visual-check receipt sidecar could not be verified: {exc}"
@@ -1144,7 +1706,7 @@ class ArchifyAdapter:
             receipt_identity = _read_identity(receipt_path)
             if receipt_identity["bytes"] > self.config.max_capture_bytes + 1024:
                 raise ValueError("comparison receipt sidecar exceeds the bounded JSON evidence limit")
-            sidecar_receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            sidecar_receipt = _strict_json_loads(receipt_path.read_text(encoding="utf-8"))
         except OSError as exc:
             phase["status"] = "fail"
             phase["receipt_error"] = f"comparison artifact or sidecar identity could not be recomputed: {exc}"

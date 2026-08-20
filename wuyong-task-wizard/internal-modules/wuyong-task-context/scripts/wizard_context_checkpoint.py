@@ -1002,29 +1002,6 @@ def _verify_workflow_state(
             os.close(descriptor)
 
 
-def _snapshot_exists(
-    implementation_root: str,
-    project_slug: str,
-    task_id: str,
-) -> bool:
-    listing = snapshot_engine.list_snapshots(implementation_root, project_slug)
-    for invalid in listing.get("invalid_entries", []):
-        if isinstance(invalid, dict) and invalid.get("entry") == task_id:
-            raise CheckpointDriverError(
-                "target task snapshot is invalid; checkpoint refused"
-            )
-    matching = [
-        item
-        for item in listing.get("tasks", [])
-        if isinstance(item, dict) and item.get("task_id") == task_id
-    ]
-    if not matching:
-        return False
-    if len(matching) != 1:
-        raise CheckpointDriverError("target task snapshot inventory is ambiguous")
-    return True
-
-
 def checkpoint(
     *,
     implementation_root: str,
@@ -1131,11 +1108,6 @@ def checkpoint(
         "checkpoint_event": safe_event,
         "completion_authority": "Verification Gate",
     }
-    snapshot_exists = _snapshot_exists(
-        str(canonical_root),
-        safe_project_slug,
-        safe_task_id,
-    )
     persistence_binding = snapshot_engine.bind_managed_checkpoint(
         route,
         admission,
@@ -1148,11 +1120,7 @@ def checkpoint(
         ),
     )
 
-    if not snapshot_exists:
-        if expected_revision is not None:
-            raise CheckpointDriverError(
-                "checkpoint CAS conflict: the expected base snapshot does not exist"
-            )
+    if expected_revision is None:
         mode = "exclusive-create"
         saved = snapshot_engine.save_snapshot(
             str(canonical_root),
@@ -1163,11 +1131,7 @@ def checkpoint(
             create=True,
         )
     else:
-        if expected_revision is None or expected_digest is None:
-            raise CheckpointDriverError(
-                "checkpoint update requires the candidate base "
-                "--expected-revision and --expected-digest"
-            )
+        assert expected_digest is not None
         mode = "cas-update"
         saved = snapshot_engine.save_snapshot(
             str(canonical_root),

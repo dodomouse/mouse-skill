@@ -13,6 +13,7 @@ python3 "$module_dir/selftests/test_archify_boundary.py"
 python3 "$module_dir/selftests/test_diagram_verification.py"
 python3 "$module_dir/selftests/test_diagram_compatibility.py"
 python3 "$module_dir/selftests/test_archify_e2e_runner.py"
+python3 "$module_dir/selftests/test_agent_forward_smoke_runner.py"
 python3 "$repo_root/test/test_public_diagram_activation.py"
 
 echo "PASS wuyong-diagram-designer self-test"

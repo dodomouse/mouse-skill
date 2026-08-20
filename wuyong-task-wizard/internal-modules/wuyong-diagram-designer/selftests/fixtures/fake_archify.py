@@ -3,18 +3,37 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
 from typing import Any
 
 
-COMMANDS = ("render", "compare", "deliver", "preview", "validate", "visual-check", "guide", "doctor")
+COMMANDS = ("render", "compare", "deliver", "export", "preview", "validate", "visual-check", "guide", "doctor")
 TYPES = ("architecture", "workflow", "sequence", "dataflow", "lifecycle")
+SEMANTIC_COLLECTIONS = {
+    "architecture": "components",
+    "workflow": "nodes",
+    "sequence": "participants",
+    "dataflow": "nodes",
+    "lifecycle": "states",
+}
+RELATIONSHIP_COLLECTIONS = {
+    "architecture": "connections",
+    "workflow": "edges",
+    "sequence": "messages",
+    "dataflow": "flows",
+    "lifecycle": "transitions",
+}
+ONE_PIXEL_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
 CHECKS = (
     "single_svg",
     "finite_svg",
@@ -26,10 +45,94 @@ CHECKS = (
     "route_rhythm",
     "legend_clearance",
 )
+OBJECTIVE_CHECKS = (
+    "semantic-inventory",
+    "valid-svg",
+    "node-bounds",
+    "node-overlaps",
+    "text-clip-overflow",
+    "edge-crosses-unrelated-node",
+    "arrowheads-present",
+    "canvas-utilization",
+    "minimum-font-size",
+    "critical-labels-visible",
+)
 
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+SEMANTIC_WHITESPACE_RE = re.compile(
+    "[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
+)
+
+
+def semantic_text(value: Any, limit: int = 240) -> str:
+    normalized = SEMANTIC_WHITESPACE_RE.sub(
+        " ",
+        str(value if value is not None else ""),
+    ).strip(" ")
+    return "".join(list(normalized)[:limit])
+
+
+def semantic_fingerprint(records: list[list[str]]) -> str:
+    def encode(record: list[str]) -> str:
+        return json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    normalized = [
+        [str(value if value is not None else "") for value in record]
+        for record in records
+    ]
+    ordered = sorted(
+        normalized,
+        key=lambda record: encode(record).encode("utf-16-be", "surrogatepass"),
+    )
+    return sha256(
+        json.dumps(
+            ordered,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    )
+
+
+def bound_inventory(receipt: dict[str, Any]) -> dict[str, Any]:
+    diagram_type = str(receipt["type"])
+    source_path = Path(str(receipt["input"]))
+    source_payload = source_path.read_bytes()
+    source = json.loads(source_payload.decode("utf-8"))
+    nodes = source[SEMANTIC_COLLECTIONS[diagram_type]]
+    edges = source[RELATIONSHIP_COLLECTIONS[diagram_type]]
+    node_records = sorted(
+        [[semantic_text(item.get("id"), 120), semantic_text(item.get("label"))] for item in nodes]
+    )
+    edge_records = sorted(
+        [
+            [
+                str(index),
+                semantic_text(item.get("id"), 120) if item.get("id") is not None else "",
+                semantic_text(item.get("from"), 120),
+                semantic_text(item.get("to"), 120),
+                semantic_text(item.get("label")) if item.get("label") is not None else "",
+            ]
+            for index, item in enumerate(edges)
+        ]
+    )
+    return {
+        "diagramType": diagram_type,
+        "nodeCount": len(nodes),
+        "edgeCount": len(edges),
+        "criticalLabelCount": len(nodes) + sum(bool(semantic_text(item.get("label"))) for item in edges),
+        "nodeFingerprint": semantic_fingerprint(node_records),
+        "edgeFingerprint": semantic_fingerprint(edge_records),
+        "specification": {
+            "file": source_path.name,
+            "bytes": len(source_payload),
+            "sha256": sha256(source_payload),
+        },
+    }
 
 
 def mode_for(command: str) -> str:
@@ -99,6 +202,12 @@ def emit(payload: dict[str, Any], *, mode: str, exit_code: int) -> int:
         sys.stdout.flush()
         sys.stderr.write("E" * 65_536)
         sys.stderr.flush()
+        return exit_code
+    if mode == "invalid-utf8":
+        sys.stdout.buffer.write(b"\xff\xfeinvalid stdout\n")
+        sys.stdout.buffer.flush()
+        sys.stderr.buffer.write(b"\x80\x81invalid stderr\n")
+        sys.stderr.buffer.flush()
         return exit_code
     if mode == "invalid-json":
         print("this is not a JSON receipt")
@@ -244,12 +353,94 @@ def deliver_command(args: list[str], mode: str) -> int:
         success["artifact"]["sha256"] = "0" * 64
     elif mode == "output-mismatch":
         success["output"] = str(output_path.with_name("other.html"))
+    elif mode == "input-mismatch":
+        unrelated = input_path.with_name(f"unrelated-copy-{input_path.name}")
+        unrelated.write_bytes(source)
+        success["input"] = str(unrelated)
     elif mode == "command-mismatch":
         success["command"] = "validate"
     elif mode == "type-mismatch":
         success["type"] = "workflow" if diagram_type != "workflow" else "architecture"
     elif mode == "mutate-source":
         input_path.write_text('{"mutated":true}\n', encoding="utf-8")
+    receipt_path = (
+        output_path.with_suffix(".receipt.json")
+        if output_path.suffix
+        else Path(f"{output_path}.receipt.json")
+    )
+    sidecar = json.loads(json.dumps(success))
+    if mode == "sidecar-mismatch":
+        sidecar["output"] = str(output_path.with_name("different.html"))
+    if mode == "sidecar-not-regular":
+        receipt_path.mkdir()
+    elif mode != "missing-sidecar":
+        encoded_sidecar = json.dumps(sidecar, ensure_ascii=False) + "\n"
+        if mode == "oversized-sidecar":
+            encoded_sidecar += " " * (2 * 1024 * 1024)
+        receipt_path.write_text(encoded_sidecar, encoding="utf-8")
+    if mode == "exit-failure-success-receipt":
+        return emit(success, mode=mode, exit_code=1)
+    return emit(success, mode=mode, exit_code=0)
+
+
+def export_command(args: list[str], mode: str) -> int:
+    artifact_path = Path(args[0]).resolve()
+    svg_path = Path(option(args, "--svg", "")).resolve()
+    png_path = Path(option(args, "--png", "")).resolve()
+    theme = option(args, "--theme", "dark")
+    failed = failure("export", None, "fake export failed")
+    failed.update({"status": "fail", "stage": "export", "outputs": {}})
+    if mode == "valid-failure":
+        return emit(failed, mode=mode, exit_code=1)
+    artifact = artifact_path.read_bytes()
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"><text x="1" y="12">fake</text></svg>\n'
+    png = ONE_PIXEL_PNG
+    svg_path.parent.mkdir(parents=True, exist_ok=True)
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    if mode == "partial-output-failure":
+        svg_path.write_bytes(svg)
+        return emit(failed, mode=mode, exit_code=1)
+    if mode == "partial-pair-failure":
+        svg_path.write_bytes(svg)
+        png_path.write_bytes(png)
+        return emit(failed, mode=mode, exit_code=1)
+    if mode == "cleanup-blocked":
+        svg_path.mkdir()
+        png_path.write_bytes(png)
+        return emit(failed, mode=mode, exit_code=1)
+    if mode == "malformed-svg-root":
+        svg = b"<html><body>not svg</body></html>\n"
+    elif mode == "malformed-svg-end":
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><path/></svx>\n'
+    elif mode == "malformed-png-ihdr":
+        png = b"\x89PNG\r\n\x1a\nFAKE"
+    elif mode == "malformed-png-iend":
+        png = png[:-12]
+    svg_path.write_bytes(svg)
+    png_path.write_bytes(png)
+    success: dict[str, Any] = {
+        "schemaVersion": 1,
+        "ok": True,
+        "command": "export",
+        "status": "pass",
+        "theme": theme,
+        "artifact": {"path": str(artifact_path), "sha256": sha256(artifact), "bytes": len(artifact)},
+        "inputUnchanged": True,
+        "outputs": {
+            "svg": {"path": str(svg_path), "bytes": len(svg), "sha256": sha256(svg)},
+            "png": {"path": str(png_path), "bytes": len(png), "sha256": sha256(png)},
+        },
+        "chrome": {"status": "available", "executable": "fake-chrome"},
+        "observedTempRoot": os.environ.get("ARCHIFY_TMPDIR"),
+    }
+    if mode == "identity-mismatch":
+        success["outputs"]["png"]["sha256"] = "0" * 64
+    elif mode == "output-mismatch":
+        success["outputs"]["svg"]["path"] = str(svg_path.with_name("other.svg"))
+    elif mode == "mutate-source":
+        artifact_path.write_text("mutated by fake export\n", encoding="utf-8")
+    elif mode == "command-mismatch":
+        success["command"] = "deliver"
     if mode == "exit-failure-success-receipt":
         return emit(success, mode=mode, exit_code=1)
     return emit(success, mode=mode, exit_code=0)
@@ -265,7 +456,8 @@ def visual_sidecars(output_path: Path, receipt: dict[str, Any], mode: str) -> No
     for width, height in ((1440, 900), (2048, 1320)):
         for theme in ("light", "dark"):
             image = Path(f"{base}.{width}x{height}.{theme}.png")
-            image.write_bytes(f"fake png {width}x{height} {theme}\n".encode("ascii"))
+            image_bytes = f"fake png {width}x{height} {theme}\n".encode("ascii")
+            image.write_bytes(image_bytes)
             screenshots.append(
                 {
                     "width": width,
@@ -275,9 +467,25 @@ def visual_sidecars(output_path: Path, receipt: dict[str, Any], mode: str) -> No
                     "overflowX": False,
                     "overflowY": False,
                     "file": image.name,
+                    "bytes": len(image_bytes),
+                    "sha256": sha256(image_bytes),
                 }
             )
-    receipt["captures"] = {"status": "pass", "screenshots": screenshots, "contactSheet": contact.name}
+    contact_bytes = contact.read_bytes()
+    receipt["captures"] = {
+        "status": "pass",
+        "screenshots": screenshots,
+        "contactSheet": contact.name,
+        "contactSheetEvidence": {
+            "file": contact.name,
+            "bytes": len(contact_bytes),
+            "sha256": sha256(contact_bytes),
+        },
+    }
+    if mode == "capture-identity-mismatch":
+        receipt["captures"]["screenshots"][0]["sha256"] = "0" * 64
+    elif mode == "contact-identity-mismatch":
+        receipt["captures"]["contactSheetEvidence"]["sha256"] = "0" * 64
     receipt["sidecars"] = {"receipt": receipt_path.name, "contactSheet": contact.name}
     if mode == "missing-sidecar":
         contact.unlink()
@@ -286,10 +494,13 @@ def visual_sidecars(output_path: Path, receipt: dict[str, Any], mode: str) -> No
     sidecar_receipt = json.loads(json.dumps(receipt))
     if mode == "receipt-mismatch":
         sidecar_receipt["visualReview"] = "complete"
-    receipt_path.write_text(
-        json.dumps(sidecar_receipt, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    if mode == "visual-receipt-not-regular":
+        receipt_path.mkdir()
+    else:
+        receipt_path.write_text(
+            json.dumps(sidecar_receipt, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
 
 
 def visual_check_command(args: list[str], mode: str) -> int:
@@ -304,6 +515,14 @@ def visual_check_command(args: list[str], mode: str) -> int:
         return emit(payload, mode=mode, exit_code=2)
 
     artifact = output_path.read_bytes()
+    delivery_receipt_path = (
+        output_path.with_suffix(".receipt.json")
+        if output_path.suffix
+        else Path(f"{output_path}.receipt.json")
+    )
+    delivery_receipt = json.loads(delivery_receipt_path.read_text(encoding="utf-8"))
+    validation = delivery_receipt.get("validation", {})
+    inventory = bound_inventory(delivery_receipt)
     success: dict[str, Any] = {
         "schemaVersion": 1,
         "ok": True,
@@ -314,7 +533,68 @@ def visual_check_command(args: list[str], mode: str) -> int:
         "state": {"detail": "read", "motion": "still"},
         "chrome": {"status": "available", "executable": "fake-chrome"},
         "containment": {"status": "pass", "viewports": []},
+        "artifactChecks": {
+            "status": "bound-pass",
+            "source": delivery_receipt_path.name,
+            "validation": {
+                "checksPassed": validation.get("checksPassed", len(CHECKS)),
+                "checkCount": validation.get("checkCount", len(CHECKS)),
+                "compositionStatus": validation.get("compositionStatus", "pass"),
+            },
+            "inventory": inventory,
+        },
+        "objectiveChecks": {
+            "status": "pass",
+            "thresholds": {"minimumFontSizePx": 8, "minimumCanvasUtilization": 0.08},
+            "checks": [
+                {
+                    "id": check_id,
+                    "status": "pass",
+                    "observed": (
+                        {
+                            "mismatchedViewports": 0,
+                            "expectedNodes": inventory["nodeCount"],
+                            "expectedEdges": inventory["edgeCount"],
+                            "expectedCriticalLabels": inventory["criticalLabelCount"],
+                        }
+                        if check_id == "semantic-inventory"
+                        else {}
+                    ),
+                }
+                for check_id in OBJECTIVE_CHECKS
+            ],
+        },
+        "diagnostics": [],
+        "diagnosticCount": 0,
+        "diagnosticsTruncated": False,
     }
+    if mode == "objective-mismatch":
+        success["objectiveChecks"]["status"] = "fail"
+        success["objectiveChecks"]["checks"][0]["status"] = "fail"
+    elif mode == "artifact-checks-unavailable":
+        success["artifactChecks"] = {"status": "unavailable", "source": None}
+    elif mode == "artifact-checks-ignored":
+        success["artifactChecks"] = {
+            "status": "ignored",
+            "source": delivery_receipt_path.name,
+            "reason": "validation-envelope-unavailable",
+        }
+    elif mode == "semantic-inventory-missing":
+        success["objectiveChecks"]["checks"] = [
+            item
+            for item in success["objectiveChecks"]["checks"]
+            if item.get("id") != "semantic-inventory"
+        ]
+    elif mode == "artifact-checks-source-mismatch":
+        success["artifactChecks"]["source"] = "different.receipt.json"
+    elif mode == "artifact-checks-validation-mismatch":
+        success["artifactChecks"]["validation"]["checksPassed"] -= 1
+    elif mode == "artifact-checks-inventory-mismatch":
+        success["artifactChecks"]["inventory"]["nodeCount"] += 1
+    elif mode == "artifact-checks-fingerprint-mismatch":
+        success["artifactChecks"]["inventory"]["nodeFingerprint"] = "0" * 64
+    elif mode == "semantic-observed-mismatch":
+        success["objectiveChecks"]["checks"][0]["observed"]["expectedNodes"] += 1
     visual_sidecars(output_path, success, mode)
     if mode == "mutate-artifact":
         output_path.write_text("mutated by fake visual-check\n", encoding="utf-8")
@@ -415,6 +695,8 @@ def main() -> int:
         return validate_command(args[1:], mode)
     if command == "deliver":
         return deliver_command(args[1:], mode)
+    if command == "export":
+        return export_command(args[1:], mode)
     if command == "visual-check":
         return visual_check_command(args[1:], mode)
     if command == "compare":

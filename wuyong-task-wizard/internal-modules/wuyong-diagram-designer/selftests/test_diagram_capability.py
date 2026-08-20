@@ -87,6 +87,57 @@ class ForgedValidateArtifactAdapter(ArchifyAdapter):
         return outcome
 
 
+class ForgedTerminationAdapter(ArchifyAdapter):
+    def validate(self, diagram_type: str, input_path: str | Path, **kwargs: object) -> dict[str, object]:
+        outcome = super().validate(diagram_type, input_path, **kwargs)
+        phase = outcome.get("phase")
+        if outcome.get("status") == "SUCCESS" and isinstance(phase, dict):
+            phase["termination_reason"] = "runner_error"
+        return outcome
+
+
+class ForgedProbeObservationAdapter(ArchifyAdapter):
+    def __init__(self, config: ArchifyConfig, mutation: str) -> None:
+        super().__init__(config)
+        self.mutation = mutation
+        self.validate_calls = 0
+
+    def probe(self, **kwargs: object) -> dict[str, object]:
+        outcome = super().probe(**kwargs)
+        observations = outcome.get("observations")
+        if outcome.get("status") != "AVAILABLE" or not isinstance(observations, list):
+            return outcome
+        if self.mutation == "missing-doctor":
+            observations.pop()
+            return outcome
+        first = observations[0]
+        if not isinstance(first, dict):
+            return outcome
+        if self.mutation == "timeout":
+            first["timed_out"] = True
+        elif self.mutation == "truncated":
+            first["stdout_truncated"] = True
+        elif self.mutation == "launch-error":
+            first["launch_error"] = "forged launch failure"
+        elif self.mutation == "returncode":
+            first["returncode"] = 9
+        elif self.mutation == "termination":
+            first["termination_reason"] = "runner_error"
+        elif self.mutation == "argv":
+            first["argv"] = [*first["argv"][:-1], "--version"]
+        elif self.mutation == "bytes":
+            first["stdout_bytes"] = -1
+        elif self.mutation == "digest":
+            first["stdout_sha256"] = "not-a-sha256"
+        elif self.mutation == "identity":
+            first["stdout_bytes"] = 0
+        return outcome
+
+    def validate(self, *args: object, **kwargs: object) -> dict[str, object]:
+        self.validate_calls += 1
+        return super().validate(*args, **kwargs)
+
+
 class DiagramCapabilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -108,7 +159,18 @@ class DiagramCapabilityTests(unittest.TestCase):
     def source(self, payload: dict[str, object] | None = None, name: str = "source.json") -> Path:
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload or {"schema_version": 1}, ensure_ascii=False) + "\n", encoding="utf-8")
+        default_payload: dict[str, object] = {
+            "schema_version": 1,
+            "diagram_type": "architecture",
+            "components": [
+                {"id": "api", "label": "API"},
+                {"id": "store", "label": "Store"},
+            ],
+            "connections": [
+                {"id": "write", "from": "api", "to": "store", "label": "write"}
+            ],
+        }
+        path.write_text(json.dumps(payload or default_payload, ensure_ascii=False) + "\n", encoding="utf-8")
         return path
 
     def config(self, environment: dict[str, str] | None = None, executable: str | Path = FAKE_CLI) -> ArchifyConfig:
@@ -132,6 +194,9 @@ class DiagramCapabilityTests(unittest.TestCase):
         quality: str = "showcase",
         visual_check: str = "skip",
         artifact: Path | None = None,
+        export_svg: Path | None = None,
+        export_png: Path | None = None,
+        export_theme: str = "dark",
         patched_source: Path | None = None,
         patch: Path | None = None,
         baseline: Path | None = None,
@@ -143,6 +208,12 @@ class DiagramCapabilityTests(unittest.TestCase):
         output: dict[str, object] = {"quality": quality, "visual_check": visual_check}
         if artifact is not None:
             output["artifact_path"] = str(artifact)
+        if export_svg is not None or export_png is not None:
+            output["export"] = {
+                "svg_path": str(export_svg) if export_svg is not None else "",
+                "png_path": str(export_png) if export_png is not None else "",
+                "theme": export_theme,
+            }
         if patched_source is not None:
             output["patched_source_path"] = str(patched_source)
         return {
@@ -205,9 +276,60 @@ class DiagramCapabilityTests(unittest.TestCase):
         self.assertEqual([item["phase"] for item in result["engine_evidence"]["phases"]][-1], "validate")
         self.assert_result(result)
 
+    def test_success_with_noncompleted_process_boundary_fails_closed(self) -> None:
+        result = execute_diagram_request(
+            self.request(),
+            adapter=ForgedTerminationAdapter(self.config()),
+        )
+        self.assertEqual(result["adapter_status"], "INVOCATION_FAILED")
+        self.assertEqual(result["engine_evidence"]["status"], "fail")
+        self.assertTrue(
+            any("process boundary" in item for item in result["errors"]),
+            result["errors"],
+        )
+        self.assert_result(result)
+
+    def test_available_probe_requires_complete_successful_process_observations(self) -> None:
+        for mutation in (
+            "missing-doctor",
+            "timeout",
+            "truncated",
+            "launch-error",
+            "returncode",
+            "termination",
+            "argv",
+            "bytes",
+            "digest",
+            "identity",
+        ):
+            with self.subTest(mutation=mutation):
+                adapter = ForgedProbeObservationAdapter(self.config(), mutation)
+                result = execute_diagram_request(self.request(), adapter=adapter)
+                self.assertEqual(result["adapter_status"], "INVOCATION_FAILED")
+                self.assertEqual(result["engine_evidence"]["status"], "fail")
+                self.assertEqual(adapter.validate_calls, 0)
+                self.assertTrue(
+                    any("probe" in item.lower() for item in result["errors"]),
+                    result["errors"],
+                )
+                self.assert_result(result)
+
     def test_deliver_runs_validate_deliver_visual_in_order(self) -> None:
         log = self.root / "argv.jsonl"
-        source = self.source(name="inputs/workflow.json")
+        source = self.source(
+            {
+                "schema_version": 1,
+                "diagram_type": "workflow",
+                "nodes": [
+                    {"id": "plan", "label": "Plan"},
+                    {"id": "ship", "label": "Ship"},
+                ],
+                "edges": [
+                    {"id": "advance", "from": "plan", "to": "ship", "label": "advance"}
+                ],
+            },
+            name="inputs/workflow.json",
+        )
         artifact = self.root / "artifacts" / "workflow.html"
         request = self.request(
             operation="deliver",
@@ -220,8 +342,47 @@ class DiagramCapabilityTests(unittest.TestCase):
         self.assertEqual(result["adapter_status"], "SUCCESS")
         self.assertEqual(self.calls(log), ["--help", "doctor", "validate", "deliver", "visual-check"])
         self.assertEqual(result["engine_evidence"]["visual_review_status"], "pending")
+        delivery_receipt = next(
+            item for item in result["engine_evidence"]["artifacts"] if item["role"] == "delivery_receipt"
+        )
+        self.assertEqual(delivery_receipt["source_phase"], "deliver")
+        self.assertTrue(delivery_receipt["receipt_digest_match"])
         visual_artifacts = [item for item in result["engine_evidence"]["artifacts"] if item["source_phase"] == "visual-check"]
         self.assertTrue(any(item["role"] == "visual_receipt" and item["receipt_digest_match"] is True for item in visual_artifacts))
+        self.assert_result(result)
+
+    def test_deliver_can_export_svg_and_png_before_visual_check(self) -> None:
+        log = self.root / "export-argv.jsonl"
+        source = self.source(name="inputs/architecture.json")
+        artifact = self.root / "artifacts" / "architecture.html"
+        svg = self.root / "artifacts" / "architecture.svg"
+        png = self.root / "artifacts" / "architecture.png"
+        request = self.request(
+            operation="deliver",
+            diagram_type="architecture",
+            source=source,
+            artifact=artifact,
+            export_svg=svg,
+            export_png=png,
+            export_theme="light",
+            visual_check="required",
+        )
+        self.assertEqual([], list(self.request_validator.iter_errors(request)))
+        result = execute_diagram_request(request, config=self.config({"FAKE_ARCHIFY_ARGV_LOG": str(log)}))
+        self.assertEqual(result["adapter_status"], "SUCCESS")
+        self.assertEqual(
+            self.calls(log),
+            ["--help", "doctor", "validate", "deliver", "export", "visual-check"],
+        )
+        exported = {
+            item["role"]: item
+            for item in result["engine_evidence"]["artifacts"]
+            if item["source_phase"] == "export"
+        }
+        self.assertEqual(set(exported), {"diagram_svg", "diagram_png"})
+        self.assertTrue(all(item["receipt_digest_match"] is True for item in exported.values()))
+        self.assertEqual(Path(exported["diagram_svg"]["path"]), svg.resolve())
+        self.assertEqual(Path(exported["diagram_png"]["path"]), png.resolve())
         self.assert_result(result)
 
     def test_archify_failure_never_falls_back_after_invocation(self) -> None:
@@ -417,6 +578,20 @@ class DiagramCapabilityTests(unittest.TestCase):
         self.assertTrue(patched_artifact["receipt_digest_match"])
         self.assertEqual(patched_artifact["bytes"], patched.stat().st_size)
         self.assertEqual(patched_artifact["sha256"], hashlib.sha256(patched.read_bytes()).hexdigest())
+        deliver_phase = next(
+            item for item in result["engine_evidence"]["phases"] if item["phase"] == "deliver"
+        )
+        deliver_specification = deliver_phase["receipt"]["raw"]["specification"]
+        self.assertEqual(deliver_specification["bytes"], patched.stat().st_size)
+        self.assertEqual(
+            deliver_specification["sha256"],
+            hashlib.sha256(patched.read_bytes()).hexdigest(),
+        )
+        delivery_receipt = next(
+            item for item in result["engine_evidence"]["artifacts"] if item["role"] == "delivery_receipt"
+        )
+        self.assertEqual(delivery_receipt["source_phase"], "deliver")
+        self.assertTrue(delivery_receipt["receipt_digest_match"])
         self.assert_result(result)
 
         changed = self.root / "changed.json"
@@ -529,6 +704,38 @@ class DiagramCapabilityTests(unittest.TestCase):
         self.assertEqual(result_request_path.read_bytes(), result_request_before)
         self.assertFalse(result_path.exists())
         self.assertFalse(argv_log.exists())
+
+    def test_nonfinite_request_constants_fail_before_adapter_construction(self) -> None:
+        for label, constant in (
+            ("nan", "NaN"),
+            ("infinity", "Infinity"),
+            ("negative-infinity", "-Infinity"),
+        ):
+            with self.subTest(constant=constant):
+                request_path = self.root / f"nonfinite-request-{label}.json"
+                request_payload = self.request()
+                encoded = json.dumps(request_payload, ensure_ascii=False)
+                encoded = encoded.replace(
+                    '"request_id": "request-validate-architecture"',
+                    f'"request_id": {constant}',
+                    1,
+                )
+                request_path.write_text(encoded + "\n", encoding="utf-8")
+                stdout = io.StringIO()
+                with mock.patch.object(
+                    capability,
+                    "ArchifyAdapter",
+                    side_effect=AssertionError("adapter must not be constructed"),
+                ), contextlib.redirect_stdout(stdout):
+                    returncode = facade_main(["--request", str(request_path)])
+
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(1, returncode)
+                self.assertEqual("INVALID_REQUEST", result["adapter_status"])
+                self.assertEqual("not_run", result["engine_evidence"]["status"])
+                self.assertIn("non-finite numeric constant", " ".join(result["errors"]))
+                self.assertFalse((self.root / "engine-temp").exists())
+                self.assert_result(result)
 
     def test_required_visual_check_isolates_api_input_before_probe(self) -> None:
         output_dir = self.root / "shared-output"

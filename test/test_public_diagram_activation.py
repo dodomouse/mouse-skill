@@ -97,6 +97,147 @@ class PublicDiagramActivationTests(unittest.TestCase):
         )
         return wrapper
 
+    @staticmethod
+    def write_json(path: Path, value: object) -> None:
+        path.write_text(
+            json.dumps(value, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def installed_copy(self, label: str) -> tuple[Path, Path, Path]:
+        install_root = self.root / f"installed-{label}"
+        installed_wizard = install_root / "wuyong-task-wizard"
+        shutil.copytree(WIZARD_ROOT, installed_wizard)
+        return install_root, installed_wizard, installed_wizard / "scripts" / BRIDGE.name
+
+    def set_installed_activation_path(
+        self,
+        installed_wizard: Path,
+        field: str,
+        value: str,
+    ) -> None:
+        registry_path = installed_wizard / "internal-modules" / "registry.json"
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        diagram_record = next(
+            item
+            for item in registry["modules"]
+            if item.get("module_id") == "wuyong-diagram-designer"
+        )
+        diagram_record["activation"][field] = value
+        self.write_json(registry_path, registry)
+
+        capability_path = (
+            installed_wizard
+            / "internal-modules"
+            / "wuyong-diagram-designer"
+            / "module.capability.json"
+        )
+        capability = json.loads(capability_path.read_text(encoding="utf-8"))
+        capability["facade"][field] = value
+        self.write_json(capability_path, capability)
+
+    def install_fake_facade(
+        self,
+        install_root: Path,
+        installed_wizard: Path,
+        *,
+        marker_path: Path,
+        mode: str,
+        secret: str,
+    ) -> Path:
+        script_path = (
+            installed_wizard
+            / "internal-modules"
+            / "wuyong-diagram-designer"
+            / "scripts"
+            / "public_test_fake_facade.py"
+        )
+        script_path.write_text(
+            "import argparse\n"
+            "import json\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "parser = argparse.ArgumentParser()\n"
+            "parser.add_argument('--request', required=True)\n"
+            "parser.add_argument('--result')\n"
+            "args, _ = parser.parse_known_args()\n"
+            f"Path({str(marker_path)!r}).write_text('started\\n', encoding='utf-8')\n"
+            "request = json.loads(Path(args.request).read_text(encoding='utf-8'))\n"
+            f"mode = {mode!r}\n"
+            f"secret = {secret!r}\n"
+            "if mode == 'malformed-json':\n"
+            "    print('not-json:' + secret)\n"
+            "elif mode == 'invalid-utf8-json-string':\n"
+            "    encoded = json.dumps({'schema_version': 'wuyong-diagram-result/v1', "
+            "'request_id': request['request_id'], 'untrusted': secret + ':sentinel'}).encode('utf-8')\n"
+            "    sys.stdout.buffer.write(encoded.replace(b':sentinel', b':\\xff'))\n"
+            "elif mode == 'request-id-mismatch':\n"
+            "    print(json.dumps({'schema_version': 'wuyong-diagram-result/v1', "
+            "'request_id': 'different-request-id', 'untrusted': secret}))\n"
+            "elif mode == 'schema-invalid':\n"
+            "    print(json.dumps({'schema_version': 'wuyong-diagram-result/v1', "
+            "'request_id': request['request_id'], 'untrusted': secret}))\n"
+            "elif mode in {'nonfinite-stdout', 'nonfinite-result-file'}:\n"
+            "    from diagram_capability import _invalid_result\n"
+            "    result = _invalid_result(request, [])\n"
+            "    encoded = json.dumps(result, ensure_ascii=False)\n"
+            "    if mode == 'nonfinite-stdout':\n"
+            "        print(encoded[:-1] + ', \\\"nonfinite\\\": NaN}')\n"
+            "    else:\n"
+            "        Path(args.result).write_text(encoded[:-1] + ', \\\"nonfinite\\\": Infinity}\\n', "
+            "encoding='utf-8')\n"
+            "        print(encoded)\n"
+            "else:\n"
+            "    raise SystemExit('unsupported test mode')\n",
+            encoding="utf-8",
+        )
+        entrypoint = script_path.relative_to(install_root).as_posix()
+        self.set_installed_activation_path(installed_wizard, "entrypoint", entrypoint)
+        return script_path
+
+    def assert_pre_facade_failure_has_zero_side_effects(
+        self,
+        *,
+        bridge: Path,
+        case: Path,
+        request_path: Path,
+        cwd: Path,
+        expected_status: str,
+        expected_error_code: str,
+        expected_activated: bool,
+        facade_marker: Path,
+    ) -> dict[str, object]:
+        result_path = case / "results" / "must-not-exist-result.json"
+        temp_root = case / "must-not-exist-engine-temp"
+        archify_log = case / "must-not-exist-archify-log.jsonl"
+        archify_bin = self.archify_spy(case, archify_log)
+        completed, payload = self.run_bridge(
+            bridge,
+            user_text="Create an architecture diagram.",
+            request_path=request_path,
+            result_path=result_path,
+            temp_root=temp_root,
+            cwd=cwd,
+            log_path=archify_log,
+            archify_bin=archify_bin,
+        )
+        self.assertNotEqual(0, completed.returncode)
+        self.assertEqual(expected_status, payload.get("status"))
+        self.assertEqual(expected_error_code, payload.get("error_code"))
+        self.assertIs(payload.get("activated"), expected_activated)
+        if expected_activated:
+            self.assertIsInstance(payload.get("module"), dict)
+        else:
+            self.assertIsNone(payload.get("module"))
+        self.assertIsNone(payload.get("facade"))
+        self.assertIsNone(payload.get("diagram_result"))
+        self.assertIsNone(payload.get("result_identity"))
+        self.assertFalse(facade_marker.exists(), "Facade process unexpectedly started")
+        self.assertFalse(archify_log.exists(), "Archify unexpectedly started")
+        self.assertFalse(temp_root.exists(), "Facade temp root unexpectedly created")
+        self.assertFalse(result_path.exists(), "DiagramResult unexpectedly created")
+        return payload
+
     def request(self, case: Path, diagram_type: str) -> tuple[Path, Path]:
         inputs = case / "inputs"
         results = case / "results"
@@ -189,6 +330,7 @@ class PublicDiagramActivationTests(unittest.TestCase):
     def assert_diagram_result(self, payload: dict[str, object], diagram_type: str) -> None:
         self.assertEqual("wuyong-diagram-activation/v1", payload.get("schema_version"))
         self.assertEqual("SUCCESS", payload.get("status"))
+        self.assertIsNone(payload.get("error_code"))
         self.assertIs(payload.get("activated"), True)
         route = payload.get("route")
         self.assertIsInstance(route, dict)
@@ -209,6 +351,14 @@ class PublicDiagramActivationTests(unittest.TestCase):
             "wuyong-diagram-designer",
             Path(str(module.get("entry_path") or "")).parent.name,
         )
+        facade = payload.get("facade")
+        self.assertIsInstance(facade, dict)
+        self.assertEqual("completed", facade.get("termination_reason"))
+        self.assertIs(facade.get("timed_out"), False)
+        self.assertIs(facade.get("stdout_truncated"), False)
+        self.assertIs(facade.get("stderr_truncated"), False)
+        self.assertGreater(facade.get("stdout_bytes", 0), 0)
+        self.assertGreaterEqual(facade.get("stderr_bytes", -1), 0)
         result = payload.get("diagram_result")
         self.assertIsInstance(result, dict)
         errors = sorted(self.result_validator.iter_errors(result), key=lambda item: list(item.path))
@@ -218,6 +368,12 @@ class PublicDiagramActivationTests(unittest.TestCase):
         self.assertEqual("pass", result.get("engine_evidence", {}).get("status"))
         self.assertEqual("not_evaluated", result.get("task_verification", {}).get("status"))
         self.assertEqual(diagram_type, result.get("routing", {}).get("requested_type"))
+        self.assertEqual(result.get("request_id"), payload.get("request_id"))
+        identity = payload.get("result_identity")
+        self.assertIsInstance(identity, dict)
+        self.assertRegex(str(identity.get("id")), r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(identity.get("sha256"), str(identity.get("id"))[7:])
+        self.assertGreater(identity.get("bytes", 0), 0)
 
     def test_public_skill_progressively_points_to_the_installable_bridge(self) -> None:
         skill_text = (WIZARD_ROOT / "SKILL.md").read_text(encoding="utf-8")
@@ -301,7 +457,7 @@ class PublicDiagramActivationTests(unittest.TestCase):
                 self.assertFalse(result_path.exists())
 
     def test_negative_in_process_spy_never_loads_loader_or_starts_facade(self) -> None:
-        counters = {"route": 0, "loader": 0, "subprocess": 0}
+        counters = {"route": 0, "loader": 0, "bounded_runner": 0}
         temp_root = self.root / "spy-must-not-exist-temp"
         artifact = self.root / "spy-must-not-exist-artifact.html"
 
@@ -322,25 +478,22 @@ class PublicDiagramActivationTests(unittest.TestCase):
         def load_spy(path: Path, _: str) -> object:
             if path == BRIDGE_MODULE.ROUTE_ENGINE_PATH:
                 return RouteEngineSpy()
-            counters["loader"] += 1
-            raise AssertionError("negative route loaded the internal module loader")
+            if path == BRIDGE_MODULE.LOADER_PATH:
+                counters["loader"] += 1
+                raise AssertionError("negative route loaded the internal module loader")
+            if path == BRIDGE_MODULE.BOUNDED_RUNNER_PATH:
+                counters["bounded_runner"] += 1
+                raise AssertionError("negative route loaded the bounded process runner")
+            raise AssertionError(f"negative route loaded unexpected module: {path}")
 
-        def subprocess_spy(*_: object, **__: object) -> object:
-            counters["subprocess"] += 1
-            raise AssertionError("negative route launched the facade/Archify subprocess")
-
-        with mock.patch.object(BRIDGE_MODULE, "_load_module", side_effect=load_spy), mock.patch.object(
-            BRIDGE_MODULE.subprocess,
-            "run",
-            side_effect=subprocess_spy,
-        ):
+        with mock.patch.object(BRIDGE_MODULE, "_load_module", side_effect=load_spy):
             payload = BRIDGE_MODULE.activate_diagram(
                 user_text="Fix the API pagination bug and add tests.",
                 temp_root=str(temp_root),
             )
 
         self.assertEqual("NOT_ACTIVATED", payload.get("status"))
-        self.assertEqual({"route": 1, "loader": 0, "subprocess": 0}, counters)
+        self.assertEqual({"route": 1, "loader": 0, "bounded_runner": 0}, counters)
         self.assertFalse(temp_root.exists())
         self.assertFalse(artifact.exists())
 
@@ -371,6 +524,347 @@ class PublicDiagramActivationTests(unittest.TestCase):
         self.assertIsNone(payload.get("facade"))
         self.assertFalse(log_path.exists())
         self.assertFalse(temp_root.exists())
+
+    def test_request_schema_failures_are_zero_process_side_effects(self) -> None:
+        def remove_required(value: dict[str, object]) -> None:
+            value.pop("request_id")
+
+        def use_wrong_type(value: dict[str, object]) -> None:
+            value["request_id"] = 42
+
+        def use_unsupported_version(value: dict[str, object]) -> None:
+            value["schema_version"] = "wuyong-diagram-request/v999"
+
+        cases = (
+            ("missing-required", remove_required),
+            ("wrong-field-type", use_wrong_type),
+            ("unsupported-schema-version", use_unsupported_version),
+        )
+        for label, mutate in cases:
+            with self.subTest(case=label):
+                install_root, installed_wizard, installed_bridge = self.installed_copy(label)
+                case = self.root / f"request-schema-{label}"
+                request_path, cwd = self.request(case, "architecture")
+                facade_marker = case / "must-not-exist-facade-marker.txt"
+                self.install_fake_facade(
+                    install_root,
+                    installed_wizard,
+                    marker_path=facade_marker,
+                    mode="schema-invalid",
+                    secret="must-not-run",
+                )
+                request = json.loads(request_path.read_text(encoding="utf-8"))
+                mutate(request)
+                self.write_json(request_path, request)
+
+                payload = self.assert_pre_facade_failure_has_zero_side_effects(
+                    bridge=installed_bridge,
+                    case=case,
+                    request_path=request_path,
+                    cwd=cwd,
+                    expected_status="INVALID_REQUEST",
+                    expected_error_code="INVALID_DIAGRAM_REQUEST",
+                    expected_activated=True,
+                    facade_marker=facade_marker,
+                )
+                self.assertIsNone(payload.get("request_id"))
+
+    def test_nonfinite_request_constants_fail_before_facade(self) -> None:
+        for label, constant in (
+            ("nan", "NaN"),
+            ("infinity", "Infinity"),
+            ("negative-infinity", "-Infinity"),
+        ):
+            with self.subTest(constant=constant):
+                install_root, installed_wizard, installed_bridge = self.installed_copy(
+                    f"nonfinite-request-{label}"
+                )
+                case = self.root / f"nonfinite-request-{label}"
+                request_path, cwd = self.request(case, "architecture")
+                facade_marker = case / "must-not-exist-facade-marker.txt"
+                self.install_fake_facade(
+                    install_root,
+                    installed_wizard,
+                    marker_path=facade_marker,
+                    mode="schema-invalid",
+                    secret="must-not-run",
+                )
+                original = request_path.read_text(encoding="utf-8")
+                modified = original.replace(
+                    '"request_id": "public-architecture"',
+                    f'"request_id": {constant}',
+                    1,
+                )
+                self.assertNotEqual(original, modified)
+                request_path.write_text(modified, encoding="utf-8")
+
+                payload = self.assert_pre_facade_failure_has_zero_side_effects(
+                    bridge=installed_bridge,
+                    case=case,
+                    request_path=request_path,
+                    cwd=cwd,
+                    expected_status="INVALID_REQUEST",
+                    expected_error_code="INVALID_DIAGRAM_REQUEST",
+                    expected_activated=True,
+                    facade_marker=facade_marker,
+                )
+                self.assertIn("non-finite numeric constant", " ".join(payload.get("errors") or []))
+
+    def test_nonfinite_schema_constants_fail_before_facade(self) -> None:
+        for label, constant in (
+            ("nan", "NaN"),
+            ("infinity", "Infinity"),
+            ("negative-infinity", "-Infinity"),
+        ):
+            with self.subTest(constant=constant):
+                install_root, installed_wizard, installed_bridge = self.installed_copy(
+                    f"nonfinite-schema-{label}"
+                )
+                case = self.root / f"nonfinite-schema-{label}"
+                request_path, cwd = self.request(case, "architecture")
+                facade_marker = case / "must-not-exist-facade-marker.txt"
+                self.install_fake_facade(
+                    install_root,
+                    installed_wizard,
+                    marker_path=facade_marker,
+                    mode="schema-invalid",
+                    secret="must-not-run",
+                )
+                input_schema = (
+                    installed_wizard
+                    / "internal-modules"
+                    / "wuyong-diagram-designer"
+                    / "templates"
+                    / "diagram-request.schema.json"
+                )
+                input_schema.write_text(
+                    f'{{"type":"object","nonfinite":{constant}}}\n',
+                    encoding="utf-8",
+                )
+
+                payload = self.assert_pre_facade_failure_has_zero_side_effects(
+                    bridge=installed_bridge,
+                    case=case,
+                    request_path=request_path,
+                    cwd=cwd,
+                    expected_status="INVALID_REQUEST",
+                    expected_error_code="SCHEMA_INVALID",
+                    expected_activated=True,
+                    facade_marker=facade_marker,
+                )
+                self.assertIn("non-finite numeric constant", " ".join(payload.get("errors") or []))
+
+    def test_nonfinite_module_capability_json_is_rejected(self) -> None:
+        capability_path = self.root / "module.capability.json"
+        for label, constant in (
+            ("nan", "NaN"),
+            ("infinity", "Infinity"),
+            ("negative-infinity", "-Infinity"),
+        ):
+            with self.subTest(constant=constant):
+                capability_path.write_text(
+                    '{"facade":{"entrypoint":'
+                    + constant
+                    + ',"input_schema":"input.json","output_schema":"output.json"}}\n',
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ValueError, "non-finite numeric constant"):
+                    BRIDGE_MODULE._read_capability_facade(capability_path)
+
+    def test_registry_schema_path_failures_are_zero_process_side_effects(self) -> None:
+        outside_schema = self.root / "outside-registry-schema.json"
+        self.write_json(outside_schema, {"type": "object"})
+        cases = (
+            ("absolute-input", "input_schema", str(outside_schema.resolve()), "SCHEMA_PATH_OUT_OF_SCOPE"),
+            ("parent-output", "output_schema", "../outside-registry-schema.json", "SCHEMA_PATH_OUT_OF_SCOPE"),
+            (
+                "missing-input",
+                "input_schema",
+                (
+                    "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/"
+                    "templates/missing-diagram-request.schema.json"
+                ),
+                "SCHEMA_NOT_FOUND",
+            ),
+        )
+        for label, field, schema_path, expected_error_code in cases:
+            with self.subTest(case=label):
+                install_root, installed_wizard, installed_bridge = self.installed_copy(
+                    f"schema-path-{label}"
+                )
+                case = self.root / f"schema-path-{label}"
+                request_path, cwd = self.request(case, "architecture")
+                facade_marker = case / "must-not-exist-facade-marker.txt"
+                self.install_fake_facade(
+                    install_root,
+                    installed_wizard,
+                    marker_path=facade_marker,
+                    mode="schema-invalid",
+                    secret="must-not-run",
+                )
+                self.set_installed_activation_path(installed_wizard, field, schema_path)
+
+                self.assert_pre_facade_failure_has_zero_side_effects(
+                    bridge=installed_bridge,
+                    case=case,
+                    request_path=request_path,
+                    cwd=cwd,
+                    expected_status="MODULE_RESOLUTION_FAILED",
+                    expected_error_code=expected_error_code,
+                    expected_activated=False,
+                    facade_marker=facade_marker,
+                )
+
+    def test_schema_contract_safety_failures_are_zero_process_side_effects(self) -> None:
+        cases = (
+            ("remote-ref", "SCHEMA_REFERENCE_NOT_ALLOWED"),
+            ("oversized", "SCHEMA_TOO_LARGE"),
+        )
+        for label, expected_error_code in cases:
+            with self.subTest(case=label):
+                install_root, installed_wizard, installed_bridge = self.installed_copy(
+                    f"schema-contract-{label}"
+                )
+                case = self.root / f"schema-contract-{label}"
+                request_path, cwd = self.request(case, "architecture")
+                facade_marker = case / "must-not-exist-facade-marker.txt"
+                self.install_fake_facade(
+                    install_root,
+                    installed_wizard,
+                    marker_path=facade_marker,
+                    mode="schema-invalid",
+                    secret="must-not-run",
+                )
+                input_schema = (
+                    installed_wizard
+                    / "internal-modules"
+                    / "wuyong-diagram-designer"
+                    / "templates"
+                    / "diagram-request.schema.json"
+                )
+                if label == "remote-ref":
+                    self.write_json(
+                        input_schema,
+                        {
+                            "$schema": "https://json-schema.org/draft/2020-12/schema",
+                            "$ref": "https://untrusted.invalid/diagram-request.schema.json",
+                        },
+                    )
+                else:
+                    input_schema.write_text(
+                        '{"type":"object","description":"'
+                        + ("x" * (1024 * 1024 + 128))
+                        + '"}\n',
+                        encoding="utf-8",
+                    )
+
+                self.assert_pre_facade_failure_has_zero_side_effects(
+                    bridge=installed_bridge,
+                    case=case,
+                    request_path=request_path,
+                    cwd=cwd,
+                    expected_status="INVALID_REQUEST",
+                    expected_error_code=expected_error_code,
+                    expected_activated=True,
+                    facade_marker=facade_marker,
+                )
+
+    def test_untrusted_facade_results_fail_closed_without_payload_echo(self) -> None:
+        cases = (
+            ("malformed-json", "facade-malformed-json-secret"),
+            ("invalid-utf8-json-string", "facade-invalid-utf8-secret"),
+            ("request-id-mismatch", "facade-request-id-secret"),
+            ("schema-invalid", "facade-invalid-result-secret"),
+        )
+        for mode, secret in cases:
+            with self.subTest(case=mode):
+                install_root, installed_wizard, installed_bridge = self.installed_copy(
+                    f"facade-result-{mode}"
+                )
+                case = self.root / f"facade-result-{mode}"
+                request_path, cwd = self.request(case, "architecture")
+                result_path = case / "results" / "must-not-exist-result.json"
+                temp_root = case / "facade-temp"
+                archify_log = case / "must-not-exist-archify-log.jsonl"
+                facade_marker = case / "facade-started.txt"
+                self.install_fake_facade(
+                    install_root,
+                    installed_wizard,
+                    marker_path=facade_marker,
+                    mode=mode,
+                    secret=secret,
+                )
+                archify_bin = self.archify_spy(case, archify_log)
+
+                completed, payload = self.run_bridge(
+                    installed_bridge,
+                    user_text="Create an architecture diagram.",
+                    request_path=request_path,
+                    result_path=result_path,
+                    temp_root=temp_root,
+                    cwd=cwd,
+                    log_path=archify_log,
+                    archify_bin=archify_bin,
+                )
+                self.assertNotEqual(0, completed.returncode)
+                self.assertEqual("INVOCATION_FAILED", payload.get("status"))
+                self.assertEqual("INVALID_DIAGRAM_RESULT", payload.get("error_code"))
+                self.assertIs(payload.get("activated"), True)
+                self.assertEqual("public-architecture", payload.get("request_id"))
+                self.assertIsNone(payload.get("diagram_result"))
+                self.assertIsNone(payload.get("result_identity"))
+                self.assertTrue(facade_marker.is_file())
+                self.assertFalse(archify_log.exists())
+                self.assertFalse(result_path.exists())
+                facade = payload.get("facade")
+                self.assertIsInstance(facade, dict)
+                self.assertEqual("completed", facade.get("termination_reason"))
+                self.assertIs(facade.get("timed_out"), False)
+                self.assertGreater(facade.get("stdout_bytes", 0), 0)
+                self.assertGreaterEqual(facade.get("stderr_bytes", -1), 0)
+                self.assertNotIn(secret, completed.stdout)
+                self.assertNotIn(secret, completed.stderr)
+                self.assertNotIn(secret, json.dumps(payload, ensure_ascii=False))
+                self.assertLessEqual(max(map(len, payload.get("errors") or [""])), 512)
+
+    def test_nonfinite_facade_stdout_and_result_file_fail_closed(self) -> None:
+        for mode, result_file_expected in (
+            ("nonfinite-stdout", False),
+            ("nonfinite-result-file", True),
+        ):
+            with self.subTest(mode=mode):
+                install_root, installed_wizard, installed_bridge = self.installed_copy(mode)
+                case = self.root / mode
+                request_path, cwd = self.request(case, "architecture")
+                result_path = case / "results" / "diagram-result.json"
+                temp_root = case / "facade-temp"
+                archify_log = case / "must-not-exist-archify-log.jsonl"
+                facade_marker = case / "facade-started.txt"
+                self.install_fake_facade(
+                    install_root,
+                    installed_wizard,
+                    marker_path=facade_marker,
+                    mode=mode,
+                    secret="nonfinite-result-secret",
+                )
+                completed, payload = self.run_bridge(
+                    installed_bridge,
+                    user_text="Create an architecture diagram.",
+                    request_path=request_path,
+                    result_path=result_path,
+                    temp_root=temp_root,
+                    cwd=cwd,
+                    log_path=archify_log,
+                    archify_bin=self.archify_spy(case, archify_log),
+                )
+
+                self.assertNotEqual(0, completed.returncode)
+                self.assertEqual("INVOCATION_FAILED", payload.get("status"))
+                self.assertEqual("INVALID_DIAGRAM_RESULT", payload.get("error_code"))
+                self.assertIn("non-finite numeric constant", " ".join(payload.get("errors") or []))
+                self.assertTrue(facade_marker.is_file())
+                self.assertFalse(archify_log.exists())
+                self.assertEqual(result_file_expected, result_path.exists())
 
     def test_installed_copy_uses_only_skill_local_route_loader_and_facade(self) -> None:
         install_root = self.root / "installed-skills"

@@ -4,7 +4,7 @@
 
 它不是公开 Skill，不新增 Wizard 菜单或第二入口。普通非绘图任务不得加载本模块的 Archify 集成文档、探测 Archify、读取外部 schema 或执行 `doctor`。
 
-公共激活链的所有者是 `wuyong-task-wizard`：公开 `SKILL.md` 仅声明紧凑的按需规则；明确 diagram intent 命中后，`scripts/diagram_activation_bridge.py` 才读取小型 activation reference，使用确定性 route result 的 `optional_modules` 解析 internal module registry，并从 registry 的 `activation` 合同调用本 facade。用户无需知道或手工选择本内部 Module。否定绘图和普通任务在 route 阶段结束，保持零 facade、零 Archify probe、零 artifact。
+公共激活链的所有者是 `wuyong-task-wizard`：公开 `SKILL.md` 仅声明紧凑的按需规则；明确 diagram intent 命中后，Agent/Skill 才读取小型 activation reference、依据用户请求与可信工程资料构造 Typed IR/DiagramRequest，再调用 `scripts/diagram_activation_bridge.py`。Bridge 只接收结构化请求，使用确定性 route result 的 `optional_modules` 解析 internal module registry，并从 registry 的 `activation` 合同调用本 facade；它不读取 Markdown 或从自然语言生成 IR。用户无需知道或手工选择本内部 Module。否定绘图和普通任务在 route 阶段结束，保持零 module、零 temp、零 facade、零 Archify probe、零 artifact。
 
 ## 所有权边界
 
@@ -53,9 +53,9 @@ MouseSkill DiagramResult v1
 2. 校验 `DiagramRequest v1`，完成 type mapping、semantic-loss 与 required-capability 判断。
 3. 按配置发现 Archify：显式 executable、`ARCHIFY_BIN`、configured install、`PATH`；`ARCHIFY_ROOT` 仅用于定位独立安装，正式实现不得硬编码本机路径。
 4. fail-closed 地确认 availability、受支持版本和命令/type capability。
-5. 原生 Archify IR 作为 opaque file 交给公开 CLI。delivery 的标准事务是 `validate --json` → `deliver --json` → 按 policy 执行 `visual-check --json`。
+5. 原生 Archify IR 作为 opaque file 交给公开 CLI。delivery 的标准事务是 `validate --json` → `deliver --json` → 按 request 执行 public `export --svg/--png --json` → 按 policy 执行 `visual-check --json`；未请求 export 时不创建独立 SVG/PNG。
 6. `visual-check` required 时，artifact 目录必须与 source/baseline/patch/patched-source 及 CLI request/result 目录隔离；engine sidecar 不得覆盖输入或 facade evidence。
-7. 捕获 argv、exit code、stdout/stderr 摘要与 JSON receipt，归一化为 `DiagramResult.engine_evidence`；非零退出、无效 receipt、缺失 capability 均不得伪造 PASS。
+7. 通过统一的有界 runner 分别增量捕获 stdout/stderr；超限或 timeout 立即终止 task-owned process tree。记录 argv、exit code、observed bytes/SHA、有限 stderr 摘要、终止原因与 JSON receipt，归一化为 `DiagramResult.engine_evidence`；非零退出、无效 receipt、缺失 capability 均不得伪造 PASS。
 8. 将 artifact digest、receipt 与 diagnostics 交给 artifact/provenance 和 Verification Gate。adapter 永远只输出 `task_verification.status=not_evaluated`。
 
 Archify PASS 只证明 diagram artifact 通过 engine 检查，不证明图中业务或代码事实正确，也不自动升级为 mouse-skill task PASS。
@@ -105,4 +105,4 @@ adapters/archify_adapter.py
 
 adapter 只通过 Archify 公开 CLI 集成，不自动安装依赖、不联网、不读取凭据、不写未授权路径。在 Windows 与 POSIX 上都应以 argv list 启动进程，避免 shell quoting；临时目录和输出目录由调用方显式配置。
 
-Wave D2 的外部引擎验收已真实覆盖 `architecture|workflow|sequence|dataflow|lifecycle` 五类 deliver + visual-check、architecture compare，以及 stable-ID patch 后的 validate/deliver/visual-check。常规 fake/hermetic selftest 只验证激活、adapter 和 runner 合同，不能替代该 opt-in run；未进入矩阵的类型、headless export 和人工视觉质量仍是未验证或不支持能力。自动截图审查不拥有 task completion authority，`visualReview` 保持 `pending`。
+Wave D2 的外部引擎验收已真实覆盖 `architecture|workflow|sequence|dataflow|lifecycle` 五类 deliver + visual-check、architecture compare，以及 stable-ID patch 后的 validate/deliver/visual-check。Wave D3 把固定中型输入、public SVG/PNG export、运行时 Schema 和真实 Agent forward smoke 作为独立验收层；常规 fake/hermetic selftest 仍不能替代 opt-in 外部引擎或登录 Agent 运行。自动 objective/containment/model 检查不拥有人类或 task completion authority，`visualReview` 必须保持 `pending`，除非另有明确真实审查权威。

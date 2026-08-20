@@ -761,8 +761,87 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             self.assertNotIn("needs_user_decision", checkpoint.stdout)
             self.assertNotIn("requires_confirmation", checkpoint.stdout)
 
+            snapshot_path = Path(checkpoint_result["path"])
+            first_snapshot_bytes = snapshot_path.read_bytes()
+            advanced = workflow_orchestrator.prepare_worker_dispatch(
+                state_path,
+                expected_revision=0,
+            )
+            self.assertEqual(advanced["status"], "dispatch_ready")
+            advanced_state_sha256 = hashlib.sha256(state_path.read_bytes()).hexdigest()
+            self.assertNotEqual(advanced_state_sha256, state_sha256)
+
+            def update_command(
+                *,
+                current_state_sha256: str = advanced_state_sha256,
+                expected_revision: int = checkpoint_result["revision"],
+                expected_digest: str = checkpoint_result["digest"],
+            ) -> list[str]:
+                return [
+                    sys.executable,
+                    str(CHECKPOINT_DRIVER),
+                    "--implementation-root", str(project),
+                    "--project-slug", PROJECT_SLUG,
+                    "--route-json", json.dumps(route),
+                    "--admission-json", json.dumps(admission),
+                    "--event", "checkpoint",
+                    "--task-id", task_id,
+                    "--state-relative-path", state_relative_path,
+                    "--state-sha256", current_state_sha256,
+                    "--snapshot-json", json.dumps(detailed_snapshot("real runtime advanced")),
+                    "--expected-revision", str(expected_revision),
+                    "--expected-digest", expected_digest,
+                ]
+
+            wrong_current_state = subprocess.run(
+                update_command(current_state_sha256="0" * 64),
+                cwd=str(project),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(wrong_current_state.returncode, 3)
+            self.assertEqual(snapshot_path.read_bytes(), first_snapshot_bytes)
+
+            wrong_cas = subprocess.run(
+                update_command(expected_revision=checkpoint_result["revision"] + 1),
+                cwd=str(project),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(wrong_cas.returncode, 2)
+            self.assertIn("CAS conflict", wrong_cas.stderr)
+            self.assertEqual(snapshot_path.read_bytes(), first_snapshot_bytes)
+
+            updated = subprocess.run(
+                update_command(),
+                cwd=str(project),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(updated.returncode, 0, updated.stderr)
+            updated_result = json.loads(updated.stdout)
+            self.assertEqual(updated_result["revision"], 2)
+            self.assertEqual(updated_result["checkpoint_mode"], "cas-update")
+
             resumed = snapshot_tool.resume_snapshot(project, PROJECT_SLUG, task_id)
             self.assertEqual(resumed["status"], "ready")
+            self.assertEqual(resumed["revision"], 2)
+            self.assertEqual(
+                resumed["snapshot"]["managed_workflow"]["state_sha256"],
+                advanced_state_sha256,
+            )
             self.assertEqual(resumed["snapshot"]["managed_workflow"]["workflow_id"], workflow_id)
             self.assertEqual(resumed["snapshot"]["managed_workflow"]["run_id"], run_id)
             self.assertEqual(resumed["snapshot"]["managed_workflow"]["slice_id"], slice_id)

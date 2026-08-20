@@ -6,6 +6,8 @@ Allowed content: runtime code, schemas, templates, README, VERSION, runtime.poli
 
 Raw evidence, worker results, verifier results, logs, validation output and large JSON dumps must be written under `<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/`.
 
+Public CLI adapters use `bounded_subprocess.run_bounded_streams` for separately bounded stdout/stderr, immediate over-limit termination, finite timeout, owned process-tree cleanup and digest/count/termination evidence. Windows attaches a kill-on-close Job before the child resumes; POSIX cleanup applies to descendants that remain in the owned process group. Callers must return only a small cleaned diagnostic summary to model context.
+
 Verification has one production entry:
 
 ```bash

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Opt-in, evidence-bearing E2E matrix for the independent Archify CLI.
 
-The runner reads public examples as immutable upstream provenance and uses a
-small matrix of test-only Typed Source candidates in an isolated D-run
-workspace.  It invokes the MouseSkill Diagram Capability facade and verifies
-the public process/receipt/artifact boundary.  It never imports Archify
-internals, performs runtime IR conversion, edits the Archify repository, or
-treats automated visual-check evidence as human review.
+The runner reads SHA-pinned public examples as immutable upstream provenance
+and materializes a fixed medium-production matrix in an isolated D-run
+workspace.  A recipe may append deterministic, test-only array members to a
+public example; this is fixture construction, never a production IR converter.
+The runner invokes the MouseSkill Diagram Capability facade and verifies the
+public process/receipt/artifact boundary.  It never imports Archify internals,
+edits the Archify repository, or treats automated visual-check evidence as
+human review.
 """
 
 from __future__ import annotations
@@ -22,9 +24,12 @@ import os
 from pathlib import Path
 import platform
 import re
+import stat
 import subprocess
 import sys
+from types import MappingProxyType
 from typing import Any, Mapping, Sequence
+import xml.etree.ElementTree as ET
 
 
 RUNNER = Path(__file__).resolve()
@@ -40,9 +45,9 @@ MATRIX_SPEC = RUNNER.parent / "fixtures" / "archify_e2e_matrix.json"
 REQUEST_SCHEMA_VERSION = "wuyong-diagram-request/v1"
 PATCH_SCHEMA_VERSION = "wuyong-stable-id-patch/v1"
 PATCH_RESULT_SCHEMA_VERSION = "wuyong-stable-id-patch-result/v1"
-EVIDENCE_SCHEMA_VERSION = "wuyong-archify-e2e-evidence/v2"
-VISUAL_MANIFEST_SCHEMA_VERSION = "wuyong-archify-visual-bundle/v1"
-REVIEW_MANIFEST_SCHEMA_VERSION = "wuyong-archify-visual-review-manifest/v1"
+EVIDENCE_SCHEMA_VERSION = "wuyong-archify-e2e-evidence/v3"
+VISUAL_MANIFEST_SCHEMA_VERSION = "wuyong-archify-visual-bundle/v2"
+REVIEW_MANIFEST_SCHEMA_VERSION = "wuyong-archify-visual-review-manifest/v2"
 MAX_JSON_BYTES = 16 * 1024 * 1024
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
@@ -57,7 +62,49 @@ REQUIRED_CHECKS = {
     "route_rhythm",
     "legend_clearance",
 }
+REQUIRED_OBJECTIVE_CHECKS = {
+    "semantic-inventory",
+    "valid-svg",
+    "node-bounds",
+    "node-overlaps",
+    "text-clip-overflow",
+    "edge-crosses-unrelated-node",
+    "arrowheads-present",
+    "canvas-utilization",
+    "minimum-font-size",
+    "critical-labels-visible",
+}
 DELIVER_TYPES = {"architecture", "workflow", "sequence", "dataflow", "lifecycle"}
+SEMANTIC_COLLECTIONS = {
+    "architecture": "components",
+    "workflow": "nodes",
+    "sequence": "participants",
+    "dataflow": "nodes",
+    "lifecycle": "states",
+}
+RELATIONSHIP_COLLECTIONS = {
+    "architecture": "connections",
+    "workflow": "edges",
+    "sequence": "messages",
+    "dataflow": "flows",
+    "lifecycle": "transitions",
+}
+PRODUCTION_COMPLEXITY_FLOORS: Mapping[str, Mapping[str, int]] = MappingProxyType(
+    {
+        "architecture": MappingProxyType({"components": 12, "boundaries": 3, "connections": 15}),
+        "workflow": MappingProxyType({"nodes": 10, "lanes": 3, "edges": 12}),
+        "sequence": MappingProxyType({"participants": 5, "messages": 12}),
+        "dataflow": MappingProxyType({"nodes": 10, "stages": 4, "flows": 14}),
+        "lifecycle": MappingProxyType({"states": 8, "lanes": 3, "transitions": 10}),
+    }
+)
+ADDITION_COLLECTIONS = {
+    "architecture": "connections",
+    "workflow": "edges",
+    "sequence": "messages",
+    "dataflow": "flows",
+    "lifecycle": "transitions",
+}
 VISUAL_VIEWPORTS = {(1440, 900), (1600, 1000), (1920, 1080), (2048, 1320)}
 CAPTURE_MATRIX = {
     (1440, 900, "light"),
@@ -79,15 +126,16 @@ class CaseSpec:
     source_fixture: str
     baseline_fixture: str | None = None
     patch: Mapping[str, Any] | None = None
-    candidate: Mapping[str, Any] | None = None
+    origin_sha256: str | None = None
+    array_additions: Mapping[str, Sequence[Mapping[str, Any]]] | None = None
 
     @property
     def expected_phases(self) -> tuple[str, ...]:
         if self.operation == "deliver":
-            return ("validate", "deliver", "visual-check")
+            return ("validate", "deliver", "export", "visual-check")
         if self.operation == "compare":
             return ("compare",)
-        return ("patch", "validate", "deliver", "visual-check")
+        return ("patch", "validate", "deliver", "export", "visual-check")
 
     @property
     def primary_role(self) -> str:
@@ -109,27 +157,106 @@ class CaseLayout:
     patch: Path | None
     patched_source: Path | None
     artifact: Path
+    svg: Path
+    png: Path
     request: Path
     result: Path
 
 
 def _stable_json(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n"
+
+
+def _strict_json_loads(value: str) -> Any:
+    def reject_constant(constant: str) -> Any:
+        raise json.JSONDecodeError(
+            f"non-finite numeric constant {constant!r} is not valid RFC JSON",
+            value,
+            0,
+        )
+
+    return json.loads(value, parse_constant=reject_constant)
+
+
+SEMANTIC_WHITESPACE_RE = re.compile(
+    "[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
+)
+
+
+def _semantic_text(value: Any, limit: int = 240) -> str:
+    normalized = SEMANTIC_WHITESPACE_RE.sub(
+        " ",
+        str(value if value is not None else ""),
+    ).strip(" ")
+    return "".join(list(normalized)[:limit])
+
+
+def _semantic_fingerprint(records: Sequence[Sequence[Any]]) -> str:
+    def encode(value: Sequence[Any]) -> str:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    normalized = [
+        [str(value if value is not None else "") for value in record]
+        for record in records
+    ]
+    ordered = sorted(
+        normalized,
+        key=lambda record: encode(record).encode("utf-16-be", "surrogatepass"),
+    )
+    return _sha256_bytes(
+        json.dumps(ordered, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    )
 
 
 def _sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
+def _stat_identity(value: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (
+        value.st_mode,
+        value.st_dev,
+        value.st_ino,
+        value.st_size,
+        value.st_mtime_ns,
+    )
+
+
+def _read_stable_regular_file(
+    path: Path,
+    *,
+    maximum_bytes: int | None = None,
+) -> tuple[dict[str, Any], bytes, tuple[int, int, int, int, int]]:
+    authored = path.lstat()
+    if not stat.S_ISREG(authored.st_mode):
+        raise OSError("evidence path must be a regular file")
+    if maximum_bytes is not None and authored.st_size > maximum_bytes:
+        raise ValueError(f"evidence file exceeds the {maximum_bytes}-byte limit")
+    with path.open("rb") as stream:
+        opened_before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened_before.st_mode) or _stat_identity(opened_before) != _stat_identity(authored):
+            raise OSError("evidence path was replaced before it was opened")
+        payload = stream.read() if maximum_bytes is None else stream.read(maximum_bytes + 1)
+        opened_after = os.fstat(stream.fileno())
+    final = path.lstat()
+    if (
+        len(payload) != authored.st_size
+        or (maximum_bytes is not None and len(payload) > maximum_bytes)
+        or _stat_identity(opened_after) != _stat_identity(authored)
+        or _stat_identity(final) != _stat_identity(authored)
+    ):
+        raise OSError("evidence file changed or was replaced while it was being read")
+    identity = {
+        "path": str(path.resolve()),
+        "bytes": len(payload),
+        "sha256": _sha256_bytes(payload),
+    }
+    return identity, payload, _stat_identity(final)
+
+
 def _file_identity(path: Path) -> dict[str, Any]:
-    resolved = path.resolve()
-    digest = hashlib.sha256()
-    size = 0
-    with resolved.open("rb") as stream:
-        while chunk := stream.read(1024 * 1024):
-            size += len(chunk)
-            digest.update(chunk)
-    return {"path": str(resolved), "bytes": size, "sha256": digest.hexdigest()}
+    identity, _, _ = _read_stable_regular_file(path)
+    return identity
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -146,13 +273,8 @@ def _write_text(path: Path, value: str) -> None:
 
 def _read_json(path: Path, label: str) -> Any:
     try:
-        size = path.stat().st_size
-    except OSError as exc:
-        raise RunnerError(f"{label} is unavailable: {exc}") from exc
-    if size > MAX_JSON_BYTES:
-        raise RunnerError(f"{label} exceeds the {MAX_JSON_BYTES}-byte evidence limit")
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        _, payload, _ = _read_stable_regular_file(path, maximum_bytes=MAX_JSON_BYTES)
+        return _strict_json_loads(payload.decode("utf-8"))
     except (OSError, UnicodeError, ValueError) as exc:
         raise RunnerError(f"{label} is not readable JSON: {exc}") from exc
 
@@ -218,13 +340,16 @@ def _load_case_specs(path: Path = MATRIX_SPEC) -> tuple[CaseSpec, ...]:
             "source_fixture",
             "baseline_fixture",
             "patch",
-            "candidate",
+            "origin_sha256",
+            "array_additions",
         }
         if set(row) - allowed:
             raise RunnerError(f"E2E matrix case {index} contains unknown fields")
         required = ("case_id", "operation", "diagram_type", "source_fixture")
         if not all(isinstance(row.get(key), str) and row[key] for key in required):
             raise RunnerError(f"E2E matrix case {index} has incomplete identity fields")
+        if "array_additions" in row and not isinstance(row.get("array_additions"), dict):
+            raise RunnerError(f"E2E matrix case {index} array_additions must be an object")
         specs.append(
             CaseSpec(
                 case_id=row["case_id"],
@@ -233,7 +358,10 @@ def _load_case_specs(path: Path = MATRIX_SPEC) -> tuple[CaseSpec, ...]:
                 source_fixture=row["source_fixture"],
                 baseline_fixture=row.get("baseline_fixture"),
                 patch=row.get("patch") if isinstance(row.get("patch"), dict) else None,
-                candidate=row.get("candidate") if isinstance(row.get("candidate"), dict) else None,
+                origin_sha256=row.get("origin_sha256"),
+                array_additions=(
+                    row.get("array_additions") if isinstance(row.get("array_additions"), dict) else None
+                ),
             )
         )
     ids = [item.case_id for item in specs]
@@ -244,21 +372,26 @@ def _load_case_specs(path: Path = MATRIX_SPEC) -> tuple[CaseSpec, ...]:
     patch = [item for item in specs if item.operation == "patch"]
     if deliver != DELIVER_TYPES:
         raise RunnerError("E2E matrix must deliver architecture, workflow, sequence, dataflow, and lifecycle")
-    candidate_types = {item.diagram_type for item in specs if item.candidate is not None}
-    if candidate_types != {"workflow", "sequence", "dataflow", "lifecycle"}:
-        raise RunnerError("E2E matrix must declare test-only candidates for four non-architecture delivery types")
     for item in specs:
-        if item.candidate is None:
+        if item.operation != "deliver":
+            if item.origin_sha256 is not None or item.array_additions is not None:
+                raise RunnerError(f"E2E matrix {item.case_id} may not alter compare or patch fixture semantics")
             continue
-        candidate_meta = item.candidate.get("meta") if isinstance(item.candidate, dict) else None
-        if (
-            item.operation != "deliver"
-            or item.candidate.get("schema_version") != 1
-            or item.candidate.get("diagram_type") != item.diagram_type
-            or not isinstance(candidate_meta, dict)
-            or candidate_meta.get("quality_profile") != "showcase"
-        ):
-            raise RunnerError(f"E2E matrix candidate for {item.case_id} is not fixed showcase Typed Source v1")
+        if not isinstance(item.origin_sha256, str) or SHA256_RE.fullmatch(item.origin_sha256) is None:
+            raise RunnerError(f"E2E matrix {item.case_id} must pin a lowercase public origin SHA-256")
+        additions = item.array_additions or {}
+        expected_collection = ADDITION_COLLECTIONS[item.diagram_type]
+        if set(additions) - {expected_collection}:
+            raise RunnerError(
+                f"E2E matrix {item.case_id} may append only the {expected_collection} test fixture array"
+            )
+        for collection, rows_to_add in additions.items():
+            if not isinstance(rows_to_add, list) or not rows_to_add or not all(
+                isinstance(row_to_add, dict) for row_to_add in rows_to_add
+            ):
+                raise RunnerError(
+                    f"E2E matrix {item.case_id} {collection} additions must be a non-empty object array"
+                )
     if len(compare) != 1 or compare[0].diagram_type != "architecture" or not compare[0].baseline_fixture:
         raise RunnerError("E2E matrix must contain one architecture compare case")
     if len(patch) != 1 or patch[0].diagram_type != "architecture" or not patch[0].patch:
@@ -377,6 +510,8 @@ def _create_layout(spec: CaseSpec, run_dir: Path, run_temp: Path) -> CaseLayout:
         patch=patch_path,
         patched_source=patched,
         artifact=directories["artifact"] / artifact_name,
+        svg=directories["artifact"] / artifact_name.replace(".html", ".svg"),
+        png=directories["artifact"] / artifact_name.replace(".html", ".png"),
         request=directories["request"] / "diagram-request.json",
         result=directories["result"] / "diagram-result.json",
     )
@@ -388,7 +523,8 @@ def _materialize_fixture(
     destination: Path,
     diagram_type: str,
     quality: str,
-    candidate_override: Mapping[str, Any] | None = None,
+    expected_origin_sha256: str | None = None,
+    array_additions: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     if Path(fixture_name).name != fixture_name:
         raise RunnerError(f"public fixture name is not a basename: {fixture_name}")
@@ -396,17 +532,22 @@ def _materialize_fixture(
     if origin.parent != fixtures_root.resolve() or not origin.is_file() or origin.is_symlink():
         raise RunnerError(f"public Archify fixture is missing or unsafe: {fixture_name}")
     origin_identity = _file_identity(origin)
+    if expected_origin_sha256 is not None and origin_identity["sha256"] != expected_origin_sha256:
+        raise RunnerError(
+            f"public Archify fixture {fixture_name} SHA-256 drifted: "
+            f"expected {expected_origin_sha256}, got {origin_identity['sha256']}"
+        )
     value = _read_json(origin, f"public Archify fixture {fixture_name}")
     if not isinstance(value, dict) or value.get("schema_version") != 1 or value.get("diagram_type") != diagram_type:
         raise RunnerError(f"public Archify fixture {fixture_name} is not {diagram_type} Typed Source v1")
-    source_value: Any = candidate_override if candidate_override is not None else value
-    if (
-        not isinstance(source_value, dict)
-        or source_value.get("schema_version") != 1
-        or source_value.get("diagram_type") != diagram_type
-    ):
-        raise RunnerError(f"test-only candidate for {fixture_name} is not {diagram_type} Typed Source v1")
-    candidate = json.loads(json.dumps(source_value))
+    candidate = _strict_json_loads(json.dumps(value, allow_nan=False))
+    for collection, additions in (array_additions or {}).items():
+        target = candidate.get(collection)
+        if not isinstance(target, list) or not isinstance(additions, list) or not additions or not all(
+            isinstance(addition, dict) for addition in additions
+        ):
+            raise RunnerError(f"test-only {collection} additions for {fixture_name} are not appendable objects")
+        target.extend(_strict_json_loads(json.dumps(additions, allow_nan=False)))
     meta = candidate.get("meta")
     if not isinstance(meta, dict):
         meta = {}
@@ -414,6 +555,28 @@ def _materialize_fixture(
     meta["quality_profile"] = quality
     _write_json(destination, candidate)
     return origin_identity, _file_identity(destination), candidate
+
+
+def _enforce_production_complexity(diagram_type: str, value: Mapping[str, Any]) -> dict[str, Any]:
+    floors = PRODUCTION_COMPLEXITY_FLOORS.get(diagram_type)
+    if floors is None:
+        raise RunnerError(f"no production complexity floor is defined for {diagram_type}")
+    counts: dict[str, int] = {}
+    failures: list[str] = []
+    for collection, minimum in floors.items():
+        rows = value.get(collection)
+        count = len(rows) if isinstance(rows, list) else 0
+        counts[collection] = count
+        if count < minimum:
+            failures.append(f"{collection}={count} (minimum {minimum})")
+    if failures:
+        raise RunnerError(f"{diagram_type} fixture is below the frozen production floor: {', '.join(failures)}")
+    return {
+        "profile": "medium_production",
+        "status": "pass",
+        "counts": counts,
+        "floors": dict(floors),
+    }
 
 
 def _build_request(spec: CaseSpec, layout: CaseLayout, quality: str) -> dict[str, Any]:
@@ -437,6 +600,12 @@ def _build_request(spec: CaseSpec, layout: CaseLayout, quality: str) -> dict[str
     if spec.operation == "compare":
         assert layout.baseline is not None
         request["baseline"] = {"format": "archify_typed_ir", "path": str(layout.baseline.resolve())}
+    else:
+        request["output"]["export"] = {
+            "svg_path": str(layout.svg.resolve()),
+            "png_path": str(layout.png.resolve()),
+            "theme": "dark",
+        }
     if spec.operation == "patch":
         assert layout.patch is not None and layout.patched_source is not None
         request["patch"] = {"format": PATCH_SCHEMA_VERSION, "path": str(layout.patch.resolve())}
@@ -590,6 +759,18 @@ def _expected_phase_argv(spec: CaseSpec, layout: CaseLayout, quality: str, phase
         ]
     if phase == "visual-check":
         return ["visual-check", str(layout.artifact.resolve()), "--json"]
+    if phase == "export":
+        return [
+            "export",
+            str(layout.artifact.resolve()),
+            "--svg",
+            str(layout.svg.resolve()),
+            "--png",
+            str(layout.png.resolve()),
+            "--theme",
+            "dark",
+            "--json",
+        ]
     return []
 
 
@@ -601,7 +782,7 @@ def _verify_phases(
     checks: list[dict[str, Any]],
     errors: list[str],
 ) -> dict[str, Mapping[str, Any]]:
-    operational_names = {"patch", "validate", "deliver", "compare", "visual-check"}
+    operational_names = {"patch", "validate", "deliver", "export", "compare", "visual-check"}
     phases_list = [
         phase
         for phase in _sequence(_mapping(result.get("engine_evidence")).get("phases"))
@@ -616,13 +797,19 @@ def _verify_phases(
         receipt = _mapping(phase.get("receipt"))
         stdout_sha256 = phase.get("stdout_sha256")
         receipt_schema: Any = PATCH_RESULT_SCHEMA_VERSION if name == "patch" else 1
+        expected_termination = "not_applicable" if name == "patch" else "completed"
         common_ok = (
             phase.get("status") == "pass"
             and phase.get("returncode") == 0
             and phase.get("timed_out") is False
             and phase.get("stdout_truncated") is False
             and phase.get("stderr_truncated") is False
+            and phase.get("termination_reason") == expected_termination
             and phase.get("launch_error") is None
+            and isinstance(phase.get("stdout_bytes"), int)
+            and phase.get("stdout_bytes") >= 0
+            and isinstance(phase.get("stderr_bytes"), int)
+            and phase.get("stderr_bytes") >= 0
             and isinstance(stdout_sha256, str)
             and SHA256_RE.fullmatch(stdout_sha256) is not None
             and receipt.get("parse_status") == "valid"
@@ -797,7 +984,7 @@ def _patch_oracle(
     assert layout.patch is not None and layout.patched_source is not None
     original = _read_json(layout.source, "patch source")
     patched = _read_json(layout.patched_source, "patched Typed Source")
-    expected = json.loads(json.dumps(original))
+    expected = _strict_json_loads(json.dumps(original, allow_nan=False))
     components = expected.get("components") if isinstance(expected, dict) else None
     matches = [item for item in components or [] if isinstance(item, dict) and item.get("id") == "cache"]
     exact_target = len(matches) == 1
@@ -841,6 +1028,93 @@ def _declared_path(value: Any, parent: Path) -> Path | None:
     return candidate.resolve() if candidate.is_absolute() else (parent / candidate).resolve()
 
 
+def _verify_export_receipt(
+    layout: CaseLayout,
+    primary: Mapping[str, Any],
+    roles: Mapping[str, Mapping[str, Any]],
+    phase: Mapping[str, Any],
+    artifact_payloads: Mapping[Path, bytes],
+    checks: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    raw = _mapping(_mapping(phase.get("receipt")).get("raw"))
+    artifact = _mapping(raw.get("artifact"))
+    outputs = _mapping(raw.get("outputs"))
+    svg = _mapping(outputs.get("svg"))
+    png = _mapping(outputs.get("png"))
+    svg_artifact = roles.get("diagram_svg", {})
+    png_artifact = roles.get("diagram_png", {})
+    contract_ok = (
+        raw.get("schemaVersion") == 1
+        and raw.get("ok") is True
+        and raw.get("command") == "export"
+        and raw.get("status") == "pass"
+        and raw.get("theme") == "dark"
+        and raw.get("inputUnchanged") is True
+        and Path(str(artifact.get("path", ""))).resolve() == layout.artifact.resolve()
+        and artifact.get("bytes") == primary.get("bytes")
+        and artifact.get("sha256") == primary.get("sha256")
+        and Path(str(svg.get("path", ""))).resolve() == layout.svg.resolve()
+        and svg.get("bytes") == svg_artifact.get("bytes")
+        and svg.get("sha256") == svg_artifact.get("sha256")
+        and Path(str(png.get("path", ""))).resolve() == layout.png.resolve()
+        and png.get("bytes") == png_artifact.get("bytes")
+        and png.get("sha256") == png_artifact.get("sha256")
+    )
+    _check(checks, errors, "export.contract", contract_ok, "export receipt does not bind HTML/SVG/PNG identities")
+    try:
+        svg_root = ET.fromstring(artifact_payloads[layout.svg.resolve()])
+        svg_valid = svg_root.tag in {"svg", "{http://www.w3.org/2000/svg}svg"}
+    except (KeyError, ET.ParseError):
+        svg_valid = False
+    try:
+        png_valid = artifact_payloads[layout.png.resolve()].startswith(b"\x89PNG\r\n\x1a\n")
+    except KeyError:
+        png_valid = False
+    _check(checks, errors, "export.svg_valid", svg_valid, "exported SVG is not well-formed SVG")
+    _check(checks, errors, "export.png_valid", png_valid, "exported PNG has no valid PNG signature")
+
+
+def _verify_final_artifact_snapshot(
+    layout: CaseLayout,
+    initial: Mapping[Path, tuple[dict[str, Any], tuple[int, int, int, int, int]]],
+    checks: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    final: dict[Path, tuple[dict[str, Any], tuple[int, int, int, int, int]]] = {}
+    safe = True
+    try:
+        entries = list(layout.artifact_dir.iterdir())
+    except OSError:
+        entries = []
+        safe = False
+    for entry in entries:
+        try:
+            identity, _, stat_identity = _read_stable_regular_file(entry)
+            final[Path(identity["path"])] = (identity, stat_identity)
+        except (OSError, ValueError):
+            safe = False
+    expected = {
+        path: snapshot
+        for path, snapshot in initial.items()
+        if path.parent == layout.artifact_dir.resolve()
+    }
+    _check(
+        checks,
+        errors,
+        "artifact.final_snapshot_regular",
+        safe,
+        "final artifact directory contains an unsafe or unstable entry",
+    )
+    _check(
+        checks,
+        errors,
+        "artifact.final_snapshot_identity",
+        final == expected,
+        "artifact directory identity changed after an oracle consumed its initial stable payload",
+    )
+
+
 def _verify_artifacts(
     spec: CaseSpec,
     layout: CaseLayout,
@@ -849,9 +1123,16 @@ def _verify_artifacts(
     quality: str,
     checks: list[dict[str, Any]],
     errors: list[str],
-) -> tuple[list[dict[str, Any]], dict[str, Mapping[str, Any]]]:
+) -> tuple[
+    list[dict[str, Any]],
+    dict[str, Mapping[str, Any]],
+    dict[Path, bytes],
+    dict[Path, tuple[dict[str, Any], tuple[int, int, int, int, int]]],
+]:
     values = [item for item in _sequence(_mapping(result.get("engine_evidence")).get("artifacts")) if isinstance(item, dict)]
     expected_roles = {spec.primary_role}
+    if spec.operation != "compare":
+        expected_roles.update({"delivery_receipt", "diagram_svg", "diagram_png"})
     if spec.operation != "compare":
         expected_roles.update({"visual_receipt", "visual_contactSheet"})
         expected_roles.update(f"visual_screenshot_{index}" for index in range(4))
@@ -868,14 +1149,26 @@ def _verify_artifacts(
         f"expected exact artifact roles {sorted(expected_roles)}, got {sorted(roles)}",
     )
     recomputed: list[dict[str, Any]] = []
+    artifact_snapshots: dict[Path, tuple[dict[str, Any], tuple[int, int, int, int, int]]] = {}
+    artifact_payloads: dict[Path, bytes] = {}
     seen: set[Path] = set()
     for index, item in enumerate(values):
         path_value = item.get("path")
-        path = Path(path_value).resolve() if isinstance(path_value, str) and path_value else None
+        raw_path = Path(path_value) if isinstance(path_value, str) and path_value else None
+        path: Path | None = None
         role = str(item.get("role") or "")
-        exists = path is not None and path.is_file() and not path.is_symlink()
+        exists = False
+        identity: dict[str, Any] | None = None
+        stat_identity: tuple[int, int, int, int, int] | None = None
+        if raw_path is not None and raw_path.is_absolute():
+            try:
+                identity, payload, stat_identity = _read_stable_regular_file(raw_path)
+                path = Path(identity["path"])
+                exists = True
+            except (OSError, ValueError):
+                exists = False
         _check(checks, errors, f"artifact.{index}.exists", exists, f"artifact is missing or unsafe: {path_value}")
-        if path is None:
+        if path is None or not exists:
             continue
         expected_parent = layout.patched_dir if role == "patched_source" else layout.artifact_dir
         _check(
@@ -889,9 +1182,11 @@ def _verify_artifacts(
         seen.add(path)
         if not exists:
             continue
-        identity = _file_identity(path)
-        identity.update({"role": role, "source_phase": item.get("source_phase")})
-        recomputed.append(identity)
+        assert identity is not None and stat_identity is not None
+        artifact_snapshots[path] = (identity, stat_identity)
+        artifact_payloads[path] = payload
+        normalized_identity = {**identity, "role": role, "source_phase": item.get("source_phase")}
+        recomputed.append(normalized_identity)
         _check(
             checks,
             errors,
@@ -899,7 +1194,23 @@ def _verify_artifacts(
             identity["bytes"] == item.get("bytes") and identity["sha256"] == item.get("sha256"),
             f"normalized identity differs from bytes on disk: {path}",
         )
-    on_disk = {path.resolve() for path in layout.artifact_dir.iterdir() if path.is_file()}
+    directory_entries = list(layout.artifact_dir.iterdir())
+    directory_snapshots: dict[Path, tuple[dict[str, Any], tuple[int, int, int, int, int]]] = {}
+    directory_entries_safe = True
+    for entry in directory_entries:
+        try:
+            identity, _, stat_identity = _read_stable_regular_file(entry)
+            directory_snapshots[Path(identity["path"])] = (identity, stat_identity)
+        except (OSError, ValueError):
+            directory_entries_safe = False
+    _check(
+        checks,
+        errors,
+        "artifact.directory_entries_regular",
+        directory_entries_safe,
+        "artifact directory contains a symlink, directory, or non-regular entry",
+    )
+    on_disk = set(directory_snapshots)
     normalized_engine = {
         Path(str(item.get("path"))).resolve()
         for item in values
@@ -912,6 +1223,18 @@ def _verify_artifacts(
         on_disk == normalized_engine,
         "artifact directory contains missing or unnormalized files",
     )
+    artifact_directory_snapshots = {
+        path: snapshot
+        for path, snapshot in artifact_snapshots.items()
+        if path.parent == layout.artifact_dir.resolve()
+    }
+    _check(
+        checks,
+        errors,
+        "artifact.directory_inventory_identity",
+        directory_snapshots == artifact_directory_snapshots,
+        "artifact directory entries changed between normalized identity and exact inventory reads",
+    )
     primary = roles.get(spec.primary_role, {})
     primary_ok = (
         Path(str(primary.get("path", ""))).resolve() == layout.artifact.resolve()
@@ -919,22 +1242,77 @@ def _verify_artifacts(
         and primary.get("receipt_digest_match") is True
     )
     _check(checks, errors, "artifact.primary", primary_ok, "primary HTML is not receipt-bound to the requested path")
+    if spec.operation != "compare":
+        exported_ok = (
+            Path(str(roles.get("diagram_svg", {}).get("path", ""))).resolve() == layout.svg.resolve()
+            and roles.get("diagram_svg", {}).get("source_phase") == "export"
+            and roles.get("diagram_svg", {}).get("receipt_digest_match") is True
+            and Path(str(roles.get("diagram_png", {}).get("path", ""))).resolve() == layout.png.resolve()
+            and roles.get("diagram_png", {}).get("source_phase") == "export"
+            and roles.get("diagram_png", {}).get("receipt_digest_match") is True
+        )
+        _check(
+            checks,
+            errors,
+            "artifact.exports",
+            exported_ok,
+            "SVG/PNG exports are not receipt-bound to requested paths",
+        )
+        _verify_export_receipt(
+            layout,
+            primary,
+            roles,
+            phases.get("export", {}),
+            artifact_payloads,
+            checks,
+            errors,
+        )
     if spec.operation in {"deliver", "patch"}:
         source = layout.patched_source if spec.operation == "patch" else layout.source
         assert source is not None
         _verify_validate_receipt(spec, source, quality, phases.get("validate", {}), checks, errors)
         _verify_deliver_receipt(spec, source, layout, quality, phases.get("deliver", {}), primary, checks, errors)
+        deliver_raw = _mapping(_mapping(phases.get("deliver", {}).get("receipt")).get("raw"))
+        delivery_sidecar = roles.get("delivery_receipt", {})
+        delivery_sidecar_raw_path = Path(str(delivery_sidecar.get("path", "")))
+        delivery_sidecar_path = delivery_sidecar_raw_path.resolve()
+        try:
+            delivery_sidecar_value = _strict_json_loads(
+                artifact_payloads[delivery_sidecar_path].decode("utf-8")
+            )
+        except (KeyError, UnicodeError, ValueError):
+            delivery_sidecar_value = None
+        delivery_sidecar_ok = (
+            delivery_sidecar_path in artifact_payloads
+            and delivery_sidecar_path == layout.artifact.with_suffix(".receipt.json").resolve()
+            and delivery_sidecar.get("source_phase") == "deliver"
+            and delivery_sidecar.get("receipt_digest_match") is True
+            and delivery_sidecar_value == deliver_raw
+            and delivery_sidecar.get("sha256") == phases.get("deliver", {}).get("stdout_sha256")
+        )
+        _check(
+            checks,
+            errors,
+            "artifact.delivery_sidecar",
+            delivery_sidecar_ok,
+            "delivery receipt is not adjacent, regular, and stdout-bound",
+        )
     else:
         compare_raw = _mapping(_mapping(phases.get("compare", {}).get("receipt")).get("raw"))
         _compare_oracle(compare_raw, layout, primary, checks, errors)
         sidecar = roles.get("architecture_delta_receipt", {})
-        sidecar_path = Path(str(sidecar.get("path", ""))).resolve()
+        sidecar_raw_path = Path(str(sidecar.get("path", "")))
+        sidecar_path = sidecar_raw_path.resolve()
+        try:
+            sidecar_value = _strict_json_loads(artifact_payloads[sidecar_path].decode("utf-8"))
+        except (KeyError, UnicodeError, ValueError):
+            sidecar_value = None
         sidecar_ok = (
-            sidecar_path == layout.artifact.with_suffix(".receipt.json").resolve()
+            sidecar_path in artifact_payloads
+            and sidecar_path == layout.artifact.with_suffix(".receipt.json").resolve()
             and sidecar.get("source_phase") == "compare"
             and sidecar.get("receipt_digest_match") is True
-            and sidecar_path.is_file()
-            and _read_json(sidecar_path, "architecture compare receipt") == compare_raw
+            and sidecar_value == compare_raw
             and sidecar.get("sha256") == phases.get("compare", {}).get("stdout_sha256")
         )
         _check(checks, errors, "artifact.compare_sidecar", sidecar_ok, "compare sidecar is not adjacent and stdout-bound")
@@ -947,7 +1325,8 @@ def _verify_artifacts(
         )
         _check(checks, errors, "artifact.patched_source", patched_ok, "patched source artifact is not patch-receipt-bound")
         _patch_oracle(layout, phases.get("patch", {}), checks, errors)
-    return recomputed, roles
+    _verify_final_artifact_snapshot(layout, artifact_snapshots, checks, errors)
+    return recomputed, roles, artifact_payloads, artifact_snapshots
 
 
 def _verify_visual(
@@ -957,12 +1336,135 @@ def _verify_visual(
     visual_phase: Mapping[str, Any],
     checks: list[dict[str, Any]],
     errors: list[str],
+    artifact_payloads: Mapping[Path, bytes],
+    artifact_snapshots: Mapping[Path, tuple[dict[str, Any], tuple[int, int, int, int, int]]],
 ) -> dict[str, Any]:
     raw = _mapping(_mapping(visual_phase.get("receipt")).get("raw"))
     artifact = _mapping(raw.get("artifact"))
     containment = _mapping(raw.get("containment"))
     captures = _mapping(raw.get("captures"))
     sidecars = _mapping(raw.get("sidecars"))
+    objective = _mapping(raw.get("objectiveChecks"))
+    objective_rows = _sequence(objective.get("checks"))
+    objective_ids = {
+        str(item.get("id"))
+        for item in objective_rows
+        if isinstance(item, dict) and item.get("status") == "pass"
+    }
+    required_objective_ids = REQUIRED_OBJECTIVE_CHECKS
+    delivery_sidecar = roles.get("delivery_receipt", {})
+    delivery_raw: Mapping[str, Any] = {}
+    source: Mapping[str, Any] = {}
+    source_identity: dict[str, Any] = {}
+    source_stat: tuple[int, int, int, int, int] | None = None
+    try:
+        delivery_path = Path(str(delivery_sidecar.get("path", "")))
+        delivery_raw = _mapping(
+            _strict_json_loads(artifact_payloads[delivery_path.resolve()].decode("utf-8"))
+        )
+        source_path = Path(str(delivery_raw.get("input", "")))
+        source_identity, source_payload, source_stat = _read_stable_regular_file(
+            source_path,
+            maximum_bytes=MAX_JSON_BYTES,
+        )
+        source = _mapping(_strict_json_loads(source_payload.decode("utf-8")))
+    except (KeyError, OSError, UnicodeError, ValueError):
+        delivery_path = Path("")
+        source_path = Path("")
+    diagram_type = delivery_raw.get("type")
+    nodes = source.get(SEMANTIC_COLLECTIONS.get(str(diagram_type), ""))
+    edges = source.get(RELATIONSHIP_COLLECTIONS.get(str(diagram_type), ""))
+    expected_inventory = {
+        "diagramType": diagram_type,
+        "nodeCount": len(nodes) if isinstance(nodes, list) else None,
+        "edgeCount": len(edges) if isinstance(edges, list) else None,
+        "criticalLabelCount": (
+            len(nodes)
+            + sum(bool(_semantic_text(item.get("label"))) for item in edges if isinstance(item, dict))
+            if isinstance(nodes, list) and isinstance(edges, list)
+            else None
+        ),
+        "nodeFingerprint": (
+            _semantic_fingerprint(
+                [
+                    [_semantic_text(item.get("id"), 120), _semantic_text(item.get("label"))]
+                    for item in nodes
+                    if isinstance(item, dict)
+                ]
+            )
+            if isinstance(nodes, list)
+            else None
+        ),
+        "edgeFingerprint": (
+            _semantic_fingerprint(
+                [
+                    [
+                        str(index),
+                        _semantic_text(item.get("id"), 120) if item.get("id") is not None else "",
+                        _semantic_text(item.get("from"), 120),
+                        _semantic_text(item.get("to"), 120),
+                        _semantic_text(item.get("label")) if item.get("label") is not None else "",
+                    ]
+                    for index, item in enumerate(edges)
+                    if isinstance(item, dict)
+                ]
+            )
+            if isinstance(edges, list)
+            else None
+        ),
+        "specification": {
+            "file": source_path.name,
+            "bytes": source_identity.get("bytes"),
+            "sha256": source_identity.get("sha256"),
+        },
+    }
+    delivery_validation = _mapping(delivery_raw.get("validation"))
+    expected_validation = {
+        "checksPassed": delivery_validation.get("checksPassed"),
+        "checkCount": delivery_validation.get("checkCount"),
+        "compositionStatus": delivery_validation.get("compositionStatus"),
+    }
+    artifact_checks = _mapping(raw.get("artifactChecks"))
+    inventory = _mapping(artifact_checks.get("inventory"))
+    inventory_specification = _mapping(inventory.get("specification"))
+    semantic_rows = [
+        item
+        for item in objective_rows
+        if isinstance(item, dict) and item.get("id") == "semantic-inventory"
+    ]
+    semantic_observed = _mapping(semantic_rows[0].get("observed")) if len(semantic_rows) == 1 else {}
+    artifact_binding_ok = (
+        set(artifact_checks) == {"status", "source", "validation", "inventory"}
+        and artifact_checks.get("status") == "bound-pass"
+        and artifact_checks.get("source") == delivery_path.name
+        and artifact_checks.get("validation") == expected_validation
+        and set(inventory)
+        == {
+            "diagramType",
+            "nodeCount",
+            "edgeCount",
+            "criticalLabelCount",
+            "nodeFingerprint",
+            "edgeFingerprint",
+            "specification",
+        }
+        and inventory == expected_inventory
+        and inventory_specification
+        == {
+            "file": source_path.name,
+            "bytes": source_identity.get("bytes"),
+            "sha256": source_identity.get("sha256"),
+        }
+        and len(semantic_rows) == 1
+        and semantic_rows[0].get("status") == "pass"
+        and semantic_observed
+        == {
+            "mismatchedViewports": 0,
+            "expectedNodes": expected_inventory["nodeCount"],
+            "expectedEdges": expected_inventory["edgeCount"],
+            "expectedCriticalLabels": expected_inventory["criticalLabelCount"],
+        }
+    )
     viewports = _sequence(containment.get("viewports"))
     viewport_matrix = {
         (item.get("width"), item.get("height"))
@@ -982,6 +1484,10 @@ def _verify_visual(
         and item.get("overflowY") is False
         and isinstance(item.get("file"), str)
         and bool(item.get("file"))
+        and isinstance(item.get("bytes"), int)
+        and item.get("bytes") > 0
+        and isinstance(item.get("sha256"), str)
+        and SHA256_RE.fullmatch(item["sha256"]) is not None
     }
     shape = (
         raw.get("schemaVersion") == 1
@@ -997,10 +1503,18 @@ def _verify_visual(
         and captures.get("status") == "pass"
         and len(screenshots) == 4
         and capture_matrix == CAPTURE_MATRIX
+        and objective.get("status") == "pass"
+        and len(objective_rows) == len(required_objective_ids)
+        and objective_ids == required_objective_ids
+        and raw.get("diagnostics") == []
+        and raw.get("diagnosticCount") == 0
+        and raw.get("diagnosticsTruncated") is False
+        and artifact_binding_ok
     )
     _check(checks, errors, "visual.contract", shape, "visual-check receipt, containment, or capture matrix mismatched")
     receipt_path = _declared_path(sidecars.get("receipt"), layout.artifact_dir)
     contact_path = _declared_path(sidecars.get("contactSheet"), layout.artifact_dir)
+    contact_evidence = _mapping(captures.get("contactSheetEvidence"))
     declared_screenshots = {
         _declared_path(item.get("file"), layout.artifact_dir)
         for item in screenshots
@@ -1011,26 +1525,71 @@ def _verify_visual(
         for role, item in roles.items()
         if role.startswith("visual_screenshot_")
     }
+    try:
+        visual_sidecar_value = (
+            _strict_json_loads(artifact_payloads[receipt_path].decode("utf-8"))
+            if receipt_path is not None
+            else None
+        )
+    except (KeyError, UnicodeError, ValueError):
+        visual_sidecar_value = None
     sidecar_ok = (
         receipt_path == Path(str(roles.get("visual_receipt", {}).get("path", ""))).resolve()
         and contact_path == Path(str(roles.get("visual_contactSheet", {}).get("path", ""))).resolve()
         and declared_screenshots == normalized_screenshots
         and receipt_path is not None
-        and receipt_path.is_file()
-        and _read_json(receipt_path, "visual-check receipt sidecar") == raw
+        and receipt_path in artifact_payloads
+        and visual_sidecar_value == raw
         and roles.get("visual_receipt", {}).get("sha256") == visual_phase.get("stdout_sha256")
         and all(path is not None and path.parent == layout.artifact_dir.resolve() for path in declared_screenshots)
+        and contact_evidence.get("file") == sidecars.get("contactSheet")
+        and contact_evidence.get("bytes") == roles.get("visual_contactSheet", {}).get("bytes")
+        and contact_evidence.get("sha256") == roles.get("visual_contactSheet", {}).get("sha256")
+        and all(
+            roles.get(f"visual_screenshot_{index}", {}).get("bytes") == item.get("bytes")
+            and roles.get(f"visual_screenshot_{index}", {}).get("sha256") == item.get("sha256")
+            for index, item in enumerate(screenshots)
+            if isinstance(item, dict)
+        )
     )
     _check(checks, errors, "visual.sidecars", sidecar_ok, "visual sidecars/screenshots are missing, escaping, or stdout-unbound")
+    source_unchanged = False
+    if source_stat is not None:
+        try:
+            final_source_identity, _, final_source_stat = _read_stable_regular_file(
+                source_path,
+                maximum_bytes=MAX_JSON_BYTES,
+            )
+            source_unchanged = (
+                final_source_identity == source_identity
+                and final_source_stat == source_stat
+            )
+        except (OSError, ValueError):
+            source_unchanged = False
+    _check(
+        checks,
+        errors,
+        "visual.source_snapshot_identity",
+        source_unchanged,
+        "delivery Typed Source identity changed after its stable payload was consumed",
+    )
+    _verify_final_artifact_snapshot(layout, artifact_snapshots, checks, errors)
+    primary_snapshot = artifact_snapshots.get(layout.artifact.resolve())
+    receipt_snapshot = artifact_snapshots.get(receipt_path) if receipt_path is not None else None
+    contact_snapshot = artifact_snapshots.get(contact_path) if contact_path is not None else None
     return {
         "visual_review_status": "pending",
         "human_review_status": "not_performed",
-        "primary": _file_identity(layout.artifact) if layout.artifact.is_file() else None,
-        "receipt": _file_identity(receipt_path) if receipt_path and receipt_path.is_file() else None,
-        "contact_sheet": _file_identity(contact_path) if contact_path and contact_path.is_file() else None,
+        "primary": dict(primary_snapshot[0]) if primary_snapshot is not None else None,
+        "receipt": dict(receipt_snapshot[0]) if receipt_snapshot is not None else None,
+        "contact_sheet": dict(contact_snapshot[0]) if contact_snapshot is not None else None,
         "screenshots": [
             {
-                **(_file_identity(path) if path and path.is_file() else {"path": str(path), "bytes": None, "sha256": None}),
+                **(
+                    dict(artifact_snapshots[path][0])
+                    if path is not None and path in artifact_snapshots
+                    else {"path": str(path), "bytes": None, "sha256": None}
+                ),
                 "width": item.get("width"),
                 "height": item.get("height"),
                 "theme": item.get("theme"),
@@ -1040,6 +1599,12 @@ def _verify_visual(
             for path in [_declared_path(item.get("file"), layout.artifact_dir)]
         ],
         "containment_viewports": sorted([list(item) for item in viewport_matrix]),
+        "objective_checks": {
+            "status": objective.get("status"),
+            "checks": objective_rows,
+            "diagnostic_count": raw.get("diagnosticCount"),
+            "diagnostics_truncated": raw.get("diagnosticsTruncated"),
+        },
     }
 
 
@@ -1119,28 +1684,42 @@ def _run_case(
 ) -> dict[str, Any]:
     layout = _create_layout(spec, run_dir, run_temp)
     fixture_evidence: list[dict[str, Any]] = []
-    origin, source_before, _ = _materialize_fixture(
+    origin, source_before, materialized_source = _materialize_fixture(
         fixtures_root,
         spec.source_fixture,
         layout.source,
         spec.diagram_type,
         args.quality,
-        spec.candidate,
+        spec.origin_sha256,
+        spec.array_additions,
+    )
+    production_complexity = (
+        _enforce_production_complexity(spec.diagram_type, materialized_source)
+        if spec.operation == "deliver"
+        else None
     )
     source_fixture_evidence: dict[str, Any] = {
         "role": "source",
         "fixture": spec.source_fixture,
         "origin": origin,
         "candidate": source_before,
-        "materialization": "matrix_test_fixture" if spec.candidate is not None else "public_fixture_copy",
+        "materialization": (
+            "public_fixture_plus_test_only_array_additions"
+            if spec.array_additions
+            else "public_fixture_copy"
+        ),
     }
-    if spec.candidate is not None:
-        encoded_candidate = _stable_json(spec.candidate).encode("utf-8")
-        source_fixture_evidence["matrix_candidate"] = {
-            "bytes": len(encoded_candidate),
-            "sha256": _sha256_bytes(encoded_candidate),
+    if spec.origin_sha256 is not None:
+        source_fixture_evidence["expected_origin_sha256"] = spec.origin_sha256
+    if spec.array_additions is not None:
+        encoded_additions = _stable_json(spec.array_additions).encode("utf-8")
+        source_fixture_evidence["matrix_array_additions"] = {
+            "bytes": len(encoded_additions),
+            "sha256": _sha256_bytes(encoded_additions),
             "runtime_conversion": False,
         }
+    if production_complexity is not None:
+        source_fixture_evidence["production_complexity"] = production_complexity
     fixture_evidence.append(source_fixture_evidence)
     if spec.operation == "compare":
         assert spec.baseline_fixture is not None and layout.baseline is not None
@@ -1212,7 +1791,7 @@ def _run_case(
         _check(checks, errors, f"fixture.{fixture_name}.immutable", after == before, "public Archify fixture was mutated")
 
     try:
-        stdout_result: Any = json.loads(stdout)
+        stdout_result: Any = _strict_json_loads(stdout)
     except (TypeError, ValueError) as exc:
         stdout_result = None
         _check(checks, errors, "process.stdout_json", False, str(exc))
@@ -1231,9 +1810,24 @@ def _run_case(
         schema_errors = _schema_errors(validators["result"], result_value)
         _check(checks, errors, "result.schema", not schema_errors, "; ".join(schema_errors))
     result = _mapping(result_value)
+    _check(
+        checks,
+        errors,
+        "result.request_id",
+        result.get("request_id") == request.get("request_id"),
+        "DiagramResult request_id does not bind the submitted request",
+    )
     _common_result_checks(spec, result, checks, errors)
     phases = _verify_phases(spec, layout, args.quality, result, checks, errors)
-    artifacts, roles = _verify_artifacts(spec, layout, result, phases, args.quality, checks, errors)
+    artifacts, roles, artifact_payloads, artifact_snapshots = _verify_artifacts(
+        spec,
+        layout,
+        result,
+        phases,
+        args.quality,
+        checks,
+        errors,
+    )
     if spec.operation == "compare":
         visual = {
             "status": "not_requested",
@@ -1253,6 +1847,8 @@ def _run_case(
             phases.get("visual-check", {}),
             checks,
             errors,
+            artifact_payloads,
+            artifact_snapshots,
         )
     _check(
         checks,
@@ -1293,11 +1889,14 @@ def _build_visual_manifest(cases: Sequence[Mapping[str, Any]]) -> dict[str, Any]
     counts = {
         "visual_primary_html": 0,
         "visual_receipt": 0,
+        "delivery_receipt": 0,
         "contact_sheet": 0,
         "screenshots": 0,
         "compare_html": 0,
         "compare_receipt": 0,
         "patched_source": 0,
+        "svg_exports": 0,
+        "png_exports": 0,
     }
     viewport_theme_counts = {f"{width}x{height}.{theme}": 0 for width, height, theme in sorted(CAPTURE_MATRIX)}
     case_rows: list[dict[str, Any]] = []
@@ -1312,6 +1911,8 @@ def _build_visual_manifest(cases: Sequence[Mapping[str, Any]]) -> dict[str, Any]
             counts["visual_primary_html"] += 1
         if "visual_receipt" in roles:
             counts["visual_receipt"] += 1
+        if "delivery_receipt" in roles:
+            counts["delivery_receipt"] += 1
         if "visual_contactSheet" in roles:
             counts["contact_sheet"] += 1
         screenshot_roles = sorted(role for role in roles if role.startswith("visual_screenshot_"))
@@ -1320,6 +1921,10 @@ def _build_visual_manifest(cases: Sequence[Mapping[str, Any]]) -> dict[str, Any]
             counts["compare_receipt"] += 1
         if "patched_source" in roles:
             counts["patched_source"] += 1
+        if "diagram_svg" in roles:
+            counts["svg_exports"] += 1
+        if "diagram_png" in roles:
+            counts["png_exports"] += 1
         visual = _mapping(case.get("visual_inventory"))
         for screenshot in _sequence(visual.get("screenshots")):
             if not isinstance(screenshot, dict):
@@ -1338,9 +1943,12 @@ def _build_visual_manifest(cases: Sequence[Mapping[str, Any]]) -> dict[str, Any]
                 roles[role]
                 for role in (
                     primary_role,
+                    "delivery_receipt",
                     "visual_receipt",
                     "visual_contactSheet",
                     *screenshot_roles,
+                    "diagram_svg",
+                    "diagram_png",
                     "patched_source",
                 )
                 if role in roles
@@ -1359,11 +1967,14 @@ def _build_visual_manifest(cases: Sequence[Mapping[str, Any]]) -> dict[str, Any]
     expected_counts = {
         "visual_primary_html": 6,
         "visual_receipt": 6,
+        "delivery_receipt": 6,
         "contact_sheet": 6,
         "screenshots": 24,
         "compare_html": 1,
         "compare_receipt": 1,
         "patched_source": 1,
+        "svg_exports": 6,
+        "png_exports": 6,
     }
     if counts != expected_counts:
         errors.append(f"normalized artifact counts differ: expected {expected_counts}, got {counts}")
@@ -1371,13 +1982,16 @@ def _build_visual_manifest(cases: Sequence[Mapping[str, Any]]) -> dict[str, Any]
         errors.append(f"capture matrix counts differ: {viewport_theme_counts}")
     visual_asset_count = (
         counts["visual_primary_html"]
+        + counts["delivery_receipt"]
         + counts["visual_receipt"]
         + counts["contact_sheet"]
         + counts["screenshots"]
+        + counts["svg_exports"]
+        + counts["png_exports"]
     )
     auxiliary_count = counts["compare_html"] + counts["compare_receipt"] + counts["patched_source"]
-    if visual_asset_count != 42 or auxiliary_count != 3 or visual_asset_count + auxiliary_count != 45:
-        errors.append("normalized bundle must contain 42 visual assets plus 3 auxiliary artifacts")
+    if visual_asset_count != 60 or auxiliary_count != 3 or visual_asset_count + auxiliary_count != 63:
+        errors.append("normalized bundle must contain 60 visual assets plus 3 auxiliary artifacts")
     enumerated_count = sum(len(_sequence(row.get("assets"))) for row in case_rows)
     if enumerated_count != visual_asset_count + auxiliary_count:
         errors.append(
