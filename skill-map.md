@@ -37,9 +37,11 @@
 | `wuyong-artifact-provenance` | admitted managed artifact or explicit proposal |
 | `wuyong-skill-maintenance` | explicit Skill/Registry/version audit |
 
-所有普通非 diagram Direct route 加载 0 个 Module。Diagram adapter 不注册为新 Module，也不依赖
-Artifact Provenance；只有 diagram intent 命中后，现有 `wuyong-diagram-designer` 才按需探测并调用
-独立安装的 Archify public CLI。Scope Lock、test-evidence、Foundation 与 Execution Adapter 是非注册内部 runtime/package。
+所有普通非 diagram Direct route 加载 0 个 Module并执行 0 次 Archify probe。公开 Wizard 的
+deterministic activation bridge 只在 diagram intent 命中后消费 route `optional_modules`，再从 internal
+registry 解析现有 `wuyong-diagram-designer` facade；用户无需手工选择内部 Module。Diagram adapter
+不注册为新 Module，也不依赖 Artifact Provenance。Scope Lock、test-evidence、Foundation 与
+Execution Adapter 是非注册内部 runtime/package。
 
 ## Legacy normalization
 

@@ -917,6 +917,132 @@
       ],
       "type": "repository-governance",
       "updated_at": "2026-08-08"
+    },
+    {
+      "acceptance": [
+        "An explicit public diagram intent closes through the packaged Wizard route, activation bridge, registered Diagram Capability facade and a schema-valid normalized result.",
+        "Text-only, do-not-draw and missing-request cases fail before the facade or Archify starts and do not create task runtime or temporary artifact state.",
+        "The internal-module activation object and Diagram module facade contract resolve the same contained entrypoint and request/result schemas in an installed skill copy.",
+        "The opt-in Archify E2E runner has a hermetic seven-case contract for five native diagram types plus compare and stable-ID patch, while real external execution and human visual review remain explicit evidence rather than synthetic PASS claims.",
+        "The Diagram module Windows and POSIX wrappers include the public activation and E2E runner contract tests; protected quick remains unchanged and the existing full Diagram wrapper supplies public closure coverage."
+      ],
+      "case_id": "wizard-diagram-public-closure-20260820",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
+      "last_result": "pass",
+      "source_change": [
+        "wuyong-task-wizard/SKILL.md",
+        "registry/context-pointers.json",
+        "wuyong-task-wizard/references/diagram-activation.md",
+        "wuyong-task-wizard/scripts/diagram_activation_bridge.py",
+        "wuyong-task-wizard/scripts/wuyong_route_engine.py",
+        "wuyong-task-wizard/scripts/internal_module_loader.py",
+        "wuyong-task-wizard/scripts/internal_module_loader.py.source",
+        "wuyong-task-wizard/internal-modules/registry.json",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_capability.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/run_archify_e2e.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/fixtures/archify_e2e_matrix.json"
+      ],
+      "source_test_mappings": [
+        {
+          "source_file": "wuyong-task-wizard/scripts/diagram_activation_bridge.py",
+          "test_files": [
+            "test/test_public_diagram_activation.py"
+          ],
+          "verification_command": "python3 test/test_public_diagram_activation.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/scripts/wuyong_route_engine.py",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "scripts/run_routing_consistency_selftest.py"
+          ],
+          "verification_command": "python3 test/test_public_diagram_activation.py && python3 scripts/run_routing_consistency_selftest.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/scripts/internal_module_loader.py",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "scripts/run_internal_module_routing_selftest.py"
+          ],
+          "verification_command": "python3 test/test_public_diagram_activation.py && python3 scripts/run_internal_module_routing_selftest.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/scripts/internal_module_loader.py.source",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "scripts/run_internal_module_routing_selftest.py"
+          ],
+          "verification_command": "python3 test/test_public_diagram_activation.py && python3 scripts/run_internal_module_routing_selftest.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/registry.json",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "scripts/run_internal_module_routing_selftest.py"
+          ],
+          "verification_command": "python3 test/test_public_diagram_activation.py && python3 scripts/run_internal_module_routing_selftest.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py"
+          ],
+          "verification_command": "python3 test/test_public_diagram_activation.py && python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_capability.py",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py"
+          ],
+          "verification_command": "python3 test/test_public_diagram_activation.py && python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/run_archify_e2e.py",
+          "test_files": [
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py"
+          ],
+          "verification_command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/fixtures/archify_e2e_matrix.json",
+          "test_files": [
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py"
+          ],
+          "verification_command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py"
+          ],
+          "verification_command": "powershell -NoProfile -ExecutionPolicy Bypass -File wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1"
+        },
+        {
+          "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
+          "test_files": [
+            "test/test_public_diagram_activation.py",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py"
+          ],
+          "verification_command": "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
+        }
+      ],
+      "test_files": [
+        "test/test_public_diagram_activation.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py",
+        "scripts/run_internal_module_routing_selftest.py",
+        "scripts/run_routing_consistency_selftest.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
+      ],
+      "type": "cross-layer-contract",
+      "updated_at": "2026-08-20"
     }
   ],
   "project": "aiskill",

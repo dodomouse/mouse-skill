@@ -77,16 +77,25 @@ commit/push 全部结束后才读取 Host OS local clock。所有最终状态与
 
 ## Diagram Capability 与 Archify Engine
 
-明确 diagram intent 命中后，Wizard 才 lazy-load `wuyong-diagram-designer`。稳定执行边界是：
+公开 `$wuyong-task-wizard` 接收用户任务后，只有明确 diagram intent 命中才 lazy-load
+`wuyong-diagram-designer`。稳定执行边界是：
 
 ```text
-task context + DiagramRequest
+public SKILL instruction
+  -> deterministic diagram intent route
+  -> route.optional_modules
+  -> internal module registry activation contract
+  -> DiagramRequest + facade invocation
   -> normalize type/source/output/policy
   -> resolve and probe configured Archify installation
   -> invoke Archify public CLI
   -> normalize receipt/diagnostics/artifact identity into DiagramResult
   -> Verification Gate evaluates task-level acceptance and truth
 ```
+
+activation bridge 从 registry 解析 facade 路径和 request/result schema，不在公开 SKILL 或第二处硬编码
+Archify 合同。否定绘图、普通 bugfix 与普通代码分析在 route 阶段返回，不读取 diagram integration
+reference、不启动 facade，也不执行 `--help`、`doctor` 或任何 Archify process。
 
 Adapter 从显式 executable、`ARCHIFY_BIN`、configured install/`ARCHIFY_ROOT` 或 `PATH` 解析 launcher，
 以公开 help/doctor 能力和独立安装的 package metadata 检查 availability、version、command 与 diagram

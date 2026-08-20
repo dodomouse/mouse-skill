@@ -4,6 +4,8 @@
 
 它不是公开 Skill，不新增 Wizard 菜单或第二入口。普通非绘图任务不得加载本模块的 Archify 集成文档、探测 Archify、读取外部 schema 或执行 `doctor`。
 
+公共激活链的所有者是 `wuyong-task-wizard`：公开 `SKILL.md` 仅声明紧凑的按需规则；明确 diagram intent 命中后，`scripts/diagram_activation_bridge.py` 才读取小型 activation reference，使用确定性 route result 的 `optional_modules` 解析 internal module registry，并从 registry 的 `activation` 合同调用本 facade。用户无需知道或手工选择本内部 Module。否定绘图和普通任务在 route 阶段结束，保持零 facade、零 Archify probe、零 artifact。
+
 ## 所有权边界
 
 独立项目 [tt-a1i/archify](https://github.com/tt-a1i/archify) 是默认 Diagram Engine（MIT License），独立拥有并演进：
@@ -47,7 +49,7 @@ MouseSkill DiagramResult v1
 
 ## 默认执行流
 
-1. Wizard 命中 diagram secondary route 后才加载本模块。
+1. Wizard 公共入口命中 diagram secondary route，且 route result 的 `optional_modules` 恰好选择本模块后，activation bridge 才从 registry 解析 facade；普通 route 在此之前返回。
 2. 校验 `DiagramRequest v1`，完成 type mapping、semantic-loss 与 required-capability 判断。
 3. 按配置发现 Archify：显式 executable、`ARCHIFY_BIN`、configured install、`PATH`；`ARCHIFY_ROOT` 仅用于定位独立安装，正式实现不得硬编码本机路径。
 4. fail-closed 地确认 availability、受支持版本和命令/type capability。
@@ -91,9 +93,10 @@ patch 是 adapter orchestration，不是 renderer 能力：读取用户指定 so
 - `references/layout-and-routing-rules.md`：engine ownership 与 legacy 限制。
 - `references/verification-checklist.md`：engine/task 两层验证。
 
-## 计划中的实现入口
+## 实现入口
 
 ```text
+wuyong-task-wizard/scripts/diagram_activation_bridge.py
 scripts/diagram_capability.py
 adapters/archify_adapter.py
 ```
@@ -101,3 +104,5 @@ adapters/archify_adapter.py
 既有 `scripts/validate_diagram.py`、`scripts/render_diagram.py` 与 `scripts/patch_diagram.py` 只保留为 `legacy_diagram_spec_1_0` compatibility/fallback 入口；新请求不得把它们当作默认 engine，也不得继续扩展其 layout/renderer/validator 职责。
 
 adapter 只通过 Archify 公开 CLI 集成，不自动安装依赖、不联网、不读取凭据、不写未授权路径。在 Windows 与 POSIX 上都应以 argv list 启动进程，避免 shell quoting；临时目录和输出目录由调用方显式配置。
+
+Wave D2 的外部引擎验收已真实覆盖 `architecture|workflow|sequence|dataflow|lifecycle` 五类 deliver + visual-check、architecture compare，以及 stable-ID patch 后的 validate/deliver/visual-check。常规 fake/hermetic selftest 只验证激活、adapter 和 runner 合同，不能替代该 opt-in run；未进入矩阵的类型、headless export 和人工视觉质量仍是未验证或不支持能力。自动截图审查不拥有 task completion authority，`visualReview` 保持 `pending`。

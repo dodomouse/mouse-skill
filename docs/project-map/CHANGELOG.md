@@ -17,6 +17,13 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-20 — Wave D2 Diagram 公共激活与完整 Archify 验收
+
+- 补齐 `$wuyong-task-wizard` 的真实 diagram 激活闭环：安装包内确定性 route engine 只在明确绘图意图时产生 `optional_modules`，activation bridge 从 internal registry 解析 `wuyong-diagram-designer` facade；用户无需知道内部 Module，普通或否定绘图请求保持零 Archify probe。
+- 将 opt-in 真实 Archify runner 扩展为五类 deliver + visual-check、architecture compare 与 stable-ID patch 后 validate/deliver/visual-check；fake/unit 测试与真实外部引擎证据继续严格区分。
+- 视觉 evidence 只记录自动 containment/capture 与 model review，稳定摘要写入 `docs/architecture/archify-diagram-visual-acceptance.md`，`visualReview` 保持 `pending`；Archify engine PASS 仍不拥有 task PASS 权限。
+- Wizard 升至 4.14.0，Diagram Capability 升至 0.3；同步 capability、registry、context pointer、source/mirror/projection、地图与验证合同。真实命令和前后 protected baseline 见本轮最终报告。
+
 ## 2026-08-20 — Diagram Capability 接入独立 Archify Engine
 
 - `wuyong-diagram-designer` 从自有 renderer/validator 定位收敛为 diagram intent 命中后才加载的内部 Capability / Facade / Adapter；公开 Skill 与注册内部 Module 数量不变，普通非 diagram route 不探测或加载 Archify。

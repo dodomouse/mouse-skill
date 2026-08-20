@@ -1,0 +1,253 @@
+{
+  "schema_version": "wuyong-archify-e2e-matrix/v1",
+  "cases": [
+    {
+      "case_id": "architecture-deliver",
+      "operation": "deliver",
+      "diagram_type": "architecture",
+      "source_fixture": "brand-aware-delivery.architecture.json"
+    },
+    {
+      "case_id": "workflow-deliver",
+      "operation": "deliver",
+      "diagram_type": "workflow",
+      "source_fixture": "release-delivery.workflow.json",
+      "candidate": {
+        "schema_version": 1,
+        "diagram_type": "workflow",
+        "meta": {
+          "title": "MouseSkill Minimal Non-empty Workflow",
+          "viewBox": [
+            1200,
+            360
+          ],
+          "quality_profile": "showcase"
+        },
+        "lanes": [
+          {
+            "id": "main",
+            "label": "Main"
+          }
+        ],
+        "mainPath": [
+          "request",
+          "process",
+          "complete"
+        ],
+        "nodes": [
+          {
+            "id": "request",
+            "lane": "main",
+            "col": 0,
+            "type": "frontend",
+            "label": "Request"
+          },
+          {
+            "id": "process",
+            "lane": "main",
+            "col": 1,
+            "type": "backend",
+            "label": "Process"
+          },
+          {
+            "id": "complete",
+            "lane": "main",
+            "col": 3,
+            "type": "external",
+            "label": "Complete"
+          }
+        ],
+        "edges": [
+          {
+            "from": "request",
+            "to": "process"
+          },
+          {
+            "from": "process",
+            "to": "complete"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "sequence-deliver",
+      "operation": "deliver",
+      "diagram_type": "sequence",
+      "source_fixture": "cache-miss-request.sequence.json",
+      "candidate": {
+        "schema_version": 1,
+        "diagram_type": "sequence",
+        "meta": {
+          "title": "MouseSkill Minimal Non-empty Sequence",
+          "viewBox": [
+            1200,
+            480
+          ],
+          "quality_profile": "showcase"
+        },
+        "participants": [
+          {
+            "id": "client",
+            "type": "external",
+            "label": "Client"
+          },
+          {
+            "id": "api",
+            "type": "backend",
+            "label": "API"
+          }
+        ],
+        "messages": [
+          {
+            "id": "request",
+            "from": "client",
+            "to": "api",
+            "y": 170,
+            "label": "request",
+            "variant": "emphasis"
+          },
+          {
+            "id": "response",
+            "from": "api",
+            "to": "client",
+            "y": 230,
+            "label": "response",
+            "variant": "return"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "dataflow-deliver",
+      "operation": "deliver",
+      "diagram_type": "dataflow",
+      "source_fixture": "event-stream.dataflow.json",
+      "candidate": {
+        "schema_version": 1,
+        "diagram_type": "dataflow",
+        "meta": {
+          "title": "MouseSkill Minimal Non-empty Dataflow",
+          "viewBox": [
+            720,
+            360
+          ],
+          "quality_profile": "showcase"
+        },
+        "stages": [
+          {
+            "label": "Producer"
+          },
+          {
+            "label": "Consumer"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "producer",
+            "type": "backend",
+            "label": "Producer",
+            "stage": 0,
+            "row": 0
+          },
+          {
+            "id": "consumer",
+            "type": "database",
+            "label": "Consumer",
+            "stage": 1,
+            "row": 0
+          }
+        ],
+        "flows": [
+          {
+            "from": "producer",
+            "to": "consumer",
+            "label": "events",
+            "classification": "public",
+            "variant": "emphasis",
+            "route": "straight"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "lifecycle-deliver",
+      "operation": "deliver",
+      "diagram_type": "lifecycle",
+      "source_fixture": "deployment-release.lifecycle.json",
+      "candidate": {
+        "schema_version": 1,
+        "diagram_type": "lifecycle",
+        "meta": {
+          "title": "MouseSkill Minimal Non-empty Lifecycle",
+          "viewBox": [
+            1200,
+            566
+          ],
+          "quality_profile": "showcase"
+        },
+        "lanes": [
+          {
+            "id": "main",
+            "label": "Lifecycle"
+          }
+        ],
+        "states": [
+          {
+            "id": "queued",
+            "type": "start",
+            "label": "Queued",
+            "lane": "main",
+            "col": 0,
+            "step": "01"
+          },
+          {
+            "id": "complete",
+            "type": "success",
+            "label": "Complete",
+            "lane": "main",
+            "col": 2,
+            "step": "02"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "queued",
+            "to": "complete",
+            "variant": "emphasis",
+            "route": "straight"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "architecture-compare",
+      "operation": "compare",
+      "diagram_type": "architecture",
+      "baseline_fixture": "checkout-platform.base.architecture.json",
+      "source_fixture": "checkout-platform.head.architecture.json"
+    },
+    {
+      "case_id": "architecture-stable-id-patch",
+      "operation": "patch",
+      "diagram_type": "architecture",
+      "source_fixture": "checkout-platform.base.architecture.json",
+      "patch": {
+        "schema_version": "wuyong-stable-id-patch/v1",
+        "operations": [
+          {
+            "op": "set_by_id",
+            "target_id": "cache",
+            "target_kind": "node",
+            "match_policy": "exactly_one",
+            "changes": {
+              "pos": [
+                640,
+                100
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

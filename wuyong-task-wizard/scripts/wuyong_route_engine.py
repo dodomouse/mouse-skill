@@ -1,0 +1,1477 @@
+#!/usr/bin/env python3
+"""Deterministic metadata-only routing for the strong-model task wizard."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib
+import json
+from pathlib import Path
+import re
+from typing import Any, Mapping
+
+
+PUBLIC_MENU_BRANCHES: dict[int, tuple[str, str]] = {}
+DEFAULT_USER_INTERACTIONS = 0
+MAX_USER_INTERACTIONS_PER_TASK = 10
+DELEGATION_POLICY = "opportunistic-safe-fanout"
+EARLY_FANOUT_CHECKPOINT = "post-initial-scope-pre-deep-discovery"
+EARLY_OPPORTUNITY_ACTION = "materialize-first-safe-helper-and-spawn"
+MAX_CONCURRENT_AGENTS = 5
+MAIN_AGENT_SLOTS = 1
+MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
+MINIMUM_WIZARD_HELPERS = 1
+DECISION_POLICY = {
+    "ordinary_engineering_question": "model_decides",
+    "genuine_business_ambiguity": "ask_user",
+    "technical_choice": "agent_decides",
+    "solution_discussion_basis": "evidence_over_user_agreement",
+    "unsupported_user_premise": "challenge_with_evidence",
+    "better_supported_alternative": "recommend_with_tradeoffs",
+    "material_counterevidence": "must_report",
+    "sycophancy": "forbidden",
+    "user_goal_boundary": (
+        "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized"
+    ),
+    "persistent_session": False,
+}
+DIRECT_ROUTE_IDS = {"healthcheck", "bugfix", "code-analysis", "direct-task", "takeover"}
+MODEL_METADATA = {
+    "minimum_model_class": "strong-agentic-coding-model",
+    "optimized_for": ["gpt-5.6-sol", "stronger-successor-models"],
+    "weak_model_compatibility": "best-effort",
+}
+RETIRED_PROVIDER_WORD = "super" + "powers"
+RETIRED_PROVIDER_DISPLAY = "Super" + "powers"
+LEGACY_PROVIDER_NOTICE = (
+    f"{RETIRED_PROVIDER_DISPLAY} 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。"
+)
+INDEPENDENT_REVIEW_POLICY_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "wuyong-task-wizard"
+    / "internal-modules"
+    / "wuyong-verification-gate"
+    / "templates"
+    / "independent-review-policy.json"
+)
+ROUTES: dict[str, dict[str, Any]] = {
+    "healthcheck": {"optional_modules": [], "write_capable": False},
+    "bugfix": {"optional_modules": [], "write_capable": True},
+    "code-analysis": {"optional_modules": [], "write_capable": False},
+    "direct-task": {"optional_modules": [], "write_capable": True},
+    "takeover": {"optional_modules": [], "write_capable": False},
+    "managed-workflow": {"optional_modules": [], "write_capable": True},
+}
+EXPLICIT_REQUEST_ROUTES: dict[str, dict[str, Any]] = {
+    "project-init": {
+        "optional_modules": ["wuyong-task-init"],
+        "write_capable": True,
+    },
+    "skill-maintenance.version-audit": {
+        "optional_modules": ["wuyong-skill-maintenance"],
+        "write_capable": False,
+    },
+    "new-project.agent-friendly": {
+        "optional_modules": [],
+        "write_capable": True,
+    },
+    "publish.push": {
+        "optional_modules": ["wuyong-verification-gate"],
+        "write_capable": True,
+    },
+}
+NON_MENU_ROUTES = dict(EXPLICIT_REQUEST_ROUTES)
+
+HEALTHCHECK_SECONDARY = {
+    "quick": "healthcheck.quick",
+    "current-install": "healthcheck.current-install",
+    "full": "healthcheck.full",
+    "full-install": "healthcheck.full-install",
+}
+WORKFLOW_EXPLICIT_TERMS = (
+    "$wuyong-workflow-runtime",
+    "workflow runtime",
+    "bounded loop",
+)
+SKILL_MAINTENANCE_TERMS = (
+    "检查 skill 版本",
+    "审计外置 skill",
+    "比较上游版本",
+    "skill version audit",
+    "external skill version",
+    "upstream skill version",
+)
+PERSISTENCE_TERMS = (
+    "保存任务上下文",
+    "保存上下文",
+    "持久化任务",
+    "跨会话恢复",
+    "persist task context",
+    "save task context",
+)
+ENGINEERING_WRITE_TERMS = (
+    "修改",
+    "修复",
+    "实现",
+    "开发",
+    "重构",
+    "优化",
+    "更新",
+    "删除冗余代码",
+    "补充测试",
+    "改造",
+    "fix",
+    "implement",
+    "develop",
+    "refactor",
+    "optimize",
+    "update",
+)
+HIGH_RISK_TERMS = (
+    "仓库外",
+    "生产环境",
+    "production",
+    "不可逆",
+    "irreversible",
+    "删除用户数据",
+    "delete user data",
+    "凭据",
+    "密码",
+    "系统级配置",
+    "system configuration",
+    "付费服务",
+    "paid service",
+)
+FORCE_PUSH_TERMS = ("force push", "force-push", "git push -f", "git push --force", "强制 push", "强推")
+PR_CREATE_REQUEST_RE = re.compile(
+    r"(?:创建|新建|发起|提交)\s*(?:一个)?\s*(?:PR|Pull\s+Request|拉取请求)"
+    r"|\b(?:create|open|raise)\s+(?:a\s+)?(?:PR|pull\s+request)\b",
+    re.IGNORECASE,
+)
+GIT_PUSH_COMMAND_RE = re.compile(
+    r"\bgit\s+push\b(?P<arguments>[^\r\n;&|]*)",
+    re.IGNORECASE,
+)
+GIT_PUSH_FORCE_FLAG_RE = re.compile(
+    r"(?<!\S)(?:--force(?:-with-lease|-if-includes)?(?:=\S*)?|-[A-Za-z]*f[A-Za-z]*)"
+    r"(?=$|\s|[，,。；;])",
+    re.IGNORECASE,
+)
+GIT_PUSH_FORCE_REFSPEC_RE = re.compile(r"(?<!\S)\+[^\s，,。；;]+")
+PUBLISH_ROUTE_INTENTS = {"publish.push", "push", "commit", "commit-and-push"}
+SCAFFOLD_TERMS = ("agent 友好", "agent-friendly", "scaffold", "创建新项目")
+PROJECT_INIT_INTENTS = {
+    "project-init",
+    "project-init.initialize",
+    "project-init.refresh",
+    "project-init.validate",
+}
+PROJECT_INIT_SCOPE_TERMS = (
+    "项目画像",
+    "工程画像",
+    "项目基线",
+    "工程基线",
+    "开发基线",
+    "项目级约束",
+    "开发约束",
+    "agent 开发体系",
+    "agent 开发资料",
+    "工程资料",
+    "命令目录",
+    "验证配置",
+    "project profile",
+    "project baseline",
+    "project constraints",
+    "agent development system",
+)
+PROJECT_INIT_ACTION_TERMS = (
+    "初始化",
+    "建立",
+    "补齐",
+    "补全",
+    "刷新",
+    "更新基线",
+    "检查",
+    "校验",
+    "是否过期",
+    "initialize",
+    "bootstrap",
+    "create",
+    "set up",
+    "refresh",
+    "check",
+    "validate",
+    "stale",
+    "outdated",
+)
+PROJECT_INIT_NEGATIVE_TERMS = (
+    "不初始化",
+    "不要初始化",
+    "无需初始化",
+    "不用初始化",
+    "do not initialize",
+    "without project initialization",
+)
+PROJECT_INIT_REFRESH_TERMS = (
+    "刷新",
+    "更新基线",
+    "重新生成项目画像",
+    "refresh",
+)
+PROJECT_INIT_VALIDATE_TERMS = (
+    "检查",
+    "校验",
+    "验证项目资料",
+    "是否过期",
+    "新鲜度",
+    "validate",
+    "check",
+    "freshness",
+    "stale",
+    "outdated",
+)
+GREENFIELD_PROJECT_TERMS = (
+    "新项目",
+    "新工程",
+    "新的 agent",
+    "新的 codex",
+    "空项目",
+    "空目录",
+    "从零",
+    "greenfield",
+    "new project",
+    "new repository",
+)
+EXISTING_PROJECT_TERMS = (
+    "当前仓库",
+    "当前项目",
+    "当前工程",
+    "现有项目",
+    "已有项目",
+    "存量项目",
+    "现有工程",
+    "已有工程",
+    "existing project",
+    "existing repository",
+)
+AGENT_PROJECT_TERMS = (
+    "agent",
+    "codex",
+    "ai 开发",
+    "ai 工程",
+)
+CODE_MAP_TERMS = (
+    "wuyong-code-map",
+    "代码地图",
+    "代码图谱",
+    "code map",
+)
+BUSINESS_MAP_TERMS = (
+    "wuyong-business-map",
+    "业务地图",
+    "业务知识图谱",
+    "知识库治理",
+    "维护业务知识库",
+    "公开资料入库",
+    "刷新目标业务知识库",
+    "刷新业务知识库",
+    "source registry",
+    "claim map",
+    "business map",
+)
+BUSINESS_KNOWLEDGE_TERMS = (
+    "研究业务背景知识",
+    "联网补充业务知识",
+    "联网补充业务背景知识",
+    "建立业务知识库",
+    "建立业务背景知识库",
+    "完善业务背景知识",
+    "从 business map 扩展行业知识",
+    "research business background knowledge",
+    "research external domain knowledge",
+    "build a business background knowledge base",
+    "expand industry knowledge from business map",
+    "research domain knowledge from business map",
+)
+EXPLICIT_CODE_MAP_RE = re.compile(r"(?<![\w-])\$wuyong-code-map\b", re.IGNORECASE)
+EXPLICIT_BUSINESS_MAP_RE = re.compile(
+    r"(?<![\w-])\$wuyong-business-map\b", re.IGNORECASE
+)
+EXPLICIT_BUSINESS_KNOWLEDGE_RE = re.compile(
+    r"(?<![\w-])\$wuyong-business-knowledge\b", re.IGNORECASE
+)
+CODE_MAP_NEGATIVE_RE = re.compile(
+    r"(?:不需要|无需|不要|不用|跳过|without)\s*"
+    r"(?:建立|生成|使用|加载|调用)?\s*(?:代码地图|代码图谱|code\s+map)",
+    re.IGNORECASE,
+)
+BUSINESS_MAP_NEGATIVE_RE = re.compile(
+    r"(?:不需要|无需|不要|不用|跳过|without)\s*"
+    r"(?:建立|生成|使用|加载|调用)?\s*"
+    r"(?:业务地图|业务知识库|业务知识|知识库治理|business\s+map|business\s+knowledge)",
+    re.IGNORECASE,
+)
+BUSINESS_KNOWLEDGE_NEGATIVE_RE = re.compile(
+    r"(?:不需要|无需|不要|不用|跳过|without|do\s+not)\s*"
+    r"(?:研究|建立|生成|使用|加载|调用|补充|完善)?\s*"
+    r"(?:业务背景知识(?:库)?|外部领域知识|business\s+(?:background|domain)\s+knowledge)",
+    re.IGNORECASE,
+)
+BUSINESS_KNOWLEDGE_ORDINARY_TASK_TERMS = (
+    "修改 readme",
+    "改 readme",
+    "修改文档",
+    "改文档",
+    "单文件 bug",
+    "单文件bug",
+    "格式化",
+    "普通代码重构",
+    "普通重构",
+    "fix readme",
+    "edit readme",
+    "format this file",
+    "single-file bug",
+)
+BUSINESS_KNOWLEDGE_RESEARCH_MARKERS = (
+    "研究",
+    "联网",
+    "从 business map",
+    "外部领域知识",
+    "行业资料",
+    "research",
+    "web search",
+    "external domain knowledge",
+)
+FRONTEND_SOURCE_SUBJECT_TERMS = (
+    "前端项目",
+    "前端源码",
+    "页面",
+    "路由",
+    "组件",
+    "控件",
+    "frontend",
+    "page",
+    "route",
+    "component",
+    "control",
+)
+SOURCE_STRUCTURE_EVIDENCE_TERMS = (
+    "源码结构",
+    "代码结构",
+    "源码证据",
+    "依赖",
+    "测试候选",
+    "拓扑",
+    "source structure",
+    "source evidence",
+    "dependency",
+    "test candidate",
+    "topology",
+)
+CLAIM_GOVERNANCE_TERMS = (
+    "claim",
+    "主张",
+    "声明",
+)
+SOURCE_GOVERNANCE_TERMS = (
+    "source card",
+    "source_id",
+    "source registry",
+    "adoption matrix",
+    "no-vendor",
+    "来源卡",
+    "来源注册",
+    "采纳矩阵",
+    "来源映射",
+)
+FRONTEND_BUSINESS_SUBJECT_TERMS = (
+    "前端页面",
+    "页面按钮",
+    "页面控件",
+    "按钮",
+    "控件",
+    "frontend page",
+    "button",
+    "control",
+)
+BUSINESS_BEHAVIOR_TERMS = (
+    "业务操作",
+    "业务语义",
+    "业务行为",
+    "点击路径",
+    "操作过程",
+    "business operation",
+    "business semantics",
+    "business behavior",
+    "click path",
+    "interaction path",
+)
+TEST_EVIDENCE_TERMS = (
+    "补测试",
+    "补充测试",
+    "回归测试",
+    "测试共变更",
+    "test co-change",
+    "regression test",
+    "source/test mapping",
+)
+DIAGRAM_TASK_INTENTS = {
+    "diagram",
+    "architecture-diagram",
+    "workflow-diagram",
+    "sequence-diagram",
+    "dataflow-diagram",
+    "lifecycle-diagram",
+}
+DIAGRAM_DRAW_ACTION_RE = re.compile(
+    r"(?:画|绘制|制图|重画)",
+    re.IGNORECASE,
+)
+DIAGRAM_ARTIFACT_ACTION_RE = re.compile(
+    r"(?:生成|创建|制作|输出|更新|修改|编辑|修正|移(?:动|到|至)?|调整|重新定位)|"
+    r"\b(?:create|generate|make|build|produce|output|update|edit|patch|fix|draw|drawing|"
+    r"render|rendering|redraw|move|moving|reposition|repositioning|adjust|adjusting)\b",
+    re.IGNORECASE,
+)
+DIAGRAM_TYPE_RE = re.compile(
+    r"(?:图形?|架构|工作流|流程|时序|序列|数据流|生命周期|调用链|拓扑|依赖关系|"
+    r"状态机|实体关系|组织结构)|"
+    r"\b(?:architecture|workflow|sequence|data\s*flow|life\s*cycle|call\s+chain|"
+    r"topology|dependency|state\s+(?:machine|transition)|entity\s+relationship|"
+    r"org(?:anisation|anization)?\s+chart|er\s+diagram|mermaid|diagram|chart|graph)\b",
+    re.IGNORECASE,
+)
+DIAGRAM_ARTIFACT_RE = re.compile(
+    r"(?:流程图|工作流图|架构图|调用链图|时序图|序列图|数据流图|生命周期图|拓扑图|"
+    r"网络拓扑|依赖(?:关系)?图|状态(?:机)?图|实体关系图|组织(?:结构)?图|组件图|部署图|"
+    r"审批流程图|诊断流程图|er\s*图)|"
+    r"\b(?:architecture|workflow|sequence|data\s*flow|life\s*cycle|topology|dependency|"
+    r"state\s+(?:machine|transition)|entity\s+relationship)\s+(?:diagram|chart|graph)\b|"
+    r"\b(?:network\s+topology|dependency\s+graph|org(?:anisation|anization)?\s+chart|"
+    r"er\s+diagram|mermaid|diagram)\b",
+    re.IGNORECASE,
+)
+DIAGRAM_NEGATIVE_RE = re.compile(
+    r"(?:不要|不需要|无需|不用|禁止|不准)\s*(?:画|绘制|制图|生成|创建|制作|输出|渲染)"
+    r"[^\r\n。！？]{0,48}(?:图|图形)|"
+    r"(?:图|图形|diagram|chart|graph)[^\r\n。！？.!?]{0,48}(?:不画|不绘制|不要画|不要绘制|"
+    r"do\s+not\s+draw|don't\s+draw|dont\s+draw)|"
+    r"(?:do\s+not|don't|dont|never)\s+(?:draw|create|generate|render|produce|output)"
+    r"[^\r\n.!?]{0,80}(?:diagram|chart|graph)|"
+    r"(?:without\s+(?:drawing|rendering|creating)(?:\s+(?:an?\s+)?(?:diagram|chart|graph)s?|"
+    r"\s+(?:anything|one|it)|(?=\s*(?:$|[.;!?])))|"
+    r"without\s+(?:an?\s+)?(?:diagram|chart|graph)|no\s+(?:diagram|chart|graph)|"
+    r"text[-\s]*only|only\s+(?:provide\s+|use\s+)?text|只(?:要|用|需)?(?:纯)?文字|"
+    r"仅用文字|纯文字(?:即可|输出|说明|解释)?)",
+    re.IGNORECASE,
+)
+PARALLEL_TERMS = (
+    "多 agents",
+    "多agents",
+    "多 agent",
+    "并行 agent",
+    "并发 agent",
+    "parallel agents",
+    "subagents",
+)
+PARALLEL_HINT_TERMS = (
+    "中型任务",
+    "medium task",
+    "跨模块",
+    "多模块",
+    "cross-module",
+    "cross module",
+    "repository-wide",
+    "全仓调查",
+)
+HARD_REAL_PARALLEL_TERMS = (
+    "必须真实并行",
+    "真实并行，否则",
+    "必须使用真实子 agent",
+    "must use real subagents",
+    "real parallel required",
+)
+TRIVIAL_TASK_PATTERNS = (
+    re.compile(
+        r"^\s*(?:请)?(?:修改|修复|更正)\s*[`'\"]?(?:README(?:\.md)?|文档)[`'\"]?"
+        r"\s*(?:中|里|里的|内)?\s*(?:的)?\s*(?:一个|1\s*个)?\s*(?:错别字|拼写错误|typo)"
+        r"\s*[。.!]?\s*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:请)?(?:修改|修复|更正)?.{0,6}(?:单文件).{0,12}"
+        r"(?:一行|单行).{0,12}(?:错别字|拼写错误|typo|文本替换)\s*[。.!]?\s*$",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^\s*(?:请)?(?:修改单个配置值|简单配置值修改)\s*[。.!]?\s*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:请)?(?:机械(?:式)?\s*rename|mechanical\s+rename)\s*[。.!]?\s*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:please\s+)?(?:fix|correct|change).{0,12}README.{0,12}(?:one\s+)?typo\s*[.!]?\s*$", re.IGNORECASE),
+)
+LEGACY_PROVIDER_TERMS = (
+    f"使用 {RETIRED_PROVIDER_WORD}",
+    f"use {RETIRED_PROVIDER_WORD}",
+    f"${RETIRED_PROVIDER_WORD}:",
+)
+COMMIT_ACTION_RE = re.compile(r"提交|\b(?:git\s+)?commit\b", re.IGNORECASE)
+PUSH_ACTION_RE = re.compile(r"推送|\b(?:git\s+)?push\b", re.IGNORECASE)
+READONLY_GIT_CONTEXT_RE = re.compile(
+    r"分析|解释|说明|排查|诊断|调查|查看|读取|检查|为什么|原因|失败|报错|"
+    r"日志|记录|历史|状态|是否|能否|应该|命令含义|文档|示例|提及|"
+    r"\b(?:analy[sz]e|explain|investigate|diagnose|why|reason|failed|failure|"
+    r"error|log|view|read|inspect|check|history|status|should|can|could|would|"
+    r"meaning|documentation|example|mention)\b",
+    re.IGNORECASE,
+)
+EXPLICIT_ACTION_PREFIX_RE = re.compile(
+    r"(?:请|执行|立即|现在|然后|随后|之后|再|重新|直接|后|"
+    r"please|execute|run|now|then|after that|retry|re-run|and then)\s*"
+    r"(?:执行\s*)?(?:git\s+)?$",
+    re.IGNORECASE,
+)
+COMMIT_NEGATIVE_TERMS = (
+    "不要提交",
+    "不提交",
+    "禁止提交",
+    "不准提交",
+    "无需提交",
+    "不用提交",
+    "不要 commit",
+    "不 commit",
+    "do not commit",
+    "don't commit",
+    "dont commit",
+    "never commit",
+    "no commit",
+    "without commit",
+    "只 push",
+    "只推送",
+    "push only",
+    "only push",
+)
+PUSH_NEGATIVE_TERMS = (
+    "不要 push",
+    "不 push",
+    "禁止 push",
+    "不准 push",
+    "无需 push",
+    "不用 push",
+    "不要推送",
+    "不推送",
+    "禁止推送",
+    "不准推送",
+    "do not push",
+    "don't push",
+    "dont push",
+    "never push",
+    "no push",
+    "without push",
+    "只 commit",
+    "只提交",
+    "commit only",
+    "only commit",
+)
+BOTH_GIT_ACTIONS_NEGATED_RE = re.compile(
+    r"(?:不要|禁止|不准|无需|不用|do not|don't|dont|never)\s*"
+    r"(?:git\s+)?(?:commit|提交|push|推送)\s*"
+    r"(?:和|或|或者|and|or|/)\s*(?:git\s+)?(?:commit|提交|push|推送)",
+    re.IGNORECASE,
+)
+COMMIT_NEGATED_RE = re.compile(
+    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:git\s+)?(?:commit|提交)|"
+    r"(?:do not|don't|dont|never|without|no)\s+(?:git\s+)?commit",
+    re.IGNORECASE,
+)
+PUSH_NEGATED_RE = re.compile(
+    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:git\s+)?(?:push|推送)|"
+    r"(?:do not|don't|dont|never|without|no)\s+(?:git\s+)?push",
+    re.IGNORECASE,
+)
+COMMIT_ONLY_RE = re.compile(
+    r"(?:只|only)\s*(?:git\s+)?(?:commit|提交)|"
+    r"(?:git\s+)?(?:commit|提交)\s*(?:only|而已)",
+    re.IGNORECASE,
+)
+PUSH_ONLY_RE = re.compile(
+    r"(?:只|only)\s*(?:git\s+)?(?:push|推送)|"
+    r"(?:git\s+)?(?:push|推送)\s*(?:only|而已)",
+    re.IGNORECASE,
+)
+
+ROUTE_INFERENCE_TERMS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("takeover", ("承接", "接管", "恢复任务", "上个 codex", "resume", "takeover")),
+    ("bugfix", ("修 bug", "bug", "报错", "复现", "失败", "修复", "异常", "fix")),
+    (
+        "code-analysis",
+        ("分析代码", "分析仓库", "架构", "代码依赖", "接口", "数据流", "code map", "architecture"),
+    ),
+    ("healthcheck", ("健康检查", "自检", "healthcheck", "run_all_checks")),
+    (
+        "direct-task",
+        ("小任务", "小功能", "加一个", "开发一个", "实现", "补测试", "改一个", "small task", "small feature"),
+    ),
+)
+
+
+def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
+    lowered = text.lower()
+    return any(term.lower() in lowered for term in terms)
+
+
+def _diagram_requested(text: str, task_intent: str | None) -> bool:
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    if DIAGRAM_NEGATIVE_RE.search(joined):
+        return False
+    normalized_intent = str(task_intent or "").strip().casefold()
+    if normalized_intent in DIAGRAM_TASK_INTENTS:
+        return True
+    return bool(
+        (
+            DIAGRAM_DRAW_ACTION_RE.search(joined)
+            and DIAGRAM_TYPE_RE.search(joined)
+        )
+        or (
+            DIAGRAM_ARTIFACT_ACTION_RE.search(joined)
+            and DIAGRAM_ARTIFACT_RE.search(joined)
+        )
+    )
+
+
+def _is_high_confidence_trivial(text: str) -> bool:
+    """Return true only for narrow, explicit, investigation-free edits."""
+
+    return any(pattern.search(text) for pattern in TRIVIAL_TASK_PATTERNS)
+
+
+def _project_host_delegation(
+    explicit_availability: bool | None,
+) -> dict[str, str]:
+    """Project an explicit override or the installed read-only Host probe."""
+
+    if explicit_availability is not None:
+        return {
+            "status": "available" if explicit_availability else "unavailable",
+            "source": "explicit-compatibility-override",
+        }
+    try:
+        capability = importlib.import_module(
+            "codexmgr.services.host_delegation_capability"
+        )
+        probe = getattr(capability, "probe_current_host_delegation")
+    except (ImportError, AttributeError):
+        return {"status": "unknown", "source": "installed-capability-probe-unavailable"}
+    try:
+        observation = probe()
+    except Exception:
+        return {"status": "unknown", "source": "installed-capability-probe-unobservable"}
+    if not isinstance(observation, Mapping):
+        return {"status": "unknown", "source": "installed-capability-probe-invalid-result"}
+    status = observation.get("status")
+    source = observation.get("source")
+    if status not in {"available", "unavailable", "unknown"} or not isinstance(source, str):
+        return {"status": "unknown", "source": "installed-capability-probe-invalid-result"}
+    return {"status": status, "source": source}
+
+
+def _project_init_requested(text: str, task_intent: str | None) -> bool:
+    if task_intent in PROJECT_INIT_INTENTS:
+        return True
+    if _contains_any(text, PROJECT_INIT_NEGATIVE_TERMS):
+        return False
+    if not _contains_any(text, PROJECT_INIT_ACTION_TERMS):
+        return False
+    if _contains_any(text, PROJECT_INIT_SCOPE_TERMS):
+        return True
+    project_context = _contains_any(
+        text,
+        GREENFIELD_PROJECT_TERMS + EXISTING_PROJECT_TERMS,
+    )
+    return project_context and (
+        _contains_any(text, AGENT_PROJECT_TERMS)
+        or bool(_domain_discoverable_skills(text, task_intent))
+    )
+
+
+def _project_init_action(text: str, task_intent: str | None) -> str:
+    if task_intent == "project-init.refresh":
+        return "refresh"
+    if task_intent == "project-init.validate":
+        return "validate"
+    if task_intent == "project-init.initialize":
+        return "initialize"
+    if _contains_any(text, PROJECT_INIT_REFRESH_TERMS):
+        return "refresh"
+    if _contains_any(text, PROJECT_INIT_VALIDATE_TERMS):
+        return "validate"
+    return "initialize"
+
+
+def _project_mode(text: str) -> str:
+    if _contains_any(text, GREENFIELD_PROJECT_TERMS):
+        return "greenfield-project"
+    return "existing-project"
+
+
+def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    selected: list[str] = []
+    explicit_code_map = bool(EXPLICIT_CODE_MAP_RE.search(joined))
+    explicit_business_map = bool(EXPLICIT_BUSINESS_MAP_RE.search(joined))
+    explicit_business_knowledge = bool(EXPLICIT_BUSINESS_KNOWLEDGE_RE.search(joined))
+    internal_business_knowledge_modifier = (
+        (task_intent or "").strip().casefold() == "business-knowledge"
+    )
+    code_map_composite = _contains_any(
+        joined, FRONTEND_SOURCE_SUBJECT_TERMS
+    ) and _contains_any(joined, SOURCE_STRUCTURE_EVIDENCE_TERMS)
+    business_provenance_composite = _contains_any(
+        joined, CLAIM_GOVERNANCE_TERMS
+    ) and _contains_any(joined, SOURCE_GOVERNANCE_TERMS)
+    frontend_business_composite = _contains_any(
+        joined, FRONTEND_BUSINESS_SUBJECT_TERMS
+    ) and _contains_any(joined, BUSINESS_BEHAVIOR_TERMS)
+    business_knowledge_composite = _contains_any(
+        joined, ("business map", "业务地图")
+    ) and _contains_any(
+        joined,
+        (
+            "联网补充",
+            "扩展行业",
+            "业务背景知识",
+            "行业标准",
+            "失败模式",
+            "research domain knowledge",
+            "expand industry",
+        ),
+    )
+    code_map_requested = _contains_any(joined, CODE_MAP_TERMS) or code_map_composite
+    business_map_requested = (
+        _contains_any(joined, BUSINESS_MAP_TERMS)
+        or business_provenance_composite
+        or frontend_business_composite
+    )
+    business_knowledge_requested = (
+        _contains_any(joined, BUSINESS_KNOWLEDGE_TERMS)
+        or business_knowledge_composite
+        or internal_business_knowledge_modifier
+    )
+    ordinary_task_only = _contains_any(
+        joined, BUSINESS_KNOWLEDGE_ORDINARY_TASK_TERMS
+    ) and not _contains_any(joined, BUSINESS_KNOWLEDGE_RESEARCH_MARKERS)
+    if explicit_code_map or (
+        code_map_requested and not CODE_MAP_NEGATIVE_RE.search(joined)
+    ):
+        selected.append("wuyong-code-map")
+    if explicit_business_map or (
+        business_map_requested
+        and not business_knowledge_requested
+        and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
+    ):
+        selected.append("wuyong-business-map")
+    if explicit_business_knowledge or (
+        business_knowledge_requested
+        and not ordinary_task_only
+        and not BUSINESS_KNOWLEDGE_NEGATIVE_RE.search(joined)
+    ):
+        selected.append("wuyong-business-knowledge")
+    return selected
+
+
+def _force_push_requested(text: str) -> bool:
+    if _contains_any(text, FORCE_PUSH_TERMS):
+        return True
+    for match in GIT_PUSH_COMMAND_RE.finditer(text):
+        arguments = match.group("arguments")
+        if GIT_PUSH_FORCE_FLAG_RE.search(arguments):
+            return True
+        if GIT_PUSH_FORCE_REFSPEC_RE.search(arguments):
+            return True
+    return False
+
+
+def _pr_creation_requested(text: str, task_intent: str | None) -> bool:
+    return task_intent == "pr" or bool(PR_CREATE_REQUEST_RE.search(text))
+
+
+def _unique(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(item for item in values if item))
+
+
+def _decision_metadata(
+    current_user_interactions: int = 0,
+) -> dict[str, Any]:
+    """Return the non-persistent, conversation-local UX counter."""
+    current = max(0, min(int(current_user_interactions), MAX_USER_INTERACTIONS_PER_TASK))
+    return {
+        "interaction_policy": {
+            "default": DEFAULT_USER_INTERACTIONS,
+            "maximum": MAX_USER_INTERACTIONS_PER_TASK,
+            "current": current,
+            "remaining": MAX_USER_INTERACTIONS_PER_TASK - current,
+            "count_source": "current_conversation",
+            "session_required": False,
+        },
+        "decision_policy": dict(DECISION_POLICY),
+    }
+
+
+def _legacy_provider_requested(text: str) -> bool:
+    lowered = text.lower()
+    if any(
+        term in lowered
+        for term in (
+            f"不要使用 {RETIRED_PROVIDER_WORD}",
+            f"不使用 {RETIRED_PROVIDER_WORD}",
+            f"do not use {RETIRED_PROVIDER_WORD}",
+            f"without {RETIRED_PROVIDER_WORD}",
+        )
+    ):
+        return False
+    return any(term in lowered for term in LEGACY_PROVIDER_TERMS)
+
+
+def _text_action_authorized(text: str, action_re: re.Pattern[str]) -> bool:
+    matches = list(action_re.finditer(text))
+    if not matches:
+        return False
+    if not READONLY_GIT_CONTEXT_RE.search(text):
+        return True
+    for match in matches:
+        prefix = text[max(0, match.start() - 32) : match.start()]
+        if EXPLICIT_ACTION_PREFIX_RE.search(prefix):
+            return True
+    return False
+
+
+def _publish_authorization(
+    text: str,
+    task_intent: str | None,
+    *,
+    publish_authorized: bool,
+) -> tuple[bool, bool]:
+    """Return separately authorized commit/push scopes.
+
+    Direct imperative text is authorization for only the named action. The
+    explicit gate can activate an intent-only publish route, but it cannot
+    override a user negation or authorize force push.
+    """
+
+    lowered = text.lower()
+    commit_authorized = _text_action_authorized(text, COMMIT_ACTION_RE)
+    push_authorized = _text_action_authorized(text, PUSH_ACTION_RE)
+
+    if publish_authorized:
+        if task_intent in {"publish.push", "commit-and-push"}:
+            commit_authorized = True
+            push_authorized = True
+        elif task_intent == "commit":
+            commit_authorized = True
+        elif task_intent == "push":
+            push_authorized = True
+
+    if BOTH_GIT_ACTIONS_NEGATED_RE.search(text):
+        commit_authorized = False
+        push_authorized = False
+    if (
+        any(term in lowered for term in COMMIT_NEGATIVE_TERMS)
+        or COMMIT_NEGATED_RE.search(text)
+        or PUSH_ONLY_RE.search(text)
+    ):
+        commit_authorized = False
+    if (
+        any(term in lowered for term in PUSH_NEGATIVE_TERMS)
+        or PUSH_NEGATED_RE.search(text)
+        or COMMIT_ONLY_RE.search(text)
+    ):
+        push_authorized = False
+    if _force_push_requested(text):
+        push_authorized = False
+    return commit_authorized, push_authorized
+
+
+def _risk_policy(
+    text: str,
+    *,
+    task_intent: str | None,
+    hard_parallel_blocked: bool,
+) -> tuple[str, str | None]:
+    if _pr_creation_requested(text, task_intent):
+        return "block", "pull-request-creation-forbidden"
+    if _force_push_requested(text):
+        return "block", "force-push-forbidden"
+    if hard_parallel_blocked:
+        return "block", "real-subagent-hard-precondition-unavailable"
+    # Keyword presence is not an authorization decision. The canonical Policy
+    # engine evaluates the concrete action and the current user instruction.
+    if _contains_any(text, HIGH_RISK_TERMS):
+        return "allow", "delegated-to-policy-enforcer"
+    return "allow", None
+
+
+def _load_independent_review_policy() -> dict[str, Any]:
+    raw = INDEPENDENT_REVIEW_POLICY_PATH.read_bytes()
+    policy = json.loads(raw.decode("utf-8"))
+    if not isinstance(policy, dict):
+        raise ValueError("independent review policy must be an object")
+    if policy.get("schema_version") != "wuyong-independent-review-policy/v1":
+        raise ValueError("independent review policy schema_version is invalid")
+    if policy.get("owner") != "wuyong-verification-gate":
+        raise ValueError("independent review policy owner is invalid")
+    if policy.get("match_mode") != "substring_casefold":
+        raise ValueError("independent review policy match_mode is invalid")
+    triggers = policy.get("triggers")
+    if not isinstance(triggers, list) or len(triggers) != 13:
+        raise ValueError("independent review policy must define exactly 13 triggers")
+    normalized: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for trigger in triggers:
+        if not isinstance(trigger, dict) or set(trigger) != {
+            "id",
+            "intent_markers",
+            "primary_route_ids",
+        }:
+            raise ValueError("independent review trigger shape is invalid")
+        trigger_id = trigger.get("id")
+        markers = trigger.get("intent_markers")
+        primary_routes = trigger.get("primary_route_ids")
+        if not isinstance(trigger_id, str) or not trigger_id or trigger_id in seen_ids:
+            raise ValueError("independent review trigger id is invalid or duplicated")
+        if (
+            not isinstance(markers, list)
+            or not markers
+            or any(not isinstance(item, str) or not item.strip() for item in markers)
+        ):
+            raise ValueError(f"independent review markers are invalid: {trigger_id}")
+        if not isinstance(primary_routes, list) or any(
+            not isinstance(item, str) or not item.strip() for item in primary_routes
+        ):
+            raise ValueError(f"independent review primary routes are invalid: {trigger_id}")
+        seen_ids.add(trigger_id)
+        normalized.append(
+            {
+                "id": trigger_id,
+                "intent_markers": [item.casefold() for item in markers],
+                "primary_route_ids": primary_routes,
+            }
+        )
+    return {
+        "schema_version": policy["schema_version"],
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "triggers": normalized,
+    }
+
+
+def _independent_review_requirement(primary: str, text: str) -> dict[str, Any]:
+    try:
+        policy = _load_independent_review_policy()
+    except OSError:
+        reason = "policy_read_failed"
+    except UnicodeError:
+        reason = "policy_encoding_invalid"
+    except json.JSONDecodeError:
+        reason = "policy_json_invalid"
+    except (TypeError, ValueError):
+        reason = "policy_contract_invalid"
+    else:
+        lowered = text.casefold()
+        matched = [
+            trigger["id"]
+            for trigger in policy["triggers"]
+            if primary in trigger["primary_route_ids"]
+            or any(marker in lowered for marker in trigger["intent_markers"])
+        ]
+        return {
+            "required": bool(matched),
+            "primary_route_id": primary,
+            "policy_schema_version": policy["schema_version"],
+            "policy_sha256": policy["sha256"],
+            "matched_trigger_ids": matched,
+            "policy_load_status": "loaded",
+            "policy_load_fail_closed_reason": None,
+            "normalization_sources": ["canonical_13_class_policy"],
+            "instruction_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        }
+    policy_sha256 = ""
+    try:
+        policy_sha256 = hashlib.sha256(
+            INDEPENDENT_REVIEW_POLICY_PATH.read_bytes()
+        ).hexdigest()
+    except OSError:
+        pass
+    return {
+        "required": True,
+        "primary_route_id": primary,
+        "policy_schema_version": "wuyong-independent-review-policy/v1",
+        "policy_sha256": policy_sha256,
+        "matched_trigger_ids": [],
+        "policy_load_status": "fail_closed",
+        "policy_load_fail_closed_reason": reason,
+        "normalization_sources": ["policy_load_fail_closed"],
+        "instruction_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+    }
+
+
+def _independent_review_required(primary: str, text: str) -> bool:
+    """Compatibility projection; canonical metadata is the requirement object."""
+
+    return bool(_independent_review_requirement(primary, text)["required"])
+
+
+def _managed_workflow_required(primary: str, text: str, task_intent: str | None) -> bool:
+    return bool(
+        primary in {"managed-workflow", "task-context.resume"}
+        or task_intent in {"workflow-runtime", "bounded-loop", "workflow-state-resume"}
+        or _contains_any(text, WORKFLOW_EXPLICIT_TERMS)
+        or _contains_any(text, PERSISTENCE_TERMS)
+    )
+
+
+def _infer_primary(text: str, task_intent: str | None) -> str | None:
+    if _managed_workflow_required("", text, task_intent):
+        return "managed-workflow"
+    if task_intent in DIRECT_ROUTE_IDS:
+        return str(task_intent)
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    for route, terms in ROUTE_INFERENCE_TERMS:
+        if _contains_any(joined, terms):
+            return route
+    if _contains_any(joined, TEST_EVIDENCE_TERMS):
+        return "direct-task"
+    if _diagram_requested(text, task_intent):
+        return "code-analysis"
+    domain_skills = _domain_discoverable_skills(text, task_intent)
+    if domain_skills == ["wuyong-code-map"]:
+        return "code-analysis"
+    if domain_skills:
+        return "direct-task"
+    return "direct-task" if text.strip() else None
+
+
+def _explicit_route(
+    text: str,
+    task_intent: str | None,
+    *,
+    publish_authorized: bool,
+) -> str | None:
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    commit_authorized, push_authorized = _publish_authorization(
+        text,
+        task_intent,
+        publish_authorized=publish_authorized,
+    )
+    if (
+        _pr_creation_requested(joined, task_intent)
+        or
+        commit_authorized
+        or push_authorized
+        or _force_push_requested(text)
+    ):
+        return "publish.push"
+    if task_intent in {"check-version", "version-audit", "skill-maintenance"} or _contains_any(
+        joined, SKILL_MAINTENANCE_TERMS
+    ):
+        return "skill-maintenance.version-audit"
+    if _project_init_requested(text, task_intent):
+        return "project-init"
+    if task_intent in {"new-project.agent-friendly", "scaffold"} or _contains_any(
+        joined, SCAFFOLD_TERMS
+    ):
+        return "new-project.agent-friendly"
+    return None
+
+
+
+def _route_result(
+    *,
+    primary: str,
+    shape: dict[str, Any],
+    user_text: str,
+    task_intent: str | None,
+    publish_authorized: bool,
+    real_subagent_available: bool | None,
+    useful_parallel_opportunities: int | None,
+    active_agent_count: int,
+    current_user_interactions: int,
+    secondary_route_id: str | None = None,
+) -> dict[str, Any]:
+    if (
+        useful_parallel_opportunities is not None
+        and (
+            isinstance(useful_parallel_opportunities, bool)
+            or not isinstance(useful_parallel_opportunities, int)
+            or useful_parallel_opportunities < 0
+        )
+    ):
+        raise ValueError("useful_parallel_opportunities must be a non-negative integer or None")
+    if (
+        isinstance(active_agent_count, bool)
+        or not isinstance(active_agent_count, int)
+        or active_agent_count < 1
+        or active_agent_count > MAX_CONCURRENT_AGENTS
+    ):
+        raise ValueError(
+            f"active_agent_count must be an integer between 1 and {MAX_CONCURRENT_AGENTS}"
+        )
+    managed = _managed_workflow_required(primary, user_text, task_intent)
+    task_init_action = (
+        _project_init_action(user_text, task_intent)
+        if primary == "project-init"
+        else None
+    )
+    host_delegation = _project_host_delegation(real_subagent_available)
+    host_delegation_status = host_delegation["status"]
+    parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
+    parallel_hint = parallel_requested or _contains_any(user_text, PARALLEL_HINT_TERMS)
+    trivial_task = _is_high_confidence_trivial(user_text)
+    hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
+    hard_parallel_blocked = hard_parallel and host_delegation_status == "unavailable"
+    risk_decision, risk_reason = _risk_policy(
+        user_text,
+        task_intent=task_intent,
+        hard_parallel_blocked=hard_parallel_blocked,
+    )
+    engineering_write = bool(shape.get("write_capable")) and (
+        task_intent in {"bugfix", "direct-task", "feature", "refactor", "workflow-runtime", "bounded-loop"}
+        or _contains_any(user_text, ENGINEERING_WRITE_TERMS)
+        or primary in EXPLICIT_REQUEST_ROUTES
+    )
+    if task_init_action == "validate":
+        engineering_write = False
+    if risk_decision != "allow":
+        engineering_write = False
+    commit_authorized, push_authorized = _publish_authorization(
+        user_text,
+        task_intent,
+        publish_authorized=publish_authorized,
+    )
+    if primary != "publish.push":
+        commit_authorized = push_authorized = False
+
+    required_skills = ["wuyong-workflow-runtime"] if managed else []
+    optional_modules = list(shape.get("optional_modules", []))
+    if secondary_route_id and secondary_route_id.endswith(".diagram"):
+        optional_modules.append("wuyong-diagram-designer")
+
+    status = risk_decision if risk_decision != "allow" else "ok"
+    legacy_provider = _legacy_provider_requested(user_text)
+    independent_review_requirement = _independent_review_requirement(
+        primary,
+        user_text,
+    )
+    opportunistic_parallelism = True
+    parallel_opportunity_discovery_required = bool(
+        opportunistic_parallelism and risk_decision == "allow"
+    )
+    minimum_new_helpers = (
+        MINIMUM_WIZARD_HELPERS if active_agent_count == MAIN_AGENT_SLOTS else 0
+    )
+    effective_useful_parallel_opportunities = (
+        max(minimum_new_helpers, useful_parallel_opportunities or 0)
+        if parallel_opportunity_discovery_required
+        else 0
+    )
+    available_agent_slots = MAX_CONCURRENT_AGENTS - active_agent_count
+    temporary_delegation_eligible = bool(
+        parallel_opportunity_discovery_required
+        and effective_useful_parallel_opportunities > 0
+    )
+    temporary_delegation_allowed = bool(
+        temporary_delegation_eligible
+        and available_agent_slots > 0
+        and host_delegation_status in {"available", "unknown"}
+    )
+    temporary_delegation_active = False
+    requested_helper_count = (
+        min(effective_useful_parallel_opportunities, available_agent_slots)
+        if temporary_delegation_allowed and host_delegation_status == "available"
+        else MINIMUM_WIZARD_HELPERS
+        if temporary_delegation_allowed and host_delegation_status == "unknown"
+        else 0
+    )
+    if managed:
+        delegation_execution_mode = "managed-workflow"
+    elif risk_decision != "allow":
+        delegation_execution_mode = "blocked"
+    elif active_agent_count >= 2 and available_agent_slots == 0:
+        delegation_execution_mode = "multi-agent-capacity-reached"
+    elif active_agent_count >= 2 and requested_helper_count == 0:
+        delegation_execution_mode = "multi-agent-already-active"
+    elif host_delegation_status == "unavailable":
+        delegation_execution_mode = "single-agent-fallback"
+    elif host_delegation_status == "unknown":
+        delegation_execution_mode = "lightweight-spawn-probe"
+    else:
+        delegation_execution_mode = "spawn-required-by-wizard"
+    parallel_opportunity_discovery_required = bool(
+        parallel_opportunity_discovery_required
+        and useful_parallel_opportunities is None
+    )
+    result = {
+        "status": status,
+        "primary_route_id": primary,
+        "secondary_route_id": secondary_route_id,
+        "required_route_skills": required_skills,
+        "optional_modules": _unique(optional_modules),
+        "optional_discoverable_skills": (
+            []
+            if primary == "project-init"
+            else _domain_discoverable_skills(user_text, task_intent)
+        ),
+        "execution_mode": "managed-workflow" if managed else "direct-execution",
+        "workflow_control_required": managed,
+        "task_persistence_required": managed,
+        "runtime_artifacts": "project-local-on-admission" if managed else "none",
+        "startup_references_loaded": 0,
+        "additional_user_confirmation_required": risk_decision == "needs_user_decision",
+        "can_write_by_default": engineering_write,
+        "can_commit_by_default": commit_authorized,
+        "can_push_by_default": push_authorized,
+        "git_write_authorization": {
+            "publish_gate": bool(publish_authorized),
+            "commit": commit_authorized,
+            "push": push_authorized,
+            "force_push": False,
+            "pr_creation": False,
+            "new_branch_creation": "explicit-current-user-instruction-only",
+            "branch_creation_question": "forbidden",
+        },
+        "policy_decision": {
+            "decision": risk_decision,
+            "authorization_source": "explicit-user-engineering-request",
+            "scope": "current-repository-only",
+            **({"reason": risk_reason} if risk_reason else {}),
+        },
+        "parallelization_preference": DELEGATION_POLICY,
+        "parallelism_objective": "minimize-wall-clock-time",
+        "parallelism": {
+            "policy": DELEGATION_POLICY,
+            "objective": "minimize-wall-clock-time",
+            "explicit_hint": parallel_hint,
+            "trivial_override": False,
+            "task_shape_trivial": trivial_task,
+            "wizard_multi_agent_required": True,
+            "parallel_opportunity_discovery_required": (
+                parallel_opportunity_discovery_required
+            ),
+            "useful_parallel_opportunities": useful_parallel_opportunities,
+            "effective_useful_parallel_opportunities": (
+                effective_useful_parallel_opportunities
+            ),
+            "opportunity_count_source": (
+                "caller-observed"
+                if useful_parallel_opportunities is not None
+                else "host-caller-active-count"
+                if active_agent_count > MAIN_AGENT_SLOTS
+                else "wizard-mandatory-default-helper"
+            ),
+            "agent_concurrency": {
+                "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+                "main_agent_slots": MAIN_AGENT_SLOTS,
+                "max_concurrent_helpers": MAX_CONCURRENT_HELPERS,
+                "includes_main_agent": True,
+                "task_tree_live_agent_count": active_agent_count,
+                "task_tree_live_agent_count_source": "host-caller-input",
+                "available_agent_slots": available_agent_slots,
+                "nested_spawn_counts_toward_limit": True,
+                "host_must_enforce_before_spawn": True,
+            },
+            "early_fanout": {
+                "checkpoint": EARLY_FANOUT_CHECKPOINT,
+                "opportunity_discovery_action": EARLY_OPPORTUNITY_ACTION,
+                "first_useful_action": "spawn-immediately",
+                "blocking_helper_policy": "spawn-early-wait-at-consumer",
+            },
+            "assistive_fanout": {
+                "minimum_useful_opportunities": 1,
+                "minimum_helpers_per_wizard_activation": MINIMUM_WIZARD_HELPERS,
+                "default_action": "spawn_temporary_subagent_required",
+                "read_only_default": "non_blocking_parallel",
+            },
+            "parallel_writers": {
+                "parallel_condition": "disjoint_concrete_write_scope",
+                "conflict_action": "serialize_conflicting_writers_only",
+                "read_only_helpers_continue_on_conflict": True,
+            },
+            "host_unknown_default": "attempt_one_lightweight_spawn",
+        },
+        "host_delegation": host_delegation,
+        "execution": {
+            "mode": delegation_execution_mode,
+            "temporary_delegation_eligible": temporary_delegation_eligible,
+            "temporary_delegation_allowed": temporary_delegation_allowed,
+            "temporary_delegation_active": temporary_delegation_active,
+            "host_action_required": bool(
+                requested_helper_count > 0
+            ),
+            "host_action": (
+                "spawn_temporary_subagent"
+                if requested_helper_count > 0
+                else "single_agent_fallback"
+                if host_delegation_status == "unavailable"
+                else "none"
+            ),
+            "requested_helper_count": requested_helper_count,
+            "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
+            "max_concurrent_helpers": MAX_CONCURRENT_HELPERS,
+            "includes_main_agent": True,
+            "task_tree_live_agent_count": active_agent_count,
+            "task_tree_live_agent_count_source": "host-caller-input",
+            "available_agent_slots": available_agent_slots,
+            "nested_spawn_counts_toward_limit": True,
+            "host_must_enforce_before_spawn": True,
+            "capability_dependent": bool(
+                temporary_delegation_eligible and host_delegation_status == "unknown"
+            ),
+            "parallel_opportunity_discovery_required": (
+                parallel_opportunity_discovery_required
+            ),
+            "fanout_checkpoint": (
+                EARLY_FANOUT_CHECKPOINT
+                if parallel_opportunity_discovery_required
+                else None
+            ),
+            "opportunity_discovery_action": (
+                EARLY_OPPORTUNITY_ACTION
+                if parallel_opportunity_discovery_required
+                else None
+            ),
+            "lightweight_spawn_attempt_allowed": bool(
+                temporary_delegation_eligible
+                and host_delegation_status == "unknown"
+            ),
+            "activation_condition": "every-wizard-activation-with-host-capability",
+        },
+        "direct_temporary_delegation": temporary_delegation_allowed,
+        "temporary_delegation_requires_workflow": False,
+        "delegation_fallback": (
+            "block"
+            if hard_parallel_blocked
+            else "single-agent-when-real-subagent-unavailable"
+        ),
+        "verification_gate": "wuyong-verification-gate",
+        "verification_result": "unverified",
+        "independent_review_required": independent_review_requirement["required"],
+        "independent_review_requirement": independent_review_requirement,
+        "permanently_forbidden_actions": ["force push", "PR creation"],
+        "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
+        "normalized_to": "wizard-strict-execution" if legacy_provider else None,
+        "external_provider_called": False,
+        "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
+        **(
+            {
+                "internal_module": "wuyong-task-init",
+                "task_init_action": task_init_action,
+                "project_mode": _project_mode(user_text),
+            }
+            if primary == "project-init"
+            else {}
+        ),
+        **_decision_metadata(current_user_interactions),
+        **MODEL_METADATA,
+    }
+    return result
+
+
+def decide_route(
+    *,
+    user_text: str = "",
+    healthcheck_mode: str | None = None,
+    task_intent: str | None = None,
+    publish_authorized: bool = False,
+    real_subagent_available: bool | None = None,
+    useful_parallel_opportunities: int | None = None,
+    active_agent_count: int = MAIN_AGENT_SLOTS,
+    current_user_interactions: int = DEFAULT_USER_INTERACTIONS,
+) -> dict[str, Any]:
+    explicit = _explicit_route(
+        user_text,
+        task_intent,
+        publish_authorized=publish_authorized,
+    )
+    primary = explicit or _infer_primary(user_text, task_intent)
+    shape = EXPLICIT_REQUEST_ROUTES.get(primary or "") or ROUTES.get(primary or "")
+
+    if not primary or shape is None:
+        legacy_provider = _legacy_provider_requested(user_text)
+        return {
+            "status": "needs-instruction-analysis",
+            "primary_route_id": "",
+            "required_route_skills": [],
+            "optional_modules": [],
+            "execution_mode": "direct-execution",
+            "workflow_control_required": False,
+            "task_persistence_required": False,
+            "runtime_artifacts": "none",
+            "startup_references_loaded": 0,
+            "additional_user_confirmation_required": False,
+            "verification_result": "unverified",
+            "external_provider_called": False,
+            "can_commit_by_default": False,
+            "can_push_by_default": False,
+            "permanently_forbidden_actions": ["force push", "PR creation"],
+            "git_write_authorization": {
+                "publish_gate": bool(publish_authorized),
+                "commit": False,
+                "push": False,
+                "force_push": False,
+                "pr_creation": False,
+                "new_branch_creation": "explicit-current-user-instruction-only",
+                "branch_creation_question": "forbidden",
+            },
+            "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
+            "normalized_to": "wizard-strict-execution" if legacy_provider else None,
+            "legacy_notice": LEGACY_PROVIDER_NOTICE if legacy_provider else None,
+            **_decision_metadata(current_user_interactions),
+            **MODEL_METADATA,
+        }
+
+    secondary: str | None = None
+    if primary == "healthcheck" and healthcheck_mode:
+        secondary = HEALTHCHECK_SECONDARY.get(healthcheck_mode)
+        if secondary is None:
+            return {
+                "status": "invalid",
+                "primary_route_id": primary,
+                **_decision_metadata(current_user_interactions),
+                **MODEL_METADATA,
+            }
+    if _contains_any(" ".join((user_text, task_intent or "")), TEST_EVIDENCE_TERMS):
+        secondary = "execution.test-evidence"
+    if _diagram_requested(user_text, task_intent):
+        secondary = f"{primary}.diagram"
+
+    return _route_result(
+        primary=primary,
+        shape=shape,
+        user_text=user_text,
+        task_intent=task_intent,
+        publish_authorized=publish_authorized,
+        real_subagent_available=real_subagent_available,
+        useful_parallel_opportunities=useful_parallel_opportunities,
+        active_agent_count=active_agent_count,
+        current_user_interactions=current_user_interactions,
+        secondary_route_id=secondary,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--user-text", default="")
+    parser.add_argument("--healthcheck-mode", choices=tuple(HEALTHCHECK_SECONDARY), default=None)
+    parser.add_argument("--task-intent", default=None)
+    parser.add_argument("--publish-authorized", action="store_true")
+    parser.add_argument("--real-subagent-available", action="store_true", default=None)
+    parser.add_argument("--useful-parallel-opportunities", type=int, default=None)
+    parser.add_argument("--active-agent-count", type=int, default=MAIN_AGENT_SLOTS)
+    parser.add_argument(
+        "--current-user-interactions",
+        type=int,
+        default=DEFAULT_USER_INTERACTIONS,
+    )
+    args = parser.parse_args()
+    print(json.dumps(decide_route(**vars(args)), ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

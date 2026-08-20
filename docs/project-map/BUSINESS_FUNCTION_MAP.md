@@ -37,7 +37,7 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Kn
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
 | `I05` | Artifact Provenance | artifact integrity、trace、claim/source 与 proposal | Direct 默认不加载 |
 | `I06` | Chrome Access | 普通浏览器交互、下载定位与 credential-sensitive adapter | 当前页面任务授权普通输入；raw cookie/token/profile 仍禁止导出 |
-| `I07` | Diagram Capability / Facade / Adapter | 按需路由绘图意图，调用独立 Archify Engine，并归一化 engine evidence | 不拥有 Archify IR/schema/layout/renderer；legacy renderer 仅作显式 compatibility fallback；engine PASS 不等于 task PASS |
+| `I07` | Diagram Capability / Facade / Adapter | 公共 Wizard 自动识别绘图意图，经 registry 解析 facade，调用独立 Archify Engine，并归一化 engine evidence | 用户无需选择内部 Module；普通任务零 probe；不拥有 Archify IR/schema/layout/renderer；engine PASS 不等于 task PASS |
 | `I08` | Task Init | 显式项目 initialize/refresh/validate | 当前初始化任务授权全部选定项目内产物；不授予未来无关写权限 |
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
 | `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers，以及 Managed Workflow 按需 Decision 因果追踪 | 不可路由、不对用户可见；旧 Decision Session 已删除，新图只记录关系且可重建 |
@@ -79,8 +79,10 @@ system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH
 
 ### Diagram artifact
 
-用户明确要求 architecture、workflow、sequence、dataflow、lifecycle 等 diagram 时，Wizard 才加载
-内部 Diagram Capability，并通过稳定公开 CLI 使用独立安装的 Archify Engine。mouse-skill 负责
+用户明确要求 architecture、workflow、sequence、dataflow、lifecycle 等 diagram 时，公共 Wizard
+自动经确定性 route 与 internal registry 加载 Diagram Capability；用户无需知道内部 Module 名称。
+普通任务或明确否定绘图的请求不会启动 facade 或探测 Archify。mouse-skill 通过稳定公开 CLI 使用
+独立安装的 Archify Engine，并负责
 任务上下文、类型路由、输入/输出适配、engine 可用性与能力探测、调用结果归一化，以及与 Policy、
 Artifact 和 Verification 的衔接；Archify 负责 Typed IR、schema、diagram-specific validation、
 layout/routing、rendering、viewer、visual-check、export 与 architecture delta。

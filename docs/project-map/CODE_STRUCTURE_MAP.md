@@ -23,7 +23,9 @@ flowchart TD
     W --> BM[wuyong-business-map]
     BM --> BK[wuyong-business-knowledge]
     W --> CA[Chrome Access]
-    W -. diagram intent only .-> DD[Diagram Capability / Facade / Adapter]
+    W -. diagram intent only .-> DA[Diagram activation bridge]
+    DA --> IREG
+    IREG --> DD[Diagram Capability / Facade / Adapter]
     DD --> AC[Archify public CLI contract]
     AC --> AE[Archify independent external engine]
     AE --> DO[HTML + JSON receipt + visual-check sidecars / viewer-interactive exports]
@@ -66,7 +68,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.13.0 | 唯一公开任务生命周期入口；thin contract + conditional references |
+| `wuyong-task-wizard` | 4.14.0 | 唯一公开任务生命周期入口；thin contract + conditional references + diagram activation bridge |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.4.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
 | `wuyong-business-map` | 1.2 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
@@ -88,8 +90,10 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、manifest/claim/source digest 闭包与 proposal |
 | `wuyong-skill-maintenance` | Registry/capability/version 与外置 Git relation |
 
-精确 route 与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。普通非 diagram Direct
-route 加载 0 个 Module；纯 library、schema、validator 与 adapter 不注册为 Module。
+精确 route、facade activation 与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。
+Wizard 安装包内的确定性 route engine 产生 `optional_modules`，activation bridge 只在 diagram 命中后
+从 registry 解析 facade。普通非 diagram Direct route 加载 0 个 Module、执行 0 次 Archify probe；
+纯 library、schema、validator 与 adapter 不注册为 Module。
 
 `wuyong-diagram-designer` 是 diagram intent 命中后才加载的内部 Capability / Facade / Adapter，
 不是第二个 Diagram Engine。它通过显式 executable、环境配置、已配置安装或 `PATH` 发现 Archify，

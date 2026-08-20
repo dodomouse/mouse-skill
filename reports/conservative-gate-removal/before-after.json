@@ -38,9 +38,9 @@
       "paths": []
     },
     "needs_user_decision_paths": {
-      "line_count": 49,
-      "occurrence_count": 49,
-      "path_count": 27,
+      "line_count": 50,
+      "occurrence_count": 50,
+      "path_count": 28,
       "paths": [
         "AGENTS.md",
         "docs/project-map/CODE_LOGIC_MAP.md",
@@ -65,6 +65,7 @@
         "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/runner_primitives.py",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/worktree_adapter.py",
+        "wuyong-task-wizard/scripts/wuyong_route_engine.py",
         "wuyong-workflow-runtime/scripts/autonomous_loop.py",
         "wuyong-workflow-runtime/scripts/autonomous_workflow_bridge.py",
         "wuyong-workflow-runtime/templates/autonomous-loop-state.schema.json",
@@ -720,7 +721,7 @@
       "before": 2
     },
     "needs_user_decision_paths": {
-      "after": 27,
+      "after": 28,
       "before": 37
     },
     "ordinary_local_actions_requiring_confirmation": {

@@ -69,4 +69,7 @@ adapter 不拥有这些判断。其 `DiagramResult.task_verification` 必须是�
 - 非 diagram route 不读取 integration references、不执行 discovery/doctor。
 - unsupported type 与 fallback decision 对相同输入确定一致。
 - legacy DiagramSpec/patch migration 显式且有 compatibility tests。
-- architecture 与 workflow 的真实 E2E 各包含 validate、deliver、visual-check、receipt 与 artifact digest evidence。
+- hermetic/fake CLI tests 只证明 mouse-skill route、facade、failure classification 与 evidence normalization，不能替代真实 Archify E2E。
+- 真实验收矩阵必须覆盖 architecture、workflow、sequence、dataflow、lifecycle 五类 deliver + visual-check、architecture compare，以及 stable-ID patch 后的 validate/deliver/visual-check；compare 本身以 base/head、完整性、receipt sidecar 与 delta 输出摘要为 oracle，不伪造未请求的 visual-check。所有 source、receipt、HTML、截图和 contact sheet 都要复算 bytes/SHA-256。
+- 自动 containment/capture PASS 只产生 engine evidence；没有独立人工权威时 `visual_review_status` 必须保持 `pending`。
+- Wave D2 的 5/5 deliver、1/1 compare、1/1 patch 真实 run 只证明上述矩阵；其他 mouse diagram kinds、headless export 与人工视觉质量仍不得写成已验证。

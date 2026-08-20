@@ -53,6 +53,7 @@ def _module_index(wizard_root: Path) -> dict[str, dict[str, Any]]:
 
 
 def _summary(record: dict[str, Any]) -> dict[str, Any]:
+    activation = record.get("activation")
     return {
         "module_id": record.get("module_id"),
         "version": record.get("version"),
@@ -64,6 +65,7 @@ def _summary(record: dict[str, Any]) -> dict[str, Any]:
         "routes": list(record.get("routes") or []),
         "dependencies": list(record.get("dependencies") or []),
         "public_discoverable": bool(record.get("public_discoverable", False)),
+        "activation": dict(activation) if isinstance(activation, dict) else None,
     }
 
 
@@ -109,12 +111,14 @@ def _dependency_order(
 def _load_record(wizard_root: Path, record: dict[str, Any], reason: str) -> dict[str, Any]:
     entry = wizard_root.parent / str(record["entry"])
     body = entry.read_text(encoding="utf-8")
+    activation = record.get("activation")
     return {
         "status": "loaded",
         "module_id": record["module_id"],
         "entry_path": str(entry),
         "load_reason": reason,
         "dependencies_loaded": list(record.get("dependencies") or []),
+        "activation": dict(activation) if isinstance(activation, dict) else None,
         "body": body,
     }
 
@@ -374,6 +378,78 @@ def _canonical_declared_paths(repo_root: Path, values: set[str]) -> set[str]:
     return canonical
 
 
+_ACTIVATION_PATH_FIELDS = ("entrypoint", "input_schema", "output_schema")
+
+
+def _validate_activation_alignment(
+    repo_root: Path,
+    module_id: str,
+    module_root: Path,
+    record: dict[str, Any],
+    capability: dict[str, Any],
+    problems: list[str],
+) -> None:
+    registry_activation = record.get("activation")
+    capability_facade = capability.get("facade")
+    if registry_activation is None and capability_facade is None:
+        return
+    if not isinstance(registry_activation, dict):
+        problems.append(f"{module_id}: registry activation must be an object")
+        return
+    if not isinstance(capability_facade, dict):
+        problems.append(f"{module_id}: capability facade must be an object")
+        return
+    expected_registry_keys = {"kind", *_ACTIVATION_PATH_FIELDS}
+    expected_capability_keys = set(_ACTIVATION_PATH_FIELDS)
+    if set(registry_activation) != expected_registry_keys:
+        problems.append(
+            f"{module_id}: registry activation must contain exactly "
+            f"{sorted(expected_registry_keys)!r}"
+        )
+    if set(capability_facade) != expected_capability_keys:
+        problems.append(
+            f"{module_id}: capability facade must contain exactly "
+            f"{sorted(expected_capability_keys)!r}"
+        )
+    if registry_activation.get("kind") != "python-cli":
+        problems.append(f"{module_id}: registry activation kind must be python-cli")
+
+    registry_inventory = {
+        "entrypoint": set(_string_list(record.get("scripts", [])) or []),
+        "input_schema": set(_string_list(record.get("templates", [])) or []),
+        "output_schema": set(_string_list(record.get("templates", [])) or []),
+    }
+    for field in _ACTIVATION_PATH_FIELDS:
+        registry_value = registry_activation.get(field)
+        capability_value = capability_facade.get(field)
+        if not isinstance(registry_value, str) or not registry_value.strip():
+            problems.append(f"{module_id}: registry activation.{field} must be a non-empty string")
+            continue
+        if capability_value != registry_value:
+            problems.append(
+                f"{module_id}: registry activation.{field} does not match "
+                f"capability facade.{field}"
+            )
+        path, error = _safe_repo_file(repo_root, registry_value)
+        if error or path is None:
+            problems.append(f"{module_id}: registry activation.{field} path {registry_value} {error}")
+            continue
+        if path != module_root and module_root not in path.parents:
+            problems.append(
+                f"{module_id}: registry activation.{field} path is outside module root: "
+                f"{registry_value}"
+            )
+        if registry_value not in registry_inventory[field]:
+            inventory = "scripts" if field == "entrypoint" else "templates"
+            problems.append(
+                f"{module_id}: registry activation.{field} is omitted from registry {inventory}"
+            )
+        if field == "entrypoint" and path.suffix.casefold() != ".py":
+            problems.append(f"{module_id}: registry activation.entrypoint must be a Python file")
+        if field != "entrypoint" and path.suffix.casefold() != ".json":
+            problems.append(f"{module_id}: registry activation.{field} must be a JSON schema file")
+
+
 def _validate_capability_alignment(
     repo_root: Path,
     module_id: str,
@@ -409,6 +485,15 @@ def _validate_capability_alignment(
     if not isinstance(capability, dict):
         problems.append(f"{module_id}: capability must be a JSON object")
         return
+
+    _validate_activation_alignment(
+        repo_root,
+        module_id,
+        module_root,
+        record,
+        capability,
+        problems,
+    )
 
     routing = capability.get("routing")
     validation = capability.get("validation")

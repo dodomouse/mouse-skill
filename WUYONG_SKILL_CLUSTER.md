@@ -21,8 +21,10 @@ Direct Execution 的并行目标是安全前提下缩短 wall-clock：每次 Wiz
 
 方案讨论保持独立判断：用户判断与假设是待验证 claim，不是默认事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无证据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
 
-明确 diagram intent 命中时，Wizard 才 lazy-load 现有 `wuyong-diagram-designer` Capability / Facade /
-Adapter，并通过稳定 public CLI 使用独立安装的 Archify Engine。Archify 拥有 Typed IR、schema、layout、
+明确 diagram intent 命中时，Wizard 安装包内的确定性 route engine 才产生 diagram
+`optional_modules`，activation bridge 从 internal registry 解析并 lazy-load 现有
+`wuyong-diagram-designer` Capability / Facade / Adapter，再通过稳定 public CLI 使用独立安装的
+Archify Engine。普通任务和否定绘图请求在 route 阶段保持零 facade、零 Archify probe。Archify 拥有 Typed IR、schema、layout、
 routing、rendering、viewer 与 diagram-specific validation；mouse-skill 只负责 task routing、input/output
 adaptation、engine probe/invocation、receipt normalization、policy/verification integration 和显式 legacy
 compatibility。Adapter 不是新 Module，也不依赖 Artifact Provenance；Direct receipt 是当前任务的

@@ -25,7 +25,7 @@ if str(MODULE_ROOT) not in sys.path:
     sys.path.insert(0, str(MODULE_ROOT))
 
 from adapters.archify_adapter import ArchifyAdapter, ArchifyConfig  # noqa: E402
-from compatibility.semantic_patch import apply_stable_id_patch  # noqa: E402
+from compatibility.semantic_patch import PATCH_RESULT_SCHEMA_VERSION, apply_stable_id_patch  # noqa: E402
 
 
 REQUEST_SCHEMA_VERSION = "wuyong-diagram-request/v1"
@@ -610,6 +610,8 @@ def _append_artifact(result: dict[str, Any], value: Mapping[str, Any], phase: st
         receipt_match = True
     elif success and phase == "visual-check" and role in {"diagram_html", "visual_receipt"}:
         receipt_match = True
+    elif success and phase == "patch" and role == "patched_source":
+        receipt_match = True
     result["engine_evidence"]["artifacts"].append(
         {
             "role": role,
@@ -657,9 +659,16 @@ def _probe_phases(result: dict[str, Any], probe: Mapping[str, Any]) -> None:
             result["engine_evidence"]["phases"].append(_normalize_phase(observation, "probe"))
 
 
-def _synthetic_phase(phase: str, status: str, payload: Any, stderr: str = "") -> dict[str, Any]:
+def _synthetic_phase(
+    phase: str,
+    status: str,
+    payload: Any,
+    stderr: str = "",
+    *,
+    receipt_schema: str | None = None,
+) -> dict[str, Any]:
     encoded = _stable_json(payload).encode("utf-8")
-    return {
+    result = {
         "phase": phase,
         "status": status,
         "argv": [],
@@ -674,6 +683,16 @@ def _synthetic_phase(phase: str, status: str, payload: Any, stderr: str = "") ->
         "stderr_summary": stderr,
         "receipt_error": None,
     }
+    if receipt_schema is not None:
+        result["receipt"] = {
+            "valid": True,
+            "schema_version": receipt_schema,
+            "ok": status == "pass",
+            "command": phase,
+            "sha256": result["stdout_sha256"],
+            "raw": payload,
+        }
+    return result
 
 
 class LegacyDiagramBackend:
@@ -1126,7 +1145,12 @@ def _execute_archify(
         patched_source = Path(output["patched_source_path"]).resolve()
         try:
             summary = apply_stable_id_patch(source, patch_path, patched_source)
-            phase = _synthetic_phase("patch", "pass", summary)
+            phase = _synthetic_phase(
+                "patch",
+                "pass",
+                summary,
+                receipt_schema=PATCH_RESULT_SCHEMA_VERSION,
+            )
             patch_outcome = {
                 "status": "SUCCESS",
                 "phase": phase,
@@ -1145,7 +1169,17 @@ def _execute_archify(
             patch_outcome = {
                 "status": "PATCH_FAILED",
                 "reason": reason,
-                "phase": _synthetic_phase("patch", "fail", {"error": reason}, reason),
+                "phase": _synthetic_phase(
+                    "patch",
+                    "fail",
+                    {
+                        "result_schema_version": PATCH_RESULT_SCHEMA_VERSION,
+                        "patch_schema_version": PATCH_SCHEMA_VERSION,
+                        "error": reason,
+                    },
+                    reason,
+                    receipt_schema=PATCH_RESULT_SCHEMA_VERSION,
+                ),
                 "diagnostics": [{"code": "patch/failed", "severity": "error", "message": reason}],
                 "artifacts": [],
             }

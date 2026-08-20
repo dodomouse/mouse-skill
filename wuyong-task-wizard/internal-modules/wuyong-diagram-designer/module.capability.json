@@ -1,4 +1,9 @@
 {
+  "facade": {
+    "entrypoint": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_capability.py",
+    "input_schema": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-request.schema.json",
+    "output_schema": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-result.schema.json"
+  },
   "governance": {
     "behavior_delta": {
       "evidence": [],
@@ -22,7 +27,7 @@
     "public_discoverable": false,
     "public_menu_visible": false,
     "role": "communication-artifact-adapter",
-    "version": "0.2"
+    "version": "0.3"
   },
   "notes": {
     "canonical_contracts": [
@@ -44,7 +49,26 @@
       "Archify-owned Typed IR and public CLI receipt",
       "wuyong-verification-gate task-level decision"
     ],
-    "summary": "Internal diagram routing, Archify CLI adaptation, receipt/provenance integration, deterministic fallback, and explicit legacy compatibility; Archify remains the independent Diagram Engine."
+    "summary": "Internal diagram routing, Archify CLI adaptation, receipt/provenance integration, deterministic fallback, and explicit legacy compatibility; Archify remains the independent Diagram Engine.",
+    "verified_real_e2e": {
+      "archify_version": "2.15.0",
+      "deliver_types": [
+        "architecture",
+        "workflow",
+        "sequence",
+        "dataflow",
+        "lifecycle"
+      ],
+      "evidence": "docs/architecture/archify-diagram-e2e-evidence.md",
+      "human_review_status": "not_performed",
+      "operations": [
+        "deliver+visual-check",
+        "architecture compare",
+        "stable-ID patch+validate+deliver+visual-check"
+      ],
+      "task_verification_status": "not_evaluated",
+      "visual_review_status": "pending"
+    }
   },
   "risk": {
     "command_scope": "Invoke a configured external Archify executable with argv lists; read requested source; write only explicitly requested outputs and evidence. Architecture requests that explicitly supply repo-root may cause Archify to run read-only Git commands for repository evidence.",
@@ -113,6 +137,7 @@
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_boundary.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_verification.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_compatibility.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py",
@@ -144,7 +169,8 @@
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_boundary.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_verification.py",
-      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_compatibility.py"
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_compatibility.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py"
     ],
     "required_files": [
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
@@ -165,7 +191,11 @@
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_boundary.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_verification.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_compatibility.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/run_archify_e2e.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/fixtures/archify_e2e_matrix.json",
+      "wuyong-task-wizard/scripts/diagram_activation_bridge.py",
+      "wuyong-task-wizard/scripts/wuyong_route_engine.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-request.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-result.schema.json",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/stable-id-patch.schema.json"

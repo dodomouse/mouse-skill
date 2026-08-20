@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -396,6 +397,26 @@ class DiagramCapabilityTests(unittest.TestCase):
         self.assertEqual(result["adapter_status"], "SUCCESS")
         self.assertEqual(json.loads(patched.read_text(encoding="utf-8"))["components"][0]["label"], "Redis primary")
         self.assertEqual([item["phase"] for item in result["engine_evidence"]["phases"]][-3:], ["patch", "validate", "deliver"])
+        patch_phase = next(item for item in result["engine_evidence"]["phases"] if item["phase"] == "patch")
+        receipt = patch_phase["receipt"]
+        self.assertEqual(receipt["parse_status"], "valid")
+        self.assertEqual(receipt["schema_version"], "wuyong-stable-id-patch-result/v1")
+        self.assertTrue(receipt["ok"])
+        self.assertEqual(receipt["command"], "patch")
+        self.assertEqual(receipt["sha256"], patch_phase["stdout_sha256"])
+        self.assertEqual(receipt["raw"]["result_schema_version"], "wuyong-stable-id-patch-result/v1")
+        self.assertEqual(receipt["raw"]["patch_schema_version"], "wuyong-stable-id-patch/v1")
+        self.assertEqual(receipt["raw"]["operations"][0]["target_id"], "redis")
+        self.assertEqual(receipt["raw"]["operations"][0]["collection"], "components")
+        self.assertTrue(receipt["raw"]["operations"][0]["changed"])
+        self.assertEqual(receipt["raw"]["operations"][0]["fields"], ["label"])
+        patched_artifact = next(
+            item for item in result["engine_evidence"]["artifacts"] if item["role"] == "patched_source"
+        )
+        self.assertEqual(patched_artifact["source_phase"], "patch")
+        self.assertTrue(patched_artifact["receipt_digest_match"])
+        self.assertEqual(patched_artifact["bytes"], patched.stat().st_size)
+        self.assertEqual(patched_artifact["sha256"], hashlib.sha256(patched.read_bytes()).hexdigest())
         self.assert_result(result)
 
         changed = self.root / "changed.json"

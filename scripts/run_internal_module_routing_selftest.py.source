@@ -114,8 +114,18 @@ def _consistency_fixture(wizard_root: Path, mutation: str) -> None:
     (repo_root / schema_rel).write_text("{}\n", encoding="utf-8")
     (repo_root / selftest_rel).write_text("print('PASS')\n", encoding="utf-8")
     (repo_root / other_rel).write_text("print('PASS')\n", encoding="utf-8")
+    activation = {
+        "kind": "python-cli",
+        "entrypoint": selftest_rel,
+        "input_schema": schema_rel,
+        "output_schema": schema_rel,
+    }
     capability_rel = f"{module_rel}/module.capability.json"
     capability = {
+        "facade": {
+            field: activation[field]
+            for field in ("entrypoint", "input_schema", "output_schema")
+        },
         "routing": {
             "references": [],
             "templates": [schema_rel],
@@ -145,6 +155,7 @@ def _consistency_fixture(wizard_root: Path, mutation: str) -> None:
         "scripts": [selftest_rel],
         "validation_commands": [f"python3 {selftest_rel}"],
         "public_discoverable": False,
+        "activation": dict(activation),
     }
     if mutation == "missing-capability-template":
         record["templates"] = []
@@ -166,6 +177,18 @@ def _consistency_fixture(wizard_root: Path, mutation: str) -> None:
         record["validation_commands"] = [
             f"py -3 .\\{windows_selftest_rel}"
         ]
+    elif mutation == "activation-invalid-kind":
+        record["activation"]["kind"] = "shell"
+    elif mutation == "activation-capability-drift":
+        capability["facade"]["output_schema"] = other_rel
+    elif mutation == "activation-missing-capability-facade":
+        capability.pop("facade")
+    elif mutation == "activation-outside-module":
+        outside_rel = "docs/unowned-facade.py"
+        (repo_root / "docs").mkdir(parents=True)
+        (repo_root / outside_rel).write_text("print('outside')\n", encoding="utf-8")
+        record["activation"]["entrypoint"] = outside_rel
+        record["scripts"].append(outside_rel)
     (repo_root / capability_rel).write_text(stable_json(capability), encoding="utf-8")
     (wizard_root / "internal-modules").mkdir(parents=True, exist_ok=True)
     registry = {
@@ -187,6 +210,10 @@ def _registry_consistency_selftest(loader: Any) -> list[str]:
         "outside-module-path": "outside module root and not capability-declared",
         "missing-registry-path": "missing references path",
         "validation-command-drift": "validation_commands drift",
+        "activation-invalid-kind": "activation kind must be python-cli",
+        "activation-capability-drift": "does not match capability facade.output_schema",
+        "activation-missing-capability-facade": "capability facade must be an object",
+        "activation-outside-module": "activation.entrypoint path is outside module root",
     }
     for mutation, expected in cases.items():
         with tempfile.TemporaryDirectory() as temporary:
@@ -332,6 +359,10 @@ def run_selftest() -> dict[str, Any]:
             problems.append(f"{module_id}: entry does not exist: {entry}")
         if not capability.is_file():
             problems.append(f"{module_id}: capability does not exist: {capability}")
+    diagram_summary = listed_records.get("wuyong-diagram-designer", {})
+    diagram_activation = diagram_summary.get("activation")
+    if not isinstance(diagram_activation, dict) or diagram_activation.get("kind") != "python-cli":
+        problems.append("diagram module list summary lacks its python-cli activation contract")
 
     direct_route_modules: dict[str, list[str]] = {}
     for route in DIRECT_ROUTES:
@@ -356,6 +387,27 @@ def run_selftest() -> dict[str, Any]:
         unexpected = loaded - EXPECTED_MODULES
         if unexpected:
             problems.append(f"{route}: loaded unregistered capability {sorted(unexpected)}")
+        if route == "diagram":
+            target = [
+                record
+                for record in result.get("records", [])
+                if isinstance(record, dict) and record.get("module_id") == "wuyong-diagram-designer"
+            ]
+            if len(target) != 1 or not isinstance(target[0].get("activation"), dict):
+                problems.append("diagram route did not return the registered activation contract")
+
+    resolved_diagram = loader.command_resolve(WIZARD_ROOT, "wuyong-diagram-designer")
+    resolved_targets = [
+        record
+        for record in resolved_diagram.get("records", [])
+        if isinstance(record, dict) and record.get("module_id") == "wuyong-diagram-designer"
+    ]
+    if (
+        resolved_diagram.get("status") != "PASS"
+        or len(resolved_targets) != 1
+        or not isinstance(resolved_targets[0].get("activation"), dict)
+    ):
+        problems.append("explicit diagram resolution did not expose activation metadata")
 
     registry_validation = loader.validate_registry(WIZARD_ROOT)
     if registry_validation.get("status") != "PASS":

@@ -78,9 +78,9 @@ external_business_research: conditional_only
 startup_references_loaded: 0
 ```
 
-Dev writes auto-sync touched Code Map and material Business Map after freeze; full BUILD/research stay gated. [`references/development-knowledge-accumulation.md`](./references/development-knowledge-accumulation.md)
+Dev-write freeze 后按 [`knowledge sync`](./references/development-knowledge-accumulation.md) 增量同步 touched Code Map/material Business Map；full BUILD/research 仍 gated。
 
-仅在用户显式要求 workflow/recovery/持久化、任务需跨会话恢复或多个正式 work units 协调时准入 Managed Workflow；细则见 [`references/managed-workflow-trigger.md`](./references/managed-workflow-trigger.md)，secure snapshot 判定再读 [`references/platform-support.md`](./references/platform-support.md)。
+Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
 
 每次 Wizard 激活至少启动一个安全 helper（trivial 使用最小只读 helper）；总 task tree 上限 5 且含 Main，数量及 Host fallback/冲突规则见 [`references/temporary-delegation.md`](./references/temporary-delegation.md)。
 
@@ -100,12 +100,11 @@ pass | partial | blocked | unverified | waived_by_user
 
 简短报告实际结果/范围、验证状态、跳过项与 residual risk；仅在用户授权时报告 publish 结果。最终可见行必须是在报告完成时采样的 Host-local `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM`，其后无内容。
 
-Direct Execution 不为了证明收尾而创建 context、artifact、task id、完整计划或知识记录。Managed Workflow 只将摘要、handoff、manifest 和 links 写入 `CONTEXT_ROOT`；raw logs、trace、截图、录屏、JSON dump 和二进制证据写入 `ARTIFACT_ROOT`。知识只在材料稳定且有来源时提出 proposal，不自动宣称为 verified knowledge。
+Direct 不为收尾创建 context/artifact/task id/完整计划；Managed 摘要写 `CONTEXT_ROOT`，raw/二进制证据写 `ARTIFACT_ROOT`。知识仅从稳定有来源材料提 proposal，不自动 verified。
 
 ## Canonical implementations
 
-分支规则只有在对应条件成立时，才按 `../registry/context-pointers.json` 中本 Skill 的
-`load_when` 选择单个 reference；不得启动时 read-all。
+仅按 `../registry/context-pointers.json` 的 `load_when` 读 reference；diagram 经 `scripts/diagram_activation_bridge.py` 执行 [`activation`](./references/diagram-activation.md)。
 
 - Scope Lock: `internal-runtime/scope-lock/`
 - Test evidence discovery: `internal-runtime/test-evidence/`

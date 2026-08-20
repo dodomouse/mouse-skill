@@ -29,6 +29,7 @@ task id、context 或 artifact。
 - Code Map：`wuyong-code-map/scripts/`
 - Business Map：`wuyong-business-map/scripts/`
 - Chrome Access：`wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/`
+- Diagram public activation bridge：`wuyong-task-wizard/scripts/diagram_activation_bridge.py`
 - Diagram Capability facade：
   `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_capability.py`
 - Archify CLI adapter：

@@ -1,9 +1,10 @@
 # Archify Diagram Integration: Gap Analysis and Architecture Decision
 
-Status: accepted implementation baseline for this refactor
+Status: accepted architecture decision; Wave D2 activation/acceptance closure complete
 Analyzed repositories:
 
 - `D:/workspace/mouse-skill` at `d86e5be5b8c4d55df4a7594c170a1aaa755bfaad`
+- Wave D2 baseline `D:/workspace/mouse-skill` at `e0a08d6b9470c5a103a4d5a175936f7cbff05488`
 - read-only `D:/workspace/archify` at `82e63c9ec3cc169b87d2829faae061f3dac8dba1`
 - Archify package version `2.15.0`, JSON IR `schema_version: 1`, Node.js `>=18`
 
@@ -31,10 +32,14 @@ The implementation and its documentation overstate several guarantees:
   the in-memory result after the file is written;
 - legacy render failure can leave partial output, while Archify delivery is atomic.
 
-Wizard routing is already lazy: only a diagram secondary route loads this internal module,
-and ordinary Direct Execution loads no diagram integration material. The actual route-engine
-keyword set is narrower than `module.capability.json`, so routing coverage must be aligned and
-tested as part of the migration.
+At the refactor baseline, route-engine and module-loader components were individually lazy, but
+there was no installed public Host/repository hook that connected `$wuyong-task-wizard` task text
+to facade execution. The root route engine was not packaged with a copied Wizard install, the
+loader only returned MODULE text, and no production caller invoked `diagram_capability.py`.
+Therefore registry metadata and route selftests alone did not establish a public activation
+chain. Wave D2 closes that gap with an installable deterministic route projection plus a small
+registry-driven activation bridge; ordinary Direct Execution still loads no diagram material
+and performs no Archify probe.
 
 Archify is an independent, substantially more complete Diagram Engine. Its public package
 provides five strict typed IRs, standalone schema validators, diagram-specific layout and
@@ -333,26 +338,37 @@ copy the exporter.
 `diagnostics[].supportedFixes` contract. mouse-skill may normalize its failure message but must
 not attribute invented supported fixes to Archify.
 
-## 12. Migration and verification plan
+## 12. Migration and Wave D2 verification
 
-Implementation order is:
+The initial refactor completed the request/result schemas, thin subprocess adapter, fake-engine
+failure matrix, primary Archify backend, explicit DiagramSpec compatibility boundary, semantic
+patch orchestration, registry/maps projection, and a two-case architecture/workflow development
+E2E. That run is historical evidence for the adapter refactor, not proof that the public Wizard
+could activate the facade or that all supported operations were exercised.
 
-1. add request/result schemas, deterministic type routing, and the thin subprocess adapter;
-2. test probe, receipts, failure classification, boundary rules, and task-verification
-   separation with a fake executable;
-3. make Archify the primary backend for new supported Typed Source;
-4. label the existing DiagramSpec renderer/validator/patcher as legacy compatibility and keep
-   its existing tests until a consumer migration is proven;
-5. add Archify semantic patch orchestration without local IR validation;
-6. update canonical module/capability/registry/maps and generated projections;
-7. run real architecture and workflow validate/deliver/visual-check E2E through an explicit
-   `ARCHIFY_ROOT`, saving evidence outside source under `D:/codex`;
-8. remove only code proven redundant after the new path and compatibility suite pass.
+Wave D2 closed the remaining activation and acceptance surface:
+
+1. the public Wizard packages the existing deterministic route logic and uses a small,
+   registry-driven activation bridge;
+2. the public instruction → route → optional module → registry → facade → fake Archify →
+   schema-valid DiagramResult chain is executable, with negative requests proving zero probe;
+3. the opt-in real runner covers five deliver/visual-check cases, architecture compare, and
+   stable-ID patch followed by validate/deliver/visual-check;
+4. the runner recomputes every input/output/receipt/screenshot/contact-sheet identity, proves zero
+   source mutation and zero Archify repository change, and keeps task verification not evaluated;
+5. an external visual review bundle records automated/model findings without impersonating human
+   review; and
+6. targeted, protected quick, and protected full results are compared to the recorded `e0a08d6`
+   baseline with no new task-related failure accepted.
 
 Required regression groups are adapter availability/failure/success, type routing A/B/C,
 no-import/no-copy/no-hardcoded-development-path boundaries, DiagramSpec compatibility, stable-ID
 patch behavior, Archify engine PASS versus task PASS separation, registry/codegen consistency,
 and context-lazy routing.
 
-The implemented architecture/workflow run and its bound artifact/receipt hashes are recorded in
-[Archify Diagram Integration E2E Evidence](./archify-diagram-e2e-evidence.md).
+The historical two-case run, the preserved first Wave D2 acceptance failure, and the accepted
+seven-case result with bound artifact/receipt hashes are recorded in
+[Archify Diagram Integration E2E Evidence](./archify-diagram-e2e-evidence.md). The screenshot
+inventory and honest model-assisted assessment are recorded in
+[Archify Diagram Visual Acceptance](./archify-diagram-visual-acceptance.md); human review remains
+not performed and behavior delta remains not measured.
