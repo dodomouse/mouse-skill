@@ -74,19 +74,13 @@
                     {
                         "module_id":  "wuyong-diagram-designer",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "0.4",
+                        "version":  "0.5",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
                         "public_discoverable":  false,
-                        "role":  "communication-artifact-adapter",
+                        "role":  "communication-artifact",
                         "risk_level":  "medium",
-                        "activation":  {
-                                           "kind":  "python-cli",
-                                           "entrypoint":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_capability.py",
-                                           "input_schema":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-request.schema.json",
-                                           "output_schema":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-result.schema.json"
-                                       },
                         "routes":  [
                                        "diagram"
                                    ],
@@ -94,65 +88,27 @@
 
                                          ],
                         "references":  [
-                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-capability.md",
-                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/archify-integration.md",
-                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/fallback-policy.md",
                                            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-spec.md",
-                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-types.md",
-                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/editing-protocol.md",
-                                           "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/layout-and-routing-rules.md",
                                            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/verification-checklist.md"
                                        ],
                         "templates":  [
-                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-request.schema.json",
-                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-result.schema.json",
-                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/stable-id-patch.schema.json",
-                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-spec.example.json",
-                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/minimal-theme.json",
-                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/technical-theme.json"
+                                          "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-spec.example.json"
                                       ],
                         "scripts":  [
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/adapters/archify_adapter.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/compatibility/semantic_patch.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_capability.py",
                                         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/render_diagram.py",
                                         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/validate_diagram.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/patch_diagram.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/fixtures/fake_archify.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_adapter.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_boundary.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_compatibility.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_verification.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_agent_forward_smoke_runner.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/run_archify_e2e.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/run_agent_forward_smoke.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/fixtures/archify_e2e_matrix.json",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py",
-                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py"
+                                        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/patch_diagram.py"
                                     ],
                         "validation_commands":  [
-                                                    "powershell -NoProfile -ExecutionPolicy Bypass -File wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
-                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_adapter.py",
-                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_capability.py",
-                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_verification.py",
-                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_e2e_runner.py",
-                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_agent_forward_smoke_runner.py",
                                                     "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
                                                 ],
                         "when_to_load":  [
-                                             "the user explicitly requests a diagram artifact, validation, delivery, visual-check, or architecture comparison",
-                                             "a stable-ID semantic patch must be applied to an Archify Typed Source and revalidated",
-                                             "an existing DiagramSpec requires explicit legacy compatibility handling"
+                                             "the user requests an engineering or business diagram",
+                                             "an existing DiagramSpec or deterministic SVG must be patched or validated"
                                          ],
                         "when_not_to_load":  [
                                                  "the request is text-only or explicitly forbids a diagram",
-                                                 "ordinary Direct Execution has no diagram artifact requirement",
-                                                 "an image task does not request a deterministic engineering or business diagram"
+                                                 "ordinary Direct Execution has no diagram artifact requirement"
                                              ]
                     },
                     {

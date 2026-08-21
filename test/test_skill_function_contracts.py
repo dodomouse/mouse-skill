@@ -78,7 +78,7 @@ INTERNAL_TERMS = {
     "wuyong-skill-maintenance": ("equal", "ahead", "behind", "diverged"),
     "wuyong-task-init": ("project-init", "validate"),
     "wuyong-chrome-access": ("Chrome", "credential"),
-    "wuyong-diagram-designer": ("Capability", "Archify", "compatibility"),
+    "wuyong-diagram-designer": ("renderer", "validator", "patcher"),
 }
 
 

@@ -107,30 +107,6 @@
       "upstream_repo": "iwebercodes/ralph",
       "upstream_url": "https://github.com/iwebercodes/ralph",
       "vendor_policy": "no-vendor"
-    },
-    {
-      "id": "archify-diagram-engine",
-      "integration_scope": "public Archify CLI discovery/invocation, typed-IR pass-through, JSON receipt normalization, and diagram artifact evidence only; no upstream source or implementation vendored",
-      "last_reviewed_at": "2026-08-19",
-      "license": "MIT",
-      "name": "Archify Diagram Engine",
-      "related_local_skills": [
-        "wuyong-diagram-designer",
-        "wuyong-task-wizard",
-        "wuyong-artifact-provenance",
-        "wuyong-verification-gate"
-      ],
-      "update_policy": [
-        "review upstream release metadata, SKILL.md, package.json, public CLI help and receipt contracts before changing supported versions or capabilities",
-        "invoke Archify only through its public CLI using PATH or explicit executable/root configuration; never import implementation modules",
-        "never vendor or copy Archify source, package metadata, schemas, renderers, layout, routing, viewer, validators, generated implementation files or build outputs into this repository",
-        "treat Archify receipts as diagram-engine evidence only; keep mouse-skill policy, provenance and task verification authoritative",
-        "record upstream CLI-contract, version-scope or license changes in the upstream audit before release"
-      ],
-      "upstream_audit": "upstream-audits/archify-diagram-engine.md",
-      "upstream_repo": "tt-a1i/archify",
-      "upstream_url": "https://github.com/tt-a1i/archify",
-      "vendor_policy": "no-vendor"
     }
   ],
   "schema_version": 1

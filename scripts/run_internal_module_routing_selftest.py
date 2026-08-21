@@ -359,11 +359,6 @@ def run_selftest() -> dict[str, Any]:
             problems.append(f"{module_id}: entry does not exist: {entry}")
         if not capability.is_file():
             problems.append(f"{module_id}: capability does not exist: {capability}")
-    diagram_summary = listed_records.get("wuyong-diagram-designer", {})
-    diagram_activation = diagram_summary.get("activation")
-    if not isinstance(diagram_activation, dict) or diagram_activation.get("kind") != "python-cli":
-        problems.append("diagram module list summary lacks its python-cli activation contract")
-
     direct_route_modules: dict[str, list[str]] = {}
     for route in DIRECT_ROUTES:
         result = loader.command_route(WIZARD_ROOT, route)
@@ -387,28 +382,6 @@ def run_selftest() -> dict[str, Any]:
         unexpected = loaded - EXPECTED_MODULES
         if unexpected:
             problems.append(f"{route}: loaded unregistered capability {sorted(unexpected)}")
-        if route == "diagram":
-            target = [
-                record
-                for record in result.get("records", [])
-                if isinstance(record, dict) and record.get("module_id") == "wuyong-diagram-designer"
-            ]
-            if len(target) != 1 or not isinstance(target[0].get("activation"), dict):
-                problems.append("diagram route did not return the registered activation contract")
-
-    resolved_diagram = loader.command_resolve(WIZARD_ROOT, "wuyong-diagram-designer")
-    resolved_targets = [
-        record
-        for record in resolved_diagram.get("records", [])
-        if isinstance(record, dict) and record.get("module_id") == "wuyong-diagram-designer"
-    ]
-    if (
-        resolved_diagram.get("status") != "PASS"
-        or len(resolved_targets) != 1
-        or not isinstance(resolved_targets[0].get("activation"), dict)
-    ):
-        problems.append("explicit diagram resolution did not expose activation metadata")
-
     registry_validation = loader.validate_registry(WIZARD_ROOT)
     if registry_validation.get("status") != "PASS":
         problems.append(

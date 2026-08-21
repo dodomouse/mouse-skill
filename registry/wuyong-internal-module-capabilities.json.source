@@ -39,7 +39,7 @@
           "evidence": [],
           "measurement_status": "not_measured"
         },
-        "deterministic_value": "high",
+        "deterministic_value": "medium",
         "native_capability_overlap": "medium"
       },
       "invocation": {
@@ -51,11 +51,11 @@
       "owner": "wuyong-task-wizard",
       "public_discoverable": false,
       "risk_level": "medium",
-      "role": "communication-artifact-adapter",
+      "role": "communication-artifact",
       "routes": [
         "diagram"
       ],
-      "version": "0.4",
+      "version": "0.5",
       "wizard_branches": [
         "diagram"
       ]

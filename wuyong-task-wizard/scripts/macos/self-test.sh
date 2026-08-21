@@ -8,8 +8,6 @@ for relative in \
   SKILL.md \
   VERSION \
   internal-modules/legacy-invocation-map.json \
-  references/diagram-activation.md \
-  scripts/diagram_activation_bridge.py \
   scripts/wuyong_route_engine.py \
   scripts/parse_task_wizard_activation.py; do
   test -f "$skill_dir/$relative"

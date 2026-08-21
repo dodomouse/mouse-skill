@@ -29,7 +29,7 @@
 | Module | Load boundary |
 | --- | --- |
 | `wuyong-chrome-access` | explicit authorized Chrome/login-state access |
-| `wuyong-diagram-designer` | explicit diagram Capability/Facade/Adapter via independent Archify CLI; legacy renderer only by compatibility policy |
+| `wuyong-diagram-designer` | explicit diagram render/validate/patch |
 | `wuyong-policy-enforcer` | high-risk policy or publish boundary |
 | `wuyong-verification-gate` | verification/high-risk review/publish |
 | `wuyong-task-context` | admitted workflow or project resume |
@@ -37,11 +37,7 @@
 | `wuyong-artifact-provenance` | admitted managed artifact or explicit proposal |
 | `wuyong-skill-maintenance` | explicit Skill/Registry/version audit |
 
-所有普通非 diagram Direct route 加载 0 个 Module并执行 0 次 Archify probe。公开 Wizard 的
-deterministic activation bridge 只在 diagram intent 命中后消费 route `optional_modules`，再从 internal
-registry 解析现有 `wuyong-diagram-designer` facade；用户无需手工选择内部 Module。Diagram adapter
-不注册为新 Module，也不依赖 Artifact Provenance。Scope Lock、test-evidence、Foundation 与
-Execution Adapter 是非注册内部 runtime/package。
+所有普通 Direct route 加载 0 个 Module。Scope Lock、test-evidence、Foundation 与 Execution Adapter 是非注册内部 runtime/package。
 
 ## Legacy normalization
 

@@ -75,7 +75,7 @@ commit/push 全部结束后才读取 Host OS local clock。所有最终状态与
 `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见最后一行；读取失败如实输出 `unavailable`，
 不改变产品任务 Verification 状态，且该行之后不得再输出内容。
 
-## Diagram Capability 与 Archify Engine
+## Diagram Designer
 
 公开 `$wuyong-task-wizard` 接收用户任务后，只有明确 diagram intent 命中才 lazy-load
 `wuyong-diagram-designer`。稳定执行边界是：
@@ -84,45 +84,24 @@ commit/push 全部结束后才读取 Host OS local clock。所有最终状态与
 public SKILL instruction
   -> deterministic diagram intent route
   -> route.optional_modules
-  -> internal module registry activation contract
-  -> DiagramRequest + facade invocation
-  -> normalize type/source/output/policy
-  -> resolve and probe configured Archify installation
-  -> invoke Archify public CLI
-  -> normalize receipt/diagnostics/artifact identity into DiagramResult
+  -> internal module registry
+  -> DiagramSpec validate
+  -> deterministic SVG/HTML render or stable-ID DiagramSpec patch
+  -> diagram validation report and artifact manifest
   -> Verification Gate evaluates task-level acceptance and truth
 ```
 
-activation bridge 从 registry 解析 facade 路径和 request/result schema，不在公开 SKILL 或第二处硬编码
-Archify 合同。否定绘图、普通 bugfix 与普通代码分析在 route 阶段返回，不读取 diagram integration
-reference、不启动 facade，也不执行 `--help`、`doctor` 或任何 Archify process。
+否定绘图、普通 bugfix 与普通代码分析在 route 阶段返回，不加载 Diagram Module，也不创建图形
+产物。命中后，`validate_diagram.py` 校验 DiagramSpec schema、稳定 ID、端口、边、分支和布局；
+`render_diagram.py` 只使用 Python 标准库确定性生成 SVG/HTML，并可按需输出 Mermaid/DOT；
+`patch_diagram.py` 对已有 DiagramSpec 执行 ID 定向修改后重新验证。输入、输出和 patch 路径由当前
+任务授权边界约束，脚本不联网、不读取凭据、不自动安装依赖。
 
-Adapter 从显式 executable、`ARCHIFY_BIN`、configured install/`ARCHIFY_ROOT` 或 `PATH` 解析 launcher，
-以公开 help/doctor 能力和独立安装的 package metadata 检查 availability、version、command 与 diagram
-type capability。探测只在 diagram route 激活后发生；它不读取 Archify renderer、schema 或其他内部
-实现，也不把 Archify 的 receipt 字段合同复制为 mouse-skill 的第二 schema。
-
-调用只经过 Archify 的公开 `validate`、`deliver`、`export`、`visual-check` 和 `compare` CLI contract，并以
-argv list 捕获 exit code、bounded stdout/stderr、strict JSON receipt、diagnostics 与 artifact digest。
-标准交付事务为 `validate` → `deliver` → 按请求 `export` → 按 policy `visual-check`：`deliver` 的 HTML
-与同 stem JSON receipt 必须相邻且同时存在，sidecar bytes 必须精确等于 stdout bytes，并绑定当前
-Typed Source、HTML 的 path/bytes/SHA-256；public `export` receipt 继续绑定未变的 HTML 与隔离 SVG/PNG。
-adapter 还从 Typed Source 复算 node/edge semantic fingerprint，并在后续阶段前复验 source、HTML、
-receipt 的文件 identity，阻断交付后的替换或 TOCTOU 漂移。
-
-外部命令由统一有界 runner 增量采集 stdout/stderr；非 UTF-8、非严格 RFC JSON、字节超限或 timeout
-均 fail closed，超限与 timeout 会终止完整 task-owned process tree，而不是只结束直接 CLI 进程。
-missing executable、unsupported version/capability、non-zero exit、timeout、invalid receipt、digest
-mismatch、validation/delivery/export/visual-check failure 均 fail closed。Legacy fallback 只允许在 invocation
-开始前确认 type 不支持、engine 不可用或 version/capability 不满足，并且请求显式允许且 legacy
-backend 确实覆盖所需能力；Archify 已执行后的失败不得通过 fallback 掩盖。
-
-Archify PASS 是 diagram engine evidence，只证明 artifact 通过对应 engine 检查；图中的业务/代码事实、
-任务范围、required artifact 与整体完成状态仍由 mouse-skill Verification Gate 判定。Direct Execution
-只在当前任务内把 receipt 与 digest 作为 ephemeral command/artifact evidence，不因此创建
-`codex_context`、`codex_artifact` 或 provenance ledger；admitted Managed Workflow 才可由现有 Workflow
-Runtime 和 Artifact Provenance 持久化 artifact manifest/evidence link。本 Capability 只返回归一化结果，
-不拥有 task state、manifest schema 或 PASS 权限。
+图形 validation pass 只证明 DiagramSpec 与图形产物满足模块合同；图中的业务/代码事实、任务范围、
+required artifact 与整体完成状态仍由 mouse-skill Verification Gate 判定。Direct Execution 不因此
+创建 `codex_context`、`codex_artifact` 或 provenance ledger；admitted Managed Workflow 才可由既有
+Workflow Runtime 与 Artifact Provenance 持久化 artifact manifest/evidence link。Diagram Module 不拥有
+task state、manifest schema 或 PASS 权限。
 
 ## Scope drift detector
 

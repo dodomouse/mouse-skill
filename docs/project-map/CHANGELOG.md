@@ -17,6 +17,15 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-21 — 退役外部 Archify Diagram 集成
+
+- 删除外部 provider registry/audit、adapter/facade/activation bridge、Typed IR 请求结果合同、
+  E2E/Agent smoke、交付证据与 review bundle；仓库不再发现、探测、配置或调用该外部引擎。
+- 保留接入前已有的 `wuyong-diagram-designer`，恢复为仓内 DiagramSpec validate/render/patch 与
+  确定性 SVG/HTML 能力；Diagram Module 升至 0.5，Wizard 升至 4.16.0。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md` 与本 CHANGELOG；
+  历史条目继续记录当时事实，但不参与当前路由、注册或执行。
+
 ## 2026-08-20 — Wave D3 Diagram 生产交付与 Task Context checkpoint 修复
 
 - Wizard 升至 4.15.0、Diagram Capability 升至 0.4、Runtime Foundation 升至 1.3、Task Context

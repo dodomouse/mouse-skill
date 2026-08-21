@@ -82,7 +82,6 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     packaged_parser = wizard / "scripts" / "parse_task_wizard_activation.py"
     root_route_source = root / "scripts" / "wuyong_route_engine.py.source"
     packaged_route_engine = wizard / "scripts" / "wuyong_route_engine.py"
-    diagram_bridge = wizard / "scripts" / "diagram_activation_bridge.py"
     required = (
         wizard / "SKILL.md",
         registry_path,
@@ -92,7 +91,6 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         root / "scripts" / "wuyong_route_engine.py",
         root_route_source,
         packaged_route_engine,
-        diagram_bridge,
     )
     for path in required:
         if not path.is_file():
@@ -158,12 +156,6 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         problems.append("installable canonical parser depends on repository-root scripts")
     if packaged_route_engine.read_bytes() != root_route_source.read_bytes():
         problems.append("installable route engine is not a byte-identical canonical projection")
-    bridge_source = diagram_bridge.read_text(encoding="utf-8")
-    if 'SCRIPT_ROOT / "wuyong_route_engine.py"' not in bridge_source:
-        problems.append("diagram activation bridge does not use the installable route engine")
-    if 'TARGET_MODULE_ID not in optional_modules' not in bridge_source:
-        problems.append("diagram activation bridge does not consume route optional_modules")
-
     direct = route_engine.decide_route(task_intent="direct-task")
     if direct.get("execution_mode") != "direct-execution":
         problems.append("ordinary task did not use Direct Execution")

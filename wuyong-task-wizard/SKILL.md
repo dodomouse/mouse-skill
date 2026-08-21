@@ -104,9 +104,9 @@ Direct 不为收尾创建 context/artifact/task id/完整计划；Managed 摘要
 
 ## Canonical implementations
 
-仅按 `../registry/context-pointers.json` 的 `load_when` 读 reference。肯定的绘图意图先由 Agent 读取
-[`diagram activation`](./references/diagram-activation.md)、构造 Schema-valid `DiagramRequest`/Typed IR，
-再调用 `scripts/diagram_activation_bridge.py`；否定或普通任务不得读 module、建 temp 或启动子进程。
+仅按 `../registry/context-pointers.json` 的 `load_when` 读 reference。肯定的绘图意图由 route engine
+按需加载 `wuyong-diagram-designer`，使用仓内 DiagramSpec 的 validate/render/patch 入口；否定或普通
+任务不得加载该 module、建图形产物或启动相关子进程。
 
 - Scope Lock: `internal-runtime/scope-lock/`
 - Test evidence discovery: `internal-runtime/test-evidence/`
