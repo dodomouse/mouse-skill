@@ -1,71 +1,86 @@
 # wuyong-diagram-designer
 
-`wuyong-diagram-designer` 是 `wuyong-task-wizard` 拥有的通用内部模块，用于把自然语言、结构化说明、代码关系、业务流程、状态转换、系统组件或已有图形源文件转换为可编辑、可重复生成、可版本管理、可验证的图形产物。
+`wuyong-diagram-designer` 是 `wuyong-task-wizard` 的通用内部绘图模块。它把自然语言、结构化说明、代码关系、业务流程或已有图形描述整理为可编辑、可重复生成、可版本管理和可验证的图形产物。
 
-它不是公开 Skill，不提供独立入口，不增加 task-wizard 菜单项。用户仍只通过 `$wuyong-task-wizard` 的 6 个公开分支进入；只有明确绘图意图命中 diagram secondary route 时才按需加载。
+它不是公开 Skill，也不提供第二个用户入口。只有明确的绘图、图形验证或精确编辑意图才按需加载本模块。
 
 ## 核心约束
 
-- 不包含任何产品、项目、行业或协议的业务逻辑。
-- 用户业务名词只能作为 `DiagramSpec` 的普通内容进入节点、边、标签或说明。
-- 默认以代码方式生成 SVG；复杂图必须先建立 `DiagramSpec`，再渲染。
-- `DiagramSpec` 和 SVG 是可编辑 source of truth；Mermaid、DOT 是次级交换格式；PNG 只是发布产物。
+- 新图的默认绘制与交付由固定版本的 Archify 伴随组件（companion，即随 Wizard 安装的第三方引擎）完成；Archify 的类型化中间表示（Typed IR，即引擎接受的 JSON 图形格式）是对应的可编辑输入。
+- DiagramSpec（仓库原有的可版本化图形 JSON 描述）保留为内部建模、验证和稳定 ID（不会随重绘变化的对象标识）编辑能力，不是默认渲染后端。
+- 复杂图先建立节点、边、端口、分支和布局，再运行引擎验证与交付。
+- PNG、截图和浏览器预览只是发布或检查产物，不能替代可编辑输入。
 - 不使用图片生成模型绘制逻辑严谨的流程图、架构图、状态图或工程信息图。
-- 图形修改优先使用基于稳定 ID 的 patch，不重新猜测整张图。
-- 缺少关键分支语义时，只询问最小澄清问题。
-- 不能根据视觉位置猜测业务含义；YES、NO、成功、失败、条件和状态转换标签必须绑定到具体 edge。
-- 未通过图形验证时不得输出 pass；图形渲染成功不代表相关业务功能已经实现。
+- 修改已有图时优先依据稳定 ID 定位对象，不根据屏幕位置猜测业务语义。
+- YES、NO、成功、失败、条件和状态转换标签必须绑定到具体边。
+- 图形渲染成功只证明产物已生成，不证明图中的业务或代码事实正确。
 
 ## 适用范围
 
-- 流程图、决策流程图、系统架构图、软件架构图、模块关系图、组件图、部署图、网络拓扑图、数据流图、状态机图、时序图、泳道图、依赖关系图、决策树、组织结构图、实体关系图、生命周期图、发布流程图、审批流程图、故障诊断流程图。
-- 带说明面板和底部结论条的工程信息图。
+- Archify 当前支持的 architecture、workflow、sequence、dataflow 和 lifecycle 五类图。
 - 对已有图中的节点、箭头、分支、标签和连线进行基于 ID 的精确修改。
+- 验证 DiagramSpec、确定性 SVG 及其布局和连线约束。
 
 ## 不适用范围
 
-- 照片生成、人物画像、艺术插画、宣传海报、产品渲染图。
-- 纯 UI mockup。
-- 基于数值数据的统计图表。
-- 用户只要求解释概念、只询问 Mermaid/SVG/Graphviz 语法，或明确要求不要画图。
-- 当前任务没有图形产物。
+- 照片、人物画像、艺术插画、宣传海报或产品渲染图。
+- 纯界面原型或基于数值数据的统计图表。
+- 用户只要求解释概念、询问语法，或明确要求不要生成图形。
 
-## 标准流程
+## 默认 Archify 流程
 
-1. 判断是否存在明确绘图意图，并确认没有负向绘图意图。
-2. 将输入归一化为 `DiagramSpec`；复杂图先建立节点、边、端口、分支和布局模型。
-3. 运行 `validate_diagram.py` 校验 schema、节点、边、端口、分支和布局。
-4. 使用 `render_diagram.py` 确定性生成 SVG 和可浏览 HTML；按需导出 Mermaid 或 DOT。
-5. 修改已有图时读取原 `DiagramSpec`，使用 `patch_diagram.py` 只改目标 ID，再重新验证和渲染。
-6. 输出图形 manifest、validation report、patch summary 和已知限制。
+1. 确认存在明确绘图意图，且没有“只要文字”“不要画图”等否定要求。
+2. 选择 Archify 支持且不会损失关键语义的图类型；不支持的类型必须明确说明，不能静默换用旧渲染器。
+3. 依据用户输入与可信工程资料建立 Archify Typed IR；缺少关键分支语义时只询问必要信息。
+4. 通过 `run_bundled_archify.py` 先运行 `validate --json`，再运行 `deliver --json`。
+5. 用户要求或验收条件需要时，对最终 HTML 运行 `visual-check --json`；交付前仍要查看最终载体的实际渲染。
+6. 交付可编辑输入、最终产物、命令结果和已知限制。
+
+## DiagramSpec 辅助能力
+
+对既有 DiagramSpec，可使用 `validate_diagram.py` 检查结构与布局，使用 `patch_diagram.py` 依据稳定 ID 修改目标对象。`render_diagram.py` 只保留为既有 DiagramSpec 的兼容入口，不是新图默认后端，也不能在 Archify 验证、交付或视觉检查失败后自动接管并掩盖失败。
+
+DiagramSpec 与 Archify Typed IR 是两套不同格式。本模块不会把 DiagramSpec 直接交给 Archify，也不会在没有明确映射规则时静默转换。需要从旧 DiagramSpec 迁移时，应先确认目标 Archify 类型能保留原图语义，再建立新的 Typed IR 并单独验证。
+
+## 固定 Archify 伴随组件
+
+[tt-a1i/archify](https://github.com/tt-a1i/archify) 是一个独立的第三方绘图引擎（MIT License）。仓库保存其固定版本快照，Wizard 安装器会把同一快照作为伴随组件一并安装。
+
+`run_bundled_archify.py` 是新图默认绘制与交付入口。它复用 `bundled_archify_entrypoint.py` 中的运行链接和快照校验函数，再通过 Node.js 调用 Archify 的公开命令行入口。前者负责安全选择与执行，后者现在只是内部解析库；旧文件末尾保留的历史 `main` 依赖已退役的旧适配入口，不得直接调用，也不登记为执行入口。
+
+这条链路不导入或修改 Archify 内部代码，也不会在运行时下载、更新或安装依赖。显式 `--archify-bin`、`--archify-root` 或对应环境变量优先；没有显式位置时校验仓库/安装副本；只有两个伴随候选都不存在时才查询 `PATH`。发现半存在或无效候选时立即阻断，不能用 `PATH` 掩盖损坏安装。
+
+Archify 入口代理当前上游帮助中列出的全部公开顶层命令。它只提供引擎命令执行能力，不负责路径授权、任务状态判断或事实核验。调用前仍须确认输入和输出路径属于当前任务范围；`brands capture` 等联网操作、`preview` 或 `--open` 等浏览器操作、`demo` 等批量写入必须先由 Wizard 按真实动作完成风险分类与授权判断。命令退出码与回执只作为本次验证材料。
 
 ## 按需读取
 
-- `references/diagram-spec.md`：需要创建或审查 `DiagramSpec` 字段时读取。
-- `references/diagram-types.md`：需要选择图类型或节点/边语义时读取。
-- `references/layout-and-routing-rules.md`：需要布局、端口、waypoints 或连线规则时读取。
-- `references/editing-protocol.md`：需要修改已有图形时读取。
-- `references/verification-checklist.md`：完成前验证或审查图形产物时读取。
+- `references/archify-integration.md`：默认绘制、交付、比较或视觉检查时读取。
+- `references/diagram-spec.md`：处理既有 DiagramSpec 或进行内部建模时读取。
+- `references/diagram-types.md`：选择图类型或节点、边语义时读取。
+- `references/layout-and-routing-rules.md`：处理布局、端口、途经点或连线时读取。
+- `references/editing-protocol.md`：修改已有 DiagramSpec 时读取。
+- `references/verification-checklist.md`：交付前验证图形产物时读取。
 
 ## 脚本入口
 
 ```bash
+python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py validate architecture input.json --json
+python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py deliver architecture input.json output.html --json
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/validate_diagram.py --spec input.diagram.json
-python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/render_diagram.py --spec input.diagram.json --output-dir output --formats svg,html --validate
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/patch_diagram.py --spec input.diagram.json --patch patch.json --output output.diagram.json --validate
 ```
 
-脚本只使用 Python 标准库，不联网、不安装依赖、不读取凭据、不写未授权路径。
+DiagramSpec 辅助入口只使用 Python 标准库，不联网、不安装依赖。默认 Archify 入口要求宿主已安装 Node.js 18 或更高版本；没有显式位置覆盖时，只使用经过完整校验的固定快照。
 
-## 交付与验证
-
-最低验证：
+## 最低验证
 
 ```bash
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py
+python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py
+python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py
 bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh
 ```
 
-完成证据必须包含 `DiagramSpec`、SVG/HTML 或交换格式产物、validation report、必要时的 patch summary。PNG adapter 不可用时不得伪造成功，PNG 状态只能是 blocked 或 unverified。
+Archify 是新图默认引擎，因此交付至少需要真实的 `validate` 与 `deliver` 成功结果；需要视觉检查时还必须实际运行 `visual-check`。这些结果也不能自动把整个工程任务标记为通过。

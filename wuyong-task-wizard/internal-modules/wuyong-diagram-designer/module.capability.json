@@ -1,6 +1,17 @@
 {
-  "governance": {"behavior_delta": {"evidence": [], "measurement_status": "not_measured"}, "deterministic_value": "medium", "native_capability_overlap": "medium"},
-  "invocation": {"internal_only": true, "model_discoverable": false, "user_entry": false},
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": true,
+    "model_discoverable": false,
+    "user_entry": false
+  },
   "module": {
     "direct_activation": {
       "allowed": false,
@@ -11,36 +22,42 @@
     "public_discoverable": false,
     "public_menu_visible": false,
     "role": "communication-artifact",
-    "version": "0.5"
+    "version": "0.6"
   },
   "notes": {
     "not_source_of_truth": [
       "PNG",
       "screenshots",
-      "image generation output"
+      "image generation output",
+      "Archify process output without a successful command result"
     ],
     "source_of_truth": [
       "DiagramSpec JSON",
-      "deterministic SVG"
+      "deterministic SVG",
+      "Archify Typed IR for new diagram rendering and delivery",
+      "DiagramSpec JSON for retained validation and stable-ID editing"
     ],
-    "summary": "Generic DiagramSpec, SVG renderer, HTML exporter, patch protocol, and diagram validation for engineering and business diagrams."
+    "summary": "Default diagram rendering and delivery through a verified bundled Archify CLI, with retained DiagramSpec validation and stable-ID editing support."
   },
   "risk": {
-    "command_scope": "Local standard-library rendering, validation, patching, and selftests only.",
+    "command_scope": "Default execution of a verified Archify public CLI for rendering and delivery with caller-authorized paths; all documented top-level Archify commands are proxied, while network, browser, and broad-output arguments require Wizard authorization. Local DiagramSpec validation and stable-ID patching remain available for retained inputs.",
     "disallowed": [
       "automatic dependency installation",
-      "browser automation without separate authorization",
+      "runtime download or update of Archify",
+      "browser, network, or broad-output Archify commands without task authorization",
       "arbitrary path writes",
+      "hard-coded development repository paths",
+      "runtime imports of Archify implementation internals",
       "raw sensitive data in diagrams",
       "token/password/private-key/cookie leakage"
     ],
     "may_access_credentials": false,
-    "may_access_network": false,
+    "may_access_network": true,
     "may_commit": false,
     "may_push": false,
     "risk_level": "medium",
     "runs_commands": true,
-    "uses_git": false
+    "uses_git": true
   },
   "routing": {
     "negative_intents": [
@@ -59,6 +76,8 @@
       "network topology",
       "dependency graph",
       "editable SVG",
+      "validate a diagram",
+      "compare architecture",
       "fix the connector",
       "correct the branch",
       "update the diagram"
@@ -76,12 +95,32 @@
   },
   "schema_version": "1.0",
   "validation": {
-    "final_decision_rule": "Only reports with no errors may set final_decision=pass.",
+    "final_decision_rule": "New diagram delivery requires successful Archify validation and delivery; neither Archify nor DiagramSpec results may decide the enclosing task status alone.",
     "minimum_commands": [
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
       "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
+    ],
+    "required_files": [
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/README.md",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/VERSION",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/archify-integration.md",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/verification-checklist.md",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/bundled_archify_entrypoint.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/render_diagram.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/validate_diagram.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/patch_diagram.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/archify-runtime-link.json"
     ]
   }
 }

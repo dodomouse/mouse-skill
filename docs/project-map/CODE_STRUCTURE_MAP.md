@@ -3,7 +3,7 @@
 本地图只投影当前稳定拓扑。精确名称、版本、route 和文件清单分别以公开版本 Registry、
 内部 Module Registry、capability metadata、源码和测试为准。
 
-## 总体结构
+## 执行与领域主链
 
 ```mermaid
 flowchart TD
@@ -23,22 +23,55 @@ flowchart TD
     W --> BM[wuyong-business-map]
     BM --> BK[wuyong-business-knowledge]
     W --> CA[Chrome Access]
-    W -. diagram intent only .-> IREG
+    W -. 明确绘图意图 .-> IREG[internal-modules/registry.json]
     IREG --> DD[Diagram Designer]
-    DD --> DO[local DiagramSpec validate / render / patch artifacts]
+    DD --> RUN[新图默认入口 run_bundled_archify.py]
+    RUN --> AR[校验并解析 Archify 运行位置]
+    AR --> AS[经校验的固定快照或已安装配套副本]
+    AS --> AC[Archify 公开命令行接口]
+    DD -. 既有输入辅助 .-> DO[DiagramSpec（图形规格）校验与按稳定 ID 修改]
+    DO -. 明确兼容需求 .-> LR[旧本地渲染工具]
     W --> TI[Task Init]
     W --> SM[Skill Maintenance]
-    PUB[wuyong-skill-versions.md] --> W
-    PUB --> R
-    PUB --> CM
-    PUB --> BM
-    PUB --> BK
-    PUB --> WR
-    IREG[internal-modules/registry.json] --> TC
-    IREG --> AP
-    IREG --> P
-    CAP[component capability metadata] --> GEN[generated registry projections]
 ```
+
+图从上到下阅读。明确绘图意图命中后，`run_bundled_archify.py` 是新图默认绘制与交付入口；
+它优先尊重显式配置，未配置时使用经完整性校验的仓库快照，或随 Wizard 安装到实际 Skill 根目录
+的隐藏配套副本。DiagramSpec 分支只处理既有输入的校验、修改或明确兼容需求，不是默认后端。
+Archify 固定运行来源不会因此成为公开 Skill。
+
+## 注册与投影关系
+
+```mermaid
+flowchart TD
+    subgraph PUBLIC[公开版本投影]
+        direction TB
+        PUB[wuyong-skill-versions.md]
+        PUB --> W[wuyong-task-wizard]
+        PUB --> R[wuyong-task-resume]
+        PUB --> CM[wuyong-code-map]
+        PUB --> BM[wuyong-business-map]
+        PUB --> BK[wuyong-business-knowledge]
+        PUB --> WR[wuyong-workflow-runtime]
+    end
+
+    subgraph INTERNAL[内部模块注册关系]
+        direction TB
+        IREG[internal-modules/registry.json]
+        IREG --> TC[Task Context]
+        IREG --> AP[Artifact Provenance]
+        IREG --> P[Policy Enforcer]
+    end
+
+    subgraph PROJECTION[能力元数据投影]
+        direction TB
+        CAP[component capability metadata]
+        CAP --> GEN[generated registry projections]
+    end
+```
+
+三组关系各自从上到下阅读：公开版本表投影 6 个公开 Skill，内部模块注册表登记按需能力，组件能力
+元数据生成聚合 Registry。投影不改变各组件在执行主链中的调用方向。
 
 ## 顶层区域
 
@@ -52,10 +85,11 @@ flowchart TD
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 安装 Registry 中的 public/installable Skill | 安装实现；不按 model discovery 过滤 user-only entry |
+| `install.*`、`platform/` | 安装 Registry 中的 6 个 public/installable Skill；Wizard 子安装器另行安装非 Skill 的 Archify 配套副本 | 安装实现；不按 model discovery 过滤 user-only entry |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | admitted Managed Workflow 的 context/artifact | 运行产物，不是源码事实源 |
-| `external-projects/`、`upstream-audits/` | 外部项目安装/集成资料与历史审计 | 参考与集成边界，不是 vendored source |
+| `3rd-project/` | 保存由完整性清单（manifest）固定并校验的完整第三方快照；当前为 Archify | 运行来源，不是公开 Skill 源 |
+| `external-projects/`、`upstream-audits/` | 保存外部项目采用关系、更新规则与历史记录 | 参考资料，不承载运行代码 |
 
 `prompt-packs/` 与无调用方的 `templates/agent-friendly-project/` 已删除。普通任务不再通过
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
@@ -65,10 +99,10 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.16.0 | 唯一公开任务生命周期入口；thin contract + conditional references |
+| `wuyong-task-wizard` | 4.17.0 | 唯一公开任务生命周期入口；精简合同与按需参考资料 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.4.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
-| `wuyong-business-map` | 1.2 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
+| `wuyong-code-map` | 1.6.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
+| `wuyong-business-map` | 1.4.1 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
 | `wuyong-business-knowledge` | 1.2.3 | 只读消费 Business Map，研究 proposal 通过 Candidate Pack v2 回流 admission |
 | `wuyong-workflow-runtime` | 3.6.0 | admission 后的持久化、恢复、并发与有界恢复 |
 
@@ -79,19 +113,24 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | Module | 当前边界 |
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | 0.5；仓内 DiagramSpec validate/render/patch、确定性 SVG/HTML 产物与图形验证 |
+| `wuyong-diagram-designer` | 0.6；新图默认经 `run_bundled_archify.py` 由 Archify 绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
 | `wuyong-policy-enforcer` | 普通本地可逆动作默认 allow；真实生产/凭据/费用/不可逆/仓库外边界的确定性三态判定 |
 | `wuyong-verification-gate` | real command/oracle/final Git diff/risk-related mapping/review completion evidence；不依赖 opaque Host capability 才能 PASS |
 | `wuyong-task-context` | 0.22；project-local snapshot、CAS、lease、resume 与平台安全存储 |
 | `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
-| `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、manifest/claim/source digest 闭包与 proposal |
+| `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、运行产物清单与知识修订建议 |
 | `wuyong-skill-maintenance` | Registry/capability/version 与外置 Git relation |
 
-精确 route 与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。Wizard 安装包内的
-确定性 route engine 只在肯定的 diagram intent 命中后产生 `optional_modules` 并按需加载
-`wuyong-diagram-designer`；普通 Direct route 加载 0 个 Module。该 Module 使用仓内 DiagramSpec、
-标准库 validator/renderer/patcher 生成可编辑的确定性 SVG/HTML，不联网、不自动安装外部引擎，
-也不拥有业务事实或任务完成权限。纯 library、schema 与 validator 不额外注册为 Module。
+精确路由与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。Wizard 安装包内的
+确定性路由引擎只在肯定的绘图意图命中后按需加载 `wuyong-diagram-designer`；普通直接执行加载
+0 个内部模块。新图默认由 `run_bundled_archify.py` 绘制与交付：显式可执行文件或根目录配置优先；
+未配置时，它复用 `bundled_archify_entrypoint.py` 的内部解析函数，从仓库 `3rd-project/archify` 或
+Skill 根目录 `.wuyong-third-party/archify` 选择经完整校验的运行来源，再以参数数组调用公开命令行
+接口（CLI）。DiagramSpec 校验器、修改器和旧本地渲染器只保留为内部检查或明确兼容工具；它们
+不能在 Archify 已经开始执行后掩盖失败，也不拥有业务事实或任务完成权限。Mouse Skill 不导入、
+修改或复刻 Archify 内部实现；Archify 2.15.0 的 SVG/PNG 等格式只由交互查看器导出，本轮不声明
+不存在的无界面导出命令。纯代码库、数据结构定义、校验器与运行位置解析器不额外注册为内部模块；
+已经退役的启动桥接、旧适配器和门面合同不因固定快照而恢复。
 
 ## Unregistered Deterministic Packages
 
@@ -109,8 +148,8 @@ wuyong-task-wizard/internal-runtime/
 `graph-ir/` 是 Code Map 与 Business Map 共用、并由 Business Knowledge 直接复用的未注册内部 library：
 `unified_graph_ir.py` 是唯一实现，`unified-graph-ir-v1.schema.json` 固定机器合同。两个 Map 的
 domain adapter 通过 path-anchored loader 消费它；该目录不是 public Skill、Module 或 route，也没有
-手工维护的 deployed mirror。Evidence 分离跨 revision 稳定的 source identity 与具体 observation
-identity；GraphChangeSet 可显式 `add_evidence`，并要求 node 删除同时声明 incident edge 删除。
+手工维护的 deployed mirror。GraphChangeSet 支持稳定的跨 revision identity 和增量观察记录，并要求
+删除 node 时同时声明相关 edge 删除。
 
 `decision-graph/` 是 Graph IR 的 task-domain adapter（任务领域适配器）：`decision_graph.py` 拥有不可变工程 Decision
 记录、固定关系语义、完整性校验、双向因果查询、先例候选、影响分析和可重建投影，但不注册为
@@ -122,10 +161,10 @@ Skill 或 Module。节点只保存各 canonical owner 的规范引用；Action �
 CLI、经过实际渲染检查的架构图和边界说明见
 [`internal-runtime/decision-graph/README.md`](../../wuyong-task-wizard/internal-runtime/decision-graph/README.md)。
 
-Business Map 的 knowledge hardening 继续位于 `wuyong-business-map/` 内部 deterministic implementation：
-Candidate Pack v2 是新 admission 合同，v1 仅作为历史读取或确定性 normalization 输入；Pack 先形成 prospective staging snapshot，经既有 Source/Claim/Ontology/Identity/Graph/Gap/
-Conflict/Page/Lifecycle validator 后，才由 `admission/transactions/<pack-id>/transaction.json` 记录 owned
-file set、before/after digest 与 publish progress 并发布 canonical state。`committed` 是不可重放写入的终态，
+Business Map 的知识强化继续位于 `wuyong-business-map/` 内部确定性实现：Candidate Pack v2 是当前
+admission 合同，v1 仅用于历史读取或确定性归一化。Pack 先形成暂存快照，依次检查业务定义、关系、
+身份、缺口、冲突、页面与生命周期，再由 `admission/transactions/<pack-id>/transaction.json` 记录
+owned file set、before/after digest 与 publish progress 并发布 canonical state。`committed` 是不可重放写入的终态，
 staging 可清理；`admission/.writer-lock` 以本机进程证据保护 PROMOTE/MAINTAIN/PROJECT 写入。该目录不是 Workflow Runtime、
 public Skill、Internal Module、数据库或第二知识库；最终 Knowledge Page、Coverage 与 CONTEXT 都是从
 committed canonical snapshot 重建的 projection。公开 Skill 保持 6 个，Registered Internal Module 保持
@@ -186,13 +225,17 @@ guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断�
     -> Managed: admission -> Workflow Runtime
        -> Task Context / Artifact Provenance / internal runtime packages
     -> explicit/high-risk: Policy / Chrome / Init / Maintenance
-    -> diagram intent: Diagram Designer -> local DiagramSpec validate/render/patch
+    -> 明确绘图意图: Diagram Designer -> run_bundled_archify.py（新图默认）
+                                      -> 经校验的 Archify 快照或配套副本 -> 公开命令行接口
+                                      -> DiagramSpec 校验/修改（既有输入辅助）
+                                         -> 旧本地渲染工具（仅明确兼容需求）
     -> domain intent: Code Map / Business Map / Business Knowledge
 
 Business Map -> deterministic lightweight `projections/CONTEXT.md` language pack
-Business Map -> Business Knowledge（只读依赖） -> Review Pack / static HTML projection
+Business Map -> Business Knowledge（只读依赖） -> 业务复核材料 / static HTML projection
 
 wuyong-skill-versions.md -> discoverable Skill / VERSION -> installer
+3rd-project/archify + archify.upstream.json -> Wizard companion installer（不计入 public Skill）
 internal-modules/registry.json -> lazy internal modules
 component capability -> generated registry projection
 source + contracts -> tests/selftests -> verification
@@ -200,7 +243,7 @@ source + contracts -> tests/selftests -> verification
 
 不可倒置：生成 Registry 不覆盖版本事实源；internal Module 不成为公开入口；snapshot、worker
 result、cache、地图和运行 artifact 不拥有完成权限；运行产物不成为源码或长期知识的默认事实源；
-diagram artifact 不取得 mouse-skill task completion authority。
+本地图形产物或 Archify 绘图检查结果都不取得 mouse-skill task completion authority。
 
 ## Runtime 与平台结构
 
@@ -236,12 +279,10 @@ lease、workflow revision CAS 与 store digest CAS 都成立时写入；store up
 POSIX adapter 使用 anchored descriptors/flock/inode revalidation；Windows adapter 使用
 verified-parent handles、reparse rejection、named mutex 与 handle-based replace。控制文件由
 Task Context 的 `secure_control_file.py` 安全读写；新增的有根目录约束原子写接口复用同一
-Windows handle/POSIX `dir_fd` 机制。raw evidence 只进入 `codex_artifact`，
-Markdown context 只保存摘要、manifest、handoff 与 links。Artifact Provenance 从同一 anchored
-read 绑定 path/size/object/ancestor identity 与 SHA-256；claim 只能通过 `evidence_refs` 闭包引用
-manifest，knowledge proposal 的 `source_links` 也绑定 manifest digest。真实 bytes 的 secret 扫描
-不能被调用方自报 redaction 绕过；仓库当前没有 restricted-evidence platform adapter，因此该级别
-固定 fail closed。
+Windows handle/POSIX `dir_fd` 机制。原始运行材料只进入 `codex_artifact`，Markdown context 只保存
+摘要、manifest、handoff 与 links。运行产物管理从同一 anchored read 绑定 path、size、object、
+ancestor identity 与 SHA-256。真实 bytes 的 secret 扫描不能被调用方自报 redaction 绕过；仓库当前
+没有受限材料平台 adapter，因此该级别固定 fail closed。
 
 ## 更新触发器
 

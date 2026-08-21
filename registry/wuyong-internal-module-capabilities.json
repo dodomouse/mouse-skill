@@ -39,7 +39,7 @@
           "evidence": [],
           "measurement_status": "not_measured"
         },
-        "deterministic_value": "medium",
+        "deterministic_value": "high",
         "native_capability_overlap": "medium"
       },
       "invocation": {
@@ -55,7 +55,7 @@
       "routes": [
         "diagram"
       ],
-      "version": "0.5",
+      "version": "0.6",
       "wizard_branches": [
         "diagram"
       ]

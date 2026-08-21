@@ -1,6 +1,6 @@
 ---
 name: wuyong-code-map
-description: 确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与 evidence provenance，并审查静态图谱。
+description: 确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与可追溯运行结果，并审查静态图谱。
 ---
 
 # wuyong-code-map
@@ -40,7 +40,7 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 - 生成、更新或分析当前项目代码地图时直接扫描当前项目；不产生第二次 scan/write confirmation。
 - `no_touch_paths` 命中时不得读取文件内容。
 - 项目内 `.code-map`、project profile 和图谱由当前任务直接持久化；仓库外写入必须有用户指定目标。
-- 跨 branch/commit/tag/PR/range 只做 readonly scan 或 lightweight diff；需要隔离时由 `wuyong-task-wizard/internal-runtime/foundation` 中受门禁的 worktree adapter 提供，不能恢复调度器。
+- 跨 branch/commit/tag/PR/range 只做 readonly scan 或 lightweight diff；需要隔离时由 `wuyong-task-wizard/internal-runtime/foundation` 中受准入条件约束的 worktree adapter 提供，不能恢复调度器。
 - dashboard、explorer、guided tour 与 share pack 是图谱投影，不是事实源。
 - stale graph 只能 advisory；先通过 freshness gate 才可参与高风险 review。
 - 外部图谱工具按 no-vendor intake：只吸收来源、摘要、claim/adoption matrix，不复制源码、prompt、dashboard、安装器或私有格式。

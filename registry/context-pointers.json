@@ -49,6 +49,7 @@
     "wuyong-task-resume": [],
     "wuyong-task-wizard": [
       {"path": "wuyong-task-wizard/references/legacy-input-normalization.md", "load_when": "an input contains a retired invocation name", "role": "legacy name normalization"},
+      {"path": "wuyong-task-wizard/references/diagram-activation.md", "load_when": "a request has an affirmative diagram generation, validation, comparison or precise diagram-editing intent", "role": "diagram activation and verified Archify runtime boundary"},
       {"path": "wuyong-task-wizard/references/managed-workflow-trigger.md", "load_when": "Managed Workflow admission is considered for persistence, recovery or formal ownership", "role": "managed admission contract"},
       {"path": "wuyong-task-wizard/references/platform-support.md", "load_when": "admitted persistence or resume needs secure snapshot platform semantics", "role": "platform snapshot boundary"},
       {"path": "wuyong-task-wizard/references/scope-session.md", "load_when": "a write task creates, updates or final-audits a Scope Session", "role": "scope state contract"},

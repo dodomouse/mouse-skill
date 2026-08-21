@@ -39,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-13T05:26:32Z",
+    "last_synced_at": "2026-08-21T09:54:53Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -54,11 +54,11 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:1bce952899dda74862aa156430211f81c6004e2bbbbd031d7fd5318a23357438",
+      "aggregate": "sha256:e22ad90eb34b25573aa2b48fe8390af882b314b81fd0f4757e88a19c9b182108",
       "algorithm": "sha256",
       "files": {
         "wuyong-code-map/README.md": "sha256:8553330ccfc96e69cc200b2998bda62b00dfca97a4f8cb46d81587567d9a9f07",
-        "wuyong-code-map/SKILL.md": "sha256:255a13a319e0b5d7efa3079365fcae3f86efd7a6abf8c00a9380e41392e5ce5b",
+        "wuyong-code-map/SKILL.md": "sha256:5c563139eaa42363725f7c49164fa739bbea111deb49000b98b6f84f49032f05",
         "wuyong-code-map/VERSION": "sha256:6430a242e9486093ef6f71d9086d48f61ba102f0d2fb0f5b95334c6007a46db3",
         "wuyong-code-map/references/README.md": "sha256:82920776a9d9fbd57b8ada228cc3b78875dd9f42b6da31aebf8cca5224746740",
         "wuyong-code-map/references/frontend-source-topology.md": "sha256:bf7639c9b3cb8de1e3bf8369c2e6bae01120621489cff4b2db76d1a2890a09a5",
@@ -132,7 +132,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "系统代码地图能力：建立跨层影响、前端源码拓扑、业务行为、架构依赖、测试候选和运行证据链；页面与组件候选均绑定可解析 evidence reference。",
+    "human_summary": "系统代码地图能力：建立跨层影响、前端源码拓扑、业务行为、架构依赖、测试候选和可追溯运行结果。",
     "manual_review_required": false,
     "unknowns": []
   },

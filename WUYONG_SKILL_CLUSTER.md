@@ -12,14 +12,22 @@ Wizard: instruction / risk / authorization / admission / verification / report
         │
         ├─ Direct Execution ─ native single/temporary agents + Git/Verification ─ zero persistence
         │
-        └─ admitted Managed Workflow ─ Context / Runtime / Provenance / Decision Graph
+        └─ admitted Managed Workflow ─ Context / Runtime / Artifact / Decision Graph
 ```
 
-Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实仓库/no-touch/secret/外部风险边界、确定性证据、项目持久化、跨会话恢复、宿主 adapter、可复算地图和真实 artifact provenance。
+Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实仓库/no-touch/secret/外部风险边界、可复现验收、项目持久化、跨会话恢复、宿主 adapter、可复算地图和运行产物完整性。
 
 Direct Execution 的并行目标是安全前提下缩短 wall-clock：每次 Wizard 激活都必须启用 multi-agent，initial scope 后立即物化并启动至少一个安全 helper；trivial 任务使用最小只读 helper。blocking readonly helper 同样先请求，只有 Host 已观察到的 requested helper 才成为 consumer-edge wait target。分离写路径可并行，精确 resource-conflict writer ID 或共享写冲突只冻结相关 writer；宿主 unavailable 时显式回退单 Agent，unknown 时必须轻量 probe。整个 task tree 同时最多 5 个 agents（Main 计入，helpers/workers 合计最多 4 个），Direct、Managed、verification 与 nested spawn 共用 Host live-count slot。该能力不建立 task id、Context、Artifact 或第二套 scheduler。Wizard 最终用户报告在所有动作结束后采样 Host-local clock，并以带 UTC offset 的系统时间作为最后一行。
 
-方案讨论保持独立判断：用户判断与假设是待验证 claim，不是默认事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无证据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
+方案讨论保持独立判断：用户判断与假设需要核验，不默认视为事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无依据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
+
+明确绘图意图（diagram intent）命中时，Wizard 才按需加载现有 `wuyong-diagram-designer`。当前
+Wizard 4.17.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
+该入口使用显式可执行文件或根目录配置，或通过内部运行位置解析器校验 Archify 2.15.0 固定快照和
+随 Wizard 安装的隐藏配套副本，再调用 Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定标识（ID）
+修改及旧本地渲染器文件只保留为内部检查或明确兼容工具，不是并列绘制路径，也不能在 Archify
+已经开始执行后接管失败。固定快照及上游 `SKILL.md` 不注册为公开 Skill；普通任务和否定绘图请求
+不解析或启动 Archify，任何图形检查结果也不能自动升级为整个任务完成。
 
 ## Public discovery
 
@@ -85,7 +93,7 @@ wuyong-task-wizard/internal-runtime/
 | Workflow persistence | `wuyong-workflow-runtime` contracts |
 | Engineering Decision records and causal projection | `internal-runtime/decision-graph` schema/runtime + post-commit managed adapter；其他对象仍归各自 owner |
 | Snapshot/resume | `wuyong-task-context` contracts and platform adapters |
-| Artifact/provenance | `wuyong-artifact-provenance` schemas/scripts |
+| 运行产物完整性 | `wuyong-artifact-provenance` schemas/scripts |
 | Code/business knowledge | Code Map and Business Map schemas/validators |
 
 自动生成的 capability Registry 是投影，不是版本权威。历史架构进入 release notes 或 project-map changelog，不参与当前路由。
@@ -103,7 +111,7 @@ Managed Workflow admission 已经授权正常 project-local snapshot/context/art
 
 - 退役的公开 modifier、facade 和独立别名目录；
 - 固定角色、固定并发编组、worker prompt/bus 和历史 planning lifecycle；
-- 普通认知方法论、重复控制门禁和重复知识/evidence 路由层；
+- 普通认知方法论、重复检查层和重复知识处理层；
 - 已并入 Code Map 或 Business Map 的独立摄取与前端映射 Module。
 
 兼容只存在于一个 telemetry-free legacy normalization JSON，不恢复目录、安装项、状态机或 artifact。

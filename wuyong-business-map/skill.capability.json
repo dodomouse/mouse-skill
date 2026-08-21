@@ -136,7 +136,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "业务地图和业务知识图谱能力：管理 canonical source/claim、外部资料 no-vendor adoption、前端控件业务语义、手册/测试映射、点击路径、ontology、知识图谱与验证缺口。",
+    "human_summary": "业务地图和业务知识图谱能力：管理业务定义、外部资料采用、前端控件业务语义、手册与测试关系、点击路径、领域模型、知识图谱和验证缺口。",
     "manual_review_required": true,
     "unknowns": [
       "多个同等可信的现有知识库 root 无法从配置或 manifest 确定时需要用户选择",

@@ -14,7 +14,7 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "description": "吴勇工程任务的唯一公开入口；为强 Agent 模型提供指令分析、风险授权、按需运行时准入、确定性验证和结果报告，不规定模型如何思考或实施。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.16.0"
+      "version": "4.17.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -23,7 +23,7 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "version": "0.5"
     },
     {
-      "description": "确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与 evidence provenance，并审查静态图谱。",
+      "description": "确定性代码地图：建立跨层影响、业务行为、架构依赖、测试覆盖候选与可追溯运行结果，并审查静态图谱。",
       "name": "wuyong-code-map",
       "path": "wuyong-code-map",
       "version": "1.6.1"
@@ -35,7 +35,7 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "version": "1.4.1"
     },
     {
-      "description": "基于既有 Business Map 联网研究外部领域知识，以 Source→Claim→Knowledge 证据链生成 Review Pack 与离线 HTML Knowledge Site。",
+      "description": "基于既有 Business Map 联网研究外部领域知识，生成离线 HTML Knowledge Site 与业务复核材料。",
       "name": "wuyong-business-knowledge",
       "path": "wuyong-business-knowledge",
       "version": "1.2.3"
@@ -47,6 +47,6 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "version": "3.6.0"
     }
   ],
-  "updated_at": "2026-08-20"
+  "updated_at": "2026-08-21"
 }
 ```

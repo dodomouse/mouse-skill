@@ -72,12 +72,35 @@ esac
 dest_dir="$dest_root/$skill_name"
 mkdir -p "$dest_root"
 
+install_archify_companion() {
+  local python_bin=""
+  if command -v python3 >/dev/null 2>&1; then
+    python_bin="$(command -v python3)"
+  elif command -v python >/dev/null 2>&1 && python -c 'import sys; raise SystemExit(0 if sys.version_info.major == 3 else 1)' 2>/dev/null; then
+    python_bin="$(command -v python)"
+  else
+    echo "Python 3 is required to install the bundled Archify companion." >&2
+    exit 1
+  fi
+  local repository_root
+  repository_root="$(cd "$skill_dir/.." && pwd -P)"
+  "$python_bin" "$skill_dir/scripts/install_archify_companion.py" \
+    --skills-root "$dest_root" \
+    --source "$repository_root/3rd-project/archify" \
+    --manifest "$repository_root/3rd-project/archify.upstream.json" \
+    --mode "$mode"
+}
+
+install_archify_companion
+
 if [[ -e "$dest_dir" || -L "$dest_dir" ]]; then
   existing="$(cd "$dest_dir" 2>/dev/null && pwd -P || true)"
   source="$(cd "$skill_dir" && pwd -P)"
   if [[ "$existing" == "$source" ]]; then
-    echo "$skill_name is already installed at: $dest_dir"
-    exit 0
+    if [[ "$mode" == "link" || ! -L "$dest_dir" ]]; then
+      echo "$skill_name is already installed at: $dest_dir"
+      exit 0
+    fi
   fi
   rm -rf "$dest_dir"
   echo "Uninstalled previous $skill_name install at: $dest_dir"

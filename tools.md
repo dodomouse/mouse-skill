@@ -2,7 +2,7 @@
 
 本目录只列当前确定性入口；字段级合同以对应 schema/README 为准。
 
-## 核心门禁
+## 核心检查
 
 - Scope Lock：`wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py`
 - Policy：`wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py`
@@ -30,14 +30,32 @@ task id、context 或 artifact。
 - Business Map：`wuyong-business-map/scripts/`
 - Chrome Access：`wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/`
 - Diagram Designer：`wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/`
+- Archify 新图默认绘制与交付入口：
+  `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py`
+- Archify 内部运行位置解析库：
+  `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/bundled_archify_entrypoint.py`
+- Archify 配套副本安装器：`wuyong-task-wizard/scripts/install_archify_companion.py`
+- Archify 固定快照更新器：`scripts/update_archify_snapshot.py`
 - Skill Maintenance/version audit：
   `wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py`
 - CLI-Anything：可选外部 CLI 适配来源记录在 `EXTERNAL_SKILLS.md`；本仓不 vendor、不自动安装，
   仅在宿主已提供对应能力且当前任务需要时使用。
 - GitHub CLI：命令为 `gh`；默认只做定向只读查询，任何 issue/release/publish 等外部写入必须
   先通过 Policy 和当前用户显式授权，创建 PR 永久阻断。
-- CodexMgr：现有 `codexmgr/` 是明确 `no_touch` 的外部控制面；只处理本地进程、队列和
+- CodexMgr：现有 `codexmgr/` 是明确 `no_touch` 的外部管理服务；只处理本地进程、队列和
   metadata，不执行 shell、Git、浏览器、commit、push 或 publish。
+
+明确绘图意图命中后，`run_bundled_archify.py` 是新图默认绘制与交付入口。它优先尊重显式可执行
+文件或根目录配置；未配置时复用内部解析库，选择经校验的仓库快照或随 Wizard 安装的配套副本，
+再以参数列表调用 Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定 ID 修改和旧本地渲染器
+只保留为内部检查或明确兼容工具，不能在 Archify 已经开始执行后掩盖失败。仓库保留完整上游工作
+树，但运行时不导入 Archify 内部模块，也不恢复已经退役的启动桥接、适配器或门面合同。
+
+第三方工程快照由 `scripts/update_archify_snapshot.py` 校验和更新；安装器把它放入实际 Skill 根下的
+`.wuyong-third-party/archify`。Node.js 18 或更高版本是运行要求，Chrome/Chromium 仅在执行
+`visual-check` 时需要。默认入口、固定快照解析与安装行为分别由
+`selftests/test_run_bundled_archify.py` 和 `selftests/test_bundled_archify_entrypoint.py` 覆盖；这些
+测试不等同于真实图形输出的人工视觉验收。
 
 ## 仓库维护
 

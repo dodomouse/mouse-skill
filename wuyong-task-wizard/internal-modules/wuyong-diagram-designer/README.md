@@ -1,14 +1,20 @@
 # wuyong-diagram-designer
 
-通用内部图形生成与编辑模块。它由 `wuyong-task-wizard` lazy load，不是公开 Skill。
+由 `wuyong-task-wizard` 按绘图意图加载的通用内部图形生成与编辑模块，不是公开 Skill。
 
-主要产物：
+新图默认由固定版本的 [Archify](https://github.com/tt-a1i/archify) 伴随组件（companion，即随 Wizard 安装的第三方引擎，MIT License）绘制和交付。`run_bundled_archify.py` 复用内部快照解析库完成全量校验，再直接调用公开 Node.js 命令行入口。
 
-- `<name>.diagram.json`：可版本化的 `DiagramSpec`。
-- `<name>.svg`：确定性渲染的可编辑 SVG。
-- `<name>.html`：可浏览预览页。
-- `<name>.validation.json`：验证报告。
-- `<name>.manifest.json`：产物清单。
-- 可选 `<name>.mmd`、`<name>.dot`；PNG 只在未来 adapter 可用且用户明确要求时生成。
+Archify 默认能力包括：
 
-本模块不绑定具体业务名称。任何业务词只来自用户输入或已有 `DiagramSpec` 内容。
+- architecture、workflow、sequence、dataflow 和 lifecycle 五类图；
+- 输入验证、HTML 交付、架构比较和自动视觉检查；
+- 固定快照与安装副本的一致性校验。
+
+仓库原有 `DiagramSpec`（可版本化的图形 JSON 描述）保留为辅助能力：
+
+- 验证 DiagramSpec、节点、连线、分支和布局；
+- 依据稳定 ID（不会随重绘变化的对象标识）精确修改既有图形。
+
+旧 `render_diagram.py` 仅用于既有 DiagramSpec 的明确兼容需求，不是新图默认后端，也不能在 Archify 失败后自动降级。DiagramSpec 与 Archify Typed IR（类型化中间表示，即引擎接受的 JSON 图形格式）是不同格式，模块不会隐式转换。
+
+本模块不绑定具体业务名称。业务词只来自用户输入、可信工程资料或已有图形描述。

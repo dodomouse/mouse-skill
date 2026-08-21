@@ -20,17 +20,40 @@ if ($installScope -notin @("user", "codex-home", "repo")) {
   throw "Unsupported --scope: $installScope"
 }
 
+function Resolve-Python3Command {
+  $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
+  if ($pyLauncher) {
+    try {
+      $null = & $pyLauncher.Source -3 -c "import sys; raise SystemExit(0 if sys.version_info.major >= 3 else 1)" 2>$null
+      if ($LASTEXITCODE -eq 0) {
+        return [pscustomobject]@{ Source = $pyLauncher.Source; PrefixArgs = @("-3") }
+      }
+    } catch {
+    }
+  }
+
+  foreach ($commandName in @("python3", "python")) {
+    $candidate = Get-Command $commandName -ErrorAction SilentlyContinue
+    if (-not $candidate) { continue }
+    try {
+      $null = & $candidate.Source -c "import sys; raise SystemExit(0 if sys.version_info.major >= 3 else 1)" 2>$null
+      if ($LASTEXITCODE -eq 0) {
+        return [pscustomobject]@{ Source = $candidate.Source; PrefixArgs = @() }
+      }
+    } catch {
+    }
+  }
+
+  throw "Python 3 is required to run migrated visible skill guard. Tried: py -3, python3, python."
+}
+
 if (($externalDependencyMode -eq "ensure") -and ($installScope -ne "repo")) {
   $guard = Join-Path (Join-Path $scriptDir "scripts") "migrate_visible_skills.py"
-  if (Get-Command py -ErrorAction SilentlyContinue) {
-    & py -3 $guard --apply
-  } elseif (Get-Command python3 -ErrorAction SilentlyContinue) {
-    & python3 $guard --apply
-  } elseif (Get-Command python -ErrorAction SilentlyContinue) {
-    & python $guard --apply
-  } else {
-    throw "Python 3 is required to run migrated visible skill guard."
-  }
+  $python = Resolve-Python3Command
+  $commandArguments = @()
+  $commandArguments += $python.PrefixArgs
+  $commandArguments += @($guard, "--apply")
+  & $python.Source @commandArguments
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 

@@ -82,6 +82,25 @@ def base_env(tmpdir: Path) -> tuple[dict[str, str], Path, Path, Path, Path, Path
     return env, explicit_user, codex_home, fallback_user_root, fallback_codex_root, home
 
 
+def prepend_python_fallback_shims(env: dict[str, str], tmpdir: Path) -> Path:
+    shim_dir = tmpdir / "python-shims"
+    shim_dir.mkdir(parents=True)
+    log_path = shim_dir / "calls.log"
+    (shim_dir / "py.cmd").write_text(
+        f'@echo off\r\necho py>>"{log_path}"\r\nexit /b 7\r\n',
+        encoding="utf-8",
+    )
+    (shim_dir / "python3.cmd").write_text(
+        (
+            f'@echo off\r\necho python3>>"{log_path}"\r\n'
+            f'"{sys.executable}" %*\r\nexit /b %ERRORLEVEL%\r\n'
+        ),
+        encoding="utf-8",
+    )
+    env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
+    return log_path
+
+
 def assert_no_cwd_module_analysis_cache(context: str) -> None:
     assert_true(
         not CWD_MODULE_ANALYSIS_CACHE.exists(),
@@ -122,8 +141,8 @@ def assert_result_ok(result: subprocess.CompletedProcess[str], context: str) -> 
     )
 
 
-def installed_kind(output: str) -> str:
-    marker = "Installed "
+def installed_kind(output: str, skill_name: str) -> str:
+    marker = f"Installed {skill_name} to: "
     for line in output.splitlines():
         if line.startswith(marker) and "(" in line and ")" in line:
             return line.rsplit("(", 1)[1].split(",", 1)[0]
@@ -242,7 +261,7 @@ def case_task_wizard_link_install_contains_internal_modules(powershell: str) -> 
         )
         assert_result_ok(result, "task-wizard link install")
         installed = explicit_user / "wuyong-task-wizard"
-        kind = installed_kind(result.stdout)
+        kind = installed_kind(result.stdout, "wuyong-task-wizard")
         assert_true(kind in {"symlink", "junction"}, f"link install must create a filesystem link, got {kind!r}")
         assert_true(installed.is_symlink() or is_junction(installed), "link install path must be a symlink or junction")
         assert_true((installed / "internal-modules" / "registry.json").is_file(), "link install must expose internal modules")
@@ -272,12 +291,17 @@ def case_link_fallback_copies_when_symlink_creation_fails(powershell: str) -> No
         )
         assert_result_ok(result, "link fallback install")
         assert_true((explicit_user / "wuyong-business-map").is_dir(), "link fallback must copy the skill")
-        assert_true(installed_kind(result.stdout) == "copy-fallback", "link fallback output must report copy-fallback")
+        assert_true(
+            installed_kind(result.stdout, "wuyong-business-map") == "copy-fallback",
+            "link fallback output must report copy-fallback",
+        )
 
 
 def case_root_installer_default_check_only_does_not_write_codex_config(powershell: str) -> None:
     with tempfile.TemporaryDirectory(prefix="aiskill-root-install-") as tmp:
-        env, explicit_user, codex_home, _fallback_user_root, _fallback_codex_root, _home = base_env(Path(tmp))
+        tmpdir = Path(tmp)
+        env, explicit_user, codex_home, _fallback_user_root, _fallback_codex_root, _home = base_env(tmpdir)
+        shim_log = prepend_python_fallback_shims(env, tmpdir)
         env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
         env["CODEX_HOME"] = str(codex_home)
         result = run_powershell(
@@ -299,6 +323,9 @@ def case_root_installer_default_check_only_does_not_write_codex_config(powershel
         installed = len([path for path in explicit_user.glob("wuyong-*") if path.is_dir()])
         assert_true(installed == repo_skill_count(), f"root installer should install all repo skills, got {installed}")
         assert_true(not (codex_home / "config.toml").exists(), "root installer default must not write CODEX_HOME/config.toml")
+        shim_calls = shim_log.read_text(encoding="utf-8").splitlines()
+        assert_true("py" in shim_calls, "root install must probe the broken py launcher")
+        assert_true("python3" in shim_calls, "root and Wizard installers must fall back to working python3")
 
 
 def case_root_installer_link_installs_all_skills_as_links(powershell: str) -> None:
@@ -331,7 +358,11 @@ def case_root_installer_link_installs_all_skills_as_links(powershell: str) -> No
         )
         wizard = explicit_user / "wuyong-task-wizard"
         assert_true((wizard / "internal-modules" / "registry.json").is_file(), "root link install must expose wizard internal modules")
-        assert_true("copy-fallback" not in result.stdout, "root link install must not fall back to copy when junction succeeds")
+        reported = {name: installed_kind(result.stdout, name) for name in DISCOVERABLE_SKILLS}
+        assert_true(
+            all(kind in {"symlink", "junction"} for kind in reported.values()),
+            f"root link install must report links for every skill, got {reported!r}",
+        )
 
 
 def case_root_installer_link_fallback_copies_all_skills(powershell: str) -> None:
@@ -349,9 +380,17 @@ def case_root_installer_link_fallback_copies_all_skills(powershell: str) -> None
             env,
         )
         assert_result_ok(result, "root installer link fallback smoke")
-        installed = len([path for path in explicit_user.glob("wuyong-*") if path.is_dir()])
-        assert_true(installed == repo_skill_count(), f"root installer link fallback should install all repo skills, got {installed}")
-        assert_true("copy-fallback" in result.stdout, "root installer link fallback output must report copy-fallback")
+        installed = [path for path in explicit_user.glob("wuyong-*") if path.is_dir()]
+        assert_true(len(installed) == repo_skill_count(), f"root installer link fallback should install all repo skills, got {len(installed)}")
+        assert_true(
+            all(not path.is_symlink() and not is_junction(path) for path in installed),
+            "root installer link fallback must create real directories",
+        )
+        reported = {name: installed_kind(result.stdout, name) for name in DISCOVERABLE_SKILLS}
+        assert_true(
+            all(kind == "copy-fallback" for kind in reported.values()),
+            f"root installer link fallback must report copy-fallback for every skill, got {reported!r}",
+        )
 
 
 def main() -> int:

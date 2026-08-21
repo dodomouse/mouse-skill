@@ -32,7 +32,7 @@ Runtime Admission、Verification Gate、Final Reporting。模型原生完成普�
 
 ## Direct Execution
 
-Instruction Analysis 的方案讨论采用 evidence-over-agreement：用户判断只作为待验证 claim；Agent 必须报告 material counterevidence、反例、成本与更优替代方案。允许有证据地同意，但禁止谄媚、迎合式同意和无证据赞美；挑战前提不改变用户目标或授权边界。
+Instruction Analysis 的方案讨论以事实核验为先：用户判断只作为待核验判断；Agent 必须报告重要反例、成本与更优替代方案。允许有依据地同意，但禁止谄媚、迎合式同意和无依据赞美；挑战前提不改变用户目标或授权边界。
 
 默认路径：
 
@@ -77,38 +77,47 @@ commit/push 全部结束后才读取 Host OS local clock。所有最终状态与
 
 ## Diagram Designer
 
-公开 `$wuyong-task-wizard` 接收用户任务后，只有明确 diagram intent 命中才 lazy-load
-`wuyong-diagram-designer`。稳定执行边界是：
+公开 `$wuyong-task-wizard` 接收用户任务后，只有明确绘图意图（diagram intent）命中才按需加载
+（lazy-load）`wuyong-diagram-designer`。稳定执行边界是：
 
 ```text
-public SKILL instruction
-  -> deterministic diagram intent route
-  -> route.optional_modules
-  -> internal module registry
-  -> DiagramSpec validate
-  -> deterministic SVG/HTML render or stable-ID DiagramSpec patch
-  -> diagram validation report and artifact manifest
-  -> Verification Gate evaluates task-level acceptance and truth
+公开 Skill 指令
+  -> 确定性绘图意图路由
+  -> 内部模块注册表 -> Diagram Designer
+       -> 新图默认入口 run_bundled_archify.py
+          -> 显式位置，或经校验的固定快照 / 已安装配套副本
+          -> Archify 公开命令行接口 -> 图形产物与验证结果
+       -> 既有输入辅助：DiagramSpec（图形规格）校验 / 按稳定 ID 修改
+          -> 仅明确兼容需求：旧本地渲染工具
+  -> Verification Gate 结合任务级验收与事实作最终判断
 ```
 
 否定绘图、普通 bugfix 与普通代码分析在 route 阶段返回，不加载 Diagram Module，也不创建图形
-产物。命中后，`validate_diagram.py` 校验 DiagramSpec schema、稳定 ID、端口、边、分支和布局；
-`render_diagram.py` 只使用 Python 标准库确定性生成 SVG/HTML，并可按需输出 Mermaid/DOT；
-`patch_diagram.py` 对已有 DiagramSpec 执行 ID 定向修改后重新验证。输入、输出和 patch 路径由当前
-任务授权边界约束，脚本不联网、不读取凭据、不自动安装依赖。
+产物。命中后，新图默认进入 `run_bundled_archify.py`。`validate_diagram.py` 与
+`patch_diagram.py` 只为既有 DiagramSpec 校验结构、布局或按稳定 ID 修改；`render_diagram.py` 仅在
+任务明确要求兼容既有 DiagramSpec 时使用，不是新图后端。输入、输出和修改路径由当前任务授权
+边界约束，这些内部工具不联网、不读取凭据、不自动安装依赖。
 
-图形 validation pass 只证明 DiagramSpec 与图形产物满足模块合同；图中的业务/代码事实、任务范围、
-required artifact 与整体完成状态仍由 mouse-skill Verification Gate 判定。Direct Execution 不因此
-创建 `codex_context`、`codex_artifact` 或 provenance ledger；admitted Managed Workflow 才可由既有
-Workflow Runtime 与 Artifact Provenance 持久化 artifact manifest/evidence link。Diagram Module 不拥有
-task state、manifest schema 或 PASS 权限。
+`run_bundled_archify.py` 先尊重显式可执行文件路径（executable）、`ARCHIFY_BIN` 和
+`ARCHIFY_ROOT`。未提供显式配置时，它复用 `bundled_archify_entrypoint.py` 的内部运行位置解析
+函数，依次检查仓库固定快照与隐藏配套副本：每个候选的目录和清单必须同时存在，只出现
+一项就立即停止；完整候选必须通过清单、完整文件集合、软件包名称、版本和安全命令入口检查。
+两个候选都完全不存在时才继续查找命令搜索路径（`PATH`）。验证完成后，入口以参数列表调用公开
+命令行接口（CLI），不导入 Archify 内部模块，也不恢复已经退役的启动桥接、门面、适配器或旧
+请求结果合同。
+
+内容被篡改、软件包身份或版本不兼容、命令入口逃逸、进程非零退出或返回无效结果都必须明确失败，
+不得通过本地渲染路径掩盖已经开始的 Archify 执行失败。图形检查成功只证明所选路径的图形产物满足
+相应合同；图中的业务或代码事实、任务范围与整体完成状态仍由 Mouse Skill Verification Gate 判定。
+Direct Execution 不因此创建 `codex_context` 或 `codex_artifact`；admitted Managed Workflow 才可由
+现有 Workflow Runtime 保存运行产物。Diagram Module 不拥有 task state 或 PASS 权限。
 
 ## Scope drift detector
 
 当前 semantics v4 在 Session 创建时固化 `Task Scope Kernel`：primary goal/output、用户 Acceptance、
 non-goals、用户约束和 explicit no-touch 共同参与 kernel digest，普通 `update-session` 不能改写。
 Agent 只能追加有来源的 derived acceptance 和更新 advisory execution hints。`required_support` 必须有
-可验证的 live source、compiler/test/runtime、schema/generated dependency 或 fresh graph-edge evidence；
+可验证的 live code、compiler/test/runtime、schema/generated dependency 或当前 graph edge；
 自由文本 rationale 不能升级无关文件。图谱缺失、陈旧或未验证时回退 live code/test/runtime 调查，
 不会阻断普通任务。Acceptance 与验证完成且无 Scope/current-goal blocker 后，Session 给出 completion
 stop 并关闭；后续发现只进入 follow-up findings，不继续 side quest，也不新增用户确认。
@@ -137,7 +146,7 @@ budget hard block、写后 contract freeze 和 Decision receipt 绑定。
 
 最终审计以 Git actual diff 为唯一 Changed File 事实源，自动生成
 `requested_change|required_support|test_or_verification_support|generated_or_tool_output|unrelated_change`
-分类。caller claim、初始 expected count/root 与预先 Acceptance mapping 只作诊断；只有 repository
+分类。caller assertion、初始 expected count/root 与预先 Acceptance mapping 只作诊断；只有 repository
 escape、明确 `no_touch`、用户 readonly/freeze 或无法解释的 unrelated change 阻断。same-branch
 commit/HEAD/workspace drift 优先自动 reconciliation。Scope 仍是独立确定性实现，但不再回答
 “这个文件现在允许不允许写”。force push 由 Policy 永久阻断。
@@ -222,7 +231,7 @@ adapter；没有实质 Decision 时不创建图文件。模型只提交 Decision
 `artifact_links`。它不复制 work-unit/assignment/worker/verification 状态，也不新增任务或 Decision
 生命周期。Runtime 不反向导入 adapter，也不从 assignment/result/reconciliation 的状态锁内回调图
 写入；Artifact 与 Verification 关系只在各自 canonical owner 提交后增量同步。Managed adapter 先从
-canonical WorkUnit result 与 Provenance manifest 派生 Gate 验证执行对象；只有 Gate 自有的上下文与
+canonical WorkUnit result 与运行产物清单派生 Gate 验证执行对象；只有 Gate 自有的上下文与
 单项验收收据可建立 `VERIFIED_BY`，单项验收状态与整体完成状态保持分离。
 
 ```text
@@ -270,42 +279,39 @@ verified-parent handles、reparse rejection、named mutex 与 handle-based atomi
 缺少安全原语时 fail closed。Resume candidate discovery 安全读取轻量 snapshot metadata inventory；
 存在 unfinished shortlist 时，completed history 不逐个完整加载 workflow state，只有 shortlist 和
 最终选中项做 secure canonical validation；若所有候选都 completed，仍按候选验证必要 state。
-evidence rank 与 recency 分离：latest 只有在 workspace/branch/workflow/同语义证据明确时用于打破
+候选可信度与 recency 分离：latest 只有在 workspace/branch/workflow/同语义信息明确时用于打破
 平局；同仓同 branch 的不同业务目标无 dominance 时返回 ambiguity。Resume 只读校验 snapshot、state、binding 与 CAS metadata，再回到
 Wizard；省略 task id 时按 explicit id > active valid lease matching workspace > current
 workflow/run identity > branch/worktree match > latest valid incomplete 的 dominance 自动选择。
 正常 HEAD、branch 与 dirty workspace drift 自动 reconciliation 并标记受影响验证；只有两个候选
 同等可信且会产生不同业务结果时才询问，不产生第二套状态机。
 
-恢复默认只加载 minimal bootstrap：raw evidence 只按 link 取用、额外上下文按需加载、完整
-history 和全部 Skill 文档均不默认加载。
+恢复默认只加载 minimal bootstrap：原始运行材料只按 link 取用、额外上下文按需加载，完整 history
+和全部 Skill 文档均不默认加载。
 
 旧 `TASK_CONTEXT_ROOT/shared-memory` 的 JSONL、dedupe 与 HOT/WARM/COLD 投影不再初始化或召回；
-canonical snapshot/resume links 由 Task Context 持有，manifest/claim/source integrity 由 Artifact
-Provenance 持有，不保留第二套 context index、state machine 或 dedicated runner。
+canonical snapshot/resume links 由 Task Context 持有，运行产物完整性由专用组件维护，不保留第二套
+context index、state machine 或 dedicated runner。
 
 ## Artifact 与 Knowledge
 
-Artifact Provenance 在 admitted Managed Workflow 或显式 material proposal 时启用：
+运行产物管理在 admitted Managed Workflow 或显式 material proposal 时启用：
 
 ```text
 raw log/trace/screenshot/video/JSON/binary -> ARTIFACT_ROOT
 summary/manifest/handoff/links             -> CONTEXT_ROOT
 ```
 
-它只接受 canonical repo/context/artifact roots 下的仓库相对 POSIX 安全路径；从同一 anchored
-read 校验 path/size/object/ancestor identity、artifact SHA-256、trace metadata 与 manifest
-闭包。claim 使用 `evidence_refs` 绑定 manifest id/path/size/SHA，knowledge proposal 的
-`source_links` 绑定同一 manifest digest。真实 bytes 的确定性 secret scan 不能由调用方自报
-redacted 绕过；仓库当前没有 restricted-evidence platform adapter，因此 restricted 输入固定
-fail closed。knowledge 只可作为带 material rationale 的 `verified|assumption|not_knowledge`
-proposal；普通任务不自动沉淀。Correction 仅在用户明确纠错、同一错误重复、稳定项目 gotcha
-或显式要求时生成 proposal，不能把一次失败升级为长期规则。
+它只接受 canonical repo/context/artifact roots 下的仓库相对 POSIX 安全路径，并校验 path、size、
+object/ancestor identity、SHA-256 与 trace metadata。真实 bytes 的确定性 secret scan 不能由调用方
+自报 redacted 绕过；仓库当前没有受限材料平台 adapter，因此此类输入固定 fail closed。普通任务不
+自动沉淀长期知识；Correction 仅在用户明确纠错、同一错误重复、稳定项目 gotcha 或显式要求时生成
+proposal，不能把一次失败升级为长期规则。
 
 ## Verification Gate
 
 Gate 发现项目原生 test/lint/typecheck/build，记录命令、完整 exit code、output captured/
-truncated、oracle type/status、风险相关的 source/test 与 Changed File/Acceptance evidence，以及
+truncated、oracle type/status、风险相关测试、Changed File/Acceptance 检查，以及
 final actual diff 的 scope compliance。状态只允许：
 
 ```text
@@ -315,15 +321,15 @@ pass | partial | blocked | unverified | waived_by_user
 对项目标准 test/lint/typecheck/build/compile/validator，工具合同明确时 `returncode == 0` 是合法
 `exit_code` oracle。若结论只依赖该 authoritative exit code，`output_truncated=true` 可以
 `pass` 并附 diagnostic warning；只有判断依赖被截断的具体输出时才重跑或保持 unverified。
-文档、配置、图形、小型重命名等不因缺 source/test pair 或逐文件形式 mapping 而失败；无法解释
+文档、配置、图形、小型重命名等不因缺逐文件测试对应关系而失败；无法解释
 的 actual changed file、真实非零/timeout、`no_touch` 或 repository escape 仍阻断。
 
 验证命令产生 snapshot、generated code、lock metadata、formatter/golden file 等合法变化时，重新
 抓取 actual diff、分类新变化、纳入最终 scope 并重跑受影响验证；不要求 pre/post
 `task_diff_sha256` 绝对相等。cache/coverage/build/tmp 等 volatile output 从源码审计排除。
 
-Runner 一次流式捕获生成统一 `CommandEvidence`；Scope 生成 canonical `FinalScopeAudit`；Gate 只
-消费两者，不重新解释同一 Diff。generated reconciliation 在 pre/post/stability observation 之间
+Runner 一次流式捕获命令结果；Scope 生成 canonical `FinalScopeAudit`；Gate 只消费两者，不重新解释
+同一 Diff。generated reconciliation 在 pre/post/stability observation 之间
 复用纯 reclassification；稳定时收敛，持续 mutation 写 `unverified`。
 
 public API、protocol、persistence format、security、authentication、authorization、concurrency、
@@ -331,7 +337,7 @@ resource lifecycle、state machine、data migration、broad cross-module refacto
 建议 fresh independent review；宿主支持真实 subagent 时使用 fresh reviewer，不支持时 self-review
 + targeted tests + risk note 仍可完成。只有用户明确要求“必须独立 reviewer 验收”时才把 reviewer
 设为硬条件。CLI、Codex 和 Host adapter 使用同一 Verification 逻辑；命令结果和 review 都使用
-可序列化、可复算的结构化 evidence，不存在另一套 opaque route admission 或进程内 receipt 生命周期。
+可序列化、可复算的结构化结果，不存在另一套 opaque route admission 或进程内 receipt 生命周期。
 
 注册的 `wuyong-verification-gate` 持有唯一 completion contract；未注册的 `internal-runtime/
 verification` 与 `internal-runtime/test-evidence` 仅执行 schema、mapping 和 evidence 计算，不另建
@@ -362,95 +368,39 @@ Check Version behavior wrapper 对完整的 20 项 Git 关系回归使用 360 �
 
 ## 地图与外部资料
 
-Code Map 与 Business Map 通过内部 `wuyong-graph-ir/v1` 交换稳定英文键的 Node、Edge、Evidence 和
-增量 ChangeSet。Code adapter 保留 legacy 中文格式双向投影，Python 优先使用标准库 AST extractor，
-其他语言或语法错误继续作为 regex candidate fallback。Business adapter 保留 legacy payload、
-Source/Claim authority、显式 alias/same_as/conflict 与时态区间，并将引用到的 Code 节点投影为保留
-origin provenance 的 namespace-safe proxy。六类 cross-domain edge 必须闭包引用 Source 与 Claim；
-静态关系保持 candidate，不被图谱提升为运行时 verified。Graph query、SQLite index、community/context
-summary 都是可重建 projection，不拥有事实或 completion authority；普通 Direct 小任务为零 graph load/query。
-Graph evidence 的稳定 source identity 不包含 commit/capture；具体 Observation ID 绑定 digest、commit
-与 capture/extractor semantics。ChangeSet 先把 `add_evidence` 加入 candidate evidence set，再校验同批
-node/edge 引用；同 ID 异 payload 冲突，node 删除缺少显式 incident-edge 删除也冲突。
+Code Map 与 Business Map 通过内部 `wuyong-graph-ir/v1` 交换稳定英文键的 Node、Edge 和增量 ChangeSet。
+Code adapter 保留 legacy 中文格式双向投影，Python 优先使用标准库 AST extractor，其他语言或语法错误
+继续作为 regex candidate fallback。Business adapter 保留 alias、same_as、conflict 与时态区间，并把引用
+到的 Code 节点投影为 namespace-safe proxy。Graph query、SQLite index 和上下文摘要都是可重建投影，
+不拥有任务完成权限；普通 Direct 小任务不会加载或查询图谱。
 
-Code Map 对源码结构、route、component、dependency、test candidate 做可复算图谱，并要求前端
-page/component 具有非空 evidence refs 与闭包引用；Business Map 对页面/控件/业务语义/导航与
-manual testcase mappings、source registry、claim/source、adoption/no-vendor 做治理。External
-Intake 复用 canonical source/claim linter，空 claims、review-required adoption、类型绕过和 vendor
-token 变体均 fail closed。两者的静态候选不是完成证据；外部资料不可访问、来源不足或 adoption
-需 review 时保持 review-required/未验证。领域自然语言触发由 route engine 的复合谓词决定，
-普通只读/非开发 Direct 任务不会加载两者。development write task 在 code freeze 后进入 Wizard
-knowledge accumulation checkpoint：以 final actual diff 做 Code Map touched-scope incremental sync，
-再做 material evidence assessment 和 Business Map Candidate→PROMOTE；缺图只做 partial/bootstrap，
-不触发 full BUILD。Canonical Business Map 变化才 PROJECT；Business Knowledge 仍只读且仅在当前任务确实
-需要 external domain evidence 时 conditional activation。Map writer 由主任务串行持有，worker 只能回传
-observation/candidate/evidence，sync failure 使 overall status 为 partial，no_touch/readonly 可 waived。
+Code Map 对源码结构、route、component、dependency 和 test candidate 建立可复算图谱；Business Map
+管理页面、控件、业务语义、导航、手工测试映射、采用建议与冲突。静态候选不会自动升级为已验证事实；
+外部资料不可访问或内容不足时保持未验证。领域自然语言触发由 route engine 的复合谓词决定，普通只读
+或非开发 Direct 任务不会加载两张地图。development write task 结束时，以 final actual diff 做 Code Map
+touched-scope incremental sync，再对有实质变化的业务内容执行 Candidate→PROMOTE；缺图只做
+partial/bootstrap，不触发 full BUILD。Map writer 由主任务串行持有，sync failure 使 overall status 为 partial。
 
-Development knowledge artifact 只有同时出现在 task-local `owned_files` 候选和 canonical Map
-ownership evidence 中才归类为 `generated_or_tool_output`。Code Map 使用 exact generator allowlist、
-canonical manifest path 与 artifact SHA-256/bytes；Business Map 只接受固定 canonical files、闭合的
-admission transaction 或 projection/page manifest，不按目录前缀授权。`owned_files` 本身没有授权权，
-tamper、unknown generator 与非 canonical 文件保持 unrelated；`no_touch`、excluded 与 readonly 始终优先。
+Business Knowledge 是严格后继流：每个动作先从调用时 `Path.cwd()` 或显式 `--business-map-root` 解析并
+验证 Business Map；无效、缺失或多候选时明确失败，且不创建输出、不启动联网。它只读 Business Map，
+按复核价值组织专题，使用真实 Web/Search 补充外部领域知识，输出结构化 JSON/JSONL、业务复核材料和
+可离线重建的 Knowledge Article HTML。研究只生成 Business Map adoption proposal，不直接回写 Business
+Map；普通 README、单文件 bug、格式化或重构不触发该领域路由。
 
-Business Knowledge 是严格后继流：每个 `discover|status|plan|next-research|research|update|render|validate|run`
-动作先从调用时 `Path.cwd()` 或显式 `--business-map-root` 解析并验证 Business Map；显式无效、默认
-缺失或多候选分别 fail closed，且缺失时不创建输出、不启动联网。它只读 Business Map，将实体和缺口
-按 review relevance 分成 standalone Topic、supporting entity 与 excluded，再按显式 conceptual key/
-关系合并 Topic 并复用 Business Map hierarchy 建立 navigation taxonomy。`plan` 只规划；
-`next-research/update/run` 根据 coverage、conflict、freshness 与 current-sensitive claim 返回紧凑 Host
-research packet；Host 使用真实 Web/Search 后，`research` 沿具体 Question/Query evolution 建立
-Source→Claim→Synthesis provenance，并重复 gap/research 轮次直到 target、关键 support/conflict 和
-material-review diminishing-return stop rule 同时满足。结构化 JSON/JSONL/`wuyong-graph-ir/v1` 是事实层；
-带 authority classification 的 Review Pack 与可离线重建的 Knowledge Article HTML 是派生层。L3 保持
-确定性 Review Ready，L4 另经 Expert Depth gate；研究只产生 Business Map adoption proposal，不直接回写
-Business Map。普通 README、单文件 bug、格式化或重构不触发该领域路由。
+Business Map 的 lightweight `CONTEXT.md` 是可重建语言包，只在 build/update、ontology/vocabulary 更新或
+显式 refresh 时由当前已发布内容生成。PROJECT 固定按 Knowledge Page、Coverage、CONTEXT 和检查顺序
+生成投影；空 Map 不创建投影，陈旧、人工追加或不支持内容会被阻断。
 
-Business Map 的 lightweight CONTEXT 是可重建语言包：仅在 Business Map build/update、ontology/vocabulary
-更新或显式 refresh 时，从 committed canonical nodes/edges/aliases/conflicts 生成
-`projections/CONTEXT.md`。PROJECT 固定按 Knowledge Page → per-entity/scope Coverage → CONTEXT →
-projection manifest/check 排序并绑定同一个 committed canonical digest；prepared/publishing transaction
-不得写最终 projection。Important Ambiguities 只消费 canonical Conflict Registry 中符合 projection closure
-的 unresolved conflict，不遍历历史 Decision 猜测冲突。文件头绑定 source manifest/hash/version，`check` 重新计算并
-逐字比对；stale、人工追加或 unsupported content 阻断。空 Map 不创建投影，CONTEXT 不拥有 claim/source
-authority。
-
-Business Map 知识生命周期统一为 `BUILD|MAINTAIN|PROMOTE|PROJECT`。强模型把显式建设、任务观察、
-用户输入、Code Map、runtime 或 Business Knowledge research 组织成 Candidate Pack；
-`business_map.py` 只协调 deterministic bootstrap/admission/freshness/projection/validation。Admission
-区分 Candidate schema valid、Candidate admissible 与 Prospective Business Map valid；v2 是当前严格合同，
-未 committed v1 只有在 target、namespace 与 action 都可唯一推导时才显式 normalize 为 v2，原始 artifact 保持 v1。
-Prospective snapshot 复用 canonical validators，PASS 后才以 `prepared|publishing|committed|failed` 轻量 transaction
-发布 owned files 和 Decision。只有 prepared/publishing 可恢复；committed 是 terminal，重放只校验 Candidate/
-Transaction/Decision identity 与 digest 并返回历史 Decision，绝不比较或改写后来演进的 canonical state，且不依赖 staging。
-PROMOTE/MAINTAIN/PROJECT 由 KB-wide 独占文件 writer lock 串行化。Crash 后按 before/after digest 与 progress 完成发布；不准入
-Workflow Runtime，也不因 Candidate 已持久化而永久阻断。
-
-Admission 按 Source→Claim→Identity→Ontology→Dedup→Conflict→Evidence qualification 给出
-`ADMIT|SUPERSEDE|CONFLICT|REVIEW_REQUIRED|REJECT`，并由 machine-readable action contract 约束各 record
-type 的 add/update/supersede/conflict/reject/defer transition。Candidate 的 target KB identity 绑定稳定
-namespace/domain/manifest identity 而非绝对路径，阻断跨 KB 污染；Business Knowledge proposal 保留来源
-Business Map identity。Entity identity 统一为 `namespace+type+canonical_key`，不按 label 合并。Predicate
-cardinality/value semantics 由 ontology 声明；只有 single-valued predicate 在重叠有效期出现不同 object
-才自动 conflict，未声明 single 的 multi-safe facts 可共存，禁止 last-write-wins。
-所有未解决的 claim value、entity identity、relationship、verification 或显式 conflict 都写入 canonical
-`index/conflicts.md`；Decision 只记录 admission outcome 并以 `conflict_id` 引用该长期 authority。
-
-MAINTAIN、PROMOTE source update、source supersession 与后续 refresh 共用 dependency invalidation primitive；
-Source digest/version/state 改变先把依赖 claim/entity/relation/page/CONTEXT 标 stale/review_required，同 Pack
-只能恢复重新形成 evidence closure 的 Claim 及其直接依赖。Coverage 以 Entity/Business Scope Object 为
-单位输出十维状态、aggregate 与 business_scope gap，不与 Business Knowledge Review Ready Coverage 合并。
-Knowledge Page 的自然语言由强模型撰写，manifest 对 claim/source/entity/relation/gap 做闭包和 digest
-校验。所有 operation 分开报告 execution status 与 knowledge status；BUILD 结构成功但 coverage 不完整时
-knowledge 仍是 partial。
-
-显式 Business Map BUILD 的 completion marker 只在 bootstrap、PROMOTE、PROJECT 与 VALIDATE 的执行链成功后，
-通过 KB-wide writer lock 和 atomic write 设置；knowledge partial 不等于执行失败，但 PROJECT/VALIDATE hard
-failure 不得提前声明 completed。Code Map development merge 对 evidence/node/edge canonical ID 唯一合并，
-merged graph 在写入前必须通过 duplicate/provenance validator；重复 sync、delete 与 rename 不得留下重复或旧 current identity。
+Business Map 生命周期统一为 `BUILD|MAINTAIN|PROMOTE|PROJECT`。Candidate Pack v2 是当前严格合同；
+暂存内容通过 canonical validators 后，才以 `prepared|publishing|committed|failed` 轻量 transaction 发布。
+只有 prepared/publishing 可恢复，committed 是 terminal。PROMOTE、MAINTAIN 与 PROJECT 由 KB-wide writer
+lock 串行化，崩溃后按 before/after digest 与 progress 恢复。实体使用
+`namespace+type+canonical_key` 稳定识别；冲突不采用 last-write-wins。Coverage 按业务对象报告完整度，
+结构发布成功但内容不完整时仍明确为 partial，不得提前声明 completed。
 
 ## Context / Invocation / Prompt Governance
 
-公开 capability 用 `user_entry/model_discoverable/internal_only` 三轴表达 invocation；版本 Registry 只表示 public/installable inventory。`context_governance.py` 分别计算 catalog-resident、activation、conditional 和 active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由静态审计。Candidate 不自动删除，authorization/evidence/path/state invariant 受负向 fixture 保护。
+公开 capability 用 `user_entry/model_discoverable/internal_only` 三轴表达 invocation；版本 Registry 只表示 public/installable inventory。`context_governance.py` 分别计算 catalog-resident、activation、conditional 和 active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由静态审计。Candidate 不自动删除，authorization/path/state invariant 受负向 fixture 保护。
 
 ## Registry、安装与生成
 
@@ -460,8 +410,11 @@ internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
-生成脚本只投影事实，不反向发明版本、数量或路径。安装器安装 6 个 public/installable Skill；
-被删除 alias 只在集中 legacy normalization 数据中转换，不加载旧目录或增加生命周期。
+生成脚本只投影事实，不反向发明版本、数量或路径。安装器仍安装 6 个 public/installable Skill。
+安装 Wizard 的 user/codex-home scope 时，同时把已校验 Archify 快照以 copy 或 symlink（失败时
+copy-fallback）安装到实际 Skill 根目录 `.wuyong-third-party/archify`；repo scope 不写仓库，直接
+使用 `3rd-project/archify`。该配套副本不是 Skill，不进入公开 Registry。被删除 alias 只在集中
+legacy normalization 数据中转换，不加载旧目录或增加生命周期。
 根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
 capability `.source` sidecar，避免第二个手工事实源。
 

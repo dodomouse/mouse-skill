@@ -17,10 +17,29 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-21 — Archify 固定快照与 Wizard 配套安装
+
+- 在外部 Archify 旧集成退役之后，以一套边界更小的新方式引入 Archify 2.15.0：仓库新增由完整
+  文件清单校验的 `3rd-project/archify` 固定快照并保留 MIT 许可证；上游 `SKILL.md` 不进入
+  Mouse Skill 路由，快照也不计入公开 Skill 数量。
+- Wizard 在用户或 Codex 主目录安装范围（`user` / `codex-home` scope）将快照安装到实际 Skill
+  根目录的 `.wuyong-third-party/archify`；仓库安装范围（`repo` scope）不写配套副本，显式可执行
+  文件或根目录配置继续优先。
+- 未提供显式配置时，运行位置解析器先要求每个内置候选的目录与清单成对存在；只出现一项表示
+  安装不完整并立即阻断。完整候选按顺序校验并选用首个有效项；没有候选通过且发现内容、上游
+  身份或版本不兼容时阻断。两个候选都完全不存在时才继续解析 `PATH`，所有来源均不可用时阻断。
+- 新图默认通过 `run_bundled_archify.py` 验证并调用 Archify 绘制与交付；内部
+  `bundled_archify_entrypoint.py` 只提供运行位置解析函数。DiagramSpec（图形规格）校验、按稳定 ID 修改和旧
+  本地渲染器文件仅保留为内部检查或明确兼容工具，不能在 Archify 已经开始执行后接管失败。
+- 当前版本为 Wizard 4.17.0 与 Diagram Designer 0.6。本轮不恢复已经退役的旧外部提供方登记、
+  启动桥接、门面或适配器合同及 Wave D 交付材料。公开 Skill 仍为 6 个，内部 Module 仍为 8 个；
+  三张工程地图同步当前事实。下方 4.16.0 / 0.5 条目保留当时的退役历史。
+
 ## 2026-08-21 — 退役外部 Archify Diagram 集成
 
-- 删除外部 provider registry/audit、adapter/facade/activation bridge、Typed IR 请求结果合同、
-  E2E/Agent smoke、交付证据与 review bundle；仓库不再发现、探测、配置或调用该外部引擎。
+- 删除外部提供方登记与审查文件、adapter/facade/activation bridge、类型化中间表示（Typed IR）
+  请求结果合同、端到端（E2E）/Agent smoke、交付材料与 review bundle；仓库不再通过旧路径发现、
+  探测、配置或调用该外部引擎。
 - 保留接入前已有的 `wuyong-diagram-designer`，恢复为仓内 DiagramSpec validate/render/patch 与
   确定性 SVG/HTML 能力；Diagram Module 升至 0.5，Wizard 升至 4.16.0。
 - 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md` 与本 CHANGELOG；
@@ -35,7 +54,7 @@
   source/output path/bytes/SHA-256、semantic fingerprint 与阶段间文件 identity；超限/timeout 清理
   完整 task-owned process tree，交付后的替换和 TOCTOU 漂移 fail closed。
 - Wave D3 对 architecture、workflow、sequence、dataflow、lifecycle 与 stable-ID patch 路径执行
-  public deliver/export/visual-check，自动证据每 case 的十项 objective 均通过；自动结果仍保持
+  public deliver/export/visual-check，每个 case 的十项自动检查均通过；自动结果仍保持
   `visual_review_status=pending`、human review 未执行和 `task_verification=not_evaluated`，不取得
   人类视觉审查或 mouse-skill task PASS 权限。
 - Task Context checkpoint 将旧 current snapshot 明确作为 historical revision/digest CAS base，
@@ -104,7 +123,7 @@
 
 ## 2026-08-17 — Wizard Mandatory Multi-Agent + Task-Tree Ceiling
 
-- Wizard 方案讨论新增 evidence-over-agreement 合同：用户判断是待验证 claim，不是默认事实；Agent 必须报告反例、代价和更优方案，禁止谄媚、迎合式同意与无证据赞美，同时不得为反对而反对或改写用户目标。
+- Wizard 方案讨论新增 evidence-over-agreement 合同：用户判断需要先验证，不是默认事实；Agent 必须报告反例、代价和更优方案，禁止谄媚、迎合式同意与无依据赞美，同时不得为反对而反对或改写用户目标。
 - 每次 Wizard 激活都必须请求至少一个安全 helper；trivial 与纯串行实现使用最小只读 helper，Host unavailable 时显式降级，unknown 时必须轻量尝试。
 - Direct route/activation 从 Host-observed live task-tree count 扣减 spawn slots；Main 计入，整个 task tree 同时最多 5 个 agents，Direct、Managed、verification 与 nested spawn 合计最多 4 个 helpers/workers。
 - Managed Workflow 在 CAS 锁内限制 assignment reservations，`ready|dispatched|reattached|partial|unknown_outcome|stale` 均占 slot，终态/cleaned 后才补位；Host packet 固定投影 5/1/4 上限并要求 spawn 前再次原子检查。
@@ -159,7 +178,7 @@
 - change_scope:
   - Business Map 1.2 将 Candidate Pack v2 定为新 admission 严格合同；v1 保持历史可读，未 committed v1 仅在 target、namespace 与 action 可唯一推导时显式 normalize，原始 Candidate 不改写。Business Knowledge 1.2.3 bridge 输出 v2。
   - `committed` transaction 成为不可重新 publish 的 terminal state；历史 replay 只验证 Candidate/Transaction/Decision metadata 并返回历史 Decision，不依赖 staging，也不要求当前 canonical 等于历史 before/after digest。
-  - `index/conflicts.md` 统一持有 claim/entity/relationship/verification unresolved conflict；PROMOTE/MAINTAIN/PROJECT 由本地 KB-wide 独占 writer lock 串行化，不引入 Workflow Runtime、数据库或服务。
+  - `index/conflicts.md` 统一持有结论条目、实体、关系和验证中的未解决冲突；PROMOTE/MAINTAIN/PROJECT 由本地 KB-wide 独占 writer lock 串行化，不引入 Workflow Runtime、数据库或服务。
 - map_impact:
   - 更新 CODE_STRUCTURE_MAP 与 CODE_LOGIC_MAP；用户可见 BUILD/MAINTAIN/PROMOTE/PROJECT 能力集合未扩展，因此 BUSINESS_FUNCTION_MAP 不变。
   - 公开 Skill 仍为 6，Registered Internal Module 仍为 8；canonical Knowledge authority 与 Business Knowledge 只读边界不变。
@@ -171,22 +190,22 @@
 - change_scope:
   - 版本事实同步为 Business Map 1.1、Business Knowledge 1.2.2；后者只增加 target-bound proposal bridge 适配，仍不取得 Business Map 写权限。
   - Business Map admission 在既有 Skill 内升级为 Candidate → prospective staging → full deterministic validation → lightweight transactional publish → Decision；`admission/transactions/` 持有 owned file digest/progress 与 crash retry/recovery，不引入 Workflow Runtime、数据库、公开 Skill 或 Internal Module。
-  - MAINTAIN、PROMOTE source update 与 supersession 共用 dependency invalidation；ontology predicate semantics 决定 single/multi/temporal conflict，Entity identity 使用 namespace/type/canonical_key，Candidate action 与 target KB binding 成为确定性 transition/admission 合同。
+  - MAINTAIN、PROMOTE 的资料更新与 supersession 共用 dependency invalidation；ontology predicate semantics 决定 single/multi/temporal conflict，Entity identity 使用 namespace/type/canonical_key，Candidate action 与 target KB binding 成为确定性 transition/admission 合同。
   - PROJECT 只从 committed snapshot 按 Knowledge Page、per-entity/scope Coverage、CONTEXT、manifest/check 排序；operation 分开报告 execution status 与 knowledge status，BUILD 结构成功但知识不完整时保持 partial。
   - 公开 Skill 仍为 6，Registered Internal Module 仍为 8；Business Knowledge 继续只读，proposal 继续通过 target-bound Candidate Pack 回流唯一 Business Map admission owner。
 - map_impact:
-  - 更新 CODE_STRUCTURE_MAP、CODE_LOGIC_MAP、BUSINESS_FUNCTION_MAP；canonical Source/Claim/Ontology/Graph 仍是事实层，transaction staging 与所有页面/index/CONTEXT 不是第二知识库。
+  - 更新 CODE_STRUCTURE_MAP、CODE_LOGIC_MAP、BUSINESS_FUNCTION_MAP；canonical 业务事实、分类和关系图仍是事实层，transaction staging 与所有页面/index/CONTEXT 不是第二知识库。
 - validation:
   - 见本任务最终报告；未创建 commit。
 
 ### 2026-08-12 — Business Map Knowledge Construction Lifecycle
 
 - change_scope:
-  - 修复 conflict claim 支撑 CONTEXT fact 的 admission 漏洞；CONTEXT definition 现在必须 reviewed、current、non-static 且不超过 160 字符。
+  - 修复冲突结论支撑 CONTEXT fact 的 admission 漏洞；CONTEXT definition 现在必须 reviewed、current、non-static 且不超过 160 字符。
   - Context Cost 拆分 catalog/activation/conditional/active-total，accepted regression baseline 与 8c/57d5b14 historical milestones 分离；Context Pointer 增加 registry owner 与 compact reachability gate。
   - Business Map 1.0 在既有 Skill 内增加 BUILD/MAINTAIN/PROMOTE/PROJECT facade、Knowledge Candidate Pack、唯一 admission、coverage/freshness、Knowledge Page manifest 和 Business Knowledge proposal bridge；公开 Skill 仍为 6、内部 Module 仍为 8。
 - map_impact:
-  - 更新 CODE_STRUCTURE_MAP、CODE_LOGIC_MAP、BUSINESS_FUNCTION_MAP；事实源仍是 registry/schema/source/claim/graph，页面与 CONTEXT 均为 projection。
+  - 更新 CODE_STRUCTURE_MAP、CODE_LOGIC_MAP、BUSINESS_FUNCTION_MAP；事实层仍由 registry、schema、资料条目、结论条目和关系图组成，页面与 CONTEXT 均为 projection。
 - validation:
   - 见本任务最终报告；未创建 commit。
 
@@ -196,7 +215,7 @@
   - capability metadata 增加 user entry、model discovery、internal-only 三轴，以及 native overlap、deterministic value 和未测量 behavior delta；六个 public/installable Skill 与八个 INTERNAL_ONLY Module 数量不变。
   - Skill Maintenance 增加 Context Cost baseline/delta、Context Pointer、Vocabulary、environment-cache/no-op candidate 和 A/B observation governance；Wizard 将 Scope、Managed Workflow、temporary delegation 与复杂 Verification 分支移入条件 reference。
   - README/Cluster inventory 改由 Registry/capability 生成并检查 drift；环境成为低成本事实源，README 不再是仓库任务启动必读。
-  - Business Map 增加 source-bound lightweight `projections/CONTEXT.md` generate/check/stale 流，不建立第二知识库。
+  - Business Map 增加绑定资料版本的轻量 `projections/CONTEXT.md` generate/check/stale 流，不建立第二知识库。
 - map_impact:
   - `CODE_STRUCTURE_MAP.md` 增加 governance registry/script 与 Business Map projection 拓扑。
   - `CODE_LOGIC_MAP.md` 增加成本、invocation、pointer、no-op 与 projection stale 执行链。
@@ -210,16 +229,16 @@
 
 - change_scope:
   - `wuyong-business-knowledge` 升级为 1.1.0；Business Map 强依赖、只读边界、默认输出、事实层和统一 Graph IR 保持不变。
-  - Business Map entity 增加 standalone/supporting/excluded research role，显式 conceptual identity 与关系支持 N:1 Topic consolidation；Domain taxonomy 优先复用 Business Map hierarchy，derived navigation 明确不是外部 Claim。
-  - `next-research/update/run` 以 coverage、conflict、freshness、current-sensitive 与 source support 生成真实问题/查询 packet；Host 负责 Web，Python 负责 evidence ingest、下一轮 gap 和 material-review diminishing-return stop rule。
-  - 增加 Claim-bound Topic Synthesis、严格 SHA-256/excerpt integrity、ISO temporal validation、source-class freshness、N/A coverage 与 L4 Expert Depth gate；Review Pack 输出 authority classification。
-  - Topic HTML 从卡片集合提升为带 Overview、概念、领域模型、正常流程、设计理由、示例/误解和 evidence citation 的离线知识文章；Reading/Review 导航、真实关系 SVG、Claim-bound flow SVG 与丰富搜索保持纯静态。
+  - Business Map entity 增加 standalone/supporting/excluded research role，显式 conceptual identity 与关系支持 N:1 Topic consolidation；Domain taxonomy 优先复用 Business Map hierarchy，derived navigation 明确不是外部事实。
+  - `next-research/update/run` 以 coverage、conflict、freshness、current-sensitive 与资料支持情况生成真实问题/查询 packet；Host 负责 Web，Python 负责材料接收、下一轮 gap 和 material-review diminishing-return stop rule。
+  - 增加按结论组织的 Topic Synthesis、严格 SHA-256/excerpt integrity、ISO temporal validation、资料类别 freshness、N/A coverage 与 L4 Expert Depth 检查。
+  - Topic HTML 从卡片集合提升为带 Overview、概念、领域模型、正常流程、设计理由、示例和常见误解的离线知识文章；Reading/Review 导航、真实关系 SVG、流程 SVG 与丰富搜索保持纯静态。
 - map_impact:
   - `CODE_STRUCTURE_MAP.md` 同步 Skill 1.1.0 与 Topic/Synthesis/Article 结构角色。
   - `CODE_LOGIC_MAP.md` 投影 entity selection/consolidation、gap-driven multi-round Host contract、incremental update 与 L3/L4 gate。
   - `BUSINESS_FUNCTION_MAP.md` 投影用户可见的知识文章、authority-aware Review Pack、真实 taxonomy/关系图与增量研究行为。
 - exclusions:
-  - 未新增 Graph DB、embedding/vector database、GraphRAG、SaaS、Scheduler、Task Graph、Agent Runtime 或第二套 Business Map/Source/Graph parser；未修改 Business Map、Code Map、Wizard、Workflow Runtime 或 Graph IR core。
+  - 未新增 Graph DB、embedding/vector database、GraphRAG、SaaS、Scheduler、Task Graph、Agent Runtime 或第二套 Business Map/资料/关系图 parser；未修改 Business Map、Code Map、Wizard、Workflow Runtime 或 Graph IR core。
 - verification:
   - 见 `reports/business-knowledge-quality-depth/final-report.md`。
 
@@ -227,7 +246,7 @@
 
 - change_scope:
   - 新增 discoverable `wuyong-business-knowledge` 1.0.0；它强依赖并只读消费既有 Business Map，把外部领域知识与 Project Business Truth、Implementation Truth 分层。
-  - 建立 coverage-driven Source→Claim→Knowledge 事实链、L0–L4/L3 Review Ready gate、conflict/temporal/freshness、Review Pack，以及由 JSON/JSONL/`wuyong-graph-ir/v1` 重建的离线 HTML Knowledge Site。
+  - 建立覆盖率驱动的外部资料研究、冲突/时态/freshness 检查和离线 HTML Knowledge Site，并支持由 JSON/JSONL/`wuyong-graph-ir/v1` 重建。
   - 路由支持显式 `$wuyong-business-knowledge`，自动触发仅覆盖研究业务背景知识、联网补充业务知识和从 Business Map 扩展行业知识等明确意图；普通工程任务保持零加载。
 - map_impact:
   - `CODE_STRUCTURE_MAP.md` 增加第 6 个 discoverable Skill 及 Business Map→Business Knowledge 只读依赖。
@@ -292,7 +311,7 @@
 - change_scope:
   - 版本同步为 Wizard 4.4 / Code Map 1.3 / Business Map 0.8 / Runtime Foundation 1.1；公开 Skill 数量与内部 Module 数量不变。
   - Business Map 0.8 将显式 canonical key 作为 stable entity ID 输入；legacy ID rename 保持 identity，canonical collision fail closed。
-  - `wuyong-graph-ir/v1` 分离 source identity 与 Evidence Observation，并为 GraphChangeSet 增加 `add_evidence`；node 删除要求显式 incident-edge 删除。
+  - `wuyong-graph-ir/v1` 分离稳定资料身份与具体观察记录，并为 GraphChangeSet 增加 `add_evidence`；node 删除要求显式 incident-edge 删除。
   - Wizard 4.4 的 `code_reference` 绑定 exact line/span、target file/symbol 与 relation-specific evidence，不再全文搜索 target。
   - Completion adapter 区分 verification/acceptance missing 与 failed：前者先 verify，后者只依据失败证据修复并重验。
 - map_impact:
@@ -308,7 +327,7 @@
 
 - change_scope:
   - Wizard 4.3 / Runtime Foundation 1.0 将用户任务语义固化为 immutable Task Scope Kernel；user acceptance/non-goals/constraints/no-touch 不可由普通 update-session 改写，derived acceptance 仅可有来源地追加。
-  - required support 改为 live source/compiler/test/runtime/schema/generated 或 fresh graph-edge 的结构化证据；自由文本 rationale、缺失/陈旧 edge 和 side quest 不能扩张 Scope。
+  - required support 改为 live code/compiler/test/runtime/schema/generated 或 fresh graph-edge 的结构化依据；自由文本 rationale、缺失/陈旧 edge 和 side quest 不能扩张 Scope。
   - 增加内部 scope-pressure contraction、completion stop 与 follow-up findings 语义，普通本地任务仍为 0 用户确认。
   - 新增未注册 `wuyong-graph-ir/v1` 单实现/schema，Code Map 1.2 与 Business Map 0.7 通过 legacy adapter 双向消费；没有新增 public Skill、Module 或 route。
   - Code Map 增加 Python AST extractor 与 regex candidate fallback；Business Map 增加 evidence-backed identity/alias/same_as/conflict/temporal 和六类 cross-domain bridge projection。
@@ -412,8 +431,8 @@ change_scope:
   - component audit 扩为 78 个完整组件事实（24 delete / 27 merge / 18 retain / 9 retain-as-script-only），逐项覆盖 17 个根级 `scripts/*.py` 组件记录（9 delete / 7 merge / 1 retain-as-script-only；物理移除 16 个）；两个 `scripts/migrations/*.py` 删除组件、嵌套 dispatcher facade 与嵌套 legacy Task Context shared-memory helper 独立计数。before metrics 改由 starting commit 隔离复算；最终当前工作树时间戳与精确 line metrics 在提交前从同一脚本重新生成，不预写过期值
   - Verification Gate 由单一机器 policy 覆盖 13 类 independent-review trigger；高风险路径必须由注册的进程内 HostReviewVerifier 校验非序列化 host receipt，并 fail closed 绑定不同 reviewer/implementer、fresh-minimal context、固定 Git/task diff、Scope session 与 reviewer-owned evidence。普通低风险无 provenance 时为 not_required，bundled CLI 无 Host registry 时不得宣称高风险 PASS
   - Verification completion PASS 另需 context-bound single-use host route admission，绑定 route、review policy version/digest、matched triggers、normalization sources、instruction digest、repository identity/root、task、Scope Session 与完整 contract digest；随机 nonce 在验证尝试时先消费。序列化 false/省略不可降级，纯 JSON CLI 固定 unverified，跨上下文 replay、重复使用与逐字段 tamper 由负向测试阻断
-  - Artifact Provenance 统一 canonical repo/context/artifact roots、repo-relative POSIX safe path、anchored size/object/ancestor identity、manifest/claim/source digest 闭包与真实 bytes secret scan；调用方自报 redaction 不具权威，仓库当前没有 restricted adapter，restricted evidence 固定 fail closed
-  - Code Map 前端 page/component 强制非空 evidence refs 与闭包；Business Map 的 External Intake 复用 canonical source/claim linter，并以结构化 manual testcase/navigation schema 保留前端业务能力；空 claims、review-required adoption、类型绕过与 vendor token 变体均有对抗 fixture
+  - Artifact Provenance 统一 canonical repo/context/artifact roots、repo-relative POSIX safe path、anchored size/object/ancestor identity、完整性闭包与真实 bytes secret scan；调用方自报 redaction 不具权威，仓库当前没有 restricted adapter，受限材料固定 fail closed
+  - Code Map 前端 page/component 强制非空引用与闭包；Business Map 的 External Intake 复用 canonical 输入检查器，并以结构化 manual testcase/navigation schema 保留前端业务能力；空结论、review-required adoption、类型绕过与 vendor token 变体均有对抗 fixture
   - Scope late authorization 从每次 full-repository/per-dirty Git snapshot 改为 exact-target HEAD/case/path proof：约 1,400 个 Dirty Paths 的同机单样本由 clean target `>120s` timeout 降至 `0.677s`（2 次 instrumented `_run_git` + 1 次 case probe），dirty target 为 `1.021s`（3+1）；这是非 SLA 单样本。staged-only、untracked/ignored、symlink fingerprint、baseline/legacy ignored、session integrity 与 freeze 回归均保留，final audit 仍全仓复算
   - root Verification 的 10 秒 shared-deadline 测试在聚合计划中改为 `parallel_safe=false` 调度屏障；隔离复跑 228.3 秒整体 PASS，且不修改内部 deadline、outer containment 或全局 child timeout
   - 根级 behavior suite 的 quick 聚合 outer containment 从 420 秒调整为 900 秒，以覆盖“并行前段 → 独占 Verification → 并行后段”的完整调度生命周期；内部单项 300 秒 timeout、Verification deadline、69 项检查和 PASS oracle 均不放宽
@@ -423,9 +442,9 @@ change_scope:
   - 删除未由生成器或一致性检查维护的 `generated_case_count` 手工精确投影；动态 repository-contract suite 继续保留 `>=2000` 与 case-id 唯一性 fail-closed 断言
   - Wizard strong-model 回归测试改为断言退役 route envelope 字段不存在，并验证 current `interaction_policy`、`parallelization_preference` 与 `delegation_fallback`；不把旧 `execution_decision` 或计划字段塞回生产 route
   - Task Context/Resume Python selftest runner 对 child producer 与 parent decoder 同时固定 UTF-8 并使用 strict decode，避免 Windows 父进程 UTF-8 mode 与子进程 ACP 不一致时把证据静默替换或返回空 stdout
-  - Managed checkpoint 链改为直接消费 current Wizard route：Bridge、driver 与 receipt factory 只校验 managed execution/persistence/artifact、nested Policy、runtime skill 和布尔写权限；退役 `execution_decision`、`required_contract_fields`、`workflow_control_gate_status` 与顶层 authorization 副本不再构成准入条件，admission-v2 boundary、digest、receipt、state binding 与 CAS 门禁保持不变
+  - Managed checkpoint 链改为直接消费 current Wizard route：Bridge、driver 与 receipt factory 只校验 managed execution/persistence/artifact、nested Policy、runtime skill 和布尔写权限；退役 `execution_decision`、`required_contract_fields`、`workflow_control_gate_status` 与顶层 authorization 副本不再构成准入条件，admission-v2 boundary、digest、receipt、state binding 与 CAS 一致性检查保持不变
   - Task Context current v4 增加 `snapshot.route == managed_workflow.route_id` 交叉绑定；保存、checksum 自洽的 Markdown 解析和 Resume 均 fail closed，legacy v3 只读兼容不变
-  - 旧 Task Context `shared_memory_tool.py`、`templates/shared-memory/`、专用 self-test 与 `run_all_checks` 接线完整退役；HOT/WARM/COLD JSONL pool 不再形成第二 context lifecycle，canonical snapshot/resume links 与 manifest/claim/source integrity 分别由 Task Context 和 Artifact Provenance 保留
+  - 旧 Task Context `shared_memory_tool.py`、`templates/shared-memory/`、专用 self-test 与 `run_all_checks` 接线完整退役；HOT/WARM/COLD JSONL pool 不再形成第二 context lifecycle，canonical snapshot/resume links 与运行产物完整性分别由 Task Context 和 Artifact Provenance 保留
   - Workflow state 继续使用兼容旧版本的 `workflow-state.json.update.lock`；锁文件执行 path/descriptor identity、reparse、regular-file、single-link、POSIX owner/mode 校验，并以 30 秒非阻塞重试和稳定 `workflow_state_lock_timeout` 失败语义 fail closed
   - Workflow contract 与 work-unit 路径严格限制为仓库相对 POSIX 路径；result intake 使用 descriptor-bound read；assignment/result 状态机禁止 terminal 后 reopen 或覆盖，并允许同一 identity 的 `partial` 结果仅向最终结果推进一次
   - Task Context snapshot test helper 在任何 prepare/resume/write 前先执行 production absolute-root validation；relative-root 负向 case 断言零持久化，不再向仓库 ignored `workspace/.../codex_artifact` 泄漏测试状态
@@ -451,7 +470,7 @@ map_impact:
     - Managed route → workflow admission → checkpoint driver → Task Context receipt 使用 current route 单一合同；旧 V9 route envelope 不再形成重复控制层
     - current v4 snapshot 顶层 route 与 receipt-bound managed route id 必须一致；独立 checksum 不能把不一致载荷升级为可恢复状态
     - 删除 HOT/WARM/COLD shared-memory 自动初始化与召回流；link-only resume 和 Artifact Provenance 是仅存的 canonical context/evidence 边界
-    - Workflow state 锁、仓库相对路径和 assignment/result transition 均由 orchestrator 的确定性门禁 fail closed；partial 不是完成证据，terminal result 不可重开或覆盖
+    - Workflow state 锁、仓库相对路径和 assignment/result transition 均由 orchestrator 的确定性检查规则 fail closed；partial 不是完成证据，terminal result 不可重开或覆盖
   BUSINESS_FUNCTION_MAP.md:
     - 重建用户入口、内部确定性能力、地图/外部资料归属、成功边界与验证缺口
     - 明确旧 reviewer/closeout facade 不再形成重复控制层
@@ -504,9 +523,9 @@ verification:
   - py -3 scripts/run_activation_parser_selftest.py: PASS (canonical alias map object; runtime alias/modifier/normalization arrays; zero loaded components)
   - py -3 scripts/run_all_checks_protected.py --mode quick --format json --summary-only --progress never: PASS (69 checks; 68 PASS, 0 FAIL, 1 platform SKIP)
   - first protected full: 110 checks; 104 PASS, 5 FAIL, 1 SKIP。失败项为 session-summary、task-context-unique-id、codexmgr-delegation-contract、delegation-retirement-contract、agent-friendly-project-starter；均为仍加载/要求已删旧架构的 runner 接线，已通过删除旧 runner/接线、迁移 canonical runtime tests 与负向残留守卫修复
-  - py -3 scripts/run_verification_gate_selftest.py: PASS（canonical Host Review 12 cases；timeout-tree/leader-first 使用独立最小 Git fixture，0.3/10/20 秒门禁未放宽）
+  - py -3 scripts/run_verification_gate_selftest.py: PASS（canonical Host Review 12 cases；timeout-tree/leader-first 使用独立最小 Git fixture，0.3/10/20 秒验收阈值未放宽）
   - py -3 scripts/run_all_checks_protected.py --mode full-install --format json --summary-only --progress never: PASS（1166.166s；105 个顶层检查；104 PASS、1 个 path-boundary platform SKIP、0 FAIL、0 partial/blocked/timeout/unverified）
-  - pre-verification Scope audit: in_scope（1,914 actual/claim 精确匹配；漏报、虚报、未映射、blocked、out-of-scope、扩围和待决策均为 0；317 个任务前 ignored `.pyc` 当前状态按用户明确授权记为 waived_by_user，不等于 PASS）
+  - pre-verification Scope audit: in_scope（1,914 actual/declared 精确匹配；漏报、虚报、未映射、blocked、out-of-scope、扩围和待决策均为 0；317 个任务前 ignored `.pyc` 当前状态按用户明确授权记为 waived_by_user，不等于 PASS）
 residual:
   - `external-projects/` is an explicit no_touch historical projection; retired names there are not active Registry, installation, capability or routing facts.
   - `codexmgr/` is also explicit no_touch and still contains complete Habit-named UI, API and database implementation/schema/state surfaces; the active Skill consolidation does not claim repository-wide zero Habit residual.
@@ -822,8 +841,8 @@ accepted_contract:
   - initialize 建立五个项目级配置；refresh 按目标刷新；validate 只读检查结构、引用、新鲜度、范围建议、命令、验证和 Agent 说明。
   - refresh 只更新显式 target 并保留其余 ownership；strict validation 拒绝嵌套错型、未知字段和无证据 verified 声明。
   - freshness 绑定 revision、模块版本、命令/验证来源、Code Map、Business Map 和 AGENTS 受管理段；stale/partial 不得伪装 pass。
-  - wuyong-task-init 组合 wuyong-code-map 与 wuyong-business-map 的既有合同；Business Map bootstrap 动态读取权威模板和 source 枚举，不复制图谱、知识格式或字段副本。
-  - Code Map 空图谱不能成为 ready；Business Map 的空 source/claim/node 或 review-required gap 保持 partial。
+  - wuyong-task-init 组合 wuyong-code-map 与 wuyong-business-map 的既有合同；Business Map bootstrap 动态读取权威模板和输入类别枚举，不复制图谱、知识格式或字段副本。
+  - Code Map 空图谱不能成为 ready；Business Map 的空资料、结论或节点以及 review-required gap 保持 partial。
   - AGENTS.md 只绑定受管理段；标记外用户内容保留且可独立修改，受管理段损坏 fail closed。
   - 项目目录、.code-map、业务知识根和 AGENTS.md 受管理区域分别要求写入授权；项目画像、scope policy、地图、知识候选和 freshness 不授予当前或未来写权限。
   - agent-friendly prompt pack 继续保留 explicit optional gate、scaffold-authorized、写入授权、不自动 git init、不自动 commit / push、不创建 PR 自测合同。

@@ -10,7 +10,7 @@ Registry、源码、schema 和测试为准。
 成本，而不是用 Skill 教模型如何思考。
 
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、每任务持久化、公开 route
-菜单、无 evidence/admission 的自动知识沉淀、PR 创建或任何 force push。
+菜单、未经核验的自动知识沉淀、PR 创建或任何 force push。
 
 ## 公开能力（6）
 
@@ -20,7 +20,7 @@ Registry、源码、schema 和测试为准。
 | `F02` | 恢复当前工程已持久化任务 | `wuyong-task-resume` | 仅显式恢复 |
 | `F03` | 建立/查询可复算代码地图 | `wuyong-code-map` | 仅领域意图 |
 | `F04` | 从空项目建设、增量维护、晋升并投影可追溯 Business Map | `wuyong-business-map` | 显式调用或明确领域意图 |
-| `F05` | 从 Business Map 研究外部领域知识，生成业务正确性 Review Pack 与离线 Knowledge Site | `wuyong-business-knowledge` | 仅显式或明确研究意图 |
+| `F05` | 从 Business Map 研究外部领域知识，生成业务复核材料与离线 Knowledge Site | `wuyong-business-knowledge` | 仅显式或明确研究意图 |
 | `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
 
 Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Knowledge、Workflow Runtime 仅因 Codex 领域
@@ -35,9 +35,9 @@ Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Kn
 | `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | force push/PR/secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断；不重复确认当前已明确请求 |
 | `I03` | Verification Gate | 可证明的 real command/oracle/final diff/risk-related completion | 唯一完成权限；exit-code oracle 合法，不依赖 opaque Host route/review receipt |
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
-| `I05` | Artifact Provenance | artifact integrity、trace、claim/source 与 proposal | Direct 默认不加载 |
+| `I05` | 运行产物管理 | 运行产物完整性、执行轨迹与知识修订建议 | Direct 默认不加载 |
 | `I06` | Chrome Access | 普通浏览器交互、下载定位与 credential-sensitive adapter | 当前页面任务授权普通输入；raw cookie/token/profile 仍禁止导出 |
-| `I07` | Diagram Designer | 公共 Wizard 自动识别绘图意图，按需加载仓内 DiagramSpec validate/render/patch 能力 | 用户无需选择内部 Module；普通任务不加载；图形 validation PASS 不等于 task PASS |
+| `I07` | Diagram Designer（绘图模块） | 公共 Wizard 自动识别绘图意图；新图默认由 `run_bundled_archify.py` 验证并调用 Archify 绘制和交付，DiagramSpec（图形规格）校验、按稳定 ID 修改及旧渲染器仅作内部检查或明确兼容工具 | 用户无需选择内部模块或后端；普通任务不加载；显式外部配置可覆盖运行位置；Archify 失败不得由本地渲染掩盖，图形检查成功也不等于整个任务完成 |
 | `I08` | Task Init | 显式项目 initialize/refresh/validate | 当前初始化任务授权全部选定项目内产物；不授予未来无关写权限 |
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
 | `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers，以及 Managed Workflow 按需 Decision 因果追踪 | 不可路由、不对用户可见；旧 Decision Session 已删除，新图只记录关系且可重建 |
@@ -60,7 +60,7 @@ workspace observation；普通本地任务用户交互仍为 0。
 backend/native、Map 子图与 impact 中选择，trivial 或纯串行实现则使用最小只读复核 helper。blocking readonly helper 同样立即启动，Main 仅在真实消费点等待；新 surface
 与 verification 可再次 fan-out。宿主不可委派时自动回退单 Agent，能力未知时可尝试一次轻量 spawn。不同写路径及无资源冲突
 验证可并行；只有 capacity 内已请求且 Host 已观察到的 blocking helper 才成为等待目标；共享写冲突或精确命名的 resource-conflict writer 只串行相关 writer，readonly helper 与其他 writer 继续。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
-inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行门禁。
+inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行阻断条件。
 
 当 Host available 时，用户可预期 Wizard 每次激活至少请求一个 temporary subagent；额外数量继续按
 安全重叠、依赖、冲突、Host 容量与 live task-tree agents 动态决定。整个 task tree 同时最多 5 个 agents，
@@ -77,18 +77,19 @@ system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH
 
 用户可预期 Wizard 不会把其判断当作默认事实，也不会为了迎合而隐藏反例或更优方案。Wizard 会用证据、约束和权衡验证前提；判断正确时可以明确支持，错误或证据不足时会分别说明反证或不确定性，同时保持用户目标与授权边界不变。
 
-### Diagram artifact
+### 图形产物
 
-用户明确要求 architecture、workflow、sequence、dataflow、lifecycle 等 diagram 时，公共 Wizard
-自动经确定性 route 与 internal registry 加载 Diagram Designer；用户无需知道内部 Module 名称。
-普通任务或明确否定绘图的请求不会加载该 Module。Diagram Designer 将任务内结构归一为仓内
-DiagramSpec，校验稳定 ID、节点、边、端口、分支和布局，再以标准库确定性生成可编辑 SVG/HTML；
-已有图形优先通过 ID 定向 patch 修改并重新验证。脚本不联网、不自动安装依赖、不读取凭据。
+用户明确要求架构图、流程图、时序图、数据流图或生命周期图时，公共 Wizard 自动经确定性路由和
+内部注册表加载 Diagram Designer；用户无需知道内部模块名称。普通任务或明确否定绘图的请求不会
+加载该模块，也不会解析或启动 Archify。明确绘图意图命中后，`run_bundled_archify.py` 是默认绘制
+与交付入口：显式可执行文件或根目录配置优先，否则内部运行位置解析器依次验证仓库固定快照和已
+安装的配套副本，再以参数列表调用公开命令行接口（CLI）。DiagramSpec 校验、按稳定 ID 修改及旧
+本地渲染器只保留为内部检查或明确兼容工具，不是用户需要选择的另一套后端。
 
-DiagramSpec、validation report 和 SVG/HTML 只构成图形产物证据：Direct 模式在本次任务内临时交给
-Gate，Managed 模式才通过既有 Artifact Provenance 与 Workflow links 持久化。无论哪种模式，只有
-Verification Gate 能结合任务范围、事实正确性和验收条件判定最终状态；图形渲染成功不能越权升级
-为 task PASS。
+任一内置候选的目录与清单只出现一项时立即停止；完整候选按顺序校验并选用首个有效项。只有仓库
+候选和安装候选都完全不存在时才继续查找命令搜索路径（`PATH`）。内容、软件包身份、版本或命令行入口不兼容，
+以及 CLI 已开始执行后的非零退出或无效结果，都不得通过本地渲染路径掩盖失败。无论使用哪条路径，
+只有 Verification Gate 能结合任务范围、事实正确性和验收条件判定最终状态。
 
 ### 高风险写入
 
@@ -133,7 +134,7 @@ Decision 导致哪个 WorkUnit、哪个 Artifact 由什么验证、失效后影�
 影响分析只报告复核范围，不篡改 Workflow、Business Map、Artifact、Policy 或 Verification 的状态。
 只有实质工程 Decision 才创建记录；明确 precedent/impact/trace 查询只读既有 Managed 记录。各权威
 系统先完成自身提交，Wizard/host 再执行增量图同步，worker result 或普通 artifact link 不会被冒充为
-Artifact Provenance 或 Verification Gate 结果。
+运行产物完整性检查或 Verification Gate 结果。
 Resume 只读校验 canonical snapshot 并回到 Wizard，不建立第二套状态机；多个 snapshot 优先按
 explicit id、lease/workflow/run、workspace/branch 匹配与 latest valid incomplete 自动选择，workspace
 drift 优先自动 reconciliation。latest 不能覆盖业务目标差异：同仓同 branch 的多个不同目标没有
@@ -152,27 +153,15 @@ Git/index/process/global filesystem 检查使用进程全局锁串行，外部 s
 
 Code Map 的显式 BUILD/UPDATE 与 Wizard development accumulation 共存；自动路径只读取 final diff 的 touched scope，
 缺失 Map 创建 partial seed，不做 full scan，也不索取二次确认；仍保留 repository boundary 与 `no_touch`。
-它保留源码/route/component/dependency/test candidate 和影响图谱；前端 page/component
-要求非空 evidence refs 与闭包引用。Business Map 保留页面、控件、业务语义、导航路径、结构化
-manual testcase mapping、source quality、claim/source、adoption、review-required 与 no-vendor；
-外部资料 intake 归 Business Map 并复用 canonical source/claim linter。空 claims、类型绕过、
-review-required adoption 与 vendor token 变体均 fail closed；静态候选和未经证实的 claim 明确
-标为未验证。Wizard 可为 material task evidence 创建 lightweight incremental bootstrap 并走唯一 PROMOTE；
-用户明确初始化/更新 Business Map 时自动选择配置/manifest/项目默认 root，并创建
-缺失的最小 source registry、ontology 与 graph manifest；分析请求仍可 proposal。两者只由显式
-调用、领域复合触发词或 code-freeze 后的 development accumulation 条件路径 lazy-load；普通任务启动不加载。
+它保留源码、route、component、dependency、test candidate 和影响图谱。Business Map 保留页面、控件、
+业务语义、导航路径、结构化手工测试映射、采用建议和冲突；静态候选与未经核验的信息明确标为未验证。
+Wizard 可为有实质变化的任务创建轻量增量初始图，并通过唯一 PROMOTE 流程晋升。用户明确初始化或更新
+Business Map 时，工具自动选择项目配置和默认根目录，创建缺失的最小词汇、关系图与投影文件。两张地图
+只在显式调用、领域复合触发词或开发任务结束后的增量路径加载；普通任务启动时不加载。
 
-Business Map 同时提供 Explicit Knowledge Construction 与 Incidental Knowledge Promotion：前者从空目录
-bootstrap，经 Evidence→Candidate→Prospective Admission→Deterministic Validation→Transactional Publish
-建立 canonical map；后者把任务观察、用户事实、Code Map/runtime evidence 或 Business Knowledge proposal
-保存为 Candidate，再安全晋升或保留 Gap/Conflict。轻量 transaction 可在 Candidate、staging、canonical
-publish、page publication 或 Decision 附近 crash 后 retry/recover，不引入 Workflow Runtime。MAINTAIN、
-PROMOTE source update 与 supersession 共用 invalidation，只让同 Pack 真正重新验证的依赖恢复 current。
-PROJECT 只从 committed snapshot 按 Knowledge Page→Coverage→CONTEXT→check 生成 projection。
-CONTEXT 包含 preferred term、reviewed bounded short definition、aliases、Core Entities/Relationships、
-Important Ambiguities 和 canonical pointers；claim/value conflict 可以绑定一个 canonical entity，并显示
-predicate 与冲突 values。它保存 source/canonical hash、检测 stale/人工漂移，空 Map 不生成，详细
-source/claim/graph 仍按需查询 Business Map。
+Business Map 支持从空目录建立、增量维护、候选晋升、冲突保留和事务式发布。轻量事务可在暂存、发布或
+页面生成附近崩溃后安全重试，不引入 Workflow Runtime。PROJECT 只从已经提交到知识库的当前快照生成
+页面、覆盖情况与轻量 `CONTEXT.md`；空 Map 不生成投影，人工修改和陈旧投影会被检查出来。
 
 Entity 使用 `namespace+type+canonical_key` 稳定复用，同 key 的 hardware/software identity 不合并。
 Ontology predicate semantics 区分 single 与 multi，并结合 valid_from/valid_to 判断冲突；多值事实默认安全
@@ -182,59 +171,53 @@ review/conflict/stale 状态。Candidate Pack 绑定稳定 target KB identity，
 写入 KB-B。
 
 Business Map Coverage 按每个 Entity/Business Scope Object 报告 identity、definition、purpose、relationships、
-business_rules、workflow、inputs_outputs、constraints、verification、source_coverage 的具体状态，并给出
-aggregate 与 config `business_scope` gap；它不与 Business Knowledge Coverage 合并。BUILD/PROMOTE 分开报告
-execution status 与 knowledge status；结构与 transaction 成功但 reviewed knowledge/coverage 不完整时仍明确为
-partial，而不是宣称完整知识库建设成功。
+business_rules、workflow、inputs_outputs、constraints 与 verification 的具体状态，并给出汇总结果和
+`business_scope` 缺口；它不与 Business Knowledge Coverage 合并。BUILD/PROMOTE 分开报告执行状态与知识
+完整度；结构和事务成功但内容不完整时仍明确为 partial。
 
 Business Knowledge 不复制 Business Map 或 Code Map。它把 Project Business Truth（Business Map）
-作为强制只读前置，联网补充 External Domain Knowledge，并以 Source→Claim→Knowledge provenance、
-10 维 Coverage Matrix、冲突/时态/新鲜度和 L0–L4 合同判断知识能否用于业务正确性 Review。L3 只有
-business rules、failure modes、edge cases、testing/acceptance 等关键维度均有 review-usable evidence，
-且没有 critical gap/conflict 时才成立；普通 10 维完整 Topic 仍为 L3，只有版本历史、互操作性、标准
-比较或高级失败分析等 Topic-specific Expert Depth 有 Claim 支撑时才升 L4。Business Map node 不再机械
-一对一建页：review-relevant entity 可成为 standalone Topic，概念/对象/子步骤成为 supporting entity，
-source/alias/generated 辅助节点 excluded；显式 conceptual identity/关系支持 N:1 consolidation，Domain
-taxonomy 优先复用 Business Map hierarchy，否则只生成标为 derived_navigation 的导航元数据。
+作为强制只读前置，联网补充 External Domain Knowledge，并按覆盖范围、冲突、时态、新鲜度和 L0–L4
+完整度判断知识能否用于业务正确性 Review。Business Map 节点不再机械地一对一建页：需要独立复核的
+实体可成为专题，概念、对象和子步骤作为辅助内容；领域目录优先复用 Business Map 层级，否则只生成
+派生导航元数据。
 
-输出默认位于调用时 cwd 的 `business-knowledge/`：JSON/JSONL 与统一 Graph IR 是事实源，Claim-bound
-Topic Synthesis 派生 Overview、核心概念、Domain Model、Normal Flow、设计理由、示例和常见误解；静态
-HTML 以技术知识文章作为可离线浏览、搜索并切换 Reading/Review Mode 的主要人类界面，真实关系与流程
-才投影 inline SVG。`review/review-pack.json` 为后续 Agent Review 提供带 normative/authoritative/
-advisory authority 分类的规则、不变量、失败模式、边界与验收。`update` 根据新/变实体、关系、stale/
-current-sensitive source、gap、conflict 与 single-source critical claim 返回下一轮真实研究 packet。研究结论只
-生成 Business Map adoption proposal，不直接修改 Business Map；没有有效 Business Map 或真实 Web
-能力时 fail closed，不使用模型记忆伪造 Evidence。
+输出默认位于调用时 cwd 的 `business-knowledge/`：JSON/JSONL 与统一 Graph IR 保存结构化知识，静态
+HTML 提供可离线浏览和搜索的技术文章，并仅在真实关系或流程需要时投影 inline SVG。更新操作根据实体、
+关系、新鲜度、缺口和冲突返回下一轮研究任务。研究结论只生成 Business Map 采用建议，不直接修改
+Business Map；没有有效 Business Map 或真实 Web 能力时明确失败，不使用模型记忆填补缺口。
 
 两个 Map 共享内部 `wuyong-graph-ir/v1` 关系投影，Business Knowledge 直接复用该合同且不修改 Graph core。Code Map 可将 legacy 图谱和
-Python AST/regex candidate 适配为稳定实体；Business Map 保留 Source/Claim/ontology 事实链，同时投影
-identity、alias、same_as、conflict、temporal/supersession，并以 evidence-backed bridge 连接业务行为、
+Python AST/regex candidate 适配为稳定实体；Business Map 投影 identity、alias、same_as、conflict、
+temporal/supersession，并连接业务行为、
 Feature、Business Object、UI/Device 与 Code/API/DB/Test 节点。Graph IR 是离线 JSON/JSONL + SQLite
 索引和 deterministic query 的可重建交换层，不替代领域事实源，也不包含 GraphRAG、embedding 或外部
 Graph DB。普通 Direct 小任务不加载 Code Map、Business Map、Business Knowledge 或 Graph IR。
 显式 Business `canonical_key` 是跨 revision entity identity 来源；legacy ID 改名只改变兼容投影，
 不改变 stable node/alias/relation identity。相同 namespace/type/canonical key 的多条 legacy 主张
-确定性冲突而非 last-write-wins。Evidence source 与具体 observation 分离，增量 revision 可同批加入
-evidence 与引用它的事实，但不会取得 Source/Claim 或 Verification authority。
+确定性冲突而非 last-write-wins。增量 revision 可在同一批次加入新信息和引用它的业务事实，但不会
+因此改变任务验收权限。
 
 ### Artifact、Knowledge 与 Correction
 
 raw logs、trace、截图、录屏、JSON 和二进制进入 Artifact；Context 只保存摘要、manifest、
-handoff 和 links。anchored read 将路径、对象/祖先 identity、size 与 SHA-256 绑定，claim 的
-`evidence_refs` 和 knowledge 的 `source_links` 必须闭包到同一 manifest digest；真实 bytes secret
-scan 不能被调用方自报绕过。仓库当前没有 restricted adapter，因此 restricted evidence 固定
-fail closed。稳定知识先以带 material rationale 的 proposal 表达，区分
-`verified|assumption|not_knowledge` 并保留来源与 residual risk。Correction 只在显式纠错、
+handoff 和 links。anchored read 将路径、对象/祖先 identity、size 与 SHA-256 绑定；真实 bytes secret
+scan 不能被调用方自报绕过。仓库当前没有 restricted adapter，因此受限材料固定 fail closed。
+稳定知识先以带 material rationale 的 proposal 表达，区分
+`verified|assumption|not_knowledge` 并保留依据与 residual risk。Correction 只在显式纠错、
 重复错误、稳定项目 gotcha 或用户要求时 proposal；不对每个失败反思或自动写长期规则。
 
 ### 外部与宿主能力
 
 Chrome Access 允许根据任务复用或启动正常/隔离 Chrome，普通 click/type/hotkey/right-click 与
 任务明确要求的网页状态变化不再重复确认；下载与执行分离，zip/jar/js 等扩展名不因下载本身
-阻断。credential 原文不进入仓库或 evidence，OpenTest/AutoTest 仍禁止由浏览器启动。内部
+阻断。credential 原文不进入仓库或运行结果，OpenTest/AutoTest 仍禁止由浏览器启动。内部
 execution adapter 对命令做参数级限制、timeout、截断、task-owned process identity、
 artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动单 Agent，不阻断。
-Diagram Designer 是仓内、本地、标准库能力，不需要外部 Diagram Engine 安装。
+Diagram Designer 对明确绘图意图默认通过 `run_bundled_archify.py` 调用 Archify。Archify 是采用
+MIT 开源许可证的第三方图形引擎；仓库保存由完整性清单固定的 2.15.0 原样快照，Wizard 可将其
+安装为隐藏配套副本。运行时只调用公开命令行接口，不导入或修改上游内部实现。DiagramSpec 校验、
+修改和旧本地渲染器仅作内部检查或明确兼容工具。上游 `SKILL.md` 随完整快照保留，但不注册为公开
+Skill，也不进入 Mouse Skill 路由。
 
 ## 业务对象
 
@@ -242,17 +225,18 @@ Diagram Designer 是仓内、本地、标准库能力，不需要外部 Diagram 
 | --- | --- | --- |
 | Scope Session | Scope drift detector | branch/HEAD、baseline file states、preexisting dirty、actual task diff、no-touch |
 | Policy Decision | Policy Enforcer | action taxonomy 与确定性三态结果 |
-| Verification Evidence | Verification Gate | command/oracle/output/acceptance/scope/review provenance |
-| Current Snapshot | Task Context | project-local 单快照；historical revision/digest CAS base 与 current canonical workflow state 分离绑定 |
+| Verification Result | Verification Gate | command、oracle、output、acceptance 与 scope 的任务验收结果 |
+| Current Snapshot | Task Context | project-local 单快照；历史 revision/digest 作为 CAS 基线，并与当前 canonical workflow state 分离绑定 |
 | Workflow State | Workflow Runtime | work units、recovery、reconciliation、ownership |
-| Artifact Manifest | Artifact Provenance | 安全路径、anchored identity、hash、size、secret scan 与 evidence/source digest links |
-| DiagramSpec / validation report | Diagram Designer | 节点、边、端口、布局、稳定 ID 与确定性校验结果 |
-| Diagram artifact | Diagram Designer | SVG/HTML 及可选 Mermaid/DOT 产物；不拥有业务事实或 task completion 状态 |
+| 运行产物清单 | 运行产物管理 | 安全路径、anchored identity、hash、size 与 secret scan |
+| DiagramSpec / 图形检查报告 | Diagram Designer | 既有图形规格的节点、边、端口、布局、稳定 ID 与确定性检查结果 |
+| Archify 运行位置 | Diagram Designer | 显式配置、仓库固定快照、已安装配套副本或最终 `PATH` 位置；使用前必须通过身份和完整性检查 |
+| 图形产物 | Diagram Designer / Archify | 新图默认由 Archify 交付的 HTML 及引擎实际支持的其他格式；明确兼容既有 DiagramSpec 时才使用旧本地渲染器；产物不拥有业务事实或整个任务的完成状态 |
 | Code Graph | Code Map | 节点、边、证据、置信度、影响/行为查询 |
-| Project Business Truth | Business Map | 项目声称的 Product/Feature/Behavior/Scenario/source/claim/ontology |
-| External Domain Knowledge | Business Knowledge | 来源分级、claim、规则、不变量、失败/边界、验收、冲突、时态与 freshness |
+| Project Business Truth | Business Map | 项目的 Product、Feature、Behavior、Scenario 与领域关系 |
+| External Domain Knowledge | Business Knowledge | 行业规则、不变量、失败边界、验收、冲突、时态与 freshness |
 | Review Knowledge Pack | Business Knowledge | 按 Business Map entity 查询的业务正确性审查输入；由结构化事实层生成 |
-| Unified Graph Projection | 两个 domain adapter + 内部 Graph IR | 稳定 identity、时态关系、evidence exchange 与跨域查询；无事实/完成权限 |
+| Unified Graph Projection | 两个 domain adapter + 内部 Graph IR | 稳定 identity、时态关系与跨域查询；无任务完成权限 |
 | Legacy Normalization | Wizard | telemetry-free alias 到 preference/modifier 的无状态转换 |
 
 ## 成功与失败边界
@@ -264,17 +248,21 @@ Diagram Designer 是仓内、本地、标准库能力，不需要外部 Diagram 
 
 安全能力不可因模型增强删除：workspace baseline、no-touch、repository boundary、credential/production/
 irreversible/publish 边界、CAS、lease、failure fingerprint、unknown outcome、artifact
-integrity 和 source/claim provenance 均必须由确定性实现或外部 adapter 支撑。
+integrity 均必须由确定性实现或外部 adapter 支撑。
 
 ## 当前验证缺口
 
 - 当前 Windows 主机可运行 Windows snapshot 与静态 fixture；POSIX 专项行为需由 Linux/macOS
   环境实际执行，不能把 Windows 上的 skip 写成 pass。
 - 浏览器、生产系统和 credential-sensitive 外部动作仍依赖真实宿主授权与可用 adapter。
-- Diagram Designer 当前只承诺仓内 DiagramSpec 支持的图形类型、布局与输出；超出合同的视觉能力
-  必须明确标为 blocked 或 unverified，不能伪造产物或 PASS。
-- restricted evidence 当前没有平台 adapter，Artifact Provenance 会 fail closed，而不是把 SKIP 或调用方自报 redaction 写成 PASS。
-- 静态代码/业务图谱证明结构和 provenance，不自动证明运行时业务行为。
+- Archify 2.15.0 当前只支持已登记的五类新图及其公开命令；超出合同的图形类型、格式或视觉能力
+  必须明确标为阻断或未验证，不能伪造产物或通过结果，也不能静默改用旧本地渲染器。
+- 显式 Archify 配置优先。未提供显式配置时，任一内置候选的目录与清单仅一方存在会立即阻断；完整
+  候选按顺序校验并使用首个有效项，没有候选通过且发现内容、身份或版本不兼容时阻断。两个候选的
+  目录与清单均同时不存在，即两个候选均完全缺席时，继续尝试 `PATH`；所有来源均不可用、Node.js
+  低于 18 或能力不兼容时才阻断。
+- 受限材料当前没有平台 adapter，运行产物管理会明确阻断，而不是把 SKIP 或调用方自报 redaction 写成 PASS。
+- 静态代码或业务图谱只能说明结构，不自动证明运行时业务行为。
 
 ## 更新触发器
 

@@ -1,6 +1,6 @@
 # 外部互联网 Skill 说明
 
-本文件只记录互联网第三方 skill 或工具的说明、来源链接和安装入口。本仓库不保存这些第三方源码、上游 installer 副本或生成 wrapper。用户明确授权的唯一例外是根安装器调用 `scripts/external_dependency_bootstrap.py`：它只用内置 trust anchors 编排官方安装入口，负责 detect / install-missing / verify，不复制或改写上游 installer。
+本文件只记录互联网第三方 Skill 或工具的说明、来源链接和安装入口。本仓库默认不保存这些第三方源码、上游 installer 副本或生成 wrapper。根安装器可调用 `scripts/external_dependency_bootstrap.py` 处理已登记外部依赖；另一个明确例外是 Archify 非 Skill 运行组件，其固定完整工作树位于 `3rd-project/archify`，并随 Wizard 安装到隐藏目录。快照内的上游 `SKILL.md` 只是原样文件，不进入 mouse-skill 的公开清单或路由。
 
 非 skill 的外部上游项目放在 [external-projects/](./external-projects/)。例如 TACO 不是可安装 skill，本仓只在 `external-projects/taco-observational-context-compression.md` 和 `upstream-audits/taco-observational-context-compression.md` 记录 no-vendor 采用关系。
 

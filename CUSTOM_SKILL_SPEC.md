@@ -257,16 +257,18 @@ python3 scripts/build_architecture_projections.py --check
 
 ## External Reference / Upstream Article Adoption
 
-外部文章、PDF、网页、GitHub README、论文、报告、第三方 skill 或工具介绍只能作为 no-vendor 参考输入。默认处理方式是先生成 Source Card、Claim Map 和 Adoption Matrix，再决定 already-covered、extend-existing-skill、create-new-wuyong-skill、add-template-only、add-reference-only、external-install-only、reject 或 defer。
+外部文章、PDF、网页、GitHub README、论文、报告、第三方 Skill 或工具介绍默认只作为参考输入。先整理内容摘要、适用范围、许可证和采用决定，再判断是扩展现有能力、增加模板或说明、保持外部安装、拒绝或暂缓。
 
 处理原则：
 
-- 不复制外部文章全文、长段翻译、第三方源码、模板、安装器、wrapper、hook、prompt pack、plugin metadata 或二进制资源。
-- 只记录 source metadata、summary、claim summary、adoption / rejection decision、风险、缺口和本地原创改写建议。
+- 不复制外部文章全文、长段翻译、模板、安装器、wrapper、hook、prompt pack、plugin metadata 或二进制资源。
+- 只记录必要的来源信息、摘要、采用或拒绝决定、风险、缺口和本地原创改写建议。
 - 不可访问来源必须标记 inaccessible、manual_paste_required、partial 或 unverified，不得补造事实。
 - 营销稿、榜单和观点文章只能作为 recommendation / opinion claim，不能直接写成 verified knowledge。
 - 外部思想要落地时，优先扩展现有 `wuyong-*` skill、reference、template 或 selftest；确有高频、边界清晰、可验证的新流程时才新增 `wuyong-*` skill。
-- 分析型知识任务可以 proposal-first；用户明确要求初始化、生成、更新或维护知识库时，任务本身授权项目内知识写入。verified promotion 仍需要 source/claim 治理与真实证据，但不重复索取写入确认。
+- 分析型知识任务可以先给建议；用户明确要求初始化、生成、更新或维护知识库时，任务本身授权项目内知识写入。正式纳入前仍需核对内容和实际材料，但不重复索取写入确认。
+
+经用户明确要求，可以把非公开 Skill 的第三方运行工程以完整固定快照放入 `3rd-project/<project>`。此例外必须同时具备完整提交身份、许可证原文、全树完整性校验、独立更新脚本、隐藏安装位置和清晰的公开接口边界；不得局部改写上游源码，也不得让上游 `SKILL.md` 进入公开安装清单或路由。
 
 ## Skill Governance Metadata
 
@@ -297,7 +299,7 @@ Skill governance metadata 用于 owner/version/scope/tools/never/review/retire/m
 - 把未运行命令、未检查 diff、未读取文件或未启动的 agent 写成已验证。
 - 为了让 skill 看起来完整而增加不可执行、无入口、无验证的伪流程。
 - 触发场景过宽，导致公开入口、内部 support skill、persona、hook 或脚本职责混淆。
-- 引入第三方源码、安装器、hook、plugin metadata 或长段原文，而不是 no-vendor 参考。
+- 引入未固定、未许可、未完整校验的第三方源码，或让第三方上游 Skill 进入公开发现与路由。
 - capability metadata、版本 registry、`SKILL.md` 描述或 README 导航互相矛盾。
 
 ## 不要做

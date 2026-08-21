@@ -1,0 +1,19 @@
+{
+  "schema_version": "mouse-skill-archify-runtime-link/v1",
+  "resolution_base": "wizard_parent",
+  "candidates": [
+    {
+      "kind": "repository_snapshot",
+      "path": "3rd-project/archify",
+      "manifest": "3rd-project/archify.upstream.json"
+    },
+    {
+      "kind": "installed_companion",
+      "path": ".wuyong-third-party/archify",
+      "manifest": ".wuyong-third-party/archify.upstream.json"
+    }
+  ],
+  "package_subdirectory": "archify",
+  "required_upstream": "tt-a1i/archify",
+  "supported_version": ">=2.15.0,<3.0.0"
+}

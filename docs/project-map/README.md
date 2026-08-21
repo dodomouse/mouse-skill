@@ -20,16 +20,13 @@
 ## 当前快照
 
 ```yaml
-snapshot_date: 2026-08-11
+snapshot_date: 2026-08-21
 baseline_commit: 880ca1c8323436e9cb526d0f04750096721fc4a5
 repository: mouse-skill
 public_entry: wuyong-task-wizard
 discoverable_skill_count: 6
 internal_module_count: 8
-confidence_legend:
-  verified: 已由当前源码、registry、测试或现行规范直接证明
-  probable: 静态结构支持但缺少完整运行链证据
-  unverified: 缺少足够证据，不能作为完成或阻断依据
+runtime_companions: [archify]
 ```
 
 `baseline_commit` 是本目录首次建立时的读取基线。后续事实新鲜度以 Git 历史、
@@ -50,27 +47,11 @@ confidence_legend:
 6. 本目录工程地图；
 7. release note、upstream audit、运行期 context 和历史输出。
 
-## 证据索引
+## 维护依据
 
-地图使用下列稳定证据编号。引用编号表示“该结论可从这些路径复核”，不是运行验证的替代品。
-
-| Evidence ID | 类型 | 主要路径 | 支撑内容 |
-| --- | --- | --- | --- |
-| `E-ENTRY` | 现行规范 | `README.md`、`AGENTS.md` | 仓库定位、唯一入口、执行和发布规则 |
-| `E-SKILL-REGISTRY` | registry | `wuyong-skill-versions.md` | 可发现 Skill 名称、路径和版本 |
-| `E-MODULE-REGISTRY` | registry | `wuyong-task-wizard/internal-modules/registry.json` | 内部 Module 清单、角色、路由和依赖 |
-| `E-WIZARD` | 现行规范/代码 | `wuyong-task-wizard/SKILL.md`、`scripts/wuyong_route_engine.py` | Wizard 生命周期、路由、授权与 Verification Gate |
-| `E-SCOPE` | 代码/测试 | `wuyong-task-wizard/internal-runtime/scope-lock/` | workspace baseline、actual Diff、no-touch/repository boundary 审计 |
-| `E-VERIFY` | 代码/测试 | `wuyong-task-wizard/internal-runtime/verification/`、`scripts/run_all_checks.py.source`、`scripts/run_all_checks_protected.py` | 验证判定和平台正式健康检查入口 |
-| `E-INSTALL` | 代码 | `install.*`、`platform/*/install.*`、各 Skill 的 `scripts/*/install.*` | 跨平台安装链 |
-| `E-CAPABILITY` | schema/生成索引 | `schemas/`、`registry/`、各 `*.capability.json` | 能力元数据与派生索引 |
-| `E-TEST` | 测试 | `test/`、`selftests/`、各组件 `selftests/` | 契约、行为和端到端验证 |
-| `E-CODEX-MGR` | 代码/规范 | `codexmgr/README.md`、`codexmgr/backend/`、`codexmgr/frontend/` | 本地 Codex Manager 的数据和安全边界 |
-| `E-CODE-MAP` | 代码/规范 | `wuyong-code-map/` | 代码图谱、影响查询和证据置信度治理 |
-| `E-BUSINESS-MAP` | 代码/规范 | `wuyong-business-map/` | source/claim/ontology/graph/缺口治理 |
-| `E-BUSINESS-KNOWLEDGE` | 代码/规范 | `wuyong-business-knowledge/` | Business Map 依赖、外部领域证据、Review Pack 与离线 HTML 投影 |
-| `E-PROJECT-INIT` | 代码/测试/规范 | `wuyong-task-wizard/internal-modules/wuyong-task-init/` | 项目初始化产物、领域编排、严格校验、新鲜度和端到端回归 |
-| `E-EXTERNAL` | registry/审计 | `EXTERNAL_SKILLS.md`、`external-projects/`、`upstream-audits/` | 第三方能力的 no-vendor 治理 |
+地图只说明当前结构、流程、用户能力和限制。发生冲突时，以当前源码、Registry、完整性清单、
+安装脚本和可执行验证结果为准；字段级细节保留在对应组件中。Archify 的运行来源由
+`3rd-project/archify`、`3rd-project/archify.upstream.json` 与 Wizard 配套安装器共同确定。
 
 ## 维护流程
 
@@ -89,7 +70,7 @@ confidence_legend:
 | 变更信号 | 结构地图 | 逻辑地图 | 业务地图 |
 | --- | --- | --- | --- |
 | 新增/删除/移动目录、Skill、Module、入口或 registry 项 | 必须更新 | 视执行链影响 | 视用户能力影响 |
-| 调用链、状态机、数据流、授权、错误处理或 Gate 变化 | 视依赖变化 | 必须更新 | 视行为变化 |
+| 调用链、状态机、数据流、授权、错误处理或验收条件变化 | 视依赖变化 | 必须更新 | 视行为变化 |
 | 用户目标、公开能力、场景、业务对象或限制变化 | 视实现位置 | 视行为链 | 必须更新 |
 | 仅测试内部重构且行为、结构、覆盖合同不变 | 通常不更新 | 通常不更新 | 通常不更新 |
 | 仅修正文案且不改变规范语义 | 通常不更新 | 通常不更新 | 通常不更新 |

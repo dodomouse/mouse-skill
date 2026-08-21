@@ -37,9 +37,9 @@ $wuyong-task-resume [<task_id>]
 | --- | --- | --- |
 | `wuyong-task-wizard` | `USER_ENTRY+MODEL_DISCOVERABLE` | 唯一公开任务入口 |
 | `wuyong-task-resume` | `USER_ENTRY` | 唯一公开的工程项目恢复别名 |
-| `wuyong-code-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 系统代码地图能力：建立跨层影响、前端源码拓扑、业务行为、架构依赖、测试候选和运行证据链 |
-| `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理 canonical source/claim、外部资料 no-vendor adoption、前端控件业务语义、手册/测试映射、点击路径、ontology、知识图谱与验证缺口 |
-| `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有 Business Map 为强前置，研究 External Domain Knowledge，建立 Source→Claim provenance、Review Ready coverage、离线 HTML 与 Review Pack |
+| `wuyong-code-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 系统代码地图能力：建立跨层影响、前端源码拓扑、业务行为、架构依赖、测试候选和可追溯运行结果 |
+| `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理业务定义、外部资料采用、前端控件业务语义、手册与测试关系、点击路径、领域模型、知识图谱和验证缺口 |
+| `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料 |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local workflow persistence, bounded recovery, path conflict, evidence and resume support. The model supplies work units; the runtime validates and persists them. |
 
 注册内部 Module 共 8 个，全部为 `INTERNAL_ONLY`：
@@ -72,7 +72,7 @@ Task Context 的 POSIX/Windows secure snapshot、resume selection 与 reconcilia
 
 ## 安装
 
-仓库根安装器从 `wuyong-skill-versions.md` 读取公开 Registry，只安装登记的 6 个 Skill，并清理明确 retired 的旧公开 facade：
+仓库根安装器从 `wuyong-skill-versions.md` 读取公开 Registry，安装登记的 6 个 Skill，并随 Wizard 安装经过完整性校验的 Archify 绘图引擎。Archify 位于实际 Skill 根的隐藏目录 `.wuyong-third-party/archify`，不计为新的公开 Skill；安装器同时清理明确 retired 的旧公开 facade：
 
 ```powershell
 pwsh -File install.ps1
@@ -94,7 +94,7 @@ bash install.sh
 - 架构投影：[`WUYONG_SKILL_CLUSTER.md`](./WUYONG_SKILL_CLUSTER.md)
 - 工程地图：[`docs/project-map/README.md`](./docs/project-map/README.md)
 
-字段级合同只在其 canonical owner 维护：Scope、Policy、Verification、Workflow/Context、Artifact Provenance 分别归对应 runtime/module；架构文档不复制第二份 schema。
+字段级合同只在其 canonical owner 维护：Scope、Policy、Verification、Workflow/Context、产物完整性分别归对应 runtime/module；架构文档不复制第二份 schema。
 
 ## 验证
 

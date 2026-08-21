@@ -107,6 +107,31 @@
       "upstream_repo": "iwebercodes/ralph",
       "upstream_url": "https://github.com/iwebercodes/ralph",
       "vendor_policy": "no-vendor"
+    },
+    {
+      "id": "archify-diagram-engine",
+      "integration_scope": "complete pinned upstream working-tree snapshot, verified companion installation, deterministic runtime resolution, and default drawing and delivery through the public Archify CLI without restoring the retired local facade",
+      "last_reviewed_at": "2026-08-21",
+      "license": "MIT",
+      "name": "Archify Diagram Engine",
+      "related_local_skills": [
+        "wuyong-diagram-designer",
+        "wuyong-task-wizard",
+        "wuyong-artifact-provenance",
+        "wuyong-verification-gate"
+      ],
+      "update_policy": [
+        "review the target upstream commit, package metadata, public CLI help, runtime requirements and license before updating the snapshot",
+        "synchronize only through scripts/update_archify_snapshot.py and verify the complete Git file identities before replacement",
+        "keep 3rd-project/archify unchanged from upstream; local adapters and patches stay outside the snapshot",
+        "invoke Archify only through its public CLI; never import implementation modules",
+        "install the snapshot under the effective skills root hidden companion directory without registering the upstream SKILL.md",
+        "use the bundled runner and verified resolver as the default drawing and delivery entry, invoke the public Archify CLI directly, and do not restore the retired local facade",
+        "keep Archify command success separate from mouse-skill task completion"
+      ],
+      "upstream_repo": "tt-a1i/archify",
+      "upstream_url": "https://github.com/tt-a1i/archify",
+      "vendor_policy": "pinned-complete-source-snapshot"
     }
   ],
   "schema_version": 1

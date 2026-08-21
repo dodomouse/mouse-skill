@@ -1,14 +1,64 @@
-# Verification Checklist
+# 图形验证清单
 
-验证至少覆盖：
+## 默认 Archify 绘制与交付
 
-- JSON 可解析，`schema_version` 支持，`kind` 合法，必填字段存在。
-- node ID 唯一，节点类型合法，节点位于 canvas 内，width/height 为正数，port 名称唯一且位于节点边界。
-- edge ID 唯一，source/target 存在，source_port/target_port 合法，无 dangling edge，无零长度 edge，无完全重复 edge。
-- waypoints 位于 canvas 内，branch_role 与 label 一致，标签绑定 edge，箭头方向合法。
-- binary decision 有且仅有一个 yes/true 分支和一个 no/false 分支。
-- YES/NO 不能是自由文本节点，不能重复、缺失、共享 edge ID 或指向同一 edge。
-- 检测节点重叠、edge 穿过无关节点、明显交叉、标签与节点重叠、文字溢出、画布越界、panel/footer 冲突。
-- SVG 是合法 XML，包含 title 和 desc，所有 node/edge DOM ID 存在，需要箭头的边具有 marker，viewBox 合法，无外部网络资源、嵌入字体二进制、脚本注入和随机不可复现 ID。
+新图交付至少检查：
 
-只有 `errors` 为空时，`final_decision` 才能为 `pass`。
+- 使用 `run_bundled_archify.py`；没有显式外部位置时，实际引擎必须来自经过完整快照校验的伴随组件；
+- 图类型属于 architecture、workflow、sequence、dataflow 或 lifecycle；
+- `validate <type> <input> --json` 退出码为 0，标准输出是可解析的单个 JSON 对象且 `ok=true`；
+- `deliver <type> <input> <output> --json` 退出码为 0，输出文件存在，大小和摘要与回执一致；
+- 验收条件要求视觉检查时，实际运行 `visual-check <output> --json`；跳过、不可用或非零退出不能算通过；
+- 在最终 HTML 或导出载体中查看实际渲染，修正文字截断、节点重叠、连线穿透、标签遮挡、箭头不清和对比度不足。
+
+Archify 已开始执行后发生验证、交付或视觉检查失败时，不能自动切换旧 DiagramSpec 渲染器来掩盖失败。
+
+## DiagramSpec 辅助验证
+
+至少检查：
+
+- JSON 可解析，`schema_version` 受支持，`kind` 合法，必填字段存在。
+- 节点 ID 唯一，类型合法，位于画布内，宽高为正数；端口名称唯一并位于节点边界。
+- 边 ID 唯一，起点和终点存在，端口合法；没有悬空边、零长度边或完全重复边。
+- 途经点位于画布内，分支角色与标签一致，标签绑定具体边，箭头方向合法。
+- 二元决策恰好包含一个 yes/true 分支和一个 no/false 分支。
+- YES/NO 不是脱离边的自由文本节点，也没有重复、缺失、共享边 ID 或指向同一条边。
+- 没有节点重叠、边穿过无关节点、明显交叉、标签遮挡、文字溢出、画布越界或说明面板冲突。
+- SVG 是合法 XML，包含 `title` 和 `desc`，节点与边的 DOM ID 完整，箭头和 `viewBox` 合法；没有外部网络资源、脚本注入或随机 ID。
+
+只有验证报告的 `errors` 为空时，`final_decision` 才能为 `pass`。
+
+修改已有图时还要确认：
+
+- patch 只命中一个目标 ID；
+- 未请求对象的文字、位置和 ID 没有变化；
+- 修改后的 DiagramSpec 已重新验证并渲染；
+- 交付物包含修改摘要和已知限制。
+
+## 固定快照与运行入口
+
+使用默认 Archify 入口前至少确认：
+
+- 运行链接只包含允许的相对候选路径；
+- 快照目录与清单成对存在；半存在状态已经立即阻断；
+- 解析器通过上游身份、包元数据、版本、文件清单、总量、模式、大小和摘要校验；
+- 没有显式位置时，实际运行的是已校验快照内的公开 `bin/archify.mjs`；显式 root 必须通过包名、版本和公开入口检查，显式 bin 必须是调用方授权的现存文件；
+- `.mjs` 与标准 npm 启动脚本（shim）最终由解析到的 Node 直接执行，全程不使用 shell；
+- `run_bundled_archify.py` 是唯一执行入口；`bundled_archify_entrypoint.py` 只作为解析库导入，不直接运行其历史 `main`；
+- Node.js 可用，顶层命令属于当前 Archify 公开命令集合；
+- 输入和输出路径已经由当前任务授权。
+
+若命令包含 `brands capture`、`preview`、`--open` 或 `demo`，还要分别确认联网、浏览器启动或批量输出目录已经获得当前任务授权；不能因为命令属于公开集合就自动放行。
+
+对要求 JSON 回执的命令，还要检查：
+
+- 退出码为 0；
+- 标准输出是可解析的单个 JSON 对象，且 `ok=true`；
+- 输出产物存在，大小和摘要与回执一致；
+- 非零退出、缺失或无效回执、产物不匹配都不能标记为通过。
+
+解析器单元测试只证明运行链接、清单和安装副本的确定性边界；它不证明真实 Archify 能正确渲染任意输入。未实际运行的 Archify 类型、浏览器视觉检查和其他平台安装必须如实标记为未验证或跳过。
+
+## 任务结论
+
+DiagramSpec 验证或 Archify 命令通过，都不能单独证明图中的业务、代码或架构事实正确。最终任务结论还必须结合当前任务的验收条件、真实工程状态、实际命令结果和范围检查。

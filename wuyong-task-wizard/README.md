@@ -1,7 +1,7 @@
 # Wuyong Task Wizard
 
 `$wuyong-task-wizard <task>` 是工程任务唯一公开入口。它为 GPT-5.6 Sol 及更强模型提供用户
-专属约束和确定性门禁，不教授普通分析、计划、拆分、编码、调试、review 或总结方法。
+专属约束和确定性检查，不教授普通分析、计划、拆分、编码、调试、review 或总结方法。
 
 ## 六项职责
 
@@ -58,7 +58,9 @@ handle、reparse-point 拒绝、named mutex、CAS 与 handle-based atomic replac
 
 ## 安装与验证
 
-安装器只发布当前 Registry 中的公开 Skill 和按 route lazy-load 的内部能力。版本事实源是根级
+安装器发布当前 Registry 中的公开 Skill、按 route lazy-load 的内部能力，以及 Diagram Capability
+使用的固定 Archify 工作树。Archify 安装到实际 Skill 根下的隐藏目录
+`.wuyong-third-party/archify`，不会成为新的公开 Skill。版本事实源是根级
 `wuyong-skill-versions.md`，内部能力事实源是 `internal-modules/registry.json`；生成 capability
 registry 不是版本权威。
 

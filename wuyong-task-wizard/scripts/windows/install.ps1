@@ -10,7 +10,8 @@ function Show-Usage {
     Write-Host "Usage: install.ps1 [--scope user|codex-home|repo] [--link|--copy]"
     Write-Host "Default scope is user, which installs to `$env:AISKILL_SKILLS_ROOT or `$HOME\.agents\skills."
     Write-Host "Use --scope codex-home only when a profile-local install is intentional."
-    Write-Host "On Windows, --link tries a directory symlink first, then a junction, then copy fallback."
+    Write-Host "On Windows, --link installs Wizard via symlink, junction, or verified copy fallback."
+    Write-Host "The Archify companion uses a symlink or verified copy fallback."
     Write-Host "Use --scope repo to print repo-local guidance without writing into this repository."
 }
 
@@ -64,13 +65,72 @@ if ($scope -eq "user") {
 $destDir = Join-Path $destRoot $skillName
 [System.IO.Directory]::CreateDirectory($destRoot) | Out-Null
 
+function Resolve-Python3Command {
+    $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
+    if ($pyLauncher) {
+        try {
+            $null = & $pyLauncher.Source -3 -c "import sys; raise SystemExit(0 if sys.version_info.major >= 3 else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                return [pscustomobject]@{
+                    Source = $pyLauncher.Source
+                    PrefixArgs = @("-3")
+                    DisplayName = "py -3"
+                }
+            }
+        } catch {
+        }
+    }
+
+    foreach ($commandName in @("python3", "python")) {
+        $candidate = Get-Command $commandName -ErrorAction SilentlyContinue
+        if (-not $candidate) {
+            continue
+        }
+        try {
+            $null = & $candidate.Source -c "import sys; raise SystemExit(0 if sys.version_info.major >= 3 else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                return [pscustomobject]@{
+                    Source = $candidate.Source
+                    PrefixArgs = @()
+                    DisplayName = $commandName
+                }
+            }
+        } catch {
+        }
+    }
+
+    throw "Python 3 is required to install the bundled Archify companion. Tried: py -3, python3, python."
+}
+
+function Install-ArchifyCompanion {
+    $installer = Join-Path (Join-Path $skillDir "scripts") "install_archify_companion.py"
+    $repositoryRoot = Split-Path -Parent $skillDir
+    $source = Join-Path (Join-Path $repositoryRoot "3rd-project") "archify"
+    $manifest = Join-Path (Join-Path $repositoryRoot "3rd-project") "archify.upstream.json"
+    $arguments = @($installer, "--skills-root", $destRoot, "--source", $source, "--manifest", $manifest, "--mode", $mode)
+    $python = Resolve-Python3Command
+    $commandArguments = @()
+    $commandArguments += $python.PrefixArgs
+    $commandArguments += $arguments
+    & $python.Source @commandArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Bundled Archify companion installation failed with exit code $LASTEXITCODE ($($python.DisplayName))."
+    }
+}
+
+Install-ArchifyCompanion
+
 if (Test-Path -LiteralPath $destDir) {
     try {
         $existing = (Resolve-Path -LiteralPath $destDir).Path
         $source = (Resolve-Path -LiteralPath $skillDir).Path
         if ($existing -eq $source) {
-            Write-Host "$skillName is already installed at: $destDir"
-            exit 0
+            $item = Get-Item -LiteralPath $destDir -Force
+            $isReparsePoint = (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+            if (($mode -eq "link") -or (-not $isReparsePoint)) {
+                Write-Host "$skillName is already installed at: $destDir"
+                exit 0
+            }
         }
     } catch {
     }

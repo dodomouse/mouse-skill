@@ -1,6 +1,6 @@
 ---
 name: wuyong-business-knowledge
-description: 当用户要从已有 Business Map 联网研究外部标准与行业资料，生成 Source→Claim 证据、离线 HTML 与 Review Pack 时使用。
+description: 当用户要从已有 Business Map 联网研究外部标准与行业资料，生成业务复核材料与离线 HTML 知识站点时使用。
 ---
 
 # Wuyong Business Knowledge

@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-13T07:18:02Z",
+    "last_synced_at": "2026-08-21T09:44:26Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,11 +40,11 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:e284f60c75e3af0db6f93cc65e456f4d8ed62707e0cf98511ac3917da7593b72",
+      "aggregate": "sha256:dac05c16e28866e57747ca9fea78bb7309e33be682d6866bc3f8aa3c85264e1f",
       "algorithm": "sha256",
       "files": {
         "wuyong-business-knowledge/README.md": "sha256:8fffc3b21fc0f155dc3da04b716ab44ded32c706b481a7aed4dd5ed151e161a6",
-        "wuyong-business-knowledge/SKILL.md": "sha256:de7f0caeaa1e4072dcecadf6e32edb589749569b3efb0813228fc4a6b9556c6b",
+        "wuyong-business-knowledge/SKILL.md": "sha256:f810e6aeb4e2359cb1955153c37f4fceef19420ac318fe99028cc349d6a84b92",
         "wuyong-business-knowledge/VERSION": "sha256:d82f34ae9aa41bc4a0cb529a1ac0898fed09d6b479fb1cc44cb66c34f15ee84d",
         "wuyong-business-knowledge/references/html-data-contract.md": "sha256:c44a2aaf57ec1d4793d1b1dc984710c6d4c003a4473eceae338cdfebceae0b32",
         "wuyong-business-knowledge/references/research-contract.md": "sha256:7abb2232ae10e82c50ede6b6d6bb1eff57a766537edf44dafe1cfc4cd62821ba",
@@ -68,7 +68,7 @@
     "sync_tool": "scripts/sync_skill_capabilities.py"
   },
   "notes": {
-    "human_summary": "以现有 Business Map 为强前置，研究 External Domain Knowledge，建立 Source→Claim provenance、Review Ready coverage、离线 HTML 与 Review Pack。",
+    "human_summary": "以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料。",
     "manual_review_required": true,
     "unknowns": [
       "多个同等可信 Business Map root 必须由下一次调用显式选择",

@@ -104,9 +104,10 @@ Direct 不为收尾创建 context/artifact/task id/完整计划；Managed 摘要
 
 ## Canonical implementations
 
-仅按 `../registry/context-pointers.json` 的 `load_when` 读 reference。肯定的绘图意图由 route engine
-按需加载 `wuyong-diagram-designer`，使用仓内 DiagramSpec 的 validate/render/patch 入口；否定或普通
-任务不得加载该 module、建图形产物或启动相关子进程。
+仅按 `../registry/context-pointers.json` 的 `load_when` 读 reference。肯定的绘图意图由路由判断逻辑
+按需加载 `wuyong-diagram-designer`：按需用仓内 DiagramSpec（可版本化的图形规格）的
+validate/patch 入口检查或编辑内容，绘制与交付默认经伴随运行包解析器（负责定位已验证的 Archify
+安装）调用其公开命令；否定或普通任务不得加载该 Module、建图形产物或启动相关子进程。
 
 - Scope Lock: `internal-runtime/scope-lock/`
 - Test evidence discovery: `internal-runtime/test-evidence/`

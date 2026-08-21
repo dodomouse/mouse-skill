@@ -13,5 +13,7 @@ function Invoke-PythonSelftest {
 Invoke-PythonSelftest "$ModuleDir/selftests/test_diagram_renderer.py"
 Invoke-PythonSelftest "$ModuleDir/selftests/test_diagram_validator.py"
 Invoke-PythonSelftest "$ModuleDir/selftests/test_diagram_patcher.py"
+Invoke-PythonSelftest "$ModuleDir/selftests/test_bundled_archify_entrypoint.py"
+Invoke-PythonSelftest "$ModuleDir/selftests/test_run_bundled_archify.py"
 
 Write-Output "PASS wuyong-diagram-designer self-test"
