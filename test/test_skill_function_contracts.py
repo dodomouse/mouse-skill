@@ -29,6 +29,7 @@ PUBLIC_TERMS = {
         "POSIX",
     ),
     "wuyong-code-map": ("code-map", "graph", "evidence", "frontend"),
+    "wuyong-architecture": ("Architecture Map", "Business Map", "Code Map", "Verification Gate"),
     "wuyong-business-map": (
         "source registry",
         "claim-source",

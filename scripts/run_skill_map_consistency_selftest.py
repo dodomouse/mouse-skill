@@ -169,7 +169,7 @@ def assert_no_legacy_or_menu_drift(text: str) -> None:
 
 def assert_discoverable_skill_inventory(text: str) -> None:
     expected_order, _expected_versions = expected_skill_versions()
-    rows = table_rows(section(text, "Public discovery (6)"), 2)
+    rows = table_rows(section(text, "Public discovery (7)"), 2)
     actual_order = [row[0] for row in rows]
     if actual_order != expected_order:
         fail(

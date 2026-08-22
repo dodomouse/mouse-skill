@@ -15,6 +15,7 @@ TASK_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 CANONICAL_TARGETS = {
     "wuyong-task-wizard": ("task-wizard", None),
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map"),
+    "wuyong-architecture": ("task-wizard+route_modifier=architecture", "architecture"),
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map"),
     "wuyong-business-knowledge": (
         "task-wizard+route_modifier=business-knowledge",

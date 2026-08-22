@@ -5,9 +5,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 
 import build_architecture_projections as projections
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def dump(path: Path, value: object) -> None:
@@ -113,6 +118,18 @@ def main() -> int:
     for path, content in real_contents.items():
         assert path.read_bytes() == content, f"selftest polluted real file: {path}"
     cases.append("real-documents-unchanged")
+
+    architecture_map = subprocess.run(
+        [sys.executable, "wuyong-architecture/selftests/architecture_map_selftest.py"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert architecture_map.returncode == 0, (
+        architecture_map.stdout + architecture_map.stderr
+    )
+    cases.append("architecture-map-contract")
     print(json.dumps({"status": "PASS", "cases": cases}, ensure_ascii=False, sort_keys=True))
     return 0
 

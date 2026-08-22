@@ -1,5 +1,6 @@
 .codex/
 .wuyong/
+.DS_Store
 _validation/
 **/_artifacts/
 __pycache__/

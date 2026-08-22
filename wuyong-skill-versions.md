@@ -4,7 +4,7 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
 
 ```json
 {
-  "discoverable_skill_count": 6,
+  "discoverable_skill_count": 7,
   "internal_module_registry": "wuyong-task-wizard/internal-modules/registry.json",
   "public_entry": "wuyong-task-wizard",
   "registry_scope": "public_installable_skills",
@@ -14,7 +14,7 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "description": "吴勇工程任务的唯一公开入口；为强 Agent 模型提供指令分析、风险授权、按需运行时准入、确定性验证和结果报告，不规定模型如何思考或实施。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.17.0"
+      "version": "4.18.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -27,6 +27,12 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "name": "wuyong-code-map",
       "path": "wuyong-code-map",
       "version": "1.6.1"
+    },
+    {
+      "description": "软件架构智能：治理领域、限界上下文、模块边界、依赖规则、架构评审、ADR 与渐进式重构，并维护可验证 Architecture Map。",
+      "name": "wuyong-architecture",
+      "path": "wuyong-architecture",
+      "version": "0.1.0"
     },
     {
       "description": "业务知识治理：建设、维护、晋升和投影可追溯的项目 Business Map。",
@@ -47,6 +53,6 @@ Machine-readable source of truth for repo-managed public/installable `wuyong-*` 
       "version": "3.6.0"
     }
   ],
-  "updated_at": "2026-08-21"
+  "updated_at": "2026-08-22"
 }
 ```

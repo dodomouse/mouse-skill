@@ -225,6 +225,431 @@ def main() -> int:
             ["wuyong-business-knowledge"],
         ),
         (
+            "architecture review Chinese",
+            "请对这个系统做架构评审，识别错误的模块边界。",
+            ["wuyong-architecture"],
+        ),
+        (
+            "architecture review exact Chinese",
+            "评审当前系统架构",
+            ["wuyong-architecture"],
+        ),
+        (
+            "architecture review English",
+            "Perform an architecture review of this repository.",
+            ["wuyong-architecture"],
+        ),
+        (
+            "dependency analysis Chinese",
+            "分析模块依赖关系并提出允许依赖规则。",
+            ["wuyong-architecture"],
+        ),
+        (
+            "dependency analysis English",
+            "Run dependency analysis and propose module boundaries.",
+            ["wuyong-architecture"],
+        ),
+        (
+            "refactoring planning Chinese",
+            "为现有系统制定重构规划和迁移顺序。",
+            ["wuyong-architecture"],
+        ),
+        (
+            "refactoring path exact Chinese",
+            "请规划重构路径",
+            ["wuyong-architecture"],
+        ),
+        (
+            "refactoring planning English",
+            "Create a refactoring planning proposal for the current system.",
+            ["wuyong-architecture"],
+        ),
+        (
+            "ADR management Chinese",
+            "建立 ADR 管理规则并记录关键架构决策。",
+            ["wuyong-architecture"],
+        ),
+        (
+            "ADR management exact Chinese",
+            "请管理ADR",
+            ["wuyong-architecture"],
+        ),
+        (
+            "ADR management English",
+            "Set up ADR management for the platform.",
+            ["wuyong-architecture"],
+        ),
+        (
+            "repository architecture problems",
+            "分析这个仓库的架构问题。",
+            ["wuyong-architecture"],
+        ),
+        (
+            "module dependency judgment exact Chinese",
+            "请分析模块依赖是否合理",
+            ["wuyong-architecture"],
+        ),
+        (
+            "architecture review do exact English",
+            "请做 architecture review",
+            ["wuyong-architecture"],
+        ),
+        (
+            "positive architecture contrast across clauses",
+            "不要只修 bug，需要评审当前系统架构",
+            ["wuyong-architecture"],
+        ),
+        (
+            "module dependency judgment surrounding variant",
+            "请检查现有模块依赖关系是否合理并给出边界建议",
+            ["wuyong-architecture"],
+        ),
+        (
+            "architecture issues action composite English",
+            "Assess this repository's architecture issues before planning changes.",
+            ["wuyong-architecture"],
+        ),
+        (
+            "allowed dependency rule design exact Chinese",
+            "为系统提出允许依赖规则",
+            ["wuyong-architecture"],
+        ),
+        (
+            "bounded contexts from capabilities exact bilingual",
+            "基于业务能力设计 bounded contexts",
+            ["wuyong-architecture"],
+        ),
+        (
+            "module boundary and public contract exact Chinese",
+            "设计模块边界和公开契约",
+            ["wuyong-architecture"],
+        ),
+        (
+            "Architecture Map establishment exact bilingual",
+            "为项目建立 Architecture Map",
+            ["wuyong-architecture"],
+        ),
+        (
+            "ADR management establishment exact bilingual",
+            "建立 ADR 管理",
+            ["wuyong-architecture"],
+        ),
+        (
+            "cross-clause dependency review after listing rejection",
+            "不要只列出当前依赖；请评审模块依赖是否合理",
+            ["wuyong-architecture"],
+        ),
+        (
+            "cross-clause architecture review after domain rejection",
+            "不要做领域建模；直接评审当前系统架构",
+            ["wuyong-architecture"],
+        ),
+        (
+            "cross-clause domain modeling after architecture rejection",
+            "不评审架构，只做领域建模",
+            ["wuyong-architecture"],
+        ),
+        (
+            "cross-clause boundary design replaces dependency analysis",
+            "不要分析模块依赖，改为设计模块边界",
+            ["wuyong-architecture"],
+        ),
+        (
+            "cross-clause architecture review with map rejection",
+            "请评审架构，但不要建立 Architecture Map",
+            ["wuyong-architecture"],
+        ),
+        (
+            "cross-clause dependency judgment with code-change rejection",
+            "分析模块依赖是否合理，不要修改代码",
+            ["wuyong-architecture"],
+        ),
+        (
+            "English cross-clause review with map rejection",
+            "Review this system architecture; do not create an Architecture Map",
+            ["wuyong-architecture"],
+        ),
+        (
+            "Chinese no-space replacement contrast",
+            "不要分析模块依赖改为设计模块边界",
+            ["wuyong-architecture"],
+        ),
+        (
+            "English no-punctuation review contrast",
+            "Review this architecture but do not create an Architecture Map",
+            ["wuyong-architecture"],
+        ),
+        (
+            "English instead replacement contrast",
+            "Do not analyze module dependencies instead design module boundaries",
+            ["wuyong-architecture"],
+        ),
+        (
+            "README architecture design remains positive",
+            "在 README 中设计模块边界",
+            ["wuyong-architecture"],
+        ),
+        (
+            "chosen architecture review before rather-than",
+            "Review the architecture rather than only list dependencies",
+            ["wuyong-architecture"],
+        ),
+        (
+            "chosen architecture review after leading instead-of clause",
+            "Instead of only listing dependencies, review the architecture",
+            ["wuyong-architecture"],
+        ),
+        (
+            "ordinary code review is not architecture review",
+            "请 review 这段代码并检查命名和异常处理。",
+            [],
+        ),
+        (
+            "ordinary refactor is not refactoring planning",
+            "重构这个函数并保持行为不变。",
+            [],
+        ),
+        (
+            "architecture word mention is insufficient",
+            "README 里提到了 architecture 一词，请修正拼写。",
+            [],
+        ),
+        (
+            "architecture explanation is not architecture intelligence",
+            "Explain the current architecture without reviewing or redesigning it.",
+            [],
+        ),
+        (
+            "architecture negative suppression",
+            "不要进行架构评审，只修复这个单文件 bug。",
+            [],
+        ),
+        (
+            "architecture review exact negative suppression",
+            "不要评审当前系统架构，只检查这个函数。",
+            [],
+        ),
+        (
+            "refactoring path exact negative suppression",
+            "不要规划重构路径，只修改这个函数。",
+            [],
+        ),
+        (
+            "ADR management exact negative suppression",
+            "不要管理ADR，只修改 README。",
+            [],
+        ),
+        (
+            "module dependency analysis exact negative suppression",
+            "不要分析模块依赖，只修复这个 bug",
+            [],
+        ),
+        (
+            "module dependency reasonableness exact negative suppression",
+            "不需要分析模块依赖是否合理，只改 README",
+            [],
+        ),
+        (
+            "domain modeling exact negative suppression",
+            "不要做领域建模，只修复函数",
+            [],
+        ),
+        (
+            "module boundary exact negative suppression",
+            "无需设计模块边界，只处理异常",
+            [],
+        ),
+        (
+            "Architecture Map exact negative suppression",
+            "不要建立 Architecture Map，只解释代码",
+            [],
+        ),
+        (
+            "domain modeling English exact negative suppression",
+            "without domain modeling, fix the bug",
+            [],
+        ),
+        (
+            "architecture problem analysis exact negative suppression",
+            "不要分析架构问题，只修 bug",
+            [],
+        ),
+        (
+            "architecture problem noun-analysis exact negative suppression",
+            "不要进行架构问题分析，只改README",
+            [],
+        ),
+        (
+            "architecture issues bilingual exact negative suppression",
+            "无需检查 architecture issues, fix one bug",
+            [],
+        ),
+        (
+            "architecture scoped problem negative suppression",
+            "不要分析这个仓库的架构问题，只修复异常",
+            [],
+        ),
+        (
+            "module dependency prose is not architecture intent",
+            "README 加一段模块依赖关系说明",
+            [],
+        ),
+        (
+            "module dependency listing is not architecture intent",
+            "列出当前模块依赖关系",
+            [],
+        ),
+        (
+            "module dependency explanation is not architecture intent",
+            "解释当前模块依赖关系，不做架构判断",
+            [],
+        ),
+        (
+            "module dependency heading typo is not architecture intent",
+            "修正“模块依赖关系”这个标题的错别字",
+            [],
+        ),
+        (
+            "bare architecture issues English is not architecture intent",
+            "Document the current architecture issues heading in README.",
+            [],
+        ),
+        (
+            "module dependency README title exact negative",
+            "修正 README 中“模块依赖关系”标题的错别字",
+            [],
+        ),
+        (
+            "Architecture Map README heading exact negative",
+            "给 README 添加“Architecture Map”小节标题",
+            [],
+        ),
+        (
+            "Architecture Map heading without README is mention-only",
+            "修正 Architecture Map 标题的错别字",
+            [],
+        ),
+        (
+            "dependency listing with architecture judgment rejection",
+            "仅列出当前模块依赖关系，不做架构判断",
+            [],
+        ),
+        (
+            "Code Map source dependency scan is not architecture intent",
+            "只扫描源码依赖并生成 Code Map",
+            ["wuyong-code-map"],
+        ),
+        (
+            "bounded context design exact negative suppression",
+            "无需设计 bounded context，只解释当前代码",
+            [],
+        ),
+        (
+            "Architecture Map establishment exact negative suppression",
+            "不要建立 Architecture Map，只改 README",
+            [],
+        ),
+        (
+            "single-character architecture review negative suppression",
+            "不评审架构，只修 bug",
+            [],
+        ),
+        (
+            "English architecture review negative suppression",
+            "Do not review the architecture; fix one bug",
+            [],
+        ),
+        (
+            "English Architecture Map negative suppression",
+            "Do not create an Architecture Map; update README",
+            [],
+        ),
+        (
+            "module boundary README title mention-only",
+            "修正 README 中“模块边界”标题的错别字",
+            [],
+        ),
+        (
+            "bounded context README heading mention-only",
+            "给 README 添加“限界上下文”小节标题",
+            [],
+        ),
+        (
+            "Bounded Context English README heading mention-only",
+            "Add a “Bounded Context” heading to README",
+            [],
+        ),
+        (
+            "domain modeling title mention-only",
+            "修正“领域建模”这个标题的错别字",
+            [],
+        ),
+        (
+            "ADR title rename mention-only",
+            "把“ADR 管理”标题改成“ADR 记录”",
+            [],
+        ),
+        (
+            "module boundary English heading mention-only",
+            "Fix the 'module boundary' heading in README",
+            [],
+        ),
+        (
+            "dependency listing without judgment is not architecture intent",
+            "梳理当前模块依赖关系但不要做架构判断",
+            [],
+        ),
+        (
+            "English architecture assessment exact negative suppression",
+            "Do not assess architecture issues only fix the bug",
+            [],
+        ),
+        (
+            "rejected architecture review after rather-than",
+            "Fix this bug rather than review the architecture",
+            [],
+        ),
+        (
+            "rejected architecture review after dependency listing",
+            "List dependencies rather than perform an architecture review",
+            [],
+        ),
+        (
+            "leading rejected architecture review before comma",
+            "Instead of performing an architecture review, fix this bug",
+            [],
+        ),
+        (
+            "suffix rejected architecture review after instead-of",
+            "Fix this bug instead of doing an architecture review",
+            [],
+        ),
+        (
+            "architecture review Chinese heading mention-only",
+            "修正“架构审查”标题的错别字",
+            [],
+        ),
+        (
+            "architecture assessment English heading mention-only",
+            "Fix the architecture assessment heading typo",
+            [],
+        ),
+        (
+            "Chinese not-intended architecture review suppression",
+            "不是要评审架构，只修复 bug",
+            [],
+        ),
+        (
+            "English contraction architecture review suppression",
+            "Don't review the architecture; fix one bug",
+            [],
+        ),
+        (
+            "English skip architecture review suppression",
+            "Skip architecture review and fix one bug",
+            [],
+        ),
+        (
             "ordinary knowledge wording does not trigger research",
             "修改 README 里的业务知识说明。",
             [],
@@ -414,6 +839,12 @@ def main() -> int:
     expect(problems, "analysis write", analysis.get("can_write_by_default"), False)
     expect(problems, "analysis secondary route", analysis.get("secondary_route_id"), None)
     expect(problems, "analysis optional modules", analysis.get("optional_modules"), [])
+    expect(
+        problems,
+        "analysis architecture skill",
+        analysis.get("optional_discoverable_skills"),
+        ["wuyong-architecture"],
+    )
 
     draw_conclusions = engine.decide_route(
         user_text="Draw conclusions about the architecture."
@@ -429,6 +860,12 @@ def main() -> int:
         problems,
         "draw conclusions optional modules",
         draw_conclusions.get("optional_modules"),
+        [],
+    )
+    expect(
+        problems,
+        "draw conclusions architecture skill",
+        draw_conclusions.get("optional_discoverable_skills"),
         [],
     )
 

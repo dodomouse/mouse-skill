@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-08-21T13:25:16Z",
+  "generated_at": "2026-08-22T11:58:20Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -48,11 +48,11 @@
         "pointer_count": 9
       },
       "delta_from_baseline": {
-        "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": 344,
-        "active_total_tokens_estimate": 29,
-        "always_loaded_bytes": 344,
-        "always_loaded_tokens_estimate": 29,
+        "accepted_from": "architecture-intelligence-v1",
+        "active_total_bytes": 0,
+        "active_total_tokens_estimate": 0,
+        "always_loaded_bytes": 0,
+        "always_loaded_tokens_estimate": 0,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
@@ -62,10 +62,14 @@
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
             "active_total_bytes": -5452,
             "active_total_tokens_estimate": -845
+          },
+          "architecture-intelligence-v1": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
           }
         },
         "regression": false,
-        "regression_threshold_bytes": 351
+        "regression_threshold_bytes": 369
       },
       "direct_activation_allowed": true,
       "discoverable": true,
@@ -101,10 +105,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:642c9018690cbfbb9a1c7d230cb3a78d1f0647b1df96d313c94a165b760a76d8",
+      "source_hash": "sha256:afc117240f187b59fe304d9dcba62eee0e092516ce30aed899c4c666bc4de958",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.17.0",
+      "version": "4.18.0",
       "wizard_branches": []
     },
     {
@@ -142,7 +146,7 @@
         "pointer_count": 0
       },
       "delta_from_baseline": {
-        "accepted_from": "knowledge-lifecycle-2026-08-12",
+        "accepted_from": "architecture-intelligence-v1",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -156,6 +160,10 @@
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
             "active_total_bytes": -102,
             "active_total_tokens_estimate": -15
+          },
+          "architecture-intelligence-v1": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
           }
         },
         "regression": false,
@@ -239,11 +247,11 @@
         "pointer_count": 14
       },
       "delta_from_baseline": {
-        "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": 251,
-        "active_total_tokens_estimate": 52,
-        "always_loaded_bytes": 251,
-        "always_loaded_tokens_estimate": 52,
+        "accepted_from": "architecture-intelligence-v1",
+        "active_total_bytes": 0,
+        "active_total_tokens_estimate": 0,
+        "always_loaded_bytes": 0,
+        "always_loaded_tokens_estimate": 0,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
@@ -253,10 +261,14 @@
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
             "active_total_bytes": 75,
             "active_total_tokens_estimate": 26
+          },
+          "architecture-intelligence-v1": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
           }
         },
         "regression": false,
-        "regression_threshold_bytes": 380
+        "regression_threshold_bytes": 393
       },
       "direct_activation_allowed": true,
       "discoverable": true,
@@ -298,6 +310,97 @@
     },
     {
       "activation_priority": "likely",
+      "capability_path": "wuyong-architecture/skill.capability.json",
+      "context_cost": {
+        "activation_bytes": 3260,
+        "activation_files": [
+          "wuyong-architecture/SKILL.md"
+        ],
+        "activation_skill_md_bytes": 3260,
+        "activation_skill_md_tokens_estimate": 543,
+        "activation_tokens_estimate": 543,
+        "active_total_bytes": 3393,
+        "active_total_tokens_estimate": 555,
+        "always_loaded_bytes": 3393,
+        "always_loaded_files": [
+          "wuyong-architecture/SKILL.md",
+          "catalog:description"
+        ],
+        "always_loaded_tokens_estimate": 555,
+        "catalog_description_bytes": 133,
+        "catalog_description_tokens_estimate": 12,
+        "catalog_resident_bytes": 133,
+        "catalog_resident_files": [
+          "catalog:description"
+        ],
+        "catalog_resident_tokens_estimate": 12,
+        "conditional_bytes": 6420,
+        "conditional_reference_bytes": 6420,
+        "conditional_reference_count": 8,
+        "conditional_reference_tokens_estimate": 870,
+        "conditional_tokens_estimate": 870,
+        "duplicated_instruction_count": 0,
+        "environment_cache_candidate_count": 0,
+        "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
+        "native_capability_overlap_count": 0,
+        "pointer_count": 8
+      },
+      "delta_from_baseline": {
+        "accepted_from": "architecture-intelligence-v1",
+        "active_total_bytes": 0,
+        "active_total_tokens_estimate": 0,
+        "always_loaded_bytes": 0,
+        "always_loaded_tokens_estimate": 0,
+        "baseline_kind": "accepted_regression",
+        "historical_milestones": {
+          "architecture-intelligence-v1": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          }
+        },
+        "regression": false,
+        "regression_threshold_bytes": 256
+      },
+      "direct_activation_allowed": true,
+      "discoverable": true,
+      "governance": {
+        "behavior_delta": {
+          "evidence": [],
+          "measurement_status": "not_measured"
+        },
+        "deterministic_value": "high",
+        "native_capability_overlap": "medium"
+      },
+      "invocation": {
+        "classification": "USER_ENTRY+MODEL_DISCOVERABLE",
+        "internal_only": false,
+        "model_discoverable": true,
+        "user_entry": true
+      },
+      "may_access_credentials": false,
+      "may_access_network": false,
+      "may_commit": false,
+      "may_push": false,
+      "name": "wuyong-architecture",
+      "normalization_target": "task-wizard+route_modifier=architecture",
+      "path": "wuyong-architecture",
+      "public_entry": false,
+      "public_modifier": false,
+      "requires_user_confirmation": [
+        "read or write a repository-external root not named by the current user",
+        "commit, push or publish"
+      ],
+      "risk_level": "medium",
+      "role": "evidence-knowledge",
+      "runs_commands": true,
+      "source_hash": "sha256:b93702e82766e6a52d6ce4aa10133757efc1746e8f51eb3fa2ffc1fb29591154",
+      "sync_status": "PASS",
+      "uses_git": false,
+      "version": "0.1.0",
+      "wizard_branches": []
+    },
+    {
+      "activation_priority": "likely",
       "capability_path": "wuyong-business-map/skill.capability.json",
       "context_cost": {
         "activation_bytes": 6131,
@@ -334,11 +437,11 @@
         "pointer_count": 21
       },
       "delta_from_baseline": {
-        "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": 251,
-        "active_total_tokens_estimate": 49,
-        "always_loaded_bytes": 251,
-        "always_loaded_tokens_estimate": 49,
+        "accepted_from": "architecture-intelligence-v1",
+        "active_total_bytes": 0,
+        "active_total_tokens_estimate": 0,
+        "always_loaded_bytes": 0,
+        "always_loaded_tokens_estimate": 0,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
@@ -348,10 +451,14 @@
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
             "active_total_bytes": -2873,
             "active_total_tokens_estimate": -389
+          },
+          "architecture-intelligence-v1": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
           }
         },
         "regression": false,
-        "regression_threshold_bytes": 299
+        "regression_threshold_bytes": 311
       },
       "direct_activation_allowed": true,
       "discoverable": true,
@@ -386,7 +493,7 @@
       "risk_level": "medium",
       "role": "evidence-knowledge",
       "runs_commands": true,
-      "source_hash": "sha256:4f569eb4bbf79be808b856c672ed2a8e633de2f5c560575257ae90b599c7d2c3",
+      "source_hash": "sha256:92f3daa692e17202499398157fd8559c8388d5b2d63f19140cd6d4e5a4e1609e",
       "sync_status": "PASS",
       "uses_git": false,
       "version": "1.4.1",
@@ -430,11 +537,11 @@
         "pointer_count": 3
       },
       "delta_from_baseline": {
-        "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": -12,
-        "active_total_tokens_estimate": -9,
-        "always_loaded_bytes": -12,
-        "always_loaded_tokens_estimate": -9,
+        "accepted_from": "architecture-intelligence-v1",
+        "active_total_bytes": 0,
+        "active_total_tokens_estimate": 0,
+        "always_loaded_bytes": 0,
+        "always_loaded_tokens_estimate": 0,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
@@ -444,6 +551,10 @@
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
             "active_total_bytes": 384,
             "active_total_tokens_estimate": 64
+          },
+          "architecture-intelligence-v1": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
           }
         },
         "regression": false,
@@ -528,11 +639,11 @@
         "pointer_count": 4
       },
       "delta_from_baseline": {
-        "accepted_from": "knowledge-lifecycle-2026-08-12",
-        "active_total_bytes": 157,
-        "active_total_tokens_estimate": 24,
-        "always_loaded_bytes": 157,
-        "always_loaded_tokens_estimate": 24,
+        "accepted_from": "architecture-intelligence-v1",
+        "active_total_bytes": 0,
+        "active_total_tokens_estimate": 0,
+        "always_loaded_bytes": 0,
+        "always_loaded_tokens_estimate": 0,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
@@ -542,6 +653,10 @@
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
             "active_total_bytes": -14,
             "active_total_tokens_estimate": -18
+          },
+          "architecture-intelligence-v1": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
           }
         },
         "regression": false,

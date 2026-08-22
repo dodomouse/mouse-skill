@@ -11,13 +11,14 @@
 - internal: `wuyong-task-wizard/internal-modules/registry.json`
 - execution entry: `wuyong-task-wizard/SKILL.md`
 
-## Public discovery (6)
+## Public discovery (7)
 
 | Skill | Purpose |
 | --- | --- |
 | `wuyong-task-wizard` | only public task lifecycle entry |
 | `wuyong-task-resume` | read-only canonical project resume alias |
 | `wuyong-code-map` | deterministic code graph and impact evidence |
+| `wuyong-architecture` | domain boundaries, target dependencies, Architecture Map, ADR, and refactoring intelligence |
 | `wuyong-business-map` | governed source/claim/business graph |
 | `wuyong-business-knowledge` | Business Map-dependent external domain evidence, Review Pack, and offline Knowledge Site |
 | `wuyong-workflow-runtime` | lazy Managed Workflow persistence/recovery runtime |

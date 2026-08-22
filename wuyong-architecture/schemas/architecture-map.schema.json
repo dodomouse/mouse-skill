@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dodomouse.dev/schemas/wuyong-architecture-map-v1.json",
+  "title": "Wuyong Architecture Map v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "map_id", "project", "snapshot", "scope", "sources", "domains", "bounded_contexts", "modules", "contracts", "dependencies", "quality_scenarios", "decisions", "review_findings", "refactoring", "gaps"],
+  "properties": {
+    "schema_version": {"const": "wuyong-architecture-map/v1"},
+    "map_id": {"type": "string", "pattern": "^ARCH-[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "project": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "repository", "revision", "working_tree"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1}, "repository": {"type": "string", "minLength": 1},
+        "revision": {"type": "string", "minLength": 1}, "working_tree": {"enum": ["clean", "dirty", "unknown"]}
+      }
+    },
+    "snapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["generated_at", "evidence_scope", "runtime_verified"],
+      "properties": {"generated_at": {"type": "string"}, "evidence_scope": {"enum": ["static", "runtime", "mixed"]}, "runtime_verified": {"type": "boolean"}}
+    },
+    "scope": {
+      "type": "object", "additionalProperties": false,
+      "required": ["included", "excluded", "assumptions", "constraints"],
+      "properties": {
+        "included": {"type": "array"}, "excluded": {"type": "array"},
+        "assumptions": {"type": "array"}, "constraints": {"type": "array"}
+      }
+    },
+    "sources": {"type": "array", "items": {"$ref": "#/$defs/sourceEntity"}},
+    "domains": {"type": "array", "items": {"$ref": "#/$defs/domainEntity"}},
+    "bounded_contexts": {"type": "array", "items": {"$ref": "#/$defs/contextEntity"}},
+    "modules": {"type": "array", "items": {"$ref": "#/$defs/moduleEntity"}},
+    "contracts": {"type": "array", "items": {"$ref": "#/$defs/contractEntity"}},
+    "dependencies": {"type": "array", "items": {"$ref": "#/$defs/dependencyEntity"}},
+    "quality_scenarios": {"type": "array", "items": {"$ref": "#/$defs/qualityScenarioEntity"}},
+    "decisions": {"type": "array", "items": {"$ref": "#/$defs/decisionEntity"}},
+    "review_findings": {"type": "array", "items": {"$ref": "#/$defs/findingEntity"}},
+    "refactoring": {"type": "array", "items": {"$ref": "#/$defs/refactoringEntity"}},
+    "gaps": {"type": "array", "items": {"$ref": "#/$defs/gapEntity"}}
+  },
+  "$defs": {
+    "entity": {
+      "type": "object", "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^(SRC|DOM|CTX|MOD|CON|DEP|QAS|ADR|FND|REF|GAP)-[A-Za-z0-9][A-Za-z0-9._-]*$"},
+        "lifecycle_state": {"enum": ["proposed", "accepted", "current", "transitional", "deprecated", "retired"]},
+        "evidence_status": {"enum": ["verified_static", "verified_runtime", "candidate", "unverified", "stale"]}
+      },
+      "patternProperties": {
+        "_ref$": {"type": "string"},
+        "_refs$": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": {"$ref": "#/$defs/value"}
+    },
+    "value": {
+      "anyOf": [
+        {"type": ["null", "string", "number", "boolean"]},
+        {"type": "array", "items": {"$ref": "#/$defs/value"}},
+        {
+          "type": "object",
+          "patternProperties": {
+            "_ref$": {"type": "string"},
+            "_refs$": {"type": "array", "items": {"type": "string"}}
+          },
+          "additionalProperties": {"$ref": "#/$defs/value"}
+        }
+      ]
+    },
+    "sourceEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^SRC-"}}}]},
+    "domainEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^DOM-"}}}]},
+    "contextEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^CTX-"}}}]},
+    "moduleEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^MOD-"}}}]},
+    "contractEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^CON-"}}}]},
+    "dependencyEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^DEP-"}}}]},
+    "qualityScenarioEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^QAS-"}}}]},
+    "decisionEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^ADR-"}}}]},
+    "findingEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^FND-"}}}]},
+    "refactoringEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^REF-"}}}]},
+    "gapEntity": {"allOf": [{"$ref": "#/$defs/entity"}, {"properties": {"id": {"pattern": "^GAP-"}}}]}
+  }
+}

@@ -21,6 +21,7 @@ EXPECTED_SKILLS = {
     "wuyong-business-map",
     "wuyong-business-knowledge",
     "wuyong-code-map",
+    "wuyong-architecture",
     "wuyong-task-resume",
     "wuyong-task-wizard",
     "wuyong-workflow-runtime",
@@ -135,7 +136,7 @@ def validate() -> list[str]:
             f"actual={sorted(skill_names)!r}"
         )
     if registry.get("discoverable_skill_count") != len(EXPECTED_SKILLS):
-        problems.append("discoverable_skill_count must be 6")
+        problems.append("discoverable_skill_count must be 7")
 
     internal = json.loads(MODULE_REGISTRY.read_text(encoding="utf-8"))
     module_names = {

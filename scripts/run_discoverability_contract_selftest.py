@@ -13,6 +13,7 @@ EXPECTED = {
     "wuyong-task-wizard": (True, True, True, False, False, "task-wizard"),
     "wuyong-task-resume": (False, False, True, False, False, "task-wizard+route_modifier=project-resume"),
     "wuyong-code-map": (False, True, True, False, False, "task-wizard+route_modifier=code-map"),
+    "wuyong-architecture": (False, True, True, False, False, "task-wizard+route_modifier=architecture"),
     "wuyong-business-map": (False, True, True, False, False, "task-wizard+route_modifier=business-map"),
     "wuyong-business-knowledge": (False, True, True, False, False, "task-wizard+route_modifier=business-knowledge"),
     "wuyong-workflow-runtime": (False, True, True, False, True, "task-wizard+route_modifier=workflow-runtime"),
@@ -57,7 +58,7 @@ def main() -> int:
         for failure in failures:
             print(f"FAIL: {failure}")
         return 1
-    print("PASS: six public skills, invocation axes and one Wizard lifecycle are exact")
+    print("PASS: seven public skills, invocation axes and one Wizard lifecycle are exact")
     return 0
 
 

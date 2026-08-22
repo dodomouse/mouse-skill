@@ -26,6 +26,7 @@ PUBLIC_SKILLS = {
     "wuyong-business-knowledge",
     "wuyong-business-map",
     "wuyong-code-map",
+    "wuyong-architecture",
     "wuyong-task-resume",
     "wuyong-task-wizard",
     "wuyong-workflow-runtime",

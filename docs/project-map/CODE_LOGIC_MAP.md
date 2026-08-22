@@ -30,6 +30,8 @@ Wizard 只承担 Instruction Analysis、Risk Classification、Authorization Boun
 Runtime Admission、Verification Gate、Final Reporting。模型原生完成普通理解、计划、实现、
 调试和轻量自检。
 
+Architecture route 在同一生命周期内按需加载 `wuyong-architecture` 的一个或多个 operation reference：Business Map 提供业务事实，Code Map 提供当前实现事实，Architecture 维护目标边界、允许依赖、current/target/delta 与 ADR；它不自动准入 Managed Workflow，也不取得 Verification PASS 权限。
+
 ## Direct Execution
 
 Instruction Analysis 的方案讨论以事实核验为先：用户判断只作为待核验判断；Agent 必须报告重要反例、成本与更优替代方案。允许有依据地同意，但禁止谄媚、迎合式同意和无依据赞美；挑战前提不改变用户目标或授权边界。

@@ -12,18 +12,19 @@ Registry、源码、schema 和测试为准。
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、每任务持久化、公开 route
 菜单、未经核验的自动知识沉淀、PR 创建或任何 force push。
 
-## 公开能力（6）
+## 公开能力（7）
 
 | ID | 用户能力 | 公开入口 | 默认加载 |
 | --- | --- | --- | --- |
 | `F01` | 直接完成普通工程任务 | `wuyong-task-wizard` | Wizard 最小入口 |
 | `F02` | 恢复当前工程已持久化任务 | `wuyong-task-resume` | 仅显式恢复 |
 | `F03` | 建立/查询可复算代码地图 | `wuyong-code-map` | 仅领域意图 |
+| `F07` | 建模领域与限界上下文，设计模块/依赖，维护 Architecture Map、ADR、架构评审与渐进重构方案 | `wuyong-architecture` | 显式调用或明确架构意图；operation reference 按需加载 |
 | `F04` | 从空项目建设、增量维护、晋升并投影可追溯 Business Map | `wuyong-business-map` | 显式调用或明确领域意图 |
 | `F05` | 从 Business Map 研究外部领域知识，生成业务复核材料与离线 Knowledge Site | `wuyong-business-knowledge` | 仅显式或明确研究意图 |
 | `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
 
-Wizard 是唯一任务生命周期入口。Code Map、Business Map、Business Knowledge、Workflow Runtime 仅因 Codex 领域
+Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Map、Business Knowledge、Workflow Runtime 仅因 Codex 领域
 触发可靠性保持 discoverable，不构成用户菜单。旧 habit/loop/check-version 名称只无状态
 归一化到当前 Wizard 能力，不安装或加载旧 Skill。
 

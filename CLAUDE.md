@@ -80,7 +80,9 @@ external_provider_called: false
 
 ## 仓库边界
 
-本仓库只维护 `wuyong-skill-versions.md` 中登记的根级 `wuyong-*` skill 源码。不得创建、恢复或搜索非 `wuyong-*` 本地 skill 源码，也不得 vendor 第三方 skill。
+本仓库只维护根级 `wuyong-*` skill 源码，具体清单以 `wuyong-skill-versions.md` 为准。不得创建、恢复或搜索非 `wuyong-*` 本地 skill 源码，也不得 vendor 第三方 skill。
+
+Architecture Intelligence 使用一个根级公开 `wuyong-architecture` Skill 与 8 个按需 operation reference。Business Map、Code Map、Architecture、Workflow Runtime、Verification Gate 分别拥有业务事实、当前实现事实、目标架构意图、执行持久化和完成判定；不得互相覆盖事实源或复制生命周期。
 
 `wuyong-skill-versions.md` 中的 fenced JSON registry 是版本 source of truth，其次是各 skill 的 `VERSION`。`registry/wuyong-skill-capabilities.json` 是生成的 metadata。
 

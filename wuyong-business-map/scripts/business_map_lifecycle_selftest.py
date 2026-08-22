@@ -387,9 +387,9 @@ def main() -> int:
         versions_text = (REPO_ROOT / "wuyong-skill-versions.md").read_text(encoding="utf-8")
         public_registry = json.loads(re.search(r"```json\n(.*?)\n```", versions_text, re.S).group(1))
         internal_registry = json.loads((REPO_ROOT / "wuyong-task-wizard/internal-modules/registry.json").read_text(encoding="utf-8"))
-        assert len(public_registry["skills"]) == 6 and len(internal_registry["modules"]) == 8
+        assert len(public_registry["skills"]) == 7 and len(internal_registry["modules"]) == 8
         assert not any("knowledge" in str(item.get("module_id", "")) for item in internal_registry["modules"])
-        cases.append("no-new-public-skill-or-internal-module")
+        cases.append("public-skill-and-internal-module-counts-match")
 
     print(json.dumps({"status": "passed", "cases": cases}, ensure_ascii=False, sort_keys=True))
     return 0

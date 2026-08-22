@@ -20,6 +20,9 @@ flowchart TD
     WR --> PKG[unregistered internal-runtime packages]
     W --> P[Policy Enforcer]
     W --> CM[wuyong-code-map]
+    W --> ARCH[wuyong-architecture]
+    BM --> ARCH
+    CM --> ARCH
     W --> BM[wuyong-business-map]
     BM --> BK[wuyong-business-knowledge]
     W --> CA[Chrome Access]
@@ -50,6 +53,7 @@ flowchart TD
         PUB --> W[wuyong-task-wizard]
         PUB --> R[wuyong-task-resume]
         PUB --> CM[wuyong-code-map]
+        PUB --> ARCH[wuyong-architecture]
         PUB --> BM[wuyong-business-map]
         PUB --> BK[wuyong-business-knowledge]
         PUB --> WR[wuyong-workflow-runtime]
@@ -70,7 +74,7 @@ flowchart TD
     end
 ```
 
-三组关系各自从上到下阅读：公开版本表投影 6 个公开 Skill，内部模块注册表登记按需能力，组件能力
+三组关系各自从上到下阅读：公开版本表投影 7 个公开 Skill，内部模块注册表登记按需能力，组件能力
 元数据生成聚合 Registry。投影不改变各组件在执行主链中的调用方向。
 
 ## 顶层区域
@@ -78,14 +82,14 @@ flowchart TD
 | 区域 | 当前职责 | 权威性 |
 | --- | --- | --- |
 | `README.md`、`AGENTS.md` | AI 导航、仓库级规则和唯一入口 | 现行规范 |
-| 根级 `wuyong-*/` | 6 个 discoverable Skill 源码 | Skill 实现源 |
+| 根级 `wuyong-*/` | 7 个 discoverable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
 | `wuyong-task-wizard/internal-runtime/` | Scope drift、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；旧 Decision Session / Decision Gate 仍已删除，新 Decision Graph 不是生命周期 |
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 安装 Registry 中的 6 个 public/installable Skill；Wizard 子安装器另行安装非 Skill 的 Archify 配套副本 | 安装实现；不按 model discovery 过滤 user-only entry |
+| `install.*`、`platform/` | 安装 Registry 中的 7 个根级 public/installable Skill；Wizard 子安装器另行安装非 Skill 的 Archify 配套副本 | 安装实现；不按 model discovery 过滤 user-only entry |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | admitted Managed Workflow 的 context/artifact | 运行产物，不是源码事实源 |
 | `3rd-project/` | 保存由完整性清单（manifest）固定并校验的完整第三方快照；当前为 Archify | 运行来源，不是公开 Skill 源 |
@@ -95,11 +99,12 @@ flowchart TD
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
 HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context index 或自动加载生命周期。
 
-## Public/installable Skills（6）
+## Public/installable Skills（7）
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.17.0 | 唯一公开任务生命周期入口；精简合同与按需参考资料 |
+| `wuyong-task-wizard` | 4.18.0 | 唯一公开任务生命周期入口；精简合同与 Architecture route |
+| `wuyong-architecture` | 0.1.0 | 目标架构意图、Architecture Map、8 个按需 operation reference 与校验器 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.6.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
 | `wuyong-business-map` | 1.4.1 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |

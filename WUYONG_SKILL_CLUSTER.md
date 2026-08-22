@@ -22,7 +22,7 @@ Direct Execution 的并行目标是安全前提下缩短 wall-clock：每次 Wiz
 方案讨论保持独立判断：用户判断与假设需要核验，不默认视为事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无依据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
 
 明确绘图意图（diagram intent）命中时，Wizard 才按需加载现有 `wuyong-diagram-designer`。当前
-Wizard 4.17.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
+Wizard 4.18.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
 该入口使用显式可执行文件或根目录配置，或通过内部运行位置解析器校验 Archify 2.15.0 固定快照和
 随 Wizard 安装的隐藏配套副本，再调用 Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定标识（ID）
 修改及旧本地渲染器文件只保留为内部检查或明确兼容工具，不是并列绘制路径，也不能在 Archify
@@ -39,6 +39,7 @@ Wizard 4.17.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图
 | `wuyong-task-wizard` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-task-resume` | `USER_ENTRY` |
 | `wuyong-code-map` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-architecture` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` |
@@ -80,6 +81,20 @@ wuyong-task-wizard/internal-runtime/
 
 它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。`decision-graph/` 只在 admitted Managed Workflow 存在实质工程 Decision，或明确读取既有 precedent/impact/trace 时按需加载；canonical owner 提交后由 Wizard/host 组合 adapter 记录不可变 Decision 与关系，并从这些记录重建非权威投影。无实质 Decision 时不创建图文件；普通工程澄清仍直接使用当前对话，不恢复已退役的 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
 
+## Architecture Intelligence
+
+根级 `wuyong-architecture` 是一个公开 Skill，而不是八个平级入口。它按意图加载 domain-analysis、bounded-context-design、module-design、dependency-analysis、architecture-review、architecture-document、adr-management 与 refactoring-planning reference。
+
+```text
+Business Map（业务事实） + Code Map（当前实现事实）
+        -> Architecture（目标边界 / 允许依赖 / current-target delta / ADR）
+        -> Refactoring Plan（迁移意图）
+        -> Wizard 执行；必要时才准入 Workflow Runtime
+        -> Verification Gate 最终验收
+```
+
+Architecture Map 是带 revision、lifecycle 与 evidence status 的可校验快照，不替代上述事实源；技术分层不能自动成为业务边界，公共模块也必须有稳定语义、契约与 owner。
+
 ## Canonical ownership
 
 | Concern | Single source |
@@ -95,6 +110,7 @@ wuyong-task-wizard/internal-runtime/
 | Snapshot/resume | `wuyong-task-context` contracts and platform adapters |
 | 运行产物完整性 | `wuyong-artifact-provenance` schemas/scripts |
 | Code/business knowledge | Code Map and Business Map schemas/validators |
+| Target architecture intent | 根级 `wuyong-architecture` Architecture Map contract, operation references and validator |
 
 自动生成的 capability Registry 是投影，不是版本权威。历史架构进入 release notes 或 project-map changelog，不参与当前路由。
 

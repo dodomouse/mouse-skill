@@ -17,6 +17,14 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-22 — Architecture Intelligence cluster
+
+- 新增一个根级公开/可安装 `wuyong-architecture`，内含 8 个仅按需加载的 operation reference；没有创建第二套 Wizard 生命周期或内部 Module。
+- 新增统一 `architecture-map.md` 模板、schema、引用闭包校验器、自测，以及绑定真实 revision 的 mouse-finance / mouse-terminal 静态示例。
+- 公开 Registry 从 6 增至 7；新能力遵循既有根级 `wuyong-*` 目录与安装合同，没有引入第二套公开 Skill 布局。
+- Wizard 4.18.0 增加 architecture 直接激活与精确领域意图路由；Architecture 不替代 Business Map、Code Map、Workflow Runtime 或 Verification Gate。
+- 三张工程地图同步新拓扑、调用流和用户能力；实现与发布保留在既有 `main`，不创建新分支或 PR，不使用 force push。
+
 ## 2026-08-21 — Archify 固定快照与 Wizard 配套安装
 
 - 在外部 Archify 旧集成退役之后，以一套边界更小的新方式引入 Archify 2.15.0：仓库新增由完整

@@ -213,7 +213,7 @@ def case_module_structure_and_public_boundary() -> None:
     match = re.search(r"```json\s*(\{.*?\})\s*```", version_text, re.DOTALL)
     check(match is not None, "discoverable skill registry JSON block")
     discoverable = json.loads(match.group(1))
-    check(discoverable["discoverable_skill_count"] == 5, "discoverable skill count")
+    check(discoverable["discoverable_skill_count"] == 7, "discoverable skill count")
     check(discoverable["public_entry"] == "wuyong-task-wizard", "public entry")
     check(
         all(item["name"] != "wuyong-task-init" for item in discoverable["skills"]),

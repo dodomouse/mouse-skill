@@ -267,6 +267,77 @@ CODE_MAP_TERMS = (
     "代码图谱",
     "code map",
 )
+ARCHITECTURE_TERMS = (
+    "wuyong-architecture",
+    "software architecture intelligence",
+    "领域建模",
+    "domain modeling",
+    "限界上下文",
+    "bounded context",
+    "模块边界",
+    "module boundary",
+    "module boundaries",
+    "architecture map",
+    "架构评审",
+    "架构审查",
+    "评审架构",
+    "评审当前系统架构",
+    "审查架构",
+    "architecture review",
+    "review the architecture",
+    "architecture assessment",
+    "模块依赖分析",
+    "分析模块依赖",
+    "dependency analysis",
+    "analyze module dependencies",
+    "重构规划",
+    "架构重构规划",
+    "规划重构路径",
+    "refactoring planning",
+    "architecture refactoring plan",
+    "架构决策记录",
+    "architecture decision record",
+    "adr management",
+    "adr 管理",
+    "管理 adr",
+    "管理adr",
+)
+ARCHITECTURE_INTENT_RE = re.compile(
+    r"(?:分析|评审|审查|检查|判断|设计|analy[sz]e|review|assess|"
+    r"inspect|check|evaluate)\s*"
+    r"(?:(?:当前|现有|这个|该|本)(?:系统|仓库|项目)?的?\s*|"
+    r"(?:this|the|current|existing)\s+(?:system|repository|project)(?:'s)?\s+|"
+    r"(?:this|the|current|existing)\s+)?"
+    r"(?:架构问题|模块依赖(?:关系)?|"
+    r"architecture(?:\s+(?:issues?|problems?))?|"
+    r"module\s+dependenc(?:y|ies))"
+    r"|(?:架构问题分析|architecture\s+(?:issue|problem)\s+analysis)"
+    r"|(?:提出|制定|设计|define|propose)\s*(?:允许|allowed)?\s*依赖规则"
+    r"|(?:梳理|identify|find)\s*"
+    r"(?:(?:当前|现有|这个|该|本)\s*)?(?:模块依赖(?:关系)?|"
+    r"module\s+dependenc(?:y|ies)).{0,24}"
+    r"(?:是否合理|合理性|边界违规|allowed|valid|violation|architectural\s+judgment)",
+    re.IGNORECASE,
+)
+ARCHITECTURE_CLAUSE_SPLIT_RE = re.compile(
+    r"[,，。；;!?！？\r\n]+|(?<!不)(?:但是|但|不过|然而|改为|而是)|"
+    r"\bbut\b|\binstead\b(?!\s+of\b)",
+    re.IGNORECASE,
+)
+ARCHITECTURE_REJECTED_ALTERNATIVE_RE = re.compile(
+    r"\b(?:rather\s+than|instead\s+of)\b",
+    re.IGNORECASE,
+)
+ARCHITECTURE_MENTION_ONLY_RE = re.compile(
+    r"^(?=.*(?:领域建模|domain\s+modeling|限界上下文|bounded\s+contexts?|"
+    r"模块边界|module\s+boundar(?:y|ies)|模块依赖(?:关系|分析)?|"
+    r"module\s+dependenc(?:y|ies)|dependency\s+analysis|architecture\s+map|"
+    r"架构问题|architecture\s+(?:issues?|problems?)|架构评审|架构审查|"
+    r"architecture\s+(?:review|assessment|analysis)|重构规划|refactoring\s+planning|"
+    r"架构决策记录|architecture\s+decision\s+records?|adr\s*(?:管理|management|记录|records?)))"
+    r"(?=.*(?:小节\s*标题|标题|错别字|拼写|section\s+heading|heading|title|typo)).*$",
+    re.IGNORECASE,
+)
 BUSINESS_MAP_TERMS = (
     "wuyong-business-map",
     "业务地图",
@@ -295,6 +366,7 @@ BUSINESS_KNOWLEDGE_TERMS = (
     "research domain knowledge from business map",
 )
 EXPLICIT_CODE_MAP_RE = re.compile(r"(?<![\w-])\$wuyong-code-map\b", re.IGNORECASE)
+EXPLICIT_ARCHITECTURE_RE = re.compile(r"(?<![\w-])\$wuyong-architecture\b", re.IGNORECASE)
 EXPLICIT_BUSINESS_MAP_RE = re.compile(
     r"(?<![\w-])\$wuyong-business-map\b", re.IGNORECASE
 )
@@ -304,6 +376,27 @@ EXPLICIT_BUSINESS_KNOWLEDGE_RE = re.compile(
 CODE_MAP_NEGATIVE_RE = re.compile(
     r"(?:不需要|无需|不要|不用|跳过|without)\s*"
     r"(?:建立|生成|使用|加载|调用)?\s*(?:代码地图|代码图谱|code\s+map)",
+    re.IGNORECASE,
+)
+ARCHITECTURE_NEGATIVE_RE = re.compile(
+    r"(?:不是(?:要)?|不需要|无需|不要|不用|不|跳过|without|do\s+not|"
+    r"don['’]?t|skip)\s*"
+    r"(?:进行|执行|做|开展|使用|加载|调用|分析|设计|建立|检查|判断|"
+    r"评审|审查|manage|review|analy[sz]e|assess|inspect|check|evaluate|"
+    r"design|build|create)?\s*"
+    r"(?:(?:当前|现有|这个|该|本)(?:系统|仓库|项目)?的?\s*|"
+    r"(?:this|the|current|existing)\s+(?:system|repository|project)(?:'s)?\s+)?"
+    r"(?:an?|the)?\s*"
+    r"(?:wuyong-architecture|architecture(?:\s+(?:map|review|assessment|analysis|"
+    r"issues?|problems?|decision\s+records?|refactoring\s+plan))?|"
+    r"domain\s+modeling|bounded\s+contexts?|module\s+boundar(?:y|ies)|"
+    r"module\s+dependenc(?:y|ies)|dependency\s+analysis|refactoring\s+planning|"
+    r"adr\s+management|"
+    r"领域建模|限界上下文|模块边界|架构问题(?:分析)?|架构智能|架构分析|"
+    r"架构评审|架构审查|"
+    r"评审(?:当前系统)?架构|模块依赖(?:分析|关系)?|分析模块依赖|"
+    r"重构规划|架构重构规划|规划重构路径|架构决策记录|"
+    r"adr\s*管理|管理\s*adr)",
     re.IGNORECASE,
 )
 BUSINESS_MAP_NEGATIVE_RE = re.compile(
@@ -712,10 +805,35 @@ def _project_mode(text: str) -> str:
     return "existing-project"
 
 
+def _architecture_requested(text: str, task_intent: str | None) -> bool:
+    """Recognize unnegated architecture intent within a single request clause."""
+
+    if (task_intent or "").strip().casefold() == "architecture":
+        return True
+    for raw_clause in ARCHITECTURE_CLAUSE_SPLIT_RE.split(text):
+        clause = ARCHITECTURE_REJECTED_ALTERNATIVE_RE.split(
+            raw_clause,
+            maxsplit=1,
+        )[0]
+        if not clause.strip():
+            continue
+        requested = _contains_any(clause, ARCHITECTURE_TERMS) or bool(
+            ARCHITECTURE_INTENT_RE.search(clause)
+        )
+        if (
+            requested
+            and not ARCHITECTURE_NEGATIVE_RE.search(clause)
+            and not ARCHITECTURE_MENTION_ONLY_RE.search(clause)
+        ):
+            return True
+    return False
+
+
 def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
     joined = " ".join(part for part in (text, task_intent or "") if part)
     selected: list[str] = []
     explicit_code_map = bool(EXPLICIT_CODE_MAP_RE.search(joined))
+    explicit_architecture = bool(EXPLICIT_ARCHITECTURE_RE.search(joined))
     explicit_business_map = bool(EXPLICIT_BUSINESS_MAP_RE.search(joined))
     explicit_business_knowledge = bool(EXPLICIT_BUSINESS_KNOWLEDGE_RE.search(joined))
     internal_business_knowledge_modifier = (
@@ -745,6 +863,7 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
         ),
     )
     code_map_requested = _contains_any(joined, CODE_MAP_TERMS) or code_map_composite
+    architecture_requested = _architecture_requested(joined, task_intent)
     business_map_requested = (
         _contains_any(joined, BUSINESS_MAP_TERMS)
         or business_provenance_composite
@@ -762,6 +881,8 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
         code_map_requested and not CODE_MAP_NEGATIVE_RE.search(joined)
     ):
         selected.append("wuyong-code-map")
+    if explicit_architecture or architecture_requested:
+        selected.append("wuyong-architecture")
     if explicit_business_map or (
         business_map_requested
         and not business_knowledge_requested

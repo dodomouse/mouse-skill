@@ -16,6 +16,7 @@ WIZARD_PARSER = ROOT / "wuyong-task-wizard" / "scripts" / "parse_task_wizard_act
 CANONICAL_TARGETS = {
     "wuyong-task-wizard": ("task-wizard", []),
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", ["code-map"]),
+    "wuyong-architecture": ("task-wizard+route_modifier=architecture", ["architecture"]),
     "wuyong-business-map": (
         "task-wizard+route_modifier=business-map",
         ["business-map"],

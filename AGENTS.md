@@ -136,6 +136,8 @@ warning。文档、配置、图形、小型重命名等不因缺少 source/test 
 `wuyong-task-wizard/internal-modules/registry.json` 的机器源为事实源。普通 package、schema、
 validator 和 adapter 不为目录整齐而注册 Module。修改遵循 `CUSTOM_SKILL_SPEC.md`。
 
+Architecture Intelligence 分类由根级 `wuyong-architecture` 持有：Business Map 是业务事实 owner，Code Map 是当前实现事实 owner，Architecture 持有目标边界、允许依赖、current/target/delta、长期 ADR 与重构意图；Workflow Runtime 只负责准入后的执行持久化，Verification Gate 仍是完成权威。其 8 个 operation reference 只按需加载，不是 Skill 或内部 Module，不进入公开 Registry，也不建立独立 Wizard 生命周期。
+
 删除或合并组件必须同步源码、脚本、schema、template、installer、registry、capability、版本、
 测试、调用方、生成产物和文档；不保留空壳 Module，不用删除断言换取通过。历史内容可在
 changelog、审计报告或 legacy normalization 中保留旧名称，但不得参与当前路由。

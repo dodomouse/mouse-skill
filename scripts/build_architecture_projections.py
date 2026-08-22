@@ -61,7 +61,7 @@ def readme_section() -> str:
     lines.extend([
         "```",
         "",
-        "Code Map、Business Map 与 Business Knowledge 保持用户可直接调用；Workflow Runtime 也保留兼容用户入口并允许 Wizard 按需发现。内部 Module 不进入公开 Registry。",
+        "Architecture、Code Map、Business Map 与 Business Knowledge 保持用户可直接调用；Workflow Runtime 也保留兼容用户入口并允许 Wizard 按需发现。内部 Module 不进入公开 Registry。",
         "<!-- END GENERATED: public-capabilities -->",
         "",
     ])

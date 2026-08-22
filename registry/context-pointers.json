@@ -46,6 +46,16 @@
       {"path": "wuyong-code-map/references/项目代码地图实例协议.md", "load_when": "a project-local .code-map instance is initialized or validated", "role": "instance protocol"},
       {"path": "wuyong-code-map/references/项目画像.md", "load_when": "project profile inputs or freshness are evaluated", "role": "project profile"}
     ],
+    "wuyong-architecture": [
+      {"path": "wuyong-architecture/references/domain-analysis.md", "load_when": "business capabilities, subdomains, ubiquitous language or invariants are analyzed", "role": "domain analysis operation"},
+      {"path": "wuyong-architecture/references/bounded-context-design.md", "load_when": "semantic boundaries, context ownership or context collaboration are designed", "role": "bounded context design operation"},
+      {"path": "wuyong-architecture/references/module-design.md", "load_when": "module responsibilities, public contracts or shared module extraction are designed", "role": "module design operation"},
+      {"path": "wuyong-architecture/references/dependency-analysis.md", "load_when": "current and target dependencies, cycles, violations or exceptions are analyzed", "role": "dependency analysis operation"},
+      {"path": "wuyong-architecture/references/architecture-review.md", "load_when": "a fixed revision or real diff is reviewed against architecture intent", "role": "architecture review operation"},
+      {"path": "wuyong-architecture/references/architecture-document.md", "load_when": "an Architecture Map is validated or projected as documentation", "role": "architecture documentation operation"},
+      {"path": "wuyong-architecture/references/adr-management.md", "load_when": "a long-lived architecture decision or supersedes chain is created or reviewed", "role": "ADR management operation"},
+      {"path": "wuyong-architecture/references/refactoring-planning.md", "load_when": "current-to-target architecture delta becomes incremental migration slices", "role": "refactoring planning operation"}
+    ],
     "wuyong-task-resume": [],
     "wuyong-task-wizard": [
       {"path": "wuyong-task-wizard/references/legacy-input-normalization.md", "load_when": "an input contains a retired invocation name", "role": "legacy name normalization"},

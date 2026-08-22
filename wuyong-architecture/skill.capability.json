@@ -1,0 +1,221 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-08-22T11:38:07Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:b93702e82766e6a52d6ce4aa10133757efc1746e8f51eb3fa2ffc1fb29591154",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-architecture/README.md": "sha256:872828e0c2809f22acc8d7685ac2fafd8de07265ee934b2ee4959eefefa2ec66",
+        "wuyong-architecture/SKILL.md": "sha256:eb870095bd52b57a0dcb6ba0c0c5472a462b30496b9b513d0ffca3c29d001394",
+        "wuyong-architecture/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-architecture/references/adr-management.md": "sha256:c36aa406acb574245c71c9c3cf5b2f300a9e6d82c8b1e677906190d883ae123d",
+        "wuyong-architecture/references/architecture-document.md": "sha256:58a5187db636304e82592895cbf9bc2a023070f5c8392d8f71929c8f0b635372",
+        "wuyong-architecture/references/architecture-review.md": "sha256:44fd51c84495f6cc76d93865b9da3a463f267c02cb3e7174b3b02f7edfc4e373",
+        "wuyong-architecture/references/bounded-context-design.md": "sha256:9ffa675bd3af4f3f405b31cf469ab640bafec458381407dafa30ae6a5716c314",
+        "wuyong-architecture/references/dependency-analysis.md": "sha256:df833bcb3533d402d65e560edc2303c729a1a8a97c36e7dbab019b2a80f40f87",
+        "wuyong-architecture/references/domain-analysis.md": "sha256:601d35b4119d4199a28f6e24c7ce508c9f9d55df9ead99e7f62fbd33cc30db94",
+        "wuyong-architecture/references/module-design.md": "sha256:4000a14f9a2edf04220eab3e10a8f3bfec246916782367b4d09e059565d8af42",
+        "wuyong-architecture/references/refactoring-planning.md": "sha256:1d274ce9b9849e2052f5a23de67ae829e4ac7e6f5d6ce691dd43a95f55b686fa",
+        "wuyong-architecture/scripts/architecture_map.py": "sha256:b2e35bf6cc5cfe1f60da1c81c507ac1a6e3621219293f5d8aef2fd3c381a37d1",
+        "wuyong-architecture/scripts/linux/install.sh": "sha256:a3c13d6c74c7c33e85dfac28f244e7526cce9a30e11ad474ed90aee739910b58",
+        "wuyong-architecture/scripts/linux/self-test.sh": "sha256:70bade31bf2e43da9b1a26f6c46f451a0161cbcd05dae9c85492f7f65c1e90ec",
+        "wuyong-architecture/scripts/macos/install.sh": "sha256:a3c13d6c74c7c33e85dfac28f244e7526cce9a30e11ad474ed90aee739910b58",
+        "wuyong-architecture/scripts/macos/self-test.sh": "sha256:70bade31bf2e43da9b1a26f6c46f451a0161cbcd05dae9c85492f7f65c1e90ec",
+        "wuyong-architecture/scripts/windows/install.ps1": "sha256:04af20b6244ff969ba9b50640cd7d2cda517c75b22292c327b7152ec7ba095e6",
+        "wuyong-architecture/scripts/windows/self-test.ps1": "sha256:172ba3bfd554ff6b9499cd51031f776df454c6581c5e0771b265395b7b64b63c",
+        "wuyong-architecture/templates/architecture-map.md": "sha256:61073f91e83fb9cdb5b5a284a79e542ed82de89db126026d46154a89e2151a5f"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities.py"
+  },
+  "notes": {
+    "human_summary": "统一治理领域、上下文、模块、依赖、架构评审、文档、ADR 和渐进重构的 Architecture Intelligence cluster。",
+    "manual_review_required": true,
+    "unknowns": [
+      "业务语义或长期架构取舍缺少证据时需要用户或业务 owner 决策"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "treat technical layers as universal domain boundaries",
+      "treat candidate or stale evidence as verified",
+      "overwrite Business Map, Code Map or ADR ownership",
+      "start Managed Workflow automatically",
+      "claim Verification PASS",
+      "commit, push or publish from this skill"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "user-named project source and documentation",
+      "Business Map",
+      "Code Map",
+      "project ADRs",
+      "Architecture Map"
+    ],
+    "requires_user_confirmation": [
+      "read or write a repository-external root not named by the current user",
+      "commit, push or publish"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "project-local Architecture Map, ADR, architecture review and refactoring plan explicitly requested by the user"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-architecture",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=architecture",
+      "reason": "Explicit calls normalize to the Wizard architecture modifier and do not create a standalone lifecycle.",
+      "syntax": [
+        "$wuyong-task-wizard $wuyong-architecture <instruction>",
+        "$wuyong-architecture <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [
+      "wuyong-architecture/references/adr-management.md",
+      "wuyong-architecture/references/architecture-document.md",
+      "wuyong-architecture/references/architecture-review.md",
+      "wuyong-architecture/references/bounded-context-design.md",
+      "wuyong-architecture/references/dependency-analysis.md",
+      "wuyong-architecture/references/domain-analysis.md",
+      "wuyong-architecture/references/module-design.md",
+      "wuyong-architecture/references/refactoring-planning.md"
+    ],
+    "selftests": [
+      "wuyong-architecture/scripts/linux/self-test.sh",
+      "wuyong-architecture/scripts/macos/self-test.sh",
+      "wuyong-architecture/scripts/windows/self-test.ps1",
+      "wuyong-architecture/selftests/architecture_map_selftest.py"
+    ],
+    "templates": [
+      "wuyong-architecture/templates/architecture-map.md"
+    ],
+    "wizard_branches": []
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-business-map",
+      "wuyong-business-knowledge",
+      "wuyong-code-map",
+      "wuyong-workflow-runtime"
+    ],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "Software Architecture Intelligence",
+      "领域建模",
+      "限界上下文",
+      "bounded context",
+      "模块边界",
+      "依赖规则",
+      "Architecture Map",
+      "架构决策记录",
+      "ADR",
+      "架构重构规划"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "普通代码修改、普通代码解释、仅要求绘制架构图、仅需要扫描当前代码依赖而没有目标架构判断"
+    ],
+    "when_to_use": [
+      "需要设计或评审领域、限界上下文、模块边界、允许依赖、Architecture Map、ADR 或 current-to-target 重构路径"
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-architecture",
+    "path": "wuyong-architecture",
+    "public_entry": false,
+    "role": "evidence-knowledge",
+    "source_of_truth": {
+      "skill_md": "wuyong-architecture/SKILL.md",
+      "version_file": "wuyong-architecture/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1.0"
+  },
+  "validation": {
+    "commands": [
+      "bash wuyong-architecture/scripts/macos/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 wuyong-architecture/selftests/architecture_map_selftest.py",
+      "python3 scripts/validate_skills.py",
+      "python3 scripts/validate_skill_capabilities.py --schema --sync"
+    ],
+    "required_files": [
+      "wuyong-architecture/README.md",
+      "wuyong-architecture/SKILL.md",
+      "wuyong-architecture/VERSION",
+      "wuyong-architecture/skill.capability.json"
+    ],
+    "required_markers": [
+      "Business Map",
+      "Code Map",
+      "Architecture Map",
+      "Verification Gate",
+      "load_when"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "画一张现有系统架构图",
+        "修复这个单文件 bug",
+        "只扫描源码依赖并生成 Code Map"
+      ],
+      "should_trigger": [
+        "请基于业务能力设计 bounded contexts 和模块依赖规则",
+        "为当前系统建立 Architecture Map 并管理 ADR",
+        "评审这个 diff 是否跨越已接受的模块边界"
+      ]
+    }
+  }
+}

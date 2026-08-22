@@ -43,6 +43,10 @@ wuyong-my-skill/
 - `skill.capability.json`
 - 在根 [wuyong-skill-versions.md](./wuyong-skill-versions.md) 登记版本
 
+同一领域 cluster 的操作细分默认放入该根级 Skill 的 `references/`，由根 `SKILL.md` 按需加载；
+不得为目录分组在 `<skill>/skills/` 下创建嵌套 Skill。只有能力具备独立触发边界、版本、
+capability 与 registry 身份时，才拆为另一个仓库根级 `wuyong-*` Skill。
+
 ## 命名规范
 
 - 目录名必须以 `wuyong-` 开头。
