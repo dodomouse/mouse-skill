@@ -73,7 +73,8 @@ Wizard 的 Windows、Linux 和 macOS 安装器都会调用 `install_archify_comp
 - 已有、仍与同一快照一致的受管目标可重复安装，不会因重复调用产生第二份运行位置；
 - 不符合受管安装合同的既有目标不会被静默覆盖。
 
-Archify 配套副本不是第七个公开 Skill。公开 Skill 数仍为 6 个，注册内部 Module 数仍为 8 个。
+在该 Archify 集成快照中，配套副本不计作公开 Skill；当前公开 Registry 后续因 Architecture 增至
+7 个，注册内部 Module 仍为 8 个。
 
 ## 5. 职责划分
 

@@ -19,6 +19,11 @@ candidate-only regex fallback。stable entity ID 不包含行号或 commit；行
 只进入 evidence。Graph JSON / JSONL / SQLite index、changeset、temporal query、community summary
 与 context bundle 均由共享 core 提供；SQLite 与 projection 可重建且不是事实源。
 
+Graph IR 查询支持 node / edge / evidence / estimated-token 四类预算，并返回 `shown`、`total`、
+`budget`、`truncated`、稳定截断原因和 `complete|truncated|not_indexed|stale|blind_spot|confirmed_absence`
+状态。context bundle 严格按结果 ID 切片，不回填已选节点之间的其他边。详见
+`references/有界查询与上下文切片.md`。
+
 ## V0.2 能力
 
 V0.2 增加 deterministic synthetic 最小可执行查询内核：
@@ -122,7 +127,7 @@ python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-
 - 不把 AI 推断当事实；AI-only 不能是 `已验证`。
 - stale graph 不能用于阻断级 review。
 - dashboard / explorer / guided tour / share pack 不能成为事实源。
-- 不 vendor Understand-Anything 或其他外部项目源码；外部资料吸收只保留来源、摘要、claim map、采纳 / 拒绝结论和本地改写建议。
+- 不 vendor Understand-Anything 或其他外部项目源码；上游项目研究只保留来源、claim/adoption，用户显式提供且通过 revision/digest/manifest 校验的 artifact 只转换为 candidate-only Graph IR。
 - 不把外部交互 dashboard、guided tour、share graph 设计复制为源码；本地只做 no-vendor 的静态投影和模板。
 - 不把测试覆盖候选边当成真实测试覆盖、风险已消除或评审阻断依据。
 - 当前任务要求生成或更新代码地图时直接写项目内 `.code-map`；仓库外写入仍要求用户指定目标。
@@ -138,7 +143,9 @@ python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-
 - `scripts/diff_node_candidates.py`：V0.4 diff-to-node 候选映射 CLI。
 - `scripts/static_graph_builder.py`：V0.5 scan-plan 和 V0.6 structure-result 到最小 code-map graph / JSONL / SQLite 的构建 CLI。
 - `scripts/graph_review.py`：V0.6 图谱引用、证据、置信度、边界、新鲜度和 review safety 检查 CLI。
-- `scripts/code_map_update.py`：V0.6 fingerprint 增量更新计划和受控图谱合并 CLI。
+- `scripts/code_map_update.py`：fingerprint no-op、受控合并和 depth-1 反向依赖闭包；只有
+  `full_build_completed=true` 且 `coverage_status=full` 才可把空闭包报为 complete，否则输出
+  `partial` 与 `dependency_edge_coverage_partial`。
 - `scripts/code_map_freshness_gate.py`：V0.6 图谱 fingerprint / commit 新鲜度 gate。
 - `scripts/diff_overlay.py`：V0.6 candidate-only diff 影响候选 overlay。
 - `scripts/export_explorer_data.py`：从显式 code-map JSON 导出静态 explorer data。
@@ -146,10 +153,14 @@ python3 wuyong-code-map/scripts/build_share_pack.py --code-map-json wuyong-code-
 - `scripts/guided_tour.py`：基于现有图谱边生成确定性 guided tour。
 - `scripts/build_share_pack.py`：组装不含 raw evidence 的分享包目录。
 - `scripts/unified_graph_adapter.py`：Code Map legacy JSON 与 `wuyong-graph-ir/v1` 双向 adapter、deterministic query。
+- `scripts/external_graph_provider_intake.py`：固定 revision/artifact 与候选摘要的 provider-neutral 摄取；
+  非零 revision 必须提供精确 `--base-graph`，生成可应用的 candidate-only add/update/remove delta。
 - `scripts/python_ast_graph_extractor.py`：Python AST Graph IR extractor 与 candidate-only regex fallback。
 - `scripts/unified_graph_selftest.py`：Graph IR schema、changeset、query、projection、legacy adapter 和 extractor targeted contract。
 - `references/`：代码地图总体架构、图谱模型、扫描阶段、证据规则、评审集成、业务行为映射、架构评审规则、项目画像规范、项目代码地图实例协议和历史迁移说明。
 - `references/外部图谱工具no-vendor摄取.md`：Understand Anything no-vendor intake 和本地采纳决策。
+- `references/有界查询与上下文切片.md`：共享 Graph IR 有界查询、Honest Zero 与精确 Agent context bundle 合同。
+- `references/外部图谱Provider候选摄取.md`：外部图谱 artifact 的不执行、不安装、低置信度候选摄取合同。
 - `references/静态探索导出与分享包.md`：explorer data、dashboard、guided tour 和 share pack 输出协议。
 - `templates/`：代码地图配置、项目画像、兼容边界配置、扫描计划、diff 节点候选映射、节点和边示例、影响查询报告、业务行为地图、架构评审、代码评审查询、no-vendor intake、dashboard、guided tour 和 share pack 模板。
 - `selftests/合成代码地图示例.json`：不包含真实项目业务知识的 synthetic 示例。

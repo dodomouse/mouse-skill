@@ -43,6 +43,11 @@ Direct Execution 表示：
 - 默认不启动 Managed Workflow、reviewer agent 或 worktree；
 - 只有真实业务歧义或实质风险边界需要用户决策时才询问。
 
+Direct Execution 可按当前 task/agent assignment 只读查询项目已有 Code Map、Business Map
+`CONTEXT.md` 与 Business Knowledge Review Pack，并把确定性、预算受控的小切片作为 Agent Map
+Context。该切片只在内存/标准输出存在，不等于 Managed Task Context，不创建或刷新 Map、不联网、
+不写 `codex_context`/`codex_artifact`；缺失、陈旧、部分覆盖、盲区与截断必须诚实标注。
+
 大型工作默认也不得插入单独的执行前规划阶段。仅在用户明确要求计划、必须披露风险或跨仓库范围、必须定义真实并行 ownership、需要跨会话恢复，或长任务需要方向性进度时展示短计划。
 
 ## 托管工作流（Managed Workflow）与 agent
@@ -83,6 +88,9 @@ external_provider_called: false
 本仓库只维护根级 `wuyong-*` skill 源码，具体清单以 `wuyong-skill-versions.md` 为准。不得创建、恢复或搜索非 `wuyong-*` 本地 skill 源码，也不得 vendor 第三方 skill。
 
 Architecture Intelligence 使用一个根级公开 `wuyong-architecture` Skill 与 8 个按需 operation reference。Business Map、Code Map、Architecture、Workflow Runtime、Verification Gate 分别拥有业务事实、当前实现事实、目标架构意图、执行持久化和完成判定；不得互相覆盖事实源或复制生命周期。
+
+三类 Map 可通过 Wizard 的 Agent Map Context 被按任务裁剪消费；该投影不改变各自 authority，
+也不将 Map provider 视为激活了三个完整 Skill。
 
 `wuyong-skill-versions.md` 中的 fenced JSON registry 是版本 source of truth，其次是各 skill 的 `VERSION`。`registry/wuyong-skill-capabilities.json` 是生成的 metadata。
 

@@ -150,18 +150,37 @@ def graph_to_legacy(graph: Any) -> dict[str, Any]:
 
 def query_graph(graph: Any, query: str, **options: Any) -> dict[str, Any]:
     index = IR.GraphIndex(graph)
+    assurance_receipt = options.get("assurance_receipt")
+    if not isinstance(assurance_receipt, Mapping):
+        assurance_receipt = {}
+    common = {
+        "limit": int(options.get("limit", 100)),
+        "edge_limit": int(options.get("edge_limit", 0)),
+        "evidence_limit": int(options.get("evidence_limit", 0)),
+        "token_budget": int(options.get("token_budget", 0)),
+        "coverage_status": str(options.get("coverage_status", "unknown")),
+        "graph_freshness": str(options.get("graph_freshness", "unknown")),
+        "blind_spots": _refs(options.get("blind_spots")),
+        # Only an in-process caller can supply the graph-bound structured
+        # receipt.  The public CLI exposes neither this value nor the legacy
+        # boolean, so full/current strings alone remain advisory.
+        "assurance_receipt": dict(assurance_receipt),
+        "assurance_verified": bool(options.get("assurance_verified", False)),
+    }
     if query == "get-node":
-        node = index.get_node(str(options["node_id"])); return {"node": node.to_dict() if node else None}
-    if query == "neighbors": result = index.neighbors(str(options["node_id"]), direction=str(options.get("direction", "both")))
+        result = index.retrieve(IR.QuerySpec(start_ids=(str(options["node_id"]),), **common))
+        node = index.get_node(result.node_ids[0]) if result.node_ids else None
+        return {"node": node.to_dict() if node else None, **result.to_dict()}
+    if query == "neighbors": result = index.retrieve(IR.QuerySpec(start_ids=(str(options["node_id"]),), direction=str(options.get("direction", "both")), max_depth=1, **common))
     elif query == "shortest-path": return {"path": list(index.shortest_path(str(options["source_id"]), str(options["target_id"]), direction=str(options.get("direction", "both"))))}
     elif query == "path": return {"paths": [list(path) for path in index.paths(str(options["source_id"]), str(options["target_id"]), direction=str(options.get("direction", "both")))]}
-    elif query == "impact": result = index.impact(_refs(options.get("node_ids")), direction=str(options.get("direction", "downstream")), max_depth=int(options.get("max_depth", 3)))
+    elif query == "impact": result = index.retrieve(IR.QuerySpec(start_ids=_refs(options.get("node_ids")), direction=str(options.get("direction", "downstream")), max_depth=int(options.get("max_depth", 3)), **common))
     elif query == "provenance": return {"evidence": [item.to_dict() for item in index.provenance(node_ids=_refs(options.get("node_ids")), edge_ids=_refs(options.get("edge_ids")))]}
-    elif query == "temporal": result = index.temporal(str(options["as_of"]))
-    elif query == "cross-domain": result = index.cross_domain(_refs(options.get("node_ids")))
+    elif query == "temporal": result = index.retrieve(IR.QuerySpec(as_of=str(options["as_of"]), **common))
+    elif query == "cross-domain": result = index.cross_domain(_refs(options.get("node_ids")), **common)
     elif query == "subgraph": return index.subgraph(_refs(options.get("node_ids"))).to_dict()
-    else: result = index.retrieve(IR.QuerySpec(text=str(options.get("text", "")), max_depth=int(options.get("max_depth", 0))))
-    return {"node_ids": list(result.node_ids), "edge_ids": list(result.edge_ids), "evidence_ids": list(result.evidence_ids), "truncated": result.truncated}
+    else: result = index.retrieve(IR.QuerySpec(text=str(options.get("text", "")), max_depth=int(options.get("max_depth", 0)), as_of=str(options.get("as_of", "")), **common))
+    return result.to_dict()
 
 
 def main() -> int:
@@ -170,11 +189,16 @@ def main() -> int:
     parser.add_argument("--query", default="search"); parser.add_argument("--text", default=""); parser.add_argument("--node-id", action="append", default=[])
     parser.add_argument("--edge-id", action="append", default=[]); parser.add_argument("--as-of", default="")
     parser.add_argument("--source-id", default=""); parser.add_argument("--target-id", default=""); parser.add_argument("--direction", default="both"); parser.add_argument("--max-depth", type=int, default=3)
+    parser.add_argument("--limit", type=int, default=100); parser.add_argument("--edge-limit", type=int, default=0)
+    parser.add_argument("--evidence-limit", type=int, default=0); parser.add_argument("--token-budget", type=int, default=0)
+    parser.add_argument("--coverage-status", choices=("full", "partial", "unknown"), default="unknown")
+    parser.add_argument("--graph-freshness", choices=("current", "stale", "unknown"), default="unknown")
+    parser.add_argument("--blind-spot", action="append", default=[])
     args = parser.parse_args(); payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
     if args.action == "legacy-to-ir": output = legacy_to_graph(payload).to_dict()
     elif args.action == "ir-to-legacy": output = graph_to_legacy(payload)
     elif args.action == "metrics": output = IR.quality_metrics(payload)
-    else: output = query_graph(payload, args.query, text=args.text, node_ids=args.node_id, edge_ids=args.edge_id, node_id=(args.node_id[0] if args.node_id else ""), source_id=args.source_id, target_id=args.target_id, as_of=args.as_of, direction=args.direction, max_depth=args.max_depth)
+    else: output = query_graph(payload, args.query, text=args.text, node_ids=args.node_id, edge_ids=args.edge_id, node_id=(args.node_id[0] if args.node_id else ""), source_id=args.source_id, target_id=args.target_id, as_of=args.as_of, direction=args.direction, max_depth=args.max_depth, limit=args.limit, edge_limit=args.edge_limit, evidence_limit=args.evidence_limit, token_budget=args.token_budget, coverage_status=args.coverage_status, graph_freshness=args.graph_freshness, blind_spots=args.blind_spot)
     print(json.dumps(output, ensure_ascii=False, sort_keys=True)); return 0
 
 

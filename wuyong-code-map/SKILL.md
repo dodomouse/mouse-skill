@@ -17,6 +17,9 @@ Graph IR 将稳定 source identity 与具体 Evidence Observation 分离；增�
 revision 显式加入 immutable evidence 及引用它的 node/edge。删除 node 时 incident edge 必须由
 ChangeSet 明确删除，不能隐式级联修改未声明图状态。
 
+Graph IR 查询按 node/edge/evidence/token 设界并报告 shown/total、截断与 Honest Zero；未知或
+stale 起点不静默，bundle 不回填结果外事实。细节按需读 `references/有界查询与上下文切片.md`。
+
 Code Map 有两个入口：用户显式 BUILD/UPDATE/QUERY（完整 BUILD 保留），或 Wizard development write task
 在 code freeze 后按 final actual diff 做 touched-scope incremental sync。复用现有 plan/update/overlay/candidate
 脚本；缺图只建 `coverage_mode: incremental`、`coverage_status: partial`、`full_build_completed: false` seed，
@@ -43,7 +46,7 @@ raw evidence、日志、trace、截图与二进制只进 ARTIFACT_ROOT；Markdow
 - 跨 branch/commit/tag/PR/range 只做 readonly scan 或 lightweight diff；需要隔离时由 `wuyong-task-wizard/internal-runtime/foundation` 中受准入条件约束的 worktree adapter 提供，不能恢复调度器。
 - dashboard、explorer、guided tour 与 share pack 是图谱投影，不是事实源。
 - stale graph 只能 advisory；先通过 freshness gate 才可参与高风险 review。
-- 外部图谱工具按 no-vendor intake：只吸收来源、摘要、claim/adoption matrix，不复制源码、prompt、dashboard、安装器或私有格式。
+- 外部项目研究仅留来源/claim/adoption；显式且通过 revision/digest 校验的 artifact 只转 candidate-only Graph IR，绝不安装、执行或复制 provider。
 
 ## 确定性能力
 
@@ -84,6 +87,7 @@ scope_and_boundaries:
 graph_freshness:
 nodes_edges_summary:
 deterministic_queries:
+bounded_query_receipt:
 evidence_provenance:
 confidence_distribution:
 candidate_findings:

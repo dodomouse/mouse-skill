@@ -8,6 +8,7 @@
 ```text
 Scope create-session
   -> one Git workspace observation
+  -> optional bounded read-only Agent Map Context
   -> native work
   -> one final workspace observation
   -> FinalScopeAudit
@@ -19,6 +20,11 @@ Scope create-session
 计算。当前路径恰好在 create 和 final 各采集一次；reclassification 复用 final observation，不在
 中间 helper 重采样。Clean tracked file 的 baseline 是 Git HEAD，不在任务开始时全量
 内容 hash。`no_touch`、repository escape、readonly/freeze 和 unrelated change 仍 fail closed。
+
+Agent Map Context 不是持久化热路径层。Wizard 只在任务确需实现、业务或外部知识事实时查询既有
+Code Map、Business Map `CONTEXT.md` 或 Business Knowledge Review Pack，按 task/assignment 与 token
+budget 返回稳定切片。它不 BUILD/refresh Map、不联网、不创建 task/codex_context/artifact；source
+缺失、陈旧、部分覆盖、盲区或截断时只返回 gap，由 Agent 用当前源码或更窄查询补证据。
 
 ## Verification
 

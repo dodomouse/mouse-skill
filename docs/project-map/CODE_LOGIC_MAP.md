@@ -12,7 +12,9 @@ flowchart LR
     A --> S[Record Git workspace baseline]
     S --> D{Managed runtime needed?}
     D -->|no| N[Native Direct Execution]
-    N --> T[Single agent or temporary host delegation]
+    N -. task relevant .-> X[Bounded read-only Agent Map Context]
+    X --> T[Single agent or temporary host delegation]
+    N --> T
     D -->|yes| M[Workflow Admission]
     M -->|control-only| Z[zero-persistence no-op]
     M -->|blocked| B[blocked + zero write]
@@ -39,13 +41,19 @@ Instruction Analysis 的方案讨论以事实核验为先：用户判断只作�
 默认路径：
 
 ```text
-理解目标 -> 记录 workspace baseline -> 原生执行必要的项目内修改 -> 最终 Diff 分类 -> 真实验证 -> 简短报告
+理解目标 -> 记录 workspace baseline -> 可选只读 Map Context -> 原生执行必要的项目内修改 -> 最终 Diff 分类 -> 真实验证 -> 简短报告
 ```
 
 不创建 task id、`codex_context`、`codex_artifact`、runtime ledger、worktree 或完整计划；不加载
 Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普通 direct route
 的启动 references、runtime modules 和 runtime artifacts 均为 0。Scope 只在开始记录 baseline、
 在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
+Agent Map Context 不加载完整 Skill 或 Map：route engine 只产生 task-scoped read-only plan，当前由
+Wizard/Host 显式调用 runtime 并消费 stdout，不虚报隐式自动 consumer。runtime 按主 Agent/helper 自己的
+selector 从已有 projection 裁剪 stdout；helper 额外绑定 assignment、agent identity 与 selector digest，
+包绑定 source revision/digest、freshness、
+coverage、预算、shown/total、truncation 与 gap。它不写任何目录，不触发 BUILD/refresh/research；
+missing/stale/partial/blind/truncated 均不能解释为事实不存在。
 Diagram Capability 不是普通 route 的启动依赖；只有明确 diagram intent 命中时才按需加载和探测
 外部 engine。
 
@@ -374,7 +382,10 @@ Code Map 与 Business Map 通过内部 `wuyong-graph-ir/v1` 交换稳定英文�
 Code adapter 保留 legacy 中文格式双向投影，Python 优先使用标准库 AST extractor，其他语言或语法错误
 继续作为 regex candidate fallback。Business adapter 保留 alias、same_as、conflict 与时态区间，并把引用
 到的 Code 节点投影为 namespace-safe proxy。Graph query、SQLite index 和上下文摘要都是可重建投影，
-不拥有任务完成权限；普通 Direct 小任务不会加载或查询图谱。
+不拥有任务完成权限。共享查询按 node/edge/evidence/token 独立设界，稳定输出 shown/total、截断原因
+与 `confirmed_absence|not_indexed|stale|blind_spot` 等状态；只有调用方提交已机器校验的
+coverage/freshness assurance 且查询未截断时才可确认不存在。context bundle 只包含查询选中的边与证据。
+普通无关 Direct 任务不查询图谱，需要 Map 事实时只消费窄切片，不加载整张图或完整 Skill 文档。
 
 Code Map 对源码结构、route、component、dependency 和 test candidate 建立可复算图谱；Business Map
 管理页面、控件、业务语义、导航、手工测试映射、采用建议与冲突。静态候选不会自动升级为已验证事实；
@@ -412,7 +423,7 @@ internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
-生成脚本只投影事实，不反向发明版本、数量或路径。安装器仍安装 6 个 public/installable Skill。
+生成脚本只投影事实，不反向发明版本、数量或路径。安装器仍安装 7 个 public/installable Skill。
 安装 Wizard 的 user/codex-home scope 时，同时把已校验 Archify 快照以 copy 或 symlink（失败时
 copy-fallback）安装到实际 Skill 根目录 `.wuyong-third-party/archify`；repo scope 不写仓库，直接
 使用 `3rd-project/archify`。该配套副本不是 Skill，不进入公开 Registry。被删除 alias 只在集中

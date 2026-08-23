@@ -20,8 +20,9 @@ read_when:
 内部 lazy-load 能力由 `wuyong-task-wizard/internal-modules/registry.json` 登记；普通 package、
 schema、validator 和 adapter 不注册成 Module。
 
-当前公开可发现集合为 Wizard、Resume、Code Map、Business Map、Workflow Runtime。Code Map、
-Business Map 和 Workflow Runtime 保持 discoverable，是因为当前 Codex discovery 需要独立领域
+当前公开可发现集合为 Wizard、Resume、Code Map、Architecture、Business Map、Business Knowledge
+与 Workflow Runtime。Architecture、Code Map、Business Map、Business Knowledge 和 Workflow Runtime
+保持 discoverable，是因为当前 Codex discovery 需要独立领域
 描述才能可靠触发其确定性脚本或持久化 runtime；它们仍归一化回 Wizard 生命周期。版本审计已
 内置到 `wuyong-skill-maintenance`，不再是根级公开 Skill。
 

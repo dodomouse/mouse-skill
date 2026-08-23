@@ -13,6 +13,11 @@ flowchart TD
     W --> D[Native Direct Execution]
     W --> M[Optional Managed Workflow]
     D --> S[internal-runtime/scope-lock]
+    D -. 按 task/assignment 只读裁剪 .-> MC[internal-runtime/agent-context]
+    MC --> GIR[internal-runtime/graph-ir]
+    MC --> CM
+    MC --> BM
+    MC --> BK
     D --> V[Verification Gate]
     M --> WR[wuyong-workflow-runtime]
     WR --> TC[Task Context]
@@ -85,7 +90,7 @@ flowchart TD
 | 根级 `wuyong-*/` | 7 个 discoverable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
-| `wuyong-task-wizard/internal-runtime/` | Scope drift、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；旧 Decision Session / Decision Gate 仍已删除，新 Decision Graph 不是生命周期 |
+| `wuyong-task-wizard/internal-runtime/` | Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；Agent Context 只读且不持久化，旧 Decision Session / Decision Gate 仍已删除，新 Decision Graph 不是生命周期 |
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
@@ -103,10 +108,10 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.18.0 | 唯一公开任务生命周期入口；精简合同与 Architecture route |
+| `wuyong-task-wizard` | 4.19.0 | 唯一公开任务生命周期入口；Architecture route 与预算受控 Agent Map Context |
 | `wuyong-architecture` | 0.1.0 | 目标架构意图、Architecture Map、8 个按需 operation reference 与校验器 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.6.1 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter 和影响查询 |
+| `wuyong-code-map` | 1.7.0 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
 | `wuyong-business-map` | 1.4.1 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
 | `wuyong-business-knowledge` | 1.2.3 | 只读消费 Business Map，研究 proposal 通过 Candidate Pack v2 回流 admission |
 | `wuyong-workflow-runtime` | 3.6.0 | admission 后的持久化、恢复、并发与有界恢复 |
@@ -142,6 +147,7 @@ Skill 根目录 `.wuyong-third-party/archify` 选择经完整校验的运行来�
 ```text
 wuyong-task-wizard/internal-runtime/
   scope-lock/
+  agent-context/
   graph-ir/
   decision-graph/
   test-evidence/
@@ -150,11 +156,18 @@ wuyong-task-wizard/internal-runtime/
   verification/
 ```
 
+`agent-context/` 是 Direct Execution 可用的只读、stdout-only Map 切片 package：按当前
+task/assignment 和 token budget 从既有 Code Map、Business Map `CONTEXT.md`、Business Knowledge
+Review Pack 选择相关事实，报告 revision/digest、freshness、coverage、shown/total、truncation 与
+gaps。它不创建 task id、Map、`codex_context` 或 `codex_artifact`，不启动 BUILD/refresh/research，
+也不进入 Internal Module Registry。
+
 `graph-ir/` 是 Code Map 与 Business Map 共用、并由 Business Knowledge 直接复用的未注册内部 library：
 `unified_graph_ir.py` 是唯一实现，`unified-graph-ir-v1.schema.json` 固定机器合同。两个 Map 的
 domain adapter 通过 path-anchored loader 消费它；该目录不是 public Skill、Module 或 route，也没有
 手工维护的 deployed mirror。GraphChangeSet 支持稳定的跨 revision identity 和增量观察记录，并要求
-删除 node 时同时声明相关 edge 删除。
+删除 node 时同时声明相关 edge 删除。查询合同分别限制 node/edge/evidence/token，稳定报告
+shown/total、截断原因与 Honest Zero；context bundle 不得回填查询未选择的边或 raw evidence。
 
 `decision-graph/` 是 Graph IR 的 task-domain adapter（任务领域适配器）：`decision_graph.py` 拥有不可变工程 Decision
 记录、固定关系语义、完整性校验、双向因果查询、先例候选、影响分析和可重建投影，但不注册为
@@ -172,7 +185,7 @@ admission 合同，v1 仅用于历史读取或确定性归一化。Pack 先形�
 owned file set、before/after digest 与 publish progress 并发布 canonical state。`committed` 是不可重放写入的终态，
 staging 可清理；`admission/.writer-lock` 以本机进程证据保护 PROMOTE/MAINTAIN/PROJECT 写入。该目录不是 Workflow Runtime、
 public Skill、Internal Module、数据库或第二知识库；最终 Knowledge Page、Coverage 与 CONTEXT 都是从
-committed canonical snapshot 重建的 projection。公开 Skill 保持 6 个，Registered Internal Module 保持
+committed canonical snapshot 重建的 projection。公开 Skill 保持 7 个，Registered Internal Module 保持
 8 个。
 
 `foundation/` 1.3 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。

@@ -59,6 +59,42 @@ def assert_direct(problems: list[str], label: str, result: dict[str, Any]) -> No
         problems.append(f"{label}: removed cognitive modules leaked: {leaked}")
 
 
+def assert_agent_context_plan(
+    problems: list[str],
+    label: str,
+    result: dict[str, Any],
+    expected_sources: list[str],
+) -> None:
+    plan = result.get("agent_context_plan", {})
+    expect(problems, f"{label} context enabled", plan.get("enabled"), bool(expected_sources))
+    expect(problems, f"{label} context sources", plan.get("sources"), expected_sources)
+    expect(problems, f"{label} context persistence", plan.get("persistence"), "none")
+    expect(problems, f"{label} context output", plan.get("output"), "stdout-json")
+    expect(problems, f"{label} context build", plan.get("build"), False)
+    expect(problems, f"{label} context refresh", plan.get("refresh"), False)
+    expect(problems, f"{label} context research", plan.get("research"), False)
+    expect(problems, f"{label} context network", plan.get("network"), False)
+    expect(
+        problems,
+        f"{label} context consumer",
+        plan.get("consumer"),
+        "wizard-host-explicit-invocation",
+    )
+    expect(problems, f"{label} automatic consumer", plan.get("automatic_consumer"), False)
+    expect(
+        problems,
+        f"{label} helper binding",
+        plan.get("helper_binding_required"),
+        ["assignment_id", "agent_identity_ref", "selector_digest"],
+    )
+    expect(
+        problems,
+        f"{label} context budgets",
+        plan.get("budget_tokens"),
+        {"main": 1000, "helper": 500},
+    )
+
+
 def assert_discoverable_skills(
     problems: list[str],
     label: str,
@@ -167,6 +203,65 @@ def main() -> int:
         if hasattr(engine, retired_api):
             problems.append(f"opaque route admission API remains: {retired_api}")
     expect(problems, "bugfix write", bugfix.get("can_write_by_default"), True)
+    assert_agent_context_plan(problems, "bugfix", bugfix, ["code_map"])
+
+    architecture_context = engine.decide_route(
+        user_text="请对这个系统做架构评审，识别错误的模块边界。"
+    )
+    assert_agent_context_plan(
+        problems,
+        "architecture context",
+        architecture_context,
+        ["code_map", "business_map"],
+    )
+    knowledge_context = engine.decide_route(
+        user_text="按行业协议检查支付业务正确性"
+    )
+    assert_agent_context_plan(
+        problems,
+        "business knowledge context",
+        knowledge_context,
+        ["code_map", "business_map", "business_knowledge"],
+    )
+    trivial_context = engine.decide_route(user_text="修复 README 拼写")
+    assert_agent_context_plan(problems, "trivial context", trivial_context, [])
+    opted_out_context = engine.decide_route(
+        user_text="请直接修复这个 bug，不需要建立代码地图。"
+    )
+    assert_agent_context_plan(problems, "context opt-out", opted_out_context, [])
+    business_code_opt_out = engine.decide_route(
+        user_text="分析业务规则，不需要代码地图"
+    )
+    assert_agent_context_plan(
+        problems,
+        "business code-map opt-out",
+        business_code_opt_out,
+        ["business_map"],
+    )
+    architecture_business_opt_out = engine.decide_route(
+        user_text="评审模块边界，不需要业务地图"
+    )
+    assert_agent_context_plan(
+        problems,
+        "architecture business-map opt-out",
+        architecture_business_opt_out,
+        ["code_map"],
+    )
+    for label, text in (
+        ("git status unrelated", "查看 git status"),
+        ("file list unrelated", "列出文件"),
+        ("lint unrelated", "只运行 lint"),
+    ):
+        assert_agent_context_plan(problems, label, engine.decide_route(user_text=text), [])
+    compliance_substring = engine.decide_route(
+        user_text="检查这个业务流程是否符合规则"
+    )
+    assert_agent_context_plan(
+        problems,
+        "compliance substring does not select knowledge",
+        compliance_substring,
+        ["code_map", "business_map"],
+    )
 
     for label, text, expected in (
         (

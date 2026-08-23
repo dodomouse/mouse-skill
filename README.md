@@ -37,7 +37,7 @@ $wuyong-task-resume [<task_id>]
 | --- | --- | --- |
 | `wuyong-task-wizard` | `USER_ENTRY+MODEL_DISCOVERABLE` | 唯一公开任务入口 |
 | `wuyong-task-resume` | `USER_ENTRY` | 唯一公开的工程项目恢复别名 |
-| `wuyong-code-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 系统代码地图能力：建立跨层影响、前端源码拓扑、业务行为、架构依赖、测试候选和可追溯运行结果 |
+| `wuyong-code-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 系统代码地图能力：建立跨层影响、业务行为、架构依赖和测试候选，并提供有界查询、Honest Zero、增量影响与外部候选摄取 |
 | `wuyong-architecture` | `USER_ENTRY+MODEL_DISCOVERABLE` | 统一治理领域、上下文、模块、依赖、架构评审、文档、ADR 和渐进重构的 Architecture Intelligence cluster |
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理业务定义、外部资料采用、前端控件业务语义、手册与测试关系、点击路径、领域模型、知识图谱和验证缺口 |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料 |
@@ -73,7 +73,7 @@ Task Context 的 POSIX/Windows secure snapshot、resume selection 与 reconcilia
 
 ## 安装
 
-仓库根安装器从 `wuyong-skill-versions.md` 读取公开 Registry，安装登记的 6 个 Skill，并随 Wizard 安装经过完整性校验的 Archify 绘图引擎。Archify 位于实际 Skill 根的隐藏目录 `.wuyong-third-party/archify`，不计为新的公开 Skill；安装器同时清理明确 retired 的旧公开 facade：
+仓库根安装器从 `wuyong-skill-versions.md` 读取公开 Registry，安装登记的 7 个 Skill，并随 Wizard 安装经过完整性校验的 Archify 绘图引擎。Archify 位于实际 Skill 根的隐藏目录 `.wuyong-third-party/archify`，不计为新的公开 Skill；安装器同时清理明确 retired 的旧公开 facade：
 
 ```powershell
 pwsh -File install.ps1

@@ -6,6 +6,8 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -108,12 +110,33 @@ def main() -> int:
     if loop.get("runtime") != "wuyong-workflow-runtime":
         problems.append("loop alias did not select workflow runtime")
 
+    agent_context = subprocess.run(
+        [
+            sys.executable,
+            str(WIZARD / "internal-runtime" / "agent-context" / "selftest.py"),
+        ],
+        cwd=str(ROOT),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=60,
+    )
+    if agent_context.returncode != 0:
+        problems.append(
+            "Agent Map Context selftest failed: "
+            + (agent_context.stderr or agent_context.stdout)[-1000:]
+        )
+
     if problems:
         print("FAIL task-wizard-selftest")
         for problem in problems:
             print(f"- {problem}")
         return 1
-    print("PASS task-wizard-selftest: six responsibilities, Direct zero-load, legacy aliases")
+    print("PASS task-wizard-selftest: six responsibilities, Direct zero-load, Agent Map Context, legacy aliases")
     return 0
 
 

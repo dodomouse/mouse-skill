@@ -17,6 +17,24 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-22 — Code Review Graph adoption 与 Agent Map Context
+
+- 以固定上游 revision `2c6dae32643572ee528eb9b77dbcc17f58f3a8c9` 评审
+  `tirth8205/code-review-graph`，只吸收有界图查询、诚实空结果、增量依赖闭包和 provider-neutral
+  intake 思路；不复制/安装上游源码，不引入 Graph DB、embedding、GraphRAG 或新公开 Skill。
+- Code Map 1.7.0 在共享 Graph IR 上为 node/edge/evidence/token 分别设界，输出稳定
+  shown/total/truncation reason 与 Honest Zero；增量更新支持同 hash no-op、反向依赖闭包和显式
+  incident-edge 删除回执；partial 依赖覆盖保持 `dependency_edge_coverage_partial`，外部 provider
+  后续 revision 基于精确 base graph 生成可应用的 candidate/unverified delta。
+- Wizard 4.19.0 新增未注册、stdout-only 的 Agent Map Context runtime；按当前 task/assignment 从
+  已有 Code Map、Business Map `CONTEXT.md`、Business Knowledge Review Pack 裁剪低 token 上下文，
+  不创建 Task Context/artifact、Map，不触发刷新或联网研究。
+- 三张工程地图同步 runtime 拓扑、Direct 调用流与用户可见的上下文能力；三类 Map authority、
+  Managed Workflow、Verification Gate、7 个公开 Skill 与 8 个内部 Module 的边界保持不变。
+- macOS Skill self-test wrapper 在进入严格路径边界测试前把系统临时目录规范化为 real path，避免
+  `/var` 到 `/private/var` 的系统符号链接被测试 fixture 误认成不安全的间接路径。
+- 验证命令与结果见本任务最终报告；未创建 commit、分支或 PR。
+
 ## 2026-08-22 — Architecture Intelligence cluster
 
 - 新增一个根级公开/可安装 `wuyong-architecture`，内含 8 个仅按需加载的 operation reference；没有创建第二套 Wizard 生命周期或内部 Module。

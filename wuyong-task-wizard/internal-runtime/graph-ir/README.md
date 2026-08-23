@@ -30,6 +30,12 @@ digest and replay/conflict rules: the same ID and payload is a no-op, while the
 same ID with different content conflicts. Removing a node never hides an
 implicit cascade: every existing incident edge must be listed in `remove_edges`.
 
+`confirmed_absence` requires a structured query assurance receipt whose graph
+identity, revision, canonical digest, coverage/freshness checks, evidence
+digests and receipt digest all validate. The deprecated `assurance_verified`
+boolean is diagnostic-only and cannot authorize an absence claim; public CLI
+queries remain conservative because they cannot inject an assurance receipt.
+
 Installed adapters resolve this directory from the installed sibling
 `wuyong-task-wizard`; repository adapters use the same path anchored from their
 own file location. Missing or invalid canonical core is an explicit error, not

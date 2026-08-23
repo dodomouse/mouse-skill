@@ -42,8 +42,9 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 | `I08` | Task Init | 显式项目 initialize/refresh/validate | 当前初始化任务授权全部选定项目内产物；不授予未来无关写权限 |
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
 | `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers，以及 Managed Workflow 按需 Decision 因果追踪 | 不可路由、不对用户可见；旧 Decision Session 已删除，新图只记录关系且可重建 |
+| `I11` | Agent Map Context | 主 Agent/helper 按任务获得低 token 的实现、业务和外部知识切片 | 只读、临时、预算受控；不 BUILD/refresh/research，不替代三类 Map authority 或 Verification |
 
-其中 I01 和 I10 是非注册 package；I02–I09 对应 8 个注册内部 Module。
+其中 I01、I10 和 I11 是非注册 package；I02–I09 对应 8 个注册内部 Module。
 
 ## 关键用户场景
 
@@ -55,6 +56,11 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 touched-scope Code Map sync 和 material Business Map admission；无 material knowledge 是正常 no-op，显式
 full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
 workspace observation；普通本地任务用户交互仍为 0。
+
+当任务确需实现、业务语义或外部规则时，Wizard 为主 Agent 或具体 helper assignment 生成独立的
+Agent Map Context：Code Map 给当前实现，Business Map `CONTEXT.md` 给已发布业务事实，Business
+Knowledge Review Pack 给已有外部知识。切片包含来源身份、新鲜度、覆盖、预算与缺口，超预算稳定
+截断；它不广播完整主 Agent 上下文，也不把 missing/stale/partial/blind/truncated 误报为事实不存在。
 
 每次 Wizard 激活都必须采用 `opportunistic-safe-fanout` 并启用 multi-agent，不要求用户说出“中型任务”“跨模块”
 或“多 Agent”。Scope Kernel 后由强模型主动物化至少一个安全 helper；普通任务可从 implementation path、上下游依赖、tests、frontend/
@@ -238,6 +244,7 @@ Skill，也不进入 Mouse Skill 路由。
 | External Domain Knowledge | Business Knowledge | 行业规则、不变量、失败边界、验收、冲突、时态与 freshness |
 | Review Knowledge Pack | Business Knowledge | 按 Business Map entity 查询的业务正确性审查输入；由结构化事实层生成 |
 | Unified Graph Projection | 两个 domain adapter + 内部 Graph IR | 稳定 identity、时态关系与跨域查询；无任务完成权限 |
+| Agent Map Context | Wizard agent-context runtime | 按 task/assignment、token budget 裁剪的临时只读 projection；无持久化和事实所有权 |
 | Legacy Normalization | Wizard | telemetry-free alias 到 preference/modifier 的无状态转换 |
 
 ## 成功与失败边界

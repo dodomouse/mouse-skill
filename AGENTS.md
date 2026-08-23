@@ -59,6 +59,10 @@ Instruction Analysis → Risk/Authorization → Native Execution → Verificatio
 Direct Execution 不创建 task id、`codex_context`、`codex_artifact`、runtime ledger、worktree，
 不加载 Managed Workflow、Task Context、habit、correction 或 knowledge Module，也不例行启动
 reviewer。没有真实业务歧义或风险边界时保持 0 次额外确认；每项任务最多 10 次用户交互。
+当当前任务或 helper assignment 需要实现、业务或外部知识事实时，Wizard 可从项目已有 Code Map、
+Business Map `CONTEXT.md` 与 Business Knowledge Review Pack 生成只读、临时、预算受控的 Agent
+Map Context；它不是 Task Context，不创建/刷新 Map、不联网、不持久化。缺失、陈旧、部分覆盖、盲区
+和截断必须显式报告，不能把零命中冒充事实不存在；普通无关任务不加载这些 projection。
 每次 Wizard 激活都必须启用宿主原生 multi-agent：Main 在初始 Scope 后主动物化并立即请求至少
 一个安全 helper，trivial 任务也使用最小只读 helper。实际数量继续按 Host 容量、安全重叠、依赖
 和写冲突动态决定；整个 task tree 同时存活的 agent 总数最多 5 个，Main 计入，因此 helper/worker

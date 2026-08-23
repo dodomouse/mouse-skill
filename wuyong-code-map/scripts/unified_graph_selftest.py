@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ast
+from dataclasses import replace
 import importlib.util
 import json
 from pathlib import Path
@@ -38,6 +39,54 @@ def base_graph():
                 graph_kind="cross_domain", properties={"domain":"cross-domain"}, verification_status="candidate", confidence="medium", freshness="current", evidence_refs=(evidence_id,)),
     )
     return IR.GraphDocument("selftest-graph", namespace, "code", evidence=(evidence,), nodes=tuple(nodes), edges=edges)
+
+
+def bounded_graph():
+    namespace = "bounded"
+    evidence = tuple(
+        IR.Evidence(
+            IR.stable_evidence_id(namespace, f"file://item-{index}.py", f"item-{index}.py", "ast"),
+            "source_file", f"file://item-{index}.py", f"item-{index}.py",
+            source_digest="sha256:" + str(index) * 64, capture_method="ast",
+            extractor="selftest", extractor_version="1", summary=f"item {index}",
+        )
+        for index in range(4)
+    )
+    nodes = tuple(
+        IR.Node(
+            IR.stable_node_id(namespace, "function", f"item-{index}.py:run"), namespace, "function", f"run_{index}",
+            graph_kind="code", locator=f"item-{index}.py:1", properties={"canonical_key": f"item-{index}.py:run"},
+            verification_status="verified", confidence="high", freshness="current", evidence_refs=(evidence[index].id,),
+        )
+        for index in range(4)
+    )
+    edges = tuple(
+        IR.Edge(
+            IR.stable_edge_id(namespace, "calls", nodes[index].id, nodes[index + 1].id), namespace, "calls",
+            nodes[index].id, nodes[index + 1].id, graph_kind="code", verification_status="verified",
+            confidence="high", freshness="current", evidence_refs=(evidence[index + 1].id,),
+        )
+        for index in range(3)
+    )
+    return IR.GraphDocument("bounded-graph", namespace, "code", evidence=evidence, nodes=nodes, edges=edges)
+
+
+def query_assurance(graph):
+    receipt = {
+        "schema_version": IR.QUERY_ASSURANCE_SCHEMA_VERSION,
+        "graph_id": graph.graph_id,
+        "graph_revision": graph.revision,
+        "graph_digest": IR.graph_digest(graph),
+        "coverage_status": "full",
+        "graph_freshness": "current",
+        "blind_spots": [],
+        "checks": {
+            "coverage": {"status": "pass", "evidence_digest": "sha256:" + "c" * 64},
+            "freshness": {"status": "pass", "evidence_digest": "sha256:" + "f" * 64},
+        },
+    }
+    receipt["receipt_digest"] = IR.query_assurance_receipt_digest(receipt)
+    return {"coverage_status": "full", "graph_freshness": "current", "assurance_receipt": receipt}
 
 
 def test_core_contract() -> None:
@@ -189,6 +238,91 @@ def test_query_projection_storage() -> None:
     check(required <= set(metrics),"quality metric fields missing")
 
 
+def test_bounded_query_contract() -> None:
+    graph = bounded_graph(); index = IR.GraphIndex(graph); start = graph.nodes[0].id
+    assurance = query_assurance(graph)
+    node_cap = index.retrieve(IR.QuerySpec(start_ids=(start,), direction="downstream", max_depth=3, limit=2, **assurance))
+    check(node_cap.shown["nodes"] == 2 and node_cap.total["nodes"] == 4, "node shown/total contract failed")
+    check(node_cap.truncated and node_cap.result_status == "truncated" and "node_limit" in node_cap.truncation_reasons, "node cap not reported")
+    check(node_cap.budget["nodes"] == 2 and node_cap.shown["estimated_tokens"] > 0, "node/token budget receipt missing")
+    check(index.impact((start,), max_depth=1).result_status == "complete", "default non-empty query lost backward-compatible status")
+
+    edge_cap = index.retrieve(IR.QuerySpec(start_ids=(start,), direction="downstream", max_depth=3, limit=4, edge_limit=1, **assurance))
+    check(edge_cap.shown["edges"] == 1 and edge_cap.total["edges"] == 3, "edge shown/total contract failed")
+    check(edge_cap.truncation_reasons == ("edge_limit",), "edge truncation reason unstable")
+    bundle = IR.build_context_bundle(graph, edge_cap); IR.validate_projection(bundle["contract"], graph)
+    check({item["id"] for item in bundle["graph"]["edges"]} == set(edge_cap.edge_ids), "context bundle reintroduced omitted edges")
+    check({item["id"] for item in bundle["graph"]["evidence"]} == set(edge_cap.evidence_ids), "context bundle evidence is not exact")
+    check(bundle["shown"] == dict(edge_cap.shown) and bundle["total"] == dict(edge_cap.total), "context bundle dropped query counts")
+
+    evidence_cap = index.retrieve(IR.QuerySpec(start_ids=(start,), direction="downstream", max_depth=3, limit=4, evidence_limit=2, **assurance))
+    check(evidence_cap.shown["evidence"] == 2 and evidence_cap.total["evidence"] == 4, "evidence cap failed")
+    check("evidence_limit" in evidence_cap.truncation_reasons, "evidence truncation reason missing")
+    token_cap = index.retrieve(IR.QuerySpec(start_ids=(start,), direction="downstream", max_depth=3, limit=4, token_budget=1, **assurance))
+    check(token_cap.shown["estimated_tokens"] <= 1 and token_cap.result_status == "truncated", "token cap failed")
+    check("token_budget" in token_cap.truncation_reasons, "token truncation reason missing")
+    history_graph = replace(
+        graph,
+        applied_changesets={f"changeset-{item:04d}": "sha256:" + "a" * 64 for item in range(2000)},
+    )
+    tiny_result = IR.GraphIndex(history_graph).retrieve(IR.QuerySpec(
+        start_ids=(start,), direction="downstream", max_depth=3, limit=4,
+        token_budget=1, **assurance,
+    ))
+    tiny_bundle = IR.build_context_bundle(history_graph, tiny_result)
+    tiny_receipt = tiny_bundle["bundle_budget_receipt"]
+    check(tiny_bundle["graph"]["applied_changesets"] == {}, "context bundle leaked full changeset history")
+    check(tiny_receipt["source_applied_changesets_total"] == 2000 and tiny_receipt["source_applied_changesets_shown"] == 0, "changeset omission receipt is incomplete")
+    check(tiny_receipt["bundle_estimated_tokens"] < 1000, "tiny item budget produced an unbounded context envelope")
+    check(tiny_receipt["bundle_within_declared_item_token_budget"] is False, "bundle receipt hid mandatory envelope cost")
+    check(edge_cap.to_dict() == index.retrieve(IR.QuerySpec(start_ids=(start,), direction="downstream", max_depth=3, limit=4, edge_limit=1, **assurance)).to_dict(), "bounded result is nondeterministic")
+
+    missing = index.retrieve(IR.QuerySpec(start_ids=("missing",), **assurance))
+    check(missing.result_status == "not_indexed" and missing.diagnostics["missing_start_ids"] == ["missing"], "unknown start was silent")
+    stale_value = graph.nodes[0].to_dict(); stale_value.update(freshness="stale")
+    stale_graph = IR.GraphDocument(graph.graph_id, graph.namespace, graph.graph_kind, evidence=graph.evidence,
+        nodes=(IR.Node.from_dict(stale_value), *graph.nodes[1:]), edges=graph.edges)
+    stale = IR.GraphIndex(stale_graph).retrieve(IR.QuerySpec(start_ids=(start,), **assurance))
+    check(stale.result_status == "stale" and stale.diagnostics["stale_start_ids"] == [start], "stale start was silent")
+    blind = index.retrieve(IR.QuerySpec(text="does-not-exist", blind_spots=("dynamic_dispatch",), **assurance))
+    check(blind.result_status == "blind_spot" and blind.diagnostics["blind_spots"] == ["dynamic_dispatch"], "blind spot empty result misreported")
+    absent = index.retrieve(IR.QuerySpec(text="does-not-exist", **assurance))
+    check(absent.result_status == "confirmed_absence" and not absent.truncated, "confirmed absence assurance failed")
+    forged_boolean = index.retrieve(IR.QuerySpec(
+        text="does-not-exist", coverage_status="full", graph_freshness="current", assurance_verified=True,
+    ))
+    check(forged_boolean.result_status == "not_indexed", "bare assurance boolean forged confirmed_absence")
+    check(forged_boolean.diagnostics["legacy_assurance_claim_ignored"] is True, "ignored legacy assurance was not diagnosed")
+    tampered_receipt = dict(assurance["assurance_receipt"])
+    tampered_receipt["graph_digest"] = "sha256:" + "0" * 64
+    tampered = index.retrieve(IR.QuerySpec(
+        text="does-not-exist", coverage_status="full", graph_freshness="current", assurance_receipt=tampered_receipt,
+    ))
+    check(tampered.result_status == "not_indexed" and tampered.diagnostics["assurance_status"] == "invalid", "tampered assurance receipt was accepted")
+
+    adapter = query_graph(graph, "impact", node_ids=(start,), max_depth=3, limit=4, edge_limit=1, **assurance)
+    check(adapter["shown"]["edges"] == 1 and adapter["result_status"] == "truncated", "adapter omitted bounded contract")
+    with tempfile.TemporaryDirectory() as directory:
+        graph_path = Path(directory) / "bounded.json"; graph_path.write_text(json.dumps(graph.to_dict()), encoding="utf-8")
+        completed = subprocess.run([
+            sys.executable, str(ROOT / "wuyong-code-map/scripts/unified_graph_adapter.py"), "query",
+            "--input", str(graph_path), "--query", "impact", "--node-id", start,
+            "--max-depth", "3", "--limit", "4", "--edge-limit", "1",
+            "--coverage-status", "full", "--graph-freshness", "current",
+        ], capture_output=True, text=True, timeout=30)
+        cli = json.loads(completed.stdout) if completed.returncode == 0 else {}
+        check(completed.returncode == 0 and cli.get("shown", {}).get("edges") == 1, f"adapter CLI bounds failed: {completed.stderr}")
+        empty_completed = subprocess.run([
+            sys.executable, str(ROOT / "wuyong-code-map/scripts/unified_graph_adapter.py"), "query",
+            "--input", str(graph_path), "--query", "search", "--text", "does-not-exist",
+            "--coverage-status", "full", "--graph-freshness", "current",
+        ], capture_output=True, text=True, timeout=30)
+        empty_cli = json.loads(empty_completed.stdout) if empty_completed.returncode == 0 else {}
+        check(empty_completed.returncode == 0, f"negative assurance CLI failed: {empty_completed.stderr}")
+        check(empty_cli.get("result_status") == "not_indexed", "CLI forged confirmed_absence from bare strings")
+        check(empty_cli.get("diagnostics", {}).get("assurance_verified") is False, "CLI assurance diagnostics are dishonest")
+
+
 def test_legacy_adapter() -> None:
     legacy={"说明":"fixture","top_custom":{"kept":True},"证据":[{"编号":"ev:1","类型":"source","来源":"a.py","摘要":"x","custom":"kept"}],
             "节点":[{"编号":"n:1","类型":"函数","名称":"run","置信度":"已验证","证据编号":"ev:1","custom_node":7},
@@ -265,7 +399,7 @@ def test_architecture_boundaries() -> None:
 
 
 def main() -> int:
-    tests=(test_core_contract,test_changesets,test_query_projection_storage,test_legacy_adapter,test_ast_and_fallback,test_architecture_boundaries)
+    tests=(test_core_contract,test_changesets,test_query_projection_storage,test_bounded_query_contract,test_legacy_adapter,test_ast_and_fallback,test_architecture_boundaries)
     for test in tests: test()
     print(json.dumps({"status":"pass","tests":len(tests),"schema_version":IR.SCHEMA_VERSION},sort_keys=True)); return 0
 

@@ -161,14 +161,28 @@ def main() -> int:
         )
     )
     bridge_query = ir.GraphIndex(graph).cross_domain(login_sources, max_depth=1)
+    bridge_nodes = [node for node in graph.nodes if node.id in bridge_query.node_ids]
     bridge_edges = [edge for edge in graph.edges if edge.id in bridge_query.edge_ids]
     _assert(len(bridge_edges) == 6, "cross_domain query did not return the six Login bridges")
     _assert({edge.type for edge in bridge_edges} == required,
             "cross_domain query returned the wrong relation types")
+    bridge_edge_evidence = {ref for edge in bridge_edges for ref in edge.evidence_refs}
+    complete_fact_evidence = bridge_edge_evidence | {
+        ref for node in bridge_nodes for ref in node.evidence_refs
+    }
     _assert(
-        set(bridge_query.evidence_ids)
-        == {ref for edge in bridge_edges for ref in edge.evidence_refs},
-        "cross_domain query did not preserve the complete bridge evidence closure",
+        bridge_edge_evidence <= set(bridge_query.evidence_ids),
+        "cross_domain query lost bridge-edge evidence compatibility",
+    )
+    _assert(
+        set(bridge_query.evidence_ids) == complete_fact_evidence,
+        "cross_domain query did not preserve the complete node+edge evidence closure",
+    )
+    bridge_bundle = ir.build_context_bundle(graph, bridge_query)
+    ir.validate_projection(bridge_bundle["contract"], graph)
+    _assert(
+        {item["id"] for item in bridge_bundle["graph"]["evidence"]} == complete_fact_evidence,
+        "cross_domain result could not materialize a complete context bundle",
     )
     _assert(
         all(

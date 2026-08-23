@@ -1,10 +1,23 @@
 # Task Context 与 Artifact Provenance
 
-本文只描述当前持久化边界，不定义新的路由或生命周期。
+本文描述持久化 Task Context 与临时 Agent Map Context 的边界，不定义新的任务生命周期。
 
 普通 Direct Execution 不加载 Task Context，不创建 task id、`codex_context` 或
-`codex_artifact`。只有 Managed Workflow admission、项目恢复或用户明确要求持久化证据时，
-才启用以下能力。
+`codex_artifact`。Direct Execution 可按当前 task/assignment 从项目已有 Code Map、Business Map
+轻量 `CONTEXT.md` 与 Business Knowledge Review Pack 读取预算受控的 Agent Map Context；它只在
+内存和 stdout 存在，不创建、刷新或持久化任何 Map。只有 Managed Workflow admission、项目恢复
+或用户明确要求持久化证据时，才启用以下存储能力。
+
+## Agent Map Context
+
+- canonical 实现：`wuyong-task-wizard/internal-runtime/agent-context/`；它是不注册的只读 package。
+- 每个 source 绑定 authority、revision/digest、freshness、coverage、query bounds、shown/total、
+  truncation reasons 和 gaps；确定性排序后按调用方 token budget 裁剪。
+- Code Map、Business Map、Business Knowledge 各自保留事实所有权；Map Context 只是
+  non-authoritative projection，不拥有任务完成权限。
+- missing/stale/partial/blind/truncated 不能解释为事实不存在；Business Knowledge 只消费已有本地
+  Review Pack，不启动 research、BUILD、render、refresh 或网络访问。
+- raw evidence、完整 properties、完整 claim/source registry 与 HTML 站点不进入切片。
 
 ## 存储边界
 
@@ -24,6 +37,7 @@ Raw evidence 不得复制进 Markdown context。Context 只保存摘要、完整
 - Task Context：`wuyong-task-wizard/internal-modules/wuyong-task-context/`
 - Artifact 与 provenance：`wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/`
 - Workflow snapshot binding：`wuyong-workflow-runtime/`
+- Agent Map Context：`wuyong-task-wizard/internal-runtime/agent-context/`
 
 Artifact Provenance 维护 evidence manifest、claim-evidence map、source links、secret redaction、
 artifact integrity、residual risk，以及 `verified|assumption|not_knowledge` 分类。稳定知识默认只形成

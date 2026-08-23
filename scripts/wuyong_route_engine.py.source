@@ -22,6 +22,27 @@ MAX_CONCURRENT_AGENTS = 5
 MAIN_AGENT_SLOTS = 1
 MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
 MINIMUM_WIZARD_HELPERS = 1
+AGENT_CONTEXT_ENTRYPOINT = (
+    "wuyong-task-wizard/internal-runtime/agent-context/agent_context.py"
+)
+AGENT_CONTEXT_MAIN_MAX_TOKENS = 1000
+AGENT_CONTEXT_HELPER_MAX_TOKENS = 500
+AGENT_CONTEXT_BUSINESS_TERMS = (
+    "business rule", "business workflow", "business behavior", "domain model",
+    "business semantics", "业务规则", "业务流程", "业务行为", "业务语义",
+    "领域模型", "领域对象", "用户行为",
+)
+AGENT_CONTEXT_IMPLEMENTATION_TERMS = (
+    "bug", "fix", "implement", "refactor", "source code", "codebase",
+    "function", "class", "api", "module dependency", "call graph",
+    "修复", "实现", "重构", "源码", "代码库", "函数", "类", "接口",
+    "模块依赖", "调用关系",
+)
+AGENT_CONTEXT_KNOWLEDGE_TERMS = (
+    "standard", "protocol", "regulation", "compliance", "industry rule",
+    "interoperability", "business correctness", "标准", "协议", "法规",
+    "合规要求", "合规检查", "合规性", "行业规则", "互操作", "业务正确性",
+)
 DECISION_POLICY = {
     "ordinary_engineering_question": "model_decides",
     "genuine_business_ambiguity": "ask_user",
@@ -588,7 +609,7 @@ HARD_REAL_PARALLEL_TERMS = (
 TRIVIAL_TASK_PATTERNS = (
     re.compile(
         r"^\s*(?:请)?(?:修改|修复|更正)\s*[`'\"]?(?:README(?:\.md)?|文档)[`'\"]?"
-        r"\s*(?:中|里|里的|内)?\s*(?:的)?\s*(?:一个|1\s*个)?\s*(?:错别字|拼写错误|typo)"
+        r"\s*(?:中|里|里的|内)?\s*(?:的)?\s*(?:一个|1\s*个)?\s*(?:错别字|拼写(?:错误)?|typo)"
         r"\s*[。.!]?\s*$",
         re.IGNORECASE,
     ),
@@ -600,6 +621,7 @@ TRIVIAL_TASK_PATTERNS = (
     re.compile(r"^\s*(?:请)?(?:修改单个配置值|简单配置值修改)\s*[。.!]?\s*$", re.IGNORECASE),
     re.compile(r"^\s*(?:请)?(?:机械(?:式)?\s*rename|mechanical\s+rename)\s*[。.!]?\s*$", re.IGNORECASE),
     re.compile(r"^\s*(?:please\s+)?(?:fix|correct|change).{0,12}README.{0,12}(?:one\s+)?typo\s*[.!]?\s*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:请)?(?:格式化|format)\s+(?:README(?:\.md)?|单个文件|one\s+file)\s*[。.!]?\s*$", re.IGNORECASE),
 )
 LEGACY_PROVIDER_TERMS = (
     f"使用 {RETIRED_PROVIDER_WORD}",
@@ -896,6 +918,101 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
     ):
         selected.append("wuyong-business-knowledge")
     return selected
+
+
+def _agent_context_plan(
+    primary: str | None,
+    text: str,
+    task_intent: str | None,
+) -> dict[str, Any]:
+    """Select bounded existing Map projections without admitting a lifecycle."""
+    joined = " ".join(part for part in (text, task_intent or "") if part)
+    explicit_sources: list[str] = []
+    if EXPLICIT_CODE_MAP_RE.search(joined):
+        explicit_sources.append("code_map")
+    if EXPLICIT_BUSINESS_MAP_RE.search(joined):
+        explicit_sources.append("business_map")
+    if EXPLICIT_BUSINESS_KNOWLEDGE_RE.search(joined):
+        explicit_sources.append("business_knowledge")
+
+    selection_mode = "explicit" if explicit_sources else "auto"
+    sources = list(explicit_sources)
+    if not sources and primary and not _is_high_confidence_trivial(joined):
+        discoverable = set(_domain_discoverable_skills(text, task_intent))
+        if "wuyong-architecture" in discoverable:
+            if not CODE_MAP_NEGATIVE_RE.search(joined):
+                sources.append("code_map")
+            if not BUSINESS_MAP_NEGATIVE_RE.search(joined):
+                sources.append("business_map")
+        else:
+            if (
+                (
+                    primary in {"bugfix", "code-analysis", "takeover"}
+                    or _contains_any(joined, AGENT_CONTEXT_IMPLEMENTATION_TERMS)
+                )
+                and not CODE_MAP_NEGATIVE_RE.search(joined)
+            ):
+                sources.append("code_map")
+            if (
+                "wuyong-code-map" in discoverable
+                and not CODE_MAP_NEGATIVE_RE.search(joined)
+            ):
+                sources.append("code_map")
+            if (
+                "wuyong-business-map" in discoverable
+                and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
+            ):
+                sources.append("business_map")
+            if (
+                "wuyong-business-knowledge" in discoverable
+                and not BUSINESS_KNOWLEDGE_NEGATIVE_RE.search(joined)
+                and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
+            ):
+                sources.extend(("business_map", "business_knowledge"))
+        if (
+            _contains_any(joined, AGENT_CONTEXT_BUSINESS_TERMS)
+            and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
+        ):
+            if not CODE_MAP_NEGATIVE_RE.search(joined):
+                sources.append("code_map")
+            sources.append("business_map")
+        if (
+            _contains_any(joined, AGENT_CONTEXT_KNOWLEDGE_TERMS)
+            and not BUSINESS_KNOWLEDGE_NEGATIVE_RE.search(joined)
+            and not BUSINESS_MAP_NEGATIVE_RE.search(joined)
+        ):
+            if not CODE_MAP_NEGATIVE_RE.search(joined):
+                sources.append("code_map")
+            sources.extend(("business_map", "business_knowledge"))
+    sources = [
+        item
+        for item in ("code_map", "business_map", "business_knowledge")
+        if item in set(sources)
+    ]
+    return {
+        "enabled": bool(sources),
+        "mode": "task-scoped-read-only",
+        "selection_mode": selection_mode,
+        "sources": sources,
+        "entrypoint": AGENT_CONTEXT_ENTRYPOINT,
+        "budget_tokens": {
+            "main": AGENT_CONTEXT_MAIN_MAX_TOKENS,
+            "helper": AGENT_CONTEXT_HELPER_MAX_TOKENS,
+        },
+        "output": "stdout-json",
+        "persistence": "none",
+        "build": False,
+        "refresh": False,
+        "research": False,
+        "network": False,
+        "consumer": "wizard-host-explicit-invocation",
+        "automatic_consumer": False,
+        "helper_binding_required": [
+            "assignment_id",
+            "agent_identity_ref",
+            "selector_digest",
+        ],
+    }
 
 
 def _force_push_requested(text: str) -> bool:
@@ -1338,6 +1455,11 @@ def _route_result(
             if primary == "project-init"
             else _domain_discoverable_skills(user_text, task_intent)
         ),
+        "agent_context_plan": _agent_context_plan(
+            primary,
+            user_text,
+            task_intent,
+        ),
         "execution_mode": "managed-workflow" if managed else "direct-execution",
         "workflow_control_required": managed,
         "task_persistence_required": managed,
@@ -1519,6 +1641,11 @@ def decide_route(
             "primary_route_id": "",
             "required_route_skills": [],
             "optional_modules": [],
+            "agent_context_plan": _agent_context_plan(
+                None,
+                user_text,
+                task_intent,
+            ),
             "execution_mode": "direct-execution",
             "workflow_control_required": False,
             "task_persistence_required": False,
@@ -1553,6 +1680,11 @@ def decide_route(
             return {
                 "status": "invalid",
                 "primary_route_id": primary,
+                "agent_context_plan": _agent_context_plan(
+                    primary,
+                    user_text,
+                    task_intent,
+                ),
                 **_decision_metadata(current_user_interactions),
                 **MODEL_METADATA,
             }

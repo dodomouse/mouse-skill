@@ -23,7 +23,9 @@ VERIFICATION_STATUSES = frozenset({"verified", "candidate", "unverified", "contr
 CONFIDENCE_LEVELS = frozenset({"high", "medium", "low"})
 FRESHNESS_LEVELS = frozenset({"current", "stale", "unknown"})
 GRAPH_KINDS = frozenset({"code", "business", "cross_domain", "task"})
+QUERY_ASSURANCE_SCHEMA_VERSION = "wuyong-graph-ir.query-assurance/v1"
 _ID_SAFE = re.compile(r"[^a-z0-9._-]+")
+_SHA256_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 def _mapping(value: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -377,6 +379,75 @@ def graph_digest(graph: GraphDocument | Mapping[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(_canonical_json(document.to_dict()).encode()).hexdigest()
 
 
+def query_assurance_receipt_digest(receipt: Mapping[str, Any]) -> str:
+    material = {str(key): value for key, value in receipt.items() if str(key) != "receipt_digest"}
+    return "sha256:" + hashlib.sha256(_canonical_json(material).encode()).hexdigest()
+
+
+def validate_query_assurance_receipt(
+    graph: GraphDocument | Mapping[str, Any],
+    receipt: Mapping[str, Any] | None,
+    *,
+    coverage_status: str,
+    graph_freshness: str,
+    blind_spots: Iterable[str] = (),
+) -> tuple[str, ...]:
+    """Validate a graph-bound machine receipt for confirmed-absence queries."""
+    if not isinstance(receipt, Mapping) or not receipt:
+        return ("receipt_missing",)
+    required = {
+        "schema_version", "graph_id", "graph_revision", "graph_digest",
+        "coverage_status", "graph_freshness", "blind_spots", "checks", "receipt_digest",
+    }
+    actual = {str(key) for key in receipt}
+    problems: list[str] = []
+    if required - actual:
+        problems.append("missing_fields:" + ",".join(sorted(required - actual)))
+    if actual - required:
+        problems.append("unknown_fields:" + ",".join(sorted(actual - required)))
+    document = graph if isinstance(graph, GraphDocument) else GraphDocument.from_dict(graph)
+    if receipt.get("schema_version") != QUERY_ASSURANCE_SCHEMA_VERSION:
+        problems.append("schema_version")
+    if receipt.get("graph_id") != document.graph_id:
+        problems.append("graph_id")
+    revision = receipt.get("graph_revision")
+    if isinstance(revision, bool) or not isinstance(revision, int) or revision != document.revision:
+        problems.append("graph_revision")
+    if receipt.get("graph_digest") != graph_digest(document):
+        problems.append("graph_digest")
+    if receipt.get("coverage_status") != coverage_status or coverage_status != "full":
+        problems.append("coverage_status")
+    if receipt.get("graph_freshness") != graph_freshness or graph_freshness != "current":
+        problems.append("graph_freshness")
+    receipt_blind_spots = receipt.get("blind_spots")
+    expected_blind_spots = sorted(set(str(item) for item in blind_spots))
+    if (
+        not isinstance(receipt_blind_spots, list)
+        or any(not isinstance(item, str) or not item for item in receipt_blind_spots)
+        or receipt_blind_spots != expected_blind_spots
+        or receipt_blind_spots
+    ):
+        problems.append("blind_spots")
+    checks = receipt.get("checks")
+    if not isinstance(checks, Mapping) or set(checks) != {"coverage", "freshness"}:
+        problems.append("checks")
+    else:
+        for check_name in ("coverage", "freshness"):
+            check = checks.get(check_name)
+            if not isinstance(check, Mapping) or set(check) != {"status", "evidence_digest"}:
+                problems.append(f"checks.{check_name}")
+                continue
+            if check.get("status") != "pass":
+                problems.append(f"checks.{check_name}.status")
+            evidence_digest = check.get("evidence_digest")
+            if not isinstance(evidence_digest, str) or _SHA256_DIGEST.fullmatch(evidence_digest) is None:
+                problems.append(f"checks.{check_name}.evidence_digest")
+    receipt_digest = receipt.get("receipt_digest")
+    if not isinstance(receipt_digest, str) or receipt_digest != query_assurance_receipt_digest(receipt):
+        problems.append("receipt_digest")
+    return tuple(sorted(set(problems)))
+
+
 @dataclass(frozen=True)
 class GraphChangeSet:
     changeset_id: str
@@ -575,6 +646,16 @@ class QuerySpec:
     limit: int = 100
     as_of: str = ""
     include_inactive: bool = False
+    edge_limit: int = 0
+    evidence_limit: int = 0
+    token_budget: int = 0
+    coverage_status: str = "unknown"
+    graph_freshness: str = "unknown"
+    blind_spots: tuple[str, ...] = ()
+    assurance_receipt: Mapping[str, Any] = field(default_factory=dict)
+    # Deprecated compatibility input.  A bare boolean never authorizes
+    # confirmed_absence; diagnostics expose whether a validated receipt did.
+    assurance_verified: bool = False
 
 
 @dataclass(frozen=True)
@@ -583,6 +664,27 @@ class QueryResult:
     edge_ids: tuple[str, ...]
     evidence_ids: tuple[str, ...]
     truncated: bool = False
+    shown: Mapping[str, int] = field(default_factory=dict)
+    total: Mapping[str, int] = field(default_factory=dict)
+    budget: Mapping[str, int] = field(default_factory=dict)
+    truncation_reasons: tuple[str, ...] = ()
+    result_status: str = ""
+    diagnostics: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        counts = {"nodes": len(self.node_ids), "edges": len(self.edge_ids), "evidence": len(self.evidence_ids)}
+        if not self.shown: object.__setattr__(self, "shown", counts)
+        if not self.total: object.__setattr__(self, "total", counts)
+        if not self.result_status:
+            object.__setattr__(self, "result_status", "complete" if self.node_ids or self.edge_ids or self.evidence_ids else "not_indexed")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "node_ids": list(self.node_ids), "edge_ids": list(self.edge_ids), "evidence_ids": list(self.evidence_ids),
+            "shown": dict(self.shown), "total": dict(self.total), "budget": dict(self.budget),
+            "truncated": self.truncated, "truncation_reasons": list(self.truncation_reasons),
+            "result_status": self.result_status, "diagnostics": dict(self.diagnostics),
+        }
 
 
 class Retriever(Protocol):
@@ -602,16 +704,139 @@ class GraphIndex:
 
     def get_node(self, node_id: str) -> Node | None: return self.nodes.get(node_id)
 
+    @staticmethod
+    def _estimated_tokens(value: Mapping[str, Any]) -> int:
+        # Deterministic comparison estimate, not a tokenizer oracle.  The
+        # surrounding projection envelope is intentionally excluded.
+        return max(1, (len(_canonical_json(value)) + 3) // 4)
+
+    def _bounded_result(
+        self,
+        node_ids: Iterable[str],
+        edge_ids: Iterable[str],
+        spec: QuerySpec,
+        *,
+        missing_start_ids: Iterable[str] = (),
+        stale_start_ids: Iterable[str] = (),
+        inactive_match_count: int = 0,
+    ) -> QueryResult:
+        requested = tuple(dict.fromkeys(str(item) for item in spec.start_ids))
+        requested_rank = {item: index for index, item in enumerate(requested)}
+        all_nodes = sorted(
+            set(node_ids) & set(self.nodes),
+            key=lambda item: (0, requested_rank[item]) if item in requested_rank else (1, item),
+        )
+        all_node_set = set(all_nodes)
+        all_edges = sorted(
+            edge_id for edge_id in set(edge_ids) & set(self.edges)
+            if self.edges[edge_id].source_id in all_node_set and self.edges[edge_id].target_id in all_node_set
+        )
+        all_evidence = sorted(
+            {ref for node_id in all_nodes for ref in self.nodes[node_id].evidence_refs}
+            | {ref for edge_id in all_edges for ref in self.edges[edge_id].evidence_refs}
+        )
+        evidence_by_id = {item.id: item for item in self.graph.evidence}
+        shown_nodes: list[str] = []
+        shown_edges: list[str] = []
+        shown_evidence: set[str] = set()
+        estimated_tokens = 0
+        reasons: set[str] = set()
+
+        def fits(item: Node | Edge) -> bool:
+            nonlocal estimated_tokens
+            new_refs = sorted(set(item.evidence_refs) - shown_evidence)
+            if spec.evidence_limit and len(shown_evidence) + len(new_refs) > spec.evidence_limit:
+                reasons.add("evidence_limit")
+                return False
+            added_tokens = self._estimated_tokens(item.to_dict())
+            added_tokens += sum(self._estimated_tokens(evidence_by_id[ref].to_dict()) for ref in new_refs if ref in evidence_by_id)
+            if spec.token_budget and estimated_tokens + added_tokens > spec.token_budget:
+                reasons.add("token_budget")
+                return False
+            shown_evidence.update(new_refs)
+            estimated_tokens += added_tokens
+            return True
+
+        for node_id in all_nodes:
+            if len(shown_nodes) >= spec.limit:
+                reasons.add("node_limit")
+                continue
+            if fits(self.nodes[node_id]): shown_nodes.append(node_id)
+        allowed = set(shown_nodes)
+        eligible_edges = [edge_id for edge_id in all_edges if self.edges[edge_id].source_id in allowed and self.edges[edge_id].target_id in allowed]
+        for edge_id in eligible_edges:
+            if spec.edge_limit and len(shown_edges) >= spec.edge_limit:
+                reasons.add("edge_limit")
+                continue
+            if fits(self.edges[edge_id]): shown_edges.append(edge_id)
+
+        missing = tuple(sorted(set(str(item) for item in missing_start_ids)))
+        stale = tuple(sorted(set(str(item) for item in stale_start_ids)))
+        truncated = bool(reasons)
+        assurance_problems = validate_query_assurance_receipt(
+            self.graph,
+            spec.assurance_receipt,
+            coverage_status=spec.coverage_status,
+            graph_freshness=spec.graph_freshness,
+            blind_spots=spec.blind_spots,
+        )
+        assurance_valid = not assurance_problems
+        if truncated:
+            status = "truncated"
+        elif missing:
+            status = "not_indexed"
+        elif stale or spec.graph_freshness == "stale":
+            status = "stale"
+        elif shown_nodes or shown_edges:
+            status = "complete"
+        elif inactive_match_count:
+            status = "stale"
+        elif spec.blind_spots:
+            status = "blind_spot"
+        elif not assurance_valid:
+            status = "not_indexed"
+        elif spec.coverage_status != "full" or spec.graph_freshness != "current":
+            status = "not_indexed"
+        elif not shown_nodes and not shown_edges:
+            status = "confirmed_absence"
+        else: status = "complete"
+        shown = {"nodes": len(shown_nodes), "edges": len(shown_edges), "evidence": len(shown_evidence), "estimated_tokens": estimated_tokens}
+        total = {"nodes": len(all_nodes), "edges": len(all_edges), "evidence": len(all_evidence)}
+        budget = {
+            "nodes": spec.limit, "edges": spec.edge_limit, "evidence": spec.evidence_limit,
+            "estimated_tokens": spec.token_budget, "token_estimate_divisor": 4,
+        }
+        diagnostics = {
+            "missing_start_ids": list(missing), "stale_start_ids": list(stale),
+            "inactive_match_count": inactive_match_count, "coverage_status": spec.coverage_status,
+            "graph_freshness": spec.graph_freshness, "blind_spots": list(spec.blind_spots),
+            "assurance_verified": assurance_valid,
+            "assurance_status": "pass" if assurance_valid else ("missing" if assurance_problems == ("receipt_missing",) else "invalid"),
+            "assurance_problems": list(assurance_problems),
+            "legacy_assurance_claim_ignored": bool(spec.assurance_verified and not assurance_valid),
+        }
+        return QueryResult(
+            tuple(shown_nodes), tuple(shown_edges), tuple(sorted(shown_evidence)), truncated,
+            shown, total, budget, tuple(sorted(reasons)), status, diagnostics,
+        )
+
     def retrieve(self, spec: QuerySpec) -> QueryResult:
         if spec.direction not in {"upstream", "downstream", "both"}: raise ValueError("invalid direction")
-        if spec.max_depth < 0 or spec.limit < 1: raise ValueError("invalid bounds")
+        if spec.max_depth < 0 or spec.limit < 1 or spec.edge_limit < 0 or spec.evidence_limit < 0 or spec.token_budget < 0: raise ValueError("invalid bounds")
+        if spec.coverage_status not in {"full", "partial", "unknown"}: raise ValueError("invalid coverage_status")
+        if spec.graph_freshness not in FRESHNESS_LEVELS: raise ValueError("invalid graph_freshness")
         needle = unicodedata.normalize("NFC", spec.text).casefold().strip(); types = set(spec.types); edge_types = set(spec.edge_types)
-        def matches(node: Node) -> bool:
+        def matches(node: Node, *, active_only: bool = True) -> bool:
             if types and node.type not in types: return False
-            if not spec.include_inactive and not _active(node, spec.as_of): return False
+            if active_only and not spec.include_inactive and not _active(node, spec.as_of): return False
             return not needle or needle in _canonical_json({"label": node.label, "aliases": node.aliases, "locator": node.locator, "properties": node.properties}).casefold()
-        selected = {x for x in spec.start_ids if x in self.nodes}
-        if not spec.start_ids: selected.update(x.id for x in self.graph.nodes if matches(x))
+        missing_start_ids = {x for x in spec.start_ids if x not in self.nodes}
+        stale_start_ids = {x for x in spec.start_ids if x in self.nodes and not spec.include_inactive and not _active(self.nodes[x], spec.as_of)}
+        selected = {x for x in spec.start_ids if x in self.nodes and x not in stale_start_ids}
+        inactive_match_count = 0
+        if not spec.start_ids:
+            selected.update(x.id for x in self.graph.nodes if matches(x))
+            inactive_match_count = sum(matches(x, active_only=False) and not matches(x) for x in self.graph.nodes)
         frontier = sorted(selected); selected_edges: set[str] = set()
         for _ in range(spec.max_depth):
             following: set[str] = set()
@@ -622,14 +847,15 @@ class GraphIndex:
                 for edge, target in sorted(pairs, key=lambda x: (x[0].id, x[1])):
                     if edge_types and edge.type not in edge_types: continue
                     if not spec.include_inactive and not _active(edge, spec.as_of): continue
+                    if not spec.include_inactive and target in self.nodes and not _active(self.nodes[target], spec.as_of): continue
                     selected_edges.add(edge.id)
                     if target not in selected: following.add(target)
             selected.update(following); frontier = sorted(following)
             if not frontier: break
-        ordered_nodes = sorted(selected); truncated = len(ordered_nodes) > spec.limit; ordered_nodes = ordered_nodes[:spec.limit]
-        allowed = set(ordered_nodes); ordered_edges = sorted(x for x in selected_edges if self.edges[x].source_id in allowed and self.edges[x].target_id in allowed)
-        evidence = sorted({ref for node_id in ordered_nodes for ref in self.nodes[node_id].evidence_refs} | {ref for edge_id in ordered_edges for ref in self.edges[edge_id].evidence_refs})
-        return QueryResult(tuple(ordered_nodes), tuple(ordered_edges), tuple(evidence), truncated)
+        return self._bounded_result(
+            selected, selected_edges, spec, missing_start_ids=missing_start_ids,
+            stale_start_ids=stale_start_ids, inactive_match_count=inactive_match_count,
+        )
 
     def neighbors(self, node_id: str, *, direction: str = "both", edge_types: Iterable[str] = (), as_of: str = "") -> QueryResult:
         return self.retrieve(QuerySpec(start_ids=(node_id,), direction=direction, edge_types=tuple(edge_types), max_depth=1, as_of=as_of))
@@ -657,24 +883,65 @@ class GraphIndex:
                 if candidate == target_id: results.append(new_path)
                 else: stack.append((candidate, new_path))
         return tuple(sorted(results, key=lambda x: (len(x), x)))
-    def subgraph(self, node_ids: Iterable[str]) -> GraphDocument:
-        selected = set(node_ids) & set(self.nodes); edges = tuple(x for x in self.graph.edges if x.source_id in selected and x.target_id in selected)
-        refs = {r for i in selected for r in self.nodes[i].evidence_refs} | {r for x in edges for r in x.evidence_refs}
+    def subgraph(
+        self,
+        node_ids: Iterable[str],
+        *,
+        edge_ids: Iterable[str] | None = None,
+        evidence_ids: Iterable[str] | None = None,
+        include_applied_changesets: bool = True,
+    ) -> GraphDocument:
+        selected = set(node_ids) & set(self.nodes)
+        if edge_ids is None:
+            edges = tuple(x for x in self.graph.edges if x.source_id in selected and x.target_id in selected)
+        else:
+            requested_edges = set(edge_ids)
+            edges = tuple(x for x in self.graph.edges if x.id in requested_edges and x.source_id in selected and x.target_id in selected)
+        required_refs = {r for i in selected for r in self.nodes[i].evidence_refs} | {r for x in edges for r in x.evidence_refs}
+        refs = required_refs if evidence_ids is None else set(evidence_ids)
+        if required_refs - refs: raise ValueError("subgraph evidence_ids omit required fact evidence")
         return GraphDocument(self.graph.graph_id, self.graph.namespace, self.graph.graph_kind, self.graph.revision,
             self.graph.parent_revision, self.graph.created_at, self.graph.updated_at,
-            tuple(x for x in self.graph.evidence if x.id in refs), tuple(self.nodes[x] for x in sorted(selected)), tuple(sorted(edges,key=lambda x:x.id)), self.graph.applied_changesets)
+            tuple(x for x in self.graph.evidence if x.id in refs), tuple(self.nodes[x] for x in sorted(selected)), tuple(sorted(edges,key=lambda x:x.id)),
+            self.graph.applied_changesets if include_applied_changesets else {})
     def provenance(self, *, node_ids: Iterable[str] = (), edge_ids: Iterable[str] = ()) -> tuple[Evidence, ...]:
         refs = {r for i in node_ids if i in self.nodes for r in self.nodes[i].evidence_refs} | {r for i in edge_ids if i in self.edges for r in self.edges[i].evidence_refs}
         index = {x.id: x for x in self.graph.evidence}; return tuple(index[x] for x in sorted(refs) if x in index)
     def temporal(self, as_of: str, *, types: Iterable[str] = ()) -> QueryResult:
         return self.retrieve(QuerySpec(types=tuple(types), as_of=as_of))
-    def cross_domain(self, node_ids: Iterable[str], *, max_depth: int = 2) -> QueryResult:
-        result = self.impact(tuple(node_ids), direction="both", max_depth=max_depth)
+    def cross_domain(
+        self, node_ids: Iterable[str], *, max_depth: int = 2, limit: int = 100,
+        edge_limit: int = 0, evidence_limit: int = 0, token_budget: int = 0,
+        coverage_status: str = "unknown", graph_freshness: str = "unknown",
+        blind_spots: Iterable[str] = (), assurance_receipt: Mapping[str, Any] | None = None,
+        assurance_verified: bool = False,
+    ) -> QueryResult:
+        starts = tuple(node_ids)
+        raw_spec = QuerySpec(
+            start_ids=starts, direction="both", max_depth=max_depth,
+            limit=max(1, len(self.nodes)), coverage_status=coverage_status,
+            graph_freshness=graph_freshness, blind_spots=tuple(blind_spots),
+            assurance_receipt=dict(assurance_receipt or {}),
+            assurance_verified=assurance_verified,
+        )
+        result = self.retrieve(raw_spec)
         edges = tuple(x for x in result.edge_ids if self.edges[x].graph_kind == "cross_domain"
                       or self.edges[x].properties.get("domain") == "cross-domain"
                       or self.edges[x].properties.get("cross_map_bridge") is True)
-        nodes = sorted({i for e in edges for i in (self.edges[e].source_id, self.edges[e].target_id)} | {i for i in node_ids if i in self.nodes})
-        refs = sorted({r for e in edges for r in self.edges[e].evidence_refs}); return QueryResult(tuple(nodes), edges, tuple(refs))
+        nodes = sorted({i for e in edges for i in (self.edges[e].source_id, self.edges[e].target_id)} | {i for i in starts if i in result.node_ids})
+        spec = QuerySpec(
+            start_ids=starts, direction="both", max_depth=max_depth, limit=limit,
+            edge_limit=edge_limit, evidence_limit=evidence_limit, token_budget=token_budget,
+            coverage_status=coverage_status, graph_freshness=graph_freshness,
+            blind_spots=tuple(blind_spots), assurance_receipt=dict(assurance_receipt or {}),
+            assurance_verified=assurance_verified,
+        )
+        return self._bounded_result(
+            nodes, edges, spec,
+            missing_start_ids=result.diagnostics.get("missing_start_ids", ()),
+            stale_start_ids=result.diagnostics.get("stale_start_ids", ()),
+            inactive_match_count=int(result.diagnostics.get("inactive_match_count", 0)),
+        )
 
 
 @dataclass(frozen=True)
@@ -787,9 +1054,52 @@ def build_community_summary_projection(graph: GraphDocument | Mapping[str, Any],
 
 
 def build_context_bundle(graph: GraphDocument | Mapping[str, Any], result: QueryResult, *, generated_at: str = "") -> dict[str, Any]:
-    document = graph if isinstance(graph,GraphDocument) else GraphDocument.from_dict(graph); subgraph = GraphIndex(document).subgraph(result.node_ids)
+    document = graph if isinstance(graph,GraphDocument) else GraphDocument.from_dict(graph)
+    subgraph = GraphIndex(document).subgraph(
+        result.node_ids,
+        edge_ids=result.edge_ids,
+        evidence_ids=result.evidence_ids,
+        include_applied_changesets=False,
+    )
     contract = ProjectionContract("context-bundle",document.graph_id,document.revision,graph_digest(document),generated_at)
-    return {"contract":contract.to_dict(),"node_ids":list(result.node_ids),"edge_ids":list(result.edge_ids),"evidence_ids":list(result.evidence_ids),"graph":subgraph.to_dict(),"truncated":result.truncated}
+    item_estimated_tokens = int(result.shown.get("estimated_tokens", 0))
+    declared_item_budget = int(result.budget.get("estimated_tokens", 0))
+    receipt: dict[str, Any] = {
+        "schema_version": "wuyong-graph-ir.context-bundle-budget/v1",
+        "token_budget_scope": "node_edge_evidence_items",
+        "declared_item_token_budget": declared_item_budget,
+        "item_estimated_tokens": item_estimated_tokens,
+        "envelope_estimated_tokens": 0,
+        "bundle_estimated_tokens": 0,
+        "bundle_within_declared_item_token_budget": None,
+        "source_applied_changesets_total": len(document.applied_changesets),
+        "source_applied_changesets_shown": 0,
+        "source_applied_changesets_omitted": len(document.applied_changesets),
+    }
+    bundle = {
+        "contract":contract.to_dict(),
+        **result.to_dict(),
+        "graph":subgraph.to_dict(),
+        "bundle_budget_receipt": receipt,
+    }
+    # The item budget deliberately excludes the mandatory projection envelope.
+    # Report the complete deterministic size, while keeping that envelope
+    # independent of unbounded source revision history.
+    for _ in range(8):
+        bundle_estimated_tokens = max(1, (len(_canonical_json(bundle)) + 3) // 4)
+        next_values = {
+            "envelope_estimated_tokens": max(0, bundle_estimated_tokens - item_estimated_tokens),
+            "bundle_estimated_tokens": bundle_estimated_tokens,
+            "bundle_within_declared_item_token_budget": (
+                bundle_estimated_tokens <= declared_item_budget
+                if declared_item_budget
+                else None
+            ),
+        }
+        if all(receipt[key] == value for key, value in next_values.items()):
+            break
+        receipt.update(next_values)
+    return bundle
 
 
 def quality_metrics(graph: GraphDocument | Mapping[str, Any], *, known_types: Iterable[str] = ()) -> dict[str, Any]:
@@ -820,4 +1130,4 @@ def quality_metrics(graph: GraphDocument | Mapping[str, Any], *, known_types: It
     }
 
 
-__all__ = ["SCHEMA_VERSION","Evidence","Node","Edge","GraphDocument","ValidationIssue","GraphValidationError","StaleRevisionError","ChangeSetConflictError","GraphChangeSet","ChangeSetResult","QuerySpec","QueryResult","Retriever","GraphRetriever","GraphIndex","ProjectionContract","stable_evidence_id","stable_source_identity","stable_evidence_observation_id","stable_node_id","stable_edge_id","graph_digest","validate_graph","validate_changeset","apply_changeset","validate_projection","graph_to_json","graph_from_json","graph_to_jsonl","graph_from_jsonl","build_sqlite_index","build_community_projection","build_community_summary_projection","build_context_bundle","quality_metrics"]
+__all__ = ["SCHEMA_VERSION","QUERY_ASSURANCE_SCHEMA_VERSION","Evidence","Node","Edge","GraphDocument","ValidationIssue","GraphValidationError","StaleRevisionError","ChangeSetConflictError","GraphChangeSet","ChangeSetResult","QuerySpec","QueryResult","Retriever","GraphRetriever","GraphIndex","ProjectionContract","stable_evidence_id","stable_source_identity","stable_evidence_observation_id","stable_node_id","stable_edge_id","graph_digest","query_assurance_receipt_digest","validate_query_assurance_receipt","validate_graph","validate_changeset","apply_changeset","validate_projection","graph_to_json","graph_from_json","graph_to_jsonl","graph_from_jsonl","build_sqlite_index","build_community_projection","build_community_summary_projection","build_context_bundle","quality_metrics"]

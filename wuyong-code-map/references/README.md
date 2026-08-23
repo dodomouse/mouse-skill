@@ -15,4 +15,6 @@ V0.6 的完整代码理解底座只在授权边界内生成扫描结果和结构
 新增静态探索与分享包资料：
 
 - `外部图谱工具no-vendor摄取.md`：记录 Understand Anything 的来源、摘要、claim map、采纳 / 拒绝决策和本地改写建议，不复制外部源码。
+- `外部图谱Provider候选摄取.md`：定义固定 artifact/revision、候选摘要绑定和低置信度 Graph IR changeset 边界。
 - `静态探索导出与分享包.md`：定义 `explorer-data.json`、单文件 dashboard、确定性 guided tour 和 share pack 的本地输出协议。
+- `有界查询与上下文切片.md`：定义共享 Graph IR 的 node / edge / evidence / token 预算、shown / total、稳定截断原因、Honest Zero 和精确 context bundle 合同。

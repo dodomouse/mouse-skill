@@ -38,13 +38,15 @@
       {"path": "wuyong-code-map/references/代码地图总体架构.md", "load_when": "Code Map architecture or storage boundaries change", "role": "architecture contract"},
       {"path": "wuyong-code-map/references/代码评审集成.md", "load_when": "Code Map evidence is used in review", "role": "review integration"},
       {"path": "wuyong-code-map/references/图谱模型.md", "load_when": "graph node, edge or provenance schema changes", "role": "graph model"},
-      {"path": "wuyong-code-map/references/外部图谱工具no-vendor摄取.md", "load_when": "external graph output enters no-vendor intake", "role": "external graph intake"},
+      {"path": "wuyong-code-map/references/外部图谱工具no-vendor摄取.md", "load_when": "the historical Understand Anything no-vendor adoption decision is audited", "role": "historical external graph adoption rationale"},
+      {"path": "wuyong-code-map/references/外部图谱Provider候选摄取.md", "load_when": "an external graph artifact is converted into a provider-neutral candidate changeset", "role": "provider candidate intake contract"},
       {"path": "wuyong-code-map/references/扫描阶段.md", "load_when": "a repository scan plan or scan result is produced", "role": "scan stages"},
       {"path": "wuyong-code-map/references/架构评审规则.md", "load_when": "an architecture review uses Code Map evidence", "role": "architecture review"},
       {"path": "wuyong-code-map/references/置信度与证据规则.md", "load_when": "confidence, freshness or evidence provenance is evaluated", "role": "evidence confidence"},
       {"path": "wuyong-code-map/references/静态探索导出与分享包.md", "load_when": "static explorer output or share pack is generated", "role": "export contract"},
       {"path": "wuyong-code-map/references/项目代码地图实例协议.md", "load_when": "a project-local .code-map instance is initialized or validated", "role": "instance protocol"},
-      {"path": "wuyong-code-map/references/项目画像.md", "load_when": "project profile inputs or freshness are evaluated", "role": "project profile"}
+      {"path": "wuyong-code-map/references/项目画像.md", "load_when": "project profile inputs or freshness are evaluated", "role": "project profile"},
+      {"path": "wuyong-code-map/references/有界查询与上下文切片.md", "load_when": "a bounded Graph IR query, Honest Zero result or Agent Map Context bundle is produced or reviewed", "role": "bounded query and honest-zero contract"}
     ],
     "wuyong-architecture": [
       {"path": "wuyong-architecture/references/domain-analysis.md", "load_when": "business capabilities, subdomains, ubiquitous language or invariants are analyzed", "role": "domain analysis operation"},
@@ -65,6 +67,7 @@
       {"path": "wuyong-task-wizard/references/scope-session.md", "load_when": "a write task creates, updates or final-audits a Scope Session", "role": "scope state contract"},
       {"path": "wuyong-task-wizard/references/temporary-delegation.md", "load_when": "every Wizard activation begins its mandatory early fan-out check after initial scope, considers a temporary helper or writer, or reports delegation evidence", "role": "mandatory bounded host delegation boundary"},
       {"path": "wuyong-task-wizard/references/development-knowledge-accumulation.md", "load_when": "a development_write_task has a final diff or Wizard knowledge sync is needed", "role": "incremental development knowledge accumulation contract"},
+      {"path": "wuyong-task-wizard/references/agent-context.md", "load_when": "a route plan selects existing Code Map, Business Map or Business Knowledge projections for task-scoped Agent context", "role": "read-only bounded Agent Map Context contract"},
       {"path": "wuyong-task-wizard/references/decision-trace.md", "load_when": "an admitted Managed Workflow has a material engineering Decision, or an explicit precedent, impact or causal trace query targets admitted Managed Workflow records", "role": "managed decision trace activation and query boundary"},
       {"path": "wuyong-task-wizard/references/verification-routing.md", "load_when": "verification has high-risk review, generated diff, non-standard oracle or independent reviewer branches", "role": "complex verification routing"}
     ],

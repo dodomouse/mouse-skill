@@ -53,6 +53,8 @@ Require-File "scripts/foundation.py"
 Require-File "scripts/unified_graph_adapter.py"
 Require-File "scripts/python_ast_graph_extractor.py"
 Require-File "scripts/unified_graph_selftest.py"
+Require-File "scripts/external_graph_provider_intake.py"
+Require-File "scripts/external_graph_provider_intake_selftest.py"
 Require-File "scripts/frontend_source_map_validate.py"
 Require-File "scripts/frontend_source_map_selftest.py"
 Require-File "templates/frontend-source-map.schema.json"
@@ -93,6 +95,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $repoDir "scripts/run_code_map_full_
 ) | ForEach-Object { Require-File (Decode-Utf8Path $_) }
 Require-File "references/外部图谱工具no-vendor摄取.md"
 Require-File "references/静态探索导出与分享包.md"
+Require-File "references/有界查询与上下文切片.md"
 
 @(
     "dGVtcGxhdGVzL+S7o+eggeWcsOWbvumFjee9ruaooeadvy55YW1s",
@@ -114,6 +117,7 @@ Require-File "templates/dashboard静态导出模板.md"
 Require-File "templates/guided-tour模板.md"
 Require-File "templates/share-pack清单模板.md"
 Require-File "templates/share-pack.gitignore模板"
+Require-File "templates/external-graph-provider-intake.schema.json"
 
 try {
     $jsonPath = Join-Path $skillDir (Decode-Utf8Path "c2VsZnRlc3RzL+WQiOaIkOS7o+eggeWcsOWbvuekuuS+iy5qc29u")
@@ -143,6 +147,7 @@ if ($python) {
     $rootFullFlowSelftest = Join-Path $repoDir "scripts/run_code_map_full_flow_selftest.py"
     $frontendSourceSelftest = Join-Path $skillDir "scripts/frontend_source_map_selftest.py"
     $unifiedGraphSelftest = Join-Path $skillDir "scripts/unified_graph_selftest.py"
+    $externalGraphProviderSelftest = Join-Path $skillDir "scripts/external_graph_provider_intake_selftest.py"
     & $python.Source @pythonPrefix $codeMapPath validate --input $jsonPath --format json | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "code_map.py validate failed"
@@ -178,6 +183,10 @@ if ($python) {
     & $python.Source @pythonPrefix $unifiedGraphSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "unified_graph_selftest.py failed"
+    }
+    & $python.Source @pythonPrefix $externalGraphProviderSelftest | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Add-Failure "external_graph_provider_intake_selftest.py failed"
     }
 } else {
     Add-Failure "python3 or python is required for code-map validation"

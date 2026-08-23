@@ -52,6 +52,8 @@ require_file "scripts/foundation.py"
 require_file "scripts/unified_graph_adapter.py"
 require_file "scripts/python_ast_graph_extractor.py"
 require_file "scripts/unified_graph_selftest.py"
+require_file "scripts/external_graph_provider_intake.py"
+require_file "scripts/external_graph_provider_intake_selftest.py"
 require_dir "references"
 require_dir "templates"
 require_dir "selftests"
@@ -87,7 +89,8 @@ for relative in \
   "references/从源码地图迁移到代码地图.md" \
   "references/项目代码地图实例协议.md" \
   "references/外部图谱工具no-vendor摄取.md" \
-  "references/静态探索导出与分享包.md"; do
+  "references/静态探索导出与分享包.md" \
+  "references/有界查询与上下文切片.md"; do
   require_file "$relative"
 done
 
@@ -109,7 +112,8 @@ for relative in \
   "templates/dashboard静态导出模板.md" \
   "templates/guided-tour模板.md" \
   "templates/share-pack清单模板.md" \
-  "templates/share-pack.gitignore模板"; do
+  "templates/share-pack.gitignore模板" \
+  "templates/external-graph-provider-intake.schema.json"; do
   require_file "$relative"
 done
 
@@ -134,6 +138,7 @@ if [[ -n "$python_cmd" ]]; then
   "$python_cmd" "$repo_dir/scripts/run_code_map_full_flow_selftest.py" >/dev/null || fail "scripts/run_code_map_full_flow_selftest.py failed"
   "$python_cmd" "$skill_dir/scripts/frontend_source_map_selftest.py" >/dev/null || fail "frontend_source_map_selftest.py failed"
   "$python_cmd" "$skill_dir/scripts/unified_graph_selftest.py" >/dev/null || fail "unified_graph_selftest.py failed"
+  "$python_cmd" "$skill_dir/scripts/external_graph_provider_intake_selftest.py" >/dev/null || fail "external_graph_provider_intake_selftest.py failed"
 else
   fail "python3 or python is required for JSON validation"
 fi

@@ -19,6 +19,9 @@ function Invoke-Python3 {
 foreach ($relative in @(
   "SKILL.md",
   "VERSION",
+  "internal-runtime\agent-context\agent_context.py",
+  "internal-runtime\agent-context\agent-context-pack-v1.schema.json",
+  "internal-runtime\agent-context\selftest.py",
   "internal-modules\legacy-invocation-map.json",
   "scripts\wuyong_route_engine.py",
   "scripts\parse_task_wizard_activation.py"
@@ -27,6 +30,8 @@ foreach ($relative in @(
     throw "Missing $relative"
   }
 }
+
+Invoke-Python3 (Join-Path $skillDir "internal-runtime\agent-context\selftest.py") | Out-Null
 
 $wizard = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")
 foreach ($marker in @(

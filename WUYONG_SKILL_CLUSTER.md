@@ -22,7 +22,7 @@ Direct Execution 的并行目标是安全前提下缩短 wall-clock：每次 Wiz
 方案讨论保持独立判断：用户判断与假设需要核验，不默认视为事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无依据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
 
 明确绘图意图（diagram intent）命中时，Wizard 才按需加载现有 `wuyong-diagram-designer`。当前
-Wizard 4.18.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
+Wizard 4.19.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
 该入口使用显式可执行文件或根目录配置，或通过内部运行位置解析器校验 Archify 2.15.0 固定快照和
 随 Wizard 安装的隐藏配套副本，再调用 Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定标识（ID）
 修改及旧本地渲染器文件只保留为内部检查或明确兼容工具，不是并列绘制路径，也不能在 Archify
@@ -71,6 +71,7 @@ Only `model_discoverable=true` descriptions pay catalog context cost; user-only 
 ```text
 wuyong-task-wizard/internal-runtime/
   scope-lock/
+  agent-context/
   graph-ir/
   decision-graph/
   test-evidence/
@@ -79,7 +80,12 @@ wuyong-task-wizard/internal-runtime/
   execution-adapter/
 ```
 
-它们是脚本、schema 和 host adapter，不是供用户选择或供普通路由读取的认知 Module。`decision-graph/` 只在 admitted Managed Workflow 存在实质工程 Decision，或明确读取既有 precedent/impact/trace 时按需加载；canonical owner 提交后由 Wizard/host 组合 adapter 记录不可变 Decision 与关系，并从这些记录重建非权威投影。无实质 Decision 时不创建图文件；普通工程澄清仍直接使用当前对话，不恢复已退役的 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
+它们是脚本、schema 和 host adapter，不是供用户选择的认知 Module。`agent-context/` 只在 task/assignment
+需要 Map 事实时，从已有 Code Map、Business Map 与 Business Knowledge 投影生成预算受控的只读 stdout
+切片，不 BUILD/refresh/research、不持久化。`decision-graph/` 只在 admitted Managed Workflow 存在实质工程
+Decision，或明确读取既有 precedent/impact/trace 时按需加载；canonical owner 提交后由 Wizard/host 组合
+adapter 记录不可变 Decision 与关系，并从这些记录重建非权威投影。无实质 Decision 时不创建图文件；
+普通工程澄清仍直接使用当前对话，不恢复已退役的 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
 
 ## Architecture Intelligence
 
@@ -103,6 +109,7 @@ Architecture Map 是带 revision、lifecycle 与 evidence status 的可校验快
 | Public versions | `wuyong-skill-versions.md` fenced JSON |
 | Internal lazy routes | `wuyong-task-wizard/internal-modules/registry.json` |
 | Scope | `internal-runtime/scope-lock/README.md` + schema/scripts |
+| Agent Map Context | `internal-runtime/agent-context/` schema/runtime；只读 task-scoped projection |
 | Policy | `wuyong-policy-enforcer` schema + `policy_engine.py` |
 | Verification | `wuyong-verification-gate` + canonical runtime/test-evidence |
 | Workflow persistence | `wuyong-workflow-runtime` contracts |

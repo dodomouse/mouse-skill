@@ -109,6 +109,26 @@
       "vendor_policy": "no-vendor"
     },
     {
+      "id": "code-review-graph-reference",
+      "integration_scope": "concept-level bounded incremental graph maintenance and provider-neutral candidate intake only; no upstream source, runtime, MCP configuration, hook, installer or private graph format vendored",
+      "last_reviewed_at": "2026-08-22",
+      "license": "MIT at reviewed revision 2c6dae32643572ee528eb9b77dbcc17f58f3a8c9",
+      "name": "code-review-graph reference",
+      "related_local_skills": [
+        "wuyong-code-map"
+      ],
+      "update_policy": [
+        "re-review the fixed upstream revision before changing the local adoption scope or edge allowlist",
+        "keep provider artifact intake pinned by exact revision and SHA-256 and downgrade all facts to candidate/unverified",
+        "never execute or vendor the upstream parser, runtime, MCP configuration, repository hooks, installer, dashboard or private graph format",
+        "keep community and risk heuristics advisory and preserve Verification Gate completion authority"
+      ],
+      "upstream_audit": "upstream-audits/code-review-graph-adoption.md",
+      "upstream_repo": "tirth8205/code-review-graph",
+      "upstream_url": "https://github.com/tirth8205/code-review-graph",
+      "vendor_policy": "no-vendor"
+    },
+    {
       "id": "archify-diagram-engine",
       "integration_scope": "complete pinned upstream working-tree snapshot, verified companion installation, deterministic runtime resolution, and default drawing and delivery through the public Archify CLI without restoring the retired local facade",
       "last_reviewed_at": "2026-08-21",

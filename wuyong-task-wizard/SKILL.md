@@ -80,6 +80,10 @@ startup_references_loaded: 0
 
 Dev-write freeze 后按 [`knowledge sync`](./references/development-knowledge-accumulation.md) 增量同步 touched Code Map/material Business Map；full BUILD/research 仍 gated。
 
+Need Map facts: read [`Agent Map Context`](./references/agent-context.md). It slices existing Code/Business/
+Knowledge projections by task/assignment and budget; stdout-only, no Skill activation/build/refresh/research/
+network/persistence, and preserves missing/stale/partial/blind/truncated gaps.
+
 Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
 
 每次 Wizard 激活至少启动一个安全 helper（trivial 使用最小只读 helper）；总 task tree 上限 5 且含 Main，数量及 Host fallback/冲突规则见 [`references/temporary-delegation.md`](./references/temporary-delegation.md)。
@@ -110,6 +114,7 @@ validate/patch 入口检查或编辑内容，绘制与交付默认经伴随运�
 安装）调用其公开命令；否定或普通任务不得加载该 Module、建图形产物或启动相关子进程。
 
 - Scope Lock: `internal-runtime/scope-lock/`
+- Agent Map Context: `internal-runtime/agent-context/`
 - Test evidence discovery: `internal-runtime/test-evidence/`
 - Policy: `internal-modules/wuyong-policy-enforcer/`
 - Verification: `internal-modules/wuyong-verification-gate/`

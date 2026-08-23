@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuyong.local/schemas/wuyong-agent-context-pack-v1.schema.json",
+  "title": "Wuyong Agent Context Pack v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "execution_status",
+    "context_status",
+    "non_authoritative_projection",
+    "task",
+    "budget",
+    "sources",
+    "gaps",
+    "side_effects"
+  ],
+  "properties": {
+    "schema_version": {"const": "wuyong-agent-context-pack/v1"},
+    "execution_status": {"enum": ["pass", "blocked"]},
+    "context_status": {"enum": ["ready", "partial", "none"]},
+    "non_authoritative_projection": {"const": true},
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instruction_sha256",
+        "selection_mode",
+        "role",
+        "selectors",
+        "assignment_id",
+        "agent_identity_ref",
+        "selector_digest"
+      ],
+      "properties": {
+        "instruction_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "selection_mode": {"enum": ["auto", "explicit"]},
+        "role": {"enum": ["main", "helper"]},
+        "assignment_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:/-]{1,160}$"},
+        "agent_identity_ref": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:/-]{1,160}$"},
+        "selector_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "selectors": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {"type": "string", "minLength": 1},
+          "uniqueItems": true
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_tokens", "estimated_tokens", "exhausted"],
+      "properties": {
+        "max_tokens": {"type": "integer", "minimum": 500, "maximum": 4096},
+        "estimated_tokens": {"type": "integer", "minimum": 1},
+        "exhausted": {"type": "boolean"}
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "gaps": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
+    "side_effects": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["writes", "build", "refresh", "research", "network", "runtime_artifacts"],
+      "properties": {
+        "writes": {"const": false},
+        "build": {"const": false},
+        "refresh": {"const": false},
+        "research": {"const": false},
+        "network": {"const": false},
+        "runtime_artifacts": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "stringArray": {
+      "type": "array",
+      "items": {"type": "string"},
+      "uniqueItems": true
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shown", "total", "truncated", "truncation_reasons", "zero_reason"],
+      "properties": {
+        "shown": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 0},
+        "truncated": {"type": "boolean"},
+        "truncation_reasons": {"$ref": "#/$defs/stringArray"},
+        "zero_reason": {
+          "type": ["string", "null"],
+          "enum": [
+            null,
+            "confirmed_absence",
+            "not_indexed",
+            "stale",
+            "coverage_partial",
+            "blind_spot",
+            "invalid",
+            "truncated"
+          ]
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "kind": {"type": "string", "minLength": 1},
+        "label": {"type": "string"},
+        "locator": {"type": "string"},
+        "text": {"type": "string"},
+        "topic_id": {"type": "string"},
+        "source_id": {"type": "string"},
+        "target_id": {"type": "string"},
+        "authority": {"type": "string"},
+        "verification_status": {"type": "string"},
+        "freshness": {"type": "string"},
+        "refs": {"$ref": "#/$defs/stringArray"}
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "status",
+        "authority",
+        "freshness",
+        "coverage",
+        "revision",
+        "digest",
+        "query",
+        "items",
+        "gaps",
+        "blind_spots",
+        "pointers"
+      ],
+      "properties": {
+        "kind": {"enum": ["code_map", "business_map", "business_knowledge"]},
+        "status": {"enum": ["ready", "partial", "stale", "missing", "invalid"]},
+        "authority": {"type": "string", "minLength": 1},
+        "freshness": {"enum": ["current", "stale", "unknown"]},
+        "coverage": {"type": "string", "minLength": 1},
+        "revision": {"type": "string"},
+        "digest": {"type": "string", "pattern": "^(|sha256:[0-9a-f]{64})$"},
+        "query": {"$ref": "#/$defs/query"},
+        "items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+        "gaps": {"$ref": "#/$defs/stringArray"},
+        "blind_spots": {"$ref": "#/$defs/stringArray"},
+        "pointers": {"$ref": "#/$defs/stringArray"}
+      }
+    }
+  }
+}

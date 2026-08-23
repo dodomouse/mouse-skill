@@ -32,6 +32,12 @@ publish_requires_explicit_authorization: true
 理解目标 → 建立最小写入边界 → 原生执行 → 真实验证 → 简短报告
 ```
 
+需要现有实现、业务语义或外部领域规则时，Wizard 可按当前 task/assignment 生成 Agent Map
+Context：从已有 Code Map、Business Map `CONTEXT.md` 与 Business Knowledge Review Pack 只读裁剪，
+Main 默认 1000 token、helper 默认 500 token。输出绑定来源 digest/freshness/coverage 和
+shown/total/truncation/gaps，只在 stdout/内存存在；不创建 Task Context、Map 或 artifact，不启动
+BUILD/refresh/research/network。普通 README、格式化等无关任务不查询，缺失或陈旧时回退到窄源码读取。
+
 写入由 `internal-runtime/scope-lock/` 记录真实工作区 baseline，并在最终基于 actual Git diff
 检查 `no_touch`、仓库边界和无关范围漂移；它不审批每个文件，也不为 Dirty Patch 或必要支持
 文件要求 waiver/expansion。高风险动作由

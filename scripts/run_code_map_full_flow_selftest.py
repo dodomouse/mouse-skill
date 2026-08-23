@@ -292,6 +292,38 @@ def run_selftest() -> dict[str, Any]:
             if update_plan.get("needs_rebuild") is not False:
                 raise AssertionError(f"same fingerprint should not need rebuild: {update_plan}")
 
+            graph_before = code_map_json.read_bytes()
+            graph_mtime_before = code_map_json.stat().st_mtime_ns
+            project_manifest = SYNTHETIC_PROJECT / ".code-map" / "index" / "manifest.json"
+            development_noop = run_json(
+                [
+                    sys.executable,
+                    str(CODE_MAP_UPDATE),
+                    "--development-diff",
+                    "--repository-root",
+                    str(SYNTHETIC_PROJECT),
+                    "--previous-code-map-json",
+                    str(code_map_json),
+                    "--touched-file",
+                    "src/services/JobExecutionService.ts",
+                    "--out-json",
+                    str(code_map_json),
+                    "--force",
+                    "--format",
+                    "json",
+                ]
+            )
+            if development_noop.get("no_op") is not True:
+                raise AssertionError(f"same-hash development diff must be no-op: {development_noop}")
+            if development_noop.get("graph_mutated") is not False or development_noop.get("manifest_mutated") is not False:
+                raise AssertionError(f"same-hash no-op cannot mutate graph/manifest: {development_noop}")
+            if development_noop.get("plan", {}).get("seed_files") != []:
+                raise AssertionError(f"same-hash no-op must have no seed files: {development_noop}")
+            if code_map_json.read_bytes() != graph_before or code_map_json.stat().st_mtime_ns != graph_mtime_before:
+                raise AssertionError("same-hash development diff rewrote graph output")
+            if project_manifest.exists():
+                raise AssertionError("same-hash development diff created a project manifest")
+
             run_cmd([sys.executable, str(EXPORT_EXPLORER), "--code-map-json", str(code_map_json), "--output", str(explorer_json), "--format", "json"])
             assert_file(explorer_json)
             explorer = json.loads(explorer_json.read_text(encoding="utf-8"))

@@ -247,6 +247,13 @@ Context Cost 使用 `scripts/context_governance.py` 从真实文件计算：LF-n
 
 Context Pointer registry 必须声明 canonical `owner`，每项声明 `path`、`load_when` 和 `role`；只有 branch 命中时加载。拥有 conditional references 的 Skill 正文只需一个 compact canonical pointer，按 manifest 的 `load_when` 选择，不逐项复制菜单。Validator 阻断 missing、orphan、空 condition/role、循环依赖、不可达 manifest 和启动时 read-all references。
 
+跨 Skill 的 Agent Map Context 必须是只读、临时、预算受控的 projection：按当前 task/assignment
+只选择相关 Code Map、Business Map 与 Business Knowledge 片段，声明 source revision/digest、freshness、
+coverage、`shown/total/truncated`、预算和缺口。空结果必须区分 confirmed absence、not indexed、stale、
+partial coverage、blind spot 与 truncation；只有当前、完整、受支持且未截断的索引范围才可声明
+confirmed absence。该 projection 不创建 task id、`codex_context`、`codex_artifact`、缓存或第二事实源，
+不得隐式触发 Map BUILD/refresh、联网研究，也不得复制 raw evidence 或完整知识站点。
+
 Vocabulary 只登记跨文件反复出现且能压缩规则的术语。`registry/vocabulary.json` 为 term、canonical definition、owner、alias/avoid/status 的事实源；其他文件使用 leading word + owner pointer，不复制长定义。优先使用模型已有稳定术语，避免为低频自造词支付解释成本。
 
 每个 Skill/Module 必须声明 `native_capability_overlap`、`deterministic_value` 和 `behavior_delta.measurement_status`。`high overlap + low deterministic value` 派生为 retirement candidate；未执行强模型 baseline/treatment A/B 时只能写 `not_measured|unknown`，不得伪造 success、rework 或 tool-call 数字。No-op audit 将 generic cognitive instruction 标为 `likely_noop`，但 authorization、path/scope guardrail、evidence requirement、tool contract 和 state invariant 不得误删。

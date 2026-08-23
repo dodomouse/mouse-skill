@@ -7,11 +7,16 @@ skill_dir="$(cd "$script_dir/../.." && pwd)"
 for relative in \
   SKILL.md \
   VERSION \
+  internal-runtime/agent-context/agent_context.py \
+  internal-runtime/agent-context/agent-context-pack-v1.schema.json \
+  internal-runtime/agent-context/selftest.py \
   internal-modules/legacy-invocation-map.json \
   scripts/wuyong_route_engine.py \
   scripts/parse_task_wizard_activation.py; do
   test -f "$skill_dir/$relative"
 done
+
+python3 "$skill_dir/internal-runtime/agent-context/selftest.py" >/dev/null
 
 python3 - "$skill_dir" <<'PY'
 import importlib.util
