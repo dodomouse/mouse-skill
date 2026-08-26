@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Run the protected path-boundary selftest and report exact skip coverage."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Iterable
+
+
+ROOT = Path(__file__).resolve().parent.parent
+CHILD = ROOT / "scripts" / "run_path_boundary_selftest.py"
+SKIP_LINE = re.compile(r"^SKIP\b", re.IGNORECASE)
+WINDOWS_OPTIONAL_SYMLINK_SKIP = re.compile(
+    r"^SKIP symlink escape test: \[WinError 1314\](?:\s|$)",
+    re.IGNORECASE,
+)
+SKIP_SUMMARY = re.compile(r"\bskipped\s*=\s*[1-9][0-9]*\b", re.IGNORECASE)
+VERBOSE_SKIP = re.compile(r"\.\.\.\s+skipped\b", re.IGNORECASE)
+
+
+def classify_skip_lines(
+    lines: Iterable[str], platform_name: str
+) -> tuple[list[str], list[str]]:
+    """Separate the one Windows-optional skip from every unknown skip."""
+
+    optional: list[str] = []
+    unknown: list[str] = []
+    saw_detail = False
+    saw_summary = False
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            continue
+        if SKIP_SUMMARY.search(line) or VERBOSE_SKIP.search(line):
+            saw_summary = True
+        if not SKIP_LINE.search(line):
+            continue
+        saw_detail = True
+        if platform_name == "windows" and WINDOWS_OPTIONAL_SYMLINK_SKIP.search(line):
+            optional.append("symlink-escape-test")
+        else:
+            unknown.append("unclassified-required-skip")
+    if saw_summary and not saw_detail:
+        unknown.append("unclassified-required-skip")
+    return list(dict.fromkeys(optional)), list(dict.fromkeys(unknown))
+
+
+def main() -> int:
+    completed = subprocess.run(
+        [sys.executable, "-X", "utf8", "-B", str(CHILD)],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="strict",
+        check=False,
+    )
+    if completed.stdout:
+        print(completed.stdout, end="")
+    if completed.stderr:
+        print(completed.stderr, end="", file=sys.stderr)
+
+    lines = [*completed.stdout.splitlines(), *completed.stderr.splitlines()]
+    platform_name = "windows" if sys.platform.startswith("win") else "posix"
+    optional, unknown = classify_skip_lines(lines, platform_name)
+    skipped_checks = [*optional, *unknown]
+    if completed.returncode != 0:
+        status = "FAIL"
+    elif unknown:
+        status = "UNVERIFIED"
+    else:
+        status = "PASS"
+    print(
+        json.dumps(
+            {
+                "status": status,
+                "skipped_checks": skipped_checks,
+                "coverage_complete": completed.returncode == 0 and not skipped_checks,
+                "required_checks_complete": completed.returncode == 0 and not unknown,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )
+    return completed.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

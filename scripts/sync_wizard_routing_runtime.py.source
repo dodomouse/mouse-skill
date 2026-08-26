@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Materialize or verify the fixed Wizard protected runtime projections.
+
+This maintenance command intentionally owns only eight repository-local
+source-to-runtime mappings for routing, verification execution, activation regression, and the Wizard
+companion installer with its Windows regression. It does not accept caller-supplied paths and does not
+materialize the protected health-check runner.
+"""
+
+from __future__ import annotations
+
+import argparse
+import errno
+import hashlib
+import importlib.machinery
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import tempfile
+from typing import Any, Iterable
+
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECTIONS: tuple[tuple[str, str], ...] = (
+    ("scripts/wuyong_route_engine.py.source", "scripts/wuyong_route_engine.py"),
+    (
+        "scripts/wuyong_route_engine.py.source",
+        "wuyong-task-wizard/scripts/wuyong_route_engine.py",
+    ),
+    (
+        "wuyong-task-wizard/scripts/internal_module_loader.py.source",
+        "wuyong-task-wizard/scripts/internal_module_loader.py",
+    ),
+    (
+        "scripts/parallelism_activation_selftest.py.source",
+        "scripts/parallelism_activation_selftest.py",
+    ),
+    (
+        "wuyong-task-wizard/scripts/install_archify_companion.py.source",
+        "wuyong-task-wizard/scripts/install_archify_companion.py",
+    ),
+    (
+        "scripts/run_install_scope_windows_selftest.py.source",
+        "scripts/run_install_scope_windows_selftest.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py.source",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py.source",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
+    ),
+)
+
+
+def stable_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+def _relative(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix()
+
+
+def _is_link_or_reparse(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    attributes = getattr(path.lstat(), "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    return bool(reparse_flag and attributes & reparse_flag)
+
+
+def _validated_root(root: Path) -> Path:
+    lexical = Path(os.path.abspath(root))
+    if not lexical.is_dir():
+        raise ValueError(f"repository root is not an existing directory: {lexical}")
+    if _is_link_or_reparse(lexical):
+        raise ValueError(f"repository root must not be a link or reparse point: {lexical}")
+    return lexical
+
+
+def _resolve_fixed_path(root: Path, relative: str) -> Path:
+    candidate = Path(relative)
+    if candidate.is_absolute() or not candidate.parts or any(
+        part in {"", ".", ".."} for part in candidate.parts
+    ):
+        raise ValueError(f"projection path is not repository-relative: {relative}")
+    lexical = root
+    for part in candidate.parts:
+        lexical = lexical / part
+        try:
+            lexical.lstat()
+        except OSError as exc:
+            raise ValueError(f"projection path is missing: {relative}") from exc
+        if _is_link_or_reparse(lexical):
+            raise ValueError(f"projection path contains a link or reparse point: {relative}")
+    resolved_root = root.resolve(strict=True)
+    resolved = lexical.resolve(strict=True)
+    try:
+        resolved.relative_to(resolved_root)
+    except ValueError as exc:
+        raise ValueError(f"projection path escapes repository root: {relative}") from exc
+    return lexical
+
+
+def _logical_source(path: Path, module_name: str) -> tuple[bytes, str]:
+    before = path.read_bytes()
+    try:
+        decoded = before.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"not strict UTF-8: {path}") from exc
+    compile(decoded, str(path), "exec")
+    loader = importlib.machinery.SourceFileLoader(module_name, str(path))
+    loaded = loader.get_source(module_name)
+    if not isinstance(loaded, str):
+        raise ValueError(f"Python loader did not return source text: {path}")
+    after = path.read_bytes()
+    if after != before:
+        raise ValueError(f"source changed while being read: {path}")
+    normalized = decoded.replace("\r\n", "\n").replace("\r", "\n")
+    if loaded != normalized:
+        raise ValueError(f"Python loader view differs from strict UTF-8 text: {path}")
+    return before, loaded
+
+
+def _projection_rows(
+    root: Path,
+    projections: Iterable[tuple[str, str]],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    rows: list[dict[str, Any]] = []
+    problems: list[str] = []
+    targets: set[Path] = set()
+    for index, pair in enumerate(projections):
+        row_problems: list[str] = []
+        if not isinstance(pair, tuple) or len(pair) != 2:
+            problems.append(f"projection {index} must contain exactly source and target")
+            continue
+        source_relative, target_relative = pair
+        try:
+            source = _resolve_fixed_path(root, source_relative)
+            target = _resolve_fixed_path(root, target_relative)
+        except (OSError, ValueError) as exc:
+            problems.append(str(exc))
+            continue
+        if source == target:
+            row_problems.append(f"projection source equals target: {source_relative}")
+            problems.extend(row_problems)
+            continue
+        if target in targets:
+            row_problems.append(f"duplicate projection target: {target_relative}")
+            problems.extend(row_problems)
+            continue
+        targets.add(target)
+        for role, path in (("source", source), ("target", target)):
+            if not path.is_file():
+                row_problems.append(
+                    f"{role} is not an existing regular file: {_relative(path, root)}"
+                )
+        if row_problems:
+            problems.extend(row_problems)
+            continue
+        try:
+            source_bytes, source_text = _logical_source(source, f"wizard_sync_source_{index}")
+            target_bytes, target_text = _logical_source(target, f"wizard_sync_target_{index}")
+        except (OSError, ValueError, SyntaxError) as exc:
+            problems.append(str(exc))
+            continue
+        rows.append(
+            {
+                "source": source,
+                "source_relative": source_relative,
+                "source_bytes": source_bytes,
+                "source_text": source_text,
+                "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
+                "target": target,
+                "target_relative": target_relative,
+                "target_bytes": target_bytes,
+                "target_text": target_text,
+                "target_sha256": hashlib.sha256(target_bytes).hexdigest(),
+                "in_sync": source_bytes == target_bytes,
+            }
+        )
+    return rows, problems
+
+
+def _stage_projection(row: dict[str, Any]) -> Path:
+    target = row["target"]
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.sync-",
+        suffix=".tmp",
+        dir=target.parent,
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(row["source_bytes"])
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, stat.S_IMODE(target.stat().st_mode))
+        _logical_source(temporary, f"wizard_sync_staged_{temporary.stem}")
+        return temporary
+    except Exception:
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _replace_staged(temporary: Path, target: Path) -> str:
+    try:
+        os.replace(temporary, target)
+        return "atomic-replace"
+    except OSError as exc:
+        cross_device = exc.errno == errno.EXDEV or getattr(exc, "winerror", None) == 17
+        if os.name != "nt" or not cross_device:
+            raise
+        # SafeNet can expose a protected .py target as a different virtual
+        # volume even when the staged file is in the same lexical directory.
+        # The repository's established protected-runtime sync uses copyfile;
+        # keep this fallback Windows/EXDEV-only and verify it immediately.
+        shutil.copyfile(temporary, target)
+        return "safenet-copyfile"
+
+
+def _cleanup_staged(temporary: Path) -> str:
+    try:
+        temporary.unlink(missing_ok=True)
+    except OSError as exc:
+        return f"runtime projection temporary cleanup failed: {temporary.name}: {exc}"
+    return ""
+
+
+def synchronize(
+    root: Path = ROOT,
+    *,
+    write: bool = False,
+) -> dict[str, Any]:
+    try:
+        root = _validated_root(root)
+    except (OSError, ValueError) as exc:
+        return {
+            "changed_targets": [],
+            "mapping_count": len(PROJECTIONS),
+            "mappings": [],
+            "mode": "write" if write else "check",
+            "problems": [str(exc)],
+            "status": "FAIL",
+            "write_methods": {},
+        }
+    fixed_projections = PROJECTIONS
+    rows, problems = _projection_rows(root, fixed_projections)
+    expected_count = len(fixed_projections)
+    changed: list[str] = []
+    write_methods: dict[str, str] = {}
+    staged: list[tuple[dict[str, Any], Path]] = []
+    initial_target_bytes = {
+        row["target_relative"]: row["target_bytes"]
+        for row in rows
+    }
+    if len(rows) != expected_count and not problems:
+        problems.append("not every fixed projection was inspected")
+
+    if write and not problems:
+        try:
+            for row in rows:
+                if not row["in_sync"]:
+                    staged.append((row, _stage_projection(row)))
+            for row, temporary in staged:
+                source = _resolve_fixed_path(root, row["source_relative"])
+                target = _resolve_fixed_path(root, row["target_relative"])
+                if source != row["source"] or target != row["target"]:
+                    raise ValueError("fixed projection path changed during synchronization")
+                current_source_bytes, _ = _logical_source(
+                    source, f"wizard_sync_source_recheck_{len(changed)}"
+                )
+                if current_source_bytes != row["source_bytes"]:
+                    raise ValueError(f"source changed before replace: {row['source_relative']}")
+                current_target_bytes, _ = _logical_source(
+                    target, f"wizard_sync_target_recheck_{len(changed)}"
+                )
+                if current_target_bytes != row["target_bytes"]:
+                    raise ValueError(f"target changed before replace: {row['target_relative']}")
+                write_methods[row["target_relative"]] = _replace_staged(temporary, target)
+                changed.append(row["target_relative"])
+        except (OSError, ValueError, SyntaxError) as exc:
+            problems.append(f"runtime projection write failed: {exc}")
+        finally:
+            for _, temporary in staged:
+                cleanup_problem = _cleanup_staged(temporary)
+                if cleanup_problem:
+                    problems.append(cleanup_problem)
+        rows, post_problems = _projection_rows(root, fixed_projections)
+        problems.extend(post_problems)
+        for target_relative, initial_bytes in initial_target_bytes.items():
+            try:
+                target = _resolve_fixed_path(root, target_relative)
+                target_changed = target.read_bytes() != initial_bytes
+            except (OSError, ValueError):
+                target_changed = True
+            if target_changed and target_relative not in changed:
+                changed.append(target_relative)
+
+    drift = [row["target_relative"] for row in rows if not row["in_sync"]]
+    if drift:
+        problems.append("runtime projection drift: " + ", ".join(drift))
+    status = "PASS" if not problems else "FAIL"
+    return {
+        "changed_targets": changed,
+        "mapping_count": expected_count,
+        "mappings": [
+            {
+                "in_sync": row["in_sync"],
+                "source": row["source_relative"],
+                "source_sha256": row["source_sha256"],
+                "target": row["target_relative"],
+                "target_sha256": row["target_sha256"],
+            }
+            for row in rows
+        ],
+        "mode": "write" if write else "check",
+        "problems": problems,
+        "status": status,
+        "write_methods": write_methods,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="verify without writing (default)")
+    mode.add_argument("--write", action="store_true", help="materialize the fixed runtime projections")
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    args = parser.parse_args()
+    result = synchronize(write=args.write)
+    if args.format == "json":
+        print(stable_json(result), end="")
+    else:
+        print(f"Wizard routing runtime sync: {result['status']} ({result['mode']})")
+        for mapping in result["mappings"]:
+            marker = "PASS" if mapping["in_sync"] else "DRIFT"
+            print(f"- {marker}: {mapping['source']} -> {mapping['target']}")
+        for problem in result["problems"]:
+            print(f"- {problem}")
+    return 0 if result["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -117,10 +117,12 @@ py -3 scripts/run_all_checks_protected.py --mode quick
 ```bash
 python3 scripts/validate_skills.py
 python3 scripts/wuyong_skill_versions.py verify
-python3 scripts/validate_skill_capabilities.py
-python3 scripts/build_skill_capability_registry.py --check
-python3 scripts/run_trigger_eval_selftest.py
-python3 scripts/run_routing_consistency_selftest.py
+python3 scripts/validate_skill_capabilities_source_adapter.py.source
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
+python3 scripts/sync_wizard_routing_runtime.py.source --check
+python3 scripts/build_internal_module_registry.py --check
+python3 scripts/run_trigger_eval_selftest.py.source
+python3 scripts/run_routing_consistency_selftest.py.source
 python3 scripts/run_all_checks.py.source --mode full --format json --summary-only
 ```
 

@@ -101,10 +101,10 @@ def expected_skill_versions() -> tuple[list[str], dict[str, str]]:
     skills = registry.get("skills")
     if not isinstance(skills, list):
         fail("wuyong-skill-versions.md registry missing skills list")
-    declared_count = registry.get("discoverable_skill_count")
+    declared_count = registry.get("installable_skill_count")
     if declared_count != len(skills):
         fail(
-            "discoverable_skill_count mismatch: "
+            "installable_skill_count mismatch: "
             f"declared={declared_count!r}, actual={len(skills)}"
         )
     names: list[str] = []
@@ -167,13 +167,13 @@ def assert_no_legacy_or_menu_drift(text: str) -> None:
             fail(f"skill-map.md contains retired menu wording: {match.group(0)!r}")
 
 
-def assert_discoverable_skill_inventory(text: str) -> None:
+def assert_public_installable_skill_inventory(text: str) -> None:
     expected_order, _expected_versions = expected_skill_versions()
-    rows = table_rows(section(text, "Public discovery (7)"), 2)
+    rows = table_rows(section(text, "Public/installable Skills (7)"), 2)
     actual_order = [row[0] for row in rows]
     if actual_order != expected_order:
         fail(
-            "Public discovery order/names mismatch: "
+            "Public/installable order/names mismatch: "
             f"expected={expected_order!r}, actual={actual_order!r}"
         )
 
@@ -193,7 +193,7 @@ def main() -> int:
     text = read_text(SKILL_MAP)
     assert_source_of_truth_markers(text)
     assert_no_legacy_or_menu_drift(text)
-    assert_discoverable_skill_inventory(text)
+    assert_public_installable_skill_inventory(text)
     assert_internal_module_inventory(text)
     print("PASS: skill-map consistency selftest")
     return 0

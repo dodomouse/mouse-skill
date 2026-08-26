@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+from dataclasses import dataclass
+from datetime import datetime, timezone
 import hashlib
 import importlib.util
 import json
@@ -96,6 +98,39 @@ class ScopeGuardError(ValueError):
     """Raised when a scope contract is structurally unsafe."""
 
 
+TRUSTED_SCOPE_PRECLOSE_RECEIPT_SCHEMA = "wuyong-scope-preclose-receipt/v1"
+VERIFICATION_THEN_SCOPE_CLOSE_PROTOCOL = "verification_then_scope_close/v1"
+MAX_LIVE_TRUSTED_SCOPE_PRECLOSE_RECEIPTS = 1024
+SCOPE_SESSION_STALE_AFTER_SECONDS = 24 * 60 * 60
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedScopePrecloseReceipt:
+    """Opaque same-process proof that Verification is ready for Scope close."""
+
+    schema_version: str
+    completion_protocol: str
+    phase: str
+    scope_session_id: str
+    scope_contract_sha256: str
+    repository_identity_sha256: str
+    task_kernel_sha256: str
+    final_task_diff_sha256: str
+    verification_context_sha256: str
+    acceptance_sha256: str
+    acceptance_result_sha256: str
+    gate_result_sha256: str
+    verification_status: str
+    completion_result: str
+    issued_at: str
+    receipt_sha256: str
+
+
+_ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS: dict[
+    int, tuple[TrustedScopePrecloseReceipt, tuple[str, ...]]
+] = {}
+
+
 def _load_git_scope() -> Any:
     path = Path(__file__).resolve().with_name("git_scope.py")
     name = "wuyong_git_scope"
@@ -128,6 +163,207 @@ def _list(value: Any, field: str) -> list[Any]:
     if not isinstance(value, list):
         raise ScopeGuardError(f"{field} must be an array")
     return list(value)
+
+
+def _raw_sha256(value: Any) -> bool:
+    text = _text(value)
+    return bool(re.fullmatch(r"[0-9a-f]{64}", text))
+
+
+def _scope_preclose_receipt_material(
+    receipt: TrustedScopePrecloseReceipt,
+) -> dict[str, str]:
+    return {
+        "schema_version": receipt.schema_version,
+        "completion_protocol": receipt.completion_protocol,
+        "phase": receipt.phase,
+        "scope_session_id": receipt.scope_session_id,
+        "scope_contract_sha256": receipt.scope_contract_sha256,
+        "repository_identity_sha256": receipt.repository_identity_sha256,
+        "task_kernel_sha256": receipt.task_kernel_sha256,
+        "final_task_diff_sha256": receipt.final_task_diff_sha256,
+        "verification_context_sha256": receipt.verification_context_sha256,
+        "acceptance_sha256": receipt.acceptance_sha256,
+        "acceptance_result_sha256": receipt.acceptance_result_sha256,
+        "gate_result_sha256": receipt.gate_result_sha256,
+        "verification_status": receipt.verification_status,
+        "completion_result": receipt.completion_result,
+        "issued_at": receipt.issued_at,
+    }
+
+
+def _scope_preclose_receipt_snapshot(
+    receipt: TrustedScopePrecloseReceipt,
+) -> tuple[str, ...]:
+    material = _scope_preclose_receipt_material(receipt)
+    return tuple(material[key] for key in sorted(material)) + (
+        receipt.receipt_sha256,
+    )
+
+
+def _trusted_scope_preclose_receipt_problems(value: Any) -> list[str]:
+    if type(value) is not TrustedScopePrecloseReceipt:
+        return ["trusted Verification pre-close receipt is missing"]
+    receipt = value
+    problems: list[str] = []
+    issued = _ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS.get(id(receipt))
+    if issued is None or issued[0] is not receipt:
+        problems.append("completion receipt was not issued by this runtime process")
+    elif issued[1] != _scope_preclose_receipt_snapshot(receipt):
+        problems.append("pre-close receipt changed after runtime issuance")
+    if receipt.schema_version != TRUSTED_SCOPE_PRECLOSE_RECEIPT_SCHEMA:
+        problems.append("pre-close receipt schema is invalid")
+    if receipt.completion_protocol != VERIFICATION_THEN_SCOPE_CLOSE_PROTOCOL:
+        problems.append("pre-close completion protocol is invalid")
+    if receipt.phase != "pre_close":
+        problems.append("pre-close receipt phase is invalid")
+    if not re.fullmatch(r"[0-9a-f]{32}", receipt.scope_session_id):
+        problems.append("completion receipt Scope session is invalid")
+    for field in (
+        "scope_contract_sha256",
+        "repository_identity_sha256",
+        "final_task_diff_sha256",
+        "verification_context_sha256",
+        "acceptance_sha256",
+        "acceptance_result_sha256",
+        "gate_result_sha256",
+        "receipt_sha256",
+    ):
+        if not _raw_sha256(getattr(receipt, field)):
+            problems.append(f"completion receipt {field} is invalid")
+    if not SHA256_PATTERN.fullmatch(receipt.task_kernel_sha256):
+        problems.append("completion receipt task kernel is invalid")
+    if receipt.verification_status != "pass":
+        problems.append("completion receipt Verification status is not pass")
+    if not receipt.completion_result:
+        problems.append("completion receipt result is missing")
+    if not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z",
+        receipt.issued_at,
+    ):
+        problems.append("completion receipt timestamp is invalid")
+    expected = git_scope.sha256_value(_scope_preclose_receipt_material(receipt))
+    if receipt.receipt_sha256 != expected:
+        problems.append("completion receipt digest mismatch")
+    return problems
+
+
+def _issue_trusted_scope_preclose_receipt(
+    trusted_gate_result_receipt: Any,
+    final_scope_audit: Mapping[str, Any],
+    *,
+    completion_result: str,
+) -> TrustedScopePrecloseReceipt:
+    """Issue non-serializable readiness authority used by Verification Runtime.
+
+    This private factory deliberately has no CLI/JSON projection.  It binds the
+    already evaluated Gate PASS to one live Scope session and one final Git diff.
+    """
+
+    if not isinstance(final_scope_audit, Mapping):
+        raise ScopeGuardError("trusted Verification completion inputs are invalid")
+    gate_module = sys.modules.get("wuyong_verification_gate")
+    gate_consumer = getattr(
+        gate_module, "_consume_trusted_scope_completion_gate_result", None
+    )
+    if not callable(gate_consumer):
+        raise ScopeGuardError("trusted Verification Gate authority is unavailable")
+    gate_result, gate_authority_problems = gate_consumer(
+        trusted_gate_result_receipt
+    )
+    if gate_authority_problems:
+        raise ScopeGuardError(str(gate_authority_problems[0]))
+    if not isinstance(gate_result, Mapping):
+        raise ScopeGuardError("trusted Verification Gate result is missing")
+    if (
+        gate_result.get("completion_decision") != "pass"
+        or gate_result.get("verification_status") != "pass"
+        or final_scope_audit.get("status") != "in_scope"
+    ):
+        raise ScopeGuardError("trusted Verification completion requires PASS")
+    contract = final_scope_audit.get("scope_contract")
+    if not isinstance(contract, Mapping):
+        raise ScopeGuardError("trusted Verification completion Scope contract is missing")
+    kernel = contract.get("task_scope_kernel")
+    if not isinstance(kernel, Mapping):
+        raise ScopeGuardError("trusted Verification completion task kernel is missing")
+    matrix = gate_result.get("acceptance_matrix")
+    if not isinstance(matrix, list) or not matrix:
+        raise ScopeGuardError("trusted Verification completion acceptance is missing")
+    acceptance: list[dict[str, str]] = []
+    for row in matrix:
+        if not isinstance(row, Mapping) or row.get("status") != "pass":
+            raise ScopeGuardError("trusted Verification completion acceptance did not pass")
+        identifier = _text(row.get("id"))
+        criterion = _text(row.get("criterion"))
+        if not identifier or not criterion:
+            raise ScopeGuardError("trusted Verification completion acceptance is invalid")
+        acceptance.append({"id": identifier, "criterion": criterion})
+    canonical_acceptance = sorted(
+        [dict(item) for item in kernel.get("user_acceptance") or []],
+        key=lambda item: item.get("id", ""),
+    )
+    if sorted(acceptance, key=lambda item: item["id"]) != canonical_acceptance:
+        raise ScopeGuardError(
+            "trusted Verification completion acceptance does not match Scope"
+        )
+    material = {
+        "schema_version": TRUSTED_SCOPE_PRECLOSE_RECEIPT_SCHEMA,
+        "completion_protocol": VERIFICATION_THEN_SCOPE_CLOSE_PROTOCOL,
+        "phase": "pre_close",
+        "scope_session_id": _text(final_scope_audit.get("scope_session_id")),
+        "scope_contract_sha256": _text(
+            final_scope_audit.get("scope_contract_sha256")
+        ),
+        "repository_identity_sha256": _text(
+            final_scope_audit.get("repository_identity_sha256")
+        ),
+        "task_kernel_sha256": _text(kernel.get("kernel_sha256")),
+        "final_task_diff_sha256": _text(
+            final_scope_audit.get("task_diff_sha256")
+        ),
+        "verification_context_sha256": _text(
+            gate_result.get("verification_context_sha256")
+        ),
+        "acceptance_sha256": git_scope.sha256_value(canonical_acceptance),
+        "acceptance_result_sha256": git_scope.sha256_value(matrix),
+        "gate_result_sha256": git_scope.sha256_value(dict(gate_result)),
+        "verification_status": "pass",
+        "completion_result": _text(completion_result),
+        "issued_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    if _text(gate_result.get("scope_session_id")) != material["scope_session_id"]:
+        raise ScopeGuardError("trusted Verification completion Scope session mismatch")
+    context_receipt = gate_result.get("verification_context_receipt")
+    context_material = (
+        context_receipt.get("material")
+        if isinstance(context_receipt, Mapping)
+        else None
+    )
+    if not isinstance(context_material, Mapping) or _text(
+        context_material.get("task_diff_sha256")
+    ) != material["final_task_diff_sha256"]:
+        raise ScopeGuardError("trusted Verification completion final diff mismatch")
+    receipt = TrustedScopePrecloseReceipt(
+        **material,
+        receipt_sha256=git_scope.sha256_value(material),
+    )
+    if (
+        len(_ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS)
+        >= MAX_LIVE_TRUSTED_SCOPE_PRECLOSE_RECEIPTS
+    ):
+        _ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS.pop(
+            next(iter(_ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS))
+        )
+    _ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS[id(receipt)] = (
+        receipt,
+        _scope_preclose_receipt_snapshot(receipt),
+    )
+    problems = _trusted_scope_preclose_receipt_problems(receipt)
+    if problems:
+        _ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS.pop(id(receipt), None)
+        raise ScopeGuardError(problems[0])
+    return receipt
 
 
 def normalize_path(value: Any, *, allow_directory: bool = False) -> str:
@@ -1667,6 +1903,290 @@ def unregister_active_writes(
     )
 
 
+def _verification_session_binding(
+    session: Mapping[str, Any],
+    *,
+    expected_repository_root: Path | str | None,
+    expected_primary_goal: str,
+    expected_acceptance_criteria: list[Mapping[str, Any]] | None,
+    scope_contract_sha256: str,
+    required: bool,
+) -> dict[str, Any]:
+    if not required:
+        return {"status": "not_required", "matches": True, "reason": ""}
+    recorded_repository = Path(_text(session.get("repository_root"))).resolve(
+        strict=True
+    )
+    try:
+        expected_repository = git_scope.repository_root(
+            Path(expected_repository_root or "")
+        )
+    except (OSError, ValueError) as exc:
+        return {
+            "status": "blocked",
+            "matches": False,
+            "reason": "scope_session_repository_unverified",
+            "detail": str(exc),
+            "recorded_repository_root": str(recorded_repository),
+        }
+    repository_matches = expected_repository == recorded_repository
+    provided_hash = _text(scope_contract_sha256)
+    contract_hash_matches = bool(
+        _raw_sha256(provided_hash)
+        and provided_hash == _text(session.get("scope_contract_sha256"))
+    )
+    contract = session.get("scope_contract")
+    kernel = contract.get("task_scope_kernel") if isinstance(contract, Mapping) else None
+    if not isinstance(kernel, Mapping):
+        raise ScopeGuardError("Scope Session task kernel is missing")
+    goal = _text(expected_primary_goal)
+    primary_goal_matches = bool(goal and goal == _text(kernel.get("primary_goal")))
+    try:
+        expected_acceptance = _normalize_acceptance(
+            expected_acceptance_criteria,
+            "expected_acceptance_criteria",
+        )
+    except ScopeGuardError as exc:
+        return {
+            "status": "blocked",
+            "matches": False,
+            "reason": "scope_session_task_binding_invalid",
+            "detail": str(exc),
+            "recorded_repository_root": str(recorded_repository),
+            "expected_repository_root": str(expected_repository),
+        }
+    recorded_acceptance = [
+        dict(item) for item in kernel.get("user_acceptance") or []
+    ]
+    acceptance_matches = sorted(
+        expected_acceptance, key=lambda item: item["id"]
+    ) == sorted(recorded_acceptance, key=lambda item: item["id"])
+    reason = ""
+    if not repository_matches:
+        reason = "scope_session_repository_mismatch"
+    elif not contract_hash_matches:
+        reason = "scope_session_contract_mismatch"
+    elif not primary_goal_matches or not acceptance_matches:
+        reason = "scope_session_task_mismatch"
+    matches = not reason
+    return {
+        "status": "bound" if matches else "blocked",
+        "matches": matches,
+        "reason": reason,
+        "recorded_repository_root": str(recorded_repository),
+        "expected_repository_root": str(expected_repository),
+        "repository_matches": repository_matches,
+        "provided_scope_contract_sha256": provided_hash,
+        "recorded_scope_contract_sha256": _text(
+            session.get("scope_contract_sha256")
+        ),
+        "scope_contract_hash_matches": contract_hash_matches,
+        "expected_primary_goal": goal,
+        "recorded_primary_goal": _text(kernel.get("primary_goal")),
+        "primary_goal_matches": primary_goal_matches,
+        "expected_acceptance": expected_acceptance,
+        "recorded_acceptance": recorded_acceptance,
+        "acceptance_matches": acceptance_matches,
+        "task_kernel_sha256": _text(kernel.get("kernel_sha256")),
+    }
+
+
+def _binding_failure_audit(
+    session: Mapping[str, Any], binding: Mapping[str, Any]
+) -> dict[str, Any]:
+    return {
+        "status": "blocked",
+        "reason": _text(binding.get("reason")) or "scope_session_binding_failed",
+        "scope_session_id": _text(session.get("scope_session_id")),
+        "scope_contract_sha256": _text(session.get("scope_contract_sha256")),
+        "repository_root": _text(session.get("repository_root")),
+        "repository_identity_sha256": _text(
+            session.get("repository_identity_sha256")
+        ),
+        "actual_changed_files": [],
+        "blocked_files": [],
+        "out_of_scope_files": [],
+        "unmapped_changed_files": [],
+        "verification_session_binding": dict(binding),
+    }
+
+
+def diagnose_session(
+    scope_session_id: str,
+    *,
+    session_root: Path | None = None,
+    expected_repository_root: Path | str | None = None,
+    expected_primary_goal: str = "",
+    expected_acceptance_criteria: list[Mapping[str, Any]] | None = None,
+    scope_contract_sha256: str = "",
+) -> dict[str, Any]:
+    """Classify one persisted Session without rewriting, deleting, or reopening it."""
+
+    base = {
+        "status": "diagnosed",
+        "scope_session_id": scope_session_id,
+        "mutated": False,
+        "auto_deleted": False,
+    }
+    try:
+        path = git_scope._session_path(scope_session_id, session_root)
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ScopeGuardError("scope session must be an object")
+        integrity = raw.get("session_integrity_sha256")
+        if git_scope._with_integrity(raw).get(
+            "session_integrity_sha256"
+        ) != integrity:
+            raise ScopeGuardError("scope session integrity mismatch")
+        if (
+            raw.get("schema_version") == git_scope.SESSION_SCHEMA_VERSION
+            and raw.get("scope_session_id") == scope_session_id
+        ):
+            session = git_scope._validate_session_invariants(raw, scope_session_id)
+            record_kind = "current"
+        elif (
+            raw.get("session_id") == scope_session_id
+            and "schema_version" not in raw
+        ):
+            session = git_scope._migrate_legacy_scope_session(raw, scope_session_id)
+            record_kind = "legacy"
+        else:
+            raise ScopeGuardError("scope session identity or schema is invalid")
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:
+        return {
+            **base,
+            "classification": "corrupt",
+            "reason": str(exc),
+            "safe_to_auto_upgrade": False,
+            "blocks_new_task": False,
+            "recommended_action": "isolate_and_inspect",
+        }
+
+    common = {
+        **base,
+        "record_kind": record_kind,
+        "persisted_status": _text(session.get("status")),
+        "repository_root": _text(session.get("repository_root")),
+        "repository_identity_sha256": _text(
+            session.get("repository_identity_sha256")
+        ),
+        "scope_contract_sha256": _text(session.get("scope_contract_sha256")),
+    }
+    if record_kind == "legacy":
+        return {
+            **common,
+            "classification": "legacy",
+            "reason": "integrity_valid_legacy_session",
+            "safe_to_auto_upgrade": True,
+            "blocks_new_task": False,
+            "recommended_action": "load_to_upgrade",
+        }
+    if session.get("status") == "closed":
+        return {
+            **common,
+            "classification": "closed",
+            "reason": "session_already_closed",
+            "safe_to_auto_upgrade": False,
+            "blocks_new_task": False,
+            "recommended_action": "start_new_scope_session",
+        }
+
+    updated_at = git_scope._parse_utc(session.get("updated_at"))
+    if updated_at is None:
+        return {
+            **common,
+            "classification": "corrupt",
+            "reason": "scope session updated_at is invalid",
+            "safe_to_auto_upgrade": False,
+            "blocks_new_task": False,
+            "recommended_action": "isolate_and_inspect",
+        }
+    now = git_scope._utc_now()
+    age_seconds = max(0, int((now - updated_at).total_seconds()))
+    live_leases = git_scope._live_active_write_leases(session, now=now)
+
+    binding_requested = any(
+        (
+            expected_repository_root is not None,
+            bool(_text(expected_primary_goal)),
+            expected_acceptance_criteria is not None,
+            bool(_text(scope_contract_sha256)),
+        )
+    )
+    if binding_requested and not all(
+        (
+            expected_repository_root is not None,
+            bool(_text(expected_primary_goal)),
+            expected_acceptance_criteria is not None,
+            bool(_text(scope_contract_sha256)),
+        )
+    ):
+        binding = {
+            "status": "blocked",
+            "matches": False,
+            "reason": "scope_session_task_binding_incomplete",
+        }
+    else:
+        binding = _verification_session_binding(
+            session,
+            expected_repository_root=expected_repository_root,
+            expected_primary_goal=expected_primary_goal,
+            expected_acceptance_criteria=expected_acceptance_criteria,
+            scope_contract_sha256=scope_contract_sha256,
+            required=binding_requested,
+        )
+    if binding_requested and binding.get("matches") is not True:
+        return {
+            **common,
+            "classification": "foreign-task",
+            "reason": _text(binding.get("reason"))
+            or "scope_session_task_mismatch",
+            "safe_to_auto_upgrade": False,
+            "blocks_new_task": bool(live_leases)
+            and binding.get("repository_matches") is True,
+            "recommended_action": "start_new_scope_session",
+            "age_seconds": age_seconds,
+            "stale_after_seconds": SCOPE_SESSION_STALE_AFTER_SECONDS,
+            "has_live_write_lease": bool(live_leases),
+            "verification_session_binding": binding,
+        }
+    stale = (
+        age_seconds > SCOPE_SESSION_STALE_AFTER_SECONDS and not live_leases
+    )
+    if stale:
+        return {
+            **common,
+            "classification": "stale",
+            "reason": "inactive_session_exceeded_stale_threshold",
+            "safe_to_auto_upgrade": False,
+            "blocks_new_task": False,
+            "recommended_action": "resume_with_matching_task_or_isolate",
+            "age_seconds": age_seconds,
+            "stale_after_seconds": SCOPE_SESSION_STALE_AFTER_SECONDS,
+            "has_live_write_lease": False,
+            "verification_session_binding": binding,
+        }
+    classification = "same-task-resume" if binding_requested else "active"
+    return {
+        **common,
+        "classification": classification,
+        "reason": (
+            "task_and_scope_binding_match"
+            if binding_requested
+            else "active_session"
+        ),
+        "safe_to_auto_upgrade": False,
+        "blocks_new_task": bool(live_leases),
+        "recommended_action": (
+            "resume_existing_session" if binding_requested else "inspect_active_owner"
+        ),
+        "age_seconds": age_seconds,
+        "stale_after_seconds": SCOPE_SESSION_STALE_AFTER_SECONDS,
+        "has_live_write_lease": bool(live_leases),
+        "verification_session_binding": binding,
+    }
+
+
 def audit_diff(
     scope_session_id: str,
     *,
@@ -1679,22 +2199,48 @@ def audit_diff(
     scope_contract_sha256: str = "",
     phase: str = "pre_verification",
     session_root: Path | None = None,
+    expected_repository_root: Path | str | None = None,
+    expected_primary_goal: str = "",
+    expected_acceptance_criteria: list[Mapping[str, Any]] | None = None,
+    require_verification_binding: bool = False,
+    trusted_completion_receipt: TrustedScopePrecloseReceipt | None = None,
 ) -> dict[str, Any]:
-    session = git_scope.load_scope_session(scope_session_id, session_root)
-    actual_diff = git_scope.calculate_actual_diff(session)
-    return _build_scope_audit(
-        session,
-        actual_diff,
-        claimed_changed_files=claimed_changed_files,
-        change_scope_map=change_scope_map,
-        support_evidence_catalog=support_evidence_catalog,
-        acceptance_evidence=acceptance_evidence,
-        verification_status=verification_status,
-        completion_result=completion_result,
-        scope_contract_sha256=scope_contract_sha256,
-        phase=phase,
-        session_root=session_root,
-    )
+    try:
+        session = git_scope.load_scope_session(scope_session_id, session_root)
+        binding = _verification_session_binding(
+            session,
+            expected_repository_root=expected_repository_root,
+            expected_primary_goal=expected_primary_goal,
+            expected_acceptance_criteria=expected_acceptance_criteria,
+            scope_contract_sha256=scope_contract_sha256,
+            required=require_verification_binding,
+        )
+        if binding.get("matches") is not True:
+            return _binding_failure_audit(session, binding)
+        actual_diff = git_scope.calculate_actual_diff(session)
+        result = _build_scope_audit(
+            session,
+            actual_diff,
+            claimed_changed_files=claimed_changed_files,
+            change_scope_map=change_scope_map,
+            support_evidence_catalog=support_evidence_catalog,
+            acceptance_evidence=acceptance_evidence,
+            verification_status=verification_status,
+            completion_result=completion_result,
+            scope_contract_sha256=scope_contract_sha256,
+            phase=phase,
+            session_root=session_root,
+            trusted_completion_receipt=trusted_completion_receipt,
+        )
+        result["verification_session_binding"] = binding
+        return result
+    finally:
+        if phase == "final" and type(
+            trusted_completion_receipt
+        ) is TrustedScopePrecloseReceipt:
+            _ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS.pop(
+                id(trusted_completion_receipt), None
+            )
 
 
 def reclassify_audit(
@@ -1710,10 +2256,25 @@ def reclassify_audit(
     scope_contract_sha256: str = "",
     phase: str = "pre_verification",
     session_root: Path | None = None,
+    expected_repository_root: Path | str | None = None,
+    expected_primary_goal: str = "",
+    expected_acceptance_criteria: list[Mapping[str, Any]] | None = None,
+    require_verification_binding: bool = False,
+    trusted_completion_receipt: TrustedScopePrecloseReceipt | None = None,
 ) -> dict[str, Any]:
     """Reclassify one canonical observation without sampling Git again."""
 
     session = git_scope.load_scope_session(scope_session_id, session_root)
+    binding = _verification_session_binding(
+        session,
+        expected_repository_root=expected_repository_root,
+        expected_primary_goal=expected_primary_goal,
+        expected_acceptance_criteria=expected_acceptance_criteria,
+        scope_contract_sha256=scope_contract_sha256,
+        required=require_verification_binding,
+    )
+    if binding.get("matches") is not True:
+        return _binding_failure_audit(session, binding)
     if prior_audit.get("scope_session_id") != scope_session_id:
         raise ScopeGuardError("prior audit Scope Session identity mismatch")
     if prior_audit.get("scope_contract_sha256") != session.get("scope_contract_sha256"):
@@ -1724,7 +2285,7 @@ def reclassify_audit(
     task_diff_sha256 = str(actual_diff.get("task_diff_sha256") or "")
     if not task_diff_sha256 or task_diff_sha256 != prior_audit.get("task_diff_sha256"):
         raise ScopeGuardError("prior audit diff identity mismatch")
-    return _build_scope_audit(
+    result = _build_scope_audit(
         session,
         actual_diff,
         claimed_changed_files=claimed_changed_files,
@@ -1736,7 +2297,82 @@ def reclassify_audit(
         scope_contract_sha256=scope_contract_sha256,
         phase=phase,
         session_root=session_root,
+        trusted_completion_receipt=trusted_completion_receipt,
     )
+    result["verification_session_binding"] = binding
+    return result
+
+
+def _trusted_completion_binding_problems(
+    receipt: Any,
+    session: Mapping[str, Any],
+    canonical_contract: Mapping[str, Any],
+    actual_diff: Mapping[str, Any],
+    *,
+    verification_status: str,
+    completion_result: str,
+) -> list[str]:
+    problems = _trusted_scope_preclose_receipt_problems(receipt)
+    if type(receipt) is not TrustedScopePrecloseReceipt:
+        return problems
+    kernel = canonical_contract.get("task_scope_kernel")
+    if not isinstance(kernel, Mapping):
+        return [*problems, "current Scope task kernel is missing"]
+    expected = {
+        "scope_session_id": _text(session.get("scope_session_id")),
+        "scope_contract_sha256": _text(session.get("scope_contract_sha256")),
+        "repository_identity_sha256": _text(
+            session.get("repository_identity_sha256")
+        ),
+        "task_kernel_sha256": _text(kernel.get("kernel_sha256")),
+        "final_task_diff_sha256": _text(actual_diff.get("task_diff_sha256")),
+        "acceptance_sha256": git_scope.sha256_value(
+            sorted(
+                [dict(item) for item in kernel.get("user_acceptance") or []],
+                key=lambda item: item.get("id", ""),
+            )
+        ),
+        "verification_status": _text(verification_status).casefold(),
+        "completion_result": _text(completion_result),
+    }
+    for field, value in expected.items():
+        if getattr(receipt, field) != value:
+            problems.append(f"completion receipt {field} does not match final Scope")
+    return problems
+
+
+def _verified_completion_material(
+    receipt: TrustedScopePrecloseReceipt,
+) -> dict[str, str]:
+    return {
+        "scope_session_id": receipt.scope_session_id,
+        "scope_contract_sha256": receipt.scope_contract_sha256,
+        "repository_identity_sha256": receipt.repository_identity_sha256,
+        "task_kernel_sha256": receipt.task_kernel_sha256,
+        "final_task_diff_sha256": receipt.final_task_diff_sha256,
+        "verification_context_sha256": receipt.verification_context_sha256,
+        "gate_result_sha256": receipt.gate_result_sha256,
+        "acceptance_result_sha256": receipt.acceptance_result_sha256,
+        "preclose_receipt_sha256": receipt.receipt_sha256,
+    }
+
+
+def _verified_completion_record_problems(
+    record: Any,
+    receipt: TrustedScopePrecloseReceipt,
+) -> list[str]:
+    if not isinstance(record, Mapping):
+        return ["verified completion record is missing"]
+    problems: list[str] = []
+    try:
+        git_scope._validate_verified_completion_record(record)
+    except (RuntimeError, ValueError) as exc:
+        problems.append(str(exc))
+        return problems
+    for field, value in _verified_completion_material(receipt).items():
+        if record.get(field) != value:
+            problems.append(f"verified completion {field} does not match pre-close receipt")
+    return problems
 
 
 def _build_scope_audit(
@@ -1752,6 +2388,7 @@ def _build_scope_audit(
     scope_contract_sha256: str,
     phase: str,
     session_root: Path | None,
+    trusted_completion_receipt: TrustedScopePrecloseReceipt | None,
 ) -> dict[str, Any]:
     contract = dict(session["scope_contract"])
     canonical_contract = _normalize_contract(
@@ -1772,11 +2409,44 @@ def _build_scope_audit(
         "support_evidence_catalog": dict(support_evidence_catalog or {}),
     }
     result = evaluate_scope_lock(payload)
+    # Keep the already-validated, replayable inputs separate from the normalized
+    # audit projection.  The latter intentionally contains derived authority
+    # fields such as support_evidence.validation_status and must never be fed
+    # back into the public audit input contract.
+    scope_review_inputs = {
+        "schema_version": "wuyong-scope-review-input/v1",
+        "audit_phase": "pre_verification",
+        "scope_session_id": session["scope_session_id"],
+        "scope_contract_sha256": session["scope_contract_sha256"],
+        "repository_identity_sha256": session["repository_identity_sha256"],
+        "task_binding": {
+            "task_kernel_sha256": canonical_contract["task_scope_kernel"][
+                "kernel_sha256"
+            ],
+            "expected_primary_goal": canonical_contract["task_scope_kernel"][
+                "primary_goal"
+            ],
+            "expected_acceptance_criteria": [
+                dict(item)
+                for item in canonical_contract["task_scope_kernel"][
+                    "user_acceptance"
+                ]
+            ],
+        },
+        "claimed_changed_files": list(result.get("claimed_changed_files") or []),
+        "change_scope_map": json.loads(
+            stable_json(list(change_scope_map or []))
+        ),
+        "support_evidence_catalog": json.loads(
+            stable_json(dict(support_evidence_catalog or {}))
+        ),
+    }
     result.update(
         {
             "scope_session_id": session["scope_session_id"],
             "scope_contract": canonical_contract,
             "scope_contract_sha256": session["scope_contract_sha256"],
+            "repository_identity_sha256": session["repository_identity_sha256"],
             "provided_scope_contract_sha256": scope_contract_sha256,
             "scope_contract_hash_matches": not scope_contract_sha256 or scope_contract_sha256 == session["scope_contract_sha256"],
             "baseline_head_sha": session["baseline_head_sha"],
@@ -1787,6 +2457,7 @@ def _build_scope_audit(
             "task_changed_files": actual_diff.get("actual_changed_files", []),
             "actual_diff": actual_diff,
             "task_diff_sha256": actual_diff.get("task_diff_sha256", ""),
+            "scope_review_inputs": scope_review_inputs,
             "audit_phase": phase,
             "head_reconciled": actual_diff.get("head_reconciled", False),
             "head_reconciliation": actual_diff.get("head_reconciliation", "not_needed"),
@@ -1833,6 +2504,18 @@ def _build_scope_audit(
                 acceptance_ids=user_ids,
             )
             verification_state = _text(verification_status).casefold()
+            completion_receipt_problems = _trusted_completion_binding_problems(
+                trusted_completion_receipt,
+                session,
+                canonical_contract,
+                actual_diff,
+                verification_status=verification_status,
+                completion_result=completion_result,
+            )
+            trusted_completion = not completion_receipt_problems
+            result["trusted_completion_receipt_problems"] = (
+                completion_receipt_problems
+            )
             catalog_failure = _catalog_has_verification_failure(
                 catalog, Path(session["repository_root"])
             )
@@ -1841,16 +2524,70 @@ def _build_scope_audit(
             completion_ready = (
                 verified
                 and bool(completed_result)
-                and not missing_acceptance
-                and not failed_acceptance
+                and trusted_completion
             )
             if result.get("status") == "in_scope" and completion_ready:
-                git_scope.close_scope_session(dict(session), session_root)
+                assert isinstance(
+                    trusted_completion_receipt, TrustedScopePrecloseReceipt
+                )
+                try:
+                    persisted_projection, completion_warnings = (
+                        git_scope._close_scope_session_with_verified_completion(
+                        dict(session),
+                        session_root,
+                        _verified_completion_material(
+                            trusted_completion_receipt
+                        ),
+                    )
+                    )
+                finally:
+                    _ISSUED_TRUSTED_SCOPE_PRECLOSE_RECEIPTS.pop(
+                        id(trusted_completion_receipt), None
+                    )
+                try:
+                    persisted = git_scope.load_scope_session(
+                        _text(session.get("scope_session_id")),
+                        session_root,
+                        require_active=False,
+                    )
+                except git_scope.ScopeSessionUnavailableError as exc:
+                    # The close helper validates the exact persisted projection
+                    # before its atomic write. A later read failure must not turn
+                    # a completed close into an unrecoverable ambiguous result.
+                    persisted = persisted_projection
+                    completion_warnings = [
+                        *completion_warnings,
+                        "closed Session reload failed; used atomically persisted projection: "
+                        + str(exc),
+                    ]
+                completion_record = persisted.get("verified_completion_record")
+                completion_record_problems = _verified_completion_record_problems(
+                    completion_record,
+                    trusted_completion_receipt,
+                )
+                if persisted.get("status") != "closed":
+                    completion_record_problems.append(
+                        "verified completion Session is not closed"
+                    )
+                if completion_record_problems:
+                    raise ScopeGuardError(completion_record_problems[0])
+                assert isinstance(completion_record, Mapping)
+                validated_acceptance = [
+                    {
+                        "acceptance_id": item["id"],
+                        "evidence_digest": (
+                            "sha256:" + _text(completion_record.get("record_sha256"))
+                        ),
+                    }
+                    for item in kernel["user_acceptance"]
+                ]
                 result.update(
                     {
                         "status": "in_scope",
                         "task_complete": True,
                         "session_closed": True,
+                        "verified_completion_record": dict(completion_record),
+                        "completion_warnings": completion_warnings,
                         "completion_stop": {
                             "status": "task_complete",
                             "action": "stop",
@@ -1920,10 +2657,18 @@ def _build_scope_audit(
                     }
                 )
             elif result.get("status") == "in_scope":
+                trusted_reason = (
+                    "trusted_verification_result_required"
+                    if verification_state == "pass"
+                    and trusted_completion_receipt is None
+                    else "trusted_verification_result_invalid"
+                    if verification_state == "pass"
+                    else "completion_evidence_incomplete"
+                )
                 result.update(
                     {
                         "status": "unverified",
-                        "reason": "completion_evidence_incomplete",
+                        "reason": trusted_reason,
                         "task_complete": False,
                         "session_closed": False,
                         "completion_stop": {
@@ -1956,8 +2701,14 @@ def _build_scope_audit(
                     }
                 )
         elif result.get("status") == "in_scope":
-            git_scope.close_scope_session(dict(session), session_root)
-            result["session_closed"] = True
+            result.update(
+                {
+                    "status": "unverified",
+                    "reason": "trusted_verification_result_required",
+                    "task_complete": False,
+                    "session_closed": False,
+                }
+            )
         else:
             result["session_closed"] = False
     return result
@@ -2003,6 +2754,9 @@ def main(argv: list[str] | None = None) -> int:
     audit_parser = subparsers.add_parser("audit-diff")
     _add_input(audit_parser)
     audit_parser.add_argument("--scope-session-id", required=True)
+    diagnose_parser = subparsers.add_parser("diagnose-session")
+    _add_input(diagnose_parser)
+    diagnose_parser.add_argument("--scope-session-id", required=True)
     args = parser.parse_args(argv)
     try:
         payload = _read_payload(args)
@@ -2017,6 +2771,19 @@ def main(argv: list[str] | None = None) -> int:
             result = register_active_writes(args.scope_session_id, payload, session_root=root)
         elif args.command == "unregister-active-writes":
             result = unregister_active_writes(args.scope_session_id, payload, session_root=root)
+        elif args.command == "diagnose-session":
+            result = diagnose_session(
+                args.scope_session_id,
+                session_root=root,
+                expected_repository_root=payload.get("expected_repository_root"),
+                expected_primary_goal=_text(payload.get("expected_primary_goal")),
+                expected_acceptance_criteria=payload.get(
+                    "expected_acceptance_criteria"
+                ),
+                scope_contract_sha256=_text(
+                    payload.get("scope_contract_sha256")
+                ),
+            )
         else:
             result = audit_diff(
                 args.scope_session_id,
@@ -2040,6 +2807,7 @@ def main(argv: list[str] | None = None) -> int:
         "write_set_registered",
         "write_set_released",
         "active",
+        "diagnosed",
     } or result.get("scope_baseline_status") == "available" else 2
 
 

@@ -87,10 +87,10 @@ def assert_no_discoverable_legacy_skill() -> None:
     if LEGACY_SKILL in names:
         fail(f"{LEGACY_SKILL} still appears in wuyong-skill-versions.md")
     expected_count = len(names)
-    declared_count = registry.get("discoverable_skill_count")
+    declared_count = registry.get("installable_skill_count")
     if declared_count != expected_count:
         fail(
-            "discoverable_skill_count mismatch: "
+            "installable_skill_count mismatch: "
             f"declared={declared_count!r}, actual={expected_count}"
         )
     capability_names = capability_skill_names(load_capability_registry())

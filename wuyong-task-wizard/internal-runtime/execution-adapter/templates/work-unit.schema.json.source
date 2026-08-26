@@ -341,7 +341,7 @@
       "type": "string"
     },
     "execution_risk": {
-      "description": "Advisory verification signal; local reversible values do not gate execution.",
+      "description": "Execution classification. Local reversible values remain lightweight; declared high-risk values require a trusted Policy decision bound to the exact command.",
       "enum": [
         "unspecified",
         "readonly",
@@ -349,6 +349,18 @@
         "writes_state",
         "process_lifecycle",
         "network",
+        "git_commit",
+        "git_push",
+        "git_force_push",
+        "production",
+        "production_mutation",
+        "credential",
+        "credential_export",
+        "irreversible_operation",
+        "irreversible_external_action",
+        "external_cost",
+        "payment",
+        "purchase",
         "test",
         "selftest"
       ],
@@ -456,7 +468,7 @@
           "type": "array"
         },
         "execution_risk": {
-          "description": "Advisory verification signal; local reversible values do not gate execution.",
+          "description": "Execution classification. Local reversible values remain lightweight; declared high-risk values require a trusted Policy decision bound to the exact command.",
           "enum": [
             "unspecified",
             "readonly",
@@ -464,6 +476,18 @@
             "writes_state",
             "process_lifecycle",
             "network",
+            "git_commit",
+            "git_push",
+            "git_force_push",
+            "production",
+            "production_mutation",
+            "credential",
+            "credential_export",
+            "irreversible_operation",
+            "irreversible_external_action",
+            "external_cost",
+            "payment",
+            "purchase",
             "test",
             "selftest"
           ],

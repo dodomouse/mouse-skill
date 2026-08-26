@@ -137,13 +137,15 @@
       "description": "Set only when the current user instruction explicitly makes independent review a completion condition."
     },
     "independent_review_evidence": {
-      "description": "Optional plain structured review evidence.",
+      "description": "Optional serialized review result for diagnostics and trusted-receipt lookup. This object alone never satisfies a mandatory independent review.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "status": {"enum": ["pass", "fail", "inconclusive"]},
         "review_mode": {"enum": ["fresh_independent", "independent", "self_review"]},
         "task_diff_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "review_result_ref": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+        "reviewed_at": {"type": "string", "format": "date-time"},
         "findings": {"type": "array", "items": {"type": "object"}},
         "risk_note": {"type": "string"},
         "artifact_links": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}

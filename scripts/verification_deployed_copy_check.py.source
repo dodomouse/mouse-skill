@@ -110,6 +110,8 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
     completed = subprocess.run(
         [
             sys.executable,
+            "-X",
+            "utf8",
             "-c",
             driver,
             str(deployed),
@@ -119,6 +121,8 @@ def check_deployed_copy(source_runtime: Path, root: Path) -> list[str]:
         check=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="strict",
         timeout=60,
     )
     if completed.returncode != 0:

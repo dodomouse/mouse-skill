@@ -70,6 +70,8 @@ def contract() -> dict:
         "verifier_contract": {"status": "pass", "verifier_id": "verifier-1"},
         "test_oracle_contract": {"status": "pass", "oracle_id": "oracle-1"},
         "budget_envelope": {
+            "budget_origin": "user_explicit",
+            "budget_semantics": "hard_stop",
             "time_basis": "absolute-utc",
             "deadline_utc": "2099-01-01T00:00:00+00:00",
             "token_limit": 100,
@@ -99,28 +101,55 @@ def intent(**updates) -> dict:
 
 
 class AutonomousWorkflowBridgeTests(unittest.TestCase):
-    def test_missing_host_key_or_budget_fails_closed(self):
+    def test_missing_explicit_budget_gets_host_safety_default(self):
         without_budget = contract()
         without_budget.pop("budget_envelope")
         decision = bridge.enrich_route_decision({}, intent(), without_budget)
-        self.assertEqual(decision["automatic_loop_decision"]["status"], "not-admitted")
-        self.assertIn(
-            "budget_envelope",
-            decision["automatic_loop_decision"]["missing_or_blocked"],
+        self.assertEqual(decision["automatic_loop_decision"]["status"], "admitted")
+        strategy = decision["recovery_strategy"]
+        self.assertEqual(strategy["budget_origin"], "host_safety_default")
+        self.assertEqual(strategy["budget_semantics"], "pause_replan")
+        self.assertEqual(
+            strategy["budget_envelope"]["budget_origin"],
+            "host_safety_default",
         )
+        self.assertTrue(
+            strategy["budget_envelope"]["budget_binding_time_utc"].endswith("+00:00")
+        )
+        self.assertNotIn("budget_envelope", without_budget)
+
+    def test_future_caller_clock_is_rejected(self):
+        attack = contract()
+        attack.pop("budget_envelope")
+        attack["host_binding_time_utc"] = "2098-01-02T03:04:05+00:00"
+        rejected = bridge.enrich_route_decision({}, intent(), attack)
+        self.assertEqual(rejected["automatic_loop_decision"]["status"], "not-admitted")
+        self.assertIn(
+            "budget_materialization",
+            rejected["automatic_loop_decision"]["missing_or_blocked"],
+        )
+        self.assertIn(
+            "caller-supplied host_binding_time_utc is forbidden",
+            rejected["automatic_loop_decision"]["budget_materialization_error"],
+        )
+
+    def test_missing_host_key_still_fails_closed_with_materialized_budget(self):
+        without_budget = contract()
+        without_budget.pop("budget_envelope")
         with mock.patch.dict(os.environ, {"WUYONG_AUTONOMOUS_AUTHORITY_KEY": ""}):
-            decision = bridge.enrich_route_decision({}, intent(), contract())
+            decision = bridge.enrich_route_decision({}, intent(), without_budget)
         self.assertEqual(decision["automatic_loop_decision"]["status"], "not-admitted")
         self.assertIn(
             "host_authority_key",
             decision["automatic_loop_decision"]["missing_or_blocked"],
         )
 
-    def test_executable_final_goal_gets_default_recovery_strategy(self):
+    def test_unbound_explicit_envelope_gets_default_recovery_strategy(self):
+        supplied = contract()
         enriched = bridge.enrich_route_decision(
             {"workflow_control_decision": "control-only", "reason": "single slice"},
             intent(),
-            contract(),
+            supplied,
         )
         self.assertEqual(enriched["automatic_loop_decision"]["status"], "admitted")
         self.assertEqual(
@@ -144,6 +173,21 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
         self.assertFalse(strategy["automatic_execution"])
         self.assertEqual(strategy["execution_authority"], "wuyong-workflow-runtime")
         self.assertEqual(strategy["completion_authority"], "Verification Gate")
+        self.assertEqual(strategy["budget_origin"], "host_safety_default")
+        self.assertEqual(strategy["budget_semantics"], "pause_replan")
+        self.assertEqual(supplied["budget_envelope"]["budget_origin"], "user_explicit")
+
+    def test_direct_execution_does_not_materialize_managed_recovery_budget(self):
+        direct_contract = contract()
+        direct_contract.pop("budget_envelope")
+        enriched = bridge.enrich_route_decision(
+            {"workflow_control_decision": "control-only"},
+            intent(autonomous_execution_requested=False),
+            direct_contract,
+        )
+        self.assertEqual(enriched["recovery_strategy"]["mode"], "disabled")
+        self.assertNotIn("budget_envelope", enriched["recovery_strategy"])
+        self.assertNotIn("budget_envelope", direct_contract)
 
     def test_bounded_recovery_modifier_uses_the_canonical_runtime(self):
         normalized = intent(route_modifier="bounded-recovery")
@@ -273,3 +317,4 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+# Projection regression: admission JSON is untrusted; caller Host clocks are rejected, unbound explicit envelopes become Host defaults, Direct stays unmaterialized, and sealed-state resume reuse is covered by the loop runtime test.

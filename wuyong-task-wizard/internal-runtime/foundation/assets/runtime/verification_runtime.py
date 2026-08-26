@@ -10,7 +10,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import trusted_command_runner
 
@@ -157,6 +157,27 @@ def _inside(path: Path, root: Path) -> bool:
     return True
 
 
+_FIXED_SOURCE_ADAPTER_ARGUMENTS = {
+    Path("scripts") / "build_skill_capability_registry_source_adapter.py.source": {
+        ("--check",),
+        ("--check", "--format", "json"),
+    },
+    Path("scripts") / "sync_skill_capabilities_source_adapter.py.source": {
+        ("--check",),
+    },
+    Path("scripts") / "validate_skill_capabilities_source_adapter.py.source": {
+        (),
+        ("--schema",),
+        ("--sync",),
+    },
+}
+_LEGACY_CAPABILITY_CLIS = {
+    Path("scripts") / "build_skill_capability_registry.py",
+    Path("scripts") / "sync_skill_capabilities.py",
+    Path("scripts") / "validate_skill_capabilities.py",
+}
+
+
 def _script_is_verifier(path: Path) -> bool:
     lowered = "/".join(part.casefold() for part in path.parts)
     stem = path.stem.casefold()
@@ -167,7 +188,6 @@ def _script_is_verifier(path: Path) -> bool:
         or "verification" in stem
         or stem.startswith("run_") and "test" in stem
         or stem in {
-            "build_skill_capability_registry",
             "docs_list",
             "run_all_checks",
             "run_all_checks_protected",
@@ -239,22 +259,35 @@ def _validate_python(
             "verification policy blocks interpreter inline evaluation"
         )
     position = 1
-    while position < len(argv) and argv[position] in {
+    simple_flags = {
         "-B",
         "-E",
         "-I",
-        "-O",
-        "-OO",
         "-P",
         "-S",
         "-s",
         "-u",
         "-v",
-        "-V",
         "-x",
         "-3",
-    }:
-        position += 1
+    }
+    while position < len(argv):
+        option = argv[position]
+        if option in simple_flags:
+            position += 1
+            continue
+        if option == "-X":
+            if position + 1 >= len(argv) or argv[position + 1] != "utf8":
+                raise VerificationRuntimeError(
+                    "python verification permits only the paired -X utf8 option"
+                )
+            position += 2
+            continue
+        if option.startswith("-X"):
+            raise VerificationRuntimeError(
+                "python verification permits only the paired -X utf8 option"
+            )
+        break
     if position >= len(argv):
         raise VerificationRuntimeError("python verification target is required")
     if argv[position] == "-m":
@@ -272,14 +305,31 @@ def _validate_python(
         if script.is_absolute()
         else (cwd / script).resolve(strict=False)
     )
-    if (
-        resolved_script.suffix.casefold() != ".py"
-        or not _inside(resolved_script, repository_root)
-        or not _script_is_verifier(resolved_script.relative_to(repository_root))
-    ):
+    if not _inside(resolved_script, repository_root):
         raise VerificationRuntimeError(
             "python verification script must be a verifier inside repository_root"
         )
+    relative_script = resolved_script.relative_to(repository_root)
+    if relative_script in _LEGACY_CAPABILITY_CLIS:
+        raise VerificationRuntimeError(
+            "capability verification must use the fixed canonical source adapter"
+        )
+    ordinary_verifier = (
+        resolved_script.suffix.casefold() == ".py"
+        and _script_is_verifier(relative_script)
+    )
+    allowed_adapter_arguments = _FIXED_SOURCE_ADAPTER_ARGUMENTS.get(relative_script)
+    fixed_source_adapter = allowed_adapter_arguments is not None
+    if not (ordinary_verifier or fixed_source_adapter):
+        raise VerificationRuntimeError(
+            "python verification script must be a verifier inside repository_root"
+        )
+    if fixed_source_adapter:
+        adapter_arguments = tuple(argv[position + 1 :])
+        if adapter_arguments not in allowed_adapter_arguments:
+            raise VerificationRuntimeError(
+                "capability source adapter permits only its fixed read-only arguments"
+            )
 
 
 def _first_action(argv: list[str]) -> tuple[str, int]:
@@ -1176,13 +1226,17 @@ def _execute(
     repository_root: Path,
     cwd: Path,
     evidence_root: Path,
+    *,
+    trusted_review_receipt_resolver: Callable[[str], Any] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
 ) -> dict[str, Any]:
     gate = _load_gate()
     specs = _execution_specs(contract)
     payload = _gate_payload(contract)
     payload["repository_root"] = str(repository_root)
     session_id = str(payload.get("scope_session_id") or "")
-    auto_session = False
+    ephemeral_baseline: dict[str, Any] | None = None
     scope_baseline_error = ""
 
     def audit_scope(phase: str) -> dict[str, Any]:
@@ -1192,6 +1246,10 @@ def _execute(
             change_scope_map=list(payload["change_scope_map"]),
             scope_contract_sha256=str(payload.get("scope_contract_sha256") or ""),
             phase=phase,
+            expected_repository_root=repository_root,
+            expected_primary_goal=str(payload.get("primary_goal") or ""),
+            expected_acceptance_criteria=list(payload["acceptance_criteria"]),
+            require_verification_binding=True,
         )
 
     def reclassify_scope(
@@ -1209,53 +1267,48 @@ def _execute(
                     payload.get("scope_contract_sha256") or ""
                 ),
                 phase=phase,
+                expected_repository_root=repository_root,
+                expected_primary_goal=str(payload.get("primary_goal") or ""),
+                expected_acceptance_criteria=list(payload["acceptance_criteria"]),
+                require_verification_binding=True,
             )
         # Older deployed Scope runtimes have no pure reclassification entry.
         # Preserve their behavior while current runtimes reuse the bound diff.
         return audit_scope(phase)
 
     if not session_id:
+        snapshot = gate.scope_guard.git_scope.capture_git_snapshot(
+            repository_root
+        )
         if payload["claimed_changed_files"]:
-            snapshot = gate.scope_guard.git_scope.capture_git_snapshot(
-                repository_root
-            )
             if snapshot.get("scope_baseline_status") != "available":
                 return _scope_unverified_result(
                     "non_git_changed_files_cannot_be_verified",
                     snapshot,
                 )
             return _scope_blocked_result("scope_session_required_for_changed_files")
-        try:
-            created = gate.scope_guard.create_session(
-                repository_root,
+        if snapshot.get("scope_baseline_status") == "available":
+            if snapshot.get("preexisting_dirty_files"):
+                missing = _scope_unverified_result(
+                    "scope_session_missing_for_dirty_workspace",
+                    snapshot,
+                )
+                missing["scope_session_lifecycle"] = "missing-pre-task-scope"
+                return missing
+            ephemeral_baseline = dict(snapshot)
+            payload.update(
                 {
-                    "primary_goal": payload["primary_goal"] or "read-only verification",
-                    "acceptance": [
-                        {
-                            "id": item["id"],
-                            "criterion": item["criterion"],
-                        }
-                        for item in payload["acceptance_criteria"]
-                    ],
-                    "expected_write_paths": [],
-                    "no_touch": [],
-                },
+                    "actual_changed_files": [],
+                    "actual_diff_source": "git_ephemeral_read_only",
+                    "case_sensitive": snapshot.get("case_sensitive", True),
+                    "preexisting_dirty_files": [],
+                    "preexisting_ignored_files": [],
+                }
             )
-        except (OSError, RuntimeError, ValueError) as exc:
-            scope_baseline_error = str(exc)
-            created = {"scope_baseline_status": "unavailable"}
-        created_baseline = created.get("scope_baseline")
-        created_baseline_status = created.get("scope_baseline_status")
-        if isinstance(created_baseline, Mapping):
-            created_baseline_status = created_baseline.get(
-                "scope_baseline_status", created_baseline_status
-            )
-        if created_baseline_status == "available":
-            session_id = str(created["scope_session_id"])
-            payload["scope_session_id"] = session_id
-            payload["scope_contract_sha256"] = created["scope_contract_sha256"]
-            auto_session = True
         else:
+            scope_baseline_error = str(
+                snapshot.get("detail") or snapshot.get("reason") or ""
+            )
             payload["actual_changed_files"] = []
             payload["actual_diff_source"] = "non_git_read_only"
     pre_audit: dict[str, Any] | None = None
@@ -1325,6 +1378,31 @@ def _execute(
     # Finalize the deterministic acceptance mapping before command execution so
     # command evidence and the eventual Gate result share one context digest.
     execute_verification_pass(_verification_context_sha256(payload))
+    if ephemeral_baseline is not None:
+        post_ephemeral = gate.scope_guard.git_scope.capture_git_snapshot(
+            repository_root
+        )
+        if post_ephemeral.get("scope_baseline_status") != "available":
+            unverified = _scope_unverified_result(
+                "ephemeral_scope_post_verification_unavailable",
+                post_ephemeral,
+            )
+            unverified["command_results"] = list(payload["command_results"])
+            unverified["scope_session_lifecycle"] = "ephemeral-unverified"
+            return unverified
+        ephemeral_changed = bool(
+            post_ephemeral.get("preexisting_dirty_files")
+            or post_ephemeral.get("head_sha") != ephemeral_baseline.get("head_sha")
+            or post_ephemeral.get("branch") != ephemeral_baseline.get("branch")
+        )
+        if ephemeral_changed:
+            blocked = _scope_blocked_result(
+                "verification_changed_workspace_without_scope_session",
+                post_ephemeral,
+            )
+            blocked["command_results"] = list(payload["command_results"])
+            blocked["scope_session_lifecycle"] = "ephemeral-write-blocked"
+            return blocked
     verification_scope_unstable = False
     if session_id:
         post_audit = audit_scope("post_verification")
@@ -1420,10 +1498,24 @@ def _execute(
                     else "verification changed the diff; the stable rerun and final Git state are authoritative"
                 ),
             }
-    result = gate.evaluate_verification_gate(
-        payload,
-        execution_trusted=True,
-    )
+    trusted_gate_result_receipt = None
+    if session_id and not verification_scope_unstable:
+        result, trusted_gate_result_receipt = (
+            gate._evaluate_verification_gate_for_scope_completion(
+                payload,
+                trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+                trusted_task_identity_ref=trusted_task_identity_ref,
+                trusted_implementer_identity_ref=trusted_implementer_identity_ref,
+            )
+        )
+    else:
+        result = gate.evaluate_verification_gate(
+            payload,
+            execution_trusted=True,
+            trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+            trusted_task_identity_ref=trusted_task_identity_ref,
+            trusted_implementer_identity_ref=trusted_implementer_identity_ref,
+        )
     if verification_scope_unstable:
         result["completion_decision"] = "unverified"
         result["verification_status"] = "unverified"
@@ -1434,11 +1526,81 @@ def _execute(
         result["verification_scope_reconciliation"] = dict(
             payload["verification_scope_reconciliation"]
         )
+    if session_id:
+        result["scope_session_lifecycle"] = "active"
+        if result.get("completion_decision") == "pass":
+            try:
+                completion_receipt = (
+                    gate.scope_guard._issue_trusted_scope_preclose_receipt(
+                        trusted_gate_result_receipt,
+                        payload["final_scope_audit"],
+                        completion_result=str(payload.get("primary_goal") or "verified"),
+                    )
+                )
+                final_scope_completion_audit = gate.scope_guard.audit_diff(
+                    session_id,
+                    claimed_changed_files=list(payload["claimed_changed_files"]),
+                    change_scope_map=list(payload["change_scope_map"]),
+                    verification_status="pass",
+                    completion_result=str(payload.get("primary_goal") or "verified"),
+                    scope_contract_sha256=str(
+                        payload.get("scope_contract_sha256") or ""
+                    ),
+                    phase="final",
+                    expected_repository_root=repository_root,
+                    expected_primary_goal=str(payload.get("primary_goal") or ""),
+                    expected_acceptance_criteria=list(
+                        payload["acceptance_criteria"]
+                    ),
+                    require_verification_binding=True,
+                    trusted_completion_receipt=completion_receipt,
+                )
+            except (OSError, RuntimeError, ValueError) as exc:
+                result["completion_decision"] = "unverified"
+                result["verification_status"] = "unverified"
+                result["reason"] = "scope_finalization_failed"
+                result["scope_finalization_error"] = str(exc)
+            else:
+                result["final_scope_completion_audit"] = (
+                    final_scope_completion_audit
+                )
+                completion_record = final_scope_completion_audit.get(
+                    "verified_completion_record"
+                )
+                completion_record_problems = (
+                    gate.scope_guard._verified_completion_record_problems(
+                        completion_record,
+                        completion_receipt,
+                    )
+                )
+                if (
+                    final_scope_completion_audit.get("status") == "in_scope"
+                    and final_scope_completion_audit.get("session_closed") is True
+                    and not completion_record_problems
+                ):
+                    result["scope_session_lifecycle"] = "closed"
+                    completion_warnings = list(
+                        final_scope_completion_audit.get("completion_warnings") or []
+                    )
+                    if completion_warnings:
+                        result["diagnostic_warnings"] = [
+                            *list(result.get("diagnostic_warnings") or []),
+                            *completion_warnings,
+                        ]
+                else:
+                    result["completion_decision"] = "unverified"
+                    result["verification_status"] = "unverified"
+                    result["reason"] = str(
+                        final_scope_completion_audit.get("reason")
+                        or "scope_finalization_incomplete"
+                    )
+                    if completion_record_problems:
+                        result["scope_finalization_error"] = completion_record_problems[0]
+    else:
+        result["scope_session_lifecycle"] = "ephemeral-read-only"
     result["status"] = result["completion_decision"].upper()
     if payload.get("task_diff_sha256"):
         result["task_diff_sha256"] = payload["task_diff_sha256"]
-    if auto_session:
-        result["scope_session_lifecycle"] = "temporary-closed"
     return result
 
 def run_and_evaluate(
@@ -1447,6 +1609,10 @@ def run_and_evaluate(
     cwd: Path,
     evidence_root: Path | None = None,
     artifact_root: Path | None = None,
+    *,
+    trusted_review_receipt_resolver: Callable[[str], Any] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
 ) -> dict[str, Any]:
     """Run all planned argv and evaluate digest-bound command evidence."""
 
@@ -1496,6 +1662,9 @@ def run_and_evaluate(
             resolved_repository_root,
             resolved_cwd,
             resolved_evidence_root,
+            trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+            trusted_task_identity_ref=trusted_task_identity_ref,
+            trusted_implementer_identity_ref=trusted_implementer_identity_ref,
         )
         result["evidence_lifecycle"] = "retained"
         return result
@@ -1505,6 +1674,9 @@ def run_and_evaluate(
             resolved_repository_root,
             resolved_cwd,
             Path(temporary),
+            trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+            trusted_task_identity_ref=trusted_task_identity_ref,
+            trusted_implementer_identity_ref=trusted_implementer_identity_ref,
         )
     _mark_temporary_evidence_cleaned(result)
     return result

@@ -1098,8 +1098,10 @@ class ProjectContextSnapshotTests(unittest.TestCase):
         )
         lock = backend.acquire_mutex(("cross-process", key))
         process = subprocess.Popen(
-            [sys.executable, "-c", child_code, str(backend_path), key],
+            [sys.executable, "-X", "utf8", "-c", child_code, str(backend_path), key],
             text=True,
+            encoding="utf-8",
+            errors="strict",
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
@@ -1138,6 +1140,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             resume = subprocess.run(
                 [
                     sys.executable,
+                    "-X",
+                    "utf8",
                     str(TOOL),
                     "--implementation-root",
                     str(project),
@@ -1151,6 +1155,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 env=env,
                 check=True,
                 text=True,
+                encoding="utf-8",
+                errors="strict",
                 capture_output=True,
             )
             resume_result = json.loads(resume.stdout)
@@ -2374,6 +2380,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             completed = subprocess.run(
                 [
                     sys.executable,
+                    "-X",
+                    "utf8",
                     str(TOOL),
                     "--implementation-root",
                     str(project),
@@ -2388,6 +2396,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                 ],
                 cwd=tmp,
                 text=True,
+                encoding="utf-8",
+                errors="strict",
                 capture_output=True,
                 check=False,
             )
@@ -3316,6 +3326,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
         completed = subprocess.run(
             [
                 sys.executable,
+                "-X",
+                "utf8",
                 str(TOOL),
                 "--implementation-root",
                 "/tmp",
@@ -3326,6 +3338,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             ],
             check=True,
             text=True,
+            encoding="utf-8",
+            errors="strict",
             capture_output=True,
         )
         normalized_help = " ".join(completed.stdout.split())
@@ -3486,6 +3500,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
             create_snapshot(project, "task-a", detailed_snapshot("A"))
             command = [
                 sys.executable,
+                "-X",
+                "utf8",
                 str(TOOL),
                 "--implementation-root",
                 str(project),
@@ -3510,6 +3526,8 @@ class ProjectContextSnapshotTests(unittest.TestCase):
                         cwd=tmp,
                         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
                         text=True,
+                        encoding="utf-8",
+                        errors="strict",
                         stdout=subprocess.PIPE,
                         stderr=subprocess.PIPE,
                     )

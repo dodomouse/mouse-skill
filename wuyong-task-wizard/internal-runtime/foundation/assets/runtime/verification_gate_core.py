@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
 from pathlib import Path
@@ -78,6 +80,61 @@ REJECTED_EVIDENCE_SOURCES = {
     "worker",
     "worker_report",
 }
+TRUSTED_INDEPENDENT_REVIEW_RECEIPT_SCHEMA = (
+    "wuyong-independent-review-receipt/v1"
+)
+MAX_LIVE_TRUSTED_REVIEW_RECEIPTS = 1024
+MAX_TRUSTED_REVIEW_AGE = timedelta(hours=24)
+MAX_TRUSTED_REVIEW_FUTURE_SKEW = timedelta(minutes=5)
+MAX_LIVE_TRUSTED_SCOPE_COMPLETION_GATE_RESULTS = 1024
+_ISSUED_TRUSTED_REVIEW_RECEIPTS: dict[
+    int, tuple["TrustedIndependentReviewReceipt", tuple[str, ...]]
+] = {}
+_TRUSTED_SCOPE_COMPLETION_GATE_RESULTS: dict[
+    int,
+    tuple[
+        "TrustedVerificationGateResultReceipt",
+        tuple[str, ...],
+        dict[str, Any],
+    ],
+] = {}
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedIndependentReviewReceipt:
+    """Opaque in-memory binding for one described review result.
+
+    The value is intentionally not JSON-compatible, but runtime issuance alone
+    does not authenticate the caller-supplied implementer or reviewer identity.
+    Until a native Host attestation is available, it is diagnostic only.
+    """
+
+    schema_version: str
+    task_identity_ref: str
+    scope_session_id: str
+    implementer_identity_ref: str
+    reviewer_identity_ref: str
+    reviewed_task_diff_sha256: str
+    review_result_ref: str
+    review_result_sha256: str
+    review_status: str
+    review_mode: str
+    reviewed_at: str
+    receipt_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedVerificationGateResultReceipt:
+    """Opaque one-shot owner receipt for one actual Gate evaluation."""
+
+    schema_version: str
+    gate_result_sha256: str
+    verification_context_sha256: str
+    scope_session_id: str
+    issued_at: str
+    receipt_sha256: str
+
+
 def _list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
@@ -93,6 +150,165 @@ def _lower_hex(value: Any, lengths: set[int]) -> bool:
         and text == text.lower()
         and all(character in "0123456789abcdef" for character in text)
     )
+
+
+def _aware_rfc3339(value: Any) -> bool:
+    text = _text(value)
+    if not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?"
+        r"(?:Z|z|[+-]\d{2}:\d{2})",
+        text,
+    ):
+        return False
+    normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
+
+
+def _fresh_review_timestamp(value: Any, *, now: datetime | None = None) -> bool:
+    text = _text(value)
+    if not _aware_rfc3339(text):
+        return False
+    normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    parsed = datetime.fromisoformat(normalized).astimezone(timezone.utc)
+    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    return (
+        current - MAX_TRUSTED_REVIEW_AGE
+        <= parsed
+        <= current + MAX_TRUSTED_REVIEW_FUTURE_SKEW
+    )
+
+
+def _trusted_review_receipt_material(
+    receipt: TrustedIndependentReviewReceipt,
+) -> dict[str, str]:
+    return {
+        "schema_version": receipt.schema_version,
+        "task_identity_ref": receipt.task_identity_ref,
+        "scope_session_id": receipt.scope_session_id,
+        "implementer_identity_ref": receipt.implementer_identity_ref,
+        "reviewer_identity_ref": receipt.reviewer_identity_ref,
+        "reviewed_task_diff_sha256": receipt.reviewed_task_diff_sha256,
+        "review_result_ref": receipt.review_result_ref,
+        "review_result_sha256": receipt.review_result_sha256,
+        "review_status": receipt.review_status,
+        "review_mode": receipt.review_mode,
+        "reviewed_at": receipt.reviewed_at,
+    }
+
+
+def _trusted_review_receipt_snapshot(
+    receipt: TrustedIndependentReviewReceipt,
+) -> tuple[str, ...]:
+    material = _trusted_review_receipt_material(receipt)
+    return tuple(material[key] for key in sorted(material)) + (
+        receipt.receipt_sha256,
+    )
+
+
+def _trusted_review_receipt_problems(value: Any) -> list[str]:
+    if type(value) is not TrustedIndependentReviewReceipt:
+        return ["resolver did not return a trusted in-memory review receipt"]
+    receipt = value
+    problems: list[str] = []
+    issued = _ISSUED_TRUSTED_REVIEW_RECEIPTS.get(id(receipt))
+    if issued is None or issued[0] is not receipt:
+        problems.append("review receipt was not issued by this runtime process")
+    elif issued[1] != _trusted_review_receipt_snapshot(receipt):
+        problems.append("review receipt changed after runtime issuance")
+    if receipt.schema_version != TRUSTED_INDEPENDENT_REVIEW_RECEIPT_SCHEMA:
+        problems.append("trusted review receipt schema is invalid")
+    if not receipt.task_identity_ref:
+        problems.append("trusted review receipt task identity is missing")
+    if not _lower_hex(receipt.scope_session_id, {32}):
+        problems.append("trusted review receipt Scope session is invalid")
+    if not receipt.implementer_identity_ref:
+        problems.append("trusted review receipt implementer identity is missing")
+    if not receipt.reviewer_identity_ref:
+        problems.append("trusted review receipt reviewer identity is missing")
+    if (
+        receipt.implementer_identity_ref
+        and receipt.reviewer_identity_ref
+        and receipt.implementer_identity_ref == receipt.reviewer_identity_ref
+    ):
+        problems.append("implementer and reviewer identities must differ")
+    if not _lower_hex(receipt.reviewed_task_diff_sha256, {64}):
+        problems.append("trusted review receipt final diff is invalid")
+    if not receipt.review_result_ref:
+        problems.append("trusted review receipt result reference is missing")
+    if not _lower_hex(receipt.review_result_sha256, {64}):
+        problems.append("trusted review receipt result digest is invalid")
+    if receipt.review_status not in {"pass", "fail", "inconclusive"}:
+        problems.append("trusted review receipt status is invalid")
+    if receipt.review_mode != "fresh_independent":
+        problems.append("trusted review receipt mode is not fresh independent")
+    if not _aware_rfc3339(receipt.reviewed_at):
+        problems.append("trusted review receipt timestamp is invalid")
+    elif not _fresh_review_timestamp(receipt.reviewed_at):
+        problems.append("trusted review receipt timestamp is outside the freshness window")
+    expected_digest = trusted_runner.canonical_json_sha256(
+        _trusted_review_receipt_material(receipt)
+    )
+    if receipt.receipt_sha256 != expected_digest:
+        problems.append("trusted review receipt digest mismatch")
+    return problems
+
+
+def create_trusted_independent_review_receipt(
+    review_result: Mapping[str, Any],
+    *,
+    task_identity_ref: str,
+    scope_session_id: str,
+    implementer_identity_ref: str,
+    reviewer_identity_ref: str,
+) -> TrustedIndependentReviewReceipt:
+    """Issue a diagnostic same-process binding over a serialized review result.
+
+    Calling this public factory does not authenticate identities, even when the
+    returned object is kept in a same-process resolver.  Receipts from this
+    factory therefore cannot satisfy a mandatory independent review.
+    """
+
+    if not isinstance(review_result, Mapping):
+        raise ValueError("review_result must be an object")
+    raw = dict(review_result)
+    material = {
+        "schema_version": TRUSTED_INDEPENDENT_REVIEW_RECEIPT_SCHEMA,
+        "task_identity_ref": _text(task_identity_ref),
+        "scope_session_id": _text(scope_session_id).lower(),
+        "implementer_identity_ref": _text(implementer_identity_ref),
+        "reviewer_identity_ref": _text(reviewer_identity_ref),
+        "reviewed_task_diff_sha256": _text(
+            raw.get("task_diff_sha256")
+        ).lower(),
+        "review_result_ref": _text(raw.get("review_result_ref")),
+        "review_result_sha256": trusted_runner.canonical_json_sha256(raw),
+        "review_status": _text(raw.get("status")).lower(),
+        "review_mode": _text(
+            raw.get("review_mode") or raw.get("mode")
+        ).lower(),
+        "reviewed_at": _text(raw.get("reviewed_at")),
+    }
+    receipt = TrustedIndependentReviewReceipt(
+        **material,
+        receipt_sha256=trusted_runner.canonical_json_sha256(material),
+    )
+    if len(_ISSUED_TRUSTED_REVIEW_RECEIPTS) >= MAX_LIVE_TRUSTED_REVIEW_RECEIPTS:
+        _ISSUED_TRUSTED_REVIEW_RECEIPTS.pop(
+            next(iter(_ISSUED_TRUSTED_REVIEW_RECEIPTS))
+        )
+    _ISSUED_TRUSTED_REVIEW_RECEIPTS[id(receipt)] = (
+        receipt,
+        _trusted_review_receipt_snapshot(receipt),
+    )
+    problems = _trusted_review_receipt_problems(receipt)
+    if problems:
+        _ISSUED_TRUSTED_REVIEW_RECEIPTS.pop(id(receipt), None)
+        raise ValueError(problems[0])
+    return receipt
 
 
 def _command(value: Any) -> str | list[str]:
@@ -488,6 +704,11 @@ def verification_result_receipt(
     gate_result: Mapping[str, Any],
     *,
     evidence_sha256_resolver: Callable[[str], str] | None = None,
+    trusted_review_receipt_resolver: Callable[
+        [str], TrustedIndependentReviewReceipt | None
+    ] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
 ) -> dict[str, Any]:
     """Create one immutable, replayable owner receipt for a Gate result."""
 
@@ -506,6 +727,9 @@ def verification_result_receipt(
             context_receipt["gate_input"].get("final_scope_audit"), Mapping
         ),
         evidence_sha256_resolver=evidence_sha256_resolver,
+        trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+        trusted_task_identity_ref=trusted_task_identity_ref,
+        trusted_implementer_identity_ref=trusted_implementer_identity_ref,
     )
     compared_fields = (
         "verification_context_sha256",
@@ -557,6 +781,11 @@ def validate_verification_result_receipt(
     value: Any,
     *,
     evidence_sha256_resolver: Callable[[str], str] | None = None,
+    trusted_review_receipt_resolver: Callable[
+        [str], TrustedIndependentReviewReceipt | None
+    ] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
 ) -> list[str]:
     """Validate and replay one serialized Gate result receipt."""
 
@@ -586,6 +815,9 @@ def validate_verification_result_receipt(
         rebuilt = verification_result_receipt(
             gate_result,
             evidence_sha256_resolver=evidence_sha256_resolver,
+            trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+            trusted_task_identity_ref=trusted_task_identity_ref,
+            trusted_implementer_identity_ref=trusted_implementer_identity_ref,
         )
     except (TypeError, ValueError) as exc:
         return [str(exc)]
@@ -873,56 +1105,202 @@ def _criterion_row(
     return row, [f"{criterion_id}: {reason}" for reason in reasons]
 
 
-def _independent_review_result(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Normalize ordinary structured review evidence without Host ceremonies."""
+def evaluate_independent_review(
+    payload: Mapping[str, Any],
+    *,
+    trusted_review_receipt_resolver: Callable[
+        [str], TrustedIndependentReviewReceipt | None
+    ] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
+) -> dict[str, Any]:
+    """Evaluate review evidence through one fail-closed authority path.
+
+    Serialized evidence and public same-process receipts are diagnostic input
+    only.  This repository currently has no native Host identity attestation,
+    so neither can satisfy a mandatory independent review.
+    """
 
     recommended = payload.get("independent_review_recommended") is True
     mandatory = payload.get("independent_review_mandatory") is True
+    required = recommended or mandatory
     raw = payload.get("independent_review_evidence")
     review = dict(raw) if isinstance(raw, Mapping) else {}
     status = _text(review.get("status")).lower()
     review_mode = _text(review.get("review_mode") or review.get("mode")).lower()
     findings = _list(review.get("findings"))
-    diff_sha256 = _text(review.get("task_diff_sha256")).lower()
-    expected_diff = _text(payload.get("task_diff_sha256")).lower()
-    diff_matches = not diff_sha256 or not expected_diff or diff_sha256 == expected_diff
+    risk_note = _text(review.get("risk_note"))
+    artifact_links = _string_ids(review.get("artifact_links"))
+    reviewed_diff = _text(review.get("task_diff_sha256")).lower()
+    final_diff = _text(payload.get("task_diff_sha256")).lower()
+    result_ref = _text(review.get("review_result_ref"))
+    reviewed_at = _text(review.get("reviewed_at"))
+    result_sha256 = trusted_runner.canonical_json_sha256(review)
+    scope_session_id = _text(payload.get("scope_session_id")).lower()
+    task_identity_ref = _text(trusted_task_identity_ref)
+    implementer_identity_ref = _text(trusted_implementer_identity_ref)
+    reasons: list[str] = []
 
-    fresh_pass = bool(
-        status == "pass"
-        and review_mode in {"fresh_independent", "independent"}
-        and diff_matches
+    def reject(reason: str) -> None:
+        if reason not in reasons:
+            reasons.append(reason)
+
+    if required:
+        if not _lower_hex(final_diff, {64}):
+            reject("final task diff is missing or invalid")
+        if not _lower_hex(reviewed_diff, {64}):
+            reject("reviewed task diff is missing or invalid")
+        if not _lower_hex(scope_session_id, {32}):
+            reject("current Scope session is missing or invalid")
+        if not task_identity_ref:
+            reject("trusted current task identity is missing")
+        if not implementer_identity_ref:
+            reject("trusted implementer identity is missing")
+        if not result_ref:
+            reject("review result reference is missing")
+        if not _aware_rfc3339(reviewed_at):
+            reject("review timestamp is missing or invalid")
+        elif not _fresh_review_timestamp(reviewed_at):
+            reject("review timestamp is outside the freshness window")
+        if status != "pass":
+            reject("independent review result is not pass")
+        if review_mode != "fresh_independent":
+            reject("review mode is not fresh independent")
+
+    diff_matches = bool(
+        _lower_hex(final_diff, {64})
+        and _lower_hex(reviewed_diff, {64})
+        and reviewed_diff == final_diff
     )
-    if fresh_pass:
+    if required and not diff_matches:
+        reject("reviewed task diff does not match the current final task diff")
+
+    receipt: TrustedIndependentReviewReceipt | None = None
+    receipt_valid = False
+    if result_ref:
+        if not callable(trusted_review_receipt_resolver):
+            reject("trusted same-process review receipt resolver is unavailable")
+        else:
+            try:
+                resolved = trusted_review_receipt_resolver(result_ref)
+            except Exception:
+                reject("trusted same-process review receipt resolver failed")
+            else:
+                receipt_problems = _trusted_review_receipt_problems(resolved)
+                for problem in receipt_problems:
+                    reject(problem)
+                if not receipt_problems:
+                    receipt = resolved
+                    receipt_valid = True
+    elif required:
+        reject("trusted same-process review receipt is missing")
+
+    if receipt is not None:
+        if receipt.task_identity_ref != task_identity_ref:
+            reject("review receipt belongs to another task")
+        if receipt.scope_session_id != scope_session_id:
+            reject("review receipt belongs to another Scope session")
+        if receipt.implementer_identity_ref != implementer_identity_ref:
+            reject("review receipt implementer does not match the current implementer")
+        if receipt.reviewer_identity_ref == implementer_identity_ref:
+            reject("implementer and reviewer identities must differ")
+        if receipt.reviewed_task_diff_sha256 != final_diff:
+            reject("review receipt is bound to a different final task diff")
+        if receipt.reviewed_task_diff_sha256 != reviewed_diff:
+            reject("review receipt and serialized review diff disagree")
+        if receipt.review_result_ref != result_ref:
+            reject("review receipt result reference mismatch")
+        if receipt.review_result_sha256 != result_sha256:
+            reject("review receipt result digest mismatch")
+        if receipt.review_status != status:
+            reject("review receipt status mismatch")
+        if receipt.review_mode != review_mode:
+            reject("review receipt mode mismatch")
+        if receipt.reviewed_at != reviewed_at:
+            reject("review receipt timestamp mismatch")
+        # The public factory and resolver bind fields but cannot authenticate
+        # who implemented or reviewed the change.  No native Host attestation
+        # is currently available in this repository, so mandatory review must
+        # remain fail closed even when every diagnostic binding matches.
+        reject("native Host reviewer identity attestation is unavailable")
+
+    trusted_pass = bool(receipt_valid and receipt is not None and not reasons)
+    if trusted_pass:
         normalized_status = "pass"
-        authority = "structured_fresh_independent_review"
-    elif recommended and not mandatory:
+        authority = "native_host_identity_attestation"
+    elif mandatory:
+        normalized_status = "inconclusive" if review else "missing"
+        authority = (
+            "runtime_issued_diagnostic_review_receipt"
+            if receipt_valid
+            else "unverified_serialized_review_evidence"
+            if review
+            else "missing"
+        )
+    elif recommended:
         normalized_status = "self_review_fallback"
         authority = "implementer_review_and_targeted_verification"
-    elif not recommended:
+    else:
         normalized_status = "not_required"
         authority = "not_required"
-    elif status:
-        normalized_status = "inconclusive"
-        authority = "structured_review_evidence"
-    else:
-        normalized_status = "missing"
-        authority = "missing"
     return {
         "status": normalized_status,
         "authority": authority,
-        "pass_eligible": fresh_pass or not mandatory,
+        "pass_eligible": trusted_pass or not mandatory,
         "review_mode": review_mode or (
             "self_review" if normalized_status == "self_review_fallback" else ""
         ),
         "findings": findings,
-        "task_diff_sha256": diff_sha256,
+        "risk_note": risk_note,
+        "artifact_links": artifact_links,
+        "final_task_diff_sha256": final_diff,
+        "task_diff_sha256": reviewed_diff,
         "diff_matches": diff_matches,
+        "review_result_ref": result_ref,
+        "review_result_sha256": result_sha256,
+        "reviewed_at": reviewed_at,
+        "task_identity_ref": task_identity_ref,
+        "scope_session_id": scope_session_id,
+        "implementer_identity_ref": implementer_identity_ref,
+        "reviewer_identity_ref": (
+            receipt.reviewer_identity_ref if receipt is not None else ""
+        ),
+        "identity_provenance": (
+            "native_host_attestation"
+            if trusted_pass
+            else "unverified_caller_claims"
+            if receipt is not None
+            else "missing"
+        ),
+        "host_identity_attestation_available": False,
+        "receipt_sha256": receipt.receipt_sha256 if receipt is not None else "",
+        "reasons": reasons,
         "residual_risk": (
-            "independent reviewer unavailable; used self-review and targeted verification"
+            "independent reviewer unavailable or unverified; used self-review "
+            "and targeted verification"
             if normalized_status == "self_review_fallback"
             else ""
         ),
     }
+
+
+def _independent_review_result(
+    payload: Mapping[str, Any],
+    *,
+    trusted_review_receipt_resolver: Callable[
+        [str], TrustedIndependentReviewReceipt | None
+    ] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
+) -> dict[str, Any]:
+    """Compatibility alias for the canonical review evaluator."""
+
+    return evaluate_independent_review(
+        payload,
+        trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+        trusted_task_identity_ref=trusted_task_identity_ref,
+        trusted_implementer_identity_ref=trusted_implementer_identity_ref,
+    )
 
 
 def _trusted_final_scope_audit(
@@ -971,6 +1349,11 @@ def evaluate_verification_gate(
     *,
     execution_trusted: bool = False,
     evidence_sha256_resolver: Callable[[str], str] | None = None,
+    trusted_review_receipt_resolver: Callable[
+        [str], TrustedIndependentReviewReceipt | None
+    ] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
 ) -> dict[str, Any]:
     criteria = _list(payload.get("acceptance_criteria"))
     command_items = _list(payload.get("command_results"))
@@ -987,7 +1370,12 @@ def evaluate_verification_gate(
     independent_review_mandatory = (
         payload.get("independent_review_mandatory") is True
     )
-    independent_review = _independent_review_result(payload)
+    independent_review = _independent_review_result(
+        payload,
+        trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+        trusted_task_identity_ref=trusted_task_identity_ref,
+        trusted_implementer_identity_ref=trusted_implementer_identity_ref,
+    )
     scope_audit = _trusted_final_scope_audit(payload) if execution_trusted else None
     if scope_audit is None:
         # Standalone Gate evaluation has no canonical runtime audit, so retain
@@ -1171,6 +1559,118 @@ def evaluate_verification_gate(
     if reason:
         result["reason"] = reason
     return result
+
+
+def _evaluate_verification_gate_for_scope_completion(
+    payload: dict[str, Any],
+    *,
+    evidence_sha256_resolver: Callable[[str], str] | None = None,
+    trusted_review_receipt_resolver: Callable[
+        [str], TrustedIndependentReviewReceipt | None
+    ] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
+) -> tuple[dict[str, Any], TrustedVerificationGateResultReceipt | None]:
+    """Evaluate once and retain opaque same-process authority for Scope close."""
+
+    result = evaluate_verification_gate(
+        payload,
+        execution_trusted=True,
+        evidence_sha256_resolver=evidence_sha256_resolver,
+        trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+        trusted_task_identity_ref=trusted_task_identity_ref,
+        trusted_implementer_identity_ref=trusted_implementer_identity_ref,
+    )
+    receipt: TrustedVerificationGateResultReceipt | None = None
+    if (
+        result.get("completion_decision") == "pass"
+        and result.get("verification_status") == "pass"
+        and _lower_hex(result.get("scope_session_id"), {32})
+        and isinstance(result.get("scope_audit"), Mapping)
+        and result["scope_audit"].get("status") == "in_scope"
+    ):
+        if (
+            len(_TRUSTED_SCOPE_COMPLETION_GATE_RESULTS)
+            >= MAX_LIVE_TRUSTED_SCOPE_COMPLETION_GATE_RESULTS
+        ):
+            _TRUSTED_SCOPE_COMPLETION_GATE_RESULTS.pop(
+                next(iter(_TRUSTED_SCOPE_COMPLETION_GATE_RESULTS))
+            )
+        stored_result = deepcopy(result)
+        material = {
+            "schema_version": "wuyong-verification-gate-result-receipt/v1",
+            "gate_result_sha256": trusted_runner.canonical_json_sha256(stored_result),
+            "verification_context_sha256": _text(
+                stored_result.get("verification_context_sha256")
+            ),
+            "scope_session_id": _text(stored_result.get("scope_session_id")),
+            "issued_at": datetime.now(timezone.utc).isoformat().replace(
+                "+00:00", "Z"
+            ),
+        }
+        receipt = TrustedVerificationGateResultReceipt(
+            **material,
+            receipt_sha256=trusted_runner.canonical_json_sha256(material),
+        )
+        snapshot = tuple(
+            str(getattr(receipt, field))
+            for field in (
+                "schema_version",
+                "gate_result_sha256",
+                "verification_context_sha256",
+                "scope_session_id",
+                "issued_at",
+                "receipt_sha256",
+            )
+        )
+        _TRUSTED_SCOPE_COMPLETION_GATE_RESULTS[id(receipt)] = (
+            receipt,
+            snapshot,
+            stored_result,
+        )
+    return result, receipt
+
+
+def _consume_trusted_scope_completion_gate_result(
+    value: Any,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Consume authority created by the runtime-only Gate evaluation entry."""
+
+    issued = _TRUSTED_SCOPE_COMPLETION_GATE_RESULTS.pop(id(value), None)
+    if (
+        type(value) is not TrustedVerificationGateResultReceipt
+        or issued is None
+        or issued[0] is not value
+    ):
+        return None, [
+            "Gate result receipt was not issued by trusted Verification execution"
+        ]
+    snapshot = tuple(
+        str(getattr(value, field))
+        for field in (
+            "schema_version",
+            "gate_result_sha256",
+            "verification_context_sha256",
+            "scope_session_id",
+            "issued_at",
+            "receipt_sha256",
+        )
+    )
+    if snapshot != issued[1]:
+        return None, ["trusted Verification Gate result receipt changed after evaluation"]
+    stored_result = issued[2]
+    material = {
+        "schema_version": value.schema_version,
+        "gate_result_sha256": value.gate_result_sha256,
+        "verification_context_sha256": value.verification_context_sha256,
+        "scope_session_id": value.scope_session_id,
+        "issued_at": value.issued_at,
+    }
+    if value.receipt_sha256 != trusted_runner.canonical_json_sha256(material):
+        return None, ["trusted Verification Gate result receipt digest mismatch"]
+    if value.gate_result_sha256 != trusted_runner.canonical_json_sha256(stored_result):
+        return None, ["trusted Verification Gate result digest mismatch"]
+    return deepcopy(stored_result), []
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate verification gate JSON")

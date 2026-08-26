@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Verify the narrow capability Registry source-adapter execution policy."""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNTIME_DIRECTORY = (
+    ROOT
+    / "wuyong-task-wizard"
+    / "internal-runtime"
+    / "foundation"
+    / "assets"
+    / "runtime"
+)
+REGISTRY_ADAPTER = ROOT / "scripts" / "build_skill_capability_registry_source_adapter.py.source"
+SYNC_ADAPTER = ROOT / "scripts" / "sync_skill_capabilities_source_adapter.py.source"
+VALIDATOR_ADAPTER = ROOT / "scripts" / "validate_skill_capabilities_source_adapter.py.source"
+LEGACY_BUILDER = ROOT / "scripts" / "build_skill_capability_registry.py"
+LEGACY_SYNC = ROOT / "scripts" / "sync_skill_capabilities.py"
+LEGACY_VALIDATOR = ROOT / "scripts" / "validate_skill_capabilities.py"
+REGISTRY = ROOT / "registry" / "wuyong-skill-capabilities.json"
+
+ADAPTER_ARGUMENTS = {
+    REGISTRY_ADAPTER: (
+        ("--check",),
+        ("--check", "--format", "json"),
+    ),
+    SYNC_ADAPTER: (("--check",),),
+    VALIDATOR_ADAPTER: ((), ("--schema",), ("--sync",)),
+}
+
+
+def load_runtime(path: Path, name: str):
+    if str(path.parent) not in sys.path:
+        sys.path.insert(0, str(path.parent))
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise RuntimeError(f"cannot load verification runtime: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[loader.name] = module
+    loader.exec_module(module)
+    return module
+
+
+def run_selftest() -> dict[str, object]:
+    prefix_accepted = (
+        [sys.executable, "-B", "-X", "utf8", str(REGISTRY_ADAPTER), "--check"],
+        [sys.executable, "-X", "utf8", "-B", str(REGISTRY_ADAPTER), "--check"],
+    )
+    rejected = [
+        [sys.executable, "-X"],
+        [sys.executable, "-X", "dev", str(REGISTRY_ADAPTER), "--check"],
+        [sys.executable, "-Xutf8", str(REGISTRY_ADAPTER), "--check"],
+        [sys.executable, "-V", str(REGISTRY_ADAPTER), "--check"],
+        [sys.executable, "-O", str(REGISTRY_ADAPTER), "--check"],
+        [sys.executable, "-OO", str(REGISTRY_ADAPTER), "--check"],
+        [sys.executable, str(REGISTRY_ADAPTER)],
+        [sys.executable, str(REGISTRY_ADAPTER), "--format", "json"],
+        [sys.executable, str(REGISTRY_ADAPTER), "--preserve-generated-at"],
+        [sys.executable, str(REGISTRY_ADAPTER), "--root", "nested"],
+        [sys.executable, str(REGISTRY_ADAPTER), "--check", "--check"],
+        [sys.executable, str(REGISTRY_ADAPTER), "--check", "--format", "text"],
+        [sys.executable, str(REGISTRY_ADAPTER), "--check", "--unknown"],
+        [sys.executable, str(SYNC_ADAPTER)],
+        [sys.executable, str(SYNC_ADAPTER), "--write"],
+        [sys.executable, str(SYNC_ADAPTER), "--check", "--format", "json"],
+        [sys.executable, str(SYNC_ADAPTER), "--skill", "wuyong-task-wizard", "--check"],
+        [sys.executable, str(SYNC_ADAPTER), "--root", "nested", "--check"],
+        [sys.executable, str(VALIDATOR_ADAPTER), "--check"],
+        [sys.executable, str(VALIDATOR_ADAPTER), "--write"],
+        [sys.executable, str(VALIDATOR_ADAPTER), "--root", "nested"],
+        [sys.executable, str(VALIDATOR_ADAPTER), "--schema", "--sync"],
+        [sys.executable, str(VALIDATOR_ADAPTER), "--sync", "--schema"],
+        [sys.executable, str(LEGACY_BUILDER)],
+        [sys.executable, str(LEGACY_BUILDER), "--check"],
+        [sys.executable, str(LEGACY_BUILDER), "--root", "nested"],
+        [sys.executable, str(LEGACY_SYNC), "--check"],
+        [sys.executable, str(LEGACY_VALIDATOR)],
+        [sys.executable, str(LEGACY_VALIDATOR), "--schema"],
+        [sys.executable, str(LEGACY_VALIDATOR), "--sync"],
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "run_all_checks.py.source"),
+            "--mode",
+            "quick",
+        ],
+    ]
+    problems: list[str] = []
+    cases = 0
+    runtime_paths = tuple(
+        RUNTIME_DIRECTORY / name
+        for name in ("verification_runtime.py.source", "verification_runtime.py")
+    )
+    if runtime_paths[0].read_bytes() != runtime_paths[1].read_bytes():
+        problems.append("canonical and deployed verification runtimes differ")
+    cases += 1
+    for index, runtime_name in enumerate(
+        ("verification_runtime.py.source", "verification_runtime.py")
+    ):
+        runtime_path = RUNTIME_DIRECTORY / runtime_name
+        runtime = load_runtime(runtime_path, f"verification_runtime_adapter_policy_{index}")
+        for adapter, argument_sets in ADAPTER_ARGUMENTS.items():
+            for arguments in argument_sets:
+                cases += 1
+                argv = [sys.executable, str(adapter), *arguments]
+                try:
+                    resolved = runtime._validate_verification_argv(argv, ROOT, ROOT)
+                except runtime.VerificationRuntimeError as exc:
+                    problems.append(
+                        f"{runtime_name} rejected fixed adapter command {argv!r}: {exc}"
+                    )
+                    continue
+                if resolved[1:] != argv[1:]:
+                    problems.append(
+                        f"{runtime_name} changed fixed adapter arguments: {resolved!r}"
+                    )
+        for argv in prefix_accepted:
+            cases += 1
+            try:
+                runtime._validate_verification_argv(list(argv), ROOT, ROOT)
+            except runtime.VerificationRuntimeError as exc:
+                problems.append(
+                    f"{runtime_name} rejected safe Python prefix {argv!r}: {exc}"
+                )
+        for argv in rejected:
+            cases += 1
+            try:
+                runtime._validate_verification_argv(list(argv), ROOT, ROOT)
+            except runtime.VerificationRuntimeError:
+                continue
+            problems.append(
+                f"{runtime_name} accepted unsupported source/option command {argv!r}"
+            )
+
+    tracked_outputs = [
+        REGISTRY,
+        *sorted(ROOT.glob("wuyong-*/skill.capability.json")),
+    ]
+    execution_env = os.environ.copy()
+    execution_env.update(
+        {
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+        }
+    )
+    for adapter, argument_sets in ADAPTER_ARGUMENTS.items():
+        for arguments in argument_sets:
+            cases += 1
+            before = {
+                path: (path.read_bytes(), path.stat().st_mtime_ns)
+                for path in tracked_outputs
+            }
+            completed = subprocess.run(
+                [sys.executable, "-X", "utf8", "-B", str(adapter), *arguments],
+                cwd=ROOT,
+                env=execution_env,
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="strict",
+                timeout=60,
+            )
+            if completed.returncode != 0:
+                problems.append(
+                    f"adapter execution failed for {adapter.name} {arguments!r}: "
+                    f"rc={completed.returncode} stdout={completed.stdout!r} "
+                    f"stderr={completed.stderr!r}"
+                )
+            for path, (before_bytes, before_mtime) in before.items():
+                if path.read_bytes() != before_bytes:
+                    problems.append(
+                        f"read-only adapter changed bytes: {adapter.name} -> {path}"
+                    )
+                if path.stat().st_mtime_ns != before_mtime:
+                    problems.append(
+                        f"read-only adapter changed mtime: {adapter.name} -> {path}"
+                    )
+    return {
+        "status": "FAIL" if problems else "PASS",
+        "cases": cases,
+        "problems": problems,
+    }
+
+
+def main() -> int:
+    result = run_selftest()
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0 if result["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

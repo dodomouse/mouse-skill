@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -57,7 +58,7 @@ TASK_INIT = (
 )
 PARALLELISM_SELFTEST = ROOT / "scripts" / "parallelism_speed_selftest.py"
 PARALLELISM_ACTIVATION = ROOT / "scripts" / "parallelism_activation_contract.py"
-ROUTE_ENGINE = ROOT / "scripts" / "wuyong_route_engine.py"
+ROUTE_ENGINE = ROOT / "scripts" / "wuyong_route_engine.py.source"
 EXECUTION_SCRIPTS = (
     ROOT
     / "wuyong-task-wizard"
@@ -75,7 +76,11 @@ def load_module(name: str, path: Path) -> Any:
     module_dir = str(path.parent)
     if module_dir not in sys.path:
         sys.path.insert(0, module_dir)
-    spec = importlib.util.spec_from_file_location(name, path)
+    if path.suffix == ".source":
+        loader = importlib.machinery.SourceFileLoader(name, str(path))
+        spec = importlib.util.spec_from_loader(name, loader)
+    else:
+        spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
@@ -329,7 +334,7 @@ def run_verification(runtime: Any, root: Path, repository: Path, payload: dict[s
     return runtime.run_and_evaluate(contract_path, repository, repository)
 
 
-def verification_pressure(runtime: Any, root: Path, evidence: dict[str, Any]) -> None:
+def verification_pressure(runtime: Any, scope: Any, root: Path, evidence: dict[str, Any]) -> None:
     repository = root / "verification-repository"
     init_repository(
         repository,
@@ -385,7 +390,37 @@ def verification_pressure(runtime: Any, root: Path, evidence: dict[str, Any]) ->
         str(snapshot_repository / "verify_fixture.py"),
     ]
     snapshot_payload["allowed_paths"] = ["verify_fixture.py"]
-    snapshot = run_verification(runtime, root, snapshot_repository, snapshot_payload, "snapshot")
+    original_tempdir = tempfile.tempdir
+    tempfile.tempdir = str(root / "scope-temp")
+    try:
+        snapshot_session = scope.create_session(
+            snapshot_repository,
+            {
+                "primary_goal": snapshot_payload["primary_goal"],
+                "acceptance": [
+                    {
+                        "id": item["id"],
+                        "criterion": item["criterion"],
+                    }
+                    for item in snapshot_payload["acceptance_criteria"]
+                ],
+                "expected_write_paths": [],
+                "no_touch": [],
+            },
+        )
+        snapshot_payload["scope_session_id"] = snapshot_session["scope_session_id"]
+        snapshot_payload["scope_contract_sha256"] = snapshot_session[
+            "scope_contract_sha256"
+        ]
+        snapshot = run_verification(
+            runtime,
+            root,
+            snapshot_repository,
+            snapshot_payload,
+            "snapshot",
+        )
+    finally:
+        tempfile.tempdir = original_tempdir
     reconciliation = snapshot.get("verification_scope_reconciliation", {})
     assert snapshot["completion_decision"] == "pass", snapshot
     assert reconciliation.get("status") == "reconciled", snapshot
@@ -849,7 +884,7 @@ def parallelism_activation_pressure(
     assert implicit_surface["parallelization_preference"] == "opportunistic-safe-fanout"
     assert implicit_surface["parallelism"]["explicit_hint"] is False
     assert implicit_surface["execution"]["temporary_delegation_allowed"] is True
-    assert implicit_surface["execution"]["mode"] == "spawn-required-by-wizard"
+    assert implicit_surface["execution"]["mode"] == "spawn-eligible-helper"
     assert activation.project_host_delegation(True)["status"] == "available"
     record(
         evidence,
@@ -867,7 +902,7 @@ def parallelism_activation_pressure(
         useful_parallel_opportunities=1,
     )
     assert implicit_code_test["parallelization_preference"] == "opportunistic-safe-fanout"
-    assert implicit_code_test["execution"]["mode"] == "spawn-required-by-wizard"
+    assert implicit_code_test["execution"]["mode"] == "spawn-eligible-helper"
     record(
         evidence,
         "implicit-code-test-task",
@@ -882,13 +917,13 @@ def parallelism_activation_pressure(
         real_subagent_available=True,
     )
     assert trivial["parallelization_preference"] == "opportunistic-safe-fanout"
-    assert trivial["parallelism"]["trivial_override"] is False
-    assert trivial["execution"]["mode"] == "spawn-required-by-wizard"
-    assert trivial["execution"]["requested_helper_count"] == 1
+    assert trivial["parallelism"]["trivial_override"] is True
+    assert trivial["execution"]["mode"] == "single-agent"
+    assert trivial["execution"]["requested_helper_count"] == 0
     record(
         evidence,
         "trivial-single-file-task",
-        "every Wizard task including a trivial edit starts a minimal helper",
+        "trivial work remains single-agent when no independent helper value exists",
         runtime_payloads=[activation_evidence(trivial)],
         parallelism_policy=trivial["parallelization_preference"],
         trivial_override=trivial["parallelism"]["trivial_override"],
@@ -981,7 +1016,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory(prefix="wuyong-autonomy-pressure-") as temporary:
             temporary_root = Path(temporary)
             scope_pressure(scope, temporary_root, evidence)
-            verification_pressure(runtime, temporary_root, evidence)
+            verification_pressure(runtime, scope, temporary_root, evidence)
             branch_and_process_pressure(policy, execution_bridge, temporary_root, evidence)
             chrome_pressure(chrome, temporary_root, evidence)
             map_and_init_pressure(temporary_root, evidence)

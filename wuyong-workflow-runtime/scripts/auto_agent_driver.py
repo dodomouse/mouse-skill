@@ -36,7 +36,11 @@ def read_text(path: Path) -> str:
         except ValueError:
             raise
         for ref in (f":{rel_path}", f"HEAD:{rel_path}"):
-            proc = subprocess.run(["git", "show", ref], cwd=repo_root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            proc = subprocess.run(
+                ["git", "show", ref], cwd=repo_root,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                encoding="utf-8", errors="strict",
+            )
             if proc.returncode == 0:
                 return proc.stdout
         raise
@@ -304,6 +308,8 @@ def run_template(
         cwd=runtime_root,
         env=environment,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         timeout=timeout,

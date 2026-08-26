@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Run the protected skill validator with an available POSIX shell on PATH.
+
+On Windows, Git for Windows installs Bash outside PATH in common setups.  This
+adapter discovers only known local Git Bash locations, adds the selected bin
+directory to the child environment, and delegates unchanged arguments to the
+canonical protected validator.  It does not claim Linux or macOS runtime
+coverage; it only enables the validator's repository-owned shell checks.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from typing import Callable, Mapping, Sequence
+
+
+ROOT = Path(__file__).resolve().parent.parent
+VALIDATOR = ROOT / "scripts" / "validate_skills.py"
+_WINDOWS_PROGRAM_ROOTS = ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)")
+
+
+def _candidate_paths(
+    environ: Mapping[str, str],
+    git_executable: str | None,
+) -> tuple[Path, ...]:
+    candidates: list[Path] = []
+    if git_executable:
+        git_path = Path(git_executable)
+        git_root = git_path.parent.parent
+        candidates.extend(
+            (
+                git_root / "bin" / "bash.exe",
+                git_root / "usr" / "bin" / "bash.exe",
+                git_root / "bin" / "sh.exe",
+                git_root / "usr" / "bin" / "sh.exe",
+            )
+        )
+    for variable in _WINDOWS_PROGRAM_ROOTS:
+        value = environ.get(variable)
+        if not value:
+            continue
+        git_root = Path(value) / "Git"
+        candidates.extend(
+            (
+                git_root / "bin" / "bash.exe",
+                git_root / "usr" / "bin" / "bash.exe",
+                git_root / "bin" / "sh.exe",
+                git_root / "usr" / "bin" / "sh.exe",
+            )
+        )
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        identity = os.path.normcase(str(candidate))
+        if identity not in seen:
+            seen.add(identity)
+            unique.append(candidate)
+    return tuple(unique)
+
+
+def discover_posix_shell(
+    environ: Mapping[str, str] | None = None,
+    *,
+    platform_name: str | None = None,
+    which: Callable[..., str | None] = shutil.which,
+    is_file: Callable[[Path], bool] | None = None,
+) -> Path | None:
+    """Return an existing Bash/Sh without mutating the caller environment."""
+
+    selected_environment = os.environ if environ is None else environ
+    search_path = selected_environment.get("PATH")
+    for command in ("bash", "sh"):
+        discovered = which(command, path=search_path)
+        if discovered:
+            return Path(discovered)
+    selected_platform = sys.platform if platform_name is None else platform_name
+    if selected_platform != "win32":
+        return None
+    git_executable = which("git", path=search_path)
+    file_check = (lambda path: path.is_file()) if is_file is None else is_file
+    for candidate in _candidate_paths(selected_environment, git_executable):
+        if file_check(candidate):
+            return candidate
+    return None
+
+
+def child_environment(
+    environ: Mapping[str, str] | None = None,
+    *,
+    platform_name: str | None = None,
+) -> tuple[dict[str, str], Path | None]:
+    """Build the UTF-8 child environment and expose the selected shell."""
+
+    child = dict(os.environ if environ is None else environ)
+    shell = discover_posix_shell(child, platform_name=platform_name)
+    if shell is not None:
+        current_path = child.get("PATH", "")
+        shell_directory = str(shell.parent)
+        entries = current_path.split(os.pathsep) if current_path else []
+        if not any(os.path.normcase(entry) == os.path.normcase(shell_directory) for entry in entries):
+            child["PATH"] = os.pathsep.join((shell_directory, current_path)) if current_path else shell_directory
+    child["PYTHONUTF8"] = "1"
+    child["PYTHONIOENCODING"] = "utf-8"
+    return child, shell
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    environment, _ = child_environment()
+    completed = subprocess.run(
+        [sys.executable, "-X", "utf8", "-B", str(VALIDATOR), *arguments],
+        cwd=ROOT,
+        env=environment,
+        check=False,
+    )
+    return completed.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

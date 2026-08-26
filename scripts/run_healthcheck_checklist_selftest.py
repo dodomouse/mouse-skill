@@ -13,6 +13,7 @@ from run_all_checks import (
     check_names,
     duplicate_check_names,
     normalize_check_spec,
+    resolve_check_command,
     unique_checks,
 )
 
@@ -189,9 +190,13 @@ def run_selftest() -> list[str]:
     def fake_run_named_checks(planned_checks: list[run_all_checks.CheckLike], **_: Any) -> list[dict[str, Any]]:
         planned_names = names(planned_checks)
         captured.setdefault("runs", []).append(",".join(planned_names))
+        target_platform = run_all_checks.platform_dir_name()
+        if target_platform is None:
+            raise AssertionError(f"unsupported selftest platform: {sys.platform}")
         for check in planned_checks:
             spec = normalize_check_spec(check)
-            command = spec.command if isinstance(spec.command, str) else " ".join(spec.command)
+            resolved_command = resolve_check_command(spec, target_platform)
+            command = resolved_command if isinstance(resolved_command, str) else " ".join(resolved_command)
             captured.setdefault("commands", []).append(command)
         return [
             {

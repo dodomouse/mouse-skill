@@ -24,7 +24,7 @@ snapshot_date: 2026-08-22
 baseline_commit: 880ca1c8323436e9cb526d0f04750096721fc4a5
 repository: mouse-skill
 public_entry: wuyong-task-wizard
-discoverable_skill_count: 7
+installable_skill_count: 7
 internal_module_count: 8
 runtime_companions: [archify]
 ```

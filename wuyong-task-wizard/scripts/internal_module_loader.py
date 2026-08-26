@@ -186,6 +186,16 @@ def command_route(wizard_root: Path, route_id: str) -> dict[str, Any]:
         for module_id, record in index.items()
         if normalized in {str(item).casefold() for item in record.get("routes") or []}
     ]
+    if not requested:
+        return {
+            "status": "FAIL",
+            "error": "unknown-route",
+            "route_id": route_id,
+            "normalized_route_id": normalized,
+            "loaded_module_count": 0,
+            "module_bodies_loaded": 0,
+            "records": [],
+        }
     emitted: set[str] = set()
     ordered: list[str] = []
     for module_id in requested:
@@ -496,6 +506,44 @@ def _validate_capability_alignment(
     if not isinstance(capability, dict):
         problems.append(f"{module_id}: capability must be a JSON object")
         return
+
+    registry_version = record.get("version")
+    if not isinstance(registry_version, str) or not registry_version.strip():
+        problems.append(f"{module_id}: registry.version must be a non-empty string")
+        registry_version = ""
+    else:
+        registry_version = registry_version.strip()
+    version_path = module_root / "VERSION"
+    try:
+        file_version = version_path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError) as exc:
+        problems.append(f"{module_id}: VERSION is not readable: {exc}")
+        file_version = ""
+    if not file_version:
+        problems.append(f"{module_id}: VERSION must be a non-empty string")
+    capability_module = capability.get("module")
+    if not isinstance(capability_module, dict):
+        problems.append(f"{module_id}: capability module must be an object")
+        capability_version = ""
+    else:
+        capability_version = capability_module.get("version")
+        if not isinstance(capability_version, str) or not capability_version.strip():
+            problems.append(
+                f"{module_id}: capability module.version must be a non-empty string"
+            )
+            capability_version = ""
+        else:
+            capability_version = capability_version.strip()
+    if (
+        registry_version
+        and file_version
+        and capability_version
+        and len({registry_version, file_version, capability_version}) != 1
+    ):
+        problems.append(
+            f"{module_id}: version mismatch: registry.version={registry_version!r}, "
+            f"VERSION={file_version!r}, capability module.version={capability_version!r}"
+        )
 
     _validate_activation_alignment(
         repo_root,

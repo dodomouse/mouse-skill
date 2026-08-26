@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Run one protected Business Map self-test with a narrow Windows rename shim.
+
+SafeNet can expose a freshly written temporary ``.py`` fixture to Python while
+the underlying Windows rename call reports ``FileNotFoundError``.  The shim is
+limited to same-directory Python fixtures below the process temporary root and
+falls back only after the original rename fails.  Product code and non-Windows
+self-tests continue to use the native filesystem operation.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import runpy
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+
+SKILL_ROOT = Path(__file__).resolve().parents[2]
+ACCEPTANCE_MATRIX = SKILL_ROOT / "scripts" / "business_map_acceptance_matrix_selftest.py"
+ORIGINAL_RENAME = Path.rename
+RenameOperation = Callable[[Path, Path], Path]
+
+
+def _is_relative_to(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+    except ValueError:
+        return False
+    return True
+
+
+def _rename_with_safenet_fallback(
+    source: Path,
+    target_value: str | os.PathLike[str],
+    original_rename: RenameOperation = ORIGINAL_RENAME,
+    *,
+    platform_name: str = os.name,
+    temp_root: Path | None = None,
+) -> Path:
+    target = Path(target_value)
+    if platform_name != "nt":
+        return original_rename(source, target)
+
+    root = (temp_root or Path(tempfile.gettempdir())).resolve(strict=True)
+    try:
+        source_parent = source.parent.resolve(strict=True)
+        target_parent = target.parent.resolve(strict=True)
+    except OSError:
+        return original_rename(source, target)
+
+    candidate = (
+        source.suffix.casefold() == ".py"
+        and target.suffix.casefold() == ".py"
+        and source_parent == target_parent
+        and _is_relative_to(source_parent, root)
+        and source.is_file()
+        and not source.is_symlink()
+        and not target.exists()
+    )
+    if not candidate:
+        return original_rename(source, target)
+
+    # Confirm that SafeNet still exposes the source as a readable regular file
+    # before attempting the real filesystem operation.
+    source_payload = source.read_bytes()
+    try:
+        return original_rename(source, target)
+    except FileNotFoundError:
+        pass
+
+    if not source.is_file() or source.is_symlink():
+        raise FileNotFoundError(str(source))
+    if source.read_bytes() != source_payload:
+        raise RuntimeError("SafeNet rename source changed after the failed operation")
+    if target.exists():
+        raise FileExistsError(str(target))
+
+    shutil.copy2(source, target)
+    if not target.is_file() or target.read_bytes() != source_payload:
+        raise RuntimeError("SafeNet rename fallback did not reproduce the source file")
+    source.unlink()
+    if source.exists() or not target.is_file() or target.read_bytes() != source_payload:
+        raise RuntimeError("SafeNet rename fallback did not reproduce the fixture rename end state")
+    return target
+
+
+def _patched_rename(source: Path, target: str | os.PathLike[str]) -> Path:
+    return _rename_with_safenet_fallback(source, target)
+
+
+def _selftest() -> int:
+    with tempfile.TemporaryDirectory(prefix="business-map-safenet-adapter-") as raw:
+        root = Path(raw)
+        source = root / "before.py"
+        target = root / "after.py"
+        source.write_text("value = 'utf-8-中文'\n", encoding="utf-8")
+        expected = source.read_bytes()
+        rename_calls = 0
+
+        def protected_missing(observed_source: Path, observed_target: Path) -> Path:
+            nonlocal rename_calls
+            rename_calls += 1
+            assert observed_source == source
+            assert observed_target == target
+            assert observed_source.read_bytes() == expected
+            raise FileNotFoundError("synthetic SafeNet rename failure")
+
+        result = _rename_with_safenet_fallback(
+            source,
+            target,
+            protected_missing,
+            platform_name="nt",
+            temp_root=root,
+        )
+        assert rename_calls == 1
+        assert result == target
+        assert not source.exists()
+        assert target.read_bytes() == expected
+
+        posix_source = root / "posix.py"
+        posix_target = root / "posix-renamed.py"
+        posix_source.write_text("value = 'unchanged'\n", encoding="utf-8")
+        passthrough_error = PermissionError("synthetic non-Windows failure")
+
+        def posix_failure(_source: Path, _target: Path) -> Path:
+            raise passthrough_error
+
+        try:
+            _rename_with_safenet_fallback(
+                posix_source,
+                posix_target,
+                posix_failure,
+                platform_name="posix",
+                temp_root=root,
+            )
+        except PermissionError as exc:
+            assert exc is passthrough_error
+        else:
+            raise AssertionError("non-Windows rename was not passed through")
+        assert posix_source.is_file() and not posix_target.exists()
+
+        text_source = root / "before.txt"
+        text_target = root / "after.txt"
+        text_source.write_text("unchanged", encoding="utf-8")
+
+        def missing(_source: Path, _target: Path) -> Path:
+            raise FileNotFoundError("synthetic non-Python failure")
+
+        try:
+            _rename_with_safenet_fallback(text_source, text_target, missing)
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("non-Python rename failure was incorrectly adapted")
+        try:
+            _target_script(str(Path(__file__).resolve()))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("an unrelated Business Map script was accepted")
+    print("PASS: Business Map SafeNet self-test adapter")
+    return 0
+
+
+def _target_script(value: str) -> Path:
+    candidate = Path(value).resolve(strict=True)
+    if candidate != ACCEPTANCE_MATRIX.resolve(strict=True):
+        raise ValueError("target must be the Business Map acceptance matrix self-test")
+    return candidate
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("target", nargs="?")
+    parser.add_argument("target_args", nargs=argparse.REMAINDER)
+    parser.add_argument("--selftest", action="store_true")
+    args = parser.parse_args(argv)
+    if args.selftest:
+        if args.target or args.target_args:
+            parser.error("--selftest does not accept a target")
+        return _selftest()
+    if not args.target:
+        parser.error("target is required")
+
+    target = _target_script(args.target)
+    previous_argv = sys.argv
+    Path.rename = _patched_rename
+    sys.argv = [str(target), *args.target_args]
+    try:
+        runpy.run_path(str(target), run_name="__main__")
+    finally:
+        sys.argv = previous_argv
+        Path.rename = ORIGINAL_RENAME
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

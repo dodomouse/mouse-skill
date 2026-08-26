@@ -14,17 +14,30 @@
 - `protected_healthcheck_plan.py`：以固定的规范化换行后的 UTF-8 整文件 SHA-256 绑定权威源码，
   并在读取前后复核；同时
   只读解析源码中唯一的静态抽象语法树（AST）literal，从中取得唯一 Decision Graph 完整
-  `CheckSpec` 和 14 种计划摘要。仅在镜像尚未包含同规范检查时补入该检查；命令、独立超时、
-  并发属性、资源分类或顺序出现差异都会阻断，不复制完整检查列表。
+  `CheckSpec` 和 14 种计划摘要。仅在镜像尚未包含同规范检查时补入该检查；命令、三平台命令、
+  独立超时、并发属性、资源分类、必需性、适用平台、警告策略或顺序出现差异都会阻断，不复制完整检查列表。
 - `healthcheck_canonical_entry.py`：确定性核对固定的入口文档、CI、行为测试、测试清单与兼容调用；
   `run_healthcheck_canonical_entry_selftest.py` 是对应短测，不拥有检查计划或调度逻辑。
 - `validate_skills.py`：discoverable Skill 结构验证。
 - `validate_internal_modules.py`：8 个 lazy internal Module 结构与 Registry 验证。
-- `validate_skill_capabilities.py`：capability schema、路径、marker 与同步验证。
+- `validate_skill_capabilities_source_adapter.py.source`：预载 canonical capability 库后复用既有 CLI，
+  执行 schema、路径、marker 与同步验证；受保护旧 CLI 不再作为正式入口。
 - `wuyong_skill_versions.py`：公开版本 Registry 与 `VERSION` 一致性。
 - `build_internal_module_registry.py`：生成/检查内部 Module Registry 投影。
 - `build_skill_capability_registry.py`：生成/检查公开 capability Registry 投影。
-- `sync_skill_capabilities.py`：同步可确定生成的 capability 字段与 source hash。
+- `build_skill_capability_registry_source_adapter.py.source`：在受保护 CLI 外壳内预载
+  `skill_capability_lib.py.source`，确保正式检查使用当前权威 capability 语义，不复制 Registry 构建逻辑。
+  Verification Runtime 只允许这个固定 `.source` 入口执行显式 `--check`，可选附加
+  `--format json`；默认写模式、其他参数组合和旧受保护 builder 均拒绝。
+- `sync_wizard_routing_runtime.py.source`：负责 Route 引擎的两个运行副本、内部 Module loader、
+  Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归的八个固定投影；默认 `--check`，
+  维护者必须显式使用 `--write` 才会物化，且不接受外部路径。
+- `sync_protected_healthcheck_runtime.py.source`：只负责十个固定的 SafeNet 健康检查投影；Windows
+  原位写入并复核文件身份、属性和逻辑字节。当前进程的受控写入失败只使用本次内存中采集的原始目标字节回滚；
+  已存在或异常中断留下的事务不自动信任，`--write`、只读 `--check` 与正式检查都会明确阻断并要求人工处理。
+  当前环境旧版临时目录中的同仓库事务也会被识别并阻断。正式检查执行前还会复核十个投影完全一致。
+- `sync_skill_capabilities_source_adapter.py.source`：预载 canonical capability 库后，同步可确定生成的
+  capability 字段与 source hash。
 - `run_gpt56_skill_consolidation_selftest.py`：public/internal 数量、alias、Direct 零开销和无悬空引用。
 - `run_skill_slimming_selftest.py`：Wizard 六职责、Direct 零 Module 与保留安全能力。
 
@@ -61,9 +74,15 @@
 
 ## 生成与保护规则
 
-- `.source` 文件是受保护生成脚本的 UTF-8 source of truth；修改后必须运行对应的合法生成/同步
-  检查。仓库内没有 `run_all_checks.py.source` 到 SafeNet 镜像的授权物化器，不得为此新增写入式
-  copy/sync 工具或直接改写受保护镜像。
+- `.source` 文件是受保护生成脚本的 UTF-8 事实源；修改后必须运行对应的固定生成/同步检查，
+  不得直接改写受保护镜像，也不得用调用方路径扩张固定映射。
+- 修改 `wuyong_route_engine.py.source`、`internal_module_loader.py.source`、并发激活回归、
+  `verification_runtime.py.source`、`install_archify_companion.py.source` 或 Windows 安装回归后，使用
+  `py -3 -X utf8 -B scripts/sync_wizard_routing_runtime.py.source --write` 物化固定运行副本，再用
+  同命令的 `--check` 模式复核。该入口不处理 `run_all_checks.py`，也不是通用文件复制工具。
+- 修改健康检查编排、受保护计划适配器或其回归后，使用
+  `py -3 -X utf8 -B scripts/sync_protected_healthcheck_runtime.py.source --write` 物化十个固定投影，
+  再用 `--check` 复核；安装器只执行只读检查，不会自行物化。
 - 受保护健康检查（protected healthcheck）启动前以 sidecar 内固定的上述 SHA-256 绑定权威源码
   并在读取前后复核，同时只读解析源码内唯一的静态 AST literal，再据该 source-owned literal
   校验受保护基础/生效计划摘要；不导入或执行 `.source`。任一摘要、节点规范或顺序出现未授权

@@ -22,6 +22,8 @@ import os
 
 import platform
 
+import re
+
 import shutil
 
 import subprocess
@@ -87,12 +89,23 @@ SKIP_OUTPUT_MARKERS = (
 
 
 @dataclass(frozen=True)
+class PlatformCommand:
+    windows: tuple[str, ...]
+    linux: tuple[str, ...]
+    macos: tuple[str, ...]
 
+    def resolve(self, target_platform: str) -> list[str]:
+        if target_platform not in {"windows", "linux", "macos"}:
+            raise ValueError(f"unsupported command platform: {target_platform}")
+        return list(getattr(self, target_platform))
+
+
+@dataclass(frozen=True)
 class CheckSpec:
 
     name: str
 
-    command: list[str] | str
+    command: list[str] | str | PlatformCommand
 
     timeout_seconds: float | None = None
 
@@ -103,6 +116,12 @@ class CheckSpec:
     uses_global_codex_home: bool = False
 
     resource_class: tuple[str, ...] = ("cpu",)
+
+    required: bool = True
+
+    platforms: tuple[str, ...] = ("windows", "linux", "macos")
+
+    warning_policy: str = "diagnostic"
 
 
 
@@ -138,25 +157,399 @@ def first_effective_line(text: str) -> str:
 
 
 
-def is_skip_output(stdout: str, stderr: str) -> bool:
+def top_level_json_object(text: str) -> dict[str, Any] | None:
 
-    for first_line in (first_effective_line(stdout), first_effective_line(stderr)):
+    stripped = text.strip().lstrip("\ufeff")
 
-        if not first_line:
+    if not stripped:
+
+        return None
+
+    try:
+
+        payload = json.loads(stripped)
+
+    except (json.JSONDecodeError, TypeError):
+
+        return None
+
+    return payload if isinstance(payload, dict) else None
+
+
+def top_level_json_objects(text: str) -> list[dict[str, Any]]:
+
+    candidates: list[dict[str, Any]] = []
+
+    whole = top_level_json_object(text)
+
+    if whole is not None:
+
+        candidates.append(whole)
+
+    for line in text.splitlines():
+
+        stripped = line.strip().lstrip("\ufeff")
+
+        if not (stripped.startswith("{") and stripped.endswith("}")):
 
             continue
 
-        normalized = first_line.upper()
+        candidate = top_level_json_object(stripped)
 
-        if normalized.startswith("SKIP"):
+        if candidate is not None and candidate not in candidates:
 
-            return True
+            candidates.append(candidate)
 
-        if any(marker in normalized for marker in SKIP_OUTPUT_MARKERS):
+    return candidates
 
-            return True
 
-    return False
+def nonnegative_int(value: Any) -> int | None:
+
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+
+        return value
+
+    return None
+
+
+SUITE_SUMMARY_PATTERN = re.compile(
+    r"^SUMMARY\s+total=(\d+)\s+passed=(\d+)\s+failed=(\d+)\s+skipped=(\d+)\s*$",
+    re.IGNORECASE,
+)
+
+
+INLINE_SKIP_PATTERN = re.compile(
+    r"(?:^|[\s;(,])"
+    r"(?:(?P<requirement>required|optional):)?"
+    r"(?P<name>[A-Za-z][A-Za-z0-9_.-]*)"
+    r"=SKIP\((?P<reason>[^()\r\n]+)\)"
+    r"(?=$|[\s;),.])",
+    re.IGNORECASE,
+)
+
+
+def inline_skip_records(stdout: str, stderr: str) -> list[dict[str, str]]:
+    """Parse explicit ``name=SKIP(reason)`` child-coverage records.
+
+    Bare records are optional by contract. A child may mark required coverage
+    explicitly with ``required:name=SKIP(reason)``; ordinary prose containing
+    the word ``skip`` is intentionally outside this narrow grammar.
+    """
+
+    records: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for text in (stdout, stderr):
+        for line in text.splitlines():
+            for match in INLINE_SKIP_PATTERN.finditer(line):
+                requirement = (match.group("requirement") or "optional").lower()
+                name = match.group("name")
+                reason = match.group("reason").strip()
+                if not reason:
+                    continue
+                identity = (requirement, name, reason)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                records.append(
+                    {
+                        "requirement": requirement,
+                        "name": name,
+                        "reason": reason,
+                    }
+                )
+    return records
+
+
+def merge_inline_skip_coverage(
+    child_coverage: dict[str, Any],
+    child_contract_problems: list[str],
+    records: list[dict[str, str]],
+) -> list[str]:
+    """Merge narrow inline skip records into structured child coverage."""
+
+    if not records:
+        return []
+
+    names = list(dict.fromkeys(record["name"] for record in records))
+    existing_names = child_coverage.get("skipped_checks")
+    if not isinstance(existing_names, list):
+        existing_names = []
+    child_coverage["skipped_checks"] = list(
+        dict.fromkeys([*existing_names, *names])
+    )
+
+    if child_coverage.get("coverage_complete") is True:
+        child_contract_problems.append(
+            "structured child coverage_complete=true conflicts with inline skipped checks"
+        )
+    child_coverage["coverage_complete"] = False
+
+    required_records = [
+        record for record in records if record["requirement"] == "required"
+    ]
+    if required_records:
+        if child_coverage.get("required_checks_complete") is True:
+            child_contract_problems.append(
+                "structured child required completeness conflicts with required inline skip"
+            )
+        child_coverage["required_checks_complete"] = False
+    else:
+        child_coverage.setdefault("required_checks_complete", True)
+
+    return [
+        f"{record['requirement']} inline skip: {record['name']} ({record['reason']})"
+        for record in records
+    ]
+
+
+def classify_skip_output(
+    stdout: str,
+    stderr: str,
+    *,
+    returncode: int | None = None,
+) -> tuple[bool, int, bool]:
+    """Return whole-check skip, nested skip count, and output ambiguity.
+
+    A terminal structured result outranks a suite summary, and a valid suite
+    summary outranks legacy per-case ``SKIP`` lines.  This prevents one skipped
+    subtest from being mistaken for a check that never ran.
+    """
+
+    inline_records = inline_skip_records(stdout, stderr)
+    inline_count = len({record["name"] for record in inline_records})
+    payloads = [
+        payload
+        for stream in (stdout, stderr)
+        for payload in top_level_json_objects(stream)
+    ]
+    terminal_statuses = [
+        str(payload.get("status") or "").strip().upper()
+        for payload in payloads
+        if str(payload.get("status") or "").strip()
+    ]
+    recognized_statuses = {
+        "PASS", "SKIP", "FAIL", "PARTIAL", "BLOCKED", "TIMEOUT", "UNVERIFIED",
+    }
+    terminal_statuses = [
+        status for status in terminal_statuses if status in recognized_statuses
+    ]
+    nested_counts = [
+        value
+        for payload in payloads
+        for value in (nonnegative_int(payload.get("skipped")),)
+        if value is not None
+    ]
+    if terminal_statuses:
+        distinct = set(terminal_statuses)
+        if len(distinct) != 1:
+            return False, max([*nested_counts, inline_count], default=0), True
+        terminal = terminal_statuses[-1]
+        if terminal == "SKIP":
+            return True, max([*nested_counts, inline_count], default=0), False
+        if terminal == "PASS":
+            return False, max([*nested_counts, inline_count], default=0), False
+        # A zero-exit command reporting a non-pass terminal state conflicts
+        # with its process result. A matching nonzero exit is an ordinary
+        # failed check and needs no additional ambiguity warning.
+        return False, max([*nested_counts, inline_count], default=0), returncode in {None, 0}
+
+    summaries: list[tuple[int, int, int, int]] = []
+    for stream in (stdout, stderr):
+        for line in stream.splitlines():
+            match = SUITE_SUMMARY_PATTERN.fullmatch(line.strip())
+            if match:
+                summaries.append(tuple(int(value) for value in match.groups()))
+    if summaries:
+        invalid = any(
+            total != passed + failed + skipped or failed != 0
+            for total, passed, failed, skipped in summaries
+        )
+        return False, max([*(item[3] for item in summaries), inline_count]), invalid
+
+    text = "\n".join((stdout, stderr))
+    for match in re.finditer(
+        r"OK\s*\([^)]*\bskipped\s*=\s*(\d+)|\b(\d+)\s+skipped\b",
+        text,
+        re.IGNORECASE,
+    ):
+        nested_counts.append(int(match.group(1) or match.group(2)))
+    if nested_counts:
+        return False, max([*nested_counts, inline_count]), False
+
+    normalized_lines = [
+        line.strip().lstrip("\ufeff").upper()
+        for text in (stdout, stderr)
+        for line in text.splitlines()
+        if line.strip().lstrip("\ufeff")
+    ]
+    if any(
+        "[HEALTHCHECK][SKIP]" in line
+        or re.search(r"(?:^|\s)STATUS\s*[:=]\s*SKIP(?:\b|$)", line)
+        for line in normalized_lines
+    ):
+        return True, inline_count, False
+    bare_skip_count = sum(
+        1 for line in normalized_lines if re.match(r"^SKIP(?:\b|:)", line)
+    )
+    bare_pass_present = any(
+        re.match(r"^PASS(?:\b|:)", line) for line in normalized_lines
+    )
+    if bare_skip_count and bare_pass_present:
+        return False, max(bare_skip_count, inline_count), False
+    if bare_skip_count:
+        return True, inline_count, False
+    for first_line in (first_effective_line(stdout), first_effective_line(stderr)):
+        if first_line and any(
+            marker in first_line.upper() for marker in SKIP_OUTPUT_MARKERS
+        ):
+            return True, inline_count, False
+    if inline_count:
+        return False, inline_count, False
+    return False, 0, False
+
+
+def is_skip_output(stdout: str, stderr: str) -> bool:
+    return classify_skip_output(stdout, stderr)[0]
+
+
+def output_warnings(stdout: str, stderr: str) -> list[str]:
+    warnings: list[str] = []
+    for text in (stdout, stderr):
+        for payload in top_level_json_objects(text):
+            if str(payload.get("status") or "").upper() in {"WARN", "WARNING"}:
+                warnings.append("structured result status is WARN")
+            for key in ("warnings", "diagnostic_warnings"):
+                raw_warnings = payload.get(key)
+                if not isinstance(raw_warnings, list):
+                    continue
+                for item in raw_warnings:
+                    if isinstance(item, dict):
+                        message = str(item.get("message") or "").strip()
+                        path = str(item.get("path") or "").strip()
+                        rendered = f"{path}: {message}" if path and message else message or path
+                    else:
+                        rendered = str(item).strip()
+                    if rendered:
+                        warnings.append(rendered)
+        for line in text.splitlines():
+            stripped = line.strip()
+            if (
+                re.match(r"^\[?WARN(?:ING)?\]?(?:\b|:)", stripped, re.IGNORECASE)
+                or re.search(r"\b(?:UserWarning|RuntimeWarning|DeprecationWarning):", stripped)
+            ):
+                warnings.append(stripped)
+    return list(dict.fromkeys(warnings))
+
+
+def nested_test_skip_count(stdout: str, stderr: str) -> int:
+    return classify_skip_output(stdout, stderr)[1]
+
+
+def structured_child_coverage(
+    stdout: str,
+    stderr: str,
+) -> tuple[dict[str, Any], list[str]]:
+    """Return validated coverage fields from a structured child result."""
+
+    recognized_statuses = {
+        "PASS", "SKIP", "FAIL", "PARTIAL", "BLOCKED", "TIMEOUT", "UNVERIFIED",
+    }
+    payloads = [
+        payload
+        for stream in (stdout, stderr)
+        for payload in top_level_json_objects(stream)
+        if str(payload.get("status") or "").strip().upper() in recognized_statuses
+    ]
+    if not payloads:
+        return {}, []
+
+    problems: list[str] = []
+    result: dict[str, Any] = {}
+
+    def one_value(field: str) -> Any:
+        values = [payload[field] for payload in payloads if field in payload]
+        if not values:
+            return None
+        canonical = {
+            json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+            for value in values
+        }
+        if len(canonical) != 1:
+            problems.append(f"conflicting structured child field: {field}")
+            return None
+        return values[-1]
+
+    for field in ("coverage_complete", "required_checks_complete"):
+        value = one_value(field)
+        if value is None:
+            continue
+        if type(value) is not bool:
+            problems.append(f"structured child {field} must be boolean")
+        else:
+            result[field] = value
+
+    raw_skipped = one_value("skipped_checks")
+    if raw_skipped is not None:
+        if not isinstance(raw_skipped, list) or not all(
+            isinstance(item, str) and item.strip() for item in raw_skipped
+        ):
+            problems.append("structured child skipped_checks must be a string array")
+        elif len(set(raw_skipped)) != len(raw_skipped):
+            problems.append("structured child skipped_checks must be unique")
+        else:
+            result["skipped_checks"] = list(raw_skipped)
+
+    raw_coverage = one_value("coverage")
+    if raw_coverage is not None:
+        if not isinstance(raw_coverage, dict):
+            problems.append("structured child coverage must be an object")
+        else:
+            result["child_coverage"] = dict(raw_coverage)
+            complete = raw_coverage.get("complete")
+            if complete is not None and type(complete) is not bool:
+                problems.append("structured child coverage.complete must be boolean")
+            elif type(complete) is bool:
+                if (
+                    "coverage_complete" in result
+                    and result["coverage_complete"] is not complete
+                ):
+                    problems.append(
+                        "structured child coverage.complete conflicts with coverage_complete"
+                    )
+                result.setdefault("coverage_complete", complete)
+            required = raw_coverage.get("required")
+            if required is not None and not isinstance(required, dict):
+                problems.append("structured child coverage.required must be an object")
+            elif isinstance(required, dict):
+                required_complete = required.get("complete")
+                if required_complete is not None and type(required_complete) is not bool:
+                    problems.append(
+                        "structured child coverage.required.complete must be boolean"
+                    )
+                elif type(required_complete) is bool:
+                    if (
+                        "required_checks_complete" in result
+                        and result["required_checks_complete"] is not required_complete
+                    ):
+                        problems.append(
+                            "structured child coverage.required.complete conflicts with required_checks_complete"
+                        )
+                    result.setdefault(
+                        "required_checks_complete", required_complete
+                    )
+
+    if result.get("skipped_checks") and result.get("coverage_complete") is True:
+        problems.append(
+            "structured child skipped_checks conflict with coverage_complete=true"
+        )
+    if (
+        result.get("required_checks_complete") is False
+        and result.get("coverage_complete") is True
+    ):
+        problems.append(
+            "structured child required_checks_complete=false conflicts with coverage_complete=true"
+        )
+    return result, problems
 
 
 
@@ -188,11 +581,11 @@ CODEX_TUI_KEYMAP_GUARD_SELFTEST = (
 
 )
 
-PATH_BOUNDARY_SELFTEST = (
+PATH_BOUNDARY_SELFTEST = CheckSpec(
 
     "path-boundary-selftest",
 
-    [sys.executable, "scripts/run_path_boundary_selftest.py"],
+    [sys.executable, "scripts/run_path_boundary_coverage_adapter.py.source"],
 
 )
 
@@ -232,7 +625,7 @@ SCOPE_GUARD_RUNTIME_SYNC_CHECK = (
 
 AUTONOMY_PRESSURE_SELFTEST = (
     "autonomy-pressure-selftest",
-    [sys.executable, "scripts/run_autonomy_pressure_selftest.py"],
+    [sys.executable, "scripts/run_autonomy_pressure_selftest.py.source"],
 )
 
 RUNTIME_PERF_SELFTEST = CheckSpec(
@@ -349,6 +742,7 @@ CODEXMGR_FRONTEND_BUILD_SELFTEST = CheckSpec(
     "codexmgr-frontend-build-selftest",
     [sys.executable, "scripts/run_codexmgr_frontend_build_selftest.py", "--run"],
     parallel_safe=False,
+    required=False,
 )
 CODEXMGR_FRONTEND_BUILD_REQUIRE_SELFTEST = CheckSpec(
     "codexmgr-frontend-build-selftest",
@@ -392,7 +786,7 @@ HEALTHCHECK_CHECKSPEC_SELFTEST = CheckSpec(
 
     "healthcheck-checkspec-selftest",
 
-    [sys.executable, "scripts/run_healthcheck_checkspec_selftest.py"],
+    [sys.executable, "scripts/run_healthcheck_checkspec_selftest.py.source"],
 
 )
 
@@ -504,13 +898,17 @@ CAPABILITY_SYNC_CHECK = (
 
     "capability-sync-check",
 
-    [sys.executable, "scripts/sync_skill_capabilities.py", "--check"],
+    [
+        sys.executable,
+        "scripts/sync_skill_capabilities_source_adapter.py.source",
+        "--check",
+    ],
 
 )
 
 CAPABILITY_SCHEMA_SELFTEST = (
     "skill-capability-selftest",
-    [sys.executable, "scripts/run_skill_capability_selftest.py"],
+    [sys.executable, "scripts/run_skill_capability_selftest.py.source"],
 )
 
 DISCOVERABILITY_CONTRACT_SELFTEST = (
@@ -542,7 +940,11 @@ CAPABILITY_REGISTRY_CHECK = (
 
     "capability-registry-check",
 
-    [sys.executable, "scripts/build_skill_capability_registry.py", "--check"],
+    [
+        sys.executable,
+        "scripts/build_skill_capability_registry_source_adapter.py.source",
+        "--check",
+    ],
 
 )
 
@@ -566,7 +968,7 @@ INTERNAL_MODULE_REGISTRY_CHECK = (
 )
 INTERNAL_MODULE_ROUTING_SELFTEST = (
     "internal-module-routing-selftest",
-    [sys.executable, "scripts/run_internal_module_routing_selftest.py"],
+    [sys.executable, "scripts/run_internal_module_routing_selftest.py.source"],
 )
 PROJECT_INIT_ROUTING_SELFTEST = (
     "project-init-routing-selftest",
@@ -576,21 +978,29 @@ TASK_INIT_SELFTEST = (
     "task-init-selftest",
     [
         sys.executable,
-        "wuyong-task-wizard/internal-modules/wuyong-task-init/selftests/test_task_init.py",
+        "wuyong-task-wizard/internal-modules/wuyong-task-init/selftests/test_task_init.py.source",
     ],
 )
-DIAGRAM_DESIGNER_SELFTEST = (
+DIAGRAM_DESIGNER_SELFTEST = CheckSpec(
     "diagram-designer-selftest",
-    [
-        "powershell",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
-    ]
-    if platform.system() == "Windows"
-    else ["bash", "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"],
+    PlatformCommand(
+        windows=(
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
+        ),
+        linux=(
+            "bash",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
+        ),
+        macos=(
+            "bash",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
+        ),
+    ),
 )
 CODEX_SKILL_BUDGET_AUDIT = (
     "codex-skill-budget-audit",
@@ -606,7 +1016,7 @@ WRITER_SYSTEM_MIGRATION_SELFTEST = (
 )
 SKILL_MAP_CONSISTENCY_SELFTEST = (
     "skill-map-consistency-selftest",
-    [sys.executable, "scripts/run_skill_map_consistency_selftest.py"],
+    [sys.executable, "scripts/run_skill_map_consistency_selftest.py.source"],
 )
 ARCHITECTURE_PROJECTION_SELFTEST = (
     "architecture-projection-selftest",
@@ -638,10 +1048,10 @@ RUNTIME_FOUNDATION_SELFTEST = (
 )
 WORKFLOW_RUNTIME_SELFTEST = (
     "workflow-runtime-selftest",
-    [sys.executable, "scripts/run_workflow_runtime_selftest.py"],
+    [sys.executable, "scripts/run_workflow_runtime_selftest.py.source"],
 )
 PROTECTED_PLAN_PROJECTION = {
-    "schema_version": "wuyong-protected-healthcheck-plan-projection/v2",
+    "schema_version": "wuyong-protected-healthcheck-plan-projection/v3",
     "required_checks": (
         {
             "name": "decision-graph-selftest",
@@ -651,6 +1061,9 @@ PROTECTED_PLAN_PROJECTION = {
             "writes_repo": False,
             "uses_global_codex_home": False,
             "resource_class": ("cpu",),
+            "required": True,
+            "platforms": ("windows", "linux", "macos"),
+            "warning_policy": "diagnostic",
             "quick_after": "runtime-foundation-selftest",
             "full_after": "workflow-runtime-selftest",
         },
@@ -662,92 +1075,92 @@ PROTECTED_PLAN_PROJECTION = {
             "source_count": 33,
             "protected_base_count": 32,
             "protected_base_digest": "sha256:601b7e589c3501fe8c3d6319ef286804161187d311bc8f89209c1ab1276bacbd",
-            "source_plan_digest": "sha256:890e21415dce7693a2abfddee386bce78e6d2228962a8df3773dcfe46284d31c",
+            "source_plan_digest": "sha256:298315e212173d24edd62f814a90b3094b590727f052d281ae8f964c1207bcbb",
         },
         {
             "key": "full-c0-i0-fnone", "mode": "full", "source_count": 112,
             "protected_base_count": 111,
             "protected_base_digest": "sha256:3f249ef8c865c79da04518df18013f4d36e59f859268b6fd206a9b7f3bc5b9fa",
-            "source_plan_digest": "sha256:a4bb7b0ede86c7dbf10f20d326dd24d155b203c5b78509128b47bf8c1cf3acf9",
+            "source_plan_digest": "sha256:1bf92a9713274361a64125cd8d22fab40b92bde2cbc3ba7429fa4decc4c34d59",
         },
         {
             "key": "full-c0-i0-frun", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_frontend_build": True,
             "protected_base_digest": "sha256:fd9d136ab052fd7a61f7d19d63f7b3bd6dec5afe7161275ad46376bf3c985ff2",
-            "source_plan_digest": "sha256:a0f099b5361a1b2d5868f7507f0c9b7b93f43a5e81909d88eaf499bd7539e8d1",
+            "source_plan_digest": "sha256:693e4508bfd6b788b8fb3742995b0e7cb7c33e4e3480f68d166ee297f0fcf3b1",
         },
         {
             "key": "full-c0-i0-frequire", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "require_frontend_build": True,
             "protected_base_digest": "sha256:848a386b514463e6afdbcbd4b2e8cdd35ea71f8fe05bd089d04989910a74e122",
-            "source_plan_digest": "sha256:05a71669ae264534c3f7cab51747a52bdb8a57be3585d23f5616f6f79bf5023a",
+            "source_plan_digest": "sha256:a1dcee6d91909eb9f8b9468f1cc5bf6a3780faa09e89aa5e4dfe289410f19d11",
         },
         {
-            "key": "full-c0-i1-fnone", "mode": "full", "source_count": 113,
+            "key": "full-c0-i1-fnone", "mode": "full", "source_count": 114,
             "protected_base_count": 112, "include_current_install": True,
             "protected_base_digest": "sha256:a2208f2b529ca40361e62a67904665c6eb3beb80d4e3ec65ef1f9a58671f7c4e",
-            "source_plan_digest": "sha256:a8743b513049049357015179f98fbe4911a6d7df0f4b76d1f45b238e4ad55435",
+            "source_plan_digest": "sha256:6f57d031b03808810f2c9d8bf3560f9ca0ab33745c7540d4bf750704ae57b2a2",
         },
         {
-            "key": "full-c0-i1-frun", "mode": "full", "source_count": 114,
+            "key": "full-c0-i1-frun", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_current_install": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:74e113886243c2e7e1cc56f45db29aae72c82bd3729e461652dc8887d82ac1d2",
-            "source_plan_digest": "sha256:53522da19a7e11a6d38d18c4aa9be9bce859e03dc68e52191d40839e8b4a8de4",
+            "source_plan_digest": "sha256:d6bb4ac84858aee007de212b3e01a2a25eede240b37243d9a5c62f134c449b3c",
         },
         {
-            "key": "full-c0-i1-frequire", "mode": "full", "source_count": 114,
+            "key": "full-c0-i1-frequire", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_current_install": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:9fa78db2944a7187834c4488974a69ea70dfe8775dd4cdfe2d0cd850eb53e4d1",
-            "source_plan_digest": "sha256:bd64f33d735ee6f8671c9cbbe5bf1a89591435543fccb1982c3b2db69c01c25e",
+            "source_plan_digest": "sha256:dffd7d7b93cbc60281d6a4af68a1b31ad6d74c11420f5cf06eeb38f9147ee6f2",
         },
         {
             "key": "full-c1-i0-fnone", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_composite_audit": True,
             "protected_base_digest": "sha256:fe9acf36b0d0a89eb29ed5523f8972a80ec49f211d651a4aea058c1c2863fe65",
-            "source_plan_digest": "sha256:e1b58378285dbdf6c50e8236e6d0b19a745786f9fcec0825efcda5d7117aa1fa",
+            "source_plan_digest": "sha256:8cab80fe951a084cd0b34fda52e9a1fabb98d28b21b4d0855a97723f1adac575",
         },
         {
             "key": "full-c1-i0-frun", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:5946c54c5a836214228505366b1619263a36837906a5788108bf7033e5d3e1c2",
-            "source_plan_digest": "sha256:1db42716f6f92d52155ceedb05ff82d489c5e943c778ed12ad0c078b6088b163",
+            "source_plan_digest": "sha256:c32455eb8a721006eeab5e73b9cdd43f0aacc79118ce55d41b1f7431f860ed07",
         },
         {
             "key": "full-c1-i0-frequire", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:b4deb75e05e509050ae8752ee9d091903894dbd7e78eec0f948d5d0027ac4c49",
-            "source_plan_digest": "sha256:4edd27030de7a4d1d542ca0c2e4d6f64b3b4d27ef7d074a2955b3293ee880167",
+            "source_plan_digest": "sha256:e0c5177b5dedaeb5f7b9e62a70be7c1a1338e5f537d1751b03eccebba36692e4",
         },
         {
-            "key": "full-c1-i1-fnone", "mode": "full", "source_count": 114,
+            "key": "full-c1-i1-fnone", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_current_install": True,
             "protected_base_digest": "sha256:1db92353d9676a7362fc96bc4599590bcb47a40e1fa991c0a3ea9176a454f535",
-            "source_plan_digest": "sha256:e2f7553d6c2c2ee917b6c11e23c9b6357c466dc58b81b249ee60d4a39c35bf9d",
+            "source_plan_digest": "sha256:e6aa0cb810752eb96fa482089b859024cdea26f179a759e54c5ce913f7843a37",
         },
         {
-            "key": "full-c1-i1-frun", "mode": "full", "source_count": 115,
+            "key": "full-c1-i1-frun", "mode": "full", "source_count": 116,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "include_frontend_build": True,
             "protected_base_digest": "sha256:1b71b9cd467f15b6d0840e40ea6694da920ddfd8ebc646fd1889cf34b830861f",
-            "source_plan_digest": "sha256:819e983a49337d5d8df44c495aec0ea20dd63aeea935435bdfc86b1d8cf3b411",
+            "source_plan_digest": "sha256:991d687e13d05704503c278f4e6c01da0210a3c5a25658fac63d4d76505644c5",
         },
         {
-            "key": "full-c1-i1-frequire", "mode": "full", "source_count": 115,
+            "key": "full-c1-i1-frequire", "mode": "full", "source_count": 116,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "require_frontend_build": True,
             "protected_base_digest": "sha256:3c7534bb660135fb908a65919d9e94368baa276e8393118768ff314a57082727",
-            "source_plan_digest": "sha256:f9f6860ce4c49b4c69e17abd0a9dcb38b3300d874a4651b7320f03c8e182561f",
+            "source_plan_digest": "sha256:a4d03d49cc856016d10fc78c7ff721d6e7166786651ed7ec8f475139648ee74d",
         },
         {
-            "key": "current-install", "mode": "current-install", "source_count": 1,
+            "key": "current-install", "mode": "current-install", "source_count": 2,
             "protected_base_count": 1,
             "protected_base_digest": "sha256:a10a74efcf99963ff854db2ec1bb8a9ded201d00e905a1e70f67c921a8ab5e3f",
-            "source_plan_digest": "sha256:a10a74efcf99963ff854db2ec1bb8a9ded201d00e905a1e70f67c921a8ab5e3f",
+            "source_plan_digest": "sha256:e789f14016718cfd5785522c98c5be125653736a68daa94ad9af153e03c63081",
         },
     ),
 }
@@ -760,10 +1173,13 @@ DECISION_GRAPH_SELFTEST = CheckSpec(
     writes_repo=_DECISION_GRAPH_CONTRACT["writes_repo"],
     uses_global_codex_home=_DECISION_GRAPH_CONTRACT["uses_global_codex_home"],
     resource_class=_DECISION_GRAPH_CONTRACT["resource_class"],
+    required=_DECISION_GRAPH_CONTRACT["required"],
+    platforms=_DECISION_GRAPH_CONTRACT["platforms"],
+    warning_policy=_DECISION_GRAPH_CONTRACT["warning_policy"],
 )
 RUNTIME_EXECUTION_SELFTEST = CheckSpec(
     "runtime-execution-selftest",
-    [sys.executable, "scripts/run_runtime_execution_selftest.py"],
+    [sys.executable, "scripts/run_runtime_execution_selftest.py.source"],
     parallel_safe=False,
 
     resource_class=("process_registry", "filesystem_global"),
@@ -772,11 +1188,13 @@ CHROME_ACCESS_SELFTEST = (
     "chrome-access-selftest",
     [sys.executable, "scripts/run_chrome_access_selftest.py"],
 )
-VALIDATE_SKILLS_CHECK = (
+VALIDATE_SKILLS_CHECK = CheckSpec(
 
     "validate-skills",
 
-    [sys.executable, "scripts/validate_skills.py"],
+    [sys.executable, "scripts/validate_skills_shell_adapter.py.source", "--json"],
+
+    warning_policy="coverage_partial",
 
 )
 
@@ -1192,6 +1610,27 @@ def run_subprocess(
         shell_executable=None if is_windows() else "/bin/bash",
     )
 
+    whole_skip, nested_skipped, skip_output_ambiguous = classify_skip_output(
+        execution.stdout,
+        execution.stderr,
+        returncode=execution.returncode,
+    )
+    child_coverage, child_contract_problems = structured_child_coverage(
+        execution.stdout,
+        execution.stderr,
+    )
+    inline_warnings = merge_inline_skip_coverage(
+        child_coverage,
+        child_contract_problems,
+        inline_skip_records(execution.stdout, execution.stderr),
+    )
+    if (
+        child_coverage.get("required_checks_complete") is False
+        and execution.returncode == 0
+    ):
+        child_contract_problems.append(
+            "structured child reports incomplete required checks"
+        )
     if execution.timed_out:
 
         status = "TIMEOUT"
@@ -1202,27 +1641,98 @@ def run_subprocess(
 
     elif execution.returncode == 0:
 
-        status = "SKIP" if is_skip_output(execution.stdout, execution.stderr) else "PASS"
+        status = (
+            "UNVERIFIED"
+            if skip_output_ambiguous or child_contract_problems
+            else "SKIP"
+            if whole_skip
+            else "PASS"
+        )
 
     else:
 
         status = "FAIL"
 
-    return execution.to_result(name=name, status=status).to_dict()
+    result = execution.to_result(name=name, status=status).to_dict()
+    detected_warnings = list(dict.fromkeys(
+        [
+            *output_warnings(execution.stdout, execution.stderr),
+            *inline_warnings,
+        ]
+    ))
+    result["warning_count"] = len(detected_warnings)
+    result["warnings_truncated"] = len(detected_warnings) > 20
+    result["diagnostic_warnings"] = detected_warnings[:20]
+    if result["warnings_truncated"]:
+        result["diagnostic_warnings"].append(
+            f"warning details truncated: showing 20 of {len(detected_warnings)}"
+        )
+    result["nested_skipped_test_count"] = nested_skipped
+    result["coverage_complete"] = bool(
+        not execution.timed_out
+        and not execution.os_error
+        and status != "SKIP"
+        and nested_skipped == 0
+    )
+    if child_coverage.get("coverage_complete") is False:
+        result["coverage_complete"] = False
+    if child_coverage.get("skipped_checks"):
+        result["coverage_complete"] = False
+    for field in (
+        "required_checks_complete",
+        "skipped_checks",
+        "child_coverage",
+    ):
+        if field in child_coverage:
+            result[field] = child_coverage[field]
+    if nested_skipped:
+        if child_coverage.get("required_checks_complete") is True:
+            result["diagnostic_warnings"].append(
+                f"{nested_skipped} nested optional test(s) skipped; required checks remain complete"
+            )
+        else:
+            result["diagnostic_warnings"].append(
+                f"{nested_skipped} nested test(s) skipped without structured optionality"
+            )
+    elif (
+        child_coverage.get("coverage_complete") is False
+        and child_coverage.get("required_checks_complete") is True
+    ):
+        result["diagnostic_warnings"].append(
+            "child reports incomplete optional coverage; required checks remain complete"
+        )
+    if skip_output_ambiguous:
+        result["diagnostic_warnings"].append(
+            "conflicting or invalid terminal test summary; result is unverified"
+        )
+    result["diagnostic_warnings"].extend(child_contract_problems)
+    return result
 
 
 
 
 
 def blocked_check(name: str, command: str, reason: str) -> dict[str, Any]:
-    return ResultRecord.blocked(name, command, reason).to_dict(include_timeout=False)
+    result = ResultRecord.blocked(name, command, reason).to_dict(include_timeout=False)
+    result["coverage_complete"] = False
+    result["diagnostic_warnings"] = [reason]
+    return result
 
 
 
 
 
 def failed_check_from_exception(name: str, command: list[str] | str, exc: BaseException) -> dict[str, Any]:
-    return ResultRecord.failed_exception(name, command_to_string(command), exc).to_dict(include_timeout=False)
+    result = ResultRecord.failed_exception(
+        name,
+        command_to_string(command),
+        exc,
+    ).to_dict(include_timeout=False)
+    result["coverage_complete"] = False
+    result["diagnostic_warnings"] = [
+        f"check runner failed before coverage could be established: {type(exc).__name__}: {exc}"
+    ]
+    return result
 
 
 
@@ -1240,6 +1750,16 @@ def normalize_check_spec(check: CheckLike) -> CheckSpec:
 
         spec = CheckSpec(name=str(name), command=command)
 
+    if isinstance(spec.command, PlatformCommand):
+        for target_platform in ("windows", "linux", "macos"):
+            platform_command = spec.command.resolve(target_platform)
+            if not platform_command or any(
+                not isinstance(item, str) or not item for item in platform_command
+            ):
+                raise ValueError(
+                    f"check {spec.name} has invalid {target_platform} platform command"
+                )
+
     unknown_resources = sorted(set(spec.resource_class) - CHECK_RESOURCE_CLASSES)
 
     if unknown_resources:
@@ -1248,7 +1768,40 @@ def normalize_check_spec(check: CheckLike) -> CheckSpec:
             f"check {spec.name} declares unknown resource classes: {', '.join(unknown_resources)}"
         )
 
+    unknown_platforms = sorted(
+        set(spec.platforms) - {"windows", "linux", "macos"}
+    )
+    if not spec.platforms or unknown_platforms:
+        raise ValueError(
+            f"check {spec.name} declares invalid platforms: "
+            + ", ".join(unknown_platforms or ["<empty>"])
+        )
+
+    if spec.warning_policy not in {"diagnostic", "coverage_partial"}:
+        raise ValueError(
+            f"check {spec.name} declares invalid warning_policy: {spec.warning_policy}"
+        )
+
     return spec
+
+
+def derive_platform_checks(
+    checks: Iterable[CheckLike],
+    target_platform: str,
+) -> list[CheckLike]:
+    if target_platform not in {"windows", "linux", "macos"}:
+        raise ValueError(f"unsupported check platform: {target_platform}")
+    return [
+        check
+        for check in checks
+        if target_platform in normalize_check_spec(check).platforms
+    ]
+
+
+def resolve_check_command(spec: CheckSpec, target_platform: str) -> list[str] | str:
+    if isinstance(spec.command, PlatformCommand):
+        return spec.command.resolve(target_platform)
+    return spec.command
 
 
 def check_names(checks: Iterable[CheckLike]) -> list[str]:
@@ -1340,6 +1893,17 @@ def run_named_checks(
 
         effective_timeout = spec.timeout_seconds if spec.timeout_seconds is not None else timeout_seconds
 
+        target_platform = platform_dir_name()
+
+        if target_platform is None:
+            return blocked_check(
+                spec.name,
+                "resolve platform command",
+                f"unsupported platform: {sys.platform}",
+            )
+
+        resolved_command = resolve_check_command(spec, target_platform)
+
         started = time.monotonic()
 
         _emit_progress(progress_stream, f"{index + 1}/{total} start {spec.name}")
@@ -1354,11 +1918,11 @@ def run_named_checks(
                 lock.acquire()
                 acquired_locks.append(lock)
 
-            result = run_subprocess(spec.name, spec.command, timeout_seconds=effective_timeout)
+            result = run_subprocess(spec.name, resolved_command, timeout_seconds=effective_timeout)
 
         except BaseException as exc:  # noqa: BLE001 - healthcheck should report all failures.
 
-            result = failed_check_from_exception(spec.name, spec.command, exc)
+            result = failed_check_from_exception(spec.name, resolved_command, exc)
 
         finally:
 
@@ -1366,6 +1930,27 @@ def run_named_checks(
                 lock.release()
 
         elapsed = time.monotonic() - started
+
+        result["required"] = spec.required
+
+        result["platforms"] = list(spec.platforms)
+
+        result["warning_policy"] = spec.warning_policy
+
+        if (
+            spec.warning_policy == "coverage_partial"
+            and result.get("diagnostic_warnings")
+        ):
+            result["coverage_complete"] = False
+            result["coverage_status"] = "partial"
+
+        if (
+            result.get("nested_skipped_test_count")
+            and spec.required
+            and result.get("required_checks_complete") is not True
+        ):
+            result["status"] = "UNVERIFIED"
+            result["coverage_complete"] = False
 
         _emit_progress(
 
@@ -1743,6 +2328,10 @@ def run_temp_install_check(timeout_seconds: float | None = DEFAULT_CHECK_TIMEOUT
 
                 "returncode": 127,
 
+                "coverage_complete": False,
+
+                "diagnostic_warnings": [f"{tool} was not found on PATH"],
+
                 "stdout_tail": "",
 
                 "stderr_tail": f"{tool} was not found on PATH",
@@ -1750,6 +2339,18 @@ def run_temp_install_check(timeout_seconds: float | None = DEFAULT_CHECK_TIMEOUT
             }
 
         install = run_subprocess("temp-install", install_command, env=env, timeout_seconds=timeout_seconds)
+
+        install_evidence = {
+            key: install[key]
+            for key in (
+                "coverage_complete",
+                "diagnostic_warnings",
+                "warning_count",
+                "warnings_truncated",
+                "nested_skipped_test_count",
+            )
+            if key in install
+        }
 
         installed = sorted(path.name for path in skills_root.glob("wuyong-*") if path.is_dir())
 
@@ -1776,6 +2377,8 @@ def run_temp_install_check(timeout_seconds: float | None = DEFAULT_CHECK_TIMEOUT
                 "status": "TIMEOUT",
 
                 "returncode": returncode,
+
+                **install_evidence,
 
                 "stdout_tail": tail(stdout + f"\ninstalled_count={len(installed)}\ntmpdir={tmpdir}\n"),
 
@@ -1837,6 +2440,8 @@ def run_temp_install_check(timeout_seconds: float | None = DEFAULT_CHECK_TIMEOUT
 
             "returncode": returncode,
 
+            **install_evidence,
+
             "stdout_tail": tail(
 
                 stdout
@@ -1897,6 +2502,12 @@ def run_all_skill_selftests(
 
     timed_out = 0
 
+    child_warnings: list[str] = []
+
+    child_coverage_gaps: list[str] = []
+
+    child_required_coverage_gaps: list[str] = []
+
 
 
     if platform_dir is None:
@@ -1910,6 +2521,10 @@ def run_all_skill_selftests(
             "status": "FAIL",
 
             "returncode": 127,
+
+            "coverage_complete": False,
+
+            "diagnostic_warnings": [f"unsupported platform: {sys.platform}"],
 
             "stdout_tail": "",
 
@@ -1930,6 +2545,10 @@ def run_all_skill_selftests(
             "status": "FAIL",
 
             "returncode": 127,
+
+            "coverage_complete": False,
+
+            "diagnostic_warnings": [f"{tool} was not found on PATH"],
 
             "stdout_tail": "",
 
@@ -1955,6 +2574,8 @@ def run_all_skill_selftests(
 
             failed += 1
 
+            child_coverage_gaps.append(skill_dir.name)
+
             errors.append(f"{skill_dir.name}: unsupported platform {sys.platform}")
 
             continue
@@ -1972,6 +2593,8 @@ def run_all_skill_selftests(
         if command is None:
 
             failed += 1
+
+            child_coverage_gaps.append(skill_dir.name)
 
             errors.append(f"{skill_dir.name}: {tool} was not found on PATH")
 
@@ -2053,6 +2676,18 @@ def run_all_skill_selftests(
 
             outputs.append(stdout)
 
+        for warning in result.get("diagnostic_warnings", []):
+
+            child_warnings.append(f"{skill_name}: {warning}")
+
+        if result.get("coverage_complete") is False:
+
+            child_coverage_gaps.append(skill_name)
+
+            if result.get("required_checks_complete") is not True:
+
+                child_required_coverage_gaps.append(skill_name)
+
         if result["status"] == "TIMEOUT":
 
             timed_out += 1
@@ -2060,6 +2695,16 @@ def run_all_skill_selftests(
         elif result["status"] == "SKIP" and int(result.get("returncode") or 0) == 0:
 
             skipped += 1
+
+            child_required_coverage_gaps.append(skill_name)
+
+        elif (nonnegative_int(result.get("nested_skipped_test_count")) or 0) > 0:
+
+            skipped += 1
+
+            if result.get("required_checks_complete") is not True:
+
+                child_required_coverage_gaps.append(skill_name)
 
         elif result["status"] != "PASS":
 
@@ -2075,13 +2720,17 @@ def run_all_skill_selftests(
 
     status = "PASS"
 
-    if timed_out and failed == timed_out and not missing:
+    if timed_out and not failed and not missing:
 
         status = "TIMEOUT"
 
     elif failed or missing:
 
         status = "FAIL"
+
+    elif child_required_coverage_gaps:
+
+        status = "UNVERIFIED"
 
     outputs.append(f"selftest_skipped={skipped}")
 
@@ -2101,7 +2750,29 @@ def run_all_skill_selftests(
 
         "status": status,
 
-        "returncode": 124 if status == "TIMEOUT" else (1 if failed or missing else 0),
+        "returncode": 124 if status == "TIMEOUT" else (1 if status in {"FAIL", "UNVERIFIED"} else 0),
+
+        "coverage_complete": not (
+            skipped or timed_out or missing or child_coverage_gaps
+        ),
+
+        "required_checks_complete": not (
+            failed or missing or timed_out or child_required_coverage_gaps
+        ),
+
+        "skipped_checks": [
+            skill_name
+            for skill_name, result in results
+            if result.get("status") == "SKIP"
+            or (nonnegative_int(result.get("nested_skipped_test_count")) or 0) > 0
+        ],
+
+        "nested_skipped_test_count": sum(
+            nonnegative_int(result.get("nested_skipped_test_count")) or 0
+            for _, result in results
+        ),
+
+        "diagnostic_warnings": list(dict.fromkeys(child_warnings)),
 
         "stdout_tail": tail("\n".join(outputs)),
 
@@ -2168,7 +2839,7 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
     BUSINESS_MAP_FUNCTION_CONTRACT_SELFTEST,
     AISKILL_EFFECTIVENESS_METRICS_SELFTEST,
     INTERNAL_MODULE_MIGRATION_HARDENING_SELFTEST,
-    ("route-engine-selftest", [sys.executable, "scripts/run_route_engine_selftest.py"]),
+    ("route-engine-selftest", [sys.executable, "scripts/run_route_engine_selftest.py.source"]),
     ("healthcheck-plan-selftest", [sys.executable, "scripts/run_healthcheck_plan_selftest.py"]),
     HEALTHCHECK_TIMEOUT_SELFTEST,
     HEALTHCHECK_PARALLEL_SELFTEST,
@@ -2176,11 +2847,21 @@ CORE_RULE_SELFTESTS: tuple[CheckLike, ...] = (
     HEALTHCHECK_CHECKLIST_SELFTEST,
 )
 
+CAPABILITY_VALIDATOR_SOURCE_ADAPTER = (
+    "scripts/validate_skill_capabilities_source_adapter.py.source"
+)
+
 CAPABILITY_CHECKS: tuple[CheckLike, ...] = (
-    ("capability-validate", [sys.executable, "scripts/validate_skill_capabilities.py"]),
+    ("capability-validate", [sys.executable, CAPABILITY_VALIDATOR_SOURCE_ADAPTER]),
     CAPABILITY_SYNC_CHECK,
-    ("capability-schema-validate", [sys.executable, "scripts/validate_skill_capabilities.py", "--schema"]),
-    ("capability-sync-validate", [sys.executable, "scripts/validate_skill_capabilities.py", "--sync"]),
+    (
+        "capability-schema-validate",
+        [sys.executable, CAPABILITY_VALIDATOR_SOURCE_ADAPTER, "--schema"],
+    ),
+    (
+        "capability-sync-validate",
+        [sys.executable, CAPABILITY_VALIDATOR_SOURCE_ADAPTER, "--sync"],
+    ),
     CAPABILITY_SCHEMA_SELFTEST,
     DISCOVERABILITY_CONTRACT_SELFTEST,
     SKILL_SLIMMING_SELFTEST,
@@ -2189,7 +2870,7 @@ CAPABILITY_CHECKS: tuple[CheckLike, ...] = (
     GIT_POLICY_SCOPE_SELFTEST,
     CAPABILITY_REGISTRY_CHECK,
     ("trigger-eval-selftest", [sys.executable, "scripts/run_trigger_eval_selftest.py"]),
-    ("routing-consistency-selftest", [sys.executable, "scripts/run_routing_consistency_selftest.py"]),
+    ("routing-consistency-selftest", [sys.executable, "scripts/run_routing_consistency_selftest.py.source"]),
 )
 
 INTERNAL_MODULE_CHECKS: tuple[CheckLike, ...] = (
@@ -2215,7 +2896,7 @@ RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
     ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
     ("activation-parser-selftest", [sys.executable, "scripts/run_activation_parser_selftest.py"]),
-    ("task-context-selftest", [sys.executable, "scripts/run_task_context_selftest.py"]),
+    ("task-context-selftest", [sys.executable, "scripts/run_task_context_selftest.py.source"]),
     ("task-resume-selftest", [sys.executable, "wuyong-task-resume/scripts/resume_task_selftest.py"]),
 )
 
@@ -2302,17 +2983,7 @@ def default_checks_raw(
 
     if include_current_install:
 
-        checks.append(
-
-            (
-
-                "version-verify-current-install",
-
-                [sys.executable, "scripts/wuyong_skill_versions.py", "verify", "--check-installed"],
-
-            )
-
-        )
+        checks.extend(current_install_check_specs())
 
     if include_composite_audit:
 
@@ -2391,7 +3062,10 @@ def quick_checks_raw() -> list[CheckLike]:
         INTERNAL_MODULE_REGISTRY_CHECK,
         INTERNAL_MODULE_ROUTING_SELFTEST,
         CAPABILITY_REGISTRY_CHECK,
-        ("capability-validate", [sys.executable, "scripts/validate_skill_capabilities.py"]),
+        (
+            "capability-validate",
+            [sys.executable, CAPABILITY_VALIDATOR_SOURCE_ADAPTER],
+        ),
         RUNTIME_FOUNDATION_SELFTEST,
         DECISION_GRAPH_SELFTEST,
         ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
@@ -2421,35 +3095,29 @@ def quick_checks() -> list[CheckLike]:
 
 
 
-def current_install_checks() -> list[CheckLike]:
+def current_install_check_specs() -> list[CheckLike]:
+    """Return the canonical current-install plan before platform derivation."""
 
-    checks: list[CheckLike] = [
-
+    return [
         CheckSpec(
-
             "version-verify-current-install",
-
             [sys.executable, "scripts/wuyong_skill_versions.py", "verify", "--check-installed"],
-
             uses_global_codex_home=True,
-
-        )
-
+        ),
+        CheckSpec(
+            "codex-tui-keymap-current-install",
+            [sys.executable, "scripts/codex_tui_keymap_guard.py", "--format", "json"],
+            uses_global_codex_home=True,
+            platforms=("windows",),
+        ),
     ]
 
-    if is_windows():
 
-        checks.append(CheckSpec(
-
-            "codex-tui-keymap-current-install",
-
-            [sys.executable, "scripts/codex_tui_keymap_guard.py", "--format", "json"],
-
-            uses_global_codex_home=True,
-
-        ))
-
-    return checks
+def current_install_checks(target_platform: str | None = None) -> list[CheckLike]:
+    selected_platform = target_platform or platform_dir_name()
+    if selected_platform is None:
+        return []
+    return derive_platform_checks(current_install_check_specs(), selected_platform)
 
 
 
@@ -2463,11 +3131,20 @@ def _protected_projection_plan_digest(checks: Iterable[CheckLike]) -> str:
 
         spec = normalize_check_spec(check)
 
-        if isinstance(spec.command, str):
+        if isinstance(spec.command, PlatformCommand):
+
+            command_kind = "platform"
+
+            command = {
+                target_platform: spec.command.resolve(target_platform)
+                for target_platform in ("windows", "linux", "macos")
+            }
+
+        elif isinstance(spec.command, str):
 
             command_kind = "shell"
 
-            command: list[str] | str = spec.command
+            command = spec.command
 
         else:
 
@@ -2498,6 +3175,12 @@ def _protected_projection_plan_digest(checks: Iterable[CheckLike]) -> str:
                 "uses_global_codex_home": spec.uses_global_codex_home,
 
                 "resource_class": list(spec.resource_class),
+
+                "required": spec.required,
+
+                "platforms": list(spec.platforms),
+
+                "warning_policy": spec.warning_policy,
 
             }
 
@@ -2531,7 +3214,7 @@ def validate_protected_plan_projection() -> list[str]:
 
         return ["protected plan projection top-level fields are invalid"]
 
-    if value.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v2":
+    if value.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v3":
 
         return ["protected plan projection schema_version is invalid"]
 
@@ -2542,6 +3225,10 @@ def validate_protected_plan_projection() -> list[str]:
         "name", "command", "timeout_seconds", "parallel_safe", "writes_repo",
 
         "uses_global_codex_home", "resource_class", "quick_after", "full_after",
+
+        "required", "platforms",
+
+        "warning_policy",
 
     }
 
@@ -2589,7 +3276,7 @@ def validate_protected_plan_projection() -> list[str]:
 
             isinstance(required.get(field), bool)
 
-            for field in ("parallel_safe", "writes_repo", "uses_global_codex_home")
+            for field in ("parallel_safe", "writes_repo", "uses_global_codex_home", "required")
 
         ):
 
@@ -2604,6 +3291,16 @@ def validate_protected_plan_projection() -> list[str]:
         ):
 
             problems.append("protected plan projection required check resource classes are invalid")
+
+        platforms = required.get("platforms")
+
+        if platforms != ("windows", "linux", "macos"):
+
+            problems.append("protected plan projection required check platforms are invalid")
+
+        if required.get("warning_policy") != "diagnostic":
+
+            problems.append("protected plan projection required check warning policy is invalid")
 
         if not all(
 
@@ -2638,6 +3335,12 @@ def validate_protected_plan_projection() -> list[str]:
             "uses_global_codex_home": spec.uses_global_codex_home,
 
             "resource_class": tuple(spec.resource_class),
+
+            "required": spec.required,
+
+            "platforms": tuple(spec.platforms),
+
+            "warning_policy": spec.warning_policy,
 
             "quick_after": required.get("quick_after"),
 
@@ -2729,7 +3432,7 @@ def validate_protected_plan_projection() -> list[str]:
 
         elif mode == "current-install":
 
-            checks = current_install_checks()
+            checks = current_install_check_specs()
 
             expected_key = "current-install"
 
@@ -2865,7 +3568,7 @@ def run_checks(
 
     elif mode == "current-install":
 
-        planned_checks = current_install_checks()
+        planned_checks = current_install_check_specs()
 
         run_skill_selftests = False
 
@@ -2892,6 +3595,37 @@ def run_checks(
         run_temp_install = include_install
 
         current_install_requested = include_current_install
+
+    canonical_planned_checks = list(planned_checks)
+    selected_platform = platform_dir_name()
+    if selected_platform is None:
+        checks.append(
+            blocked_check(
+                "platform-plan-derivation",
+                "derive canonical check plan for current platform",
+                f"unsupported platform: {sys.platform}",
+            )
+        )
+        planned_checks = []
+    else:
+        planned_checks = derive_platform_checks(
+            canonical_planned_checks,
+            selected_platform,
+        )
+    not_applicable_checks = [
+        normalize_check_spec(check).name
+        for check in canonical_planned_checks
+        if check not in planned_checks
+    ]
+
+    expected_result_requirements = {
+        normalize_check_spec(check).name: normalize_check_spec(check).required
+        for check in planned_checks
+    }
+    if run_skill_selftests:
+        expected_result_requirements["all-skill-selftests"] = True
+    if run_temp_install:
+        expected_result_requirements["temp-install"] = True
 
 
 
@@ -2971,7 +3705,123 @@ def run_checks(
 
         checks.append(run_temp_install_check(timeout_seconds=check_timeout_seconds))
 
+    valid_result_statuses = {
+        "PASS", "SKIP", "FAIL", "PARTIAL", "BLOCKED", "TIMEOUT", "UNVERIFIED",
+    }
+    invalid_result_checks: list[dict[str, Any]] = []
+    for check in checks:
+        name = str(check.get("name") or "")
+        expected_required = expected_result_requirements.get(name, True)
+        contract_problems: list[str] = []
+        if "required" in check and check.get("required") is not expected_required:
+            contract_problems.append(
+                "child result required flag does not match the canonical CheckSpec"
+            )
+        # Requiredness is owned by the canonical plan, never by child output.
+        check["required"] = expected_required
+        reported_status = str(check.get("status") or "").upper()
+        if reported_status not in valid_result_statuses:
+            contract_problems.append(
+                f"unknown or missing result status: {reported_status or '<missing>'}"
+            )
+        returncode = check.get("returncode")
+        if not isinstance(returncode, int) or isinstance(returncode, bool):
+            contract_problems.append("result returncode must be a non-boolean integer")
+        if (
+            reported_status in {"PASS", "SKIP"}
+            and isinstance(returncode, int)
+            and not isinstance(returncode, bool)
+            and returncode != 0
+        ):
+            contract_problems.append(
+                f"{reported_status} result has nonzero returncode={returncode}"
+            )
+        if reported_status == "PASS" and check.get("required_checks_complete") is False:
+            contract_problems.append(
+                "PASS result reports incomplete nested required checks"
+            )
+        if (
+            reported_status == "PASS"
+            and expected_required
+            and check.get("coverage_complete") is False
+            and check.get("required_checks_complete") is not True
+            and check.get("coverage_status") != "partial"
+        ):
+            contract_problems.append(
+                "PASS result reports incomplete required coverage"
+            )
+        if (
+            "nested_skipped_test_count" in check
+            and nonnegative_int(check.get("nested_skipped_test_count")) is None
+        ):
+            contract_problems.append(
+                "nested_skipped_test_count must be a nonnegative integer"
+            )
+        reported_skipped_coverage = bool(
+            reported_status == "SKIP"
+            or (nonnegative_int(check.get("nested_skipped_test_count")) or 0) > 0
+            or check.get("skipped_checks")
+        )
+        if not isinstance(check.get("coverage_complete"), bool):
+            if reported_skipped_coverage:
+                # A concrete skip fact is sufficient to derive incomplete
+                # coverage even when an older child omits the aggregate field.
+                check["coverage_complete"] = False
+                warnings = check.get("diagnostic_warnings")
+                if not isinstance(warnings, list):
+                    warnings = []
+                    check["diagnostic_warnings"] = warnings
+                warnings.append(
+                    "coverage_complete=false derived from reported skipped coverage"
+                )
+            else:
+                contract_problems.append(
+                    "result coverage_complete must be a boolean"
+                )
+        if contract_problems:
+            check["reported_status"] = reported_status or None
+            check["status"] = "UNVERIFIED"
+            check["coverage_complete"] = False
+            warnings = check.get("diagnostic_warnings")
+            if not isinstance(warnings, list):
+                warnings = []
+                check["diagnostic_warnings"] = warnings
+            warnings.extend(contract_problems)
+            invalid_result_checks.append(
+                {"name": name or "<unnamed>", "problems": contract_problems}
+            )
+        else:
+            check["status"] = reported_status
 
+    result_names = [str(check.get("name") or "") for check in checks]
+    missing_result_checks = sorted(
+        set(expected_result_requirements) - set(result_names)
+    )
+    duplicate_result_checks = sorted(
+        {name for name in result_names if result_names.count(name) > 1}
+    )
+    unexpected_result_checks = sorted(
+        set(result_names) - set(expected_result_requirements)
+    )
+
+
+
+    def check_has_skipped_coverage(check: dict[str, Any]) -> bool:
+        return bool(
+            check.get("status") == "SKIP"
+            or (nonnegative_int(check.get("nested_skipped_test_count")) or 0) > 0
+            or check.get("skipped_checks")
+        )
+
+    def check_has_incomplete_required_coverage(check: dict[str, Any]) -> bool:
+        if check.get("status") == "SKIP":
+            return True
+        if check.get("required_checks_complete") is True:
+            return False
+        return bool(
+            check.get("coverage_complete") is False
+            or check_has_skipped_coverage(check)
+        )
 
     passed = sum(1 for check in checks if check["status"] == "PASS")
 
@@ -2987,9 +3837,219 @@ def run_checks(
 
     unverified = sum(1 for check in checks if check["status"] == "UNVERIFIED")
 
+    required_skipped_checks = [
+        str(check.get("name") or "")
+        for check in checks
+        if check_has_skipped_coverage(check)
+        and check.get("required") is True
+        and check_has_incomplete_required_coverage(check)
+    ]
+    optional_skipped_checks = [
+        str(check.get("name") or "")
+        for check in checks
+        if check_has_skipped_coverage(check) and check.get("required") is False
+    ]
+    required_incomplete_checks = [
+        str(check.get("name") or "")
+        for check in checks
+        if check.get("required") is True
+        and (
+            check.get("status") != "PASS"
+            or check_has_incomplete_required_coverage(check)
+        )
+    ]
+    required_incomplete_checks.extend(
+        name
+        for name in missing_result_checks
+        if expected_result_requirements.get(name) is True
+    )
+    required_incomplete_checks.extend(
+        name
+        for name in duplicate_result_checks
+        if expected_result_requirements.get(name) is True
+    )
+    required_incomplete_checks = list(dict.fromkeys(required_incomplete_checks))
+    coverage_partial_checks = [
+        str(check.get("name") or "")
+        for check in checks
+        if check.get("coverage_status") == "partial"
+    ]
+    diagnostic_warnings: list[str] = []
+    if required_skipped_checks:
+        diagnostic_warnings.append(
+            "required checks skipped: " + ", ".join(required_skipped_checks)
+        )
+    if optional_skipped_checks:
+        diagnostic_warnings.append(
+            "optional checks skipped: " + ", ".join(optional_skipped_checks)
+        )
+    if missing_result_checks:
+        diagnostic_warnings.append(
+            "planned checks missing results: " + ", ".join(missing_result_checks)
+        )
+    if duplicate_result_checks:
+        diagnostic_warnings.append(
+            "duplicate check results: " + ", ".join(duplicate_result_checks)
+        )
+    if unexpected_result_checks:
+        diagnostic_warnings.append(
+            "unexpected check results: " + ", ".join(unexpected_result_checks)
+        )
+    if invalid_result_checks:
+        diagnostic_warnings.append(
+            "invalid check result contracts: "
+            + ", ".join(item["name"] for item in invalid_result_checks)
+        )
+    for check in checks:
+        for warning in check.get("diagnostic_warnings", []):
+            diagnostic_warnings.append(
+                f"{check.get('name', '<unnamed>')}: {warning}"
+            )
+    diagnostic_warnings = list(dict.fromkeys(diagnostic_warnings))
+    if failed or blocked or timeout:
+        completion_decision = "blocked"
+    elif partial or coverage_partial_checks:
+        completion_decision = "partial"
+    elif (
+        unverified
+        or required_skipped_checks
+        or required_incomplete_checks
+        or missing_result_checks
+        or duplicate_result_checks
+        or unexpected_result_checks
+        or invalid_result_checks
+    ):
+        completion_decision = "unverified"
+    else:
+        completion_decision = "pass"
+    status = (
+        "FAIL"
+        if failed or blocked or timeout
+        else "PARTIAL"
+        if partial or coverage_partial_checks
+        else "UNVERIFIED"
+        if (
+            unverified
+            or required_skipped_checks
+            or required_incomplete_checks
+            or missing_result_checks
+            or duplicate_result_checks
+            or unexpected_result_checks
+            or invalid_result_checks
+        )
+        else "PASS"
+    )
+    coverage_complete = not any(
+        check_has_skipped_coverage(check) for check in checks
+    ) and all(
+        check.get("coverage_complete", True) is not False for check in checks
+    ) and not (
+        missing_result_checks
+        or duplicate_result_checks
+        or unexpected_result_checks
+        or invalid_result_checks
+    )
+    required_checks_complete = not required_incomplete_checks
+    required_expected_names = [
+        name for name, required in expected_result_requirements.items() if required
+    ]
+    optional_expected_names = [
+        name for name, required in expected_result_requirements.items() if not required
+    ]
+    results_by_name = {
+        name: [check for check in checks if str(check.get("name") or "") == name]
+        for name in expected_result_requirements
+    }
+    required_passed_count = sum(
+        1
+        for name in required_expected_names
+        if len(results_by_name[name]) == 1
+        and results_by_name[name][0].get("status") == "PASS"
+    )
+    optional_passed_count = sum(
+        1
+        for name in optional_expected_names
+        if len(results_by_name[name]) == 1
+        and results_by_name[name][0].get("status") == "PASS"
+    )
+    optional_incomplete_checks = list(dict.fromkeys([
+        str(check.get("name") or "")
+        for check in checks
+        if check.get("required") is False
+        and (
+            check.get("status") != "PASS"
+            or check.get("coverage_complete") is False
+            or check_has_skipped_coverage(check)
+        )
+    ] + [
+        name
+        for name in (*missing_result_checks, *duplicate_result_checks)
+        if expected_result_requirements.get(name) is False
+    ]))
+    selected_platform_name = platform_dir_name() or "unsupported"
+
     return {
 
-        "status": "FAIL" if failed or partial or blocked or timeout or unverified else "PASS",
+        "status": status,
+
+        "completion_decision": completion_decision,
+
+        "coverage_complete": coverage_complete,
+
+        "required_checks_complete": required_checks_complete,
+
+        "required_incomplete_checks": required_incomplete_checks,
+
+        "coverage": {
+            "scope": "current-platform",
+            "platform": selected_platform_name,
+            "complete": coverage_complete,
+            "required": {
+                "applicable": len(required_expected_names),
+                "passed": required_passed_count,
+                "incomplete": required_incomplete_checks,
+                "complete": required_checks_complete,
+            },
+            "optional": {
+                "applicable": len(optional_expected_names),
+                "passed": optional_passed_count,
+                "skipped": optional_skipped_checks,
+                "incomplete": optional_incomplete_checks,
+                "complete": not optional_incomplete_checks,
+            },
+            "not_applicable": not_applicable_checks,
+            "partial_warnings": coverage_partial_checks,
+            "reconciliation": {
+                "missing": missing_result_checks,
+                "duplicate": duplicate_result_checks,
+                "unexpected": unexpected_result_checks,
+                "invalid": invalid_result_checks,
+                "complete": not (
+                    missing_result_checks
+                    or duplicate_result_checks
+                    or unexpected_result_checks
+                    or invalid_result_checks
+                ),
+            },
+        },
+
+        "diagnostic_warnings": diagnostic_warnings,
+
+        "platform_coverage": {
+            "scope": "current-platform",
+            "current_platform": selected_platform_name,
+            "observed_platforms": [selected_platform_name],
+            "executed": True,
+            "coverage_complete": coverage_complete,
+            "planned_check_count": len(planned_checks),
+            "reported_check_count": len(checks),
+            "not_applicable_checks": not_applicable_checks,
+            "not_observed_platforms": [
+                name
+                for name in ("windows", "linux", "macos")
+                if name != selected_platform_name
+            ],
+        },
 
         "metadata": result_metadata(),
 
@@ -3025,6 +4085,10 @@ def run_checks(
 
             "skipped": skipped,
 
+            "skipped_coverage": len(
+                [check for check in checks if check_has_skipped_coverage(check)]
+            ),
+
             "failed": failed,
 
             "partial": partial,
@@ -3034,6 +4098,8 @@ def run_checks(
             "timeout": timeout,
 
             "unverified": unverified,
+
+            "coverage_partial": len(coverage_partial_checks),
 
         },
 
@@ -3047,6 +4113,13 @@ def print_text(result: dict[str, Any]) -> None:
 
     print(result["status"])
 
+    print(
+        "completion: "
+        f"decision={result.get('completion_decision', 'unverified')} "
+        f"coverage_complete={str(bool(result.get('coverage_complete'))).lower()} "
+        f"required_checks_complete={str(bool(result.get('required_checks_complete'))).lower()}"
+    )
+
     summary = result["summary"]
 
     print(
@@ -3057,6 +4130,8 @@ def print_text(result: dict[str, Any]) -> None:
 
         f"skipped={summary.get('skipped', 0)} "
 
+        f"skipped_coverage={summary.get('skipped_coverage', 0)} "
+
         f"failed={summary['failed']} "
 
         f"partial={summary['partial']} "
@@ -3065,13 +4140,30 @@ def print_text(result: dict[str, Any]) -> None:
 
         f"timeout={summary.get('timeout', 0)} "
 
-        f"unverified={summary['unverified']}"
+        f"unverified={summary['unverified']} "
+
+        f"coverage_partial={summary.get('coverage_partial', 0)}"
 
     )
 
+    platform_coverage = result.get("platform_coverage", {})
+    print(
+        "platform_coverage: "
+        f"current={platform_coverage.get('current_platform', 'unknown')} "
+        f"observed={','.join(platform_coverage.get('observed_platforms', [])) or '<none>'} "
+        f"not_observed={','.join(platform_coverage.get('not_observed_platforms', [])) or '<none>'} "
+        f"coverage_complete={str(bool(platform_coverage.get('coverage_complete'))).lower()}"
+    )
+
+    for warning in result.get("diagnostic_warnings", []):
+        print(f"warning: {warning}")
+
     for check in result["checks"]:
 
-        print(f"- {check['name']}: {check['status']} ({check['returncode']})")
+        print(
+            f"- {check.get('name', '<unnamed>')}: "
+            f"{check.get('status', 'UNVERIFIED')} ({check.get('returncode')})"
+        )
 
         stdout = check.get("stdout_tail", "").strip()
 
@@ -3152,7 +4244,11 @@ def summarize_result(result: dict[str, Any]) -> dict[str, Any]:
 
         for check in checks
 
-        if check.get("status") == "SKIP"
+        if (
+            check.get("status") == "SKIP"
+            or (nonnegative_int(check.get("nested_skipped_test_count")) or 0) > 0
+            or check.get("skipped_checks")
+        )
 
     ]
 
@@ -3179,6 +4275,20 @@ def summarize_result(result: dict[str, Any]) -> dict[str, Any]:
     return {
 
         "status": result.get("status"),
+
+        "completion_decision": result.get("completion_decision"),
+
+        "coverage_complete": result.get("coverage_complete"),
+
+        "required_checks_complete": result.get("required_checks_complete"),
+
+        "required_incomplete_checks": result.get("required_incomplete_checks", []),
+
+        "coverage": result.get("coverage", {}),
+
+        "diagnostic_warnings": result.get("diagnostic_warnings", []),
+
+        "platform_coverage": result.get("platform_coverage", {}),
 
         "summary": result.get("summary", {}),
 
@@ -3213,19 +4323,81 @@ def summarize_result(result: dict[str, Any]) -> dict[str, Any]:
 
 def main() -> int:
 
+    preliminary_parser = argparse.ArgumentParser(add_help=False)
+    preliminary_parser.add_argument("--format", choices=("text", "json"), default="text")
+    preliminary_parser.add_argument("--summary-only", action="store_true")
+    preliminary_args, _ = preliminary_parser.parse_known_args()
+
     projection_problems = validate_protected_plan_projection()
 
     if projection_problems:
 
-        print(
-
-            "healthcheck plan projection blocked: "
-
-            + json.dumps(projection_problems, ensure_ascii=True, separators=(",", ":")),
-
-            file=sys.stderr,
-
-        )
+        platform_name = platform_dir_name() or "unsupported"
+        projection_result = {
+            "status": "FAIL",
+            "completion_decision": "blocked",
+            "coverage_complete": False,
+            "required_checks_complete": False,
+            "required_incomplete_checks": ["protected-plan-projection"],
+            "coverage": {
+                "scope": "current-platform",
+                "platform": platform_name,
+                "complete": False,
+                "required": {
+                    "applicable": 1,
+                    "passed": 0,
+                    "incomplete": ["protected-plan-projection"],
+                    "complete": False,
+                },
+                "optional": {"applicable": 0, "passed": 0, "skipped": [], "incomplete": [], "complete": True},
+                "not_applicable": [],
+                "partial_warnings": [],
+                "reconciliation": {"missing": [], "duplicate": [], "unexpected": [], "invalid": [], "complete": True},
+            },
+            "diagnostic_warnings": [
+                "protected plan projection mismatch: " + problem
+                for problem in projection_problems
+            ],
+            "platform_coverage": {
+                "scope": "current-platform",
+                "current_platform": platform_name,
+                "observed_platforms": [],
+                "executed": False,
+                "coverage_complete": False,
+                "planned_check_count": 0,
+                "reported_check_count": 1,
+                "not_applicable_checks": [],
+                "not_observed_platforms": ["windows", "linux", "macos"],
+            },
+            "metadata": result_metadata(),
+            "execution": {},
+            "checks": [
+                {
+                    "name": "protected-plan-projection",
+                    "status": "BLOCKED",
+                    "returncode": 2,
+                    "required": True,
+                    "coverage_complete": False,
+                    "diagnostic_warnings": projection_problems,
+                }
+            ],
+            "summary": {
+                "passed": 0,
+                "skipped": 0,
+                "skipped_coverage": 0,
+                "failed": 0,
+                "partial": 0,
+                "blocked": 1,
+                "timeout": 0,
+                "unverified": 0,
+                "coverage_partial": 0,
+            },
+        }
+        if preliminary_args.format == "json":
+            payload = summarize_result(projection_result) if preliminary_args.summary_only else projection_result
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+        else:
+            print_text(projection_result)
 
         return 2
 

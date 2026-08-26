@@ -52,7 +52,7 @@ SUITES = (
     ),
     BehaviorSuite(
         suite_id="workflow_runtime_selftest",
-        argv=(sys.executable, "scripts/run_workflow_runtime_selftest.py"),
+        argv=(sys.executable, "scripts/run_workflow_runtime_selftest.py.source"),
         timeout_seconds=360,
         required_output=("PASS: wuyong-workflow-runtime self-test",),
     ),
@@ -76,7 +76,7 @@ SUITES = (
         suite_id="business_map_function_contract_selftest",
         argv=(sys.executable, "scripts/run_business_map_function_contract_selftest.py"),
         timeout_seconds=180,
-        required_output=("PASS business-map function contract selftest",),
+        required_output=("PASS business map function contract selftest",),
     ),
     BehaviorSuite(
         suite_id="internal_module_migration_hardening_selftest",
@@ -91,12 +91,12 @@ SUITES = (
     ),
     BehaviorSuite(
         suite_id="route_engine_selftest",
-        argv=(sys.executable, "scripts/run_route_engine_selftest.py"),
+        argv=(sys.executable, "scripts/run_route_engine_selftest.py.source"),
         timeout_seconds=180,
     ),
     BehaviorSuite(
         suite_id="routing_consistency_selftest",
-        argv=(sys.executable, "scripts/run_routing_consistency_selftest.py", "--format", "json"),
+        argv=(sys.executable, "scripts/run_routing_consistency_selftest.py.source", "--format", "json"),
         timeout_seconds=180,
     ),
     BehaviorSuite(
@@ -113,13 +113,21 @@ SUITES = (
     ),
     BehaviorSuite(
         suite_id="skill_capability_sync_check",
-        argv=(sys.executable, "scripts/sync_skill_capabilities.py", "--check"),
+        argv=(
+            sys.executable,
+            "scripts/sync_skill_capabilities_source_adapter.py.source",
+            "--check",
+        ),
         timeout_seconds=180,
         required_output=("PASS",),
     ),
     BehaviorSuite(
         suite_id="skill_capability_registry_check",
-        argv=(sys.executable, "scripts/build_skill_capability_registry.py", "--check"),
+        argv=(
+            sys.executable,
+            "scripts/build_skill_capability_registry_source_adapter.py.source",
+            "--check",
+        ),
         timeout_seconds=180,
     ),
     BehaviorSuite(

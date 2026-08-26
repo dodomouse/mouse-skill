@@ -20,6 +20,8 @@ unknown_outcome_policy: reconcile-before-retry
 
 同一 failure fingerprint 达到 3 次时要求改变 hypothesis 并深入检查；连续 2 次没有可验证进展时要求 replan 或收集新 evidence；达到第 10 次 iteration 时总结现状，只要仍有合理新路径就继续。上述阈值不是普通本地任务的 terminal state。
 
+实际预算在 Managed admission 物化，绑定时间由 runtime 内部读取真实 UTC，admission/CLI JSON 不得提供 Host 时钟。只有已绑定真实用户授权的 envelope 才能使用 `user_explicit/hard_stop/budget_exhausted`；未绑定授权的 caller envelope 降为 `host_safety_default/pause_replan/replan_required`。恢复复用同一 envelope，Direct Execution 不物化预算。
+
 硬停止只保留给用户定义预算耗尽、未知的非幂等外部 outcome、production、payment / external cost、credential mutation 与不可逆外部操作。
 
 ## Unknown outcome

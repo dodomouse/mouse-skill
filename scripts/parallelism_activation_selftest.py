@@ -60,8 +60,6 @@ def load_route_engine() -> ModuleType:
 def _assert_opportunistic(
     route: dict[str, object],
     host_status: str,
-    *,
-    delegation_allowed: bool,
 ) -> None:
     parallelism = route.get("parallelism")
     host = route.get("host_delegation")
@@ -72,15 +70,17 @@ def _assert_opportunistic(
     assert parallelism["policy"] == "opportunistic-safe-fanout", route
     assert parallelism["trivial_override"] is False, route
     assert host["status"] == host_status, route
-    assert execution["temporary_delegation_eligible"] is True, route
-    assert execution["temporary_delegation_allowed"] is delegation_allowed, route
+    assert execution["temporary_delegation_eligible"] is False, route
+    assert execution["temporary_delegation_allowed"] is False, route
     assert execution["temporary_delegation_active"] is False, route
+    assert execution["mode"] == "single-agent", route
+    assert execution["requested_helper_count"] == 0, route
     assert execution["parallel_opportunity_discovery_required"] is True, route
     assert execution["fanout_checkpoint"] == (
         "post-initial-scope-pre-deep-discovery"
     ), route
     assert execution["opportunity_discovery_action"] == (
-        "materialize-first-safe-helper-and-spawn"
+        "identify-eligible-helper-then-spawn"
     ), route
 
 
@@ -98,20 +98,20 @@ def main() -> int:
         for text in implicit_cases
     ]
     for route in implicit_routes:
-        _assert_opportunistic(route, "available", delegation_allowed=True)
+        _assert_opportunistic(route, "available")
 
     pagination = route_engine.decide_route(
         user_text="修复 API pagination bug",
         real_subagent_available=True,
         useful_parallel_opportunities=1,
     )
-    assert pagination["execution"]["mode"] == "spawn-required-by-wizard"
+    assert pagination["execution"]["mode"] == "spawn-eligible-helper"
     race = route_engine.decide_route(
         user_text="修复这个 state machine 的 race condition",
         real_subagent_available=True,
         useful_parallel_opportunities=1,
     )
-    assert race["execution"]["mode"] == "spawn-required-by-wizard"
+    assert race["execution"]["mode"] == "spawn-eligible-helper"
     many_helpers = route_engine.decide_route(
         user_text="调查跨模块兼容性问题",
         real_subagent_available=True,
@@ -123,25 +123,24 @@ def main() -> int:
     trivial = route_engine.decide_route(
         user_text="修改 README 一个错别字。", real_subagent_available=True
     )
-    assert trivial["parallelism"]["trivial_override"] is False, trivial
+    assert trivial["parallelism"]["trivial_override"] is True, trivial
     assert trivial["parallelism"]["task_shape_trivial"] is True, trivial
     assert trivial["parallelization_preference"] == "opportunistic-safe-fanout", trivial
-    assert trivial["execution"]["mode"] == "spawn-required-by-wizard", trivial
-    assert trivial["execution"]["requested_helper_count"] == 1, trivial
+    assert trivial["execution"]["mode"] == "single-agent", trivial
+    assert trivial["execution"]["requested_helper_count"] == 0, trivial
+    assert trivial["execution"]["temporary_delegation_eligible"] is False, trivial
     assert trivial["execution"]["temporary_delegation_active"] is False, trivial
 
     unavailable = route_engine.decide_route(
         user_text=implicit_cases[1], real_subagent_available=False
     )
-    _assert_opportunistic(unavailable, "unavailable", delegation_allowed=False)
-    assert unavailable["execution"]["mode"] == "single-agent-fallback", unavailable
+    _assert_opportunistic(unavailable, "unavailable")
     assert unavailable["execution"]["temporary_delegation_active"] is False, unavailable
 
     unknown = route_engine.decide_route(user_text=implicit_cases[2])
-    _assert_opportunistic(unknown, "unknown", delegation_allowed=True)
-    assert unknown["execution"]["mode"] == "lightweight-spawn-probe", unknown
+    _assert_opportunistic(unknown, "unknown")
     assert unknown["execution"]["temporary_delegation_active"] is False, unknown
-    assert unknown["execution"]["capability_dependent"] is True, unknown
+    assert unknown["execution"]["capability_dependent"] is False, unknown
     unknown_with_opportunity = route_engine.decide_route(
         user_text=implicit_cases[2], useful_parallel_opportunities=1
     )
@@ -1054,14 +1053,14 @@ def main() -> int:
         "status": "pass",
         "route_activation": {
             "implicit_nontrivial_cases": len(implicit_routes),
-            "pagination_one_helper_default": True,
-            "single_file_race_readonly_helper_default": True,
+            "pagination_with_observed_opportunity_starts_one_helper": True,
+            "single_file_race_with_observed_opportunity_starts_one_helper": True,
             "many_helpers_remain_direct_but_cap_at_four": True,
-            "opportunistic_without_parallel_keywords": True,
-            "trivial_wizard_task_starts_minimal_helper": True,
-            "host_available_route_permission": True,
+            "implicit_nontrivial_requires_opportunity_discovery": True,
+            "task_without_eligible_opportunity_stays_single_agent": True,
+            "host_available_route_permission_after_eligible_opportunity": True,
             "host_unavailable_single_agent_fallback": True,
-            "host_unknown_lightweight_probe": True,
+            "host_unknown_lightweight_probe_after_eligible_opportunity": True,
         },
         "context_sharding": {"contract_verified": True},
         "decision_observability": {

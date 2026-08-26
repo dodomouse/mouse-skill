@@ -33,8 +33,8 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 | ID | 能力 | 用户价值 | 关键边界 |
 | --- | --- | --- | --- |
 | `I01` | Scope drift detector | 轻量 workspace observation、no-touch、repository boundary 与 final actual diff | Dirty/expected paths 不是写入 ACL；clean tracked 不全量 hash；volatile ignored 不深扫；只阻断真实越界、no-touch 与 unrelated change |
-| `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | force push/PR/secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断；不重复确认当前已明确请求 |
-| `I03` | Verification Gate | 可证明的 real command/oracle/final diff/risk-related completion | 唯一完成权限；exit-code oracle 合法，不依赖 opaque Host route/review receipt |
+| `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | 高风险 Router 只返回待决策；force push/PR/secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断 |
+| `I03` | Verification Gate | 可证明的 real command/oracle/local final diff/live Scope/risk-related completion | 唯一完成权限；mandatory review 的 requirement provenance 与 reviewer identity provenance 是两层条件；caller bool/Route JSON 不具用户意图权威，当前缺少绑定 current task instruction/requirement 的 Host attestation 与原生身份凭据，因此该链为 partial/unverified；未来必须绑定 instruction 摘要、requirement/policy、repository、task、Scope 并由 Verification 消费，同时证明独立身份与最终 diff；recommended 可回退，缓存 Scope 行只作诊断 |
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
 | `I05` | 运行产物管理 | 运行产物完整性、执行轨迹与知识修订建议 | Direct 默认不加载 |
 | `I06` | Chrome Access | 普通浏览器交互、下载定位与 credential-sensitive adapter | 当前页面任务授权普通输入；raw cookie/token/profile 仍禁止导出 |
@@ -62,15 +62,16 @@ Agent Map Context：Code Map 给当前实现，Business Map `CONTEXT.md` 给已�
 Knowledge Review Pack 给已有外部知识。切片包含来源身份、新鲜度、覆盖、预算与缺口，超预算稳定
 截断；它不广播完整主 Agent 上下文，也不把 missing/stale/partial/blind/truncated 误报为事实不存在。
 
-每次 Wizard 激活都必须采用 `opportunistic-safe-fanout` 并启用 multi-agent，不要求用户说出“中型任务”“跨模块”
-或“多 Agent”。Scope Kernel 后由强模型主动物化至少一个安全 helper；普通任务可从 implementation path、上下游依赖、tests、frontend/
-backend/native、Map 子图与 impact 中选择，trivial 或纯串行实现则使用最小只读复核 helper。blocking readonly helper 同样立即启动，Main 仅在真实消费点等待；新 surface
-与 verification 可再次 fan-out。宿主不可委派时自动回退单 Agent，能力未知时可尝试一次轻量 spawn。不同写路径及无资源冲突
+Wizard 只在存在可独立调查、独立验证、mandatory independent review 路由信号、多个无共享写冲突 work unit，
+或用户明确要求多 Agent 时启用 `opportunistic-safe-fanout`。trivial 与纯串行任务保持单 Agent；宿主不可
+委派时普通任务安全回退，不因缺少 helper 阻断。新 surface 与 verification 可按真实需要再次 fan-out。
+该路由信号只决定是否请求 helper；未绑定真实 Host 任务指令时不拥有 mandatory completion authority。
+不同写路径及无资源冲突
 验证可并行；只有 capacity 内已请求且 Host 已观察到的 blocking helper 才成为等待目标；共享写冲突或精确命名的 resource-conflict writer 只串行相关 writer，readonly helper 与其他 writer 继续。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复
 inventory、full search、Graph query 与 Git status/diff；Map 缺失不构成并行阻断条件。
 
-当 Host available 时，用户可预期 Wizard 每次激活至少请求一个 temporary subagent；额外数量继续按
-安全重叠、依赖、冲突、Host 容量与 live task-tree agents 动态决定。整个 task tree 同时最多 5 个 agents，
+当 Host available 且存在上述机会时，Wizard 请求一个或多个 temporary subagent；数量继续按安全重叠、
+依赖、冲突、Host 容量与 live task-tree agents 动态决定。整个 task tree 同时最多 5 个 agents，
 Main 计入，Direct/Managed/verification/nested helpers 合计最多 4 个；Host unavailable 才显式回退。
 当前任务内存可区分 opportunity decision、spawn requested、spawn observed 与 native verified activation，并给出确定的
 fallback reason；caller interval 不会升级为 native verified。重复 discovery 可归因到 assignment 与真实
@@ -113,10 +114,13 @@ generated diff 的 reclassification 复用同一 canonical observation。volatil
 路径裁剪，显式 hard-boundary ignored content 仍计算内容 fingerprint，不能从优化中逃逸。
 旧 Session 若没有显式 hard-boundary 内容指纹，不会用 mtime 猜测为安全；真实用户 `no_touch`
 继续阻断，只有可证明并非用户硬约束的旧 hint 才能通过正常 Scope contract update 移除。
+只读诊断明确区分 active、stale、closed、legacy、corrupt、foreign-task 与 same-task-resume；仅存活的
+写 lease 阻断新任务，诊断不删除用户状态，也不把 stale/legacy 永久当作冲突。
 Policy 允许普通项目内 shell/test/build/browser/knowledge/context 动作；destructive target
 parser、secret、未请求 production/payment/irreversible external/repository-external/publish 与用户
 readonly/freeze 仍是确定性边界。Verification 使用真实命令与最终稳定 diff；标准 exit-code
 oracle、足够的截断摘要和可解释的验证生成变化可以 PASS，不再依赖一次性 opaque Host admission。
+高风险 Router 结果只表示 `needs_policy_decision`；在 Policy 返回结构化 allow 前不授予 write/commit/push。
 本地 process lifecycle 由 Execution Adapter 的 trusted task-owned process registry 管理，不进入
 Policy serialized request；无 live registry identity 的进程不能因 caller boolean 或记录文件而被停止。
 旧 command guard、普通 reviewer 与独立 review 报告 facade 已移除；Policy 是唯一动作授权判定，
@@ -126,8 +130,11 @@ Verification Gate 是唯一完成判定，底层 helper 不形成重复控制层
 
 显式或确需跨会话/有界恢复/长期正式 ownership 或持续写入协调的任务，admission 后才创建 project-local
 snapshot 与 artifact。Runtime 保留 CAS、lease/path conflict、failure fingerprint、unknown
-outcome reconciliation、worker identity、artifact links 和 adaptive recovery signals。兼容字段
-10/3/2 只触发 change-hypothesis/replan/gather-evidence，不再终止仍有合理新路径的本地任务。
+outcome reconciliation、worker identity、artifact links 和结构化预算。Managed 执行必须先注册可信 Wizard
+workflow decision 与同进程 Policy 授权对象，再建立覆盖身份、范围、执行、验证、完成条件、证据和预算的
+完整 binding；普通 JSON/CLI 只能分类，不能取得执行权限。缺省宿主预算仅在该可信路径由 runtime 自采
+真实 UTC 后物化，恢复只复用已签名状态中的原 envelope；耗尽时得到 `replan_required`，不会伪装成 pass。
+当前没有真实 Host adapter 将用户显式预算绑定为 hard stop，因此该语义仍是未接入能力。
 Task Context 更新时把旧 current snapshot 作为 historical revision/digest CAS base，同时要求新候选
 绑定 Workflow 已推进后的 current canonical state；历史 state hash 不冒充当前事实，错误的当前 state
 或 CAS 条件都在原子替换前失败并保留旧快照。
@@ -192,6 +199,11 @@ Business Knowledge 不复制 Business Map 或 Code Map。它把 Project Business
 HTML 提供可离线浏览和搜索的技术文章，并仅在真实关系或流程需要时投影 inline SVG。更新操作根据实体、
 关系、新鲜度、缺口和冲突返回下一轮研究任务。研究结论只生成 Business Map 采用建议，不直接修改
 Business Map；没有有效 Business Map 或真实 Web 能力时明确失败，不使用模型记忆填补缺口。
+默认 Reader 页面只呈现业务结论、解释、限制、可读链接和必要 freshness；Reviewer/Agent 页面保留完整
+复核字段。两个入口从同一 normalized model 生成并使用独立搜索索引，不复制 facts。
+公开命令每次运行都分别报告 `process_success`、`knowledge_status`、覆盖、时效、缺口和冲突；命令正常
+或离线页面生成成功不等于知识完整。只有目标层级达到、覆盖非零、全部 Topic 时效明确为 `current`、
+没有任何知识缺口且没有未解决冲突时，才会报告知识完整；普通业务缺口保持成功退出并报告 partial。
 
 两个 Map 共享内部 `wuyong-graph-ir/v1` 关系投影，Business Knowledge 直接复用该合同且不修改 Graph core。Code Map 可将 legacy 图谱和
 Python AST/regex candidate 适配为稳定实体；Business Map 投影 identity、alias、same_as、conflict、
@@ -244,7 +256,7 @@ Skill，也不进入 Mouse Skill 路由。
 | External Domain Knowledge | Business Knowledge | 行业规则、不变量、失败边界、验收、冲突、时态与 freshness |
 | Review Knowledge Pack | Business Knowledge | 按 Business Map entity 查询的业务正确性审查输入；由结构化事实层生成 |
 | Unified Graph Projection | 两个 domain adapter + 内部 Graph IR | 稳定 identity、时态关系与跨域查询；无任务完成权限 |
-| Agent Map Context | Wizard agent-context runtime | 按 task/assignment、token budget 裁剪的临时只读 projection；无持久化和事实所有权 |
+| Agent Map Context | Wizard agent-context runtime | 按 task/assignment、token budget 与 touched/symbol/route/intent/acceptance 等多信号排序裁剪的临时只读 projection；无持久化和事实所有权 |
 | Legacy Normalization | Wizard | telemetry-free alias 到 preference/modifier 的无状态转换 |
 
 ## 成功与失败边界
@@ -262,6 +274,8 @@ integrity 均必须由确定性实现或外部 adapter 支撑。
 
 - 当前 Windows 主机可运行 Windows snapshot 与静态 fixture；POSIX 专项行为需由 Linux/macOS
   环境实际执行，不能把 Windows 上的 skip 写成 pass。
+- SafeNet 受保护健康检查镜像没有仓内合法物化器；权威 `.source` 与 sidecar 固定摘要不一致时，Windows
+  正式 full 必须在测试前失败并阻断，不能把平台投影单元测试冒充为正式 full 已执行。
 - 浏览器、生产系统和 credential-sensitive 外部动作仍依赖真实宿主授权与可用 adapter。
 - Archify 2.15.0 当前只支持已登记的五类新图及其公开命令；超出合同的图形类型、格式或视觉能力
   必须明确标为阻断或未验证，不能伪造产物或通过结果，也不能静默改用旧本地渲染器。
@@ -274,5 +288,5 @@ integrity 均必须由确定性实现或外部 adapter 支撑。
 
 ## 更新触发器
 
-公开入口、discoverable 数量、用户场景、内部能力边界、成功/失败状态、持久化与恢复语义、
+公开入口、可安装数量、模型可发现性、用户场景、内部能力边界、成功/失败状态、持久化与恢复语义、
 Code/Business Map/Business Knowledge 归属、外部适配或重要验证缺口变化时，同一提交更新本文件和 CHANGELOG。

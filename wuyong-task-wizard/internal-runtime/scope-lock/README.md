@@ -30,17 +30,25 @@ stale graph facts remain candidates and require an independent live source.
 Side-quest findings are reclassified as `unrelated_change` and blocked. Scope
 pressure and contraction-review findings remain deterministic advisories and
 never request confirmation.
-For semantics v4, a final audit closes the Session only when every immutable
-user-acceptance item has current PASS evidence, verification status is `pass`,
-the result is explicit, and Scope has no blocker. It then returns
+For semantics v4, completion uses a fixed two-stage protocol. Verification first
+issues an opaque, same-process pre-close receipt bound to the complete Gate result,
+Session, contract, task kernel, and final diff. Scope then rechecks that diff under
+the repository close lock and atomically persists `closed` plus a
+`verified_completion_record`. Only a reloaded or locally prevalidated persisted
+record turns the acceptance result into final PASS and returns
 `completion_stop.stop_modifying=true`; incomplete evidence stays `unverified`
 and active with `verify/stop_modifying=true`. Failed verification returns
 `fix_from_verification_evidence/stop_modifying=false`; blocked or timed-out
 verification stops without closing. An already closed Session rejects further
 scope updates and audits.
-The sole closed-session update is an append-only `follow_up_findings` record;
-it preserves `closed`/stop and cannot change scope, acceptance, or workspace
-classification.
+管理性关闭不生成已验证完成记录，因此不能表示任务已经完成。
+`close_scope_session_result` 分开返回已关闭的规范 Session、
+`task_completion_claimed=false` 和结构化的派生索引清理警告。兼容入口
+`close_scope_session` 仍返回规范 Session 映射，并发出清理警告。损坏的同仓库
+Session 可以导致索引清理未完成，但不会再把已经持久化的关闭结果转换成异常，
+也不会改写该损坏 Session；调用方必须单独诊断警告。关闭后唯一允许的更新是
+追加 `follow_up_findings`，它保留 `closed`/停止语义，不能改变范围、验收条件或
+工作区分类。
 
 本目录提供确定性的 Git 工作区基线和最终范围漂移审计。它不是写入审批器，也不会因为
 Dirty File、预期文件数量、支持文件或普通本地工程动作要求用户确认。
@@ -163,8 +171,11 @@ unchanged; only a canonical fingerprinted baseline or removal of a non-user
 boundary through the normal contract update can reconcile it.
 
 A semantics-v4 `final` audit closes the Scope Session only after the result is
-`in_scope`, Verification is `pass`, every immutable user acceptance has current
-PASS evidence, and an explicit completion result exists. Legacy semantics-v3
+`in_scope`, Verification is `pass`, the opaque pre-close receipt binds all
+immutable user acceptance evidence, and an explicit completion result exists.
+Final acceptance evidence is created from the atomically persisted verified
+completion record after close, never from a caller-selected deferred criterion.
+Legacy semantics-v3
 Sessions retain the prior in-scope close rule. Blocked or unverified final
 attempts keep the Session active without replacing the task-start baseline.
 
@@ -198,7 +209,9 @@ Runtime 不提供 Dirty File、单路径或范围扩张的预写批准命令。
 
 UTF-8 source of truth 是 `scope_guard.py.source` 与 `git_scope.py.source`；同名 `.py` 是
 SafeNet-compatible 机械物化副本。Runtime Foundation 中的两份同名文件继续由
-`scripts/sync_scope_guard_runtime.py` 物化，`--check` 验证四份内容一致。
+`scripts/sync_scope_guard_runtime.py` 物化，`--check` 验证四份运行内容一致，并同步核对
+authoritative Scope 测试投影与该同步脚本自身的运行投影。Verification Gate Core 由
+Wizard routing runtime 的八项固定投影单独拥有，不在这里重复声明。
 
 最低验证：
 

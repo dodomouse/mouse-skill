@@ -98,17 +98,17 @@ if [[ "$install_scope" != "repo" ]]; then
 fi
 
 installed_count=0
-discoverable_skills="$("$python_cmd" "$repo_dir/scripts/wuyong_skill_versions.py" names --format lines)"
+public_installable_skills="$("$python_cmd" "$repo_dir/scripts/wuyong_skill_versions.py" names --format lines)"
 while IFS= read -r skill_name; do
   [[ -n "$skill_name" ]] || continue
   skill_dir="$repo_dir/$skill_name"
   install_script="$skill_dir/scripts/macos/install.sh"
   if [[ ! -f "$skill_dir/SKILL.md" || ! -f "$install_script" ]]; then
-    echo "Missing discoverable skill installer for $skill_name" >&2
+    echo "Missing public/installable skill installer for $skill_name" >&2
     exit 1
   fi
   bash "$install_script" "${installer_args[@]}"
   installed_count=$((installed_count + 1))
-done <<< "$discoverable_skills"
+done <<< "$public_installable_skills"
 
-echo "Installed $installed_count repo-managed discoverable wuyong skills for macOS. Restart or rerun Codex to refresh the skill index."
+echo "Installed $installed_count repo-managed public/installable wuyong skills for macOS. Restart or rerun Codex to refresh the skill index."

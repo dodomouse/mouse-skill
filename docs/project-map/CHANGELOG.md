@@ -17,6 +17,85 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-25 — 关键执行链收口与可信完成语义
+
+- 以 `d33842391ec30973633abeb5bb45b8d40a394f1a` 为当前工作树基线复核历史问题；Wizard 4.20.1
+  将高风险 route 明确为 `needs_policy_decision`，Policy Enforcer 0.12 给出正式三态决策后，
+  Execution Adapter 0.2 才能依据与 task/request/target 绑定的同进程可信对象授予执行权限。
+- Verification Gate 1.3 将 mandatory independent review evidence 绑定 implementer/reviewer identity、
+  task/session、当前本地最终 diff、实时 Scope、结果摘要和时间；缓存 Scope 行只作诊断，调用者自填普通
+  对象、空 diff、跨任务重用或 review 后的新修改均不能通过。公开 factory、自填 implementer/reviewer
+  与 caller resolver 的组合已从错误 PASS 修正为 inconclusive；同进程回执仅作诊断且不冒充 Host 身份认证。
+  Review Bundle 的 fixed-diff 文件集合改由经校验的 `diff --git` 文件段生成：rename 计 source+target，copy
+  仅计 target，mode-only/binary 生成文件级 evidence，mode+text 与 rename+text+mode 同时保留文本 hunk
+  和 metadata；非法或不一致 header 失败关闭，且不放宽与 live Scope changed files 的严格集合对账。
+  相关 Verification 定向回归为 80 个 contract cases 与 1 个 deployed-copy case，均通过。
+  但 requirement provenance 与 reviewer identity provenance 是两层：当前 caller bool/Route JSON 既不能
+  证明真实 Host 任务指令要求 mandatory review，也不能用 `false` 或省略证明未要求；仓库同时缺少绑定
+  instruction 摘要、requirement/policy、repository、task、Scope 且由 Verification 消费的 Host attestation
+  和原生身份凭据，所以 mandatory 链仍为 partial/unverified，不能写成已完全闭合。
+  Runtime Foundation 1.4 同步强化 Direct Scope 生命周期，并新增只读 Session 分类诊断。
+- 健康检查由单一 canonical `CheckSpec` 集合派生平台命令，分别表达执行结果、required/optional skip、
+  warning 与平台覆盖；子进程即使退出码为 0 且报告 PASS，只要结构化 required coverage 不完整，仍会
+  汇总为 `unverified`，`skipped_checks` 与 warnings 也会完整传播。权威 `.source` 的定向测试通过；
+  Windows SafeNet 增加十个固定投影的专用物化器：v3 sidecar 完整比较必需检查、平台集合、警告策略和
+  三平台命令；维护写入与正式执行共用仓库身份锁，写前保存仓库外恢复记录，正式执行还会拒绝待恢复事务或投影漂移。
+  后续加固将锁和事务固定到不受 `TEMP/TMP/TMPDIR` 影响的当前用户运行目录；既有事务不再自动信任，只有当前进程
+  内存中采集的原始目标字节可用于受控失败回滚，当前环境旧版临时目录中的同仓库事务也会被识别并阻断。
+  生效启动器与独立聚合检查均在完整执行期间持有共享锁。
+- Workflow Runtime 3.7.1 只在 canonical Wizard workflow decision 与同进程 Policy `AuthorizationContext`
+  完成一次性可信注册后准入 Managed 执行；完整 binding 覆盖 admission/Policy、范围、执行、验证、完成条件、
+  证据和预算，普通 JSON/CLI 只能分类，不能取得执行权限。默认宿主预算仅在该路径由 runtime 自采真实 UTC
+  后物化，恢复复用已签名状态中的原 envelope，耗尽转为 `replan_required`；普通 Direct 不创建预算或持久化
+  状态。当前没有真实 Host adapter 将用户显式预算绑定为 `user_explicit/hard_stop`，该 schema 分支尚不可达。
+- Full 的 Workflow Runtime 检查改由 source-owned 根入口动态加载受保护聚合器的唯一清单。只有路径受限且
+  Git HEAD 已登记的同名 `.source` 才会替换执行候选；三组旧正向 fixture 则由同时绑定解码摘要、类/方法集与
+  用例数量的兼容适配器精确升级为当前可信准入夹具。适配器不替换产品验证，原聚合器仍决定顺序、必需项和退出码；
+  Orchestrator 16 项、Bridge 13 项与 Host Runner 4 项全部通过，只有 1 项异平台可执行路径用例作为可选未执行项结构化报告。
+- Wizard 入口文案压缩后，当前 active-total 增量为 249 字节，低于 accepted baseline 的 369 字节阈值；
+  capability Registry 当前 `context_governance=PASS`，不再保留此前 736 字节超限状态。
+- Wizard 协作策略改为按独立调查、验证、强制复核、无写冲突 work unit 或用户明确要求触发；trivial
+  任务不再为了形式强制 helper。Architecture 0.2.0 增加统一 Python 验证实现和各平台适配入口；Business Knowledge 1.3.1
+  从同一模型生成默认 Reader 与 Reviewer/Agent 双视图；渲染 API 把 `process_success` 与
+  `knowledge_status` 分开，并按非零覆盖、明确时效、全部缺口和未解决冲突保守计算知识完整度。
+  Business Map 1.4.2 在 Windows 自测中只对一个固定的 SafeNet 临时 `.py` 重命名失败夹具使用复制后删除的窄适配；
+  完整 acceptance matrix 仍实际执行，不影响产品路径。
+- capability 1.2 的生成投影分别读取 `invocation.user_entry`、`invocation.model_discoverable`、
+  `invocation.internal_only` 与 `routing.direct_activation.allowed`，不再用兼容 `skill.discoverable` 或派生
+  classification 覆盖正式调用语义；`invocation.user_entry=true` 的必需集合直接复用
+  `DIRECT_ACTIVATION_ALLOWED`，Architecture 与 Workflow Runtime 误标为 false 会被 capability 校验阻断；
+  受保护的 legacy skill-set consumer 尚未同步。
+- Verification Runtime 只允许固定 capability Registry `.source` adapter 的显式只读检查参数；
+  默认写模式、隐藏 root、旧受保护 builder、其他 `.source`、`-V/-O/-OO` 和未知组合全部在执行前拒绝。
+  这组规则通过现有 capability source 自测执行专用参数矩阵，未新增 CheckSpec 或改变计划数量。
+- 有写入的完成语义改为 Verification 预关闭回执与 Scope 原子关闭记录两阶段收口。
+  预关闭回执绑定完整验证结果、验收矩阵、Session/合同/Task Kernel/仓库与最终修改摘要；
+  Scope 在持有写入协调锁时再次计算真实 Git 摘要，然后把 `closed` 状态与
+  `verified_completion_record` 原子写入。关闭后索引清理或重载异常会显式警告，但不再将已持久化的完成状态
+  误报为未知；关闭前修改摘要漂移、伪造或复制回执、跨 Session 重放依然保守失败。
+- 管理性关闭新增结构化结果入口，继续保持 `verified_completion_record={}` 与
+  `task_completion_claimed=false`。损坏的同仓库 Session 导致派生索引清理失败时，调用方收到规范关闭投影和
+  结构化警告；兼容入口仍返回原 Session 映射并发出警告，不改写或删除损坏证据及其他有效 Session。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md` 和本记录；公开 Skill
+  仍为 7 个、注册内部 Module 仍为 8 个，没有新增第二套公开入口。Code Map 临时上下文的 canonical
+  source CLI 现通过摘要绑定 adapter 仅在 Code Map 候选排序中累计 touched file、symbol/module、route、
+  intent、acceptance 与 dependency 等独立信号，Business Map/Business Knowledge 排序保持原样，同时
+  保留诚实零命中、陈旧、部分覆盖和截断语义。SafeNet 专用的 Wizard routing runtime 同步入口现在
+  固定物化根级/安装包 Route 副本、安装包 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、
+  Archify 配套副本安装器与对应 Windows 安装回归，共八个固定映射；Windows 根包装器、平台安装器与 Wizard 安装器在任何安装写入前只做
+  一致性检查。同步后的受保护 Route 对高风险操作保持 Policy 待决与默认零写权限，loader 对未知 route
+  失败关闭；健康检查使用独立的六投影同步入口。Business Knowledge 新增公开 canonical `.source` CLI
+  adapter；它复用受保护执行实现与渲染器的单一事实模型汇总函数，在所有动作上统一分离进程成功、
+  知识完整度、覆盖、时效、缺口和冲突，普通业务缺口仍保持成功退出。受保护旧 CLI 本身未被改写。
+- Archify 的 Windows 配套副本安装改为对 `WinError 5/32/33` 执行短时有界重试，并在每次重试前
+  重新确认源目录身份和目标缺失。目录发布、旧版备份与恢复同时绑定目录身份和清单字节；只读受管树
+  可安全清理，符号链接清理不会跟随修改目标。恢复目标被新对象占用时不覆盖该对象，保留唯一备份并
+  明确报告恢复未完成。对应正式 Windows 安装回归已经纳入同一个八项固定映射。
+- Capability 同步与校验改由固定 `.source` adapter 先加载 `skill_capability_lib.py.source`，再复用
+  既有 CLI；Verification Runtime 只接受三个 adapter 的精确只读参数，并明确拒绝旧受保护 CLI。
+  Runtime 的 canonical 源码与运行投影由上述八项固定映射保持一致。
+- 实际验证命令与退出码见本任务最终报告；未创建分支、commit、push 或 PR。
+
 ## 2026-08-22 — Code Review Graph adoption 与 Agent Map Context
 
 - 以固定上游 revision `2c6dae32643572ee528eb9b77dbcc17f58f3a8c9` 评审

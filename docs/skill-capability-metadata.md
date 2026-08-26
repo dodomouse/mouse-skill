@@ -33,10 +33,10 @@ snapshot 支持必须和 Resume、Wizard、Cluster 文档一致。
 维护命令：
 
 ```bash
-python3 scripts/sync_skill_capabilities.py --write
-python3 scripts/validate_skill_capabilities.py --schema --sync
-python3 scripts/build_skill_capability_registry.py
-python3 scripts/build_skill_capability_registry.py --check
+python3 scripts/sync_skill_capabilities_source_adapter.py.source --write
+python3 scripts/validate_skill_capabilities_source_adapter.py.source --schema --sync
+python3 scripts/build_skill_capability_registry_source_adapter.py.source
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 python3 scripts/wuyong_skill_versions.py verify
 ```
 

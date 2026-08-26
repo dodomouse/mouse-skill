@@ -9,6 +9,23 @@
       "measurement_status": "not_measured"
     },
     "deterministic_value": "high",
+    "knowledge_site_views": {
+      "default_view": "reader",
+      "entrypoints": {
+        "reader": "index.html",
+        "reviewer": "review/index.html"
+      },
+      "fact_model": "shared-normalized-fact-model",
+      "internal_review_fields": {
+        "reader": false,
+        "reviewer": true
+      },
+      "search_indexes": {
+        "isolation": "separate-projections",
+        "reader": "reader-search-index.json",
+        "reviewer": "review/search-index.json"
+      }
+    },
     "native_capability_overlap": "medium"
   },
   "invocation": {
@@ -25,7 +42,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-21T09:44:26Z",
+    "last_synced_at": "2026-08-25T11:27:48Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,18 +57,19 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:dac05c16e28866e57747ca9fea78bb7309e33be682d6866bc3f8aa3c85264e1f",
+      "aggregate": "sha256:9442844c8cb0894b83d945d859f856dd63c624c55d8bef968b898b88b6049d80",
       "algorithm": "sha256",
       "files": {
-        "wuyong-business-knowledge/README.md": "sha256:8fffc3b21fc0f155dc3da04b716ab44ded32c706b481a7aed4dd5ed151e161a6",
-        "wuyong-business-knowledge/SKILL.md": "sha256:f810e6aeb4e2359cb1955153c37f4fceef19420ac318fe99028cc349d6a84b92",
-        "wuyong-business-knowledge/VERSION": "sha256:d82f34ae9aa41bc4a0cb529a1ac0898fed09d6b479fb1cc44cb66c34f15ee84d",
-        "wuyong-business-knowledge/references/html-data-contract.md": "sha256:c44a2aaf57ec1d4793d1b1dc984710c6d4c003a4473eceae338cdfebceae0b32",
+        "wuyong-business-knowledge/README.md": "sha256:21717d9b1a2d7620371e002e8ed593a31d2e9a21827e956cfca7ff8b6ce8d6c0",
+        "wuyong-business-knowledge/SKILL.md": "sha256:5477e4108557e449e065e58b6bd569b9c543df7262ae88d53328662dd3812208",
+        "wuyong-business-knowledge/VERSION": "sha256:10e2e117b01523891ca271a615ae36e9d5e52348fd7d642f66727602c1b8dcbe",
+        "wuyong-business-knowledge/references/html-data-contract.md": "sha256:7b183e6f25ac7cb698d63151e7dac50e47bb2eb7e12bdd916af9a012b56c928e",
         "wuyong-business-knowledge/references/research-contract.md": "sha256:7abb2232ae10e82c50ede6b6d6bb1eff57a766537edf44dafe1cfc4cd62821ba",
         "wuyong-business-knowledge/references/review-readiness-contract.md": "sha256:ca3172b0d353407b243e93900e20503b42e50a6785d0b5f77fd42bc046e153f0",
         "wuyong-business-knowledge/scripts/business_knowledge.py": "sha256:36a84274e2516516efdb1af143a27ad8042f1eb237ac50186e51c99a058e57cf",
+        "wuyong-business-knowledge/scripts/business_knowledge_cli.py.source": "sha256:6f6f495451d13778a9a7a375ef309518a972d21e24c117170f937f709b9c342f",
         "wuyong-business-knowledge/scripts/business_knowledge_core.py": "sha256:b2cc0e9646e6dc55ead10fdcdea74d2c4c62d056a693de7b072254fb192ee40f",
-        "wuyong-business-knowledge/scripts/business_knowledge_selftest.py": "sha256:7c9013b1b0bfbc27216d6eb10b37fb0ee7a23d16c29d3fbfec12de5edfb0c000",
+        "wuyong-business-knowledge/scripts/business_knowledge_selftest.py": "sha256:aad207424d69604c05a54dbe58732125f8d42ec02dbd14db5f1b25f8e9972f5c",
         "wuyong-business-knowledge/scripts/install.ps1": "sha256:e8f681ac657adf64e05f7f3bafd7a27093986f68f1ae3953b935207d7a74c561",
         "wuyong-business-knowledge/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-business-knowledge/scripts/linux/install.sh": "sha256:2da230d4508130d28bc81ec2e178f05234b134a37780cbf623fdd7234af1a916",
@@ -60,12 +78,12 @@
         "wuyong-business-knowledge/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-business-knowledge/scripts/self-test.ps1": "sha256:40aa00d7456ee0fbe2a81e0681883b597845d8a3ff36df9566659e8777a43bb5",
         "wuyong-business-knowledge/scripts/self-test.sh": "sha256:7a45c907fead56184e9bcb1a351f3651de76ade74fa50637cbc133b21bc80d2c",
-        "wuyong-business-knowledge/scripts/site_renderer.py": "sha256:cd9067d9506e5d11e158fbdfc91fd62338ab70df252786edaaccb7b69a680e56",
+        "wuyong-business-knowledge/scripts/site_renderer.py": "sha256:99d4b3dd680c634f172b3739b2d35b6d64f566ff7c982c7adaeb77f78bb7861e",
         "wuyong-business-knowledge/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
         "wuyong-business-knowledge/scripts/windows/self-test.ps1": "sha256:bcb4345f122019d297039839d227efd9c1a09dd80b2bbf56cad6c90992ec55e9"
       }
     },
-    "sync_tool": "scripts/sync_skill_capabilities.py"
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
   },
   "notes": {
     "human_summary": "以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料。",
@@ -188,7 +206,7 @@
       "version_file": "wuyong-business-knowledge/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.2.3"
+    "version": "1.3.1"
   },
   "validation": {
     "commands": [
@@ -197,8 +215,8 @@
     "covered_by": [
       "python3 wuyong-business-knowledge/scripts/business_knowledge_selftest.py",
       "python3 scripts/validate_skills.py",
-      "python3 scripts/validate_skill_capabilities.py",
-      "python3 scripts/build_skill_capability_registry.py --check"
+      "python3 scripts/validate_skill_capabilities_source_adapter.py.source",
+      "python3 scripts/build_skill_capability_registry_source_adapter.py.source --check"
     ],
     "required_files": [
       "wuyong-business-knowledge/README.md",
@@ -211,7 +229,10 @@
       "Source → Claim → Knowledge Entity → HTML",
       "L3 Review Ready",
       "web_research_unavailable",
-      "business_map_ambiguous"
+      "business_map_ambiguous",
+      "从同一事实模型生成两个独立入口",
+      "不展示 claim/source 内部 ID、证据映射和审核字段",
+      "Reviewer/Agent View"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [

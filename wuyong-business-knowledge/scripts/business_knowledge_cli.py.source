@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Canonical public adapter for the protected Business Knowledge CLI.
+
+The protected command remains the execution owner. This adapter only adds a
+uniform process/knowledge result envelope derived from the existing fact model.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any, Mapping
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROTECTED_CLI = SCRIPT_DIR / "business_knowledge.py"
+EXPECTED_CLI_SOURCE_SHA256 = "36a84274e2516516efdb1af143a27ad8042f1eb237ac50186e51c99a058e57cf"
+
+
+class AdapterContractError(RuntimeError):
+    """The protected CLI no longer matches the interface adapted here."""
+
+
+def _load_protected_cli() -> ModuleType:
+    name = "wuyong_business_knowledge_protected_cli"
+    loader = importlib.machinery.SourceFileLoader(name, str(PROTECTED_CLI))
+    source = loader.get_source(name)
+    if source is None:
+        raise AdapterContractError("protected Business Knowledge CLI source is unavailable")
+    actual = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    if actual != EXPECTED_CLI_SOURCE_SHA256:
+        raise AdapterContractError(
+            "protected Business Knowledge CLI changed; review and update the canonical adapter"
+        )
+    spec = importlib.util.spec_from_loader(name, loader)
+    if spec is None:
+        raise AdapterContractError("cannot create a module spec for the protected CLI")
+    module = importlib.util.module_from_spec(spec)
+    previous_module = sys.modules.get(name)
+    sys.modules[name] = module
+    inserted = str(SCRIPT_DIR) not in sys.path
+    if inserted:
+        sys.path.insert(0, str(SCRIPT_DIR))
+    try:
+        # Execute the exact decoded source that was hashed above.  Calling
+        # loader.exec_module here would perform a second load and could select a
+        # cached bytecode file rather than the verified source string.
+        code = compile(source, str(PROTECTED_CLI), "exec", dont_inherit=True)
+        exec(code, module.__dict__)
+        for attribute in ("parser", "execute", "exit_code_for_status", "core"):
+            if not hasattr(module, attribute):
+                raise AdapterContractError(
+                    f"protected CLI is missing required interface: {attribute}"
+                )
+    except Exception:
+        if previous_module is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous_module
+        raise
+    finally:
+        if inserted:
+            sys.path.remove(str(SCRIPT_DIR))
+    return module
+
+
+def _empty_knowledge_envelope(status: str) -> dict[str, Any]:
+    return {
+        "knowledge_status": status,
+        "coverage": {
+            "percent": 0,
+            "topic_count": 0,
+            "target_met_count": 0,
+            "complete": False,
+        },
+        "freshness": {"counts": {}, "complete": False},
+        "gaps": {"count": 0, "critical_count": 0, "present": False},
+        "conflicts": {"unresolved_count": 0, "critical_count": 0, "present": False},
+    }
+
+
+def _knowledge_envelope(result: Mapping[str, Any], *, process_success: bool) -> dict[str, Any]:
+    if not process_success:
+        return _empty_knowledge_envelope("unavailable")
+    output_root = result.get("output_root")
+    if not isinstance(output_root, str) or not output_root:
+        return _empty_knowledge_envelope("empty")
+    root = Path(output_root)
+    if not (root / "manifest.json").is_file():
+        return _empty_knowledge_envelope("empty")
+    inserted = str(SCRIPT_DIR) not in sys.path
+    if inserted:
+        sys.path.insert(0, str(SCRIPT_DIR))
+    try:
+        from site_renderer import knowledge_status_envelope, load_fact_model
+    finally:
+        if inserted:
+            sys.path.remove(str(SCRIPT_DIR))
+
+    return knowledge_status_envelope(load_fact_model(root))
+
+
+def _write_result(module: ModuleType, result: Mapping[str, Any], *, process_success: bool) -> int:
+    try:
+        knowledge = _knowledge_envelope(result, process_success=process_success)
+    except Exception as exc:
+        result = {
+            "status": "failed",
+            "reason": "knowledge_envelope_invalid",
+            "message": str(exc),
+        }
+        process_success = False
+        knowledge = _empty_knowledge_envelope("unavailable")
+    output = {**result, "process_success": process_success, **knowledge}
+    print(module.core.stable_json(output), end="")
+    return 0 if process_success else 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        module = _load_protected_cli()
+    except (AdapterContractError, OSError, ImportError) as exc:
+        output = {
+            "status": "failed",
+            "reason": "cli_adapter_contract_invalid",
+            "message": str(exc),
+            "process_success": False,
+            **_empty_knowledge_envelope("unavailable"),
+        }
+        print(json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True))
+        return 2
+
+    parse_errors = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(parse_errors):
+            args = module.parser().parse_args(argv)
+    except SystemExit as exc:
+        if exc.code == 0:
+            return 0
+        try:
+            parsed = json.loads(parse_errors.getvalue())
+        except json.JSONDecodeError:
+            parsed = {
+                "status": "blocked",
+                "reason": "invalid_arguments",
+                "message": parse_errors.getvalue().strip() or "invalid arguments",
+            }
+        return _write_result(module, parsed, process_success=False)
+
+    try:
+        result = module.execute(args)
+    except module.core.KnowledgeError as exc:
+        result = exc.result()
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        result = {"status": "blocked", "reason": "invalid_data", "message": str(exc)}
+    process_success = module.exit_code_for_status(result.get("status")) == 0
+    return _write_result(module, result, process_success=process_success)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

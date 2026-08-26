@@ -26,13 +26,13 @@ may_access_credentials: false
 从用户当前项目目录运行：
 
 ```bash
-python3 <skill-root>/scripts/business_knowledge.py run --format json
+python3 <skill-root>/scripts/business_knowledge_cli.py.source run --format json
 ```
 
 显式路径：
 
 ```bash
-python3 <skill-root>/scripts/business_knowledge.py run \
+python3 <skill-root>/scripts/business_knowledge_cli.py.source run \
   --business-map-root ./custom-business-map \
   --output-root ./docs/business-knowledge \
   --format json
@@ -71,7 +71,7 @@ Create/build the Business Map first or specify --business-map-root.
 
 公共参数至少支持 `--business-map-root`、`--output-root`、`--format json`、`--topic`、`--refresh`。研究由当前强模型原生使用 Host Web 工具执行；脚本只固化输入输出、验证和 readiness 合同，不伪造浏览能力。
 
-CLI exit code 只表示命令是否正常执行，不表示知识是否已经达到目标：`pass|research_required|partial` 返回 0，`blocked|invalid|failed` 及未知硬错误返回 2。`research_required` 是 `plan → next-research → Host Web research → ingest/update` 多轮生命周期的正常 continuation；`partial` 是合法但未达到 target 的知识状态。知识生命周期以 JSON `status` 表达，不能把知识未完成混同为程序失败。
+公开 CLI 由 `business_knowledge_cli.py.source` 统一输出兼容 `status`、`process_success`、`knowledge_status`、`coverage`、`freshness`、`gaps` 和 `conflicts`，全部来自同一事实模型。exit code 只表示命令是否正常：`pass|research_required|partial` 返回 0，其他硬错误返回 2；普通知识缺口仅使 `knowledge_status=partial`。
 
 ## Research 与 evidence 合同
 
@@ -104,7 +104,7 @@ Coverage 的适用性与分数分离。维度只有经证据支持并记录 rati
 
 L4 不是“十维全为 2”的自动别名。它还要求专家级版本/时序覆盖、互操作或差异分析、规范事实的 primary evidence、关键非规范事实的独立佐证、冲突收敛和足以审查实现与测试的 acceptance 深度；未满足时最高保持 L3。Review Pack 是 Agent 的权威消费入口，但仍是事实层和 `coverage.json` 的确定性派生物：其 readiness、critical gaps 和 claim/source refs 必须与同一 snapshot 完全一致，不能自行补事实或升级状态。
 
-静态站点的数据与页面合同按需读取 [html-data-contract.md](references/html-data-contract.md)。生成站点必须离线可读、支持 file://、全文搜索、键盘导航、打印、窄屏、Reading/Review Mode、统一 Topic 页面、Domain 页面、review 汇总和 coverage/gaps/conflicts/freshness/sources 报告。
+静态站点合同按需读取 [html-data-contract.md](references/html-data-contract.md)。站点必须离线可读并支持搜索、键盘、打印和窄屏；从同一事实模型生成两个独立入口及独立索引：默认 Reader View 不展示 claim/source 内部 ID、证据映射和审核字段；Reviewer/Agent View 保留这些字段及缺口、冲突、时效和来源质量。
 
 ## 并行研究
 
@@ -123,9 +123,9 @@ L4 不是“十维全为 2”的自动别名。它还要求专家级版本/时�
 
 ```bash
 python3 wuyong-business-knowledge/scripts/business_knowledge_selftest.py
-python3 wuyong-business-knowledge/scripts/business_knowledge.py validate --format json
+python3 wuyong-business-knowledge/scripts/business_knowledge_cli.py.source validate --format json
 python3 scripts/validate_skills.py
-python3 scripts/validate_skill_capabilities.py
+python3 scripts/validate_skill_capabilities_source_adapter.py.source
 ```
 
 通过必须来自命令 exit code 与结构化 validator；计划、未执行 checklist、搜索 snippet、HTML 文本、子 Agent 声明或模型记忆都不是 PASS evidence。未运行写 `unverified`；Web 不可用、Business Map 缺失/歧义或 provenance/readiness 硬门失败写 `blocked`；合法但覆盖未达目标写 `partial`，不得假装 L3。

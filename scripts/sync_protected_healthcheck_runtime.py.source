@@ -1,0 +1,1246 @@
+#!/usr/bin/env python3
+"""Materialize or verify fixed SafeNet-protected healthcheck projections.
+
+This maintenance command owns only the ten fixed source-to-runtime mappings
+below. It accepts no caller-supplied paths. Check mode is read-only; write mode
+is an explicit maintainer action and restores every touched target if any
+projection cannot be verified.
+"""
+
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import errno
+import hashlib
+import importlib.machinery
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import stat
+import tempfile
+from typing import Any, Iterable
+
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECTIONS: tuple[tuple[str, str], ...] = (
+    (
+        "scripts/run_all_checks_protected.py.source",
+        "scripts/run_all_checks_protected.py",
+    ),
+    (
+        "scripts/run_all_checks.py.source",
+        "scripts/run_all_checks.py",
+    ),
+    (
+        "scripts/protected_healthcheck_plan.py.source",
+        "scripts/protected_healthcheck_plan.py",
+    ),
+    (
+        "scripts/run_all_checks_effective_protected.py.source",
+        "scripts/run_all_checks_effective_protected.py",
+    ),
+    (
+        "scripts/run_protected_healthcheck_plan_selftest.py.source",
+        "scripts/run_protected_healthcheck_plan_selftest.py",
+    ),
+    (
+        "test/test_protected_healthcheck_plan.py.source",
+        "test/test_protected_healthcheck_plan.py",
+    ),
+    (
+        "scripts/run_healthcheck_checklist_selftest.py.source",
+        "scripts/run_healthcheck_checklist_selftest.py",
+    ),
+    (
+        "test/test_behavior_suites.py.source",
+        "test/test_behavior_suites.py",
+    ),
+    (
+        "test/test_wizard_strong_model_contract.py.source",
+        "test/test_wizard_strong_model_contract.py",
+    ),
+    (
+        "scripts/audit_skill_cluster.py.source",
+        "scripts/audit_skill_cluster.py",
+    ),
+)
+EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
+    "scripts/run_all_checks_protected.py": frozenset(
+        {
+            "57b02ee6a9e32e4f6090a6c57371f85a2a6634fd95c0650ba2096c2c91fb8379",
+            "f5fd4492a0b38e81fb1bbde09891b60fafd6d5634c64dcb5e096c4f00ddf1215",
+            "3b4c55fa3669a0182ab3d8ec7087bf0f601cf8327a8b4243fd65a6c684a167ed",
+            "a9e777e7355a87fe8380a7046919316c6467dc732e0f1175475330012da8785b",
+        }
+    ),
+    "scripts/run_all_checks.py": frozenset(
+        {
+            "f04bf4c2faf77d04032234c244c591cf6ad0210e36d872c0b08de34cff8ca4a7",
+            "86a0d58ec65f69452a357b694e98cdb65e825760b45eebda6456b9969a7fff38",
+            "0c77516bbdd74197751d1f907a12439b980b14ae63d675e3a38a52a87f3fbd9b",
+        }
+    ),
+    "scripts/protected_healthcheck_plan.py": frozenset(
+        {
+            "124f105f97572f695c9d90abd24d7466f3ad11b24a90bc488f0a6aa86c2cb212",
+            "54c6d569c5e0e4457e89c75e9810fd7dd84eb6c25e8edbd1cd975236842fd01c",
+            "63edf9825e753ecc3307cc0ef0669a277e74b8fc87471c63374914e3ae522302",
+            "741e201c7a5bb91006341eb0650558b00491396f08422e930b5e0e82bb6e8a3b",
+        }
+    ),
+    "scripts/run_all_checks_effective_protected.py": frozenset(
+        {
+            "85031fff45e3edb689e789e4e90a1843e7461deccffeded6f583a5c08c88ace5",
+            "1549d5ad2f991446d5fc734ff1ce1a27a828a75a967ed08cb756d2206964e934",
+        }
+    ),
+    "scripts/run_protected_healthcheck_plan_selftest.py": frozenset(
+        {
+            "d2f5ffc25fec8459b70e7338787bc592b3bdccafe10a80a8b99292bac0a7f175",
+            "4a8bdd503f7e56e6c6aacbb4d977ae98d5b49483fc5f391dd79e14bacfa1cb33",
+            "7d0ec5552b75c2579ccaf09fd94fb0125b37ca8af0ed764b83bd786f5d0e5e39",
+        }
+    ),
+    "test/test_protected_healthcheck_plan.py": frozenset(
+        {
+            "89c0e26128122ec5e68ea7eff320cf61f4428fde8ea24f1679db60cd3ac63341",
+            "217e41ff4b7039f9492990b8d437042d39ffb20b8a7d03ee8a12679e3ecc2057",
+            "a34efced784d52843624dbbe45b3dcb9f583eb593cbdf9827b8cee2f63a73f77",
+            "7e81a914a8964eca6382d2106214a6dc4159d2a4d62639af821a6caee03dc43d",
+        }
+    ),
+    "scripts/run_healthcheck_checklist_selftest.py": frozenset(
+        {
+            "d9ce94c82d53c0ab655c63d53716e40bb986faefe13c003e08b835fbbb329faf",
+        }
+    ),
+    "test/test_behavior_suites.py": frozenset(
+        {
+            "ae45de17dfdca06bb5cef349d50587503d7e5bb52294d6919d506e8625961636",
+            "8d99405b2e63341ff5e617205b447fc800687b741104414ef746681f16bdab32",
+        }
+    ),
+    "test/test_wizard_strong_model_contract.py": frozenset(
+        {
+            "861d19084b0c59314f125eb77f0d45e7dcfeeb3b531e0ec91b7b0496ba74406a",
+            "0e90cc4dee8cc847541a1b22a50a2f2dfe3ee4a29a5fd98a05def0c2f3e81ec8",
+        }
+    ),
+    "scripts/audit_skill_cluster.py": frozenset(
+        {
+            "9f9e0a4fae0e9b3dc78bebcd2c43f2c0130a440529968ef4cac9424e3e0dfc8b",
+        }
+    ),
+}
+
+
+def stable_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+def _relative(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix()
+
+
+def _is_link_or_reparse(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    attributes = getattr(path.lstat(), "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    return bool(reparse_flag and attributes & reparse_flag)
+
+
+def _validated_root(root: Path) -> Path:
+    lexical = Path(os.path.abspath(root))
+    if not lexical.is_dir():
+        raise ValueError(f"repository root is not an existing directory: {lexical}")
+    if _is_link_or_reparse(lexical):
+        raise ValueError(f"repository root must not be a link or reparse point: {lexical}")
+    return lexical
+
+
+def _resolve_fixed_path(root: Path, relative: str) -> Path:
+    candidate = Path(relative)
+    if candidate.is_absolute() or not candidate.parts or any(
+        part in {"", ".", ".."} for part in candidate.parts
+    ):
+        raise ValueError(f"projection path is not repository-relative: {relative}")
+    lexical = root
+    for part in candidate.parts:
+        lexical = lexical / part
+        try:
+            lexical.lstat()
+        except OSError as exc:
+            raise ValueError(f"projection path is missing: {relative}") from exc
+        if _is_link_or_reparse(lexical):
+            raise ValueError(f"projection path contains a link or reparse point: {relative}")
+    resolved_root = root.resolve(strict=True)
+    resolved = lexical.resolve(strict=True)
+    try:
+        resolved.relative_to(resolved_root)
+    except ValueError as exc:
+        raise ValueError(f"projection path escapes repository root: {relative}") from exc
+    return lexical
+
+
+def _logical_source(path: Path, module_name: str) -> tuple[bytes, str]:
+    before = path.read_bytes()
+    try:
+        decoded = before.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"not strict UTF-8: {path}") from exc
+    compile(decoded, str(path), "exec")
+    loader = importlib.machinery.SourceFileLoader(module_name, str(path))
+    loaded = loader.get_source(module_name)
+    if not isinstance(loaded, str):
+        raise ValueError(f"Python loader did not return source text: {path}")
+    after = path.read_bytes()
+    if after != before:
+        raise ValueError(f"source changed while being read: {path}")
+    normalized = decoded.replace("\r\n", "\n").replace("\r", "\n")
+    if loaded != normalized:
+        raise ValueError(f"Python loader view differs from strict UTF-8 text: {path}")
+    return before, loaded
+
+
+def _projection_rows(
+    root: Path,
+    projections: Iterable[tuple[str, str]],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    rows: list[dict[str, Any]] = []
+    problems: list[str] = []
+    targets: set[Path] = set()
+    for index, pair in enumerate(projections):
+        row_problems: list[str] = []
+        if not isinstance(pair, tuple) or len(pair) != 2:
+            problems.append(f"projection {index} must contain exactly source and target")
+            continue
+        source_relative, target_relative = pair
+        try:
+            source = _resolve_fixed_path(root, source_relative)
+            target = _resolve_fixed_path(root, target_relative)
+        except (OSError, ValueError) as exc:
+            problems.append(str(exc))
+            continue
+        if source == target:
+            row_problems.append(f"projection source equals target: {source_relative}")
+            problems.extend(row_problems)
+            continue
+        if target in targets:
+            row_problems.append(f"duplicate projection target: {target_relative}")
+            problems.extend(row_problems)
+            continue
+        targets.add(target)
+        for role, path in (("source", source), ("target", target)):
+            if not path.is_file():
+                row_problems.append(
+                    f"{role} is not an existing regular file: {_relative(path, root)}"
+                )
+        if row_problems:
+            problems.extend(row_problems)
+            continue
+        try:
+            source_bytes, source_text = _logical_source(source, f"wizard_sync_source_{index}")
+            target_bytes, target_text = _logical_source(target, f"wizard_sync_target_{index}")
+        except (OSError, ValueError, SyntaxError) as exc:
+            problems.append(str(exc))
+            continue
+        rows.append(
+            {
+                "source": source,
+                "source_relative": source_relative,
+                "source_bytes": source_bytes,
+                "source_text": source_text,
+                "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
+                "target": target,
+                "target_relative": target_relative,
+                "target_bytes": target_bytes,
+                "target_text": target_text,
+                "target_sha256": hashlib.sha256(target_bytes).hexdigest(),
+                "target_mode": stat.S_IMODE(target.stat().st_mode),
+                "target_file_attributes": int(
+                    getattr(target.stat(), "st_file_attributes", 0)
+                ),
+                "target_identity": (
+                    int(target.stat().st_dev),
+                    int(target.stat().st_ino),
+                    int(target.stat().st_nlink),
+                ),
+                "in_sync": source_bytes == target_bytes,
+            }
+        )
+    return rows, problems
+
+
+def _replace_staged(temporary: Path, target: Path) -> str:
+    if os.name == "nt":
+        # Keep the SafeNet-owned target object and its security metadata. A
+        # partial in-place write is detected immediately and restored before
+        # the exclusive write lock is released.
+        shutil.copyfile(temporary, target)
+        return "safenet-in-place-copy"
+    try:
+        os.replace(temporary, target)
+        return "atomic-replace"
+    except OSError as exc:
+        cross_device = exc.errno == errno.EXDEV or getattr(exc, "winerror", None) == 17
+        if os.name != "nt" or not cross_device:
+            raise
+        # SafeNet can expose a protected .py target as a different virtual
+        # volume even when the staged file is in the same lexical directory.
+        # The repository's established protected-runtime sync uses copyfile;
+        # keep this fallback Windows/EXDEV-only and verify it immediately.
+        shutil.copyfile(temporary, target)
+        return "safenet-copyfile"
+
+
+def _cleanup_staged(temporary: Path) -> str:
+    try:
+        temporary.unlink(missing_ok=True)
+    except OSError as exc:
+        return f"runtime projection temporary cleanup failed: {temporary.name}: {exc}"
+    return ""
+
+
+def _target_metadata_matches(row: dict[str, Any], target: Path) -> bool:
+    observed = target.stat()
+    if stat.S_IMODE(observed.st_mode) != row["target_mode"]:
+        return False
+    if int(getattr(observed, "st_file_attributes", 0)) != row[
+        "target_file_attributes"
+    ]:
+        return False
+    if os.name == "nt":
+        identity = (int(observed.st_dev), int(observed.st_ino), int(observed.st_nlink))
+        if identity != row["target_identity"]:
+            return False
+    return True
+
+
+def _runtime_state_root() -> Path:
+    """Return a per-user runtime directory that does not depend on TEMP/TMP."""
+
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class WindowsGuid(ctypes.Structure):
+            _fields_ = (
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", wintypes.BYTE * 8),
+            )
+
+        local_app_data_id = WindowsGuid(
+            0xF1B32785,
+            0x6FBA,
+            0x4FCF,
+            (wintypes.BYTE * 8)(0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91),
+        )
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        shell32.SHGetKnownFolderPath.argtypes = (
+            ctypes.POINTER(WindowsGuid),
+            wintypes.DWORD,
+            wintypes.HANDLE,
+            ctypes.POINTER(ctypes.c_void_p),
+        )
+        shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+        ole32 = ctypes.WinDLL("ole32", use_last_error=True)
+        ole32.CoInitializeEx.argtypes = (ctypes.c_void_p, wintypes.DWORD)
+        ole32.CoInitializeEx.restype = ctypes.c_long
+        ole32.CoUninitialize.argtypes = ()
+        ole32.CoUninitialize.restype = None
+        ole32.CoTaskMemFree.argtypes = (ctypes.c_void_p,)
+        ole32.CoTaskMemFree.restype = None
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.argtypes = ()
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi32.OpenProcessToken.argtypes = (
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        )
+        advapi32.OpenProcessToken.restype = wintypes.BOOL
+        token = wintypes.HANDLE()
+        if not advapi32.OpenProcessToken(
+            kernel32.GetCurrentProcess(),
+            0x0004 | 0x0008,
+            ctypes.byref(token),
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            output = ctypes.c_void_p()
+            com_owned = False
+            try:
+                com_result = ole32.CoInitializeEx(None, 0x00000002)
+                normalized_com_result = com_result & 0xFFFFFFFF
+                if normalized_com_result in {0, 1}:
+                    com_owned = True
+                elif normalized_com_result != 0x80010106:
+                    raise OSError(
+                        "could not initialize Windows known-folder resolution: "
+                        f"HRESULT 0x{normalized_com_result:08x}"
+                    )
+                # A real process token prevents caller-supplied USERPROFILE,
+                # LOCALAPPDATA, or temporary-directory aliases from splitting state.
+                result = shell32.SHGetKnownFolderPath(
+                    ctypes.byref(local_app_data_id),
+                    0,
+                    token,
+                    ctypes.byref(output),
+                )
+                if result != 0:
+                    raise OSError(
+                        "could not resolve the Windows local application data directory: "
+                        f"HRESULT 0x{result & 0xFFFFFFFF:08x}"
+                    )
+                resolved = ctypes.wstring_at(output.value) if output.value else ""
+                if not resolved:
+                    raise OSError(
+                        "Windows local application data directory resolution was empty"
+                    )
+                base = Path(resolved)
+            finally:
+                try:
+                    if output.value:
+                        ole32.CoTaskMemFree(output)
+                finally:
+                    if com_owned:
+                        ole32.CoUninitialize()
+        finally:
+            kernel32.CloseHandle(token)
+    else:
+        base = Path(tempfile.gettempdir())
+    if not base.is_absolute() or not base.is_dir():
+        raise ValueError("protected healthcheck runtime state base is not an absolute directory")
+    state_root = base / "wuyong-protected-healthcheck-runtime"
+    try:
+        state_root.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    if _is_link_or_reparse(state_root) or not state_root.is_dir():
+        raise ValueError("protected healthcheck runtime state root is not a direct directory")
+    return state_root
+
+
+@contextmanager
+def protected_healthcheck_runtime_lock(
+    root: Path,
+    *,
+    exclusive: bool = True,
+) -> Iterable[None]:
+    identity = hashlib.sha256(str(root.resolve()).casefold().encode("utf-8")).hexdigest()[:24]
+    lock_path = _runtime_state_root() / f"wuyong-healthcheck-sync-{identity}.lock"
+    if os.path.lexists(lock_path) and (
+        _is_link_or_reparse(lock_path) or not lock_path.is_file()
+    ):
+        raise RuntimeError("protected healthcheck synchronization lock is not a direct file")
+    descriptor = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        opened = os.fstat(descriptor)
+        observed = lock_path.stat()
+        opened_identity = (int(opened.st_dev), int(opened.st_ino))
+        observed_identity = (int(observed.st_dev), int(observed.st_ino))
+        if os.name == "nt":
+            same_identity = (
+                int(opened.st_ino) != 0
+                and int(opened.st_ino) == int(observed.st_ino)
+            )
+        else:
+            same_identity = opened_identity == observed_identity
+        if (
+            _is_link_or_reparse(lock_path)
+            or not stat.S_ISREG(opened.st_mode)
+            or not stat.S_ISREG(observed.st_mode)
+            or int(opened.st_nlink) != 1
+            or int(observed.st_nlink) != 1
+            or not same_identity
+        ):
+            raise RuntimeError(
+                "protected healthcheck synchronization lock identity is unsafe"
+            )
+    except Exception:
+        os.close(descriptor)
+        raise
+    try:
+        stream = os.fdopen(descriptor, "r+b", closefd=True)
+    except Exception:
+        os.close(descriptor)
+        raise
+    locked = False
+    windows_lock: tuple[Any, Any, int] | None = None
+    try:
+        stream.seek(0, os.SEEK_END)
+        if stream.tell() == 0:
+            stream.write(b"\0")
+            stream.flush()
+            os.fsync(stream.fileno())
+        stream.seek(0)
+        try:
+            if os.name == "nt":
+                import ctypes
+                import msvcrt
+                from ctypes import wintypes
+
+                class WindowsOverlapped(ctypes.Structure):
+                    _fields_ = (
+                        ("Internal", ctypes.c_size_t),
+                        ("InternalHigh", ctypes.c_size_t),
+                        ("Offset", wintypes.DWORD),
+                        ("OffsetHigh", wintypes.DWORD),
+                        ("hEvent", wintypes.HANDLE),
+                    )
+
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32.LockFileEx.argtypes = (
+                    wintypes.HANDLE,
+                    wintypes.DWORD,
+                    wintypes.DWORD,
+                    wintypes.DWORD,
+                    wintypes.DWORD,
+                    ctypes.POINTER(WindowsOverlapped),
+                )
+                kernel32.LockFileEx.restype = wintypes.BOOL
+                kernel32.UnlockFileEx.argtypes = (
+                    wintypes.HANDLE,
+                    wintypes.DWORD,
+                    wintypes.DWORD,
+                    wintypes.DWORD,
+                    ctypes.POINTER(WindowsOverlapped),
+                )
+                kernel32.UnlockFileEx.restype = wintypes.BOOL
+                handle = msvcrt.get_osfhandle(stream.fileno())
+                overlapped = WindowsOverlapped()
+                flags = 0x1 | (0x2 if exclusive else 0)
+                if not kernel32.LockFileEx(
+                    handle,
+                    flags,
+                    0,
+                    1,
+                    0,
+                    ctypes.byref(overlapped),
+                ):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                windows_lock = (kernel32, overlapped, handle)
+            else:
+                import fcntl
+
+                lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+                fcntl.flock(stream.fileno(), lock_mode | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RuntimeError(
+                "another protected healthcheck synchronization is active"
+            ) from exc
+        locked = True
+        yield
+    finally:
+        try:
+            if locked:
+                if os.name == "nt":
+                    import ctypes
+
+                    if windows_lock is None:
+                        raise RuntimeError("Windows healthcheck lock state is missing")
+                    kernel32, overlapped, handle = windows_lock
+                    if not kernel32.UnlockFileEx(
+                        handle,
+                        0,
+                        1,
+                        0,
+                        ctypes.byref(overlapped),
+                    ):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                else:
+                    import fcntl
+
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+        finally:
+            stream.close()
+
+
+def _transaction_directory(root: Path) -> Path:
+    identity = hashlib.sha256(str(root.resolve()).casefold().encode("utf-8")).hexdigest()[:24]
+    return _runtime_state_root() / f"wuyong-healthcheck-sync-{identity}.transaction"
+
+
+def _legacy_transaction_directory(root: Path) -> Path:
+    identity = hashlib.sha256(str(root.resolve()).casefold().encode("utf-8")).hexdigest()[:24]
+    return Path(tempfile.gettempdir()) / f"wuyong-healthcheck-sync-{identity}.transaction"
+
+
+def _pending_transaction_directories(root: Path) -> list[Path]:
+    candidates = (_transaction_directory(root), _legacy_transaction_directory(root))
+    pending: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = os.path.normcase(os.path.abspath(candidate))
+        if key in seen:
+            continue
+        seen.add(key)
+        if os.path.lexists(candidate):
+            pending.append(candidate)
+    return pending
+
+
+def _journal_path(transaction: Path) -> Path:
+    return transaction / "journal.json"
+
+
+def _write_journal(transaction: Path, payload: dict[str, Any]) -> None:
+    journal = _journal_path(transaction)
+    temporary = transaction / "journal.json.tmp"
+    data = stable_json(payload).encode("utf-8")
+    descriptor = os.open(
+        temporary,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+        0o600,
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, journal)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _prepare_transaction(root: Path, rows: list[dict[str, Any]]) -> tuple[Path, dict[str, Any]]:
+    transaction = _transaction_directory(root)
+    transaction.mkdir(mode=0o700)
+    entries = []
+    for index, row in enumerate(rows):
+        backup_name = f"backup-{index}.py"
+        entries.append(
+            {
+                "backup": backup_name,
+                "backup_sha256": hashlib.sha256(row["target_bytes"]).hexdigest(),
+                "stage": f"stage-{index}.py",
+                "target": row["target_relative"],
+                "target_mode": row["target_mode"],
+                "target_file_attributes": row["target_file_attributes"],
+                "target_identity": list(row["target_identity"]),
+            }
+        )
+    payload: dict[str, Any] = {
+        "schema_version": "wuyong-protected-healthcheck-sync-transaction/v1",
+        "repository_root": str(root),
+        "state": "preparing",
+        "entries": entries,
+    }
+    try:
+        _write_journal(transaction, payload)
+        for row, entry in zip(rows, entries, strict=True):
+            backup = transaction / entry["backup"]
+            descriptor = os.open(
+                backup,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(row["target_bytes"])
+                stream.flush()
+                os.fsync(stream.fileno())
+            backup_bytes, _ = _logical_source(
+                backup,
+                f"healthcheck_backup_{entry['backup']}",
+            )
+            if hashlib.sha256(backup_bytes).hexdigest() != entry["backup_sha256"]:
+                raise ValueError(
+                    f"transaction backup digest mismatch: {entry['target']}"
+                )
+        payload["state"] = "prepared"
+        _write_journal(transaction, payload)
+    except (OSError, ValueError, SyntaxError) as exc:
+        cleanup_problems = _cleanup_transaction(transaction, payload)
+        if cleanup_problems:
+            raise ValueError(
+                f"transaction preparation failed: {exc}; "
+                + "; ".join(cleanup_problems)
+            ) from exc
+        raise
+    return transaction, payload
+
+
+def _stage_transaction_projection(
+    transaction: Path,
+    entry: dict[str, Any],
+    row: dict[str, Any],
+) -> Path:
+    stage = transaction / entry["stage"]
+    descriptor = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(row["source_bytes"])
+        stream.flush()
+        os.fsync(stream.fileno())
+    stage_bytes, _ = _logical_source(stage, f"healthcheck_stage_{entry['stage']}")
+    if stage_bytes != row["source_bytes"]:
+        raise ValueError(f"transaction stage digest mismatch: {entry['target']}")
+    return stage
+
+
+def _load_transaction(root: Path) -> tuple[Path, dict[str, Any]] | None:
+    transaction = _transaction_directory(root)
+    if not os.path.lexists(transaction):
+        return None
+    if _is_link_or_reparse(transaction) or not transaction.is_dir():
+        raise ValueError("protected healthcheck transaction path is not a direct directory")
+    journal = _journal_path(transaction)
+    if not journal.is_file() or _is_link_or_reparse(journal):
+        raise ValueError("protected healthcheck transaction journal is missing or indirect")
+    payload = json.loads(journal.read_text(encoding="utf-8"))
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema_version")
+        != "wuyong-protected-healthcheck-sync-transaction/v1"
+        or payload.get("repository_root") != str(root)
+        or payload.get("state")
+        not in {"preparing", "prepared", "writing", "verified"}
+    ):
+        raise ValueError("protected healthcheck transaction journal is invalid")
+    entries = payload.get("entries")
+    expected_targets = [target for _, target in PROJECTIONS]
+    if (
+        not isinstance(entries, list)
+        or [entry.get("target") for entry in entries if isinstance(entry, dict)]
+        != expected_targets
+    ):
+        raise ValueError("protected healthcheck transaction targets are invalid")
+    for index, entry in enumerate(entries):
+        expected_backup = f"backup-{index}.py"
+        if (
+            set(entry)
+            != {
+                "backup",
+                "backup_sha256",
+                "stage",
+                "target",
+                "target_mode",
+                "target_file_attributes",
+                "target_identity",
+            }
+            or entry["backup"] != expected_backup
+            or entry["stage"] != f"stage-{index}.py"
+            or not isinstance(entry["backup_sha256"], str)
+            or len(entry["backup_sha256"]) != 64
+            or not isinstance(entry["target_mode"], int)
+            or not isinstance(entry["target_file_attributes"], int)
+            or not isinstance(entry["target_identity"], list)
+            or len(entry["target_identity"]) != 3
+            or not all(isinstance(item, int) for item in entry["target_identity"])
+        ):
+            raise ValueError("protected healthcheck transaction entry is invalid")
+        backup = transaction / expected_backup
+        if not backup.is_file() or _is_link_or_reparse(backup):
+            if payload["state"] != "preparing":
+                raise ValueError(f"protected healthcheck transaction backup is missing: {expected_backup}")
+            continue
+        backup_bytes, _ = _logical_source(backup, f"healthcheck_recovery_{index}")
+        if hashlib.sha256(backup_bytes).hexdigest() != entry["backup_sha256"]:
+            raise ValueError(f"protected healthcheck transaction backup drift: {expected_backup}")
+    return transaction, payload
+
+
+def _cleanup_uncommitted_transaction(root: Path) -> list[str] | None:
+    transaction = _transaction_directory(root)
+    if not os.path.lexists(transaction) or _journal_path(transaction).exists():
+        return None
+    if _is_link_or_reparse(transaction) or not transaction.is_dir():
+        return ["uncommitted transaction path is not a direct directory"]
+    allowed = {"journal.json.tmp", *[f"backup-{index}.py" for index in range(len(PROJECTIONS))]}
+    try:
+        names = {path.name for path in transaction.iterdir()}
+    except OSError as exc:
+        return [f"uncommitted transaction inspection failed: {exc}"]
+    unexpected = sorted(names - allowed)
+    if unexpected:
+        return [f"uncommitted transaction has unexpected files: {unexpected}"]
+    ambiguous_backups = sorted(name for name in names if name.startswith("backup-"))
+    if ambiguous_backups:
+        return [
+            "uncommitted transaction has backups without a journal; "
+            f"manual recovery is required: {ambiguous_backups}"
+        ]
+    problems: list[str] = []
+    for name in sorted(names):
+        path = transaction / name
+        try:
+            if _is_link_or_reparse(path) or not path.is_file():
+                raise ValueError("entry is not a direct regular file")
+            path.unlink()
+        except (OSError, ValueError) as exc:
+            problems.append(f"uncommitted transaction cleanup failed: {name}: {exc}")
+    if problems:
+        return problems
+    try:
+        transaction.rmdir()
+    except OSError as exc:
+        problems.append(f"uncommitted transaction directory cleanup failed: {exc}")
+    return problems
+
+
+def _cleanup_transaction(transaction: Path, payload: dict[str, Any]) -> list[str]:
+    problems: list[str] = []
+    tombstone = transaction.with_name(
+        transaction.name + f".complete-{os.getpid()}-{secrets.token_hex(6)}"
+    )
+    try:
+        os.replace(transaction, tombstone)
+    except OSError as exc:
+        return [f"transaction completion rename failed: {exc}"]
+    entries = payload.get("entries", [])
+    for entry in entries:
+        for field in ("backup", "stage"):
+            try:
+                (tombstone / entry[field]).unlink(missing_ok=True)
+            except OSError as exc:
+                problems.append(
+                    f"transaction {field} cleanup failed: {entry[field]}: {exc}"
+                )
+    for name in ("journal.json.tmp", "journal.json"):
+        try:
+            (tombstone / name).unlink(missing_ok=True)
+        except OSError as exc:
+            problems.append(f"transaction journal cleanup failed: {name}: {exc}")
+    try:
+        tombstone.rmdir()
+    except OSError as exc:
+        problems.append(
+            f"completed transaction cleanup retained at {tombstone.name}: {exc}"
+        )
+    return problems
+
+
+def _restore_backup_in_place(
+    target: Path,
+    backup_bytes: bytes,
+    entry: dict[str, Any],
+) -> None:
+    path_observed = target.stat()
+    path_identity = [
+        int(path_observed.st_dev),
+        int(path_observed.st_ino),
+        int(path_observed.st_nlink),
+    ]
+    if os.name == "nt" and path_identity != entry["target_identity"]:
+        raise ValueError("protected target path identity changed before restore")
+    flags = os.O_WRONLY | getattr(os, "O_BINARY", 0)
+    descriptor = os.open(target, flags)
+    try:
+        observed = os.fstat(descriptor)
+        # On Windows CPython, path stat and handle fstat may expose the volume
+        # identifier through different st_dev representations. File index and
+        # link count remain comparable and prove that the opened handle is the
+        # same protected object checked immediately above.
+        if os.name == "nt" and (
+            int(observed.st_ino) != entry["target_identity"][1]
+            or int(observed.st_nlink) != entry["target_identity"][2]
+        ):
+            raise ValueError("protected target handle identity changed before restore")
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        written = 0
+        view = memoryview(backup_bytes)
+        while written < len(view):
+            count = os.write(descriptor, view[written:])
+            if count <= 0:
+                raise OSError("protected target restore made no write progress")
+            written += count
+        os.ftruncate(descriptor, len(backup_bytes))
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _recover_interrupted_transaction(root: Path) -> dict[str, Any]:
+    pending = _pending_transaction_directories(root)
+    if not pending:
+        return {"status": "PASS", "problems": [], "restored_targets": []}
+    problem = (
+        "an existing protected healthcheck transaction cannot be authenticated "
+        "for automatic recovery; manual recovery is required"
+    )
+    if any(_is_link_or_reparse(path) or not path.is_dir() for path in pending):
+        problem += ": transaction path is not a direct directory"
+    return {
+        "status": "FAIL",
+        "problems": [problem],
+        "restored_targets": [],
+    }
+
+
+def _restore_active_transaction(
+    root: Path,
+    rows: list[dict[str, Any]],
+    transaction: Path,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Restore only from target bytes captured by this live invocation."""
+
+    restored: list[str] = []
+    problems: list[str] = []
+    for row in rows:
+        target = _resolve_fixed_path(root, row["target_relative"])
+        entry = {
+            "target_identity": list(row["target_identity"]),
+        }
+        _restore_backup_in_place(target, row["target_bytes"], entry)
+        os.chmod(target, row["target_mode"])
+        observed_bytes, _ = _logical_source(
+            target,
+            f"healthcheck_live_rollback_{len(restored)}",
+        )
+        if observed_bytes != row["target_bytes"] or not _target_metadata_matches(
+            row, target
+        ):
+            raise ValueError(
+                "live transaction rollback verification failed: "
+                + row["target_relative"]
+            )
+        restored.append(row["target_relative"])
+    problems.extend(_cleanup_transaction(transaction, payload))
+    return {
+        "status": "PASS" if not problems else "FAIL",
+        "problems": problems,
+        "restored_targets": restored,
+    }
+
+
+def _synchronize_unlocked(
+    root: Path = ROOT,
+    *,
+    write: bool = False,
+) -> dict[str, Any]:
+    try:
+        root = _validated_root(root)
+    except (OSError, ValueError) as exc:
+        return {
+            "changed_targets": [],
+            "mapping_count": len(PROJECTIONS),
+            "mappings": [],
+            "mode": "write" if write else "check",
+            "problems": [str(exc)],
+            "status": "FAIL",
+            "write_methods": {},
+            "restored_targets": [],
+            "damaged_targets": [],
+        }
+    fixed_projections = PROJECTIONS
+    expected_targets = {target for _, target in fixed_projections}
+    if set(EXPECTED_PREVIOUS_SHA256) != expected_targets:
+        return {
+            "changed_targets": [],
+            "mapping_count": len(fixed_projections),
+            "mappings": [],
+            "mode": "write" if write else "check",
+            "problems": ["expected previous digest manifest does not match fixed targets"],
+            "status": "FAIL",
+            "write_methods": {},
+            "restored_targets": [],
+            "damaged_targets": [],
+        }
+    if any(
+        not values
+        or any(
+            len(value) != 64
+            or any(character not in "0123456789abcdef" for character in value)
+            for value in values
+        )
+        for values in EXPECTED_PREVIOUS_SHA256.values()
+    ):
+        return {
+            "changed_targets": [],
+            "mapping_count": len(fixed_projections),
+            "mappings": [],
+            "mode": "write" if write else "check",
+            "problems": ["expected previous digest manifest contains an invalid digest"],
+            "status": "FAIL",
+            "write_methods": {},
+            "restored_targets": [],
+            "damaged_targets": [],
+        }
+    rows, problems = _projection_rows(root, fixed_projections)
+    expected_count = len(fixed_projections)
+    changed: list[str] = []
+    write_methods: dict[str, str] = {}
+    restored: list[str] = []
+    damaged: list[str] = []
+    staged: list[tuple[dict[str, Any], Path]] = []
+    transaction: Path | None = None
+    transaction_payload: dict[str, Any] | None = None
+    recovery_failed = False
+    initial_target_bytes = {
+        row["target_relative"]: row["target_bytes"]
+        for row in rows
+    }
+    if len(rows) != expected_count and not problems:
+        problems.append("not every fixed projection was inspected")
+
+    for row in rows:
+        if row["in_sync"]:
+            continue
+        allowed = EXPECTED_PREVIOUS_SHA256.get(row["target_relative"], frozenset())
+        if row["target_sha256"] not in allowed:
+            problems.append(
+                "runtime projection has an unknown previous digest: "
+                f"{row['target_relative']}={row['target_sha256']}"
+            )
+
+    if write and not problems:
+        try:
+            transaction, transaction_payload = _prepare_transaction(root, rows)
+            for row, entry in zip(rows, transaction_payload["entries"], strict=True):
+                if not row["in_sync"]:
+                    staged.append(
+                        (
+                            row,
+                            _stage_transaction_projection(
+                                transaction,
+                                entry,
+                                row,
+                            ),
+                        )
+                    )
+            transaction_payload["state"] = "writing"
+            _write_journal(transaction, transaction_payload)
+            for row, temporary in staged:
+                source = _resolve_fixed_path(root, row["source_relative"])
+                target = _resolve_fixed_path(root, row["target_relative"])
+                if source != row["source"] or target != row["target"]:
+                    raise ValueError("fixed projection path changed during synchronization")
+                current_source_bytes, _ = _logical_source(
+                    source, f"wizard_sync_source_recheck_{len(changed)}"
+                )
+                if current_source_bytes != row["source_bytes"]:
+                    raise ValueError(f"source changed before replace: {row['source_relative']}")
+                current_target_bytes, _ = _logical_source(
+                    target, f"wizard_sync_target_recheck_{len(changed)}"
+                )
+                if current_target_bytes != row["target_bytes"]:
+                    raise ValueError(f"target changed before replace: {row['target_relative']}")
+                write_methods[row["target_relative"]] = _replace_staged(temporary, target)
+                changed.append(row["target_relative"])
+                materialized_bytes, _ = _logical_source(
+                    target,
+                    f"healthcheck_sync_materialized_{len(changed)}",
+                )
+                if materialized_bytes != row["source_bytes"]:
+                    raise ValueError(
+                        f"materialized target digest mismatch: {row['target_relative']}"
+                    )
+                if not _target_metadata_matches(row, target):
+                    raise ValueError(
+                        f"materialized target metadata drift: {row['target_relative']}"
+                    )
+            post_rows, post_problems = _projection_rows(root, fixed_projections)
+            post_drift = [
+                row["target_relative"] for row in post_rows if not row["in_sync"]
+            ]
+            if post_problems or len(post_rows) != expected_count or post_drift:
+                raise ValueError(
+                    "post-write verification failed: "
+                    + "; ".join(
+                        [
+                            *post_problems,
+                            *(
+                                ["runtime projection drift: " + ", ".join(post_drift)]
+                                if post_drift
+                                else []
+                            ),
+                        ]
+                    )
+                )
+            transaction_payload["state"] = "verified"
+            _write_journal(transaction, transaction_payload)
+            problems.extend(_cleanup_transaction(transaction, transaction_payload))
+        except (OSError, ValueError, SyntaxError) as exc:
+            problems.append(f"runtime projection write failed: {exc}")
+            try:
+                if transaction is None or transaction_payload is None:
+                    # Preparation can fail before any protected target is written.  Only
+                    # report a recovery problem when that failed preparation actually
+                    # left transaction state behind for a human to inspect.
+                    if os.path.lexists(_transaction_directory(root)):
+                        recovery_failed = True
+                        problems.append(
+                            "live transaction ownership was not established; "
+                            "manual recovery is required"
+                        )
+                else:
+                    recovered = _restore_active_transaction(
+                        root,
+                        rows,
+                        transaction,
+                        transaction_payload,
+                    )
+                    restored = list(recovered.get("restored_targets", []))
+                    problems.extend(recovered.get("problems", []))
+            except (OSError, RuntimeError, ValueError) as recovery_exc:
+                recovery_failed = True
+                problems.append(
+                    f"interrupted transaction cleanup failed: {recovery_exc}"
+                )
+        finally:
+            for _, temporary in staged:
+                cleanup_problem = _cleanup_staged(temporary)
+                if cleanup_problem:
+                    problems.append(cleanup_problem)
+        rows, post_problems = _projection_rows(root, fixed_projections)
+        problems.extend(post_problems)
+        changed = []
+        for target_relative, initial_bytes in initial_target_bytes.items():
+            try:
+                target = _resolve_fixed_path(root, target_relative)
+                target_changed = target.read_bytes() != initial_bytes
+            except (OSError, ValueError):
+                target_changed = True
+            if target_changed:
+                changed.append(target_relative)
+        if recovery_failed:
+            damaged = list(changed)
+
+    drift = [row["target_relative"] for row in rows if not row["in_sync"]]
+    if drift:
+        problems.append("runtime projection drift: " + ", ".join(drift))
+    status = "PASS" if not problems else "FAIL"
+    return {
+        "changed_targets": changed,
+        "mapping_count": expected_count,
+        "mappings": [
+            {
+                "in_sync": row["in_sync"],
+                "source": row["source_relative"],
+                "source_sha256": row["source_sha256"],
+                "target": row["target_relative"],
+                "target_sha256": row["target_sha256"],
+            }
+            for row in rows
+        ],
+        "mode": "write" if write else "check",
+        "problems": problems,
+        "status": status,
+        "write_methods": write_methods,
+        "restored_targets": restored,
+        "damaged_targets": damaged,
+    }
+
+
+def synchronize(
+    root: Path = ROOT,
+    *,
+    write: bool = False,
+) -> dict[str, Any]:
+    if not write:
+        try:
+            with protected_healthcheck_runtime_lock(root, exclusive=False):
+                root = _validated_root(root)
+                if _pending_transaction_directories(root):
+                    return {
+                        "changed_targets": [],
+                        "damaged_targets": [],
+                        "mapping_count": len(PROJECTIONS),
+                        "mappings": [],
+                        "mode": "check",
+                        "problems": [
+                            "protected healthcheck synchronization recovery is pending"
+                        ],
+                        "restored_targets": [],
+                        "status": "FAIL",
+                        "write_methods": {},
+                    }
+                return _synchronize_unlocked(root, write=False)
+        except (OSError, RuntimeError, ValueError) as exc:
+            return {
+                "changed_targets": [],
+                "damaged_targets": [],
+                "mapping_count": len(PROJECTIONS),
+                "mappings": [],
+                "mode": "check",
+                "problems": [str(exc)],
+                "restored_targets": [],
+                "status": "FAIL",
+                "write_methods": {},
+            }
+    try:
+        with protected_healthcheck_runtime_lock(root, exclusive=True):
+            root = _validated_root(root)
+            recovery = _recover_interrupted_transaction(root)
+            if recovery["status"] != "PASS":
+                return {
+                    "changed_targets": [],
+                    "damaged_targets": [],
+                    "mapping_count": len(PROJECTIONS),
+                    "mappings": [],
+                    "mode": "write",
+                    "problems": recovery["problems"],
+                    "restored_targets": recovery["restored_targets"],
+                    "status": "FAIL",
+                    "write_methods": {},
+                }
+            result = _synchronize_unlocked(root, write=True)
+            result["restored_targets"] = list(
+                dict.fromkeys(
+                    [
+                        *recovery["restored_targets"],
+                        *result.get("restored_targets", []),
+                    ]
+                )
+            )
+            return result
+    except (OSError, RuntimeError, ValueError) as exc:
+        return {
+            "changed_targets": [],
+            "damaged_targets": [],
+            "mapping_count": len(PROJECTIONS),
+            "mappings": [],
+            "mode": "write",
+            "problems": [str(exc)],
+            "restored_targets": [],
+            "status": "FAIL",
+            "write_methods": {},
+        }
+
+
+def assert_runtime_ready(root: Path = ROOT) -> None:
+    root = _validated_root(root)
+    if _pending_transaction_directories(root):
+        raise RuntimeError(
+            "protected healthcheck synchronization recovery is pending; "
+            "resolve the retained transaction manually before checking"
+        )
+    result = _synchronize_unlocked(root, write=False)
+    if result["status"] != "PASS":
+        raise RuntimeError(
+            "protected healthcheck runtime projections are not synchronized: "
+            + "; ".join(result["problems"])
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="verify without writing (default)")
+    mode.add_argument("--write", action="store_true", help="materialize the fixed runtime projections")
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    args = parser.parse_args()
+    result = synchronize(write=args.write)
+    if args.format == "json":
+        print(stable_json(result), end="")
+    else:
+        print(f"Protected healthcheck runtime sync: {result['status']} ({result['mode']})")
+        for mapping in result["mappings"]:
+            marker = "PASS" if mapping["in_sync"] else "DRIFT"
+            print(f"- {marker}: {mapping['source']} -> {mapping['target']}")
+        for problem in result["problems"]:
+            print(f"- {problem}")
+    return 0 if result["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

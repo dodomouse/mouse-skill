@@ -18,7 +18,7 @@
       "acceptance": ["bounded fix is verified"],
       "verification": ["test oracle passes"],
       "ownership": "recovery-owner",
-      "budget": {"max_iterations": 10},
+      "budget": {"max_files": 1},
       "resource_class": "write_candidate"
     }
   ]

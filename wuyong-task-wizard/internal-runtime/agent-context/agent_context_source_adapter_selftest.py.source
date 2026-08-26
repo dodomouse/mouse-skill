@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Deterministic regression tests for canonical Agent Context source ranking."""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from typing import Any
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT = SCRIPT_DIR.parents[2]
+ADAPTER = SCRIPT_DIR / "agent_context_source_adapter.py.source"
+ROUTE_SOURCE = ROOT / "scripts" / "wuyong_route_engine.py.source"
+
+
+def check(value: bool, message: str) -> None:
+    if not value:
+        raise AssertionError(message)
+
+
+def load_source(name: str, path: Path) -> Any:
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise RuntimeError(f"cannot load source: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    loader.exec_module(module)
+    return module
+
+
+def run_selftest() -> dict[str, Any]:
+    adapter = load_source("wuyong_agent_context_source_adapter_test", ADAPTER)
+    context = adapter._load_canonical_module()
+    score = lambda fields, terms: adapter._multi_signal_score(
+        context, fields, terms
+    )
+    cases: list[str] = []
+
+    single_exact = score(("payment",), ("payment", "timeout"))
+    multiple_signals = score(
+        ("payment service", "timeout policy"), ("payment", "timeout")
+    )
+    check(
+        multiple_signals > single_exact,
+        "one exact term outranked two independent matching signals",
+    )
+    cases.append("multi-signal-outranks-single-exact")
+
+    signal_examples = {
+        "touched:src/payment/service.py": "src/payment/service.py",
+        "symbol:PaymentService": "PaymentService",
+        "module:billing": "billing",
+        "route:checkout.confirm": "checkout.confirm",
+        "intent:recover timeout": "recover timeout",
+        "acceptance:returns retry result": "returns retry result",
+        "dependency:RetryPolicy": "RetryPolicy",
+    }
+    for selector, field in signal_examples.items():
+        weighted = score((field,), (selector,))
+        unweighted = score((field,), (field,))
+        check(weighted > unweighted, f"selector signal was not weighted: {selector}")
+    cases.append("selector-signal-weights")
+
+    rich_fields = tuple(signal_examples.values())
+    rich_score = score(rich_fields, tuple(signal_examples))
+    check(
+        rich_score > score(("PaymentService",), ("symbol:PaymentService",)),
+        "multiple task signals did not accumulate",
+    )
+    cases.append("touched-symbol-route-intent-acceptance-accumulate")
+
+    check(
+        context._context_lines.__globals__["_score"] is context._score,
+        "Business Map line ranking was rebound by the Code Map adapter",
+    )
+    check(
+        context._knowledge_candidates.__globals__["_score"] is context._score,
+        "Business Knowledge ranking was rebound by the Code Map adapter",
+    )
+    check(
+        context._code_candidates.__globals__["_score"] is not context._score,
+        "Code Map ranking did not receive its scoped score",
+    )
+    check(
+        context._score(("payment service", "timeout policy"), ("payment", "timeout"))
+        == 507,
+        "canonical shared score was globally replaced",
+    )
+    cases.append("non-code-map-ranking-preserved")
+
+    graph = {
+        "schema_version": "wuyong-graph-ir/v1",
+        "nodes": [
+            {"id": "single", "type": "symbol", "label": "payment"},
+            {
+                "id": "multi",
+                "type": "symbol",
+                "label": "payment service",
+                "locator": "timeout policy",
+            },
+            {"id": "neighbor", "type": "module", "label": "retry owner"},
+        ],
+        "edges": [
+            {
+                "id": "dependency",
+                "type": "depends_on",
+                "source_id": "multi",
+                "target_id": "neighbor",
+            }
+        ],
+    }
+    first_items, first_total = context._code_candidates(
+        graph, ("payment", "timeout")
+    )
+    second_items, second_total = context._code_candidates(
+        graph, ("payment", "timeout")
+    )
+    check(first_items == second_items and first_total == second_total, "ranking drifted")
+    check(first_items[0]["id"] == "multi", "multi-word node was not ranked first")
+    check(
+        {item["id"] for item in first_items} >= {"multi", "neighbor", "dependency"},
+        "dependency neighbor expansion regressed",
+    )
+    cases.append("deterministic-code-map-ranking-and-neighbor")
+
+    try:
+        adapter._load_canonical_module(expected_sha256="0" * 64)
+    except adapter.AdapterError:
+        pass
+    else:
+        raise AssertionError("canonical source digest drift did not fail closed")
+    cases.append("canonical-source-drift-fails-closed")
+
+    with tempfile.TemporaryDirectory(prefix="agent-context-ranked-zero-") as raw:
+        root = Path(raw)
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(ADAPTER),
+                "--project-root",
+                str(root),
+                "--task",
+                "fix payment timeout",
+                "--source",
+                "code-map",
+                "--max-tokens",
+                "500",
+                "--format",
+                "json",
+            ],
+            cwd=str(root),
+            text=True,
+            encoding="utf-8",
+            errors="strict",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            timeout=30,
+        )
+        check(completed.returncode == 0, completed.stderr)
+        value = json.loads(completed.stdout)
+        check(completed.stderr == "", "successful adapter wrote stderr")
+        check(value["context_status"] == "none", "missing map was not honest zero")
+        source = value["sources"][0]
+        check(source["status"] == "missing", "missing map status drifted")
+        check(
+            source["query"]
+            == {
+                "shown": 0,
+                "total": 0,
+                "truncated": False,
+                "truncation_reasons": [],
+                "zero_reason": "not_indexed",
+            },
+            "honest-zero query fields drifted",
+        )
+        check(not any(value["side_effects"].values()), "zero query reported side effects")
+        check(list(root.iterdir()) == [], "zero query wrote project files")
+    cases.append("honest-zero-preserved")
+
+    route = load_source("wuyong_route_agent_context_adapter_test", ROUTE_SOURCE)
+    result = route.decide_route(user_text="fix payment timeout in PaymentService")
+    plan = result.get("agent_context_plan", {})
+    expected_entrypoint = (
+        "wuyong-task-wizard/internal-runtime/agent-context/"
+        "agent_context_source_adapter.py.source"
+    )
+    check(plan.get("enabled") is True, "route did not enable Agent Context")
+    check(plan.get("entrypoint") == expected_entrypoint, "route bypassed source adapter")
+    check(plan.get("output") == "stdout-json", "stdout contract drifted")
+    check(plan.get("persistence") == "none", "persistence contract drifted")
+    check(
+        all(plan.get(field) is False for field in ("build", "refresh", "research", "network")),
+        "read-only route boundaries drifted",
+    )
+    cases.append("canonical-route-uses-adapter")
+
+    return {"status": "PASS", "case_count": len(cases), "cases": cases}
+
+
+if __name__ == "__main__":
+    print(json.dumps(run_selftest(), ensure_ascii=False, sort_keys=True))

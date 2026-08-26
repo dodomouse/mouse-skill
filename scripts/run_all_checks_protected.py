@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+import importlib.machinery
+import importlib.util
 import os
 from pathlib import Path
 import secrets
@@ -39,6 +41,20 @@ EFFECTIVE_PROTECTED_HEALTHCHECK = ROOT / "scripts" / "run_all_checks_effective_p
 PREFIX_STEM = "wuyong-tracked-pycache-"
 PYCACHE_LEAF = "pycache"
 INFRASTRUCTURE_ERROR = 2
+SYNC_SOURCE = ROOT / "scripts" / "sync_protected_healthcheck_runtime.py.source"
+
+
+def load_runtime_sync():
+    loader = importlib.machinery.SourceFileLoader(
+        "protected_healthcheck_launcher_sync",
+        str(SYNC_SOURCE),
+    )
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise RuntimeError(f"cannot load protected healthcheck runtime sync: {SYNC_SOURCE}")
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
 
 
 def _is_within(candidate: Path, root: Path) -> bool:
@@ -187,6 +203,11 @@ def protected_source_env(
 
     claim = _create_cache_claim(resolved_temp_root, _validated_nonce(nonce))
     env = dict(base_env)
+    for name in tuple(env):
+        if name.upper().startswith("PYTHON"):
+            del env[name]
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONPYCACHEPREFIX"] = str(claim.prefix)
     try:
@@ -223,7 +244,10 @@ def _run_program(
     ) as (env, _prefix):
         _validated_program(CANONICAL_HEALTHCHECK)
         target = _validated_program(program)
-        command = [sys.executable, str(target), *args]
+        # This child executes only repository-owned Python.  Ignore inherited
+        # PYTHON* startup settings and make UTF-8/no-bytecode behavior explicit
+        # in argv so a caller environment cannot change import or I/O semantics.
+        command = [sys.executable, "-E", "-X", "utf8", "-B", str(target), *args]
         completed = runner(command, cwd=ROOT, env=env, shell=False, check=False)
     return int(completed.returncode)
 
@@ -258,14 +282,17 @@ def run_effective(
 ) -> int:
     """Run the parity-checked effective protected plan used by the CLI."""
 
-    return _run_program(
-        EFFECTIVE_PROTECTED_HEALTHCHECK,
-        args,
-        base_env=base_env,
-        temp_root=temp_root,
-        nonce=nonce,
-        runner=runner,
-    )
+    runtime_sync = load_runtime_sync()
+    with runtime_sync.protected_healthcheck_runtime_lock(ROOT, exclusive=False):
+        runtime_sync.assert_runtime_ready(ROOT)
+        return _run_program(
+            EFFECTIVE_PROTECTED_HEALTHCHECK,
+            args,
+            base_env=base_env,
+            temp_root=temp_root,
+            nonce=nonce,
+            runner=runner,
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -112,12 +112,18 @@ def audit_public_skills(
     if not isinstance(rows, list):
         add_problem(problems, "wuyong-skill-versions.md", "skills must be a list")
         return 0
-    declared_count = registry.get("discoverable_skill_count")
+    declared_count = registry.get("installable_skill_count")
     if declared_count != EXPECTED_PUBLIC_SKILLS:
         add_problem(
             problems,
             "wuyong-skill-versions.md",
-            f"discoverable_skill_count must be {EXPECTED_PUBLIC_SKILLS}, got {declared_count!r}",
+            f"installable_skill_count must be {EXPECTED_PUBLIC_SKILLS}, got {declared_count!r}",
+        )
+    if registry.get("discoverable_skill_count") != declared_count:
+        add_problem(
+            problems,
+            "wuyong-skill-versions.md",
+            "legacy discoverable_skill_count compatibility alias must equal installable_skill_count",
         )
     if len(rows) != EXPECTED_PUBLIC_SKILLS:
         add_problem(
@@ -473,7 +479,11 @@ def optional_check_specs(args: argparse.Namespace) -> list[tuple[str, list[str],
         ("include_task_wizard_selftest", "task_wizard_selftest", ["scripts/run_task_wizard_selftest.py"]),
         ("include_task_context_selftest", "task_context_selftest", ["scripts/run_task_context_selftest.py"]),
         ("include_trigger_eval", "trigger_eval_selftest", ["scripts/run_trigger_eval_selftest.py"]),
-        ("include_routing_consistency", "routing_consistency_selftest", ["scripts/run_routing_consistency_selftest.py"]),
+        (
+            "include_routing_consistency",
+            "routing_consistency_selftest",
+            ["scripts/run_routing_consistency_selftest.py.source"],
+        ),
         ("include_consolidation", "gpt56_consolidation_selftest", ["scripts/run_gpt56_skill_consolidation_selftest.py"]),
     )
     for flag, key, argv in mapping:
@@ -484,8 +494,21 @@ def optional_check_specs(args: argparse.Namespace) -> list[tuple[str, list[str],
 
 def run_capability_checks(audit: dict[str, Any]) -> None:
     for key, argv in (
-        ("capability_validate", [sys.executable, "scripts/validate_skill_capabilities.py"]),
-        ("capability_registry", [sys.executable, "scripts/build_skill_capability_registry.py", "--check"]),
+        (
+            "capability_validate",
+            [
+                sys.executable,
+                "scripts/validate_skill_capabilities_source_adapter.py.source",
+            ],
+        ),
+        (
+            "capability_registry",
+            [
+                sys.executable,
+                "scripts/build_skill_capability_registry_source_adapter.py.source",
+                "--check",
+            ],
+        ),
     ):
         result = run_command(key, argv, timeout=180)
         record_check(audit, key, result, argv[1])
@@ -495,14 +518,14 @@ def run_all_checks_compat(audit: dict[str, Any]) -> None:
     scripts_dir = ROOT / "scripts"
     sys.path.insert(0, str(scripts_dir))
     try:
-        from run_all_checks_effective_protected import load_effective_runner
+        from run_all_checks_effective_protected import effective_runner_session
 
-        runner = load_effective_runner()
-        result = runner.run_checks(
-            include_install=False,
-            include_composite_audit=False,
-            mode="quick",
-        )
+        with effective_runner_session() as runner:
+            result = runner.run_checks(
+                include_install=False,
+                include_composite_audit=False,
+                mode="quick",
+            )
     except Exception as exc:  # noqa: BLE001 - the optional aggregate must be evidence-backed.
         result = {
             "status": "FAIL",

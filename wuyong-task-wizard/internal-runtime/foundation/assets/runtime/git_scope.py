@@ -22,9 +22,12 @@ import time
 from typing import Any, Iterator, Mapping
 import unicodedata
 import uuid
+import warnings
 
 
 SESSION_SCHEMA_VERSION = 5
+VERIFIED_COMPLETION_RECORD_SCHEMA = "wuyong-verified-scope-completion/v1"
+VERIFICATION_THEN_SCOPE_CLOSE_PROTOCOL = "verification_then_scope_close/v1"
 LOCK_TIMEOUT_SECONDS = 5.0
 DEFAULT_ACTIVE_WRITE_LEASE_SECONDS = 300
 MIN_ACTIVE_WRITE_LEASE_SECONDS = 1
@@ -51,6 +54,10 @@ VOLATILE_PARTS = {
 
 class GitScopeError(ValueError):
     """Raised when Git/session evidence cannot be safely interpreted."""
+
+
+class ScopeSessionUnavailableError(GitScopeError):
+    """Raised only when persisted Scope Session bytes cannot be read."""
 
 
 _ACTIVE_PROFILE: ContextVar[dict[str, Any] | None] = ContextVar(
@@ -214,6 +221,79 @@ def stable_json_bytes(value: Any) -> bytes:
 
 def sha256_value(value: Any) -> str:
     return hashlib.sha256(stable_json_bytes(value)).hexdigest()
+
+
+def _verified_completion_record(
+    material: Mapping[str, Any], *, closed_at: str
+) -> dict[str, str]:
+    required = {
+        "scope_session_id",
+        "scope_contract_sha256",
+        "repository_identity_sha256",
+        "task_kernel_sha256",
+        "final_task_diff_sha256",
+        "verification_context_sha256",
+        "gate_result_sha256",
+        "acceptance_result_sha256",
+        "preclose_receipt_sha256",
+    }
+    if set(material) != required:
+        raise GitScopeError("verified completion material fields are invalid")
+    record = {
+        "schema_version": VERIFIED_COMPLETION_RECORD_SCHEMA,
+        "completion_protocol": VERIFICATION_THEN_SCOPE_CLOSE_PROTOCOL,
+        **{key: str(material.get(key) or "").strip() for key in sorted(required)},
+        "closed_at": closed_at,
+    }
+    record["record_sha256"] = sha256_value(record)
+    _validate_verified_completion_record(record)
+    return record
+
+
+def _validate_verified_completion_record(record: Mapping[str, Any]) -> None:
+    required = {
+        "schema_version",
+        "completion_protocol",
+        "scope_session_id",
+        "scope_contract_sha256",
+        "repository_identity_sha256",
+        "task_kernel_sha256",
+        "final_task_diff_sha256",
+        "verification_context_sha256",
+        "gate_result_sha256",
+        "acceptance_result_sha256",
+        "preclose_receipt_sha256",
+        "closed_at",
+        "record_sha256",
+    }
+    if set(record) != required:
+        raise GitScopeError("verified completion record fields are invalid")
+    if record.get("schema_version") != VERIFIED_COMPLETION_RECORD_SCHEMA:
+        raise GitScopeError("verified completion record schema is invalid")
+    if record.get("completion_protocol") != VERIFICATION_THEN_SCOPE_CLOSE_PROTOCOL:
+        raise GitScopeError("verified completion protocol is invalid")
+    if not re.fullmatch(r"[0-9a-f]{32}", str(record.get("scope_session_id") or "")):
+        raise GitScopeError("verified completion Scope session is invalid")
+    for field in (
+        "scope_contract_sha256",
+        "repository_identity_sha256",
+        "final_task_diff_sha256",
+        "verification_context_sha256",
+        "gate_result_sha256",
+        "acceptance_result_sha256",
+        "preclose_receipt_sha256",
+        "record_sha256",
+    ):
+        if not re.fullmatch(r"[0-9a-f]{64}", str(record.get(field) or "")):
+            raise GitScopeError(f"verified completion {field} is invalid")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", str(record.get("task_kernel_sha256") or "")):
+        raise GitScopeError("verified completion task kernel is invalid")
+    if _parse_utc(record.get("closed_at")) is None:
+        raise GitScopeError("verified completion timestamp is invalid")
+    material = dict(record)
+    digest = str(material.pop("record_sha256"))
+    if digest != sha256_value(material):
+        raise GitScopeError("verified completion record digest mismatch")
 
 
 def _profile_git_process(args: list[str]) -> None:
@@ -1137,9 +1217,31 @@ def _validate_session_invariants(
         payload.get("active_write_leases"), list
     ):
         raise GitScopeError("scope active write state is invalid")
+    completion_record = payload.get("verified_completion_record") or {}
+    if not isinstance(completion_record, Mapping):
+        raise GitScopeError("verified completion record is invalid")
+    if completion_record:
+        if payload.get("status") != "closed":
+            raise GitScopeError("active Scope session cannot have verified completion")
+        if semantics_version != 4:
+            raise GitScopeError("legacy Scope session cannot have verified completion")
+        _validate_verified_completion_record(completion_record)
+        if completion_record.get("scope_session_id") != session_id:
+            raise GitScopeError("verified completion Scope session mismatch")
+        if completion_record.get("scope_contract_sha256") != payload.get(
+            "scope_contract_sha256"
+        ):
+            raise GitScopeError("verified completion Scope contract mismatch")
+        if completion_record.get("repository_identity_sha256") != identity:
+            raise GitScopeError("verified completion repository mismatch")
+        if completion_record.get("task_kernel_sha256") != kernel.get("kernel_sha256"):
+            raise GitScopeError("verified completion task kernel mismatch")
+        if completion_record.get("closed_at") != payload.get("closed_at"):
+            raise GitScopeError("verified completion close timestamp mismatch")
     result = dict(payload)
     result["repository_root"] = str(repository)
     result["repository_identity_sha256"] = identity
+    result["verified_completion_record"] = dict(completion_record)
     return result
 
 
@@ -1257,6 +1359,7 @@ def _migrate_legacy_scope_session(
         "runtime_bindings": {},
         "active_write_paths": [],
         "active_write_leases": [],
+        "verified_completion_record": {},
         "created_at": created_at,
         "updated_at": created_at,
     }
@@ -1313,9 +1416,13 @@ def load_scope_session(
 ) -> dict[str, Any]:
     path = _session_path(session_id, root)
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise GitScopeError(f"scope session unavailable: {exc}") from exc
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ScopeSessionUnavailableError(f"scope session unavailable: {exc}") from exc
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise GitScopeError(f"scope session JSON is invalid: {exc}") from exc
     if not isinstance(payload, dict):
         raise GitScopeError("scope session identity mismatch")
     integrity = payload.get("session_integrity_sha256")
@@ -1390,6 +1497,7 @@ def create_scope_session(
         "runtime_bindings": dict(runtime_bindings or {}),
         "active_write_paths": [],
         "active_write_leases": [],
+        "verified_completion_record": {},
         "created_at": _now(),
         "updated_at": _now(),
     }
@@ -1453,7 +1561,85 @@ def update_scope_session(
         _atomic_write_session(path, candidate)
 
 
-def close_scope_session(session: dict[str, Any], root: Path | None = None) -> None:
+def close_scope_session(
+    session: dict[str, Any],
+    root: Path | None = None,
+) -> dict[str, Any]:
+    """Compatibility API returning only the canonical closed Session.
+
+    New administrative callers should use ``close_scope_session_result`` so a
+    post-close derived-index warning remains machine-readable.  This adapter
+    preserves the historical persisted-mapping return contract and emits any
+    cleanup warning rather than turning an already persisted close into an
+    exception.
+    """
+
+    result = close_scope_session_result(session, root)
+    for warning in result["cleanup"]["warnings"]:
+        warnings.warn(
+            f"{warning['code']}: {warning['message']}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return result["scope_session"]
+
+
+def close_scope_session_result(
+    session: dict[str, Any],
+    root: Path | None = None,
+) -> dict[str, Any]:
+    """Return an administrative close plus structured cleanup diagnostics.
+
+    The canonical Session is closed before the derived active-write index is
+    cleaned.  Return that already-validated persisted projection even when a
+    corrupt peer makes the derived-index cleanup unavailable; the structured
+    warning keeps the close observable without inventing a completion fact.
+    """
+
+    persisted, cleanup_warnings = _close_scope_session(
+        session,
+        root,
+        verified_completion_material=None,
+        tolerate_post_close_cleanup_failure=True,
+    )
+    return {
+        "scope_session": persisted,
+        "task_completion_claimed": False,
+        "cleanup": {
+            "status": "warning" if cleanup_warnings else "complete",
+            "warnings": [
+                {
+                    "code": "active_write_index_cleanup_failed",
+                    "message": warning,
+                }
+                for warning in cleanup_warnings
+            ],
+        },
+    }
+
+
+def _close_scope_session_with_verified_completion(
+    session: dict[str, Any],
+    root: Path | None,
+    verified_completion_material: Mapping[str, Any],
+) -> tuple[dict[str, Any], list[str]]:
+    """Private completion path; callers cannot serialize its pre-close authority."""
+
+    return _close_scope_session(
+        session,
+        root,
+        verified_completion_material=verified_completion_material,
+        tolerate_post_close_cleanup_failure=True,
+    )
+
+
+def _close_scope_session(
+    session: dict[str, Any],
+    root: Path | None,
+    *,
+    verified_completion_material: Mapping[str, Any] | None,
+    tolerate_post_close_cleanup_failure: bool,
+) -> tuple[dict[str, Any], list[str]]:
     session_id = str(session.get("scope_session_id") or "")
     path = _session_path(session_id, root)
     expected = session.get("session_integrity_sha256")
@@ -1466,6 +1652,15 @@ def close_scope_session(session: dict[str, Any], root: Path | None = None) -> No
             current = load_scope_session(session_id, root)
             if expected != current.get("session_integrity_sha256"):
                 raise GitScopeError("scope session concurrent close detected")
+            if verified_completion_material is not None:
+                close_diff = calculate_actual_diff(current)
+                expected_diff = str(
+                    verified_completion_material.get("final_task_diff_sha256") or ""
+                )
+                if not expected_diff or close_diff.get("task_diff_sha256") != expected_diff:
+                    raise GitScopeError(
+                        "verified completion final diff changed before atomic close"
+                    )
             # The canonical Session is the close operation's linearization
             # point.  Persist it first: if index cleanup then fails, validators
             # safely discard the stale index entry after observing `closed`.
@@ -1474,20 +1669,38 @@ def close_scope_session(session: dict[str, Any], root: Path | None = None) -> No
             current["status"] = "closed"
             current["closed_at"] = _now()
             current["updated_at"] = current["closed_at"]
-            _atomic_write_session(path, _with_integrity(current))
-            index_path = _active_write_index_path(repository_id, root)
-            index = _load_or_rebuild_active_write_index(
-                index_path, repository_id, root, now=_utc_now()
-            )
-            index["leases"] = [
-                lease
-                for lease in _validated_index_leases(
-                    index, root, repository_id, now=_utc_now()
+            current["verified_completion_record"] = (
+                _verified_completion_record(
+                    verified_completion_material,
+                    closed_at=current["closed_at"],
                 )
-                if lease.get("scope_session_id") != session_id
-            ]
-            index["updated_at"] = _now()
-            _write_active_write_index(index_path, index)
+                if verified_completion_material is not None
+                else {}
+            )
+            persisted = _with_integrity(current)
+            _validate_session_invariants(persisted, session_id)
+            _atomic_write_session(path, persisted)
+            index_path = _active_write_index_path(repository_id, root)
+            try:
+                index = _load_or_rebuild_active_write_index(
+                    index_path, repository_id, root, now=_utc_now()
+                )
+                index["leases"] = [
+                    lease
+                    for lease in _validated_index_leases(
+                        index, root, repository_id, now=_utc_now()
+                    )
+                    if lease.get("scope_session_id") != session_id
+                ]
+                index["updated_at"] = _now()
+                _write_active_write_index(index_path, index)
+            except (OSError, GitScopeError) as exc:
+                if not tolerate_post_close_cleanup_failure:
+                    raise
+                return persisted, [
+                    "active write index cleanup failed after atomic close: " + str(exc)
+                ]
+            return persisted, []
 
 
 def _write_path_key(path: str, *, case_sensitive: bool) -> str:

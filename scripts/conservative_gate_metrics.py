@@ -17,7 +17,12 @@ from typing import Iterable
 ROOT = Path(__file__).resolve().parent.parent
 AUDIT_BEFORE = ROOT / "reports" / "conservative-gate-removal" / "audit-before.json"
 EXCLUDED_PREFIXES = (
+    ".business-map/",
+    ".code-map/",
+    "business-knowledge/",
     "codexmgr/",
+    "codex_artifact/",
+    "codex_context/",
     "external-projects/",
     "output/",
     "reports/",
@@ -209,6 +214,7 @@ def _run_git(arguments: list[str], *, text: bool = False) -> bytes | str:
 
 def _active_path(path: str) -> bool:
     normalized = path.replace("\\", "/")
+    normalized_lower = normalized.lower()
     name = normalized.rsplit("/", 1)[-1].lower()
     logical_name = name[: -len(".source")] if name.endswith(".source") else name
     stem = logical_name[: -len(".py")] if logical_name.endswith(".py") else logical_name
@@ -224,7 +230,7 @@ def _active_path(path: str) -> bool:
     )
     return (
         normalized not in EXCLUDED_FILES
-        and not normalized.startswith(EXCLUDED_PREFIXES)
+        and not normalized_lower.startswith(EXCLUDED_PREFIXES)
         and not test_directory
         and not test_named_file
         and normalized != "scripts/conservative_gate_metrics.py"

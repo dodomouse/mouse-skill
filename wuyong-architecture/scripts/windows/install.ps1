@@ -34,7 +34,7 @@ if ($scope -eq "repo") {
 }
 $destRoot = if ($scope -eq "codex-home") { Codex-Home-Skills-Root } else { User-Skills-Root }
 $destDir = Join-Path $destRoot $skillName
-New-Item -ItemType Directory -Path $destRoot -Force | Out-Null
+[System.IO.Directory]::CreateDirectory($destRoot) | Out-Null
 $sourceResolved = (Resolve-Path -LiteralPath $skillDir).Path
 if (Test-Path -LiteralPath $destDir) {
   $existingResolved = (Resolve-Path -LiteralPath $destDir).Path
@@ -43,11 +43,21 @@ if (Test-Path -LiteralPath $destDir) {
 }
 if ($mode -eq "copy") {
   Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse
+  $installKind = "copy"
 } else {
-  try { New-Item -ItemType SymbolicLink -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null }
+  try {
+    New-Item -ItemType SymbolicLink -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
+    $installKind = "symlink"
+  }
   catch {
-    try { New-Item -ItemType Junction -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null }
-    catch { Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse }
+    try {
+      New-Item -ItemType Junction -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
+      $installKind = "junction"
+    }
+    catch {
+      Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse
+      $installKind = "copy-fallback"
+    }
   }
 }
-Write-Host "Installed $skillName at: $destDir"
+Write-Host "Installed $skillName to: $destDir ($installKind, scope=$scope)"

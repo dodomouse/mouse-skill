@@ -20,6 +20,16 @@ RUNTIME = (
     / "runtime"
 )
 NAMES = ("scope_guard.py", "git_scope.py")
+EXTRA_PROJECTIONS = (
+    (
+        ROOT / "test" / "test_wizard_scope_lock.py.source",
+        (ROOT / "test" / "test_wizard_scope_lock.py",),
+    ),
+    (
+        ROOT / "scripts" / "sync_scope_guard_runtime.py.source",
+        (ROOT / "scripts" / "sync_scope_guard_runtime.py",),
+    ),
+)
 
 
 def digest(path: Path) -> str:
@@ -47,6 +57,20 @@ def main() -> int:
             for target in targets:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, target)
+    for source, targets in EXTRA_PROJECTIONS:
+        if not source.is_file():
+            problems.append(f"source of truth missing: {source.relative_to(ROOT)}")
+            continue
+        if args.check:
+            for target in targets:
+                if not target.is_file():
+                    problems.append(f"runtime copy missing: {target.relative_to(ROOT)}")
+                elif digest(source) != digest(target):
+                    problems.append(f"runtime copy hash mismatch: {target.relative_to(ROOT)}")
+        else:
+            for target in targets:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
     if problems:
         print("Scope Drift runtime sync: FAIL")
         for problem in problems:
@@ -55,6 +79,7 @@ def main() -> int:
     print(f"Scope Drift runtime sync: {'PASS' if args.check else 'UPDATED'}")
     for name in NAMES:
         print(f"- {name}: {digest(CANONICAL / f'{name}.source')}")
+    print("- Scope tests and sync runtime: synchronized")
     return 0
 
 

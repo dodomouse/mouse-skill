@@ -123,8 +123,8 @@ bash wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.
 python3 scripts/run_chrome_access_selftest.py
 python3 scripts/validate_skills.py
 python3 scripts/wuyong_skill_versions.py verify
-python3 scripts/validate_skill_capabilities.py
-python3 scripts/build_skill_capability_registry.py --check
+python3 scripts/validate_skill_capabilities_source_adapter.py.source
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 ```
 
 真实 Chrome E2E 只在 `CHROME_ACCESS_E2E=1` 且用户提供 `CHROME_ACCESS_E2E_URL` 时运行；未设置时必须报告 skipped，不能写 pass。

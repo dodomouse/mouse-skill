@@ -99,6 +99,8 @@ class FoundationAssignmentProtocolTest(unittest.TestCase):
                 "'scope': 'src', 'role': 'worker', 'status': 'done',",
                 "'one_line_result': 'done', 'findings': [],",
                 "'evidence_links': ['artifact://evidence/one.json']}",
+                "sys.stdout.buffer.write('代理协议输出'.encode('utf-8'))",
+                "sys.stderr.buffer.write(b'\\xff')",
                 "Path(sys.argv[1]).write_text(json.dumps(payload), encoding='utf-8')",
             ]) + "\n",
             encoding="utf-8",
@@ -133,6 +135,9 @@ class FoundationAssignmentProtocolTest(unittest.TestCase):
         self.assertFalse(executed["verified_completion"])
         log = Path(str(executed["agent_driver_log"]))
         self.assertEqual(log.parent.name, "host-agent-adapter")
+        log_payload = json.loads(log.read_text(encoding="utf-8"))
+        self.assertIn("代理协议输出", log_payload["stdout_tail"])
+        self.assertIn("\ufffd", log_payload["stderr_tail"])
 
     def test_shell_metacharacters_are_rejected(self) -> None:
         command = auto_agent_driver.safe_command(

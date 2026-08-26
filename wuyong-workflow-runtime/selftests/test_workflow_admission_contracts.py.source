@@ -222,7 +222,7 @@ class WorkflowAdmissionContractTests(unittest.TestCase):
             route_path.write_text(json.dumps(route_packet()), encoding="utf-8")
             proc = subprocess.run(
                 [
-                    sys.executable, str(BRIDGE_PATH), "--format", "json", "admit-route",
+                    sys.executable, "-X", "utf8", str(BRIDGE_PATH), "--format", "json", "admit-route",
                     "--admission-contract", str(admission_path),
                     "--intent", str(intent_path),
                     "--route-packet", str(route_path),
@@ -231,6 +231,7 @@ class WorkflowAdmissionContractTests(unittest.TestCase):
                     "--task-id", "task-secure",
                 ],
                 cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                encoding="utf-8", errors="strict",
                 check=False,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -285,8 +286,9 @@ class WorkflowAdmissionContractTests(unittest.TestCase):
         ):
             self.assertNotIn(retired, schema_text)
         help_result = subprocess.run(
-            [sys.executable, str(BRIDGE_PATH), "--help"],
+            [sys.executable, "-X", "utf8", str(BRIDGE_PATH), "--help"],
             cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding="utf-8", errors="strict",
             check=False,
         )
         self.assertEqual(help_result.returncode, 0)

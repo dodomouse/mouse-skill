@@ -3,17 +3,24 @@
 
 from __future__ import annotations
 
+import hashlib
+import importlib.machinery
+import importlib.util
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from wuyong_skill_sets import DISCOVERABLE_SKILLS
+from wuyong_skill_sets import DISCOVERABLE_SKILLS as PUBLIC_INSTALLABLE_SKILLS
 
 
 ROOT = Path(__file__).resolve().parent.parent
+ARCHIFY_INSTALLER_SOURCE = (
+    ROOT / "wuyong-task-wizard" / "scripts" / "install_archify_companion.py.source"
+)
 CWD_MODULE_ANALYSIS_CACHE = (
     ROOT / "Microsoft" / "Windows" / "PowerShell" / "ModuleAnalysisCache"
 )
@@ -36,12 +43,33 @@ def assert_true(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def load_archify_installer_source() -> object:
+    name = "archify_installer_safenet_selftest"
+    loader = importlib.machinery.SourceFileLoader(name, str(ARCHIFY_INSTALLER_SOURCE))
+    spec = importlib.util.spec_from_loader(name, loader)
+    if spec is None:
+        raise RuntimeError("cannot load Archify installer source")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    loader.exec_module(module)
+    return module
+
+
+def simulated_windows_rename_error(winerror: int) -> PermissionError:
+    error = PermissionError(13, "simulated Windows rename failure")
+    error.winerror = winerror  # type: ignore[attr-defined]
+    return error
+
+
 def child_installers() -> list[Path]:
-    return sorted(ROOT / name / "scripts" / "windows" / "install.ps1" for name in DISCOVERABLE_SKILLS)
+    return sorted(
+        ROOT / name / "scripts" / "windows" / "install.ps1"
+        for name in PUBLIC_INSTALLABLE_SKILLS
+    )
 
 
 def repo_skill_count() -> int:
-    return len(DISCOVERABLE_SKILLS)
+    return len(PUBLIC_INSTALLABLE_SKILLS)
 
 
 def powershell_executable() -> str | None:
@@ -93,6 +121,28 @@ def prepend_python_fallback_shims(env: dict[str, str], tmpdir: Path) -> Path:
     (shim_dir / "python3.cmd").write_text(
         (
             f'@echo off\r\necho python3>>"{log_path}"\r\n'
+            f'"{sys.executable}" %*\r\nexit /b %ERRORLEVEL%\r\n'
+        ),
+        encoding="utf-8",
+    )
+    env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
+    return log_path
+
+
+def prepend_sync_failure_shims(env: dict[str, str], tmpdir: Path) -> Path:
+    shim_dir = tmpdir / "sync-failure-shims"
+    shim_dir.mkdir(parents=True)
+    log_path = shim_dir / "calls.log"
+    (shim_dir / "py.cmd").write_text(
+        f'@echo off\r\necho py %*>>"{log_path}"\r\nexit /b 7\r\n',
+        encoding="utf-8",
+    )
+    (shim_dir / "python3.cmd").write_text(
+        (
+            f'@echo off\r\necho python3 %*>>"{log_path}"\r\n'
+            'echo %* | %SystemRoot%\\System32\\findstr.exe '
+            '/C:"sync_wizard_routing_runtime.py.source" >nul\r\n'
+            'if not errorlevel 1 exit /b 79\r\n'
             f'"{sys.executable}" %*\r\nexit /b %ERRORLEVEL%\r\n'
         ),
         encoding="utf-8",
@@ -358,7 +408,10 @@ def case_root_installer_link_installs_all_skills_as_links(powershell: str) -> No
         )
         wizard = explicit_user / "wuyong-task-wizard"
         assert_true((wizard / "internal-modules" / "registry.json").is_file(), "root link install must expose wizard internal modules")
-        reported = {name: installed_kind(result.stdout, name) for name in DISCOVERABLE_SKILLS}
+        reported = {
+            name: installed_kind(result.stdout, name)
+            for name in PUBLIC_INSTALLABLE_SKILLS
+        }
         assert_true(
             all(kind in {"symlink", "junction"} for kind in reported.values()),
             f"root link install must report links for every skill, got {reported!r}",
@@ -386,10 +439,793 @@ def case_root_installer_link_fallback_copies_all_skills(powershell: str) -> None
             all(not path.is_symlink() and not is_junction(path) for path in installed),
             "root installer link fallback must create real directories",
         )
-        reported = {name: installed_kind(result.stdout, name) for name in DISCOVERABLE_SKILLS}
+        reported = {
+            name: installed_kind(result.stdout, name)
+            for name in PUBLIC_INSTALLABLE_SKILLS
+        }
         assert_true(
             all(kind == "copy-fallback" for kind in reported.values()),
             f"root installer link fallback must report copy-fallback for every skill, got {reported!r}",
+        )
+
+
+def case_archify_safenet_filesystem_adapters() -> None:
+    installer = load_archify_installer_source()
+    assert_true(
+        installer.WINDOWS_RETRYABLE_RENAME_ERRORS == {5, 32, 33},
+        "Windows rename retry set must stay limited to delete/share/lock conflicts",
+    )
+
+    with tempfile.TemporaryDirectory(prefix="archify-rename-retry-") as directory:
+        root = Path(directory)
+        source = root / "stage"
+        destination = root / "archify"
+        source.mkdir()
+        attempts: list[int] = []
+        delays: list[float] = []
+
+        def transient(current: Path, target: Path) -> object:
+            attempts.append(len(attempts) + 1)
+            if len(attempts) < 3:
+                raise simulated_windows_rename_error((5, 32)[len(attempts) - 1])
+            return current.rename(target)
+
+        identity = installer._rename_managed_directory(
+            source,
+            destination,
+            rename_operation=transient,
+            sleep_operation=delays.append,
+        )
+        installer._assert_managed_directory_rename_result(
+            source,
+            destination,
+            identity,
+        )
+        assert_true(attempts == [1, 2, 3], f"unexpected retry attempts: {attempts}")
+        assert_true(
+            delays == list(installer.WINDOWS_DIRECTORY_RENAME_DELAYS[:2]),
+            f"unexpected retry delays: {delays}",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="archify-rename-exhausted-") as directory:
+        root = Path(directory)
+        source = root / "stage"
+        destination = root / "archify"
+        source.mkdir()
+        attempts = []
+
+        def permanent(_current: Path, _target: Path) -> object:
+            attempts.append(len(attempts) + 1)
+            raise simulated_windows_rename_error(33)
+
+        try:
+            installer._rename_managed_directory(
+                source,
+                destination,
+                rename_operation=permanent,
+                sleep_operation=lambda _delay: None,
+            )
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("persistent sharing violation did not exhaust the retry budget")
+        assert_true(
+            len(attempts) == len(installer.WINDOWS_DIRECTORY_RENAME_DELAYS) + 1,
+            f"persistent failure used an unexpected attempt count: {attempts}",
+        )
+        assert_true(source.is_dir() and not destination.exists(), "failed retry changed paths")
+
+    with tempfile.TemporaryDirectory(prefix="archify-rename-target-race-") as directory:
+        root = Path(directory)
+        source = root / "stage"
+        destination = root / "archify"
+        source.mkdir()
+        calls = 0
+
+        def target_appears(_current: Path, target: Path) -> object:
+            nonlocal calls
+            calls += 1
+            target.mkdir()
+            raise simulated_windows_rename_error(5)
+
+        try:
+            installer._rename_managed_directory(
+                source,
+                destination,
+                rename_operation=target_appears,
+                sleep_operation=lambda _delay: None,
+            )
+        except installer.InstallError:
+            pass
+        else:
+            raise AssertionError("rename retry did not block a newly appeared destination")
+        assert_true(calls == 1, "destination race was retried")
+        assert_true(
+            source.is_dir() and destination.is_dir(),
+            "destination race handling changed either participant",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="archify-rename-identity-race-") as directory:
+        root = Path(directory)
+        source = root / "stage"
+        destination = root / "archify"
+        displaced = root / "displaced"
+        source.mkdir()
+        calls = 0
+
+        def source_replaced(current: Path, _target: Path) -> object:
+            nonlocal calls
+            calls += 1
+            current.rename(displaced)
+            current.mkdir()
+            raise simulated_windows_rename_error(5)
+
+        try:
+            installer._rename_managed_directory(
+                source,
+                destination,
+                rename_operation=source_replaced,
+                sleep_operation=lambda _delay: None,
+            )
+        except installer.InstallError:
+            pass
+        else:
+            raise AssertionError("rename retry accepted a replaced staging directory")
+        assert_true(calls == 1, "staging identity race was retried")
+        assert_true(
+            source.is_dir() and displaced.is_dir(),
+            "staging identity race handling removed a participant",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="archify-rename-other-error-") as directory:
+        root = Path(directory)
+        source = root / "stage"
+        destination = root / "archify"
+        source.mkdir()
+        calls = 0
+
+        def non_retryable(_current: Path, _target: Path) -> object:
+            nonlocal calls
+            calls += 1
+            raise simulated_windows_rename_error(183)
+
+        try:
+            installer._rename_managed_directory(
+                source,
+                destination,
+                rename_operation=non_retryable,
+                sleep_operation=lambda _delay: None,
+            )
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("non-retryable rename failure was retried or swallowed")
+        assert_true(calls == 1, "non-retryable rename failure used multiple attempts")
+
+    with tempfile.TemporaryDirectory(prefix="archify-readonly-cleanup-") as directory:
+        root = Path(directory)
+        managed = root / "managed"
+        managed.mkdir()
+        readonly = managed / "readonly.txt"
+        readonly.write_text("readonly", encoding="utf-8")
+        os.chmod(readonly, stat.S_IREAD)
+        installer._remove_path(managed)
+        assert_true(not managed.exists(), "managed read-only tree was not removed")
+
+    with tempfile.TemporaryDirectory(prefix="archify-nested-link-cleanup-") as directory:
+        root = Path(directory)
+        managed = root / "managed"
+        nested = managed / "nested-link"
+        managed.mkdir()
+        nested.write_text("fixture", encoding="utf-8")
+        original_rmtree = installer.shutil.rmtree
+        original_is_reparse = installer._is_reparse_point
+        original_chmod = installer.os.chmod
+        chmod_calls: list[str] = []
+        retry_calls: list[str] = []
+        permission_error = PermissionError(13, "simulated nested reparse denial")
+
+        def trigger_nested_error(_path: Path, *, onerror: object) -> None:
+            def retry(current: str) -> None:
+                retry_calls.append(current)
+
+            onerror(retry, str(nested), (PermissionError, permission_error, None))
+
+        installer.shutil.rmtree = trigger_nested_error
+        installer._is_reparse_point = lambda path: Path(path) == nested
+        installer.os.chmod = lambda path, _mode: chmod_calls.append(str(path))
+        try:
+            try:
+                installer._remove_path(managed)
+            except PermissionError as error:
+                assert_true(error is permission_error, "nested reparse error identity changed")
+            else:
+                raise AssertionError("nested reparse cleanup did not fail closed")
+        finally:
+            installer.shutil.rmtree = original_rmtree
+            installer._is_reparse_point = original_is_reparse
+            installer.os.chmod = original_chmod
+        assert_true(not chmod_calls, "nested reparse cleanup changed path attributes")
+        assert_true(not retry_calls, "nested reparse cleanup retried a deleting operation")
+        assert_true(managed.is_dir(), "nested reparse cleanup changed the managed root")
+
+    with tempfile.TemporaryDirectory(prefix="archify-copy-mode-") as directory:
+        root = Path(directory)
+        source = root / "source"
+        destination = root / "destination"
+        source.mkdir()
+        source_file = source / "payload.txt"
+        payload = b"payload"
+        source_file.write_bytes(payload)
+        os.chmod(source_file, stat.S_IREAD)
+        digest = hashlib.sha1(
+            f"blob {len(payload)}\0".encode("ascii") + payload,
+            usedforsecurity=False,
+        ).hexdigest()
+        manifest = {
+            "snapshot": {
+                "files": [
+                    {
+                        "path": "payload.txt",
+                        "mode": "100644",
+                        "sha1": digest,
+                        "bytes": len(payload),
+                    }
+                ]
+            }
+        }
+        original_verify = installer.verify_tree
+        installer.verify_tree = lambda _root, _manifest: {}
+        try:
+            installer._copy_manifest_tree(source, destination, manifest)
+        finally:
+            installer.verify_tree = original_verify
+            os.chmod(source_file, stat.S_IWRITE | stat.S_IREAD)
+        readonly_flag = getattr(stat, "FILE_ATTRIBUTE_READONLY", 1)
+        attributes = int(getattr((destination / "payload.txt").stat(), "st_file_attributes", 0))
+        assert_true(
+            not attributes & readonly_flag,
+            "managed copy inherited the Windows read-only attribute",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="archify-manifest-identity-race-") as directory:
+        root = Path(directory)
+        staging_manifest = root / "staging.json"
+        destination_manifest = root / "archify.upstream.json"
+        displaced_manifest = root / "published-original.json"
+        payload = b'{"fixture":true}\n'
+        staging_manifest.write_bytes(payload)
+        original_path_identity = installer._path_identity
+        injected = False
+
+        def replace_published_manifest(current: Path) -> tuple[int, int, int, int]:
+            nonlocal injected
+            if current == destination_manifest and current.exists() and not injected:
+                destination_manifest.rename(displaced_manifest)
+                destination_manifest.write_bytes(payload)
+                injected = True
+            return original_path_identity(current)
+
+        installer._path_identity = replace_published_manifest
+        try:
+            try:
+                installer._publish_manifest_without_overwrite(
+                    staging_manifest,
+                    destination_manifest,
+                    payload,
+                )
+            except installer.InstallError as error:
+                message = str(error)
+            else:
+                raise AssertionError("same-byte manifest occupant was accepted")
+        finally:
+            installer._path_identity = original_path_identity
+        assert_true(injected, "post-publish manifest race was not injected")
+        assert_true(
+            "identity changed during publish" in message,
+            f"post-publish manifest race reported the wrong failure: {message}",
+        )
+        assert_true(
+            destination_manifest.read_bytes() == payload
+            and displaced_manifest.read_bytes() == payload,
+            "post-publish manifest race changed either participant",
+        )
+
+    for link_case in ("identity", "indirect-manifest", "manifest-occupant"):
+        with tempfile.TemporaryDirectory(prefix=f"archify-link-{link_case}-") as directory:
+            root = Path(directory)
+            companion_root = root / ".wuyong-third-party"
+            companion_root.mkdir()
+            destination = companion_root / "archify"
+            destination.mkdir()
+            (destination / "link-fixture.txt").write_text("fixture", encoding="utf-8")
+            destination_manifest = companion_root / "archify.upstream.json"
+            source_root = ROOT / "3rd-project" / "archify"
+            manifest_path = ROOT / "3rd-project" / "archify.upstream.json"
+            manifest, manifest_bytes = installer._load_manifest_bytes(manifest_path)
+            destination_manifest.write_bytes(manifest_bytes)
+            identity = installer.verify_tree(source_root, manifest)
+            original_resolve = Path.resolve
+            original_is_reparse = installer._is_reparse_point
+            original_verify = installer.verify_tree
+            original_read_bytes = installer._read_regular_bytes
+            original_chmod = installer.os.chmod
+            displaced = companion_root / f"displaced-{link_case}"
+            placeholder = b"concurrent-link-participant"
+            injected = False
+            chmod_calls: list[str] = []
+
+            def synthetic_resolve(
+                current: Path,
+                *args: object,
+                **kwargs: object,
+            ) -> Path:
+                if current == destination:
+                    return source_root
+                return original_resolve(current, *args, **kwargs)
+
+            def synthetic_reparse(current: Path) -> bool:
+                if current == destination:
+                    return True
+                if link_case == "indirect-manifest" and current == destination_manifest:
+                    return True
+                return original_is_reparse(current)
+
+            def replace_link_during_verification(
+                current: Path,
+                current_manifest: dict[str, object],
+            ) -> dict[str, object]:
+                nonlocal injected
+                observed = original_verify(current, current_manifest)
+                if link_case == "identity" and current == source_root and not injected:
+                    destination.rename(displaced)
+                    destination.mkdir()
+                    (destination / "intruder.txt").write_bytes(placeholder)
+                    injected = True
+                return observed
+
+            def replace_manifest_after_read(current: Path) -> bytes:
+                nonlocal injected
+                observed = original_read_bytes(current)
+                if (
+                    link_case == "manifest-occupant"
+                    and current == destination_manifest
+                    and not injected
+                ):
+                    destination_manifest.rename(displaced)
+                    destination_manifest.write_bytes(placeholder)
+                    injected = True
+                return observed
+
+            def record_chmod(current: object, mode: int) -> None:
+                if Path(current) == destination_manifest:
+                    chmod_calls.append(str(current))
+                    return
+                original_chmod(current, mode)
+
+            Path.resolve = synthetic_resolve
+            installer._is_reparse_point = synthetic_reparse
+            installer.verify_tree = replace_link_during_verification
+            installer._read_regular_bytes = replace_manifest_after_read
+            installer.os.chmod = record_chmod
+            try:
+                try:
+                    installer._install_companion_locked(
+                        companion_root=companion_root,
+                        source=source_root,
+                        manifest=manifest,
+                        manifest_bytes=manifest_bytes,
+                        identity=identity,
+                        mode="link",
+                    )
+                except installer.InstallError as error:
+                    message = str(error)
+                else:
+                    raise AssertionError(f"unsafe link {link_case} case was accepted")
+            finally:
+                Path.resolve = original_resolve
+                installer._is_reparse_point = original_is_reparse
+                installer.verify_tree = original_verify
+                installer._read_regular_bytes = original_read_bytes
+                installer.os.chmod = original_chmod
+            if link_case == "identity":
+                assert_true(injected, "link identity race was not injected")
+                assert_true(
+                    "link identity changed" in message,
+                    f"link identity race reported the wrong failure: {message}",
+                )
+                assert_true(
+                    (destination / "intruder.txt").read_bytes() == placeholder
+                    and displaced.is_dir(),
+                    "link identity race changed either participant",
+                )
+            elif link_case == "indirect-manifest":
+                assert_true(
+                    "manifest is missing or indirect" in message,
+                    f"indirect link manifest reported the wrong failure: {message}",
+                )
+                assert_true(not chmod_calls, "indirect link manifest was chmodded")
+                assert_true(
+                    destination_manifest.read_bytes() == manifest_bytes,
+                    "indirect link manifest was overwritten",
+                )
+            else:
+                assert_true(injected, "link manifest race was not injected")
+                assert_true(
+                    "manifest changed during link verification" in message,
+                    f"link manifest race reported the wrong failure: {message}",
+                )
+                assert_true(
+                    destination_manifest.read_bytes() == placeholder
+                    and displaced.read_bytes() == manifest_bytes,
+                    "link manifest race changed either participant",
+                )
+            assert_true(
+                not list(companion_root.glob(".archify-stage-*"))
+                and not list(companion_root.glob(".archify-manifest-*"))
+                and not list(companion_root.glob(".archify-backup-*")),
+                f"link {link_case} case left transaction artifacts",
+            )
+
+    for replacement_kind in ("directory", "manifest"):
+        with tempfile.TemporaryDirectory(
+            prefix=f"archify-verified-{replacement_kind}-race-"
+        ) as directory:
+            root = Path(directory)
+            companion_root = root / ".wuyong-third-party"
+            companion_root.mkdir()
+            source_root = ROOT / "3rd-project" / "archify"
+            manifest_path = ROOT / "3rd-project" / "archify.upstream.json"
+            manifest, manifest_bytes = installer._load_manifest_bytes(manifest_path)
+            identity = installer.verify_tree(source_root, manifest)
+            installer._install_companion_locked(
+                companion_root=companion_root,
+                source=source_root,
+                manifest=manifest,
+                manifest_bytes=manifest_bytes,
+                identity=identity,
+                mode="copy",
+            )
+            destination = companion_root / "archify"
+            destination_manifest = companion_root / "archify.upstream.json"
+            displaced = companion_root / f"displaced-{replacement_kind}"
+            placeholder = (
+                b"replacement-directory" if replacement_kind == "directory"
+                else b"replacement-manifest"
+            )
+            original_verify = installer.verify_tree
+            original_write_manifest = installer._write_manifest_staging
+            destination_checks = 0
+            race_injected = False
+
+            def force_upgrade(
+                current: Path,
+                current_manifest: dict[str, object],
+            ) -> dict[str, object]:
+                nonlocal destination_checks
+                observed = original_verify(current, current_manifest)
+                if current == destination:
+                    destination_checks += 1
+                    if destination_checks == 1:
+                        changed = dict(observed)
+                        changed["tree"] = "forced-upgrade"
+                        return changed
+                return observed
+
+            def replace_verified_old_object(current: Path, content: bytes) -> None:
+                nonlocal race_injected
+                original_write_manifest(current, content)
+                if race_injected:
+                    return
+                race_injected = True
+                if replacement_kind == "directory":
+                    destination.rename(displaced)
+                    destination.mkdir()
+                    (destination / "intruder.txt").write_bytes(placeholder)
+                else:
+                    destination_manifest.rename(displaced)
+                    destination_manifest.write_bytes(placeholder)
+
+            installer.verify_tree = force_upgrade
+            installer._write_manifest_staging = replace_verified_old_object
+            try:
+                try:
+                    installer._install_companion_locked(
+                        companion_root=companion_root,
+                        source=source_root,
+                        manifest=manifest,
+                        manifest_bytes=manifest_bytes,
+                        identity=identity,
+                        mode="copy",
+                    )
+                except installer.InstallError:
+                    pass
+                else:
+                    raise AssertionError(
+                        f"verified {replacement_kind} replacement was accepted"
+                    )
+            finally:
+                installer.verify_tree = original_verify
+                installer._write_manifest_staging = original_write_manifest
+            assert_true(race_injected, f"{replacement_kind} race was not injected")
+            if replacement_kind == "directory":
+                assert_true(
+                    (destination / "intruder.txt").read_bytes() == placeholder,
+                    "replacement directory was changed or moved",
+                )
+                assert_true(displaced.is_dir(), "verified original directory was removed")
+                assert_true(
+                    destination_manifest.read_bytes() == manifest_bytes,
+                    "directory race changed the verified manifest",
+                )
+            else:
+                assert_true(
+                    destination_manifest.read_bytes() == placeholder,
+                    "replacement manifest was changed or moved",
+                )
+                assert_true(
+                    displaced.read_bytes() == manifest_bytes,
+                    "verified original manifest was removed",
+                )
+                assert_true(
+                    original_verify(destination, manifest) == identity,
+                    "manifest race changed the managed directory",
+                )
+            assert_true(
+                not list(companion_root.glob(".archify-backup-*"))
+                and not list(companion_root.glob(".archify-manifest-backup-*.json")),
+                f"{replacement_kind} race created a managed backup",
+            )
+
+    with tempfile.TemporaryDirectory(prefix="archify-recovery-occupancy-") as directory:
+        root = Path(directory)
+        companion_root = root / ".wuyong-third-party"
+        companion_root.mkdir()
+        source_root = ROOT / "3rd-project" / "archify"
+        manifest_path = ROOT / "3rd-project" / "archify.upstream.json"
+        manifest, manifest_bytes = installer._load_manifest_bytes(manifest_path)
+        identity = installer.verify_tree(source_root, manifest)
+        first = installer._install_companion_locked(
+            companion_root=companion_root,
+            source=source_root,
+            manifest=manifest,
+            manifest_bytes=manifest_bytes,
+            identity=identity,
+            mode="copy",
+        )
+        assert_true(first["status"] == "installed", "recovery fixture install failed")
+        destination = companion_root / "archify"
+        original_verify = installer.verify_tree
+        original_rename = installer._rename_managed_directory
+        destination_checks = 0
+        rename_calls = 0
+
+        def force_upgrade(current: Path, current_manifest: dict[str, object]) -> dict[str, object]:
+            nonlocal destination_checks
+            observed = original_verify(current, current_manifest)
+            if current == destination:
+                destination_checks += 1
+                if destination_checks == 1:
+                    changed = dict(observed)
+                    changed["tree"] = "forced-upgrade"
+                    return changed
+            return observed
+
+        def occupy_publish_target(
+            current: Path,
+            target: Path,
+            **kwargs: object,
+        ) -> tuple[int, int, int, int]:
+            nonlocal rename_calls
+            rename_calls += 1
+            if rename_calls == 2:
+                target.mkdir()
+                (target / "intruder.txt").write_text("intruder", encoding="utf-8")
+                raise installer.InstallError("simulated destination appearance")
+            return original_rename(current, target, **kwargs)
+
+        installer.verify_tree = force_upgrade
+        installer._rename_managed_directory = occupy_publish_target
+        try:
+            try:
+                installer._install_companion_locked(
+                    companion_root=companion_root,
+                    source=source_root,
+                    manifest=manifest,
+                    manifest_bytes=manifest_bytes,
+                    identity=identity,
+                    mode="copy",
+                )
+            except installer.InstallError as error:
+                message = str(error)
+            else:
+                raise AssertionError("occupied publish target did not block installation")
+        finally:
+            installer.verify_tree = original_verify
+            installer._rename_managed_directory = original_rename
+        assert_true(
+            "automatic recovery was incomplete" in message,
+            f"occupied target did not report incomplete recovery: {message}",
+        )
+        assert_true(
+            (destination / "intruder.txt").read_text(encoding="utf-8") == "intruder",
+            "recovery changed the newly appeared destination",
+        )
+        assert_true(
+            not (companion_root / "archify.upstream.json").exists(),
+            "old manifest was restored beside a newly appeared destination",
+        )
+        backups = list(companion_root.glob(".archify-backup-*"))
+        manifest_backups = list(companion_root.glob(".archify-manifest-backup-*.json"))
+        assert_true(
+            len(backups) == 1 and len(manifest_backups) == 1,
+            "occupied target recovery did not retain exactly one managed backup pair",
+        )
+        assert_true(
+            original_verify(backups[0], manifest) == identity
+            and manifest_backups[0].read_bytes() == manifest_bytes,
+            "retained backup pair does not match the original managed installation",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="archify-manifest-occupancy-") as directory:
+        root = Path(directory)
+        companion_root = root / ".wuyong-third-party"
+        companion_root.mkdir()
+        source_root = ROOT / "3rd-project" / "archify"
+        manifest_path = ROOT / "3rd-project" / "archify.upstream.json"
+        manifest, manifest_bytes = installer._load_manifest_bytes(manifest_path)
+        identity = installer.verify_tree(source_root, manifest)
+        installer._install_companion_locked(
+            companion_root=companion_root,
+            source=source_root,
+            manifest=manifest,
+            manifest_bytes=manifest_bytes,
+            identity=identity,
+            mode="copy",
+        )
+        destination = companion_root / "archify"
+        destination_manifest = companion_root / "archify.upstream.json"
+        placeholder = b"concurrent-manifest-occupant"
+        original_verify = installer.verify_tree
+        original_rename = installer._rename_managed_directory
+        destination_checks = 0
+        rename_calls = 0
+
+        def force_manifest_upgrade(
+            current: Path,
+            current_manifest: dict[str, object],
+        ) -> dict[str, object]:
+            nonlocal destination_checks
+            observed = original_verify(current, current_manifest)
+            if current == destination:
+                destination_checks += 1
+                if destination_checks == 1:
+                    changed = dict(observed)
+                    changed["tree"] = "forced-upgrade"
+                    return changed
+            return observed
+
+        def occupy_manifest_target(
+            current: Path,
+            target: Path,
+            **kwargs: object,
+        ) -> tuple[int, int, int, int]:
+            nonlocal rename_calls
+            rename_calls += 1
+            renamed_identity = original_rename(current, target, **kwargs)
+            if rename_calls == 2:
+                destination_manifest.write_bytes(placeholder)
+            return renamed_identity
+
+        installer.verify_tree = force_manifest_upgrade
+        installer._rename_managed_directory = occupy_manifest_target
+        try:
+            try:
+                installer._install_companion_locked(
+                    companion_root=companion_root,
+                    source=source_root,
+                    manifest=manifest,
+                    manifest_bytes=manifest_bytes,
+                    identity=identity,
+                    mode="copy",
+                )
+            except installer.InstallError as error:
+                message = str(error)
+            else:
+                raise AssertionError("manifest occupant was silently overwritten")
+        finally:
+            installer.verify_tree = original_verify
+            installer._rename_managed_directory = original_rename
+        assert_true(
+            "automatic recovery was incomplete" in message,
+            f"manifest occupant did not report incomplete recovery: {message}",
+        )
+        assert_true(
+            destination_manifest.read_bytes() == placeholder,
+            "manifest occupant content was changed",
+        )
+        assert_true(
+            original_verify(destination, manifest) == identity,
+            "old managed directory was not restored after manifest occupancy",
+        )
+        manifest_backups = list(
+            companion_root.glob(".archify-manifest-backup-*.json")
+        )
+        assert_true(
+            len(manifest_backups) == 1
+            and manifest_backups[0].read_bytes() == manifest_bytes,
+            "old manifest backup was not retained after manifest occupancy",
+        )
+
+
+def case_routing_sync_failure_blocks_installation_writes(powershell: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="aiskill-routing-sync-failure-") as tmp:
+        tmpdir = Path(tmp)
+        env, explicit_user, _codex_home, _fallback_user_root, _fallback_codex_root, _home = base_env(tmpdir)
+        log_path = prepend_sync_failure_shims(env, tmpdir)
+        env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
+
+        root_result = run_powershell(
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(ROOT / "install.ps1"),
+                "--scope",
+                "user",
+                "--copy",
+                "--skip-external-dependencies",
+                "--skip-codex-tui-keymap-check",
+            ],
+            env,
+        )
+        assert_true(root_result.returncode != 0, "root installer must stop on routing sync failure")
+        assert_true(
+            not any(explicit_user.glob("wuyong-*")),
+            "root routing sync failure must occur before any Skill installation",
+        )
+
+        existing = explicit_user / "wuyong-task-wizard"
+        existing.mkdir(parents=True)
+        sentinel = existing / "keep.txt"
+        sentinel.write_text("keep", encoding="utf-8")
+        wizard_result = run_powershell(
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(ROOT / "wuyong-task-wizard" / "scripts" / "windows" / "install.ps1"),
+                "--scope",
+                "user",
+                "--copy",
+            ],
+            env,
+        )
+        assert_true(wizard_result.returncode != 0, "Wizard installer must stop on routing sync failure")
+        assert_true(
+            sentinel.read_text(encoding="utf-8") == "keep",
+            "sync failure must not remove an existing Wizard install",
+        )
+        assert_true(
+            not (explicit_user / ".wuyong-third-party" / "archify").exists(),
+            "sync failure must occur before Archify companion installation",
+        )
+        sync_calls = [
+            line
+            for line in log_path.read_text(encoding="utf-8").splitlines()
+            if "sync_wizard_routing_runtime.py.source" in line
+        ]
+        assert_true(len(sync_calls) == 2, f"expected root and Wizard sync checks, got {sync_calls!r}")
+        assert_true(
+            all(
+                "--check" in line and "--format json" in line and "--write" not in line
+                for line in sync_calls
+            ),
+            f"installers must invoke only the fixed read-only sync check, got {sync_calls!r}",
         )
 
 
@@ -402,6 +1238,7 @@ def main() -> int:
         print("SKIP install scope Windows selftest: PowerShell not found")
         return 0
     assert_no_cwd_module_analysis_cache("before Windows install-scope selftest")
+    case_archify_safenet_filesystem_adapters()
     case_missing_parent_localappdata_uses_external_temp(powershell)
     case_static_all_installers_have_same_scope_functions()
     case_internal_module_default_user_scope_is_blocked(powershell)
@@ -412,6 +1249,7 @@ def main() -> int:
     case_root_installer_default_check_only_does_not_write_codex_config(powershell)
     case_root_installer_link_installs_all_skills_as_links(powershell)
     case_root_installer_link_fallback_copies_all_skills(powershell)
+    case_routing_sync_failure_blocks_installation_writes(powershell)
     assert_no_cwd_module_analysis_cache("after Windows install-scope selftest")
     print("PASS install scope Windows selftest")
     return 0

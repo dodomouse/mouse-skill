@@ -13,10 +13,10 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/VERSION"
     },
-    "version": "1.2"
+    "version": "1.3"
   },
   "notes": {
-    "human_summary": "真实验证命令、exit-code/output oracle、最终 Git Diff、风险相关 Acceptance 证据与可选高风险 Review 的单一内部门禁。",
+    "human_summary": "真实验证命令、exit-code/output oracle、当前本地最终 Git Diff、实时 Scope 绑定、风险相关 Acceptance 证据与可选高风险 Review 的统一完成判断。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -27,6 +27,11 @@
       "treat waived_by_user as pass",
       "let reviewer output replace verification evidence",
       "let caller-supplied command results replace actual runner execution",
+      "accept a non-local review target",
+      "treat a serialized or cached Scope audit as authority without live recomputation",
+      "accept review evidence older than 24 hours or more than 5 minutes in the future",
+      "treat a runtime-issued receipt as Host identity authentication or caller provenance attestation",
+      "let a public same-process receipt factory or caller-provided resolver satisfy mandatory independent review",
       "commit, push, publish or mutate Git from review helpers"
     ],
     "may_access_credentials": false,
@@ -36,7 +41,7 @@
     "raw_evidence_policy": "artifact-root-only-when-persisted",
     "reads": [
       "repository test/build configuration",
-      "fixed Git diff",
+      "current local working-tree Git diff against HEAD",
       "live Scope audit",
       "Acceptance and verification evidence",
       "optional independent-review artifacts"
@@ -88,7 +93,8 @@
       "run real project verification",
       "bind Acceptance and Changed Files",
       "use exit code as an authoritative oracle for standard project commands",
-      "record advisory independent high-risk review evidence"
+      "record advisory independent high-risk review evidence",
+      "bind local-only review to canonical live Scope recomputation"
     ],
     "menu_branches": [],
     "when_not_to_use": [

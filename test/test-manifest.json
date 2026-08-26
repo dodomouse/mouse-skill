@@ -948,6 +948,7 @@
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/archify-runtime-link.json",
+        "wuyong-task-wizard/scripts/install_archify_companion.py.source",
         "wuyong-task-wizard/scripts/install_archify_companion.py",
         "wuyong-task-wizard/scripts/windows/install.ps1",
         "wuyong-task-wizard/scripts/linux/install.sh",
@@ -966,10 +967,10 @@
         {
           "source_file": "wuyong-task-wizard/SKILL.md",
           "test_files": [
-            "scripts/sync_skill_capabilities.py",
+            "scripts/sync_skill_capabilities_source_adapter.py.source",
             "scripts/run_routing_consistency_selftest.py"
           ],
-          "verification_command": "python3 scripts/sync_skill_capabilities.py --check --skill wuyong-task-wizard && python3 scripts/run_routing_consistency_selftest.py"
+          "verification_command": "python3 scripts/sync_skill_capabilities_source_adapter.py.source --check --skill wuyong-task-wizard && python3 scripts/run_routing_consistency_selftest.py"
         },
         {
           "source_file": "wuyong-task-wizard/internal-modules/registry.json",
@@ -1077,13 +1078,16 @@
         "external-projects/validate_registry.py",
         "scripts/validate_internal_modules.py",
         "scripts/build_internal_module_registry.py",
-        "scripts/sync_skill_capabilities.py",
+        "scripts/sync_skill_capabilities_source_adapter.py.source",
         "scripts/run_routing_consistency_selftest.py",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
-        "scripts/run_install_scope_windows_selftest.py"
+        "scripts/run_install_scope_windows_selftest.py.source",
+        "scripts/run_install_scope_windows_selftest.py",
+        "scripts/sync_wizard_routing_runtime.py.source",
+        "scripts/run_wizard_routing_runtime_sync_selftest.py.source"
       ],
       "type": "cross-layer-contract",
       "updated_at": "2026-08-21"

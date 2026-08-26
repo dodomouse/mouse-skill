@@ -87,7 +87,7 @@ flowchart TD
 | 区域 | 当前职责 | 权威性 |
 | --- | --- | --- |
 | `README.md`、`AGENTS.md` | AI 导航、仓库级规则和唯一入口 | 现行规范 |
-| 根级 `wuyong-*/` | 7 个 discoverable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源 |
+| 根级 `wuyong-*/` | 7 个 public/installable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源；模型可发现性另由 capability 元数据表达 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
 | `wuyong-task-wizard/internal-runtime/` | Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；Agent Context 只读且不持久化，旧 Decision Session / Decision Gate 仍已删除，新 Decision Graph 不是生命周期 |
@@ -108,13 +108,13 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.19.0 | 唯一公开任务生命周期入口；Architecture route 与预算受控 Agent Map Context |
-| `wuyong-architecture` | 0.1.0 | 目标架构意图、Architecture Map、8 个按需 operation reference 与校验器 |
+| `wuyong-task-wizard` | 4.20.1 | 唯一公开任务生命周期入口；Policy/Scope/Verification 收口与按能力触发协作 |
+| `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.7.0 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
-| `wuyong-business-map` | 1.4.1 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT |
-| `wuyong-business-knowledge` | 1.2.3 | 只读消费 Business Map，研究 proposal 通过 Candidate Pack v2 回流 admission |
-| `wuyong-workflow-runtime` | 3.6.0 | admission 后的持久化、恢复、并发与有界恢复 |
+| `wuyong-business-map` | 1.4.2 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT；Windows 自测通过窄 SafeNet 夹具适配保持完整验收矩阵 |
+| `wuyong-business-knowledge` | 1.3.1 | 只读消费 Business Map；同一模型投影 Reader 与 Reviewer/Agent 双视图，并分离进程成功与知识完整度 |
+| `wuyong-workflow-runtime` | 3.7.1 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的持久化、恢复、并发和默认宿主预算 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 
@@ -124,8 +124,8 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
 | `wuyong-diagram-designer` | 0.6；新图默认经 `run_bundled_archify.py` 由 Archify 绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
-| `wuyong-policy-enforcer` | 普通本地可逆动作默认 allow；真实生产/凭据/费用/不可逆/仓库外边界的确定性三态判定 |
-| `wuyong-verification-gate` | real command/oracle/final Git diff/risk-related mapping/review completion evidence；不依赖 opaque Host capability 才能 PASS |
+| `wuyong-policy-enforcer` | 0.12；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
+| `wuyong-verification-gate` | 1.3；real command/oracle/local final Git diff/live Scope mapping 与绑定最终 diff 的独立复核 |
 | `wuyong-task-context` | 0.22；project-local snapshot、CAS、lease、resume 与平台安全存储 |
 | `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
 | `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、运行产物清单与知识修订建议 |
@@ -159,8 +159,9 @@ wuyong-task-wizard/internal-runtime/
 `agent-context/` 是 Direct Execution 可用的只读、stdout-only Map 切片 package：按当前
 task/assignment 和 token budget 从既有 Code Map、Business Map `CONTEXT.md`、Business Knowledge
 Review Pack 选择相关事实，报告 revision/digest、freshness、coverage、shown/total、truncation 与
-gaps。它不创建 task id、Map、`codex_context` 或 `codex_artifact`，不启动 BUILD/refresh/research，
-也不进入 Internal Module Registry。
+gaps。canonical source CLI 由摘要绑定的窄 adapter 加载受保护实现，只替换 Code Map 多信号累计排序；读取、
+安全边界、预算和输出仍由原实现持有。它不创建 task id、Map、`codex_context` 或 `codex_artifact`，
+不启动 BUILD/refresh/research，也不进入 Internal Module Registry。
 
 `graph-ir/` 是 Code Map 与 Business Map 共用、并由 Business Knowledge 直接复用的未注册内部 library：
 `unified_graph_ir.py` 是唯一实现，`unified-graph-ir-v1.schema.json` 固定机器合同。两个 Map 的
@@ -188,7 +189,7 @@ public Skill、Internal Module、数据库或第二知识库；最终 Knowledge 
 committed canonical snapshot 重建的 projection。公开 Skill 保持 7 个，Registered Internal Module 保持
 8 个。
 
-`foundation/` 1.3 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
+`foundation/` 1.4 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
 `scope-lock/{scope_guard.py,git_scope.py}` 是 Scope 的 canonical owner；`foundation/assets/runtime/`
 中的同名文件是逐字部署镜像，由 `scripts/sync_scope_guard_runtime.py --check` 校验 SHA parity。
 它记录任务开始时的真实 Git workspace baseline，并在最终从 actual diff 检查 repository boundary、
@@ -199,6 +200,8 @@ active write 只查询 repository identity 对应的 live index。profile hook �
 Git subprocess、扫描、SHA 和阶段耗时。
 `execution-adapter/` 只保留白名单、无 shell 拼接、timeout、截断标记、artifact 捕获、process
 identity、unknown outcome 与 redaction。它们不得出现在用户菜单或 ordinary direct route。
+当前 execution adapter 版本为 0.2；它只接受与 task、请求、能力、目标范围和当前 Policy 决策绑定的
+同进程可信授权对象，序列化输入不能自行升级为执行权限。
 `scripts/habit_agent_cleanup_gate.py` 不注册、不路由，只导出 no-touch CodexMgr 已证明消费的
 `STATUS_VALUES` 四值 persisted completion-safety vocabulary；旧 Habit evaluator、CLI、Skill
 与 dedicated selftest 不随之恢复。
@@ -206,8 +209,22 @@ identity、unknown outcome 与 redaction。它们不得出现在用户菜单或 
 根 Skill capability 的唯一 canonical 文件是 `skill.capability.json`；同步器在该文件上维护
 hybrid manual/generated 投影。无生成器、无生产消费者的 Workflow `skill.capability.json.source`
 sidecar 已删除，相关测试只读取 canonical JSON。SafeNet 所需的脚本 `.source` 不受此规则影响。
+`skill_capability_lib.py.source` 是当前 capability 生成与校验语义的明文事实源；Registry 构建、
+capability 同步和 capability 校验分别通过三个固定 `.source` adapter，在导入既有受保护 CLI 外壳前
+加载该事实源，不复制构建、同步或校验逻辑。Verification Runtime 仅接受这三个 adapter 的精确只读
+参数，并拒绝旧 CLI。`validate_skills_shell_adapter.py.source` 只为 Windows 确定性发现本机 Git Bash 并把
+UTF-8 环境传给既有 validator，不把该结果表述为 Linux/macOS 原生实跑。
+`sync_wizard_routing_runtime.py.source` 只物化 Route 引擎的根级/安装包运行副本、安装包内 Module loader、
+Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归；八个映射固定且不接受调用方路径。
+Windows 根包装器、平台安装器与 Wizard 安装器只在任何安装写入前执行
+`--check`，维护者才可显式执行 `--write`。该同步器不处理 `run_all_checks.py`。
 `scripts/run_all_checks.py.source` 是人工维护的编排事实源，`scripts/run_all_checks.py` 是 SafeNet
-受保护的内部可执行镜像；仓库内没有二者之间的合法物化器。Linux、macOS 与普通 POSIX 的正式
+受保护的内部可执行镜像。`sync_protected_healthcheck_runtime.py.source` 只拥有外层启动器、runner、v3 sidecar、
+生效启动器、五份回归与聚合检查的十个固定投影；Windows 原位写入保持目标文件身份和属性，journal、backup 和 stage
+均保存在当前用户的仓库外固定运行目录。受控失败只使用当前进程内存中采集的原始目标字节回滚；异常中断留下的既有事务
+不自动恢复，当前环境旧版临时目录中的同仓库事务也会被识别；维护写入、只读检查与正式执行都会阻断并要求人工处理。外层启动器、生效启动器和独立聚合检查
+复用共享读取、独占写入的仓库身份锁，启动检查前还要求十个投影完全一致。
+Linux、macOS 与普通 POSIX 的正式
 入口是 `python3 scripts/run_all_checks.py.source ...`；Windows SafeNet 的正式入口是
 `py -3 scripts/run_all_checks_protected.py ...`。Windows 命令行（CLI）通过固定启动器
 `run_all_checks_effective_protected.py` 加载镜像，`protected_healthcheck_plan.py` 以 sidecar 内固定的
@@ -215,7 +232,8 @@ sidecar 已删除，相关测试只读取 canonical JSON。SafeNet 所需的脚�
 只读解析源码内唯一的静态投影 literal；受保护基础计划和生效计划摘要只从该 source-owned literal
 取得并校验，必要时
 补入唯一的
-`decision-graph-selftest`。该组合不执行 `.source`、不复制完整检查列表、不提供写入式同步；镜像
+`decision-graph-selftest`。正式执行不导入或执行 `run_all_checks.py.source`；固定物化器只在维护者显式写模式
+逐一同步十个固定映射，并复核逻辑字节与目标身份；镜像
 已经包含规范完全一致的 DG 检查时不再补入（no-op），原 `run_all_checks.py` 仍独占受保护路径的
 执行和结果摘要，但不是独立用户入口。
 `scripts/healthcheck_canonical_entry.py` 与 `run_healthcheck_canonical_entry_selftest.py` 只验证固定的
@@ -224,6 +242,16 @@ sidecar 已删除，相关测试只读取 canonical JSON。SafeNet 所需的脚�
 Workflow Runtime 的 canonical runner 是 `workflow_orchestrator.py`，bounded state machine 是
 `autonomous_loop.py`；旧 `autonomous_dispatcher.py` 第二 CLI 无生产调用方且不在 capability 的
 supported command/required-file 合同中，已与其 stale test 一并移除。
+`autonomous_workflow_bridge.py` 只接受同一进程注册的 canonical Wizard workflow decision 与 Policy
+`AuthorizationContext`；注册绑定原始 decision/intent/contract 对象及摘要，消费后才物化默认宿主预算、
+签发 runtime authority 并建立包含范围、执行、验证、完成条件、证据和预算的完整 admission binding。
+普通 JSON/CLI 只能分类，不能注册执行权限。Runtime API 支持 `host_safety_default/pause_replan`，但当前没有真实
+Host adapter 调用可信注册，也没有把用户显式预算绑定为 `user_explicit/hard_stop`；正式 Host 执行链仍不可达。
+`scripts/run_workflow_runtime_selftest.py.source` 是 Full 中 Workflow Runtime 聚合的 source-owned 入口：
+它动态加载受保护聚合器持有的唯一测试清单，仅使用路径受限且 Git HEAD 已登记的同名 `.source`。
+无 source 的三组旧正向 fixture 经 `workflow_runtime_source_compat_adapter.py.source` 的固定摘要、抽象语法树结构与
+用例数量约束后，仅升级已知的可信准入夹具，不替换产品验证逻辑。原聚合器仍负责顺序、必需项和退出码；
+Orchestrator 16 项、Bridge 13 项和 Host Runner 4 项已通过，当前平台不适用的可执行路径用例作为可选未执行项报告。
 `verification/` 与 `test-evidence/` 是 `wuyong-verification-gate` 调用的确定性执行 package，
 不注册、不独立路由，也不形成第二个 completion authority。旧 command guard facade 已删除，
 命令、Git 与 publish 风险统一由 `wuyong-policy-enforcer` 的 canonical engine 判定。
@@ -233,6 +261,9 @@ loader，不再维护第三份 661 LOC 逻辑镜像。`run_all_checks` 把 check
 真实冲突；同一 suite 进程内，每个非 CPU class 使用进程全局锁，同 class 全部串行，CPU 可共享。
 外部并行 suite 不受该锁协调。Quick 只跑 Tier-1 smoke，完整 Runtime fixture 留在 Full。新增 performance/complexity
 guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断。
+`wuyong-architecture/selftests/platform_validation_selftest.py.source` 是统一 Python 验证实现；POSIX
+shell 与 Windows PowerShell 入口分别选择可用 Python 3 启动器并委派它。平台投影测试只证明命令派生，
+不把当前 Windows 主机冒充为原生 Linux/macOS 实跑。
 
 ## 依赖方向
 
@@ -240,7 +271,7 @@ guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断�
 用户目标
   -> Wizard
     -> Direct: workspace baseline -> native execution -> final scope drift audit -> Verification Gate
-    -> Managed: admission -> Workflow Runtime
+    -> Managed: trusted Wizard decision + registered Policy object -> full binding -> Workflow Runtime
        -> Task Context / Artifact Provenance / internal runtime packages
     -> explicit/high-risk: Policy / Chrome / Init / Maintenance
     -> 明确绘图意图: Diagram Designer -> run_bundled_archify.py（新图默认）
@@ -250,9 +281,11 @@ guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断�
     -> domain intent: Code Map / Business Map / Business Knowledge
 
 Business Map -> deterministic lightweight `projections/CONTEXT.md` language pack
-Business Map -> Business Knowledge（只读依赖） -> 业务复核材料 / static HTML projection
+Business Map -> Business Knowledge（只读依赖）
+             -> canonical `.source` CLI adapter -> protected execution core
+             -> 业务复核材料 / static HTML projection
 
-wuyong-skill-versions.md -> discoverable Skill / VERSION -> installer
+wuyong-skill-versions.md -> public/installable Skill / VERSION -> installer
 3rd-project/archify + archify.upstream.json -> Wizard companion installer（不计入 public Skill）
 internal-modules/registry.json -> lazy internal modules
 component capability -> generated registry projection

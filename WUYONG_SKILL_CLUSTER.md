@@ -17,12 +17,12 @@ Wizard: instruction / risk / authorization / admission / verification / report
 
 Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实仓库/no-touch/secret/外部风险边界、可复现验收、项目持久化、跨会话恢复、宿主 adapter、可复算地图和运行产物完整性。
 
-Direct Execution 的并行目标是安全前提下缩短 wall-clock：每次 Wizard 激活都必须启用 multi-agent，initial scope 后立即物化并启动至少一个安全 helper；trivial 任务使用最小只读 helper。blocking readonly helper 同样先请求，只有 Host 已观察到的 requested helper 才成为 consumer-edge wait target。分离写路径可并行，精确 resource-conflict writer ID 或共享写冲突只冻结相关 writer；宿主 unavailable 时显式回退单 Agent，unknown 时必须轻量 probe。整个 task tree 同时最多 5 个 agents（Main 计入，helpers/workers 合计最多 4 个），Direct、Managed、verification 与 nested spawn 共用 Host live-count slot。该能力不建立 task id、Context、Artifact 或第二套 scheduler。Wizard 最终用户报告在所有动作结束后采样 Host-local clock，并以带 UTC offset 的系统时间作为最后一行。
+Direct Execution 的并行目标是安全前提下缩短 wall-clock：存在独立调查、独立验证、mandatory independent review、多个无共享写冲突 work unit，或用户明确要求多 Agent 时才请求 helper；trivial 与纯串行任务保持单 Agent。只有 Host 已观察到的 requested helper 才成为 consumer-edge wait target。分离写路径可并行，精确 resource-conflict writer ID 或共享写冲突只冻结相关 writer；宿主 unavailable 时普通任务显式回退单 Agent。整个 task tree 同时最多 5 个 agents（Main 计入，helpers/workers 合计最多 4 个），Direct、Managed、verification 与 nested spawn 共用 Host live-count slot。该能力不建立 task id、Context、Artifact 或第二套 scheduler。Wizard 最终用户报告在所有动作结束后采样 Host-local clock，并以带 UTC offset 的系统时间作为最后一行。
 
 方案讨论保持独立判断：用户判断与假设需要核验，不默认视为事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无依据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
 
 明确绘图意图（diagram intent）命中时，Wizard 才按需加载现有 `wuyong-diagram-designer`。当前
-Wizard 4.19.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
+Wizard 4.20.1 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
 该入口使用显式可执行文件或根目录配置，或通过内部运行位置解析器校验 Archify 2.15.0 固定快照和
 随 Wizard 安装的隐藏配套副本，再调用 Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定标识（ID）
 修改及旧本地渲染器文件只保留为内部检查或明确兼容工具，不是并列绘制路径，也不能在 Archify
@@ -127,8 +127,12 @@ POSIX 和 Windows secure snapshot 都受支持。POSIX 使用 anchored `dir_fd`�
 
 Resume 省略 task id 时按 active lease、workflow/run identity、branch/worktree 与 latest valid
 incomplete 的 deterministic dominance 自动选择；正常 workspace drift 自动 reconciliation。
-Managed Workflow admission 已经授权正常 project-local snapshot/context/artifact 写入，不建立逐次
-用户确认。secure path、CAS、lease 与并发 ownership 仍是确定性边界。
+Managed Workflow 只有在 canonical Wizard 决策与 Policy 授权对象完成同进程可信注册，并提供覆盖
+身份、路径、命令、验收、验证、证据和预算的完整 execution binding 后才准入；准入后授权正常
+project-local snapshot/context/artifact 写入，不逐次要求用户确认。Runtime 使用自身 UTC 时钟物化默认
+`host_safety_default/pause_replan/replan_required` 预算，恢复复用随状态签名保存的原预算封套，不重新
+采信调用方 JSON。当前尚无把真实用户显式预算转换为 `user_explicit/hard_stop/budget_exhausted` 的
+Host adapter；secure path、CAS、lease 与并发 ownership 仍是确定性边界。
 
 ## Removed lifecycle layers
 

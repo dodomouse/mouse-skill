@@ -16,6 +16,7 @@
     "recovery_signals",
     "last_failure_fingerprint",
     "usage_totals",
+    "admission_binding",
     "admission_receipt",
     "runtime_state_seal",
     "transition_chain",
@@ -92,6 +93,9 @@
       "required": [
         "admission_id",
         "admission_contract_hash",
+        "wizard_decision_sha256",
+        "policy_request_sha256",
+        "policy_authorization_instruction_sha256",
         "policy_decision_id",
         "verifier_id",
         "oracle_id",
@@ -117,6 +121,9 @@
       "properties": {
         "admission_id": {"type": "string", "minLength": 1},
         "admission_contract_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "wizard_decision_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "policy_request_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "policy_authorization_instruction_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "policy_decision_id": {"type": "string", "minLength": 1},
         "verifier_id": {"type": "string", "minLength": 1},
         "oracle_id": {"type": "string", "minLength": 1},
@@ -147,8 +154,27 @@
         "budget_envelope": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["time_basis", "deadline_utc", "token_limit", "cost_limit_microunits", "tool_call_limit", "changed_file_limit", "diff_byte_limit", "max_loop_depth", "loop_depth", "parent_loop_id", "ancestor_loop_ids"],
+          "oneOf": [
+            {
+              "properties": {
+                "budget_origin": {"const": "user_explicit"},
+                "budget_semantics": {"const": "hard_stop"}
+              }
+            },
+            {
+              "required": ["budget_binding_time_utc"],
+              "properties": {
+                "budget_origin": {"const": "host_safety_default"},
+                "budget_semantics": {"const": "pause_replan"},
+                "budget_binding_time_utc": {"type": "string", "minLength": 1}
+              }
+            }
+          ],
+          "required": ["budget_origin", "budget_semantics", "time_basis", "deadline_utc", "token_limit", "cost_limit_microunits", "tool_call_limit", "changed_file_limit", "diff_byte_limit", "max_loop_depth", "loop_depth", "parent_loop_id", "ancestor_loop_ids"],
           "properties": {
+            "budget_origin": {"enum": ["user_explicit", "host_safety_default"]},
+            "budget_semantics": {"enum": ["hard_stop", "pause_replan"]},
+            "budget_binding_time_utc": {"type": "string", "minLength": 1},
             "time_basis": {"const": "absolute-utc"},
             "deadline_utc": {"type": "string", "minLength": 1},
             "token_limit": {"type": "integer", "minimum": 1},
@@ -232,6 +258,7 @@
         "running_attempt",
         "retry_scheduled",
         "budget_exhausted",
+        "replan_required",
         "unknown_outcome",
         "needs_user_decision",
         "verification_candidate",

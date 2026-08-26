@@ -3,19 +3,31 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import hashlib
 import json
 from pathlib import Path
+import pickle
 import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parent.parent
 SCOPE = ROOT / "wuyong-task-wizard" / "internal-runtime" / "scope-lock"
+GATE_RUNTIME = (
+    ROOT
+    / "wuyong-task-wizard"
+    / "internal-runtime"
+    / "foundation"
+    / "assets"
+    / "runtime"
+    / "verification_gate_runtime.py"
+)
 
 
 def load():
@@ -40,6 +52,20 @@ def load_deployed():
 
 
 guard = load()
+
+
+def load_gate():
+    name = "wuyong_verification_gate"
+    existing = sys.modules.get(name)
+    if existing is not None:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, GATE_RUNTIME)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Verification Gate unavailable")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def git(root: Path, *args: str) -> None:
@@ -446,6 +472,165 @@ class ScopeDriftTests(unittest.TestCase):
             self.assertEqual(profile["git_process_count"], 0)
             self.assertNotIn("legacy_session_upgrade", profile["phase_ms"])
 
+    def test_session_diagnosis_distinguishes_lifecycle_and_resume_classes(self):
+        with tempfile.TemporaryDirectory(prefix="scope-session-diagnosis-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+
+            active = guard.create_session(repo, contract(), session_root=sessions)
+            active_diagnosis = guard.diagnose_session(
+                active["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(active_diagnosis["classification"], "active")
+            self.assertFalse(active_diagnosis["mutated"])
+
+            same_task = guard.diagnose_session(
+                active["scope_session_id"],
+                session_root=sessions,
+                expected_repository_root=repo,
+                expected_primary_goal="repair feature",
+                expected_acceptance_criteria=[
+                    {"id": "A1", "criterion": "feature works"}
+                ],
+                scope_contract_sha256=active["scope_contract_sha256"],
+            )
+            self.assertEqual(same_task["classification"], "same-task-resume")
+            self.assertEqual(same_task["recommended_action"], "resume_existing_session")
+
+            foreign_task = guard.diagnose_session(
+                active["scope_session_id"],
+                session_root=sessions,
+                expected_repository_root=repo,
+                expected_primary_goal="repair another feature",
+                expected_acceptance_criteria=[
+                    {"id": "A2", "criterion": "another feature works"}
+                ],
+                scope_contract_sha256=active["scope_contract_sha256"],
+            )
+            self.assertEqual(foreign_task["classification"], "foreign-task")
+            self.assertEqual(
+                foreign_task["verification_session_binding"]["reason"],
+                "scope_session_task_mismatch",
+            )
+            self.assertFalse(foreign_task["blocks_new_task"])
+            guard.register_active_writes(
+                active["scope_session_id"],
+                {
+                    "write_paths": ["src/foreign-task.py"],
+                    "owner_identity": "foreign-task-owner",
+                    "lease_seconds": 300,
+                },
+                session_root=sessions,
+            )
+            foreign_with_live_lease = guard.diagnose_session(
+                active["scope_session_id"],
+                session_root=sessions,
+                expected_repository_root=repo,
+                expected_primary_goal="repair another feature",
+                expected_acceptance_criteria=[
+                    {"id": "A2", "criterion": "another feature works"}
+                ],
+                scope_contract_sha256=active["scope_contract_sha256"],
+            )
+            self.assertEqual(
+                foreign_with_live_lease["classification"], "foreign-task"
+            )
+            self.assertTrue(foreign_with_live_lease["has_live_write_lease"])
+            self.assertTrue(foreign_with_live_lease["blocks_new_task"])
+            other_repo = root / "other-repo"
+            init_repository(other_repo)
+            foreign_repository = guard.diagnose_session(
+                active["scope_session_id"],
+                session_root=sessions,
+                expected_repository_root=other_repo,
+                expected_primary_goal="repair another feature",
+                expected_acceptance_criteria=[
+                    {"id": "A2", "criterion": "another feature works"}
+                ],
+                scope_contract_sha256=active["scope_contract_sha256"],
+            )
+            self.assertEqual(foreign_repository["classification"], "foreign-task")
+            self.assertTrue(foreign_repository["has_live_write_lease"])
+            self.assertFalse(foreign_repository["blocks_new_task"])
+            active_path = sessions / f"{active['scope_session_id']}.json"
+            active_record = json.loads(active_path.read_text(encoding="utf-8"))
+            active_record["active_write_leases"][0]["expires_at"] = (
+                "2000-01-01T00:00:00Z"
+            )
+            active_path.write_text(
+                guard.stable_json(guard.git_scope._with_integrity(active_record))
+                + "\n",
+                encoding="utf-8",
+            )
+            foreign_with_expired_lease = guard.diagnose_session(
+                active["scope_session_id"],
+                session_root=sessions,
+                expected_repository_root=repo,
+                expected_primary_goal="repair another feature",
+                expected_acceptance_criteria=[
+                    {"id": "A2", "criterion": "another feature works"}
+                ],
+                scope_contract_sha256=active["scope_contract_sha256"],
+            )
+            self.assertFalse(foreign_with_expired_lease["has_live_write_lease"])
+            self.assertFalse(foreign_with_expired_lease["blocks_new_task"])
+
+            stale = guard.create_session(repo, contract(), session_root=sessions)
+            stale_path = sessions / f"{stale['scope_session_id']}.json"
+            stale_record = json.loads(stale_path.read_text(encoding="utf-8"))
+            stale_record["updated_at"] = "2000-01-01T00:00:00Z"
+            stale_record["active_write_paths"] = []
+            stale_record["active_write_leases"] = []
+            stale_path.write_text(
+                guard.stable_json(guard.git_scope._with_integrity(stale_record)) + "\n",
+                encoding="utf-8",
+            )
+            stale_before = stale_path.read_bytes()
+            stale_diagnosis = guard.diagnose_session(
+                stale["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(stale_diagnosis["classification"], "stale")
+            self.assertFalse(stale_diagnosis["has_live_write_lease"])
+            self.assertEqual(stale_path.read_bytes(), stale_before)
+
+            closed = guard.create_session(repo, contract(), session_root=sessions)
+            guard.git_scope.close_scope_session(dict(closed), sessions)
+            closed_diagnosis = guard.diagnose_session(
+                closed["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(closed_diagnosis["classification"], "closed")
+            self.assertFalse(closed_diagnosis["blocks_new_task"])
+
+            legacy = guard.create_session(repo, contract(), session_root=sessions)
+            legacy_record = self._legacy_session_payload(legacy)
+            legacy_path = sessions / f"{legacy['scope_session_id']}.json"
+            legacy_path.write_text(json.dumps(legacy_record), encoding="utf-8")
+            legacy_before = legacy_path.read_bytes()
+            legacy_diagnosis = guard.diagnose_session(
+                legacy["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(legacy_diagnosis["classification"], "legacy")
+            self.assertTrue(legacy_diagnosis["safe_to_auto_upgrade"])
+            self.assertEqual(legacy_path.read_bytes(), legacy_before)
+            upgraded = guard.git_scope.load_scope_session(
+                legacy["scope_session_id"], sessions
+            )
+            self.assertEqual(upgraded["schema_version"], 5)
+
+            corrupt = guard.create_session(repo, contract(), session_root=sessions)
+            corrupt_path = sessions / f"{corrupt['scope_session_id']}.json"
+            corrupt_record = json.loads(corrupt_path.read_text(encoding="utf-8"))
+            corrupt_record["scope_contract_sha256"] = "0" * 64
+            corrupt_path.write_text(json.dumps(corrupt_record), encoding="utf-8")
+            corrupt_before = corrupt_path.read_bytes()
+            corrupt_diagnosis = guard.diagnose_session(
+                corrupt["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(corrupt_diagnosis["classification"], "corrupt")
+            self.assertFalse(corrupt_diagnosis["auto_deleted"])
+            self.assertEqual(corrupt_path.read_bytes(), corrupt_before)
+
     def test_legacy_reconciliation_rejects_advanced_head_without_rewriting(self):
         with tempfile.TemporaryDirectory(prefix="scope-legacy-advanced-head-") as temp:
             root = Path(temp)
@@ -616,7 +801,7 @@ class ScopeDriftTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.normalize_path(invalid)
 
-    def test_final_audit_closes_only_an_in_scope_session(self):
+    def test_serialized_final_pass_cannot_close_an_in_scope_session(self):
         with tempfile.TemporaryDirectory(prefix="scope-final-lifecycle-") as temp:
             root = Path(temp)
             blocked_repo, passed_repo = root / "blocked", root / "passed"
@@ -656,20 +841,16 @@ class ScopeDriftTests(unittest.TestCase):
                 phase="final",
                 session_root=passed_sessions,
             )
-            self.assertEqual(passed["status"], "in_scope")
-            self.assertTrue(passed["session_closed"])
+            self.assertEqual(passed["status"], "unverified")
+            self.assertFalse(passed["session_closed"])
+            self.assertEqual(passed["reason"], "trusted_verification_result_required")
             self.assertTrue(passed["completion_stop"]["stop_modifying"])
-            with self.assertRaisesRegex(ValueError, "closed or invalid"):
-                guard.git_scope.load_scope_session(
-                    passed_session["scope_session_id"], passed_sessions
-                )
             self.assertEqual(
                 guard.git_scope.load_scope_session(
                     passed_session["scope_session_id"],
                     passed_sessions,
-                    require_active=False,
                 )["status"],
-                "closed",
+                "active",
             )
 
     def test_managed_runtime_roots_are_volatile_scope_evidence(self):
@@ -1129,6 +1310,96 @@ class ScopeDriftTests(unittest.TestCase):
             )
             self.assertEqual(acquired["status"], "write_set_registered")
 
+    def test_administrative_close_reports_corrupt_peer_without_touching_broad_session(self):
+        with tempfile.TemporaryDirectory(prefix="scope-admin-close-corrupt-peer-") as temp:
+            root = Path(temp)
+            repo, sessions = root / "repo", root / "sessions"
+            init_repository(repo)
+            narrow = guard.create_session(repo, contract(), session_root=sessions)
+            broad = guard.create_session(repo, contract(), session_root=sessions)
+            corrupt = guard.create_session(repo, contract(), session_root=sessions)
+
+            corrupt_record = guard.git_scope.load_scope_session(
+                corrupt["scope_session_id"], sessions
+            )
+            corrupt_record["schema_version"] = 4
+            corrupt_record = guard.git_scope._with_integrity(corrupt_record)
+            corrupt_path = guard.git_scope._session_path(
+                corrupt["scope_session_id"], sessions
+            )
+            guard.git_scope._atomic_write_session(corrupt_path, corrupt_record)
+            narrow_path = guard.git_scope._session_path(
+                narrow["scope_session_id"], sessions
+            )
+            broad_path = guard.git_scope._session_path(
+                broad["scope_session_id"], sessions
+            )
+            broad_before = broad_path.read_bytes()
+            corrupt_before = corrupt_path.read_bytes()
+
+            result = guard.git_scope.close_scope_session_result(
+                guard.git_scope.load_scope_session(
+                    narrow["scope_session_id"], sessions
+                ),
+                sessions,
+            )
+            persisted = result["scope_session"]
+            self.assertEqual(persisted["status"], "closed")
+            self.assertEqual(persisted["verified_completion_record"], {})
+            self.assertFalse(result["task_completion_claimed"])
+            self.assertEqual(result["cleanup"]["status"], "warning")
+            self.assertEqual(
+                [item["code"] for item in result["cleanup"]["warnings"]],
+                ["active_write_index_cleanup_failed"],
+            )
+            self.assertIn(
+                corrupt["scope_session_id"],
+                result["cleanup"]["warnings"][0]["message"],
+            )
+
+            reloaded_narrow = guard.git_scope.load_scope_session(
+                narrow["scope_session_id"], sessions, require_active=False
+            )
+            self.assertEqual(reloaded_narrow, persisted)
+            self.assertTrue(narrow_path.is_file())
+            self.assertEqual(broad_path.read_bytes(), broad_before)
+            self.assertEqual(corrupt_path.read_bytes(), corrupt_before)
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    broad["scope_session_id"], sessions
+                )["status"],
+                "active",
+            )
+            diagnosis = guard.diagnose_session(
+                corrupt["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(diagnosis["classification"], "corrupt")
+            self.assertFalse(diagnosis["blocks_new_task"])
+            with self.assertRaisesRegex(ValueError, "closed or invalid"):
+                guard.git_scope.close_scope_session_result(
+                    reloaded_narrow, sessions
+                )
+
+            compatibility = guard.create_session(
+                repo, contract(), session_root=sessions
+            )
+            with warnings.catch_warnings(record=True) as emitted:
+                warnings.simplefilter("always")
+                compatibility_closed = guard.git_scope.close_scope_session(
+                    guard.git_scope.load_scope_session(
+                        compatibility["scope_session_id"], sessions
+                    ),
+                    sessions,
+                )
+            self.assertEqual(compatibility_closed["status"], "closed")
+            self.assertEqual(compatibility_closed["verified_completion_record"], {})
+            self.assertTrue(
+                any(
+                    "active_write_index_cleanup_failed" in str(item.message)
+                    for item in emitted
+                )
+            )
+
     def test_malformed_live_index_lease_fails_closed(self):
         with tempfile.TemporaryDirectory(prefix="scope-malformed-index-") as temp:
             root = Path(temp)
@@ -1517,10 +1788,13 @@ class ScopeDriftTests(unittest.TestCase):
                 acceptance_evidence=[{"acceptance_id": "A1", "evidence_digest": digest}],
                 verification_status="pass", completion_result="feature repaired",
             )
-            self.assertTrue(completed["task_complete"])
-            self.assertEqual(completed["completion_stop"]["action"], "stop")
-            with self.assertRaisesRegex(ValueError, "closed or invalid"):
-                guard.audit_diff(created["scope_session_id"], session_root=sessions)
+            self.assertFalse(completed["task_complete"])
+            self.assertFalse(completed["session_closed"])
+            self.assertEqual(completed["reason"], "trusted_verification_result_required")
+            current = guard.git_scope.load_scope_session(
+                created["scope_session_id"], sessions
+            )
+            guard.git_scope.close_scope_session(dict(current), sessions)
             closed = guard.git_scope.load_scope_session(
                 created["scope_session_id"], sessions, require_active=False
             )
@@ -1677,6 +1951,563 @@ class ScopeDriftTests(unittest.TestCase):
             self.assertEqual(blocked_failed["reason"], "verification_blocked")
             self.assertEqual(blocked_failed["completion_stop"]["action"], "stop")
             self.assertTrue(blocked_failed["completion_stop"]["stop_modifying"])
+
+    def test_verified_completion_is_two_phase_opaque_and_replay_safe(self):
+        with tempfile.TemporaryDirectory(prefix="scope-two-phase-") as temp:
+            root = Path(temp)
+
+            def prepared(name: str):
+                repo, sessions = root / name / "repo", root / name / "sessions"
+                init_repository(repo)
+                created = guard.create_session(repo, contract(), session_root=sessions)
+                write(repo, "src/a.py", "value = 2\n")
+                scope_map = [{
+                    "file": "src/a.py",
+                    "reason": "requested_change",
+                    "acceptance_id": "A1",
+                }]
+                audit = guard.audit_diff(
+                    created["scope_session_id"],
+                    claimed_changed_files=["src/a.py"],
+                    change_scope_map=scope_map,
+                    phase="pre_verification",
+                    session_root=sessions,
+                )
+                evidence_path = root / name / "verification-output.txt"
+                evidence_path.write_text("PASS\n", encoding="utf-8")
+                evidence_sha256 = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
+                gate_payload = {
+                    "primary_goal": "repair feature",
+                    "acceptance_criteria": [{
+                        "id": "A1",
+                        "criterion": "feature works",
+                        "status": "pass",
+                        "command_ids": ["tests"],
+                        "evidence_ids": ["tests-output"],
+                    }],
+                    "command_results": [{
+                        "id": "tests",
+                        "command": ["python", "-m", "unittest"],
+                        "returncode": 0,
+                        "output_captured": True,
+                        "output_truncated": False,
+                        "output_encoding": "utf-8",
+                        "oracle_status": "pass",
+                        "oracle_type": "exit_code",
+                    }],
+                    "evidence": [{
+                        "id": "tests-output",
+                        "source_type": "command_output",
+                        "command_id": "tests",
+                        "reference": str(evidence_path),
+                        "sha256": evidence_sha256,
+                    }],
+                    "scope_session_id": created["scope_session_id"],
+                    "scope_contract_sha256": created["scope_contract_sha256"],
+                    "baseline_head_sha": created["baseline_head_sha"],
+                    "task_diff_sha256": audit["task_diff_sha256"],
+                    "actual_diff_source": "git_scope_session",
+                    "actual_changed_files": ["src/a.py"],
+                    "claimed_changed_files": ["src/a.py"],
+                    "change_scope_map": scope_map,
+                    "acceptance_mapping_source": "post_execution_generated",
+                    "final_scope_audit": audit,
+                }
+                gate_result, gate_authority = (
+                    load_gate()._evaluate_verification_gate_for_scope_completion(
+                        gate_payload,
+                    )
+                )
+                self.assertEqual(gate_result["completion_decision"], "pass")
+                self.assertIsNotNone(gate_authority)
+                if name == "fake":
+                    gate = load_gate()
+                    assert gate_authority is not None
+                    forged = gate.core.TrustedVerificationGateResultReceipt(
+                        **{
+                            field: getattr(gate_authority, field)
+                            for field in (
+                                "schema_version",
+                                "gate_result_sha256",
+                                "verification_context_sha256",
+                                "scope_session_id",
+                                "issued_at",
+                                "receipt_sha256",
+                            )
+                        }
+                    )
+                    uninitialized = object.__new__(
+                        gate.core.TrustedVerificationGateResultReceipt
+                    )
+                    for cloned in (
+                        forged,
+                        uninitialized,
+                        copy.copy(gate_authority),
+                        copy.deepcopy(gate_authority),
+                        pickle.loads(pickle.dumps(gate_authority)),
+                    ):
+                        _, clone_problems = (
+                            gate._consume_trusted_scope_completion_gate_result(cloned)
+                        )
+                        self.assertTrue(clone_problems)
+                receipt = guard._issue_trusted_scope_preclose_receipt(
+                    gate_authority,
+                    audit,
+                    completion_result="feature repaired",
+                )
+                return (
+                    repo,
+                    sessions,
+                    created,
+                    scope_map,
+                    audit,
+                    gate_result,
+                    gate_authority,
+                    receipt,
+                )
+
+            (
+                _, fake_sessions, fake_created, fake_map, fake_audit,
+                fake_gate, fake_gate_authority, fake_receipt,
+            ) = prepared("fake")
+            with self.assertRaisesRegex(
+                ValueError, "receipt was not issued by trusted Verification execution"
+            ):
+                guard._issue_trusted_scope_preclose_receipt(
+                    dict(fake_gate),
+                    fake_audit,
+                    completion_result="feature repaired",
+                )
+            gate = load_gate()
+            registry_size = len(gate.core._TRUSTED_SCOPE_COMPLETION_GATE_RESULTS)
+            no_session_payload = copy.deepcopy(
+                fake_gate["verification_context_receipt"]["gate_input"]
+            )
+            for field in (
+                "scope_session_id",
+                "scope_contract_sha256",
+                "baseline_head_sha",
+                "task_diff_sha256",
+                "actual_diff_source",
+                "final_scope_audit",
+            ):
+                no_session_payload.pop(field, None)
+            no_session_payload["actual_changed_files"] = []
+            no_session_payload["claimed_changed_files"] = []
+            no_session_payload["change_scope_map"] = []
+            no_session_result, no_session_receipt = (
+                gate._evaluate_verification_gate_for_scope_completion(
+                    no_session_payload
+                )
+            )
+            self.assertEqual(no_session_result["completion_decision"], "pass")
+            self.assertIsNone(no_session_receipt)
+            self.assertEqual(
+                len(gate.core._TRUSTED_SCOPE_COMPLETION_GATE_RESULTS), registry_size
+            )
+            self.assertNotEqual(no_session_result.get("scope_session_id"), "0" * 32)
+            with self.assertRaisesRegex(
+                ValueError, "receipt was not issued by trusted Verification execution"
+            ):
+                guard._issue_trusted_scope_preclose_receipt(
+                    fake_gate_authority,
+                    fake_audit,
+                    completion_result="feature repaired",
+                )
+            fake = guard.audit_diff(
+                fake_created["scope_session_id"],
+                claimed_changed_files=["src/a.py"],
+                change_scope_map=fake_map,
+                verification_status="pass",
+                completion_result="feature repaired",
+                phase="final",
+                session_root=fake_sessions,
+                trusted_completion_receipt={"status": "pass"},
+            )
+            self.assertFalse(fake["task_complete"])
+            self.assertFalse(fake["session_closed"])
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    fake_created["scope_session_id"], fake_sessions
+                )["status"],
+                "active",
+            )
+            wrong_result = guard.audit_diff(
+                fake_created["scope_session_id"],
+                claimed_changed_files=["src/a.py"],
+                change_scope_map=fake_map,
+                verification_status="pass",
+                completion_result="different result",
+                phase="final",
+                session_root=fake_sessions,
+                trusted_completion_receipt=fake_receipt,
+            )
+            self.assertFalse(wrong_result["task_complete"])
+            self.assertTrue(
+                any(
+                    "completion_result" in problem
+                    for problem in wrong_result["trusted_completion_receipt_problems"]
+                )
+            )
+
+            _, foreign_sessions, foreign_created, foreign_map, _, _, _, _ = prepared(
+                "foreign-target"
+            )
+            foreign = guard.audit_diff(
+                foreign_created["scope_session_id"],
+                claimed_changed_files=["src/a.py"],
+                change_scope_map=foreign_map,
+                verification_status="pass",
+                completion_result="feature repaired",
+                phase="final",
+                session_root=foreign_sessions,
+                trusted_completion_receipt=fake_receipt,
+            )
+            self.assertFalse(foreign["task_complete"])
+            self.assertTrue(
+                any(
+                    "scope_session_id" in problem
+                    for problem in foreign["trusted_completion_receipt_problems"]
+                )
+            )
+
+            _, contract_sessions, contract_created, contract_map, _, _, _, contract_receipt = prepared(
+                "contract-change"
+            )
+            updated_contract = canonical_update(contract_created)
+            updated_contract["expected_write_paths"] = ["src/a.py", "src/other.py"]
+            guard.update_session(
+                contract_created["scope_session_id"],
+                updated_contract,
+                session_root=contract_sessions,
+            )
+            stale_contract = guard.audit_diff(
+                contract_created["scope_session_id"],
+                claimed_changed_files=["src/a.py"],
+                change_scope_map=contract_map,
+                verification_status="pass",
+                completion_result="feature repaired",
+                phase="final",
+                session_root=contract_sessions,
+                trusted_completion_receipt=contract_receipt,
+            )
+            self.assertFalse(stale_contract["task_complete"])
+            self.assertTrue(
+                any(
+                    "scope_contract_sha256" in problem
+                    for problem in stale_contract["trusted_completion_receipt_problems"]
+                )
+            )
+
+            _, sessions, created, scope_map, _, _, _, receipt = prepared("success")
+            for cloned in (
+                copy.copy(receipt),
+                copy.deepcopy(receipt),
+                pickle.loads(pickle.dumps(receipt)),
+            ):
+                self.assertIn(
+                    "completion receipt was not issued by this runtime process",
+                    guard._trusted_scope_preclose_receipt_problems(cloned),
+                )
+            completed = guard.audit_diff(
+                created["scope_session_id"],
+                claimed_changed_files=["src/a.py"],
+                change_scope_map=scope_map,
+                verification_status="pass",
+                completion_result="feature repaired",
+                phase="final",
+                session_root=sessions,
+                trusted_completion_receipt=receipt,
+            )
+            self.assertTrue(completed["task_complete"])
+            self.assertTrue(completed["session_closed"])
+            record = completed["verified_completion_record"]
+            self.assertEqual(
+                record["completion_protocol"], "verification_then_scope_close/v1"
+            )
+            self.assertEqual(record["preclose_receipt_sha256"], receipt.receipt_sha256)
+            self.assertEqual(
+                completed["completion_stop"]["acceptance_evidence"][0][
+                    "evidence_digest"
+                ],
+                "sha256:" + record["record_sha256"],
+            )
+            self.assertTrue(
+                guard._trusted_scope_preclose_receipt_problems(receipt)
+            )
+            with self.assertRaisesRegex(ValueError, "closed or invalid"):
+                guard.audit_diff(
+                    created["scope_session_id"],
+                    claimed_changed_files=["src/a.py"],
+                    change_scope_map=scope_map,
+                    verification_status="pass",
+                    completion_result="feature repaired",
+                    phase="final",
+                    session_root=sessions,
+                    trusted_completion_receipt=receipt,
+                )
+            replay_closed = guard.git_scope.load_scope_session(
+                created["scope_session_id"], sessions, require_active=False
+            )
+            self.assertEqual(
+                replay_closed["verified_completion_record"]["record_sha256"],
+                record["record_sha256"],
+            )
+
+            _, failed_sessions, failed_created, failed_map, _, _, _, failed_receipt = prepared(
+                "close-failure"
+            )
+            with mock.patch.object(
+                guard.git_scope,
+                "_close_scope_session_with_verified_completion",
+                side_effect=RuntimeError("close failed before persistence"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "close failed before persistence"):
+                    guard.audit_diff(
+                        failed_created["scope_session_id"],
+                        claimed_changed_files=["src/a.py"],
+                        change_scope_map=failed_map,
+                        verification_status="pass",
+                        completion_result="feature repaired",
+                        phase="final",
+                        session_root=failed_sessions,
+                        trusted_completion_receipt=failed_receipt,
+                    )
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    failed_created["scope_session_id"], failed_sessions
+                )["status"],
+                "active",
+            )
+
+            _, lost_sessions, lost_created, lost_map, _, _, _, lost_receipt = prepared(
+                "pre-close-load-failure"
+            )
+            guard.git_scope._session_path(
+                lost_created["scope_session_id"], lost_sessions
+            ).unlink()
+            with self.assertRaises(guard.git_scope.ScopeSessionUnavailableError):
+                guard.audit_diff(
+                    lost_created["scope_session_id"],
+                    claimed_changed_files=["src/a.py"],
+                    change_scope_map=lost_map,
+                    verification_status="pass",
+                    completion_result="feature repaired",
+                    phase="final",
+                    session_root=lost_sessions,
+                    trusted_completion_receipt=lost_receipt,
+                )
+            self.assertIn(
+                "completion receipt was not issued by this runtime process",
+                guard._trusted_scope_preclose_receipt_problems(lost_receipt),
+            )
+
+            _, cleanup_sessions, cleanup_created, cleanup_map, _, _, _, cleanup_receipt = prepared(
+                "cleanup-failure"
+            )
+            with mock.patch.object(
+                guard.git_scope,
+                "_write_active_write_index",
+                side_effect=OSError("index cleanup failed"),
+            ):
+                reconciled = guard.audit_diff(
+                    cleanup_created["scope_session_id"],
+                    claimed_changed_files=["src/a.py"],
+                    change_scope_map=cleanup_map,
+                    verification_status="pass",
+                    completion_result="feature repaired",
+                    phase="final",
+                    session_root=cleanup_sessions,
+                    trusted_completion_receipt=cleanup_receipt,
+                )
+            self.assertTrue(reconciled["task_complete"])
+            self.assertTrue(reconciled["completion_warnings"])
+
+            _, bug_sessions, bug_created, bug_map, _, _, _, bug_receipt = prepared(
+                "cleanup-programming-error"
+            )
+            with mock.patch.object(
+                guard.git_scope,
+                "_write_active_write_index",
+                side_effect=AssertionError("programming error"),
+            ):
+                with self.assertRaisesRegex(AssertionError, "programming error"):
+                    guard.audit_diff(
+                        bug_created["scope_session_id"],
+                        claimed_changed_files=["src/a.py"],
+                        change_scope_map=bug_map,
+                        verification_status="pass",
+                        completion_result="feature repaired",
+                        phase="final",
+                        session_root=bug_sessions,
+                        trusted_completion_receipt=bug_receipt,
+                    )
+
+            reload_repo, reload_sessions, reload_created, reload_map, _, _, _, reload_receipt = prepared(
+                "reload-failure"
+            )
+            real_load = guard.git_scope.load_scope_session
+
+            def fail_closed_reload(*args, **kwargs):
+                loaded = real_load(*args, **kwargs)
+                if loaded.get("status") == "closed":
+                    raise guard.git_scope.ScopeSessionUnavailableError(
+                        "simulated post-close reload failure"
+                    )
+                return loaded
+
+            with mock.patch.object(
+                guard.git_scope, "load_scope_session", side_effect=fail_closed_reload
+            ):
+                reload_reconciled = guard.audit_diff(
+                    reload_created["scope_session_id"],
+                    claimed_changed_files=["src/a.py"],
+                    change_scope_map=reload_map,
+                    verification_status="pass",
+                    completion_result="feature repaired",
+                    phase="final",
+                    session_root=reload_sessions,
+                    trusted_completion_receipt=reload_receipt,
+                )
+            self.assertTrue(reload_reconciled["task_complete"])
+            self.assertTrue(
+                any(
+                    "reload failed" in warning
+                    for warning in reload_reconciled["completion_warnings"]
+                )
+            )
+            self.assertEqual(
+                real_load(
+                    reload_created["scope_session_id"],
+                    reload_sessions,
+                    require_active=False,
+                )["status"],
+                "closed",
+            )
+
+            _, tamper_sessions, tamper_created, tamper_map, _, _, _, tamper_receipt = prepared(
+                "record-tamper"
+            )
+            real_tamper_load = guard.git_scope.load_scope_session
+            tampered = False
+
+            def tamper_closed_record(*args, **kwargs):
+                nonlocal tampered
+                loaded = real_tamper_load(*args, **kwargs)
+                if loaded.get("status") == "closed" and not tampered:
+                    tampered = True
+                    session_path = guard.git_scope._session_path(
+                        tamper_created["scope_session_id"], tamper_sessions
+                    )
+                    payload = json.loads(session_path.read_text(encoding="utf-8"))
+                    payload["verified_completion_record"]["gate_result_sha256"] = "0" * 64
+                    payload = guard.git_scope._with_integrity(payload)
+                    session_path.write_bytes(guard.git_scope.stable_json_bytes(payload) + b"\n")
+                    return real_tamper_load(*args, **kwargs)
+                return loaded
+
+            with mock.patch.object(
+                guard.git_scope, "load_scope_session", side_effect=tamper_closed_record
+            ):
+                with self.assertRaisesRegex(ValueError, "record digest mismatch"):
+                    guard.audit_diff(
+                        tamper_created["scope_session_id"],
+                        claimed_changed_files=["src/a.py"],
+                        change_scope_map=tamper_map,
+                        verification_status="pass",
+                        completion_result="feature repaired",
+                        phase="final",
+                        session_root=tamper_sessions,
+                        trusted_completion_receipt=tamper_receipt,
+                    )
+
+            (
+                _, binding_sessions, binding_created, binding_map,
+                _, _, _, binding_receipt,
+            ) = prepared("record-binding-tamper")
+            guard.audit_diff(
+                binding_created["scope_session_id"],
+                claimed_changed_files=["src/a.py"],
+                change_scope_map=binding_map,
+                verification_status="pass",
+                completion_result="feature repaired",
+                phase="final",
+                session_root=binding_sessions,
+                trusted_completion_receipt=binding_receipt,
+            )
+            binding_path = guard.git_scope._session_path(
+                binding_created["scope_session_id"], binding_sessions
+            )
+            binding_payload = json.loads(binding_path.read_text(encoding="utf-8"))
+            binding_record = binding_payload["verified_completion_record"]
+            binding_record["scope_contract_sha256"] = "0" * 64
+            binding_material = dict(binding_record)
+            binding_material.pop("record_sha256")
+            binding_record["record_sha256"] = guard.git_scope.sha256_value(
+                binding_material
+            )
+            binding_payload = guard.git_scope._with_integrity(binding_payload)
+            binding_path.write_bytes(
+                guard.git_scope.stable_json_bytes(binding_payload) + b"\n"
+            )
+            with self.assertRaisesRegex(
+                ValueError, "verified completion Scope contract mismatch"
+            ):
+                guard.git_scope.load_scope_session(
+                    binding_created["scope_session_id"],
+                    binding_sessions,
+                    require_active=False,
+                )
+
+            drift_repo, drift_sessions, drift_created, drift_map, _, _, _, drift_receipt = prepared(
+                "close-diff-drift"
+            )
+            real_diff = guard.git_scope.calculate_actual_diff
+            diff_calls = 0
+
+            def drift_before_atomic_close(session):
+                nonlocal diff_calls
+                diff_calls += 1
+                if diff_calls == 2:
+                    write(drift_repo, "src/a.py", "value = 3\n")
+                return real_diff(session)
+
+            with mock.patch.object(
+                guard.git_scope,
+                "calculate_actual_diff",
+                side_effect=drift_before_atomic_close,
+            ):
+                with self.assertRaisesRegex(ValueError, "final diff changed"):
+                    guard.audit_diff(
+                        drift_created["scope_session_id"],
+                        claimed_changed_files=["src/a.py"],
+                        change_scope_map=drift_map,
+                        verification_status="pass",
+                        completion_result="feature repaired",
+                        phase="final",
+                        session_root=drift_sessions,
+                        trusted_completion_receipt=drift_receipt,
+                    )
+            self.assertEqual(
+                guard.git_scope.load_scope_session(
+                    drift_created["scope_session_id"], drift_sessions
+                )["status"],
+                "active",
+            )
+
+            admin_repo, admin_sessions = root / "admin" / "repo", root / "admin" / "sessions"
+            init_repository(admin_repo)
+            administrative = guard.create_session(
+                admin_repo, contract(), session_root=admin_sessions
+            )
+            guard.git_scope.close_scope_session(dict(administrative), admin_sessions)
+            administrative_closed = guard.git_scope.load_scope_session(
+                administrative["scope_session_id"],
+                admin_sessions,
+                require_active=False,
+            )
+            self.assertEqual(administrative_closed["status"], "closed")
+            self.assertEqual(administrative_closed["verified_completion_record"], {})
 
     def test_removed_authorization_apis_and_schema_fields_are_absent(self):
         for symbol in ("authorize_dirty_waiver", "authorize_expansion", "authorize_path"):

@@ -24,11 +24,13 @@ SUBTEST_TIMEOUT_SECONDS = 600
 
 def _run(path: Path) -> tuple[bool, str]:
     completed = subprocess.run(
-        [sys.executable, str(path)],
+        [sys.executable, "-X", "utf8", str(path)],
         cwd=ROOT,
         check=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="strict",
         # This is wrapper containment, not a product command deadline.  The
         # protected Windows suite includes real Git/Scope fixtures and can
         # legitimately exceed three minutes under SafeNet.

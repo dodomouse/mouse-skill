@@ -47,6 +47,29 @@ function Resolve-Python3Command {
   throw "Python 3 is required to run migrated visible skill guard. Tried: py -3, python3, python."
 }
 
+if ($externalDependencyMode -eq "ensure") {
+  $routingRuntimeSync = Join-Path (Join-Path $scriptDir "scripts") "sync_wizard_routing_runtime.py.source"
+  if (-not (Test-Path -LiteralPath $routingRuntimeSync -PathType Leaf)) {
+    throw "Missing Wizard routing runtime synchronization command: $routingRuntimeSync"
+  }
+  $python = Resolve-Python3Command
+  $commandArguments = @()
+  $commandArguments += $python.PrefixArgs
+  $commandArguments += @("-X", "utf8", "-B", $routingRuntimeSync, "--check", "--format", "json")
+  & $python.Source @commandArguments
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  $healthcheckRuntimeSync = Join-Path (Join-Path $scriptDir "scripts") "sync_protected_healthcheck_runtime.py.source"
+  if (-not (Test-Path -LiteralPath $healthcheckRuntimeSync -PathType Leaf)) {
+    throw "Missing protected healthcheck runtime synchronization command: $healthcheckRuntimeSync"
+  }
+  $commandArguments = @()
+  $commandArguments += $python.PrefixArgs
+  $commandArguments += @("-X", "utf8", "-B", $healthcheckRuntimeSync, "--check", "--format", "json")
+  & $python.Source @commandArguments
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 if (($externalDependencyMode -eq "ensure") -and ($installScope -ne "repo")) {
   $guard = Join-Path (Join-Path $scriptDir "scripts") "migrate_visible_skills.py"
   $python = Resolve-Python3Command

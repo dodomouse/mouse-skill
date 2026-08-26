@@ -31,6 +31,20 @@ if core is None:
             sys.path.remove(runtime_path)
 
 evaluate_verification_gate = core.evaluate_verification_gate
+_evaluate_verification_gate_for_scope_completion = (
+    core._evaluate_verification_gate_for_scope_completion
+)
+_consume_trusted_scope_completion_gate_result = (
+    core._consume_trusted_scope_completion_gate_result
+)
+evaluate_independent_review = core.evaluate_independent_review
+COMMAND_EVIDENCE_SOURCE = core.COMMAND_EVIDENCE_SOURCE
+FINAL_STATUSES = core.FINAL_STATUSES
+REJECTED_EVIDENCE_SOURCES = core.REJECTED_EVIDENCE_SOURCES
+TrustedIndependentReviewReceipt = core.TrustedIndependentReviewReceipt
+create_trusted_independent_review_receipt = (
+    core.create_trusted_independent_review_receipt
+)
 verification_context_receipt = core.verification_context_receipt
 validate_verification_context_receipt = core.validate_verification_context_receipt
 verification_criterion_receipt = core.verification_criterion_receipt
@@ -42,6 +56,12 @@ trusted_runner = core.trusted_runner
 
 __all__ = [
     "evaluate_verification_gate",
+    "evaluate_independent_review",
+    "COMMAND_EVIDENCE_SOURCE",
+    "FINAL_STATUSES",
+    "REJECTED_EVIDENCE_SOURCES",
+    "TrustedIndependentReviewReceipt",
+    "create_trusted_independent_review_receipt",
     "verification_context_receipt",
     "validate_verification_context_receipt",
     "verification_criterion_receipt",

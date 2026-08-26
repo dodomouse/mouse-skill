@@ -34,14 +34,24 @@ FULL_ANCHOR = "workflow-runtime-selftest"
 
 
 @dataclass(frozen=True)
+class SyntheticPlatformCommand:
+    windows: tuple[str, ...]
+    linux: tuple[str, ...]
+    macos: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SyntheticCheckSpec:
     name: str
-    command: list[str] | str
+    command: list[str] | str | SyntheticPlatformCommand | object
     timeout_seconds: float | None = None
     parallel_safe: bool = True
     writes_repo: bool = False
     uses_global_codex_home: bool = False
     resource_class: tuple[str, ...] = ("cpu",)
+    required: bool = True
+    platforms: tuple[str, ...] = ("windows", "linux", "macos")
+    warning_policy: str = "diagnostic"
 
 
 CheckLike = SyntheticCheckSpec | tuple[str, list[str] | str]
@@ -63,6 +73,9 @@ def check(name: str, **overrides: object) -> SyntheticCheckSpec:
         "writes_repo": False,
         "uses_global_codex_home": False,
         "resource_class": ("cpu",),
+        "required": True,
+        "platforms": ("windows", "linux", "macos"),
+        "warning_policy": "diagnostic",
     }
     values.update(overrides)
     return SyntheticCheckSpec(**values)  # type: ignore[arg-type]
@@ -133,6 +146,9 @@ class RequiredPlanSpecTests(unittest.TestCase):
                 "writes_repo": False,
                 "uses_global_codex_home": False,
                 "resource_class": ("cpu",),
+                "required": True,
+                "platforms": ("windows", "linux", "macos"),
+                "warning_policy": "diagnostic",
             },
         )
         self.assertEqual(
@@ -145,6 +161,9 @@ class RequiredPlanSpecTests(unittest.TestCase):
                 "writes_repo": False,
                 "uses_global_codex_home": False,
                 "resource_class": ("cpu",),
+                "required": True,
+                "platforms": ("windows", "linux", "macos"),
+                "warning_policy": "diagnostic",
                 "quick_after": QUICK_ANCHOR,
                 "full_after": FULL_ANCHOR,
             },
@@ -180,8 +199,132 @@ class RequiredPlanSpecTests(unittest.TestCase):
                 "writes_repo": True,
                 "uses_global_codex_home": True,
                 "resource_class": ("git_repo", "process_registry"),
+                "required": True,
+                "platforms": ("windows", "linux", "macos"),
+                "warning_policy": "diagnostic",
             },
         )
+
+    def test_platform_command_uses_only_the_explicit_trusted_type(self) -> None:
+        command = SyntheticPlatformCommand(
+            windows=("powershell", "fixture.ps1"),
+            linux=("bash", "fixture.sh"),
+            macos=("bash", "fixture.sh"),
+        )
+        spec = plan.normalize_spec(
+            check("platform-command", command=command),
+            normalize_check_spec=normalize_synthetic,
+            python_executable=PYTHON,
+            platform_command_type=SyntheticPlatformCommand,
+        )
+        self.assertEqual(spec.command_kind, "platform")
+        self.assertEqual(
+            spec.command,
+            {
+                "windows": ("powershell", "fixture.ps1"),
+                "linux": ("bash", "fixture.sh"),
+                "macos": ("bash", "fixture.sh"),
+            },
+        )
+
+        class ForgedResolver:
+            called = False
+
+            def resolve(self, _platform: str) -> list[str]:
+                self.called = True
+                return ["forged"]
+
+        forged = ForgedResolver()
+        with self.assertRaises(plan.PlanContractError):
+            plan.normalize_spec(
+                check("forged-platform-command", command=forged),
+                normalize_check_spec=normalize_synthetic,
+                python_executable=PYTHON,
+                platform_command_type=SyntheticPlatformCommand,
+            )
+        self.assertFalse(forged.called)
+
+        with self.assertRaises(plan.PlanContractError):
+            plan.normalize_spec(
+                check(
+                    "missing-platform-command",
+                    command=SyntheticPlatformCommand(
+                        windows=("powershell", "fixture.ps1"),
+                        linux=(),
+                        macos=("bash", "fixture.sh"),
+                    ),
+                ),
+                normalize_check_spec=normalize_synthetic,
+                python_executable=PYTHON,
+                platform_command_type=SyntheticPlatformCommand,
+            )
+
+        class PlatformCommandSubclass(SyntheticPlatformCommand):
+            pass
+
+        with self.assertRaises(plan.PlanContractError):
+            plan.normalize_spec(
+                check(
+                    "subclass-platform-command",
+                    command=PlatformCommandSubclass(
+                        windows=("powershell", "fixture.ps1"),
+                        linux=("bash", "fixture.sh"),
+                        macos=("bash", "fixture.sh"),
+                    ),
+                ),
+                normalize_check_spec=normalize_synthetic,
+                python_executable=PYTHON,
+                platform_command_type=SyntheticPlatformCommand,
+            )
+
+    def test_normalization_rejects_ambiguous_types_and_empty_commands(self) -> None:
+        invalid_commands: tuple[object, ...] = (
+            "",
+            "   ",
+            [],
+            (),
+            [""],
+            ["   ", "arg"],
+            [PYTHON, ""],
+        )
+        for command in invalid_commands:
+            with self.subTest(command=command), self.assertRaises(plan.PlanContractError):
+                plan.normalize_spec(
+                    check("invalid-command", command=command),
+                    normalize_check_spec=normalize_synthetic,
+                    python_executable=PYTHON,
+                )
+
+        invalid_fields = (
+            ("name", ""),
+            ("name", 7),
+            ("timeout_seconds", True),
+            ("timeout_seconds", 0),
+            ("timeout_seconds", -1),
+            ("timeout_seconds", float("nan")),
+            ("timeout_seconds", float("inf")),
+            ("timeout_seconds", 10**10000),
+            ("parallel_safe", 1),
+            ("writes_repo", "false"),
+            ("uses_global_codex_home", 0),
+            ("required", 1),
+            ("resource_class", ["cpu"]),
+            ("resource_class", ()),
+            ("resource_class", ("cpu", "cpu")),
+            ("platforms", ["windows"]),
+            ("platforms", ("windows", "windows")),
+            ("platforms", ("unknown",)),
+            ("warning_policy", None),
+        )
+        for field, value in invalid_fields:
+            with self.subTest(field=field, value=value), self.assertRaises(
+                plan.PlanContractError
+            ):
+                plan.normalize_spec(
+                    replace(check("invalid-field"), **{field: value}),
+                    normalize_check_spec=normalize_synthetic,
+                    python_executable=PYTHON,
+                )
 
 
 class EffectiveProtectedPlanTests(unittest.TestCase):
@@ -460,6 +603,46 @@ class EffectiveProtectedPlanTests(unittest.TestCase):
                 python_executable=PYTHON,
             )
 
+    def test_default_projection_rejects_non_boolean_options(self) -> None:
+        def builder(
+            *,
+            include_composite_audit: bool = False,
+            include_current_install: bool = False,
+            include_frontend_build: bool = False,
+            require_frontend_build: bool = False,
+        ) -> list[object]:
+            return []
+
+        projection = plan.PlanProjection(
+            key="full-c0-i0-fnone",
+            mode="full",
+            source_count=1,
+            protected_base_count=1,
+            protected_base_digest="sha256:" + "1" * 64,
+            source_plan_digest="sha256:" + "2" * 64,
+        )
+        projections = {projection.key: projection}
+        self.assertIs(plan._default_projection(builder, (), {}, projections), projection)
+        for option in (
+            "include_composite_audit",
+            "include_current_install",
+            "include_frontend_build",
+            "require_frontend_build",
+        ):
+            with self.subTest(option=option), self.assertRaises(plan.PlanContractError):
+                plan._default_projection(builder, (), {option: "false"}, projections)
+
+        def missing_option_builder(
+            *,
+            include_composite_audit: bool = False,
+            include_current_install: bool = False,
+            include_frontend_build: bool = False,
+        ) -> list[object]:
+            return []
+
+        with self.assertRaises(plan.PlanContractError):
+            plan._default_projection(missing_option_builder, (), {}, projections)
+
 
 class EvidenceProjectionTests(unittest.TestCase):
     def test_evidence_projects_exactly_one_named_pass_with_exit_zero(self) -> None:
@@ -575,6 +758,58 @@ class EvidenceProjectionTests(unittest.TestCase):
         )
         self.assertTrue(plan.validate_decision_graph_evidence(evidence))
 
+    def test_evidence_rejects_boolean_and_noninteger_counters(self) -> None:
+        valid = {
+            "name": DECISION_GRAPH,
+            "status": "PASS",
+            "returncode": 0,
+            "selftest_status": "pass",
+            "tests": 3,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0,
+        }
+        invalid_values = (
+            ("returncode", False),
+            ("returncode", 0.0),
+            ("tests", False),
+            ("tests", -1),
+            ("failures", False),
+            ("failures", 0.0),
+            ("errors", False),
+            ("errors", 0.0),
+            ("skipped", False),
+            ("skipped", 0.0),
+            ("skipped", -1),
+        )
+        for field, value in invalid_values:
+            with self.subTest(field=field, value=value):
+                candidate = dict(valid)
+                candidate[field] = value
+                self.assertTrue(plan.validate_decision_graph_evidence([candidate]))
+
+        projected = plan.project_evidence_checks(
+            [
+                {
+                    "name": DECISION_GRAPH,
+                    "status": "PASS",
+                    "returncode": 0,
+                    "stdout_tail": json.dumps(
+                        {
+                            "status": "pass",
+                            "tests": 3,
+                            "failures": False,
+                            "errors": 0,
+                            "skipped": False,
+                        }
+                    ),
+                }
+            ]
+        )
+        self.assertIs(projected[0]["failures"], False)
+        self.assertIs(projected[0]["skipped"], False)
+        self.assertTrue(plan.validate_decision_graph_evidence(projected))
+
     def test_missing_selftest_payload_does_not_validate(self) -> None:
         evidence = plan.project_evidence_checks(
             [
@@ -626,7 +861,12 @@ class ProtectedWrapperDelegationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             returncode = protected_wrapper.run_effective(
                 ["--mode", "quick", "--synthetic-value", dangerous],
-                base_env={"KEEP_ME": "yes"},
+                base_env={
+                    "KEEP_ME": "yes",
+                    "PYTHONHOME": "C:/invalid-python-home",
+                    "PYTHONPATH": "C:/untrusted-python-path",
+                    "PYTHONSTARTUP": "C:/untrusted-startup.py",
+                },
                 temp_root=Path(temp_dir),
                 nonce="fixed-bridge",
                 runner=fake_runner,
@@ -637,6 +877,10 @@ class ProtectedWrapperDelegationTests(unittest.TestCase):
             observed["command"],
             [
                 sys.executable,
+                "-E",
+                "-X",
+                "utf8",
+                "-B",
                 str(bridge),
                 "--mode",
                 "quick",
@@ -645,6 +889,7 @@ class ProtectedWrapperDelegationTests(unittest.TestCase):
             ],
         )
         self.assertEqual(observed["command"].count(dangerous), 1)  # type: ignore[union-attr]
+        self.assertEqual(observed["command"][1:5], ["-E", "-X", "utf8", "-B"])  # type: ignore[index]
         self.assertEqual(observed["cwd"], ROOT)
         self.assertIs(observed["shell"], False)
         self.assertIs(observed["check"], False)
@@ -652,6 +897,11 @@ class ProtectedWrapperDelegationTests(unittest.TestCase):
         self.assertNotIn("stderr", observed)
         self.assertNotIn("capture_output", observed)
         self.assertEqual(observed["env"]["KEEP_ME"], "yes")  # type: ignore[index]
+        self.assertNotIn("PYTHONHOME", observed["env"])  # type: ignore[operator]
+        self.assertNotIn("PYTHONPATH", observed["env"])  # type: ignore[operator]
+        self.assertNotIn("PYTHONSTARTUP", observed["env"])  # type: ignore[operator]
+        self.assertEqual(observed["env"]["PYTHONUTF8"], "1")  # type: ignore[index]
+        self.assertEqual(observed["env"]["PYTHONIOENCODING"], "utf-8")  # type: ignore[index]
         self.assertEqual(observed["env"]["PYTHONDONTWRITEBYTECODE"], "1")  # type: ignore[index]
         self.assertFalse(Path(str(observed["env"]["PYTHONPYCACHEPREFIX"])).exists())  # type: ignore[index]
 
@@ -734,6 +984,7 @@ class StaticPlanProjectionTests(unittest.TestCase):
     def test_protected_base_digest_mismatch_fails_closed(self) -> None:
         class ProtectedRunnerProxy:
             normalize_check_spec = staticmethod(protected_run_all.normalize_check_spec)
+            PlatformCommand = protected_run_all.PlatformCommand
 
             @staticmethod
             def quick_checks_raw() -> list[object]:
@@ -767,7 +1018,8 @@ class StaticPlanProjectionTests(unittest.TestCase):
             with self.assertRaisesRegex(
                 plan.PlanContractError,
                 "source-owned plan projection and protected compatibility manifest differ|"
-                "effective protected quick plan digest drift",
+                "effective protected quick plan digest drift|"
+                "protected quick base plan digest drift",
             ):
                 plan.assert_current_plan_parity(ROOT, protected_run_all)
 
@@ -800,6 +1052,10 @@ class StaticPlanProjectionTests(unittest.TestCase):
         )
         self.assertEqual([projection.key for projection in current_install], ["current-install"])
         self.assertEqual(
+            current_install[0].source_count,
+            current_install[0].protected_base_count + 1,
+        )
+        self.assertNotEqual(
             current_install[0].protected_base_digest,
             current_install[0].source_plan_digest,
         )
@@ -844,6 +1100,10 @@ class StaticPlanProjectionTests(unittest.TestCase):
             ("timeout", "timeout_seconds", -1),
             ("flags", "parallel_safe", "yes"),
             ("resource", "resource_class", ()),
+            ("required", "required", 1),
+            ("platforms", "platforms", ("windows", "linux")),
+            ("platforms", "platforms", ("windows", "windows", "macos")),
+            ("warning policy", "warning_policy", "coverage_partial"),
             ("anchors", "quick_after", ""),
         )
         for label, field, value in cases:

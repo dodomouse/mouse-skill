@@ -32,6 +32,8 @@ auto_push_policy: forbidden
 
 只有 `user_iteration_budget` 或其他用户显式 budget 才是硬预算。`10/3/2` 分别触发 summarize-and-continue、change-hypothesis 和 replan/gather-evidence，不构成普通本地工程任务的终止条件。
 
+Managed admission 物化并持久化实际 budget envelope：已绑定真实用户授权的预算为 `user_explicit/hard_stop/budget_exhausted`，宿主安全默认预算为 `host_safety_default/pause_replan/replan_required`。默认时间由 runtime 内部读取真实 UTC；admission/CLI JSON 不能提供 Host 时钟，未绑定授权的 caller envelope 降为宿主安全默认。resume 复用原 envelope，Direct Execution 不创建它。
+
 每个 `work_units[]` 必须包含：
 
 ```yaml

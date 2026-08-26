@@ -50,24 +50,23 @@ Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普�
 在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
 Agent Map Context 不加载完整 Skill 或 Map：route engine 只产生 task-scoped read-only plan，当前由
 Wizard/Host 显式调用 runtime 并消费 stdout，不虚报隐式自动 consumer。runtime 按主 Agent/helper 自己的
-selector 从已有 projection 裁剪 stdout；helper 额外绑定 assignment、agent identity 与 selector digest，
+selector 从已有 projection 裁剪 stdout；canonical source adapter 仅对 Code Map 按 touched file、symbol/module、route、
+task intent、acceptance 与 dependency 等独立信号累计相关性，重叠词组只计一次，并保留原有依赖邻居扩展。
+helper 额外绑定 assignment、agent identity 与 selector digest，
 包绑定 source revision/digest、freshness、
 coverage、预算、shown/total、truncation 与 gap。它不写任何目录，不触发 BUILD/refresh/research；
 missing/stale/partial/blind/truncated 均不能解释为事实不存在。
 Diagram Capability 不是普通 route 的启动依赖；只有明确 diagram intent 命中时才按需加载和探测
 外部 engine。
 
-Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。每次 Wizard 激活
-都必须启用 multi-agent，并采用 `opportunistic-safe-fanout`；Route 不把关键词作为并行资格事实源，也
-不推断完整工作 DAG。初始 Scope 建立后立即执行 early fan-out checkpoint；强模型主动物化并启动至少
-一个安全 helper，把 implementation/dependency/test/map 调查或最小只读复核分片并行；trivial 与纯串行实现也使用最小只读 helper，Map 不可用
-时回退 live search。parallel policy 与宿主 `available|unavailable|unknown` capability 分开；Route 在
-没有显式 compatibility override 时自动尝试已安装的 native Host 只读 probe，该 probe 不构造 authority、
-不加载 Adapter/DB、不持久化，且未观察到 binding 时保持 unknown。available 且发现至少一个有意义的
-safe-overlap opportunity 时继续按现有逻辑增加 temporary delegation；unknown 必须尝试一次轻量 spawn，unavailable
-显式回退单 Agent。`spawn_overhead_not_worth_it` 不再能取消 Wizard 的首个 mandatory helper。
-blocking readonly helper 也先请求，Main 继续不依赖该结果的工作；只有 capacity 内已 requested 且 Host 已观察到的 helper 才在真实 consumer edge 成为 wait target，未请求、unavailable 或 spawn failure 不制造等待，且不设置全局 barrier；
-首轮新 surface 与 verification 阶段可再次 fan-out。分离写路径和无资源冲突验证可并行；共享写
+Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。协作由能力和任务事实触发：
+存在可独立并行的调查、独立验证、用户明确要求的独立复核、多个无共享写冲突的 work unit，或用户明确
+要求多 Agent 时才请求 helper；trivial 与纯串行任务默认单 Agent。Route 不把普通关键词当作并行资格，
+也不推断完整工作 DAG。宿主 `available|unavailable|unknown` capability 与是否需要协作分别表达；没有
+真实 delegation 能力时普通 Direct 任务安全回退单 Agent，不因形式上的 helper 缺失而阻断。
+只有 capacity 内已 requested 且 Host 已观察到的 helper 才在真实 consumer edge 成为 wait target，未请求、
+unavailable 或 spawn failure 不制造等待，也不设置全局 barrier。首轮新 surface 与 verification 阶段可按
+真实需要再次 fan-out。分离写路径和无资源冲突验证可并行；共享写
 路径或精确 `resource_conflict_writer_ids` 仅串行相关 writer，readonly helper 与不冲突 writer 继续；unknown、readonly 或重复 resource-conflict ID fail closed。结果定义所必需的依赖及冲突资源串行。主 Agent 只做一次
 repo inventory/相关子图查询并分片 context，worker 输出保持紧凑，最终仍只有一个 canonical Git
 observation、FinalScopeAudit 和 Verification Gate。Direct telemetry 只在当前任务内存中记录 ephemeral
@@ -163,6 +162,14 @@ commit/HEAD/workspace drift 优先自动 reconciliation。Scope 仍是独立确�
 
 `phase=final` 只有在结果为 `in_scope` 时才关闭 Scope Session；blocked/unverified 结果保持 active，
 允许修复缺失 mapping、工作区竞态或硬边界问题后继续使用同一 task-start baseline 复审。
+有写入的完成链采用两阶段收口：Verification Runtime 先产生仅限同进程使用的 `pre_close`
+回执，绑定 Session、Scope 合同、仓库、Task Kernel、最终修改摘要、验收矩阵与完整验证结果；
+Scope 在 repository/session 锁内再次计算真实 Git 修改摘要，匹配后才把 `status=closed` 和
+`verified_completion_record` 同次原子写入。只有关闭记录重载或已校验持久化投影与回执完全匹配，
+Verification Runtime 才向调用方保留最终 `pass`。普通字典、复制/反序列化对象、跨 Session 重放、
+合同或修改摘要变化都不能关闭任务；管理性 close 只关闭生命周期，不产生已验证完成记录。
+`close_scope_session_result` 将已持久化的规范关闭记录与派生索引清理警告分开返回；损坏的同仓库
+Session 不会因此被改写，也不会把已经完成的管理性关闭误报为未知结果。
 
 `no_touch`/excluded hard-boundary 项无论是否带尾斜杠都按 root 递归匹配。Git status 的
 stat-only tracked 噪声只有在相对 baseline HEAD 存在内容 Diff 时才进入 actual changed files；
@@ -180,6 +187,10 @@ divergent history 或 legacy branch unknown 均不声称已 reconciliation。
 旧 snapshot 若整根裁剪了显式 hard-boundary volatile 内容且没有 task-start fingerprint，则保持
 fail-closed；mtime 不能替代 `no_touch` 内容证据。仅非用户边界可通过正常 contract update 移除。
 
+`diagnose-session` 只读区分 `active|stale|closed|legacy|corrupt|foreign-task|same-task-resume`，不删除、
+重开或静默迁移文件。只有可证明仍存活的写 lease 阻断新任务；stale/legacy/corrupt 保留原字节并给出
+确定性处理建议，完整性有效的 legacy Session 只在后续显式 load 时通过既有迁移路径升级。
+
 ## Policy
 
 `wuyong-policy-enforcer` 统一处理 path、shell、git、browser、knowledge/context write、
@@ -187,6 +198,10 @@ credential、production、irreversible operation、publish 与 external cost，�
 `allow|block|needs_user_decision`。当前工程任务直接授权必要的项目内 file create/write/delete、
 test/build/lint/typecheck/formatter/codegen、已有 branch switch、普通浏览器
 click/type/hotkey/right-click、项目内 knowledge/context/artifact 写入；这些动作不得二次确认。
+
+Router 只识别风险和所需能力：命中真实高风险后返回结构化 `needs_policy_decision`，在 Policy 尚未给出
+`allow` 前，write/commit/push 默认权限全部为 false。Execution Adapter 只消费与当前 task identity、请求
+摘要、能力和目标范围绑定的同进程可信 Policy 决策；reason 字符串或调用者自填 JSON 不能授予执行权限。
 
 本地 process lifecycle 不进入 Policy serialized request 或判定输入。Execution Adapter 在同进程
 trusted registry 中绑定 task identity、PID、OS creation identity、executable 与 command digest；
@@ -208,17 +223,14 @@ closeout 或 publish。
 
 只在用户显式要求 workflow/recovery/persistence、需要跨会话恢复、长期正式 work-unit ownership、
 复杂 recovery 或多个持续写入 work units 的持久协调时 admission。普通 temporary host delegation
-保持 Direct、零持久化。兼容字段继续记录下列自适应恢复信号：
-
-```yaml
-max_iterations: 10
-same_failure_limit: 3
-no_progress_limit: 2
-```
-
-这些阈值触发 change-hypothesis、replan、gather-evidence 或 progress summary，不再把仍有合理
-新路径的普通本地可逆任务置为 terminal。只有用户显式预算耗尽、unknown non-idempotent
-external outcome、生产/支付/凭据变更或不可逆外部动作触发硬停止。
+保持 Direct、零持久化。Managed 执行先由 `register_trusted_recovery_admission()` 复算 canonical Wizard
+workflow decision，并用同进程 Policy `AuthorizationContext` 取得 allow；一次性注册绑定同一组
+decision/intent/contract 对象及摘要。只有消费该注册后，runtime 才自采真实 UTC、物化有限的
+`host_safety_default + pause_replan`，并建立覆盖 admission、Policy、范围、执行命令及摘要、验证、完成条件、
+证据和预算的完整 binding。普通 JSON/CLI 只能得到不可执行分类，不能注册权限、提供 Host 时钟或拼装
+可运行 binding。恢复从已签名 canonical state 复用原 envelope 和截止时间，不重新物化。
+当前没有把真实用户显式预算授权绑定到 `user_explicit + hard_stop` 的 Host adapter；该 schema 分支尚不可达，
+现有默认预算耗尽只得到 `replan_required`。预算耗尽不能伪装成 pass。
 
 `control-only` 是成功零写；`blocked|route-not-ok` 是失败零写。只有
 `contract-required|full-runtime` 且 `task_persistence_required=true` 时初始化项目级状态。
@@ -334,6 +346,12 @@ pass | partial | blocked | unverified | waived_by_user
 文档、配置、图形、小型重命名等不因缺逐文件测试对应关系而失败；无法解释
 的 actual changed file、真实非零/timeout、`no_touch` 或 repository escape 仍阻断。
 
+Verification Runtime 对 Python 的 `.source` 执行只例外允许固定的 capability Registry source
+adapter，且脚本参数只能是显式 `--check` 或 `--check --format json`。无 `--check` 的默认写模式、
+隐藏 root、重复或未知参数、旧受保护 builder、其他 `.source`，以及会短路执行或关闭断言的
+`-V/-O/-OO` 均在命令执行前拒绝。该规则由现有 capability source 自测持续执行只读参数矩阵，
+不新增独立检查计划。
+
 验证命令产生 snapshot、generated code、lock metadata、formatter/golden file 等合法变化时，重新
 抓取 actual diff、分类新变化、纳入最终 scope 并重跑受影响验证；不要求 pre/post
 `task_diff_sha256` 绝对相等。cache/coverage/build/tmp 等 volatile output 从源码审计排除。
@@ -345,9 +363,35 @@ Runner 一次流式捕获命令结果；Scope 生成 canonical `FinalScopeAudit`
 public API、protocol、persistence format、security、authentication、authorization、concurrency、
 resource lifecycle、state machine、data migration、broad cross-module refactor 或 release readiness
 建议 fresh independent review；宿主支持真实 subagent 时使用 fresh reviewer，不支持时 self-review
-+ targeted tests + risk note 仍可完成。只有用户明确要求“必须独立 reviewer 验收”时才把 reviewer
-设为硬条件。CLI、Codex 和 Host adapter 使用同一 Verification 逻辑；命令结果和 review 都使用
-可序列化、可复算的结构化结果，不存在另一套 opaque route admission 或进程内 receipt 生命周期。
++ targeted tests + risk note 仍可完成。用户是否明确要求“必须独立 reviewer 验收”的 requirement
+provenance（要求来源绑定），与 reviewer/implementer identity provenance（身份来源绑定）是两层独立条件。
+调用方 `independent_review_mandatory` 布尔值和 Route 生成的普通 JSON 只可作为路由或诊断输入，既不能证明
+当前真实 Host 任务指令提出了该要求，也不能以 `false` 或省略证明用户没有提出。Review bundle 只接受当前本地 `HEAD` 到工作树目标，并用 audit 中的可重放输入调用 Scope
+owner 实时重算；调用方缓存的 Scope status/file rows 只作诊断，repository/session/contract/task 绑定
+缺失或不匹配即不具备通过资格。固定 Diff 的文件集合由经校验的 `diff --git` 文件段生成，不只依赖
+`@@` 文本 hunk：rename 同时纳入 source/target，copy 只纳入 target，mode-only 与 binary 也生成文件级
+evidence；mode+text 与 rename+text+mode 同时保留文本 hunk 和文件级 metadata。非法路径、裸 header
+或 header/rename/copy 不一致不形成 evidence，随后与 live Scope changed files 的严格集合对账保持
+inconclusive。当前仓库既没有绑定 current task instruction/requirement 的 Host
+attestation，也没有原生 Host 身份证明能力；公开的同进程回执 factory 与 resolver 只绑定诊断字段，
+不认证 implementer/reviewer identity，也不构成 Host identity attestation。因此 mandatory review 链
+当前是 partial/unverified；即使绑定 task/session、最终 task diff、review result digest/ref、模式和时间，
+也不能通过。普通序列化对象自填 `status=pass` 或 `fresh_independent` 同样只能得到 unverified。
+`reviewed_at` 只接受过去 24 小时至未来 5 分钟；最终 diff 变化、跨 task/session 重用、空 diff 或身份
+不可验证都会使旧复核失效。未来必须由真实 Host 绑定 instruction 摘要、requirement/policy、repository、
+task 与 Scope，并由 Verification 实际消费该绑定；同时还要独立提供身份与 assignment 证明，mandatory
+review 才可能通过。recommended review 在 reviewer 不可用时可降级为 self-review、targeted tests 与
+residual risk，但不会冒充真实独立复核。
+
+完成汇总分别表达执行结果与覆盖情况。required check 被 skipped、平台不可用或未运行时不得
+`completion_decision=pass` 且不得 `coverage_complete=true`；optional check skipped 可保持核心结果 pass，
+但必须输出 incomplete coverage 和 diagnostic warning。JSON 与 CLI summary 从同一结果结构生成，warning、
+skipped、required completion 与 platform coverage 不得被摘要吞掉。
+顶层 `coverage_complete` 只描述当前执行平台；其他系统列入 `not_observed_platforms`，不能据此声称三平台
+已经原生实跑。子进程顶层 `coverage_complete`、`required_checks_complete`、`skipped_checks`、warnings
+以及 coverage 对象由聚合器严格解析并传播；即使退出码为 0 且子状态为 PASS，只要 required coverage
+不完整也必须汇总为 `unverified`，字段冲突至少汇总为 `unverified`。缺失或非布尔的 child coverage 在
+无法由具体 skip 事实推导时同样保持 `unverified`。
 
 注册的 `wuyong-verification-gate` 持有唯一 completion contract；未注册的 `internal-runtime/
 verification` 与 `internal-runtime/test-evidence` 仅执行 schema、mapping 和 evidence 计算，不另建
@@ -355,19 +399,36 @@ route、review lifecycle 或第二个 PASS 判定层。
 Managed admission v2 直接进入 `workflow_orchestrator.py` 与 `autonomous_loop.py`；不再经过旧
 dispatcher 的 initialize/attempt/result facade。HMAC、预算、deadline、state seal、usage、
 reconciliation 和 Verification 约束由这些 canonical runtime 与 Verification Gate suites 覆盖。
-验证编排分 Tier-1 Smoke、Targeted、Full。Quick 不嵌套完整 Scope/Verification/Task Context；Full
+验证编排分 Tier-1 Smoke、Targeted、Full。单一 canonical `CheckSpec` 集合通过平台 adapter 派生
+Windows/Linux/macOS 命令和条件，不维护三份完整静态列表；quick/full、顺序、命令、required 唯一性与
+protected projection 摘要均由同一规范校验。Quick 不嵌套完整 Scope/Verification/Task Context；Full
 保留全部 leaf 覆盖但去除 wrapper/aggregator 重跑。同一 suite 进程内，非 CPU resource class 使用
 进程全局锁，同 class 的 Git/index/process/global filesystem 检查串行；该锁不按 repo key 细分，
 也不协调外部同时启动的 suite。性能修复没有提高 outer timeout。
+Full 的 `workflow-runtime-selftest` 先进入 `scripts/run_workflow_runtime_selftest.py.source`，再动态加载
+受保护聚合器的唯一清单。入口只把规范化后位于 `ROOT` 内、路径不含 symlink/reparse，且 exact path
+已在 Git HEAD 中登记为普通 blob 的同名 `.source` 换成 canonical source；untracked、index-only、
+仓库外或链接型候选均保留原受保护 `.py`。三组旧正向 fixture 由
+`workflow_runtime_source_compat_adapter.py.source` 依据固定的解码摘要、类/方法集与用例数量约束精确适配，
+仅把历史正向准入夹具升级为当前 Wizard 与 Policy 注册回执，不替换产品校验逻辑。
+原聚合器继续决定顺序、必需项和退出码；Orchestrator 16 项、Bridge 13 项和 Host Runner 4 项均已通过，
+异平台可执行路径用例作为可选未执行项结构化报告。
 Windows SafeNet 路径由 `run_all_checks_protected.py` 创建仓库外字节码缓存，并把命令行（CLI）参数
 固定传给 `run_all_checks_effective_protected.py`；受保护的 `run_all_checks.py` 仍是唯一执行器、状态
-分类器和摘要生成器。固定启动器（bootstrap）在任何检查执行前，以 sidecar 内固定的规范化换行后的
+分类器和摘要生成器。外层启动器在读取生效启动器和运行镜像前，与
+`sync_protected_healthcheck_runtime.py.source` 使用共享读取、独占写入的仓库身份锁，先确认没有待处理事务且十个固定投影完全一致，
+再以 sidecar 内固定的规范化换行后的
 UTF-8 整文件 SHA-256 绑定人工维护源码并在读取前后复核，同时以抽象语法树（AST）只读解析源码内
 唯一的静态投影 literal；受保护基础计划与生效计划摘要只从该 source-owned literal 取得并校验。它不导入或执行
 `.source`；唯一允许补入的节点是规范
 固定的 `decision-graph-selftest`，其余名称、顺序或 `CheckSpec` 差异全部失败即阻断（fail closed）。
-仓库没有该 SafeNet 镜像的合法物化器，兼容层不提供写入式同步，也不维护第二份检查编排；镜像
-未来已含完全一致的 Decision Graph 检查时，补充逻辑自动不执行（no-op）。
+固定物化器不维护第二份检查编排，也不接受调用方路径；Windows 只在维护者显式写模式原位更新，
+写前在当前用户的仓库外固定运行目录保存 journal、backup 和 stage。受控失败只使用本次运行内存中采集的原始目标字节
+回滚并校验；异常终止留下的既有事务不自动信任，当前环境旧版临时目录中的同仓库事务同样会被识别，
+维护写入、正式执行与只读 `--check` 均明确阻断并要求人工处理。
+外层启动器、生效启动器和独立聚合检查在执行期间都持有共享锁，维护写入必须取得独占锁。
+镜像已含完全一致的
+Decision Graph 检查时，补充逻辑自动不执行（no-op）。
 Linux、macOS 与普通 POSIX 的正式命令行直接执行人工维护的
 `python3 scripts/run_all_checks.py.source ...`；Windows SafeNet 的正式命令行继续执行
 `py -3 scripts/run_all_checks_protected.py ...`。POSIX 直接执行人工维护计划；Windows 生效计划通过
@@ -400,6 +461,18 @@ Business Knowledge 是严格后继流：每个动作先从调用时 `Path.cwd()`
 可离线重建的 Knowledge Article HTML。研究只生成 Business Map adoption proposal，不直接回写 Business
 Map；普通 README、单文件 bug、格式化或重构不触发该领域路由。
 
+Knowledge Site 从同一 normalized model 生成两个入口：默认 Reader View 只显示结论、业务解释、限制、
+可读来源链接和必要 freshness 提示；Reviewer/Agent View 单独保留 claim/source identity、verification
+status、evidence mapping、gap/conflict、freshness、review impact 与 source quality。两者分别使用自己的
+搜索索引，Reader 页面不加载完整机器复核索引，因此没有复制两份事实，也不会把内部复核字段泄漏到
+普通读者入口。
+
+公开命令通过 `business_knowledge_cli.py.source` 调用受保护执行实现，并在每个动作上把进程结果与
+知识状态分开：兼容 `status` 保留原生命周期含义，`process_success` 只说明命令与结果合同正常执行，
+`knowledge_status` 则依据目标层级、非零覆盖、全部 Topic 的 `current` 时效、所有知识缺口和未解决
+冲突独立计算。返回结果同时携带 `coverage`、`freshness`、`gaps` 和 `conflicts` 摘要；渲染器与适配器
+复用同一事实模型汇总函数，旧的 metrics 不能遮蔽规范化事实中的缺口或冲突。
+
 Business Map 的 lightweight `CONTEXT.md` 是可重建语言包，只在 build/update、ontology/vocabulary 更新或
 显式 refresh 时由当前已发布内容生成。PROJECT 固定按 Knowledge Page、Coverage、CONTEXT 和检查顺序
 生成投影；空 Map 不创建投影，陈旧、人工追加或不支持内容会被阻断。
@@ -413,7 +486,17 @@ lock 串行化，崩溃后按 before/after digest 与 progress 恢复。实体�
 
 ## Context / Invocation / Prompt Governance
 
-公开 capability 用 `user_entry/model_discoverable/internal_only` 三轴表达 invocation；版本 Registry 只表示 public/installable inventory。`context_governance.py` 分别计算 catalog-resident、activation、conditional 和 active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由静态审计。Candidate 不自动删除，authorization/path/state invariant 受负向 fixture 保护。
+公开 capability 用 `user_entry/model_discoverable/internal_only` 三轴表达 invocation，
+`routing.direct_activation.allowed` 单独表达是否可直接激活；版本 Registry 只表示 public/installable
+inventory。生成 Registry 对 schema 1.2 只投影这四类正式事实，不用兼容 `skill.discoverable` 或派生
+classification 覆盖它们。需要 `invocation.user_entry=true` 的集合直接复用
+`DIRECT_ACTIVATION_ALLOWED`（由 `DISCOVERABLE_CONTRACTS` 唯一派生）；因此 Architecture 与 Workflow
+Runtime 若把显式用户入口误标为 false，会在 capability 校验时被阻断。`context_governance.py` 分别计算 catalog-resident、activation、conditional 和
+active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。Wizard 入口
+压缩后当前 active-total 增量为 249 字节，低于 369 字节阈值，Registry 的 context governance 状态为
+`PASS`。Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、
+environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由静态审计。Candidate
+不自动删除，authorization/path/state invariant 受负向 fixture 保护。
 
 ## Registry、安装与生成
 
@@ -424,10 +507,20 @@ component capability metadata -> generated registry projections
 ```
 
 生成脚本只投影事实，不反向发明版本、数量或路径。安装器仍安装 7 个 public/installable Skill。
+Capability 同步、校验和 Registry 构建均先由固定 `.source` adapter 加载同一个 canonical library，
+再调用既有 CLI；正式验证只允许 adapter 的精确只读参数，旧受保护 CLI 不再是可接受的验证入口。
+Route、内部 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器或 Windows 安装回归的
+`.source` 变化后，维护者显式执行八项固定映射同步，再由独立进程
+`--check` 复核 Python 实际加载到的逻辑源码；Windows 根包装器、平台安装器与 Wizard 安装器在 external bootstrap、目标删除、
+复制、链接和配套组件安装之前重复该只读检查，漂移时零安装写入并立即失败。安装器从不自动执行
+`--write`，这条链也不扩展到受保护的健康检查运行器。
 安装 Wizard 的 user/codex-home scope 时，同时把已校验 Archify 快照以 copy 或 symlink（失败时
 copy-fallback）安装到实际 Skill 根目录 `.wuyong-third-party/archify`；repo scope 不写仓库，直接
 使用 `3rd-project/archify`。该配套副本不是 Skill，不进入公开 Registry。被删除 alias 只在集中
 legacy normalization 数据中转换，不加载旧目录或增加生命周期。
+Windows 目录替换仅对删除共享类错误执行短时有界重试，每次重试重新校验源目录身份和目标缺失；
+只读受管文件可在删除时解除只读，符号链接不会因清理而修改其目标。发布前后的目录与清单内容均
+绑定到同一份已校验数据；恢复位置被其他对象占用时保留备份并明确报告恢复未完成，不覆盖占用者。
 根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
 capability `.source` sidecar，避免第二个手工事实源。
 
@@ -436,7 +529,7 @@ capability `.source` sidecar，避免第二个手工事实源。
 - 范围/权限不足：执行前 `block|needs_user_decision`。
 - CAS、lease、identity、symlink/reparse 或绑定冲突：fail closed，旧状态保留。
 - unknown outcome：先 reconcile process/result/artifact identity，不能盲目重试。
-- 同 failure fingerprint 3 次或 2 次无进展：停止循环并重新评估。
+- 默认宿主预算耗尽：`replan_required` 并暂停重规划；`user_explicit/budget_exhausted` 尚无真实 Host 适配路径。
 - 验证不完整：`partial|blocked|unverified|waived_by_user`，不能宣称 pass。
 - commit/push/publish 只按当前用户授权；本仓维护落在 `main`，永不 force push、永不建 PR。
 

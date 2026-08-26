@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Run capability validation with the canonical source library."""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import sys
+from pathlib import Path
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+LIBRARY_SOURCE = SCRIPT_DIR / "skill_capability_lib.py.source"
+
+
+def _install_canonical_library() -> None:
+    loader = importlib.machinery.SourceFileLoader(
+        "skill_capability_lib", str(LIBRARY_SOURCE)
+    )
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise RuntimeError(
+            f"cannot load canonical capability library: {LIBRARY_SOURCE}"
+        )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[loader.name] = module
+    loader.exec_module(module)
+
+
+def main() -> int:
+    if str(SCRIPT_DIR) not in sys.path:
+        sys.path.insert(0, str(SCRIPT_DIR))
+    _install_canonical_library()
+    from validate_skill_capabilities import main as validate_main
+
+    return validate_main()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -3,8 +3,8 @@
 
 The SafeNet-protected ``run_all_checks.py`` remains the executable owner of
 healthcheck selection, execution, status classification, and reporting.  This
-module owns only the bounded repository-side extension that is required while
-the external protected mirror cannot be materialized in this repository.
+module owns only the bounded repository-side extension. Protected mirrors are
+materialized exclusively through the repository's fixed synchronization flow.
 
 No caller-provided command, environment variable, or path can extend the plan.
 The canonical ``.source`` plan and the effective protected plan must otherwise
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import hashlib
 import inspect
 import json
+import math
 import os
 from pathlib import Path
 import stat
@@ -31,7 +32,7 @@ DECISION_GRAPH_CHECK_NAME = "decision-graph-selftest"
 INFRASTRUCTURE_ERROR = 2
 CANONICAL_SOURCE_RELATIVE_PATH = Path("scripts") / "run_all_checks.py.source"
 SOURCE_ROOT = Path(__file__).resolve().parent.parent
-CANONICAL_SOURCE_SHA256 = "sha256:f3f401d3b4b07d174c7e9d9a4ec81b00239759c6f451c7cc4beb4e41b8233f19"
+CANONICAL_SOURCE_SHA256 = "sha256:64966bc929ae1d960bff8cdc55db9e2bbcaae12536b108c88ec1822d1c25a895"
 MAX_CANONICAL_SOURCE_BYTES = 1024 * 1024
 
 
@@ -48,6 +49,9 @@ class RequiredProtectedCheck:
     writes_repo: bool
     uses_global_codex_home: bool
     resource_class: tuple[str, ...]
+    required: bool
+    platforms: tuple[str, ...]
+    warning_policy: str
     quick_after: str
     full_after: str
 
@@ -65,6 +69,9 @@ class RequiredProtectedCheck:
             writes_repo=self.writes_repo,
             uses_global_codex_home=self.uses_global_codex_home,
             resource_class=self.resource_class,
+            required=self.required,
+            platforms=self.platforms,
+            warning_policy=self.warning_policy,
         )
 
 
@@ -75,23 +82,38 @@ SUMMARY_EVIDENCE_CHECK_NAMES = frozenset({DECISION_GRAPH_CHECK_NAME})
 class NormalizedCheckSpec:
     name: str
     command_kind: str
-    command: tuple[str, ...] | str
+    command: tuple[str, ...] | str | dict[str, tuple[str, ...]]
     timeout_seconds: float | None
     parallel_safe: bool
     writes_repo: bool
     uses_global_codex_home: bool
     resource_class: tuple[str, ...]
+    required: bool
+    platforms: tuple[str, ...]
+    warning_policy: str
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "command_kind": self.command_kind,
-            "command": list(self.command) if isinstance(self.command, tuple) else self.command,
+            "command": (
+                list(self.command)
+                if isinstance(self.command, tuple)
+                else {
+                    platform_name: list(argv)
+                    for platform_name, argv in self.command.items()
+                }
+                if isinstance(self.command, dict)
+                else self.command
+            ),
             "timeout_seconds": self.timeout_seconds,
             "parallel_safe": self.parallel_safe,
             "writes_repo": self.writes_repo,
             "uses_global_codex_home": self.uses_global_codex_home,
             "resource_class": list(self.resource_class),
+            "required": self.required,
+            "platforms": list(self.platforms),
+            "warning_policy": self.warning_policy,
         }
 
 
@@ -172,10 +194,37 @@ def required_checklike(
     return matches[0].checklike(python_executable, normalize_check_spec)
 
 
-def _normalize_command(command: Any, python_executable: str) -> tuple[str, tuple[str, ...] | str]:
-    if isinstance(command, str):
+def _normalize_command(
+    command: Any,
+    python_executable: str,
+    *,
+    platform_command_type: type[Any] | None,
+) -> tuple[str, tuple[str, ...] | str | dict[str, tuple[str, ...]]]:
+    if platform_command_type is not None and type(command) is platform_command_type:
+        projected: dict[str, tuple[str, ...]] = {}
+        for platform_name in ("windows", "linux", "macos"):
+            argv = getattr(command, platform_name, None)
+            if (
+                type(argv) is not tuple
+                or not argv
+                or not all(type(item) is str and item for item in argv)
+                or not argv[0].strip()
+            ):
+                raise PlanContractError(
+                    f"platform healthcheck command has invalid {platform_name} argv"
+                )
+            projected[platform_name] = tuple(argv)
+        return "platform", projected
+    if type(command) is str:
+        if not command.strip():
+            raise PlanContractError("healthcheck shell command must not be empty")
         return "shell", command
-    if not isinstance(command, (list, tuple)) or not all(isinstance(item, str) for item in command):
+    if (
+        type(command) not in {list, tuple}
+        or not command
+        or not all(type(item) is str and item for item in command)
+        or not command[0].strip()
+    ):
         raise PlanContractError("healthcheck command must be an argv list or string")
     argv = list(command)
     if argv and Path(argv[0]).resolve() == Path(python_executable).resolve():
@@ -188,18 +237,69 @@ def normalize_spec(
     *,
     normalize_check_spec: Normalizer,
     python_executable: str,
+    platform_command_type: type[Any] | None = None,
 ) -> NormalizedCheckSpec:
     spec = normalize_check_spec(check)
-    command_kind, command = _normalize_command(spec.command, python_executable)
+    command_kind, command = _normalize_command(
+        spec.command,
+        python_executable,
+        platform_command_type=platform_command_type,
+    )
+    required = getattr(spec, "required", None)
+    platforms = getattr(spec, "platforms", None)
+    warning_policy = getattr(spec, "warning_policy", None)
+    name = getattr(spec, "name", None)
+    timeout_seconds = getattr(spec, "timeout_seconds", None)
+    parallel_safe = getattr(spec, "parallel_safe", None)
+    writes_repo = getattr(spec, "writes_repo", None)
+    uses_global_codex_home = getattr(spec, "uses_global_codex_home", None)
+    resource_class = getattr(spec, "resource_class", None)
+    if type(name) is not str or not name.strip():
+        raise PlanContractError("healthcheck name must be a non-empty string")
+    if timeout_seconds is not None and (
+        type(timeout_seconds) not in {int, float}
+        or timeout_seconds <= 0
+        or timeout_seconds > 86_400
+        or (type(timeout_seconds) is float and not math.isfinite(timeout_seconds))
+    ):
+        raise PlanContractError("healthcheck timeout must be a finite positive number")
+    if any(
+        type(value) is not bool
+        for value in (parallel_safe, writes_repo, uses_global_codex_home, required)
+    ):
+        raise PlanContractError("healthcheck execution flags must be boolean")
+    if (
+        type(resource_class) is not tuple
+        or not resource_class
+        or not all(type(item) is str and item for item in resource_class)
+        or len(set(resource_class)) != len(resource_class)
+    ):
+        raise PlanContractError("healthcheck resource classes must be a unique non-empty tuple")
+    if (
+        type(platforms) is not tuple
+        or not platforms
+        or not all(type(item) is str and item for item in platforms)
+        or len(set(platforms)) != len(platforms)
+        or any(item not in {"windows", "linux", "macos"} for item in platforms)
+    ):
+        raise PlanContractError("healthcheck platforms must be a unique supported tuple")
+    if type(warning_policy) is not str or warning_policy not in {
+        "diagnostic",
+        "coverage_partial",
+    }:
+        raise PlanContractError("healthcheck warning_policy is invalid")
     return NormalizedCheckSpec(
-        name=str(spec.name),
+        name=name,
         command_kind=command_kind,
         command=command,
-        timeout_seconds=spec.timeout_seconds,
-        parallel_safe=bool(spec.parallel_safe),
-        writes_repo=bool(spec.writes_repo),
-        uses_global_codex_home=bool(spec.uses_global_codex_home),
-        resource_class=tuple(str(item) for item in spec.resource_class),
+        timeout_seconds=timeout_seconds,
+        parallel_safe=parallel_safe,
+        writes_repo=writes_repo,
+        uses_global_codex_home=uses_global_codex_home,
+        resource_class=resource_class,
+        required=required,
+        platforms=tuple(platforms),
+        warning_policy=warning_policy,
     )
 
 
@@ -208,12 +308,14 @@ def normalize_plan(
     *,
     normalize_check_spec: Normalizer,
     python_executable: str,
+    platform_command_type: type[Any] | None = None,
 ) -> tuple[NormalizedCheckSpec, ...]:
     return tuple(
         normalize_spec(
             check,
             normalize_check_spec=normalize_check_spec,
             python_executable=python_executable,
+            platform_command_type=platform_command_type,
         )
         for check in checks
     )
@@ -240,6 +342,7 @@ def augment_plan(
     *,
     normalize_check_spec: Normalizer,
     python_executable: str,
+    platform_command_type: type[Any] | None = None,
     required_checks: Sequence[RequiredProtectedCheck] | None = None,
 ) -> list[Any]:
     """Return the protected base plan plus the source-owned fixed extension."""
@@ -256,6 +359,7 @@ def augment_plan(
         extended,
         normalize_check_spec=normalize_check_spec,
         python_executable=python_executable,
+        platform_command_type=platform_command_type,
     )
     duplicates = _duplicates(normalized)
     if duplicates:
@@ -266,6 +370,7 @@ def augment_plan(
             extended,
             normalize_check_spec=normalize_check_spec,
             python_executable=python_executable,
+            platform_command_type=platform_command_type,
         )
         current_names = [spec.name for spec in current]
         if required.name in current_names:
@@ -274,6 +379,7 @@ def augment_plan(
                 required.checklike(python_executable, normalize_check_spec),
                 normalize_check_spec=normalize_check_spec,
                 python_executable=python_executable,
+                platform_command_type=platform_command_type,
             )
             if existing != expected:
                 raise PlanContractError(
@@ -317,6 +423,8 @@ def compare_plans(
     source_normalizer: Normalizer,
     protected_normalizer: Normalizer,
     python_executable: str,
+    source_platform_command_type: type[Any] | None = None,
+    protected_platform_command_type: type[Any] | None = None,
     required_checks: Sequence[RequiredProtectedCheck] | None = None,
 ) -> PlanParityReport:
     """Compare the authored source plan with the effective protected plan."""
@@ -331,23 +439,27 @@ def compare_plans(
             source_checks,
             normalize_check_spec=source_normalizer,
             python_executable=python_executable,
+            platform_command_type=source_platform_command_type,
         )
         protected_base = normalize_plan(
             protected_base_checks,
             normalize_check_spec=protected_normalizer,
             python_executable=python_executable,
+            platform_command_type=protected_platform_command_type,
         )
         effective_checklikes = augment_plan(
             mode,
             protected_base_checks,
             normalize_check_spec=protected_normalizer,
             python_executable=python_executable,
+            platform_command_type=protected_platform_command_type,
             required_checks=definitions,
         )
         effective = normalize_plan(
             effective_checklikes,
             normalize_check_spec=protected_normalizer,
             python_executable=python_executable,
+            platform_command_type=protected_platform_command_type,
         )
     except (AttributeError, OSError, PlanContractError, TypeError, ValueError) as exc:
         return _empty_report(mode, len(source_checks), len(protected_base_checks), str(exc))
@@ -385,6 +497,7 @@ def compare_plans(
             item.checklike(python_executable, source_normalizer),
             normalize_check_spec=source_normalizer,
             python_executable=python_executable,
+            platform_command_type=source_platform_command_type,
         )
         for item in definitions
     }
@@ -451,7 +564,11 @@ def validate_decision_graph_evidence(evidence_checks: Iterable[Mapping[str, Any]
     problems: list[str] = []
     if len(matches) != 1:
         problems.append(f"expected exactly one {DECISION_GRAPH_CHECK_NAME} outcome, found {len(matches)}")
-    elif matches[0].get("status") != "PASS" or matches[0].get("returncode") != 0:
+    elif (
+        matches[0].get("status") != "PASS"
+        or type(matches[0].get("returncode")) is not int
+        or matches[0].get("returncode") != 0
+    ):
         problems.append(
             f"{DECISION_GRAPH_CHECK_NAME} must be PASS with returncode 0, "
             f"got {matches[0].get('status')}/{matches[0].get('returncode')}"
@@ -461,8 +578,13 @@ def validate_decision_graph_evidence(evidence_checks: Iterable[Mapping[str, Any]
             f"{DECISION_GRAPH_CHECK_NAME} must report selftest_status=pass, "
             f"got {matches[0].get('selftest_status')}"
         )
-    elif not isinstance(matches[0].get("tests"), int) or isinstance(matches[0].get("tests"), bool):
-        problems.append(f"{DECISION_GRAPH_CHECK_NAME} must report a dynamic integer test count")
+    elif any(
+        type(matches[0].get(field)) is not int or matches[0].get(field) < 0
+        for field in ("tests", "failures", "errors", "skipped")
+    ):
+        problems.append(
+            f"{DECISION_GRAPH_CHECK_NAME} must report non-negative integer result counts"
+        )
     elif matches[0].get("failures") != 0 or matches[0].get("errors") != 0:
         problems.append(
             f"{DECISION_GRAPH_CHECK_NAME} reported failures/errors: "
@@ -589,7 +711,7 @@ def _load_source_projection_payload(root: Path) -> dict[str, Any]:
         "plans",
     }:
         raise PlanContractError("PROTECTED_PLAN_PROJECTION has invalid top-level fields")
-    if payload.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v2":
+    if payload.get("schema_version") != "wuyong-protected-healthcheck-plan-projection/v3":
         raise PlanContractError("PROTECTED_PLAN_PROJECTION schema_version is invalid")
     return payload
 
@@ -609,6 +731,9 @@ def load_source_required_checks(root: Path) -> tuple[RequiredProtectedCheck, ...
         "writes_repo",
         "uses_global_codex_home",
         "resource_class",
+        "required",
+        "platforms",
+        "warning_policy",
         "quick_after",
         "full_after",
     }
@@ -618,6 +743,7 @@ def load_source_required_checks(root: Path) -> tuple[RequiredProtectedCheck, ...
     command = row.get("command")
     timeout = row.get("timeout_seconds")
     resources = row.get("resource_class")
+    platforms = row.get("platforms")
     if row.get("name") != DECISION_GRAPH_CHECK_NAME:
         raise PlanContractError("the only protected extension must be decision-graph-selftest")
     if command != (PYTHON_TOKEN, "scripts/run_decision_graph_selftest.py"):
@@ -634,10 +760,19 @@ def load_source_required_checks(root: Path) -> tuple[RequiredProtectedCheck, ...
         for field in ("parallel_safe", "writes_repo", "uses_global_codex_home")
     ):
         raise PlanContractError("the protected Decision Graph execution flags are invalid")
-    if not isinstance(resources, tuple) or not resources or not all(
-        isinstance(item, str) and item for item in resources
+    if (
+        type(resources) is not tuple
+        or not resources
+        or not all(type(item) is str and item for item in resources)
+        or len(set(resources)) != len(resources)
     ):
         raise PlanContractError("the protected Decision Graph resource classes are invalid")
+    if row.get("required") is not True:
+        raise PlanContractError("the protected Decision Graph check must be required")
+    if platforms != ("windows", "linux", "macos"):
+        raise PlanContractError("the protected Decision Graph platforms are invalid")
+    if row.get("warning_policy") != "diagnostic":
+        raise PlanContractError("the protected Decision Graph warning policy is invalid")
     if not all(
         isinstance(row.get(field), str) and row.get(field)
         for field in ("quick_after", "full_after")
@@ -652,6 +787,9 @@ def load_source_required_checks(root: Path) -> tuple[RequiredProtectedCheck, ...
             writes_repo=bool(row["writes_repo"]),
             uses_global_codex_home=bool(row["uses_global_codex_home"]),
             resource_class=tuple(resources),
+            required=True,
+            platforms=tuple(platforms),
+            warning_policy="diagnostic",
             quick_after=str(row["quick_after"]),
             full_after=str(row["full_after"]),
         ),
@@ -758,7 +896,7 @@ def load_source_plan_projections(root: Path) -> tuple[PlanProjection, ...]:
             raise PlanContractError(f"unsupported source plan projection mode: {projection.mode}")
         if projection.key != expected_key:
             raise PlanContractError(f"source plan projection key/options mismatch: {projection.key}")
-        expected_delta = 0 if projection.mode == "current-install" else 1
+        expected_delta = 2 if projection.include_current_install else 1
         if projection.source_count != projection.protected_base_count + expected_delta:
             raise PlanContractError(f"source plan projection count relation is invalid: {projection.key}")
     return parsed
@@ -784,6 +922,7 @@ def _validate_projection(
         checks,
         normalize_check_spec=protected_module.normalize_check_spec,
         python_executable=sys.executable,
+        platform_command_type=protected_module.PlatformCommand,
     )
     observed_digest = plan_digest(normalized)
     observed_count = len(normalized)
@@ -816,12 +955,14 @@ def _validate_projection(
         checks,
         normalize_check_spec=protected_module.normalize_check_spec,
         python_executable=sys.executable,
+        platform_command_type=protected_module.PlatformCommand,
         required_checks=required_checks,
     )
     normalized_effective = normalize_plan(
         effective,
         normalize_check_spec=protected_module.normalize_check_spec,
         python_executable=sys.executable,
+        platform_command_type=protected_module.PlatformCommand,
     )
     effective_digest = plan_digest(normalized_effective)
     if len(normalized_effective) != projection.source_count or effective_digest != projection.source_plan_digest:
@@ -844,11 +985,19 @@ def _default_projection(
         raise PlanContractError(f"invalid protected full plan arguments: {exc}") from exc
     bound.apply_defaults()
     values = bound.arguments
-    composite = bool(values["include_composite_audit"])
-    current = bool(values["include_current_install"])
-    if bool(values["require_frontend_build"]):
+    option_names = (
+        "include_composite_audit",
+        "include_current_install",
+        "include_frontend_build",
+        "require_frontend_build",
+    )
+    if any(type(values.get(name)) is not bool for name in option_names):
+        raise PlanContractError("protected full plan options must be boolean")
+    composite = values["include_composite_audit"]
+    current = values["include_current_install"]
+    if values["require_frontend_build"]:
         frontend = "require"
-    elif bool(values["include_frontend_build"]):
+    elif values["include_frontend_build"]:
         frontend = "run"
     else:
         frontend = "none"

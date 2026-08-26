@@ -52,6 +52,8 @@ Invoke-Python3 (Join-Path $Root "scripts/consolidated_intake_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_context_projection_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_map_lifecycle_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_map_cli_e2e_selftest.py")
-Invoke-Python3 (Join-Path $Root "scripts/business_map_acceptance_matrix_selftest.py")
+$SafeNetSelftestAdapter = Join-Path $Root "scripts/windows/safenet_selftest_adapter.py.source"
+Invoke-Python3 $SafeNetSelftestAdapter --selftest
+Invoke-Python3 $SafeNetSelftestAdapter (Join-Path $Root "scripts/business_map_acceptance_matrix_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_kb_bootstrap_selftest.py")
 Invoke-Python3 (Join-Path $Root "scripts/business_graph_ir_adapter_selftest.py")

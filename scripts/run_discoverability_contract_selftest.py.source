@@ -10,13 +10,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
-    "wuyong-task-wizard": (True, True, True, False, False, "task-wizard"),
-    "wuyong-task-resume": (False, False, True, False, False, "task-wizard+route_modifier=project-resume"),
-    "wuyong-code-map": (False, True, True, False, False, "task-wizard+route_modifier=code-map"),
-    "wuyong-architecture": (False, True, True, False, False, "task-wizard+route_modifier=architecture"),
-    "wuyong-business-map": (False, True, True, False, False, "task-wizard+route_modifier=business-map"),
-    "wuyong-business-knowledge": (False, True, True, False, False, "task-wizard+route_modifier=business-knowledge"),
-    "wuyong-workflow-runtime": (False, True, True, False, True, "task-wizard+route_modifier=workflow-runtime"),
+    "wuyong-task-wizard": (True, True, True, False, True, False, "task-wizard"),
+    "wuyong-task-resume": (False, False, True, False, True, False, "task-wizard+route_modifier=project-resume"),
+    "wuyong-code-map": (False, True, True, False, True, False, "task-wizard+route_modifier=code-map"),
+    "wuyong-architecture": (False, True, True, False, True, False, "task-wizard+route_modifier=architecture"),
+    "wuyong-business-map": (False, True, True, False, True, False, "task-wizard+route_modifier=business-map"),
+    "wuyong-business-knowledge": (False, True, True, False, True, False, "task-wizard+route_modifier=business-knowledge"),
+    "wuyong-workflow-runtime": (False, True, True, False, True, True, "task-wizard+route_modifier=workflow-runtime"),
 }
 
 
@@ -41,6 +41,7 @@ def main() -> int:
             invocation.get("model_discoverable"),
             invocation.get("user_entry"),
             invocation.get("internal_only"),
+            direct.get("allowed"),
             routing.get("public_modifier"),
             direct.get("normalization_target"),
         )
@@ -48,8 +49,6 @@ def main() -> int:
             failures.append(f"{name}: expected={expected!r} actual={actual!r}")
         if skill.get("discoverable") is not invocation.get("model_discoverable"):
             failures.append(f"{name}: legacy discoverable field differs from model_discoverable")
-        if direct.get("allowed") is not invocation.get("user_entry"):
-            failures.append(f"{name}: direct activation differs from user_entry")
         if skill.get("public_entry") is True:
             public_entries.append(name)
     if public_entries != ["wuyong-task-wizard"]:

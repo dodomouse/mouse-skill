@@ -20,7 +20,7 @@ import shlex
 import shutil
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -32,6 +32,7 @@ TERMINAL_STATUSES = {
     "blocked",
     "budget_exhausted",
     "needs_user_decision",
+    "replan_required",
     "verified_done",
 }
 STARTABLE_STATUSES = {"ready", "retry_scheduled"}
@@ -99,6 +100,18 @@ BUDGET_LIMIT_FIELDS = (
     "changed_file_limit",
     "diff_byte_limit",
 )
+BUDGET_ORIGIN_SEMANTICS = {
+    "user_explicit": "hard_stop",
+    "host_safety_default": "pause_replan",
+}
+HOST_SAFETY_DEFAULT_WINDOW_SECONDS = 30 * 60
+HOST_SAFETY_DEFAULT_LIMITS = {
+    "token_limit": 64_000,
+    "cost_limit_microunits": 1_000_000,
+    "tool_call_limit": 64,
+    "changed_file_limit": 20,
+    "diff_byte_limit": 512 * 1024,
+}
 USAGE_TOTAL_FIELDS = (
     "tokens_used",
     "cost_microunits",
@@ -137,6 +150,71 @@ def canonical_json_sha256(payload: Any) -> str:
         separators=(",", ":"),
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+class _ManagedAdmissionAuthority:
+    """Opaque same-process authority bound to one exact managed contract."""
+
+    __slots__ = (
+        "admission_contract_sha256",
+        "policy_authorization_instruction_sha256",
+        "policy_request_sha256",
+        "wizard_decision_sha256",
+    )
+
+    def __init__(
+        self,
+        admission_contract_sha256: str,
+        wizard_decision_sha256: str,
+        policy_request_sha256: str,
+        policy_authorization_instruction_sha256: str,
+    ) -> None:
+        self.admission_contract_sha256 = admission_contract_sha256
+        self.wizard_decision_sha256 = wizard_decision_sha256
+        self.policy_request_sha256 = policy_request_sha256
+        self.policy_authorization_instruction_sha256 = (
+            policy_authorization_instruction_sha256
+        )
+
+
+def _mint_managed_admission_authority(
+    admission_contract: Mapping[str, Any],
+    *,
+    wizard_decision_sha256: str,
+    policy_request_sha256: str,
+    policy_authorization_instruction_sha256: str,
+) -> _ManagedAdmissionAuthority:
+    """Create a non-serialized authority after the Host validates Wizard/Policy."""
+
+    for label, value in (
+        ("wizard_decision_sha256", wizard_decision_sha256),
+        ("policy_request_sha256", policy_request_sha256),
+        (
+            "policy_authorization_instruction_sha256",
+            policy_authorization_instruction_sha256,
+        ),
+    ):
+        if not isinstance(value, str) or not SHA256_PATTERN.fullmatch(value):
+            raise ValueError(f"{label} must be a lowercase SHA-256 digest")
+    policy = admission_contract.get("policy_decision")
+    if not isinstance(policy, Mapping) or policy.get("decision") != "allow":
+        raise ValueError("trusted managed admission requires an allowed Policy decision")
+    return _ManagedAdmissionAuthority(
+        canonical_json_sha256(admission_contract),
+        wizard_decision_sha256,
+        policy_request_sha256,
+        policy_authorization_instruction_sha256,
+    )
+
+
+def _managed_admission_authority_error(
+    authority: Any, admission_contract: Mapping[str, Any]
+) -> str:
+    if not isinstance(authority, _ManagedAdmissionAuthority):
+        return "trusted_wizard_policy_admission"
+    if authority.admission_contract_sha256 != canonical_json_sha256(admission_contract):
+        return "trusted_admission_contract_binding"
+    return ""
 
 
 def receipt_sha256(payload: Mapping[str, Any]) -> str:
@@ -287,6 +365,9 @@ def attach_admission_authority(
 ) -> dict[str, Any]:
     """Attach a host-secret HMAC receipt over every immutable admission input."""
 
+    _require_managed_admission_binding(
+        state.get("admission_binding"), validate_budget_time=False
+    )
     result = copy.deepcopy(dict(state))
     secret, runner_public_key = _state_authority_context(authority_secret)
     receipt = _admission_receipt_material(result, secret, runner_public_key)
@@ -304,6 +385,9 @@ def validate_admission_authority(
 ) -> dict[str, Any]:
     """Re-anchor persisted state in the host secret, not attacker-recomputable hashes."""
 
+    _require_managed_admission_binding(
+        state.get("admission_binding"), validate_budget_time=False
+    )
     receipt = state.get("admission_receipt")
     if not isinstance(receipt, Mapping):
         raise ValueError("host admission authority receipt is missing")
@@ -424,8 +508,65 @@ def validate_runtime_state_seal(
     )[-1]
 
 
+def _runtime_utc_now() -> datetime:
+    """Sample the Host clock inside the runtime, never from admission JSON."""
+
+    return datetime.now(timezone.utc).astimezone(timezone.utc)
+
+
+def materialize_budget_envelope(
+    envelope: Any,
+    *,
+    max_change_budget: Any = None,
+) -> dict[str, Any]:
+    """Create the only canonical recovery budget envelope.
+
+    Admission and CLI payloads are not user-authorization receipts.  A supplied
+    envelope is therefore downgraded to the same finite Host safety default as
+    an omitted envelope.  Resume does not call this materializer: it validates
+    and reuses the envelope already sealed into canonical runtime state.
+    """
+
+    if envelope is not None and not isinstance(envelope, Mapping):
+        raise ValueError("budget_envelope must be an object when supplied")
+
+    current = _runtime_utc_now()
+    changed_file_limit = HOST_SAFETY_DEFAULT_LIMITS["changed_file_limit"]
+    if max_change_budget is not None:
+        if (
+            isinstance(max_change_budget, bool)
+            or not isinstance(max_change_budget, int)
+            or max_change_budget <= 0
+        ):
+            raise ValueError("max_change_budget must be a positive integer")
+        changed_file_limit = min(changed_file_limit, max_change_budget)
+    result = {
+        "budget_origin": "host_safety_default",
+        "budget_semantics": "pause_replan",
+        "budget_binding_time_utc": current.isoformat(),
+        "time_basis": "absolute-utc",
+        "deadline_utc": (
+            current + timedelta(seconds=HOST_SAFETY_DEFAULT_WINDOW_SECONDS)
+        ).isoformat(),
+        **HOST_SAFETY_DEFAULT_LIMITS,
+        "changed_file_limit": changed_file_limit,
+        "max_loop_depth": 1,
+        "loop_depth": 1,
+        "parent_loop_id": "",
+        "ancestor_loop_ids": [],
+    }
+
+    errors = budget_envelope_errors(result, now=current)
+    if errors:
+        raise ValueError("invalid budget envelope: " + ", ".join(errors))
+    return result
+
+
 def budget_envelope_errors(
-    envelope: Any, *, now: datetime | None = None
+    envelope: Any,
+    *,
+    now: datetime | None = None,
+    allow_user_explicit: bool = False,
 ) -> list[str]:
     """Return deterministic admission markers for an immutable resource envelope."""
 
@@ -433,6 +574,8 @@ def budget_envelope_errors(
         return ["budget_envelope"]
     errors: list[str] = []
     required = (
+        "budget_origin",
+        "budget_semantics",
         "time_basis",
         "deadline_utc",
         *BUDGET_LIMIT_FIELDS,
@@ -443,9 +586,46 @@ def budget_envelope_errors(
     )
     for field in required:
         if field not in envelope:
-            errors.append(f"budget_{field}")
+            errors.append(field if field.startswith("budget_") else f"budget_{field}")
     if errors:
         return errors
+    current = (now or _runtime_utc_now()).astimezone(timezone.utc)
+    origin = envelope.get("budget_origin")
+    semantics = envelope.get("budget_semantics")
+    if origin not in BUDGET_ORIGIN_SEMANTICS:
+        errors.append("budget_origin")
+    if semantics not in set(BUDGET_ORIGIN_SEMANTICS.values()):
+        errors.append("budget_semantics")
+    if (
+        origin in BUDGET_ORIGIN_SEMANTICS
+        and semantics in set(BUDGET_ORIGIN_SEMANTICS.values())
+        and BUDGET_ORIGIN_SEMANTICS[origin] != semantics
+    ):
+        errors.append("budget_origin_semantics")
+    if origin == "user_explicit" and not allow_user_explicit:
+        errors.append("budget_user_explicit_authorization")
+    binding_time: datetime | None = None
+    if origin == "host_safety_default":
+        binding_time_text = envelope.get("budget_binding_time_utc")
+        if not isinstance(binding_time_text, str) or not binding_time_text:
+            errors.append("budget_binding_time_utc")
+        else:
+            try:
+                binding_time = datetime.fromisoformat(
+                    binding_time_text.replace("Z", "+00:00")
+                )
+            except (TypeError, ValueError):
+                errors.append("budget_binding_time_utc")
+            else:
+                if (
+                    binding_time.tzinfo is None
+                    or binding_time.utcoffset() != timezone.utc.utcoffset(binding_time)
+                ):
+                    errors.append("budget_binding_time_utc")
+                else:
+                    binding_time = binding_time.astimezone(timezone.utc)
+                    if binding_time > current:
+                        errors.append("budget_binding_time_future")
     if envelope.get("time_basis") != "absolute-utc":
         errors.append("budget_time_basis")
     try:
@@ -455,12 +635,26 @@ def budget_envelope_errors(
     else:
         if deadline.tzinfo is None or deadline.utcoffset() != timezone.utc.utcoffset(deadline):
             errors.append("budget_deadline_utc")
-        elif deadline <= (now or datetime.now(timezone.utc)):
+        elif deadline <= current:
             errors.append("budget_deadline_expired")
+        elif binding_time is not None and deadline <= binding_time:
+            errors.append("budget_deadline_before_binding")
+        elif (
+            origin == "host_safety_default"
+            and binding_time is not None
+            and (deadline - binding_time).total_seconds()
+            > HOST_SAFETY_DEFAULT_WINDOW_SECONDS
+        ):
+            errors.append("budget_deadline_host_window")
     for field in BUDGET_LIMIT_FIELDS:
         value = envelope.get(field)
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             errors.append(f"budget_{field}")
+        elif (
+            origin == "host_safety_default"
+            and value > HOST_SAFETY_DEFAULT_LIMITS[field]
+        ):
+            errors.append(f"budget_{field}_host_limit")
     if envelope.get("max_loop_depth") != 1:
         errors.append("budget_max_loop_depth")
     if envelope.get("loop_depth") != 1:
@@ -470,6 +664,220 @@ def budget_envelope_errors(
     if envelope.get("ancestor_loop_ids") != []:
         errors.append("budget_ancestor_loop_ids")
     return sorted(set(errors))
+
+
+def _string_list(value: Any, label: str) -> list[str]:
+    if isinstance(value, str):
+        result = [value]
+    elif isinstance(value, Sequence) and not isinstance(value, (bytes, bytearray)):
+        result = list(value)
+    else:
+        raise ValueError(f"{label} must be a non-empty string list")
+    if not result or any(not isinstance(item, str) or not item.strip() for item in result):
+        raise ValueError(f"{label} must be a non-empty string list")
+    return result
+
+
+def build_managed_admission_binding(
+    admission_contract: Mapping[str, Any],
+    managed_authority: Any,
+) -> dict[str, Any]:
+    """Project one trusted, materialized admission into signed runtime state."""
+
+    authority_error = _managed_admission_authority_error(
+        managed_authority, admission_contract
+    )
+    if authority_error:
+        raise ValueError(f"managed admission authority invalid: {authority_error}")
+    authority = managed_authority
+    execution = canonical_execution_context(admission_contract)
+    policy = admission_contract.get("policy_decision")
+    if not isinstance(policy, Mapping) or policy.get("decision") != "allow":
+        raise ValueError("managed admission Policy decision is not allowed")
+    policy_decision_id = str(policy.get("decision_id") or "").strip()
+    if not policy_decision_id:
+        raise ValueError("managed admission Policy decision_id is required")
+
+    behavior_write = bool(admission_contract.get("allowed_writes"))
+    raw_allowed_paths = (
+        admission_contract.get("allowed_files")
+        or admission_contract.get("allowed_writes")
+        or []
+    )
+    allowed_paths = [] if not behavior_write else _string_list(
+        raw_allowed_paths, "allowed_paths"
+    )
+    if len(set(allowed_paths)) != len(allowed_paths):
+        raise ValueError("allowed_paths must not contain duplicates")
+
+    oracle = admission_contract.get("test_oracle_contract")
+    if not isinstance(oracle, Mapping):
+        oracle = {"status": "not-required", "oracle_id": "readonly-no-oracle"}
+    else:
+        oracle = copy.deepcopy(dict(oracle))
+        oracle.setdefault(
+            "oracle_id", f"oracle-{canonical_json_sha256(oracle)[:24]}"
+        )
+    verifier = admission_contract.get("verifier_contract")
+    if not isinstance(verifier, Mapping):
+        verifier = {
+            "status": "self-review-with-targeted-tests",
+            "verifier_id": "self-review-targeted-tests",
+        }
+    else:
+        verifier = copy.deepcopy(dict(verifier))
+        verifier.setdefault(
+            "verifier_id", f"verifier-{canonical_json_sha256(verifier)[:24]}"
+        )
+    envelope = copy.deepcopy(dict(admission_contract.get("budget_envelope") or {}))
+    done_when = _string_list(admission_contract.get("done_when"), "done_when")
+    evidence_required = _string_list(
+        admission_contract.get("evidence_required"), "evidence_required"
+    )
+    command = execution["verification_command"]
+    binding = {
+        "admission_id": str(admission_contract.get("admission_id") or ""),
+        "admission_contract_hash": authority.admission_contract_sha256,
+        "wizard_decision_sha256": authority.wizard_decision_sha256,
+        "policy_request_sha256": authority.policy_request_sha256,
+        "policy_authorization_instruction_sha256": (
+            authority.policy_authorization_instruction_sha256
+        ),
+        "policy_decision_id": policy_decision_id,
+        "verifier_id": str(verifier.get("verifier_id") or ""),
+        "oracle_id": str(oracle.get("oracle_id") or ""),
+        "behavior_write": behavior_write,
+        "allowed_paths": allowed_paths,
+        **execution,
+        "verification_command_sha256": canonical_json_sha256(command),
+        "done_when": done_when,
+        "done_when_sha256": canonical_json_sha256(done_when),
+        "evidence_required": evidence_required,
+        "evidence_required_sha256": canonical_json_sha256(evidence_required),
+        "test_oracle_contract": oracle,
+        "test_oracle_contract_sha256": canonical_json_sha256(oracle),
+        "verifier_contract": verifier,
+        "verifier_contract_sha256": canonical_json_sha256(verifier),
+        "budget_envelope": envelope,
+        "budget_envelope_sha256": canonical_json_sha256(envelope),
+    }
+    _require_managed_admission_binding(binding, validate_budget_time=True)
+    return binding
+
+
+def _require_managed_admission_binding(
+    binding: Any,
+    *,
+    validate_budget_time: bool,
+) -> None:
+    if not isinstance(binding, Mapping):
+        raise ValueError("managed runtime requires an admission_binding")
+    required = (
+        "admission_id",
+        "admission_contract_hash",
+        "wizard_decision_sha256",
+        "policy_request_sha256",
+        "policy_authorization_instruction_sha256",
+        "policy_decision_id",
+        "verifier_id",
+        "oracle_id",
+        "behavior_write",
+        "allowed_paths",
+        "implementation_root",
+        "execution_cwd",
+        "verification_executable_path",
+        "verification_executable_sha256",
+        "verification_command",
+        "verification_command_sha256",
+        "done_when",
+        "done_when_sha256",
+        "evidence_required",
+        "evidence_required_sha256",
+        "test_oracle_contract",
+        "test_oracle_contract_sha256",
+        "verifier_contract",
+        "verifier_contract_sha256",
+        "budget_envelope",
+        "budget_envelope_sha256",
+    )
+    missing = [field for field in required if field not in binding]
+    if missing:
+        raise ValueError(
+            "managed admission_binding is incomplete: " + ", ".join(missing)
+        )
+    for field in (
+        "admission_contract_hash",
+        "wizard_decision_sha256",
+        "policy_request_sha256",
+        "policy_authorization_instruction_sha256",
+        "verification_executable_sha256",
+        "verification_command_sha256",
+        "done_when_sha256",
+        "evidence_required_sha256",
+        "test_oracle_contract_sha256",
+        "verifier_contract_sha256",
+        "budget_envelope_sha256",
+    ):
+        if not isinstance(binding.get(field), str) or not SHA256_PATTERN.fullmatch(
+            str(binding.get(field))
+        ):
+            raise ValueError(f"managed admission_binding {field} is invalid")
+    if not all(
+        isinstance(binding.get(field), str) and str(binding.get(field)).strip()
+        for field in ("admission_id", "policy_decision_id", "verifier_id", "oracle_id")
+    ):
+        raise ValueError("managed admission_binding identity is incomplete")
+    if not isinstance(binding.get("behavior_write"), bool):
+        raise ValueError("managed admission_binding behavior_write is invalid")
+    allowed_paths = binding.get("allowed_paths")
+    if not isinstance(allowed_paths, list) or any(
+        not isinstance(item, str) or not item.strip() for item in allowed_paths
+    ) or len(set(allowed_paths)) != len(allowed_paths):
+        raise ValueError("managed admission_binding allowed_paths is invalid")
+    if binding.get("behavior_write") and not allowed_paths:
+        raise ValueError("managed behavior write requires allowed_paths")
+
+    payload_hashes = (
+        ("verification_command", "verification_command_sha256"),
+        ("done_when", "done_when_sha256"),
+        ("evidence_required", "evidence_required_sha256"),
+        ("test_oracle_contract", "test_oracle_contract_sha256"),
+        ("verifier_contract", "verifier_contract_sha256"),
+        ("budget_envelope", "budget_envelope_sha256"),
+    )
+    for payload_field, digest_field in payload_hashes:
+        if canonical_json_sha256(binding.get(payload_field)) != binding.get(digest_field):
+            raise ValueError(
+                f"managed admission_binding {payload_field} digest mismatch"
+            )
+    _string_list(binding.get("done_when"), "done_when")
+    _string_list(binding.get("evidence_required"), "evidence_required")
+    _execution_identity_material(binding)
+
+    envelope = binding.get("budget_envelope")
+    reference_time: datetime | None = None
+    if not validate_budget_time and isinstance(envelope, Mapping):
+        if envelope.get("budget_origin") == "host_safety_default":
+            try:
+                reference_time = datetime.fromisoformat(
+                    str(envelope.get("budget_binding_time_utc") or "").replace(
+                        "Z", "+00:00"
+                    )
+                )
+            except ValueError:
+                reference_time = datetime(1970, 1, 1, tzinfo=timezone.utc)
+        else:
+            reference_time = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    errors = budget_envelope_errors(
+        envelope,
+        now=reference_time,
+        allow_user_explicit=True,
+    )
+    if errors:
+        raise ValueError(
+            "managed admission_binding budget_envelope is invalid: "
+            + ", ".join(errors)
+        )
 
 
 def evaluate_current_verification_gate(gate_input: Mapping[str, Any]) -> dict[str, Any]:
@@ -551,7 +959,12 @@ def build_loop_policy(intent: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping[str, Any]) -> dict[str, Any]:
+def admit_autonomous_loop(
+    intent: Mapping[str, Any],
+    admission_contract: Mapping[str, Any],
+    *,
+    managed_authority: Any = None,
+) -> dict[str, Any]:
     """Admit local recovery with an independent-review or self-review verification path."""
 
     missing: list[str] = []
@@ -604,6 +1017,11 @@ def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping
         missing.append("final_goal")
     if not intent.get("autonomous_execution_requested"):
         missing.append("execution_authorization")
+    authority_error = _managed_admission_authority_error(
+        managed_authority, admission_contract
+    )
+    if authority_error:
+        missing.append(authority_error)
     independent_verifier_available = bool(intent.get("independent_verifier_available"))
 
     policy = admission_contract.get("policy_decision")
@@ -701,9 +1119,45 @@ def admit_autonomous_loop(intent: Mapping[str, Any], admission_contract: Mapping
     }
 
 
-def new_loop_state(loop_id: str, goal: str, policy: Mapping[str, Any]) -> dict[str, Any]:
+def _fresh_unverified_gate_output() -> dict[str, Any]:
+    """Return a schema-valid placeholder that can never authorize completion."""
+
+    context_marker = {
+        "schema_version": "1.0",
+        "lifecycle_stage": "fresh",
+        "completion_decision": "unverified",
+        "verification_status": "unverified",
+        "reason": "verification_not_run",
+    }
+    return {
+        "completion_decision": "unverified",
+        "verification_status": "unverified",
+        "verification_context_sha256": canonical_json_sha256(context_marker),
+        "acceptance_matrix": [],
+        "command_results": [],
+        "failed_commands": [],
+        "invalid_commands": [],
+        "security_violations": [],
+        "accepted_evidence": [],
+        "rejected_evidence": [],
+        "missing_evidence": ["verification_not_run"],
+        "cannot_claim_done_reasons": ["verification_not_run"],
+        "path_violations": [],
+    }
+
+
+def new_loop_state(
+    loop_id: str,
+    goal: str,
+    policy: Mapping[str, Any],
+    *,
+    admission_binding: Mapping[str, Any] | None = None,
+    managed_runtime: bool = False,
+) -> dict[str, Any]:
     if not loop_id or not goal:
         raise ValueError("loop_id and goal are required")
+    if managed_runtime or admission_binding is not None:
+        _require_managed_admission_binding(admission_binding, validate_budget_time=True)
     state = {
         "schema_version": SCHEMA_VERSION,
         "loop_id": loop_id,
@@ -716,9 +1170,10 @@ def new_loop_state(loop_id: str, goal: str, policy: Mapping[str, Any]) -> dict[s
         "recovery_signals": [],
         "last_failure_fingerprint": "",
         "usage_totals": {field: 0 for field in USAGE_TOTAL_FIELDS},
+        "admission_binding": copy.deepcopy(dict(admission_binding or {})),
         "verification_gate": {
             "completion_decision": "not_run",
-            "gate_output": {},
+            "gate_output": _fresh_unverified_gate_output(),
             "receipt_id": "",
             "receipt_path": "",
             "receipt_sha256": "",
@@ -730,12 +1185,9 @@ def new_loop_state(loop_id: str, goal: str, policy: Mapping[str, Any]) -> dict[s
         "evidence_links": [],
         "blocking_reasons": [],
     }
-    try:
-        return attach_admission_authority(state)
-    except ValueError:
-        # Admission will fail closed without a host key.  Keeping construction
-        # side-effect free lets callers still render the rejection decision.
+    if admission_binding is None:
         return state
+    return attach_admission_authority(state)
 
 
 def start_attempt(
@@ -748,9 +1200,17 @@ def start_attempt(
     action_digest: str | None = None,
     started_at: str | None = None,
 ) -> dict[str, Any]:
+    _require_managed_admission_binding(
+        state.get("admission_binding"), validate_budget_time=False
+    )
     validate_admission_authority(state)
     exhausted = budget_exhaustion_reasons(state, inclusive=True)
     if exhausted:
+        if _budget_semantics(state, exhausted) == "pause_replan":
+            raise ValueError(
+                "host safety autonomous budget reached; pause_replan: "
+                + ", ".join(exhausted)
+            )
         raise ValueError(f"immutable autonomous budget exhausted: {', '.join(exhausted)}")
     result = copy.deepcopy(dict(state))
     if result.get("status") not in STARTABLE_STATUSES:
@@ -2005,14 +2465,65 @@ def budget_exhaustion_reasons(
     return reasons
 
 
+def _budget_semantics(state: Mapping[str, Any], reasons: Sequence[str]) -> str:
+    if "user_iteration_budget" in reasons:
+        return "hard_stop"
+    policy = state.get("policy") or {}
+    user_iteration_budget = (
+        policy.get("user_iteration_budget") if isinstance(policy, Mapping) else None
+    )
+    if (
+        isinstance(user_iteration_budget, int)
+        and not isinstance(user_iteration_budget, bool)
+        and len(state.get("attempts") or []) >= user_iteration_budget
+    ):
+        return "hard_stop"
+    binding = state.get("admission_binding") or {}
+    envelope = binding.get("budget_envelope") if isinstance(binding, Mapping) else None
+    if isinstance(envelope, Mapping):
+        semantics = str(envelope.get("budget_semantics") or "")
+        if semantics in set(BUDGET_ORIGIN_SEMANTICS.values()):
+            return semantics
+    return "hard_stop"
+
+
+def budget_boundary_status(state: Mapping[str, Any], reasons: Sequence[str]) -> str:
+    return (
+        "replan_required"
+        if _budget_semantics(state, reasons) == "pause_replan"
+        else "budget_exhausted"
+    )
+
+
 def mark_budget_exhausted(
     state: Mapping[str, Any], reasons: list[str]
 ) -> dict[str, Any]:
     result = copy.deepcopy(dict(state))
-    result["status"] = "budget_exhausted"
-    result["blocking_reasons"] = [
-        f"immutable autonomous budget exhausted: {item}" for item in reasons
-    ]
+    if _budget_semantics(result, reasons) == "pause_replan":
+        result["status"] = "replan_required"
+        result["blocking_reasons"] = [
+            f"host safety recovery budget reached; pause_replan: {item}"
+            for item in reasons
+        ]
+        signal = {
+            "signal": "host_safety_budget_reached",
+            "action": "pause_replan",
+            "count": max(1, len(result.get("attempts") or [])),
+        }
+        signals = [
+            item
+            for item in result.get("recovery_signals") or []
+            if not (
+                isinstance(item, Mapping)
+                and item.get("signal") == signal["signal"]
+            )
+        ]
+        result["recovery_signals"] = [*signals, signal]
+    else:
+        result["status"] = "budget_exhausted"
+        result["blocking_reasons"] = [
+            f"immutable autonomous budget exhausted: {item}" for item in reasons
+        ]
     return result
 
 
@@ -2574,11 +3085,11 @@ def write_bound_json_artifact(
 
 
 def save_loop_state(state_path: Path | str, state: Mapping[str, Any], artifact_root: Path | str) -> None:
+    payload = seal_runtime_state(state, transition_kind="state-save")
     root_input = Path(artifact_root)
     root_input.mkdir(parents=True, exist_ok=True)
     path, _ = _bounded_path(Path(state_path), root_input)
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = seal_runtime_state(state, transition_kind="state-save")
     payload["state_hash"] = _state_digest(payload)
     encoded = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
@@ -2646,7 +3157,7 @@ def load_loop_state(state_path: Path | str, artifact_root: Path | str) -> dict[s
     if (
         over_budget
         and must_transition_over_budget
-        and payload.get("status") != "budget_exhausted"
+        and payload.get("status") != budget_boundary_status(payload, over_budget)
     ):
         payload = mark_budget_exhausted(payload, over_budget)
         budget_transitioned = True
@@ -2668,7 +3179,7 @@ def load_loop_state(state_path: Path | str, artifact_root: Path | str) -> dict[s
         )
     if budget_transitioned:
         payload = seal_runtime_state(
-            payload, transition_kind="budget-exhausted-on-resume"
+            payload, transition_kind="budget-boundary-on-resume"
         )
         payload["state_hash"] = _state_digest(payload)
     return payload

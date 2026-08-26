@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
-from typing import Any, Mapping
+from pathlib import Path
+import sys
+from typing import Any, Callable, Mapping
 
 
 INDEPENDENT_REVIEW_TRIGGER_FIELDS = (
@@ -23,6 +26,30 @@ INDEPENDENT_REVIEW_TRIGGER_FIELDS = (
     "release_or_merge_readiness",
     "explicit_user_request",
 )
+VERIFICATION_GATE_RUNTIME = (
+    Path(__file__).resolve().parents[3]
+    / "internal-runtime"
+    / "foundation"
+    / "assets"
+    / "runtime"
+    / "verification_gate_runtime.py"
+)
+
+
+def _load_verification_gate() -> Any:
+    name = "wuyong_verification_gate_runtime"
+    existing = sys.modules.get(name)
+    if existing is not None:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, VERIFICATION_GATE_RUNTIME)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(
+            f"cannot load canonical Verification Gate: {VERIFICATION_GATE_RUNTIME}"
+        )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def _canonical_json(value: Any) -> str:
@@ -60,52 +87,29 @@ def normalize_structured_review_evidence(
     required: bool,
     mandatory: bool,
     expected_task_diff_sha256: str = "",
+    scope_session_id: str = "",
+    trusted_review_receipt_resolver: Callable[[str], Any] | None = None,
+    trusted_task_identity_ref: str = "",
+    trusted_implementer_identity_ref: str = "",
 ) -> dict[str, Any]:
-    """Validate plain structured evidence against the final task diff.
+    """Delegate to the Verification Gate's single review evaluator.
 
-    A recommended review may fall back to self-review and targeted verification.
-    A user-mandated review passes only with a fresh independent structured result.
+    The default path has no trusted resolver, so serialized JSON can describe a
+    review but can never satisfy a user-mandated independent review.
     """
 
-    raw = dict(evidence) if isinstance(evidence, Mapping) else {}
-    status = str(raw.get("status") or "").strip().lower()
-    review_mode = str(raw.get("review_mode") or raw.get("mode") or "").strip().lower()
-    actual_diff = str(raw.get("task_diff_sha256") or "").strip().lower()
-    expected_diff = str(expected_task_diff_sha256 or "").strip().lower()
-    diff_matches = not actual_diff or not expected_diff or actual_diff == expected_diff
-    fresh_pass = bool(
-        status == "pass"
-        and review_mode in {"fresh_independent", "independent"}
-        and diff_matches
+    gate = _load_verification_gate()
+    return gate.evaluate_independent_review(
+        {
+            "independent_review_recommended": required is True,
+            "independent_review_mandatory": mandatory is True,
+            "independent_review_evidence": (
+                dict(evidence) if isinstance(evidence, Mapping) else None
+            ),
+            "task_diff_sha256": str(expected_task_diff_sha256 or ""),
+            "scope_session_id": str(scope_session_id or ""),
+        },
+        trusted_review_receipt_resolver=trusted_review_receipt_resolver,
+        trusted_task_identity_ref=trusted_task_identity_ref,
+        trusted_implementer_identity_ref=trusted_implementer_identity_ref,
     )
-    if fresh_pass:
-        normalized_status = "pass"
-        authority = "structured_fresh_independent_review"
-    elif required and not mandatory:
-        normalized_status = "self_review_fallback"
-        authority = "implementer_review_and_targeted_verification"
-    elif not required:
-        normalized_status = "not_required"
-        authority = "not_required"
-    else:
-        normalized_status = "inconclusive" if status else "missing"
-        authority = "structured_review_evidence" if status else "missing"
-    return {
-        "status": normalized_status,
-        "authority": authority,
-        "pass_eligible": fresh_pass or not mandatory,
-        "review_mode": review_mode or (
-            "self_review" if normalized_status == "self_review_fallback" else ""
-        ),
-        "task_diff_sha256": actual_diff,
-        "diff_matches": diff_matches,
-        "findings": list(raw.get("findings") or [])
-        if isinstance(raw.get("findings"), list)
-        else [],
-        "risk_note": str(raw.get("risk_note") or ""),
-        "residual_risk": (
-            "independent reviewer unavailable; used self-review and targeted verification"
-            if normalized_status == "self_review_fallback"
-            else ""
-        ),
-    }

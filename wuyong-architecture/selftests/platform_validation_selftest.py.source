@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Validate the single Architecture selftest entry and its platform adapters."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+
+
+SKILL = Path(__file__).resolve().parents[1]
+ROOT = SKILL.parent
+CORE_SELFTEST = SKILL / "selftests" / "architecture_map_selftest.py"
+SUPPORTED_PLATFORMS = ("windows", "linux", "macos")
+
+
+def read(relative: str) -> str:
+    return (SKILL / relative).read_text(encoding="utf-8")
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def current_platform() -> str:
+    system = platform.system().casefold()
+    if system == "windows":
+        return "windows"
+    if system == "linux":
+        return "linux"
+    if system == "darwin":
+        return "macos"
+    raise AssertionError(f"unsupported current platform: {platform.system()!r}")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run Architecture validation and report honest platform coverage."
+    )
+    parser.add_argument("--expected-platform", choices=SUPPORTED_PLATFORMS)
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    detected_platform = current_platform()
+    require(
+        args.expected_platform in (None, detected_platform),
+        "platform adapter mismatch: "
+        f"expected={args.expected_platform!r}, detected={detected_platform!r}",
+    )
+    expected_os_name = "nt" if detected_platform == "windows" else "posix"
+    require(os.name == expected_os_name, f"unexpected os.name for {detected_platform}: {os.name}")
+    require(sys.version_info.major == 3, "Architecture validation requires Python 3")
+    require(Path(sys.executable).is_file(), "current Python executable is not a file")
+
+    core = subprocess.run(
+        [sys.executable, "-X", "utf8", "-B", str(CORE_SELFTEST)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    require(core.returncode == 0, core.stdout + core.stderr)
+
+    root_wrapper = read("scripts/self-test.sh")
+    require(
+        "platform_validation_selftest.py.source" in root_wrapper
+        and "python3 -X utf8 -B" in root_wrapper,
+        "root POSIX adapter must invoke the canonical platform validation entry",
+    )
+    require(
+        "MINGW*|MSYS*|CYGWIN*" in root_wrapper
+        and "--expected-platform windows" in root_wrapper
+        and "exec py -3 -X utf8 -B" in root_wrapper,
+        "root shell adapter must use the Windows Python launcher under Git Bash",
+    )
+    require(
+        'Linux*) expected_platform="linux"' in root_wrapper
+        and 'Darwin*) expected_platform="macos"' in root_wrapper
+        and '--expected-platform "$expected_platform"' in root_wrapper,
+        "root POSIX adapter must bind Linux/macOS to the detected native platform",
+    )
+    for platform in ("linux", "macos"):
+        wrapper = read(f"scripts/{platform}/self-test.sh")
+        require(
+            'exec bash "$skill_dir/scripts/self-test.sh"' in wrapper,
+            f"{platform} adapter must delegate to the root POSIX adapter",
+        )
+
+    windows_wrapper = read("scripts/windows/self-test.ps1")
+    for marker in (
+        "function Resolve-Python3Command",
+        "Get-Command py",
+        'Prefix = @("-3")',
+        "platform_validation_selftest.py.source",
+        "-X utf8 -B",
+        "--expected-platform windows",
+    ):
+        require(marker in windows_wrapper, f"Windows adapter missing marker: {marker}")
+    require(
+        '\npython "$skillDir/selftests/architecture_map_selftest.py"' not in windows_wrapper,
+        "Windows adapter must not use an unqualified Python executable",
+    )
+
+    capability = json.loads((SKILL / "skill.capability.json").read_text(encoding="utf-8"))
+    validation = capability["validation"]
+    require(
+        validation["commands"] == [
+            "bash wuyong-architecture/scripts/self-test.sh"
+        ],
+        "capability must advertise the root platform adapter",
+    )
+    selftests = set(capability["routing"]["selftests"])
+    for relative in (
+        "wuyong-architecture/scripts/self-test.sh",
+        "wuyong-architecture/scripts/linux/self-test.sh",
+        "wuyong-architecture/scripts/macos/self-test.sh",
+        "wuyong-architecture/scripts/windows/self-test.ps1",
+        "wuyong-architecture/selftests/architecture_map_selftest.py",
+        "wuyong-architecture/selftests/platform_validation_selftest.py.source",
+    ):
+        require(relative in selftests, f"capability selftest inventory missing {relative}")
+
+    platform_coverage = {
+        item: {
+            "status": "executed" if item == detected_platform else "not_executed",
+            "native_runtime": item == detected_platform,
+            "checks": (
+                ["python-runtime-smoke", "canonical-architecture-map-selftest"]
+                if item == detected_platform
+                else []
+            ),
+            **(
+                {}
+                if item == detected_platform
+                else {"reason": "platform_not_available_in_current_runtime"}
+            ),
+        }
+        for item in SUPPORTED_PLATFORMS
+    }
+    not_executed = [
+        {
+            "platform": item,
+            "reason": "platform_not_available_in_current_runtime",
+        }
+        for item in SUPPORTED_PLATFORMS
+        if item != detected_platform
+    ]
+    print(
+        json.dumps(
+            {
+                "status": "PASS",
+                "current_platform": detected_platform,
+                "adapter_expected_platform": args.expected_platform,
+                "actually_executed": [
+                    {
+                        "check": "python-runtime-smoke",
+                        "platform": detected_platform,
+                    },
+                    {
+                        "check": "canonical-architecture-map-selftest",
+                        "platform": detected_platform,
+                    },
+                ],
+                "not_executed": not_executed,
+                "platform_coverage": platform_coverage,
+                "current_platform_coverage_complete": True,
+                "coverage_complete": not not_executed,
+                "required_checks_complete": True,
+                "diagnostic_warnings": [
+                    f"{item['platform']} native validation was not executed"
+                    for item in not_executed
+                ],
+                "cases": [
+                    "canonical-architecture-map-selftest",
+                    "current-platform-runtime-smoke",
+                    "posix-adapters-delegate-once",
+                    "windows-python3-resolution",
+                    "capability-validation-entry",
+                ],
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

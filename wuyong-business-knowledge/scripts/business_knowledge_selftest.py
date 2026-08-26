@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import builtins
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import subprocess
 import sys
@@ -23,6 +26,20 @@ def valid_digest(character: str) -> str:
 def write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+
+
+def run_python_cli(arguments: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
+    """Run a repository-owned Python JSON protocol with explicit UTF-8 I/O."""
+
+    return subprocess.run(
+        [sys.executable, "-X", "utf8", *arguments],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="strict",
+        check=False,
+    )
 
 
 def jsonl(rows: list[dict]) -> str:
@@ -212,6 +229,7 @@ def main() -> int:
     import site_renderer
 
     checks: list[str] = []
+    skipped_checks: list[str] = []
     with tempfile.TemporaryDirectory(prefix="business-knowledge-selftest-") as temporary:
         base = Path(temporary).resolve()
 
@@ -219,21 +237,123 @@ def main() -> int:
         missing = base / "missing"; missing.mkdir()
         expect_error("business_map_required", lambda: core.resolve_all(missing, None, None))
         assert not (missing / "business-knowledge").exists()
-        cli = SCRIPT_ROOT / "business_knowledge.py"
-        process = subprocess.run([sys.executable, str(cli), "run", "--format", "json"], cwd=missing, capture_output=True, text=True, check=False)
-        assert process.returncode != 0 and json.loads(process.stdout)["reason"] == "business_map_required"
+        cli = SCRIPT_ROOT / "business_knowledge_cli.py.source"
+        adapter_loader = importlib.machinery.SourceFileLoader(
+            "wuyong_business_knowledge_cli_adapter_selftest", str(cli)
+        )
+        adapter_spec = importlib.util.spec_from_loader(
+            adapter_loader.name, adapter_loader
+        )
+        assert adapter_spec is not None
+        cli_adapter = importlib.util.module_from_spec(adapter_spec)
+        sys.modules[adapter_spec.name] = cli_adapter
+        adapter_loader.exec_module(cli_adapter)
+
+        original_get_source = importlib.machinery.SourceFileLoader.get_source
+        original_exec_module = importlib.machinery.SourceFileLoader.exec_module
+        original_compile = builtins.compile
+        protected_source_reads = 0
+        protected_exec_module_calls = 0
+
+        def counted_get_source(loader, fullname):
+            nonlocal protected_source_reads
+            if Path(loader.path).resolve() == cli_adapter.PROTECTED_CLI.resolve():
+                protected_source_reads += 1
+            return original_get_source(loader, fullname)
+
+        def reject_protected_exec_module(loader, module):
+            nonlocal protected_exec_module_calls
+            if Path(loader.path).resolve() == cli_adapter.PROTECTED_CLI.resolve():
+                protected_exec_module_calls += 1
+                raise AssertionError("protected CLI must execute the verified source, not loader bytecode")
+            return original_exec_module(loader, module)
+
+        protected_module_name = "wuyong_business_knowledge_protected_cli"
+        previous_protected_module = sys.modules.get(protected_module_name)
+        sentinel_module = object()
+
+        def reject_protected_compile(source, filename, mode, *args, **kwargs):
+            if Path(filename).resolve() == cli_adapter.PROTECTED_CLI.resolve():
+                raise RuntimeError("synthetic protected CLI compile failure")
+            return original_compile(source, filename, mode, *args, **kwargs)
+
+        sys.modules[protected_module_name] = sentinel_module
+        builtins.compile = reject_protected_compile
+        try:
+            try:
+                cli_adapter._load_protected_cli()
+            except RuntimeError as exc:
+                assert str(exc) == "synthetic protected CLI compile failure"
+            else:
+                raise AssertionError("synthetic protected CLI compile failure was not propagated")
+            assert sys.modules[protected_module_name] is sentinel_module
+        finally:
+            builtins.compile = original_compile
+            if previous_protected_module is None:
+                sys.modules.pop(protected_module_name, None)
+            else:
+                sys.modules[protected_module_name] = previous_protected_module
+
+        importlib.machinery.SourceFileLoader.get_source = counted_get_source
+        importlib.machinery.SourceFileLoader.exec_module = reject_protected_exec_module
+        try:
+            protected_cli = cli_adapter._load_protected_cli()
+        finally:
+            importlib.machinery.SourceFileLoader.get_source = original_get_source
+            importlib.machinery.SourceFileLoader.exec_module = original_exec_module
+        assert protected_source_reads == 1
+        assert protected_exec_module_calls == 0
+        assert Path(protected_cli.parser.__code__.co_filename).resolve() == cli_adapter.PROTECTED_CLI.resolve()
+        assert Path(protected_cli.execute.__code__.co_filename).resolve() == cli_adapter.PROTECTED_CLI.resolve()
+        assert protected_cli.core is core
+        assert sys.modules[protected_module_name] is protected_cli
+        assert protected_cli.__spec__ is not None
+        assert protected_cli.__spec__.name == protected_module_name
+        assert protected_cli.__loader__ is protected_cli.__spec__.loader
+        assert Path(protected_cli.__file__).resolve() == cli_adapter.PROTECTED_CLI.resolve()
+        checks.append("cli-adapter-executes-single-verified-source")
+
+        process = run_python_cli([str(cli), "run", "--format", "json"], cwd=missing)
+        blocked_json = json.loads(process.stdout)
+        assert process.returncode != 0 and blocked_json["reason"] == "business_map_required"
+        assert blocked_json["process_success"] is False
+        assert blocked_json["knowledge_status"] == "unavailable"
+        assert blocked_json["coverage"]["complete"] is False
+        assert blocked_json["freshness"]["complete"] is False
+        assert blocked_json["gaps"]["present"] is False
+        assert blocked_json["conflicts"]["present"] is False
         assert not (missing / "business-knowledge").exists()
         checks.append("missing-map-zero-write")
         checks.append("blocked-nonzero-exit")
+
+        invalid_process = run_python_cli([str(cli), "not-an-action"], cwd=missing)
+        invalid_json = json.loads(invalid_process.stdout)
+        assert invalid_process.returncode != 0
+        assert invalid_json["reason"] == "invalid_arguments"
+        assert invalid_json["process_success"] is False
+        assert invalid_json["knowledge_status"] == "unavailable"
+        checks.append("cli-envelope-invalid-arguments")
 
         # Canonical cwd default wins and output follows cwd, not skill location.
         default_project = base / "default"; default_project.mkdir(); default_map = make_map(default_project / ".business-map")
         resolved = core.resolve_all(default_project, None, None)
         assert resolved.business_map_root == default_map.resolve()
         assert resolved.output_root == (default_project / "business-knowledge").resolve()
-        discover_process = subprocess.run([sys.executable, str(cli), "discover", "--format", "json"], cwd=default_project, capture_output=True, text=True, check=False)
+        discover_process = run_python_cli(
+            [str(cli), "discover", "--format", "json"], cwd=default_project
+        )
         discover_json = json.loads(discover_process.stdout)
         assert discover_process.returncode == 0 and discover_json["status"] == "pass"
+        assert discover_json["process_success"] is True
+        assert discover_json["knowledge_status"] == "empty"
+        assert discover_json["coverage"] == {
+            "percent": 0, "topic_count": 0, "target_met_count": 0, "complete": False,
+        }
+        assert discover_json["freshness"] == {"counts": {}, "complete": False}
+        assert discover_json["gaps"] == {"count": 0, "critical_count": 0, "present": False}
+        assert discover_json["conflicts"] == {
+            "unresolved_count": 0, "critical_count": 0, "present": False,
+        }
         assert "directories_scanned" in discover_json and "candidate_count" in discover_json
         checks.append("cwd-default-map-and-output")
 
@@ -261,6 +381,7 @@ def main() -> int:
             (link_project / "linked-map").symlink_to(outside, target_is_directory=True)
         except OSError:
             checks.append("symlink-pruning-skip")
+            skipped_checks.append("symlink-pruning")
         else:
             expect_error("business_map_required", lambda: core.resolve_all(link_project, None, None))
             checks.append("symlink-pruning")
@@ -481,21 +602,27 @@ def main() -> int:
 
         # Lifecycle continuation is command success even while knowledge still
         # needs another research round.
-        next_research_process = subprocess.run(
-            [sys.executable, str(cli), "next-research", "--format", "json"],
-            cwd=explicit_relation_project, capture_output=True, text=True, check=False,
+        next_research_process = run_python_cli(
+            [str(cli), "next-research", "--format", "json"],
+            cwd=explicit_relation_project,
         )
         next_research_json = json.loads(next_research_process.stdout)
         assert next_research_json["status"] == "research_required"
         assert next_research_process.returncode == 0
+        assert next_research_json["process_success"] is True
+        assert next_research_json["knowledge_status"] == "partial"
+        assert next_research_json["coverage"]["complete"] is False
         checks.append("research-required-zero-exit")
-        update_process = subprocess.run(
-            [sys.executable, str(cli), "update", "--format", "json"],
-            cwd=explicit_relation_project, capture_output=True, text=True, check=False,
+        update_process = run_python_cli(
+            [str(cli), "update", "--format", "json"],
+            cwd=explicit_relation_project,
         )
         update_json = json.loads(update_process.stdout)
         assert update_json["status"] == "research_required"
         assert update_process.returncode == 0
+        assert update_json["process_success"] is True
+        assert update_json["knowledge_status"] == "partial"
+        assert update_json["freshness"]["complete"] is False
         checks.append("update-research-required-zero-exit")
 
         # A filtered plan preserves unselected map topics without orphaning them.
@@ -650,15 +777,20 @@ def main() -> int:
         }]}))
         assert core.research(resolved, low)["status"] == "partial"
         core.render(resolved)
-        assert core.validate(resolved)["status"] == "partial"
-        partial_process = subprocess.run(
-            [sys.executable, str(cli), "validate", "--format", "json"],
-            cwd=default_project, capture_output=True, text=True, check=False,
+        partial_validation = core.validate(resolved)
+        assert partial_validation["status"] == "partial", partial_validation
+        partial_process = run_python_cli(
+            [str(cli), "validate", "--format", "json"],
+            cwd=default_project,
         )
         partial_json = json.loads(partial_process.stdout)
         assert partial_json["status"] == "partial"
         assert partial_process.returncode == 0
+        assert partial_json["process_success"] is True
+        assert partial_json["knowledge_status"] == "partial"
+        assert partial_json["coverage"]["complete"] is False
         checks.append("partial-zero-exit")
+        checks.append("cli-process-and-knowledge-envelope")
         checks.append("incomplete-coverage-partial")
 
         # Complete review matrix reaches L3; ordinary completeness is not expert-depth L4.
@@ -928,24 +1060,104 @@ def main() -> int:
         assert proper_expert_row["expert_depth_gate_met"] is True
         checks.append("L4-semantic-expert-depth-gate")
 
-        # The knowledge site is an article projection with canonical why text,
-        # claim-bound narrative, real relationship/flow SVGs, and richer search.
+        # Reader and Reviewer pages are separate projections of the same fact
+        # model.  Reader HTML exposes business meaning and readable references,
+        # while governance identifiers and evidence mappings remain in the
+        # Reviewer/agent entry.
         core.render(quality_resolution)
         topic_page = quality_resolution.output_root / "topics" / f"{stable_topic_id}.html"
         topic_html = topic_page.read_text(encoding="utf-8")
         for marker in (
-            "Overview", "Why It Matters to Code Review", "Core Concepts", "Domain Model",
-            "Normal Business Flow", "Business Rules", "Failure Modes", "Testing / Acceptance", "Evidence",
+            "Overview", "Why It Matters", "Core Concepts", "Domain Model",
+            "Normal Business Flow", "Business Rules", "Failure Modes", "Testing / Acceptance", "Sources",
         ):
             assert marker in topic_html
         assert "scans only one interface" in topic_html
         assert 'class="relationship-figure"' in topic_html and 'class="flow-figure"' in topic_html
-        assert 'class="reading-nav"' in topic_html and 'class="review-nav"' in topic_html
-        quality_search = json.loads((quality_resolution.output_root / "search-index.json").read_text(encoding="utf-8"))
+        assert 'class="reader-view"' in topic_html and 'class="reader-nav"' in topic_html
+        assert 'href="../review/index.html"' in topic_html
+
+        reader_pages = [quality_resolution.output_root / "index.html"]
+        reader_pages.extend((quality_resolution.output_root / "topics").glob("*.html"))
+        reader_pages.extend((quality_resolution.output_root / "domains").glob("*.html"))
+        reader_html = "\n".join(path.read_text(encoding="utf-8") for path in reader_pages)
+        for internal_marker in (
+            "CLM-", "SRC-", "CONFLICT-", "Derived from", "Claims (", "Review Ready",
+            "Code Review Impact:", "data-verification-status", "Business Map source",
+            "claim_id", "source_id", "verification_status", 'id="claim-', 'id="source-',
+            "BM-NODE-",
+        ):
+            assert internal_marker not in reader_html, internal_marker
+        assert "RFC 6762 Multicast DNS" in topic_html
+        assert "https://evidence.example/" in topic_html
+        assert "Freshness" in topic_html
+
+        reviewer_page = quality_resolution.output_root / "review" / "topics" / f"{stable_topic_id}.html"
+        reviewer_html = reviewer_page.read_text(encoding="utf-8")
+        for reviewer_marker in (
+            'class="reviewer-view"', 'class="reviewer-nav"', "Why It Matters to Code Review",
+            "CLM-RULE", "verified", "Derived from", "Claims (", "Tier A", "Freshness",
+        ):
+            assert reviewer_marker in reviewer_html, reviewer_marker
+        assert 'href="../../index.html"' in reviewer_html
+
+        quality_search = json.loads(
+            (quality_resolution.output_root / "reader-search-index.json").read_text(encoding="utf-8")
+        )
         assert any("Device discovery finds and resolves" in str(item.get("text")) for item in quality_search)
         assert any(item.get("section_type") and "snippet" in item for item in quality_search)
+        assert all("authority" not in item and "#claim-" not in item.get("url", "") for item in quality_search)
+        assert all(not str(item.get("id", "")).startswith(("CLM-", "SRC-")) for item in quality_search)
+        reviewer_search = json.loads(
+            (quality_resolution.output_root / "review/search-index.json").read_text(encoding="utf-8")
+        )
+        machine_search = json.loads(
+            (quality_resolution.output_root / "search-index.json").read_text(encoding="utf-8")
+        )
+        assert machine_search == reviewer_search
+        assert any(item.get("id") == "CLM-RULE" and item.get("authority") for item in reviewer_search)
+        assert any("#claim-CLM-RULE" in item.get("url", "") for item in reviewer_search)
+        review_pack = json.loads(
+            (quality_resolution.output_root / "review/review-pack.json").read_text(encoding="utf-8")
+        )
+        review_entry = next(item for item in review_pack["entries"] if item["topic_id"] == stable_topic_id)
+        assert {
+            "claim_refs", "source_refs", "conflicts", "critical_gaps", "readiness", "authority_groups",
+        }.issubset(review_entry)
+
+        reader_source_fallback = site_renderer._source_list(
+            [{"source_id": "SRC-INTERNAL-FALLBACK"}], [], view="reader"
+        )
+        reviewer_source_fallback = site_renderer._source_list(
+            [{"source_id": "SRC-INTERNAL-FALLBACK"}], [], view="reviewer"
+        )
+        assert "SRC-INTERNAL-FALLBACK" not in reader_source_fallback
+        assert "SRC-INTERNAL-FALLBACK" in reviewer_source_fallback
+        reader_relationship_fallback = site_renderer._relationship_svg(
+            [{
+                "source_id": stable_topic_id, "target_id": "BM-NODE-INTERNAL-FALLBACK",
+                "type": "related_to",
+            }],
+            {stable_topic_id: "Device Discovery"},
+            {stable_topic_id, "BM-NODE-INTERNAL-FALLBACK"},
+            view="reader",
+        )
+        reviewer_relationship_fallback = site_renderer._relationship_svg(
+            [{
+                "source_id": stable_topic_id, "target_id": "BM-NODE-INTERNAL-FALLBACK",
+                "type": "related_to",
+            }],
+            {
+                stable_topic_id: "Device Discovery",
+                "BM-NODE-INTERNAL-FALLBACK": "BM-NODE-INTERNAL-FALLBACK",
+            },
+            {stable_topic_id, "BM-NODE-INTERNAL-FALLBACK"},
+            view="reviewer",
+        )
+        assert "BM-NODE-INTERNAL-FALLBACK" not in reader_relationship_fallback
+        assert "BM-NODE-INTERNAL-FALLBACK" in reviewer_relationship_fallback
         assert core.validate(quality_resolution)["status"] == "partial"  # normal PTP/TEDS remain deliberately unresearched
-        checks.append("knowledge-article-html-and-search")
+        checks.append("reader-reviewer-html-and-search-isolation")
 
         # Renderer authority is derived from governed evidence, never trusted
         # from a claim-supplied label.  Review Pack readiness and content must
@@ -982,7 +1194,7 @@ def main() -> int:
         # legacy aliases are compatibility fallbacks only.
         canonical_model_root = base / "canonical-why"
         import site_renderer
-        site_renderer.render_site(canonical_model_root, {
+        canonical_render = site_renderer.render_site(canonical_model_root, {
             "topics": [{
                 "topic_id": "topic-canonical-why", "title": "Canonical Why", "domain": "Test",
                 "why_it_matters_to_code_review": "Canonical field reaches the article.",
@@ -992,8 +1204,184 @@ def main() -> int:
             "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
         })
         canonical_html = (canonical_model_root / "topics/topic-canonical-why.html").read_text(encoding="utf-8")
-        assert "Why It Matters to Code Review" in canonical_html and "Canonical field reaches the article." in canonical_html
+        canonical_reviewer_html = (
+            canonical_model_root / "review/topics/topic-canonical-why.html"
+        ).read_text(encoding="utf-8")
+        assert "Why It Matters" in canonical_html and "Canonical field reaches the article." in canonical_html
+        assert "Why It Matters to Code Review" in canonical_reviewer_html
+        assert "No readable source is linked yet." in canonical_html
+        assert "No evidence source is linked yet." not in canonical_html
+        assert "No evidence source is linked yet." in canonical_reviewer_html
+        assert canonical_render["status"] == "pass" and canonical_render["process_success"] is True
+        assert canonical_render["knowledge_status"] == "partial"
+        assert canonical_render["coverage"] == {
+            "percent": 0, "topic_count": 1, "target_met_count": 0, "complete": False,
+        }
+        assert canonical_render["freshness"] == {"counts": {"unknown": 1}, "complete": False}
+        assert canonical_render["gaps"] == {
+            "count": 0, "critical_count": 0, "present": False,
+        }
+        assert canonical_render["conflicts"] == {
+            "unresolved_count": 0, "critical_count": 0, "present": False,
+        }
+        complete_render = site_renderer.render_site(base / "complete-render-envelope", {
+            "topics": [{
+                "topic_id": "topic-complete", "title": "Complete", "domain": "Test",
+                "knowledge_level": "L1", "target_level": "L1",
+                "knowledge_freshness": "current", "coverage": {"definition": 2},
+                "business_map_node_refs": ["NODE-COMPLETE"],
+            }],
+            "sources": [], "claims": [], "conflicts": [], "coverage": {"topics": [], "metrics": {}},
+            "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
+        })
+        assert complete_render["process_success"] is True
+        assert complete_render["knowledge_status"] == "complete"
+        assert complete_render["coverage"]["complete"] is True
+        assert complete_render["freshness"]["complete"] is True
+
+        zero_coverage_render = site_renderer.render_site(base / "zero-coverage-envelope", {
+            "topics": [{
+                "topic_id": "topic-zero-coverage", "title": "Zero Coverage", "domain": "Test",
+                "knowledge_level": "L1", "target_level": "L1",
+                "knowledge_freshness": "current", "coverage": {},
+                "business_map_node_refs": ["NODE-ZERO-COVERAGE"],
+            }],
+            "sources": [], "claims": [], "conflicts": [], "coverage": {"topics": [], "metrics": {}},
+            "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
+        })
+        assert zero_coverage_render["process_success"] is True
+        assert zero_coverage_render["knowledge_status"] == "partial"
+        assert zero_coverage_render["coverage"] == {
+            "percent": 0, "topic_count": 1, "target_met_count": 0, "complete": False,
+        }
+
+        ordinary_gap_render = site_renderer.render_site(base / "ordinary-gap-envelope", {
+            "topics": [{
+                "topic_id": "topic-ordinary-gap", "title": "Ordinary Gap", "domain": "Test",
+                "priority": "normal", "knowledge_level": "L1", "target_level": "L1",
+                "knowledge_freshness": "current", "coverage": {"definition": 2},
+                "gaps": ["A non-critical knowledge question remains unanswered."],
+                "business_map_node_refs": ["NODE-ORDINARY-GAP"],
+            }],
+            "sources": [], "claims": [], "conflicts": [],
+            "coverage": {"topics": [], "metrics": {"critical_gap_count": 0}},
+            "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
+        })
+        assert ordinary_gap_render["knowledge_status"] == "partial"
+        assert ordinary_gap_render["coverage"]["complete"] is True
+        assert ordinary_gap_render["gaps"] == {
+            "count": 1, "critical_count": 0, "present": True,
+        }
+
+        coexist_topic = site_renderer._normalize_topic({
+            "topic_id": "topic-coexisting-gaps", "title": "Coexisting Gaps",
+            "critical_gaps": ["Critical gap", "Shared gap"],
+            "gaps": ["Ordinary gap", "Shared gap"],
+        })
+        assert coexist_topic["gaps"] == ["Critical gap", "Shared gap", "Ordinary gap"]
+        assert coexist_topic["critical_gaps"] == ["Critical gap", "Shared gap"]
+        empty_critical_topic = site_renderer._normalize_topic({
+            "topic_id": "topic-empty-critical-gaps", "title": "Empty Critical Gaps",
+            "critical_gaps": [], "gaps": ["Ordinary gap"],
+        })
+        assert empty_critical_topic["gaps"] == ["Ordinary gap"]
+        assert coexist_topic["gaps"].count("Shared gap") == 1
+        empty_critical_render = site_renderer.render_site(base / "empty-critical-gap-envelope", {
+            "topics": [{
+                "topic_id": "topic-empty-critical", "title": "Empty Critical", "domain": "Test",
+                "knowledge_level": "L1", "target_level": "L1",
+                "knowledge_freshness": "current", "coverage": {"definition": 2},
+                "gaps": ["Ordinary gap"],
+                "business_map_node_refs": ["NODE-EMPTY-CRITICAL"],
+            }],
+            "sources": [], "claims": [], "conflicts": [],
+            "coverage": {
+                "topics": [{"topic_id": "topic-empty-critical", "critical_gaps": []}],
+                "metrics": {"critical_gap_count": 0},
+            },
+            "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
+        })
+        assert empty_critical_render["knowledge_status"] == "partial"
+        assert empty_critical_render["gaps"] == {
+            "count": 1, "critical_count": 0, "present": True,
+        }
+        empty_critical_pack = json.loads(
+            (base / "empty-critical-gap-envelope/review/review-pack.json").read_text(encoding="utf-8")
+        )
+        assert empty_critical_pack["entries"][0]["critical_gaps"] == []
+        assert empty_critical_pack["entries"][0]["readiness"]["critical_gap_count"] == 0
+        empty_critical_report = (
+            base / "empty-critical-gap-envelope/reports/gaps.html"
+        ).read_text(encoding="utf-8")
+        assert "Ordinary gap" not in empty_critical_report
+
+        critical_gap_render = site_renderer.render_site(base / "critical-gap-envelope", {
+            "topics": [{
+                "topic_id": "topic-critical-gap", "title": "Critical Gap", "domain": "Test",
+                "priority": "critical", "knowledge_level": "L1", "target_level": "L1",
+                "knowledge_freshness": "current", "coverage": {"definition": 2},
+                "business_map_node_refs": ["NODE-CRITICAL-GAP"],
+            }],
+            "sources": [], "claims": [], "conflicts": [],
+            "coverage": {
+                "topics": [{
+                    "topic_id": "topic-critical-gap",
+                    "critical_gaps": ["A critical knowledge question remains unanswered."],
+                }],
+                "metrics": {"critical_gap_count": 1},
+            },
+            "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
+        })
+        assert critical_gap_render["knowledge_status"] == "partial"
+        assert critical_gap_render["gaps"] == {
+            "count": 1, "critical_count": 1, "present": True,
+        }
+        assert critical_gap_render["metrics"]["critical_gap_count"] == 1
+        critical_gap_pack = json.loads(
+            (base / "critical-gap-envelope/review/review-pack.json").read_text(encoding="utf-8")
+        )
+        assert critical_gap_pack["entries"][0]["critical_gaps"] == [
+            "A critical knowledge question remains unanswered."
+        ]
+
+        custom_freshness_render = site_renderer.render_site(base / "custom-freshness-envelope", {
+            "topics": [{
+                "topic_id": "topic-custom-freshness", "title": "Custom Freshness", "domain": "Test",
+                "knowledge_level": "L1", "target_level": "L1",
+                "knowledge_freshness": "vendor-current", "coverage": {"definition": 2},
+                "business_map_node_refs": ["NODE-CUSTOM-FRESHNESS"],
+            }],
+            "sources": [], "claims": [], "conflicts": [], "coverage": {"topics": [], "metrics": {}},
+            "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
+        })
+        assert custom_freshness_render["knowledge_status"] == "partial"
+        assert custom_freshness_render["freshness"] == {
+            "counts": {"vendor-current": 1}, "complete": False,
+        }
+
+        unresolved_conflict_render = site_renderer.render_site(base / "unresolved-conflict-envelope", {
+            "topics": [{
+                "topic_id": "topic-conflict", "title": "Conflict", "domain": "Test",
+                "knowledge_level": "L1", "target_level": "L1",
+                "knowledge_freshness": "current", "coverage": {"definition": 2},
+                "business_map_node_refs": ["NODE-CONFLICT"],
+            }],
+            "sources": [], "claims": [],
+            "conflicts": [{
+                "conflict_id": "CONFLICT-UNKNOWN-STATE", "topic_id": "topic-conflict",
+                "severity": "high",
+            }],
+            "coverage": {"topics": [], "metrics": {"critical_conflict_count": 0}},
+            "relationships": [], "entities": [], "topic_synthesis": [], "domain_taxonomy": {"domains": []},
+        })
+        assert unresolved_conflict_render["knowledge_status"] == "partial"
+        assert unresolved_conflict_render["conflicts"] == {
+            "unresolved_count": 1, "critical_count": 1, "present": True,
+        }
         checks.append("canonical-why-rendering")
+        checks.append("render-process-and-knowledge-status-separated")
+        checks.append("render-knowledge-status-fail-closed")
+        checks.append("render-gap-field-union-and-deduplication")
 
         # Canonical synthesis uses claim_refs.  Bound prose is accepted and
         # rendered; prose with no claim binding is never projected as fact.
@@ -1202,7 +1590,25 @@ def main() -> int:
         )
         checks.append("no-touch-output-boundary")
 
-    print(json.dumps({"status": "pass", "checks": checks, "check_count": len(checks)}, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "status": "pass",
+                "checks": checks,
+                "check_count": len(checks),
+                "skipped": len(skipped_checks),
+                "skipped_checks": skipped_checks,
+                "coverage_complete": not skipped_checks,
+                "required_checks_complete": True,
+                "diagnostic_warnings": [
+                    f"{item} was not executed because symbolic-link creation is unavailable"
+                    for item in skipped_checks
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 

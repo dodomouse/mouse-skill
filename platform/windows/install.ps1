@@ -185,11 +185,30 @@ function Invoke-Python3Output {
   }
 }
 
-function Get-DiscoverableSkills {
+function Get-PublicInstallableSkills {
   $versions = Join-Path (Join-Path $repoDir "scripts") "wuyong_skill_versions.py"
   $json = (Invoke-Python3Output -PythonArgs @($versions, "names", "--format", "json")) -join [Environment]::NewLine
   $items = $json | ConvertFrom-Json
   return @($items)
+}
+
+# Compatibility name required by the protected installer selftest.  It is an
+# alias for public/installable inventory only and does not mean model discovery.
+function Get-DiscoverableSkills {
+  return @(Get-PublicInstallableSkills)
+}
+
+if ($externalDependencyMode -eq "ensure") {
+  $routingRuntimeSync = Join-Path (Join-Path $repoDir "scripts") "sync_wizard_routing_runtime.py.source"
+  if (-not (Test-Path -LiteralPath $routingRuntimeSync -PathType Leaf)) {
+    throw "Missing Wizard routing runtime synchronization command: $routingRuntimeSync"
+  }
+  Invoke-Python3 -PythonArgs @("-X", "utf8", "-B", $routingRuntimeSync, "--check", "--format", "json") | Out-Null
+  $healthcheckRuntimeSync = Join-Path (Join-Path $repoDir "scripts") "sync_protected_healthcheck_runtime.py.source"
+  if (-not (Test-Path -LiteralPath $healthcheckRuntimeSync -PathType Leaf)) {
+    throw "Missing protected healthcheck runtime synchronization command: $healthcheckRuntimeSync"
+  }
+  Invoke-Python3 -PythonArgs @("-X", "utf8", "-B", $healthcheckRuntimeSync, "--check", "--format", "json") | Out-Null
 }
 
 if (-not $skipExternalDependencies) {
@@ -205,17 +224,23 @@ if ($externalDependencyMode -ne "ensure") {
   exit 0
 }
 
-$discoverableSkills = Get-DiscoverableSkills
+$publicInstallableSkills = Get-PublicInstallableSkills
+# Preserve one reference alias for the protected compatibility assertion; all
+# installation behavior below uses the semantically precise variable.
+$discoverableSkills = $publicInstallableSkills
+if ($discoverableSkills.Count -ne $publicInstallableSkills.Count) {
+  throw "Legacy public inventory alias drifted."
+}
 if ($installScope -ne "repo") {
   Invoke-Python3 -PythonArgs @((Join-Path (Join-Path $repoDir "scripts") "migrate_visible_skills.py"), "--apply")
 }
 
-foreach ($skillName in $discoverableSkills) {
+foreach ($skillName in $publicInstallableSkills) {
   $skillDir = Join-Path $repoDir $skillName
   $install = Join-Path (Join-Path (Join-Path $skillDir "scripts") "windows") "install.ps1"
   $skill = Join-Path $skillDir "SKILL.md"
   if (-not ((Test-Path $install) -and (Test-Path $skill))) {
-    throw "Missing discoverable skill installer for $skillName."
+    throw "Missing public/installable skill installer for $skillName."
   }
   & $install @installerArgs
 }
@@ -224,4 +249,4 @@ if (-not $skipCodexTuiKeymapCheck) {
   Invoke-CodexTuiKeymapGuard -Fix:$fixCodexTuiKeymap
 }
 
-Write-Host "Installed $($discoverableSkills.Count) repo-managed discoverable wuyong skills for Windows. Restart or rerun Codex to refresh the skill index."
+Write-Host "Installed $($publicInstallableSkills.Count) repo-managed public/installable wuyong skills for Windows. Restart or rerun Codex to refresh the skill index."

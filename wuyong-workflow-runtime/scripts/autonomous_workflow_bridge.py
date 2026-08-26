@@ -15,6 +15,16 @@ from typing import Any, Mapping
 SCRIPT_DIR = Path(__file__).resolve().parent
 BASE_BRIDGE_PATH = SCRIPT_DIR / "workflow_wizard_bridge.py"
 LOOP_RUNTIME_PATH = SCRIPT_DIR / "autonomous_loop.py"
+POLICY_ENGINE_PATH = (
+    SCRIPT_DIR.parents[1]
+    / "wuyong-task-wizard"
+    / "internal-modules"
+    / "wuyong-policy-enforcer"
+    / "scripts"
+    / "policy_engine.py"
+)
+_POLICY_ENGINE_CACHE: Any = None
+_TRUSTED_RECOVERY_REGISTRY: dict[tuple[int, int, int], dict[str, Any]] = {}
 
 
 def _load_module(name: str, path: Path):
@@ -30,27 +40,148 @@ def _load_module(name: str, path: Path):
 loop_runtime = _load_module("wuyong_autonomous_loop_runtime", LOOP_RUNTIME_PATH)
 
 
+def _policy_engine_module() -> Any:
+    global _POLICY_ENGINE_CACHE
+    if _POLICY_ENGINE_CACHE is None:
+        _POLICY_ENGINE_CACHE = _load_module(
+            "wuyong_autonomous_policy_engine", POLICY_ENGINE_PATH
+        )
+    return _POLICY_ENGINE_CACHE
+
+
+def _managed_workflow_decision(base_decision: Mapping[str, Any]) -> Mapping[str, Any]:
+    decision = base_decision.get("workflow_control_decision")
+    if not isinstance(decision, Mapping):
+        raise ValueError("trusted recovery requires a canonical Wizard workflow decision")
+    expected = {
+        "status": "full-runtime",
+        "boundary_status": "satisfied",
+        "workflow_control_execution_ready": True,
+        "workflow_admission_version": "v2",
+    }
+    inconsistent = [key for key, value in expected.items() if decision.get(key) != value]
+    if inconsistent or decision.get("missing_boundaries") not in (None, []):
+        raise ValueError(
+            "Wizard workflow decision is not ready for managed recovery: "
+            + ", ".join(inconsistent or ["missing_boundaries"])
+        )
+    return decision
+
+
+def register_trusted_recovery_admission(
+    base_decision: dict[str, Any],
+    intent: dict[str, Any],
+    admission_contract: dict[str, Any],
+    authorization_context: Any,
+) -> dict[str, Any]:
+    """Bind exact in-memory Wizard inputs to canonical same-process Policy authority."""
+
+    if not all(isinstance(item, dict) for item in (base_decision, intent, admission_contract)):
+        raise TypeError("trusted recovery registration requires exact mutable input objects")
+    decision = _managed_workflow_decision(base_decision)
+    base_bridge = _load_module(
+        "wuyong_trusted_workflow_wizard_bridge", BASE_BRIDGE_PATH
+    )
+    canonical_decision = base_bridge.workflow_control_decision(
+        admission_contract, intent
+    )
+    if not isinstance(canonical_decision, Mapping) or dict(decision) != dict(
+        canonical_decision
+    ):
+        raise ValueError(
+            "trusted recovery requires the canonical Wizard workflow decision"
+        )
+    policy_engine = _policy_engine_module()
+    if not isinstance(authorization_context, policy_engine.AuthorizationContext):
+        raise TypeError(
+            "authorization_context must be the canonical non-serialized AuthorizationContext"
+        )
+    request = {
+        "category": "context_write",
+        "action": "context_write",
+        "action_type": "context_write",
+    }
+    policy_result = policy_engine.evaluate_trusted_policy_decision(
+        request, authorization_context
+    )
+    if policy_result.get("decision") != "allow":
+        raise ValueError("canonical Policy did not authorize managed recovery")
+    request_sha256 = loop_runtime.canonical_json_sha256(request)
+    instruction_sha256 = str(
+        policy_result.get("authorization_instruction_sha256") or ""
+    )
+    trusted_policy = {
+        "decision": "allow",
+        "decision_id": "policy-"
+        + loop_runtime.canonical_json_sha256(
+            {"request": request, "result": policy_result}
+        )[:24],
+        "allowed_actions": ["bounded-recovery", "execute-work-unit"],
+        "authorization_source": policy_result.get("authorization_source"),
+        "authorization_instruction_sha256": instruction_sha256,
+        "policy_request_sha256": request_sha256,
+    }
+    key = (id(base_decision), id(intent), id(admission_contract))
+    _TRUSTED_RECOVERY_REGISTRY[key] = {
+        "base_decision": base_decision,
+        "intent": intent,
+        "admission_contract": admission_contract,
+        "base_decision_sha256": loop_runtime.canonical_json_sha256(base_decision),
+        "intent_sha256": loop_runtime.canonical_json_sha256(intent),
+        "admission_contract_sha256": loop_runtime.canonical_json_sha256(
+            admission_contract
+        ),
+        "wizard_decision_sha256": loop_runtime.canonical_json_sha256(
+            canonical_decision
+        ),
+        "policy_request_sha256": request_sha256,
+        "policy_authorization_instruction_sha256": instruction_sha256,
+        "policy_decision": trusted_policy,
+    }
+    return {
+        "status": "trusted-recovery-admission-registered",
+        "wizard_decision_sha256": loop_runtime.canonical_json_sha256(
+            canonical_decision
+        ),
+        "policy_request_sha256": request_sha256,
+    }
+
+
+def _take_trusted_recovery_registration(
+    base_decision: Mapping[str, Any],
+    intent: Mapping[str, Any],
+    admission_contract: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    key = (id(base_decision), id(intent), id(admission_contract))
+    registration = _TRUSTED_RECOVERY_REGISTRY.pop(key, None)
+    if registration is None:
+        return None
+    if (
+        registration["base_decision"] is not base_decision
+        or registration["intent"] is not intent
+        or registration["admission_contract"] is not admission_contract
+        or registration["base_decision_sha256"]
+        != loop_runtime.canonical_json_sha256(base_decision)
+        or registration["intent_sha256"] != loop_runtime.canonical_json_sha256(intent)
+        or registration["admission_contract_sha256"]
+        != loop_runtime.canonical_json_sha256(admission_contract)
+    ):
+        return None
+    return registration
+
+
 def _normalized_intent(
     base_decision: Mapping[str, Any],
     intent: Mapping[str, Any],
     admission_contract: Mapping[str, Any],
+    *,
+    managed_authorized: bool,
 ) -> dict[str, Any]:
     result = copy.deepcopy(dict(intent))
-    result.setdefault(
-        "final_goal_provided",
-        bool(str(admission_contract.get("primary_goal") or "").strip()),
+    result["final_goal_provided"] = bool(
+        str(admission_contract.get("primary_goal") or "").strip()
     )
-    authorization_source = str(base_decision.get("workflow_auto_authorization_source") or "")
-    result.setdefault(
-        "autonomous_execution_requested",
-        authorization_source in {
-            "wizard-forced-workflow-runtime",
-            "explicit-workflow-skill",
-            "route_modifier-workflow-runtime",
-            "explicit-user-confirmation",
-        }
-        or str(intent.get("route_modifier") or "") == "bounded-recovery",
-    )
+    result["autonomous_execution_requested"] = managed_authorized
     units = base_decision.get("work_units") or []
     has_verifier = any(
         isinstance(item, Mapping)
@@ -66,6 +197,14 @@ def _normalized_intent(
     return result
 
 
+def _recovery_budget_requested(intent: Mapping[str, Any]) -> bool:
+    return bool(
+        intent.get("final_goal_provided")
+        and intent.get("autonomous_execution_requested")
+        and intent.get("loop_policy", "auto") != "off"
+    )
+
+
 def enrich_route_decision(
     base_decision: Mapping[str, Any],
     intent: Mapping[str, Any],
@@ -74,8 +213,73 @@ def enrich_route_decision(
     """Attach bounded recovery without replacing any base policy block."""
 
     result = copy.deepcopy(dict(base_decision))
-    normalized_intent = _normalized_intent(base_decision, intent, admission_contract)
-    admission = loop_runtime.admit_autonomous_loop(normalized_intent, admission_contract)
+    registration = _take_trusted_recovery_registration(
+        base_decision, intent, admission_contract
+    )
+    normalized_intent = _normalized_intent(
+        base_decision,
+        intent,
+        admission_contract,
+        managed_authorized=registration is not None,
+    )
+    effective_contract = copy.deepcopy(dict(admission_contract))
+    if registration is not None:
+        effective_contract["policy_decision"] = copy.deepcopy(
+            registration["policy_decision"]
+        )
+    materialization_error = ""
+    managed_authority: Any = None
+    admission_binding: dict[str, Any] | None = None
+    initial_state: dict[str, Any] | None = None
+    if "host_binding_time_utc" in effective_contract:
+        materialization_error = (
+            "caller-supplied host_binding_time_utc is forbidden; "
+            "the runtime samples the Host UTC clock"
+        )
+    elif registration is not None and _recovery_budget_requested(normalized_intent):
+        try:
+            effective_contract["budget_envelope"] = (
+                loop_runtime.materialize_budget_envelope(
+                    effective_contract.get("budget_envelope"),
+                    max_change_budget=effective_contract.get("max_change_budget"),
+                )
+            )
+            managed_authority = loop_runtime._mint_managed_admission_authority(
+                effective_contract,
+                wizard_decision_sha256=registration["wizard_decision_sha256"],
+                policy_request_sha256=registration["policy_request_sha256"],
+                policy_authorization_instruction_sha256=registration[
+                    "policy_authorization_instruction_sha256"
+                ],
+            )
+            admission_binding = loop_runtime.build_managed_admission_binding(
+                effective_contract, managed_authority
+            )
+            loop_policy = loop_runtime.build_loop_policy(normalized_intent)
+            initial_state = loop_runtime.seal_runtime_state(
+                loop_runtime.new_loop_state(
+                    str(effective_contract.get("admission_id") or ""),
+                    str(effective_contract.get("primary_goal") or ""),
+                    loop_policy,
+                    admission_binding=admission_binding,
+                    managed_runtime=True,
+                ),
+                transition_kind="managed-admission",
+            )
+        except ValueError as exc:
+            materialization_error = str(exc)
+    admission = loop_runtime.admit_autonomous_loop(
+        normalized_intent,
+        effective_contract,
+        managed_authority=managed_authority,
+    )
+    if materialization_error:
+        admission = copy.deepcopy(admission)
+        admission["status"] = "not-admitted"
+        admission["runnable"] = False
+        admission.setdefault("missing_or_blocked", []).append("budget_materialization")
+        admission["missing_or_blocked"] = sorted(set(admission["missing_or_blocked"]))
+        admission["budget_materialization_error"] = materialization_error
     control = base_decision.get("workflow_control_decision")
     base_status = str(
         control.get("status") if isinstance(control, Mapping) else control
@@ -91,6 +295,7 @@ def enrich_route_decision(
     result["automatic_loop_decision"] = admission
     if admission["status"] == "admitted":
         policy = loop_runtime.build_loop_policy(normalized_intent)
+        budget_envelope = copy.deepcopy(effective_contract["budget_envelope"])
         result["recovery_strategy"] = {
             "mode": "managed-bounded-autonomous",
             "max_iterations": policy["max_iterations"],
@@ -110,6 +315,11 @@ def enrich_route_decision(
             "runnable_scope": admission["runnable_scope"],
             "required_host_capabilities": list(admission["required_host_capabilities"]),
             "review_mode": admission["review_mode"],
+            "budget_origin": budget_envelope["budget_origin"],
+            "budget_semantics": budget_envelope["budget_semantics"],
+            "budget_envelope": budget_envelope,
+            "admission_binding": copy.deepcopy(admission_binding),
+            "initial_loop_state": copy.deepcopy(initial_state),
         }
     else:
         result["recovery_strategy"] = {

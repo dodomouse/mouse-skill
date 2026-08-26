@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Canonical source entrypoint for deterministic multi-signal Agent Context ranking.
+
+The protected implementation remains the sole owner of input safety, projection
+loading, freshness, coverage, budget fitting and output.  This adapter binds that
+implementation to an exact decoded-source digest and replaces only its private
+ranking calculation before delegating to the original ``main``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import inspect
+from pathlib import Path
+import re
+import sys
+import types
+from typing import Any, Iterable, Sequence
+
+
+CANONICAL_IMPLEMENTATION = Path(__file__).with_name("agent_context.py")
+CANONICAL_SOURCE_SHA256 = (
+    "51edc4664576b62675127831b6e56872de3fb4fbf616d3a37f636cde143f2e8b"
+)
+MAX_ACCUMULATED_SIGNALS = 12
+SIGNAL_BONUSES = {
+    "touched": 120,
+    "touched_file": 120,
+    "file": 120,
+    "symbol": 110,
+    "module": 90,
+    "owner": 90,
+    "acceptance": 100,
+    "route": 70,
+    "intent": 60,
+    "dependency": 50,
+}
+SIGNAL_PREFIX_RE = re.compile(r"^([a-z_]+)\s*[:=]\s*(.+)$", re.DOTALL)
+
+
+class AdapterError(RuntimeError):
+    """The canonical implementation or its private ranking contract drifted."""
+
+
+def _verified_source(
+    path: Path = CANONICAL_IMPLEMENTATION,
+    *,
+    expected_sha256: str = CANONICAL_SOURCE_SHA256,
+) -> tuple[Path, str]:
+    adapter_root = Path(__file__).resolve(strict=True).parent
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError as exc:
+        raise AdapterError("canonical Agent Context implementation is unavailable") from exc
+    if (
+        resolved.parent != adapter_root
+        or resolved.name != "agent_context.py"
+        or path.is_symlink()
+    ):
+        raise AdapterError("canonical Agent Context implementation path is invalid")
+    spec = importlib.util.spec_from_file_location(
+        "wuyong_agent_context_protected_source", resolved
+    )
+    if spec is None or spec.loader is None or not hasattr(spec.loader, "get_source"):
+        raise AdapterError("canonical Agent Context source loader is unavailable")
+    source = spec.loader.get_source(spec.name)
+    if not isinstance(source, str):
+        raise AdapterError("canonical Agent Context decoded source is unavailable")
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    if digest != expected_sha256:
+        raise AdapterError("canonical Agent Context decoded source drifted")
+    return resolved, source
+
+
+def _validate_contract(module: types.ModuleType) -> None:
+    score = getattr(module, "_score", None)
+    code_candidates = getattr(module, "_code_candidates", None)
+    main = getattr(module, "main", None)
+    if not callable(score) or not callable(code_candidates) or not callable(main):
+        raise AdapterError("canonical Agent Context callable contract is missing")
+    score_parameters = tuple(inspect.signature(score).parameters.values())
+    if (
+        tuple(item.name for item in score_parameters) != ("fields", "terms")
+        or any(
+            item.kind is not inspect.Parameter.POSITIONAL_OR_KEYWORD
+            or item.default is not inspect.Parameter.empty
+            for item in score_parameters
+        )
+    ):
+        raise AdapterError("canonical Agent Context score signature drifted")
+    main_parameters = tuple(inspect.signature(main).parameters.values())
+    if (
+        len(main_parameters) != 1
+        or main_parameters[0].name != "argv"
+        or main_parameters[0].kind is not inspect.Parameter.POSITIONAL_OR_KEYWORD
+        or main_parameters[0].default is not None
+    ):
+        raise AdapterError("canonical Agent Context main signature drifted")
+    if getattr(module, "SCHEMA_VERSION", None) != "wuyong-agent-context-pack/v1":
+        raise AdapterError("canonical Agent Context output schema drifted")
+    candidate_parameters = tuple(inspect.signature(code_candidates).parameters.values())
+    if (
+        tuple(item.name for item in candidate_parameters) != ("payload", "terms")
+        or any(
+            item.kind is not inspect.Parameter.POSITIONAL_OR_KEYWORD
+            or item.default is not inspect.Parameter.empty
+            for item in candidate_parameters
+        )
+    ):
+        raise AdapterError("canonical Code Map candidate signature drifted")
+    if score(("payment",), ("payment",)) != 1007 or score(("payment",), ("absent",)) != 0:
+        raise AdapterError("canonical Agent Context score return contract drifted")
+
+
+def _signal(term: Any, normalize: Any) -> tuple[str, int]:
+    normalized = normalize(term)
+    matched = SIGNAL_PREFIX_RE.fullmatch(normalized)
+    if matched and matched.group(1) in SIGNAL_BONUSES:
+        return normalize(matched.group(2)), SIGNAL_BONUSES[matched.group(1)]
+    return normalized, 0
+
+
+def _multi_signal_score(
+    module: types.ModuleType,
+    fields: Iterable[Any],
+    terms: Sequence[str],
+) -> int:
+    """Accumulate distinct matching signals without amplifying overlapping n-grams."""
+    normalize = module._normalized
+    values = [normalize(item) for item in fields if normalize(item)]
+    matches: dict[str, int] = {}
+    for raw_term in terms:
+        term, bonus = _signal(raw_term, normalize)
+        if not term:
+            continue
+        best = 0
+        for value in values:
+            if value == term:
+                best = max(best, 1000 + len(term))
+            elif term in value:
+                best = max(best, 500 + len(term))
+            elif len(value) >= 3 and value in term:
+                best = max(best, 200 + len(value))
+        if best:
+            matches[term] = max(matches.get(term, 0), best + bonus)
+
+    # task_terms intentionally emits overlapping Han n-grams.  Count the longest
+    # matching signal once, while allowing independent path/symbol/intent terms to
+    # accumulate.  This keeps the result bounded and deterministic.
+    selected: list[tuple[str, int]] = []
+    for term, score in sorted(
+        matches.items(), key=lambda item: (-len(item[0]), -item[1], item[0])
+    ):
+        if any(term in existing for existing, _score in selected):
+            continue
+        selected.append((term, score))
+        if len(selected) >= MAX_ACCUMULATED_SIGNALS:
+            break
+    return sum(score for _term, score in selected)
+
+
+def _ranked_code_candidates(module: types.ModuleType) -> Any:
+    """Clone only Code Map candidate selection with the cumulative score global."""
+    original = module._code_candidates
+    scoped_globals = dict(original.__globals__)
+    scoped_globals["_score"] = lambda fields, terms: _multi_signal_score(
+        module, fields, terms
+    )
+    adapted = types.FunctionType(
+        original.__code__,
+        scoped_globals,
+        name=original.__name__,
+        argdefs=original.__defaults__,
+        closure=original.__closure__,
+    )
+    adapted.__kwdefaults__ = original.__kwdefaults__
+    adapted.__annotations__ = dict(original.__annotations__)
+    adapted.__dict__.update(original.__dict__)
+    adapted.__qualname__ = original.__qualname__
+    adapted.__module__ = original.__module__
+    adapted.__doc__ = original.__doc__
+    return adapted
+
+
+def _load_canonical_module(
+    *, expected_sha256: str = CANONICAL_SOURCE_SHA256
+) -> types.ModuleType:
+    path, source = _verified_source(expected_sha256=expected_sha256)
+    name = "wuyong_agent_context_canonical_ranked"
+    module = types.ModuleType(name)
+    module.__file__ = str(path)
+    module.__package__ = ""
+    sys.modules[name] = module
+    try:
+        exec(compile(source, str(path), "exec"), module.__dict__)
+        _validate_contract(module)
+        module._code_candidates = _ranked_code_candidates(module)
+    except Exception:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        module = _load_canonical_module()
+    except (AdapterError, OSError, UnicodeError, SyntaxError):
+        print(
+            "Agent Context source adapter blocked because the canonical implementation drifted",
+            file=sys.stderr,
+        )
+        return 2
+    return int(module.main(argv))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -2,10 +2,10 @@
 
 Temporary delegation 是 Direct Execution 的普通性能能力，不创建 task id、`codex_context`、`codex_artifact`，也不触发 Managed Workflow。
 
-- 每次 Wizard 激活都必须启用 multi-agent。Initial scope 后立刻物化并 spawn 至少一个安全 helper，无需等待完整计划；trivial 任务使用最小只读 helper。新 surface 与 verification 可再次 fan-out。
+- 只在存在可独立产生价值的调查、独立验证、强制独立评审、多个互不依赖的 work units，或用户明确要求 multi-agent 时物化并 spawn helper。Initial scope 后尽早识别这些机会；trivial 与没有独立工作单元的任务可以保持单 Agent。新 surface 与 verification 可再次 fan-out。
 - Blocking readonly helper 也应尽早 spawn；Decision 只把 requested helper 列为 wait candidate，Host observation 后才成为 wait target。Main 继续独立工作，仅在真实 consumer edge 且无替代 evidence 时等待。
 - 其他 Readonly helper 默认 non-blocking、`write_scope=[]`、无 write lease。Writer 需新 assignment 与 concrete ownership；冲突只串行相关 writer，路径冲突或 `resource_conflict_writer_ids` 只冻结命中的 writer，其他 helper/writer 继续。
-- Host unavailable 时显式降级单 Agent；Host unknown 必须对首个 helper 轻量尝试一次。纯串行实现仍以只读检查、影响面或验证 helper 满足 multi-agent，不制造冲突写。非关键 timeout/failure 仅使 delegation degraded。
+- Host unavailable 时，除用户明确要求真实并行等硬性条件外，普通任务继续由单 Agent 执行；Host unknown 只在已识别上述适用条件时对首个 helper 轻量尝试一次。非关键 timeout/failure 仅使 delegation degraded。
 - Assignment 只含 goal、read/write scope、output contract、blocking dependency；晚到且失效的结果可不采用。
 - Main 负责集成、Verification、knowledge accumulation、Scope audit。Worker 不写 Maps，不 commit/push/publish，self-report 不是完成证据。
 - `active` 只由真实 Host spawn observation 建立；Agent 数动态决定，无 A/B 时 speedup 为 `unverified`。

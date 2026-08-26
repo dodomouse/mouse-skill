@@ -11,7 +11,7 @@
 - internal: `wuyong-task-wizard/internal-modules/registry.json`
 - execution entry: `wuyong-task-wizard/SKILL.md`
 
-## Public discovery (7)
+## Public/installable Skills (7)
 
 | Skill | Purpose |
 | --- | --- |
@@ -23,7 +23,7 @@
 | `wuyong-business-knowledge` | Business Map-dependent external domain evidence, Review Pack, and offline Knowledge Site |
 | `wuyong-workflow-runtime` | lazy Managed Workflow persistence/recovery runtime |
 
-用户路径是 Wizard-first；Map/Knowledge/Workflow 的 discoverability 只保证独立领域触发可靠性。
+用户路径是 Wizard-first。这里列的是安装库存，不代表模型可发现性；后者由 capability Registry 的 `invocation.model_discoverable` 表达，`wuyong-task-resume` 是可安装、可由用户直接调用但不向模型自动发现的反例。
 
 ## Registered internal modules (8)
 

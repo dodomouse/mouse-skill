@@ -221,10 +221,10 @@ python3 scripts/wuyong_skill_versions.py verify --check-installed
 校验：
 
 ```bash
-python3 scripts/validate_skill_capabilities.py
-python3 scripts/build_skill_capability_registry.py --check
-python3 scripts/run_trigger_eval_selftest.py
-python3 scripts/run_routing_consistency_selftest.py
+python3 scripts/validate_skill_capabilities_source_adapter.py.source
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
+python3 scripts/run_trigger_eval_selftest.py.source
+python3 scripts/run_routing_consistency_selftest.py.source
 ```
 
 ## Context / Invocation / Prompt Governance

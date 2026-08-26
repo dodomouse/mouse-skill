@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-22T11:38:07Z",
+    "last_synced_at": "2026-08-25T11:27:48Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +40,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:b93702e82766e6a52d6ce4aa10133757efc1746e8f51eb3fa2ffc1fb29591154",
+      "aggregate": "sha256:c67796040228c912e12ddc386192f31a75bed07660c2c0d40ab9489f361f2ad2",
       "algorithm": "sha256",
       "files": {
         "wuyong-architecture/README.md": "sha256:872828e0c2809f22acc8d7685ac2fafd8de07265ee934b2ee4959eefefa2ec66",
         "wuyong-architecture/SKILL.md": "sha256:eb870095bd52b57a0dcb6ba0c0c5472a462b30496b9b513d0ffca3c29d001394",
-        "wuyong-architecture/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-architecture/VERSION": "sha256:1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9",
         "wuyong-architecture/references/adr-management.md": "sha256:c36aa406acb574245c71c9c3cf5b2f300a9e6d82c8b1e677906190d883ae123d",
         "wuyong-architecture/references/architecture-document.md": "sha256:58a5187db636304e82592895cbf9bc2a023070f5c8392d8f71929c8f0b635372",
         "wuyong-architecture/references/architecture-review.md": "sha256:44fd51c84495f6cc76d93865b9da3a463f267c02cb3e7174b3b02f7edfc4e373",
@@ -56,15 +56,16 @@
         "wuyong-architecture/references/refactoring-planning.md": "sha256:1d274ce9b9849e2052f5a23de67ae829e4ac7e6f5d6ce691dd43a95f55b686fa",
         "wuyong-architecture/scripts/architecture_map.py": "sha256:b2e35bf6cc5cfe1f60da1c81c507ac1a6e3621219293f5d8aef2fd3c381a37d1",
         "wuyong-architecture/scripts/linux/install.sh": "sha256:a3c13d6c74c7c33e85dfac28f244e7526cce9a30e11ad474ed90aee739910b58",
-        "wuyong-architecture/scripts/linux/self-test.sh": "sha256:70bade31bf2e43da9b1a26f6c46f451a0161cbcd05dae9c85492f7f65c1e90ec",
+        "wuyong-architecture/scripts/linux/self-test.sh": "sha256:9069002ff1b684900beb4af9852f326428ec55a7d1f0dd62132a8f90fad614da",
         "wuyong-architecture/scripts/macos/install.sh": "sha256:a3c13d6c74c7c33e85dfac28f244e7526cce9a30e11ad474ed90aee739910b58",
-        "wuyong-architecture/scripts/macos/self-test.sh": "sha256:70bade31bf2e43da9b1a26f6c46f451a0161cbcd05dae9c85492f7f65c1e90ec",
-        "wuyong-architecture/scripts/windows/install.ps1": "sha256:04af20b6244ff969ba9b50640cd7d2cda517c75b22292c327b7152ec7ba095e6",
-        "wuyong-architecture/scripts/windows/self-test.ps1": "sha256:172ba3bfd554ff6b9499cd51031f776df454c6581c5e0771b265395b7b64b63c",
+        "wuyong-architecture/scripts/macos/self-test.sh": "sha256:9069002ff1b684900beb4af9852f326428ec55a7d1f0dd62132a8f90fad614da",
+        "wuyong-architecture/scripts/self-test.sh": "sha256:8c3be16043b93b9a050f91544fd7ab30dafb2b406514b3e7d32d3ed236bfdb74",
+        "wuyong-architecture/scripts/windows/install.ps1": "sha256:434adfe83138433c0fa57017944f95bf55ac546b44ed91b2411bf4b1a8babf56",
+        "wuyong-architecture/scripts/windows/self-test.ps1": "sha256:293e5780ea89077bd355733cbb61b82c011e0ab65ae44c2fe24cb29c6726ad85",
         "wuyong-architecture/templates/architecture-map.md": "sha256:61073f91e83fb9cdb5b5a284a79e542ed82de89db126026d46154a89e2151a5f"
       }
     },
-    "sync_tool": "scripts/sync_skill_capabilities.py"
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
   },
   "notes": {
     "human_summary": "统一治理领域、上下文、模块、依赖、架构评审、文档、ADR 和渐进重构的 Architecture Intelligence cluster。",
@@ -131,8 +132,10 @@
     "selftests": [
       "wuyong-architecture/scripts/linux/self-test.sh",
       "wuyong-architecture/scripts/macos/self-test.sh",
+      "wuyong-architecture/scripts/self-test.sh",
       "wuyong-architecture/scripts/windows/self-test.ps1",
-      "wuyong-architecture/selftests/architecture_map_selftest.py"
+      "wuyong-architecture/selftests/architecture_map_selftest.py",
+      "wuyong-architecture/selftests/platform_validation_selftest.py.source"
     ],
     "templates": [
       "wuyong-architecture/templates/architecture-map.md"
@@ -181,16 +184,19 @@
       "version_file": "wuyong-architecture/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "validation": {
     "commands": [
-      "bash wuyong-architecture/scripts/macos/self-test.sh"
+      "bash wuyong-architecture/scripts/self-test.sh"
     ],
     "covered_by": [
+      "python3 -X utf8 -B wuyong-architecture/selftests/platform_validation_selftest.py.source",
+      "py -3 -X utf8 -B wuyong-architecture/selftests/platform_validation_selftest.py.source",
+      "powershell -NoProfile -ExecutionPolicy Bypass -File .\\wuyong-architecture\\scripts\\windows\\self-test.ps1",
       "python3 wuyong-architecture/selftests/architecture_map_selftest.py",
       "python3 scripts/validate_skills.py",
-      "python3 scripts/validate_skill_capabilities.py --schema --sync"
+      "python3 scripts/validate_skill_capabilities_source_adapter.py.source --schema --sync"
     ],
     "required_files": [
       "wuyong-architecture/README.md",

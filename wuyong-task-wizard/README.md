@@ -73,9 +73,10 @@ registry 不是版本权威。
 ```powershell
 py -3 scripts\validate_skills.py
 py -3 scripts\wuyong_skill_versions.py verify
-py -3 scripts\validate_skill_capabilities.py
+py -3 -X utf8 -B scripts\sync_wizard_routing_runtime.py.source --check
+py -3 scripts\validate_skill_capabilities_source_adapter.py.source
 py -3 scripts\build_internal_module_registry.py --check
-py -3 scripts\build_skill_capability_registry.py --check
+py -3 -X utf8 -B scripts\build_skill_capability_registry_source_adapter.py.source --check
 py -3 scripts/run_all_checks_protected.py --mode quick
 ```
 

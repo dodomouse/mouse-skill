@@ -88,6 +88,7 @@ def read_text(path: Path) -> str:
             proc = subprocess.run(
                 ["git", "show", ref], cwd=repo_root.parent,
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                encoding="utf-8", errors="strict",
             )
             if proc.returncode == 0:
                 return proc.stdout

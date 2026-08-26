@@ -73,6 +73,8 @@ unknown_outcome_policy: reconcile-before-retry
 
 达到 `10/3/2` 只生成 recovery signal：总结并在仍有新路径时继续、改变 hypothesis 并深入检查，或 replan / gather evidence。只有用户定义预算耗尽、未知的非幂等外部 outcome、production、payment、credential mutation 或不可逆外部操作才硬停；未 reconciliation 的 unknown outcome 仍禁止 replay。
 
+实际预算只在 Managed admission 绑定：已绑定真实用户授权的预算采用 `user_explicit/hard_stop/budget_exhausted`，宿主安全默认采用 `host_safety_default/pause_replan/replan_required`。默认绑定时间由 runtime 内部读取真实 UTC；admission/CLI JSON 不接受调用方提供的 Host 时钟，未绑定授权的 caller envelope 降为宿主安全默认。恢复复用已物化 envelope，Direct Execution 不物化预算。
+
 宿主有 fresh independent verifier 时使用它；没有时采用 self-review + targeted tests，不能仅因
 缺少独立 verifier receipt 阻止普通本地 recovery。已知的本地非幂等失败进入重新规划；只有
 outcome 未知且可能产生非幂等外部副作用时才要求 reconciliation/用户决定。
@@ -91,7 +93,7 @@ Worker result、cache、checkpoint 或 loop stop 都不是完成证据。完成�
 ## Verification
 
 ```bash
-python3 scripts/run_workflow_runtime_selftest.py
+python3 scripts/run_workflow_runtime_selftest.py.source
 python3 test/test_autonomous_loop_runtime.py
 python3 test/test_autonomous_workflow_bridge.py
 ```

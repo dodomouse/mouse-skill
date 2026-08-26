@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-12T03:59:01Z",
+    "last_synced_at": "2026-08-25T11:27:48Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -61,7 +61,7 @@
         "wuyong-task-resume/scripts/windows/self-test.ps1": "sha256:f516a8fd519eaa19a9a98e12fff3bf3a51fec22f95b65f85324e9323d7fdf3bb"
       }
     },
-    "sync_tool": "scripts/sync_skill_capabilities.py"
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
   },
   "notes": {
     "human_summary": "唯一公开的工程项目恢复别名；只读取当前 IMPLEMENTATION_ROOT 与显式 project_slug 绑定的 canonical v4 当前快照，并归一化回 task-wizard preflight。",

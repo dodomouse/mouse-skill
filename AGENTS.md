@@ -63,11 +63,12 @@ reviewer。没有真实业务歧义或风险边界时保持 0 次额外确认；
 Business Map `CONTEXT.md` 与 Business Knowledge Review Pack 生成只读、临时、预算受控的 Agent
 Map Context；它不是 Task Context，不创建/刷新 Map、不联网、不持久化。缺失、陈旧、部分覆盖、盲区
 和截断必须显式报告，不能把零命中冒充事实不存在；普通无关任务不加载这些 projection。
-每次 Wizard 激活都必须启用宿主原生 multi-agent：Main 在初始 Scope 后主动物化并立即请求至少
-一个安全 helper，trivial 任务也使用最小只读 helper。实际数量继续按 Host 容量、安全重叠、依赖
-和写冲突动态决定；整个 task tree 同时存活的 agent 总数最多 5 个，Main 计入，因此 helper/worker
-合计最多 4 个。每次 spawn 前由 Host 基于真实 live task-tree agent 数原子扣减 slot；nested spawn、
-verification 再 fan-out 和 Managed worker 共用同一上限。Host unavailable 时必须显式降级单 Agent。
+Wizard 只在存在可独立产生价值的调查、独立验证、强制独立评审、多个互不依赖的 work units，或
+用户明确要求 multi-agent 时使用宿主原生 helper；trivial 和没有独立工作单元的任务可以保持单 Agent。
+实际数量按 Host 容量、安全重叠、依赖和写冲突动态决定；整个 task tree 同时存活的 agent 总数最多
+5 个，Main 计入，因此 helper/worker 合计最多 4 个。每次 spawn 前由 Host 基于真实 live task-tree
+agent 数原子扣减 slot；nested spawn、verification 再 fan-out 和 Managed worker 共用同一上限。
+Host unavailable 时，除用户明确要求真实并行等硬性条件外，普通任务继续由单 Agent 执行。
 
 写任务在执行开始时通过
 `wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py create-session` 从真实 Git
@@ -92,9 +93,9 @@ Task Context 只保存轻量索引、resume、lease、registry、snapshot 和链
 `ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact` 放 raw log、trace、截图、视频、JSON dump
 与二进制。持久化失败必须 fail closed；Direct Execution 对两根目录零写入。
 
-每次 Wizard 激活至少使用一个安全 helper；并发写仍只用于无共享写状态或路径冲突的 work units。
-共享写路径必须串行化；无 delegation 的宿主
-自动回退单 agent。Worker 必须绑定唯一 ownership、acceptance、`assignment_id` 与 Host 报告的
+Managed Workflow 同样只在有独立 work units、独立验证/评审价值或用户明确要求时使用 helper；
+并发写仍只用于无共享写状态或路径冲突的 work units。共享写路径必须串行化；无 delegation 的宿主
+对普通任务自动回退单 agent。Worker 必须绑定唯一 ownership、acceptance、`assignment_id` 与 Host 报告的
 agent identity reference，不 commit、不 push；Runtime 只校验该引用的结构和状态绑定，不认证
 caller provenance，也不把它视为 Host attestation。Worker 结果不能替代 Verification Gate。
 
@@ -159,9 +160,10 @@ Scope/Policy/Verification、Registry/installer、跨模块基础设施、release
 ```bash
 python3 scripts/validate_skills.py
 python3 scripts/wuyong_skill_versions.py verify
-python3 scripts/validate_skill_capabilities.py
+python3 scripts/sync_wizard_routing_runtime.py.source --check
+python3 scripts/validate_skill_capabilities_source_adapter.py.source
 python3 scripts/build_internal_module_registry.py --check
-python3 scripts/build_skill_capability_registry.py --check
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 python3 scripts/run_all_checks.py.source --mode full --format json --summary-only
 ```
 

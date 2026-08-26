@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""Self-test the fixed Wizard routing runtime synchronization contract."""
+
+from __future__ import annotations
+
+import errno
+import importlib.machinery
+import importlib.util
+import inspect
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from types import ModuleType
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parent.parent
+SYNC_SOURCE = ROOT / "scripts" / "sync_wizard_routing_runtime.py.source"
+EXPECTED_PROJECTIONS = (
+    ("scripts/wuyong_route_engine.py.source", "scripts/wuyong_route_engine.py"),
+    (
+        "scripts/wuyong_route_engine.py.source",
+        "wuyong-task-wizard/scripts/wuyong_route_engine.py",
+    ),
+    (
+        "wuyong-task-wizard/scripts/internal_module_loader.py.source",
+        "wuyong-task-wizard/scripts/internal_module_loader.py",
+    ),
+    (
+        "scripts/parallelism_activation_selftest.py.source",
+        "scripts/parallelism_activation_selftest.py",
+    ),
+    (
+        "wuyong-task-wizard/scripts/install_archify_companion.py.source",
+        "wuyong-task-wizard/scripts/install_archify_companion.py",
+    ),
+    (
+        "scripts/run_install_scope_windows_selftest.py.source",
+        "scripts/run_install_scope_windows_selftest.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py.source",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py.source",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py",
+    ),
+)
+
+
+def load_module(path: Path, name: str) -> ModuleType:
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    if spec is None:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def stable_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+def write_fixture(root: Path, *, synchronized: bool = False) -> None:
+    contents = {
+        "scripts/wuyong_route_engine.py.source": "VALUE = 'route-current'\n",
+        "wuyong-task-wizard/scripts/internal_module_loader.py.source": "VALUE = 'loader-current'\n",
+        "scripts/parallelism_activation_selftest.py.source": "VALUE = 'activation-current'\n",
+        "wuyong-task-wizard/scripts/install_archify_companion.py.source": "VALUE = 'installer-current'\n",
+        "scripts/run_install_scope_windows_selftest.py.source": "VALUE = 'installer-regression-current'\n",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py.source": "VALUE = 'verification-runtime-current'\n",
+        "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py.source": "VALUE = 'verification-gate-core-current'\n",
+    }
+    for relative, content in contents.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8", newline="")
+    for source_relative, target_relative in EXPECTED_PROJECTIONS:
+        target = root / target_relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        content = contents[source_relative] if synchronized else "VALUE = 'stale'\n"
+        target.write_text(content, encoding="utf-8", newline="")
+
+
+def installer_problems(root: Path) -> list[str]:
+    problems: list[str] = []
+    checks = (
+        (
+            root / "install.ps1",
+            "\nif ($externalDependencyMode -eq \"ensure\") {",
+            (
+                "\nif (($externalDependencyMode -eq \"ensure\") -and ($installScope -ne \"repo\")) {",
+                "\n$target = Join-Path",
+            ),
+        ),
+        (
+            root / "platform/windows/install.ps1",
+            "\nif ($externalDependencyMode -eq \"ensure\") {",
+            (
+                "\nif (-not $skipExternalDependencies) {",
+                "\n  Invoke-Python3 -PythonArgs @((Join-Path",
+                "\nforeach ($skillName in $publicInstallableSkills)",
+            ),
+        ),
+        (
+            root / "wuyong-task-wizard/scripts/windows/install.ps1",
+            "\nAssert-WizardRoutingRuntimeSynchronized\n",
+            (
+                "\n[System.IO.Directory]::CreateDirectory($destRoot)",
+                "\nInstall-ArchifyCompanion\n",
+                "\nif (Test-Path -LiteralPath $destDir)",
+                "\n$installKind = \"symlink\"",
+            ),
+        ),
+    )
+    for path, invocation_marker, write_markers in checks:
+        text = path.read_text(encoding="utf-8-sig")
+        if text.count("sync_wizard_routing_runtime.py.source") != 1:
+            problems.append(f"{path.relative_to(root).as_posix()}: sync check must appear once")
+            continue
+        invocation_index = text.find(invocation_marker)
+        if invocation_index < 0:
+            problems.append(f"{path.relative_to(root).as_posix()}: sync check is not invoked")
+            continue
+        sync_index = text.index("sync_wizard_routing_runtime.py.source")
+        segment = text[min(sync_index, invocation_index) : max(sync_index, invocation_index) + 900]
+        if "--check" not in segment or '"--format", "json"' not in segment:
+            problems.append(f"{path.relative_to(root).as_posix()}: sync invocation lacks --check")
+        if "--write" in segment or "AllowNonZero" in segment:
+            problems.append(f"{path.relative_to(root).as_posix()}: installer must not write projections")
+        for write_marker in write_markers:
+            marker_index = text.find(write_marker)
+            if marker_index < 0 or invocation_index >= marker_index:
+                problems.append(
+                    f"{path.relative_to(root).as_posix()}: sync check runs after installation work"
+                )
+    return problems
+
+
+def run_selftest() -> dict[str, Any]:
+    module = load_module(SYNC_SOURCE, "wizard_routing_runtime_sync_selftest_target")
+    problems: list[str] = []
+    skipped: list[str] = []
+    cases = 0
+    if module.PROJECTIONS != EXPECTED_PROJECTIONS:
+        problems.append("fixed projection mapping drifted")
+    if "projections" in inspect.signature(module.synchronize).parameters:
+        problems.append("writable synchronization API accepts caller-supplied mappings")
+    cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root)
+        before = {
+            target: (root / target).read_bytes()
+            for _, target in EXPECTED_PROJECTIONS
+        }
+        check = module.synchronize(root, write=False)
+        if check["status"] != "FAIL" or check["changed_targets"]:
+            problems.append("check mode did not report drift without writing")
+        if any((root / target).read_bytes() != data for target, data in before.items()):
+            problems.append("check mode changed a target")
+        cases += 1
+
+        written = module.synchronize(root, write=True)
+        if written["status"] != "PASS" or set(written["changed_targets"]) != set(before):
+            problems.append("write mode did not repair all drifted targets")
+        cases += 1
+
+        verified = module.synchronize(root, write=False)
+        if verified["status"] != "PASS" or verified["problems"]:
+            problems.append("fresh check did not verify synchronized targets")
+        cases += 1
+
+        mtimes = {
+            target: (root / target).stat().st_mtime_ns
+            for _, target in EXPECTED_PROJECTIONS
+        }
+        second = module.synchronize(root, write=True)
+        if second["status"] != "PASS" or second["changed_targets"]:
+            problems.append("second write was not a no-op")
+        if any((root / target).stat().st_mtime_ns != mtime for target, mtime in mtimes.items()):
+            problems.append("second write changed a synchronized target mtime")
+        cases += 1
+
+        drifted_target = EXPECTED_PROJECTIONS[-1][1]
+        (root / drifted_target).write_text("VALUE = 'drifted-again'\n", encoding="utf-8")
+        untouched = {
+            target: (root / target).stat().st_mtime_ns
+            for _, target in EXPECTED_PROJECTIONS[:-1]
+        }
+        repaired = module.synchronize(root, write=True)
+        if repaired["status"] != "PASS" or repaired["changed_targets"] != [drifted_target]:
+            problems.append("write did not limit replacement to the drifted target")
+        if any((root / target).stat().st_mtime_ns != mtime for target, mtime in untouched.items()):
+            problems.append("write replaced an already synchronized target")
+        cases += 1
+
+        snapshots = {
+            target: (root / target).read_bytes()
+            for _, target in EXPECTED_PROJECTIONS
+        }
+        bad_source = root / EXPECTED_PROJECTIONS[0][0]
+        bad_source.write_bytes(b"\xff\xfe")
+        invalid_utf8 = module.synchronize(root, write=True)
+        if invalid_utf8["status"] != "FAIL":
+            problems.append("invalid UTF-8 source did not fail")
+        if any((root / target).read_bytes() != data for target, data in snapshots.items()):
+            problems.append("invalid UTF-8 source caused a target write")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-invalid-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root, synchronized=True)
+        (root / EXPECTED_PROJECTIONS[0][0]).write_text("if True print('bad')\n", encoding="utf-8")
+        invalid_python = module.synchronize(root, write=True)
+        if invalid_python["status"] != "FAIL" or invalid_python["changed_targets"]:
+            problems.append("invalid Python source did not fail before writing")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-missing-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root, synchronized=True)
+        (root / EXPECTED_PROJECTIONS[-1][1]).unlink()
+        missing = module.synchronize(root, write=False)
+        if missing["status"] != "FAIL":
+            problems.append("missing target did not fail")
+        if len(missing["mappings"]) != len(EXPECTED_PROJECTIONS) - 1:
+            problems.append("one invalid mapping prevented inspection of later mappings")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-contract-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root, synchronized=True)
+        duplicate_rows, duplicate_problems = module._projection_rows(
+            root, (EXPECTED_PROJECTIONS[0], EXPECTED_PROJECTIONS[0])
+        )
+        if len(duplicate_rows) != 1 or not duplicate_problems:
+            problems.append("duplicate target mapping did not fail")
+        cases += 1
+
+        outside = root.parent / f"{root.name}-outside.py"
+        outside.write_text("VALUE = 'outside'\n", encoding="utf-8")
+        try:
+            escaped_rows, escaped_problems = module._projection_rows(
+                root, ((EXPECTED_PROJECTIONS[0][0], "../" + outside.name),)
+            )
+            if escaped_rows or not escaped_problems:
+                problems.append("repository escape mapping did not fail")
+        finally:
+            outside.unlink(missing_ok=True)
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-newline-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root, synchronized=True)
+        newline_target = root / EXPECTED_PROJECTIONS[0][1]
+        newline_target.write_bytes(newline_target.read_bytes().replace(b"\n", b"\r\n"))
+        newline_drift = module.synchronize(root, write=False)
+        if newline_drift["status"] != "FAIL":
+            problems.append("CRLF/LF byte drift was incorrectly accepted")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-link-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root, synchronized=True)
+        link_target = root / EXPECTED_PROJECTIONS[0][1]
+        original_link_check = module._is_link_or_reparse
+
+        def flagged_target(path: Path) -> bool:
+            return path == link_target or original_link_check(path)
+
+        module._is_link_or_reparse = flagged_target
+        try:
+            linked = module.synchronize(root, write=False)
+        finally:
+            module._is_link_or_reparse = original_link_check
+        if linked["status"] != "FAIL":
+            problems.append("link or reparse target was accepted")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-parent-link-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root, synchronized=True)
+        scripts_dir = root / "wuyong-task-wizard" / "scripts"
+        real_scripts = root / "wuyong-task-wizard" / "real-scripts"
+        scripts_dir.rename(real_scripts)
+        link_created = False
+        if os.name == "nt":
+            created = subprocess.run(
+                ["cmd", "/d", "/c", "mklink", "/J", str(scripts_dir), str(real_scripts)],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            link_created = created.returncode == 0
+            if not link_created:
+                problems.append(f"Windows junction fixture failed: {created.stderr or created.stdout}")
+        else:
+            try:
+                scripts_dir.symlink_to(real_scripts, target_is_directory=True)
+                link_created = True
+            except OSError as exc:
+                skipped.append(f"directory link fixture unavailable: {exc}")
+        if link_created:
+            linked_parent = module.synchronize(root, write=False)
+            if linked_parent["status"] != "FAIL":
+                problems.append("linked parent directory was accepted")
+            scripts_dir.rmdir()
+        real_scripts.rename(scripts_dir)
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-race-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root)
+        racing_target = root / EXPECTED_PROJECTIONS[0][1]
+        original_logical_source = module._logical_source
+        race_triggered = False
+
+        def racing_logical_source(path: Path, module_name: str):
+            nonlocal race_triggered
+            if "source_recheck" in module_name and not race_triggered:
+                racing_target.write_text("VALUE = 'concurrent-user-change'\n", encoding="utf-8")
+                race_triggered = True
+            return original_logical_source(path, module_name)
+
+        module._logical_source = racing_logical_source
+        try:
+            raced = module.synchronize(root, write=True)
+        finally:
+            module._logical_source = original_logical_source
+        if raced["status"] != "FAIL" or "concurrent-user-change" not in racing_target.read_text(encoding="utf-8"):
+            problems.append("concurrent target change was overwritten")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-replace-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root)
+        snapshots = {
+            target: (root / target).read_bytes()
+            for _, target in EXPECTED_PROJECTIONS
+        }
+        original_replace = module.os.replace
+
+        def failing_replace(source: os.PathLike[str], target: os.PathLike[str]) -> None:
+            raise OSError("simulated replace failure")
+
+        module.os.replace = failing_replace
+        try:
+            failed_replace = module.synchronize(root, write=True)
+        finally:
+            module.os.replace = original_replace
+        if failed_replace["status"] != "FAIL" or failed_replace["changed_targets"]:
+            problems.append("replace failure did not remain a failed zero-update result")
+        if any((root / target).read_bytes() != data for target, data in snapshots.items()):
+            problems.append("replace failure changed a target")
+        if list(root.rglob("*.sync-*.tmp")):
+            problems.append("replace failure left synchronization temporary files")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-temp-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root)
+        original_replace = module.os.replace
+        observed_suffixes: list[str] = []
+
+        def recording_replace(source: os.PathLike[str], target: os.PathLike[str]) -> None:
+            observed_suffixes.append(Path(source).suffix)
+            original_replace(source, target)
+
+        module.os.replace = recording_replace
+        try:
+            temp_result = module.synchronize(root, write=True)
+        finally:
+            module.os.replace = original_replace
+        if temp_result["status"] != "PASS" or observed_suffixes != [
+            ".tmp"
+        ] * len(EXPECTED_PROJECTIONS):
+            problems.append("staged projections did not use fixed same-directory .tmp files")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-cleanup-") as directory:
+        root = Path(directory).resolve()
+        write_fixture(root)
+        original_cleanup = module._cleanup_staged
+        cleanup_failed = False
+
+        def failing_cleanup(temporary: Path) -> str:
+            nonlocal cleanup_failed
+            if not cleanup_failed:
+                cleanup_failed = True
+                return "runtime projection temporary cleanup failed: simulated"
+            return original_cleanup(temporary)
+
+        module._cleanup_staged = failing_cleanup
+        try:
+            cleanup_failure = module.synchronize(root, write=True)
+        finally:
+            module._cleanup_staged = original_cleanup
+        if cleanup_failure["status"] != "FAIL":
+            problems.append("temporary cleanup failure did not produce a structured failure")
+        if not any("temporary cleanup failed" in item for item in cleanup_failure["problems"]):
+            problems.append("temporary cleanup failure was not reported")
+        if set(cleanup_failure["changed_targets"]) != {
+            target for _, target in EXPECTED_PROJECTIONS
+        }:
+            problems.append("temporary cleanup failure lost completed target reporting")
+        for temporary in root.rglob("*.sync-*.tmp"):
+            temporary.unlink(missing_ok=True)
+        cases += 1
+
+    if os.name == "nt":
+        with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-safenet-") as directory:
+            root = Path(directory).resolve()
+            write_fixture(root)
+            original_replace = module.os.replace
+
+            def cross_device_replace(source: os.PathLike[str], target: os.PathLike[str]) -> None:
+                raise OSError(errno.EXDEV, "simulated SafeNet virtual-volume boundary")
+
+            module.os.replace = cross_device_replace
+            try:
+                fallback = module.synchronize(root, write=True)
+            finally:
+                module.os.replace = original_replace
+            if fallback["status"] != "PASS" or set(fallback["write_methods"].values()) != {"safenet-copyfile"}:
+                problems.append("Windows EXDEV did not use the narrow SafeNet copyfile fallback")
+            if list(root.rglob("*.sync-*.tmp")):
+                problems.append("SafeNet fallback left synchronization temporary files")
+            cases += 1
+
+        with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-copy-failure-") as directory:
+            root = Path(directory).resolve()
+            write_fixture(root)
+            snapshots = {
+                target: (root / target).read_bytes()
+                for _, target in EXPECTED_PROJECTIONS
+            }
+            original_replace = module.os.replace
+            original_copyfile = module.shutil.copyfile
+            module.os.replace = cross_device_replace
+
+            def failing_copyfile(source: os.PathLike[str], target: os.PathLike[str]) -> None:
+                raise OSError("simulated SafeNet copy failure")
+
+            module.shutil.copyfile = failing_copyfile
+            try:
+                copy_failure = module.synchronize(root, write=True)
+            finally:
+                module.os.replace = original_replace
+                module.shutil.copyfile = original_copyfile
+            if copy_failure["status"] != "FAIL" or copy_failure["changed_targets"]:
+                problems.append("SafeNet copy failure did not remain a failed zero-update result")
+            if any((root / target).read_bytes() != data for target, data in snapshots.items()):
+                problems.append("SafeNet copy failure changed a target")
+            if list(root.rglob("*.sync-*.tmp")):
+                problems.append("SafeNet copy failure left synchronization temporary files")
+            cases += 1
+
+        with tempfile.TemporaryDirectory(prefix="wizard-routing-sync-partial-copy-") as directory:
+            root = Path(directory).resolve()
+            write_fixture(root)
+            damaged_target = root / EXPECTED_PROJECTIONS[0][1]
+            original_replace = module.os.replace
+            original_copyfile = module.shutil.copyfile
+            module.os.replace = cross_device_replace
+
+            def partial_copyfile(source: os.PathLike[str], target: os.PathLike[str]) -> None:
+                data = Path(source).read_bytes()
+                Path(target).write_bytes(data[: max(1, len(data) // 2)])
+                raise OSError("simulated partial SafeNet copy failure")
+
+            module.shutil.copyfile = partial_copyfile
+            try:
+                partial_failure = module.synchronize(root, write=True)
+            finally:
+                module.os.replace = original_replace
+                module.shutil.copyfile = original_copyfile
+            if partial_failure["status"] != "FAIL":
+                problems.append("partial SafeNet copy failure did not fail")
+            if partial_failure["changed_targets"] != [EXPECTED_PROJECTIONS[0][1]]:
+                problems.append("partial SafeNet copy failure did not report the damaged target")
+            if damaged_target.read_text(encoding="utf-8") == "VALUE = 'stale'\n":
+                problems.append("partial SafeNet copy failure fixture did not damage the target")
+            if list(root.rglob("*.sync-*.tmp")):
+                problems.append("partial SafeNet copy failure left synchronization temporary files")
+            cases += 1
+
+    problems.extend(installer_problems(ROOT))
+    cases += 1
+    return {
+        "cases": cases,
+        "problems": problems,
+        "skipped": skipped,
+        "status": "PASS" if not problems else "FAIL",
+    }
+
+
+def main() -> int:
+    result = run_selftest()
+    print(stable_json(result), end="")
+    return 0 if result["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

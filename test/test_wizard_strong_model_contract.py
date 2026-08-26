@@ -83,7 +83,8 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "must_report",
         )
         self.assertEqual(pressure["interaction_policy"]["current"], 0)
-        self.assertTrue(pressure["parallelism"]["wizard_multi_agent_required"])
+        self.assertFalse(pressure["parallelism"]["wizard_multi_agent_required"])
+        self.assertTrue(pressure["direct_temporary_delegation"])
 
     def test_solution_discussion_contract_is_required_and_fail_closed(self):
         capability = json.loads(WIZARD_CAPABILITY.read_text(encoding="utf-8"))
@@ -209,10 +210,10 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertEqual(route["parallelism_objective"], "minimize-wall-clock-time")
         self.assertTrue(route["direct_temporary_delegation"])
         self.assertFalse(route["execution"]["temporary_delegation_active"])
-        self.assertEqual(route["execution"]["mode"], "spawn-required-by-wizard")
+        self.assertEqual(route["execution"]["mode"], "spawn-eligible-helper")
         self.assertEqual(
             route["execution"]["activation_condition"],
-            "every-wizard-activation-with-host-capability",
+            "eligible-opportunity-or-explicit-request",
         )
         self.assertFalse(route["temporary_delegation_requires_workflow"])
         self.assertEqual(route["execution_mode"], "direct-execution")
@@ -226,16 +227,17 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=True,
         )
         self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
-        self.assertTrue(route["direct_temporary_delegation"])
+        self.assertFalse(route["direct_temporary_delegation"])
+        self.assertTrue(route["execution"]["parallel_opportunity_discovery_required"])
 
     def test_non_trivial_route_discovers_one_useful_opportunity(self):
         discovering = engine.decide_route(
             user_text="修复 API pagination bug",
             real_subagent_available=True,
         )
-        self.assertEqual(discovering["execution"]["mode"], "spawn-required-by-wizard")
-        self.assertTrue(discovering["execution"]["host_action_required"])
-        self.assertEqual(discovering["execution"]["requested_helper_count"], 1)
+        self.assertEqual(discovering["execution"]["mode"], "single-agent")
+        self.assertFalse(discovering["execution"]["host_action_required"])
+        self.assertEqual(discovering["execution"]["requested_helper_count"], 0)
         self.assertTrue(
             discovering["execution"]["parallel_opportunity_discovery_required"]
         )
@@ -245,7 +247,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
         )
         self.assertEqual(
             discovering["execution"]["opportunity_discovery_action"],
-            "materialize-first-safe-helper-and-spawn",
+            "identify-eligible-helper-then-spawn",
         )
         self.assertEqual(
             discovering["parallelism"]["early_fanout"]["blocking_helper_policy"],
@@ -258,7 +260,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
             useful_parallel_opportunities=1,
         )
         self.assertEqual(spawn["parallelism"]["policy"], "opportunistic-safe-fanout")
-        self.assertEqual(spawn["execution"]["mode"], "spawn-required-by-wizard")
+        self.assertEqual(spawn["execution"]["mode"], "spawn-eligible-helper")
         self.assertTrue(spawn["execution"]["temporary_delegation_allowed"])
 
         none = engine.decide_route(
@@ -266,9 +268,9 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=True,
             useful_parallel_opportunities=0,
         )
-        self.assertEqual(none["execution"]["mode"], "spawn-required-by-wizard")
-        self.assertEqual(none["execution"]["requested_helper_count"], 1)
-        self.assertTrue(none["execution"]["temporary_delegation_eligible"])
+        self.assertEqual(none["execution"]["mode"], "single-agent")
+        self.assertEqual(none["execution"]["requested_helper_count"], 0)
+        self.assertFalse(none["execution"]["temporary_delegation_eligible"])
 
     def test_temporary_agent_count_never_admits_managed_workflow(self):
         route = engine.decide_route(
@@ -329,7 +331,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 engine.decide_route(user_text="检查代码", active_agent_count=invalid)
 
-    def test_every_wizard_task_including_trivial_starts_multi_agent(self):
+    def test_trivial_task_uses_helper_only_for_observed_opportunity(self):
         medium = engine.decide_route(
             user_text="处理中型任务的实现、依赖和测试",
             real_subagent_available=True,
@@ -341,8 +343,15 @@ class WizardStrongModelContractTests(unittest.TestCase):
         )
         self.assertEqual(medium["parallelization_preference"], "opportunistic-safe-fanout")
         self.assertEqual(trivial["parallelization_preference"], "opportunistic-safe-fanout")
-        self.assertEqual(trivial["execution"]["mode"], "spawn-required-by-wizard")
+        self.assertEqual(trivial["execution"]["mode"], "spawn-eligible-helper")
         self.assertEqual(trivial["execution"]["requested_helper_count"], 1)
+
+        ordinary_trivial = engine.decide_route(
+            user_text="fix one README typo",
+            real_subagent_available=True,
+        )
+        self.assertEqual(ordinary_trivial["execution"]["mode"], "single-agent")
+        self.assertEqual(ordinary_trivial["execution"]["requested_helper_count"], 0)
 
         compound = engine.decide_route(
             user_text="修改 README 一个错别字，并检查架构和测试问题",
@@ -418,7 +427,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "source": "validated-native-current-binding",
         })
         self.assertTrue(route["execution"]["temporary_delegation_allowed"])
-        self.assertEqual(route["execution"]["mode"], "spawn-required-by-wizard")
+        self.assertEqual(route["execution"]["mode"], "spawn-eligible-helper")
         self.assertFalse(route["workflow_control_required"])
         self.assertFalse(route["task_persistence_required"])
         self.assertEqual(route["runtime_artifacts"], "none")
@@ -457,14 +466,16 @@ class WizardStrongModelContractTests(unittest.TestCase):
         commit_only = engine.decide_route(
             user_text="only git commit; do not git push"
         )
-        self.assertTrue(commit_only["can_commit_by_default"])
+        self.assertEqual(commit_only["status"], "needs_policy_decision")
+        self.assertFalse(commit_only["can_commit_by_default"])
         self.assertFalse(commit_only["can_push_by_default"])
 
         push_only = engine.decide_route(
             user_text="只 git push，不要 git commit"
         )
         self.assertFalse(push_only["can_commit_by_default"])
-        self.assertTrue(push_only["can_push_by_default"])
+        self.assertEqual(push_only["status"], "needs_policy_decision")
+        self.assertFalse(push_only["can_push_by_default"])
 
         no_gate = engine.decide_route(task_intent="publish.push")
         self.assertEqual(no_gate["status"], "needs-instruction-analysis")
@@ -473,8 +484,9 @@ class WizardStrongModelContractTests(unittest.TestCase):
             task_intent="publish.push",
             publish_authorized=True,
         )
-        self.assertTrue(gated["can_commit_by_default"])
-        self.assertTrue(gated["can_push_by_default"])
+        self.assertEqual(gated["status"], "needs_policy_decision")
+        self.assertFalse(gated["can_commit_by_default"])
+        self.assertFalse(gated["can_push_by_default"])
 
         for text in (
             "git push --force origin main",
@@ -494,12 +506,12 @@ class WizardStrongModelContractTests(unittest.TestCase):
                 self.assertFalse(force["git_write_authorization"]["force_push"])
 
         ordinary = engine.decide_route(user_text="git push origin main")
-        self.assertEqual(ordinary["status"], "ok")
-        self.assertTrue(ordinary["can_push_by_default"])
+        self.assertEqual(ordinary["status"], "needs_policy_decision")
+        self.assertFalse(ordinary["can_push_by_default"])
 
         no_force = engine.decide_route(user_text="git push origin main --no-force")
-        self.assertEqual(no_force["status"], "ok")
-        self.assertTrue(no_force["can_push_by_default"])
+        self.assertEqual(no_force["status"], "needs_policy_decision")
+        self.assertFalse(no_force["can_push_by_default"])
 
     def test_removed_provider_files_do_not_exist(self):
         for relative in (

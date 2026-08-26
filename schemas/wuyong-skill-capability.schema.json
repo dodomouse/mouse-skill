@@ -13,7 +13,23 @@
       },
       "then": {
         "properties": {
-          "scheduling": {"required": ["solution_discussion"]}
+          "scheduling": {"required": ["solution_discussion", "scope_session_diagnostics"]}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "skill": {
+            "properties": {"name": {"const": "wuyong-business-knowledge"}},
+            "required": ["name"]
+          }
+        },
+        "required": ["skill"]
+      },
+      "then": {
+        "properties": {
+          "governance": {"required": ["knowledge_site_views"]}
         }
       }
     }
@@ -42,6 +58,43 @@
           "type": "object"
         },
         "deterministic_value": {"enum": ["none", "low", "medium", "high", "unknown"], "type": "string"},
+        "knowledge_site_views": {
+          "additionalProperties": false,
+          "properties": {
+            "fact_model": {"const": "shared-normalized-fact-model", "type": "string"},
+            "default_view": {"const": "reader", "type": "string"},
+            "entrypoints": {
+              "additionalProperties": false,
+              "properties": {
+                "reader": {"const": "index.html", "type": "string"},
+                "reviewer": {"const": "review/index.html", "type": "string"}
+              },
+              "required": ["reader", "reviewer"],
+              "type": "object"
+            },
+            "internal_review_fields": {
+              "additionalProperties": false,
+              "properties": {
+                "reader": {"const": false, "type": "boolean"},
+                "reviewer": {"const": true, "type": "boolean"}
+              },
+              "required": ["reader", "reviewer"],
+              "type": "object"
+            },
+            "search_indexes": {
+              "additionalProperties": false,
+              "properties": {
+                "reader": {"const": "reader-search-index.json", "type": "string"},
+                "reviewer": {"const": "review/search-index.json", "type": "string"},
+                "isolation": {"const": "separate-projections", "type": "string"}
+              },
+              "required": ["reader", "reviewer", "isolation"],
+              "type": "object"
+            }
+          },
+          "required": ["fact_model", "default_view", "entrypoints", "internal_review_fields", "search_indexes"],
+          "type": "object"
+        },
         "native_capability_overlap": {"enum": ["none", "low", "medium", "high", "unknown"], "type": "string"}
       },
       "required": ["native_capability_overlap", "deterministic_value", "behavior_delta"],
@@ -152,7 +205,7 @@
           "type": "object"
         },
         "sync_tool": {
-          "const": "scripts/sync_skill_capabilities.py",
+          "const": "scripts/sync_skill_capabilities_source_adapter.py.source",
           "type": "string"
         }
       },
@@ -649,6 +702,37 @@
         "bounded_recovery": {
           "additionalProperties": false,
           "properties": {
+            "admission_bound_budget": {
+              "additionalProperties": false,
+              "properties": {
+                "binding": {"const": "managed-admission", "type": "string"},
+                "default_binding_time_authority": {"const": "runtime-utc-now", "type": "string"},
+                "caller_supplied_host_time_allowed": {"const": false, "type": "boolean"},
+                "unbound_caller_envelope_semantics": {"const": "downgrade-to-host-safety-default", "type": "string"},
+                "replay_semantics": {"const": "reuse-materialized-envelope", "type": "string"},
+                "direct_execution_materialized": {"const": false, "type": "boolean"},
+                "origin_semantics": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "user_explicit": {"const": "hard_stop", "type": "string"},
+                    "host_safety_default": {"const": "pause_replan", "type": "string"}
+                  },
+                  "required": ["user_explicit", "host_safety_default"],
+                  "type": "object"
+                },
+                "exhaustion_status": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "user_explicit": {"const": "budget_exhausted", "type": "string"},
+                    "host_safety_default": {"const": "replan_required", "type": "string"}
+                  },
+                  "required": ["user_explicit", "host_safety_default"],
+                  "type": "object"
+                }
+              },
+              "required": ["binding", "default_binding_time_authority", "caller_supplied_host_time_allowed", "unbound_caller_envelope_semantics", "replay_semantics", "direct_execution_materialized", "origin_semantics", "exhaustion_status"],
+              "type": "object"
+            },
             "evidence_links_required": {
               "type": "boolean"
             },
@@ -700,6 +784,7 @@
             }
           },
           "required": [
+            "admission_bound_budget",
             "max_iterations",
             "same_failure_limit",
             "no_progress_limit",
@@ -711,6 +796,23 @@
             "independent_review_fallback",
             "lease_reacquire"
           ],
+          "type": "object"
+        },
+        "scope_session_diagnostics": {
+          "additionalProperties": false,
+          "properties": {
+            "operation": {"const": "diagnose-session", "type": "string"},
+            "classifications": {
+              "const": ["active", "stale", "closed", "legacy", "corrupt", "foreign-task", "same-task-resume"],
+              "type": "array"
+            },
+            "read_only": {"const": true, "type": "boolean"},
+            "auto_delete": {"const": false, "type": "boolean"},
+            "silent_migration": {"const": false, "type": "boolean"},
+            "legacy_upgrade_trigger": {"const": "explicit-load-only", "type": "string"},
+            "new_task_blocking_condition": {"const": "live-active-write-lease-only", "type": "string"}
+          },
+          "required": ["operation", "classifications", "read_only", "auto_delete", "silent_migration", "legacy_upgrade_trigger", "new_task_blocking_condition"],
           "type": "object"
         },
         "compatible_modules": {
@@ -828,12 +930,28 @@
             "assistive_fanout": {
               "additionalProperties": false,
               "properties": {
+                "activation_conditions": {
+                  "items": {
+                    "enum": [
+                      "independently_useful_investigation",
+                      "independent_verification",
+                      "mandatory_independent_review",
+                      "multiple_disjoint_work_units",
+                      "explicit_user_request"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "minItems": 5,
+                  "type": "array",
+                  "uniqueItems": true
+                },
                 "blocking_only_when": {
                   "const": "result_required_to_define_next_action",
                   "type": "string"
                 },
                 "default_action": {
-                  "const": "spawn_temporary_subagent_required",
+                  "const": "single_agent_unless_eligible",
                   "type": "string"
                 },
                 "enabled": {
@@ -849,7 +967,7 @@
                   "type": "integer"
                 },
                 "minimum_helpers_per_wizard_activation": {
-                  "const": 1,
+                  "const": 0,
                   "type": "integer"
                 },
                 "read_only_default": {
@@ -857,12 +975,13 @@
                   "type": "string"
                 },
                 "trivial_task_action": {
-                  "const": "spawn_one_minimal_helper",
+                  "const": "single_agent_unless_eligible",
                   "type": "string"
                 }
               },
               "required": [
                 "enabled",
+                "activation_conditions",
                 "minimum_useful_opportunities",
                 "minimum_helpers_per_wizard_activation",
                 "default_action",
@@ -910,11 +1029,11 @@
                   "type": "string"
                 },
                 "first_useful_action": {
-                  "const": "spawn_immediately",
+                  "const": "spawn_when_eligible",
                   "type": "string"
                 },
                 "opportunity_discovery_action": {
-                  "const": "materialize_first_safe_helper_and_spawn",
+                  "const": "identify_eligible_helper_then_spawn",
                   "type": "string"
                 },
                 "wait_target_policy": {
@@ -958,7 +1077,7 @@
               "type": "string"
             },
             "host_unknown_default": {
-              "const": "attempt_one_lightweight_spawn",
+              "const": "attempt_lightweight_spawn_only_when_eligible",
               "type": "string"
             },
             "policy": {
@@ -973,9 +1092,9 @@
               "const": "minimize_wall_clock_time",
               "type": "string"
             },
-            "parallel_opportunity_discovery_required": {
-              "const": true,
-              "type": "boolean"
+            "parallel_opportunity_discovery_policy": {
+              "const": "nontrivial_tasks_when_independent_value_is_plausible",
+              "type": "string"
             },
             "parallel_writers": {
               "additionalProperties": false,
@@ -1056,7 +1175,7 @@
             "active_delegation_evidence",
             "host_capability_states",
             "policy",
-            "parallel_opportunity_discovery_required",
+            "parallel_opportunity_discovery_policy",
             "route_delegation_decision",
             "agent_concurrency",
             "assistive_fanout",

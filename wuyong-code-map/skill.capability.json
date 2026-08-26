@@ -39,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-22T15:30:21Z",
+    "last_synced_at": "2026-08-25T11:27:48Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -134,7 +134,7 @@
         "wuyong-code-map/templates/项目画像模板.yaml": "sha256:7aa0c373578ad64d51e57176ab4084e300b6e154c01a29b1f5e2fb9ba4c782a2"
       }
     },
-    "sync_tool": "scripts/sync_skill_capabilities.py"
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
   },
   "notes": {
     "human_summary": "系统代码地图能力：建立跨层影响、业务行为、架构依赖和测试候选，并提供有界查询、Honest Zero、增量影响与外部候选摄取。",
@@ -341,7 +341,7 @@
       "bash wuyong-code-map/scripts/self-test.sh",
       "powershell -NoProfile -ExecutionPolicy Bypass -File .\\wuyong-code-map\\scripts\\self-test.ps1",
       "python3 scripts/validate_skills.py",
-      "python3 scripts/validate_skill_capabilities.py --schema --sync",
+      "python3 scripts/validate_skill_capabilities_source_adapter.py.source --schema --sync",
       "python3 scripts/run_trigger_eval_selftest.py",
       "python3 scripts/run_routing_consistency_selftest.py"
     ],

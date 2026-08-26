@@ -954,9 +954,233 @@ def _github_pr_creation_requested(command: str, *, _depth: int = 0) -> bool:
         return True
     return False
 DESTRUCTIVE_CREDENTIAL_RE = re.compile(
-    r"\b(?:write|export|print|show|dump|copy|store|commit|publish)\b.*\b(?:token|secret|password|cookie|private[-_ ]?key|credential)\b",
+    r"\b(?:write|export|print|show|dump|copy|store|commit|publish)\b.*\b(?:token|secret|password|cookie|private[-_ ]?key|credentials?)\b"
+    r"|(?:写入|导出|显示|复制|存储|提交|发布).*(?:凭据|令牌|密钥|密码|私钥)",
     re.IGNORECASE,
 )
+PRODUCTION_MUTATION_RE = re.compile(
+    r"(?:\b(?:deploy|release|publish|migrate|modify|write|delete|restart|scale)\b.{0,80}\b(?:production|prod)\b)"
+    r"|(?:\b(?:production|prod)\b.{0,80}\b(?:deploy|release|publish|migrate|modify|write|delete|restart|scale)\b)"
+    r"|(?:部署|发布|迁移|修改|写入|删除|重启).{0,40}生产(?:环境)?"
+    r"|生产(?:环境)?.{0,40}(?:部署|发布|迁移|修改|写入|删除|重启)",
+    re.IGNORECASE,
+)
+CREDENTIAL_ACTION_RE = re.compile(
+    r"\b(?:read|access|write|export|print|show|dump|copy|store|publish)\b.{0,80}"
+    r"\b(?:credential|credentials|token|secret|password|cookie|private[-_ ]?key)\b"
+    r"|(?:读取|访问|写入|导出|显示|复制|发布).{0,40}(?:凭据|令牌|密钥|密码|私钥)",
+    re.IGNORECASE,
+)
+IRREVERSIBLE_ACTION_RE = re.compile(
+    r"\b(?:irreversible|delete[-_ ]?account|permanent(?:ly)?[-_ ]?delete)\b|不可逆|永久删除",
+    re.IGNORECASE,
+)
+EXTERNAL_COST_RE = re.compile(
+    r"\b(?:purchase|buy|payment|pay|paid[-_ ]?(?:service|action)|external[-_ ]?cost)\b"
+    r"|购买|支付|付费|外部费用",
+    re.IGNORECASE,
+)
+READONLY_DISCOVERY_COMMANDS = {
+    "cat",
+    "find",
+    "findstr",
+    "get-content",
+    "grep",
+    "rg",
+    "select-string",
+    "type",
+}
+LITERAL_PRINT_ONLY_RE = re.compile(
+    r"^\s*print\s*\(\s*(?:[rub]*)(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')\s*\)\s*;?\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+SENSITIVE_ENV_REFERENCE_RE = re.compile(
+    r"(?:\$(?:env:)?\{?|%)(?:[A-Za-z0-9_]*(?:token|secret|password|credential|cookie|private[_-]?key)[A-Za-z0-9_]*)(?:\}|%)?"
+    r"|\b(?:printenv|set)\s+[A-Za-z0-9_]*(?:token|secret|password|credential|cookie|private[_-]?key)[A-Za-z0-9_]*\b",
+    re.IGNORECASE,
+)
+SENSITIVE_FILE_ARGUMENT_RE = re.compile(
+    r"(?:^|[/\\])(?:\.env(?:\.[^/\\]+)?|credentials?(?:\.[^/\\]+)?|secrets?(?:\.[^/\\]+)?|"
+    r"id_(?:rsa|dsa|ecdsa|ed25519)|[^/\\]*(?:private[-_ ]?key)[^/\\]*)$",
+    re.IGNORECASE,
+)
+
+
+def _sensitive_read_segment(segment: list[str]) -> bool:
+    if not segment:
+        return False
+    rendered = " ".join(segment)
+    if SENSITIVE_ENV_REFERENCE_RE.search(rendered):
+        return True
+    for raw in segment[1:]:
+        candidate = raw.strip("\"'")
+        if not candidate or candidate.startswith("-"):
+            continue
+        normalized = candidate.replace("~", str(Path.home()), 1)
+        if SENSITIVE_FILE_ARGUMENT_RE.search(candidate) or (
+            ("/" in candidate or "\\" in candidate or candidate.startswith("."))
+            and is_sensitive_path(Path(normalized))
+        ):
+            return True
+    return False
+
+
+def _readonly_risk_segment(segment: list[str]) -> bool:
+    if not segment:
+        return True
+    executable = _command_name(segment[0])
+    lowered = [item.casefold() for item in segment[1:]]
+    if executable == "rg":
+        return not any(item == "--pre" or item.startswith("--pre=") for item in lowered)
+    if executable == "find":
+        return not any(
+            item in {"-exec", "-execdir", "-ok", "-okdir", "-delete"}
+            for item in lowered
+        )
+    if executable in READONLY_DISCOVERY_COMMANDS:
+        return True
+    if executable in {"echo", "printf", "write-output"}:
+        return True
+    if executable in {"git", "git.exe"}:
+        return True
+    if executable in {"pytest", "mypy", "pyright"}:
+        return True
+    if executable == "ruff" and lowered and lowered[0] == "check":
+        return True
+    if executable in {"npm", "npm.cmd"} and lowered:
+        if lowered[0] in {"test", "t"}:
+            return True
+        if len(lowered) >= 2 and lowered[0] == "run" and lowered[1] in {"test", "test:unit", "test:ci"}:
+            return True
+    if (
+        executable in {"python", "python3", "py"}
+        and len(lowered) >= 2
+        and lowered[0] == "-m"
+        and lowered[1] in {"pytest", "unittest"}
+    ):
+        return True
+    if executable in {"python", "python3", "py"} and "-c" in lowered:
+        code_index = lowered.index("-c") + 2
+        return code_index < len(segment) and bool(
+            LITERAL_PRINT_ONLY_RE.fullmatch(segment[code_index])
+        )
+    return False
+
+
+def _command_risk_surfaces(
+    command: str,
+    argv: list[str] | None,
+    *,
+    _depth: int = 0,
+) -> list[str]:
+    if _depth >= 8:
+        return [command]
+    segments = [argv] if argv else _command_segments(command)
+    surfaces: list[str] = []
+    launchers = {
+        "sh", "bash", "dash", "zsh", "cmd", "powershell", "pwsh",
+        "start-process",
+    }
+    nested_commands: list[str] = []
+    if argv:
+        executable = _command_name(argv[0]) if argv else ""
+        command_flags = {"-c", "/c", "-command", "--command", "-commandwithargs"}
+        if executable in launchers:
+            for index, token in enumerate(argv[1:], start=1):
+                flag = token.casefold()
+                clustered_posix_c = (
+                    executable in {"sh", "bash", "dash", "zsh"}
+                    and flag.startswith("-")
+                    and not flag.startswith("--")
+                    and "c" in flag[1:]
+                )
+                if (flag in command_flags or clustered_posix_c) and index + 1 < len(argv):
+                    nested_commands.append(" ".join(argv[index + 1 :]))
+                    break
+    else:
+        # Parse the original command before rebuilding individual segments.  A quoted
+        # launcher payload may itself contain shell separators; rebuilding first would
+        # turn those separators into outer boundaries and silently drop later risks.
+        nested_commands.extend(_nested_shell_commands(command))
+    for nested_command in nested_commands:
+        surfaces.extend(
+            _command_risk_surfaces(
+                nested_command,
+                None,
+                _depth=_depth + 1,
+            )
+        )
+    for segment in segments:
+        sensitive_read = _sensitive_read_segment(segment)
+        if not segment or (_readonly_risk_segment(segment) and not sensitive_read):
+            continue
+        segment_text = " ".join(segment)
+        if nested_commands and _command_name(segment[0]) in launchers:
+            if sensitive_read:
+                surfaces.append(f"export credential {segment_text}")
+            continue
+        surfaces.append(
+            f"export credential {segment_text}" if sensitive_read else segment_text
+        )
+    return list(dict.fromkeys(surfaces))
+
+
+def _risk_requirements(
+    request: dict[str, Any],
+    *,
+    category: str,
+    action_type: str,
+    action: str,
+    command: str,
+) -> list[tuple[str, str]]:
+    params = _parameters(request)
+    raw_argv = params.get("argv", request.get("argv"))
+    argv = (
+        list(raw_argv)
+        if isinstance(raw_argv, list)
+        and raw_argv
+        and all(isinstance(item, str) for item in raw_argv)
+        else None
+    )
+    normalized_action_type = action_type.casefold().replace("-", "_")
+    detected: dict[str, str] = {}
+    if category == "credential" or normalized_action_type in {
+        "credential", "credential_export",
+    }:
+        detected["credential"] = normalized_action_type if normalized_action_type in {"credential", "credential_export"} else "credential"
+    if category == "production" or normalized_action_type in {
+        "production", "production_mutation",
+    }:
+        detected["production"] = normalized_action_type if normalized_action_type in {"production", "production_mutation"} else "production"
+    if category == "irreversible_operation" or normalized_action_type in {
+        "irreversible_operation", "irreversible_external_action", "irreversible_migration",
+    }:
+        detected["irreversible_operation"] = normalized_action_type if normalized_action_type in {"irreversible_operation", "irreversible_external_action", "irreversible_migration"} else "irreversible_operation"
+    if category == "external_cost" or normalized_action_type in {
+        "external_cost", "payment", "purchase", "paid_external_service",
+    }:
+        detected["external_cost"] = normalized_action_type if normalized_action_type in {"external_cost", "payment", "purchase", "paid_external_service"} else "external_cost"
+
+    surfaces = [
+        " ".join(part for part in (action_type, action) if part),
+        *_command_risk_surfaces(command, argv),
+    ]
+    for surface in surfaces:
+        if CREDENTIAL_ACTION_RE.search(surface):
+            detected.setdefault("credential", "credential")
+        if PRODUCTION_MUTATION_RE.search(surface):
+            detected.setdefault("production", "production_mutation")
+        if IRREVERSIBLE_ACTION_RE.search(surface):
+            detected.setdefault("irreversible_operation", "irreversible_external_action")
+        if EXTERNAL_COST_RE.search(surface):
+            detected.setdefault("external_cost", "external_cost")
+    order = {
+        "credential": 0,
+        "production": 1,
+        "irreversible_operation": 2,
+        "external_cost": 3,
+    }
+    return sorted(detected.items(), key=lambda item: order[item[0]])
 BROWSER_HIGH_RISK_RE = re.compile(
     r"\b(?:submit|purchase|buy|pay|delete|publish|send|post|approve|login[-_ ]?state|cookie|token)\b",
     re.IGNORECASE,
@@ -1096,6 +1320,19 @@ def _destructive_authorization_status(
     return "exact-match"
 
 
+def destructive_command_targets(command: str) -> tuple[str, ...]:
+    """Return the canonical parser's exact destructive target projection."""
+
+    facts = _destructive_shell_facts(command).get("facts", [])
+    return tuple(dict.fromkeys(
+        str(target)
+        for fact in facts
+        if isinstance(fact, dict)
+        for target in fact.get("targets", [])
+        if str(target).strip()
+    ))
+
+
 def _parameters(request: dict[str, Any]) -> dict[str, Any]:
     params = request.get("parameters") or request.get("tool_args") or {}
     return params if isinstance(params, dict) else {}
@@ -1121,10 +1358,25 @@ def _evaluate_policy_decision(
     request: dict[str, Any],
     authorization_context: AuthorizationContext | None,
 ) -> dict[str, Any]:
+    params = _parameters(request)
     category = str(request.get("category") or "").strip().lower()
     action = str(request.get("action") or "").strip()
-    action_type = str(request.get("action_type") or category or action).strip()
-    command = str(request.get("command") or action)
+    action_type = str(
+        request.get("action_type")
+        or params.get("action_type")
+        or category
+        or action
+    ).strip()
+    command = str(request.get("command") or params.get("command") or action)
+    risk_requirements = _risk_requirements(
+        request,
+        category=category,
+        action_type=action_type,
+        action=action,
+        command=command,
+    )
+    if category in {"", "legacy", "shell"} and risk_requirements:
+        category, action_type = risk_requirements[0]
     action_surface = " ".join(part for part in (action_type, action) if part)
     command_lower = command.lower()
     paths = [str(item) for item in (request.get("paths") or request.get("target_paths") or [])]
@@ -1140,6 +1392,15 @@ def _evaluate_policy_decision(
     user_authorized_actions = set(
         authorization_context.authorized_actions if authorization_context is not None else ()
     )
+    missing_risk_requirements = [
+        (required_category, required_action)
+        for required_category, required_action in risk_requirements
+        if authorization_context is None
+        or (
+            required_category not in user_authorized_actions
+            and required_action not in user_authorized_actions
+        )
+    ]
     trusted_action_authorized = bool(
         authorization_context is not None
         and (
@@ -1148,7 +1409,6 @@ def _evaluate_policy_decision(
         )
     )
     engineering_request = str(request.get("engineering_request") or "").strip()
-    params = _parameters(request)
     explicit_current_user_request = trusted_action_authorized
 
     git_facts = _git_facts(command)
@@ -1313,13 +1573,29 @@ def _evaluate_policy_decision(
             reasons.append("publish lacks explicit current-user authorization")
     if category in {"knowledge_write", "context_write"} and decision == "allow":
         reasons.append(f"project-local {category} is authorized by the current task")
-    if category == "credential" and decision == "allow":
-        if DESTRUCTIVE_CREDENTIAL_RE.search(command) or any(is_sensitive_path(Path(path)) for path in paths):
-            decision = "block"
-            reasons.append("credential or secret material must not be written, exported, or published")
-        elif not explicit_current_user_request:
-            decision = "needs_user_decision"
-            reasons.append("credential access requires an explicit current-user authorization")
+    credential_required = any(
+        required_category == "credential"
+        for required_category, _ in risk_requirements
+    )
+    raw_argv = params.get("argv", request.get("argv"))
+    risk_argv = (
+        list(raw_argv)
+        if isinstance(raw_argv, list)
+        and raw_argv
+        and all(isinstance(item, str) for item in raw_argv)
+        else None
+    )
+    credential_destructive = (
+        action_type.casefold().replace("-", "_") == "credential_export"
+        or any(
+            DESTRUCTIVE_CREDENTIAL_RE.search(surface)
+            for surface in _command_risk_surfaces(command, risk_argv)
+        )
+        or any(is_sensitive_path(Path(path)) for path in paths)
+    )
+    if credential_required and credential_destructive and decision != "block":
+        decision = "block"
+        reasons.append("credential or secret material must not be written, exported, or published")
     if category == "browser" and decision == "allow" and re.search(
         r"\b(?:purchase|buy|pay|payment|production[-_ ]?delete|delete[-_ ]?account)\b",
         command,
@@ -1328,10 +1604,15 @@ def _evaluate_policy_decision(
         if not explicit_current_user_request:
             decision = "needs_user_decision"
             reasons.append("unrequested payment, production, or irreversible browser action requires an explicit current-user request")
-    if category in {"production", "irreversible_operation", "external_cost"} and decision == "allow":
-        if not explicit_current_user_request:
-            decision = "needs_user_decision"
-            reasons.append(f"{category} requires an explicit current-user decision")
+    if missing_risk_requirements and decision == "allow":
+        decision = "needs_user_decision"
+        missing_labels = ", ".join(
+            required_action for _, required_action in missing_risk_requirements
+        )
+        reasons.append(
+            "high-risk actions require explicit current-user authorization: "
+            + missing_labels
+        )
     if action_type.lower() in {
         "production_mutation",
         "production",
@@ -1362,6 +1643,14 @@ def _evaluate_policy_decision(
             authorization_context.instruction_sha256 if authorization_context is not None else None
         ),
         "category": category or "legacy",
+        "required_authorized_actions": [
+            {"category": required_category, "action_type": required_action}
+            for required_category, required_action in risk_requirements
+        ],
+        "missing_authorized_actions": [
+            {"category": required_category, "action_type": required_action}
+            for required_category, required_action in missing_risk_requirements
+        ],
         "authorization_scope": "current-repository-only" if engineering_request else "action-specific",
         "reasons": reasons,
         "blocked_fragments": blocked_fragments,

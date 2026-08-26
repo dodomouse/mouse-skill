@@ -23,7 +23,12 @@ Notes; users do not edit generated pages to establish facts.
 ## Renderer API
 
 ```python
-from site_renderer import load_fact_model, render_site, validate_staged_site
+from site_renderer import (
+    knowledge_status_envelope,
+    load_fact_model,
+    render_site,
+    validate_staged_site,
+)
 
 result = render_site(
     output_root,
@@ -162,53 +167,64 @@ into synthesized knowledge when Claim-backed blocks exist.
 
 The renderer produces:
 
-- `index.html`: coverage-driven Business Knowledge Dashboard;
-- `domains/*.html`: domain summary, SVG relationship overview, topics, coverage,
-  critical rules/standards and evidence count;
-- `topics/*.html`: uniform evidence-backed Knowledge Article with Business Map
-  linkage, abstract/definition, review relevance, domain model, normal flow,
-  rules, invariants, standards, I/O, failure modes, edge cases, compatibility,
-  acceptance, industry context, conflicts, N/A/gaps and source-linked evidence;
-- `review/index.html` and the five typed review pages;
+- `index.html`: the default Reader View directory and freshness summary;
+- `domains/*.html`: Reader View domain summaries, relationship overviews,
+  business rules, limitations and readable Sources;
+- `topics/*.html`: Reader View Knowledge Articles containing conclusions,
+  business explanations, limitations, readable Source titles/links and the
+  freshness needed to interpret them, without governance identifiers or review
+  fields;
+- `review/topics/*.html`: Reviewer/Agent Topic pages with complete Claim/Source
+  identifiers, verification status, evidence mapping, gaps, conflicts,
+  freshness and Source quality;
+- `review/index.html` and the five typed Reviewer/Agent pages;
 - `reports/{coverage,gaps,conflicts,freshness,sources}.html`;
 - `assets/{site.css,app.js,search.js,search-data.js}`;
-- `search-index.json` and embedded `search-data.js`;
+- `reader-search-index.json` and embedded `assets/search-data.js` for Reader
+  search;
+- `search-index.json`, `review/search-index.json` and embedded
+  `review/search-data.js` for the complete machine/Reviewer search projection;
 - `review/review-pack.json`;
 - `graph/graph-ir.json`;
 - site ownership fields in `manifest.json`.
 
-`search-data.js` intentionally embeds the same array as `search-index.json`.
-Browsers often deny `fetch()` between local `file://` resources, so this small
-derived script makes full-text search work offline without a server. It is not
-a second index or fact layer.
+`assets/search-data.js` embeds the same sanitized array as
+`reader-search-index.json`. `review/search-data.js` embeds the same complete
+array as `review/search-index.json`, which also remains equal to the established
+root machine `search-index.json`. Browsers often deny `fetch()` between local
+`file://` resources, so these small derived scripts make full-text search work
+offline without a server. They are projections of one normalized fact model,
+not additional fact layers.
 
 The layout uses semantic headings, a keyboard-accessible skip link and search,
 table captions, readable contrast, responsive single-column fallback, and a
-print stylesheet. `?mode=review` or the persistent toggle activates Review
-Mode; Reading Mode remains the default. No page needs a CDN, npm, JavaScript
-framework, backend, cookie, login, form submission, or network fetch.
+print stylesheet. Reader View is the default; an explicit link opens the
+separate Reviewer/Agent View, and Reviewer pages link back to Reader View. No
+page needs a CDN, npm, JavaScript framework, backend, cookie, login, form
+submission, or network fetch.
 
 ## Knowledge Article contract
 
-The Topic page is the primary human knowledge artifact, not a dashboard card
-collection. Its header binds `topic_id`, canonical key/role, knowledge level,
-target, review readiness, coverage, freshness, Business Map refs, standards,
-source count and last research time to one manifest snapshot. The body follows
-the canonical section order and renders Claim-backed synthesis before evidence.
+The Reader Topic page is the primary human knowledge artifact, not a dashboard
+card collection. It presents the business conclusion and explanation, relevant
+conditions and expected behavior, known limitations, readable Source titles and
+links, and necessary freshness. It must not render Claim/Source internal IDs,
+evidence mappings, verification/readiness status, review impact, conflict audit
+fields or Business Map governance metadata.
 
-Every visible factual rule or paragraph has a stable claim/block anchor and
-inline citation links. Every citation target exists on the same page; Domain and
-Review pages that reuse a card also render the corresponding Source anchors.
-Definition and Domain Model Claims receive anchors just like failure/rule cards.
-Search URLs, including `#fragment`, must resolve to generated files and anchors;
-`search-data.js` must be byte-semantic-equivalent to `search-index.json`.
+The corresponding Reviewer/Agent Topic page is generated from the same
+normalized Topic, Claim, Source, synthesis, gap and conflict records. It retains
+stable Claim/Source anchors, verification status, evidence mappings, review
+impact, gaps, conflicts, freshness and Source quality. Every Reviewer citation
+target exists on that page. Reviewer search URLs, including `#fragment`, must
+resolve to generated files and anchors.
 
-Reading Mode shows the complete article. Review Mode changes emphasis only and
-must not invent, drop or alter facts; it highlights why-it-matters, rules,
-invariants, failure/edge/compatibility/acceptance, conflicts, freshness and
-gaps. A section with no applicable knowledge explicitly shows evidence-backed
-N/A or an unresolved gap. Offline file:// navigation, search, citations and
-mode switching must work without network dependencies.
+Reader search may contain the same factual statements but excludes review
+impact, authority and Claim fragments. Reviewer search retains those fields.
+The two views may differ only in presentation and governance detail; they must
+not invent, drop or alter the underlying business facts. Offline `file://`
+navigation, search, citations and cross-view links must work without network
+dependencies.
 
 ## Review pack
 

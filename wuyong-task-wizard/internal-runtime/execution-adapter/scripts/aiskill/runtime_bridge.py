@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 
-BRIDGE_VERSION = "0.1"
+BRIDGE_VERSION = "0.2"
 SUPPORTED_ACTIONS = {
     "start_process",
     "stop_process",
@@ -122,6 +122,34 @@ EXPLICIT_AUTHORIZATION_CAPABILITIES = {
     "inherit_env_full",
     "observe_backend_by_pid",
     "stop_process",
+}
+LOCAL_EXECUTION_RISKS = {
+    "",
+    "unspecified",
+    "readonly",
+    "read_only",
+    "writes_state",
+    "process_lifecycle",
+    "network",
+    "test",
+    "selftest",
+}
+HIGH_RISK_EXECUTION_POLICY: dict[str, tuple[str, str]] = {
+    "git_commit": ("git", "commit"),
+    "git_push": ("git", "push"),
+    "git_force_push": ("git", "force_push"),
+    "production": ("production", "production"),
+    "production_mutation": ("production", "production_mutation"),
+    "credential": ("credential", "credential"),
+    "credential_export": ("credential", "credential_export"),
+    "irreversible_operation": ("irreversible_operation", "irreversible_operation"),
+    "irreversible_external_action": (
+        "irreversible_operation",
+        "irreversible_external_action",
+    ),
+    "external_cost": ("external_cost", "external_cost"),
+    "payment": ("external_cost", "payment"),
+    "purchase": ("external_cost", "purchase"),
 }
 _POLICY_ENGINE_CACHE: Any | None = None
 _TRUSTED_POLICY_REGISTRY: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -280,6 +308,27 @@ def register_trusted_policy_authorization(
 ) -> dict[str, Any]:
     """Trusted same-process host hook; serialized work-unit fields cannot invoke it."""
 
+    if capability == "execute_command":
+        raise ValueError(
+            "execute_command authorization must use "
+            "register_trusted_execution_authorization"
+        )
+
+    return _register_trusted_policy_authorization(
+        work_unit,
+        capability,
+        request,
+        authorization_context,
+    )
+
+
+def _register_trusted_policy_authorization(
+    work_unit: dict[str, Any],
+    capability: str,
+    request: dict[str, Any],
+    authorization_context: Any,
+) -> dict[str, Any]:
+
     params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
     task_identity = _task_identity(work_unit, params)
     if not task_identity:
@@ -289,13 +338,35 @@ def register_trusted_policy_authorization(
         raise TypeError("authorization_context must be the canonical non-serialized AuthorizationContext")
     result = module.evaluate_trusted_policy_decision(request, authorization_context)
     request_sha256 = _policy_request_sha256(request)
-    _TRUSTED_POLICY_REGISTRY[(task_identity, capability, request_sha256)] = dict(result)
+    for key in tuple(_TRUSTED_POLICY_REGISTRY):
+        if key[0] == task_identity and key[1] == capability:
+            del _TRUSTED_POLICY_REGISTRY[key]
+    _TRUSTED_POLICY_REGISTRY[(task_identity, capability, request_sha256)] = {
+        "work_unit": work_unit,
+        "result": dict(result),
+    }
     return {
         "task_identity": task_identity,
         "adapter_capability": capability,
         "request_sha256": request_sha256,
         "decision": result.get("decision"),
     }
+
+
+def register_trusted_execution_authorization(
+    work_unit: dict[str, Any],
+    authorization_context: Any,
+) -> dict[str, Any]:
+    """Register one exact command request; callers cannot substitute a request."""
+
+    params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
+    request = execution_policy_request(work_unit, params)
+    return _register_trusted_policy_authorization(
+        work_unit,
+        "execute_command",
+        request,
+        authorization_context,
+    )
 
 
 def _policy_evaluation(work_unit: dict[str, Any], params: dict[str, Any], capability: str) -> dict[str, Any] | None:
@@ -334,9 +405,12 @@ def canonical_policy_result(
         if capability in EXPLICIT_AUTHORIZATION_CAPABILITIES:
             params_identity = _task_identity(work_unit, params)
             request_sha256 = _policy_request_sha256(request)
-            result = _TRUSTED_POLICY_REGISTRY.get((params_identity, capability, request_sha256))
-            if result is None:
+            binding = _TRUSTED_POLICY_REGISTRY.get((params_identity, capability, request_sha256))
+            if binding is None or binding.get("work_unit") is not work_unit:
                 return None, f"{capability} requires trusted same-process canonical Policy authorization"
+            result = binding.get("result")
+            if not isinstance(result, dict):
+                return None, f"{capability} trusted Policy binding is invalid"
         else:
             result = module.evaluate_policy_decision(request)
     except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
@@ -367,17 +441,134 @@ def _work_unit_flag(work_unit: dict[str, Any], params: dict[str, Any], key: str)
 
 
 def _execution_risk(work_unit: dict[str, Any], params: dict[str, Any]) -> str:
-    return str(_work_unit_flag(work_unit, params, "execution_risk") or "unspecified").strip().lower()
+    top_level = str(work_unit.get("execution_risk") or "").strip().lower()
+    nested = str(params.get("execution_risk") or "").strip().lower()
+    if top_level and nested and top_level != nested:
+        raise ValueError(
+            "top-level and params.execution_risk conflict; refusing ambiguous authorization"
+        )
+    return nested or top_level or "unspecified"
 
 
-def _execution_risk_error(work_unit: dict[str, Any], params: dict[str, Any], action: str) -> tuple[str, str]:
-    risk = _execution_risk(work_unit, params)
-    if risk in {"", "unspecified", "readonly", "read_only", "test", "selftest"}:
+def _command_policy_text(command: list[str] | str) -> str:
+    if isinstance(command, list):
+        return subprocess.list2cmdline(command)
+    return command
+
+
+def execution_policy_request(
+    work_unit: dict[str, Any],
+    params: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the exact Policy request used at the command execution boundary."""
+
+    actual_params = params if isinstance(params, dict) else (
+        work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
+    )
+    command, _, command_error, command_message = _command_from_params(work_unit, actual_params)
+    if command_error:
+        raise ValueError(command_message)
+    risk = _execution_risk(work_unit, actual_params)
+    return _execution_policy_request_from_snapshot(
+        command,
+        risk,
+        work_unit=work_unit,
+        params=actual_params,
+    )
+
+
+def _execution_policy_request_from_snapshot(
+    command: list[str] | str,
+    risk: str,
+    *,
+    work_unit: dict[str, Any],
+    params: dict[str, Any],
+) -> dict[str, Any]:
+    """Build a Policy request from the immutable execution-boundary values."""
+
+    category, action_type = HIGH_RISK_EXECUTION_POLICY.get(risk, ("shell", "shell"))
+    command_text = _command_policy_text(command)
+    module = _policy_engine_module()
+    target_paths = list(module.destructive_command_targets(command_text))
+    return {
+        "category": category,
+        "action": "execute_command",
+        "command": command_text,
+        "target_paths": target_paths,
+        "no_touch_paths": _policy_list(work_unit, params, "no_touch_paths", "no_touch"),
+        "repository_root": str(_implementation_root(params)),
+        "parameters": {
+            "action_type": action_type,
+            "argv": list(command) if isinstance(command, list) else None,
+            "shell": isinstance(command, str),
+            "declared_execution_risk": risk,
+        },
+    }
+
+
+def _registered_policy_result(
+    work_unit: dict[str, Any],
+    params: dict[str, Any],
+    capability: str,
+    request: dict[str, Any],
+    *,
+    consume: bool = False,
+) -> dict[str, Any] | None:
+    task_identity = _task_identity(work_unit, params)
+    if not task_identity:
+        return None
+    key = (task_identity, capability, _policy_request_sha256(request))
+    binding = _TRUSTED_POLICY_REGISTRY.get(key)
+    if binding is None or binding.get("work_unit") is not work_unit:
+        return None
+    if consume:
+        del _TRUSTED_POLICY_REGISTRY[key]
+    result = binding.get("result")
+    return dict(result) if isinstance(result, dict) else None
+
+
+def _execution_policy_error(
+    work_unit: dict[str, Any],
+    params: dict[str, Any],
+    request: dict[str, Any],
+    risk: str,
+) -> tuple[str, str]:
+    """Require a trusted, exact-request Policy result for risky commands."""
+
+    try:
+        module = _policy_engine_module()
+        diagnostic = module.evaluate_policy_decision(request)
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        return "policy_decision_required", (
+            f"canonical Policy evaluation failed: {type(exc).__name__}: {exc}"
+        )
+
+    diagnostic_decision = str(diagnostic.get("decision") or "")
+    if risk in LOCAL_EXECUTION_RISKS and diagnostic_decision == "allow":
         return "", ""
-    capability = f"{action}_{risk}"
-    if policy_allows(work_unit, params, capability) or policy_allows(work_unit, params, f"{action}_non_readonly"):
+
+    trusted = _registered_policy_result(
+        work_unit,
+        params,
+        "execute_command",
+        request,
+        consume=True,
+    )
+    if trusted is None:
+        return "policy_decision_required", (
+            f"execution_risk={risk} requires trusted same-process Policy authorization "
+            "bound to this exact command request"
+        )
+    decision = str(trusted.get("decision") or "")
+    if decision == "allow":
         return "", ""
-    return "policy_decision_required", f"execution_risk={risk} requires approved Policy Decision for {action}"
+    if decision == "needs_user_decision":
+        return "policy_user_decision_required", (
+            f"Policy requires a current-user decision for execution_risk={risk}"
+        )
+    if decision == "block":
+        return "policy_blocked", f"Policy blocked execution_risk={risk}"
+    return "policy_decision_required", "trusted Policy result has an invalid decision"
 
 
 def _preview_policy_error(work_unit: dict[str, Any], params: dict[str, Any]) -> tuple[str, str]:
@@ -873,24 +1064,59 @@ def _command_from_params(work_unit: dict[str, Any], params: dict[str, Any]) -> t
     return [], False, "command_required", "command or argv is required"
 
 
-def _execute_command(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
-    params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
+def _execute_command(
+    work_unit: dict[str, Any],
+    started: float,
+    *,
+    result_action: str = "execute_command",
+) -> dict[str, Any]:
+    raw_params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
+    # Snapshot the mutable boundary once.  Policy and subprocess execution must see
+    # the same command/risk pair even if another in-process caller retains a reference.
+    params = dict(raw_params)
     root, root_error = _artifact_root(params)
     if root is None:
-        return _blocked(work_unit, "execute_command", started, root_error, "params.artifact_root or ARTIFACT_ROOT is required")
+        return _blocked(work_unit, result_action, started, root_error, "params.artifact_root or ARTIFACT_ROOT is required")
     command, shell, command_error, command_message = _command_from_params(work_unit, params)
     if command_error:
-        return _blocked(work_unit, "execute_command", started, command_error, command_message)
+        return _blocked(work_unit, result_action, started, command_error, command_message)
+    command_snapshot = list(command) if isinstance(command, list) else command
+    try:
+        risk_snapshot = _execution_risk(work_unit, params)
+    except ValueError as exc:
+        return _blocked(
+            work_unit,
+            result_action,
+            started,
+            "execution_risk_conflict",
+            str(exc),
+        )
+    work_unit_snapshot = dict(work_unit)
+    work_unit_snapshot["params"] = params
+    policy_request = _execution_policy_request_from_snapshot(
+        command_snapshot,
+        risk_snapshot,
+        work_unit=work_unit_snapshot,
+        params=params,
+    )
+    policy_error, policy_message = _execution_policy_error(
+        work_unit,
+        params,
+        policy_request,
+        risk_snapshot,
+    )
+    if policy_error:
+        return _blocked(work_unit, result_action, started, policy_error, policy_message)
     preview_error, preview_message = _preview_policy_error(work_unit, params)
     if preview_error:
-        return _blocked(work_unit, "execute_command", started, preview_error, preview_message)
+        return _blocked(work_unit, result_action, started, preview_error, preview_message)
 
     cwd_raw = str(params.get("cwd") or os.getcwd())
     allow_cwd_outside = bool(params.get("allow_cwd_outside_boundary") or work_unit.get("allow_cwd_outside_boundary"))
     if allow_cwd_outside:
         policy_error, policy_message = _policy_bypass_error(work_unit, params, "allow_cwd_outside_boundary")
         if policy_error:
-            return _blocked(work_unit, "execute_command", started, policy_error, policy_message)
+            return _blocked(work_unit, result_action, started, policy_error, policy_message)
     cwd_path, cwd_error, cwd_message = _guard_single_path(
         work_unit,
         params,
@@ -901,7 +1127,7 @@ def _execute_command(work_unit: dict[str, Any], started: float) -> dict[str, Any
         include_implementation_root=not allow_cwd_outside,
     )
     if cwd_error:
-        return _blocked(work_unit, "execute_command", started, cwd_error, cwd_message)
+        return _blocked(work_unit, result_action, started, cwd_error, cwd_message)
     cwd = str(cwd_path or Path(cwd_raw).expanduser().resolve())
     state_path_values = _string_list(params.get("state_files") or params.get("state_paths"))
     state_paths, state_error, state_message = _guard_paths(
@@ -912,18 +1138,18 @@ def _execute_command(work_unit: dict[str, Any], started: float) -> dict[str, Any
         purpose="state_files",
     )
     if state_error:
-        return _blocked(work_unit, "execute_command", started, state_error, state_message)
+        return _blocked(work_unit, result_action, started, state_error, state_message)
     before = _file_state(state_paths)
     timeout, timeout_error = _timeout_seconds(params, 60)
     if timeout_error:
-        return _blocked(work_unit, "execute_command", started, timeout_error, "timeout_seconds must be a positive number")
+        return _blocked(work_unit, result_action, started, timeout_error, "timeout_seconds must be a positive number")
     env, env_error, env_message = _command_env(work_unit, params)
     if env_error or env is None:
-        return _blocked(work_unit, "execute_command", started, env_error, env_message)
+        return _blocked(work_unit, result_action, started, env_error, env_message)
 
     try:
         proc = subprocess.run(
-            command,
+            command_snapshot,
             cwd=cwd,
             env=env,
             shell=shell,
@@ -945,7 +1171,7 @@ def _execute_command(work_unit: dict[str, Any], started: float) -> dict[str, Any
             "command.json",
             _command_metadata(command, shell=shell, cwd=cwd, timeout_seconds=timeout, timed_out=True),
         )
-        result = _base_result(work_unit, "execute_command", started)
+        result = _base_result(work_unit, result_action, started)
         result["status"] = "failed"
         result["execution_claim"] = "executed"
         result["state_change"] = f"command timed out after {timeout:g} seconds"
@@ -961,14 +1187,14 @@ def _execute_command(work_unit: dict[str, Any], started: float) -> dict[str, Any
         result["errors"].append({"code": "command_timeout", "message": result["state_change"]})
         return _finish(result, started)
     except OSError as exc:
-        return _failed(work_unit, "execute_command", started, "command_start_failed", f"{type(exc).__name__}: {exc}")
+        return _failed(work_unit, result_action, started, "command_start_failed", f"{type(exc).__name__}: {exc}")
     after = _file_state(state_paths)
     delta = _state_delta(before, after)
     stdout_path = Path(_write_text(root, "stdout.log", proc.stdout))
     stderr_path = Path(_write_text(root, "stderr.log", proc.stderr))
     command_path = _write_json(root, "command.json", _command_metadata(command, shell=shell, cwd=cwd, returncode=proc.returncode))
 
-    result = _base_result(work_unit, "execute_command", started)
+    result = _base_result(work_unit, result_action, started)
     result["success"] = proc.returncode == 0
     result["status"] = "executed" if proc.returncode == 0 else "failed"
     result["execution_claim"] = "executed"
@@ -1472,13 +1698,22 @@ def _process_identity(pid: int) -> dict[str, str]:
 
 
 def _task_identity(work_unit: dict[str, Any], params: dict[str, Any]) -> str:
+    candidates: list[str] = []
     for source in (params, work_unit):
         if not isinstance(source, dict):
             continue
         for key in ("task_identity", "task_id", "workflow_id", "run_id", "scope_key"):
             value = str(source.get(key) or "").strip()
             if value:
-                return value
+                candidates.append(value)
+    # These fields are aliases for the authorization binding, not a precedence
+    # list.  Treat disagreement as an ambiguous identity so a nested params
+    # object cannot silently override the work-unit identity selected by the
+    # trusted Host.
+    if len(set(candidates)) > 1:
+        return ""
+    if candidates:
+        return candidates[0]
     return str(work_unit.get("id") or work_unit.get("work_unit_id") or "").strip()
 
 
@@ -1597,9 +1832,7 @@ def execute(work_unit: dict[str, Any]) -> dict[str, Any]:
             if has_command and has_url:
                 return _blocked(work_unit, action, started, "ambiguous_trigger_workflow_target", "trigger_workflow must choose command/argv or url/target_url, not both")
             if has_command:
-                delegated = dict(work_unit)
-                delegated["action"] = "execute_command"
-                return _execute_command(delegated, started)
+                return _execute_command(work_unit, started, result_action="trigger_workflow")
             if has_url:
                 delegated = dict(work_unit)
                 delegated["action"] = "call_api"

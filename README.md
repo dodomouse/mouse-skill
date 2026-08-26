@@ -116,9 +116,9 @@ py -3 scripts/run_all_checks_protected.py --mode quick --format json --summary-o
 ```bash
 python3 scripts/validate_skills.py
 python3 scripts/wuyong_skill_versions.py verify
-python3 scripts/validate_skill_capabilities.py
+python3 scripts/validate_skill_capabilities_source_adapter.py.source
 python3 scripts/build_internal_module_registry.py --check
-python3 scripts/build_skill_capability_registry.py --check
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 ```
 
 `scripts/run_all_checks.py` 仅是内部 SafeNet 受保护执行镜像，不是独立的用户正式入口。

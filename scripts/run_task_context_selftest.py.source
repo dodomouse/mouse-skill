@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "wuyong-task-wizard" / "internal-modules" / "wuyong-task-context"
 TOOL = MODULE / "scripts" / "tool.py"
-SNAPSHOT_TEST = ROOT / "test" / "test_project_context_snapshot.py"
+SNAPSHOT_TEST = ROOT / "test" / "test_project_context_snapshot.py.source"
 FORBIDDEN_LIFECYCLE_MARKERS = (
     "allocate_task_no",
     "global_task_no",
@@ -26,6 +28,13 @@ FORBIDDEN_LIFECYCLE_MARKERS = (
     "release-lease",
     "delete-task",
     "restore-task",
+)
+UNITTEST_SKIP_LINE = re.compile(
+    r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*) \([^)]*\) \.\.\. skipped (?P<reason>.+)$"
+)
+UNITTEST_SKIP_SUMMARY = re.compile(
+    r"^OK\s*\([^)]*\bskipped\s*=\s*(?P<count>\d+)[^)]*\)$",
+    re.IGNORECASE,
 )
 
 
@@ -93,8 +102,8 @@ def test_resolve_and_init() -> None:
         assert (implementation / "AGENTS.md").read_text(encoding="utf-8") == "keep-agents"
 
 
-def test_fail_closed_boundaries() -> int:
-    skips = 0
+def test_fail_closed_boundaries() -> list[dict[str, str]]:
+    skips: list[dict[str, str]] = []
     with tempfile.TemporaryDirectory(prefix="task-context-boundary-") as raw:
         base = Path(raw)
         env = os.environ.copy()
@@ -120,7 +129,12 @@ def test_fail_closed_boundaries() -> int:
         try:
             link.symlink_to(implementation, target_is_directory=True)
         except OSError:
-            skips += 1
+            skips.append(
+                {
+                    "name": "task-context-boundary-symlink",
+                    "reason": "symbolic-link creation is unavailable on the current Host",
+                }
+            )
         else:
             code, linked = run_tool(
                 [
@@ -131,6 +145,132 @@ def test_fail_closed_boundaries() -> int:
             )
             assert code == 1 and linked["status"] == "blocked"
     return skips
+
+
+def declared_snapshot_platform_skips(
+    *, platform_name: str = os.name
+) -> dict[str, str]:
+    """Derive current-Host skip declarations from the canonical unittest source."""
+
+    tree = ast.parse(SNAPSHOT_TEST.read_text(encoding="utf-8"), str(SNAPSHOT_TEST))
+    skipped: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for decorator in node.decorator_list:
+            if not (
+                isinstance(decorator, ast.Call)
+                and isinstance(decorator.func, ast.Attribute)
+                and isinstance(decorator.func.value, ast.Name)
+                and decorator.func.value.id == "unittest"
+                and decorator.func.attr == "skipUnless"
+            ):
+                continue
+            if len(decorator.args) != 2 or decorator.keywords:
+                raise RuntimeError(
+                    f"unsupported unittest.skipUnless declaration: {node.name}"
+                )
+            condition, reason_node = decorator.args
+            if not (
+                isinstance(condition, ast.Compare)
+                and isinstance(condition.left, ast.Attribute)
+                and isinstance(condition.left.value, ast.Name)
+                and condition.left.value.id == "os"
+                and condition.left.attr == "name"
+                and len(condition.ops) == 1
+                and isinstance(condition.ops[0], ast.Eq)
+                and len(condition.comparators) == 1
+                and isinstance(condition.comparators[0], ast.Constant)
+                and isinstance(condition.comparators[0].value, str)
+                and isinstance(reason_node, ast.Constant)
+                and isinstance(reason_node.value, str)
+            ):
+                raise RuntimeError(
+                    f"unsupported platform skip declaration: {node.name}"
+                )
+            required_platform = condition.comparators[0].value
+            if platform_name != required_platform:
+                skipped[node.name] = reason_node.value
+    return skipped
+
+
+def observed_snapshot_platform_skips(
+    stdout: str,
+    stderr: str,
+) -> dict[str, str]:
+    """Parse verbose unittest skips and reject incomplete or ambiguous output."""
+
+    observed: dict[str, str] = {}
+    summary_counts: list[int] = []
+    plain_ok = False
+    for text in (stdout, stderr):
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            skip_match = UNITTEST_SKIP_LINE.fullmatch(line)
+            if skip_match:
+                raw_reason = skip_match.group("reason")
+                try:
+                    reason = ast.literal_eval(raw_reason)
+                except (SyntaxError, ValueError) as exc:
+                    raise RuntimeError(
+                        f"cannot parse unittest skip reason: {raw_reason}"
+                    ) from exc
+                if not isinstance(reason, str) or not reason:
+                    raise RuntimeError("unittest skip reason must be a non-empty string")
+                name = skip_match.group("name")
+                if name in observed and observed[name] != reason:
+                    raise RuntimeError(f"conflicting unittest skip reason: {name}")
+                observed[name] = reason
+            summary_match = UNITTEST_SKIP_SUMMARY.fullmatch(line)
+            if summary_match:
+                summary_counts.append(int(summary_match.group("count")))
+            elif line == "OK":
+                plain_ok = True
+    if summary_counts:
+        if len(set(summary_counts)) != 1:
+            raise RuntimeError("conflicting unittest skip summaries")
+        summary_count = summary_counts[-1]
+    elif plain_ok:
+        summary_count = 0
+    else:
+        raise RuntimeError("unittest success summary is missing")
+    if summary_count != len(observed):
+        raise RuntimeError(
+            "unittest skipped count does not match named skip records: "
+            f"summary={summary_count}, records={len(observed)}"
+        )
+    expected = declared_snapshot_platform_skips()
+    if observed != expected:
+        raise RuntimeError(
+            "snapshot platform skip coverage drifted: "
+            f"expected={sorted(expected)}, observed={sorted(observed)}"
+        )
+    return observed
+
+
+def coverage_result(skips: list[dict[str, str]]) -> dict[str, object]:
+    names = [record["name"] for record in skips]
+    if len(names) != len(set(names)):
+        raise RuntimeError("Task Context skip names must be unique")
+    warnings = [
+        f"optional platform check not run: {record['name']} ({record['reason']})"
+        for record in skips
+    ]
+    return {
+        "status": "PASS",
+        "task_context_cases": 3,
+        "platform_skips": len(skips),
+        "skipped": len(skips),
+        "skipped_checks": names,
+        "coverage_complete": not skips,
+        "required_checks_complete": True,
+        "coverage": {
+            "complete": not skips,
+            "required": {"complete": True, "skipped": []},
+            "optional": {"complete": not skips, "skipped": names},
+        },
+        "diagnostic_warnings": warnings,
+    }
 
 
 def test_removed_commands_are_absent() -> None:
@@ -158,17 +298,39 @@ def main() -> int:
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
-    snapshot = subprocess.run([sys.executable, str(SNAPSHOT_TEST)], cwd=ROOT, env=env)
+    snapshot = subprocess.run(
+        [sys.executable, str(SNAPSHOT_TEST), "-v"],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        encoding="utf-8",
+        errors="strict",
+        capture_output=True,
+    )
     if snapshot.returncode:
+        print(snapshot.stdout, end="")
+        print(snapshot.stderr, end="", file=sys.stderr)
         return snapshot.returncode
     try:
+        snapshot_skips = [
+            {"name": f"project-context-snapshot:{name}", "reason": reason}
+            for name, reason in observed_snapshot_platform_skips(
+                snapshot.stdout, snapshot.stderr
+            ).items()
+        ]
         test_resolve_and_init()
-        skips = test_fail_closed_boundaries()
+        boundary_skips = test_fail_closed_boundaries()
         test_removed_commands_are_absent()
     except Exception as exc:
         print(f"FAIL task-context selftest: {type(exc).__name__}: {exc}")
         return 1
-    print(json.dumps({"status": "PASS", "task_context_cases": 3, "platform_skips": skips}, sort_keys=True))
+    print(
+        json.dumps(
+            coverage_result([*snapshot_skips, *boundary_skips]),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )
     return 0
 
 

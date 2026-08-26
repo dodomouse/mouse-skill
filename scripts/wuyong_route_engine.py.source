@@ -17,13 +17,14 @@ DEFAULT_USER_INTERACTIONS = 0
 MAX_USER_INTERACTIONS_PER_TASK = 10
 DELEGATION_POLICY = "opportunistic-safe-fanout"
 EARLY_FANOUT_CHECKPOINT = "post-initial-scope-pre-deep-discovery"
-EARLY_OPPORTUNITY_ACTION = "materialize-first-safe-helper-and-spawn"
+EARLY_OPPORTUNITY_ACTION = "identify-eligible-helper-then-spawn"
 MAX_CONCURRENT_AGENTS = 5
 MAIN_AGENT_SLOTS = 1
 MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
-MINIMUM_WIZARD_HELPERS = 1
+MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES = 1
 AGENT_CONTEXT_ENTRYPOINT = (
-    "wuyong-task-wizard/internal-runtime/agent-context/agent_context.py"
+    "wuyong-task-wizard/internal-runtime/agent-context/"
+    "agent_context_source_adapter.py.source"
 )
 AGENT_CONTEXT_MAIN_MAX_TOKENS = 1000
 AGENT_CONTEXT_HELPER_MAX_TOKENS = 500
@@ -68,9 +69,14 @@ RETIRED_PROVIDER_DISPLAY = "Super" + "powers"
 LEGACY_PROVIDER_NOTICE = (
     f"{RETIRED_PROVIDER_DISPLAY} 支持已移除，本任务使用 Wizard 内建的严格工程规则执行。"
 )
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_WIZARD_ROOT = (
+    _SCRIPT_DIR.parent
+    if _SCRIPT_DIR.parent.name == "wuyong-task-wizard"
+    else _SCRIPT_DIR.parent / "wuyong-task-wizard"
+)
 INDEPENDENT_REVIEW_POLICY_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "wuyong-task-wizard"
+    _WIZARD_ROOT
     / "internal-modules"
     / "wuyong-verification-gate"
     / "templates"
@@ -98,7 +104,7 @@ EXPLICIT_REQUEST_ROUTES: dict[str, dict[str, Any]] = {
         "write_capable": True,
     },
     "publish.push": {
-        "optional_modules": ["wuyong-verification-gate"],
+        "optional_modules": [],
         "write_capable": True,
     },
 }
@@ -150,6 +156,19 @@ ENGINEERING_WRITE_TERMS = (
     "update",
 )
 HIGH_RISK_TERMS = (
+    "\u4ed3\u5e93\u5916",
+    "\u751f\u4ea7\u73af\u5883",
+    "\u4e0d\u53ef\u9006",
+    "\u5220\u9664\u7528\u6237\u6570\u636e",
+    "\u51ed\u636e",
+    "\u5bc6\u7801",
+    "\u7cfb\u7edf\u7ea7\u914d\u7f6e",
+    "\u4ed8\u8d39\u670d\u52a1",
+    "\u5bc6\u94a5\u5bfc\u51fa",
+    "\u4ee4\u724c\u5bfc\u51fa",
+    "\u5916\u90e8\u4ed8\u8d39",
+    "\u652f\u4ed8",
+    "\u8d2d\u4e70",
     "仓库外",
     "生产环境",
     "production",
@@ -163,6 +182,22 @@ HIGH_RISK_TERMS = (
     "system configuration",
     "付费服务",
     "paid service",
+    "credential",
+    "credentials",
+    "credential export",
+    "secret export",
+    "token export",
+    "payment",
+    "purchase",
+    "external cost",
+    "production mutation",
+    "irreversible external action",
+    "生产环境",
+    "不可逆",
+    "凭据",
+    "密钥导出",
+    "令牌导出",
+    "外部付费",
 )
 FORCE_PUSH_TERMS = ("force push", "force-push", "git push -f", "git push --force", "强制 push", "强推")
 PR_CREATE_REQUEST_RE = re.compile(
@@ -589,6 +624,16 @@ PARALLEL_TERMS = (
     "parallel agents",
     "subagents",
 )
+EXPLICIT_HELPER_TERMS = (
+    "使用 helper",
+    "启动 helper",
+    "使用子 agent",
+    "启动子 agent",
+    "use a helper",
+    "spawn a helper",
+    "use a subagent",
+    "spawn a subagent",
+)
 PARALLEL_HINT_TERMS = (
     "中型任务",
     "medium task",
@@ -636,6 +681,28 @@ READONLY_GIT_CONTEXT_RE = re.compile(
     r"\b(?:analy[sz]e|explain|investigate|diagnose|why|reason|failed|failure|"
     r"error|log|view|read|inspect|check|history|status|should|can|could|would|"
     r"meaning|documentation|example|mention)\b",
+    re.IGNORECASE,
+)
+READONLY_RISK_CONTEXT_RE = re.compile(
+    READONLY_GIT_CONTEXT_RE.pattern
+    + r"|\b(?:compare|review|research|describe|discuss)\b"
+    + r"|(?:\u5206\u6790|\u89e3\u91ca|\u8bf4\u660e|\u6bd4\u8f83|\u4e3a\u4ec0\u4e48|"
+      r"\u539f\u56e0|\u5931\u8d25|\u67e5\u770b|\u68c0\u67e5|\u5ba1\u67e5|\u7814\u7a76|\u6587\u6863|\u7b56\u7565)",
+    re.IGNORECASE,
+)
+HIGH_RISK_ACTION_REQUEST_RE = re.compile(
+    r"^\s*(?:deploy|release|publish|migrate|modify|write|delete|"
+    r"restart|scale|export|dump|copy|purchase|buy|pay|charge|remove)\b"
+    r"|(?:[;,.!?]\s*|\b(?:please|now|then|and\s+then|after\s+that|"
+    r"execute|run|perform|can\s+you|could\s+you|would\s+you|need\s+to)\s+)"
+    r"(?:\w+\s+){0,4}(?:deploy|release|publish|migrate|modify|write|delete|"
+    r"restart|scale|export|dump|copy|purchase|buy|pay|charge|remove)\b"
+    r"|^\s*(?:\u90e8\u7f72|\u53d1\u5e03|\u8fc1\u79fb|\u4fee\u6539|\u5199\u5165|"
+    r"\u5220\u9664|\u91cd\u542f|\u5bfc\u51fa|\u8d2d\u4e70|\u652f\u4ed8)"
+    r"|(?:[\uff0c\u3002\uff1b;]\s*|(?:\u8bf7|\u7acb\u5373|\u73b0\u5728|"
+    r"\u7136\u540e|\u6267\u884c|\u76f4\u63a5|\u5e2e\u6211)\s*)"
+    r"(?:\u90e8\u7f72|\u53d1\u5e03|\u8fc1\u79fb|\u4fee\u6539|\u5199\u5165|"
+    r"\u5220\u9664|\u91cd\u542f|\u5bfc\u51fa|\u8d2d\u4e70|\u652f\u4ed8)",
     re.IGNORECASE,
 )
 EXPLICIT_ACTION_PREFIX_RE = re.compile(
@@ -1139,10 +1206,21 @@ def _risk_policy(
         return "block", "force-push-forbidden"
     if hard_parallel_blocked:
         return "block", "real-subagent-hard-precondition-unavailable"
+    if (
+        task_intent in PUBLISH_ROUTE_INTENTS
+        or _text_action_authorized(text, COMMIT_ACTION_RE)
+        or _text_action_authorized(text, PUSH_ACTION_RE)
+    ):
+        return "needs_policy_decision", "publish-action-requires-policy"
     # Keyword presence is not an authorization decision. The canonical Policy
     # engine evaluates the concrete action and the current user instruction.
     if _contains_any(text, HIGH_RISK_TERMS):
-        return "allow", "delegated-to-policy-enforcer"
+        if (
+            READONLY_RISK_CONTEXT_RE.search(text)
+            and not HIGH_RISK_ACTION_REQUEST_RE.search(text)
+        ):
+            return "allow", None
+        return "needs_policy_decision", "high-risk-action-requires-policy"
     return "allow", None
 
 
@@ -1359,7 +1437,11 @@ def _route_result(
     host_delegation = _project_host_delegation(real_subagent_available)
     host_delegation_status = host_delegation["status"]
     parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
-    parallel_hint = parallel_requested or _contains_any(user_text, PARALLEL_HINT_TERMS)
+    parallel_hint = bool(
+        parallel_requested
+        or _contains_any(user_text, EXPLICIT_HELPER_TERMS)
+        or _contains_any(user_text, PARALLEL_HINT_TERMS)
+    )
     trivial_task = _is_high_confidence_trivial(user_text)
     hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
     hard_parallel_blocked = hard_parallel and host_delegation_status == "unavailable"
@@ -1375,6 +1457,7 @@ def _route_result(
     )
     if task_init_action == "validate":
         engineering_write = False
+    requested_engineering_write = engineering_write
     if risk_decision != "allow":
         engineering_write = False
     commit_authorized, push_authorized = _publish_authorization(
@@ -1382,11 +1465,24 @@ def _route_result(
         task_intent,
         publish_authorized=publish_authorized,
     )
+    requested_commit_authorized = commit_authorized
+    requested_push_authorized = push_authorized
     if primary != "publish.push":
+        commit_authorized = push_authorized = False
+        requested_commit_authorized = requested_push_authorized = False
+    if risk_decision != "allow":
+        # Route classification is not execution authorization. In particular,
+        # an explicit commit/push phrase must not bypass a pending Policy
+        # decision for a high-risk action.
         commit_authorized = push_authorized = False
 
     required_skills = ["wuyong-workflow-runtime"] if managed else []
     optional_modules = list(shape.get("optional_modules", []))
+    internal_module_routes: list[str] = []
+    policy_required = risk_decision == "needs_policy_decision"
+    policy_route_id = "publish" if primary == "publish.push" else "high-risk-policy"
+    if policy_required:
+        internal_module_routes.append(policy_route_id)
     if secondary_route_id and secondary_route_id.endswith(".diagram"):
         optional_modules.append("wuyong-diagram-designer")
 
@@ -1397,21 +1493,44 @@ def _route_result(
         user_text,
     )
     opportunistic_parallelism = True
-    parallel_opportunity_discovery_required = bool(
-        opportunistic_parallelism and risk_decision == "allow"
+    explicit_helper_request = (
+        parallel_requested
+        or hard_parallel
+        or _contains_any(user_text, EXPLICIT_HELPER_TERMS)
     )
-    minimum_new_helpers = (
-        MINIMUM_WIZARD_HELPERS if active_agent_count == MAIN_AGENT_SLOTS else 0
+    mandatory_independent_review = bool(independent_review_requirement["required"])
+    observed_useful_parallel_opportunities = useful_parallel_opportunities or 0
+    helper_trigger_reasons = [
+        reason
+        for reason, matched in (
+            ("explicit-user-request", explicit_helper_request),
+            ("mandatory-independent-review", mandatory_independent_review),
+            (
+                "caller-observed-independent-opportunity",
+                observed_useful_parallel_opportunities > 0,
+            ),
+        )
+        if matched
+    ]
+    parallel_opportunity_discovery_required = bool(
+        opportunistic_parallelism
+        and risk_decision == "allow"
+        and not trivial_task
+        and useful_parallel_opportunities is None
     )
     effective_useful_parallel_opportunities = (
-        max(minimum_new_helpers, useful_parallel_opportunities or 0)
-        if parallel_opportunity_discovery_required
+        max(
+            observed_useful_parallel_opportunities,
+            MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES
+            if explicit_helper_request or mandatory_independent_review
+            else 0,
+        )
+        if risk_decision == "allow"
         else 0
     )
     available_agent_slots = MAX_CONCURRENT_AGENTS - active_agent_count
     temporary_delegation_eligible = bool(
-        parallel_opportunity_discovery_required
-        and effective_useful_parallel_opportunities > 0
+        risk_decision == "allow" and effective_useful_parallel_opportunities > 0
     )
     temporary_delegation_allowed = bool(
         temporary_delegation_eligible
@@ -1422,7 +1541,7 @@ def _route_result(
     requested_helper_count = (
         min(effective_useful_parallel_opportunities, available_agent_slots)
         if temporary_delegation_allowed and host_delegation_status == "available"
-        else MINIMUM_WIZARD_HELPERS
+        else MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES
         if temporary_delegation_allowed and host_delegation_status == "unknown"
         else 0
     )
@@ -1434,12 +1553,14 @@ def _route_result(
         delegation_execution_mode = "multi-agent-capacity-reached"
     elif active_agent_count >= 2 and requested_helper_count == 0:
         delegation_execution_mode = "multi-agent-already-active"
+    elif not temporary_delegation_eligible:
+        delegation_execution_mode = "single-agent"
     elif host_delegation_status == "unavailable":
         delegation_execution_mode = "single-agent-fallback"
     elif host_delegation_status == "unknown":
         delegation_execution_mode = "lightweight-spawn-probe"
     else:
-        delegation_execution_mode = "spawn-required-by-wizard"
+        delegation_execution_mode = "spawn-eligible-helper"
     parallel_opportunity_discovery_required = bool(
         parallel_opportunity_discovery_required
         and useful_parallel_opportunities is None
@@ -1449,6 +1570,7 @@ def _route_result(
         "primary_route_id": primary,
         "secondary_route_id": secondary_route_id,
         "required_route_skills": required_skills,
+        "internal_module_routes": internal_module_routes,
         "optional_modules": _unique(optional_modules),
         "optional_discoverable_skills": (
             []
@@ -1478,21 +1600,55 @@ def _route_result(
             "new_branch_creation": "explicit-current-user-instruction-only",
             "branch_creation_question": "forbidden",
         },
-        "policy_decision": {
-            "decision": risk_decision,
-            "authorization_source": "explicit-user-engineering-request",
-            "scope": "current-repository-only",
-            **({"reason": risk_reason} if risk_reason else {}),
+        "policy_requirement": {
+            "required": policy_required,
+            "status": "pending" if policy_required else "not_required",
+            "route_id": policy_route_id if policy_required else None,
+            "authority": "wuyong-policy-enforcer" if policy_required else None,
+            "instruction_sha256": (
+                hashlib.sha256(user_text.encode("utf-8")).hexdigest()
+                if policy_required
+                else None
+            ),
+            "requested_permissions": {
+                "write": requested_engineering_write,
+                "commit": requested_commit_authorized,
+                "push": requested_push_authorized,
+            },
         },
+        "policy_decision": (
+            {
+                "status": "pending",
+                "decision": None,
+                "authorization_source": None,
+                "scope": "current-repository-only",
+                "authority": "wuyong-policy-enforcer",
+                **({"reason": risk_reason} if risk_reason else {}),
+            }
+            if policy_required
+            else {
+                "status": "completed",
+                "decision": risk_decision,
+                "authorization_source": "explicit-user-engineering-request",
+                "scope": "current-repository-only",
+                "authority": "wuyong-task-wizard",
+                **({"reason": risk_reason} if risk_reason else {}),
+            }
+        ),
         "parallelization_preference": DELEGATION_POLICY,
         "parallelism_objective": "minimize-wall-clock-time",
         "parallelism": {
             "policy": DELEGATION_POLICY,
             "objective": "minimize-wall-clock-time",
             "explicit_hint": parallel_hint,
-            "trivial_override": False,
+            "trivial_override": bool(
+                trivial_task and not temporary_delegation_eligible
+            ),
             "task_shape_trivial": trivial_task,
-            "wizard_multi_agent_required": True,
+            "wizard_multi_agent_required": bool(
+                explicit_helper_request or mandatory_independent_review
+            ),
+            "helper_trigger_reasons": helper_trigger_reasons,
             "parallel_opportunity_discovery_required": (
                 parallel_opportunity_discovery_required
             ),
@@ -1503,9 +1659,11 @@ def _route_result(
             "opportunity_count_source": (
                 "caller-observed"
                 if useful_parallel_opportunities is not None
-                else "host-caller-active-count"
-                if active_agent_count > MAIN_AGENT_SLOTS
-                else "wizard-mandatory-default-helper"
+                else "explicit-user-request"
+                if explicit_helper_request
+                else "mandatory-independent-review"
+                if mandatory_independent_review
+                else "not-yet-observed"
             ),
             "agent_concurrency": {
                 "max_concurrent_agents": MAX_CONCURRENT_AGENTS,
@@ -1521,13 +1679,13 @@ def _route_result(
             "early_fanout": {
                 "checkpoint": EARLY_FANOUT_CHECKPOINT,
                 "opportunity_discovery_action": EARLY_OPPORTUNITY_ACTION,
-                "first_useful_action": "spawn-immediately",
+                "first_useful_action": "spawn-when-eligible",
                 "blocking_helper_policy": "spawn-early-wait-at-consumer",
             },
             "assistive_fanout": {
-                "minimum_useful_opportunities": 1,
-                "minimum_helpers_per_wizard_activation": MINIMUM_WIZARD_HELPERS,
-                "default_action": "spawn_temporary_subagent_required",
+                "minimum_useful_opportunities": MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES,
+                "minimum_helpers_per_wizard_activation": 0,
+                "default_action": "single_agent_unless_eligible",
                 "read_only_default": "non_blocking_parallel",
             },
             "parallel_writers": {
@@ -1535,7 +1693,7 @@ def _route_result(
                 "conflict_action": "serialize_conflicting_writers_only",
                 "read_only_helpers_continue_on_conflict": True,
             },
-            "host_unknown_default": "attempt_one_lightweight_spawn",
+            "host_unknown_default": "attempt_lightweight_spawn_only_when_eligible",
         },
         "host_delegation": host_delegation,
         "execution": {
@@ -1582,7 +1740,7 @@ def _route_result(
                 temporary_delegation_eligible
                 and host_delegation_status == "unknown"
             ),
-            "activation_condition": "every-wizard-activation-with-host-capability",
+            "activation_condition": "eligible-opportunity-or-explicit-request",
         },
         "direct_temporary_delegation": temporary_delegation_allowed,
         "temporary_delegation_requires_workflow": False,

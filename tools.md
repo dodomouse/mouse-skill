@@ -34,7 +34,8 @@ task id、context 或 artifact。
   `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py`
 - Archify 内部运行位置解析库：
   `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/bundled_archify_entrypoint.py`
-- Archify 配套副本安装器：`wuyong-task-wizard/scripts/install_archify_companion.py`
+- Archify 配套副本安装器事实源：`wuyong-task-wizard/scripts/install_archify_companion.py.source`；
+  固定运行投影：`wuyong-task-wizard/scripts/install_archify_companion.py`
 - Archify 固定快照更新器：`scripts/update_archify_snapshot.py`
 - Skill Maintenance/version audit：
   `wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py`
@@ -61,9 +62,9 @@ task id、context 或 artifact。
 
 - `python3 scripts/validate_skills.py`
 - `python3 scripts/wuyong_skill_versions.py verify`
-- `python3 scripts/validate_skill_capabilities.py --schema --sync`
+- `python3 scripts/validate_skill_capabilities_source_adapter.py.source --schema --sync`
 - `python3 scripts/build_internal_module_registry.py --check`
-- `python3 scripts/build_skill_capability_registry.py --check`
+- `python3 scripts/build_skill_capability_registry_source_adapter.py.source --check`
 - `python3 scripts/docs_list.py`
 - POSIX/Linux/macOS：`python3 scripts/run_all_checks.py.source <canonical args>`
 - Windows SafeNet 环境：`py -3 scripts/run_all_checks_protected.py <canonical args>`

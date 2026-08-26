@@ -56,6 +56,8 @@ Wizard 恰好承担六项职责：
 
 当写任务创建或更新 Scope Session、证明 required support、执行 final audit 或处理 closed Session 时，读取 [`references/scope-session.md`](./references/scope-session.md)；普通只读任务不加载它。
 
+Scope 先只读 `diagnose-session`；分类与处理语义见上述 reference。
+
 真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。
 
 强限制：没有用户当前消息的显式创建新分支命令，绝对不允许创建新分支；提交、隔离、并发、Worktree、PR 或发布均不得推导授权。缺少 `branch-creation-authorized` 时直接 `block`，不得询问或建议；切换已有分支和只读查询除外。
@@ -80,17 +82,17 @@ startup_references_loaded: 0
 
 Dev-write freeze 后按 [`knowledge sync`](./references/development-knowledge-accumulation.md) 增量同步 touched Code Map/material Business Map；full BUILD/research 仍 gated。
 
-Need Map facts: read [`Agent Map Context`](./references/agent-context.md). It slices existing Code/Business/
-Knowledge projections by task/assignment and budget; stdout-only, no Skill activation/build/refresh/research/
-network/persistence, and preserves missing/stale/partial/blind/truncated gaps.
+需要 Map 事实时读 [`Agent Map Context`](./references/agent-context.md)。
 
 Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
 
-每次 Wizard 激活至少启动一个安全 helper（trivial 使用最小只读 helper）；总 task tree 上限 5 且含 Main，数量及 Host fallback/冲突规则见 [`references/temporary-delegation.md`](./references/temporary-delegation.md)。
+helper 仅按 [`delegation 细则`](./references/temporary-delegation.md) 启动；全树≤5（含 Main）。
 
 ## 5. Verification Gate
 
 完成状态只由 Verification Gate 决定。Gate 使用实际命令、exit code、captured/truncated output、deterministic oracle、风险相关 mapping、最终 Scope audit 和适当的 review。标准 test/lint/typecheck/build 的 exit code 可以是权威 oracle；截断输出在不影响 oracle 时只产生 warning。
+
+Mandatory review 须有可信 Host 的要求与 reviewer 身份证明；普通 JSON 不可自证。当前无此证明，结果为 partial/unverified；详见 [`verification routing`](./references/verification-routing.md)。
 
 合法状态只有：
 
@@ -114,7 +116,6 @@ validate/patch 入口检查或编辑内容，绘制与交付默认经伴随运�
 安装）调用其公开命令；否定或普通任务不得加载该 Module、建图形产物或启动相关子进程。
 
 - Scope Lock: `internal-runtime/scope-lock/`
-- Agent Map Context: `internal-runtime/agent-context/`
 - Test evidence discovery: `internal-runtime/test-evidence/`
 - Policy: `internal-modules/wuyong-policy-enforcer/`
 - Verification: `internal-modules/wuyong-verification-gate/`

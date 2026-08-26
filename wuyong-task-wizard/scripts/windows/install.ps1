@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $skillDir = Split-Path -Parent (Split-Path -Parent $scriptDir)
+$repositoryRoot = Split-Path -Parent $skillDir
 $skillName = Split-Path -Leaf $skillDir
 $scope = "user"
 $mode = "link"
@@ -63,7 +64,6 @@ if ($scope -eq "user") {
 }
 
 $destDir = Join-Path $destRoot $skillName
-[System.IO.Directory]::CreateDirectory($destRoot) | Out-Null
 
 function Resolve-Python3Command {
     $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
@@ -102,9 +102,42 @@ function Resolve-Python3Command {
     throw "Python 3 is required to install the bundled Archify companion. Tried: py -3, python3, python."
 }
 
+function Assert-WizardRoutingRuntimeSynchronized {
+    $syncer = Join-Path (Join-Path $repositoryRoot "scripts") "sync_wizard_routing_runtime.py.source"
+    if (-not (Test-Path -LiteralPath $syncer -PathType Leaf)) {
+        throw "Missing Wizard routing runtime synchronization command: $syncer"
+    }
+    $python = Resolve-Python3Command
+    $commandArguments = @()
+    $commandArguments += $python.PrefixArgs
+    $commandArguments += @("-X", "utf8", "-B", $syncer, "--check", "--format", "json")
+    & $python.Source @commandArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Wizard routing runtime synchronization check failed with exit code $LASTEXITCODE ($($python.DisplayName))."
+    }
+}
+
+function Assert-ProtectedHealthcheckRuntimeSynchronized {
+    $syncer = Join-Path (Join-Path $repositoryRoot "scripts") "sync_protected_healthcheck_runtime.py.source"
+    if (-not (Test-Path -LiteralPath $syncer -PathType Leaf)) {
+        throw "Missing protected healthcheck runtime synchronization command: $syncer"
+    }
+    $python = Resolve-Python3Command
+    $commandArguments = @()
+    $commandArguments += $python.PrefixArgs
+    $commandArguments += @("-X", "utf8", "-B", $syncer, "--check", "--format", "json")
+    & $python.Source @commandArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Protected healthcheck runtime synchronization check failed with exit code $LASTEXITCODE ($($python.DisplayName))."
+    }
+}
+
+Assert-WizardRoutingRuntimeSynchronized
+Assert-ProtectedHealthcheckRuntimeSynchronized
+[System.IO.Directory]::CreateDirectory($destRoot) | Out-Null
+
 function Install-ArchifyCompanion {
     $installer = Join-Path (Join-Path $skillDir "scripts") "install_archify_companion.py"
-    $repositoryRoot = Split-Path -Parent $skillDir
     $source = Join-Path (Join-Path $repositoryRoot "3rd-project") "archify"
     $manifest = Join-Path (Join-Path $repositoryRoot "3rd-project") "archify.upstream.json"
     $arguments = @($installer, "--skills-root", $destRoot, "--source", $source, "--manifest", $manifest, "--mode", $mode)

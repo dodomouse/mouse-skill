@@ -14,10 +14,14 @@ import unittest
 from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from jsonschema import Draft202012Validator
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "wuyong-workflow-runtime" / "scripts" / "autonomous_loop.py"
+BRIDGE_MODULE_PATH = (
+    ROOT / "wuyong-workflow-runtime" / "scripts" / "autonomous_workflow_bridge.py"
+)
 RUNNER_MODULE_PATH = ROOT / "wuyong-workflow-runtime" / "scripts" / "autonomous_host_runner.py"
 SCHEMA_PATH = ROOT / "wuyong-workflow-runtime" / "templates" / "autonomous-loop-state.schema.json"
 
@@ -33,6 +37,14 @@ def load_module():
 
 
 loop = load_module()
+bridge_spec = importlib.util.spec_from_file_location(
+    "wuyong_autonomous_bridge_loop_test", BRIDGE_MODULE_PATH
+)
+if bridge_spec is None or bridge_spec.loader is None:
+    raise AssertionError(f"cannot import {BRIDGE_MODULE_PATH}")
+bridge = importlib.util.module_from_spec(bridge_spec)
+sys.modules[bridge_spec.name] = bridge
+bridge_spec.loader.exec_module(bridge)
 runner_spec = importlib.util.spec_from_file_location(
     "wuyong_autonomous_host_runner_loop_test", RUNNER_MODULE_PATH
 )
@@ -55,6 +67,24 @@ RUNNER_PRIVATE_KEY = (
 RUNNER_PUBLIC_KEY = runner.derive_runner_public_key(RUNNER_PRIVATE_KEY)
 os.environ["WUYONG_RUNNER_TELEMETRY_PUBLIC_KEY"] = RUNNER_PUBLIC_KEY
 os.environ.pop("WUYONG_RUNNER_TELEMETRY_AUTHORITY_KEY", None)
+
+
+def explicit_budget_envelope() -> dict:
+    return {
+        "budget_origin": "user_explicit",
+        "budget_semantics": "hard_stop",
+        "time_basis": "absolute-utc",
+        "deadline_utc": "2099-01-01T00:00:00+00:00",
+        "token_limit": 100,
+        "cost_limit_microunits": 1000,
+        "tool_call_limit": 10,
+        "changed_file_limit": 10,
+        "diff_byte_limit": 10000,
+        "max_loop_depth": 1,
+        "loop_depth": 1,
+        "parent_loop_id": "",
+        "ancestor_loop_ids": [],
+    }
 
 
 def runnable_slice() -> dict:
@@ -80,19 +110,7 @@ def runnable_slice() -> dict:
         },
         "verifier_contract": {"status": "pass", "verifier_id": "verifier-1"},
         "test_oracle_contract": {"status": "pass", "oracle_id": "oracle-1"},
-        "budget_envelope": {
-            "time_basis": "absolute-utc",
-            "deadline_utc": "2099-01-01T00:00:00+00:00",
-            "token_limit": 100,
-            "cost_limit_microunits": 1000,
-            "tool_call_limit": 10,
-            "changed_file_limit": 10,
-            "diff_byte_limit": 10000,
-            "max_loop_depth": 1,
-            "loop_depth": 1,
-            "parent_loop_id": "",
-            "ancestor_loop_ids": [],
-        },
+        "budget_envelope": loop.materialize_budget_envelope(None),
     }
 
 
@@ -107,6 +125,51 @@ def executable_intent(**updates) -> dict:
     }
     value.update(updates)
     return value
+
+
+def trusted_authority(admission_contract: dict):
+    return loop._mint_managed_admission_authority(
+        admission_contract,
+        wizard_decision_sha256="a" * 64,
+        policy_request_sha256="b" * 64,
+        policy_authorization_instruction_sha256="c" * 64,
+    )
+
+
+def trusted_admit(task_intent: dict, admission_contract: dict) -> dict:
+    return loop.admit_autonomous_loop(
+        task_intent,
+        admission_contract,
+        managed_authority=trusted_authority(admission_contract),
+    )
+
+
+def trusted_bridge_enrich(task_intent: dict, admission_contract: dict) -> dict:
+    effective_intent = dict(task_intent)
+    effective_intent["workflow_state_present"] = True
+    effective_intent["route_modifier"] = "bounded-recovery"
+    base_bridge = bridge._load_module(
+        "wuyong_bridge_loop_test_wizard", bridge.BASE_BRIDGE_PATH
+    )
+    canonical_decision = base_bridge.workflow_control_decision(
+        admission_contract, effective_intent
+    )
+    base = {
+        "workflow_control_decision": canonical_decision,
+        "work_units": [{"resource_class": "verification"}],
+    }
+    policy = bridge._policy_engine_module()
+    authorization = policy.AuthorizationContext(
+        authorized_actions=frozenset({"context_write"}),
+        authorization_source="explicit_current_user_request",
+        instruction_sha256="d" * 64,
+    )
+    bridge.register_trusted_recovery_admission(
+        base, effective_intent, admission_contract, authorization
+    )
+    return bridge.enrich_route_decision(
+        base, effective_intent, admission_contract
+    )
 
 
 def failed_result(fingerprint="same-bug", progress_delta=None, **updates) -> dict:
@@ -129,37 +192,13 @@ def failed_result(fingerprint="same-bug", progress_delta=None, **updates) -> dic
 
 
 def bind_state(state: dict, *, behavior_write: bool = False) -> dict:
-    executable = Path(sys.executable).resolve(strict=True)
-    verification_command = [str(executable), "-m", "unittest"]
-    state["admission_binding"] = {
-        "admission_id": "admission-1",
-        "admission_contract_hash": "c" * 64,
-        "policy_decision_id": "policy-1",
-        "verifier_id": "verifier-1",
-        "oracle_id": "oracle-1",
-        "behavior_write": behavior_write,
-        "allowed_paths": ["src/a.py", "test/test_a.py"] if behavior_write else [],
-        "implementation_root": str(ROOT.resolve()),
-        "execution_cwd": str(ROOT.resolve()),
-        "verification_executable_path": str(executable),
-        "verification_executable_sha256": loop.file_sha256(executable),
-        "verification_command": verification_command,
-        "verification_command_sha256": loop.canonical_json_sha256(
-            verification_command
-        ),
-        "done_when": ["oracle passes"],
-        "done_when_sha256": loop.canonical_json_sha256(["oracle passes"]),
-        "evidence_required": ["test output"],
-        "evidence_required_sha256": loop.canonical_json_sha256(["test output"]),
-        "test_oracle_contract": {"status": "pass", "oracle_id": "oracle-1"},
-        "test_oracle_contract_sha256": loop.canonical_json_sha256(
-            {"status": "pass", "oracle_id": "oracle-1"}
-        ),
-        "verifier_contract": {"status": "pass", "verifier_id": "verifier-1"},
-        "verifier_contract_sha256": loop.canonical_json_sha256(
-            {"status": "pass", "verifier_id": "verifier-1"}
-        ),
-    }
+    admission_contract = runnable_slice()
+    if not behavior_write:
+        admission_contract["allowed_writes"] = []
+        admission_contract["allowed_files"] = []
+    state["admission_binding"] = loop.build_managed_admission_binding(
+        admission_contract, trusted_authority(admission_contract)
+    )
     return loop.attach_admission_authority(state)
 
 
@@ -167,16 +206,32 @@ def bind_budget(
     state: dict,
     *,
     behavior_write: bool = False,
-    budget_updates: dict[str, int] | None = None,
+    budget_updates: dict[str, object] | None = None,
 ) -> dict:
     state = bind_state(state, behavior_write=behavior_write)
-    envelope = copy.deepcopy(runnable_slice()["budget_envelope"])
+    envelope = explicit_budget_envelope()
     envelope.update(budget_updates or {})
+    if (
+        envelope.get("budget_origin") == "host_safety_default"
+        and "budget_binding_time_utc" in (budget_updates or {})
+        and "deadline_utc" not in (budget_updates or {})
+    ):
+        binding_time = datetime.fromisoformat(
+            str(envelope["budget_binding_time_utc"])
+        )
+        envelope["deadline_utc"] = (
+            binding_time
+            + timedelta(seconds=loop.HOST_SAFETY_DEFAULT_WINDOW_SECONDS)
+        ).isoformat()
     state["admission_binding"]["budget_envelope"] = envelope
     state["admission_binding"]["budget_envelope_sha256"] = loop.canonical_json_sha256(
         envelope
     )
     return loop.attach_admission_authority(state)
+
+
+def new_bound_state(loop_id: str, goal: str, policy: dict) -> dict:
+    return bind_state(loop.new_loop_state(loop_id, goal, policy))
 
 
 def write_progress_receipt(artifact_root: Path, state: dict, index: int) -> Path:
@@ -213,6 +268,7 @@ def write_test_result(
     *,
     failed_count: int,
     passed_count: int,
+    timed_out: bool = False,
 ) -> dict:
     artifact_root = artifact_root.resolve()
     if (failed_count, passed_count) not in {(1, 0), (0, 1)}:
@@ -229,7 +285,7 @@ def write_test_result(
     )
     now = datetime.now(timezone.utc).isoformat()
     returncode = 0 if failed_count == 0 else 1
-    status = "pass" if returncode == 0 else "fail"
+    status = "timeout" if timed_out else ("pass" if returncode == 0 else "fail")
     receipt = {
         "schema_version": "1.0",
         "signature_scheme": loop.RUNNER_SIGNATURE_SCHEME,
@@ -254,14 +310,14 @@ def write_test_result(
             "verification_executable_sha256"
         ],
         "command_started_at": now,
-        "cancellation_requested_at": "",
+        "cancellation_requested_at": now if timed_out else "",
         "process_terminated_at": now,
         "command_finished_at": now,
         "evidence_completed_at": now,
         "execution_deadline_utc": deadline,
         "execution_timeout_seconds": 1.0,
         "deadline_overrun": False,
-        "timed_out": False,
+        "timed_out": timed_out,
         "returncode": returncode,
         "status": status,
         "raw_output_artifact_path": str(raw_path),
@@ -398,6 +454,39 @@ def write_usage_receipt(
     )
 
 
+def record_with_usage(state: dict, attempt_result: dict) -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        artifact_root = Path(tmp) / "artifact"
+        result = copy.deepcopy(attempt_result)
+        attempt = state["attempts"][-1]
+        result.setdefault("attempt_id", attempt["attempt_id"])
+        result.setdefault("action_hash", attempt["action_hash"])
+        result.setdefault("oracle_id", state["admission_binding"]["oracle_id"])
+        result.setdefault("verifier_id", state["admission_binding"]["verifier_id"])
+        passed = result.get("oracle_status") == "pass"
+        test_result = write_test_result(
+            artifact_root,
+            state,
+            f"{attempt['attempt_id']}-generic",
+            failed_count=0 if passed else 1,
+            passed_count=1 if passed else 0,
+            timed_out=result.get("outcome_certainty") == "unknown",
+        )
+        result["test_result_receipt_path"] = test_result["receipt_path"]
+        usage = write_usage_receipt(
+            artifact_root,
+            state,
+            result,
+            tokens_used=0,
+            cost_microunits=0,
+            tool_calls_used=0,
+        )
+        result["usage_receipt_path"] = usage["receipt_path"]
+        return loop.record_attempt_result(
+            state, result, artifact_root=artifact_root
+        )
+
+
 class AutonomousLoopRuntimeTests(unittest.TestCase):
     def _start_budgeted_attempt(
         self,
@@ -506,6 +595,188 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertEqual(policy["max_loop_depth"], 1)
         self.assertEqual(policy["execution_model"], "foreground-host-mediated")
 
+    def test_fresh_state_has_schema_valid_nonpassing_gate_output(self):
+        policy = loop.build_loop_policy(executable_intent())
+        state = loop.new_loop_state("fresh-schema", "goal", policy)
+        second = loop.new_loop_state("fresh-schema-2", "goal", policy)
+        gate = state["verification_gate"]
+        output = gate["gate_output"]
+
+        self.assertEqual(gate["completion_decision"], "not_run")
+        self.assertEqual(output["completion_decision"], "unverified")
+        self.assertEqual(output["verification_status"], "unverified")
+        self.assertIn("verification_not_run", output["missing_evidence"])
+        self.assertIn(
+            "verification_not_run", output["cannot_claim_done_reasons"]
+        )
+        self.assertFalse(loop.gate_output_allows_completion(output))
+        self.assertEqual(
+            output["verification_context_sha256"],
+            second["verification_gate"]["gate_output"][
+                "verification_context_sha256"
+            ],
+        )
+
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        gate_schema = schema["properties"]["verification_gate"]
+        self.assertEqual(
+            list(Draft202012Validator(gate_schema).iter_errors(gate)),
+            [],
+        )
+
+        sealed = loop.seal_runtime_state(
+            bind_budget(state), transition_kind="fresh-schema-regression"
+        )
+        self.assertEqual(
+            list(Draft202012Validator(schema).iter_errors(sealed)),
+            [],
+        )
+
+    def test_budget_materializer_downgrades_unbound_caller_envelope(self):
+        now = datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+        explicit_input = explicit_budget_envelope()
+        with mock.patch.object(loop, "_runtime_utc_now", return_value=now):
+            explicit = loop.materialize_budget_envelope(explicit_input)
+            host_default = loop.materialize_budget_envelope(
+                None, max_change_budget=3
+            )
+        self.assertEqual(explicit["budget_origin"], "host_safety_default")
+        self.assertEqual(explicit["budget_semantics"], "pause_replan")
+        self.assertEqual(explicit_input["budget_origin"], "user_explicit")
+        self.assertEqual(host_default["budget_origin"], "host_safety_default")
+        self.assertEqual(host_default["budget_semantics"], "pause_replan")
+        self.assertEqual(host_default["budget_binding_time_utc"], now.isoformat())
+        self.assertEqual(host_default["changed_file_limit"], 3)
+        self.assertEqual(
+            host_default["deadline_utc"],
+            (now + timedelta(seconds=loop.HOST_SAFETY_DEFAULT_WINDOW_SECONDS)).isoformat(),
+        )
+        self.assertEqual(loop.budget_envelope_errors(host_default, now=now), [])
+
+    def test_budget_origin_and_semantics_must_match(self):
+        envelope = explicit_budget_envelope()
+        envelope["budget_origin"] = "host_safety_default"
+        self.assertIn(
+            "budget_origin_semantics",
+            loop.budget_envelope_errors(envelope),
+        )
+
+    def test_serialized_policy_decision_cannot_self_authorize_managed_recovery(self):
+        admission_contract = runnable_slice()
+        decision = loop.admit_autonomous_loop(
+            executable_intent(), admission_contract
+        )
+        self.assertEqual(decision["status"], "not-admitted")
+        self.assertFalse(decision["runnable"])
+        self.assertIn(
+            "trusted_wizard_policy_admission", decision["missing_or_blocked"]
+        )
+
+    def test_managed_state_requires_binding_while_draft_remains_nonrunnable(self):
+        policy = loop.build_loop_policy(executable_intent())
+        draft = loop.new_loop_state("draft", "goal", policy)
+        self.assertNotIn("admission_receipt", draft)
+        with self.assertRaisesRegex(ValueError, "admission_binding"):
+            loop.new_loop_state(
+                "managed", "goal", policy, managed_runtime=True
+            )
+        with self.assertRaisesRegex(ValueError, "admission_binding"):
+            loop.start_attempt(
+                draft,
+                attempt_id="a1",
+                idempotency_key="k1",
+                side_effect_class="readonly",
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "must-not-exist"
+            with self.assertRaisesRegex(ValueError, "admission_binding"):
+                loop.save_loop_state(
+                    artifact_root / "draft.json", draft, artifact_root
+                )
+            self.assertFalse(artifact_root.exists())
+
+    def test_bridge_rejects_control_only_and_forged_full_runtime_json(self):
+        admission_contract = runnable_slice()
+        task_intent = executable_intent(autonomous_execution_requested=True)
+        for base in (
+            {"workflow_control_decision": "control-only"},
+            {
+                "workflow_control_decision": {
+                    "status": "full-runtime",
+                    "boundary_status": "satisfied",
+                    "missing_boundaries": [],
+                    "workflow_control_execution_ready": True,
+                    "workflow_admission_version": "v2",
+                }
+            },
+        ):
+            with self.subTest(base=base):
+                decision = bridge.enrich_route_decision(
+                    base, task_intent, admission_contract
+                )
+                self.assertEqual(decision["recovery_strategy"]["mode"], "disabled")
+                self.assertEqual(
+                    decision["automatic_loop_decision"]["status"], "not-admitted"
+                )
+                self.assertNotIn("budget_envelope", decision["recovery_strategy"])
+
+    def test_trusted_bridge_materializes_bound_host_budget(self):
+        admission_contract = runnable_slice()
+        admission_contract["budget_envelope"] = explicit_budget_envelope()
+        decision = trusted_bridge_enrich(
+            executable_intent(autonomous_execution_requested=False),
+            admission_contract,
+        )
+        self.assertEqual(decision["automatic_loop_decision"]["status"], "admitted")
+        strategy = decision["recovery_strategy"]
+        self.assertEqual(strategy["budget_origin"], "host_safety_default")
+        self.assertEqual(strategy["budget_semantics"], "pause_replan")
+        self.assertEqual(
+            strategy["initial_loop_state"]["admission_binding"]["budget_envelope"],
+            strategy["budget_envelope"],
+        )
+        self.assertIn("admission_receipt", strategy["initial_loop_state"])
+
+    def test_trusted_bridge_rejects_zero_change_budget_and_caller_host_clock(self):
+        zero = runnable_slice()
+        zero["max_change_budget"] = 0
+        rejected = trusted_bridge_enrich(executable_intent(), zero)
+        self.assertEqual(rejected["automatic_loop_decision"]["status"], "not-admitted")
+        self.assertIn(
+            "max_change_budget must be a positive integer",
+            rejected["automatic_loop_decision"]["budget_materialization_error"],
+        )
+
+        future = runnable_slice()
+        future["host_binding_time_utc"] = "2098-01-02T03:04:05+00:00"
+        rejected = trusted_bridge_enrich(executable_intent(), future)
+        self.assertEqual(rejected["automatic_loop_decision"]["status"], "not-admitted")
+        self.assertIn(
+            "caller-supplied host_binding_time_utc is forbidden",
+            rejected["automatic_loop_decision"]["budget_materialization_error"],
+        )
+
+    def test_budget_schema_locks_origin_semantics_pairs(self):
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        envelope_schema = schema["properties"]["admission_binding"]["properties"][
+            "budget_envelope"
+        ]
+        mismatched = explicit_budget_envelope()
+        mismatched["budget_origin"] = "host_safety_default"
+        mismatched["budget_binding_time_utc"] = "2030-01-02T03:04:05+00:00"
+        self.assertTrue(
+            list(Draft202012Validator(envelope_schema).iter_errors(mismatched))
+        )
+        now = datetime(2030, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+        with mock.patch.object(loop, "_runtime_utc_now", return_value=now):
+            host_default = loop.materialize_budget_envelope(
+                None, max_change_budget=3
+            )
+        self.assertEqual(
+            list(Draft202012Validator(envelope_schema).iter_errors(host_default)),
+            [],
+        )
+
     def test_advisory_threshold_may_exceed_ten_and_user_budget_is_explicit(self):
         self.assertEqual(loop.build_loop_policy(executable_intent(max_iterations=4))["max_iterations"], 4)
         policy = loop.build_loop_policy(
@@ -515,7 +786,8 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertEqual(policy["user_iteration_budget"], 12)
 
     def test_final_goal_auto_admits_only_when_all_gates_are_satisfied(self):
-        decision = loop.admit_autonomous_loop(executable_intent(), runnable_slice())
+        admission_contract = runnable_slice()
+        decision = trusted_admit(executable_intent(), admission_contract)
         self.assertEqual(decision["status"], "admitted")
         self.assertEqual(decision["activation_source"], "final-goal-default-auto")
         self.assertEqual(decision["ralph_provider_role"], "compatibility-only-not-execution-backend")
@@ -534,7 +806,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         canonical = runnable_slice()
         executable = str(Path(sys.executable).resolve())
         canonical["verification_command"] = [executable, r"test\foo.py"]
-        decision = loop.admit_autonomous_loop(executable_intent(), canonical)
+        decision = trusted_admit(executable_intent(), canonical)
         self.assertEqual(decision["status"], "admitted")
         self.assertEqual(
             loop.canonical_verification_command(canonical["verification_command"]),
@@ -624,6 +896,27 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             ):
                 loop.load_loop_state(state_path, artifact_root)
 
+    def test_resume_reuses_the_sealed_materialized_envelope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact_root = Path(tmp) / "artifact"
+            state_path = artifact_root / "loops" / "resume-budget.json"
+            state = bind_state(
+                loop.new_loop_state(
+                    "loop-resume-budget",
+                    "goal",
+                    loop.build_loop_policy(executable_intent()),
+                )
+            )
+            envelope = loop.materialize_budget_envelope(None)
+            state["admission_binding"]["budget_envelope"] = envelope
+            state["admission_binding"]["budget_envelope_sha256"] = (
+                loop.canonical_json_sha256(envelope)
+            )
+            state = loop.attach_admission_authority(state)
+            loop.save_loop_state(state_path, state, artifact_root)
+            resumed = loop.load_loop_state(state_path, artifact_root)
+            self.assertEqual(resumed["admission_binding"]["budget_envelope"], envelope)
+
     def test_missing_host_authority_key_fails_closed_without_state_write(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
             os.environ, {loop.AUTHORITY_KEY_ENV: ""}
@@ -688,10 +981,26 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
                 self.assertNotEqual(decision["status"], "admitted")
                 self.assertIn(marker, decision["missing_or_blocked"])
 
+    def test_admission_rejects_unbound_explicit_and_future_host_budgets(self):
+        explicit = runnable_slice()
+        explicit["budget_envelope"] = explicit_budget_envelope()
+        rejected = loop.admit_autonomous_loop(executable_intent(), explicit)
+        self.assertIn(
+            "budget_user_explicit_authorization", rejected["missing_or_blocked"]
+        )
+
+        future = runnable_slice()
+        future["budget_envelope"].update(
+            budget_binding_time_utc="2098-01-02T03:04:05+00:00",
+            deadline_utc="2098-01-02T03:34:05+00:00",
+        )
+        rejected = loop.admit_autonomous_loop(executable_intent(), future)
+        self.assertIn("budget_binding_time_future", rejected["missing_or_blocked"])
+
     def test_missing_independent_verifier_uses_self_review_and_targeted_tests(self):
         contract = runnable_slice()
         contract.pop("verifier_contract", None)
-        decision = loop.admit_autonomous_loop(
+        decision = trusted_admit(
             executable_intent(independent_verifier_available=False), contract
         )
         self.assertEqual(decision["status"], "admitted")
@@ -704,7 +1013,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         readonly["allowed_writes"] = []
         readonly["allowed_files"] = []
         readonly.pop("test_oracle_contract")
-        decision = loop.admit_autonomous_loop(
+        decision = trusted_admit(
             executable_intent(task_kind="code-analysis", readonly=True), readonly
         )
         self.assertEqual(decision["status"], "admitted")
@@ -726,9 +1035,9 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
                 self.assertIn(decision["status"], {"not-admitted", "needs_user_decision", "blocked"})
 
     def test_success_requires_oracle_and_verifier_before_becoming_gate_candidate(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(state, attempt_id="attempt-1", idempotency_key="key-1", side_effect_class="idempotent")
-        state = loop.record_attempt_result(
+        state = record_with_usage(
             state,
             {
                 "attempt_outcome": "success",
@@ -742,9 +1051,9 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertNotEqual(state["status"], "verified_done")
 
     def test_maker_done_without_oracle_and_independent_verifier_retries(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(state, attempt_id="a1", idempotency_key="k1", side_effect_class="idempotent")
-        state = loop.record_attempt_result(
+        state = record_with_usage(
             state,
             failed_result(
                 fingerprint="premature-done",
@@ -756,12 +1065,12 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertEqual(state["status"], "retry_scheduled")
 
     def test_same_failure_three_times_requests_new_hypothesis_without_stopping(self):
-        state = loop.new_loop_state(
+        state = new_bound_state(
             "loop-1", "goal", loop.build_loop_policy(executable_intent(no_progress_limit=5))
         )
         for index in range(1, 4):
             state = loop.start_attempt(state, attempt_id=f"a{index}", idempotency_key=f"k{index}", side_effect_class="idempotent")
-            state = loop.record_attempt_result(state, failed_result())
+            state = record_with_usage(state, failed_result())
         self.assertEqual(state["status"], "retry_scheduled")
         self.assertEqual(state["same_failure_count"], 3)
         self.assertIn(
@@ -770,10 +1079,13 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         )
 
     def test_two_rounds_without_progress_requests_replan_without_stopping(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         for index in range(1, 3):
             state = loop.start_attempt(state, attempt_id=f"a{index}", idempotency_key=f"k{index}", side_effect_class="idempotent")
-            state = loop.record_attempt_result(state, failed_result(fingerprint=f"failure-{index}", progress_delta={}))
+            state = record_with_usage(
+                state,
+                failed_result(fingerprint=f"failure-{index}", progress_delta={}),
+            )
         self.assertEqual(state["status"], "retry_scheduled")
         self.assertEqual(state["no_progress_count"], 2)
         self.assertIn(
@@ -790,10 +1102,10 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
                 user_iteration_budget=3,
             )
         )
-        state = loop.new_loop_state("loop-1", "goal", policy)
+        state = new_bound_state("loop-1", "goal", policy)
         for index in range(1, 3):
             state = loop.start_attempt(state, attempt_id=f"a{index}", idempotency_key=f"k{index}", side_effect_class="idempotent")
-            state = loop.record_attempt_result(
+            state = record_with_usage(
                 state,
                 failed_result(fingerprint=f"f-{index}"),
             )
@@ -808,13 +1120,59 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             idempotency_key="k3",
             side_effect_class="idempotent",
         )
-        state = loop.record_attempt_result(state, failed_result(fingerprint="f-3"))
+        state = record_with_usage(state, failed_result(fingerprint="f-3"))
         self.assertEqual(state["status"], "budget_exhausted")
         with self.assertRaisesRegex(ValueError, "not eligible"):
             loop.start_attempt(state, attempt_id="a4", idempotency_key="k4", side_effect_class="idempotent")
 
-    def test_progressing_local_recovery_can_continue_past_ten_iterations(self):
+    def test_host_safety_budget_pauses_for_replan_instead_of_hard_stopping(self):
         state = loop.new_loop_state(
+            "loop-host-safety",
+            "goal",
+            loop.build_loop_policy(executable_intent()),
+        )
+        state = bind_budget(
+            state,
+            budget_updates={
+                "budget_origin": "host_safety_default",
+                "budget_semantics": "pause_replan",
+                "budget_binding_time_utc": "2030-01-02T03:04:05+00:00",
+                "token_limit": 1,
+            },
+        )
+        state["usage_totals"]["tokens_used"] = 1
+        state = loop.mark_budget_exhausted(state, ["token_limit"])
+        self.assertEqual(state["status"], "replan_required")
+        self.assertIn(
+            "pause_replan",
+            [item["action"] for item in state["recovery_signals"]],
+        )
+        self.assertIn("host safety recovery budget reached", state["blocking_reasons"][0])
+
+    def test_explicit_iteration_budget_overrides_host_pause_semantics(self):
+        state = loop.new_loop_state(
+            "loop-explicit-iteration",
+            "goal",
+            loop.build_loop_policy(executable_intent(user_iteration_budget=1)),
+        )
+        state = bind_budget(
+            state,
+            budget_updates={
+                "budget_origin": "host_safety_default",
+                "budget_semantics": "pause_replan",
+                "budget_binding_time_utc": "2030-01-02T03:04:05+00:00",
+            },
+        )
+        state["attempts"] = [{}]
+        state = loop.mark_budget_exhausted(state, ["token_limit"])
+        self.assertEqual(state["status"], "budget_exhausted")
+        self.assertNotIn(
+            "pause_replan",
+            [item["action"] for item in state["recovery_signals"]],
+        )
+
+    def test_progressing_local_recovery_can_continue_past_ten_iterations(self):
+        state = new_bound_state(
             "loop-soft-threshold",
             "goal",
             loop.build_loop_policy(executable_intent()),
@@ -826,7 +1184,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
                 idempotency_key=f"soft-key-{index}",
                 side_effect_class="idempotent",
             )
-            state = loop.record_attempt_result(
+            state = record_with_usage(
                 state,
                 failed_result(fingerprint=f"new-hypothesis-{index}"),
             )
@@ -1208,9 +1566,9 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             self.assertEqual(resumed["status"], "budget_exhausted")
 
     def test_non_idempotent_timeout_becomes_unknown_and_is_not_replayed(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(state, attempt_id="a1", idempotency_key="k1", side_effect_class="non-idempotent")
-        state = loop.record_attempt_result(
+        state = record_with_usage(
             state,
             {
                 "attempt_outcome": "timeout",
@@ -1238,21 +1596,21 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertEqual(reconciled["status"], "needs_user_decision")
 
     def test_known_local_failure_of_non_idempotent_action_replans(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(
             state,
             attempt_id="a1",
             idempotency_key="k1",
             side_effect_class="non-idempotent",
         )
-        state = loop.record_attempt_result(state, failed_result())
+        state = record_with_usage(state, failed_result())
         self.assertEqual(state["status"], "retry_scheduled")
         self.assertNotEqual(state["status"], "needs_user_decision")
 
     def test_idempotent_unknown_can_retry_only_after_reconciliation(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(state, attempt_id="a1", idempotency_key="k1", side_effect_class="idempotent")
-        state = loop.record_attempt_result(
+        state = record_with_usage(
             state,
             {
                 "attempt_outcome": "connection-lost",
@@ -1278,11 +1636,11 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertEqual(state["status"], "retry_scheduled")
 
     def test_reconciliation_requires_nonempty_evidence_bound_to_attempt_and_action(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(
             state, attempt_id="a1", idempotency_key="k1", side_effect_class="idempotent"
         )
-        state = loop.record_attempt_result(
+        state = record_with_usage(
             state,
             {
                 "attempt_outcome": "timeout",
@@ -1310,7 +1668,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             )
 
     def test_boolean_plus_arbitrary_hex_progress_is_rejected(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(
             state,
             attempt_id="a1",
@@ -1586,7 +1944,10 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
             state = loop.start_attempt(
                 state, attempt_id="a1", idempotency_key="k1", side_effect_class="idempotent"
             )
-            with self.assertRaisesRegex(ValueError, "host.*test result receipt|self-authenticated"):
+            with self.assertRaisesRegex(
+                ValueError,
+                "host.*test result receipt|self-authenticated|host usage receipt",
+            ):
                 loop.record_attempt_result(
                     state,
                     failed_result(
@@ -1774,14 +2135,14 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
                     )
 
     def test_unknown_failure_class_fails_closed_inside_state_machine(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         state = loop.start_attempt(
             state,
             attempt_id="a1",
             idempotency_key="k1",
             side_effect_class="idempotent",
         )
-        state = loop.record_attempt_result(
+        state = record_with_usage(
             state,
             failed_result(failure_class="typo-product-bgu"),
         )
@@ -1800,7 +2161,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         self.assertEqual(loop.stable_failure_fingerprint(left), loop.stable_failure_fingerprint(right))
 
     def test_progress_due_after_thirty_seconds(self):
-        state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+        state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
         started = datetime.now(timezone.utc) - timedelta(seconds=31)
         state = loop.start_attempt(
             state,
@@ -1815,7 +2176,7 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             artifact_root = Path(tmp) / "artifacts"
             state_path = artifact_root / "loops" / "loop-1.json"
-            state = loop.new_loop_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
+            state = new_bound_state("loop-1", "goal", loop.build_loop_policy(executable_intent()))
             loop.save_loop_state(state_path, state, artifact_root)
             loaded = loop.load_loop_state(state_path, artifact_root)
             self.assertEqual(loaded["loop_id"], "loop-1")

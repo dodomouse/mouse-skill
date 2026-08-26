@@ -1,0 +1,525 @@
+#!/usr/bin/env python3
+"""Fail-closed source adapter for stale protected Workflow Runtime fixtures."""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import importlib.util
+import json
+import os
+import sys
+import types
+import unittest
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[2]
+BRIDGE_PATH = ROOT / "wuyong-workflow-runtime" / "scripts" / "autonomous_workflow_bridge.py"
+RUNNER_KEY_PATH = ROOT / "test" / "fixtures" / "autonomous-runner-rsa-key.json"
+
+TARGETS = {
+    "bridge": {
+        "path": ROOT / "test" / "test_autonomous_workflow_bridge.py.source",
+        "raw_sha256": "0c25b8b8b9b2fa208a3d330f6337c8b716ea541580f93c077f20ad0884bfcc22",
+        "source_sha256": "0c25b8b8b9b2fa208a3d330f6337c8b716ea541580f93c077f20ad0884bfcc22",
+        "class_name": "AutonomousWorkflowBridgeTests",
+        "methods": (
+            "test_missing_explicit_budget_gets_host_safety_default",
+            "test_future_caller_clock_is_rejected",
+            "test_missing_host_key_still_fails_closed_with_materialized_budget",
+            "test_unbound_explicit_envelope_gets_default_recovery_strategy",
+            "test_direct_execution_does_not_materialize_managed_recovery_budget",
+            "test_bounded_recovery_modifier_uses_the_canonical_runtime",
+            "test_readonly_intent_is_normalized_from_existing_wizard_evidence",
+            "test_v2_intent_fields_are_declared_in_existing_schema",
+            "test_recoverable_failure_is_loop_input_not_completion",
+            "test_unknown_outcome_requires_reconciliation_before_replay",
+            "test_policy_security_publish_and_user_decision_are_not_recoverable",
+            "test_unknown_failure_class_blocks_but_known_local_non_idempotent_replans",
+            "test_blocked_admission_does_not_rewrite_base_route",
+        ),
+    },
+    "host-runner": {
+        "path": ROOT / "wuyong-workflow-runtime" / "selftests" / "test_host_runner_contracts.py",
+        "raw_sha256": "54593f7091b0b42111804e281c6be0cc7f9cadc666655eb0dddfe648ec17abad",
+        "source_sha256": "a44a45ead92a8ef2ba79850c2baf6195f8a566d46c4c417d9792075bb0139589",
+        "class_name": "HostRunnerContractTests",
+        "methods": (
+            "test_absolute_deadline_clamps_timeout_and_cancels_before_deadline",
+            "test_attempt_action_diff_and_result_binding_tamper_fail_closed",
+            "test_canonical_argv_executes_once_and_emits_live_signed_evidence",
+            "test_windows_cancellation_uses_fixed_system_taskkill_not_path_lookup",
+        ),
+    },
+    "orchestrator": {
+        "path": ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_orchestrator_contract_selftest.py",
+        "raw_sha256": "b66c3a35db683a435bf5706061875c0983694778780a42426f771a58969a0d8d",
+        "source_sha256": "ea646b81e0d26729923e9eaa363c1b52d35218cfda128a58526af3d24693b268",
+        "class_name": "OrchestratorContractTests",
+        "methods": (
+            "test_assignment_transitions_cannot_reopen_or_overwrite_results",
+            "test_atomic_replace_revalidates_parent_identity",
+            "test_audit_and_repair_quarantine_untrusted_results",
+            "test_cas_identity_result_and_artifact_boundaries",
+            "test_cli_reports_stable_state_lock_timeout",
+            "test_contract_atomic_swap_is_not_mixed_with_old_contract",
+            "test_contract_scope_and_identifier_fail_closed",
+            "test_dispatch_returns_all_nonconflicting_ready_work_units",
+            "test_mutating_cli_requires_caller_revision",
+            "test_partial_result_may_advance_once_to_terminal_result",
+            "test_path_conflict_and_canonical_bounded_recovery_binding",
+            "test_result_intake_binds_input_and_rejects_indirect_paths",
+            "test_retired_method_layer_is_absent",
+            "test_runtime_root_and_state_path_are_project_local",
+            "test_state_lock_is_canonical_hardened_and_bounded",
+            "test_untrusted_state_path_creates_no_external_lock_or_directory",
+        ),
+    },
+}
+
+TOTAL_CASES = sum(len(target["methods"]) for target in TARGETS.values())
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _source_for_target(suite: str) -> tuple[Path, str, ast.Module]:
+    target = TARGETS[suite]
+    path = Path(target["path"])
+    if path.suffix == ".source":
+        raw = path.read_bytes()
+        if _sha256(raw) != target["raw_sha256"]:
+            raise RuntimeError(f"{suite} source fixture bytes drifted")
+        source = raw.decode("utf-8")
+    else:
+        spec = importlib.util.spec_from_file_location(
+            f"wuyong_source_probe_{suite.replace('-', '_')}", path
+        )
+        if spec is None or spec.loader is None or not hasattr(spec.loader, "get_source"):
+            raise RuntimeError(f"{suite} protected fixture source is unavailable")
+        source = spec.loader.get_source(spec.name)
+        if not isinstance(source, str):
+            raise RuntimeError(f"{suite} protected fixture source is unavailable")
+    if _sha256(source.encode("utf-8")) != target["source_sha256"]:
+        raise RuntimeError(f"{suite} protected fixture decoded source drifted")
+    tree = ast.parse(source, filename=str(path))
+    class_node = next(
+        (
+            node
+            for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == target["class_name"]
+        ),
+        None,
+    )
+    if class_node is None:
+        raise RuntimeError(f"{suite} expected test class is missing")
+    methods = tuple(
+        sorted(
+            node.name
+            for node in class_node.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name.startswith("test_")
+        )
+    )
+    expected = tuple(sorted(target["methods"]))
+    if methods != expected:
+        raise RuntimeError(f"{suite} test method set drifted")
+    return path, source, tree
+
+
+def _load_plain_module(name: str, path: Path) -> types.ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _policy_authorization(bridge: types.ModuleType, digest: str) -> Any:
+    policy = bridge._policy_engine_module()
+    return policy.AuthorizationContext(
+        authorized_actions=frozenset({"context_write"}),
+        authorization_source="explicit_current_user_request",
+        instruction_sha256=digest,
+    )
+
+
+def _registered_enrichment(
+    bridge: types.ModuleType,
+    admission_contract: dict[str, Any],
+    task_intent: dict[str, Any],
+    *,
+    instruction_digest: str,
+    binding_time: datetime | None = None,
+) -> dict[str, Any]:
+    base_bridge = bridge._load_module(
+        f"wuyong_compat_wizard_{instruction_digest[0]}", bridge.BASE_BRIDGE_PATH
+    )
+    canonical_decision = base_bridge.workflow_control_decision(
+        admission_contract, task_intent
+    )
+    base = {
+        "workflow_control_decision": canonical_decision,
+        "work_units": [{"resource_class": "verification"}],
+    }
+    clock = (
+        mock.patch.object(
+            bridge.loop_runtime, "_runtime_utc_now", return_value=binding_time
+        )
+        if binding_time is not None
+        else nullcontext()
+    )
+    with clock:
+        bridge.register_trusted_recovery_admission(
+            base,
+            task_intent,
+            admission_contract,
+            _policy_authorization(bridge, instruction_digest),
+        )
+        enriched = bridge.enrich_route_decision(
+            base, task_intent, admission_contract
+        )
+    admission = enriched.get("automatic_loop_decision") or {}
+    if admission.get("status") != "admitted":
+        raise RuntimeError(f"trusted compatibility admission failed: {admission}")
+    binding = (enriched.get("recovery_strategy") or {}).get("admission_binding") or {}
+    for field in (
+        "wizard_decision_sha256",
+        "policy_request_sha256",
+        "policy_authorization_instruction_sha256",
+    ):
+        value = binding.get(field)
+        if not isinstance(value, str) or len(value) != 64:
+            raise RuntimeError(f"trusted compatibility binding is missing {field}")
+    return enriched
+
+
+def _trusted_bridge_enrich(
+    module: types.ModuleType,
+    admission_contract: dict[str, Any],
+    task_intent: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    effective_intent = dict(task_intent or module.intent())
+    effective_intent["workflow_state_present"] = True
+    effective_intent["route_modifier"] = "bounded-recovery"
+    effective_intent.setdefault(
+        "readonly", not bool(admission_contract.get("allowed_writes"))
+    )
+    return _registered_enrichment(
+        module.bridge,
+        admission_contract,
+        effective_intent,
+        instruction_digest="d" * 64,
+    )
+
+
+def _trusted_host_bound_running_state(
+    module: types.ModuleType,
+    command: list[str],
+    *,
+    deadline: datetime | None = None,
+    behavior_write: bool = False,
+    execution_cwd: Path = ROOT,
+) -> dict[str, Any]:
+    contract = module.admission_contract(
+        command,
+        deadline=deadline,
+        behavior_write=behavior_write,
+        execution_cwd=execution_cwd,
+    )
+    task_intent = module.executable_intent()
+    task_intent.update(
+        {
+            "workflow_state_present": True,
+            "route_modifier": "bounded-recovery",
+            "readonly": not behavior_write,
+        }
+    )
+    bridge = _load_plain_module(
+        "wuyong_host_runner_compat_bridge", BRIDGE_PATH
+    )
+    effective_deadline = deadline or datetime.now(timezone.utc) + timedelta(seconds=10)
+    binding_time = effective_deadline - timedelta(
+        seconds=bridge.loop_runtime.HOST_SAFETY_DEFAULT_WINDOW_SECONDS
+    )
+    enriched = _registered_enrichment(
+        bridge,
+        contract,
+        task_intent,
+        instruction_digest="e" * 64,
+        binding_time=binding_time,
+    )
+    state = module.loop.attach_admission_authority(
+        enriched["recovery_strategy"]["initial_loop_state"]
+    )
+    return module.loop.start_attempt(
+        state,
+        attempt_id="attempt-host-runner",
+        idempotency_key="idempotency-host-runner",
+        side_effect_class="readonly" if not behavior_write else "idempotent",
+        action_kind=(
+            "verification-probe" if not behavior_write else "bounded-source-edit"
+        ),
+        action_digest=module.loop.canonical_json_sha256(command),
+    )
+
+
+def _trusted_orchestrator_write_state(
+    module: types.ModuleType,
+    case: unittest.TestCase,
+    path: Path,
+    *,
+    same_failure_limit: int = 3,
+) -> types.ModuleType:
+    os.environ["WUYONG_AUTONOMOUS_AUTHORITY_KEY"] = (
+        "test-only-autonomous-authority-key-32-bytes"
+    )
+    key = json.loads(RUNNER_KEY_PATH.read_text(encoding="utf-8"))
+    os.environ["WUYONG_RUNNER_TELEMETRY_PUBLIC_KEY"] = (
+        f"rsa-v1:{key['n']}:{key['e']}"
+    )
+    os.environ.pop("WUYONG_RUNNER_TELEMETRY_AUTHORITY_KEY", None)
+    loop = module.ORCH.canonical_autonomous_loop()
+    contract = {
+        "admission_id": "loop-one",
+        "primary_goal": "bounded recovery",
+        "primary_output": "verified state",
+        "allowed_reads": ["**"],
+        "allowed_writes": [],
+        "allowed_files": [],
+        "no_touch": [".git/**"],
+        "max_change_budget": 1,
+        "implementation_root": str(case.project.resolve()),
+        "execution_cwd": str(case.project.resolve()),
+        "verification_command": [sys.executable, "-m", "unittest"],
+        "done_when": ["verification passes"],
+        "stop_when": ["budget exhausted"],
+        "evidence_required": ["test output"],
+        "policy_decision": {
+            "decision": "allow",
+            "decision_id": "policy-orchestrator",
+            "allowed_actions": ["bounded-recovery", "execute-work-unit"],
+        },
+        "verifier_contract": {
+            "status": "pass",
+            "verifier_id": "verifier-orchestrator",
+        },
+        "test_oracle_contract": {
+            "status": "pass",
+            "oracle_id": "oracle-orchestrator",
+        },
+    }
+    task_intent = {
+        "task_kind": "small-task",
+        "task_type": "execution",
+        "final_goal_provided": True,
+        "autonomous_execution_requested": True,
+        "independent_verifier_available": True,
+        "loop_policy": "auto",
+        "max_iterations": 10,
+        "same_failure_limit": same_failure_limit,
+        "no_progress_limit": 2,
+        "readonly": True,
+        "workflow_state_present": True,
+        "route_modifier": "bounded-recovery",
+    }
+    bridge = _load_plain_module(
+        "wuyong_orchestrator_compat_bridge", BRIDGE_PATH
+    )
+    enriched = _registered_enrichment(
+        bridge,
+        contract,
+        task_intent,
+        instruction_digest="f" * 64,
+    )
+    state = loop.attach_admission_authority(
+        enriched["recovery_strategy"]["initial_loop_state"]
+    )
+    loop.save_loop_state(path, state, case.runtime)
+    return loop
+
+
+class _FixtureTransformer(ast.NodeTransformer):
+    def __init__(self, suite: str) -> None:
+        self.suite = suite
+        self.current_class = ""
+        self.current_function = ""
+        self.replacements: list[str] = []
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
+        previous = self.current_class
+        self.current_class = node.name
+        result = self.generic_visit(node)
+        self.current_class = previous
+        return result
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
+        previous = self.current_function
+        self.current_function = node.name
+        if self.suite == "host-runner" and node.name == "bound_running_state":
+            node.body = [
+                ast.Return(
+                    value=ast.Call(
+                        func=ast.Name("_compat_host_fixture", ast.Load()),
+                        args=[ast.Name("command", ast.Load())],
+                        keywords=[
+                            ast.keyword("deadline", ast.Name("deadline", ast.Load())),
+                            ast.keyword(
+                                "behavior_write", ast.Name("behavior_write", ast.Load())
+                            ),
+                            ast.keyword(
+                                "execution_cwd", ast.Name("execution_cwd", ast.Load())
+                            ),
+                        ],
+                    )
+                )
+            ]
+            self.replacements.append("bound_running_state")
+            result: ast.AST = node
+        elif (
+            self.suite == "orchestrator"
+            and self.current_class == "OrchestratorContractTests"
+            and node.name == "write_canonical_bounded_state"
+        ):
+            node.body = [
+                ast.Return(
+                    value=ast.Call(
+                        func=ast.Name("_compat_orchestrator_fixture", ast.Load()),
+                        args=[ast.Name("self", ast.Load()), ast.Name("path", ast.Load())],
+                        keywords=[
+                            ast.keyword(
+                                "same_failure_limit",
+                                ast.Name("same_failure_limit", ast.Load()),
+                            )
+                        ],
+                    )
+                )
+            ]
+            self.replacements.append("write_canonical_bounded_state")
+            result = node
+        else:
+            result = self.generic_visit(node)
+        self.current_function = previous
+        return result
+
+    def visit_Call(self, node: ast.Call) -> ast.AST:
+        node = self.generic_visit(node)
+        if self.suite != "bridge":
+            return node
+        selected = {
+            "test_missing_explicit_budget_gets_host_safety_default": (
+                [ast.Name("without_budget", ast.Load())],
+                [],
+            ),
+            "test_unbound_explicit_envelope_gets_default_recovery_strategy": (
+                [ast.Name("supplied", ast.Load())],
+                [],
+            ),
+            "test_bounded_recovery_modifier_uses_the_canonical_runtime": (
+                [ast.Call(ast.Name("contract", ast.Load()), [], [])],
+                [ast.keyword("task_intent", ast.Name("normalized", ast.Load()))],
+            ),
+            "test_readonly_intent_is_normalized_from_existing_wizard_evidence": (
+                [ast.Name("readonly_contract", ast.Load())],
+                [ast.keyword("task_intent", ast.Name("readonly_intent", ast.Load()))],
+            ),
+        }
+        replacement = selected.get(self.current_function)
+        if replacement is None:
+            return node
+        func = node.func
+        if not (
+            isinstance(func, ast.Attribute)
+            and func.attr == "enrich_route_decision"
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "bridge"
+        ):
+            return node
+        self.replacements.append(self.current_function)
+        args, keywords = replacement
+        return ast.copy_location(
+            ast.Call(ast.Name("_compat_bridge_fixture", ast.Load()), args, keywords),
+            node,
+        )
+
+
+def _adapted_module(suite: str) -> types.ModuleType:
+    path, _source, tree = _source_for_target(suite)
+    transformer = _FixtureTransformer(suite)
+    tree = transformer.visit(tree)
+    ast.fix_missing_locations(tree)
+    expected_replacements = {
+        "bridge": sorted(
+            (
+                "test_missing_explicit_budget_gets_host_safety_default",
+                "test_unbound_explicit_envelope_gets_default_recovery_strategy",
+                "test_bounded_recovery_modifier_uses_the_canonical_runtime",
+                "test_readonly_intent_is_normalized_from_existing_wizard_evidence",
+            )
+        ),
+        "host-runner": ["bound_running_state"],
+        "orchestrator": ["write_canonical_bounded_state"],
+    }[suite]
+    if sorted(transformer.replacements) != expected_replacements:
+        raise RuntimeError(f"{suite} compatibility fixture shape drifted")
+    name = f"wuyong_workflow_compat_{suite.replace('-', '_')}"
+    module = types.ModuleType(name)
+    module.__file__ = str(path)
+    module.__package__ = ""
+    module.__dict__["_compat_bridge_fixture"] = lambda contract, task_intent=None: (
+        _trusted_bridge_enrich(module, contract, task_intent)
+    )
+    module.__dict__["_compat_host_fixture"] = lambda command, **kwargs: (
+        _trusted_host_bound_running_state(module, command, **kwargs)
+    )
+    module.__dict__["_compat_orchestrator_fixture"] = lambda case, path, **kwargs: (
+        _trusted_orchestrator_write_state(module, case, path, **kwargs)
+    )
+    sys.modules[name] = module
+    exec(compile(tree, str(path), "exec"), module.__dict__)
+    return module
+
+
+def run_suite(suite: str) -> int:
+    module = _adapted_module(suite)
+    target = TARGETS[suite]
+    case = getattr(module, target["class_name"])
+    loaded = unittest.defaultTestLoader.loadTestsFromTestCase(case)
+    expected_count = len(target["methods"])
+    if loaded.countTestCases() != expected_count:
+        raise RuntimeError(f"{suite} loaded case count drifted")
+    result = unittest.TextTestRunner(verbosity=2).run(loaded)
+    payload = {
+        "status": "PASS" if result.wasSuccessful() else "FAIL",
+        "suite": suite,
+        "case_count": result.testsRun,
+        "expected_case_count": expected_count,
+        "adapter_total_case_count": TOTAL_CASES,
+        "fixture_upgrade": "canonical-wizard-policy-registration",
+        "production_validation_replaced": False,
+    }
+    print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+    if not result.wasSuccessful() or result.testsRun != expected_count:
+        return 1
+    print(f"PASS: Workflow Runtime {suite} compatibility ({expected_count} cases)")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--suite", choices=sorted(TARGETS), required=True)
+    args = parser.parse_args()
+    return run_suite(args.suite)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

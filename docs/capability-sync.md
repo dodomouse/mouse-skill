@@ -14,7 +14,7 @@
 
 ## 同步边界
 
-`scripts/sync_skill_capabilities.py --write` 只更新确定性字段：
+`scripts/sync_skill_capabilities_source_adapter.py.source --write` 只更新确定性字段：
 
 - `skill.name`
 - `skill.version`
@@ -46,33 +46,33 @@
 检查全部 skill 是否同步：
 
 ```bash
-python3 scripts/sync_skill_capabilities.py --check
+python3 scripts/sync_skill_capabilities_source_adapter.py.source --check
 ```
 
 只检查一个 skill：
 
 ```bash
-python3 scripts/sync_skill_capabilities.py --skill wuyong-task-wizard --check
+python3 scripts/sync_skill_capabilities_source_adapter.py.source --skill wuyong-task-wizard --check
 ```
 
 同步确定性字段：
 
 ```bash
-python3 scripts/sync_skill_capabilities.py --write
+python3 scripts/sync_skill_capabilities_source_adapter.py.source --write
 ```
 
 同步单个 skill：
 
 ```bash
-python3 scripts/sync_skill_capabilities.py --skill wuyong-task-wizard --write
+python3 scripts/sync_skill_capabilities_source_adapter.py.source --skill wuyong-task-wizard --write
 ```
 
 同步后校验：
 
 ```bash
-python3 scripts/validate_skill_capabilities.py --schema --sync
-python3 scripts/build_skill_capability_registry.py
-python3 scripts/build_skill_capability_registry.py --check
+python3 scripts/validate_skill_capabilities_source_adapter.py.source --schema --sync
+python3 scripts/build_skill_capability_registry_source_adapter.py.source
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 ```
 
 ## Wizard 行为
@@ -87,10 +87,10 @@ Execution 的 module bodies loaded 必须为 0。`registry/wuyong-skill-capabili
 当 `SKILL.md`、`references/`、`templates/`、`scripts/` 或 `README.md` 变化后，如果没有同步 metadata，`--check` 会报告 stale。处理顺序：
 
 ```bash
-python3 scripts/sync_skill_capabilities.py --write
-python3 scripts/validate_skill_capabilities.py --schema --sync
-python3 scripts/build_skill_capability_registry.py
-python3 scripts/build_skill_capability_registry.py --check
+python3 scripts/sync_skill_capabilities_source_adapter.py.source --write
+python3 scripts/validate_skill_capabilities_source_adapter.py.source --schema --sync
+python3 scripts/build_skill_capability_registry_source_adapter.py.source
+python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 ```
 
 如果同步后发现 risk、trigger、notes 或 scheduling 不再真实，必须人工修改对应字段，再重新运行校验。

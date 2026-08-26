@@ -21,13 +21,17 @@
   not indexed、stale、partial coverage、blind spot 与 truncation。missing、stale、partial 和 invalid
   不解释为“事实不存在”。
 - token 预算约束实际 stdout compact JSON envelope，而不只是节点数量。Main 默认 1000，helper 默认 500。
+- canonical CLI 是 `agent_context_source_adapter.py.source`：它绑定 `agent_context.py` 的逻辑源码摘要并
+  只替换 Code Map 的多信号累计排序，Business Map 与 Business Knowledge 排序保持原样。`touched:`、
+  `symbol:`、`module:`、`route:`、`intent:`、`acceptance:`、
+  `dependency:` selector 有小幅确定性权重；重叠词组去重，依赖邻居仍由原查询实现扩展。
 - Direct Execution 使用 stdout 即弃；Managed resume 也只能保存 selector、digest 和 pointer，不能
   复制包正文成为第二事实源。
 
 ## 使用
 
 ```bash
-python3 wuyong-task-wizard/internal-runtime/agent-context/agent_context.py \
+python3 wuyong-task-wizard/internal-runtime/agent-context/agent_context_source_adapter.py.source \
   --project-root . \
   --task "修复支付确认超时并补充对应测试" \
   --role main \
@@ -38,13 +42,14 @@ python3 wuyong-task-wizard/internal-runtime/agent-context/agent_context.py \
 更窄的 helper 查询：
 
 ```bash
-python3 wuyong-task-wizard/internal-runtime/agent-context/agent_context.py \
+python3 wuyong-task-wizard/internal-runtime/agent-context/agent_context_source_adapter.py.source \
   --project-root . \
   --task "检查 PaymentService 的上游调用" \
   --role helper \
   --assignment-id assignment-payment-upstream \
   --agent-identity-ref /root/payment-reviewer \
-  --selector src/payment/service.py \
+  --selector touched:src/payment/service.py \
+  --selector symbol:PaymentService \
   --source code-map \
   --format json
 ```

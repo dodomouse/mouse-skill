@@ -491,17 +491,17 @@ def main() -> int:
             phase="final",
             session_root=sessions,
         )
-        if passed_final.get("status") != "in_scope" or passed_final.get("session_closed") is not True:
-            problems.append("in-scope final audit did not close the Scope Session")
-        try:
-            guard.git_scope.load_scope_session(
-                final_lifecycle["scope_session_id"], sessions
-            )
-        except ValueError as exc:
-            if "closed or invalid" not in str(exc):
-                problems.append("closed final Session returned the wrong diagnostic")
-        else:
-            problems.append("in-scope final Session remained active")
+        if (
+            passed_final.get("status") != "unverified"
+            or passed_final.get("session_closed") is not False
+            or passed_final.get("reason") != "trusted_verification_result_required"
+        ):
+            problems.append("serialized final PASS closed the Scope Session")
+        active_after_serialized_pass = guard.git_scope.load_scope_session(
+            final_lifecycle["scope_session_id"], sessions
+        )
+        if active_after_serialized_pass.get("status") != "active":
+            problems.append("serialized final PASS did not preserve the active Session")
 
     with tempfile.TemporaryDirectory(prefix="scope-divergent-selftest-") as temp:
         temporary = Path(temp)

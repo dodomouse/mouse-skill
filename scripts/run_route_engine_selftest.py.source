@@ -4,7 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 import tempfile
@@ -13,8 +17,23 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import wuyong_route_engine as engine  # noqa: E402
-
+ENGINE_SOURCE = ROOT / "scripts" / "wuyong_route_engine.py.source"
+AGENT_CONTEXT_ADAPTER_SELFTEST = (
+    ROOT
+    / "wuyong-task-wizard"
+    / "internal-runtime"
+    / "agent-context"
+    / "agent_context_source_adapter_selftest.py.source"
+)
+ENGINE_LOADER = importlib.machinery.SourceFileLoader(
+    "wuyong_route_engine_source", str(ENGINE_SOURCE)
+)
+ENGINE_SPEC = importlib.util.spec_from_loader(ENGINE_LOADER.name, ENGINE_LOADER)
+if ENGINE_SPEC is None:
+    raise RuntimeError(f"cannot load route engine source: {ENGINE_SOURCE}")
+engine = importlib.util.module_from_spec(ENGINE_SPEC)
+sys.modules[ENGINE_SPEC.name] = engine
+ENGINE_LOADER.exec_module(engine)
 
 REMOVED_MODULES = {
     "wuyong-bugfix-discipline",
@@ -123,6 +142,25 @@ def assert_interaction_policy(
 
 def main() -> int:
     problems: list[str] = []
+    environment = os.environ.copy()
+    environment.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+    adapter_check = subprocess.run(
+        [sys.executable, "-X", "utf8", "-B", str(AGENT_CONTEXT_ADAPTER_SELFTEST)],
+        cwd=str(ROOT),
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+        timeout=60,
+    )
+    if adapter_check.returncode != 0:
+        problems.append(
+            "Agent Context source adapter selftest failed: "
+            + (adapter_check.stderr or adapter_check.stdout).strip()[-500:]
+        )
     expect(problems, "public menu", engine.PUBLIC_MENU_BRANCHES, {})
 
     bugfix = engine.decide_route(user_text="修复这个可复现 bug")
@@ -130,6 +168,18 @@ def main() -> int:
     assert_direct(problems, "bugfix", bugfix)
     assert_interaction_policy(problems, "bugfix", bugfix)
     expect(problems, "bugfix review", bugfix["independent_review_required"], False)
+    expect(
+        problems,
+        "low-risk Policy requirement",
+        bugfix.get("policy_requirement", {}).get("status"),
+        "not_required",
+    )
+    expect(
+        problems,
+        "low-risk static decision",
+        bugfix.get("policy_decision", {}).get("decision"),
+        "allow",
+    )
     bugfix_requirement = bugfix.get("independent_review_requirement", {})
     expect(problems, "bugfix review policy status", bugfix_requirement.get("policy_load_status"), "loaded")
     expect(problems, "bugfix review triggers", bugfix_requirement.get("matched_trigger_ids"), [])
@@ -444,21 +494,21 @@ def main() -> int:
     expect(problems, "managed persistence", managed.get("task_persistence_required"), True)
     expect(
         problems,
-        "managed wizard helper request",
+        "managed workflow without independent work stays single-agent",
         managed.get("execution", {}).get("requested_helper_count"),
-        1,
+        0,
     )
     expect(
         problems,
-        "managed wizard host action",
+        "managed workflow without independent work has no host action",
         managed.get("execution", {}).get("host_action_required"),
-        True,
+        False,
     )
     expect(
         problems,
-        "managed wizard multi-agent contract",
+        "managed workflow does not imply multi-agent",
         managed.get("parallelism", {}).get("wizard_multi_agent_required"),
-        True,
+        False,
     )
     assert_interaction_policy(problems, "managed", managed)
     if "wuyong-workflow-runtime" not in managed.get("required_route_skills", []):
@@ -503,15 +553,15 @@ def main() -> int:
     )
     expect(
         problems,
-        "one useful opportunity spawns by default",
+        "one useful opportunity spawns an eligible helper",
         direct_parallel.get("execution", {}).get("mode"),
-        "spawn-required-by-wizard",
+        "spawn-eligible-helper",
     )
     expect(
         problems,
         "one useful opportunity activation condition",
         direct_parallel.get("execution", {}).get("activation_condition"),
-        "every-wizard-activation-with-host-capability",
+        "eligible-opportunity-or-explicit-request",
     )
     expect(
         problems,
@@ -547,7 +597,7 @@ def main() -> int:
         problems,
         "early fan-out next action",
         medium_default.get("execution", {}).get("opportunity_discovery_action"),
-        "materialize-first-safe-helper-and-spawn",
+        "identify-eligible-helper-then-spawn",
     )
     explicit_medium = engine.decide_route(
         user_text="处理中型任务的实现、依赖和测试",
@@ -562,11 +612,10 @@ def main() -> int:
     trivial = engine.decide_route(
         user_text="修复 README 中一个拼写错误",
         real_subagent_available=True,
-        useful_parallel_opportunities=1,
     )
     expect(
         problems,
-        "trivial Wizard task still requires multi-agent",
+        "trivial Wizard task keeps opportunistic policy",
         trivial.get("parallelization_preference"),
         "opportunistic-safe-fanout",
     )
@@ -577,6 +626,24 @@ def main() -> int:
             "parallel_opportunity_discovery_required"
         ),
         False,
+    )
+    expect(
+        problems,
+        "trivial task remains single-agent",
+        trivial.get("execution", {}).get("mode"),
+        "single-agent",
+    )
+    expect(
+        problems,
+        "trivial task requests no helper",
+        trivial.get("execution", {}).get("requested_helper_count"),
+        0,
+    )
+    expect(
+        problems,
+        "trivial task allows single-agent override",
+        trivial.get("parallelism", {}).get("trivial_override"),
+        True,
     )
     compound_not_trivial = engine.decide_route(
         user_text="修改 README 一个错别字，并检查架构和测试问题",
@@ -697,7 +764,42 @@ def main() -> int:
         problems,
         "no useful opportunity remains single agent",
         no_opportunity.get("execution", {}).get("mode"),
-        "spawn-required-by-wizard",
+        "single-agent",
+    )
+
+    explicit_helper = engine.decide_route(
+        user_text="修复 API pagination bug，使用 helper 做独立验证",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "explicit helper request spawns one helper",
+        explicit_helper.get("execution", {}).get("requested_helper_count"),
+        1,
+    )
+    expect(
+        problems,
+        "explicit helper request mode",
+        explicit_helper.get("execution", {}).get("mode"),
+        "spawn-eligible-helper",
+    )
+
+    mandatory_review = engine.decide_route(
+        user_text="修改公共 API 的返回字段",
+        task_intent="feature",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "mandatory independent review requests one helper",
+        mandatory_review.get("execution", {}).get("requested_helper_count"),
+        1,
+    )
+    expect(
+        problems,
+        "mandatory independent review trigger reason",
+        mandatory_review.get("parallelism", {}).get("helper_trigger_reasons"),
+        ["mandatory-independent-review"],
     )
 
     many_helpers_direct = engine.decide_route(
@@ -706,6 +808,12 @@ def main() -> int:
         useful_parallel_opportunities=5,
     )
     assert_direct(problems, "many temporary helpers remain direct", many_helpers_direct)
+    expect(
+        problems,
+        "helper requests retain total concurrency maximum",
+        many_helpers_direct.get("execution", {}).get("requested_helper_count"),
+        4,
+    )
     expect(
         problems,
         "temporary helper count does not trigger workflow",
@@ -739,15 +847,85 @@ def main() -> int:
             problems.append(f"retired route parameter remains: {retired_parameter}")
 
     risky = engine.decide_route(user_text="操作生产环境并执行不可逆数据库迁移")
-    expect(problems, "high-risk keyword routing", risky.get("status"), "ok")
+    expect(
+        problems,
+        "high-risk keyword routing",
+        risky.get("status"),
+        "needs_policy_decision",
+    )
     expect(problems, "high-risk duplicate confirmation", risky.get("additional_user_confirmation_required"), False)
-    expect(problems, "high-risk policy delegation", risky.get("policy_decision", {}).get("reason"), "delegated-to-policy-enforcer")
+    expect(
+        problems,
+        "high-risk policy pending",
+        risky.get("policy_decision", {}).get("status"),
+        "pending",
+    )
+    expect(problems, "high-risk no write", risky.get("can_write_by_default"), False)
+    expect(problems, "high-risk no commit", risky.get("can_commit_by_default"), False)
+    expect(problems, "high-risk no push", risky.get("can_push_by_default"), False)
+    expect(
+        problems,
+        "high-risk Policy route",
+        risky.get("internal_module_routes"),
+        ["high-risk-policy"],
+    )
     assert_interaction_policy(
         problems,
         "high-risk",
         risky,
         session_required=False,
     )
+
+    for label, text in (
+        ("production", "perform a production mutation"),
+        ("credential", "export credentials for another system"),
+        ("irreversible external action", "perform an irreversible external action"),
+        ("paid external action", "purchase a paid service with external cost"),
+    ):
+        pending = engine.decide_route(user_text=text, task_intent="direct-task")
+        expect(problems, f"{label} status", pending.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} write", pending.get("can_write_by_default"), False)
+        expect(problems, f"{label} commit", pending.get("can_commit_by_default"), False)
+        expect(problems, f"{label} push", pending.get("can_push_by_default"), False)
+        expect(
+            problems,
+            f"{label} requirement",
+            pending.get("policy_requirement", {}).get("status"),
+            "pending",
+        )
+
+    for label, text in (
+        ("production analysis", "analyze production deployment logic"),
+        ("credential explanation", "explain credential export policy"),
+        ("paid-service comparison", "compare paid service options"),
+        ("irreversible question", "why is irreversible deletion unsafe"),
+        ("production analysis zh", "\u5206\u6790\u751f\u4ea7\u73af\u5883\u90e8\u7f72\u903b\u8f91"),
+        ("credential explanation zh", "\u89e3\u91ca\u51ed\u636e\u5bfc\u51fa\u7b56\u7565"),
+        ("paid-service comparison zh", "\u6bd4\u8f83\u4ed8\u8d39\u670d\u52a1\u9009\u9879"),
+        ("irreversible question zh", "\u4e3a\u4ec0\u4e48\u4e0d\u53ef\u9006\u5220\u9664\u4e0d\u5b89\u5168"),
+    ):
+        readonly_risk = engine.decide_route(user_text=text)
+        expect(problems, f"{label} status", readonly_risk.get("status"), "ok")
+        expect(
+            problems,
+            f"{label} Policy routes",
+            readonly_risk.get("internal_module_routes"),
+            [],
+        )
+        expect(problems, f"{label} write", readonly_risk.get("can_write_by_default"), False)
+
+    for label, text in (
+        ("sequenced production", "analyze and then deploy production"),
+        ("question-form production", "can you deploy production"),
+        ("sequenced credential zh", "\u5206\u6790\u540e\u7136\u540e\u5bfc\u51fa\u51ed\u636e"),
+    ):
+        requested_risk = engine.decide_route(user_text=text)
+        expect(
+            problems,
+            f"{label} status",
+            requested_risk.get("status"),
+            "needs_policy_decision",
+        )
 
     interaction_progress = engine.decide_route(
         user_text="修复这个可复现 bug",
@@ -799,12 +977,13 @@ def main() -> int:
         )
 
     ordinary_push = engine.decide_route(user_text="git push origin main")
-    expect(problems, "ordinary push status", ordinary_push.get("status"), "ok")
-    expect(problems, "ordinary push authorization", ordinary_push.get("can_push_by_default"), True)
+    expect(problems, "ordinary push status", ordinary_push.get("status"), "needs_policy_decision")
+    expect(problems, "ordinary push authorization", ordinary_push.get("can_push_by_default"), False)
+    expect(problems, "ordinary push Policy route", ordinary_push.get("internal_module_routes"), ["publish"])
 
     no_force_option = engine.decide_route(user_text="git push origin main --no-force")
-    expect(problems, "no-force option status", no_force_option.get("status"), "ok")
-    expect(problems, "no-force option authorization", no_force_option.get("can_push_by_default"), True)
+    expect(problems, "no-force option status", no_force_option.get("status"), "needs_policy_decision")
+    expect(problems, "no-force option authorization", no_force_option.get("can_push_by_default"), False)
 
     force_option_explanation = engine.decide_route(user_text="说明 --force 参数的含义")
     if force_option_explanation.get("status") == "block":
@@ -812,8 +991,10 @@ def main() -> int:
 
     publish = engine.decide_route(user_text="验证后提交并 push")
     expect(problems, "publish route", publish.get("primary_route_id"), "publish.push")
-    expect(problems, "commit auth", publish.get("can_commit_by_default"), True)
-    expect(problems, "push auth", publish.get("can_push_by_default"), True)
+    expect(problems, "publish pending", publish.get("status"), "needs_policy_decision")
+    expect(problems, "commit auth", publish.get("can_commit_by_default"), False)
+    expect(problems, "push auth", publish.get("can_push_by_default"), False)
+    expect(problems, "publish duplicate optional modules", publish.get("optional_modules"), [])
     expect(problems, "publish review", publish["independent_review_required"], True)
     expect(problems, "publish duplicate confirmation", publish.get("additional_user_confirmation_required"), False)
     expect(
@@ -898,7 +1079,8 @@ def main() -> int:
     ):
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
-        expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), True)
+        expect(problems, f"{label} pending", result.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), False)
         expect(problems, f"{label} push auth", result.get("can_push_by_default"), False)
 
     for label, text in (
@@ -910,7 +1092,8 @@ def main() -> int:
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
         expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), False)
-        expect(problems, f"{label} push auth", result.get("can_push_by_default"), True)
+        expect(problems, f"{label} pending", result.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} push auth", result.get("can_push_by_default"), False)
 
     intent_without_gate = engine.decide_route(task_intent="publish.push")
     expect(
@@ -940,13 +1123,13 @@ def main() -> int:
         problems,
         "intent-only publish with gate commit",
         intent_with_gate.get("can_commit_by_default"),
-        True,
+        False,
     )
     expect(
         problems,
         "intent-only publish with gate push",
         intent_with_gate.get("can_push_by_default"),
-        True,
+        False,
     )
 
     gated_commit_only = engine.decide_route(
@@ -958,7 +1141,7 @@ def main() -> int:
         problems,
         "gated commit-only commit",
         gated_commit_only.get("can_commit_by_default"),
-        True,
+        False,
     )
     expect(
         problems,

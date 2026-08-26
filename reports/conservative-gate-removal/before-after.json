@@ -40,7 +40,7 @@
     "needs_user_decision_paths": {
       "line_count": 50,
       "occurrence_count": 50,
-      "path_count": 28,
+      "path_count": 29,
       "paths": [
         "AGENTS.md",
         "docs/project-map/CODE_LOGIC_MAP.md",
@@ -63,6 +63,7 @@
         "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/templates/policy-decision.schema.json",
         "wuyong-task-wizard/internal-modules/wuyong-task-context/README.md",
         "wuyong-task-wizard/internal-modules/wuyong-task-context/scripts/project_context_snapshot.py",
+        "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/aiskill/runtime_bridge.py",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/runner_primitives.py",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/worktree_adapter.py",
         "wuyong-task-wizard/scripts/wuyong_route_engine.py",
@@ -675,7 +676,12 @@
       "scripts/runtime_complexity_guard.py"
     ],
     "excluded_prefixes": [
+      ".business-map/",
+      ".code-map/",
+      "business-knowledge/",
       "codexmgr/",
+      "codex_artifact/",
+      "codex_context/",
       "external-projects/",
       "output/",
       "reports/",
@@ -721,7 +727,7 @@
       "before": 2
     },
     "needs_user_decision_paths": {
-      "after": 28,
+      "after": 29,
       "before": 37
     },
     "ordinary_local_actions_requiring_confirmation": {

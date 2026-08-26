@@ -66,6 +66,9 @@ Git 树、软件包身份、命令入口和每个文件的大小与 SHA-256（�
 
 Wizard 的 Windows、Linux 和 macOS 安装器都会调用 `install_archify_companion.py`：
 
+该安装器以 `install_archify_companion.py.source` 为维护事实源，并通过仓库内固定同步入口生成运行投影；
+安装器启动时只检查一致性，不会在安装过程中自行改写运行投影。
+
 - `repo` scope 只使用仓库快照，不向仓库写入配套副本；
 - `user` 与 `codex-home` scope 将经校验内容安装到实际 Skill 根目录的
   `.wuyong-third-party/archify`；

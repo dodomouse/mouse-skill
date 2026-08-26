@@ -1,0 +1,866 @@
+#!/usr/bin/env python3
+"""Self-test the fixed protected healthcheck runtime synchronization."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import ModuleType
+
+
+ROOT = Path(__file__).resolve().parent.parent
+SYNC_SOURCE = ROOT / "scripts" / "sync_protected_healthcheck_runtime.py.source"
+OUTER_SOURCE = ROOT / "scripts" / "run_all_checks_protected.py.source"
+INNER_SOURCE = ROOT / "scripts" / "run_all_checks_effective_protected.py.source"
+EXPECTED_PROJECTIONS = (
+    (
+        "scripts/run_all_checks_protected.py.source",
+        "scripts/run_all_checks_protected.py",
+    ),
+    ("scripts/run_all_checks.py.source", "scripts/run_all_checks.py"),
+    (
+        "scripts/protected_healthcheck_plan.py.source",
+        "scripts/protected_healthcheck_plan.py",
+    ),
+    (
+        "scripts/run_all_checks_effective_protected.py.source",
+        "scripts/run_all_checks_effective_protected.py",
+    ),
+    (
+        "scripts/run_protected_healthcheck_plan_selftest.py.source",
+        "scripts/run_protected_healthcheck_plan_selftest.py",
+    ),
+    (
+        "test/test_protected_healthcheck_plan.py.source",
+        "test/test_protected_healthcheck_plan.py",
+    ),
+    (
+        "scripts/run_healthcheck_checklist_selftest.py.source",
+        "scripts/run_healthcheck_checklist_selftest.py",
+    ),
+    (
+        "test/test_behavior_suites.py.source",
+        "test/test_behavior_suites.py",
+    ),
+    (
+        "test/test_wizard_strong_model_contract.py.source",
+        "test/test_wizard_strong_model_contract.py",
+    ),
+    (
+        "scripts/audit_skill_cluster.py.source",
+        "scripts/audit_skill_cluster.py",
+    ),
+)
+
+
+def load_module(path: Path, name: str) -> ModuleType:
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    if spec is None:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get(name)
+    sys.modules[name] = module
+    try:
+        loader.exec_module(module)
+    except BaseException:
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+        raise
+    return module
+
+
+def fixture(root: Path, *, synchronized: bool = False) -> dict[str, frozenset[str]]:
+    manifest: dict[str, frozenset[str]] = {}
+    for index, (source_relative, target_relative) in enumerate(EXPECTED_PROJECTIONS):
+        source = root / source_relative
+        target = root / target_relative
+        source.parent.mkdir(parents=True, exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source_text = f"VALUE = 'source-{index}'\n"
+        target_text = source_text if synchronized else f"VALUE = 'target-{index}'\n"
+        source.write_text(source_text, encoding="utf-8", newline="")
+        target.write_text(target_text, encoding="utf-8", newline="")
+        manifest[target_relative] = frozenset(
+            {hashlib.sha256(target_text.encode("utf-8")).hexdigest()}
+        )
+    return manifest
+
+
+def snapshots(root: Path) -> dict[str, bytes]:
+    return {
+        target: (root / target).read_bytes()
+        for _, target in EXPECTED_PROJECTIONS
+    }
+
+
+def run_selftest() -> dict[str, object]:
+    module = load_module(SYNC_SOURCE, "protected_healthcheck_runtime_sync_selftest")
+    problems: list[str] = []
+    cases = 0
+    if module.PROJECTIONS != EXPECTED_PROJECTIONS:
+        problems.append("fixed projection set drifted")
+    if set(module.EXPECTED_PREVIOUS_SHA256) != {
+        target for _, target in EXPECTED_PROJECTIONS
+    }:
+        problems.append("previous-digest manifest target set drifted")
+    cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-check-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        before = snapshots(root)
+        result = module.synchronize(root, write=False)
+        if result["status"] != "FAIL" or not any(
+            "drift" in item for item in result["problems"]
+        ):
+            problems.append("read-only check did not report drift")
+        if snapshots(root) != before:
+            problems.append("read-only check changed a target")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-write-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        first = module.synchronize(root, write=True)
+        first_mtimes = {
+            target: (root / target).stat().st_mtime_ns
+            for _, target in EXPECTED_PROJECTIONS
+        }
+        second = module.synchronize(root, write=True)
+        second_mtimes = {
+            target: (root / target).stat().st_mtime_ns
+            for _, target in EXPECTED_PROJECTIONS
+        }
+        if first["status"] != "PASS" or len(first["changed_targets"]) != len(
+            EXPECTED_PROJECTIONS
+        ):
+            problems.append("explicit write did not materialize every fixed projection")
+        if second["status"] != "PASS" or second["changed_targets"]:
+            problems.append("second explicit write was not an idempotent no-op")
+        if first_mtimes != second_mtimes:
+            problems.append("idempotent write changed target mtimes")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-unknown-") as directory:
+        root = Path(directory).resolve()
+        fixture(root)
+        module.EXPECTED_PREVIOUS_SHA256 = {
+            target: frozenset({"0" * 64}) for _, target in EXPECTED_PROJECTIONS
+        }
+        before = snapshots(root)
+        result = module.synchronize(root, write=True)
+        if result["status"] != "FAIL" or result["changed_targets"]:
+            problems.append("unknown previous digest was not rejected before writing")
+        if snapshots(root) != before:
+            problems.append("unknown previous digest changed a target")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-rollback-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        before = snapshots(root)
+        original_replace = module._replace_staged
+        corrupted = False
+
+        def corrupt_once(temporary: Path, target: Path) -> str:
+            nonlocal corrupted
+            method = original_replace(temporary, target)
+            if not corrupted:
+                corrupted = True
+                target.write_text("VALUE = 'silent-corruption'\n", encoding="utf-8", newline="")
+            return method
+
+        module._replace_staged = corrupt_once
+        try:
+            result = module.synchronize(root, write=True)
+        finally:
+            module._replace_staged = original_replace
+        if result["status"] != "FAIL" or result["changed_targets"]:
+            problems.append("post-write corruption was not failed and fully restored")
+        if result["damaged_targets"] or not result["restored_targets"]:
+            problems.append("post-write corruption recovery was not observable")
+        if snapshots(root) != before:
+            problems.append("post-write corruption changed the final target bytes")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-lock-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        with module.protected_healthcheck_runtime_lock(root):
+            blocked = module.synchronize(root, write=True)
+        if blocked["status"] != "FAIL" or not any(
+            "active" in item for item in blocked["problems"]
+        ):
+            problems.append("concurrent writer was not rejected")
+        try:
+            with module.protected_healthcheck_runtime_lock(root):
+                raise OSError("synthetic lock-body failure")
+        except OSError as exc:
+            if str(exc) != "synthetic lock-body failure":
+                problems.append("lock body OSError was changed")
+        else:
+            problems.append("lock body OSError was swallowed")
+        cases += 1
+
+    with (
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-process-lock-") as directory,
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-alternate-temp-") as alternate_temp,
+    ):
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        before = snapshots(root)
+        child_code = (
+            "import importlib.machinery,importlib.util,json,sys\n"
+            "from pathlib import Path\n"
+            "loader=importlib.machinery.SourceFileLoader('locked_sync',sys.argv[2])\n"
+            "spec=importlib.util.spec_from_loader(loader.name,loader)\n"
+            "mod=importlib.util.module_from_spec(spec);loader.exec_module(mod)\n"
+            "print(json.dumps(mod.synchronize(Path(sys.argv[1]).resolve(),write=True)))\n"
+        )
+        child_environment = {
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+        }
+        if os.name == "nt":
+            child_environment.update(
+                {
+                    "TMPDIR": alternate_temp,
+                    "TEMP": alternate_temp,
+                    "TMP": alternate_temp,
+                    "USERPROFILE": str(Path(alternate_temp) / "forged-profile"),
+                    "LOCALAPPDATA": str(Path(alternate_temp) / "forged-local-app-data"),
+                }
+            )
+        with module.protected_healthcheck_runtime_lock(root):
+            child = subprocess.run(
+                [
+                    sys.executable,
+                    "-X",
+                    "utf8",
+                    "-B",
+                    "-c",
+                    child_code,
+                    str(root),
+                    str(SYNC_SOURCE),
+                ],
+                cwd=ROOT,
+                env=child_environment,
+                text=True,
+                encoding="utf-8",
+                errors="strict",
+                capture_output=True,
+                check=False,
+                timeout=10,
+            )
+        try:
+            blocked = json.loads(child.stdout)
+        except json.JSONDecodeError:
+            blocked = {}
+        if child.returncode != 0 or blocked.get("status") != "FAIL" or not any(
+            "active" in item for item in blocked.get("problems", [])
+        ):
+            problems.append(
+                "cross-process lock did not return the expected structured failure: "
+                f"rc={child.returncode}, stdout={child.stdout!r}, stderr={child.stderr!r}"
+            )
+        if any(blocked.get(field) for field in (
+            "changed_targets",
+            "restored_targets",
+            "damaged_targets",
+        )):
+            problems.append("cross-process lock failure reported target changes")
+        if snapshots(root) != before or os.path.lexists(module._transaction_directory(root)):
+            problems.append("cross-process lock contention changed repository state")
+        cases += 1
+
+    with (
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-shared-reader-") as directory,
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-shared-temp-") as alternate_temp,
+    ):
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root, synchronized=True)
+        child_code = (
+            "import importlib.machinery,importlib.util,json,sys\n"
+            "from pathlib import Path\n"
+            "loader=importlib.machinery.SourceFileLoader('shared_read_sync',sys.argv[2])\n"
+            "spec=importlib.util.spec_from_loader(loader.name,loader)\n"
+            "mod=importlib.util.module_from_spec(spec);loader.exec_module(mod)\n"
+            "mod.EXPECTED_PREVIOUS_SHA256={target:frozenset({__import__('hashlib').sha256((Path(sys.argv[1])/target).read_bytes()).hexdigest()}) for _source,target in mod.PROJECTIONS}\n"
+            "print(json.dumps(mod.synchronize(Path(sys.argv[1]).resolve(),write=sys.argv[3]=='write')))\n"
+        )
+        child_environment = {
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+        }
+        if os.name == "nt":
+            child_environment.update(
+                {
+                    "TMPDIR": alternate_temp,
+                    "TEMP": alternate_temp,
+                    "TMP": alternate_temp,
+                    "USERPROFILE": str(Path(alternate_temp) / "forged-profile"),
+                    "LOCALAPPDATA": str(Path(alternate_temp) / "forged-local-app-data"),
+                }
+            )
+        with module.protected_healthcheck_runtime_lock(root, exclusive=False):
+            read_child = subprocess.run(
+                [
+                    sys.executable,
+                    "-X",
+                    "utf8",
+                    "-B",
+                    "-c",
+                    child_code,
+                    str(root),
+                    str(SYNC_SOURCE),
+                    "read",
+                ],
+                cwd=ROOT,
+                env=child_environment,
+                text=True,
+                encoding="utf-8",
+                errors="strict",
+                capture_output=True,
+                check=False,
+                timeout=10,
+            )
+            write_child = subprocess.run(
+                [
+                    sys.executable,
+                    "-X",
+                    "utf8",
+                    "-B",
+                    "-c",
+                    child_code,
+                    str(root),
+                    str(SYNC_SOURCE),
+                    "write",
+                ],
+                cwd=ROOT,
+                env=child_environment,
+                text=True,
+                encoding="utf-8",
+                errors="strict",
+                capture_output=True,
+                check=False,
+                timeout=10,
+            )
+        try:
+            shared_read = json.loads(read_child.stdout)
+        except json.JSONDecodeError:
+            shared_read = {}
+        try:
+            shared_write = json.loads(write_child.stdout)
+        except json.JSONDecodeError:
+            shared_write = {}
+        if read_child.returncode != 0 or shared_read.get("status") != "PASS":
+            problems.append(
+                "cross-process shared reader was not admitted: "
+                f"rc={read_child.returncode}, stdout={read_child.stdout!r}, "
+                f"stderr={read_child.stderr!r}"
+            )
+        if write_child.returncode != 0 or shared_write.get("status") != "FAIL" or not any(
+            "active" in item for item in shared_write.get("problems", [])
+        ):
+            problems.append(
+                "cross-process writer was admitted during a shared runtime lock: "
+                f"rc={write_child.returncode}, stdout={write_child.stdout!r}, "
+                f"stderr={write_child.stderr!r}"
+            )
+        cases += 1
+
+    with (
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-launcher-") as directory,
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-cache-") as cache_directory,
+    ):
+        root = Path(directory).resolve()
+        cache_root = Path(cache_directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root, synchronized=True)
+        before = snapshots(root)
+        outer = load_module(OUTER_SOURCE, "protected_healthcheck_outer_fixture")
+        inner = load_module(INNER_SOURCE, "protected_healthcheck_inner_fixture")
+        outer.ROOT = root
+        outer.CANONICAL_HEALTHCHECK = root / EXPECTED_PROJECTIONS[1][1]
+        outer.EFFECTIVE_PROTECTED_HEALTHCHECK = root / EXPECTED_PROJECTIONS[3][1]
+        outer.load_runtime_sync = lambda: module
+        inner.ROOT = root
+        inner.load_runtime_sync = lambda: module
+        events: list[str] = []
+        runner_observation: dict[str, object] = {}
+
+        class FakeHealthcheck:
+            @staticmethod
+            def configure_output_streams() -> None:
+                events.append("configure")
+
+            @staticmethod
+            def main() -> int:
+                events.append("main")
+                blocked = module.synchronize(root, write=True)
+                if blocked["status"] != "FAIL" or not any(
+                    "active" in item for item in blocked["problems"]
+                ):
+                    problems.append("outer launcher lock did not cover inner execution")
+                return 37
+
+        inner.load_effective_runner = lambda: FakeHealthcheck
+
+        def fake_runner(
+            command: list[str],
+            *,
+            cwd: Path,
+            env: dict[str, str],
+            shell: bool,
+            check: bool,
+        ) -> subprocess.CompletedProcess[object]:
+            runner_observation.update(
+                {
+                    "command": command,
+                    "cwd": cwd,
+                    "env": env,
+                    "shell": shell,
+                    "check": check,
+                }
+            )
+            return subprocess.CompletedProcess(command, inner.main())
+
+        result = outer.run_effective(
+            ["--mode", "quick"],
+            temp_root=cache_root,
+            nonce="launcher-fixture",
+            runner=fake_runner,
+        )
+        expected_command = [
+            sys.executable,
+            "-E",
+            "-X",
+            "utf8",
+            "-B",
+            str(outer.EFFECTIVE_PROTECTED_HEALTHCHECK.resolve()),
+            "--mode",
+            "quick",
+        ]
+        if result != 37 or runner_observation.get("command") != expected_command:
+            problems.append("outer-to-inner launcher did not preserve child result and argv")
+        if runner_observation.get("cwd") != root or events != ["configure", "main"]:
+            problems.append("outer-to-inner launcher ordering or working directory drifted")
+        if snapshots(root) != before or os.path.lexists(module._transaction_directory(root)):
+            problems.append("outer-to-inner launcher fixture changed repository state")
+        if list(cache_root.iterdir()):
+            problems.append("outer-to-inner launcher fixture retained its cache claim")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-inner-session-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root, synchronized=True)
+        before = snapshots(root)
+        inner = load_module(INNER_SOURCE, "protected_healthcheck_inner_session_fixture")
+        inner.ROOT = root
+        inner.load_runtime_sync = lambda: module
+        events: list[str] = []
+        writer_result: dict[str, object] = {}
+        child_code = (
+            "import importlib.machinery,importlib.util,json,sys\n"
+            "from pathlib import Path\n"
+            "loader=importlib.machinery.SourceFileLoader('inner_session_writer',sys.argv[2])\n"
+            "spec=importlib.util.spec_from_loader(loader.name,loader)\n"
+            "mod=importlib.util.module_from_spec(spec);loader.exec_module(mod)\n"
+            "print(json.dumps(mod.synchronize(Path(sys.argv[1]).resolve(),write=True)))\n"
+        )
+
+        class FakeInnerHealthcheck:
+            @staticmethod
+            def configure_output_streams() -> None:
+                events.append("configure")
+
+            @staticmethod
+            def main() -> int:
+                events.append("main")
+                child = subprocess.run(
+                    [
+                        sys.executable,
+                        "-X",
+                        "utf8",
+                        "-B",
+                        "-c",
+                        child_code,
+                        str(root),
+                        str(SYNC_SOURCE),
+                    ],
+                    cwd=ROOT,
+                    env={
+                        **os.environ,
+                        "PYTHONUTF8": "1",
+                        "PYTHONIOENCODING": "utf-8",
+                    },
+                    text=True,
+                    encoding="utf-8",
+                    errors="strict",
+                    capture_output=True,
+                    check=False,
+                    timeout=10,
+                )
+                try:
+                    writer_result.update(json.loads(child.stdout))
+                except json.JSONDecodeError:
+                    writer_result["decode_error"] = child.stdout
+                writer_result["returncode"] = child.returncode
+                return 0
+
+        inner.load_effective_runner = lambda: FakeInnerHealthcheck
+        result = inner.main()
+        if result != 0 or events != ["configure", "main"]:
+            problems.append("standalone effective runner session did not execute normally")
+        if writer_result.get("returncode") != 0 or writer_result.get("status") != "FAIL" or not any(
+            "active" in item for item in writer_result.get("problems", [])
+        ):
+            problems.append("standalone effective runner did not retain its shared lock")
+        if snapshots(root) != before or os.path.lexists(module._transaction_directory(root)):
+            problems.append("standalone effective runner lock fixture changed repository state")
+        released = module.synchronize(root, write=True)
+        if released.get("status") != "PASS" or released.get("changed_targets"):
+            problems.append("standalone effective runner did not release its shared lock")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-recovery-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        rows, row_problems = module._projection_rows(root, EXPECTED_PROJECTIONS)
+        if row_problems:
+            problems.append("recovery fixture could not inspect every projection")
+        transaction, payload = module._prepare_transaction(root, rows)
+        payload["state"] = "writing"
+        module._write_journal(transaction, payload)
+        original_targets = snapshots(root)
+        first_target = root / EXPECTED_PROJECTIONS[0][1]
+        first_target.write_text("VALUE = 'crash-partial'\n", encoding="utf-8", newline="")
+        try:
+            module.assert_runtime_ready(root)
+        except RuntimeError:
+            pass
+        else:
+            problems.append("pending interrupted transaction did not block runtime readiness")
+        pending_before = snapshots(root)
+        recovered = module.synchronize(root, write=True)
+        if recovered["status"] != "FAIL" or not any(
+            "cannot be authenticated" in item for item in recovered["problems"]
+        ):
+            problems.append("preexisting transaction was not conservatively blocked")
+        if recovered["restored_targets"] or snapshots(root) != pending_before:
+            problems.append("preexisting transaction changed protected targets")
+        trusted_rollback = module._restore_active_transaction(
+            root,
+            rows,
+            transaction,
+            payload,
+        )
+        if trusted_rollback["status"] != "PASS":
+            problems.append("live in-memory rollback fixture did not restore targets")
+        if set(trusted_rollback["restored_targets"]) != {
+            target for _, target in EXPECTED_PROJECTIONS
+        }:
+            problems.append("live in-memory rollback did not report every restored target")
+        if snapshots(root) != original_targets or transaction.exists():
+            problems.append("live in-memory rollback did not restore the original target set")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-untrusted-transaction-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        rows, row_problems = module._projection_rows(root, EXPECTED_PROJECTIONS)
+        if row_problems:
+            problems.append("untrusted transaction fixture could not inspect every projection")
+        transaction, payload = module._prepare_transaction(root, rows)
+        payload["state"] = "preparing"
+        module._write_journal(transaction, payload)
+        (transaction / "backup-0.py").write_bytes(b"this is not valid Python\n")
+        (transaction / f"backup-{len(EXPECTED_PROJECTIONS) - 1}.py").unlink()
+        before = snapshots(root)
+        rejected = module.synchronize(root, write=True)
+        if rejected["status"] != "FAIL" or not any(
+            "cannot be authenticated" in item for item in rejected["problems"]
+        ):
+            problems.append("untrusted incomplete transaction was not rejected")
+        if rejected["restored_targets"] or snapshots(root) != before:
+            problems.append("untrusted incomplete transaction changed protected targets")
+        if not transaction.exists():
+            problems.append("untrusted incomplete transaction evidence was discarded")
+        cleanup_problems = module._cleanup_transaction(transaction, payload)
+        if cleanup_problems:
+            problems.append(
+                "untrusted incomplete transaction cleanup failed: "
+                + "; ".join(cleanup_problems)
+            )
+        if snapshots(root) != before or transaction.exists():
+            problems.append("untrusted transaction fixture cleanup changed protected targets")
+        cases += 1
+
+    with (
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-truncated-journal-") as directory,
+        tempfile.TemporaryDirectory(prefix="healthcheck-sync-pending-temp-") as alternate_temp,
+    ):
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        rows, row_problems = module._projection_rows(root, EXPECTED_PROJECTIONS)
+        if row_problems:
+            problems.append("truncated journal fixture could not inspect every projection")
+        transaction, payload = module._prepare_transaction(root, rows)
+        module._journal_path(transaction).write_bytes(b'{"schema_version":')
+        before = snapshots(root)
+        read_result = module.synchronize(root, write=False)
+        child_code = (
+            "import importlib.machinery,importlib.util,json,sys\n"
+            "from pathlib import Path\n"
+            "loader=importlib.machinery.SourceFileLoader('pending_sync',sys.argv[2])\n"
+            "spec=importlib.util.spec_from_loader(loader.name,loader)\n"
+            "mod=importlib.util.module_from_spec(spec);loader.exec_module(mod)\n"
+            "print(json.dumps(mod.synchronize(Path(sys.argv[1]).resolve(),write=True)))\n"
+        )
+        child_environment = {
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+        }
+        if os.name == "nt":
+            child_environment.update(
+                {
+                    "TMPDIR": alternate_temp,
+                    "TEMP": alternate_temp,
+                    "TMP": alternate_temp,
+                    "USERPROFILE": str(Path(alternate_temp) / "forged-profile"),
+                    "LOCALAPPDATA": str(Path(alternate_temp) / "forged-local-app-data"),
+                }
+            )
+        child = subprocess.run(
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                "-B",
+                "-c",
+                child_code,
+                str(root),
+                str(SYNC_SOURCE),
+            ],
+            cwd=ROOT,
+            env=child_environment,
+            text=True,
+            encoding="utf-8",
+            errors="strict",
+            capture_output=True,
+            check=False,
+            timeout=10,
+        )
+        try:
+            write_result = json.loads(child.stdout)
+        except json.JSONDecodeError:
+            write_result = {}
+        if read_result.get("status") != "FAIL" or read_result.get("problems") != [
+            "protected healthcheck synchronization recovery is pending"
+        ]:
+            problems.append("truncated journal was not rejected by read-only check")
+        if write_result.get("status") != "FAIL" or not any(
+            "cannot be authenticated" in item for item in write_result.get("problems", [])
+        ):
+            problems.append(
+                "truncated journal was not rejected across TEMP/TMP environments: "
+                f"rc={child.returncode}, stdout={child.stdout!r}, stderr={child.stderr!r}"
+            )
+        for result in (read_result, write_result):
+            if any(result.get(field) for field in (
+                "changed_targets",
+                "restored_targets",
+                "damaged_targets",
+            )):
+                problems.append("truncated journal rejection reported target changes")
+        if snapshots(root) != before or not transaction.exists():
+            problems.append("truncated journal rejection changed targets or discarded evidence")
+        cleanup_problems = module._cleanup_transaction(transaction, payload)
+        if cleanup_problems or transaction.exists():
+            problems.append(
+                "truncated journal fixture cleanup failed"
+                + (": " + "; ".join(cleanup_problems) if cleanup_problems else "")
+            )
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-legacy-state-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root, synchronized=True)
+        before = snapshots(root)
+        legacy = module._legacy_transaction_directory(root)
+        legacy.mkdir(mode=0o700)
+        module._journal_path(legacy).write_bytes(b'{"legacy":true}\n')
+        read_result = module.synchronize(root, write=False)
+        write_result = module.synchronize(root, write=True)
+        if read_result.get("status") != "FAIL" or read_result.get("problems") != [
+            "protected healthcheck synchronization recovery is pending"
+        ]:
+            problems.append("legacy transaction was not rejected by read-only check")
+        if write_result.get("status") != "FAIL" or not any(
+            "cannot be authenticated" in item for item in write_result.get("problems", [])
+        ):
+            problems.append("legacy transaction was not rejected by explicit write")
+        for result in (read_result, write_result):
+            if any(result.get(field) for field in (
+                "changed_targets",
+                "restored_targets",
+                "damaged_targets",
+            )):
+                problems.append("legacy transaction rejection reported target changes")
+        if snapshots(root) != before or not legacy.exists():
+            problems.append("legacy transaction rejection changed targets or discarded state")
+        module._journal_path(legacy).unlink()
+        legacy.rmdir()
+        if legacy.exists() or module._transaction_directory(root).exists():
+            problems.append("legacy transaction fixture cleanup left runtime state")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-prepare-failure-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        before = snapshots(root)
+        transaction = module._transaction_directory(root)
+        original_logical_source = module._logical_source
+
+        def fail_backup_validation(path: Path, module_name: str) -> tuple[bytes, str]:
+            if path.name == "backup-0.py":
+                raise SyntaxError("synthetic backup validation failure")
+            return original_logical_source(path, module_name)
+
+        module._logical_source = fail_backup_validation
+        try:
+            result = module.synchronize(root, write=True)
+        finally:
+            module._logical_source = original_logical_source
+        if result.get("status") != "FAIL" or not any(
+            "runtime projection write failed" in item for item in result.get("problems", [])
+        ):
+            problems.append("transaction preparation failure was not reported")
+        if any(result.get(field) for field in (
+            "changed_targets",
+            "restored_targets",
+            "damaged_targets",
+        )):
+            problems.append("transaction preparation failure reported target changes")
+        if any("manual recovery" in item for item in result.get("problems", [])):
+            problems.append("clean transaction preparation failure requested manual recovery")
+        tombstones = list(transaction.parent.glob(transaction.name + ".complete-*"))
+        if snapshots(root) != before or transaction.exists() or tombstones:
+            problems.append("transaction preparation failure left state or changed targets")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-hard-exit-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        child_code = (
+            "import hashlib,importlib.machinery,importlib.util,os,sys\n"
+            "from pathlib import Path\n"
+            "loader=importlib.machinery.SourceFileLoader('hard_exit_sync',sys.argv[2])\n"
+            "spec=importlib.util.spec_from_loader(loader.name,loader)\n"
+            "mod=importlib.util.module_from_spec(spec);loader.exec_module(mod)\n"
+            "root=Path(sys.argv[1]).resolve()\n"
+            "mod.EXPECTED_PREVIOUS_SHA256={target:frozenset({hashlib.sha256((root/target).read_bytes()).hexdigest()}) for _source,target in mod.PROJECTIONS}\n"
+            "original=mod._replace_staged\n"
+            "def exit_after_first_replace(temporary,target):\n"
+            " original(temporary,target)\n"
+            " os._exit(91)\n"
+            "mod._replace_staged=exit_after_first_replace\n"
+            "mod.synchronize(root,write=True)\n"
+            "os._exit(92)\n"
+        )
+        child = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", "-c", child_code, str(root), str(SYNC_SOURCE)],
+            cwd=ROOT,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+            capture_output=True,
+            check=False,
+        )
+        if child.returncode != 91:
+            problems.append(f"hard-exit fixture returned {child.returncode}, expected 91")
+        transaction = module._transaction_directory(root)
+        try:
+            journal = json.loads((transaction / "journal.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            journal = {}
+        if journal.get("state") != "writing":
+            problems.append("real hard-exit did not retain a writing journal")
+        pending_before = snapshots(root)
+        pending_check = module.synchronize(root, write=False)
+        if pending_check.get("status") != "FAIL" or pending_check.get("problems") != [
+            "protected healthcheck synchronization recovery is pending"
+        ]:
+            problems.append("pending hard-exit recovery was not rejected by read-only check")
+        if snapshots(root) != pending_before or not transaction.exists():
+            problems.append("read-only check changed or cleaned pending recovery state")
+        recovered = module.synchronize(root, write=True)
+        if recovered["status"] != "FAIL" or not any(
+            "cannot be authenticated" in item for item in recovered["problems"]
+        ):
+            problems.append("hard-exit transaction was not conservatively blocked")
+        if recovered["restored_targets"] or snapshots(root) != pending_before:
+            problems.append("hard-exit recovery attempt changed protected targets")
+        if not transaction.exists():
+            problems.append("hard-exit recovery evidence was discarded automatically")
+        cleanup_problems = module._cleanup_transaction(transaction, journal)
+        if cleanup_problems:
+            problems.append(
+                "hard-exit fixture cleanup failed: " + "; ".join(cleanup_problems)
+            )
+        expected_files = {
+            relative
+            for pair in EXPECTED_PROJECTIONS
+            for relative in pair
+        }
+        observed_files = {
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+        if observed_files != expected_files:
+            problems.append(
+                "hard-exit recovery left unexpected repository files: "
+                f"{sorted(observed_files - expected_files)}"
+            )
+        cases += 1
+
+    abbreviated = subprocess.run(
+        [sys.executable, str(SYNC_SOURCE), "--w"],
+        cwd=ROOT,
+        text=True,
+        encoding="utf-8",
+        errors="strict",
+        capture_output=True,
+        check=False,
+        env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+    )
+    if abbreviated.returncode != 2 or "unrecognized arguments" not in abbreviated.stderr:
+        problems.append("abbreviated write option was accepted")
+    cases += 1
+
+    return {
+        "cases": cases,
+        "problems": problems,
+        "status": "PASS" if not problems else "FAIL",
+    }
+
+
+def main() -> int:
+    result = run_selftest()
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0 if result["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

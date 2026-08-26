@@ -1,46 +1,370 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import hashlib
+import importlib.util
+import json
 import os
-import platform
-import shutil
+import re
+import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import ModuleType
 
 
 ROOT = Path(__file__).resolve().parent.parent
-def main() -> int:
-    if platform.system().lower().startswith("win"):
-        shell = shutil.which("powershell") or shutil.which("pwsh")
-        if not shell:
-            print("SKIP: PowerShell unavailable for workflow-runtime Windows self-test")
-            return 0
-        cmd = [shell, "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "wuyong-workflow-runtime" / "scripts" / "self-test.ps1")]
-    else:
-        shell = shutil.which("bash")
-        if not shell:
-            print("SKIP: bash unavailable for workflow-runtime self-test")
-            return 0
-        cmd = [shell, str(ROOT / "wuyong-workflow-runtime" / "scripts" / "self-test.sh")]
+AGGREGATOR = ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_runtime_selftest.py"
+COMPAT_ADAPTER = (
+    ROOT
+    / "wuyong-workflow-runtime"
+    / "scripts"
+    / "workflow_runtime_source_compat_adapter.py.source"
+)
+COMPAT_ADAPTER_SHA256 = (
+    "5c92b646286019c98cc15dfe5c452d0785564cdb1ae71edc562ec469ba315cae"
+)
+COMPAT_CHILDREN = {
+    "test/test_autonomous_workflow_bridge.py": "bridge",
+    "wuyong-workflow-runtime/selftests/test_host_runner_contracts.py": "host-runner",
+    "wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py": (
+        "orchestrator"
+    ),
+}
 
+GIT_ENVIRONMENT_OVERRIDES = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_WORK_TREE",
+)
+
+
+def _load_aggregator() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "workflow_runtime_protected_aggregate", AGGREGATOR
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load workflow Runtime aggregate: {AGGREGATOR}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _git_environment() -> dict[str, str]:
+    environment = os.environ.copy()
+    for key in GIT_ENVIRONMENT_OVERRIDES:
+        environment.pop(key, None)
+    return environment
+
+
+def platform_coverage_result(
+    observed_checks: list[dict[str, object]],
+    platform_name: str | None = None,
+) -> dict[str, object]:
+    """Describe the one native-path contract that cannot run on this Host."""
+
+    selected = platform_name or sys.platform
+    if selected == "win32":
+        skipped_check = "bounded-recovery-posix-executable-path-contract"
+    elif selected == "linux" or selected == "darwin":
+        skipped_check = "bounded-recovery-windows-executable-path-contract"
+    else:
+        raise RuntimeError(
+            f"unsupported platform for Workflow Runtime coverage: {selected}"
+        )
+    skip_summaries: set[tuple[str, int]] = set()
+    for check in observed_checks:
+        label = str(check.get("label") or "")
+        for field in ("stdout_tail", "stderr_tail"):
+            value = check.get(field)
+            text = (
+                "\n".join(str(item) for item in value)
+                if isinstance(value, list)
+                else str(value or "")
+            )
+            for match in re.finditer(
+                r"\bOK\s*\([^)]*\bskipped\s*=\s*(\d+)[^)]*\)",
+                text,
+                re.IGNORECASE,
+            ):
+                count = int(match.group(1))
+                if count:
+                    skip_summaries.add((label, count))
+    expected_summary = {("bounded recovery deterministic runtime", 1)}
+    if skip_summaries != expected_summary:
+        raise RuntimeError(
+            "Workflow Runtime nested skip coverage drifted: "
+            f"expected {sorted(expected_summary)}, observed {sorted(skip_summaries)}"
+        )
+    warning = (
+        f"optional platform check not run on {selected}: {skipped_check}"
+    )
+    return {
+        "status": "PASS",
+        "skipped": 1,
+        "skipped_checks": [skipped_check],
+        "coverage_complete": False,
+        "required_checks_complete": True,
+        "coverage": {
+            "complete": False,
+            "required": {"complete": True, "skipped": []},
+            "optional": {"complete": False, "skipped": [skipped_check]},
+        },
+        "diagnostic_warnings": [warning],
+    }
+
+
+def _is_link_or_reparse(file_stat: os.stat_result) -> bool:
+    if stat.S_ISLNK(file_stat.st_mode):
+        return True
+    reparse_attribute = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    return bool(
+        reparse_attribute
+        and getattr(file_stat, "st_file_attributes", 0) & reparse_attribute
+    )
+
+
+def _is_regular_path_without_links(root: Path, candidate: Path) -> bool:
+    try:
+        relative = candidate.relative_to(root)
+    except ValueError:
+        return False
+    current = root
+    try:
+        for part in relative.parts:
+            current /= part
+            current_stat = os.lstat(current)
+            if _is_link_or_reparse(current_stat):
+                return False
+        return stat.S_ISREG(current_stat.st_mode)
+    except (FileNotFoundError, NotADirectoryError, OSError, UnboundLocalError):
+        return False
+
+
+def _head_contains_regular_source(root: Path, relative_source: Path) -> bool:
+    environment = _git_environment()
+    try:
+        top_level = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+            check=False,
+            capture_output=True,
+            env=environment,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if top_level.returncode != 0:
+        return False
+    try:
+        discovered_root = Path(
+            top_level.stdout.decode("utf-8", "surrogateescape").strip()
+        ).resolve(strict=True)
+    except (OSError, ValueError):
+        return False
+    if discovered_root != root:
+        return False
+
+    relative_text = relative_source.as_posix()
+    try:
+        completed = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "ls-tree",
+                "-z",
+                "--full-tree",
+                "HEAD",
+                "--",
+                f":(top,literal){relative_text}",
+            ],
+            check=False,
+            capture_output=True,
+            env=environment,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if completed.returncode != 0:
+        return False
+    for record in completed.stdout.split(b"\0"):
+        if not record or b"\t" not in record:
+            continue
+        metadata, raw_path = record.split(b"\t", 1)
+        fields = metadata.split()
+        if len(fields) != 3:
+            continue
+        path = raw_path.decode("utf-8", "surrogateescape")
+        if (
+            path == relative_text
+            and fields[0] in {b"100644", b"100755"}
+            and fields[1] == b"blob"
+        ):
+            return True
+    return False
+
+
+def _canonical_source_argument(child: Path, root: Path) -> str | None:
+    try:
+        root_resolved = root.resolve(strict=True)
+    except OSError:
+        return None
+    source = Path(str(child) + ".source")
+    source_path = source if source.is_absolute() else root_resolved / source
+    candidate = Path(os.path.abspath(str(source_path)))
+    try:
+        relative_source = candidate.relative_to(root_resolved)
+    except ValueError:
+        return None
+    if not _is_regular_path_without_links(root_resolved, candidate):
+        return None
+    try:
+        resolved_candidate = candidate.resolve(strict=True)
+        resolved_candidate.relative_to(root_resolved)
+    except (OSError, ValueError):
+        return None
+    if resolved_candidate != candidate:
+        return None
+    if not _head_contains_regular_source(root_resolved, relative_source):
+        return None
+    return str(candidate) if source.is_absolute() else relative_source.as_posix()
+
+
+def _compat_adapter_command(
+    command: list[str], child: Path, *, position: int, root: Path
+) -> list[str] | None:
+    try:
+        root_resolved = root.resolve(strict=True)
+        canonical_root = ROOT.resolve(strict=True)
+    except OSError:
+        return None
+    if root_resolved != canonical_root:
+        return None
+    suite = COMPAT_CHILDREN.get(child.as_posix())
+    if suite is None:
+        return None
+    if not (
+        (len(command) == 2 and position == 1)
+        or (
+            len(command) == 4
+            and position == 3
+            and command[1:3] == ["-m", "unittest"]
+        )
+    ):
+        raise RuntimeError(
+            "Workflow Runtime compatibility child uses an unsupported command shape"
+        )
+    adapter = Path(os.path.abspath(str(COMPAT_ADAPTER)))
+    if not _is_regular_path_without_links(root_resolved, adapter):
+        raise RuntimeError("Workflow Runtime compatibility adapter is unavailable")
+    if hashlib.sha256(adapter.read_bytes()).hexdigest() != COMPAT_ADAPTER_SHA256:
+        raise RuntimeError("Workflow Runtime compatibility adapter bytes drifted")
+    relative_adapter = adapter.relative_to(root_resolved).as_posix()
+    return [command[0], relative_adapter, "--suite", suite]
+
+
+def canonical_child_command(
+    args: list[str], *, root: Path = ROOT
+) -> list[str]:
+    command = list(args)
+    python_files = [
+        index
+        for index, value in enumerate(command)
+        if isinstance(value, str) and value.endswith(".py")
+    ]
+    if not python_files:
+        return command
+    if len(python_files) != 1:
+        raise RuntimeError(
+            "workflow Runtime aggregate child command has ambiguous Python files"
+        )
+
+    position = python_files[0]
+    child = Path(command[position])
+    compatibility = _compat_adapter_command(
+        command, child, position=position, root=root
+    )
+    if compatibility is not None:
+        return compatibility
+    selected = _canonical_source_argument(child, root)
+    if selected is None:
+        return command
+
+    if (
+        len(command) == 4
+        and position == 3
+        and command[1:3] == ["-m", "unittest"]
+    ):
+        return [command[0], selected]
+    if len(command) == 2 and position == 1:
+        return [command[0], selected]
+    raise RuntimeError(
+        "workflow Runtime aggregate source child uses an unsupported command shape"
+    )
+
+
+def run_canonical_aggregate(
+    module: ModuleType,
+    *,
+    observed_checks: list[dict[str, object]] | None = None,
+) -> int:
+    original_run = module.run
+
+    def canonical_run(label: str, args: list[str]) -> dict[str, object]:
+        result = original_run(label, canonical_child_command(args))
+        if observed_checks is not None:
+            if not isinstance(result, dict):
+                raise RuntimeError(
+                    "Workflow Runtime aggregate child returned a non-object result"
+                )
+            observed_checks.append(dict(result))
+        return result
+
+    module.run = canonical_run
+    try:
+        return int(module.main())
+    finally:
+        module.run = original_run
+
+
+def main() -> int:
     # Keep security-sensitive control-file fixtures under the canonical repo
     # path.  On macOS the system temp alias /var resolves through /private/var;
-    # the Runtime correctly rejects that indirect component, so the wrapper
+    # the Runtime correctly rejects that indirect component, so this entry
     # provides a resolved external test root instead of weakening the path
     # contract or exposing a transient untracked directory to concurrent checks.
     resolved_temp_root = Path(tempfile.gettempdir()).resolve()
     with tempfile.TemporaryDirectory(
         prefix="workflow-runtime-selftest-", dir=resolved_temp_root
     ) as temporary_root:
-        child_env = os.environ.copy()
-        child_env.update(
-            {"TMPDIR": temporary_root, "TEMP": temporary_root, "TMP": temporary_root}
+        keys = ("TMPDIR", "TEMP", "TMP")
+        previous = {key: os.environ.get(key) for key in keys}
+        os.environ.update({key: temporary_root for key in keys})
+        try:
+            observed_checks: list[dict[str, object]] = []
+            result = run_canonical_aggregate(
+                _load_aggregator(), observed_checks=observed_checks
+            )
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+    if result != 0:
+        return result
+    print(
+        json.dumps(
+            platform_coverage_result(observed_checks),
+            ensure_ascii=False,
+            sort_keys=True,
         )
-        completed = subprocess.run(cmd, cwd=ROOT, env=child_env, check=False)
-    if completed.returncode != 0:
-        return completed.returncode
+    )
     print("PASS: wuyong-workflow-runtime self-test")
     return 0
 

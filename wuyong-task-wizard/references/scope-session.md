@@ -7,3 +7,4 @@
 - 只绑定派生验收而没有用户 Acceptance 因果链的修改归类为 `unrelated_change`。scope pressure 与 contraction review 只是零确认 advisory。
 - Session 只在用户验收有真实 PASS evidence、Verification 为 `pass` 且 Scope 无 blocker 时关闭。证据不足时转 verify；真实失败只允许在同一 Kernel 内按失败证据修复并重验。
 - closed Session 拒绝后续 update/audit；新发现只能 append 到 `follow_up_findings`，不能重开或扩大已完成任务。
+- `diagnose-session` 只读区分 `active|stale|closed|legacy|corrupt|foreign-task|same-task-resume`，不删除、重开或静默迁移；legacy 仅在后续显式 load 时升级，只有与当前仓库匹配且仍存活的 write lease 才阻断新任务。

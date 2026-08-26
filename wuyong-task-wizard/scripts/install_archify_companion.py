@@ -11,9 +11,10 @@ import re
 import shutil
 import stat
 import sys
+import time
 import uuid
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Callable
 
 
 WIZARD_ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +36,8 @@ WINDOWS_RESERVED_NAMES = {
     *(f"COM{number}" for number in range(1, 10)),
     *(f"LPT{number}" for number in range(1, 10)),
 }
+WINDOWS_DIRECTORY_RENAME_DELAYS = (0.05, 0.10, 0.20)
+WINDOWS_RETRYABLE_RENAME_ERRORS = {5, 32, 33}
 
 
 class InstallError(RuntimeError):
@@ -348,7 +351,16 @@ def _copy_manifest_tree(source: Path, destination: Path, manifest: dict[str, Any
                     remaining -= len(chunk)
                 if input_handle.read(1):
                     raise InstallError(f"Archify source grew during copy: {relative}")
-            shutil.copystat(source_path, destination_path, follow_symlinks=False)
+            if os.name == "nt":
+                # Git modes do not encode the Windows read-only attribute.
+                # Keep managed copies writable so rollback and later upgrades
+                # can remove them without inheriting source filter metadata.
+                os.chmod(destination_path, stat.S_IREAD | stat.S_IWRITE)
+            else:
+                os.chmod(
+                    destination_path,
+                    0o755 if expected[relative]["mode"] == "100755" else 0o644,
+                )
         verify_tree(destination, manifest)
     except BaseException:
         _remove_path(destination)
@@ -359,10 +371,169 @@ def _remove_path(path: Path) -> None:
     is_junction = getattr(path, "is_junction", None)
     if callable(is_junction) and is_junction():
         os.rmdir(path)
-    elif path.is_symlink() or path.is_file():
+    elif path.is_symlink():
         path.unlink(missing_ok=True)
+    elif path.is_file():
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError:
+            os.chmod(path, stat.S_IWRITE)
+            path.unlink(missing_ok=True)
     elif path.exists():
-        shutil.rmtree(path)
+        def remove_readonly(
+            function: Callable[[str], object],
+            current: str,
+            exc_info: tuple[type[BaseException], BaseException, object],
+        ) -> None:
+            exception = exc_info[1]
+            if not isinstance(exception, PermissionError):
+                raise exception
+            current_path = Path(current)
+            if _is_reparse_point(current_path) or current_path.is_symlink():
+                raise exception
+            os.chmod(current, stat.S_IWRITE)
+            function(current)
+
+        shutil.rmtree(path, onerror=remove_readonly)
+
+
+def _path_identity(path: Path) -> tuple[int, int, int, int]:
+    observed = path.lstat()
+    return (
+        int(observed.st_dev),
+        int(observed.st_ino),
+        int(observed.st_nlink),
+        int(observed.st_mode),
+    )
+
+
+def _direct_directory_identity(path: Path) -> tuple[int, int, int, int]:
+    if _is_reparse_point(path) or not path.is_dir():
+        raise InstallError(f"Archify managed directory is missing or indirect: {path}")
+    identity = _path_identity(path)
+    if not stat.S_ISDIR(identity[3]):
+        raise InstallError(f"Archify managed path is not a directory: {path}")
+    return identity
+
+
+def _rename_managed_directory(
+    source: Path,
+    destination: Path,
+    *,
+    expected_identity: tuple[int, int, int, int] | None = None,
+    rename_operation: Callable[[Path, Path], object] | None = None,
+    sleep_operation: Callable[[float], object] = time.sleep,
+) -> tuple[int, int, int, int]:
+    """Rename one verified directory with a narrow Windows filter-driver retry."""
+
+    if source.parent != destination.parent:
+        raise InstallError("Archify managed directory rename must stay within one parent")
+    identity = _direct_directory_identity(source)
+    if expected_identity is not None and identity != expected_identity:
+        raise InstallError("Archify managed directory identity changed after verification")
+    operation = rename_operation or (lambda current, target: current.rename(target))
+    attempts = len(WINDOWS_DIRECTORY_RENAME_DELAYS) + 1
+    for attempt in range(attempts):
+        if os.path.lexists(destination):
+            raise InstallError(f"Archify managed directory destination already exists: {destination}")
+        if _direct_directory_identity(source) != identity:
+            raise InstallError("Archify managed directory identity changed before rename")
+        try:
+            operation(source, destination)
+        except OSError as exc:
+            retryable = (
+                os.name == "nt"
+                and getattr(exc, "winerror", None)
+                in WINDOWS_RETRYABLE_RENAME_ERRORS
+            )
+            if not retryable or attempt >= len(WINDOWS_DIRECTORY_RENAME_DELAYS):
+                raise
+            if os.path.lexists(destination):
+                raise InstallError(
+                    "Archify managed directory destination appeared during rename retry"
+                ) from exc
+            if _direct_directory_identity(source) != identity:
+                raise InstallError(
+                    "Archify managed directory identity changed during rename retry"
+                ) from exc
+            sleep_operation(WINDOWS_DIRECTORY_RENAME_DELAYS[attempt])
+            continue
+        else:
+            break
+    return identity
+
+
+def _publish_manifest_without_overwrite(
+    source: Path,
+    destination: Path,
+    expected_bytes: bytes,
+) -> tuple[int, int, int, int]:
+    """Publish a staged regular manifest without replacing a concurrent occupant."""
+
+    if source.parent != destination.parent:
+        raise InstallError("Archify manifest publish must stay within one parent")
+    if _is_reparse_point(source) or not source.is_file():
+        raise InstallError("Archify staged manifest is missing or indirect")
+    source_identity = _path_identity(source)
+    if _read_regular_bytes(source) != expected_bytes:
+        raise InstallError("Archify staged manifest content changed before publish")
+    if os.path.lexists(destination):
+        raise InstallError(
+            f"Archify manifest destination already exists: {destination}"
+        )
+    try:
+        if os.name == "nt":
+            # Windows rename fails if the destination appears; unlike replace(), it
+            # cannot silently clobber a concurrent occupant.
+            source.rename(destination)
+        else:
+            # A same-directory hard link gives POSIX an atomic no-clobber create.
+            os.link(source, destination, follow_symlinks=False)
+            try:
+                source.unlink()
+            except BaseException:
+                try:
+                    destination_identity = _path_identity(destination)
+                    if (
+                        destination_identity[0] == source_identity[0]
+                        and destination_identity[1] == source_identity[1]
+                        and destination_identity[3] == source_identity[3]
+                    ):
+                        destination.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
+    except FileExistsError as exc:
+        raise InstallError(
+            f"Archify manifest destination appeared during publish: {destination}"
+        ) from exc
+    identity = _path_identity(destination)
+    if identity != source_identity:
+        raise InstallError("Archify manifest identity changed during publish")
+    if _is_reparse_point(destination) or not destination.is_file():
+        raise InstallError("published Archify manifest is not a direct regular file")
+    if _read_regular_bytes(destination) != expected_bytes:
+        raise InstallError("Archify manifest content changed during publish")
+    return identity
+
+
+def _assert_managed_directory_rename_result(
+    source: Path,
+    destination: Path,
+    identity: tuple[int, int, int, int],
+) -> None:
+    if os.path.lexists(source) or _direct_directory_identity(destination) != identity:
+        raise InstallError("Archify managed directory rename result is invalid")
+
+
+def _write_manifest_staging(path: Path, content: bytes) -> None:
+    with path.open("xb") as handle:
+        handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(path, stat.S_IREAD | stat.S_IWRITE if os.name == "nt" else 0o644)
+    if _read_regular_bytes(path) != content:
+        raise InstallError("Archify staged manifest content verification failed")
 
 
 def _install_companion_locked(
@@ -379,22 +550,58 @@ def _install_companion_locked(
     existing_destination = destination.exists() or destination.is_symlink()
     existing_is_link = _is_reparse_point(destination)
     existing_verified_copy = False
+    old_destination_identity: tuple[int, int, int, int] | None = None
+    old_manifest_identity: tuple[int, int, int, int] | None = None
+    old_manifest_bytes: bytes | None = None
     if existing_is_link and mode == "link":
         try:
             if destination.resolve() == source:
-                verify_tree(source, manifest)
+                current_link_identity = _path_identity(destination)
+                manifest_was_direct = (
+                    destination_manifest.is_file()
+                    and not _is_reparse_point(destination_manifest)
+                )
+                current_manifest_identity = (
+                    _path_identity(destination_manifest)
+                    if manifest_was_direct
+                    else None
+                )
                 current_bytes = (
                     _read_regular_bytes(destination_manifest)
-                    if destination_manifest.is_file() and not _is_reparse_point(destination_manifest)
-                    else b""
+                    if manifest_was_direct
+                    else None
                 )
-                if current_bytes != manifest_bytes:
-                    token = uuid.uuid4().hex
-                    temporary_manifest = companion_root / f".archify-manifest-{token}.json"
-                    temporary_manifest.write_bytes(manifest_bytes)
-                    temporary_manifest.replace(destination_manifest)
-                kind = "junction" if getattr(destination, "is_junction", lambda: False)() else "symlink"
-                return {"status": "current", "install_kind": kind, "path": str(destination), **identity}
+                verify_tree(source, manifest)
+                if (
+                    _path_identity(destination) != current_link_identity
+                    or destination.resolve() != source
+                ):
+                    raise InstallError(
+                        "existing Archify link identity changed during verification"
+                    )
+                if manifest_was_direct:
+                    if (
+                        not destination_manifest.is_file()
+                        or _is_reparse_point(destination_manifest)
+                        or _path_identity(destination_manifest)
+                        != current_manifest_identity
+                        or _read_regular_bytes(destination_manifest) != current_bytes
+                    ):
+                        raise InstallError(
+                            "existing Archify manifest changed during link verification"
+                        )
+                    if current_bytes == manifest_bytes:
+                        kind = (
+                            "junction"
+                            if getattr(destination, "is_junction", lambda: False)()
+                            else "symlink"
+                        )
+                        return {
+                            "status": "current",
+                            "install_kind": kind,
+                            "path": str(destination),
+                            **identity,
+                        }
         except OSError:
             pass
     if destination.is_dir() and not existing_is_link:
@@ -410,16 +617,42 @@ def _install_companion_locked(
         except (InstallError, OSError):
             pass
         try:
+            old_destination_identity = _direct_directory_identity(destination)
+            if _is_reparse_point(destination_manifest) or not destination_manifest.is_file():
+                raise InstallError("existing Archify companion manifest is missing or indirect")
+            old_manifest_identity = _path_identity(destination_manifest)
+            old_manifest_bytes = _read_regular_bytes(destination_manifest)
             installed_manifest = _load_manifest(destination_manifest)
             verify_tree(destination, installed_manifest)
+            if (
+                _direct_directory_identity(destination) != old_destination_identity
+                or _path_identity(destination_manifest) != old_manifest_identity
+                or _read_regular_bytes(destination_manifest) != old_manifest_bytes
+            ):
+                raise InstallError(
+                    "existing Archify companion changed during verification"
+                )
         except InstallError as exc:
             raise InstallError(
                 f"existing Archify companion is not a verified managed installation: {exc}"
             ) from exc
     elif existing_destination:
         try:
+            old_destination_identity = _path_identity(destination)
+            if _is_reparse_point(destination_manifest) or not destination_manifest.is_file():
+                raise InstallError("existing Archify companion manifest is missing or indirect")
+            old_manifest_identity = _path_identity(destination_manifest)
+            old_manifest_bytes = _read_regular_bytes(destination_manifest)
             installed_manifest = _load_manifest(destination_manifest)
             verify_tree(destination.resolve(), installed_manifest)
+            if (
+                _path_identity(destination) != old_destination_identity
+                or _path_identity(destination_manifest) != old_manifest_identity
+                or _read_regular_bytes(destination_manifest) != old_manifest_bytes
+            ):
+                raise InstallError(
+                    "existing Archify companion changed during verification"
+                )
         except (InstallError, OSError) as exc:
             raise InstallError(
                 f"existing Archify companion is not a verified managed installation: {exc}"
@@ -437,6 +670,8 @@ def _install_companion_locked(
     old_manifest = False
     new_destination = False
     new_manifest = False
+    new_destination_identity: tuple[int, int, int, int] | None = None
+    new_manifest_identity: tuple[int, int, int, int] | None = None
     committed = False
     try:
         if mode == "link":
@@ -457,20 +692,88 @@ def _install_companion_locked(
                 install_kind = "copy-fallback"
         else:
             _copy_manifest_tree(source, staging, manifest)
-        manifest_staging.write_bytes(manifest_bytes)
+        _write_manifest_staging(manifest_staging, manifest_bytes)
         if install_kind != "symlink":
             verify_tree(staging, manifest)
 
         if destination.exists() or destination.is_symlink():
-            destination.rename(backup)
-            old_destination = True
+            if old_destination_identity is None:
+                raise InstallError(
+                    "existing Archify companion has no verified identity"
+                )
+            if os.name == "nt" and destination.is_dir() and not existing_is_link:
+                renamed_identity = _rename_managed_directory(
+                    destination,
+                    backup,
+                    expected_identity=old_destination_identity,
+                )
+                old_destination = True
+                _assert_managed_directory_rename_result(
+                    destination,
+                    backup,
+                    renamed_identity,
+                )
+            else:
+                if _path_identity(destination) != old_destination_identity:
+                    raise InstallError(
+                        "existing Archify companion identity changed before backup"
+                    )
+                destination.rename(backup)
+                old_destination = True
         if destination_manifest.exists():
+            if (
+                old_manifest_identity is None
+                or old_manifest_bytes is None
+                or _is_reparse_point(destination_manifest)
+                or not destination_manifest.is_file()
+                or _path_identity(destination_manifest) != old_manifest_identity
+                or _read_regular_bytes(destination_manifest) != old_manifest_bytes
+            ):
+                raise InstallError(
+                    "existing Archify manifest changed after verification"
+                )
+            if os.name == "nt":
+                os.chmod(destination_manifest, stat.S_IREAD | stat.S_IWRITE)
+            if (
+                _path_identity(destination_manifest) != old_manifest_identity
+                or _read_regular_bytes(destination_manifest) != old_manifest_bytes
+            ):
+                raise InstallError(
+                    "existing Archify manifest changed before backup"
+                )
             destination_manifest.rename(manifest_backup)
             old_manifest = True
-        staging.rename(destination)
-        new_destination = True
-        manifest_staging.replace(destination_manifest)
+            if (
+                _path_identity(manifest_backup) != old_manifest_identity
+                or _read_regular_bytes(manifest_backup) != old_manifest_bytes
+            ):
+                raise InstallError("Archify old manifest identity changed during backup")
+        if os.name == "nt" and staging.is_dir() and not _is_reparse_point(staging):
+            renamed_identity = _rename_managed_directory(staging, destination)
+            new_destination = True
+            new_destination_identity = renamed_identity
+            _assert_managed_directory_rename_result(
+                staging,
+                destination,
+                renamed_identity,
+            )
+        else:
+            new_destination_identity = _path_identity(staging)
+            staging.rename(destination)
+            new_destination = True
+            if _path_identity(destination) != new_destination_identity:
+                raise InstallError("Archify new companion identity changed during publish")
+        new_manifest_identity = _publish_manifest_without_overwrite(
+            manifest_staging,
+            destination_manifest,
+            manifest_bytes,
+        )
         new_manifest = True
+        if (
+            _path_identity(destination_manifest) != new_manifest_identity
+            or _read_regular_bytes(destination_manifest) != manifest_bytes
+        ):
+            raise InstallError("Archify new manifest identity changed during publish")
         if install_kind == "symlink":
             if destination.resolve() != source:
                 raise InstallError("installed Archify symbolic link points to an unexpected source")
@@ -482,8 +785,28 @@ def _install_companion_locked(
         for old_path in (backup, manifest_backup):
             if old_path.exists() or old_path.is_symlink():
                 try:
+                    expected_old_identity = (
+                        old_destination_identity
+                        if old_path == backup
+                        else old_manifest_identity
+                    )
+                    if (
+                        expected_old_identity is None
+                        or _path_identity(old_path) != expected_old_identity
+                    ):
+                        raise InstallError(
+                            f"old backup identity changed before cleanup: {old_path}"
+                        )
+                    if (
+                        old_path == manifest_backup
+                        and old_manifest_bytes is not None
+                        and _read_regular_bytes(old_path) != old_manifest_bytes
+                    ):
+                        raise InstallError(
+                            "old manifest backup content changed before cleanup"
+                        )
                     _remove_path(old_path)
-                except OSError as exc:
+                except (InstallError, OSError) as exc:
                     cleanup_warnings.append(f"old backup retained at {old_path}: {exc}")
         response = {
             "status": "installed",
@@ -500,23 +823,89 @@ def _install_companion_locked(
         recovery_errors: list[str] = []
         try:
             if (destination.exists() or destination.is_symlink()) and new_destination:
+                if (
+                    new_destination_identity is None
+                    or _path_identity(destination) != new_destination_identity
+                ):
+                    raise InstallError(
+                        "new companion identity changed; refusing recovery removal"
+                    )
                 _remove_path(destination)
-        except OSError as recovery_exc:
+        except (InstallError, OSError) as recovery_exc:
             recovery_errors.append(f"new companion removal failed: {recovery_exc}")
         try:
             if destination_manifest.exists() and new_manifest:
+                if (
+                    new_manifest_identity is None
+                    or _path_identity(destination_manifest) != new_manifest_identity
+                    or _read_regular_bytes(destination_manifest) != manifest_bytes
+                ):
+                    raise InstallError(
+                        "new manifest identity changed; refusing recovery removal"
+                    )
                 _remove_path(destination_manifest)
-        except OSError as recovery_exc:
+        except (InstallError, OSError) as recovery_exc:
             recovery_errors.append(f"new manifest removal failed: {recovery_exc}")
+        old_destination_restored = not old_destination
         try:
-            if old_destination and backup.exists() and not destination.exists():
-                backup.rename(destination)
-        except OSError as recovery_exc:
+            if old_destination:
+                if not os.path.lexists(backup):
+                    raise InstallError("old companion backup is missing")
+                if os.path.lexists(destination):
+                    raise InstallError(
+                        "destination is occupied; old companion backup retained"
+                    )
+                if (
+                    old_destination_identity is None
+                    or _path_identity(backup) != old_destination_identity
+                ):
+                    raise InstallError(
+                        "old companion backup identity changed; refusing restore"
+                    )
+                if os.name == "nt" and backup.is_dir() and not _is_reparse_point(backup):
+                    renamed_identity = _rename_managed_directory(backup, destination)
+                    _assert_managed_directory_rename_result(
+                        backup,
+                        destination,
+                        renamed_identity,
+                    )
+                else:
+                    backup.rename(destination)
+                    if _path_identity(destination) != old_destination_identity:
+                        raise InstallError(
+                            "old companion identity changed during restore"
+                        )
+                old_destination_restored = True
+        except (InstallError, OSError) as recovery_exc:
             recovery_errors.append(f"old companion restore failed: {recovery_exc}")
         try:
-            if old_manifest and manifest_backup.exists() and not destination_manifest.exists():
+            if old_manifest:
+                if not old_destination_restored:
+                    raise InstallError(
+                        "old companion was not restored; manifest backup retained"
+                    )
+                if not os.path.lexists(manifest_backup):
+                    raise InstallError("old manifest backup is missing")
+                if os.path.lexists(destination_manifest):
+                    raise InstallError(
+                        "manifest destination is occupied; old manifest backup retained"
+                    )
+                if (
+                    old_manifest_identity is None
+                    or _path_identity(manifest_backup) != old_manifest_identity
+                    or old_manifest_bytes is None
+                    or _read_regular_bytes(manifest_backup) != old_manifest_bytes
+                ):
+                    raise InstallError(
+                        "old manifest backup identity changed; refusing restore"
+                    )
                 manifest_backup.rename(destination_manifest)
-        except OSError as recovery_exc:
+                if (
+                    _path_identity(destination_manifest) != old_manifest_identity
+                    or _read_regular_bytes(destination_manifest) != old_manifest_bytes
+                ):
+                    raise InstallError("old manifest identity changed during restore")
+        except (InstallError, OSError) as recovery_exc:
             recovery_errors.append(f"old manifest restore failed: {recovery_exc}")
         if recovery_errors:
             raise InstallError(

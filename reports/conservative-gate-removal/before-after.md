@@ -8,7 +8,7 @@ These counts use the curated gate audit for lifecycle groups and the active toke
 
 | Metric | Before | After |
 |---|---:|---:|
-| `needs_user_decision_paths` | 37 | 28 |
+| `needs_user_decision_paths` | 37 | 29 |
 | `hard_block_rules` | 66 | 26 |
 | `ordinary_local_actions_requiring_confirmation` | 34 | 0 |
 | `dirty_patch_gate_lines` | 207 | 0 |
@@ -22,7 +22,7 @@ These counts use the curated gate audit for lifecycle groups and the active toke
 
 | Metric | Before paths | After paths | Before occurrences | After occurrences |
 |---|---:|---:|---:|---:|
-| `needs_user_decision_paths` | 37 | 28 | 91 | 50 |
+| `needs_user_decision_paths` | 37 | 29 | 91 | 50 |
 | `hard_block_rules` | 6 | 4 | 29 | 5 |
 | `ordinary_local_actions_requiring_confirmation` | 8 | 1 | 19 | 2 |
 | `dirty_patch_gate_lines` | 17 | 0 | 384 | 0 |

@@ -8,6 +8,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -394,7 +395,59 @@ class RuntimeSchemaProjectionTests(unittest.TestCase):
             }
         )
         bounded_path = self.runtime / "bounded" / "loop-state.json"
-        loop.save_loop_state(bounded_path, loop.new_loop_state("loop-schema", "bounded recovery", policy), self.runtime)
+        recovery_contract = {
+            "admission_id": "admission-loop-schema",
+            "primary_goal": "bounded recovery",
+            "primary_output": "schema-bound recovery state",
+            "allowed_reads": ["src/**", "tests/**"],
+            "allowed_writes": ["src/**"],
+            "allowed_files": ["src/example.py"],
+            "no_touch": [".git/**"],
+            "max_change_budget": 10,
+            "implementation_root": str(self.project.resolve()),
+            "execution_cwd": str(self.project.resolve()),
+            "verification_command": [
+                str(Path(sys.executable).resolve()),
+                "-c",
+                "raise SystemExit(0)",
+            ],
+            "done_when": ["schema projection is valid"],
+            "stop_when": ["bounded recovery budget is exhausted"],
+            "evidence_required": ["schema validation output"],
+            "policy_decision": {
+                "decision": "allow",
+                "decision_id": "policy-loop-schema",
+                "allowed_actions": ["execute-work-unit", "bounded-recovery"],
+            },
+            "verifier_contract": {
+                "status": "pass",
+                "verifier_id": "verifier-loop-schema",
+            },
+            "test_oracle_contract": {
+                "status": "pass",
+                "oracle_id": "oracle-loop-schema",
+            },
+            "budget_envelope": loop.materialize_budget_envelope(
+                None, max_change_budget=10
+            ),
+        }
+        authority = loop._mint_managed_admission_authority(
+            recovery_contract,
+            wizard_decision_sha256="a" * 64,
+            policy_request_sha256="b" * 64,
+            policy_authorization_instruction_sha256="c" * 64,
+        )
+        admission_binding = loop.build_managed_admission_binding(
+            recovery_contract, authority
+        )
+        bounded_state = loop.new_loop_state(
+            "loop-schema",
+            "bounded recovery",
+            policy,
+            admission_binding=admission_binding,
+            managed_runtime=True,
+        )
+        loop.save_loop_state(bounded_path, bounded_state, self.runtime)
         bound = ORCH.bind_bounded_recovery_state(state_path, bounded_path, 0)
         self.assertEqual(bound["status"], "bounded_recovery_bound", bound)
         state = self.validate_state(state_path)

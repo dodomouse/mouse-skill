@@ -62,6 +62,8 @@ threshold_semantics: advisory-recovery-signals
 
 每轮记录 failure fingerprint、progress delta、artifact links 和 next action。`10/3/2` 仅触发“总结并在仍有新路径时继续 / 改变假设并深入检查 / 重新规划或收集新证据”，不再让普通本地可逆任务硬停。只有用户显式预算耗尽、未知的非幂等外部结果、production、payment、credential mutation 或不可逆外部操作才硬停。
 
+实际预算仅在 Managed admission 物化，恢复复用同一 envelope；Direct Execution 不物化预算。来源、耗尽状态和绑定时间见 [Bounded Recovery](references/autonomous-recovery-v2.md)。
+
 ## 完成权威与按需读取
 
 Workflow state、worker result、cache、loop stop 或 checkpoint 都不能替代 Verification Gate。完成仍需真实命令结果、Acceptance 与 Changed File 映射、Scope compliance 和必要的独立 Review。
@@ -72,6 +74,6 @@ Workflow state、worker result、cache、loop stop 或 checkpoint 都不能替�
 验证入口：
 
 ```bash
-python3 scripts/run_workflow_runtime_selftest.py
+python3 scripts/run_workflow_runtime_selftest.py.source
 python3 wuyong-workflow-runtime/scripts/workflow_runtime_selftest.py
 ```

@@ -12,12 +12,13 @@ from typing import Any
 from skill_capability_lib import ROOT, iter_capabilities, stable_json
 
 
-PUBLIC_SKILLS = {
+PUBLIC_INSTALLABLE_SKILLS = {
     "wuyong-task-wizard",
     "wuyong-task-resume",
     "wuyong-code-map",
     "wuyong-architecture",
     "wuyong-business-map",
+    "wuyong-business-knowledge",
     "wuyong-workflow-runtime",
 }
 LEGACY_CASES = {
@@ -169,8 +170,8 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
 
     capabilities = list(iter_capabilities(root))
     actual = {str(item.get("name") or "") for item, _, _ in capabilities}
-    if actual != PUBLIC_SKILLS:
-        problems.append(f"discoverable capability set mismatch: {sorted(actual)}")
+    if actual != PUBLIC_INSTALLABLE_SKILLS:
+        problems.append(f"public/installable capability set mismatch: {sorted(actual)}")
 
     for item, cap_path, capability in capabilities:
         name = str(item.get("name") or "")

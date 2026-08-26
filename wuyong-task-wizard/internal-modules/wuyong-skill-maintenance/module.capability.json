@@ -91,7 +91,7 @@
     ],
     "covered_by": [
       "scripts/wuyong_skill_versions.py verify",
-      "scripts/validate_skill_capabilities.py",
+      "scripts/validate_skill_capabilities_source_adapter.py.source",
       "scripts/build_internal_module_registry.py --check",
       "test/test_check_version_skill.py"
     ],

@@ -145,6 +145,156 @@ def main() -> int:
     if trusted_payment["decision"] != "allow":
         problems.append("a payment explicitly requested by the current user must not require a second confirmation")
 
+    readonly_requests = (
+        ("rg string", {"category": "shell", "action": "execute_command", "command": "rg production README.md"}),
+        (
+            "rg argv",
+            {
+                "category": "shell",
+                "action": "execute_command",
+                "command": "rg production README.md",
+                "parameters": {"argv": ["rg", "production", "README.md"]},
+            },
+        ),
+        ("python literal string", {"category": "shell", "action": "execute_command", "command": "python -c \"print('production')\""}),
+        (
+            "python literal argv",
+            {
+                "category": "shell",
+                "action": "execute_command",
+                "command": "python -c print('production')",
+                "parameters": {"argv": ["python", "-c", "print('production')"]},
+            },
+        ),
+        ("nested readonly", {"category": "shell", "action": "execute_command", "command": "bash -c 'rg production README.md'"}),
+        ("pytest selector", {"category": "shell", "action": "execute_command", "command": "pytest tests/test-production-deploy.py"}),
+        ("python pytest selector", {"category": "shell", "action": "execute_command", "command": "python -m pytest tests/test-production-deploy.py"}),
+        ("npm test selector", {"category": "shell", "action": "execute_command", "command": "npm test -- production-deploy"}),
+        ("ruff path", {"category": "shell", "action": "execute_command", "command": "ruff check docs/production-deploy.md"}),
+        ("literal output", {"category": "shell", "action": "execute_command", "command": "echo 'export credentials; deploy production'"}),
+    )
+    for label, request in readonly_requests:
+        result = evaluate_policy_decision(request)
+        if result["decision"] != "allow" or result.get("required_authorized_actions"):
+            problems.append(f"read-only discovery must not create a high-risk authorization: {label}")
+
+    for label, command in (
+        ("private key", "cat ~/.ssh/id_rsa"),
+        ("credential file", "cat credentials.json"),
+        ("dotenv", "Get-Content .env"),
+        ("cmd credential file", "type credentials.json"),
+        ("environment variable", "printenv API_TOKEN"),
+        ("shell variable", "echo $API_TOKEN"),
+        ("secret search path", "rg token ~/.config/secrets.txt"),
+    ):
+        sensitive_read = evaluate_policy_decision(
+            {"category": "shell", "action": "execute_command", "command": command}
+        )
+        if sensitive_read["decision"] != "block":
+            problems.append(f"credential material read/export must be blocked: {label}")
+
+    detected_requests = (
+        ("rg preprocessor", "rg --pre 'deploy production' pattern .", {"production"}),
+        ("find exec", "find . -exec deploy production ;", {"production"}),
+        ("nested launcher", "bash -c 'deploy production; purchase paid service'", {"production", "external_cost"}),
+        ("nested cmd", "cmd /c \"deploy production & purchase paid service\"", {"production", "external_cost"}),
+        ("nested pwsh", "pwsh -Command \"deploy production; purchase paid service\"", {"production", "external_cost"}),
+        ("mixed top level", "deploy production; purchase paid service", {"production", "external_cost"}),
+    )
+    for label, command, categories in detected_requests:
+        result = evaluate_policy_decision(
+            {"category": "shell", "action": "execute_command", "command": command}
+        )
+        actual_categories = {
+            item["category"] for item in result.get("required_authorized_actions", [])
+        }
+        if result["decision"] != "needs_user_decision" or actual_categories != categories:
+            problems.append(
+                f"high-risk command classification mismatch for {label}: "
+                f"decision={result['decision']} categories={sorted(actual_categories)}"
+            )
+
+    nested_argv_result = evaluate_policy_decision(
+        {
+            "category": "shell",
+            "action": "execute_command",
+            "command": "bash -c deploy production; purchase paid service",
+            "parameters": {
+                "argv": ["bash", "-c", "deploy production; purchase paid service"],
+            },
+        }
+    )
+    nested_argv_categories = {
+        item["category"]
+        for item in nested_argv_result.get("required_authorized_actions", [])
+    }
+    if nested_argv_result["decision"] != "needs_user_decision" or nested_argv_categories != {"production", "external_cost"}:
+        problems.append("argv launcher payload must retain every nested high-risk action")
+
+    for label, request, actions in (
+        (
+            "commit message",
+            {"category": "git", "action": "execute_command", "command": "git commit -m 'document export credentials and production deploy'"},
+            ("commit",),
+        ),
+        (
+            "push ref",
+            {"category": "git", "action": "execute_command", "command": "git push origin deploy-production"},
+            ("push",),
+        ),
+    ):
+        git_text_result = evaluate_trusted_policy_decision(
+            request,
+            authorization_context(*actions),
+        )
+        if git_text_result["decision"] != "allow" or git_text_result.get("required_authorized_actions"):
+            problems.append(f"Git message/ref text must not create external action risk: {label}")
+
+    mixed_request = {
+        "category": "shell",
+        "action": "execute_command",
+        "command": "deploy production; purchase paid service",
+    }
+    for actions in (("production",), ("external_cost",)):
+        result = evaluate_trusted_policy_decision(mixed_request, authorization_context(*actions))
+        if result["decision"] != "needs_user_decision" or len(result.get("missing_authorized_actions", [])) != 1:
+            problems.append(f"mixed high-risk command must require every authorization: {actions}")
+    mixed_allowed = evaluate_trusted_policy_decision(
+        mixed_request,
+        authorization_context("production", "external_cost"),
+    )
+    if mixed_allowed["decision"] != "allow" or mixed_allowed.get("missing_authorized_actions"):
+        problems.append("mixed high-risk command must allow only after every risk is authorized")
+
+    production_push = {
+        "category": "shell",
+        "action": "execute_command",
+        "command": "deploy production; git push origin main",
+    }
+    for actions in (("production",), ("push",)):
+        if evaluate_trusted_policy_decision(
+            production_push,
+            authorization_context(*actions),
+        )["decision"] == "allow":
+            problems.append(f"production plus push must not allow with one authorization: {actions}")
+    if evaluate_trusted_policy_decision(
+        production_push,
+        authorization_context("production", "push"),
+    )["decision"] != "allow":
+        problems.append("production plus push must allow after both exact authorizations")
+
+    credential_export = {
+        "category": "shell",
+        "action": "execute_command",
+        "command": "rm sandbox/file; export credentials",
+    }
+    credential_result = evaluate_trusted_policy_decision(
+        credential_export,
+        authorization_context("shell", "credential"),
+    )
+    if credential_result["decision"] != "block":
+        problems.append("credential export must remain blocked even after another risk changes the decision")
+
     ordinary_browser_actions = (
         ("right click", {"action_type": "computer_use.click", "parameters": {"mouse_button": "right"}}),
         ("context menu", {"action_type": "agent_browser.context_menu"}),

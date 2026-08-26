@@ -121,7 +121,7 @@
       "python3 test/test_project_context_snapshot.py"
     ],
     "covered_by": [
-      "python3 scripts/validate_skill_capabilities.py",
+      "python3 scripts/validate_skill_capabilities_source_adapter.py.source",
       "python3 scripts/run_routing_consistency_selftest.py"
     ],
     "required_files": [
