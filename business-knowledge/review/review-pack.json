@@ -1,0 +1,1127 @@
+{
+  "entries": [
+    {
+      "acceptance_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-DIR-TEST",
+          "condition": "验证直接执行适配器",
+          "expected_behavior": "每类结果都有稳定状态、退出信息和必要诊断记录。",
+          "normative": false,
+          "review_impact": "防止单一成功示例掩盖失败传播和诊断丢失。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-NIST-SSDF-1-1",
+            "BK-SRC-PYTHON-SUBPROCESS"
+          ],
+          "statement": "直接执行的验收覆盖正常完成、非零退出、命令不存在、超时、较大输出、标准错误和平台差异，并记录范围、结果与发现的问题。",
+          "verification_status": "verified"
+        }
+      ],
+      "authority_groups": {
+        "advisory": [
+          {
+            "authority": "industry_reference",
+            "claim_id": "BK-DIR-INDUSTRY",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "Python 官方文档把 run 作为常规子进程调用的推荐高层接口，并为复杂生命周期保留 Popen。",
+            "verification_status": "verified"
+          }
+        ],
+        "authoritative": [
+          {
+            "authority": "normative",
+            "claim_id": "BK-DIR-COMPAT",
+            "normative": true,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-POSIX-SHELL-2024",
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "Python 子进程参数、信号返回值和 shell 查找行为具有平台差异；Windows 与 POSIX 的参数转换和终止状态不可按同一细节解释。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-DEF",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "Python 的 subprocess.run 会启动指定命令、等待其结束并返回完成结果；这是直接执行的外部行为参照，不证明本项目一定使用该接口。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-EDGE",
+            "condition": "子进程持续产生大量标准输出或标准错误",
+            "expected_behavior": "消费或重定向输出，避免等待与管道互相阻塞。",
+            "normative": false,
+            "review_impact": "检查大量输出场景是否使用能够同时等待并消费输出的机制。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "若调用方把输出接到管道却不持续读取，子进程可能因缓冲区写满而阻塞。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-FAIL",
+            "condition": "命令达到调用方超时或进程创建延迟",
+            "expected_behavior": "区分超时、启动失败和完成失败，并保留可用诊断信息。",
+            "normative": false,
+            "review_impact": "超时不能被等同为命令从未开始，外部副作用仍需核对。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "超时会终止并等待子进程后抛出 TimeoutExpired，但某些平台上的进程创建阶段本身不能被立即中断。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-INVARIANT",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-RFC-9110"
+            ],
+            "statement": "对同一操作是否可以自动重试，取决于其预期副作用是否幂等或能否确认原操作从未生效；RFC 9110 的规则只直接约束 HTTP，但可提示本地执行审查未知结果。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-IO",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "subprocess.run 可接收输入与环境映射，并可分别捕获标准输出和标准错误；文本模式与字节模式的编码行为不同。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-MODEL",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "进程执行模型包含参数、标准输入、工作目录与环境，完成结果包含退出状态及可选的标准输出和标准错误。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-RULE",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-POSIX-SHELL-2024",
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "退出状态是命令完成语义的一部分；仅记录输出文本而忽略退出状态会丢失成功或失败信息。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "normative",
+            "claim_id": "BK-DIR-STANDARD",
+            "normative": true,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-POSIX-SHELL-2024"
+            ],
+            "statement": "在 POSIX shell 语境中，命令未找到和命令不可执行分别使用 127 与 126；这些值不能无条件套用于 Windows 原生进程。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-DIR-TEST",
+            "condition": "验证直接执行适配器",
+            "expected_behavior": "每类结果都有稳定状态、退出信息和必要诊断记录。",
+            "normative": false,
+            "review_impact": "防止单一成功示例掩盖失败传播和诊断丢失。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-NIST-SSDF-1-1",
+              "BK-SRC-PYTHON-SUBPROCESS"
+            ],
+            "statement": "直接执行的验收覆盖正常完成、非零退出、命令不存在、超时、较大输出、标准错误和平台差异，并记录范围、结果与发现的问题。",
+            "verification_status": "verified"
+          }
+        ]
+      },
+      "business_map_refs": [
+        "ENT-4c7e26c553bae68a"
+      ],
+      "business_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-DIR-RULE",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-POSIX-SHELL-2024",
+            "BK-SRC-PYTHON-SUBPROCESS"
+          ],
+          "statement": "退出状态是命令完成语义的一部分；仅记录输出文本而忽略退出状态会丢失成功或失败信息。",
+          "verification_status": "verified"
+        }
+      ],
+      "claim_refs": [
+        "BK-DIR-COMPAT",
+        "BK-DIR-DEF",
+        "BK-DIR-EDGE",
+        "BK-DIR-FAIL",
+        "BK-DIR-INDUSTRY",
+        "BK-DIR-INVARIANT",
+        "BK-DIR-IO",
+        "BK-DIR-MODEL",
+        "BK-DIR-RULE",
+        "BK-DIR-STANDARD",
+        "BK-DIR-TEST"
+      ],
+      "compatibility": [
+        {
+          "authority": "normative",
+          "claim_id": "BK-DIR-COMPAT",
+          "normative": true,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-POSIX-SHELL-2024",
+            "BK-SRC-PYTHON-SUBPROCESS"
+          ],
+          "statement": "Python 子进程参数、信号返回值和 shell 查找行为具有平台差异；Windows 与 POSIX 的参数转换和终止状态不可按同一细节解释。",
+          "verification_status": "verified"
+        }
+      ],
+      "conflicts": [],
+      "critical_gaps": [],
+      "edge_cases": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-DIR-EDGE",
+          "condition": "子进程持续产生大量标准输出或标准错误",
+          "expected_behavior": "消费或重定向输出，避免等待与管道互相阻塞。",
+          "normative": false,
+          "review_impact": "检查大量输出场景是否使用能够同时等待并消费输出的机制。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-PYTHON-SUBPROCESS"
+          ],
+          "statement": "若调用方把输出接到管道却不持续读取，子进程可能因缓冲区写满而阻塞。",
+          "verification_status": "verified"
+        }
+      ],
+      "entity": [
+        "ENT-4c7e26c553bae68a"
+      ],
+      "failure_modes": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-DIR-FAIL",
+          "condition": "命令达到调用方超时或进程创建延迟",
+          "expected_behavior": "区分超时、启动失败和完成失败，并保留可用诊断信息。",
+          "normative": false,
+          "review_impact": "超时不能被等同为命令从未开始，外部副作用仍需核对。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-PYTHON-SUBPROCESS"
+          ],
+          "statement": "超时会终止并等待子进程后抛出 TimeoutExpired，但某些平台上的进程创建阶段本身不能被立即中断。",
+          "verification_status": "verified"
+        }
+      ],
+      "invariants": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-DIR-INVARIANT",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-RFC-9110"
+          ],
+          "statement": "对同一操作是否可以自动重试，取决于其预期副作用是否幂等或能否确认原操作从未生效；RFC 9110 的规则只直接约束 HTTP，但可提示本地执行审查未知结果。",
+          "verification_status": "verified"
+        }
+      ],
+      "knowledge_level": "L3",
+      "readiness": {
+        "coverage_percent": 100,
+        "critical_gap_count": 0,
+        "knowledge_level": "L3",
+        "review_ready": true,
+        "target_level": "L2",
+        "unresolved_conflict_count": 0
+      },
+      "review_ready": true,
+      "source_refs": [
+        "BK-SRC-NIST-SSDF-1-1",
+        "BK-SRC-POSIX-SHELL-2024",
+        "BK-SRC-PYTHON-SUBPROCESS",
+        "BK-SRC-RFC-9110"
+      ],
+      "title": "Direct Execution",
+      "topic_id": "topic-mouse-skill-direct-execution"
+    },
+    {
+      "acceptance_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-WF-TEST",
+          "condition": "验收托管工作流的正常、异常与恢复路径",
+          "expected_behavior": "执行结果、终态和外部副作用在重放与重试后保持可解释。",
+          "normative": false,
+          "review_impact": "验证真实状态行为，而不只检查持久化文件格式。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-OWS-CTK-1-0-3",
+            "BK-SRC-TEMPORAL-ACTIVITY"
+          ],
+          "statement": "符合性场景覆盖输入、任务顺序、完成、失败、取消与输出；项目还需增加重复回调、未知结果、恢复和迟到写入测试。",
+          "verification_status": "verified"
+        }
+      ],
+      "authority_groups": {
+        "advisory": [
+          {
+            "authority": "industry_reference",
+            "claim_id": "BK-WF-INDUSTRY",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-TEMPORAL-WORKFLOW"
+            ],
+            "statement": "Temporal 通过持久化事件历史重放恢复工作流，并校验重新生成的命令是否与历史一致。",
+            "verification_status": "verified"
+          }
+        ],
+        "authoritative": [
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-COMPAT",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-CLOUDEVENTS-1-0-2",
+              "BK-SRC-OWS-DSL-1-0-3",
+              "BK-SRC-RFC-9457"
+            ],
+            "statement": "工作流可跨 HTTP、gRPC 等接口调用，事件和错误格式有各自版本及扩展规则；未知扩展字段的处理需要明确。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-DEF",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-OWS-DSL-1-0-3"
+            ],
+            "statement": "Open Workflow DSL 描述跨平台工作流定义与执行；Managed Workflow 是本项目自定义能力名，不能据此宣称实现该规范。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-EDGE",
+            "condition": "外部副作用成功后完成确认丢失",
+            "expected_behavior": "使用稳定幂等键并查询真实外部结果，避免重复副作用。",
+            "normative": false,
+            "review_impact": "本地完成记录不能替代外部系统去重或结果对账。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-TEMPORAL-ACTIVITY"
+            ],
+            "statement": "带重试的活动可能实际执行多次；即使工作流最终只记录一次完成，外部副作用也可能重复。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-FAIL",
+            "condition": "执行超时、通信中断或完成确认丢失",
+            "expected_behavior": "先核对外部结果，再按受限策略重试或进入待处理状态。",
+            "normative": false,
+            "review_impact": "区分可重试错误、永久错误和结果未知。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-OWS-DSL-1-0-3",
+              "BK-SRC-TEMPORAL-ACTIVITY"
+            ],
+            "statement": "超时、通信故障和未捕获错误需要明确失败传播；外部操作可能已经成功，但执行者在报告完成前失联。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-INVARIANT",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-CLOUDEVENTS-1-0-2"
+            ],
+            "statement": "CloudEvents 使用 source 与 id 的组合区分事件；重复传输可以保留原标识，使消费方能够识别重放。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-IO",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-OWS-DSL-1-0-3",
+              "BK-SRC-RFC-9457"
+            ],
+            "statement": "工作流适配器可用结构化输入输出和机器可读错误对象传递结果；RFC 9457 定义了 type、status、title、detail 与 instance 等错误字段。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-MODEL",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-OWS-DSL-1-0-3"
+            ],
+            "statement": "工作流由有序任务和显式状态组成，任务与工作流均可经历待执行、运行、等待、暂停、取消、失败和完成阶段。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-RULE",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-OWS-DSL-1-0-3"
+            ],
+            "statement": "任务默认按声明顺序执行；未捕获错误会使工作流失败，跳转范围和终止行为由工作流定义约束。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "normative",
+            "claim_id": "BK-WF-STANDARD",
+            "normative": true,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-OWS-DSL-1-0-3"
+            ],
+            "statement": "工作流输入、任务输入输出、上下文导出和最终输出可以经过结构校验与转换，校验失败形成明确错误。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-WF-TEST",
+            "condition": "验收托管工作流的正常、异常与恢复路径",
+            "expected_behavior": "执行结果、终态和外部副作用在重放与重试后保持可解释。",
+            "normative": false,
+            "review_impact": "验证真实状态行为，而不只检查持久化文件格式。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-OWS-CTK-1-0-3",
+              "BK-SRC-TEMPORAL-ACTIVITY"
+            ],
+            "statement": "符合性场景覆盖输入、任务顺序、完成、失败、取消与输出；项目还需增加重复回调、未知结果、恢复和迟到写入测试。",
+            "verification_status": "verified"
+          }
+        ]
+      },
+      "business_map_refs": [
+        "ENT-1661084ea9c229cc"
+      ],
+      "business_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-WF-RULE",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-OWS-DSL-1-0-3"
+          ],
+          "statement": "任务默认按声明顺序执行；未捕获错误会使工作流失败，跳转范围和终止行为由工作流定义约束。",
+          "verification_status": "verified"
+        }
+      ],
+      "claim_refs": [
+        "BK-WF-COMPAT",
+        "BK-WF-DEF",
+        "BK-WF-EDGE",
+        "BK-WF-FAIL",
+        "BK-WF-INDUSTRY",
+        "BK-WF-INVARIANT",
+        "BK-WF-IO",
+        "BK-WF-MODEL",
+        "BK-WF-RULE",
+        "BK-WF-STANDARD",
+        "BK-WF-TEST"
+      ],
+      "compatibility": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-WF-COMPAT",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-CLOUDEVENTS-1-0-2",
+            "BK-SRC-OWS-DSL-1-0-3",
+            "BK-SRC-RFC-9457"
+          ],
+          "statement": "工作流可跨 HTTP、gRPC 等接口调用，事件和错误格式有各自版本及扩展规则；未知扩展字段的处理需要明确。",
+          "verification_status": "verified"
+        }
+      ],
+      "conflicts": [],
+      "critical_gaps": [],
+      "edge_cases": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-WF-EDGE",
+          "condition": "外部副作用成功后完成确认丢失",
+          "expected_behavior": "使用稳定幂等键并查询真实外部结果，避免重复副作用。",
+          "normative": false,
+          "review_impact": "本地完成记录不能替代外部系统去重或结果对账。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-TEMPORAL-ACTIVITY"
+          ],
+          "statement": "带重试的活动可能实际执行多次；即使工作流最终只记录一次完成，外部副作用也可能重复。",
+          "verification_status": "verified"
+        }
+      ],
+      "entity": [
+        "ENT-1661084ea9c229cc"
+      ],
+      "failure_modes": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-WF-FAIL",
+          "condition": "执行超时、通信中断或完成确认丢失",
+          "expected_behavior": "先核对外部结果，再按受限策略重试或进入待处理状态。",
+          "normative": false,
+          "review_impact": "区分可重试错误、永久错误和结果未知。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-OWS-DSL-1-0-3",
+            "BK-SRC-TEMPORAL-ACTIVITY"
+          ],
+          "statement": "超时、通信故障和未捕获错误需要明确失败传播；外部操作可能已经成功，但执行者在报告完成前失联。",
+          "verification_status": "verified"
+        }
+      ],
+      "invariants": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-WF-INVARIANT",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-CLOUDEVENTS-1-0-2"
+          ],
+          "statement": "CloudEvents 使用 source 与 id 的组合区分事件；重复传输可以保留原标识，使消费方能够识别重放。",
+          "verification_status": "verified"
+        }
+      ],
+      "knowledge_level": "L3",
+      "readiness": {
+        "coverage_percent": 100,
+        "critical_gap_count": 0,
+        "knowledge_level": "L3",
+        "review_ready": true,
+        "target_level": "L2",
+        "unresolved_conflict_count": 0
+      },
+      "review_ready": true,
+      "source_refs": [
+        "BK-SRC-CLOUDEVENTS-1-0-2",
+        "BK-SRC-OWS-CTK-1-0-3",
+        "BK-SRC-OWS-DSL-1-0-3",
+        "BK-SRC-RFC-9457",
+        "BK-SRC-TEMPORAL-ACTIVITY",
+        "BK-SRC-TEMPORAL-WORKFLOW"
+      ],
+      "title": "Managed Workflow",
+      "topic_id": "topic-mouse-skill-managed-workflow"
+    },
+    {
+      "acceptance_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-POL-TEST",
+          "condition": "策略或规则发生变化",
+          "expected_behavior": "正向、拒绝、冲突、缺失输入和错误路径均有稳定断言。",
+          "normative": false,
+          "review_impact": "避免只验证允许路径或空测试集。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-NIST-SP800-162",
+            "BK-SRC-OPA-TESTING"
+          ],
+          "statement": "策略测试覆盖允许、拒绝、无匹配、缺字段、冲突与运行错误，并防止没有发现任何测试时仍被报告为成功。",
+          "verification_status": "verified"
+        }
+      ],
+      "authority_groups": {
+        "advisory": [
+          {
+            "authority": "industry_reference",
+            "claim_id": "BK-POL-INDUSTRY",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-OPA-POLICY-LANGUAGE"
+            ],
+            "statement": "OPA 的 Rego 对 input、data 和策略求值，完整规则同时产生不同值时会报告冲突错误。",
+            "verification_status": "verified"
+          }
+        ],
+        "authoritative": [
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-COMPAT",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-OPA-POLICY-LANGUAGE",
+              "BK-SRC-XACML-3-0"
+            ],
+            "statement": "标准可选项和产品语言版本会改变策略语义；跨实现使用时需要固定共同配置、决定类型与版本。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-DEF",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-NIST-SP800-162"
+            ],
+            "statement": "属性访问控制以主体、对象、操作及可选环境属性为输入，对照策略、规则或关系产生授权结果。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-EDGE",
+            "condition": "多个策略同时产生义务或建议",
+            "expected_behavior": "授权结论稳定，附带动作按显式顺序和失败规则处理。",
+            "normative": false,
+            "review_impact": "后续动作若依赖顺序，需要另行排序并定义重复执行语义。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-XACML-3-0"
+            ],
+            "statement": "无序组合算法可以保持授权决定一致，但附带义务或建议集合的顺序未必稳定。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-FAIL",
+            "condition": "策略无匹配、属性缺失或求值失败",
+            "expected_behavior": "保留原始决定语义，并由明确规则收敛为阻断或人工判断。",
+            "normative": false,
+            "review_impact": "未知规则、缺字段和求值错误需要明确的安全结果。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-XACML-3-0"
+            ],
+            "statement": "无匹配策略、缺失属性或处理错误可能产生 NotApplicable 或 Indeterminate；若调用方把这些状态解释为允许，会形成意外放行。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-INVARIANT",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-NIST-SP800-162"
+            ],
+            "statement": "授权决定依赖属性的及时性、相关性、权威性、完整性与可靠性，影响自身决定的关键属性不能由被请求主体任意修改。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-IO",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-XACML-3-0"
+            ],
+            "statement": "XACML 将请求上下文交给策略决策点求值，并区分 Permit、Deny、NotApplicable 与 Indeterminate。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-MODEL",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-NIST-SP800-162"
+            ],
+            "statement": "典型属性访问控制职责包括计算决定、落实决定、提供属性以及创建和维护策略，决策与执行属于不同责任。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-RULE",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-XACML-3-0"
+            ],
+            "statement": "XACML 组合算法显式定义冲突处理；拒绝优先或无明确允许即拒绝等语义不能依赖集合遍历顺序。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "normative",
+            "claim_id": "BK-POL-STANDARD",
+            "normative": true,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-XACML-3-0"
+            ],
+            "statement": "XACML 规定，在相同请求语义与策略条件下，符合实现产生规范定义的授权决定，内部求值顺序不能改变决定。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-POL-TEST",
+            "condition": "策略或规则发生变化",
+            "expected_behavior": "正向、拒绝、冲突、缺失输入和错误路径均有稳定断言。",
+            "normative": false,
+            "review_impact": "避免只验证允许路径或空测试集。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-NIST-SP800-162",
+              "BK-SRC-OPA-TESTING"
+            ],
+            "statement": "策略测试覆盖允许、拒绝、无匹配、缺字段、冲突与运行错误，并防止没有发现任何测试时仍被报告为成功。",
+            "verification_status": "verified"
+          }
+        ]
+      },
+      "business_map_refs": [
+        "ENT-38f6d0aceb1f39d0"
+      ],
+      "business_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-POL-RULE",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-XACML-3-0"
+          ],
+          "statement": "XACML 组合算法显式定义冲突处理；拒绝优先或无明确允许即拒绝等语义不能依赖集合遍历顺序。",
+          "verification_status": "verified"
+        }
+      ],
+      "claim_refs": [
+        "BK-POL-COMPAT",
+        "BK-POL-DEF",
+        "BK-POL-EDGE",
+        "BK-POL-FAIL",
+        "BK-POL-INDUSTRY",
+        "BK-POL-INVARIANT",
+        "BK-POL-IO",
+        "BK-POL-MODEL",
+        "BK-POL-RULE",
+        "BK-POL-STANDARD",
+        "BK-POL-TEST"
+      ],
+      "compatibility": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-POL-COMPAT",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-OPA-POLICY-LANGUAGE",
+            "BK-SRC-XACML-3-0"
+          ],
+          "statement": "标准可选项和产品语言版本会改变策略语义；跨实现使用时需要固定共同配置、决定类型与版本。",
+          "verification_status": "verified"
+        }
+      ],
+      "conflicts": [],
+      "critical_gaps": [],
+      "edge_cases": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-POL-EDGE",
+          "condition": "多个策略同时产生义务或建议",
+          "expected_behavior": "授权结论稳定，附带动作按显式顺序和失败规则处理。",
+          "normative": false,
+          "review_impact": "后续动作若依赖顺序，需要另行排序并定义重复执行语义。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-XACML-3-0"
+          ],
+          "statement": "无序组合算法可以保持授权决定一致，但附带义务或建议集合的顺序未必稳定。",
+          "verification_status": "verified"
+        }
+      ],
+      "entity": [
+        "ENT-38f6d0aceb1f39d0"
+      ],
+      "failure_modes": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-POL-FAIL",
+          "condition": "策略无匹配、属性缺失或求值失败",
+          "expected_behavior": "保留原始决定语义，并由明确规则收敛为阻断或人工判断。",
+          "normative": false,
+          "review_impact": "未知规则、缺字段和求值错误需要明确的安全结果。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-XACML-3-0"
+          ],
+          "statement": "无匹配策略、缺失属性或处理错误可能产生 NotApplicable 或 Indeterminate；若调用方把这些状态解释为允许，会形成意外放行。",
+          "verification_status": "verified"
+        }
+      ],
+      "invariants": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-POL-INVARIANT",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-NIST-SP800-162"
+          ],
+          "statement": "授权决定依赖属性的及时性、相关性、权威性、完整性与可靠性，影响自身决定的关键属性不能由被请求主体任意修改。",
+          "verification_status": "verified"
+        }
+      ],
+      "knowledge_level": "L3",
+      "readiness": {
+        "coverage_percent": 100,
+        "critical_gap_count": 0,
+        "knowledge_level": "L3",
+        "review_ready": true,
+        "target_level": "L2",
+        "unresolved_conflict_count": 0
+      },
+      "review_ready": true,
+      "source_refs": [
+        "BK-SRC-NIST-SP800-162",
+        "BK-SRC-OPA-POLICY-LANGUAGE",
+        "BK-SRC-OPA-TESTING",
+        "BK-SRC-XACML-3-0"
+      ],
+      "title": "Policy",
+      "topic_id": "topic-mouse-skill-policy"
+    },
+    {
+      "acceptance_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-VER-TEST",
+          "condition": "评估构建或生成物的可重复性",
+          "expected_behavior": "记录源码、环境、指令和输出摘要，并逐步扩大环境差异。",
+          "normative": false,
+          "review_impact": "一次同机成功不足以证明跨环境可重复。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-REPRO-PERIMETER",
+            "BK-SRC-REPRO-QUICKSTART"
+          ],
+          "statement": "可重复性最低检查是构建两次并比较输出，较强结论还要改变时间、工具版本、系统、路径、区域设置和时区等环境因素。",
+          "verification_status": "verified"
+        }
+      ],
+      "authority_groups": {
+        "advisory": [
+          {
+            "authority": "industry_reference",
+            "claim_id": "BK-VER-INDUSTRY",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-REPRO-DEFINITION"
+            ],
+            "statement": "Reproducible Builds 把可重复构建定义为在相同源码、构建环境和指令下得到逐字节一致的指定制品。",
+            "verification_status": "verified"
+          }
+        ],
+        "authoritative": [
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-COMPAT",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-NIST-SSDF-PUBLICATIONS"
+            ],
+            "statement": "截至检索日，NIST SSDF 1.1 是最终版而 1.2 仍为草案；验证记录需要注明实际采用的规范版本。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-DEF",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-NIST-SSDF-1-1"
+            ],
+            "statement": "软件验证包含明确检查条件、确定测试范围、执行检查、记录结果和处理发现的问题，而不只是运行一条命令。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-EDGE",
+            "condition": "依赖验证字段缺失或为空",
+            "expected_behavior": "区分未核验依赖与确认不存在依赖。",
+            "normative": false,
+            "review_impact": "解析器不能把缺字段当作依赖已清空或已验证。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-SLSA-VSA-1-2"
+            ],
+            "statement": "验证摘要中依赖信息缺省表示未作判断，空对象才表示没有依赖；二者在数据语义上不同。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "normative",
+            "claim_id": "BK-VER-FAIL",
+            "condition": "验证缺输入、遇到未知字段、策略失败或验证者不可信",
+            "expected_behavior": "保留不完整或失败状态，不提升为通过。",
+            "normative": true,
+            "review_impact": "缺少环境或输入时不能折算为成功。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-SLSA-VERIFY-1-2",
+              "BK-SRC-SLSA-VSA-1-2"
+            ],
+            "statement": "未评估、策略失败、未知外部参数和验证者自身不可信是不同的不完整或失败状态；签名有效也不能单独证明判断过程可靠。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-INVARIANT",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-SLSA-BUILD-REQ-1-2",
+              "BK-SRC-SLSA-VERIFY-1-2"
+            ],
+            "statement": "构建或制品验证需要用密码学摘要绑定具体输出，文件名或退出码不能独立证明制品身份。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-IO",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-SLSA-PROVENANCE-1-2"
+            ],
+            "statement": "SLSA 构建证明把外部参数、解析后的依赖与输出分别记录，便于下游核对实际输入和制品。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-MODEL",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-SLSA-VSA-1-2"
+            ],
+            "statement": "验证摘要可关联验证者、版本、时间、制品、策略、输入材料与结果，使一次判断绑定到具体对象和规则。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-RULE",
+            "normative": false,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-NIST-SSDF-1-1"
+            ],
+            "statement": "检查条件需要在开发生命周期内定义并跟踪，工作流产物要按这些条件复核；通过、失败和例外属于不同结果。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "normative",
+            "claim_id": "BK-VER-STANDARD",
+            "normative": true,
+            "review_severity": "normal",
+            "source_ids": [
+              "BK-SRC-NIST-SSDF-1-1"
+            ],
+            "statement": "NIST SSDF 的 PW.8.2 要求确定测试范围、设计并执行测试、记录结果，并跟踪发现的问题与建议修复。",
+            "verification_status": "verified"
+          },
+          {
+            "authority": "authoritative_engineering",
+            "claim_id": "BK-VER-TEST",
+            "condition": "评估构建或生成物的可重复性",
+            "expected_behavior": "记录源码、环境、指令和输出摘要，并逐步扩大环境差异。",
+            "normative": false,
+            "review_impact": "一次同机成功不足以证明跨环境可重复。",
+            "review_severity": "high",
+            "severity": "high",
+            "source_ids": [
+              "BK-SRC-REPRO-PERIMETER",
+              "BK-SRC-REPRO-QUICKSTART"
+            ],
+            "statement": "可重复性最低检查是构建两次并比较输出，较强结论还要改变时间、工具版本、系统、路径、区域设置和时区等环境因素。",
+            "verification_status": "verified"
+          }
+        ]
+      },
+      "business_map_refs": [
+        "ENT-82d883843dce0363"
+      ],
+      "business_rules": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-VER-RULE",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-NIST-SSDF-1-1"
+          ],
+          "statement": "检查条件需要在开发生命周期内定义并跟踪，工作流产物要按这些条件复核；通过、失败和例外属于不同结果。",
+          "verification_status": "verified"
+        }
+      ],
+      "claim_refs": [
+        "BK-VER-COMPAT",
+        "BK-VER-DEF",
+        "BK-VER-EDGE",
+        "BK-VER-FAIL",
+        "BK-VER-INDUSTRY",
+        "BK-VER-INVARIANT",
+        "BK-VER-IO",
+        "BK-VER-MODEL",
+        "BK-VER-RULE",
+        "BK-VER-STANDARD",
+        "BK-VER-TEST"
+      ],
+      "compatibility": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-VER-COMPAT",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-NIST-SSDF-PUBLICATIONS"
+          ],
+          "statement": "截至检索日，NIST SSDF 1.1 是最终版而 1.2 仍为草案；验证记录需要注明实际采用的规范版本。",
+          "verification_status": "verified"
+        }
+      ],
+      "conflicts": [],
+      "critical_gaps": [],
+      "edge_cases": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-VER-EDGE",
+          "condition": "依赖验证字段缺失或为空",
+          "expected_behavior": "区分未核验依赖与确认不存在依赖。",
+          "normative": false,
+          "review_impact": "解析器不能把缺字段当作依赖已清空或已验证。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-SLSA-VSA-1-2"
+          ],
+          "statement": "验证摘要中依赖信息缺省表示未作判断，空对象才表示没有依赖；二者在数据语义上不同。",
+          "verification_status": "verified"
+        }
+      ],
+      "entity": [
+        "ENT-82d883843dce0363"
+      ],
+      "failure_modes": [
+        {
+          "authority": "normative",
+          "claim_id": "BK-VER-FAIL",
+          "condition": "验证缺输入、遇到未知字段、策略失败或验证者不可信",
+          "expected_behavior": "保留不完整或失败状态，不提升为通过。",
+          "normative": true,
+          "review_impact": "缺少环境或输入时不能折算为成功。",
+          "review_severity": "high",
+          "severity": "high",
+          "source_ids": [
+            "BK-SRC-SLSA-VERIFY-1-2",
+            "BK-SRC-SLSA-VSA-1-2"
+          ],
+          "statement": "未评估、策略失败、未知外部参数和验证者自身不可信是不同的不完整或失败状态；签名有效也不能单独证明判断过程可靠。",
+          "verification_status": "verified"
+        }
+      ],
+      "invariants": [
+        {
+          "authority": "authoritative_engineering",
+          "claim_id": "BK-VER-INVARIANT",
+          "normative": false,
+          "review_severity": "normal",
+          "source_ids": [
+            "BK-SRC-SLSA-BUILD-REQ-1-2",
+            "BK-SRC-SLSA-VERIFY-1-2"
+          ],
+          "statement": "构建或制品验证需要用密码学摘要绑定具体输出，文件名或退出码不能独立证明制品身份。",
+          "verification_status": "verified"
+        }
+      ],
+      "knowledge_level": "L3",
+      "readiness": {
+        "coverage_percent": 100,
+        "critical_gap_count": 0,
+        "knowledge_level": "L3",
+        "review_ready": true,
+        "target_level": "L2",
+        "unresolved_conflict_count": 0
+      },
+      "review_ready": true,
+      "source_refs": [
+        "BK-SRC-NIST-SSDF-1-1",
+        "BK-SRC-NIST-SSDF-PUBLICATIONS",
+        "BK-SRC-REPRO-DEFINITION",
+        "BK-SRC-REPRO-PERIMETER",
+        "BK-SRC-REPRO-QUICKSTART",
+        "BK-SRC-SLSA-BUILD-REQ-1-2",
+        "BK-SRC-SLSA-PROVENANCE-1-2",
+        "BK-SRC-SLSA-VERIFY-1-2",
+        "BK-SRC-SLSA-VSA-1-2"
+      ],
+      "title": "Verification",
+      "topic_id": "topic-mouse-skill-verification"
+    }
+  ],
+  "generated_at": "2026-08-21T06:49:54.951836Z",
+  "schema_version": "wuyong-business-knowledge/v1",
+  "snapshot": {
+    "algorithm": "sha256",
+    "business_map_snapshot_digest": "",
+    "claim_count": 44,
+    "fact_digest": "sha256:60de50a7f7c3b436bdba50e96d3cc456f91df25a68171544e45cad56f30db130",
+    "manifest_digest": "sha256:0a6c606c0d7bdb8d8655bf78cc6c66a8c2372763a450f43351b3eb82bf9e4e4c",
+    "source_count": 22,
+    "topic_count": 4
+  }
+}

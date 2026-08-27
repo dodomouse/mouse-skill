@@ -1,0 +1,16 @@
+{
+  "bootstrap_version": 1,
+  "claim_digest": "sha256:98f8ef3e1f4a1bd856e16dcf6b897259754ef8e763b403116aa470f045fa30fa",
+  "claim_map": "claim-source-map.jsonl",
+  "edge_digest": "sha256:19e7e2466b1d2b818cc1f33e4e133bd4cf356b2094779e98f1991dbd414437e9",
+  "edges": "edges.jsonl",
+  "explicit_full_build_completed": true,
+  "generator": "wuyong-business-map/knowledge-lifecycle",
+  "initialization_mode": "explicit_build",
+  "node_digest": "sha256:b291a185a148e4e53a2be78b95eac3714cc487ae9f2c26b95490389672b45c52",
+  "nodes": "nodes.jsonl",
+  "ontology": "ontology.yml",
+  "schema_version": "wuyong-business-map-graph-manifest/v2",
+  "source_digest": "sha256:5934538214db5fc6bb4a27d6352db3cde1549dec711b1ec88b645e82afa1ca97",
+  "source_registry": "../sources/source-registry.yml"
+}

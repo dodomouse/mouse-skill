@@ -405,6 +405,9 @@ protected projection 摘要均由同一规范校验。Quick 不嵌套完整 Scop
 保留全部 leaf 覆盖但去除 wrapper/aggregator 重跑。同一 suite 进程内，非 CPU resource class 使用
 进程全局锁，同 class 的 Git/index/process/global filesystem 检查串行；该锁不按 repo key 细分，
 也不协调外部同时启动的 suite。性能修复没有提高 outer timeout。
+Architecture capability 的验证命令直接进入统一 Python 实现，由实现检测当前平台、选择兼容的
+Python 3 启动器并执行核心自测；Windows/Linux/macOS 的结构计划共用同一入口和 required 语义，
+未提供原生运行环境的平台保持 `not_executed`，不得由结构测试推断为已实跑。
 Full 的 `workflow-runtime-selftest` 先进入 `scripts/run_workflow_runtime_selftest.py.source`，再动态加载
 受保护聚合器的唯一清单。入口只把规范化后位于 `ROOT` 内、路径不含 symlink/reparse，且 exact path
 已在 Git HEAD 中登记为普通 blob 的同名 `.source` 换成 canonical source；untracked、index-only、

@@ -558,6 +558,26 @@ def run_generated_skill_metadata_cases() -> list[tuple[str, bool, str]]:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def run_architecture_validation_command_case() -> tuple[str, bool, str]:
+    root = Path(__file__).resolve().parent.parent
+    item = {
+        "name": "wuyong-architecture",
+        "path": "wuyong-architecture",
+    }
+    expected = [
+        "python3 -X utf8 -B "
+        "wuyong-architecture/selftests/platform_validation_selftest.py.source"
+    ]
+    actual = skill_capability_lib.skill_validation_commands(root, item)
+    entry = root / "wuyong-architecture" / "selftests" / "platform_validation_selftest.py.source"
+    ok = actual == expected and entry.is_file()
+    return (
+        "Architecture capability uses one platform-neutral Python validation entry",
+        ok,
+        "PASS" if ok else f"expected={expected!r} actual={actual!r} entry_exists={entry.is_file()!r}",
+    )
+
+
 def run_constant_contract_case() -> tuple[str, bool, str]:
     expected_contracts = {
         "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
@@ -1261,6 +1281,7 @@ def main() -> int:
         cases.append(run_schema_contract_case(name, schema_case))
 
     cases.extend(run_generated_skill_metadata_cases())
+    cases.append(run_architecture_validation_command_case())
     cases.append(run_constant_contract_case())
     cases.append(run_required_user_entry_case())
     cases.append(run_workflow_identity_reference_contract_case())

@@ -1,0 +1,91 @@
+schema_version: wuyong-code-map-project-profile/v1
+project:
+  name: mouse-skill
+  type: Codex 技能集、确定性运行支持与本地管理工具
+  business_domain: 工程任务执行、范围审计、结果验证、工作流恢复与项目知识治理
+  repository_root: .
+
+technology_stack:
+  primary:
+    - Python
+    - JSON
+    - JSONL
+    - JSON Schema
+    - SQLite
+    - PowerShell
+    - Shell
+  local_manager_backend:
+    - FastAPI
+    - Uvicorn
+    - SQLite
+  local_manager_frontend:
+    - React 19
+    - TypeScript 6
+    - Vite 8
+
+public_capabilities:
+  - wuyong-task-wizard: 工程任务唯一公开入口
+  - wuyong-task-resume: 恢复已持久化任务
+  - wuyong-code-map: 构建与查询代码结构、影响关系和业务行为候选
+  - wuyong-business-map: 建设和维护项目业务地图
+  - wuyong-business-knowledge: 基于业务地图研究外部领域知识
+  - wuyong-workflow-runtime: 持久化、协调和有界恢复多工作单元
+
+core_behaviors:
+  - 普通任务由 Wizard 分析范围与风险后直接执行，并在结果验证后报告
+  - 需要跨会话或恢复能力的任务进入 Managed Workflow
+  - 写任务记录 Git 基线并在结束时审计真实差异
+  - Code Map 与 Business Map 通过统一 Graph IR 交换图数据
+  - Business Knowledge 只读使用 Business Map 并生成外部研究产物
+  - codexmgr 在本机展示进程、任务队列、结果和设置，不直接执行工程任务
+
+architecture_layers:
+  - 公开技能入口
+  - Wizard 内部能力与确定性运行组件
+  - Workflow Runtime 与持久化状态
+  - Registry、Schema 与生成校验脚本
+  - codexmgr 本地管理前后端
+  - 跨平台安装脚本、测试与持续集成
+
+high_risk_areas:
+  - Scope Session 状态与最终差异分类
+  - Policy 决策语义与高风险操作授权
+  - Verification 状态与完成判定
+  - Workflow 的并发、租约、恢复和结果对账
+  - Registry、能力元数据、安装器与生成投影的一致性
+  - codexmgr 任务队列、命令确认与本地数据库状态
+
+scan:
+  coverage_mode: full
+  coverage_status: full
+  verification_state: candidate_only
+  allowed_paths:
+    - .
+  excluded_paths:
+    - .git
+    - .code-map
+    - .business-map
+    - business-knowledge
+    - codex_context
+    - codex_artifact
+    - .superpowers
+    - output
+    - .pytest_cache
+    - __pycache__
+    - .venv
+    - node_modules
+    - dist
+    - build
+    - target
+  no_touch_paths: []
+  output_root: .code-map
+
+verification_commands:
+  - py -3 wuyong-code-map/scripts/code_map.py validate --input .code-map/code-map.json --format json
+  - py -3 wuyong-code-map/scripts/code_map_freshness_gate.py --code-map-json .code-map/code-map.json --scan-result-json .code-map/扫描结果.json --strict --format json
+
+known_limits:
+  - 静态结构只能形成候选，不能单独证明运行时业务行为
+  - 通用接口识别会把部分字典 get 调用误识别为接口候选
+  - 测试命名与路径只能形成覆盖候选，不能证明测试实际执行到目标代码
+  - 任务开始前的工程地图文档存在版本陈旧，未用其版本号覆盖当前 registry 与 VERSION 文件

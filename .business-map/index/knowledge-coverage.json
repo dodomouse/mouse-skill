@@ -1,0 +1,237 @@
+{
+  "aggregate": {
+    "conflict_dimension_count": 0,
+    "entity_count": 14,
+    "missing_dimension_count": 57,
+    "reviewed_dimension_count": 78,
+    "verification_gap_count": 5
+  },
+  "per_entity": {
+    "ENT-003b98020830eb46": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "reviewed"
+      },
+      "label": "Wuyong Task Resume",
+      "namespace": "mouse-skill"
+    },
+    "ENT-1661084ea9c229cc": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "verification_gap",
+        "workflow": "reviewed"
+      },
+      "label": "Managed Workflow",
+      "namespace": "mouse-skill"
+    },
+    "ENT-2617b886c524edec": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "reviewed",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "missing"
+      },
+      "label": "Unified Graph IR",
+      "namespace": "mouse-skill"
+    },
+    "ENT-38f6d0aceb1f39d0": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "reviewed"
+      },
+      "label": "Policy",
+      "namespace": "mouse-skill"
+    },
+    "ENT-3c77944da06d704c": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "reviewed"
+      },
+      "label": "Wuyong Task Wizard",
+      "namespace": "mouse-skill"
+    },
+    "ENT-4c7e26c553bae68a": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "verification_gap",
+        "workflow": "reviewed"
+      },
+      "label": "Direct Execution",
+      "namespace": "mouse-skill"
+    },
+    "ENT-60b700178c8169d2": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "reviewed"
+      },
+      "label": "Wuyong Business Knowledge",
+      "namespace": "mouse-skill"
+    },
+    "ENT-7eb7f32971fd3817": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "missing"
+      },
+      "label": "mouse-skill",
+      "namespace": "mouse-skill"
+    },
+    "ENT-81404f6d0683b9e1": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "reviewed"
+      },
+      "label": "Wuyong Workflow Runtime",
+      "namespace": "mouse-skill"
+    },
+    "ENT-82d883843dce0363": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "verification_gap",
+        "workflow": "reviewed"
+      },
+      "label": "Verification",
+      "namespace": "mouse-skill"
+    },
+    "ENT-924f4f93306f62f8": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "verification_gap",
+        "workflow": "reviewed"
+      },
+      "label": "Scope Session",
+      "namespace": "mouse-skill"
+    },
+    "ENT-ab4998858e6dfee1": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "reviewed",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "reviewed"
+      },
+      "label": "Wuyong Business Map",
+      "namespace": "mouse-skill"
+    },
+    "ENT-bc3ef00ec533d42c": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "missing",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "verification_gap",
+        "workflow": "missing"
+      },
+      "label": "CodexMgr",
+      "namespace": "mouse-skill"
+    },
+    "ENT-cfda86529a15e4a9": {
+      "dimensions": {
+        "business_rules": "missing",
+        "constraints": "reviewed",
+        "definition": "reviewed",
+        "identity": "reviewed",
+        "inputs_outputs": "missing",
+        "purpose": "missing",
+        "relationships": "reviewed",
+        "source_coverage": "reviewed",
+        "verification": "reviewed",
+        "workflow": "missing"
+      },
+      "label": "Wuyong Code Map",
+      "namespace": "mouse-skill"
+    }
+  },
+  "schema_version": "wuyong-business-map/knowledge-coverage/v2",
+  "scope_gaps": []
+}

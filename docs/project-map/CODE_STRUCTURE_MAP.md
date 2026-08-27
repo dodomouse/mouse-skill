@@ -261,9 +261,10 @@ loader，不再维护第三份 661 LOC 逻辑镜像。`run_all_checks` 把 check
 真实冲突；同一 suite 进程内，每个非 CPU class 使用进程全局锁，同 class 全部串行，CPU 可共享。
 外部并行 suite 不受该锁协调。Quick 只跑 Tier-1 smoke，完整 Runtime fixture 留在 Full。新增 performance/complexity
 guards 约束稳定操作次数和退役架构回归；wall clock 只作诊断。
-`wuyong-architecture/selftests/platform_validation_selftest.py.source` 是统一 Python 验证实现；POSIX
-shell 与 Windows PowerShell 入口分别选择可用 Python 3 启动器并委派它。平台投影测试只证明命令派生，
-不把当前 Windows 主机冒充为原生 Linux/macOS 实跑。
+`wuyong-architecture/selftests/platform_validation_selftest.py.source` 是统一 Python 验证实现，
+capability 的机器命令直接调用该入口；入口检测当前平台并选择兼容的 Python 3 启动器，Windows 优先
+使用 `py -3` 读取 SafeNet 保护文件。POSIX shell 与 Windows PowerShell 脚本只保留为调试适配入口。
+平台投影测试只证明命令派生，不把当前 Windows 主机冒充为原生 Linux/macOS 实跑。
 
 ## 依赖方向
 

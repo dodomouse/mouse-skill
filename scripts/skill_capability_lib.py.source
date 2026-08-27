@@ -840,6 +840,11 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
 
     path_value = str(item.get("path") or "")
 
+    if str(item.get("name") or "") == "wuyong-architecture":
+        return [
+            f"python3 -X utf8 -B {path_value}/selftests/platform_validation_selftest.py.source"
+        ]
+
     if str(item.get("name") or "") == "wuyong-task-wizard":
         return [
             f"bash {path_value}/scripts/self-test.sh",

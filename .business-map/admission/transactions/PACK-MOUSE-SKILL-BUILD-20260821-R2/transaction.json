@@ -1,0 +1,682 @@
+{
+  "admitted_as_schema_version": "wuyong-business-map/knowledge-candidate-pack/v2",
+  "candidate_pack_digest": "sha256:0c1491eb716a41f984086a6fee0822e5884633062b721ccaecbaa73566609a33",
+  "candidate_pack_id": "PACK-MOUSE-SKILL-BUILD-20260821-R2",
+  "candidate_schema_version": "wuyong-business-map/knowledge-candidate-pack/v2",
+  "committed_decision": {
+    "admitted_as_schema_version": "wuyong-business-map/knowledge-candidate-pack/v2",
+    "candidate_pack_digest": "sha256:0c1491eb716a41f984086a6fee0822e5884633062b721ccaecbaa73566609a33",
+    "candidate_pack_id": "PACK-MOUSE-SKILL-BUILD-20260821-R2",
+    "candidate_schema_version": "wuyong-business-map/knowledge-candidate-pack/v2",
+    "changed_canonical_artifacts": [
+      "sources/source-registry.yml",
+      "graph/ontology.yml",
+      "graph/claim-source-map.jsonl",
+      "graph/nodes.jsonl",
+      "graph/edges.jsonl",
+      "index/verification-gaps.md",
+      "index/conflicts.md",
+      "graph/graph-manifest.json"
+    ],
+    "decisions": [
+      {
+        "candidate_id": "C-BK-BMAP",
+        "canonical_id": "CLM-9846b875fbf0cb7c",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-BK-READONLY",
+        "canonical_id": "CLM-76e8c472d6e0eb25",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-BUSINESS-KNOWLEDGE-DEFINITION",
+        "canonical_id": "CLM-d9a51952004eaad1",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-BUSINESS-MAP-DEFINITION",
+        "canonical_id": "CLM-f52a9b77da9df885",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-CODE-MAP-DEFINITION",
+        "canonical_id": "CLM-090764d7a31d6ad7",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-CODEXMGR-DEFINITION",
+        "canonical_id": "CLM-ebf0ae34e52e6f69",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-DIRECT-DEFINITION",
+        "canonical_id": "CLM-da81ddeb6d35da7f",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-DIRECT-SCOPE",
+        "canonical_id": "CLM-a4afb2e3080704d5",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-DIRECT-VERIFICATION",
+        "canonical_id": "CLM-7e77effc6448e692",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-GRAPH-IR-DEFINITION",
+        "canonical_id": "CLM-7cc9f71746f171a6",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-MANAGED-DEFINITION",
+        "canonical_id": "CLM-e96bcec928d5c11b",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-MANAGED-RUNTIME",
+        "canonical_id": "CLM-5c625f674098abf2",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-MANAGED-VERIFICATION",
+        "canonical_id": "CLM-2a493bfdf99bcefd",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-MAPS-GRAPH-IR",
+        "canonical_id": "CLM-90fb9a199817f17c",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-POLICY-DEFINITION",
+        "canonical_id": "CLM-a6612123b25a78db",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-PROJECT-CODEXMGR",
+        "canonical_id": "CLM-f0b352c68455d08e",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-PROJECT-DEFINITION",
+        "canonical_id": "CLM-737f471c8f6642a4",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-PROJECT-PUBLIC-SKILLS",
+        "canonical_id": "CLM-052f82fd084a1fe7",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-RESUME-DEFINITION",
+        "canonical_id": "CLM-8c31c72f2a405ab9",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-RESUME-RUNTIME",
+        "canonical_id": "CLM-2895a0b4dc48dfc9",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-SCOPE-DEFINITION",
+        "canonical_id": "CLM-dd6f58d135532859",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-VERIFICATION-DEFINITION",
+        "canonical_id": "CLM-caa3f35de264c642",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-WIZARD-DEFINITION",
+        "canonical_id": "CLM-978f4e8d2bcb49b1",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-WIZARD-DIRECT",
+        "canonical_id": "CLM-06e1d2f8cbb57e99",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-WIZARD-MANAGED",
+        "canonical_id": "CLM-e7a87da159e401f1",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-WIZARD-POLICY",
+        "canonical_id": "CLM-3474470e20cf170b",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "C-WORKFLOW-DEFINITION",
+        "canonical_id": "CLM-3090a0469eb88bde",
+        "decision": "ADMIT",
+        "reason": "reviewed evidence closure is safe",
+        "record_type": "claim"
+      },
+      {
+        "candidate_id": "BUSINESS-KNOWLEDGE",
+        "canonical_id": "ENT-60b700178c8169d2",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "BUSINESS-MAP",
+        "canonical_id": "ENT-ab4998858e6dfee1",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "CODE-MAP",
+        "canonical_id": "ENT-cfda86529a15e4a9",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "CODEXMGR",
+        "canonical_id": "ENT-bc3ef00ec533d42c",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "DIRECT",
+        "canonical_id": "ENT-4c7e26c553bae68a",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "GRAPH-IR",
+        "canonical_id": "ENT-2617b886c524edec",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "MANAGED",
+        "canonical_id": "ENT-1661084ea9c229cc",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "POLICY",
+        "canonical_id": "ENT-38f6d0aceb1f39d0",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "PROJECT",
+        "canonical_id": "ENT-7eb7f32971fd3817",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "RESUME",
+        "canonical_id": "ENT-003b98020830eb46",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "SCOPE",
+        "canonical_id": "ENT-924f4f93306f62f8",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "VERIFICATION",
+        "canonical_id": "ENT-82d883843dce0363",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "WIZARD",
+        "canonical_id": "ENT-3c77944da06d704c",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "WORKFLOW-RUNTIME",
+        "canonical_id": "ENT-81404f6d0683b9e1",
+        "decision": "ADMIT",
+        "reason": "unique identity with reviewed claim closure",
+        "record_type": "entity"
+      },
+      {
+        "candidate_id": "edge_types:has_feature",
+        "canonical_id": "edge_types:has_feature",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "edge_types:implements",
+        "canonical_id": "edge_types:implements",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "edge_types:produces",
+        "canonical_id": "edge_types:produces",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "edge_types:requires",
+        "canonical_id": "edge_types:requires",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "edge_types:used_in",
+        "canonical_id": "edge_types:used_in",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "node_types:DataModel",
+        "canonical_id": "node_types:DataModel",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "node_types:Process",
+        "canonical_id": "node_types:Process",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "node_types:Service",
+        "canonical_id": "node_types:Service",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "node_types:Software",
+        "canonical_id": "node_types:Software",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "node_types:Workflow",
+        "canonical_id": "node_types:Workflow",
+        "decision": "ADMIT",
+        "reason": "explicit ontology construction operation",
+        "record_type": "ontology"
+      },
+      {
+        "candidate_id": "R-BK-BMAP",
+        "canonical_id": "REL-d455be95a2e43b43",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-BUSINESS-GRAPH-IR",
+        "canonical_id": "REL-c39730070563bb6e",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-CODE-GRAPH-IR",
+        "canonical_id": "REL-bd69feacd3e609d5",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-DIRECT-SCOPE",
+        "canonical_id": "REL-1ca4e57abf97e63a",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-DIRECT-VERIFICATION",
+        "canonical_id": "REL-6600ac42cfbbaa9d",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-MANAGED-RUNTIME",
+        "canonical_id": "REL-85eededdaf5957f0",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-MANAGED-VERIFICATION",
+        "canonical_id": "REL-2f6dab6032ee4cf1",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-PROJECT-BUSINESS-KNOWLEDGE",
+        "canonical_id": "REL-7acb0ee27ce5222f",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-PROJECT-BUSINESS-MAP",
+        "canonical_id": "REL-ebc83320c76e3b70",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-PROJECT-CODE-MAP",
+        "canonical_id": "REL-c36ef485965735a6",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-PROJECT-CODEXMGR",
+        "canonical_id": "REL-795099fbb10879cd",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-PROJECT-RESUME",
+        "canonical_id": "REL-da29da36b1731d8b",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-PROJECT-WIZARD",
+        "canonical_id": "REL-afeec098a7c1b756",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-PROJECT-WORKFLOW",
+        "canonical_id": "REL-7dfa51af0f3677ad",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-RESUME-RUNTIME",
+        "canonical_id": "REL-9915c25edadaa08a",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-WIZARD-DIRECT",
+        "canonical_id": "REL-a21f264a3b6fd414",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-WIZARD-MANAGED",
+        "canonical_id": "REL-60ea84284e095d9c",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "R-WIZARD-POLICY",
+        "canonical_id": "REL-7718864d5e52c877",
+        "decision": "ADMIT",
+        "reason": "reviewed relationship closure",
+        "record_type": "relationship"
+      },
+      {
+        "candidate_id": "SRC-AGENTS",
+        "canonical_id": "SRC-AGENTS",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-BUSINESS-KNOWLEDGE",
+        "canonical_id": "SRC-BUSINESS-KNOWLEDGE",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-BUSINESS-MAP",
+        "canonical_id": "SRC-BUSINESS-MAP",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-CODE-MAP",
+        "canonical_id": "SRC-CODE-MAP",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-CODEXMGR",
+        "canonical_id": "SRC-CODEXMGR",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-GRAPH-IR",
+        "canonical_id": "SRC-GRAPH-IR",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-INTERNAL-REGISTRY",
+        "canonical_id": "SRC-INTERNAL-REGISTRY",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-POLICY",
+        "canonical_id": "SRC-POLICY",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-RESUME",
+        "canonical_id": "SRC-RESUME",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-SCOPE",
+        "canonical_id": "SRC-SCOPE",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-SKILL-CAPABILITIES",
+        "canonical_id": "SRC-SKILL-CAPABILITIES",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-VERIFICATION",
+        "canonical_id": "SRC-VERIFICATION",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-VERSIONS",
+        "canonical_id": "SRC-VERSIONS",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-WIZARD",
+        "canonical_id": "SRC-WIZARD",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "SRC-WORKFLOW",
+        "canonical_id": "SRC-WORKFLOW",
+        "decision": "ADMIT",
+        "reason": "new source identity",
+        "record_type": "source"
+      },
+      {
+        "candidate_id": "G-CODEXMGR-RUNTIME",
+        "canonical_id": "G-CODEXMGR-RUNTIME",
+        "decision": "ADMIT",
+        "reason": "verification gap contract admitted",
+        "record_type": "verification_gap"
+      },
+      {
+        "candidate_id": "G-RUNTIME-PATHS",
+        "canonical_id": "G-RUNTIME-PATHS",
+        "decision": "ADMIT",
+        "reason": "verification gap contract admitted",
+        "record_type": "verification_gap"
+      }
+    ],
+    "legacy_migration_applied": false,
+    "schema_version": "wuyong-business-map/knowledge-admission-decision/v1"
+  },
+  "decision_digest": "sha256:4ef90fa5dc968b6df753febde57366b912986eb5d399bb4f02d4f16b3f4a959d",
+  "legacy_migration_applied": false,
+  "owned_files": [
+    {
+      "after_digest": "sha256:dbc9acbd607adb2fd11d2bd017aed5c14bdb46360ae1554db1b01813eb7f76fe",
+      "before_digest": "sha256:f306b85b98942b7695337e5c1fe3613d282c917f3521216eb7be71e770e4259d",
+      "path": "sources/source-registry.yml",
+      "published": true
+    },
+    {
+      "after_digest": "sha256:73cfa1633e8f14585111513766c8a969a3af3abf8144c7d0608547e0a449603a",
+      "before_digest": "sha256:48994861d01b305032a60b9df7b0662e9905390bb44413eca5d0d1d49a19b516",
+      "path": "graph/ontology.yml",
+      "published": true
+    },
+    {
+      "after_digest": "sha256:39d35661dc3477b10c8a41a7719ad648d56305b38157301a6480d4a4fa644c10",
+      "before_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "path": "graph/claim-source-map.jsonl",
+      "published": true
+    },
+    {
+      "after_digest": "sha256:f37a0fcb8322852839b0030222893827ab6e3a03519e2a31baa12ac63d27b53f",
+      "before_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "path": "graph/nodes.jsonl",
+      "published": true
+    },
+    {
+      "after_digest": "sha256:b97620b2c3de72c86013d46c5d4d395c6f5bce310168f0eb9b75fed3142b6d28",
+      "before_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "path": "graph/edges.jsonl",
+      "published": true
+    },
+    {
+      "after_digest": "sha256:a6f274e6dd368e3355a5a383268bac4bc6daad036767e31a15c6506e8b42f8ec",
+      "before_digest": "sha256:0b8031ef0c5976eda8d2e9eac5010fbeda8e4852b472252c064b556e6f82a33d",
+      "path": "index/verification-gaps.md",
+      "published": true
+    },
+    {
+      "after_digest": "sha256:c0251aca1ba0020b9b4c734b1a9e0cd638c7f23b300adc0ad7f12351ac41d4a8",
+      "before_digest": "sha256:254ddf6f23c736b51ff7842b0bda271c45b3ff5ca253fa58cdb08cffc0beb032",
+      "path": "index/conflicts.md",
+      "published": true
+    },
+    {
+      "after_digest": "sha256:e598616f468e1c18e302f5817b0a9eb68b6d2b9ba30da415723a6b716ee35865",
+      "before_digest": "sha256:10186686aaf10cf5ad2d13ed6549dcbb525fea8190951c9f8f3bf95bd6755c9a",
+      "path": "graph/graph-manifest.json",
+      "published": true
+    }
+  ],
+  "schema_version": "wuyong-business-map/admission-transaction/v1",
+  "status": "committed"
+}

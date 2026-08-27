@@ -1,0 +1,1337 @@
+{
+  "candidate_pack_id": "PACK-MOUSE-SKILL-BUILD-20260821",
+  "claims": [
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-BK-BMAP",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Wuyong Business Map",
+      "predicate": "requires",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-BUSINESS-KNOWLEDGE",
+        "SRC-BUSINESS-MAP"
+      ],
+      "subject": "Wuyong Business Knowledge"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-BK-READONLY",
+      "claim_type": "risk_boundary",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "read_only",
+      "predicate": "business_map_access",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-BUSINESS-KNOWLEDGE",
+        "SRC-BUSINESS-MAP"
+      ],
+      "subject": "Wuyong Business Knowledge"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-BUSINESS-KNOWLEDGE-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "基于已有 Business Map 研究外部标准与行业资料并生成结构化知识和离线站点",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-BUSINESS-KNOWLEDGE"
+      ],
+      "subject": "Wuyong Business Knowledge"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-BUSINESS-MAP-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "建设、维护、晋升和投影项目业务事实的唯一写入与准入能力",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-BUSINESS-MAP"
+      ],
+      "subject": "Wuyong Business Map"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-CODE-MAP-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "构建代码结构、依赖、影响关系、业务行为候选和测试覆盖候选的确定性代码地图",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-CODE-MAP"
+      ],
+      "subject": "Wuyong Code Map"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-CODEXMGR-DEFINITION",
+      "claim_type": "feature",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "展示和管理本地进程、任务队列、结果及设置的本地工具，本身不执行工程任务",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-CODEXMGR"
+      ],
+      "subject": "CodexMgr"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-DIRECT-DEFINITION",
+      "claim_type": "process",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "普通任务默认采用的原生执行路径，不创建任务编号或持久化运行产物",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WIZARD"
+      ],
+      "subject": "Direct Execution"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-DIRECT-SCOPE",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Scope Session for write tasks",
+      "predicate": "requires",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-SCOPE",
+        "SRC-WIZARD"
+      ],
+      "subject": "Direct Execution"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-DIRECT-VERIFICATION",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Verification",
+      "predicate": "requires",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERIFICATION",
+        "SRC-WIZARD"
+      ],
+      "subject": "Direct Execution"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-GRAPH-IR-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Code Map、Business Map 与其他领域交换图数据的共享机器格式",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-BUSINESS-MAP",
+        "SRC-CODE-MAP",
+        "SRC-GRAPH-IR"
+      ],
+      "subject": "Unified Graph IR"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-MANAGED-DEFINITION",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "仅在显式工作流、恢复、跨会话或正式多工作单元场景启用的持久化执行方式",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WIZARD",
+        "SRC-WORKFLOW"
+      ],
+      "subject": "Managed Workflow"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-MANAGED-RUNTIME",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Wuyong Workflow Runtime",
+      "predicate": "implemented_by",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WORKFLOW"
+      ],
+      "subject": "Managed Workflow"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-MANAGED-VERIFICATION",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Verification",
+      "predicate": "requires",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERIFICATION",
+        "SRC-WORKFLOW"
+      ],
+      "subject": "Managed Workflow"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-MAPS-GRAPH-IR",
+      "claim_type": "compatibility",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Unified Graph IR",
+      "predicate": "exchange_format",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-BUSINESS-MAP",
+        "SRC-CODE-MAP",
+        "SRC-GRAPH-IR"
+      ],
+      "subject": "Project maps"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-POLICY-DEFINITION",
+      "claim_type": "process",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "对真正高风险工程动作执行确定性分类并返回 allow、block 或 needs_user_decision",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-POLICY",
+        "SRC-WIZARD"
+      ],
+      "subject": "Policy"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-PROJECT-CODEXMGR",
+      "claim_type": "feature",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "CodexMgr",
+      "predicate": "has_feature",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-CODEXMGR"
+      ],
+      "subject": "mouse-skill"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-PROJECT-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "维护根级 wuyong 技能及其确定性运行支持的工程仓库",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS"
+      ],
+      "subject": "mouse-skill"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-PROJECT-PUBLIC-SKILLS",
+      "claim_type": "feature",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "提供 Wizard、Resume、Code Map、Business Map、Business Knowledge 与 Workflow Runtime 六个公开技能",
+      "predicate": "has_feature",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-SKILL-CAPABILITIES",
+        "SRC-VERSIONS"
+      ],
+      "subject": "mouse-skill"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-RESUME-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "只读校验持久化快照并返回同一 Wizard 生命周期的恢复别名",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-RESUME"
+      ],
+      "subject": "Wuyong Task Resume"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-RESUME-RUNTIME",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Wuyong Workflow Runtime",
+      "predicate": "requires",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-RESUME",
+        "SRC-WORKFLOW"
+      ],
+      "subject": "Wuyong Task Resume"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-SCOPE-DEFINITION",
+      "claim_type": "process",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "写任务开始时记录 Git 基线与任务范围，结束时按真实差异分类并审计范围",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-SCOPE",
+        "SRC-WIZARD"
+      ],
+      "subject": "Scope Session"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-VERIFICATION-DEFINITION",
+      "claim_type": "process",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "根据实际命令、退出码、结果判定方式和最终范围审计决定任务完成状态",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERIFICATION",
+        "SRC-WIZARD"
+      ],
+      "subject": "Verification"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-WIZARD-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "工程任务的唯一公开入口，负责范围、风险、授权边界、按需运行支持、结果验证和最终报告",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WIZARD"
+      ],
+      "subject": "Wuyong Task Wizard"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-WIZARD-DIRECT",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Direct Execution",
+      "predicate": "uses",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WIZARD"
+      ],
+      "subject": "Wuyong Task Wizard"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-WIZARD-MANAGED",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Managed Workflow",
+      "predicate": "uses",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WIZARD"
+      ],
+      "subject": "Wuyong Task Wizard"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-WIZARD-POLICY",
+      "claim_type": "workflow",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "Policy for high-risk actions",
+      "predicate": "requires",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-POLICY",
+        "SRC-WIZARD"
+      ],
+      "subject": "Wuyong Task Wizard"
+    },
+    {
+      "allowed_usage": "internal",
+      "business_verified": true,
+      "claim_id": "C-WORKFLOW-DEFINITION",
+      "claim_type": "concept",
+      "evidence_level": "business_verified",
+      "hardware_verified": false,
+      "object": "为需要持久化、协调或恢复的工作单元提供确定性状态、租约、冲突检查和结果对账",
+      "predicate": "definition",
+      "public_output_allowed": false,
+      "review_status": "reviewed",
+      "runtime_verified": false,
+      "source_ids": [
+        "SRC-WORKFLOW"
+      ],
+      "subject": "Wuyong Workflow Runtime"
+    }
+  ],
+  "conflict_candidates": [],
+  "created_at": "2026-08-21T06:27:38.092907Z",
+  "entity_candidates": [
+    {
+      "canonical_key": "business-knowledge",
+      "claim_ids": [
+        "C-BK-BMAP",
+        "C-BK-READONLY",
+        "C-BUSINESS-KNOWLEDGE-DEFINITION"
+      ],
+      "context_glossary": {
+        "claim_id": "C-BUSINESS-KNOWLEDGE-DEFINITION",
+        "preferred_term": "Wuyong Business Knowledge",
+        "short_definition": "从业务地图推导研究主题并补充外部标准与行业知识。"
+      },
+      "context_priority": "critical",
+      "evidence_status": "verified",
+      "id": "BUSINESS-KNOWLEDGE",
+      "label": "Wuyong Business Knowledge",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-BUSINESS-KNOWLEDGE",
+        "SRC-BUSINESS-MAP"
+      ],
+      "type": "Software"
+    },
+    {
+      "canonical_key": "business-map",
+      "claim_ids": [
+        "C-BK-BMAP",
+        "C-BK-READONLY",
+        "C-BUSINESS-MAP-DEFINITION",
+        "C-MAPS-GRAPH-IR"
+      ],
+      "context_glossary": {
+        "claim_id": "C-BUSINESS-MAP-DEFINITION",
+        "preferred_term": "Wuyong Business Map",
+        "short_definition": "维护项目业务事实、关系、冲突和验证缺口的业务地图。"
+      },
+      "context_priority": "critical",
+      "evidence_status": "verified",
+      "id": "BUSINESS-MAP",
+      "label": "Wuyong Business Map",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-BUSINESS-KNOWLEDGE",
+        "SRC-BUSINESS-MAP",
+        "SRC-GRAPH-IR"
+      ],
+      "type": "Software"
+    },
+    {
+      "canonical_key": "code-map",
+      "claim_ids": [
+        "C-CODE-MAP-DEFINITION",
+        "C-MAPS-GRAPH-IR"
+      ],
+      "context_glossary": {
+        "claim_id": "C-CODE-MAP-DEFINITION",
+        "preferred_term": "Wuyong Code Map",
+        "short_definition": "从工程源码建立结构、依赖和影响关系候选的代码地图。"
+      },
+      "context_priority": "critical",
+      "evidence_status": "verified",
+      "id": "CODE-MAP",
+      "label": "Wuyong Code Map",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-CODE-MAP",
+        "SRC-GRAPH-IR"
+      ],
+      "type": "Software"
+    },
+    {
+      "canonical_key": "codexmgr",
+      "claim_ids": [
+        "C-CODEXMGR-DEFINITION",
+        "C-PROJECT-CODEXMGR"
+      ],
+      "context_glossary": {
+        "claim_id": "C-CODEXMGR-DEFINITION",
+        "preferred_term": "CodexMgr",
+        "short_definition": "在本机展示和管理进程、队列、结果与设置的工具。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "CODEXMGR",
+      "label": "CodexMgr",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-CODEXMGR"
+      ],
+      "type": "Software"
+    },
+    {
+      "canonical_key": "direct-execution",
+      "claim_ids": [
+        "C-DIRECT-DEFINITION",
+        "C-DIRECT-SCOPE",
+        "C-DIRECT-VERIFICATION"
+      ],
+      "context_glossary": {
+        "claim_id": "C-DIRECT-DEFINITION",
+        "preferred_term": "Direct Execution",
+        "short_definition": "普通工程任务默认采用的不持久化执行路径。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "DIRECT",
+      "label": "Direct Execution",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-SCOPE",
+        "SRC-VERIFICATION",
+        "SRC-WIZARD"
+      ],
+      "type": "Process"
+    },
+    {
+      "canonical_key": "graph-ir",
+      "claim_ids": [
+        "C-GRAPH-IR-DEFINITION",
+        "C-MAPS-GRAPH-IR"
+      ],
+      "context_glossary": {
+        "claim_id": "C-GRAPH-IR-DEFINITION",
+        "preferred_term": "Unified Graph IR",
+        "short_definition": "跨代码、业务和研究领域交换图数据的统一机器格式。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "GRAPH-IR",
+      "label": "Unified Graph IR",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-BUSINESS-MAP",
+        "SRC-CODE-MAP",
+        "SRC-GRAPH-IR"
+      ],
+      "type": "DataModel"
+    },
+    {
+      "canonical_key": "managed-workflow",
+      "claim_ids": [
+        "C-MANAGED-DEFINITION",
+        "C-MANAGED-RUNTIME",
+        "C-MANAGED-VERIFICATION"
+      ],
+      "context_glossary": {
+        "claim_id": "C-MANAGED-DEFINITION",
+        "preferred_term": "Managed Workflow",
+        "short_definition": "面向跨会话、恢复或正式多工作单元的持久化工作流。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "MANAGED",
+      "label": "Managed Workflow",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERIFICATION",
+        "SRC-WIZARD",
+        "SRC-WORKFLOW"
+      ],
+      "type": "Workflow"
+    },
+    {
+      "canonical_key": "policy",
+      "claim_ids": [
+        "C-POLICY-DEFINITION",
+        "C-WIZARD-POLICY"
+      ],
+      "context_glossary": {
+        "claim_id": "C-POLICY-DEFINITION",
+        "preferred_term": "Policy",
+        "short_definition": "对高风险工程动作执行确定性授权判断的规则系统。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "POLICY",
+      "label": "Policy",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-POLICY",
+        "SRC-WIZARD"
+      ],
+      "type": "Process"
+    },
+    {
+      "canonical_key": "project",
+      "claim_ids": [
+        "C-PROJECT-CODEXMGR",
+        "C-PROJECT-DEFINITION",
+        "C-PROJECT-PUBLIC-SKILLS"
+      ],
+      "context_glossary": {
+        "claim_id": "C-PROJECT-DEFINITION",
+        "preferred_term": "mouse-skill",
+        "short_definition": "Codex 工程任务技能、运行支持和本地管理工具的项目集合。"
+      },
+      "context_priority": "critical",
+      "evidence_status": "verified",
+      "id": "PROJECT",
+      "label": "mouse-skill",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-CODEXMGR",
+        "SRC-SKILL-CAPABILITIES",
+        "SRC-VERSIONS"
+      ],
+      "type": "Software"
+    },
+    {
+      "canonical_key": "scope-session",
+      "claim_ids": [
+        "C-DIRECT-SCOPE",
+        "C-SCOPE-DEFINITION"
+      ],
+      "context_glossary": {
+        "claim_id": "C-SCOPE-DEFINITION",
+        "preferred_term": "Scope Session",
+        "short_definition": "记录写任务基线、固定任务范围并审计最终差异的会话记录。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "SCOPE",
+      "label": "Scope Session",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-SCOPE",
+        "SRC-WIZARD"
+      ],
+      "type": "DataModel"
+    },
+    {
+      "canonical_key": "task-resume",
+      "claim_ids": [
+        "C-RESUME-DEFINITION",
+        "C-RESUME-RUNTIME"
+      ],
+      "context_glossary": {
+        "claim_id": "C-RESUME-DEFINITION",
+        "preferred_term": "Wuyong Task Resume",
+        "short_definition": "把持久化任务恢复回同一 Wizard 生命周期的只读入口。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "RESUME",
+      "label": "Wuyong Task Resume",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-RESUME",
+        "SRC-WORKFLOW"
+      ],
+      "type": "Service"
+    },
+    {
+      "canonical_key": "task-wizard",
+      "claim_ids": [
+        "C-WIZARD-DEFINITION",
+        "C-WIZARD-DIRECT",
+        "C-WIZARD-MANAGED",
+        "C-WIZARD-POLICY"
+      ],
+      "context_glossary": {
+        "claim_id": "C-WIZARD-DEFINITION",
+        "preferred_term": "Wuyong Task Wizard",
+        "short_definition": "接收工程任务并组织范围、风险、执行与验证的唯一公开入口。"
+      },
+      "context_priority": "critical",
+      "evidence_status": "verified",
+      "id": "WIZARD",
+      "label": "Wuyong Task Wizard",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-POLICY",
+        "SRC-WIZARD"
+      ],
+      "type": "Service"
+    },
+    {
+      "canonical_key": "verification",
+      "claim_ids": [
+        "C-DIRECT-VERIFICATION",
+        "C-MANAGED-VERIFICATION",
+        "C-VERIFICATION-DEFINITION"
+      ],
+      "context_glossary": {
+        "claim_id": "C-VERIFICATION-DEFINITION",
+        "preferred_term": "Verification",
+        "short_definition": "以实际检查结果和最终差异决定任务是否完成的验证过程。"
+      },
+      "context_priority": "high",
+      "evidence_status": "verified",
+      "id": "VERIFICATION",
+      "label": "Verification",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERIFICATION",
+        "SRC-WIZARD"
+      ],
+      "type": "Process"
+    },
+    {
+      "canonical_key": "workflow-runtime",
+      "claim_ids": [
+        "C-MANAGED-RUNTIME",
+        "C-RESUME-RUNTIME",
+        "C-WORKFLOW-DEFINITION"
+      ],
+      "context_glossary": {
+        "claim_id": "C-WORKFLOW-DEFINITION",
+        "preferred_term": "Wuyong Workflow Runtime",
+        "short_definition": "为可恢复任务保存状态并协调租约、冲突和结果对账。"
+      },
+      "context_priority": "critical",
+      "evidence_status": "verified",
+      "id": "WORKFLOW-RUNTIME",
+      "label": "Wuyong Workflow Runtime",
+      "namespace": "mouse-skill",
+      "source_ids": [
+        "SRC-RESUME",
+        "SRC-WORKFLOW"
+      ],
+      "type": "Software"
+    }
+  ],
+  "knowledge_page_candidates": [],
+  "origin": "explicit_build",
+  "producer": "wuyong-task-wizard+strong-model",
+  "proposed_actions": [],
+  "relationship_candidates": [
+    {
+      "claim_ids": [
+        "C-BK-BMAP",
+        "C-BK-READONLY"
+      ],
+      "id": "R-BK-BMAP",
+      "source": "BUSINESS-KNOWLEDGE",
+      "source_ids": [
+        "SRC-BUSINESS-KNOWLEDGE",
+        "SRC-BUSINESS-MAP"
+      ],
+      "target": "BUSINESS-MAP",
+      "type": "requires"
+    },
+    {
+      "claim_ids": [
+        "C-DIRECT-SCOPE"
+      ],
+      "id": "R-DIRECT-SCOPE",
+      "source": "DIRECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-SCOPE"
+      ],
+      "target": "SCOPE",
+      "type": "requires"
+    },
+    {
+      "claim_ids": [
+        "C-DIRECT-VERIFICATION"
+      ],
+      "id": "R-DIRECT-VERIFICATION",
+      "source": "DIRECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERIFICATION"
+      ],
+      "target": "VERIFICATION",
+      "type": "requires"
+    },
+    {
+      "claim_ids": [
+        "C-MANAGED-RUNTIME"
+      ],
+      "id": "R-MANAGED-RUNTIME",
+      "source": "WORKFLOW-RUNTIME",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WORKFLOW"
+      ],
+      "target": "MANAGED",
+      "type": "implements"
+    },
+    {
+      "claim_ids": [
+        "C-MANAGED-VERIFICATION"
+      ],
+      "id": "R-MANAGED-VERIFICATION",
+      "source": "MANAGED",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERIFICATION"
+      ],
+      "target": "VERIFICATION",
+      "type": "requires"
+    },
+    {
+      "claim_ids": [
+        "C-MAPS-GRAPH-IR"
+      ],
+      "id": "R-BUSINESS-GRAPH-IR",
+      "source": "BUSINESS-MAP",
+      "source_ids": [
+        "SRC-BUSINESS-MAP",
+        "SRC-GRAPH-IR"
+      ],
+      "target": "GRAPH-IR",
+      "type": "produces"
+    },
+    {
+      "claim_ids": [
+        "C-MAPS-GRAPH-IR"
+      ],
+      "id": "R-CODE-GRAPH-IR",
+      "source": "CODE-MAP",
+      "source_ids": [
+        "SRC-CODE-MAP",
+        "SRC-GRAPH-IR"
+      ],
+      "target": "GRAPH-IR",
+      "type": "produces"
+    },
+    {
+      "claim_ids": [
+        "C-PROJECT-CODEXMGR"
+      ],
+      "id": "R-PROJECT-CODEXMGR",
+      "source": "PROJECT",
+      "source_ids": [
+        "SRC-CODEXMGR"
+      ],
+      "target": "CODEXMGR",
+      "type": "has_feature"
+    },
+    {
+      "claim_ids": [
+        "C-PROJECT-PUBLIC-SKILLS"
+      ],
+      "id": "R-PROJECT-BUSINESS-KNOWLEDGE",
+      "source": "PROJECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERSIONS"
+      ],
+      "target": "BUSINESS-KNOWLEDGE",
+      "type": "has_feature"
+    },
+    {
+      "claim_ids": [
+        "C-PROJECT-PUBLIC-SKILLS"
+      ],
+      "id": "R-PROJECT-BUSINESS-MAP",
+      "source": "PROJECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERSIONS"
+      ],
+      "target": "BUSINESS-MAP",
+      "type": "has_feature"
+    },
+    {
+      "claim_ids": [
+        "C-PROJECT-PUBLIC-SKILLS"
+      ],
+      "id": "R-PROJECT-CODE-MAP",
+      "source": "PROJECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERSIONS"
+      ],
+      "target": "CODE-MAP",
+      "type": "has_feature"
+    },
+    {
+      "claim_ids": [
+        "C-PROJECT-PUBLIC-SKILLS"
+      ],
+      "id": "R-PROJECT-RESUME",
+      "source": "PROJECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERSIONS"
+      ],
+      "target": "RESUME",
+      "type": "has_feature"
+    },
+    {
+      "claim_ids": [
+        "C-PROJECT-PUBLIC-SKILLS"
+      ],
+      "id": "R-PROJECT-WIZARD",
+      "source": "PROJECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERSIONS"
+      ],
+      "target": "WIZARD",
+      "type": "has_feature"
+    },
+    {
+      "claim_ids": [
+        "C-PROJECT-PUBLIC-SKILLS"
+      ],
+      "id": "R-PROJECT-WORKFLOW",
+      "source": "PROJECT",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-VERSIONS"
+      ],
+      "target": "WORKFLOW-RUNTIME",
+      "type": "has_feature"
+    },
+    {
+      "claim_ids": [
+        "C-RESUME-RUNTIME"
+      ],
+      "id": "R-RESUME-RUNTIME",
+      "source": "RESUME",
+      "source_ids": [
+        "SRC-RESUME",
+        "SRC-WORKFLOW"
+      ],
+      "target": "WORKFLOW-RUNTIME",
+      "type": "requires"
+    },
+    {
+      "claim_ids": [
+        "C-WIZARD-DIRECT"
+      ],
+      "id": "R-WIZARD-DIRECT",
+      "source": "WIZARD",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WIZARD"
+      ],
+      "target": "DIRECT",
+      "type": "used_in"
+    },
+    {
+      "claim_ids": [
+        "C-WIZARD-MANAGED"
+      ],
+      "id": "R-WIZARD-MANAGED",
+      "source": "WIZARD",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-WIZARD"
+      ],
+      "target": "MANAGED",
+      "type": "used_in"
+    },
+    {
+      "claim_ids": [
+        "C-WIZARD-POLICY"
+      ],
+      "id": "R-WIZARD-POLICY",
+      "source": "WIZARD",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-POLICY"
+      ],
+      "target": "POLICY",
+      "type": "requires"
+    }
+  ],
+  "schema_version": "wuyong-business-map/knowledge-candidate-pack/v2",
+  "scope": {
+    "domain": "codex-engineering-task-governance",
+    "repository": "mouse-skill"
+  },
+  "source_digest": "sha256:6de8f993e4bd812ccea9dc1b27adf2f26a51491ab789a89a037b8d85132b2c57",
+  "sources": [
+    {
+      "content_digest": "sha256:288ddf38b10b166478b0006c05f62abd4e0a7dfba20f2ecdef5ef754a86eca68",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-task-wizard/internal-modules/wuyong-verification-gate/MODULE.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-VERIFICATION",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Verification module contract",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:37de3c60a72dac2936dec393907adbac6d33c8a948d30cef548a9f57c21f7f27",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-task-wizard/internal-runtime/graph-ir/README.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-GRAPH-IR",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Unified Graph IR contract",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:425c4e70963bcce09834483d755485c4feba5b9fea4a50e2fb6fdf1ba3a8dc58",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-task-wizard/internal-modules/registry.json",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-INTERNAL-REGISTRY",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Wizard internal module registry",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:461dc2f1065ad331cc5c308757dc8a1b6025add0c5b0175a2c55b2f0684cd605",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-skill-versions.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-VERSIONS",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Root skill version registry",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:601ed72379d93fd4a97faa2fbaa9f84f10f6cdd0c7e0b280124781a254063f8d",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-task-wizard/internal-runtime/scope-lock/README.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-SCOPE",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Scope Session runtime contract",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:605ea964db8ebe4e1d79fdfb32750900cb4ee678127e9c7a48ef41f36c632f0b",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-code-map/SKILL.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-CODE-MAP",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Wuyong Code Map specification",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:6e66b8c05442626290a0cd52c43cfa4f66a04c41fa02b02a0cbc2f353523764d",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-task-wizard/SKILL.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-WIZARD",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Wuyong Task Wizard specification",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:af59f4c32cd4046125b9369e6c58500f11752b54f191553feb770af7f4e16e3d",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-task-resume/SKILL.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-RESUME",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Wuyong Task Resume specification",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:b119d5b4fec5f6a29da77359a7ff6bff20007317a9bf2dab3fa3da5122c930b2",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "codexmgr/README.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-CODEXMGR",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "CodexMgr local management tool specification",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:c24c2d094bd7f22fdbf838dd5614c7df527f6faea3072f9e9fcdc93d3749f0b3",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "registry/wuyong-skill-capabilities.json",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-SKILL-CAPABILITIES",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Generated root skill capability registry",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:d3c020e86064c2ad00ee1481e441037f153f9082d5c9bb4744b67550c8ed2119",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "AGENTS.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-AGENTS",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Project engineering rules",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:d6792c60a1212ef74217b3c1e1e7d027f42878d9c43b85a9f794e17b7bae0664",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-business-map/SKILL.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-BUSINESS-MAP",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Wuyong Business Map specification",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:db2bf0fa4b4b327d779c9e7ab847ddcfb40fdbd043e373b50be251a92bc7de89",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-business-knowledge/SKILL.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-BUSINESS-KNOWLEDGE",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Wuyong Business Knowledge specification",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:dbd53d76696ade3a871fcd68495a1c9c4512d1340f10958b2703e2b2376f28b6",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/MODULE.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-POLICY",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Policy module contract",
+      "usage_scope": "internal_only"
+    },
+    {
+      "content_digest": "sha256:fb2f18bee85de6b53666b42022fb16ca45bb1128552640f7a968c76630f465c9",
+      "evidence_level": "business_verified",
+      "fetch_status": "local_read",
+      "language": "zh-CN",
+      "local_path": "wuyong-workflow-runtime/SKILL.md",
+      "owner_or_vendor": "mouse-skill project",
+      "review_status": "reviewed",
+      "source_id": "SRC-WORKFLOW",
+      "source_scope": "internal",
+      "source_type": "internal_doc",
+      "title": "Wuyong Workflow Runtime specification",
+      "usage_scope": "internal_only"
+    }
+  ],
+  "target_binding": {
+    "domain": "project",
+    "target_mode": "portable"
+  },
+  "verification_gap_candidates": [
+    {
+      "claim_ids": [
+        "C-CODEXMGR-DEFINITION"
+      ],
+      "gap_id": "G-CODEXMGR-RUNTIME",
+      "gap_type": "runtime",
+      "priority": "P2",
+      "reason": "本次只读取了项目规范和静态结构，没有启动本地管理服务。",
+      "required_evidence": "CodexMgr selftest、后端接口测试和前端构建结果",
+      "review_status": "review_required",
+      "risk_if_unverified": "本地界面和接口可能与文档描述不一致。",
+      "source_ids": [
+        "SRC-CODEXMGR"
+      ],
+      "status": "open",
+      "suggested_validation": "运行 codexmgr selftest、后端测试和前端 build。",
+      "title": "CodexMgr 本地运行行为未在本次分析中启动验证"
+    },
+    {
+      "claim_ids": [
+        "C-DIRECT-DEFINITION",
+        "C-MANAGED-DEFINITION",
+        "C-SCOPE-DEFINITION",
+        "C-VERIFICATION-DEFINITION"
+      ],
+      "gap_id": "G-RUNTIME-PATHS",
+      "gap_type": "runtime",
+      "priority": "P1",
+      "reason": "项目规范定义了 Direct Execution 与 Managed Workflow，但本次分析未执行所有平台和恢复场景。",
+      "required_evidence": "跨平台完整测试、恢复测试和真实范围审计结果",
+      "review_status": "review_required",
+      "risk_if_unverified": "规范与实际运行行为可能发生漂移。",
+      "source_ids": [
+        "SRC-AGENTS",
+        "SRC-SCOPE",
+        "SRC-VERIFICATION",
+        "SRC-WIZARD",
+        "SRC-WORKFLOW"
+      ],
+      "status": "open",
+      "suggested_validation": "运行 Windows 完整检查，并在 Linux 和 macOS 持续集成中复核平台专项路径。",
+      "title": "核心任务路径需要持续运行验证"
+    }
+  ]
+}

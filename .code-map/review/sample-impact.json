@@ -1,0 +1,128 @@
+{
+  "上游影响": [
+    {
+      "深度": 1,
+      "节点": {
+        "commit编号": "static-scan-candidate",
+        "名称": "wuyong-code-map/scripts/static_graph_builder.py",
+        "属性": {},
+        "更新时间": "static-scan-candidate",
+        "类型": "文件",
+        "编号": "文件:wuyong-code-map/scripts/static_graph_builder.py",
+        "置信度": "未验证",
+        "证据编号": "证据:scan-plan:80ba4da2d65b4dec",
+        "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py"
+      },
+      "边": {
+        "commit编号": "static-scan-candidate",
+        "属性": {},
+        "更新时间": "static-scan-candidate",
+        "类型": "包含候选",
+        "终点节点": "服务方法:build_graph_from_inputs",
+        "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:build_graph_from_inputs:包含候选",
+        "置信度": "未验证",
+        "证据编号": "证据:structure-candidate:9c840df1788cb727",
+        "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+      }
+    },
+    {
+      "深度": 2,
+      "节点": {
+        "commit编号": "static-scan-candidate",
+        "名称": "mouse-skill",
+        "属性": {},
+        "更新时间": "static-scan-candidate",
+        "类型": "仓库",
+        "编号": "仓库:mouse-skill",
+        "置信度": "未验证",
+        "证据编号": "证据:scan-plan:80ba4da2d65b4dec",
+        "路径或定位符": "D:\\workspace\\mouse-skill"
+      },
+      "边": {
+        "commit编号": "static-scan-candidate",
+        "属性": {},
+        "更新时间": "static-scan-candidate",
+        "类型": "包含文件",
+        "终点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py",
+        "编号": "边:仓库:mouse-skill->文件:wuyong-code-map/scripts/static_graph_builder.py:包含文件",
+        "置信度": "未验证",
+        "证据编号": "证据:scan-plan:80ba4da2d65b4dec",
+        "起点节点": "仓库:mouse-skill"
+      }
+    }
+  ],
+  "下一步": [
+    "V0.2 只输出影响面和需要验证的事项，不输出阻断级代码评审结论。"
+  ],
+  "下游影响": [],
+  "业务行为影响": [],
+  "匹配节点": [
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "build_graph_from_inputs",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:build_graph_from_inputs",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:9c840df1788cb727",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:291"
+    }
+  ],
+  "接口数据库设备外部系统影响": [],
+  "架构边界风险": [],
+  "查询": {
+    "depth": 2,
+    "direction": "both",
+    "node_id": "服务方法:build_graph_from_inputs"
+  },
+  "测试覆盖": [],
+  "置信度": {
+    "effective": {
+      "可能": 0,
+      "已验证": 0,
+      "未验证": 5
+    },
+    "missing_evidence_id": 0,
+    "raw": {
+      "可能": 0,
+      "已验证": 0,
+      "未验证": 5
+    }
+  },
+  "证据": [
+    {
+      "摘要": "def build_graph_from_inputs(",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:291",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:9c840df1788cb727"
+    },
+    {
+      "摘要": "从只读扫描计划生成最小代码地图；status=write_ready",
+      "来源": "scan-plan-json",
+      "类型": "静态扫描计划",
+      "编号": "证据:scan-plan:80ba4da2d65b4dec"
+    }
+  ],
+  "评审安全": {
+    "ai_only_items": [],
+    "blocking_eligible_item_count": 0,
+    "blocking_eligible_items": [],
+    "blocking_review_allowed": false,
+    "blocking_review_status": "not_allowed_from_code_map_query_alone",
+    "important_item_count": 0,
+    "missing_evidence_id": [],
+    "missing_evidence_record": [],
+    "reasons": [
+      "code-map 查询结果只能作为评审输入，不能单独产生阻断级代码评审结论。",
+      "阻断级评审仍需要当前源码、调用链、状态链、数据链、保护机制和测试或运行证据。"
+    ],
+    "synthetic_only_items": [],
+    "unverified_or_candidate_items": []
+  }
+}

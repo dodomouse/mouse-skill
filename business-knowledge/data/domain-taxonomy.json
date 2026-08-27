@@ -1,0 +1,16 @@
+{
+  "domains": [
+    {
+      "domain_id": "business-flows",
+      "label": "Business Flows",
+      "taxonomy_origin": "derived_navigation",
+      "topic_ids": [
+        "topic-mouse-skill-direct-execution",
+        "topic-mouse-skill-managed-workflow",
+        "topic-mouse-skill-policy",
+        "topic-mouse-skill-verification"
+      ]
+    }
+  ],
+  "schema_version": "wuyong-business-knowledge/v1"
+}

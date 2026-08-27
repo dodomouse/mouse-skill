@@ -1,0 +1,5408 @@
+{
+  "affected_nodes": [
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "wuyong-code-map/scripts/static_graph_builder.py",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "文件",
+      "编号": "文件:wuyong-code-map/scripts/static_graph_builder.py",
+      "置信度": "未验证",
+      "证据编号": "证据:scan-plan:80ba4da2d65b4dec",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "mouse-skill",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "仓库",
+      "编号": "仓库:mouse-skill",
+      "置信度": "未验证",
+      "证据编号": "证据:scan-plan:80ba4da2d65b4dec",
+      "路径或定位符": "D:\\workspace\\mouse-skill"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 文件",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 文件",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:2bd91073b9abe6b6",
+      "路径或定位符": "wuyong-code-map/scripts/diff_node_candidates.py:76"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 行号",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 行号",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:fd43942c7a5104a3",
+      "路径或定位符": "wuyong-code-map/scripts/diff_node_candidates.py:99"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 名称",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 名称",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:52184f2daf8dc27a",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_update.py:158"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET project_root",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET project_root",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:7ca40018a55b6af3",
+      "路径或定位符": "wuyong-code-map/scripts/project_scan_result.py:212"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET status",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET status",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:f9c366ab2ed0cf1e",
+      "路径或定位符": "codexmgr/scripts/stop_codexmgr.py:332"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 编号",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 编号",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:4f05f0328760ab2e",
+      "路径或定位符": "wuyong-code-map/scripts/diff_node_candidates.py:68"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 片段",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 片段",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:0d27c0c2349d27fb",
+      "路径或定位符": "wuyong-code-map/scripts/diff_node_candidates.py:104"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 源文件",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 源文件",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:a2399e4dd5beb906",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:195"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 目标文件",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 目标文件",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:c379826c93c5a07f",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:195"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET candidates",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET candidates",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:a785a69dfdbef48d",
+      "路径或定位符": "scripts/run_code_map_project_scan_plan_selftest.py:53"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "/api/jobs",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:/api/jobs",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:2809e3f464c75a40",
+      "路径或定位符": "scripts/run_code_map_project_scan_plan_selftest.py:125"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET git",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET git",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:b84f9f2073c89940",
+      "路径或定位符": "scripts/external_dependency_bootstrap.py:1232"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET source_commit",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET source_commit",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:a2be0e4ec4913578",
+      "路径或定位符": "wuyong-business-map/scripts/business_graph_ir_adapter.py:173"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET commit_sha",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET commit_sha",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:0692bdc5661497de",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_freshness_gate.py:49"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET commit",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET commit",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:fa7304aa1d11a4d7",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_freshness_gate.py:49"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET fingerprint",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET fingerprint",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:879f4d2459fcf699",
+      "路径或定位符": "scripts/run_code_map_full_flow_selftest.py:170"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET files",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET files",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:2d7adddac2e80bf5",
+      "路径或定位符": "scripts/run_autonomy_pressure_selftest.py:940"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET path",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET path",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:0bfdd85629bd4ce7",
+      "路径或定位符": "scripts/aiskill_core/skill_registry.py:73"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET fingerprint_sha256",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET fingerprint_sha256",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:ae77d5aa2a353448",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_update.py:74"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET scan_fingerprint",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET scan_fingerprint",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:c5a379e637962641",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_freshness_gate.py:48"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 类型",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 类型",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:a7ae16e5b77168c2",
+      "路径或定位符": "scripts/run_code_map_static_graph_builder_selftest.py:101"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET inventory",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET inventory",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:4c96a3558621d121",
+      "路径或定位符": "scripts/run_code_map_project_scan_plan_selftest.py:120"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 证据类型",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 证据类型",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:cf0a713540e87923",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:340"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET test_coverage",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET test_coverage",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:35b98e9268e5e558",
+      "路径或定位符": "scripts/run_code_map_project_scan_plan_selftest.py:130"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET type",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET type",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:98d9e2bd7e725c79",
+      "路径或定位符": "scripts/observation_parsers/json_structure_parser.py:103"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET name",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET name",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:c6e86b109786ebb2",
+      "路径或定位符": "external-projects/validate_registry.py:54"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET structures",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET structures",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:b367f08723b8c54c",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:437"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET file",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET file",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:f5ef69dbcadad27c",
+      "路径或定位符": "scripts/observation_parsers/eslint_parser.py:29"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET line",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET line",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:cf9990b876287bc0",
+      "路径或定位符": "scripts/observation_parsers/eslint_parser.py:37"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET snippet",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET snippet",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:e3575f10aaa7ee1a",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:473"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET evidence_id",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET evidence_id",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:e429b9897285a7d3",
+      "路径或定位符": "scripts/run_code_map_review_update_diff_selftest.py:92"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 证据编号",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 证据编号",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:a5e07dca9c1899fa",
+      "路径或定位符": "scripts/run_code_map_review_update_diff_selftest.py:218"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET evidence",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET evidence",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:150b1960023a28dc",
+      "路径或定位符": "scripts/evaluate_capability_behavior_delta.py:53"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET id",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET id",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:52ad3368cb089f9d",
+      "路径或定位符": "external-projects/validate_registry.py:187"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET source",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET source",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:1f81e0710bde6506",
+      "路径或定位符": "codexmgr/backend/codexmgr/services/runtime_db.py:1610"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 来源",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 来源",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:401e8c7def3c6b3e",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_update.py:160"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET summary",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET summary",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:e97edcf2f05f371a",
+      "路径或定位符": "scripts/docs_list.py:244"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 摘要",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 摘要",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:33637d3d4029c2af",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:498"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET language",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET language",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:672c0d28f63b0463",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:533"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET category",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET category",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:aab38c7964ff3557",
+      "路径或定位符": "wuyong-business-knowledge/scripts/business_knowledge_core.py:545"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 路径或定位符",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 路径或定位符",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:1988f2a7fa303d31",
+      "路径或定位符": "wuyong-code-map/scripts/diff_node_candidates.py:76"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 置信度",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 置信度",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:9e3f868189c7a650",
+      "路径或定位符": "scripts/run_code_map_project_scan_plan_selftest.py:61"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET commit编号",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET commit编号",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:1ddc719b22e38ca2",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:590"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 更新时间",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 更新时间",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:1de3da05e688eea9",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:591"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 起点节点",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 起点节点",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:9e0b548f3aa435e9",
+      "路径或定位符": "scripts/run_code_map_static_graph_builder_selftest.py:101"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "GET 终点节点",
+      "属性": {
+        "来源候选类型": "API 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "接口端点",
+      "编号": "接口端点:GET 终点节点",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:40e7fa6958ebb6d9",
+      "路径或定位符": "scripts/run_code_map_static_graph_builder_selftest.py:101"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "evidence",
+      "属性": {
+        "来源候选类型": "DB schema 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "数据表",
+      "编号": "数据表:evidence",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:56353bea8989c947",
+      "路径或定位符": "wuyong-code-map/scripts/code_map.py:348"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "nodes",
+      "属性": {
+        "来源候选类型": "DB schema 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "数据表",
+      "编号": "数据表:nodes",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:cee1b3b768f42a89",
+      "路径或定位符": "wuyong-code-map/scripts/code_map.py:359"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "edges",
+      "属性": {
+        "来源候选类型": "DB schema 候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "数据表",
+      "编号": "数据表:edges",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:365175df0377038a",
+      "路径或定位符": "wuyong-code-map/scripts/code_map.py:374"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "START_JOB",
+      "属性": {
+        "来源候选类型": "设备命令候选",
+        "证据类型": "source_line_candidate"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "设备命令",
+      "编号": "设备命令:START_JOB",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:40fd6d4ee9cf76b8",
+      "路径或定位符": "scripts/run_code_map_project_scan_plan_selftest.py:128"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "类候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "符号",
+      "编号": "符号:StaticGraphError",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:98fd63632e034076",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:72"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "dump_json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:dump_json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:94a92613c8183657",
+      "路径或定位符": "wuyong-code-map/scripts/code_map.py:71"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "write_text_lf",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:write_text_lf",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:d4e163ad4aedaf81",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_update.py:44"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "stable_hash",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:stable_hash",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:075f69c859554a9f",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_freshness_gate.py:30"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "load_json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:load_json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:2600d344ff00c718",
+      "路径或定位符": "external-projects/validate_registry.py:38"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "load_optional_json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:load_optional_json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:6da92f59364b7c78",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:106"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "normalize_path",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:normalize_path",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3e814f2cfd535e21",
+      "路径或定位符": "scripts/path_boundary.py:77"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "evidence_id_for_candidate",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:evidence_id_for_candidate",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:51e8eddf57ae66ed",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:114"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "scan_plan_evidence_id",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:scan_plan_evidence_id",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:d56f1ee856cd83bc",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:118"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "synthetic_evidence_id",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:synthetic_evidence_id",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3c6190108464419d",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:122"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "short_snippet",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:short_snippet",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:faf322db664937e3",
+      "路径或定位符": "wuyong-code-map/scripts/extract_structure.py:85"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "make_node",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:make_node",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:f6bc17f6b1826bc0",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:130"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "make_edge",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:make_edge",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:cd1e5d616d7cbb09",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:152"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "add_unique",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:add_unique",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:b58f6ea8d04877d1",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:172"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "candidate_locator",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:candidate_locator",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:1bca3380d1589ded",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:181"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "build_candidate_evidence",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:build_candidate_evidence",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:a21c50cda1aca82c",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:185"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "relation_candidate_evidence_id",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:relation_candidate_evidence_id",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3517441f139529c5",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:194"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "build_relation_candidate_evidence",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:build_relation_candidate_evidence",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:dea55381b1e14ef9",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:198"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "project_basename",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:project_basename",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:6969822b8a99261b",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:207"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "is_synthetic_project",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:is_synthetic_project",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:d27315cdac9cfd1e",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:212"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "candidate_names",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:candidate_names",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:eac1a6c011f481b4",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:216"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "should_add_synthetic_behavior",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:should_add_synthetic_behavior",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:07a4c6224541c21d",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:224"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "graph_metadata",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:graph_metadata",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:e1c862b58237def6",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_update.py:56"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "find_first_node",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:find_first_node",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:07954cd23f65f19c",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:280"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "build_graph",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:build_graph",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:cf4bf9d13b2f4389",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:287"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "build_graph_from_inputs",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:build_graph_from_inputs",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:9c840df1788cb727",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:291"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "structure_node_type",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:structure_node_type",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:fc506f83c13003e9",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:427"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "structure_node_id",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:structure_node_id",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:7201856fffe231b1",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:431"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "iter_structure_items",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:iter_structure_items",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:9b2ed4ec15510d3a",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:435"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "structure_item_name",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:structure_item_name",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4329f61d330fb63f",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:460"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "structure_item_file",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:structure_item_file",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4a8bb3af886db4dd",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:464"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "structure_item_line",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:structure_item_line",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:f34acca425f1a792",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:468"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "structure_item_snippet",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:structure_item_snippet",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:c7c577ed7dc083ee",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:472"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "structure_item_evidence_id",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:structure_item_evidence_id",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:8240565ca11222db",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:476"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "add_structure_result",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:add_structure_result",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4aeadbde00d01003",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:483"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "write_jsonl",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:write_jsonl",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:a74bf33b13b288a6",
+      "路径或定位符": "scripts/run_context_observation_gain_selftest.py:24"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "raw_json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:raw_json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:c87c780f57832d6f",
+      "路径或定位符": "wuyong-code-map/scripts/code_map.py:389"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "create_sqlite",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:create_sqlite",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:610d6cd715082a80",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:556"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "out_dir_inside_project",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:out_dir_inside_project",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:34a7c7eda9fa0d92",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:617"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "ensure_writable_out_dir",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:ensure_writable_out_dir",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:2bb059e46ff9ded2",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:629"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "write_outputs",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:write_outputs",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:a02c9fd721ac0cde",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:643"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "build_report",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:build_report",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:ed49348081e4bea2",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:686"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "write_out_json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:write_out_json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:6116145aad48163d",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:720"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "print_markdown",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:print_markdown",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:efaa79a9f59edeb8",
+      "路径或定位符": "wuyong-code-map/scripts/code_map_update.py:499"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "parse_args",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:parse_args",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3b453f39acf4a604",
+      "路径或定位符": "scripts/run_codexmgr_frontend_build_selftest.py:93"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "main",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "函数候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:main",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:03dfdbec577d5972",
+      "路径或定位符": "codexmgr/scripts/codexmgr_client.py:491"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "__future__",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:__future__",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:396a48d3db5e4f37",
+      "路径或定位符": "codexmgr/backend/codexmgr/app.py:3"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "argparse",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:argparse",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4d71f36af2135e70",
+      "路径或定位符": "codexmgr/scripts/codexmgr_client.py:6"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "hashlib",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:hashlib",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:a03d8fe37f868a38",
+      "路径或定位符": "scripts/context_governance.py:7"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:a86c4563954ccf30",
+      "路径或定位符": "codexmgr/backend/codexmgr/services/runtime_db.py:6"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "shutil",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:shutil",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:25d13a13274bbce0",
+      "路径或定位符": "codexmgr/backend/codexmgr/services/runtime_db.py:11"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "sqlite3",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:sqlite3",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:b63ff76668a7baf1",
+      "路径或定位符": "codexmgr/backend/codexmgr/db.py:7"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "sys",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:sys",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:83f3bd002236ba6f",
+      "路径或定位符": "codexmgr/backend/codexmgr/services/runtime_db.py:13"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "pathlib",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:pathlib",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:bc87d308dfc1e9e7",
+      "路径或定位符": "codexmgr/backend/codexmgr/config.py:7"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "typing",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "导入候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "外部系统",
+      "编号": "外部系统:typing",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:93ed164f80c4e408",
+      "路径或定位符": "codexmgr/backend/codexmgr/app.py:6"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.candidate_names",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.candidate_names",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:fa26d20c2d6e7399",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:228"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.add_unique",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.add_unique",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:5589594fb83d908a",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:319"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.candidate_locator",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.candidate_locator",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:ee3e7ce27b16dfb3",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:338"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.str",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.str",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:fcbf88621ef57cc1",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:339"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.add_structure_result",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.add_structure_result",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3bf47ca245d8561b",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:378"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.structure_node_id",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.structure_node_id",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:aa63e9d72f7f28ae",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:526"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.values",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.values",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:c27b9383f0dabce2",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:581"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.raw_json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.raw_json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:ead0e2e587d688d7",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:592"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.ensure_writable_out_dir",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.ensure_writable_out_dir",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:1a277da7a72dfe97",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:644"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.write_text_lf",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.write_text_lf",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:583a476ddf4e1fd5",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:647"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.write_jsonl",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.write_jsonl",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:263a89b14c05cda7",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:672"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.create_sqlite",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.create_sqlite",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:25cbe6ae0fe27cb2",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:676"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.print",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.print",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:e65133d1bfd6a37a",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:728"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.write_out_json",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.write_out_json",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:feb5deacbabb3458",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:767"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "StaticGraphError.print_markdown",
+      "属性": {
+        "category": "",
+        "language": "",
+        "source": "structure-result",
+        "structure_type": "方法候选"
+      },
+      "更新时间": "static-scan-candidate",
+      "类型": "服务方法",
+      "编号": "服务方法:StaticGraphError.print_markdown",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:127c00628cc20f66",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py:777"
+    }
+  ],
+  "confidence_summary": {
+    "effective": {
+      "可能": 0,
+      "已验证": 0,
+      "未验证": 243
+    },
+    "missing_evidence_id": 0,
+    "raw": {
+      "可能": 0,
+      "已验证": 0,
+      "未验证": 243
+    }
+  },
+  "evidence": [
+    {
+      "摘要": "从只读扫描计划生成最小代码地图；status=write_ready",
+      "来源": "scan-plan-json",
+      "类型": "静态扫描计划",
+      "编号": "证据:scan-plan:80ba4da2d65b4dec"
+    },
+    {
+      "摘要": "return f\"证据:source-line-candidate:{stable_hash(item.get('文件', ''), item.get('行号', ''), item.get('名称', ''))}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:115",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:5817160b140b9f7a"
+    },
+    {
+      "摘要": "return f\"证据:source-line-candidate:{stable_hash(item.get('文件', ''), item.get('行号', ''), item.get('名称', ''))}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:115",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:b62b511ff5aac14a"
+    },
+    {
+      "摘要": "return f\"证据:source-line-candidate:{stable_hash(item.get('文件', ''), item.get('行号', ''), item.get('名称', ''))}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:115",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:1466a8fd5d32a6b3"
+    },
+    {
+      "摘要": "return f\"证据:scan-plan:{stable_hash(scan_plan.get('project_root', ''), scan_plan.get('status', ''))}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:119",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:82428133a0b94700"
+    },
+    {
+      "摘要": "return f\"证据:scan-plan:{stable_hash(scan_plan.get('project_root', ''), scan_plan.get('status', ''))}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:119",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:c5a20a8b0862f5ca"
+    },
+    {
+      "摘要": "item_id = str(item.get(\"编号\", \"\"))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:173",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:7bd79366e507c690"
+    },
+    {
+      "摘要": "\"摘要\": short_snippet(item.get(\"片段\", \"\")),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:190",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:073ea9e21869d41e"
+    },
+    {
+      "摘要": "return f\"证据:relation-candidate:{stable_hash(item.get('源文件', ''), item.get('目标文件', ''), item.get('名称', ''))}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:195",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:a2399e4dd5beb906"
+    },
+    {
+      "摘要": "return f\"证据:relation-candidate:{stable_hash(item.get('源文件', ''), item.get('目标文件', ''), item.get('名称', ''))}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:195",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:c379826c93c5a07f"
+    },
+    {
+      "摘要": "for item in scan_plan.get(\"candidates\", {}).get(group, []):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:218",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:4b638d1ef4841324"
+    },
+    {
+      "摘要": "return all(marker in text for marker in (\"JobExecutionService\", \"/api/jobs\", \"job_run\", \"START_JOB\"))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:233",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:d6b276cb36b1b6b0"
+    },
+    {
+      "摘要": "git_info = scan_plan.get(\"git\") if isinstance(scan_plan.get(\"git\"), dict) else {}",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:241",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:ad1bdff291f14130"
+    },
+    {
+      "摘要": "scan_plan.get(\"source_commit\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:243",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:5f42d550bf98c91e"
+    },
+    {
+      "摘要": "or scan_plan.get(\"commit_sha\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:244",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:f910cde95e4489ac"
+    },
+    {
+      "摘要": "or scan_plan.get(\"commit\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:245",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:38843564cd6c6deb"
+    },
+    {
+      "摘要": "metadata[\"source_fingerprint\"] = str(scan_result.get(\"fingerprint\", \"\"))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:268",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:c014b1284dad82c1"
+    },
+    {
+      "摘要": "for item in scan_result.get(\"files\", []):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:270",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:bbe98abfc7a34e86"
+    },
+    {
+      "摘要": "if isinstance(item, dict) and item.get(\"path\"):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:271",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:b632075beda99a0c"
+    },
+    {
+      "摘要": "file_fingerprints[str(item[\"path\"])] = str(item.get(\"fingerprint_sha256\", \"\"))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:272",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:05fa42ab93e92dad"
+    },
+    {
+      "摘要": "metadata[\"source_fingerprint\"] = str(structure_result.get(\"scan_fingerprint\", \"\"))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:276",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:761ebdb04242f49f"
+    },
+    {
+      "摘要": "if node.get(\"类型\") == node_type and contains in str(node.get(\"名称\", \"\")):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:282",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:82edd236c6d22e8d"
+    },
+    {
+      "摘要": "for rel_path in scan_plan.get(\"inventory\", {}).get(\"files\", []):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:315",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:99446e410759c1a6"
+    },
+    {
+      "摘要": "{\"来源候选类型\": item.get(\"类型\", \"\"), \"证据类型\": item.get(\"证据类型\", \"source_line_candidate\")},",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:340",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:cf0a713540e87923"
+    },
+    {
+      "摘要": "for item in scan_plan.get(\"candidates\", {}).get(\"test_coverage\", []):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:349",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:3eba968217732dcc"
+    },
+    {
+      "摘要": "return STRUCTURE_NODE_TYPES.get(str(item.get(\"type\") or item.get(\"类型\") or \"\"), \"符号\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:428",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:3238e3e5280beb61"
+    },
+    {
+      "摘要": "return f\"{node_type}:{str(item.get('name') or item.get('名称') or '').strip()}\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:432",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:d8a0f4bce08b4b08"
+    },
+    {
+      "摘要": "for item in structure_result.get(\"structures\", []):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:437",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:b367f08723b8c54c"
+    },
+    {
+      "摘要": "return normalize_path(str(item.get(\"file\") or item.get(\"文件\") or \"\"))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:465",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:22f83d17978cd901"
+    },
+    {
+      "摘要": "return item.get(\"line\") if item.get(\"line\") is not None else item.get(\"行号\", \"\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:469",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:96692b09ae3f929a"
+    },
+    {
+      "摘要": "return str(item.get(\"snippet\") or item.get(\"片段\") or \"\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:473",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:e3575f10aaa7ee1a"
+    },
+    {
+      "摘要": "existing = str(item.get(\"evidence_id\") or item.get(\"证据编号\") or \"\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:477",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:9cda2d9b5d34b1f7"
+    },
+    {
+      "摘要": "existing = str(item.get(\"evidence_id\") or item.get(\"证据编号\") or \"\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:477",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:5c9af7772a973ad4"
+    },
+    {
+      "摘要": "for item in structure_result.get(\"evidence\", []):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:491",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:91d728c786d17025"
+    },
+    {
+      "摘要": "\"编号\": str(item.get(\"id\") or item.get(\"编号\") or \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:495",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:20903d322131fa85"
+    },
+    {
+      "摘要": "\"来源\": str(item.get(\"source\") or item.get(\"来源\") or \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:497",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:fd45998908fa7317"
+    },
+    {
+      "摘要": "\"来源\": str(item.get(\"source\") or item.get(\"来源\") or \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:497",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:e74747c72e935324"
+    },
+    {
+      "摘要": "\"摘要\": short_snippet(item.get(\"summary\") or item.get(\"摘要\") or \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:498",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:ef94457ee33ee9be"
+    },
+    {
+      "摘要": "\"摘要\": short_snippet(item.get(\"summary\") or item.get(\"摘要\") or \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:498",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:33637d3d4029c2af"
+    },
+    {
+      "摘要": "\"language\": item.get(\"language\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:533",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:672c0d28f63b0463"
+    },
+    {
+      "摘要": "\"category\": item.get(\"category\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:534",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:becf782441c3d8cb"
+    },
+    {
+      "摘要": "node.get(\"路径或定位符\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:587",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:afd26430c4aa7cc1"
+    },
+    {
+      "摘要": "node.get(\"置信度\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:588",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:a6d0423ec0a8f588"
+    },
+    {
+      "摘要": "node.get(\"commit编号\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:590",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:1ddc719b22e38ca2"
+    },
+    {
+      "摘要": "node.get(\"更新时间\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:591",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:1de3da05e688eea9"
+    },
+    {
+      "摘要": "edge.get(\"起点节点\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:603",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:978373c1c9113a36"
+    },
+    {
+      "摘要": "edge.get(\"终点节点\", \"\"),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:604",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:acebb4da2622e76b"
+    },
+    {
+      "摘要": "conn.execute(\"create table evidence (id text primary key, type text, source text, summary text, raw_json text not null)\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:565",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:87d84bd66b70d009"
+    },
+    {
+      "摘要": "\"create table nodes (id text primary key, type text, name text, locator text, confidence text, evidence_id text, commit_sha text, updated_at text, raw_json text not null)\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:567",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:7625ce19d6a87bb4"
+    },
+    {
+      "摘要": "\"create table edges (id text primary key, from_id text, to_id text, type text, confidence text, evidence_id text, commit_sha text, updated_at text, raw_json text not null)\"",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:570",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:6bf574e6968e0844"
+    },
+    {
+      "摘要": "return all(marker in text for marker in (\"JobExecutionService\", \"/api/jobs\", \"job_run\", \"START_JOB\"))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:233",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:049279a8b694d5af"
+    },
+    {
+      "摘要": "class StaticGraphError(Exception):",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:72",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:98fd63632e034076"
+    },
+    {
+      "摘要": "def dump_json(data: Any) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:76",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:35a3f65a1344f62c"
+    },
+    {
+      "摘要": "def write_text_lf(path: Path, text: str) -> None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:80",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:1cce0221220190b5"
+    },
+    {
+      "摘要": "def stable_hash(*parts: Any) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:85",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:8760ae78564202df"
+    },
+    {
+      "摘要": "def load_json(path: str | Path) -> dict[str, Any]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:93",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:51b77cb5192a125d"
+    },
+    {
+      "摘要": "def load_optional_json(path: str | Path | None) -> dict[str, Any] | None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:106",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:6da92f59364b7c78"
+    },
+    {
+      "摘要": "def normalize_path(value: str | Path) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:110",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:9dc6e90d2a0f1476"
+    },
+    {
+      "摘要": "def evidence_id_for_candidate(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:114",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:51e8eddf57ae66ed"
+    },
+    {
+      "摘要": "def scan_plan_evidence_id(scan_plan: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:118",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:d56f1ee856cd83bc"
+    },
+    {
+      "摘要": "def synthetic_evidence_id(scan_plan: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:122",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:3c6190108464419d"
+    },
+    {
+      "摘要": "def short_snippet(value: Any) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:126",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:d448deb2a78ba777"
+    },
+    {
+      "摘要": "def make_node(",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:130",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:f6bc17f6b1826bc0"
+    },
+    {
+      "摘要": "def make_edge(",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:152",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:cd1e5d616d7cbb09"
+    },
+    {
+      "摘要": "def add_unique(items: list[dict[str, Any]], item: dict[str, Any]) -> dict[str, Any]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:172",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:b58f6ea8d04877d1"
+    },
+    {
+      "摘要": "def candidate_locator(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:181",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:1bca3380d1589ded"
+    },
+    {
+      "摘要": "def build_candidate_evidence(item: dict[str, Any]) -> dict[str, Any]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:185",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:a21c50cda1aca82c"
+    },
+    {
+      "摘要": "def relation_candidate_evidence_id(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:194",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:3517441f139529c5"
+    },
+    {
+      "摘要": "def build_relation_candidate_evidence(item: dict[str, Any]) -> dict[str, Any]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:198",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:dea55381b1e14ef9"
+    },
+    {
+      "摘要": "def project_basename(scan_plan: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:207",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:6969822b8a99261b"
+    },
+    {
+      "摘要": "def is_synthetic_project(scan_plan: dict[str, Any]) -> bool:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:212",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:d27315cdac9cfd1e"
+    },
+    {
+      "摘要": "def candidate_names(scan_plan: dict[str, Any], group: str) -> list[str]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:216",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:eac1a6c011f481b4"
+    },
+    {
+      "摘要": "def should_add_synthetic_behavior(scan_plan: dict[str, Any]) -> bool:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:224",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:07a4c6224541c21d"
+    },
+    {
+      "摘要": "def graph_metadata(",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:236",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:7b55bde7ffbb36a2"
+    },
+    {
+      "摘要": "def find_first_node(nodes: list[dict[str, Any]], node_type: str, contains: str) -> dict[str, Any] | None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:280",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:07954cd23f65f19c"
+    },
+    {
+      "摘要": "def build_graph(scan_plan: dict[str, Any]) -> dict[str, Any]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:287",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:cf4bf9d13b2f4389"
+    },
+    {
+      "摘要": "def build_graph_from_inputs(",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:291",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:9c840df1788cb727"
+    },
+    {
+      "摘要": "def structure_node_type(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:427",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:fc506f83c13003e9"
+    },
+    {
+      "摘要": "def structure_node_id(node_type: str, item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:431",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:7201856fffe231b1"
+    },
+    {
+      "摘要": "def iter_structure_items(structure_result: dict[str, Any]) -> list[dict[str, Any]]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:435",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:9b2ed4ec15510d3a"
+    },
+    {
+      "摘要": "def structure_item_name(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:460",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:4329f61d330fb63f"
+    },
+    {
+      "摘要": "def structure_item_file(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:464",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:4a8bb3af886db4dd"
+    },
+    {
+      "摘要": "def structure_item_line(item: dict[str, Any]) -> Any:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:468",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:f34acca425f1a792"
+    },
+    {
+      "摘要": "def structure_item_snippet(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:472",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:c7c577ed7dc083ee"
+    },
+    {
+      "摘要": "def structure_item_evidence_id(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:476",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:8240565ca11222db"
+    },
+    {
+      "摘要": "def add_structure_result(",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:483",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:4aeadbde00d01003"
+    },
+    {
+      "摘要": "def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:544",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:c54cec59b303638c"
+    },
+    {
+      "摘要": "def raw_json(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:552",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:1adb24e1d1be0028"
+    },
+    {
+      "摘要": "def create_sqlite(path: Path, graph: dict[str, Any], force: bool) -> None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:556",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:610d6cd715082a80"
+    },
+    {
+      "摘要": "def out_dir_inside_project(out_dir: Path, project_root: str) -> bool:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:617",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:34a7c7eda9fa0d92"
+    },
+    {
+      "摘要": "def ensure_writable_out_dir(out_dir: Path, scan_plan: dict[str, Any], force: bool) -> None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:629",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:2bb059e46ff9ded2"
+    },
+    {
+      "摘要": "def write_outputs(out_dir: Path, graph: dict[str, Any], scan_plan: dict[str, Any], force: bool) -> list[str]:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:643",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:a02c9fd721ac0cde"
+    },
+    {
+      "摘要": "def build_report(graph: dict[str, Any], scan_plan: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:686",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:ed49348081e4bea2"
+    },
+    {
+      "摘要": "def write_out_json(path: Path, graph: dict[str, Any], force: bool) -> None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:720",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:6116145aad48163d"
+    },
+    {
+      "摘要": "def print_markdown(graph: dict[str, Any], output_files: list[str]) -> None:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:727",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:b3f8a7ef708450a4"
+    },
+    {
+      "摘要": "def parse_args(argv: list[str]) -> argparse.Namespace:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:743",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:da05ee14266a3f98"
+    },
+    {
+      "摘要": "def main(argv: list[str] | None = None) -> int:",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:755",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:2dc396432427b918"
+    },
+    {
+      "摘要": "from __future__ import annotations",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:10",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:95fcf143278fa8d3"
+    },
+    {
+      "摘要": "import argparse",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:12",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:0da7c52d1e71889f"
+    },
+    {
+      "摘要": "import hashlib",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:13",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:f60a1b8931465329"
+    },
+    {
+      "摘要": "import json",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:14",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:4086d7dbff24645f"
+    },
+    {
+      "摘要": "import shutil",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:15",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:fe9ee8b80d43b8d2"
+    },
+    {
+      "摘要": "import sqlite3",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:16",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:32109f48557d5442"
+    },
+    {
+      "摘要": "import sys",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:17",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:c6cb74e54af20c6d"
+    },
+    {
+      "摘要": "from pathlib import Path",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:18",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:e54d3c7d7391a32a"
+    },
+    {
+      "摘要": "from typing import Any",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:19",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:8878b34873c28132"
+    },
+    {
+      "摘要": "candidate_names(scan_plan, \"service_methods\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:228",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:fa26d20c2d6e7399"
+    },
+    {
+      "摘要": "add_unique(edges, make_edge(str(repo_node[\"编号\"]), str(node[\"编号\"]), \"包含文件\", plan_evidence_id))",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:319",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:5589594fb83d908a"
+    },
+    {
+      "摘要": "candidate_locator(item),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:338",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:ee3e7ce27b16dfb3"
+    },
+    {
+      "摘要": "str(item_evidence[\"编号\"]),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:339",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:fcbf88621ef57cc1"
+    },
+    {
+      "摘要": "add_structure_result(evidence, nodes, edges, file_nodes, structure_result)",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:378",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:3bf47ca245d8561b"
+    },
+    {
+      "摘要": "structure_node_id(node_type, item),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:526",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:aa63e9d72f7f28ae"
+    },
+    {
+      "摘要": "values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:581",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:c27b9383f0dabce2"
+    },
+    {
+      "摘要": "raw_json(node),",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:592",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:ead0e2e587d688d7"
+    },
+    {
+      "摘要": "ensure_writable_out_dir(out_dir, scan_plan, force)",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:644",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:1a277da7a72dfe97"
+    },
+    {
+      "摘要": "write_text_lf(code_map_json, dump_json(graph) + \"\\n\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:647",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:583a476ddf4e1fd5"
+    },
+    {
+      "摘要": "write_jsonl(path, rows)",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:672",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:263a89b14c05cda7"
+    },
+    {
+      "摘要": "create_sqlite(sqlite_path, graph, force=True)",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:676",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:25cbe6ae0fe27cb2"
+    },
+    {
+      "摘要": "print(\"# 最小静态扫描图谱\\n\")",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:728",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:e65133d1bfd6a37a"
+    },
+    {
+      "摘要": "write_out_json(out_json_path, graph, args.force)",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:767",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:feb5deacbabb3458"
+    },
+    {
+      "摘要": "print_markdown(graph, output_files)",
+      "来源": "wuyong-code-map/scripts/static_graph_builder.py:777",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:127c00628cc20f66"
+    },
+    {
+      "摘要": "return str(node.get(\"路径或定位符\") or node.get(\"文件\") or node.get(\"path\") or \"\")",
+      "来源": "wuyong-code-map/scripts/diff_node_candidates.py:76",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:2bd91073b9abe6b6"
+    },
+    {
+      "摘要": "\"编号\": f\"候选:{item.get('类型', group)}:{item.get('名称', '')}:{item.get('文件', '')}:{item.get('行号', '')}\",",
+      "来源": "wuyong-code-map/scripts/diff_node_candidates.py:99",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:fd43942c7a5104a3"
+    },
+    {
+      "摘要": "str(item.get(\"名称\", \"\")),",
+      "来源": "wuyong-code-map/scripts/code_map_update.py:158",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:52184f2daf8dc27a"
+    },
+    {
+      "摘要": "print(f\"- project_root: {result.get('project_root', '')}\")",
+      "来源": "wuyong-code-map/scripts/project_scan_result.py:212",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:7ca40018a55b6af3"
+    },
+    {
+      "摘要": "status = payload.get(\"status\")",
+      "来源": "codexmgr/scripts/stop_codexmgr.py:332",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:f9c366ab2ed0cf1e"
+    },
+    {
+      "摘要": "return str(node.get(\"编号\") or node.get(\"id\") or \"\")",
+      "来源": "wuyong-code-map/scripts/diff_node_candidates.py:68",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:4f05f0328760ab2e"
+    },
+    {
+      "摘要": "\"片段\": item.get(\"片段\", \"\"),",
+      "来源": "wuyong-code-map/scripts/diff_node_candidates.py:104",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:0d27c0c2349d27fb"
+    },
+    {
+      "摘要": "for items in plan.get(\"candidates\", {}).values():",
+      "来源": "scripts/run_code_map_project_scan_plan_selftest.py:53",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:a785a69dfdbef48d"
+    },
+    {
+      "摘要": "assert_contains(plan.get(\"candidates\", {}).get(\"api_endpoints\", []), \"/api/jobs\", \"api endpoint candidates\")",
+      "来源": "scripts/run_code_map_project_scan_plan_selftest.py:125",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:2809e3f464c75a40"
+    },
+    {
+      "摘要": "git = self.context.executables.get(\"git\") or \"git\"",
+      "来源": "scripts/external_dependency_bootstrap.py:1232",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:b84f9f2073c89940"
+    },
+    {
+      "摘要": "source_commit=_text(source.get(\"source_commit\")),",
+      "来源": "wuyong-business-map/scripts/business_graph_ir_adapter.py:173",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:a2be0e4ec4913578"
+    },
+    {
+      "摘要": "graph_commit = str(metadata.get(\"source_commit\") or metadata.get(\"commit_sha\") or metadata.get(\"commit\") or \"\")",
+      "来源": "wuyong-code-map/scripts/code_map_freshness_gate.py:49",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:0692bdc5661497de"
+    },
+    {
+      "摘要": "graph_commit = str(metadata.get(\"source_commit\") or metadata.get(\"commit_sha\") or metadata.get(\"commit\") or \"\")",
+      "来源": "wuyong-code-map/scripts/code_map_freshness_gate.py:49",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:fa7304aa1d11a4d7"
+    },
+    {
+      "摘要": "if scan_result.get(\"status\") != \"read_only_ready\" or not scan_result.get(\"fingerprint\"):",
+      "来源": "scripts/run_code_map_full_flow_selftest.py:170",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:879f4d2459fcf699"
+    },
+    {
+      "摘要": "assert sorted(Path(name).suffix for name in observed.get(\"files\", [])) == sorted(",
+      "来源": "scripts/run_autonomy_pressure_selftest.py:940",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:2d7adddac2e80bf5"
+    },
+    {
+      "摘要": "path=str(item.get(\"path\") or \"\"),",
+      "来源": "scripts/aiskill_core/skill_registry.py:73",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:0bfdd85629bd4ce7"
+    },
+    {
+      "摘要": "result[str(item[\"path\"])] = str(item.get(\"fingerprint_sha256\", \"\"))",
+      "来源": "wuyong-code-map/scripts/code_map_update.py:74",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:ae77d5aa2a353448"
+    },
+    {
+      "摘要": "graph_fp = str(metadata.get(\"source_fingerprint\") or metadata.get(\"scan_fingerprint\") or metadata.get(\"source_digest\") or \"\")",
+      "来源": "wuyong-code-map/scripts/code_map_freshness_gate.py:48",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:c5a379e637962641"
+    },
+    {
+      "摘要": "if edge.get(\"起点节点\") == from_id and edge.get(\"终点节点\") == to_id and edge.get(\"类型\") == edge_type:",
+      "来源": "scripts/run_code_map_static_graph_builder_selftest.py:101",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:a7ae16e5b77168c2"
+    },
+    {
+      "摘要": "inventory = plan.get(\"inventory\", {})",
+      "来源": "scripts/run_code_map_project_scan_plan_selftest.py:120",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:4c96a3558621d121"
+    },
+    {
+      "摘要": "assert_contains(plan.get(\"candidates\", {}).get(\"test_coverage\", []), \"JobExecutionService.ts -> tests/job-execute.e2e.ts\", \"test coverage candidates\")",
+      "来源": "scripts/run_code_map_project_scan_plan_selftest.py:130",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:35b98e9268e5e558"
+    },
+    {
+      "摘要": "event = str(record.get(\"type\") or record.get(\"event\") or \"unknown\")",
+      "来源": "scripts/observation_parsers/json_structure_parser.py:103",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:98d9e2bd7e725c79"
+    },
+    {
+      "摘要": "if isinstance(item, dict) and isinstance(item.get(\"name\"), str)",
+      "来源": "external-projects/validate_registry.py:54",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:c6e86b109786ebb2"
+    },
+    {
+      "摘要": "file_path = str(file_result.get(\"filePath\") or file_result.get(\"file\") or \"unknown\")",
+      "来源": "scripts/observation_parsers/eslint_parser.py:29",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:f5ef69dbcadad27c"
+    },
+    {
+      "摘要": "\"line\": message.get(\"line\") or 0,",
+      "来源": "scripts/observation_parsers/eslint_parser.py:37",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:cf9990b876287bc0"
+    },
+    {
+      "摘要": "assert_true(bool(item.get(\"evidence_id\")), f\"overlay candidate must include evidence_id: {item}\")",
+      "来源": "scripts/run_code_map_review_update_diff_selftest.py:92",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:e429b9897285a7d3"
+    },
+    {
+      "摘要": "if item.get(\"证据编号\") == \"证据:ai-update:billing\":",
+      "来源": "scripts/run_code_map_review_update_diff_selftest.py:218",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:a5e07dca9c1899fa"
+    },
+    {
+      "摘要": "return {\"status\": \"measured\", \"capability\": payload.get(\"capability\", \"\"), \"model\": baseline[\"model\"], \"delta\": delta, \"evidence\": payload.get(\"evidence\", [])}",
+      "来源": "scripts/evaluate_capability_behavior_delta.py:53",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:150b1960023a28dc"
+    },
+    {
+      "摘要": "project_id = project.get(\"id\")",
+      "来源": "external-projects/validate_registry.py:187",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:52ad3368cb089f9d"
+    },
+    {
+      "摘要": "\"next_source\": item.get(\"source\", \"\") if next_available else \"\",",
+      "来源": "codexmgr/backend/codexmgr/services/runtime_db.py:1610",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:1f81e0710bde6506"
+    },
+    {
+      "摘要": "str(item.get(\"来源\", \"\")),",
+      "来源": "wuyong-code-map/scripts/code_map_update.py:160",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:401e8c7def3c6b3e"
+    },
+    {
+      "摘要": "marker = f\" - {item['summary']}\" if item.get(\"summary\") else \"\"",
+      "来源": "scripts/docs_list.py:244",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:e97edcf2f05f371a"
+    },
+    {
+      "摘要": "raw = node.get(\"domain\") or node.get(\"domain_id\") or node.get(\"category\")",
+      "来源": "wuyong-business-knowledge/scripts/business_knowledge_core.py:545",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:aab38c7964ff3557"
+    },
+    {
+      "摘要": "return str(node.get(\"路径或定位符\") or node.get(\"文件\") or node.get(\"path\") or \"\")",
+      "来源": "wuyong-code-map/scripts/diff_node_candidates.py:76",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:1988f2a7fa303d31"
+    },
+    {
+      "摘要": "if item.get(\"置信度\") != \"未验证\":",
+      "来源": "scripts/run_code_map_project_scan_plan_selftest.py:61",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:9e3f868189c7a650"
+    },
+    {
+      "摘要": "if edge.get(\"起点节点\") == from_id and edge.get(\"终点节点\") == to_id and edge.get(\"类型\") == edge_type:",
+      "来源": "scripts/run_code_map_static_graph_builder_selftest.py:101",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:9e0b548f3aa435e9"
+    },
+    {
+      "摘要": "if edge.get(\"起点节点\") == from_id and edge.get(\"终点节点\") == to_id and edge.get(\"类型\") == edge_type:",
+      "来源": "scripts/run_code_map_static_graph_builder_selftest.py:101",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:40e7fa6958ebb6d9"
+    },
+    {
+      "摘要": "create table evidence (",
+      "来源": "wuyong-code-map/scripts/code_map.py:348",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:56353bea8989c947"
+    },
+    {
+      "摘要": "create table nodes (",
+      "来源": "wuyong-code-map/scripts/code_map.py:359",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:cee1b3b768f42a89"
+    },
+    {
+      "摘要": "create table edges (",
+      "来源": "wuyong-code-map/scripts/code_map.py:374",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:365175df0377038a"
+    },
+    {
+      "摘要": "assert_contains(plan.get(\"candidates\", {}).get(\"device_commands\", []), \"START_JOB\", \"device command candidates\")",
+      "来源": "scripts/run_code_map_project_scan_plan_selftest.py:128",
+      "类型": "静态扫描候选",
+      "编号": "证据:source-line-candidate:40fd6d4ee9cf76b8"
+    },
+    {
+      "摘要": "def dump_json(data: Any) -> str:",
+      "来源": "wuyong-code-map/scripts/code_map.py:71",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:94a92613c8183657"
+    },
+    {
+      "摘要": "def write_text_lf(path: Path, text: str) -> None:",
+      "来源": "wuyong-code-map/scripts/code_map_update.py:44",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:d4e163ad4aedaf81"
+    },
+    {
+      "摘要": "def stable_hash(*parts: Any) -> str:",
+      "来源": "wuyong-code-map/scripts/code_map_freshness_gate.py:30",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:075f69c859554a9f"
+    },
+    {
+      "摘要": "def load_json(path: Path) -> dict[str, Any]:",
+      "来源": "external-projects/validate_registry.py:38",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:2600d344ff00c718"
+    },
+    {
+      "摘要": "def normalize_path(value: str) -> str:",
+      "来源": "scripts/path_boundary.py:77",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:3e814f2cfd535e21"
+    },
+    {
+      "摘要": "def short_snippet(value: str) -> str:",
+      "来源": "wuyong-code-map/scripts/extract_structure.py:85",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:faf322db664937e3"
+    },
+    {
+      "摘要": "def graph_metadata(graph: dict[str, Any]) -> dict[str, Any]:",
+      "来源": "wuyong-code-map/scripts/code_map_update.py:56",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:e1c862b58237def6"
+    },
+    {
+      "摘要": "def write_jsonl(path: Path, records: list[dict]) -> None:",
+      "来源": "scripts/run_context_observation_gain_selftest.py:24",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:a74bf33b13b288a6"
+    },
+    {
+      "摘要": "def raw_json(item: dict[str, Any]) -> str:",
+      "来源": "wuyong-code-map/scripts/code_map.py:389",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:c87c780f57832d6f"
+    },
+    {
+      "摘要": "def print_markdown(result: dict[str, Any]) -> None:",
+      "来源": "wuyong-code-map/scripts/code_map_update.py:499",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:efaa79a9f59edeb8"
+    },
+    {
+      "摘要": "def parse_args() -> argparse.Namespace:",
+      "来源": "scripts/run_codexmgr_frontend_build_selftest.py:93",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:3b453f39acf4a604"
+    },
+    {
+      "摘要": "def main(argv: list[str] | None = None) -> int:",
+      "来源": "codexmgr/scripts/codexmgr_client.py:491",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:03dfdbec577d5972"
+    },
+    {
+      "摘要": "from __future__ import annotations",
+      "来源": "codexmgr/backend/codexmgr/app.py:3",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:396a48d3db5e4f37"
+    },
+    {
+      "摘要": "import argparse",
+      "来源": "codexmgr/scripts/codexmgr_client.py:6",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:4d71f36af2135e70"
+    },
+    {
+      "摘要": "import hashlib",
+      "来源": "scripts/context_governance.py:7",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:a03d8fe37f868a38"
+    },
+    {
+      "摘要": "import json",
+      "来源": "codexmgr/backend/codexmgr/services/runtime_db.py:6",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:a86c4563954ccf30"
+    },
+    {
+      "摘要": "import shutil",
+      "来源": "codexmgr/backend/codexmgr/services/runtime_db.py:11",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:25d13a13274bbce0"
+    },
+    {
+      "摘要": "import sqlite3",
+      "来源": "codexmgr/backend/codexmgr/db.py:7",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:b63ff76668a7baf1"
+    },
+    {
+      "摘要": "import sys",
+      "来源": "codexmgr/backend/codexmgr/services/runtime_db.py:13",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:83f3bd002236ba6f"
+    },
+    {
+      "摘要": "from pathlib import Path",
+      "来源": "codexmgr/backend/codexmgr/config.py:7",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:bc87d308dfc1e9e7"
+    },
+    {
+      "摘要": "from typing import Any",
+      "来源": "codexmgr/backend/codexmgr/app.py:6",
+      "类型": "source_line_candidate",
+      "编号": "证据:structure-candidate:93ed164f80c4e408"
+    }
+  ],
+  "findings": [
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:2bd91073b9abe6b6",
+      "finding_id": "graph-review:c33d1d003e557952",
+      "item_id": "接口端点:GET 文件",
+      "item_name": "GET 文件",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:fd43942c7a5104a3",
+      "finding_id": "graph-review:10d797d511f3c0df",
+      "item_id": "接口端点:GET 行号",
+      "item_name": "GET 行号",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:52184f2daf8dc27a",
+      "finding_id": "graph-review:3397bfb206a9f82e",
+      "item_id": "接口端点:GET 名称",
+      "item_name": "GET 名称",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:7ca40018a55b6af3",
+      "finding_id": "graph-review:db75bac309a4bc1a",
+      "item_id": "接口端点:GET project_root",
+      "item_name": "GET project_root",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:f9c366ab2ed0cf1e",
+      "finding_id": "graph-review:80d5c98bb0afebda",
+      "item_id": "接口端点:GET status",
+      "item_name": "GET status",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:4f05f0328760ab2e",
+      "finding_id": "graph-review:cca75f6e79006968",
+      "item_id": "接口端点:GET 编号",
+      "item_name": "GET 编号",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:0d27c0c2349d27fb",
+      "finding_id": "graph-review:6af9790ebcfe8d9e",
+      "item_id": "接口端点:GET 片段",
+      "item_name": "GET 片段",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:a2399e4dd5beb906",
+      "finding_id": "graph-review:21f278bf014384e7",
+      "item_id": "接口端点:GET 源文件",
+      "item_name": "GET 源文件",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:c379826c93c5a07f",
+      "finding_id": "graph-review:686b9086c2a93aae",
+      "item_id": "接口端点:GET 目标文件",
+      "item_name": "GET 目标文件",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:a785a69dfdbef48d",
+      "finding_id": "graph-review:81827a0b665eb00a",
+      "item_id": "接口端点:GET candidates",
+      "item_name": "GET candidates",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:2809e3f464c75a40",
+      "finding_id": "graph-review:3a3401cb4882463a",
+      "item_id": "接口端点:/api/jobs",
+      "item_name": "/api/jobs",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:b84f9f2073c89940",
+      "finding_id": "graph-review:86ce76b8f4595cb0",
+      "item_id": "接口端点:GET git",
+      "item_name": "GET git",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:a2be0e4ec4913578",
+      "finding_id": "graph-review:025456ea0747446f",
+      "item_id": "接口端点:GET source_commit",
+      "item_name": "GET source_commit",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:0692bdc5661497de",
+      "finding_id": "graph-review:1590dd09eaf27e2f",
+      "item_id": "接口端点:GET commit_sha",
+      "item_name": "GET commit_sha",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:fa7304aa1d11a4d7",
+      "finding_id": "graph-review:8edfd329ac0ec4c3",
+      "item_id": "接口端点:GET commit",
+      "item_name": "GET commit",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:879f4d2459fcf699",
+      "finding_id": "graph-review:6a392a19ffb4d51f",
+      "item_id": "接口端点:GET fingerprint",
+      "item_name": "GET fingerprint",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:2d7adddac2e80bf5",
+      "finding_id": "graph-review:4d2a3d7219a9a529",
+      "item_id": "接口端点:GET files",
+      "item_name": "GET files",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:0bfdd85629bd4ce7",
+      "finding_id": "graph-review:47da9264628bbc28",
+      "item_id": "接口端点:GET path",
+      "item_name": "GET path",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:ae77d5aa2a353448",
+      "finding_id": "graph-review:921d8cc391a4c022",
+      "item_id": "接口端点:GET fingerprint_sha256",
+      "item_name": "GET fingerprint_sha256",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:c5a379e637962641",
+      "finding_id": "graph-review:58b7efccd28a6929",
+      "item_id": "接口端点:GET scan_fingerprint",
+      "item_name": "GET scan_fingerprint",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:a7ae16e5b77168c2",
+      "finding_id": "graph-review:3e6d6cb18dfd7f5a",
+      "item_id": "接口端点:GET 类型",
+      "item_name": "GET 类型",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:4c96a3558621d121",
+      "finding_id": "graph-review:e8f41fabe83a66fc",
+      "item_id": "接口端点:GET inventory",
+      "item_name": "GET inventory",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:cf0a713540e87923",
+      "finding_id": "graph-review:586d6b34f3010371",
+      "item_id": "接口端点:GET 证据类型",
+      "item_name": "GET 证据类型",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:35b98e9268e5e558",
+      "finding_id": "graph-review:859c88c483bb0fb6",
+      "item_id": "接口端点:GET test_coverage",
+      "item_name": "GET test_coverage",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:98d9e2bd7e725c79",
+      "finding_id": "graph-review:b5543f941fe157bc",
+      "item_id": "接口端点:GET type",
+      "item_name": "GET type",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:c6e86b109786ebb2",
+      "finding_id": "graph-review:b0a4e27c3208e294",
+      "item_id": "接口端点:GET name",
+      "item_name": "GET name",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:b367f08723b8c54c",
+      "finding_id": "graph-review:98104fa7360fae7e",
+      "item_id": "接口端点:GET structures",
+      "item_name": "GET structures",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:f5ef69dbcadad27c",
+      "finding_id": "graph-review:ea5363f70eb22055",
+      "item_id": "接口端点:GET file",
+      "item_name": "GET file",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:cf9990b876287bc0",
+      "finding_id": "graph-review:3ba91f4fd3f56f23",
+      "item_id": "接口端点:GET line",
+      "item_name": "GET line",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:e3575f10aaa7ee1a",
+      "finding_id": "graph-review:85c302a3498cf9a9",
+      "item_id": "接口端点:GET snippet",
+      "item_name": "GET snippet",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:e429b9897285a7d3",
+      "finding_id": "graph-review:9820a522ceb4036b",
+      "item_id": "接口端点:GET evidence_id",
+      "item_name": "GET evidence_id",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:a5e07dca9c1899fa",
+      "finding_id": "graph-review:aced2e55ac0a047c",
+      "item_id": "接口端点:GET 证据编号",
+      "item_name": "GET 证据编号",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:150b1960023a28dc",
+      "finding_id": "graph-review:058d3079cf4019ba",
+      "item_id": "接口端点:GET evidence",
+      "item_name": "GET evidence",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:52ad3368cb089f9d",
+      "finding_id": "graph-review:c2cfd258c72c007b",
+      "item_id": "接口端点:GET id",
+      "item_name": "GET id",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:1f81e0710bde6506",
+      "finding_id": "graph-review:faf36adcd12b2526",
+      "item_id": "接口端点:GET source",
+      "item_name": "GET source",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:401e8c7def3c6b3e",
+      "finding_id": "graph-review:63446177c58bb9c8",
+      "item_id": "接口端点:GET 来源",
+      "item_name": "GET 来源",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:e97edcf2f05f371a",
+      "finding_id": "graph-review:36b2fc928c7d9076",
+      "item_id": "接口端点:GET summary",
+      "item_name": "GET summary",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:33637d3d4029c2af",
+      "finding_id": "graph-review:a3f0c0316c9349c5",
+      "item_id": "接口端点:GET 摘要",
+      "item_name": "GET 摘要",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:672c0d28f63b0463",
+      "finding_id": "graph-review:94ab6a1bd37cb90a",
+      "item_id": "接口端点:GET language",
+      "item_name": "GET language",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:aab38c7964ff3557",
+      "finding_id": "graph-review:58eca9eb2c8964a8",
+      "item_id": "接口端点:GET category",
+      "item_name": "GET category",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:1988f2a7fa303d31",
+      "finding_id": "graph-review:b119fe8b738a640a",
+      "item_id": "接口端点:GET 路径或定位符",
+      "item_name": "GET 路径或定位符",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:9e3f868189c7a650",
+      "finding_id": "graph-review:8dc862e06a3a5f19",
+      "item_id": "接口端点:GET 置信度",
+      "item_name": "GET 置信度",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:1ddc719b22e38ca2",
+      "finding_id": "graph-review:cca73ee66c61bf01",
+      "item_id": "接口端点:GET commit编号",
+      "item_name": "GET commit编号",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:1de3da05e688eea9",
+      "finding_id": "graph-review:8ba49750c00e3901",
+      "item_id": "接口端点:GET 更新时间",
+      "item_name": "GET 更新时间",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:9e0b548f3aa435e9",
+      "finding_id": "graph-review:708b5dc1b7d38276",
+      "item_id": "接口端点:GET 起点节点",
+      "item_name": "GET 起点节点",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:40e7fa6958ebb6d9",
+      "finding_id": "graph-review:da18b244f55b8b5d",
+      "item_id": "接口端点:GET 终点节点",
+      "item_name": "GET 终点节点",
+      "item_type": "接口端点",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:56353bea8989c947",
+      "finding_id": "graph-review:a6f3467825f21593",
+      "item_id": "数据表:evidence",
+      "item_name": "evidence",
+      "item_type": "数据表",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:cee1b3b768f42a89",
+      "finding_id": "graph-review:3fe8faa32a98c3b2",
+      "item_id": "数据表:nodes",
+      "item_name": "nodes",
+      "item_type": "数据表",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:365175df0377038a",
+      "finding_id": "graph-review:1025bf19d44e4682",
+      "item_id": "数据表:edges",
+      "item_name": "edges",
+      "item_type": "数据表",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:source-line-candidate:40fd6d4ee9cf76b8",
+      "finding_id": "graph-review:44d39d4883534f9f",
+      "item_id": "设备命令:START_JOB",
+      "item_name": "START_JOB",
+      "item_type": "设备命令",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:396a48d3db5e4f37",
+      "finding_id": "graph-review:842170aef897db54",
+      "item_id": "外部系统:__future__",
+      "item_name": "__future__",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:4d71f36af2135e70",
+      "finding_id": "graph-review:b8d48a7ae44a5176",
+      "item_id": "外部系统:argparse",
+      "item_name": "argparse",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:a03d8fe37f868a38",
+      "finding_id": "graph-review:80dcff1286c192e2",
+      "item_id": "外部系统:hashlib",
+      "item_name": "hashlib",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:a86c4563954ccf30",
+      "finding_id": "graph-review:d242bf2735dc011e",
+      "item_id": "外部系统:json",
+      "item_name": "json",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:25d13a13274bbce0",
+      "finding_id": "graph-review:995bde6077fe3862",
+      "item_id": "外部系统:shutil",
+      "item_name": "shutil",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:b63ff76668a7baf1",
+      "finding_id": "graph-review:cc6a3999306b990c",
+      "item_id": "外部系统:sqlite3",
+      "item_name": "sqlite3",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:83f3bd002236ba6f",
+      "finding_id": "graph-review:3fced23762722020",
+      "item_id": "外部系统:sys",
+      "item_name": "sys",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:bc87d308dfc1e9e7",
+      "finding_id": "graph-review:e402914bb875c9b7",
+      "item_id": "外部系统:pathlib",
+      "item_name": "pathlib",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    },
+    {
+      "advisory_level": "candidate",
+      "blocking_allowed": false,
+      "evidence_id": "证据:structure-candidate:93ed164f80c4e408",
+      "finding_id": "graph-review:579861110b80e4ea",
+      "item_id": "外部系统:typing",
+      "item_name": "typing",
+      "item_type": "外部系统",
+      "reason": "code-map graph review is advisory; current-source evidence is required for blocking review.",
+      "source_confidence": "未验证"
+    }
+  ],
+  "gaps": [],
+  "matched_nodes": [
+    {
+      "commit编号": "static-scan-candidate",
+      "名称": "wuyong-code-map/scripts/static_graph_builder.py",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "文件",
+      "编号": "文件:wuyong-code-map/scripts/static_graph_builder.py",
+      "置信度": "未验证",
+      "证据编号": "证据:scan-plan:80ba4da2d65b4dec",
+      "路径或定位符": "wuyong-code-map/scripts/static_graph_builder.py"
+    }
+  ],
+  "query": {
+    "changed_nodes": [
+      "wuyong-code-map/scripts/static_graph_builder.py"
+    ],
+    "depth": 2,
+    "resolved_changed_node_ids": [
+      "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    ]
+  },
+  "related_edges": [
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含文件",
+      "终点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py",
+      "编号": "边:仓库:mouse-skill->文件:wuyong-code-map/scripts/static_graph_builder.py:包含文件",
+      "置信度": "未验证",
+      "证据编号": "证据:scan-plan:80ba4da2d65b4dec",
+      "起点节点": "仓库:mouse-skill"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 文件",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 文件:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:5817160b140b9f7a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 行号",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 行号:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:b62b511ff5aac14a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 名称",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 名称:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:1466a8fd5d32a6b3",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET project_root",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET project_root:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:82428133a0b94700",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET status",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET status:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:c5a20a8b0862f5ca",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 编号",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 编号:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:7bd79366e507c690",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 片段",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 片段:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:073ea9e21869d41e",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 源文件",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 源文件:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:a2399e4dd5beb906",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 目标文件",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 目标文件:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:c379826c93c5a07f",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET candidates",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET candidates:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:4b638d1ef4841324",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:/api/jobs",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:/api/jobs:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:d6b276cb36b1b6b0",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET git",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET git:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:ad1bdff291f14130",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET source_commit",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET source_commit:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:5f42d550bf98c91e",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET commit_sha",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET commit_sha:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:f910cde95e4489ac",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET commit",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET commit:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:38843564cd6c6deb",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET fingerprint",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET fingerprint:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:c014b1284dad82c1",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET files",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET files:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:bbe98abfc7a34e86",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET path",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET path:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:b632075beda99a0c",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET fingerprint_sha256",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET fingerprint_sha256:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:05fa42ab93e92dad",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET scan_fingerprint",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET scan_fingerprint:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:761ebdb04242f49f",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 类型",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 类型:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:82edd236c6d22e8d",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET inventory",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET inventory:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:99446e410759c1a6",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 证据类型",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 证据类型:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:cf0a713540e87923",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET test_coverage",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET test_coverage:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:3eba968217732dcc",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET type",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET type:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:3238e3e5280beb61",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET name",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET name:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:d8a0f4bce08b4b08",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET structures",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET structures:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:b367f08723b8c54c",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET file",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET file:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:22f83d17978cd901",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET line",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET line:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:96692b09ae3f929a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET snippet",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET snippet:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:e3575f10aaa7ee1a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET evidence_id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET evidence_id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:9cda2d9b5d34b1f7",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 证据编号",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 证据编号:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:5c9af7772a973ad4",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET evidence",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET evidence:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:91d728c786d17025",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:20903d322131fa85",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET source",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET source:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:fd45998908fa7317",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 来源",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 来源:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:e74747c72e935324",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET summary",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET summary:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:ef94457ee33ee9be",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 摘要",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 摘要:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:33637d3d4029c2af",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET language",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET language:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:672c0d28f63b0463",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET category",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET category:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:becf782441c3d8cb",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 路径或定位符",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 路径或定位符:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:afd26430c4aa7cc1",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 置信度",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 置信度:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:a6d0423ec0a8f588",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET commit编号",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET commit编号:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:1ddc719b22e38ca2",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 更新时间",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 更新时间:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:1de3da05e688eea9",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 起点节点",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 起点节点:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:978373c1c9113a36",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "接口端点:GET 终点节点",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->接口端点:GET 终点节点:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:acebb4da2622e76b",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "数据表:evidence",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->数据表:evidence:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:87d84bd66b70d009",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "数据表:nodes",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->数据表:nodes:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:7625ce19d6a87bb4",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "数据表:edges",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->数据表:edges:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:6bf574e6968e0844",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "设备命令:START_JOB",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->设备命令:START_JOB:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:source-line-candidate:049279a8b694d5af",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "符号:StaticGraphError",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->符号:StaticGraphError:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:98fd63632e034076",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:dump_json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:dump_json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:35a3f65a1344f62c",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:write_text_lf",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:write_text_lf:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:1cce0221220190b5",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:stable_hash",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:stable_hash:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:8760ae78564202df",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:load_json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:load_json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:51b77cb5192a125d",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:load_optional_json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:load_optional_json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:6da92f59364b7c78",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:normalize_path",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:normalize_path:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:9dc6e90d2a0f1476",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:evidence_id_for_candidate",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:evidence_id_for_candidate:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:51e8eddf57ae66ed",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:scan_plan_evidence_id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:scan_plan_evidence_id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:d56f1ee856cd83bc",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:synthetic_evidence_id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:synthetic_evidence_id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3c6190108464419d",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:short_snippet",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:short_snippet:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:d448deb2a78ba777",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:make_node",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:make_node:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:f6bc17f6b1826bc0",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:make_edge",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:make_edge:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:cd1e5d616d7cbb09",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:add_unique",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:add_unique:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:b58f6ea8d04877d1",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:candidate_locator",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:candidate_locator:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:1bca3380d1589ded",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:build_candidate_evidence",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:build_candidate_evidence:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:a21c50cda1aca82c",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:relation_candidate_evidence_id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:relation_candidate_evidence_id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3517441f139529c5",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:build_relation_candidate_evidence",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:build_relation_candidate_evidence:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:dea55381b1e14ef9",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:project_basename",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:project_basename:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:6969822b8a99261b",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:is_synthetic_project",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:is_synthetic_project:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:d27315cdac9cfd1e",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:candidate_names",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:candidate_names:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:eac1a6c011f481b4",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:should_add_synthetic_behavior",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:should_add_synthetic_behavior:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:07a4c6224541c21d",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:graph_metadata",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:graph_metadata:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:7b55bde7ffbb36a2",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:find_first_node",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:find_first_node:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:07954cd23f65f19c",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:build_graph",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:build_graph:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:cf4bf9d13b2f4389",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:build_graph_from_inputs",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:build_graph_from_inputs:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:9c840df1788cb727",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:structure_node_type",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:structure_node_type:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:fc506f83c13003e9",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:structure_node_id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:structure_node_id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:7201856fffe231b1",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:iter_structure_items",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:iter_structure_items:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:9b2ed4ec15510d3a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:structure_item_name",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:structure_item_name:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4329f61d330fb63f",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:structure_item_file",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:structure_item_file:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4a8bb3af886db4dd",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:structure_item_line",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:structure_item_line:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:f34acca425f1a792",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:structure_item_snippet",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:structure_item_snippet:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:c7c577ed7dc083ee",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:structure_item_evidence_id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:structure_item_evidence_id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:8240565ca11222db",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:add_structure_result",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:add_structure_result:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4aeadbde00d01003",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:write_jsonl",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:write_jsonl:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:c54cec59b303638c",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:raw_json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:raw_json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:1adb24e1d1be0028",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:create_sqlite",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:create_sqlite:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:610d6cd715082a80",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:out_dir_inside_project",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:out_dir_inside_project:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:34a7c7eda9fa0d92",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:ensure_writable_out_dir",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:ensure_writable_out_dir:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:2bb059e46ff9ded2",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:write_outputs",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:write_outputs:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:a02c9fd721ac0cde",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:build_report",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:build_report:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:ed49348081e4bea2",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:write_out_json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:write_out_json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:6116145aad48163d",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:print_markdown",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:print_markdown:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:b3f8a7ef708450a4",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:parse_args",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:parse_args:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:da05ee14266a3f98",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:main",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:main:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:2dc396432427b918",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:__future__",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:__future__:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:95fcf143278fa8d3",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:argparse",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:argparse:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:0da7c52d1e71889f",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:hashlib",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:hashlib:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:f60a1b8931465329",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:4086d7dbff24645f",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:shutil",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:shutil:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:fe9ee8b80d43b8d2",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:sqlite3",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:sqlite3:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:32109f48557d5442",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:sys",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:sys:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:c6cb74e54af20c6d",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:pathlib",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:pathlib:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:e54d3c7d7391a32a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "外部系统:typing",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->外部系统:typing:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:8878b34873c28132",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.candidate_names",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.candidate_names:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:fa26d20c2d6e7399",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.add_unique",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.add_unique:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:5589594fb83d908a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.candidate_locator",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.candidate_locator:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:ee3e7ce27b16dfb3",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.str",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.str:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:fcbf88621ef57cc1",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.add_structure_result",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.add_structure_result:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:3bf47ca245d8561b",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.structure_node_id",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.structure_node_id:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:aa63e9d72f7f28ae",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.values",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.values:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:c27b9383f0dabce2",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.raw_json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.raw_json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:ead0e2e587d688d7",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.ensure_writable_out_dir",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.ensure_writable_out_dir:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:1a277da7a72dfe97",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.write_text_lf",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.write_text_lf:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:583a476ddf4e1fd5",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.write_jsonl",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.write_jsonl:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:263a89b14c05cda7",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.create_sqlite",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.create_sqlite:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:25cbe6ae0fe27cb2",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.print",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.print:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:e65133d1bfd6a37a",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.write_out_json",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.write_out_json:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:feb5deacbabb3458",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    },
+    {
+      "commit编号": "static-scan-candidate",
+      "属性": {},
+      "更新时间": "static-scan-candidate",
+      "类型": "包含候选",
+      "终点节点": "服务方法:StaticGraphError.print_markdown",
+      "编号": "边:文件:wuyong-code-map/scripts/static_graph_builder.py->服务方法:StaticGraphError.print_markdown:包含候选",
+      "置信度": "未验证",
+      "证据编号": "证据:structure-candidate:127c00628cc20f66",
+      "起点节点": "文件:wuyong-code-map/scripts/static_graph_builder.py"
+    }
+  ],
+  "review_decision": {
+    "advisory_verdict": "INCONCLUSIVE",
+    "blocking_level_review_allowed": false,
+    "confirmed_allowed": false,
+    "freshness_status": "fresh",
+    "reasons": [
+      "code-map 是评审输入，不是 finding 判定器。",
+      "阻断级结论必须回到当前源码、调用链、状态链、数据链、保护机制和测试或运行证据。"
+    ]
+  },
+  "review_safety": {
+    "ai_only_items": [],
+    "blocking_eligible_item_count": 0,
+    "blocking_eligible_items": [],
+    "blocking_review_allowed": false,
+    "blocking_review_status": "not_allowed_from_code_map_query_alone",
+    "important_item_count": 59,
+    "missing_evidence_id": [],
+    "missing_evidence_record": [],
+    "reasons": [
+      "code-map 查询结果只能作为评审输入，不能单独产生阻断级代码评审结论。",
+      "阻断级评审仍需要当前源码、调用链、状态链、数据链、保护机制和测试或运行证据。",
+      "存在未验证或候选重要项，只能作为调查线索。"
+    ],
+    "synthetic_only_items": [],
+    "unverified_or_candidate_items": [
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:2bd91073b9abe6b6",
+        "id": "接口端点:GET 文件",
+        "name": "GET 文件",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:fd43942c7a5104a3",
+        "id": "接口端点:GET 行号",
+        "name": "GET 行号",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:52184f2daf8dc27a",
+        "id": "接口端点:GET 名称",
+        "name": "GET 名称",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:7ca40018a55b6af3",
+        "id": "接口端点:GET project_root",
+        "name": "GET project_root",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:f9c366ab2ed0cf1e",
+        "id": "接口端点:GET status",
+        "name": "GET status",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:4f05f0328760ab2e",
+        "id": "接口端点:GET 编号",
+        "name": "GET 编号",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:0d27c0c2349d27fb",
+        "id": "接口端点:GET 片段",
+        "name": "GET 片段",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:a2399e4dd5beb906",
+        "id": "接口端点:GET 源文件",
+        "name": "GET 源文件",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:c379826c93c5a07f",
+        "id": "接口端点:GET 目标文件",
+        "name": "GET 目标文件",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:a785a69dfdbef48d",
+        "id": "接口端点:GET candidates",
+        "name": "GET candidates",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:2809e3f464c75a40",
+        "id": "接口端点:/api/jobs",
+        "name": "/api/jobs",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:b84f9f2073c89940",
+        "id": "接口端点:GET git",
+        "name": "GET git",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:a2be0e4ec4913578",
+        "id": "接口端点:GET source_commit",
+        "name": "GET source_commit",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:0692bdc5661497de",
+        "id": "接口端点:GET commit_sha",
+        "name": "GET commit_sha",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:fa7304aa1d11a4d7",
+        "id": "接口端点:GET commit",
+        "name": "GET commit",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:879f4d2459fcf699",
+        "id": "接口端点:GET fingerprint",
+        "name": "GET fingerprint",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:2d7adddac2e80bf5",
+        "id": "接口端点:GET files",
+        "name": "GET files",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:0bfdd85629bd4ce7",
+        "id": "接口端点:GET path",
+        "name": "GET path",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:ae77d5aa2a353448",
+        "id": "接口端点:GET fingerprint_sha256",
+        "name": "GET fingerprint_sha256",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:c5a379e637962641",
+        "id": "接口端点:GET scan_fingerprint",
+        "name": "GET scan_fingerprint",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:a7ae16e5b77168c2",
+        "id": "接口端点:GET 类型",
+        "name": "GET 类型",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:4c96a3558621d121",
+        "id": "接口端点:GET inventory",
+        "name": "GET inventory",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:cf0a713540e87923",
+        "id": "接口端点:GET 证据类型",
+        "name": "GET 证据类型",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:35b98e9268e5e558",
+        "id": "接口端点:GET test_coverage",
+        "name": "GET test_coverage",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:98d9e2bd7e725c79",
+        "id": "接口端点:GET type",
+        "name": "GET type",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:c6e86b109786ebb2",
+        "id": "接口端点:GET name",
+        "name": "GET name",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:b367f08723b8c54c",
+        "id": "接口端点:GET structures",
+        "name": "GET structures",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:f5ef69dbcadad27c",
+        "id": "接口端点:GET file",
+        "name": "GET file",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:cf9990b876287bc0",
+        "id": "接口端点:GET line",
+        "name": "GET line",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:e3575f10aaa7ee1a",
+        "id": "接口端点:GET snippet",
+        "name": "GET snippet",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:e429b9897285a7d3",
+        "id": "接口端点:GET evidence_id",
+        "name": "GET evidence_id",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:a5e07dca9c1899fa",
+        "id": "接口端点:GET 证据编号",
+        "name": "GET 证据编号",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:150b1960023a28dc",
+        "id": "接口端点:GET evidence",
+        "name": "GET evidence",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:52ad3368cb089f9d",
+        "id": "接口端点:GET id",
+        "name": "GET id",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:1f81e0710bde6506",
+        "id": "接口端点:GET source",
+        "name": "GET source",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:401e8c7def3c6b3e",
+        "id": "接口端点:GET 来源",
+        "name": "GET 来源",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:e97edcf2f05f371a",
+        "id": "接口端点:GET summary",
+        "name": "GET summary",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:33637d3d4029c2af",
+        "id": "接口端点:GET 摘要",
+        "name": "GET 摘要",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:672c0d28f63b0463",
+        "id": "接口端点:GET language",
+        "name": "GET language",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:aab38c7964ff3557",
+        "id": "接口端点:GET category",
+        "name": "GET category",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:1988f2a7fa303d31",
+        "id": "接口端点:GET 路径或定位符",
+        "name": "GET 路径或定位符",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:9e3f868189c7a650",
+        "id": "接口端点:GET 置信度",
+        "name": "GET 置信度",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:1ddc719b22e38ca2",
+        "id": "接口端点:GET commit编号",
+        "name": "GET commit编号",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:1de3da05e688eea9",
+        "id": "接口端点:GET 更新时间",
+        "name": "GET 更新时间",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:9e0b548f3aa435e9",
+        "id": "接口端点:GET 起点节点",
+        "name": "GET 起点节点",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:40e7fa6958ebb6d9",
+        "id": "接口端点:GET 终点节点",
+        "name": "GET 终点节点",
+        "type": "接口端点"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:56353bea8989c947",
+        "id": "数据表:evidence",
+        "name": "evidence",
+        "type": "数据表"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:cee1b3b768f42a89",
+        "id": "数据表:nodes",
+        "name": "nodes",
+        "type": "数据表"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:365175df0377038a",
+        "id": "数据表:edges",
+        "name": "edges",
+        "type": "数据表"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:source-line-candidate:40fd6d4ee9cf76b8",
+        "id": "设备命令:START_JOB",
+        "name": "START_JOB",
+        "type": "设备命令"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:396a48d3db5e4f37",
+        "id": "外部系统:__future__",
+        "name": "__future__",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:4d71f36af2135e70",
+        "id": "外部系统:argparse",
+        "name": "argparse",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:a03d8fe37f868a38",
+        "id": "外部系统:hashlib",
+        "name": "hashlib",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:a86c4563954ccf30",
+        "id": "外部系统:json",
+        "name": "json",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:25d13a13274bbce0",
+        "id": "外部系统:shutil",
+        "name": "shutil",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:b63ff76668a7baf1",
+        "id": "外部系统:sqlite3",
+        "name": "sqlite3",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:83f3bd002236ba6f",
+        "id": "外部系统:sys",
+        "name": "sys",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:bc87d308dfc1e9e7",
+        "id": "外部系统:pathlib",
+        "name": "pathlib",
+        "type": "外部系统"
+      },
+      {
+        "confidence": "未验证",
+        "evidence_id": "证据:structure-candidate:93ed164f80c4e408",
+        "id": "外部系统:typing",
+        "name": "typing",
+        "type": "外部系统"
+      }
+    ]
+  },
+  "status": "pass"
+}

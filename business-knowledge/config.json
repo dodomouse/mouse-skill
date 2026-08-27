@@ -1,0 +1,22 @@
+{
+  "business_map_access": "read_only",
+  "business_map_root": "D:\\workspace\\mouse-skill\\.business-map",
+  "fact_layer": "JSON/JSONL/Graph IR",
+  "freshness_policy": "source-type-and-version-aware",
+  "html_projection": "derived",
+  "knowledge_dimensions": [
+    "definition",
+    "domain_model",
+    "business_rules",
+    "standards",
+    "inputs_outputs",
+    "failure_modes",
+    "edge_cases",
+    "compatibility",
+    "testing",
+    "industry_reference"
+  ],
+  "output_root": "D:\\workspace\\mouse-skill\\business-knowledge",
+  "project_root": "D:\\workspace\\mouse-skill",
+  "schema_version": "wuyong-business-knowledge/v1"
+}

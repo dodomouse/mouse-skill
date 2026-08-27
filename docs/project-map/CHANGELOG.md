@@ -17,6 +17,16 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-26 — Architecture 平台无关验证入口收口
+
+- `wuyong-architecture` 的 capability 机器命令不再依赖 Bash，直接调用统一 Python 验证实现；
+  `skill_capability_lib.py.source` 继续作为命令生成事实源，`skill.capability.json` 仅由既有同步流程更新。
+- 统一入口检测当前平台并选择兼容的 Python 3 启动器；Windows 优先使用 `py -3` 读取 SafeNet
+  保护文件，Linux/macOS 继续复用当前 Python。三个平台共享同一入口和 required 语义，各自 shell
+  或 PowerShell 脚本只保留为调试适配入口。
+- 结构测试覆盖 Windows/Linux/macOS 的入口、命令、平台适用性和 required 语义；没有原生 Host 的
+  Linux/macOS 仍明确为 `not_executed`，不冒充实跑通过。公开 Skill 和内部 Module 数量均未变化。
+
 ## 2026-08-25 — 关键执行链收口与可信完成语义
 
 - 以 `d33842391ec30973633abeb5bb45b8d40a394f1a` 为当前工作树基线复核历史问题；Wizard 4.20.1

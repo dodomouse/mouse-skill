@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 
@@ -16,6 +17,17 @@ SKILL = Path(__file__).resolve().parents[1]
 ROOT = SKILL.parent
 CORE_SELFTEST = SKILL / "selftests" / "architecture_map_selftest.py"
 SUPPORTED_PLATFORMS = ("windows", "linux", "macos")
+CANONICAL_VALIDATION_ENTRY = (
+    "wuyong-architecture/selftests/platform_validation_selftest.py.source"
+)
+CAPABILITY_VALIDATION_COMMAND = (
+    f"python3 -X utf8 -B {CANONICAL_VALIDATION_ENTRY}"
+)
+PLATFORM_ADAPTERS = {
+    "windows": "scripts/windows/self-test.ps1",
+    "linux": "scripts/linux/self-test.sh",
+    "macos": "scripts/macos/self-test.sh",
+}
 
 
 def read(relative: str) -> str:
@@ -25,6 +37,21 @@ def read(relative: str) -> str:
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
+
+
+def derive_validation_plan(target_platform: str) -> dict[str, object]:
+    require(
+        target_platform in SUPPORTED_PLATFORMS,
+        f"unsupported validation platform: {target_platform!r}",
+    )
+    return {
+        "target_platform": target_platform,
+        "canonical_entry": CANONICAL_VALIDATION_ENTRY,
+        "capability_command": CAPABILITY_VALIDATION_COMMAND,
+        "adapter": PLATFORM_ADAPTERS[target_platform],
+        "expected_platform": target_platform,
+        "required": True,
+    }
 
 
 def current_platform() -> str:
@@ -38,6 +65,16 @@ def current_platform() -> str:
     raise AssertionError(f"unsupported current platform: {platform.system()!r}")
 
 
+def python3_command(target_platform: str) -> list[str]:
+    """Select the current platform's Python 3 runner behind one Python entry."""
+
+    if target_platform == "windows":
+        launcher = shutil.which("py")
+        if launcher:
+            return [launcher, "-3"]
+    return [sys.executable]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Run Architecture validation and report honest platform coverage."
@@ -49,6 +86,41 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     detected_platform = current_platform()
+    validation_plans = {
+        item: derive_validation_plan(item) for item in SUPPORTED_PLATFORMS
+    }
+    require(
+        set(validation_plans) == set(SUPPORTED_PLATFORMS),
+        "validation plan must cover Windows, Linux and macOS exactly once",
+    )
+    require(
+        {plan["canonical_entry"] for plan in validation_plans.values()}
+        == {CANONICAL_VALIDATION_ENTRY},
+        "all platform plans must use the same canonical Python entry",
+    )
+    require(
+        {plan["capability_command"] for plan in validation_plans.values()}
+        == {CAPABILITY_VALIDATION_COMMAND},
+        "all platform plans must use the same capability command",
+    )
+    require(
+        all(plan["required"] is True for plan in validation_plans.values()),
+        "Architecture validation must remain required on every supported platform",
+    )
+    require(
+        len({plan["adapter"] for plan in validation_plans.values()})
+        == len(SUPPORTED_PLATFORMS),
+        "each supported platform must retain a distinct debugging adapter",
+    )
+    for target_platform, plan in validation_plans.items():
+        require(
+            plan["expected_platform"] == target_platform,
+            f"validation plan expected-platform mismatch: {target_platform}",
+        )
+        require(
+            (SKILL / str(plan["adapter"])).is_file(),
+            f"validation adapter is missing: {plan['adapter']}",
+        )
     require(
         args.expected_platform in (None, detected_platform),
         "platform adapter mismatch: "
@@ -59,8 +131,9 @@ def main() -> int:
     require(sys.version_info.major == 3, "Architecture validation requires Python 3")
     require(Path(sys.executable).is_file(), "current Python executable is not a file")
 
+    core_python = python3_command(detected_platform)
     core = subprocess.run(
-        [sys.executable, "-X", "utf8", "-B", str(CORE_SELFTEST)],
+        [*core_python, "-X", "utf8", "-B", str(CORE_SELFTEST)],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -113,10 +186,8 @@ def main() -> int:
     capability = json.loads((SKILL / "skill.capability.json").read_text(encoding="utf-8"))
     validation = capability["validation"]
     require(
-        validation["commands"] == [
-            "bash wuyong-architecture/scripts/self-test.sh"
-        ],
-        "capability must advertise the root platform adapter",
+        validation["commands"] == [CAPABILITY_VALIDATION_COMMAND],
+        "capability must advertise the canonical platform-neutral Python entry",
     )
     selftests = set(capability["routing"]["selftests"])
     for relative in (
@@ -160,6 +231,9 @@ def main() -> int:
                 "status": "PASS",
                 "current_platform": detected_platform,
                 "adapter_expected_platform": args.expected_platform,
+                "canonical_validation_entry": CANONICAL_VALIDATION_ENTRY,
+                "core_python_command": core_python,
+                "validation_plans": validation_plans,
                 "actually_executed": [
                     {
                         "check": "python-runtime-smoke",
@@ -185,6 +259,7 @@ def main() -> int:
                     "posix-adapters-delegate-once",
                     "windows-python3-resolution",
                     "capability-validation-entry",
+                    "three-platform-validation-plan",
                 ],
             },
             ensure_ascii=False,
