@@ -336,13 +336,22 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     if pending_policy.get("internal_module_routes") != ["high-risk-policy"]:
         problems.append("pending high-risk action did not select the canonical Policy route")
 
-    pending_publish = route_engine.decide_route(
+    direct_publish = route_engine.decide_route(
         user_text="commit and push the current changes",
         task_intent="direct-task",
     )
-    assert_routes_resolve(pending_publish, "pending-publish")
-    if pending_publish.get("internal_module_routes") != ["publish"]:
-        problems.append("pending publish action did not select the canonical publish route")
+    assert_routes_resolve(direct_publish, "direct-publish")
+    if direct_publish.get("status") != "needs_policy_decision":
+        problems.append("explicit publish action did not request canonical Policy handoff")
+    if direct_publish.get("internal_module_routes") != ["high-risk-policy"]:
+        problems.append("explicit publish action did not select Policy-only handoff")
+    if direct_publish.get("can_write_by_default") is not False:
+        problems.append("explicit publish action reopened the engineering-write lifecycle")
+    requested = direct_publish.get("policy_requirement", {}).get("requested_permissions", {})
+    if not requested.get("commit") or not requested.get("push"):
+        problems.append("explicit publish action lost requested Git action scopes")
+    if direct_publish.get("can_commit_by_default") or direct_publish.get("can_push_by_default"):
+        problems.append("Router self-signed privileged Git authorization")
 
     unknown_resolution = module_loader.command_route(wizard, "definitely-unknown-route")
     if unknown_resolution.get("status") != "FAIL" or unknown_resolution.get("error") != "unknown-route":

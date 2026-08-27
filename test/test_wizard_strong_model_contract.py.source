@@ -469,6 +469,10 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertEqual(commit_only["status"], "needs_policy_decision")
         self.assertFalse(commit_only["can_commit_by_default"])
         self.assertFalse(commit_only["can_push_by_default"])
+        self.assertFalse(commit_only["can_write_by_default"])
+        self.assertEqual(commit_only["internal_module_routes"], ["high-risk-policy"])
+        self.assertFalse(commit_only["independent_review_required"])
+        self.assertTrue(commit_only["policy_requirement"]["requested_permissions"]["commit"])
 
         push_only = engine.decide_route(
             user_text="只 git push，不要 git commit"
@@ -476,6 +480,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertFalse(push_only["can_commit_by_default"])
         self.assertEqual(push_only["status"], "needs_policy_decision")
         self.assertFalse(push_only["can_push_by_default"])
+        self.assertTrue(push_only["policy_requirement"]["requested_permissions"]["push"])
 
         no_gate = engine.decide_route(task_intent="publish.push")
         self.assertEqual(no_gate["status"], "needs-instruction-analysis")
@@ -484,9 +489,34 @@ class WizardStrongModelContractTests(unittest.TestCase):
             task_intent="publish.push",
             publish_authorized=True,
         )
-        self.assertEqual(gated["status"], "needs_policy_decision")
+        self.assertEqual(gated["status"], "needs-instruction-analysis")
         self.assertFalse(gated["can_commit_by_default"])
         self.assertFalse(gated["can_push_by_default"])
+
+        direct = engine.decide_route(user_text="代码提交并push")
+        self.assertEqual(direct["status"], "needs_policy_decision")
+        self.assertFalse(direct["can_commit_by_default"])
+        self.assertFalse(direct["can_push_by_default"])
+        self.assertFalse(direct["can_write_by_default"])
+        self.assertEqual(direct["internal_module_routes"], ["high-risk-policy"])
+        self.assertFalse(direct["independent_review_required"])
+        self.assertTrue(direct["policy_requirement"]["requested_permissions"]["commit"])
+        self.assertTrue(direct["policy_requirement"]["requested_permissions"]["push"])
+
+        for text in (
+            "不要运行任何命令，只输出 git commit 的命令",
+            "禁止执行，只展示 git push origin main",
+            "review whether to git commit and git push",
+            'command example: "git commit and git push"',
+        ):
+            with self.subTest(non_authorizing_text=text):
+                result = engine.decide_route(
+                    user_text=text,
+                    task_intent="publish.push",
+                    publish_authorized=True,
+                )
+                self.assertFalse(result.get("can_commit_by_default", False))
+                self.assertFalse(result.get("can_push_by_default", False))
 
         for text in (
             "git push --force origin main",
@@ -495,6 +525,8 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "git push origin --force-with-lease main",
             "git push -uf origin main",
             "git push origin +main:main",
+            "git push --mirror origin",
+            "git push origin --mirror",
         ):
             with self.subTest(force_push=text):
                 force = engine.decide_route(
@@ -508,10 +540,23 @@ class WizardStrongModelContractTests(unittest.TestCase):
         ordinary = engine.decide_route(user_text="git push origin main")
         self.assertEqual(ordinary["status"], "needs_policy_decision")
         self.assertFalse(ordinary["can_push_by_default"])
+        self.assertFalse(ordinary["can_write_by_default"])
+        self.assertEqual(ordinary["internal_module_routes"], ["high-risk-policy"])
+        self.assertTrue(ordinary["policy_requirement"]["requested_permissions"]["push"])
 
         no_force = engine.decide_route(user_text="git push origin main --no-force")
         self.assertEqual(no_force["status"], "needs_policy_decision")
         self.assertFalse(no_force["can_push_by_default"])
+
+        for text in (
+            "gh pr create --title test",
+            "git commit and gh pr create --title test",
+        ):
+            with self.subTest(pr_creation=text):
+                result = engine.decide_route(user_text=text)
+                self.assertEqual(result["status"], "block")
+                self.assertFalse(result["can_commit_by_default"])
+                self.assertFalse(result["can_push_by_default"])
 
     def test_removed_provider_files_do_not_exist(self):
         for relative in (

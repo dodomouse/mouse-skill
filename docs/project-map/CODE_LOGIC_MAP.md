@@ -434,6 +434,10 @@ POSIX 物化使用原子替换时，stage 在替换前继承目标文件 mode，
 外层启动器、生效启动器和独立聚合检查在执行期间都持有共享锁，维护写入必须取得独占锁。
 镜像已含完全一致的
 Decision Graph 检查时，补充逻辑自动不执行（no-op）。
+通用 tracked-Python adapter 只读取实时 Git index blob，只在工作树读取被确认含
+NUL/受保护字节或不可读时回退；普通 Python 语法错误保持原始失败，不能借 HEAD 投影变成通过。
+聚合器按 Python CLI 语义定位脚本参数，兼容 `py -3`、`-B/-E/-I/-O/-OO`、`-X <value>` 与
+`-c/-m`，因此解释器选项不会被误认成受保护脚本路径。
 Linux、macOS 与普通 POSIX 的正式命令行直接执行人工维护的
 `python3 scripts/run_all_checks.py.source ...`；Windows SafeNet 的正式命令行继续执行
 `py -3 scripts/run_all_checks_protected.py ...`。POSIX 直接执行人工维护计划；Windows 生效计划通过
@@ -519,6 +523,9 @@ component capability metadata -> generated registry projections
 ```
 
 生成脚本只投影事实，不反向发明版本、数量或路径。安装器仍安装 7 个 public/installable Skill。
+三个 Map consumer 的 copy/fallback 先验证同安装根的 Wizard Graph IR，再在 per-skill lock 下构造同根
+staging；已有目标先 rename 为 backup，candidate promotion 失败时恢复旧目标，成功后才删除 backup。
+遗留 lock/backup/staging 一律 fail closed，不用覆盖或清理猜测历史 outcome。
 Capability 同步、校验和 Registry 构建均先由固定 `.source` adapter 加载同一个 canonical library，
 再调用既有 CLI；正式验证只允许 adapter 的精确只读参数，旧受保护 CLI 不再是可接受的验证入口。
 Route、内部 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器或 Windows 安装回归的
@@ -546,7 +553,9 @@ capability `.source` sidecar，避免第二个手工事实源。
 - commit/push/publish 只按当前用户授权；本仓维护落在 `main`，永不 force push、永不建 PR。
 
 Verification/Scope 与 Git 发布是两个生命周期。Verification 在工程实现阶段形成完成判定；用户当前
-指令明确要求 commit、push 或 commit 后 push 时，Wizard 不把发布动作重新包装为 Verification Gate，
+message 明确要求 commit、push 或 commit 后 push 时，Router 只提出对应动作请求，不信任 caller
+boolean、task intent、引用文本或只读/否定表述；Host 以同进程 `AuthorizationContext` 绑定该消息，
+canonical Policy allow 后也不把发布动作重新包装为 Verification Gate，
 也不补跑 Scope close、review、test、lint、build、format 或 codegen。发布直接使用原生 `git add`、
 `git commit`、`git push`，并只报告 Git 的真实结果。动作级授权不扩张到新分支、force push、PR 或凭据
 处理；`scripts/safe_commit.py` 只是可选的显式文件辅助脚本，不是 Wizard 的发布边界。

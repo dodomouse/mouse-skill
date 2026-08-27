@@ -61,7 +61,7 @@
     {
       "id": "release_or_merge_readiness",
       "intent_markers": ["release readiness", "merge readiness", "发布准备", "合并准备"],
-      "primary_route_ids": ["publish.push"]
+      "primary_route_ids": []
     },
     {
       "id": "explicit_user_request",

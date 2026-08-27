@@ -62,23 +62,20 @@ Require-Directory "references"
 Require-Directory "templates"
 Require-Directory "selftests"
 
-if (-not (Test-Path -LiteralPath (Join-Path $repoDir "scripts/run_code_map_selftest.py") -PathType Leaf)) {
-    Add-Failure "missing file: scripts/run_code_map_selftest.py"
-}
-if (-not (Test-Path -LiteralPath (Join-Path $repoDir "scripts/run_code_map_project_scan_plan_selftest.py") -PathType Leaf)) {
-    Add-Failure "missing file: scripts/run_code_map_project_scan_plan_selftest.py"
-}
-if (-not (Test-Path -LiteralPath (Join-Path $repoDir "scripts/run_code_map_project_scan_result_selftest.py") -PathType Leaf)) {
-    Add-Failure "missing file: scripts/run_code_map_project_scan_result_selftest.py"
-}
-if (-not (Test-Path -LiteralPath (Join-Path $repoDir "scripts/run_code_map_static_graph_builder_selftest.py") -PathType Leaf)) {
-    Add-Failure "missing file: scripts/run_code_map_static_graph_builder_selftest.py"
-}
-if (-not (Test-Path -LiteralPath (Join-Path $repoDir "scripts/run_code_map_review_update_diff_selftest.py") -PathType Leaf)) {
-    Add-Failure "missing file: scripts/run_code_map_review_update_diff_selftest.py"
-}
-if (-not (Test-Path -LiteralPath (Join-Path $repoDir "scripts/run_code_map_full_flow_selftest.py") -PathType Leaf)) {
-    Add-Failure "missing file: scripts/run_code_map_full_flow_selftest.py"
+$isRepositoryCheckout = Test-Path -LiteralPath (Join-Path $repoDir "wuyong-skill-versions.md") -PathType Leaf
+if ($isRepositoryCheckout) {
+    @(
+        "scripts/run_code_map_selftest.py",
+        "scripts/run_code_map_project_scan_plan_selftest.py",
+        "scripts/run_code_map_project_scan_result_selftest.py",
+        "scripts/run_code_map_static_graph_builder_selftest.py",
+        "scripts/run_code_map_review_update_diff_selftest.py",
+        "scripts/run_code_map_full_flow_selftest.py"
+    ) | ForEach-Object {
+        if (-not (Test-Path -LiteralPath (Join-Path $repoDir $_) -PathType Leaf)) {
+            Add-Failure "missing file: $_"
+        }
+    }
 }
 
 @(
@@ -152,29 +149,31 @@ if ($python) {
     if ($LASTEXITCODE -ne 0) {
         Add-Failure "code_map.py validate failed"
     }
-    & $python.Source @pythonPrefix $rootSelftest | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Add-Failure "scripts/run_code_map_selftest.py failed"
-    }
-    & $python.Source @pythonPrefix $rootProjectSelftest | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Add-Failure "scripts/run_code_map_project_scan_plan_selftest.py failed"
-    }
-    & $python.Source @pythonPrefix $rootProjectScanResultSelftest | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Add-Failure "scripts/run_code_map_project_scan_result_selftest.py failed"
-    }
-    & $python.Source @pythonPrefix $rootStaticGraphSelftest | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Add-Failure "scripts/run_code_map_static_graph_builder_selftest.py failed"
-    }
-    & $python.Source @pythonPrefix $rootReviewUpdateDiffSelftest | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Add-Failure "scripts/run_code_map_review_update_diff_selftest.py failed"
-    }
-    & $python.Source @pythonPrefix $rootFullFlowSelftest | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Add-Failure "scripts/run_code_map_full_flow_selftest.py failed"
+    if ($isRepositoryCheckout) {
+        & $python.Source @pythonPrefix $rootSelftest | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Add-Failure "scripts/run_code_map_selftest.py failed"
+        }
+        & $python.Source @pythonPrefix $rootProjectSelftest | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Add-Failure "scripts/run_code_map_project_scan_plan_selftest.py failed"
+        }
+        & $python.Source @pythonPrefix $rootProjectScanResultSelftest | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Add-Failure "scripts/run_code_map_project_scan_result_selftest.py failed"
+        }
+        & $python.Source @pythonPrefix $rootStaticGraphSelftest | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Add-Failure "scripts/run_code_map_static_graph_builder_selftest.py failed"
+        }
+        & $python.Source @pythonPrefix $rootReviewUpdateDiffSelftest | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Add-Failure "scripts/run_code_map_review_update_diff_selftest.py failed"
+        }
+        & $python.Source @pythonPrefix $rootFullFlowSelftest | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Add-Failure "scripts/run_code_map_full_flow_selftest.py failed"
+        }
     }
     & $python.Source @pythonPrefix $frontendSourceSelftest | Out-Null
     if ($LASTEXITCODE -ne 0) {
@@ -192,17 +191,21 @@ if ($python) {
     Add-Failure "python3 or python is required for code-map validation"
 }
 
-if (Test-Path -LiteralPath (Join-Path $repoDir $oldSkill) -PathType Container) {
+if ($isRepositoryCheckout -and (Test-Path -LiteralPath (Join-Path $repoDir $oldSkill) -PathType Container)) {
     Add-Failure "$oldSkill directory still exists"
 }
 
-$versions = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repoDir "wuyong-skill-versions.md")
-if ($versions.Contains('"name": "' + $oldSkill + '"') -or $versions.Contains('"path": "' + $oldSkill + '"')) {
-    Add-Failure "wuyong-skill-versions.md still registers $oldSkill"
+if ($isRepositoryCheckout) {
+    $versions = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repoDir "wuyong-skill-versions.md")
+    if ($versions.Contains('"name": "' + $oldSkill + '"') -or $versions.Contains('"path": "' + $oldSkill + '"')) {
+        Add-Failure "wuyong-skill-versions.md still registers $oldSkill"
+    }
 }
 
 $rg = Get-Command rg -ErrorAction SilentlyContinue
-if ($rg) {
+if (-not $isRepositoryCheckout) {
+    # Installed copies intentionally do not include repository-level migration harnesses.
+} elseif ($rg) {
     Push-Location -LiteralPath $repoDir
     try {
         $migrationLeaf = Split-Path -Leaf (Decode-Utf8Path "cmVmZXJlbmNlcy/ku47mupDnoIHlnLDlm77ov4Hnp7vliLDku6PnoIHlnLDlm74ubWQ=")

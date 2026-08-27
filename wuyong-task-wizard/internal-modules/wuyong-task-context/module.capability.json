@@ -117,12 +117,12 @@
   },
   "validation": {
     "commands": [
-      "python3 scripts/run_task_context_selftest.py",
-      "python3 test/test_project_context_snapshot.py"
+      "python3 scripts/run_task_context_selftest.py.source",
+      "python3 test/test_project_context_snapshot.py.source"
     ],
     "covered_by": [
       "python3 scripts/validate_skill_capabilities_source_adapter.py.source",
-      "python3 scripts/run_routing_consistency_selftest.py"
+      "python3 scripts/run_routing_consistency_selftest.py.source"
     ],
     "required_files": [
       "wuyong-task-wizard/internal-modules/wuyong-task-context/README.md",

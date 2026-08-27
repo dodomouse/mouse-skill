@@ -1466,6 +1466,68 @@ def _repo_relative_python_script(value: object) -> str | None:
         return None
 
 
+_PYTHON_FLAGS_WITHOUT_VALUE = {"-B", "-E", "-I", "-O", "-OO"}
+
+
+def _python_script_index(command: list[str]) -> int | None:
+
+    index = 1
+
+    executable = Path(str(command[0])).name.lower()
+
+    if executable in {"py", "py.exe"} and index < len(command):
+
+        launcher_option = str(command[index])
+
+        if launcher_option == "-3" or launcher_option.startswith("-3."):
+
+            index += 1
+
+    while index < len(command):
+
+        argument = str(command[index])
+
+        if argument in {"-c", "-m"}:
+
+            return None
+
+        if argument == "--":
+
+            index += 1
+
+            break
+
+        if argument in _PYTHON_FLAGS_WITHOUT_VALUE:
+
+            index += 1
+
+            continue
+
+        if argument == "-X":
+
+            if index + 1 >= len(command):
+
+                return None
+
+            index += 2
+
+            continue
+
+        if argument.startswith("-X") and len(argument) > 2:
+
+            index += 1
+
+            continue
+
+        if argument.startswith("-"):
+
+            return None
+
+        break
+
+    return index if index < len(command) else None
+
+
 
 
 
@@ -1479,13 +1541,9 @@ def command_with_tracked_python_runner(command: list[str] | str) -> list[str] | 
 
         return command
 
-    script_index = 1
+    script_index = _python_script_index(command)
 
-    if Path(str(command[0])).name.lower() in {"py", "py.exe"} and len(command) >= 3 and str(command[1]).startswith("-"):
-
-        script_index = 2
-
-    if len(command) <= script_index:
+    if script_index is None:
 
         return command
 

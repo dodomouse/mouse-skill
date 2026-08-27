@@ -32,6 +32,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 REGISTRY_PATH = ROOT / "wuyong-skill-versions.md"
 
+GRAPH_IR_CONSUMERS = (
+    "wuyong-code-map",
+    "wuyong-business-map",
+    "wuyong-business-knowledge",
+)
+
 
 
 
@@ -401,6 +407,306 @@ def case_scope_repo_is_readonly() -> None:
         assert_no_wuyong_skills(tmpdir / "codex-home" / "skills", "--scope repo CODEX_HOME/skills")
 
 
+def case_standalone_copy_requires_graph_ir_owner() -> None:
+    platform_name = "macos" if sys.platform == "darwin" else "linux"
+    for skill_name in GRAPH_IR_CONSUMERS:
+        with tempfile.TemporaryDirectory(prefix="aiskill-copy-dependency-") as tmp:
+            tmpdir = Path(tmp)
+            skills_root = tmpdir / "skills"
+            env = os.environ.copy()
+            env["AISKILL_SKILLS_ROOT"] = str(skills_root)
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(ROOT / skill_name / "scripts" / platform_name / "install.sh"),
+                    "--scope",
+                    "user",
+                    "--copy",
+                ],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            assert_true(result.returncode != 0, f"{skill_name} standalone copy must fail closed")
+            assert_true(
+                "requires wuyong-task-wizard in the same skills root" in result.stderr,
+                f"{skill_name} standalone copy must explain the Graph IR dependency: {result.stderr}",
+            )
+            assert_true(
+                not (skills_root / skill_name).exists(),
+                f"{skill_name} standalone copy must not create a broken install",
+            )
+
+
+def case_standalone_link_only_requires_graph_ir_for_copy_fallback() -> None:
+    platform_name = "macos" if sys.platform == "darwin" else "linux"
+    for skill_name in GRAPH_IR_CONSUMERS:
+        installer = ROOT / skill_name / "scripts" / platform_name / "install.sh"
+
+        with tempfile.TemporaryDirectory(prefix="aiskill-link-without-owner-") as tmp:
+            tmpdir = Path(tmp)
+            skills_root = tmpdir / "skills"
+            installed = skills_root / skill_name
+            installed.mkdir(parents=True)
+            (installed / "old-install.sentinel").write_text("preserve until replacement", encoding="utf-8")
+            env = os.environ.copy()
+            env["AISKILL_SKILLS_ROOT"] = str(skills_root)
+            result = subprocess.run(
+                ["bash", str(installer), "--scope", "user", "--link"],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            assert_true(
+                result.returncode == 0,
+                f"{skill_name} link install must not require an installed Graph IR owner: "
+                f"stdout={result.stdout} stderr={result.stderr}",
+            )
+            assert_true(installed.is_symlink(), f"{skill_name} must install as a symlink")
+            assert_true(
+                installed.resolve() == (ROOT / skill_name).resolve(),
+                f"{skill_name} link target must remain the source checkout",
+            )
+
+        with tempfile.TemporaryDirectory(prefix="aiskill-link-fallback-dependency-") as tmp:
+            tmpdir = Path(tmp)
+            skills_root = tmpdir / "skills"
+            installed = skills_root / skill_name
+            installed.mkdir(parents=True)
+            sentinel = installed / "old-install.sentinel"
+            sentinel.write_text("must survive failed fallback", encoding="utf-8")
+            shim_dir = tmpdir / "bin"
+            shim_dir.mkdir()
+            ln_shim = shim_dir / "ln"
+            ln_shim.write_text("#!/usr/bin/env sh\nexit 1\n", encoding="utf-8")
+            ln_shim.chmod(0o755)
+            env = os.environ.copy()
+            env["AISKILL_SKILLS_ROOT"] = str(skills_root)
+            env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
+            result = subprocess.run(
+                ["bash", str(installer), "--scope", "user", "--link"],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            assert_true(result.returncode != 0, f"{skill_name} missing-owner fallback must fail closed")
+            assert_true(
+                "requires wuyong-task-wizard in the same skills root" in result.stderr,
+                f"{skill_name} missing-owner fallback must explain the dependency: {result.stderr}",
+            )
+            assert_true(
+                sentinel.read_text(encoding="utf-8") == "must survive failed fallback",
+                f"{skill_name} failed fallback must preserve the previous install",
+            )
+            assert_true(
+                not list(skills_root.glob(f".{skill_name}.install.*"))
+                and not list(skills_root.glob(f".{skill_name}.staging.*")),
+                f"{skill_name} failed fallback must clean its staging directory",
+            )
+
+
+def case_install_transaction_rolls_back_and_stale_state_fails_closed() -> None:
+    platform_name = "macos" if sys.platform == "darwin" else "linux"
+    real_mv = shutil.which("mv")
+    assert_true(real_mv is not None, "mv is required for installer rollback regression")
+    for skill_name in GRAPH_IR_CONSUMERS:
+        installer = ROOT / skill_name / "scripts" / platform_name / "install.sh"
+        with tempfile.TemporaryDirectory(prefix="aiskill-install-rollback-") as tmp:
+            tmpdir = Path(tmp)
+            skills_root = tmpdir / "skills"
+            installed = skills_root / skill_name
+            installed.mkdir(parents=True)
+            sentinel = installed / "old-install.sentinel"
+            sentinel.write_text("must survive promotion failure", encoding="utf-8")
+            shim_dir = tmpdir / "bin"
+            shim_dir.mkdir()
+            counter = tmpdir / "mv-count"
+            mv_shim = shim_dir / "mv"
+            mv_shim.write_text(
+                "#!/usr/bin/env sh\n"
+                f"counter='{counter}'\n"
+                "count=0\n"
+                "if [ -f \"$counter\" ]; then count=$(sed -n '1p' \"$counter\"); fi\n"
+                "count=$((count + 1))\n"
+                "printf '%s\\n' \"$count\" > \"$counter\"\n"
+                "if [ \"$count\" -eq 2 ]; then exit 73; fi\n"
+                f"exec '{real_mv}' \"$@\"\n",
+                encoding="utf-8",
+            )
+            mv_shim.chmod(0o755)
+            env = os.environ.copy()
+            env["AISKILL_SKILLS_ROOT"] = str(skills_root)
+            env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
+            result = subprocess.run(
+                ["bash", str(installer), "--scope", "user", "--link"],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            assert_true(result.returncode == 73, f"{skill_name} must expose promotion failure")
+            assert_true(
+                sentinel.read_text(encoding="utf-8") == "must survive promotion failure",
+                f"{skill_name} must restore the previous install after promotion failure",
+            )
+            assert_true(not list(skills_root.glob(f".{skill_name}.*")), f"{skill_name} transaction debris remains")
+
+        with tempfile.TemporaryDirectory(prefix="aiskill-install-cleanup-failure-") as tmp:
+            tmpdir = Path(tmp)
+            skills_root = tmpdir / "skills"
+            installed = skills_root / skill_name
+            installed.mkdir(parents=True)
+            sentinel = installed / "old-install.sentinel"
+            sentinel.write_text("must survive cleanup failure", encoding="utf-8")
+            shim_dir = tmpdir / "bin"
+            shim_dir.mkdir()
+            counter = tmpdir / "mv-count"
+            mv_shim = shim_dir / "mv"
+            mv_shim.write_text(
+                "#!/usr/bin/env sh\n"
+                f"counter='{counter}'\n"
+                "count=0\n"
+                "if [ -f \"$counter\" ]; then count=$(sed -n '1p' \"$counter\"); fi\n"
+                "count=$((count + 1))\n"
+                "printf '%s\\n' \"$count\" > \"$counter\"\n"
+                "if [ \"$count\" -eq 2 ]; then exit 73; fi\n"
+                f"exec '{real_mv}' \"$@\"\n",
+                encoding="utf-8",
+            )
+            mv_shim.chmod(0o755)
+            rm_shim = shim_dir / "rm"
+            rm_shim.write_text("#!/usr/bin/env sh\nexit 42\n", encoding="utf-8")
+            rm_shim.chmod(0o755)
+            env = os.environ.copy()
+            env["AISKILL_SKILLS_ROOT"] = str(skills_root)
+            env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
+            result = subprocess.run(
+                ["bash", str(installer), "--scope", "user", "--link"],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            assert_true(result.returncode == 73, f"{skill_name} cleanup failure must preserve promotion rc")
+            assert_true(
+                sentinel.read_text(encoding="utf-8") == "must survive cleanup failure",
+                f"{skill_name} cleanup failure must keep the restored previous install",
+            )
+            assert_true(
+                (skills_root / f".{skill_name}.install.lock").is_dir(),
+                f"{skill_name} cleanup failure must preserve the fail-closed lock",
+            )
+            assert_true(
+                len(list(skills_root.glob(f".{skill_name}.staging.*"))) == 1,
+                f"{skill_name} cleanup failure must preserve one recovery staging directory",
+            )
+            assert_true(
+                not (skills_root / f".{skill_name}.install.backup").exists(),
+                f"{skill_name} restored backup must not remain after cleanup failure",
+            )
+            assert_true(
+                "Installer cleanup failed; recovery staging was preserved" in result.stderr
+                and "Installer lock was preserved for fail-closed recovery" in result.stderr,
+                f"{skill_name} cleanup failure must report recovery evidence: {result.stderr}",
+            )
+
+        for state_name, message in (
+            (f".{skill_name}.install.lock", "Active or stale installer lock"),
+            (f".{skill_name}.install.backup", "Previous installer backup"),
+            (f".{skill_name}.staging.orphan", "Previous installer staging"),
+        ):
+            with tempfile.TemporaryDirectory(prefix="aiskill-install-stale-") as tmp:
+                skills_root = Path(tmp) / "skills"
+                installed = skills_root / skill_name
+                installed.mkdir(parents=True)
+                sentinel = installed / "old-install.sentinel"
+                sentinel.write_text("preserve on stale state", encoding="utf-8")
+                (skills_root / state_name).mkdir()
+                env = os.environ.copy()
+                env["AISKILL_SKILLS_ROOT"] = str(skills_root)
+                result = subprocess.run(
+                    ["bash", str(installer), "--scope", "user", "--link"],
+                    cwd=ROOT,
+                    env=env,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    capture_output=True,
+                    check=False,
+                )
+                assert_true(result.returncode != 0, f"{skill_name} must reject {state_name}")
+                assert_true(message in result.stderr, f"{skill_name} must explain {state_name}: {result.stderr}")
+                assert_true(sentinel.is_file(), f"{skill_name} stale state must preserve the existing install")
+
+
+def case_root_copy_closes_graph_ir_dependency() -> None:
+    with tempfile.TemporaryDirectory(prefix="aiskill-root-copy-") as tmp:
+        tmpdir = Path(tmp)
+        run_install(tmpdir, "--copy")
+        skills_root = tmpdir / "home" / ".agents" / "skills"
+        assert_installed_exact(skills_root, expected_skill_names(), "root --copy install")
+        graph_ir = (
+            skills_root
+            / "wuyong-task-wizard"
+            / "internal-runtime"
+            / "graph-ir"
+            / "unified_graph_ir.py"
+        )
+        assert_true(graph_ir.is_file(), "root --copy install must include canonical Graph IR")
+
+        code_map_selftest = subprocess.run(
+            ["bash", str(skills_root / "wuyong-code-map" / "scripts" / "self-test.sh")],
+            cwd=tmpdir,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+        assert_true(
+            code_map_selftest.returncode == 0,
+            "installed Code Map selftest must not require repository-root harnesses: "
+            f"stdout={code_map_selftest.stdout} stderr={code_map_selftest.stderr}",
+        )
+
+        for skill_name, relative_selftest in (
+            ("wuyong-business-map", "scripts/business_graph_ir_adapter_selftest.py"),
+            ("wuyong-business-knowledge", "scripts/business_knowledge_selftest.py"),
+        ):
+            result = subprocess.run(
+                [sys.executable, str(skills_root / skill_name / relative_selftest)],
+                cwd=tmpdir,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            assert_true(
+                result.returncode == 0,
+                f"root --copy Graph IR smoke failed for {skill_name}: "
+                f"stdout={result.stdout} stderr={result.stderr}",
+            )
+
+
 def case_default_root_installer_keeps_ralph_optional() -> None:
     with tempfile.TemporaryDirectory(prefix="aiskill-install-bootstrap-") as tmp:
         tmpdir = Path(tmp)
@@ -473,6 +779,14 @@ def main() -> int:
     case_scope_codex_home()
 
     case_scope_repo_is_readonly()
+
+    case_standalone_copy_requires_graph_ir_owner()
+
+    case_standalone_link_only_requires_graph_ir_for_copy_fallback()
+
+    case_install_transaction_rolls_back_and_stale_state_fails_closed()
+
+    case_root_copy_closes_graph_ir_dependency()
 
     case_default_root_installer_keeps_ralph_optional()
 

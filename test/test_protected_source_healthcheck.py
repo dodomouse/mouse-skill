@@ -297,6 +297,10 @@ class ProtectedSourceHealthcheckTests(unittest.TestCase):
             observed["command"],
             [
                 sys.executable,
+                "-E",
+                "-X",
+                "utf8",
+                "-B",
                 str(ROOT / "scripts" / "run_all_checks.py"),
                 "--mode",
                 "quick",

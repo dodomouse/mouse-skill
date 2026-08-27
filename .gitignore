@@ -4,6 +4,7 @@ _validation/
 **/_artifacts/
 __pycache__/
 *.pyc
+.DS_Store
 codexmgr/frontend/node_modules/
 codexmgr/frontend/dist/
 tools.local.md

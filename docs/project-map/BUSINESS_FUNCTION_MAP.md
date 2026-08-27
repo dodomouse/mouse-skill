@@ -120,7 +120,10 @@ Policy 允许普通项目内 shell/test/build/browser/knowledge/context 动作�
 parser、secret、未请求 production/payment/irreversible external/repository-external/publish 与用户
 readonly/freeze 仍是确定性边界。Verification 使用真实命令与最终稳定 diff；标准 exit-code
 oracle、足够的截断摘要和可解释的验证生成变化可以 PASS，不再依赖一次性 opaque Host admission。
-高风险 Router 结果只表示 `needs_policy_decision`；在 Policy 返回结构化 allow 前不授予 write/commit/push。
+高风险 Router 结果只表示 `needs_policy_decision`；在 Policy 返回结构化 allow 前不授予普通高风险写入。
+当前 user message 明确要求 commit/push 时，Router 只提出动作请求；Host 将真实消息绑定到同进程
+`AuthorizationContext`，canonical Policy allow 后直达原生 Git。caller boolean、task intent、引用/只读
+讨论和否定语句都不能伪造授权，也不会为发布新增 Verification/Scope/review 生命周期。
 本地 process lifecycle 由 Execution Adapter 的 trusted task-owned process registry 管理，不进入
 Policy serialized request；无 live registry identity 的进程不能因 caller boolean 或记录文件而被停止。
 旧 command guard、普通 reviewer 与独立 review 报告 facade 已移除；Policy 是唯一动作授权判定，
@@ -176,6 +179,10 @@ Business Map 时，工具自动选择项目配置和默认根目录，创建缺�
 Business Map 支持从空目录建立、增量维护、候选晋升、冲突保留和事务式发布。轻量事务可在暂存、发布或
 页面生成附近崩溃后安全重试，不引入 Workflow Runtime。PROJECT 只从已经提交到知识库的当前快照生成
 页面、覆盖情况与轻量 `CONTEXT.md`；空 Map 不生成投影，人工修改和陈旧投影会被检查出来。
+
+Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持有的 canonical Graph IR；根安装
+按 Registry 顺序闭合依赖，单 Skill copy 缺 owner 时在覆盖前失败关闭。安装先构造候选，再以同根 lock 和
+backup 替换；promotion 失败恢复旧安装，遗留 lock/backup/staging 要求人工恢复而不继续覆盖。
 
 Entity 使用 `namespace+type+canonical_key` 稳定复用，同 key 的 hardware/software identity 不合并。
 Ontology predicate semantics 区分 single 与 multi，并结合 valid_from/valid_to 判断冲突；多值事实默认安全

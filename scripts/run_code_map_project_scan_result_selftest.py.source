@@ -91,7 +91,8 @@ def main() -> int:
 
         # A compatibility authorization file narrows no_touch but is not a scan grant.
         with tempfile.TemporaryDirectory(prefix="code-map-task-boundary-") as temporary:
-            boundary = Path(temporary) / "boundary.yml"
+            temporary_root = Path(temporary).resolve()
+            boundary = temporary_root / "boundary.yml"
             boundary.write_text(
                 "禁止触碰路径:\n  - src/db\n排除路径:\n  - .git\n",
                 encoding="utf-8",
@@ -116,7 +117,8 @@ def main() -> int:
         # separate grant, while no_touch and repository-external targets stay
         # deterministic boundaries.
         with tempfile.TemporaryDirectory(prefix="code-map-task-write-") as temporary:
-            project = Path(temporary) / "project"
+            temporary_root = Path(temporary).resolve()
+            project = temporary_root / "project"
             project.mkdir()
             (project / "source.py").write_text("def work():\n    return 1\n", encoding="utf-8")
             written = run_json(
@@ -204,7 +206,7 @@ def main() -> int:
             assert no_touch["status"] == "blocked"
             assert not (project / ".code-map-protected").exists()
 
-            external = Path(temporary) / "external-map"
+            external = temporary_root / "external-map"
             outside_blocked = run_json(
                 [
                     sys.executable,

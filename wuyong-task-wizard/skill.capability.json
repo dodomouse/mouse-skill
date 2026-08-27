@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-27T13:32:16Z",
+    "last_synced_at": "2026-08-27T15:03:59Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,12 +65,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:2b21da5172cf5b8b1ea672c153f4ec2269ef4a6add4d84484103e8701eb40219",
+      "aggregate": "sha256:8f7a9e335bbf84d74baa3a959865f6c51374f1aa2b0a93e93713597a84de52d9",
       "algorithm": "sha256",
       "files": {
-        "wuyong-task-wizard/README.md": "sha256:298770a8d75a491405c2dc22a9b0b7981911285f7c7007ae7d8d232782a80ace",
-        "wuyong-task-wizard/SKILL.md": "sha256:edb85cfb6ce5fed91d707b2d7a377030e4f1a4611069baa6088e8ceaf79f964b",
-        "wuyong-task-wizard/VERSION": "sha256:ca161fa418e4ad943f55638e9683fa3f577b7312c52194b8de765252b67bc4a0",
+        "wuyong-task-wizard/README.md": "sha256:bb360d97ea1f81eb090c82838622caaacc00ba0dae4f49e970774ec8642108bc",
+        "wuyong-task-wizard/SKILL.md": "sha256:5e41e39039551a48009ce639d87f22927d137e856834a5a5c61ca34703378c64",
+        "wuyong-task-wizard/VERSION": "sha256:14144922f7a7d428e90c569dff80aa2fe43c721d1c6972dc9c72cc14718addda",
         "wuyong-task-wizard/internal-runtime/agent-context/README.md": "sha256:cc3943f1e5f35b39085e79c82cd47ecb00ac24c7fbfac928f1a7534057cc8e03",
         "wuyong-task-wizard/internal-runtime/agent-context/agent-context-pack-v1.schema.json": "sha256:c6ed89057f977ec2395b4387acb63f0d4b7b84735e2217a6fb648aa25efddf91",
         "wuyong-task-wizard/internal-runtime/agent-context/agent_context.py": "sha256:51edc4664576b62675127831b6e56872de3fb4fbf616d3a37f636cde143f2e8b",
@@ -224,7 +224,7 @@
         "wuyong-task-wizard/scripts/windows/install.ps1": "sha256:700dfbcb2f8a57eb257cf2ec278007e1339f51f8736d6ff2a5a70a5de0f5b7f0",
         "wuyong-task-wizard/scripts/windows/self-test.ps1": "sha256:5539f526cb7382ee00644a86700d80c627a4a1e57d785748eac1e5ecfbff3a39",
         "wuyong-task-wizard/scripts/wuyong_process_containment.py": "sha256:2729f93bef82f4d0f8c02268227d14545875602e4916a42ec30c3e08dc45693c",
-        "wuyong-task-wizard/scripts/wuyong_route_engine.py": "sha256:038c983bbdd605827487fd979162aef0dc66416f88f2fc56c0fba7d8ce1fd495"
+        "wuyong-task-wizard/scripts/wuyong_route_engine.py": "sha256:3106a991b3b4be6747084adeec49179d6a4e68ff54276e57d3a58c5b1e690140"
       }
     },
     "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
@@ -238,7 +238,7 @@
     "weak_model_compatibility": "best-effort"
   },
   "notes": {
-    "human_summary": "唯一公开任务入口；按任务为 Agent 裁剪低 token、只读的 Code Map、Business Map 与 Business Knowledge 上下文；Scope 记录基线并审计最终 actual diff，Verification 以真实命令和最终 Git 状态判定。",
+    "human_summary": "唯一公开任务入口；按任务裁剪只读 Agent Map Context，以 Scope 和 Verification 收口工程实现；当前用户显式要求 commit/push 时直达已授权的原生 Git 动作，不额外创建发布检查生命周期。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -256,9 +256,9 @@
       "worker result or model self-report used as completion evidence"
     ],
     "may_access_credentials": false,
-    "may_access_network": false,
-    "may_commit": false,
-    "may_push": false,
+    "may_access_network": true,
+    "may_commit": true,
+    "may_push": true,
     "raw_evidence_policy": "none",
     "reads": [
       "SKILL.md",
@@ -495,7 +495,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.20.1"
+    "version": "4.21.0"
   },
   "validation": {
     "commands": [
@@ -535,6 +535,7 @@
       "high_risk_policy_gate: true",
       "completion_authority: verification_gate",
       "publish_requires_explicit_authorization: true",
+      "explicit_commit_push_execution: direct_native_git",
       "用户判断是待验证输入",
       "禁止谄媚、迎合式同意与无证据赞美",
       "diagnose-session",

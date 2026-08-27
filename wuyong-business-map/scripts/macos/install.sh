@@ -69,39 +69,111 @@ case "$scope" in
     ;;
 esac
 
+canonical_graph_ir="$dest_root/wuyong-task-wizard/internal-runtime/graph-ir/unified_graph_ir.py"
+require_graph_ir_for_copy() {
+  if [[ ! -f "$canonical_graph_ir" ]]; then
+    echo "Copy installation of $skill_name requires wuyong-task-wizard in the same skills root: $canonical_graph_ir" >&2
+    return 1
+  fi
+}
+
 dest_dir="$dest_root/$skill_name"
 mkdir -p "$dest_root"
 
-if [[ -e "$dest_dir" || -L "$dest_dir" ]]; then
+path_exists() { [[ -e "$1" || -L "$1" ]]; }
+lock_dir="$dest_root/.${skill_name}.install.lock"
+backup_dir="$dest_root/.${skill_name}.install.backup"
+staging_root=""
+cleanup_install_state() {
+  local original_status=$?
+  local cleanup_failed=false
+  trap - EXIT
+  set +e
+  if [[ -n "$staging_root" ]] && path_exists "$staging_root"; then
+    rm -rf "$staging_root"
+    if [[ $? -ne 0 ]]; then
+      echo "Installer cleanup failed; recovery staging was preserved: $staging_root" >&2
+      cleanup_failed=true
+    fi
+  fi
+  if [[ "$cleanup_failed" == true ]]; then
+    echo "Installer lock was preserved for fail-closed recovery: $lock_dir" >&2
+  elif ! rmdir "$lock_dir" 2>/dev/null; then
+    echo "Installer lock cleanup failed; manual recovery is required: $lock_dir" >&2
+  fi
+  exit "$original_status"
+}
+if ! mkdir "$lock_dir" 2>/dev/null; then
+  echo "Active or stale installer lock requires manual recovery: $lock_dir" >&2; exit 1
+fi
+trap cleanup_install_state EXIT
+if path_exists "$backup_dir"; then
+  echo "Previous installer backup requires manual recovery: $backup_dir" >&2; exit 1
+fi
+for stale_path in "$dest_root/.${skill_name}.staging."* "$dest_root/.${skill_name}.install."*; do
+  if path_exists "$stale_path" && [[ "$stale_path" != "$lock_dir" && "$stale_path" != "$backup_dir" ]]; then
+    echo "Previous installer staging requires manual recovery: $stale_path" >&2; exit 1
+  fi
+done
+
+if path_exists "$dest_dir"; then
   existing="$(cd "$dest_dir" 2>/dev/null && pwd -P || true)"
   source="$(cd "$skill_dir" && pwd -P)"
   if [[ "$existing" == "$source" ]]; then
     echo "$skill_name is already installed at: $dest_dir"
     exit 0
   fi
-  rm -rf "$dest_dir"
-  echo "Uninstalled previous $skill_name install at: $dest_dir"
 fi
 
 copy_install() {
-  cp -R "$skill_dir" "$dest_dir"
-  find "$dest_dir" \( -name __pycache__ -o -name .pytest_cache -o -name _artifacts \) -type d -prune -exec rm -rf {} +
-  find "$dest_dir" -name .DS_Store -type f -exec rm -f {} +
-  chmod +x "$dest_dir"/scripts/*.sh "$dest_dir"/scripts/macos/*.sh "$dest_dir"/scripts/linux/*.sh "$dest_dir"/scripts/*.py 2>/dev/null || true
+  local target_dir="$1"
+  require_graph_ir_for_copy
+  cp -R "$skill_dir" "$target_dir"
+  find "$target_dir" \( -name __pycache__ -o -name .pytest_cache -o -name _artifacts \) -type d -prune -exec rm -rf {} +
+  find "$target_dir" -name .DS_Store -type f -exec rm -f {} +
+  chmod +x "$target_dir"/scripts/*.sh "$target_dir"/scripts/macos/*.sh "$target_dir"/scripts/linux/*.sh "$target_dir"/scripts/*.py 2>/dev/null || true
 }
 
+staging_root="$(mktemp -d "$dest_root/.${skill_name}.staging.XXXXXX")"
+candidate_dir="$staging_root/payload"
+
 if [[ "$mode" == "copy" ]]; then
-  copy_install
+  copy_install "$candidate_dir"
   install_kind="copy"
 else
-  if ln -s "$skill_dir" "$dest_dir" 2>/dev/null; then
+  if ln -s "$skill_dir" "$candidate_dir" 2>/dev/null; then
     install_kind="symlink"
   else
     echo "Symlink failed for $skill_name; falling back to copy." >&2
-    copy_install
+    copy_install "$candidate_dir"
     install_kind="copy-fallback"
   fi
 fi
+
+had_existing=false
+if path_exists "$dest_dir"; then
+  mv "$dest_dir" "$backup_dir"; had_existing=true
+fi
+if mv "$candidate_dir" "$dest_dir"; then
+  :
+else
+  promote_status=$?
+  if [[ "$had_existing" == true ]]; then
+    if path_exists "$dest_dir" || ! mv "$backup_dir" "$dest_dir"; then
+      echo "Install promotion failed and backup restoration requires manual recovery: $backup_dir" >&2
+    else
+      echo "Install promotion failed; previous $skill_name install was restored." >&2
+    fi
+  fi
+  exit "$promote_status"
+fi
+if [[ "$had_existing" == true ]]; then
+  rm -rf "$backup_dir"; echo "Uninstalled previous $skill_name install at: $dest_dir"
+fi
+rmdir "$staging_root"
+staging_root=""
+trap - EXIT
+rmdir "$lock_dir"
 
 echo "Installed $skill_name to: $dest_dir ($install_kind, scope=$scope)"
 echo "Restart or re-run Codex to pick up the new skill."

@@ -23,6 +23,7 @@ scope_lock_required_for_writes: true
 high_risk_policy_gate: true
 completion_authority: verification_gate
 publish_requires_explicit_authorization: true
+explicit_commit_push_execution: direct_native_git
 ```
 
 普通任务只加载本入口，不加载内部 Module，不创建 task id、`codex_context`、
@@ -43,6 +44,9 @@ BUILD/refresh/research/network。普通 README、格式化等无关任务不查�
 文件要求 waiver/expansion。高风险动作由
 `internal-modules/wuyong-policy-enforcer/` 决定；完成状态由
 `internal-modules/wuyong-verification-gate/` 决定。
+
+当前 user message 明确要求 commit/push 后，Wizard 只绑定并执行相应原生 Git 动作，不为发布补跑
+Verification、Scope finalization、review/test 或 `safe_commit.py`；force push、PR 和未授权分支仍禁止。
 
 强限制：没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支。提交代码、隔离工作、并发协作、Worktree、PR 或发布流程都不能推导该授权；缺少 `branch-creation-authorized` 时必须直接 `block`，不得询问或建议创建分支。切换已有分支和只读查询不属于创建新分支。
 

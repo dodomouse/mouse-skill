@@ -62,7 +62,7 @@ allow | block | needs_user_decision
 - 仓库外写入、credential/secret、未请求 production mutation、不可逆外部动作和付费动作需要当前指令；
 - raw evidence 不得写入 `CONTEXT_ROOT`，secret 不得写入 Markdown；
 - 进程生命周期与 ownership 由 Execution Adapter 管理，不属于 Policy serialized request 或判定输入；
-- Policy `allow` 不替代 Scope Lock、Verification Gate 或 publish ownership gate。
+- Policy `allow` 不替代工程实现已有的 Scope/Verification；publication-only 动作不新建第二套工程生命周期。
 
 ## Host adapters
 

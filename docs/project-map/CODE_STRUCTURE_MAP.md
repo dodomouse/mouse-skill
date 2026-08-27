@@ -11,6 +11,7 @@ flowchart TD
     U -. 只读恢复别名 .-> R[wuyong-task-resume]
     R --> W
     W --> D[Native Direct Execution]
+    P -. 当前 user message 的动作级授权 allow .-> G[Native Git commit / push]
     W --> M[Optional Managed Workflow]
     D --> S[internal-runtime/scope-lock]
     D -. 按 task/assignment 只读裁剪 .-> MC[internal-runtime/agent-context]
@@ -94,7 +95,7 @@ flowchart TD
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 安装 Registry 中的 7 个根级 public/installable Skill；Wizard 子安装器另行安装非 Skill 的 Archify 配套副本 | 安装实现；不按 model discovery 过滤 user-only entry |
+| `install.*`、`platform/` | 安装 Registry 中的 7 个根级 public/installable Skill；Wizard 子安装器另行安装非 Skill 的 Archify 配套副本 | 安装实现；不按 model discovery 过滤 user-only entry；三个 Map consumer 的 copy 要求同根 Wizard Graph IR，替换使用同根 lock、staging、backup 与失败恢复事务 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | admitted Managed Workflow 的 context/artifact | 运行产物，不是源码事实源 |
 | `3rd-project/` | 保存由完整性清单（manifest）固定并校验的完整第三方快照；当前为 Archify | 运行来源，不是公开 Skill 源 |
@@ -108,7 +109,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.20.1 | 唯一公开任务生命周期入口；Policy/Scope/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.21.0 | 唯一公开任务生命周期入口；Policy/Scope/Verification 收口、显式 Git 动作直达与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.7.0 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |

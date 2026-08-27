@@ -39,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-25T11:27:48Z",
+    "last_synced_at": "2026-08-27T21:08:35Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -54,7 +54,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:3670855277679eaca724b1ceec8c0163a8bc18d9244832dea11ce5c2039926e7",
+      "aggregate": "sha256:f857245bec7c674847c32031cbfeaad55b1dfd9a1157a92c9881d917058f3473",
       "algorithm": "sha256",
       "files": {
         "wuyong-business-map/README.md": "sha256:2d3780f45e2a1877a3c206c9fd3126347e400f01184c08decdcafee2680bbf77",
@@ -107,13 +107,13 @@
         "wuyong-business-map/scripts/frontend_business_semantics_validate.py": "sha256:25bac6fbfccdcfb9915b61d9a4ec2501fa3b7f29a3465ec4ce5a1cda5d896ec6",
         "wuyong-business-map/scripts/install.ps1": "sha256:97357578c58e5fc7d37840ab4b22083b38ced5674c2d76e0357d4d2b68054737",
         "wuyong-business-map/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
-        "wuyong-business-map/scripts/linux/install.sh": "sha256:b221f631185fa2301491a9ddd9224ea3adddfdfb7c9de1b5c56f9b9ddba08a39",
+        "wuyong-business-map/scripts/linux/install.sh": "sha256:f859b37addfca8d97f33cd3871d6aeebb93b10378396c4bf2fa615e199d3ddef",
         "wuyong-business-map/scripts/linux/self-test.sh": "sha256:33a41b9dc3402e1e5fd51f04eac57e0f07f2d2431b4c4081e01b8ee9d0728ad8",
-        "wuyong-business-map/scripts/macos/install.sh": "sha256:b221f631185fa2301491a9ddd9224ea3adddfdfb7c9de1b5c56f9b9ddba08a39",
+        "wuyong-business-map/scripts/macos/install.sh": "sha256:f859b37addfca8d97f33cd3871d6aeebb93b10378396c4bf2fa615e199d3ddef",
         "wuyong-business-map/scripts/macos/self-test.sh": "sha256:33a41b9dc3402e1e5fd51f04eac57e0f07f2d2431b4c4081e01b8ee9d0728ad8",
         "wuyong-business-map/scripts/self-test.ps1": "sha256:ca4856c7dc932a4cc5ef1637835ebe60a69f5858fc8081986afda6ebe4a50b7a",
         "wuyong-business-map/scripts/self-test.sh": "sha256:58f7fb3744766fec2058405c0a37ed3099bf2d8e412503a14f47f2d1d4d62a9e",
-        "wuyong-business-map/scripts/windows/install.ps1": "sha256:514bcce397353f5fee3ab709ec857d0549aef684daa9f8fb9e606fcc4a8212a0",
+        "wuyong-business-map/scripts/windows/install.ps1": "sha256:5ecb6f5388c4d3964f0b10bdb5b3d1c4da96e36e6126d5d8ff55574d6164012c",
         "wuyong-business-map/scripts/windows/safenet_selftest_adapter.py.source": "sha256:711a93e74cb4488155abd6ec4e7554d1c311472bc5b9e36f23d0984a4b0c2c38",
         "wuyong-business-map/scripts/windows/self-test.ps1": "sha256:d62c8fe8ed2163391de41de13fead959a52234a6a33a47adc1b33beaaf815d9a",
         "wuyong-business-map/templates/adoption-matrix-template.md": "sha256:e8943a75cd4cf41b08a6086c5cbb1f0d9e34f2a181dd6d510054128d4ec09639",

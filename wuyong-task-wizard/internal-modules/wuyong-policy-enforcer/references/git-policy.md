@@ -14,10 +14,10 @@ force push 的永久阻断覆盖 short/combined short option、`--force`、带�
 PR creation 的永久阻断覆盖 `gh pr create`、向 GitHub pulls endpoint 发起写请求的
 `gh api`/HTTP/PowerShell API 调用，以及等价 action 名称；读取或审查既有 PR 不受此条误杀。
 
-commit / push 缺少当前用户动作级授权时直接 `block`。file/root CLI 的 serialized JSON 始终不可信：
-confirmation text、source/status 和 `user_authorized_actions` 都不能放行 commit / push。普通确认、编号、
-runtime evidence 或 publish 授权也不能替代该绑定。只有宿主进程内的 `AuthorizationContext` 可把已核验
-canonical action、授权来源和 user-instruction SHA-256 交给 trusted engine API。
+commit / push 缺少当前 user message 的动作级授权时直接 `block`。Wizard/Host 只在同一进程把已核验
+action、授权来源和 instruction SHA-256 绑定为 `AuthorizationContext`；file/root CLI JSON、caller bool、
+task intent、普通确认或 runtime evidence 均不能替代。得到 `allow` 后直接执行被授权的原生 Git 动作，
+不为发布另启 Verification、Scope finalization、review/test 或 `safe_commit.py`；Git 失败只报告失败。
 
 创建 PR 永久 `block`，任何授权文本都不能放行。读取或审查既有 PR 不等于创建 PR。
 

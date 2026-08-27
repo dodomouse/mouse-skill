@@ -35,7 +35,11 @@ if (-not $python) { throw "Python is required" }
 
 & $python.Source @prefix (Join-Path $moduleDir "scripts/resume_load_plan_selftest.py")
 if ($LASTEXITCODE -ne 0) { throw "resume load plan selftest failed" }
-& $python.Source @prefix (Join-Path $repoRoot "scripts/run_task_context_selftest.py")
+$sourceOutput = (& $python.Source @prefix (Join-Path $repoRoot "scripts/run_task_context_selftest.py.source") | Out-String).TrimEnd()
 if ($LASTEXITCODE -ne 0) { throw "task context selftest failed" }
+$compatibilityOutput = (& $python.Source @prefix (Join-Path $repoRoot "scripts/run_task_context_selftest.py") | Out-String).TrimEnd()
+if ($LASTEXITCODE -ne 0) { throw "task context compatibility selftest failed" }
+if ($sourceOutput -ne $compatibilityOutput) { throw "task context selftest entry outputs diverged" }
+Write-Host $sourceOutput
 
 Write-Host "pass"

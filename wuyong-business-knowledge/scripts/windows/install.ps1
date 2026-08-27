@@ -63,22 +63,30 @@ if ($scope -eq "user") {
 
 $destDir = Join-Path $destRoot $skillName
 [System.IO.Directory]::CreateDirectory($destRoot) | Out-Null
+$canonicalGraphIr = Join-Path (Join-Path (Join-Path (Join-Path $destRoot "wuyong-task-wizard") "internal-runtime") "graph-ir") "unified_graph_ir.py"
 
-if (Test-Path -LiteralPath $destDir) {
-    try {
-        $existing = (Resolve-Path -LiteralPath $destDir).Path
-        $source = (Resolve-Path -LiteralPath $skillDir).Path
-        if ($existing -eq $source) {
-            Write-Host "$skillName is already installed at: $destDir"
-            exit 0
-        }
-    } catch {
+function Assert-GraphIrForCopy {
+    if (-not (Test-Path -LiteralPath $canonicalGraphIr -PathType Leaf)) {
+        throw "Copy installation of $skillName requires wuyong-task-wizard in the same skills root: $canonicalGraphIr"
     }
-    Remove-Item -LiteralPath $destDir -Recurse -Force
-    Write-Host "Uninstalled previous $skillName install at: $destDir"
+}
+
+function Test-PathEntry {
+    param([string]$Path)
+    if (Test-Path -LiteralPath $Path) { return $true }
+    $parent = Split-Path -Parent $Path
+    $leaf = Split-Path -Leaf $Path
+    if (-not [System.IO.Directory]::Exists($parent)) { return $false }
+    foreach ($entry in [System.IO.Directory]::EnumerateFileSystemEntries($parent)) {
+        if ([string]::Equals([System.IO.Path]::GetFileName($entry), $leaf, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    }
+    return $false
 }
 
 function Write-ManagedMarker {
+    param([string]$TargetDir)
     if ($installKind -like "copy*") {
         $marker = @{
             schema_version = "1.0"
@@ -87,44 +95,113 @@ function Write-ManagedMarker {
             install_kind = $installKind
             source_path = $skillDir
         } | ConvertTo-Json -Compress
-        Set-Content -LiteralPath (Join-Path $destDir ".aiskill-managed.json") -Value $marker -Encoding UTF8
+        Set-Content -LiteralPath (Join-Path $TargetDir ".aiskill-managed.json") -Value $marker -Encoding UTF8
     }
 }
 
 function Copy-Install {
-    Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse
-    Get-ChildItem -LiteralPath $destDir -Recurse -Force -Directory | Where-Object { $_.Name -in @("__pycache__", ".pytest_cache", "_artifacts") } | Remove-Item -Recurse -Force
-    Get-ChildItem -LiteralPath $destDir -Recurse -Force -File -Filter ".DS_Store" | Remove-Item -Force
+    param([string]$TargetDir)
+    Assert-GraphIrForCopy
+    Copy-Item -LiteralPath $skillDir -Destination $TargetDir -Recurse
+    Get-ChildItem -LiteralPath $TargetDir -Recurse -Force -Directory | Where-Object { $_.Name -in @("__pycache__", ".pytest_cache", "_artifacts") } | Remove-Item -Recurse -Force
+    Get-ChildItem -LiteralPath $TargetDir -Recurse -Force -File -Filter ".DS_Store" | Remove-Item -Force
 }
 
 function Link-Install {
+    param([string]$TargetDir)
     try {
-        New-Item -ItemType SymbolicLink -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
+        New-Item -ItemType SymbolicLink -Path $TargetDir -Target $skillDir -ErrorAction Stop | Out-Null
         return "symlink"
     } catch {
         Write-Warning "Symlink failed for $skillName; trying junction link."
     }
 
     try {
-        New-Item -ItemType Junction -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
+        New-Item -ItemType Junction -Path $TargetDir -Target $skillDir -ErrorAction Stop | Out-Null
         return "junction"
     } catch {
         Write-Warning "Junction link failed for $skillName; falling back to copy."
     }
 
-    Copy-Install
+    Copy-Install $TargetDir
     return "copy-fallback"
 }
 
-$installKind = "symlink"
-if ($mode -eq "copy") {
-    Copy-Install
-    $installKind = "copy"
-} else {
-    $installKind = Link-Install
-}
+$lockPath = Join-Path $destRoot ".$skillName.install.lock"
+$backupDir = Join-Path $destRoot ".$skillName.install.backup"
+$lockHandle = $null
+$lockOwned = $false
+$stagingRoot = ""
+try {
+    try {
+        $lockHandle = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+        $lockOwned = $true
+    } catch [System.IO.IOException] {
+        throw "Active or stale installer lock requires manual recovery: $lockPath"
+    }
+    if (Test-PathEntry $backupDir) { throw "Previous installer backup requires manual recovery: $backupDir" }
+    foreach ($entry in [System.IO.Directory]::EnumerateFileSystemEntries($destRoot)) {
+        $name = [System.IO.Path]::GetFileName($entry)
+        if (($name.StartsWith(".$skillName.staging.")) -or
+            ($name.StartsWith(".$skillName.install.") -and ($entry -ne $lockPath) -and ($entry -ne $backupDir))) {
+            throw "Previous installer staging requires manual recovery: $entry"
+        }
+    }
+    if (Test-PathEntry $destDir) {
+        try {
+            $existing = (Resolve-Path -LiteralPath $destDir).Path
+            $source = (Resolve-Path -LiteralPath $skillDir).Path
+            if ($existing -eq $source) {
+                Write-Host "$skillName is already installed at: $destDir"
+                exit 0
+            }
+        } catch {
+        }
+    }
 
-Write-ManagedMarker
+    $stagingRoot = Join-Path $destRoot (".{0}.staging.{1}" -f $skillName, [Guid]::NewGuid().ToString("N"))
+    $candidateDir = Join-Path $stagingRoot "payload"
+    [System.IO.Directory]::CreateDirectory($stagingRoot) | Out-Null
+    $installKind = "symlink"
+    if ($mode -eq "copy") {
+        Copy-Install $candidateDir
+        $installKind = "copy"
+    } else {
+        $installKind = Link-Install $candidateDir
+    }
+
+    Write-ManagedMarker $candidateDir
+
+    $hadExisting = Test-PathEntry $destDir
+    if ($hadExisting) {
+        Move-Item -LiteralPath $destDir -Destination $backupDir -ErrorAction Stop
+    }
+    try {
+        Move-Item -LiteralPath $candidateDir -Destination $destDir -ErrorAction Stop
+    } catch {
+        $promotionError = $_
+        if ($hadExisting) {
+            if (Test-PathEntry $destDir) { throw "Install promotion failed and backup restoration requires manual recovery: $backupDir" }
+            try {
+                Move-Item -LiteralPath $backupDir -Destination $destDir -ErrorAction Stop
+                Write-Warning "Install promotion failed; previous $skillName install was restored."
+            } catch {
+                throw "Install promotion failed and backup restoration requires manual recovery: $backupDir"
+            }
+        }
+        throw $promotionError
+    }
+    if ($hadExisting) {
+        Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction Stop
+        Write-Host "Uninstalled previous $skillName install at: $destDir"
+    }
+} finally {
+    if ($stagingRoot -and (Test-PathEntry $stagingRoot)) {
+        Remove-Item -LiteralPath $stagingRoot -Recurse -Force
+    }
+    if ($null -ne $lockHandle) { $lockHandle.Dispose() }
+    if ($lockOwned -and [System.IO.File]::Exists($lockPath)) { [System.IO.File]::Delete($lockPath) }
+}
 
 Write-Host "Installed $skillName to: $destDir ($installKind, scope=$scope)"
 Write-Host "Restart or re-run Codex to pick up the new skill."

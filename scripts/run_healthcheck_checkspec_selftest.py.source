@@ -8,9 +8,12 @@ import json
 import importlib.machinery
 import importlib.util
 import io
+import marshal
 import os
 from pathlib import Path
+import py_compile
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,6 +34,19 @@ CheckSpec = run_all_checks.CheckSpec
 PlatformCommand = run_all_checks.PlatformCommand
 normalize_check_spec = run_all_checks.normalize_check_spec
 run_named_checks = run_all_checks.run_named_checks
+
+TRACKED_PYTHON_SOURCE = SOURCE.with_name("run_tracked_python.py")
+TRACKED_PYTHON_LOADER = importlib.machinery.SourceFileLoader(
+    "run_tracked_python_source", str(TRACKED_PYTHON_SOURCE)
+)
+TRACKED_PYTHON_SPEC = importlib.util.spec_from_loader(
+    TRACKED_PYTHON_LOADER.name, TRACKED_PYTHON_LOADER
+)
+if TRACKED_PYTHON_SPEC is None:
+    raise RuntimeError(f"cannot load tracked Python runner: {TRACKED_PYTHON_SOURCE}")
+tracked_python = importlib.util.module_from_spec(TRACKED_PYTHON_SPEC)
+sys.modules[TRACKED_PYTHON_SPEC.name] = tracked_python
+TRACKED_PYTHON_LOADER.exec_module(tracked_python)
 
 PATH_BOUNDARY_ADAPTER_SOURCE = SOURCE.with_name(
     "run_path_boundary_coverage_adapter.py.source"
@@ -1246,10 +1262,201 @@ def main() -> int:
         )
         rel_unittest_script = unittest_script.relative_to(run_all_checks.ROOT).as_posix()
         tracked_unittest = run_named_checks(
-            [CheckSpec("tracked-python-unittest", [sys.executable, rel_unittest_script])],
+            [
+                CheckSpec(
+                    "tracked-python-unittest",
+                    [sys.executable, "-E", "-X", "utf8", "-B", rel_unittest_script],
+                )
+            ],
             timeout_seconds=5,
             workers=1,
         )[0]
+
+        runner_path = str(run_all_checks.ROOT / "scripts" / "run_tracked_python.py")
+        rewrite_cases = [
+            [sys.executable, "-B", "-E", "-I", "-O", "-OO", "-X", "utf8", rel_unittest_script, "--flag"],
+            ["python3", "-Xutf8", "-B", rel_unittest_script],
+            ["py", "-3", "-X", "utf8", "-B", rel_unittest_script],
+        ]
+        for original in rewrite_cases:
+            script_index = original.index(rel_unittest_script)
+            expected = [
+                *original[:script_index],
+                runner_path,
+                rel_unittest_script,
+                *original[script_index + 1 :],
+            ]
+            healthcheck_rewritten = run_all_checks.command_with_tracked_python_runner(original)
+            runner_rewritten = tracked_python._rewrite_python_command(original)
+            if healthcheck_rewritten != expected:
+                problems.append(f"healthcheck runner failed to parse Python options: {original}")
+            if runner_rewritten != expected:
+                problems.append(f"tracked runner failed to parse Python options: {original}")
+
+        for original in (
+            [sys.executable, "-B", "-c", "print('inline')"],
+            ["py", "-3", "-X", "utf8", "-m", "unittest"],
+        ):
+            if run_all_checks.command_with_tracked_python_runner(original) != original:
+                problems.append(f"healthcheck runner must not rewrite -c/-m commands: {original}")
+            if tracked_python._rewrite_python_command(original) != original:
+                problems.append(f"tracked runner must not rewrite -c/-m commands: {original}")
+
+        syntax_error_script = Path(tmp) / "syntax_error.py"
+        syntax_error_script.write_text("if True print('broken')\n", encoding="utf-8")
+        syntax_error_pyc = Path(tmp) / "syntax_error.pyc"
+        with mock.patch.object(
+            tracked_python,
+            "_git_blob_bytes",
+            side_effect=AssertionError("ordinary syntax errors must not use Git fallback"),
+        ):
+            try:
+                tracked_python._patched_py_compile(
+                    str(syntax_error_script),
+                    cfile=str(syntax_error_pyc),
+                    doraise=True,
+                )
+            except py_compile.PyCompileError:
+                pass
+            else:
+                problems.append("ordinary worktree syntax errors must fail without Git fallback")
+
+        protected_script = Path(tmp) / "protected.py"
+        protected_script.write_bytes(tracked_python.PROTECTED_PREFIX + b"\x00hidden")
+        indexed_source = b"VALUE = 42\n"
+        with mock.patch.object(
+            tracked_python, "_git_blob_bytes", return_value=indexed_source
+        ) as git_fallback:
+            if tracked_python.tracked_source_bytes(protected_script) != indexed_source:
+                problems.append("protected worktree bytes must use indexed source")
+            if git_fallback.call_count != 1:
+                problems.append("protected worktree bytes must perform one Git fallback")
+
+        undecodable_script = Path(tmp) / "undecodable.py"
+        undecodable_script.write_bytes(b"\xff\xfe")
+        with mock.patch.object(
+            tracked_python, "_git_blob_bytes", return_value=indexed_source
+        ) as git_fallback:
+            if tracked_python.tracked_source_bytes(undecodable_script) != indexed_source:
+                problems.append("undecodable worktree bytes must use indexed source")
+            if git_fallback.call_count != 1:
+                problems.append("undecodable worktree bytes must perform one Git fallback")
+
+        with tempfile.TemporaryDirectory() as compile_tmp:
+            compiled_fallback = Path(compile_tmp) / "protected.pyc"
+            source_stat = protected_script.stat()
+            with mock.patch.object(
+                tracked_python, "_git_blob_bytes", return_value=indexed_source
+            ):
+                result = tracked_python._patched_py_compile(
+                    str(protected_script),
+                    cfile=str(compiled_fallback),
+                    doraise=True,
+                    invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+                )
+            if result != str(compiled_fallback) or not compiled_fallback.is_file():
+                problems.append("protected py_compile fallback must materialize the requested pyc")
+            else:
+                bytecode = compiled_fallback.read_bytes()
+                flags, source_mtime, source_size = struct.unpack("<III", bytecode[4:16])
+                if flags != 0 or (source_mtime, source_size) != (
+                    int(source_stat.st_mtime) & 0xFFFFFFFF,
+                    source_stat.st_size & 0xFFFFFFFF,
+                ):
+                    problems.append(
+                        "protected py_compile timestamp header must bind the requested source stat"
+                    )
+                namespace: dict[str, object] = {}
+                exec(marshal.loads(bytecode[16:]), namespace)
+                if namespace.get("VALUE") != 42:
+                    problems.append("protected py_compile cfile must contain indexed source code")
+
+            checked_hash_cfile = Path(compile_tmp) / "protected-checked-hash.pyc"
+            with mock.patch.object(
+                tracked_python, "_git_blob_bytes", return_value=indexed_source
+            ):
+                tracked_python._patched_py_compile(
+                    str(protected_script),
+                    cfile=str(checked_hash_cfile),
+                    doraise=True,
+                    invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH,
+                )
+            checked_hash_bytecode = checked_hash_cfile.read_bytes()
+            checked_flags = struct.unpack("<I", checked_hash_bytecode[4:8])[0]
+            if checked_flags != 3 or checked_hash_bytecode[8:16] != importlib.util.source_hash(
+                indexed_source
+            ):
+                problems.append(
+                    "protected py_compile checked-hash header must bind indexed source bytes"
+                )
+
+            unsupported_cfile = Path(compile_tmp) / "unsupported-runtime.pyc"
+            with (
+                mock.patch.object(
+                    tracked_python, "_git_blob_bytes", return_value=indexed_source
+                ),
+                mock.patch.object(
+                    tracked_python.importlib._bootstrap_external,
+                    "_write_atomic",
+                    None,
+                ),
+            ):
+                try:
+                    tracked_python._patched_py_compile(
+                        str(protected_script),
+                        cfile=str(unsupported_cfile),
+                        doraise=True,
+                    )
+                except RuntimeError as exc:
+                    if "cannot preserve" not in str(exc):
+                        problems.append("unsupported protected py_compile failure must be explicit")
+                else:
+                    problems.append("unsupported protected py_compile runtime must fail closed")
+            if unsupported_cfile.exists():
+                problems.append("failed-closed protected py_compile must not create a cfile")
+
+        with (
+            mock.patch.object(tracked_python, "_git_blob_bytes", return_value=indexed_source),
+            mock.patch.object(sys, "pycache_prefix", None),
+        ):
+            try:
+                tracked_python._patched_py_compile(str(protected_script), doraise=True)
+            except ValueError as exc:
+                if "outside the repository" not in str(exc):
+                    problems.append("protected py_compile repository cfile failure must be explicit")
+            else:
+                problems.append("protected py_compile must not create a default cfile in the repository")
+
+        git_calls: list[list[str]] = []
+
+        def indexed_git(command, **kwargs):
+            del kwargs
+            git_calls.append(command)
+            return SimpleNamespace(returncode=0, stdout=indexed_source, stderr=b"")
+
+        with mock.patch.object(tracked_python, "_ORIGINAL_RUN", side_effect=indexed_git):
+            observed_source = tracked_python._git_blob_bytes(rel_unittest_script)
+        if observed_source != indexed_source or git_calls != [
+            [tracked_python.GIT_EXE, "cat-file", "blob", f":{rel_unittest_script}"]
+        ]:
+            problems.append("Git fallback must read the current index before any historical tree")
+
+        missing_calls: list[list[str]] = []
+
+        def missing_index(command, **kwargs):
+            del kwargs
+            missing_calls.append(command)
+            return SimpleNamespace(returncode=128, stdout=b"", stderr=b"missing")
+
+        with mock.patch.object(tracked_python, "_ORIGINAL_RUN", side_effect=missing_index):
+            try:
+                tracked_python._git_blob_bytes(rel_unittest_script)
+            except FileNotFoundError:
+                pass
+            else:
+                problems.append("missing index entries must not fall back to stale HEAD source")
+        if len(missing_calls) != 1 or missing_calls[0][-1] != f":{rel_unittest_script}":
+            problems.append("missing index entries must stop after the authoritative index lookup")
     if tracked_unittest.get("status") != "PASS":
         problems.append("run_tracked_python wrapper must execute unittest scripts successfully")
     if "Ran 1 test" not in tracked_unittest.get("stderr_tail", ""):

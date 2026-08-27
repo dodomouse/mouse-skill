@@ -12,5 +12,8 @@ for relative in \
 done
 grep -Fq "INTERNAL_MODULE_INSTALL_BLOCKED" "$module_dir/scripts/install.sh"
 python3 "$module_dir/scripts/resume_load_plan_selftest.py"
-python3 "$repo_root/scripts/run_task_context_selftest.py"
+source_output="$(python3 "$repo_root/scripts/run_task_context_selftest.py.source")"
+compatibility_output="$(python3 "$repo_root/scripts/run_task_context_selftest.py")"
+test "$source_output" = "$compatibility_output"
+printf '%s\n' "$source_output"
 echo pass

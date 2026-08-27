@@ -58,23 +58,20 @@ require_dir "references"
 require_dir "templates"
 require_dir "selftests"
 
-if [[ ! -f "$repo_dir/scripts/run_code_map_selftest.py" ]]; then
-  fail "missing file: scripts/run_code_map_selftest.py"
-fi
-if [[ ! -f "$repo_dir/scripts/run_code_map_project_scan_plan_selftest.py" ]]; then
-  fail "missing file: scripts/run_code_map_project_scan_plan_selftest.py"
-fi
-if [[ ! -f "$repo_dir/scripts/run_code_map_project_scan_result_selftest.py" ]]; then
-  fail "missing file: scripts/run_code_map_project_scan_result_selftest.py"
-fi
-if [[ ! -f "$repo_dir/scripts/run_code_map_static_graph_builder_selftest.py" ]]; then
-  fail "missing file: scripts/run_code_map_static_graph_builder_selftest.py"
-fi
-if [[ ! -f "$repo_dir/scripts/run_code_map_review_update_diff_selftest.py" ]]; then
-  fail "missing file: scripts/run_code_map_review_update_diff_selftest.py"
-fi
-if [[ ! -f "$repo_dir/scripts/run_code_map_full_flow_selftest.py" ]]; then
-  fail "missing file: scripts/run_code_map_full_flow_selftest.py"
+repo_checkout=false
+if [[ -f "$repo_dir/wuyong-skill-versions.md" ]]; then
+  repo_checkout=true
+  for relative in \
+    "scripts/run_code_map_selftest.py" \
+    "scripts/run_code_map_project_scan_plan_selftest.py" \
+    "scripts/run_code_map_project_scan_result_selftest.py" \
+    "scripts/run_code_map_static_graph_builder_selftest.py" \
+    "scripts/run_code_map_review_update_diff_selftest.py" \
+    "scripts/run_code_map_full_flow_selftest.py"; do
+    if [[ ! -f "$repo_dir/$relative" ]]; then
+      fail "missing file: $relative"
+    fi
+  done
 fi
 
 for relative in \
@@ -130,12 +127,14 @@ if [[ -n "$python_cmd" ]]; then
   "$python_cmd" "$skill_dir/scripts/code_map.py" validate \
     --input "$skill_dir/selftests/合成代码地图示例.json" \
     --format json >/dev/null || fail "code_map.py validate failed"
-  "$python_cmd" "$repo_dir/scripts/run_code_map_selftest.py" >/dev/null || fail "scripts/run_code_map_selftest.py failed"
-  "$python_cmd" "$repo_dir/scripts/run_code_map_project_scan_plan_selftest.py" >/dev/null || fail "scripts/run_code_map_project_scan_plan_selftest.py failed"
-  "$python_cmd" "$repo_dir/scripts/run_code_map_project_scan_result_selftest.py" >/dev/null || fail "scripts/run_code_map_project_scan_result_selftest.py failed"
-  "$python_cmd" "$repo_dir/scripts/run_code_map_static_graph_builder_selftest.py" >/dev/null || fail "scripts/run_code_map_static_graph_builder_selftest.py failed"
-  "$python_cmd" "$repo_dir/scripts/run_code_map_review_update_diff_selftest.py" >/dev/null || fail "scripts/run_code_map_review_update_diff_selftest.py failed"
-  "$python_cmd" "$repo_dir/scripts/run_code_map_full_flow_selftest.py" >/dev/null || fail "scripts/run_code_map_full_flow_selftest.py failed"
+  if [[ "$repo_checkout" == true ]]; then
+    "$python_cmd" "$repo_dir/scripts/run_code_map_selftest.py" >/dev/null || fail "scripts/run_code_map_selftest.py failed"
+    "$python_cmd" "$repo_dir/scripts/run_code_map_project_scan_plan_selftest.py" >/dev/null || fail "scripts/run_code_map_project_scan_plan_selftest.py failed"
+    "$python_cmd" "$repo_dir/scripts/run_code_map_project_scan_result_selftest.py" >/dev/null || fail "scripts/run_code_map_project_scan_result_selftest.py failed"
+    "$python_cmd" "$repo_dir/scripts/run_code_map_static_graph_builder_selftest.py" >/dev/null || fail "scripts/run_code_map_static_graph_builder_selftest.py failed"
+    "$python_cmd" "$repo_dir/scripts/run_code_map_review_update_diff_selftest.py" >/dev/null || fail "scripts/run_code_map_review_update_diff_selftest.py failed"
+    "$python_cmd" "$repo_dir/scripts/run_code_map_full_flow_selftest.py" >/dev/null || fail "scripts/run_code_map_full_flow_selftest.py failed"
+  fi
   "$python_cmd" "$skill_dir/scripts/frontend_source_map_selftest.py" >/dev/null || fail "frontend_source_map_selftest.py failed"
   "$python_cmd" "$skill_dir/scripts/unified_graph_selftest.py" >/dev/null || fail "unified_graph_selftest.py failed"
   "$python_cmd" "$skill_dir/scripts/external_graph_provider_intake_selftest.py" >/dev/null || fail "external_graph_provider_intake_selftest.py failed"
@@ -143,15 +142,17 @@ else
   fail "python3 or python is required for JSON validation"
 fi
 
-if [[ -d "$repo_dir/$old_skill" ]]; then
+if [[ "$repo_checkout" == true && -d "$repo_dir/$old_skill" ]]; then
   fail "$old_skill directory still exists"
 fi
 
-if grep -Fq "\"name\": \"$old_skill\"" "$repo_dir/wuyong-skill-versions.md" || grep -Fq "\"path\": \"$old_skill\"" "$repo_dir/wuyong-skill-versions.md"; then
+if [[ "$repo_checkout" == true ]] && { grep -Fq "\"name\": \"$old_skill\"" "$repo_dir/wuyong-skill-versions.md" || grep -Fq "\"path\": \"$old_skill\"" "$repo_dir/wuyong-skill-versions.md"; }; then
   fail "wuyong-skill-versions.md still registers $old_skill"
 fi
 
-if command -v rg >/dev/null 2>&1; then
+if [[ "$repo_checkout" != true ]]; then
+  :
+elif command -v rg >/dev/null 2>&1; then
   refs=()
   while IFS= read -r ref; do
     refs+=("$ref")

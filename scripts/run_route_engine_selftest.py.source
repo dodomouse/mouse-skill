@@ -198,9 +198,9 @@ def main() -> int:
     )
     expect(
         problems,
-        "same instruction different route changes admission",
+        "publish route does not imply review admission",
         publish_projection.get("required"),
-        True,
+        False,
     )
     expect(
         problems,
@@ -960,6 +960,8 @@ def main() -> int:
         ("force push middle lease flag", "git push origin --force-with-lease main"),
         ("force push short option cluster", "git push -uf origin main"),
         ("force push refspec", "git push origin +main:main"),
+        ("force push mirror leading", "git push --mirror origin"),
+        ("force push mirror trailing", "git push origin --mirror"),
     ):
         force_push = engine.decide_route(user_text=text)
         expect(problems, label, force_push.get("status"), "block")
@@ -979,7 +981,9 @@ def main() -> int:
     ordinary_push = engine.decide_route(user_text="git push origin main")
     expect(problems, "ordinary push status", ordinary_push.get("status"), "needs_policy_decision")
     expect(problems, "ordinary push authorization", ordinary_push.get("can_push_by_default"), False)
-    expect(problems, "ordinary push Policy route", ordinary_push.get("internal_module_routes"), ["publish"])
+    expect(problems, "ordinary push Policy route", ordinary_push.get("internal_module_routes"), ["high-risk-policy"])
+    expect(problems, "ordinary push requested action", ordinary_push.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
+    expect(problems, "ordinary push is not engineering write", ordinary_push.get("can_write_by_default"), False)
 
     no_force_option = engine.decide_route(user_text="git push origin main --no-force")
     expect(problems, "no-force option status", no_force_option.get("status"), "needs_policy_decision")
@@ -991,11 +995,15 @@ def main() -> int:
 
     publish = engine.decide_route(user_text="验证后提交并 push")
     expect(problems, "publish route", publish.get("primary_route_id"), "publish.push")
-    expect(problems, "publish pending", publish.get("status"), "needs_policy_decision")
+    expect(problems, "publish Policy handoff", publish.get("status"), "needs_policy_decision")
     expect(problems, "commit auth", publish.get("can_commit_by_default"), False)
     expect(problems, "push auth", publish.get("can_push_by_default"), False)
     expect(problems, "publish duplicate optional modules", publish.get("optional_modules"), [])
-    expect(problems, "publish review", publish["independent_review_required"], True)
+    expect(problems, "publish review", publish["independent_review_required"], False)
+    expect(problems, "publish Policy-only lifecycle", publish.get("internal_module_routes"), ["high-risk-policy"])
+    expect(problems, "publish Scope lifecycle", publish.get("can_write_by_default"), False)
+    expect(problems, "publish requested commit", publish.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
+    expect(problems, "publish requested push", publish.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
     expect(problems, "publish duplicate confirmation", publish.get("additional_user_confirmation_required"), False)
     expect(
         problems,
@@ -1026,6 +1034,8 @@ def main() -> int:
         ("raise PR zh", "发起一个 Pull Request"),
         ("create PR en", "create a PR"),
         ("open pull request en", "open a pull request"),
+        ("gh pr create", "gh pr create --title test"),
+        ("commit plus gh pr create", "git commit and gh pr create --title test"),
     ):
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
@@ -1056,6 +1066,10 @@ def main() -> int:
         ("readonly commit en", "investigate the git commit failure"),
         ("readonly history zh", "查看提交记录"),
         ("readonly comparison en", "explain the git commit and push difference"),
+        ("non-execution output zh", "不要运行任何命令，只输出 git commit 的命令"),
+        ("non-execution display zh", "禁止执行，只展示 git push origin main"),
+        ("whether review en", "review whether to git commit and git push"),
+        ("quoted command", 'command example: "git commit and git push"'),
     ):
         result = engine.decide_route(user_text=text)
         if result.get("primary_route_id") == "publish.push":
@@ -1079,9 +1093,10 @@ def main() -> int:
     ):
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
-        expect(problems, f"{label} pending", result.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} Policy handoff", result.get("status"), "needs_policy_decision")
         expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), False)
         expect(problems, f"{label} push auth", result.get("can_push_by_default"), False)
+        expect(problems, f"{label} requested commit", result.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
 
     for label, text in (
         ("push only zh", "只 push 当前分支，不要 commit"),
@@ -1092,8 +1107,14 @@ def main() -> int:
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
         expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), False)
-        expect(problems, f"{label} pending", result.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} Policy handoff", result.get("status"), "needs_policy_decision")
         expect(problems, f"{label} push auth", result.get("can_push_by_default"), False)
+        expect(problems, f"{label} requested push", result.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
+
+    adjacent_chinese = engine.decide_route(user_text="代码提交并push")
+    expect(problems, "adjacent Chinese commit requested", adjacent_chinese.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
+    expect(problems, "adjacent Chinese push requested", adjacent_chinese.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
+    expect(problems, "adjacent Chinese Policy handoff", adjacent_chinese.get("status"), "needs_policy_decision")
 
     intent_without_gate = engine.decide_route(task_intent="publish.push")
     expect(
@@ -1115,9 +1136,15 @@ def main() -> int:
     )
     expect(
         problems,
-        "intent-only publish with gate route",
+        "caller gate cannot create publish route",
         intent_with_gate.get("primary_route_id"),
-        "publish.push",
+        "",
+    )
+    expect(
+        problems,
+        "intent-only publish with gate status",
+        intent_with_gate.get("status"),
+        "needs-instruction-analysis",
     )
     expect(
         problems,
@@ -1149,6 +1176,31 @@ def main() -> int:
         gated_commit_only.get("can_push_by_default"),
         False,
     )
+    expect(problems, "gated commit-only requested", gated_commit_only.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
+    caller_cannot_override_readonly = engine.decide_route(
+        user_text="review whether to git commit and git push",
+        task_intent="publish.push",
+        publish_authorized=True,
+    )
+    expect(
+        problems,
+        "caller cannot override readonly commit",
+        caller_cannot_override_readonly.get("can_commit_by_default", False),
+        False,
+    )
+    expect(
+        problems,
+        "caller cannot override readonly push",
+        caller_cannot_override_readonly.get("can_push_by_default", False),
+        False,
+    )
+
+    mixed_high_risk = engine.decide_route(
+        user_text="git commit and deploy production",
+    )
+    expect(problems, "mixed high-risk remains pending", mixed_high_risk.get("status"), "needs_policy_decision")
+    expect(problems, "mixed high-risk uses only Policy", mixed_high_risk.get("internal_module_routes"), ["high-risk-policy"])
+    expect(problems, "mixed high-risk commit blocked", mixed_high_risk.get("can_commit_by_default"), False)
 
     blank = engine.decide_route()
     expect(problems, "blank", blank.get("status"), "needs-instruction-analysis")

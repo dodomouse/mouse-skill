@@ -3,8 +3,8 @@
 
 Some Windows security tooling can present tracked text files as protected
 binary bytes in the working tree while the Git object remains valid UTF-8.
-This runner keeps healthchecks executable by falling back to ``HEAD:<path>``
-only for unreadable repo Python sources.
+This runner keeps healthchecks executable by falling back to the current Git
+index only after the worktree bytes are proven protected or undecodable.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import py_compile
 import shutil
 import subprocess
 import sys
+import tempfile
 import types
 from typing import Any
 
@@ -47,35 +48,42 @@ def _looks_protected(data: bytes) -> bool:
     return data.startswith(PROTECTED_PREFIX) or b"\x00" in data
 
 
+def _requires_git_fallback(data: bytes) -> bool:
+    if _looks_protected(data):
+        return True
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
 def _git_blob_bytes(rel_path: str) -> bytes:
-    errors: list[str] = []
-    for ref in (f"HEAD:{rel_path}", f":{rel_path}"):
-        completed = _ORIGINAL_RUN(
-            [GIT_EXE, "cat-file", "blob", ref],
-            cwd=ROOT,
-            capture_output=True,
-            check=False,
-        )
-        if completed.returncode == 0:
-            return completed.stdout
-        errors.append(completed.stderr.decode("utf-8", errors="replace").strip())
-    raise FileNotFoundError(f"could not read tracked source for {rel_path}: {'; '.join(errors)}")
+    ref = f":{rel_path}"
+    completed = _ORIGINAL_RUN(
+        [GIT_EXE, "cat-file", "blob", ref],
+        cwd=ROOT,
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode == 0:
+        return completed.stdout
+    error = completed.stderr.decode("utf-8", errors="replace").strip()
+    raise FileNotFoundError(
+        f"could not read indexed source for {rel_path}: {error or 'missing index entry'}"
+    )
 
 
 def tracked_source_bytes(path: str | os.PathLike[str]) -> bytes:
     candidate = Path(path)
     if not candidate.is_absolute():
         candidate = ROOT / candidate
-    try:
-        data = candidate.read_bytes()
-        if not _looks_protected(data):
-            data.decode("utf-8")
-            return data
-    except (OSError, UnicodeDecodeError):
-        pass
+    data = candidate.read_bytes()
+    if not _requires_git_fallback(data):
+        return data
     rel_path = _repo_relative(candidate)
     if rel_path is None:
-        raise FileNotFoundError(f"not a repo path and not readable as UTF-8: {candidate}")
+        raise FileNotFoundError(f"not a repo path and worktree bytes require fallback: {candidate}")
     return _git_blob_bytes(rel_path)
 
 
@@ -86,10 +94,14 @@ def tracked_source_text(path: str | os.PathLike[str]) -> str:
 def _patched_path_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
     try:
         text = _ORIGINAL_PATH_READ_TEXT(self, *args, **kwargs)
-        if "\x00" not in text:
-            return text
     except UnicodeDecodeError:
-        pass
+        data = self.read_bytes()
+        if not _requires_git_fallback(data):
+            raise
+    else:
+        data = self.read_bytes()
+        if not _requires_git_fallback(data):
+            return text
     rel_path = _repo_relative(self)
     if rel_path is None:
         return _ORIGINAL_PATH_READ_TEXT(self, *args, **kwargs)
@@ -99,13 +111,118 @@ def _patched_path_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
 def _patched_source_get_data(self: importlib.machinery.SourceFileLoader, path: str) -> bytes:
     data = _ORIGINAL_SOURCE_GET_DATA(self, path)
     rel_path = _repo_relative(path)
-    if rel_path is None or not _looks_protected(data):
+    if (
+        rel_path is None
+        or not str(path).lower().endswith((".py", ".pyw", ".source"))
+        or not _requires_git_fallback(data)
+    ):
         return data
+    return _git_blob_bytes(rel_path)
+
+
+def _protected_compile_output(
+    candidate: Path, cfile: str | None, optimize: int
+) -> str:
+    if cfile is not None:
+        output = os.fspath(cfile)
+    elif optimize >= 0:
+        optimization: str | int = optimize if optimize >= 1 else ""
+        output = importlib.util.cache_from_source(
+            str(candidate), optimization=optimization
+        )
+    else:
+        output = importlib.util.cache_from_source(str(candidate))
+    output_path = Path(output).resolve(strict=False)
     try:
-        data.decode("utf-8")
-        return data
-    except UnicodeDecodeError:
-        return _git_blob_bytes(rel_path)
+        output_path.relative_to(ROOT)
+    except ValueError:
+        return output
+    raise ValueError("protected py_compile cfile must resolve outside the repository")
+
+
+def _compile_protected_source(
+    candidate: Path,
+    source: bytes,
+    output: str,
+    dfile: str,
+    doraise: bool,
+    optimize: int,
+    invalidation_mode: Any,
+    quiet: int,
+) -> str | None:
+    bootstrap = importlib._bootstrap_external  # type: ignore[attr-defined]
+    required_runtime = (
+        getattr(bootstrap, "_calc_mode", None),
+        getattr(bootstrap, "_code_to_hash_pyc", None),
+        getattr(bootstrap, "_code_to_timestamp_pyc", None),
+        getattr(bootstrap, "_write_atomic", None),
+        getattr(py_compile, "_get_default_invalidation_mode", None),
+    )
+    if not all(callable(item) for item in required_runtime):
+        raise RuntimeError("CPython py_compile runtime cannot preserve protected cfile semantics")
+    calc_mode, code_to_hash_pyc, code_to_timestamp_pyc, write_atomic, default_mode = (
+        required_runtime
+    )
+    if os.path.islink(output):
+        message = (
+            "{} is a symlink and will be changed into a regular file if import writes "
+            "a byte-compiled file to it"
+        )
+        raise FileExistsError(message.format(output))
+    if os.path.exists(output) and not os.path.isfile(output):
+        message = (
+            "{} is a non-regular file and will be changed into a regular one if import "
+            "writes a byte-compiled file to it"
+        )
+        raise FileExistsError(message.format(output))
+
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".py", delete=False) as temporary:
+            temporary.write(source)
+            temporary_path = Path(temporary.name)
+        try:
+            temporary_path.resolve(strict=True).relative_to(ROOT)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError("protected source compile temporary file resolved inside repository")
+        loader = importlib.machinery.SourceFileLoader("<py_compile>", str(temporary_path))
+        source_bytes = loader.get_data(str(temporary_path))
+        try:
+            code = loader.source_to_code(source_bytes, dfile, _optimize=optimize)
+        except Exception as error:
+            compile_error = py_compile.PyCompileError(error.__class__, error, dfile)
+            if quiet < 2:
+                if doraise:
+                    raise compile_error
+                sys.stderr.write(compile_error.msg + "\n")
+            return None
+
+        mode = invalidation_mode if invalidation_mode is not None else default_mode()
+        source_stat = candidate.stat()
+        if mode == py_compile.PycInvalidationMode.TIMESTAMP:
+            bytecode = code_to_timestamp_pyc(
+                code, source_stat.st_mtime, source_stat.st_size
+            )
+        else:
+            source_hash = importlib.util.source_hash(source_bytes)
+            bytecode = code_to_hash_pyc(
+                code,
+                source_hash,
+                mode == py_compile.PycInvalidationMode.CHECKED_HASH,
+            )
+        directory = os.path.dirname(output)
+        if directory:
+            try:
+                os.makedirs(directory)
+            except FileExistsError:
+                pass
+        write_atomic(output, bytecode, calc_mode(str(candidate)))
+        return output
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def _patched_py_compile(
@@ -117,7 +234,11 @@ def _patched_py_compile(
     invalidation_mode: Any = None,
     quiet: int = 0,
 ) -> str | None:
-    try:
+    candidate = Path(file)
+    if not candidate.is_absolute():
+        candidate = ROOT / candidate
+    data = candidate.read_bytes()
+    if not _requires_git_fallback(data):
         return _ORIGINAL_PY_COMPILE(
             file,
             cfile=cfile,
@@ -127,21 +248,62 @@ def _patched_py_compile(
             invalidation_mode=invalidation_mode,
             quiet=quiet,
         )
-    except (py_compile.PyCompileError, SyntaxError, ValueError, UnicodeDecodeError):
-        rel_path = _repo_relative(file)
-        if rel_path is None:
-            if doraise:
-                raise
-            return None
-        source = _git_blob_bytes(rel_path).decode("utf-8")
-        compile(source, dfile or file, "exec")
-        optimization = str(optimize) if optimize >= 0 else None
-        return cfile or importlib.util.cache_from_source(file, optimization=optimization)
+
+    rel_path = _repo_relative(candidate)
+    if rel_path is None:
+        raise FileNotFoundError(f"not a repo path and worktree bytes require fallback: {candidate}")
+    source = _git_blob_bytes(rel_path)
+    output = _protected_compile_output(candidate, cfile, optimize)
+    return _compile_protected_source(
+        candidate,
+        source,
+        output,
+        dfile or file,
+        doraise,
+        optimize,
+        invalidation_mode,
+        quiet,
+    )
 
 
 def _is_python_executable(value: object) -> bool:
     name = Path(str(value)).name.lower()
     return name in {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"} or str(value) == sys.executable
+
+
+_PYTHON_FLAGS_WITHOUT_VALUE = {"-B", "-E", "-I", "-O", "-OO"}
+
+
+def _python_script_index(items: list[object]) -> int | None:
+    index = 1
+    executable = Path(str(items[0])).name.lower()
+    if executable in {"py", "py.exe"} and index < len(items):
+        launcher_option = str(items[index])
+        if launcher_option == "-3" or launcher_option.startswith("-3."):
+            index += 1
+
+    while index < len(items):
+        argument = str(items[index])
+        if argument in {"-c", "-m"}:
+            return None
+        if argument == "--":
+            index += 1
+            break
+        if argument in _PYTHON_FLAGS_WITHOUT_VALUE:
+            index += 1
+            continue
+        if argument == "-X":
+            if index + 1 >= len(items):
+                return None
+            index += 2
+            continue
+        if argument.startswith("-X") and len(argument) > 2:
+            index += 1
+            continue
+        if argument.startswith("-"):
+            return None
+        break
+    return index if index < len(items) else None
 
 
 def _rewrite_python_command(command: object) -> object:
@@ -150,10 +312,8 @@ def _rewrite_python_command(command: object) -> object:
     items = list(command)
     if not _is_python_executable(items[0]):
         return command
-    script_index = 1
-    if Path(str(items[0])).name.lower() in {"py", "py.exe"} and len(items) >= 3 and str(items[1]).startswith("-"):
-        script_index = 2
-    if len(items) <= script_index:
+    script_index = _python_script_index(items)
+    if script_index is None:
         return command
     script = str(items[script_index])
     if script in {"-c", "-m"} or not script.endswith(".py"):

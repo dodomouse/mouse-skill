@@ -5,7 +5,7 @@ description: 吴勇工程任务的唯一公开入口；为强 Agent 模型提供
 
 # Wuyong Task Wizard
 
-面向 `GPT-5.6 Sol` 及更强自主工程模型。用户直接描述目标；Wizard 不展示 route 菜单，也不要求用户选择内部 Module。
+面向 `GPT-5.6 Sol` 及更强自主工程模型；用户直接描述目标，不选择内部 route/Module。
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
@@ -23,14 +23,7 @@ publish_requires_explicit_authorization: true
 explicit_commit_push_execution: direct_native_git
 ```
 
-Wizard 恰好承担六项职责：
-
-1. Instruction Analysis
-2. Risk Classification
-3. Authorization Boundary
-4. Optional Runtime Admission
-5. Verification Gate
-6. Final Reporting
+Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization Boundary、Optional Runtime Admission、Verification Gate 与 Final Reporting。
 
 ## 1. Instruction Analysis
 
@@ -55,17 +48,12 @@ Wizard 恰好承担六项职责：
 
 写任务先创建 Scope Session 并记录 Git baseline、Dirty、expected hints 与 `no_touch`；Scope Kernel/用户 Acceptance 不可改写。最终 actual diff 分类收口，`no_touch`、仓库越界和无可靠关联的额外修改阻断。
 
-当写任务创建或更新 Scope Session、证明 required support、执行 final audit 或处理 closed Session 时，读取 [`references/scope-session.md`](./references/scope-session.md)；普通只读任务不加载它。
-
-Scope 先只读 `diagnose-session`；分类与处理语义见上述 reference。
+写任务操作 Scope Session 时按需读取 [`scope-session`](./references/scope-session.md)；普通只读任务不加载，Scope 诊断使用 `diagnose-session`。
 
 真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。
 
-用户在当前指令中明确要求 commit、push 或 commit 后 push 时，该动作进入直接原生 Git 路径：
-不启动或重跑 Verification、Scope finalization、review、test、lint、typecheck、build、format、codegen，
-不调用 `safe_commit.py`，不为了提交生成 task/runtime artifact，也不增加第二次确认。按用户要求用
-`git add`、`git commit`、`git push` 执行并如实报告 Git 结果。发布动作不会把未请求的新分支、force
-push、PR、凭据处理或其他外部动作一起授权；Git 自身失败时报告失败，不用额外检查替代用户要求。
+当前用户显式要求 commit/push 时走 `direct_native_git`，不为发布补跑工程检查；授权绑定与禁令见
+[`Git policy`](./internal-modules/wuyong-policy-enforcer/references/git-policy.md)。
 
 强限制：没有用户当前消息的显式创建新分支命令，绝对不允许创建新分支；提交、隔离、并发、Worktree、PR 或发布均不得推导授权。缺少 `branch-creation-authorized` 时直接 `block`，不得询问或建议；切换已有分支和只读查询除外。
 
@@ -98,9 +86,6 @@ helper 仅按 [`delegation 细则`](./references/temporary-delegation.md) 启动
 ## 5. Verification Gate
 
 完成状态只由 Verification Gate 决定。Gate 使用实际命令、exit code、captured/truncated output、deterministic oracle、风险相关 mapping、最终 Scope audit 和适当的 review。标准 test/lint/typecheck/build 的 exit code 可以是权威 oracle；截断输出在不影响 oracle 时只产生 warning。
-
-Verification 属于工程实现的完成判定，不是显式 commit/push 指令的前置步骤。用户单独要求发布当前
-代码时，Wizard 不因该动作补跑、重跑或关闭 Verification/Scope，也不把发布时检查包装成新的 Gate。
 
 Mandatory review 须有可信 Host 的要求与 reviewer 身份证明；普通 JSON 不可自证。当前无此证明，结果为 partial/unverified；详见 [`verification routing`](./references/verification-routing.md)。
 

@@ -36,6 +36,11 @@ EXPECTED_CODEX_FUNCTION = """function Codex-Home-Skills-Root {
     if ($HOME) { return (Join-Path (Join-Path $HOME ".codex") "skills") }
     throw "CODEX_HOME or a user home directory must be set"
 }"""
+GRAPH_IR_CONSUMERS = (
+    "wuyong-code-map",
+    "wuyong-business-map",
+    "wuyong-business-knowledge",
+)
 
 
 def assert_true(condition: bool, message: str) -> None:
@@ -108,6 +113,26 @@ def base_env(tmpdir: Path) -> tuple[dict[str, str], Path, Path, Path, Path, Path
     env.pop("AISKILL_SKILLS_ROOT", None)
     env.pop("CODEX_HOME", None)
     return env, explicit_user, codex_home, fallback_user_root, fallback_codex_root, home
+
+
+def install_graph_ir_fixture(skills_root: Path) -> Path:
+    source = (
+        ROOT
+        / "wuyong-task-wizard"
+        / "internal-runtime"
+        / "graph-ir"
+        / "unified_graph_ir.py"
+    )
+    target = (
+        skills_root
+        / "wuyong-task-wizard"
+        / "internal-runtime"
+        / "graph-ir"
+        / "unified_graph_ir.py"
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    return target
 
 
 def prepend_python_fallback_shims(env: dict[str, str], tmpdir: Path) -> Path:
@@ -271,6 +296,7 @@ def case_codex_home_scope_prefers_codex_home_then_userprofile(powershell: str) -
         assert_true((codex_home / "skills" / "wuyong-task-wizard").is_dir(), "codex-home scope must use CODEX_HOME")
 
         env.pop("CODEX_HOME", None)
+        install_graph_ir_fixture(fallback_codex_root)
         installer = ROOT / "wuyong-code-map" / "scripts" / "windows" / "install.ps1"
         result = run_powershell(
             [
@@ -326,11 +352,14 @@ def case_task_wizard_link_install_contains_internal_modules(powershell: str) -> 
         )
 
 
-def case_link_fallback_copies_when_symlink_creation_fails(powershell: str) -> None:
+def _case_link_fallback_copies_when_symlink_creation_fails(
+    powershell: str, skill_name: str
+) -> None:
     with tempfile.TemporaryDirectory(prefix="aiskill-install-scope-") as tmp:
         env, explicit_user, _codex_home, _fallback_user_root, _fallback_codex_root, _home = base_env(Path(tmp))
         env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
-        installer = ROOT / "wuyong-business-map" / "scripts" / "windows" / "install.ps1"
+        install_graph_ir_fixture(explicit_user)
+        installer = ROOT / skill_name / "scripts" / "windows" / "install.ps1"
         ps_command = (
             "function New-Item { throw 'forced symlink failure' }; "
             f"& '{installer}' --scope user --link"
@@ -340,11 +369,134 @@ def case_link_fallback_copies_when_symlink_creation_fails(powershell: str) -> No
             env,
         )
         assert_result_ok(result, "link fallback install")
-        assert_true((explicit_user / "wuyong-business-map").is_dir(), "link fallback must copy the skill")
+        assert_true((explicit_user / skill_name).is_dir(), "link fallback must copy the skill")
         assert_true(
-            installed_kind(result.stdout, "wuyong-business-map") == "copy-fallback",
+            installed_kind(result.stdout, skill_name) == "copy-fallback",
             "link fallback output must report copy-fallback",
         )
+
+
+def case_link_fallback_copies_when_symlink_creation_fails(powershell: str) -> None:
+    for skill_name in GRAPH_IR_CONSUMERS:
+        _case_link_fallback_copies_when_symlink_creation_fails(powershell, skill_name)
+
+
+def _case_consumer_link_without_graph_ir_does_not_require_copy_dependency(
+    powershell: str, skill_name: str
+) -> None:
+    with tempfile.TemporaryDirectory(prefix="aiskill-consumer-link-") as tmp:
+        env, explicit_user, _codex_home, _fallback_user_root, _fallback_codex_root, _home = base_env(Path(tmp))
+        env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
+        installed = explicit_user / skill_name
+        installed.mkdir(parents=True)
+        (installed / "old-install.sentinel").write_text("replace after link succeeds", encoding="utf-8")
+        installer = ROOT / skill_name / "scripts" / "windows" / "install.ps1"
+        result = run_powershell(
+            [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(installer), "--scope", "user", "--link"],
+            env,
+        )
+        assert_result_ok(result, "consumer link without installed Graph IR")
+        kind = installed_kind(result.stdout, skill_name)
+        assert_true(kind in {"symlink", "junction"}, f"consumer link must stay a link, got {kind!r}")
+        assert_true(installed.is_symlink() or is_junction(installed), "consumer link must replace the old install")
+
+
+def case_consumer_link_without_graph_ir_does_not_require_copy_dependency(powershell: str) -> None:
+    for skill_name in GRAPH_IR_CONSUMERS:
+        _case_consumer_link_without_graph_ir_does_not_require_copy_dependency(powershell, skill_name)
+
+
+def _case_link_fallback_missing_graph_ir_preserves_existing_install(
+    powershell: str, skill_name: str
+) -> None:
+    with tempfile.TemporaryDirectory(prefix="aiskill-link-fallback-dependency-") as tmp:
+        env, explicit_user, _codex_home, _fallback_user_root, _fallback_codex_root, _home = base_env(Path(tmp))
+        env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
+        installed = explicit_user / skill_name
+        installed.mkdir(parents=True)
+        sentinel = installed / "old-install.sentinel"
+        sentinel.write_text("must survive failed fallback", encoding="utf-8")
+        installer = ROOT / skill_name / "scripts" / "windows" / "install.ps1"
+        ps_command = (
+            "function New-Item { throw 'forced link failure' }; "
+            f"& '{installer}' --scope user --link"
+        )
+        result = run_powershell(
+            [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_command],
+            env,
+        )
+        assert_true(result.returncode != 0, "missing-owner fallback must fail closed")
+        combined = result.stdout + "\n" + result.stderr
+        assert_true(
+            "requires wuyong-task-wizard in the same skills root" in combined,
+            f"missing-owner fallback must explain the dependency: {combined}",
+        )
+        assert_true(
+            sentinel.read_text(encoding="utf-8") == "must survive failed fallback",
+            "missing-owner fallback must preserve the previous install",
+        )
+        assert_true(
+            not list(explicit_user.glob(f".{skill_name}.install.*")),
+            "missing-owner fallback must clean its staging directory",
+        )
+
+
+def case_link_fallback_missing_graph_ir_preserves_existing_install(powershell: str) -> None:
+    for skill_name in GRAPH_IR_CONSUMERS:
+        _case_link_fallback_missing_graph_ir_preserves_existing_install(powershell, skill_name)
+
+
+def case_install_transaction_rolls_back_and_stale_state_fails_closed(powershell: str) -> None:
+    for skill_name in GRAPH_IR_CONSUMERS:
+        installer = ROOT / skill_name / "scripts" / "windows" / "install.ps1"
+        with tempfile.TemporaryDirectory(prefix="aiskill-install-rollback-") as tmp:
+            env, explicit_user, *_ = base_env(Path(tmp))
+            env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
+            installed = explicit_user / skill_name
+            installed.mkdir(parents=True)
+            sentinel = installed / "old-install.sentinel"
+            sentinel.write_text("must survive promotion failure", encoding="utf-8")
+            ps_command = (
+                "$script:moveCount = 0; "
+                "function Move-Item { [CmdletBinding()] param([string]$LiteralPath, [string]$Destination); "
+                "$script:moveCount++; if ($script:moveCount -eq 2) { throw 'forced promotion failure' }; "
+                "Microsoft.PowerShell.Management\\Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop }; "
+                f"& '{installer}' --scope user --link"
+            )
+            result = run_powershell(
+                [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_command], env
+            )
+            assert_true(result.returncode != 0, f"{skill_name} must expose promotion failure")
+            assert_true(
+                sentinel.read_text(encoding="utf-8") == "must survive promotion failure",
+                f"{skill_name} must restore the previous install after promotion failure",
+            )
+            assert_true(not list(explicit_user.glob(f".{skill_name}.*")), f"{skill_name} transaction debris remains")
+
+        for state_name, message in (
+            (f".{skill_name}.install.lock", "Active or stale installer lock"),
+            (f".{skill_name}.install.backup", "Previous installer backup"),
+            (f".{skill_name}.staging.orphan", "Previous installer staging"),
+        ):
+            with tempfile.TemporaryDirectory(prefix="aiskill-install-stale-") as tmp:
+                env, explicit_user, *_ = base_env(Path(tmp))
+                env["AISKILL_SKILLS_ROOT"] = str(explicit_user)
+                installed = explicit_user / skill_name
+                installed.mkdir(parents=True)
+                sentinel = installed / "old-install.sentinel"
+                sentinel.write_text("preserve on stale state", encoding="utf-8")
+                state_path = explicit_user / state_name
+                if state_name.endswith(".lock"):
+                    state_path.write_text("stale", encoding="utf-8")
+                else:
+                    state_path.mkdir()
+                result = run_powershell(
+                    [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(installer), "--scope", "user", "--link"], env
+                )
+                assert_true(result.returncode != 0, f"{skill_name} must reject {state_name}")
+                combined = result.stdout + "\n" + result.stderr
+                assert_true(message in combined, f"{skill_name} must explain {state_name}: {combined}")
+                assert_true(sentinel.is_file(), f"{skill_name} stale state must preserve the existing install")
 
 
 def case_root_installer_default_check_only_does_not_write_codex_config(powershell: str) -> None:
@@ -1246,6 +1398,9 @@ def main() -> int:
     case_codex_home_scope_prefers_codex_home_then_userprofile(powershell)
     case_task_wizard_link_install_contains_internal_modules(powershell)
     case_link_fallback_copies_when_symlink_creation_fails(powershell)
+    case_consumer_link_without_graph_ir_does_not_require_copy_dependency(powershell)
+    case_link_fallback_missing_graph_ir_preserves_existing_install(powershell)
+    case_install_transaction_rolls_back_and_stale_state_fails_closed(powershell)
     case_root_installer_default_check_only_does_not_write_codex_config(powershell)
     case_root_installer_link_installs_all_skills_as_links(powershell)
     case_root_installer_link_fallback_copies_all_skills(powershell)

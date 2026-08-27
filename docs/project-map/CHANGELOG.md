@@ -17,6 +17,22 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-27 — Direct Git 授权、macOS standalone 与 tracked Python 修复
+
+- Wizard 4.21.0 将显式 commit/push 请求绑定到当前 user message：中文连续表达与英文动作均可精确识别，
+  caller boolean/task intent、引用文本、只读讨论和否定语句不能伪造通过；Router 不自签权限，Host 以同进程
+  `AuthorizationContext` 交给 canonical Policy allow 后直达原生 Git，不为发布
+  新增 Verification、Scope finalization、review/test 或 `safe_commit.py` 生命周期。force push、PR 与未授权
+  新分支禁令保持不变；capability 同步表达其按需网络、commit 与 push 能力。
+- tracked-Python adapter 改为仅在工作树字节确认受保护/NUL/不可读时读取实时 Git index；普通语法错误
+  不再被旧投影掩盖，受保护 `py_compile` 真实产生目标 bytecode。Python argv 解析覆盖 `py -3`、常见
+  interpreter flags、`-X`、`-c/-m`，防止把选项误当脚本路径。
+- Task Context 与 Code Map standalone 自测解析 macOS `/var`→`/private/var` alias，但不放宽产品 symlink
+  边界；全局忽略 `.DS_Store`。三个 Map consumer 的单 Skill copy 在覆盖目标前验证同安装根 Wizard Graph IR，
+  根级 Registry copy 继续闭合依赖，缺 owner 时明确失败关闭；目标替换使用同根 lock/staging/backup 事务，
+  promotion 失败恢复旧安装，遗留事务状态失败关闭；installed Code Map selftest 不依赖源码仓库 harness。
+- 更新三张工程地图与本记录；验证结果以本轮最终报告为准。commit 尚未创建（用户本轮未要求）。
+
 ## 2026-08-27 — macOS Full 平台覆盖与受保护投影闭环
 
 - macOS Full 不再执行 Windows-only install-scope 检查；Workflow Runtime 与 Decision Graph 只接受

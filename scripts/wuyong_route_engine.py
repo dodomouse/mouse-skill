@@ -105,7 +105,9 @@ EXPLICIT_REQUEST_ROUTES: dict[str, dict[str, Any]] = {
     },
     "publish.push": {
         "optional_modules": [],
-        "write_capable": True,
+        # Publication is an action-scoped native Git operation, not a new
+        # engineering-write lifecycle that reopens Scope or Verification.
+        "write_capable": False,
     },
 }
 NON_MENU_ROUTES = dict(EXPLICIT_REQUEST_ROUTES)
@@ -199,10 +201,14 @@ HIGH_RISK_TERMS = (
     "令牌导出",
     "外部付费",
 )
-FORCE_PUSH_TERMS = ("force push", "force-push", "git push -f", "git push --force", "强制 push", "强推")
+FORCE_PUSH_TERMS = (
+    "force push", "force-push", "git push -f", "git push --force",
+    "git push --mirror", "强制 push", "强推",
+)
 PR_CREATE_REQUEST_RE = re.compile(
     r"(?:创建|新建|发起|提交)\s*(?:一个)?\s*(?:PR|Pull\s+Request|拉取请求)"
-    r"|\b(?:create|open|raise)\s+(?:a\s+)?(?:PR|pull\s+request)\b",
+    r"|\b(?:create|open|raise)\s+(?:a\s+)?(?:PR|pull\s+request)\b"
+    r"|\bgh\s+pr\s+create\b",
     re.IGNORECASE,
 )
 GIT_PUSH_COMMAND_RE = re.compile(
@@ -210,12 +216,11 @@ GIT_PUSH_COMMAND_RE = re.compile(
     re.IGNORECASE,
 )
 GIT_PUSH_FORCE_FLAG_RE = re.compile(
-    r"(?<!\S)(?:--force(?:-with-lease|-if-includes)?(?:=\S*)?|-[A-Za-z]*f[A-Za-z]*)"
+    r"(?<!\S)(?:--mirror|--force(?:-with-lease|-if-includes)?(?:=\S*)?|-[A-Za-z]*f[A-Za-z]*)"
     r"(?=$|\s|[，,。；;])",
     re.IGNORECASE,
 )
 GIT_PUSH_FORCE_REFSPEC_RE = re.compile(r"(?<!\S)\+[^\s，,。；;]+")
-PUBLISH_ROUTE_INTENTS = {"publish.push", "push", "commit", "commit-and-push"}
 SCAFFOLD_TERMS = ("agent 友好", "agent-friendly", "scaffold", "创建新项目")
 PROJECT_INIT_INTENTS = {
     "project-init",
@@ -673,14 +678,29 @@ LEGACY_PROVIDER_TERMS = (
     f"use {RETIRED_PROVIDER_WORD}",
     f"${RETIRED_PROVIDER_WORD}:",
 )
-COMMIT_ACTION_RE = re.compile(r"提交|\b(?:git\s+)?commit\b", re.IGNORECASE)
-PUSH_ACTION_RE = re.compile(r"推送|\b(?:git\s+)?push\b", re.IGNORECASE)
+COMMIT_ACTION_RE = re.compile(
+    r"提交|(?<![A-Za-z0-9_])(?:git\s+)?commit(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+PUSH_ACTION_RE = re.compile(
+    r"推送|(?<![A-Za-z0-9_])(?:git\s+)?push(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
 READONLY_GIT_CONTEXT_RE = re.compile(
-    r"分析|解释|说明|排查|诊断|调查|查看|读取|检查|为什么|原因|失败|报错|"
-    r"日志|记录|历史|状态|是否|能否|应该|命令含义|文档|示例|提及|"
+    r"分析|解释|说明|排查|诊断|调查|查看|读取|检查|审查|为什么|原因|失败|报错|"
+    r"日志|记录|历史|状态|是否|能否|应该|命令含义|文档|示例|提及|输出|展示|显示|打印|"
     r"\b(?:analy[sz]e|explain|investigate|diagnose|why|reason|failed|failure|"
     r"error|log|view|read|inspect|check|history|status|should|can|could|would|"
-    r"meaning|documentation|example|mention)\b",
+    r"meaning|documentation|example|mention|review|show|print|output|display)\b",
+    re.IGNORECASE,
+)
+NON_EXECUTION_GIT_CONTEXT_RE = re.compile(
+    r"(?:不要|禁止|不准|无需|不用)\s*(?:运行|执行)(?:任何\s*)?(?:命令|command)|"
+    r"只\s*(?:输出|展示|显示|打印)|"
+    r"是否\s*(?:要|需要|应该)?|"
+    r"\b(?:do\s+not|don't|dont|never)\s+(?:run|execute)\s+(?:any\s+)?commands?\b|"
+    r"\b(?:only\s+)?(?:show|print|output|display)\b|"
+    r"\b(?:review\s+)?whether\s+to\b",
     re.IGNORECASE,
 )
 READONLY_RISK_CONTEXT_RE = re.compile(
@@ -706,7 +726,7 @@ HIGH_RISK_ACTION_REQUEST_RE = re.compile(
     re.IGNORECASE,
 )
 EXPLICIT_ACTION_PREFIX_RE = re.compile(
-    r"(?:请|执行|立即|现在|然后|随后|之后|再|重新|直接|后|"
+    r"(?:请|执行|立即|现在|然后|随后|之后|再|重新|直接|后|并|"
     r"please|execute|run|now|then|after that|retry|re-run|and then)\s*"
     r"(?:执行\s*)?(?:git\s+)?$",
     re.IGNORECASE,
@@ -760,12 +780,12 @@ BOTH_GIT_ACTIONS_NEGATED_RE = re.compile(
     re.IGNORECASE,
 )
 COMMIT_NEGATED_RE = re.compile(
-    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:git\s+)?(?:commit|提交)|"
+    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:(?:运行|执行)\s*)?(?:git\s+)?(?:commit|提交)|"
     r"(?:do not|don't|dont|never|without|no)\s+(?:git\s+)?commit",
     re.IGNORECASE,
 )
 PUSH_NEGATED_RE = re.compile(
-    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:git\s+)?(?:push|推送)|"
+    r"(?:不要|不|禁止|不准|无需|不用|不应该)\s*(?:(?:运行|执行)\s*)?(?:git\s+)?(?:push|推送)|"
     r"(?:do not|don't|dont|never|without|no)\s+(?:git\s+)?push",
     re.IGNORECASE,
 )
@@ -1135,15 +1155,52 @@ def _legacy_provider_requested(text: str) -> bool:
     return any(term in lowered for term in LEGACY_PROVIDER_TERMS)
 
 
+def _match_is_quoted(text: str, start: int, end: int) -> bool:
+    """Return whether an action mention is contained in a quoted/code span."""
+
+    for opener, closer in (
+        ("`", "`"),
+        ('"', '"'),
+        ("'", "'"),
+        ("“", "”"),
+        ("‘", "’"),
+        ("「", "」"),
+        ("『", "』"),
+    ):
+        prefix = text[:start]
+        if opener == closer:
+            last_open = prefix.rfind(opener)
+            if (
+                opener == "'"
+                and 0 < last_open < len(prefix) - 1
+                and prefix[last_open - 1].isalnum()
+                and prefix[last_open + 1].isalnum()
+            ):
+                # Apostrophes in contractions such as "don't" are not quotes.
+                continue
+            if prefix.count(opener) % 2 and text.find(closer, end) >= 0:
+                return True
+            continue
+        open_at = prefix.rfind(opener)
+        close_before = prefix.rfind(closer)
+        if open_at > close_before and text.find(closer, end) >= 0:
+            return True
+    return False
+
+
 def _text_action_authorized(text: str, action_re: re.Pattern[str]) -> bool:
     matches = list(action_re.finditer(text))
     if not matches:
         return False
-    if not READONLY_GIT_CONTEXT_RE.search(text):
-        return True
     for match in matches:
+        if _match_is_quoted(text, match.start(), match.end()):
+            continue
         prefix = text[max(0, match.start() - 32) : match.start()]
+        if NON_EXECUTION_GIT_CONTEXT_RE.search(text):
+            continue
         if EXPLICIT_ACTION_PREFIX_RE.search(prefix):
+            return True
+        if not READONLY_GIT_CONTEXT_RE.search(text):
             return True
     return False
 
@@ -1156,23 +1213,17 @@ def _publish_authorization(
 ) -> tuple[bool, bool]:
     """Return separately authorized commit/push scopes.
 
-    Direct imperative text is authorization for only the named action. The
-    explicit gate can activate an intent-only publish route, but it cannot
-    override a user negation or authorize force push.
+    Direct imperative text is authorization for only the named action. Caller
+    flags and normalized intents cannot activate an intent-only publish route,
+    override a user negation, or authorize force push.
     """
 
+    # Caller flags and normalized task intents are routing hints, never
+    # publication authority. Only the current user text can grant an action.
+    del task_intent, publish_authorized
     lowered = text.lower()
     commit_authorized = _text_action_authorized(text, COMMIT_ACTION_RE)
     push_authorized = _text_action_authorized(text, PUSH_ACTION_RE)
-
-    if publish_authorized:
-        if task_intent in {"publish.push", "commit-and-push"}:
-            commit_authorized = True
-            push_authorized = True
-        elif task_intent == "commit":
-            commit_authorized = True
-        elif task_intent == "push":
-            push_authorized = True
 
     if BOTH_GIT_ACTIONS_NEGATED_RE.search(text):
         commit_authorized = False
@@ -1206,12 +1257,6 @@ def _risk_policy(
         return "block", "force-push-forbidden"
     if hard_parallel_blocked:
         return "block", "real-subagent-hard-precondition-unavailable"
-    if (
-        task_intent in PUBLISH_ROUTE_INTENTS
-        or _text_action_authorized(text, COMMIT_ACTION_RE)
-        or _text_action_authorized(text, PUSH_ACTION_RE)
-    ):
-        return "needs_policy_decision", "publish-action-requires-policy"
     # Keyword presence is not an authorization decision. The canonical Policy
     # engine evaluates the concrete action and the current user instruction.
     if _contains_any(text, HIGH_RISK_TERMS):
@@ -1221,6 +1266,16 @@ def _risk_policy(
         ):
             return "allow", None
         return "needs_policy_decision", "high-risk-action-requires-policy"
+    commit_authorized, push_authorized = _publish_authorization(
+        text,
+        task_intent,
+        publish_authorized=False,
+    )
+    if commit_authorized or push_authorized:
+        # The Router only recognizes the requested action. A trusted Host must
+        # bind the real current-user message to AuthorizationContext and let
+        # canonical Policy allow it before native Git execution.
+        return "needs_policy_decision", "explicit-current-user-git-policy-handoff"
     return "allow", None
 
 
@@ -1480,7 +1535,9 @@ def _route_result(
     optional_modules = list(shape.get("optional_modules", []))
     internal_module_routes: list[str] = []
     policy_required = risk_decision == "needs_policy_decision"
-    policy_route_id = "publish" if primary == "publish.push" else "high-risk-policy"
+    # Publication authorization is handed only to canonical Policy. This route
+    # never loads the retired publish Verification/review lifecycle.
+    policy_route_id = "high-risk-policy"
     if policy_required:
         internal_module_routes.append(policy_route_id)
     if secondary_route_id and secondary_route_id.endswith(".diagram"):
@@ -1592,7 +1649,9 @@ def _route_result(
         "can_commit_by_default": commit_authorized,
         "can_push_by_default": push_authorized,
         "git_write_authorization": {
-            "publish_gate": bool(publish_authorized),
+            # Kept as a compatibility field; caller booleans are never an
+            # authorization gate for native Git publication.
+            "publish_gate": False,
             "commit": commit_authorized,
             "push": push_authorized,
             "force_push": False,
@@ -1816,7 +1875,7 @@ def decide_route(
             "can_push_by_default": False,
             "permanently_forbidden_actions": ["force push", "PR creation"],
             "git_write_authorization": {
-                "publish_gate": bool(publish_authorized),
+                "publish_gate": False,
                 "commit": False,
                 "push": False,
                 "force_push": False,
