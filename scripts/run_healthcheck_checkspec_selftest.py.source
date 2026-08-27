@@ -83,6 +83,23 @@ workflow_runtime_source = importlib.util.module_from_spec(WORKFLOW_RUNTIME_SPEC)
 sys.modules[WORKFLOW_RUNTIME_SPEC.name] = workflow_runtime_source
 WORKFLOW_RUNTIME_LOADER.exec_module(workflow_runtime_source)
 
+DECISION_GRAPH_SELFTEST = Path(__file__).resolve().with_name(
+    "run_decision_graph_selftest.py"
+)
+DECISION_GRAPH_LOADER = importlib.machinery.SourceFileLoader(
+    "decision_graph_selftest_source", str(DECISION_GRAPH_SELFTEST)
+)
+DECISION_GRAPH_SPEC = importlib.util.spec_from_loader(
+    DECISION_GRAPH_LOADER.name, DECISION_GRAPH_LOADER
+)
+if DECISION_GRAPH_SPEC is None:
+    raise RuntimeError(
+        f"cannot load Decision Graph selftest: {DECISION_GRAPH_SELFTEST}"
+    )
+decision_graph_selftest = importlib.util.module_from_spec(DECISION_GRAPH_SPEC)
+sys.modules[DECISION_GRAPH_SPEC.name] = decision_graph_selftest
+DECISION_GRAPH_LOADER.exec_module(decision_graph_selftest)
+
 TASK_CONTEXT_SOURCE = Path(__file__).resolve().with_name(
     "run_task_context_selftest.py.source"
 )
@@ -194,6 +211,10 @@ def main() -> int:
         problems.append("Full plan lost validate-skills")
     elif validate_skills_check.command != expected_validate_command:
         problems.append("Full plan must execute the source-owned validate-skills shell adapter")
+    elif validate_skills_check.warning_policy != "diagnostic":
+        problems.append(
+            "validate-skills structured optional coverage must remain diagnostic"
+        )
     if not SHELL_ADAPTER_SOURCE.is_file():
         problems.append("validate-skills shell adapter source is missing")
 
@@ -505,27 +526,155 @@ def main() -> int:
             "workflow Runtime source entry must reject extra unittest arguments"
         )
 
-    expected_workflow_platform_skips = {
-        "win32": "bounded-recovery-posix-executable-path-contract",
-        "linux": "bounded-recovery-windows-executable-path-contract",
-        "darwin": "bounded-recovery-windows-executable-path-contract",
-    }
-    workflow_skip_observation = [
-        {
-            "label": "bounded recovery deterministic runtime",
-            "returncode": 0,
-            "stdout_tail": [],
-            "stderr_tail": ["OK (skipped=1)"],
-        }
+    class DecisionGraphCoverageTest:
+        def __init__(self, identifier: str) -> None:
+            self.identifier = identifier
+
+        def id(self) -> str:
+            return self.identifier
+
+    def decision_graph_result(
+        skipped: list[tuple[str, str]], *, successful: bool = True
+    ) -> SimpleNamespace:
+        return SimpleNamespace(
+            skipped=[
+                (DecisionGraphCoverageTest(identifier), reason)
+                for identifier, reason in skipped
+            ],
+            wasSuccessful=lambda: successful,
+        )
+
+    decision_graph_optional_skip = [
+        (
+            decision_graph_selftest.WINDOWS_CASE_ALIAS_TEST,
+            "Windows case-alias CAS regression",
+        )
     ]
-    for platform_name, expected_skip in expected_workflow_platform_skips.items():
+    posix_decision_coverage = decision_graph_selftest.platform_coverage_result(
+        decision_graph_result(decision_graph_optional_skip), "posix"
+    )
+    if (
+        posix_decision_coverage.get("coverage_complete") is not False
+        or posix_decision_coverage.get("required_checks_complete") is not True
+        or posix_decision_coverage.get("skipped_checks")
+        != [decision_graph_selftest.WINDOWS_CASE_ALIAS_CHECK]
+    ):
+        problems.append(
+            "Decision Graph selftest lost structured POSIX optional coverage"
+        )
+    windows_decision_coverage = decision_graph_selftest.platform_coverage_result(
+        decision_graph_result([]), "nt"
+    )
+    if (
+        windows_decision_coverage.get("coverage_complete") is not True
+        or windows_decision_coverage.get("required_checks_complete") is not True
+        or windows_decision_coverage.get("skipped_checks") != []
+    ):
+        problems.append(
+            "Decision Graph selftest did not recognize complete Windows coverage"
+        )
+    windows_optional_coverage = decision_graph_selftest.platform_coverage_result(
+        decision_graph_result(
+            [
+                (
+                    decision_graph_selftest.WINDOWS_CASE_ALIAS_TEST,
+                    "temporary root has no drive-letter case alias",
+                )
+            ]
+        ),
+        "nt",
+    )
+    if (
+        windows_optional_coverage.get("coverage_complete") is not False
+        or windows_optional_coverage.get("required_checks_complete") is not True
+    ):
+        problems.append(
+            "Decision Graph selftest lost bounded Windows environment optionality"
+        )
+    for bad_result, platform_name in (
+        (decision_graph_result([]), "posix"),
+        (
+            decision_graph_result(
+                [("unexpected.DecisionGraphTest.test_skip", "unexpected")]
+            ),
+            "posix",
+        ),
+        (
+            decision_graph_result(
+                [
+                    (
+                        decision_graph_selftest.WINDOWS_CASE_ALIAS_TEST,
+                        "unknown Windows skip reason",
+                    )
+                ]
+            ),
+            "nt",
+        ),
+    ):
+        try:
+            decision_graph_selftest.platform_coverage_result(
+                bad_result, platform_name
+            )
+        except RuntimeError:
+            pass
+        else:
+            problems.append(
+                "Decision Graph selftest accepted unbound nested skip coverage"
+            )
+    child_coverage, child_problems = run_all_checks.structured_child_coverage(
+        json.dumps({"status": "pass", **posix_decision_coverage}), ""
+    )
+    if (
+        child_problems
+        or child_coverage.get("required_checks_complete") is not True
+        or child_coverage.get("coverage_complete") is not False
+        or child_coverage.get("skipped_checks")
+        != [decision_graph_selftest.WINDOWS_CASE_ALIAS_CHECK]
+    ):
+        problems.append(
+            "healthcheck did not accept Decision Graph structured optional coverage"
+        )
+
+    expected_workflow_platform_skips = {
+        "win32": ["bounded-recovery-posix-executable-path-contract"],
+        "linux": [
+            "bounded-recovery-windows-executable-path-contract",
+            "host-runner-windows-fixed-taskkill-path-contract",
+        ],
+        "darwin": [
+            "bounded-recovery-windows-executable-path-contract",
+            "host-runner-windows-fixed-taskkill-path-contract",
+        ],
+    }
+
+    def workflow_skip_observation(platform_name: str) -> list[dict[str, object]]:
+        observed = [
+            {
+                "label": "bounded recovery deterministic runtime",
+                "returncode": 0,
+                "stdout_tail": [],
+                "stderr_tail": ["OK (skipped=1)"],
+            }
+        ]
+        if platform_name in {"linux", "darwin"}:
+            observed.append(
+                {
+                    "label": "bounded recovery Host runner contracts",
+                    "returncode": 0,
+                    "stdout_tail": [],
+                    "stderr_tail": ["OK (skipped=1)"],
+                }
+            )
+        return observed
+
+    for platform_name, expected_skips in expected_workflow_platform_skips.items():
         coverage_result = workflow_runtime_source.platform_coverage_result(
-            workflow_skip_observation, platform_name
+            workflow_skip_observation(platform_name), platform_name
         )
         if (
             coverage_result.get("status") != "PASS"
-            or coverage_result.get("skipped") != 1
-            or coverage_result.get("skipped_checks") != [expected_skip]
+            or coverage_result.get("skipped") != len(expected_skips)
+            or coverage_result.get("skipped_checks") != expected_skips
             or coverage_result.get("coverage_complete") is not False
             or coverage_result.get("required_checks_complete") is not True
         ):
@@ -534,7 +683,7 @@ def main() -> int:
             )
     try:
         workflow_runtime_source.platform_coverage_result(
-            workflow_skip_observation, "unsupported-fixture"
+            workflow_skip_observation("win32"), "unsupported-fixture"
         )
     except RuntimeError:
         pass
@@ -543,7 +692,7 @@ def main() -> int:
             "workflow Runtime source entry must reject an unsupported coverage platform"
         )
     unexpected_workflow_skip = [
-        *workflow_skip_observation,
+        *workflow_skip_observation("win32"),
         {
             "label": "workflow admission contracts",
             "returncode": 0,
@@ -562,6 +711,8 @@ def main() -> int:
             problems.append(
                 "workflow Runtime source entry must fail closed on unknown nested skip coverage"
             )
+
+    current_workflow_skip_observation = workflow_skip_observation(sys.platform)
 
     original_aggregate = workflow_runtime_source._load_aggregator()
     original_aggregate_calls: list[tuple[str, list[str]]] = []
@@ -663,7 +814,7 @@ def main() -> int:
                 bool(values and values[0] and Path(values[0]).is_dir())
             )
             if observed_checks is not None:
-                observed_checks.extend(workflow_skip_observation)
+                observed_checks.extend(current_workflow_skip_observation)
             return 0
 
         workflow_runtime_source.run_canonical_aggregate = (
@@ -689,12 +840,12 @@ def main() -> int:
             run_all_checks.classify_skip_output(
                 workflow_success_output.getvalue(), "", returncode=0
             )
-            != (False, 1, False)
+            != (False, len(current_workflow_skip_observation), False)
             or workflow_child_coverage.get("coverage_complete") is not False
             or workflow_child_coverage.get("required_checks_complete") is not True
             or workflow_child_coverage.get("skipped_checks")
             != workflow_runtime_source.platform_coverage_result(
-                workflow_skip_observation
+                current_workflow_skip_observation
             )["skipped_checks"]
         ):
             problems.append(
@@ -1131,6 +1282,26 @@ def main() -> int:
     for platform_name, names in platform_current_plans.items():
         if len(names) != len(set(names)):
             problems.append(f"{platform_name} projection contains duplicate checks")
+    platform_full_plans = {
+        platform_name: [
+            run_all_checks.normalize_check_spec(check).name
+            for check in run_all_checks.derive_platform_checks(
+                run_all_checks.default_checks(
+                    include_composite_audit=False,
+                    include_current_install=False,
+                ),
+                platform_name,
+            )
+        ]
+        for platform_name in ("windows", "linux", "macos")
+    }
+    for platform_name in ("linux", "macos"):
+        if "install-scope-windows-selftest" in platform_full_plans[platform_name]:
+            problems.append(
+                f"{platform_name} full plan must not run the Windows install-scope selftest"
+            )
+    if "install-scope-windows-selftest" not in platform_full_plans["windows"]:
+        problems.append("Windows full plan must include the Windows install-scope selftest")
     digest_base = [
         CheckSpec("a", [sys.executable, "-c", "print('a')"]),
         CheckSpec("b", [sys.executable, "-c", "print('b')"]),

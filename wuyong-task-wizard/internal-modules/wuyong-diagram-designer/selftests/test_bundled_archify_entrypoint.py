@@ -170,12 +170,12 @@ class BundledArchifyResolverTests(unittest.TestCase):
     def test_repository_snapshot_resolves_package_root(self) -> None:
         fixture = TinyArchifyFixture(self.base)
         resolved = ENTRYPOINT.resolve_bundled_archify_root(fixture.pointer_path)
-        self.assertEqual(resolved, fixture.root / "archify")
+        self.assertEqual(resolved, (fixture.root / "archify").resolve())
 
     def test_missing_repository_uses_installed_copy(self) -> None:
         fixture = TinyArchifyFixture(self.base, installed=True)
         resolved = ENTRYPOINT.resolve_bundled_archify_root(fixture.pointer_path)
-        self.assertEqual(resolved, fixture.root / "archify")
+        self.assertEqual(resolved, (fixture.root / "archify").resolve())
 
     def test_incomplete_candidate_pair_is_rejected(self) -> None:
         for installed, missing in (
@@ -476,7 +476,7 @@ class ArchifyCompanionInstallerTests(unittest.TestCase):
             self.skills_root / "wuyong-task-wizard",
         ):
             resolved = ENTRYPOINT.resolve_bundled_archify_root(installed_pointer)
-        self.assertEqual(resolved, self.source_fixture.root / "archify")
+        self.assertEqual(resolved, (self.source_fixture.root / "archify").resolve())
 
     def test_installer_runtime_and_updater_share_strict_manifest_semantics(self) -> None:
         def uppercase_file_hash(fixture: TinyArchifyFixture) -> None:

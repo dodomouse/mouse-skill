@@ -40,7 +40,12 @@ elif (( ${#skipped_checks[@]} != 0 )); then
   required_checks_complete=false
 fi
 
-python3 - "$status" "$coverage_complete" "$required_checks_complete" "${skipped_checks[@]}" <<'PY'
+report_args=("$status" "$coverage_complete" "$required_checks_complete")
+if (( ${#skipped_checks[@]} != 0 )); then
+  report_args+=("${skipped_checks[@]}")
+fi
+
+python3 - "${report_args[@]}" <<'PY'
 import json
 import sys
 

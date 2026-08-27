@@ -81,7 +81,10 @@ class ArchifyRunnerTests(unittest.TestCase):
             result = RUNNER.main(["doctor"])
         self.assertEqual(result, 7)
         args, kwargs = run.call_args
-        self.assertEqual(args[0], ["node-bin", str(package / "bin" / "archify.mjs"), "doctor"])
+        self.assertEqual(
+            args[0],
+            ["node-bin", str((package / "bin" / "archify.mjs").resolve()), "doctor"],
+        )
         self.assertFalse(kwargs["shell"])
         self.assertNotIn("NODE_OPTIONS", kwargs["env"])
         self.assertNotIn("NODE_PATH", kwargs["env"])

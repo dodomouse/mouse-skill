@@ -309,10 +309,15 @@ def run_selftest() -> dict[str, Any]:
             except OSError as exc:
                 skipped.append(f"directory link fixture unavailable: {exc}")
         if link_created:
-            linked_parent = module.synchronize(root, write=False)
-            if linked_parent["status"] != "FAIL":
-                problems.append("linked parent directory was accepted")
-            scripts_dir.rmdir()
+            try:
+                linked_parent = module.synchronize(root, write=False)
+                if linked_parent["status"] != "FAIL":
+                    problems.append("linked parent directory was accepted")
+            finally:
+                if os.name == "nt":
+                    scripts_dir.rmdir()
+                else:
+                    scripts_dir.unlink()
         real_scripts.rename(scripts_dir)
         cases += 1
 

@@ -17,6 +17,37 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-27 — macOS Full 平台覆盖与受保护投影闭环
+
+- macOS Full 不再执行 Windows-only install-scope 检查；Workflow Runtime 与 Decision Graph 只接受
+  精确绑定到 test id、runner 和原因的异平台 optional skip。`validate-skills` 将缺少非原生
+  PowerShell runner 结构化为 `required_checks_complete=true`、`coverage_complete=false`，保留覆盖
+  缺口但不再把当前平台 112/112 个必需检查的 PASS 降级为 PARTIAL。
+- Diagram 自测兼容 macOS `/var` 到 `/private/var` 的解析结果和系统 Bash 3.2 的 nounset 空数组；
+  routing symlink 清理、Execution Adapter destructive fixture 与 Python compile integrity 均改用
+  POSIX-safe 行为。显式 `py_compile` 输出固定进入仓库外临时目录，临时根解析回仓库内时失败关闭，
+  Full 前后仓库内 `.pyc` 指纹保持不变。
+- 受保护 healthcheck 投影继续由人工维护 `.source` literal 和固定物化器拥有。POSIX 原子替换在安装
+  staged inode 前继承目标 mode；current-install parity 使用平台中立 raw specs，而不是当前 Host 已过滤
+  的执行列表。source digest、sidecar 和固定镜像已按既有十路径同步合同更新并通过一致性回归。
+- 更新 `CODE_LOGIC_MAP.md` 与本记录。组件拓扑、公开 Skill、Registry 形态和用户可见业务能力未变，
+  因此不更新 `CODE_STRUCTURE_MAP.md` 或 `BUSINESS_FUNCTION_MAP.md`。
+
+## 2026-08-27 — 显式 Git 发布改为直接执行
+
+- 用户当前指令明确要求 commit、push 或 commit 后 push 时，Wizard 直接使用原生 Git，不在发布动作中
+  启动或重跑 Verification、Scope finalization、review、test、lint、typecheck、build、format 或 codegen，
+  也不调用 `safe_commit.py`。Verification 仍负责工程实现的完成判定，但不再作为显式发布指令的前置步骤。
+- 动作级授权仍不扩张到新分支、force push、PR、凭据处理或其他外部动作；Git 失败时如实报告，不用
+  额外检查替代用户要求。同步更新 Wizard、工具说明与 `CODE_LOGIC_MAP.md`。
+- `.business-map/`、`.code-map/` 与 `business-knowledge/` 的实例内部同时包含 canonical fact/input
+  layer 与可重建 projection，不能把其中每个文件都归类为 generated。`7a6a707` 带入的三个完整实例
+  是 2026-08-21 工具运行形成的 project-local snapshot：在 `b648305` 及更早历史中未跟踪，也不是
+  skill 安装或运行依赖。普通 follow-up commit 将其全部移出 tracking，按 runtime-local 根边界忽略并
+  保留本地数据；可复用源码仍只在 `wuyong-code-map/`、`wuyong-business-map/` 与
+  `wuyong-business-knowledge/`。更新 `CODE_LOGIC_MAP.md`；组件拓扑和用户可见业务能力未变，因此不
+  更新 `CODE_STRUCTURE_MAP.md` 或 `BUSINESS_FUNCTION_MAP.md`。
+
 ## 2026-08-26 — Architecture 平台无关验证入口收口
 
 - `wuyong-architecture` 的 capability 机器命令不再依赖 Bash，直接调用统一 Python 验证实现；

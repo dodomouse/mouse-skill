@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-25T16:39:21Z",
+    "last_synced_at": "2026-08-27T13:32:16Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,7 +65,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:9dc588206a8d6d4981d595542045cae188daf5e1175586f990eb0ee6dcddb4cc",
+      "aggregate": "sha256:2b21da5172cf5b8b1ea672c153f4ec2269ef4a6add4d84484103e8701eb40219",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:298770a8d75a491405c2dc22a9b0b7981911285f7c7007ae7d8d232782a80ace",
@@ -101,7 +101,7 @@
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/executor.py": "sha256:d4629407e12e42edf6822bebc9ea6ab3abd00b7a8909cd0ccc248a52826945a9",
         "wuyong-task-wizard/internal-runtime/execution-adapter/scripts/executor.py.source": "sha256:d4629407e12e42edf6822bebc9ea6ab3abd00b7a8909cd0ccc248a52826945a9",
         "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py": "sha256:d22cb6e9f88c6d9d1669469e2bdb0065b3335af7933c5a6c1f863ae8d73fef28",
-        "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py.source": "sha256:de7aa52f861d8fa2b2c76ceaf2da5eecc2a05d171ab0b5be9fe78939e438a656",
+        "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/runtime_execution_boundary_cases.py.source": "sha256:1103b409ba1767ec5f15d7cea1b6c1f193adf54786f4bcb4aa7953f77983550b",
         "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/sample-execute-command-work-unit.json": "sha256:96824fe84b62c198e1b96594d60b10647e40618d9cbf8b83d15d89b9e511058e",
         "wuyong-task-wizard/internal-runtime/execution-adapter/selftests/sample-execute-command-work-unit.json.source": "sha256:96824fe84b62c198e1b96594d60b10647e40618d9cbf8b83d15d89b9e511058e",
         "wuyong-task-wizard/internal-runtime/execution-adapter/templates/runtime-execution-result.schema.json": "sha256:4557800083341b4347bfd167d7a7981815f8d7ff4796655579b8c6e625373a5c",

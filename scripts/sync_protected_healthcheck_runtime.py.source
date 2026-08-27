@@ -78,6 +78,8 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/run_all_checks.py": frozenset(
         {
+            "7480b7d6e300c74b3c546f1aa238c6c34c189646859c39040f1d99fa9b6885a1",
+            "64966bc929ae1d960bff8cdc55db9e2bbcaae12536b108c88ec1822d1c25a895",
             "f04bf4c2faf77d04032234c244c591cf6ad0210e36d872c0b08de34cff8ca4a7",
             "86a0d58ec65f69452a357b694e98cdb65e825760b45eebda6456b9969a7fff38",
             "0c77516bbdd74197751d1f907a12439b980b14ae63d675e3a38a52a87f3fbd9b",
@@ -85,6 +87,9 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/protected_healthcheck_plan.py": frozenset(
         {
+            "b9e158a334fb7095191bbb7fa21555695624520a4222c9b3480a43cb970eb980",
+            "511473491e83544e3d9952b6e9817034c5acc899c113a91dde26a7c8efd5afc3",
+            "91b0ebe5ff69e071e0b88ef6ea8277340c67160b4342a1f9149f72ee59be2b0c",
             "124f105f97572f695c9d90abd24d7466f3ad11b24a90bc488f0a6aa86c2cb212",
             "54c6d569c5e0e4457e89c75e9810fd7dd84eb6c25e8edbd1cd975236842fd01c",
             "63edf9825e753ecc3307cc0ef0669a277e74b8fc87471c63374914e3ae522302",
@@ -106,6 +111,7 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "test/test_protected_healthcheck_plan.py": frozenset(
         {
+            "f1da4fc5f7346797d46bbae116a09e097d5b2a1144aa643073b94f7c2e15c20b",
             "89c0e26128122ec5e68ea7eff320cf61f4428fde8ea24f1679db60cd3ac63341",
             "217e41ff4b7039f9492990b8d437042d39ffb20b8a7d03ee8a12679e3ecc2057",
             "a34efced784d52843624dbbe45b3dcb9f583eb593cbdf9827b8cee2f63a73f77",
@@ -680,6 +686,11 @@ def _stage_transaction_projection(
         stream.write(row["source_bytes"])
         stream.flush()
         os.fsync(stream.fileno())
+    # POSIX atomic replacement installs the staged inode, including its mode.
+    # Match the protected target before replacement so the post-write metadata
+    # check does not reject a valid 0644/0755 target as the stage's safe 0600.
+    if os.name != "nt":
+        os.chmod(stage, row["target_mode"])
     stage_bytes, _ = _logical_source(stage, f"healthcheck_stage_{entry['stage']}")
     if stage_bytes != row["source_bytes"]:
         raise ValueError(f"transaction stage digest mismatch: {entry['target']}")

@@ -8,6 +8,14 @@ codexmgr/frontend/node_modules/
 codexmgr/frontend/dist/
 tools.local.md
 
+# Project-local map/knowledge instance roots are runtime-local. Their contents
+# mix canonical fact layers with rebuildable projections, but neither belongs
+# to this repository's source or install/runtime dependency set. Reusable skill
+# sources remain tracked under wuyong-*-map/ and wuyong-business-knowledge/.
+/.business-map/
+/.code-map/
+/business-knowledge/
+
 # Codex / wuyong runtime evidence and local task session outputs.
 codex_artifact/
 codex_knowledge/

@@ -947,6 +947,31 @@ class ProtectedPlanInstallationTests(unittest.TestCase):
 
 
 class StaticPlanProjectionTests(unittest.TestCase):
+    def test_current_install_projection_uses_platform_neutral_specs(self) -> None:
+        raw = [check("current-install-windows"), check("current-install-common")]
+
+        class PlatformFilteredRunner:
+            @staticmethod
+            def current_install_check_specs() -> list[CheckLike]:
+                return list(raw)
+
+            @staticmethod
+            def current_install_checks() -> list[CheckLike]:
+                return [raw[-1]]
+
+        projection = plan.PlanProjection(
+            key="current-install",
+            mode="current-install",
+            source_count=2,
+            protected_base_count=1,
+            protected_base_digest="sha256:" + "1" * 64,
+            source_plan_digest="sha256:" + "2" * 64,
+        )
+        self.assertEqual(
+            plan._projection_checks(projection, PlatformFilteredRunner()),
+            raw,
+        )
+
     def test_static_validation_never_imports_or_executes_source(self) -> None:
         self.assertFalse(hasattr(plan, "load_source_healthcheck"))
         self.assertFalse(hasattr(plan, "_load_module"))

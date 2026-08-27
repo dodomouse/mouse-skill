@@ -32,7 +32,7 @@ DECISION_GRAPH_CHECK_NAME = "decision-graph-selftest"
 INFRASTRUCTURE_ERROR = 2
 CANONICAL_SOURCE_RELATIVE_PATH = Path("scripts") / "run_all_checks.py.source"
 SOURCE_ROOT = Path(__file__).resolve().parent.parent
-CANONICAL_SOURCE_SHA256 = "sha256:64966bc929ae1d960bff8cdc55db9e2bbcaae12536b108c88ec1822d1c25a895"
+CANONICAL_SOURCE_SHA256 = "sha256:2f5fba6dab978f7bdd023f2a6f5f95a6f533375049c38f17260f28854bedee12"
 MAX_CANONICAL_SOURCE_BYTES = 1024 * 1024
 
 
@@ -908,6 +908,9 @@ def _projection_checks(projection: PlanProjection, protected_module: ModuleType)
     if projection.mode == "full":
         return list(protected_module.default_checks_raw(**projection.default_kwargs()))
     if projection.mode == "current-install":
+        raw_builder = getattr(protected_module, "current_install_check_specs", None)
+        if callable(raw_builder):
+            return list(raw_builder())
         return list(protected_module.current_install_checks())
     raise PlanContractError(f"unsupported signed plan projection mode: {projection.mode}")
 

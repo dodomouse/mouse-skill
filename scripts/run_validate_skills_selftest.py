@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import validate_skills
 
@@ -60,6 +61,16 @@ def run_selftest() -> list[str]:
         assert_true(result["status"] in {"PASS", "WARN"} and not result["errors"], f"expected no errors, got {result}", problems)
         assert_true(result["layout"] == "skills", "expected skills layout", problems)
         assert_true(result["checked_skills_count"] == 2, "expected two checked skills", problems)
+
+        make_skill(root, "warning-only", description="x" * 101)
+        result = validate_skills.run(root)
+        assert_true(
+            result["status"] == "PASS"
+            and result["required_checks_complete"] is True
+            and bool(result["warnings"]),
+            f"diagnostic warnings must preserve the structured PASS contract: {result}",
+            problems,
+        )
 
         dup = root / "skills" / "duplicate"
         write(
@@ -142,12 +153,55 @@ def run_selftest() -> list[str]:
             return original_run_command(command, cwd)
 
         validate_skills.run_command = unavailable_shell
-        result = validate_skills.run(root)
-        assert_true(result["status"] == "WARN", f"unavailable shell should warn, got {result}", problems)
+        result = validate_skills.run(root, platform_name="darwin")
+        assert_true(result["status"] == "UNVERIFIED", f"unavailable native shell should be unverified, got {result}", problems)
         assert_true(not result["errors"], f"unavailable shell must not produce errors: {result}", problems)
         assert_true(
-            any("shell syntax check skipped" in item["message"] for item in result["warnings"]),
-            f"unavailable shell warning missing: {result}",
+            result["coverage_complete"] is False
+            and result["required_checks_complete"] is False
+            and result["skipped_checks"] == ["shell-syntax:current-platform-required"],
+            f"unavailable native shell coverage missing: {result}",
+            problems,
+        )
+
+        validate_skills.run_command = original_run_command
+        write(
+            root / "skills" / "example-shell-unavailable" / "scripts" / "ok.ps1",
+            "Write-Output 'ok'\n",
+        )
+        original_which = shutil.which
+
+        def no_powershell(executable: str) -> str | None:
+            if executable in {"pwsh", "powershell"}:
+                return None
+            return original_which(executable)
+
+        with mock.patch.object(validate_skills.shutil, "which", side_effect=no_powershell):
+            result = validate_skills.run(root, platform_name="darwin")
+        assert_true(result["status"] == "PASS", f"non-native PowerShell gap should preserve PASS: {result}", problems)
+        assert_true(validate_skills.result_exit_code(result) == 0, "optional non-native coverage should keep CLI success", problems)
+        assert_true(
+            result["coverage_complete"] is False
+            and result["required_checks_complete"] is True
+            and result["skipped_checks"] == ["powershell-syntax:non-native-optional"],
+            f"non-native PowerShell gap should be structured optional coverage: {result}",
+            problems,
+        )
+        assert_true(not result["warnings"], f"optional platform gap must not be a generic warning: {result}", problems)
+
+        with mock.patch.object(validate_skills.shutil, "which", side_effect=no_powershell):
+            result = validate_skills.run(root, platform_name="win32")
+        assert_true(result["status"] == "UNVERIFIED", f"native PowerShell gap should be unverified: {result}", problems)
+        assert_true(
+            result["coverage_complete"] is False
+            and result["required_checks_complete"] is False
+            and result["skipped_checks"] == ["powershell-syntax:current-platform-required"],
+            f"native PowerShell gap should block required completeness: {result}",
+            problems,
+        )
+        assert_true(
+            validate_skills.result_exit_code(result) == 1,
+            f"native required coverage gap must produce a failing CLI exit: {result}",
             problems,
         )
     finally:

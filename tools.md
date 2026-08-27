@@ -69,6 +69,8 @@ task id、context 或 artifact。
 - POSIX/Linux/macOS：`python3 scripts/run_all_checks.py.source <canonical args>`
 - Windows SafeNet 环境：`py -3 scripts/run_all_checks_protected.py <canonical args>`
 
-`safe_commit.py` 只提交显式文件；commit/push 仍要求用户当前指令授权，force push 永久禁止。
+`safe_commit.py` 是显式文件提交辅助脚本，不是 Wizard 发布入口。用户当前指令明确要求 commit/push
+时，Wizard 直接使用原生 `git add`、`git commit`、`git push`，不在发布动作中补跑验证、Scope、review
+或测试；force push 仍永久禁止。
 Codex TUI `Ctrl+T` 检查使用 `scripts/codex_tui_keymap_guard.py --format json`；安装器默认只查
 不改配置。

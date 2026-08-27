@@ -429,6 +429,8 @@ UTF-8 整文件 SHA-256 绑定人工维护源码并在读取前后复核，同�
 写前在当前用户的仓库外固定运行目录保存 journal、backup 和 stage。受控失败只使用本次运行内存中采集的原始目标字节
 回滚并校验；异常终止留下的既有事务不自动信任，当前环境旧版临时目录中的同仓库事务同样会被识别，
 维护写入、正式执行与只读 `--check` 均明确阻断并要求人工处理。
+POSIX 物化使用原子替换时，stage 在替换前继承目标文件 mode，避免安全创建时的 `0600` 被错误安装为
+最终镜像权限；current-install 的受保护摘要读取平台中立 raw specs，Host 平台过滤只发生在实际执行计划。
 外层启动器、生效启动器和独立聚合检查在执行期间都持有共享锁，维护写入必须取得独占锁。
 镜像已含完全一致的
 Decision Graph 检查时，补充逻辑自动不执行（no-op）。
@@ -439,6 +441,13 @@ Linux、macOS 与普通 POSIX 的正式命令行直接执行人工维护的
 用户入口。`audit_skill_cluster --include-all-checks` 复用同一生效计划加载器。Decision Graph 保持
 CPU 可并发检查并使用 600 秒单项超时；两条入口的全局默认均为 300 秒，其他检查的预算不变。
 Check Version behavior wrapper 对完整的 20 项 Git 关系回归使用 360 秒 outer containment；真实 Windows 运行约 213 秒，内部命令 timeout、只读边界、状态聚合和失败 oracle 不变。
+
+当前平台 Full 的完成判定只由适用的 required checks 决定，同时如实保留异平台覆盖缺口：macOS 不调度
+Windows-only install-scope；Workflow Runtime、Decision Graph 与其他平台专项回归必须用结构化且精确
+绑定的 optional skip 报告。`validate-skills` 缺少非原生 PowerShell runner 时报告
+`required_checks_complete=true`、`coverage_complete=false`，其 warning policy 保持 diagnostic，不能把
+当前平台 required PASS 重复升级为 PARTIAL。Python encoding integrity 的显式 compile artifact 只写入
+解析后位于仓库外的临时根；临时根落入仓库时失败关闭，因此验证本身不再制造源码旁 `.pyc`。
 
 ## 地图与外部资料
 
@@ -535,6 +544,12 @@ capability `.source` sidecar，避免第二个手工事实源。
 - 默认宿主预算耗尽：`replan_required` 并暂停重规划；`user_explicit/budget_exhausted` 尚无真实 Host 适配路径。
 - 验证不完整：`partial|blocked|unverified|waived_by_user`，不能宣称 pass。
 - commit/push/publish 只按当前用户授权；本仓维护落在 `main`，永不 force push、永不建 PR。
+
+Verification/Scope 与 Git 发布是两个生命周期。Verification 在工程实现阶段形成完成判定；用户当前
+指令明确要求 commit、push 或 commit 后 push 时，Wizard 不把发布动作重新包装为 Verification Gate，
+也不补跑 Scope close、review、test、lint、build、format 或 codegen。发布直接使用原生 `git add`、
+`git commit`、`git push`，并只报告 Git 的真实结果。动作级授权不扩张到新分支、force push、PR 或凭据
+处理；`scripts/safe_commit.py` 只是可选的显式文件辅助脚本，不是 Wizard 的发布边界。
 
 ## 更新触发器
 

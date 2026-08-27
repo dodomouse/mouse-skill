@@ -52,6 +52,20 @@ def assert_error(result: dict, code: str) -> None:
     assert any(isinstance(item, dict) and item.get("code") == code for item in errors), result
 
 
+def native_delete_command(target: Path) -> list[str]:
+    if os.name == "nt":
+        return [
+            os.environ.get("COMSPEC", "cmd.exe"),
+            "/d",
+            "/c",
+            "del",
+            "/f",
+            "/q",
+            str(target),
+        ]
+    return ["/bin/rm", "-f", "--", str(target)]
+
+
 def _receive_complete_http_request(conn: socket.socket) -> None:
     """Drain one bounded HTTP request so Windows closes the socket with FIN, not RST."""
 
@@ -470,12 +484,7 @@ def main() -> int:
         destructive_payload = command_policy_payload(
             "scoped-destructive-policy",
             "writes_state",
-            [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                f"Remove-Item -LiteralPath '{delete_target}'",
-            ],
+            native_delete_command(delete_target),
         )
         destructive_payload["allowed_paths"] = [str(allowed)]
         destructive_payload["params"].update(
@@ -504,12 +513,7 @@ def main() -> int:
         mismatch_payload = command_policy_payload(
             "scoped-destructive-mismatch",
             "writes_state",
-            [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                f"Remove-Item -LiteralPath '{mismatch_target}'",
-            ],
+            native_delete_command(mismatch_target),
         )
         mismatch_payload["params"]["implementation_root"] = str(allowed)
         mismatch_registration = register_destructive_execution_policy(
@@ -518,18 +522,14 @@ def main() -> int:
             scopes=[allowed],
         )
         assert mismatch_registration["decision"] == "block", mismatch_registration
+        assert mismatch_target.read_text(encoding="utf-8") == "keep"
 
         no_touch_target = no_touch / "policy-no-touch.txt"
         no_touch_target.write_text("keep", encoding="utf-8")
         no_touch_payload = command_policy_payload(
             "scoped-destructive-no-touch",
             "writes_state",
-            [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                f"Remove-Item -LiteralPath '{no_touch_target}'",
-            ],
+            native_delete_command(no_touch_target),
         )
         no_touch_payload["no_touch_paths"] = [str(no_touch)]
         no_touch_payload["params"].update(
@@ -544,6 +544,7 @@ def main() -> int:
             scopes=[allowed],
         )
         assert no_touch_registration["decision"] == "block", no_touch_registration
+        assert no_touch_target.read_text(encoding="utf-8") == "keep"
 
         changed_after_policy = command_policy_payload(
             "production-policy-command-changed",

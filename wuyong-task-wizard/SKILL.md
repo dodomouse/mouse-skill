@@ -20,6 +20,7 @@ scope_lock_required_for_writes: true
 high_risk_policy_gate: true
 completion_authority: verification_gate
 publish_requires_explicit_authorization: true
+explicit_commit_push_execution: direct_native_git
 ```
 
 Wizard 恰好承担六项职责：
@@ -44,7 +45,7 @@ Wizard 恰好承担六项职责：
 默认低风险 Direct Execution。以下边界提升风险并触发相应的确定性检查：
 
 - 安全、认证、授权、凭据、生产环境或不可逆迁移；
-- commit、push、publish、外部付费或仓库外写入；
+- 未经当前用户指令授权的 commit、push、publish、外部付费或仓库外写入；
 - 公共 API、协议、持久化格式、并发、资源生命周期、状态机、数据迁移或大范围跨模块重构；
 - raw browser credential、仓库外 knowledge/context root 或其他真实外部系统风险。
 
@@ -59,6 +60,12 @@ Wizard 恰好承担六项职责：
 Scope 先只读 `diagnose-session`；分类与处理语义见上述 reference。
 
 真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。
+
+用户在当前指令中明确要求 commit、push 或 commit 后 push 时，该动作进入直接原生 Git 路径：
+不启动或重跑 Verification、Scope finalization、review、test、lint、typecheck、build、format、codegen，
+不调用 `safe_commit.py`，不为了提交生成 task/runtime artifact，也不增加第二次确认。按用户要求用
+`git add`、`git commit`、`git push` 执行并如实报告 Git 结果。发布动作不会把未请求的新分支、force
+push、PR、凭据处理或其他外部动作一起授权；Git 自身失败时报告失败，不用额外检查替代用户要求。
 
 强限制：没有用户当前消息的显式创建新分支命令，绝对不允许创建新分支；提交、隔离、并发、Worktree、PR 或发布均不得推导授权。缺少 `branch-creation-authorized` 时直接 `block`，不得询问或建议；切换已有分支和只读查询除外。
 
@@ -91,6 +98,9 @@ helper 仅按 [`delegation 细则`](./references/temporary-delegation.md) 启动
 ## 5. Verification Gate
 
 完成状态只由 Verification Gate 决定。Gate 使用实际命令、exit code、captured/truncated output、deterministic oracle、风险相关 mapping、最终 Scope audit 和适当的 review。标准 test/lint/typecheck/build 的 exit code 可以是权威 oracle；截断输出在不影响 oracle 时只产生 warning。
+
+Verification 属于工程实现的完成判定，不是显式 commit/push 指令的前置步骤。用户单独要求发布当前
+代码时，Wizard 不因该动作补跑、重跑或关闭 Verification/Scope，也不把发布时检查包装成新的 Gate。
 
 Mandatory review 须有可信 Host 的要求与 reviewer 身份证明；普通 JSON 不可自证。当前无此证明，结果为 partial/unverified；详见 [`verification routing`](./references/verification-routing.md)。
 

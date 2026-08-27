@@ -66,13 +66,25 @@ def platform_coverage_result(
     observed_checks: list[dict[str, object]],
     platform_name: str | None = None,
 ) -> dict[str, object]:
-    """Describe the one native-path contract that cannot run on this Host."""
+    """Describe native-path contracts that cannot run on this Host."""
 
     selected = platform_name or sys.platform
     if selected == "win32":
-        skipped_check = "bounded-recovery-posix-executable-path-contract"
+        expected_nested_skips = {
+            ("bounded recovery deterministic runtime", 1)
+        }
+        skipped_checks = [
+            "bounded-recovery-posix-executable-path-contract"
+        ]
     elif selected == "linux" or selected == "darwin":
-        skipped_check = "bounded-recovery-windows-executable-path-contract"
+        expected_nested_skips = {
+            ("bounded recovery deterministic runtime", 1),
+            ("bounded recovery Host runner contracts", 1),
+        }
+        skipped_checks = [
+            "bounded-recovery-windows-executable-path-contract",
+            "host-runner-windows-fixed-taskkill-path-contract",
+        ]
     else:
         raise RuntimeError(
             f"unsupported platform for Workflow Runtime coverage: {selected}"
@@ -95,27 +107,27 @@ def platform_coverage_result(
                 count = int(match.group(1))
                 if count:
                     skip_summaries.add((label, count))
-    expected_summary = {("bounded recovery deterministic runtime", 1)}
-    if skip_summaries != expected_summary:
+    if skip_summaries != expected_nested_skips:
         raise RuntimeError(
             "Workflow Runtime nested skip coverage drifted: "
-            f"expected {sorted(expected_summary)}, observed {sorted(skip_summaries)}"
+            f"expected {sorted(expected_nested_skips)}, observed {sorted(skip_summaries)}"
         )
-    warning = (
+    warnings = [
         f"optional platform check not run on {selected}: {skipped_check}"
-    )
+        for skipped_check in skipped_checks
+    ]
     return {
         "status": "PASS",
-        "skipped": 1,
-        "skipped_checks": [skipped_check],
+        "skipped": len(skipped_checks),
+        "skipped_checks": skipped_checks,
         "coverage_complete": False,
         "required_checks_complete": True,
         "coverage": {
             "complete": False,
             "required": {"complete": True, "skipped": []},
-            "optional": {"complete": False, "skipped": [skipped_check]},
+            "optional": {"complete": False, "skipped": skipped_checks},
         },
-        "diagnostic_warnings": [warning],
+        "diagnostic_warnings": warnings,
     }
 
 

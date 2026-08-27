@@ -35,6 +35,7 @@ _GIT_DIRTY_PATHS_CACHE: dict[Path, set[str] | None] = {}
 
 
 Finding = ValidationFinding
+CoverageSkip = dict[str, Any]
 
 
 def rel(root: Path, path: Path) -> str:
@@ -242,7 +243,61 @@ def command_start_unavailable(returncode: int, output: str) -> bool:
     return any(marker in output for marker in unavailable_markers)
 
 
-def validate_script(path: Path, root: Path, errors: list[Finding], warnings: list[Finding]) -> None:
+def platform_family(platform_name: str) -> str:
+    if platform_name == "win32":
+        return "windows"
+    if platform_name == "darwin":
+        return "macos"
+    if platform_name.startswith("linux"):
+        return "linux"
+    return platform_name
+
+
+def syntax_check_required(kind: str, platform_name: str) -> bool:
+    if kind == "powershell":
+        return platform_name == "win32"
+    if kind == "shell":
+        return platform_name != "win32"
+    raise ValueError(f"unsupported external syntax check kind: {kind}")
+
+
+def record_syntax_skip(
+    skipped_coverage: dict[str, CoverageSkip],
+    *,
+    kind: str,
+    path: Path,
+    root: Path,
+    platform_name: str,
+    reason: str,
+) -> None:
+    required = syntax_check_required(kind, platform_name)
+    check = f"{kind}-syntax:{'current-platform-required' if required else 'non-native-optional'}"
+    entry = skipped_coverage.setdefault(
+        check,
+        {
+            "check": check,
+            "kind": kind,
+            "current_platform": platform_family(platform_name),
+            "target_platform": "windows" if kind == "powershell" else "posix",
+            "requirement": "required" if required else "optional",
+            "reasons": [],
+            "affected_files": [],
+        },
+    )
+    if reason not in entry["reasons"]:
+        entry["reasons"].append(reason)
+    relative_path = rel(root, path)
+    if relative_path not in entry["affected_files"]:
+        entry["affected_files"].append(relative_path)
+
+
+def validate_script(
+    path: Path,
+    root: Path,
+    errors: list[Finding],
+    skipped_coverage: dict[str, CoverageSkip],
+    platform_name: str,
+) -> None:
     if not os.access(path, os.R_OK):
         add(errors, "error", path, "script is not readable", root)
         return
@@ -258,18 +313,39 @@ def validate_script(path: Path, root: Path, errors: list[Finding], warnings: lis
     if kind == "shell":
         shell = shutil.which("bash") or shutil.which("sh")
         if shell is None:
-            add(warnings, "warning", path, "shell syntax check skipped because bash/sh is unavailable", root)
+            record_syntax_skip(
+                skipped_coverage,
+                kind=kind,
+                path=path,
+                root=root,
+                platform_name=platform_name,
+                reason="bash/sh is unavailable",
+            )
             return
         rc, output = run_command([shell, "-n", shell_syntax_check_path(path, root)], root)
         if rc != 0:
             if command_start_unavailable(rc, output):
-                add(warnings, "warning", path, f"shell syntax check skipped because bash/sh could not be started: {output}", root)
+                record_syntax_skip(
+                    skipped_coverage,
+                    kind=kind,
+                    path=path,
+                    root=root,
+                    platform_name=platform_name,
+                    reason=f"bash/sh could not be started: {output}",
+                )
             else:
                 add(errors, "error", path, f"shell syntax check failed: {output}", root)
         return
     pwsh = shutil.which("pwsh") or shutil.which("powershell")
     if pwsh is None:
-        add(warnings, "warning", path, "PowerShell syntax check skipped because pwsh/powershell is unavailable", root)
+        record_syntax_skip(
+            skipped_coverage,
+            kind=kind,
+            path=path,
+            root=root,
+            platform_name=platform_name,
+            reason="pwsh/powershell is unavailable",
+        )
         return
     if Path(pwsh).name.lower().startswith("powershell"):
         command = [
@@ -287,7 +363,17 @@ def validate_script(path: Path, root: Path, errors: list[Finding], warnings: lis
         ]
     rc, output = run_command(command, root)
     if rc != 0:
-        add(errors, "error", path, f"PowerShell syntax check failed: {output}", root)
+        if command_start_unavailable(rc, output):
+            record_syntax_skip(
+                skipped_coverage,
+                kind=kind,
+                path=path,
+                root=root,
+                platform_name=platform_name,
+                reason=f"pwsh/powershell could not be started: {output}",
+            )
+        else:
+            add(errors, "error", path, f"PowerShell syntax check failed: {output}", root)
 
 
 def validate_openai_agent(path: Path, root: Path, errors: list[Finding]) -> None:
@@ -308,6 +394,8 @@ def validate_skill_file(
     names: dict[str, Path],
     errors: list[Finding],
     warnings: list[Finding],
+    skipped_coverage: dict[str, CoverageSkip],
+    platform_name: str,
 ) -> None:
     try:
         text = read_text(skill_md, root)
@@ -353,31 +441,68 @@ def validate_skill_file(
     scripts_dir = skill_md.parent / "scripts"
     if scripts_dir.exists():
         for path in sorted(p for p in scripts_dir.rglob("*") if p.is_file()):
-            validate_script(path, root, errors, warnings)
+            validate_script(
+                path,
+                root,
+                errors,
+                skipped_coverage,
+                platform_name,
+            )
 
 
-def run(root: Path = ROOT) -> dict[str, Any]:
+def run(root: Path = ROOT, *, platform_name: str | None = None) -> dict[str, Any]:
     root = root.resolve()
+    platform_name = platform_name or sys.platform
     skill_files, layout = discover_skill_files(root)
     errors: list[Finding] = []
     warnings: list[Finding] = []
+    skipped_coverage: dict[str, CoverageSkip] = {}
     names: dict[str, Path] = {}
     if not skill_files:
         add(warnings, "warning", root, "no skill SKILL.md files found", root)
     for skill_md in skill_files:
-        validate_skill_file(skill_md, root, names, errors, warnings)
+        validate_skill_file(
+            skill_md,
+            root,
+            names,
+            errors,
+            warnings,
+            skipped_coverage,
+            platform_name,
+        )
     internal_modules = root / "wuyong-task-wizard" / "internal-modules"
     if internal_modules.exists():
         for skill_md in sorted(internal_modules.rglob("SKILL.md")):
             add(errors, "error", skill_md, "internal modules must use MODULE.md, not SKILL.md", root)
-    status = "FAIL" if errors else ("WARN" if warnings else "PASS")
+    skipped = list(skipped_coverage.values())
+    coverage_complete = not skipped
+    required_checks_complete = not any(
+        item["requirement"] == "required" for item in skipped
+    )
+    status = (
+        "FAIL"
+        if errors
+        else "UNVERIFIED"
+        if not required_checks_complete
+        else "PASS"
+    )
     return {
         "status": status,
         "root": str(root),
+        "current_platform": platform_family(platform_name),
         "layout": layout,
         "checked_skills_count": len(skill_files),
         "errors": [item.to_dict() for item in errors],
         "warnings": [item.to_dict() for item in warnings],
+        "coverage_complete": coverage_complete,
+        "required_checks_complete": required_checks_complete,
+        "skipped_checks": list(skipped_coverage),
+        "skipped_coverage": skipped,
+        "coverage": {
+            "complete": coverage_complete,
+            "required": {"complete": required_checks_complete},
+            "skipped": skipped,
+        },
     }
 
 
@@ -386,10 +511,21 @@ def print_text(result: dict[str, Any]) -> None:
     print(f"root: {result['root']}")
     print(f"layout: {result['layout']}")
     print(f"checked_skills_count: {result['checked_skills_count']}")
+    print(f"coverage_complete: {str(result['coverage_complete']).lower()}")
+    print(f"required_checks_complete: {str(result['required_checks_complete']).lower()}")
     print("errors:")
     if result["errors"]:
         for item in result["errors"]:
             print(f"- {item['path']}: {item['message']}")
+    else:
+        print("(none)")
+    print("skipped_coverage:")
+    if result["skipped_coverage"]:
+        for item in result["skipped_coverage"]:
+            print(
+                f"- {item['check']} ({item['requirement']}): "
+                f"{len(item['affected_files'])} file(s)"
+            )
     else:
         print("(none)")
     print("warnings:")
@@ -398,6 +534,10 @@ def print_text(result: dict[str, Any]) -> None:
             print(f"- {item['path']}: {item['message']}")
     else:
         print("(none)")
+
+
+def result_exit_code(result: dict[str, Any]) -> int:
+    return 0 if result["status"] in {"PASS", "WARN"} else 1
 
 
 def main() -> int:
@@ -410,7 +550,7 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
     else:
         print_text(result)
-    return 0 if result["status"] != "FAIL" else 1
+    return result_exit_code(result)
 
 
 if __name__ == "__main__":
