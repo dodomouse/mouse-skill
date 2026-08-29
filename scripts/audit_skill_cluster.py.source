@@ -291,7 +291,8 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
             "publish_requires_explicit_authorization: true",
             "startup_references_loaded: 0",
             "runtime_modules_loaded: 0",
-            "runtime_artifacts_created: 0",
+            "runtime_artifacts_created: wizard-session-pair",
+            "wizard_session_retention: 3",
         ),
         "wuyong-task-wizard/SKILL.md",
         "strong-model minimal contract",
@@ -313,7 +314,7 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
     require_markers(
         delegation_text,
         (
-            "不创建 task id、`codex_context`、`codex_artifact`",
+            "不创建 task id、额外 session、Managed",
             "multi-agent",
             "Blocking readonly helper 也应尽早 spawn",
             "其他 Readonly helper 默认 non-blocking",

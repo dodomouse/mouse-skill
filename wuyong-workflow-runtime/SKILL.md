@@ -16,8 +16,10 @@ direct_execution_runtime_loaded: false
 direct_execution_artifacts_created: false
 ```
 
-普通 Direct Execution 不调用 admission、不加载 Task Context，也不创建 `codex_context`、`codex_artifact`、task id 或 runtime state。
-Direct Execution 可以使用宿主原生 temporary subagents 并行完成可安全重叠的只读调查、互不冲突的实现或验证；这种临时委派不等于 Managed Workflow，也不改变上述零持久化合同。
+普通 Direct Execution 不调用 admission、不加载 Task Context，也不创建 task id、Managed snapshot 或
+workflow state。Wizard 的通用 Session Store 会独立使用 `codex_context/wizard-sessions` 与
+`codex_artifact/wizard-sessions` 保存最近三组 bounded archive；它不属于本 runtime，也不提供恢复权限。
+Direct Execution 可以使用宿主原生 temporary subagents 并行完成可安全重叠的只读调查、互不冲突的实现或验证；这种临时委派不等于 Managed Workflow，也不改变上述零 Managed-state 合同。
 
 ## Managed Admission
 
@@ -26,7 +28,8 @@ Direct Execution 可以使用宿主原生 temporary subagents 并行完成可安
 - `control-only`：兼容性 no-op，零持久化；
 - `contract-required`：结构化 work-unit admission 已满足；
 - `full-runtime`：需要 project-local state、resume 或 bounded recovery；
-- `blocked`：路径、Policy 或 admission 边界不满足，fail closed 且零写入。
+- `blocked`：路径、Policy 或 admission 边界不满足，fail closed 且零 Managed-state 写入；Wizard 仍在其
+  独立 bounded session archive 中记录 blocked 摘要。
 
 Managed admission 的确定性校验覆盖 work-unit `dependencies`、`allowed_paths`、`no_touch`、`acceptance`、`verification`、`ownership` 与 `budget`。模型负责生成 work units；runtime 只校验、持久化和推进状态，不教授普通任务拆分、计划或角色分工。
 

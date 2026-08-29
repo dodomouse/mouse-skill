@@ -2,7 +2,7 @@
 
 本 reference 只在以下情况按需加载：已经准入的 Managed Workflow 出现需要持久追踪的实质工程
 Decision，或用户明确查询既有 Managed Workflow 的先例、影响范围或双向因果链。它不是普通启动资料，
-也不改变 Direct Execution 的零持久化合同。
+也不改变 Direct Execution 的零 Managed-state 合同；通用最近三次 Session Store 不触发本图。
 
 ## 激活边界
 

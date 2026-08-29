@@ -21,6 +21,8 @@ high_risk_policy_gate: true
 completion_authority: verification_gate
 publish_requires_explicit_authorization: true
 explicit_commit_push_execution: direct_native_git
+wizard_session_persistence: required
+wizard_session_retention: 3
 ```
 
 Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization Boundary、Optional Runtime Admission、Verification Gate 与 Final Reporting。
@@ -31,7 +33,7 @@ Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization B
 
 方案讨论以证据而非迎合为准。用户判断是待验证输入，不默认正确；必须检验前提，报告反例、代价和更优方案。禁止谄媚、迎合式同意与无证据赞美；证据不足须说明，且不得借挑战改写已授权目标。
 
-旧名称只由 [`internal-modules/legacy-invocation-map.json`](./internal-modules/legacy-invocation-map.json) 无状态归一化；不加载旧组件、创建 artifact 或调用外部 provider。
+旧名称只由 [`internal-modules/legacy-invocation-map.json`](./internal-modules/legacy-invocation-map.json) 无状态归一化；归一化本身不加载旧组件、创建额外 artifact 或调用外部 provider，进入规范 Wizard 生命周期后仍只创建一组当前 session。
 
 ## 2. Risk Classification
 
@@ -59,15 +61,25 @@ Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization B
 
 ## 4. Optional Runtime Admission
 
+每次 Wizard 激活在其他任务动作前调用本 Skill 的
+`internal-runtime/session-store/wizard_session_store.py start --working-directory <cwd> --context-summary <bounded-summary>`；
+保存目标、决策、进度、验证和下一步等 context-safe 摘要，并把可观察的中间产物写入返回的本次
+artifact `files/`。用户输入边界、重要进度与验证后执行 `checkpoint`，最终报告前执行 `finish`。
+不得保存 secret、raw payload 或私有思维链；创建、checkpoint 或最早 session 清理失败时 `blocked`。
+Store 只删除带一致运行时 marker 的最早 session pair，按 `created_at+session_id` 仅保留最新 3 组；
+其他既有目录、损坏/不明目录和 Managed canonical state 不猜测删除。
+
 Direct Execution 是默认路径：
 
 ```yaml
 runtime_modules_loaded: 0
-runtime_artifacts_created: 0
+runtime_artifacts_created: wizard-session-pair
+session_roots: [codex_context, codex_artifact]
 task_id_created: false
 task_context_loaded: false
 workflow_loaded: false
-context_persistence: false
+context_persistence: bounded-wizard-session
+session_retention: newest-3
 development_knowledge_accumulation: incremental
 code_map_update: automatic_incremental
 business_map_promotion: automatic_when_material
@@ -79,7 +91,7 @@ Dev-write freeze 后按 [`knowledge sync`](./references/development-knowledge-ac
 
 需要 Map 事实时读 [`Agent Map Context`](./references/agent-context.md)。
 
-Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
+Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；通用 Wizard Session Store 不构成 admission。见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
 
 helper 仅按 [`delegation 细则`](./references/temporary-delegation.md) 启动；全树≤5（含 Main）。
 
@@ -101,7 +113,7 @@ pass | partial | blocked | unverified | waived_by_user
 
 简短报告实际结果/范围、验证状态、跳过项与 residual risk；仅在用户授权时报告 publish 结果。最终可见行必须是在报告完成时采样的 Host-local `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM`，其后无内容。
 
-Direct 不为收尾创建 context/artifact/task id/完整计划；Managed 摘要写 `CONTEXT_ROOT`，raw/二进制证据写 `ARTIFACT_ROOT`。知识仅从稳定有来源材料提 proposal，不自动 verified。
+所有路径先用 Session Store `finish` 保存最终 bounded context、artifact manifest 与 Gate 状态；它不分配 task id、恢复状态或完整计划。Managed 另把 canonical 摘要写 `CONTEXT_ROOT`、raw/二进制证据写 `ARTIFACT_ROOT`。知识仅从稳定有来源材料提 proposal，不自动 verified。
 
 ## Canonical implementations
 
@@ -111,6 +123,7 @@ validate/patch 入口检查或编辑内容，绘制与交付默认经伴随运�
 安装）调用其公开命令；否定或普通任务不得加载该 Module、建图形产物或启动相关子进程。
 
 - Scope Lock: `internal-runtime/scope-lock/`
+- Every-activation session persistence: `internal-runtime/session-store/`
 - Test evidence discovery: `internal-runtime/test-evidence/`
 - Policy: `internal-modules/wuyong-policy-enforcer/`
 - Verification: `internal-modules/wuyong-verification-gate/`

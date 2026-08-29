@@ -17,6 +17,25 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-08-29 — Wizard 每次激活的最近三次 Session Archive
+
+- Wizard 4.22.0 新增未注册 `internal-runtime/session-store/`：每次激活在调用时工作目录创建同一
+  `session_id` 的 `codex_context/wizard-sessions` 与 `codex_artifact/wizard-sessions` pair，保存 bounded
+  operational context、产物 manifest 与 checkpoint/final 状态，并按 `created_at+session_id` 只保留
+  marker 完整的最新三组。跨进程锁、原子控制文件、跨文件摘要对账、prune intent、路径/链接拒绝和
+  secret/大小边界共同 fail closed；未知、损坏、旧布局及 Managed canonical state 不猜测删除。
+- 通用 archive 与 Managed Workflow 的 Task Context、CAS、lease、resume、provenance 和完成权限保持
+  分离；Direct Execution 仍不加载内部 Module、不分配 task id，也不因 archive 自动触发 Managed
+  admission。Route metadata、capability schema/registry、版本和相关 Module 边界已同步。
+- Windows SafeNet 保护的 Wizard 自测新增人工维护 `.source`，并连同 Session Store 纳入固定同步器；
+  该同步器当前拥有十项不可由调用方扩展的投影。
+- 上下文治理以 `wizard-session-store-v1` 显式接纳这次常驻入口成本；Wizard 与 Workflow Runtime 相对
+  新基线的 active-total 增量均为 0，`context_governance=PASS`，旧 milestone 继续保留历史差值。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md` 与 `BUSINESS_FUNCTION_MAP.md`。定向 Session Store、
+  Route、routing consistency、固定投影、强模型合同、cluster audit 与 Windows Wizard self-test 均 PASS；
+  六项正式发布前置命令均 PASS；Windows Full 为 112/113 PASS，唯一失败是本次 Diff 未触达的
+  `runtime-execution-selftest` 既有破坏性命令策略边界，因此最终 Gate 如实为 `partial`。未创建 commit 或分支。
+
 ## 2026-08-27 — Direct Git 授权、macOS standalone 与 tracked Python 修复
 
 - Wizard 4.21.0 将显式 commit/push 请求绑定到当前 user message：中文连续表达与英文动作均可精确识别，

@@ -223,7 +223,7 @@
                     {
                         "module_id":  "wuyong-task-context",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "0.22",
+                        "version":  "0.22.1",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-task-context",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
@@ -271,7 +271,7 @@
                                              "解析或初始化 project-local runtime roots，且不分配 task id"
                                          ],
                         "when_not_to_load":  [
-                                                 "Direct Execution 不加载本 module，也不创建 codex_context / codex_artifact",
+                                                 "Direct Execution 不加载本 module，也不创建 Task Context / Managed Artifact roots；Wizard 通用三次留存 archive 由未注册 Session Store 独立维护",
                                                  "control-only 或 blocked Workflow Admission 必须保持零写",
                                                  "任务规模或内部分类名称本身不构成持久化授权",
                                                  "用户只是询问公开入口时不要要求选择 wuyong-task-context",
@@ -314,7 +314,7 @@
                     {
                         "module_id":  "wuyong-artifact-provenance",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "0.1",
+                        "version":  "0.1.1",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/module.capability.json",
@@ -352,7 +352,7 @@
                                              "The user explicitly asks to record a stable project correction"
                                          ],
                         "when_not_to_load":  [
-                                                 "ordinary Direct Execution",
+                                                 "ordinary Direct Execution；Wizard 通用三次留存 archive 不加载本 module",
                                                  "ordinary summarization or every command failure",
                                                  "automatic knowledge promotion"
                                              ]

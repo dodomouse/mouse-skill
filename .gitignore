@@ -20,6 +20,7 @@ tools.local.md
 # Codex / wuyong runtime evidence and local task session outputs.
 codex_artifact/
 codex_knowledge/
+codex_context/wizard-sessions/
 codex_context/yongcodex/
 codex_context/**/*.json
 !codex_context/wuyong-workflow-runtime/

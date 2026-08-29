@@ -22,6 +22,8 @@ foreach ($relative in @(
   "internal-runtime\agent-context\agent_context.py",
   "internal-runtime\agent-context\agent-context-pack-v1.schema.json",
   "internal-runtime\agent-context\selftest.py",
+  "internal-runtime\session-store\wizard_session_store.py",
+  "internal-runtime\session-store\selftest.py.source",
   "internal-modules\legacy-invocation-map.json",
   "scripts\wuyong_route_engine.py",
   "scripts\parse_task_wizard_activation.py"
@@ -32,6 +34,7 @@ foreach ($relative in @(
 }
 
 Invoke-Python3 (Join-Path $skillDir "internal-runtime\agent-context\selftest.py") | Out-Null
+Invoke-Python3 (Join-Path $skillDir "internal-runtime\session-store\selftest.py.source") | Out-Null
 
 $wizard = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")
 foreach ($marker in @(
@@ -44,7 +47,8 @@ foreach ($marker in @(
   "default_execution: direct",
   "managed_runtime_only_when_needed: true",
   "runtime_modules_loaded: 0",
-  "runtime_artifacts_created: 0",
+  "runtime_artifacts_created: wizard-session-pair",
+  "wizard_session_retention: 3",
   "task_context_loaded: false",
   "workflow_loaded: false",
   "startup_references_loaded: 0"

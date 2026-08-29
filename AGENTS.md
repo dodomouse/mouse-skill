@@ -56,9 +56,18 @@ Optional Runtime Admission、Verification Gate、Final Reporting。普通任务�
 Instruction Analysis → Risk/Authorization → Native Execution → Verification Gate → Final Reporting
 ```
 
-Direct Execution 不创建 task id、`codex_context`、`codex_artifact`、runtime ledger、worktree，
-不加载 Managed Workflow、Task Context、habit、correction 或 knowledge Module，也不例行启动
-reviewer。没有真实业务歧义或风险边界时保持 0 次额外确认；每项任务最多 10 次用户交互。
+每次 Wizard 激活在其他任务动作前通过
+`wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py start`，在调用时工作目录的
+`codex_context/wizard-sessions/<session_id>` 与
+`codex_artifact/wizard-sessions/<session_id>` 自动保存 bounded operational context 和可观察中间产物。
+重要边界 checkpoint，最终报告前 finish；只保留按不可变创建顺序最新 3 组。清理只允许删除
+marker 一致的 Session Store pair，其他既有目录、损坏/不明目录和 Managed canonical state 不猜测
+删除；持久化或清理失败必须 `blocked`。Context 不得保存 secret、raw payload 或私有思维链。
+
+Direct Execution 不创建 task id、Managed snapshot、runtime ledger 或 worktree，不加载 Managed
+Workflow、Task Context、habit、correction 或 knowledge Module，也不例行启动 reviewer。通用 session
+archive 不构成 Managed admission。没有真实业务歧义或风险边界时保持 0 次额外确认；每项任务最多
+10 次用户交互。
 当当前任务或 helper assignment 需要实现、业务或外部知识事实时，Wizard 可从项目已有 Code Map、
 Business Map `CONTEXT.md` 与 Business Knowledge Review Pack 生成只读、临时、预算受控的 Agent
 Map Context；它不是 Task Context，不创建/刷新 Map、不联网、不持久化。缺失、陈旧、部分覆盖、盲区
@@ -88,10 +97,12 @@ outcome、生产、支付、凭据变更或不可逆外部动作才硬停止。
 
 Canonical state、CAS、lease、failure fingerprint、unknown outcome reconciliation、path conflict、
 worker identity、result reconciliation 与 artifact links 由 `wuyong-workflow-runtime` 持有。
-Task Context 只保存轻量索引、resume、lease、registry、snapshot 和链接。Managed Workflow 的
-`CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context` 只放摘要、handoff、manifest 和链接；
-`ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact` 放 raw log、trace、截图、视频、JSON dump
-与二进制。持久化失败必须 fail closed；Direct Execution 对两根目录零写入。
+Task Context 只保存轻量索引、resume、lease、registry、snapshot 和链接。通用 Session Store 已使用
+project-local roots，但不提供恢复能力。Managed Workflow 在同一
+`CONTEXT_ROOT=<IMPLEMENTATION_ROOT>/codex_context` 中另放 canonical snapshot、handoff、manifest
+和链接，在 `ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact` 中另放 workflow state、raw log、
+trace、截图、视频、JSON dump 与二进制。Managed 持久化失败必须 fail closed；三次 session archive
+不能替代 Managed state、Task Context 或 Resume。
 
 Managed Workflow 同样只在有独立 work units、独立验证/评审价值或用户明确要求时使用 helper；
 并发写仍只用于无共享写状态或路径冲突的 work units。共享写路径必须串行化；无 delegation 的宿主
@@ -172,5 +183,5 @@ Linux、macOS 与普通 POSIX 工作区直接执行人工维护的 `.source` 正
 `py -3 scripts/run_all_checks_protected.py`；该 wrapper 不放宽测试。无法运行另一平台专项测试时，
 只能记录 SKIP，不得伪造 PASS。
 
-最终答复默认使用简体中文，列出实际变更、验证命令与结果、地图影响及剩余风险。未验证项明确
-标记 `unverified`。
+最终答复前先 finish 当前 Wizard session，再使用简体中文列出实际变更、验证命令与结果、地图影响
+及剩余风险。未验证项明确标记 `unverified`。

@@ -30,7 +30,7 @@
   Verification Runtime 只允许这个固定 `.source` 入口执行显式 `--check`，可选附加
   `--format json`；默认写模式、其他参数组合和旧受保护 builder 均拒绝。
 - `sync_wizard_routing_runtime.py.source`：负责 Route 引擎的两个运行副本、内部 Module loader、
-  Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归的八个固定投影；默认 `--check`，
+  Wizard Session Store、Wizard 自测、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归的十个固定投影；默认 `--check`，
   维护者必须显式使用 `--write` 才会物化，且不接受外部路径。
 - `sync_protected_healthcheck_runtime.py.source`：只负责十个固定的 SafeNet 健康检查投影；Windows
   原位写入并复核文件身份、属性和逻辑字节。当前进程的受控写入失败只使用本次内存中采集的原始目标字节回滚；

@@ -23,7 +23,7 @@ COMPAT_ADAPTER = (
     / "workflow_runtime_source_compat_adapter.py.source"
 )
 COMPAT_ADAPTER_SHA256 = (
-    "5c92b646286019c98cc15dfe5c452d0785564cdb1ae71edc562ec469ba315cae"
+    "e6017368771b9b3a2cb3eb3fceda1ccc829fe1427eba57eac7a88b4693329c78"
 )
 COMPAT_CHILDREN = {
     "test/test_autonomous_workflow_bridge.py": "bridge",
@@ -274,7 +274,8 @@ def _compat_adapter_command(
     adapter = Path(os.path.abspath(str(COMPAT_ADAPTER)))
     if not _is_regular_path_without_links(root_resolved, adapter):
         raise RuntimeError("Workflow Runtime compatibility adapter is unavailable")
-    if hashlib.sha256(adapter.read_bytes()).hexdigest() != COMPAT_ADAPTER_SHA256:
+    adapter_bytes = adapter.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    if hashlib.sha256(adapter_bytes).hexdigest() != COMPAT_ADAPTER_SHA256:
         raise RuntimeError("Workflow Runtime compatibility adapter bytes drifted")
     relative_adapter = adapter.relative_to(root_resolved).as_posix()
     return [command[0], relative_adapter, "--suite", suite]

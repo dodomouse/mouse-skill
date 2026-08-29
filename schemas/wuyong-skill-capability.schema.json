@@ -1229,6 +1229,7 @@
             "runtime_artifacts": {
               "enum": [
                 "none",
+                "persisted-session",
                 "persisted-managed"
               ],
               "type": "string"

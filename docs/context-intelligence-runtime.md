@@ -2,8 +2,10 @@
 
 本文描述持久化 Task Context 与临时 Agent Map Context 的边界，不定义新的任务生命周期。
 
-普通 Direct Execution 不加载 Task Context，不创建 task id、`codex_context` 或
-`codex_artifact`。Direct Execution 可按当前 task/assignment 从项目已有 Code Map、Business Map
+普通 Direct Execution 不加载 Task Context，不创建 task id、Managed snapshot 或 workflow state。
+每次 Wizard 激活仍由独立 Session Store 在调用时工作目录的 `codex_context/wizard-sessions` 与
+`codex_artifact/wizard-sessions` 保存一组 bounded archive，并只保留 marker 完整的最新三组；该 archive
+不提供 resume、CAS、lease 或完成权限。Direct Execution 可按当前 task/assignment 从项目已有 Code Map、Business Map
 轻量 `CONTEXT.md` 与 Business Knowledge Review Pack 读取预算受控的 Agent Map Context；它只在
 内存和 stdout 存在，不创建、刷新或持久化任何 Map。只有 Managed Workflow admission、项目恢复
 或用户明确要求持久化证据时，才启用以下存储能力。
@@ -27,6 +29,8 @@
 - `ARTIFACT_ROOT=<IMPLEMENTATION_ROOT>/codex_artifact`：raw log、trace、截图、录屏、JSON dump
   和二进制证据。
 - `KNOWLEDGE_ROOT`：全局 proposal-first 知识；未经治理不得宣称 verified。
+- Wizard Session Store：工作目录内 `codex_context/wizard-sessions` 与
+  `codex_artifact/wizard-sessions` 的最近三组 bounded archive；与 Managed roots 分 namespace、分权威。
 
 Raw evidence 不得复制进 Markdown context。Context 只保存摘要、完整性信息和可追溯链接。
 恢复默认只加载 canonical snapshot 的最小 bootstrap；raw evidence 按链接且按需读取，不加载
@@ -38,6 +42,7 @@ Raw evidence 不得复制进 Markdown context。Context 只保存摘要、完整
 - Artifact 与 provenance：`wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/`
 - Workflow snapshot binding：`wuyong-workflow-runtime/`
 - Agent Map Context：`wuyong-task-wizard/internal-runtime/agent-context/`
+- Wizard Session Store：`wuyong-task-wizard/internal-runtime/session-store/`
 
 Artifact Provenance 维护 evidence manifest、claim-evidence map、source links、secret redaction、
 artifact integrity、residual risk，以及 `verified|assumption|not_knowledge` 分类。稳定知识默认只形成

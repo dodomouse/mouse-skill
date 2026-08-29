@@ -22,6 +22,7 @@ Review Pack 是外部领域复核投影。raw evidence 仍按 pointer 取用，�
 普通 Direct Execution，Agent 回退到 targeted source read；不得为了补上下文自动 BUILD、refresh、
 PROJECT、render、research 或联网。
 
-该调用是 stdout-only 的 Direct read，不创建 task id、`codex_context`、`codex_artifact`、cache、
-workflow state 或第二事实源。Managed snapshot 最多保存 query selector、source digest 和 pointer；恢复时
+该调用本身是 stdout-only 的 Direct read，不创建 task id、Map cache、Managed snapshot、workflow state
+或第二事实源；当前 Wizard 激活仍复用独立 Session Store 已创建的 bounded archive，但 Agent Map Context
+不会额外创建或提升该 archive 的恢复权限。Managed snapshot 最多保存 query selector、source digest 和 pointer；恢复时
 重新校验 freshness 后再查询。

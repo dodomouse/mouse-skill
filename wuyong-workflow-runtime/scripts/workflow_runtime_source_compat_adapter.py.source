@@ -94,7 +94,7 @@ def _source_for_target(suite: str) -> tuple[Path, str, ast.Module]:
     target = TARGETS[suite]
     path = Path(target["path"])
     if path.suffix == ".source":
-        raw = path.read_bytes()
+        raw = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
         if _sha256(raw) != target["raw_sha256"]:
             raise RuntimeError(f"{suite} source fixture bytes drifted")
         source = raw.decode("utf-8")

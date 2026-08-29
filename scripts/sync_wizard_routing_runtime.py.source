@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Materialize or verify the fixed Wizard protected runtime projections.
 
-This maintenance command intentionally owns only eight repository-local
-source-to-runtime mappings for routing, verification execution, activation regression, and the Wizard
+This maintenance command intentionally owns only ten repository-local
+source-to-runtime mappings for routing, verification execution, activation regression, Wizard self-test, and the Wizard
 companion installer with its Windows regression. It does not accept caller-supplied paths and does not
 materialize the protected health-check runner.
 """
@@ -28,6 +28,14 @@ PROJECTIONS: tuple[tuple[str, str], ...] = (
     (
         "scripts/wuyong_route_engine.py.source",
         "wuyong-task-wizard/scripts/wuyong_route_engine.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py.source",
+        "wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py",
+    ),
+    (
+        "scripts/run_task_wizard_selftest.py.source",
+        "scripts/run_task_wizard_selftest.py",
     ),
     (
         "wuyong-task-wizard/scripts/internal_module_loader.py.source",

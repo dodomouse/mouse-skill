@@ -6,8 +6,9 @@ alias `wuyong-task-resume` 只调用本 provider 的 canonical reader，并归�
 
 ## Activation
 
-- Direct Execution：`task_persistence_required=false`，不加载本 module，不创建
-  `codex_context` / `codex_artifact`，也不因快照不存在而阻断最终回复。
+- Direct Execution：`task_persistence_required=false`，不加载本 module，不创建 Managed snapshot/
+  workflow state，也不因 canonical snapshot 不存在而阻断最终回复。通用 Wizard Session Store
+  独立保存最近三组 bounded archive，但没有 task id、CAS/resume 或本 module 写入权限。
 - Managed Workflow：先完成 Workflow Admission。只有 decision 为
   `contract-required|full-runtime`、`task_persistence_required=true` 且目标位于项目内、未命中
   `no_touch` 时，才加载本 module 并创建首个 project-local snapshot；不产生逐次写入确认。

@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> int:
     wizard = (ROOT / "wuyong-task-wizard" / "SKILL.md").read_text(encoding="utf-8")
+    managed = (ROOT / "wuyong-task-wizard" / "references" / "managed-workflow-trigger.md").read_text(encoding="utf-8")
+    delegation = (ROOT / "wuyong-task-wizard" / "references" / "temporary-delegation.md").read_text(encoding="utf-8")
     problems: list[str] = []
 
     required = (
@@ -31,12 +33,16 @@ def main() -> int:
         "Final Reporting",
         "Direct Execution",
         "Managed Workflow",
-        "codex_context",
-        "codex_artifact",
     )
     for marker in required:
         if marker not in wizard:
             problems.append(f"missing minimal Wizard marker {marker}")
+
+    if "managed-workflow-trigger.md" not in wizard:
+        problems.append("missing conditional Managed Workflow pointer")
+    for marker in ("codex_context", "codex_artifact"):
+        if marker not in managed or marker not in delegation:
+            problems.append(f"missing branch-local Wizard marker {marker}")
 
     forbidden = (
         "default public menu exactly 6",

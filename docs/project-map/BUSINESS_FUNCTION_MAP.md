@@ -9,14 +9,14 @@ Registry、源码、schema 和测试为准。
 验证、恢复和知识证据的个人开发者。目标是降低上下文加载、route 判断、同步维护与执行流程
 成本，而不是用 Skill 教模型如何思考。
 
-非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、每任务持久化、公开 route
-菜单、未经核验的自动知识沉淀、PR 创建或任何 force push。
+非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、无界完整历史或用通用 session
+archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知识沉淀、PR 创建或任何 force push。
 
 ## 公开能力（7）
 
 | ID | 用户能力 | 公开入口 | 默认加载 |
 | --- | --- | --- | --- |
-| `F01` | 直接完成普通工程任务 | `wuyong-task-wizard` | Wizard 最小入口 |
+| `F01` | 直接完成普通工程任务，并自动保存/轮换最近三次 bounded session context 与中间产物 | `wuyong-task-wizard` | Wizard + 未注册 Session Store |
 | `F02` | 恢复当前工程已持久化任务 | `wuyong-task-resume` | 仅显式恢复 |
 | `F03` | 建立/查询可复算代码地图 | `wuyong-code-map` | 仅领域意图 |
 | `F07` | 建模领域与限界上下文，设计模块/依赖，维护 Architecture Map、ADR、架构评审与渐进重构方案 | `wuyong-architecture` | 显式调用或明确架构意图；operation reference 按需加载 |
@@ -43,18 +43,23 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
 | `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers，以及 Managed Workflow 按需 Decision 因果追踪 | 不可路由、不对用户可见；旧 Decision Session 已删除，新图只记录关系且可重建 |
 | `I11` | Agent Map Context | 主 Agent/helper 按任务获得低 token 的实现、业务和外部知识切片 | 只读、临时、预算受控；不 BUILD/refresh/research，不替代三类 Map authority 或 Verification |
+| `I12` | Wizard Session Store | 每次激活在工作目录保存成对 bounded context/artifact，并自动清理最早组 | 仅保留最新 3 个 marker 完整 pair；不明/损坏/旧布局/Managed state 不删除；无 task id、Resume 或完成权限 |
 
-其中 I01、I10 和 I11 是非注册 package；I02–I09 对应 8 个注册内部 Module。
+其中 I01、I10、I11 和 I12 是非注册 package；I02–I09 对应 8 个注册内部 Module。
 
 ## 关键用户场景
 
 ### 普通任务
 
-用户给出目标后，Wizard 记录当前 workspace baseline，模型直接修改真正必要的项目内文件并运行
-风险相关验证，最后依据实际 Git diff 收口。没有 path/Dirty/expansion 二次授权、route 选择、
-完整计划、task id、context/artifact 或 reviewer cohort。development write task 在 code freeze 后自动执行
+用户给出目标后，Wizard 先在调用时工作目录创建同一 `session_id` 的 Context/Artifact pair，再记录
+当前 workspace baseline；模型直接修改真正必要的项目内文件并运行风险相关验证，在重要边界更新
+bounded context/manifest，最后依据实际 Git diff 收口并 finish session。没有 path/Dirty/expansion
+二次授权、route 选择、完整计划、task id、Managed snapshot/workflow state 或 reviewer cohort。
+Session Store 按不可变创建顺序只保留最新 3 组，清理只触碰 marker 一致的自身 namespace。
+development write task 在 code freeze 后自动执行
 touched-scope Code Map sync 和 material Business Map admission；无 material knowledge 是正常 no-op，显式
-full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime modules 0、runtime artifacts 0、一次 final
+full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime
+modules 0、每次一组 bounded session pair、一次 final
 workspace observation；普通本地任务用户交互仍为 0。
 
 当任务确需实现、业务语义或外部规则时，Wizard 为主 Agent 或具体 helper assignment 生成独立的
@@ -77,7 +82,7 @@ Main 计入，Direct/Managed/verification/nested helpers 合计最多 4 个；Ho
 fallback reason；caller interval 不会升级为 native verified。重复 discovery 可归因到 assignment 与真实
 worker identity。实际 overlap 只报告并发效率，真实 wall-clock speedup 仍要求同类 single/parallel A/B。
 
-Wizard 对 PASS、partial、blocked、unverified 和 readonly 任务统一在所有最终动作完成后读取 Host-local
+Wizard 对 PASS、partial、blocked、unverified 和 readonly 任务统一先 finish 当前 session，再在所有最终动作完成后读取 Host-local
 system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见报告最后一行；
 时间读取失败显示 `unavailable`，不会伪造时区或改变主任务正确性状态。
 
@@ -131,7 +136,8 @@ Verification Gate 是唯一完成判定，底层 helper 不形成重复控制层
 
 ### Managed Workflow 与恢复
 
-显式或确需跨会话/有界恢复/长期正式 ownership 或持续写入协调的任务，admission 后才创建 project-local
+通用最近三次 Session Store 不提供 task id、CAS/resume、lease、ownership 或 workflow state，不触发
+Managed admission。显式或确需跨会话/有界恢复/长期正式 ownership 或持续写入协调的任务，admission 后才创建 project-local
 snapshot 与 artifact。Runtime 保留 CAS、lease/path conflict、failure fingerprint、unknown
 outcome reconciliation、worker identity、artifact links 和结构化预算。Managed 执行必须先注册可信 Wizard
 workflow decision 与同进程 Policy 授权对象，再建立覆盖身份、范围、执行、验证、完成条件、证据和预算的
@@ -225,6 +231,9 @@ Graph DB。普通 Direct 小任务不加载 Code Map、Business Map、Business K
 
 ### Artifact、Knowledge 与 Correction
 
+每次激活的 Session Store 只保存 bounded operational summary、实际中间文件的 SHA-256/大小/基础
+secret-scan manifest 与链接；它不是 Artifact Provenance claim contract，也不自动生成长期知识。
+
 raw logs、trace、截图、录屏、JSON 和二进制进入 Artifact；Context 只保存摘要、manifest、
 handoff 和 links。anchored read 将路径、对象/祖先 identity、size 与 SHA-256 绑定；真实 bytes secret
 scan 不能被调用方自报绕过。仓库当前没有 restricted adapter，因此受限材料固定 fail closed。
@@ -250,6 +259,7 @@ Skill，也不进入 Mouse Skill 路由。
 | 对象 | 所有者 | 说明 |
 | --- | --- | --- |
 | Scope Session | Scope drift detector | branch/HEAD、baseline file states、preexisting dirty、actual task diff、no-touch |
+| Wizard Session Archive | Wizard Session Store | 每次激活的 bounded context/artifact pair、marker、manifest、checkpoint/final 状态与 newest-three retention；无恢复或完成权限 |
 | Policy Decision | Policy Enforcer | action taxonomy 与确定性三态结果 |
 | Verification Result | Verification Gate | command、oracle、output、acceptance 与 scope 的任务验收结果 |
 | Current Snapshot | Task Context | project-local 单快照；历史 revision/digest 作为 CAS 基线，并与当前 canonical workflow state 分离绑定 |

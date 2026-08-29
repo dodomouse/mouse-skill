@@ -120,12 +120,26 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertEqual(route["optimized_for"], ["gpt-5.6-sol", "stronger-successor-models"])
         self.assertEqual(route["weak_model_compatibility"], "best-effort")
 
-    def test_ordinary_task_is_direct_and_has_zero_process_overhead(self):
+    def test_ordinary_task_is_direct_with_bounded_session_persistence(self):
         route = engine.decide_route(user_text="实现一个小功能")
         self.assertEqual(route["execution_mode"], "direct-execution")
         self.assertFalse(route["workflow_control_required"])
         self.assertFalse(route["task_persistence_required"])
         self.assertEqual(route["runtime_artifacts"], "none")
+        self.assertEqual(
+            route["wizard_session_persistence"],
+            {
+                "required": True,
+                "schema_version": "wuyong-wizard-session/v1",
+                "working_directory_rooted": True,
+                "context_root": "codex_context/wizard-sessions",
+                "artifact_root": "codex_artifact/wizard-sessions",
+                "retention_count": 3,
+                "retention_order": "created_at_then_session_id_oldest_first",
+                "managed_workflow_state_separate": True,
+                "failure_action": "blocked",
+            },
+        )
         self.assertEqual(route["startup_references_loaded"], 0)
         self.assertNotIn("plan_output_required", route)
         self.assertEqual(route["interaction_policy"]["default"], 0)

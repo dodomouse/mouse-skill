@@ -29,7 +29,9 @@ description: Managed Workflow 的确定性 artifact、trace、claim-evidence、�
 - manifest 与所有输入 metadata 通过 Task Context 的 anchored descriptor 安全读取，读取前后校验
   size、对象和祖先 identity；artifact SHA-256 与 secret scan 只使用本次 descriptor 读取到的 bytes，
   避免 check-then-read。
-- Direct Execution 的 `runtime_artifact` 为 `none`，`context_persistence=false`，不加载本模块。
+- Direct Execution 的 Managed `runtime_artifact` 仍为 `none`，不加载本模块。通用 Wizard Session
+  Store 只维护最近三组 bounded summary、基础 artifact manifest 与 secret scan；它不生成本模块的
+  provenance/claim/knowledge 权限，也不能把 session manifest 冒充完成证据。
 
 ## 确定性入口
 

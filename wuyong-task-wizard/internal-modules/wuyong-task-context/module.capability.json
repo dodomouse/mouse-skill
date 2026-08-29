@@ -14,7 +14,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "0.22",
+    "version": "0.22.1",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",
@@ -37,7 +37,7 @@
     ],
     "menu_branches": ["managed-workflow", "project-resume"],
     "when_not_to_use": [
-      "Direct Execution remains zero persistence and allocates no task id",
+      "Direct Execution does not load Task Context or allocate a task id; its separate newest-three Wizard session archive is not a resume source",
       "control-only, blocked or not-admitted workflow",
       "standalone queue, task-number, lease or correction lifecycle"
     ],
@@ -150,7 +150,7 @@
     }
   },
   "notes": {
-    "human_summary": "Project-local canonical snapshot/CAS with safe historical-base rebind to the current canonical Workflow state, canonical workflow/run/admission/work-unit binding, platform-safe storage, deterministic resume dominance and automatic Git/workspace drift reconciliation. Direct Execution is zero persistence.",
+    "human_summary": "Project-local Managed canonical snapshot/CAS with safe historical-base rebind to current Workflow state, platform-safe storage and deterministic resume. The separate newest-three Wizard Session Store is not Task Context or a resume source.",
     "manual_review_required": false,
     "unknowns": [
       "runtime allowed paths and no-touch boundaries remain bound to the current admission"

@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-25T14:27:53Z",
+    "last_synced_at": "2026-08-29T11:38:55Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,16 +40,16 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:0f970b7466a2d57f6d05a2e0ff87f6ca1e6fa9258b817aeac677b3f9ad086671",
+      "aggregate": "sha256:9c25e53098f47b010fca55530fb884660eb6a54073167cad67c65c21fde8d843",
       "algorithm": "sha256",
       "files": {
-        "wuyong-workflow-runtime/README.md": "sha256:d211877c25c638926435927b08906d873f4ad739b7d3e5a3bfe007747aee2943",
-        "wuyong-workflow-runtime/SKILL.md": "sha256:b486fcc2fe01260a320b8cd4f70510cdb061f4a625b886798f4b32f357aa0501",
-        "wuyong-workflow-runtime/VERSION": "sha256:4e99e7eac21c2b71a97139cacca695d98c93fbd7dd26505f04f5271809ac4b94",
+        "wuyong-workflow-runtime/README.md": "sha256:8346ddc4fea9f8e5c0222943444672a7f039eca2408c15ec14e1b94368725275",
+        "wuyong-workflow-runtime/SKILL.md": "sha256:3139056905fd42b178b0a4534a627644f3e3a6d60bfea028411f3b5fa9ba1c7f",
+        "wuyong-workflow-runtime/VERSION": "sha256:c6985d515b3473f1ea6ec6306d74ea3cb913b64740172689a8e2b1edde3ec9fc",
         "wuyong-workflow-runtime/references/autonomous-recovery-v2.md": "sha256:9aa2c7a4ce9739766c2542ec94c265712c7f6c26765ab35d73704c0d94b5b901",
         "wuyong-workflow-runtime/references/runner-contract.md": "sha256:942b96d656f1c2eb95a47646b92f2110204575381ba7d3b80d015990c7b4aa73",
         "wuyong-workflow-runtime/references/runtime-contract.md": "sha256:942e82f04cea149447dd723b6b66b58a4c7ce746f3935d6d37faf000f515e620",
-        "wuyong-workflow-runtime/references/wizard-integration.md": "sha256:ead83e8447550d2097cbf50cacbc3fa63795823a316a7e9390f06f290217849a",
+        "wuyong-workflow-runtime/references/wizard-integration.md": "sha256:abd307715ca5e3ee19f52230e49a9fdde683ba7b10ca8211563d419aeb6e1529",
         "wuyong-workflow-runtime/scripts/auto_agent_driver.py": "sha256:172baeab62cba0919a2534450abfcfdf008978b6b9ea692e02cc0cdebcdceda7",
         "wuyong-workflow-runtime/scripts/auto_agent_driver.py.source": "sha256:172baeab62cba0919a2534450abfcfdf008978b6b9ea692e02cc0cdebcdceda7",
         "wuyong-workflow-runtime/scripts/autonomous_host_runner.py": "sha256:e6442fd69bdc5feb9a1330e478f73e16913747a617318e7c6e27ecbbcdfa30e4",
@@ -71,7 +71,7 @@
         "wuyong-workflow-runtime/scripts/workflow_orchestrator.py.source": "sha256:309a4e68c1b78241376ee192b392c1d589caeae75db28e2dc5677f9f15f493a2",
         "wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py": "sha256:ea646b81e0d26729923e9eaa363c1b52d35218cfda128a58526af3d24693b268",
         "wuyong-workflow-runtime/scripts/workflow_runtime_selftest.py": "sha256:ff151c64aa0fe8f63c01330a53baec1eaaadbe2744437aa7a925e7180c203153",
-        "wuyong-workflow-runtime/scripts/workflow_runtime_source_compat_adapter.py.source": "sha256:5c92b646286019c98cc15dfe5c452d0785564cdb1ae71edc562ec469ba315cae",
+        "wuyong-workflow-runtime/scripts/workflow_runtime_source_compat_adapter.py.source": "sha256:e6017368771b9b3a2cb3eb3fceda1ccc829fe1427eba57eac7a88b4693329c78",
         "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py": "sha256:e784ce58a7c1909d0b4a5e7fb6c80f0260587ca37acaedd10413535e1cc8a884",
         "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py.source": "sha256:e784ce58a7c1909d0b4a5e7fb6c80f0260587ca37acaedd10413535e1cc8a884",
         "wuyong-workflow-runtime/templates/artifact-index.schema.json": "sha256:30b3fce212f2156ae803e971b96db5c1f2cb747752dddaf00ffb8f376137575c",
@@ -126,7 +126,7 @@
     "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
   },
   "notes": {
-    "human_summary": "Deterministic project-local workflow persistence, bounded recovery, path conflict, evidence and resume support. The model supplies work units; the runtime validates and persists them.",
+    "human_summary": "Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state.",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -432,7 +432,7 @@
       "version_file": "wuyong-workflow-runtime/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "3.7.1"
+    "version": "3.7.2"
   },
   "validation": {
     "commands": [

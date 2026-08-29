@@ -94,6 +94,7 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
             "54c6d569c5e0e4457e89c75e9810fd7dd84eb6c25e8edbd1cd975236842fd01c",
             "63edf9825e753ecc3307cc0ef0669a277e74b8fc87471c63374914e3ae522302",
             "741e201c7a5bb91006341eb0650558b00491396f08422e930b5e0e82bb6e8a3b",
+            "ff745e4974a0d46efe72cc34a54d0f991e20dfcd82212399df33b076960f936e",
         }
     ),
     "scripts/run_all_checks_effective_protected.py": frozenset(
@@ -133,11 +134,13 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
         {
             "861d19084b0c59314f125eb77f0d45e7dcfeeb3b531e0ec91b7b0496ba74406a",
             "0e90cc4dee8cc847541a1b22a50a2f2dfe3ee4a29a5fd98a05def0c2f3e81ec8",
+            "1d34ab64fe2e4a20ecbd33ce3dabda79607e26753528fcf1c0de902dcdbb8496",
         }
     ),
     "scripts/audit_skill_cluster.py": frozenset(
         {
             "9f9e0a4fae0e9b3dc78bebcd2c43f2c0130a440529968ef4cac9424e3e0dfc8b",
+            "460269b7aaf6d4b1cbb30e60678b9805f025ad4e4da3e33825a0d6433a6bcd61",
         }
     ),
 }

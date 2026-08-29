@@ -1,6 +1,10 @@
 # Temporary delegation
 
-Temporary delegation 是 Direct Execution 的普通性能能力，不创建 task id、`codex_context`、`codex_artifact`，也不触发 Managed Workflow。
+Temporary delegation 是 Direct Execution 的普通性能能力，不创建 task id、额外 session、Managed
+snapshot 或 workflow state，也不触发 Managed Workflow；当前 Wizard 激活仍只使用主生命周期已创建的
+一组最近三次 Session Store archive。
+helper 复用当前 `codex_context/wizard-sessions/<session_id>` 与
+`codex_artifact/wizard-sessions/<session_id>` pair，不另建 archive，也不写 Managed canonical state。
 
 - 只在存在可独立产生价值的调查、独立验证、强制独立评审、多个互不依赖的 work units，或用户明确要求 multi-agent 时物化并 spawn helper。Initial scope 后尽早识别这些机会；trivial 与没有独立工作单元的任务可以保持单 Agent。新 surface 与 verification 可再次 fan-out。
 - Blocking readonly helper 也应尽早 spawn；Decision 只把 requested helper 列为 wait candidate，Host observation 后才成为 wait target。Main 继续独立工作，仅在真实 consumer edge 且无替代 evidence 时等待。

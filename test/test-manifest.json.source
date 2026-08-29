@@ -327,7 +327,7 @@
     },
     {
       "acceptance": [
-        "Direct Execution keeps task_persistence_required=false and creates no task number, codex_context, codex_artifact, or current snapshot.",
+        "Direct Execution keeps task_persistence_required=false and creates no task number or Managed current snapshot; the separate Wizard Session Store persists bounded context/artifacts for every activation and retains only the newest three marked session pairs.",
         "Only Direct/non-managed and Managed control-only are successful no-ops; blocked or route-not-ok is a failure and must remain zero-write.",
         "Only Managed Workflow admission decisions contract-required or full-runtime with writable boundaries may load task-context and create a snapshot.",
         "The sole snapshot path is <IMPLEMENTATION_ROOT>/codex_context/<project_slug>/tasks/<task_id>/snapshot/current-context.md and each snapshot directory retains only current-context.md.",

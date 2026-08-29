@@ -10,6 +10,8 @@ for relative in \
   internal-runtime/agent-context/agent_context.py \
   internal-runtime/agent-context/agent-context-pack-v1.schema.json \
   internal-runtime/agent-context/selftest.py \
+  internal-runtime/session-store/wizard_session_store.py \
+  internal-runtime/session-store/selftest.py.source \
   internal-modules/legacy-invocation-map.json \
   scripts/wuyong_route_engine.py \
   scripts/parse_task_wizard_activation.py; do
@@ -17,6 +19,7 @@ for relative in \
 done
 
 python3 "$skill_dir/internal-runtime/agent-context/selftest.py" >/dev/null
+python3 "$skill_dir/internal-runtime/session-store/selftest.py.source" >/dev/null
 
 python3 - "$skill_dir" <<'PY'
 import importlib.util
@@ -30,7 +33,8 @@ for marker in (
     "Instruction Analysis", "Risk Classification", "Authorization Boundary",
     "Optional Runtime Admission", "Verification Gate", "Final Reporting",
     "default_execution: direct", "managed_runtime_only_when_needed: true",
-    "runtime_modules_loaded: 0", "runtime_artifacts_created: 0",
+    "runtime_modules_loaded: 0", "runtime_artifacts_created: wizard-session-pair",
+    "wizard_session_retention: 3",
     "task_context_loaded: false", "workflow_loaded: false",
     "startup_references_loaded: 0",
 ):

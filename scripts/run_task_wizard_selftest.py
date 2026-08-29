@@ -30,13 +30,14 @@ CORE_CONTRACT = (
     "completion_authority: verification_gate",
     "publish_requires_explicit_authorization: true",
 )
-DIRECT_ZERO_LOAD = (
+DIRECT_MINIMAL_LOAD = (
     "runtime_modules_loaded: 0",
-    "runtime_artifacts_created: 0",
+    "runtime_artifacts_created: wizard-session-pair",
     "task_id_created: false",
     "task_context_loaded: false",
     "workflow_loaded: false",
-    "context_persistence: false",
+    "context_persistence: bounded-wizard-session",
+    "session_retention: newest-3",
     "startup_references_loaded: 0",
 )
 LEGACY_ALIASES = (
@@ -57,6 +58,21 @@ def load_parser():
     return module
 
 
+def run_selftest(path: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(path)],
+        cwd=str(ROOT),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=60,
+    )
+
+
 def main() -> int:
     problems: list[str] = []
     wizard_text = (WIZARD / "SKILL.md").read_text(encoding="utf-8")
@@ -67,12 +83,16 @@ def main() -> int:
     )
     aliases = alias_payload.get("legacy_aliases") or {}
 
-    for marker in (*SIX_RESPONSIBILITIES, *CORE_CONTRACT, *DIRECT_ZERO_LOAD):
+    for marker in (*SIX_RESPONSIBILITIES, *CORE_CONTRACT, *DIRECT_MINIMAL_LOAD):
         if marker not in wizard_text:
             problems.append(f"Wizard missing minimal contract marker: {marker}")
 
     template_dir = WIZARD / "templates"
-    unexpected_templates = sorted(path.name for path in template_dir.iterdir()) if template_dir.exists() else []
+    unexpected_templates = (
+        sorted(path.name for path in template_dir.iterdir())
+        if template_dir.exists()
+        else []
+    )
     if unexpected_templates:
         problems.append(f"Wizard retains method templates: {unexpected_templates}")
 
@@ -93,7 +113,7 @@ def main() -> int:
     if direct.get("requested_modifiers") != []:
         problems.append("ordinary Direct Execution unexpectedly selected a modifier")
     if direct.get("runtime_artifact_created") is not False:
-        problems.append("ordinary Direct Execution created a runtime artifact")
+        problems.append("activation parsing unexpectedly created a runtime artifact")
     for alias in LEGACY_ALIASES:
         result = parser.parse_activation_text(f"${alias} 修复问题")
         if alias not in (result.get("legacy_aliases") or []):
@@ -110,33 +130,33 @@ def main() -> int:
     if loop.get("runtime") != "wuyong-workflow-runtime":
         problems.append("loop alias did not select workflow runtime")
 
-    agent_context = subprocess.run(
-        [
-            sys.executable,
-            str(WIZARD / "internal-runtime" / "agent-context" / "selftest.py"),
-        ],
-        cwd=str(ROOT),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        timeout=60,
+    selftests = (
+        (
+            "Agent Map Context",
+            WIZARD / "internal-runtime" / "agent-context" / "selftest.py",
+        ),
+        (
+            "Wizard Session Store",
+            WIZARD / "internal-runtime" / "session-store" / "selftest.py.source",
+        ),
     )
-    if agent_context.returncode != 0:
-        problems.append(
-            "Agent Map Context selftest failed: "
-            + (agent_context.stderr or agent_context.stdout)[-1000:]
-        )
+    for label, path in selftests:
+        completed = run_selftest(path)
+        if completed.returncode != 0:
+            problems.append(
+                f"{label} selftest failed: "
+                + (completed.stderr or completed.stdout)[-1000:]
+            )
 
     if problems:
         print("FAIL task-wizard-selftest")
         for problem in problems:
             print(f"- {problem}")
         return 1
-    print("PASS task-wizard-selftest: six responsibilities, Direct zero-load, Agent Map Context, legacy aliases")
+    print(
+        "PASS task-wizard-selftest: six responsibilities, Direct bounded session, "
+        "Agent Map Context, legacy aliases"
+    )
     return 0
 
 

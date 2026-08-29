@@ -96,6 +96,17 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     runtime_sync_selftest_source = (
         root / "scripts" / "run_wizard_routing_runtime_sync_selftest.py.source"
     )
+    session_store_source = (
+        wizard / "internal-runtime" / "session-store" / "wizard_session_store.py.source"
+    )
+    session_store_runtime = (
+        wizard / "internal-runtime" / "session-store" / "wizard_session_store.py"
+    )
+    session_store_selftest = (
+        wizard / "internal-runtime" / "session-store" / "selftest.py.source"
+    )
+    wizard_selftest_source = root / "scripts" / "run_task_wizard_selftest.py.source"
+    wizard_selftest_runtime = root / "scripts" / "run_task_wizard_selftest.py"
     required = (
         wizard / "SKILL.md",
         registry_path,
@@ -109,6 +120,11 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         module_loader_source,
         runtime_sync_source,
         runtime_sync_selftest_source,
+        session_store_source,
+        session_store_runtime,
+        session_store_selftest,
+        wizard_selftest_source,
+        wizard_selftest_runtime,
     )
     for path in required:
         if not path.is_file():
@@ -193,6 +209,14 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         (
             "scripts/wuyong_route_engine.py.source",
             "wuyong-task-wizard/scripts/wuyong_route_engine.py",
+        ),
+        (
+            "wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py.source",
+            "wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py",
+        ),
+        (
+            "scripts/run_task_wizard_selftest.py.source",
+            "scripts/run_task_wizard_selftest.py",
         ),
         (
             "wuyong-task-wizard/scripts/internal_module_loader.py.source",
@@ -295,7 +319,15 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     if direct.get("task_persistence_required") is not False:
         problems.append("ordinary task unexpectedly requires persistence")
     if direct.get("runtime_artifacts") != "none":
-        problems.append("ordinary task unexpectedly creates runtime artifacts")
+        problems.append("ordinary task unexpectedly creates Managed runtime artifacts")
+    session_persistence = direct.get("wizard_session_persistence", {})
+    if (
+        session_persistence.get("required") is not True
+        or session_persistence.get("retention_count") != 3
+        or session_persistence.get("context_root") != "codex_context/wizard-sessions"
+        or session_persistence.get("artifact_root") != "codex_artifact/wizard-sessions"
+    ):
+        problems.append("ordinary task lost mandatory three-session persistence")
     if direct.get("startup_references_loaded") != 0:
         problems.append("ordinary task loads startup references")
 
@@ -314,7 +346,9 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
     if direct_parallel.get("task_persistence_required") is not False:
         problems.append("direct temporary delegation loaded persistence")
     if direct_parallel.get("runtime_artifacts") != "none":
-        problems.append("direct temporary delegation created runtime artifacts")
+        problems.append("direct temporary delegation created Managed runtime artifacts")
+    if direct_parallel.get("wizard_session_persistence") != session_persistence:
+        problems.append("direct temporary delegation changed Wizard session persistence")
 
     managed = route_engine.decide_route(
         user_text="$wuyong-workflow-runtime",

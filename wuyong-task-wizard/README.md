@@ -24,14 +24,23 @@ high_risk_policy_gate: true
 completion_authority: verification_gate
 publish_requires_explicit_authorization: true
 explicit_commit_push_execution: direct_native_git
+wizard_session_persistence: required
+wizard_session_retention: 3
 ```
 
-普通任务只加载本入口，不加载内部 Module，不创建 task id、`codex_context`、
-`codex_artifact` 或 runtime state：
+普通任务只加载本入口和未注册 Session Store，不加载内部 Module，也不创建 task id、Managed
+snapshot 或 workflow state：
 
 ```text
 理解目标 → 建立最小写入边界 → 原生执行 → 真实验证 → 简短报告
 ```
+
+每次激活都会在调用时工作目录下创建成对的
+`codex_context/wizard-sessions/<session_id>` 与
+`codex_artifact/wizard-sessions/<session_id>`。Context 只保存 bounded operational summary，
+中间产物进入本次 artifact `files/` 并由 manifest 绑定；按 `created_at + session_id` 只保留最新
+3 组。清理只作用于 marker 完整匹配的 Session Store 目录，不迁移或删除其他既有内容，也不把
+普通 session archive 冒充 Managed resume state。
 
 需要现有实现、业务语义或外部领域规则时，Wizard 可按当前 task/assignment 生成 Agent Map
 Context：从已有 Code Map、Business Map `CONTEXT.md` 与 Business Knowledge Review Pack 只读裁剪，
@@ -50,7 +59,8 @@ Verification、Scope finalization、review/test 或 `safe_commit.py`；force pus
 
 强限制：没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支。提交代码、隔离工作、并发协作、Worktree、PR 或发布流程都不能推导该授权；缺少 `branch-creation-authorized` 时必须直接 `block`，不得询问或建议创建分支。切换已有分支和只读查询不属于创建新分支。
 
-只有显式 workflow/bounded recovery/persistence、跨会话恢复，或多个需要协调的真实独立
+通用三次 session archive 本身不触发 Managed admission。只有显式 workflow/bounded recovery/
+persistence、跨会话恢复，或多个需要协调的真实独立
 work units 才准入 `wuyong-workflow-runtime` 与 Task Context。Managed Runtime 保留 CAS、lease、
 path conflict、failure fingerprint、unknown outcome reconciliation 和 artifact links。迭代、同一失败
 与无进展计数只触发 re-plan/补证据；普通本地可逆任务不会因固定次数硬停。
@@ -58,7 +68,8 @@ path conflict、failure fingerprint、unknown outcome reconciliation 和 artifac
 ## 遗留输入
 
 退役调用名由 `internal-modules/legacy-invocation-map.json` 集中归一化。它们没有独立目录、
-不会加载旧 Skill、不会创建 artifact 或第二套生命周期，也不会增加用户确认。当前文档不再推荐这些名称。
+不会加载旧 Skill、不会创建额外 artifact 或第二套生命周期，也不会增加用户确认；归一化进入
+Wizard 后仍创建一次规范 session archive。当前文档不再推荐这些名称。
 
 ## 平台与恢复
 

@@ -2,15 +2,16 @@
 
 ## Admission States
 
-- `not-required`：Direct/non-managed；成功 no-op，零持久化、零 task-context 加载。
+- `not-required`：Direct/non-managed；对本 Module 成功 no-op，零 Task Context 持久化、零 Task Context
+  加载；Wizard 的独立 bounded Session Store 不属于本 Module。
 - `control-only`：Managed 兼容/控制检查；成功 no-op，`no-runtime-artifact`。
 - `admitted`：Workflow Admission 返回 `contract-required|full-runtime`，路径边界可写，
   `task_persistence_required=true`，允许建立 project-local snapshot。
-- `blocked`：必要的 Slice、Policy、Path 或安全原语缺失；失败且零写，不得尝试降级
-  写入其他 root。`route-not-ok` 同样是失败且零写，不能转成 `not-required` 或成功 no-op。
+- `blocked`：必要的 Slice、Policy、Path 或安全原语缺失；失败且零 Task Context 写入，不得尝试降级
+  写入其他 root。`route-not-ok` 同样是失败且零 Task Context 写入，不能转成 `not-required` 或成功 no-op。
 
 内部分类名称和任务规模不能单独把状态推进到 `admitted`；所有 control-only 或 blocked
-路径都保持零写。
+路径都保持零 Task Context 写入。Wizard Session Store 的 checkpoint/finish 独立执行，不改变 admission。
 
 ## Snapshot States
 

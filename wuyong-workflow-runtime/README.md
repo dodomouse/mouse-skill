@@ -2,7 +2,9 @@
 
 当前版本：`3.0`。
 
-这是 Wizard 按需使用的 Managed Workflow 确定性运行时，不是独立任务入口。普通 Direct Execution 不加载本 runtime，不创建 task id、`codex_context`、`codex_artifact` 或 workflow state。
+这是 Wizard 按需使用的 Managed Workflow 确定性运行时，不是独立任务入口。普通 Direct Execution
+不加载本 runtime，也不创建 task id、Managed snapshot 或 workflow state；每次 Wizard 激活另由
+通用 Session Store 在 project-local roots 保存最近三组 bounded archive，该 archive 不属于本 runtime。
 
 ## 保留能力
 
@@ -48,7 +50,9 @@ python3 wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py \
   --format json
 ```
 
-`control-only`、`blocked` 和 Direct Execution 都是零持久化。只有 `contract-required|full-runtime` 可以初始化运行状态。
+`control-only`、`blocked` 和 Direct Execution 都是零 Managed-state 写入。只有
+`contract-required|full-runtime` 可以初始化本 runtime 状态；通用 Session Store 的三次 archive
+不参与 admission，也不能用于 resume。
 
 ## Runtime roots
 

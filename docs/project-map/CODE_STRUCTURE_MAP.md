@@ -10,9 +10,10 @@ flowchart TD
     U[用户 / Agent] --> W[wuyong-task-wizard]
     U -. 只读恢复别名 .-> R[wuyong-task-resume]
     R --> W
-    W --> D[Native Direct Execution]
+    W --> SS[internal-runtime/session-store]
+    SS --> D[Native Direct Execution]
     P -. 当前 user message 的动作级授权 allow .-> G[Native Git commit / push]
-    W --> M[Optional Managed Workflow]
+    SS --> M[Optional Managed Workflow]
     D --> S[internal-runtime/scope-lock]
     D -. 按 task/assignment 只读裁剪 .-> MC[internal-runtime/agent-context]
     MC --> GIR[internal-runtime/graph-ir]
@@ -91,13 +92,13 @@ flowchart TD
 | 根级 `wuyong-*/` | 7 个 public/installable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源；模型可发现性另由 capability 元数据表达 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
-| `wuyong-task-wizard/internal-runtime/` | Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；Agent Context 只读且不持久化，旧 Decision Session / Decision Gate 仍已删除，新 Decision Graph 不是生命周期 |
+| `wuyong-task-wizard/internal-runtime/` | Session Store、Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；Session Store 每次激活保存最近三组 bounded archive，Agent Context 自身仍只读，Decision Graph 不是生命周期 |
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
 | `install.*`、`platform/` | 安装 Registry 中的 7 个根级 public/installable Skill；Wizard 子安装器另行安装非 Skill 的 Archify 配套副本 | 安装实现；不按 model discovery 过滤 user-only entry；三个 Map consumer 的 copy 要求同根 Wizard Graph IR，替换使用同根 lock、staging、backup 与失败恢复事务 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
-| `codex_context/`、`codex_artifact/` | admitted Managed Workflow 的 context/artifact | 运行产物，不是源码事实源 |
+| `codex_context/`、`codex_artifact/` | 每次 Wizard 激活的最近三组 Session Store archive；admitted Managed Workflow 另存 canonical context/state/artifact | 运行产物，不是源码事实源；两种 namespace 的权限与清理合同分离 |
 | `3rd-project/` | 保存由完整性清单（manifest）固定并校验的完整第三方快照；当前为 Archify | 运行来源，不是公开 Skill 源 |
 | `external-projects/`、`upstream-audits/` | 保存外部项目采用关系、更新规则与历史记录 | 参考资料，不承载运行代码 |
 
@@ -109,13 +110,13 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.21.0 | 唯一公开任务生命周期入口；Policy/Scope/Verification 收口、显式 Git 动作直达与按能力触发协作 |
+| `wuyong-task-wizard` | 4.22.0 | 唯一公开任务生命周期入口；最近三组 bounded session archive、Policy/Scope/Verification 收口、显式 Git 动作直达与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.7.0 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
 | `wuyong-business-map` | 1.4.2 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT；Windows 自测通过窄 SafeNet 夹具适配保持完整验收矩阵 |
 | `wuyong-business-knowledge` | 1.3.1 | 只读消费 Business Map；同一模型投影 Reader 与 Reviewer/Agent 双视图，并分离进程成功与知识完整度 |
-| `wuyong-workflow-runtime` | 3.7.1 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的持久化、恢复、并发和默认宿主预算 |
+| `wuyong-workflow-runtime` | 3.7.2 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 
@@ -127,9 +128,9 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | `wuyong-diagram-designer` | 0.6；新图默认经 `run_bundled_archify.py` 由 Archify 绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
 | `wuyong-policy-enforcer` | 0.12；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
 | `wuyong-verification-gate` | 1.3；real command/oracle/local final Git diff/live Scope mapping 与绑定最终 diff 的独立复核 |
-| `wuyong-task-context` | 0.22；project-local snapshot、CAS、lease、resume 与平台安全存储 |
+| `wuyong-task-context` | 0.22.1；project-local Managed snapshot、CAS、lease、resume 与平台安全存储；通用 session archive 不是恢复源 |
 | `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
-| `wuyong-artifact-provenance` | canonical roots、安全相对路径、anchored read、运行产物清单与知识修订建议 |
+| `wuyong-artifact-provenance` | 0.1.1；Managed canonical roots、安全相对路径、anchored read、运行产物清单与知识修订建议；不把通用 session manifest 冒充 provenance |
 | `wuyong-skill-maintenance` | Registry/capability/version 与外置 Git relation |
 
 精确路由与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。Wizard 安装包内的
@@ -147,6 +148,7 @@ Skill 根目录 `.wuyong-third-party/archify` 选择经完整校验的运行来�
 
 ```text
 wuyong-task-wizard/internal-runtime/
+  session-store/
   scope-lock/
   agent-context/
   graph-ir/
@@ -156,6 +158,12 @@ wuyong-task-wizard/internal-runtime/
   execution-adapter/
   verification/
 ```
+
+`session-store/` 是每次 Wizard 激活都会调用的未注册 package：在工作目录下创建相同 `session_id`
+的 Context/Artifact pair，使用跨进程锁、原子控制文件、不可变 marker、基础 secret scan 与可恢复
+prune intent；按 `created_at+session_id` 只保留最新 3 组。它只删除自身 namespace 中 marker 完整
+匹配的 session，未知/损坏目录 fail closed；不分配 task id，不提供 Resume/CAS workflow state，
+也不删除 Managed Workflow canonical state。
 
 `agent-context/` 是 Direct Execution 可用的只读、stdout-only Map 切片 package：按当前
 task/assignment 和 token budget 从既有 Code Map、Business Map `CONTEXT.md`、Business Knowledge
@@ -215,8 +223,8 @@ capability 同步和 capability 校验分别通过三个固定 `.source` adapter
 加载该事实源，不复制构建、同步或校验逻辑。Verification Runtime 仅接受这三个 adapter 的精确只读
 参数，并拒绝旧 CLI。`validate_skills_shell_adapter.py.source` 只为 Windows 确定性发现本机 Git Bash 并把
 UTF-8 环境传给既有 validator，不把该结果表述为 Linux/macOS 原生实跑。
-`sync_wizard_routing_runtime.py.source` 只物化 Route 引擎的根级/安装包运行副本、安装包内 Module loader、
-Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归；八个映射固定且不接受调用方路径。
+`sync_wizard_routing_runtime.py.source` 只物化 Route 引擎的根级/安装包运行副本、Session Store、Wizard
+自测、安装包内 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归；十个映射固定且不接受调用方路径。
 Windows 根包装器、平台安装器与 Wizard 安装器只在任何安装写入前执行
 `--check`，维护者才可显式执行 `--write`。该同步器不处理 `run_all_checks.py`。
 `scripts/run_all_checks.py.source` 是人工维护的编排事实源，`scripts/run_all_checks.py` 是 SafeNet
@@ -272,6 +280,7 @@ capability 的机器命令直接调用该入口；入口检测当前平台并选
 ```text
 用户目标
   -> Wizard
+    -> every activation: Wizard Session Store -> newest 3 bounded context/artifact pairs
     -> Direct: workspace baseline -> native execution -> final scope drift audit -> Verification Gate
     -> Managed: trusted Wizard decision + registered Policy object -> full binding -> Workflow Runtime
        -> Task Context / Artifact Provenance / internal runtime packages
@@ -299,6 +308,19 @@ result、cache、地图和运行 artifact 不拥有完成权限；运行产物�
 本地图形产物或 Archify 绘图检查结果都不取得 mouse-skill task completion authority。
 
 ## Runtime 与平台结构
+
+每次 Wizard 激活的 bounded session archive：
+
+```text
+<WORKING_DIRECTORY>/codex_context/wizard-sessions/<session_id>/current-context.md
+<WORKING_DIRECTORY>/codex_context/wizard-sessions/<session_id>/state.json
+<WORKING_DIRECTORY>/codex_artifact/wizard-sessions/<session_id>/manifest.json
+<WORKING_DIRECTORY>/codex_artifact/wizard-sessions/<session_id>/files/
+```
+
+两侧相同 immutable marker 证明 pair 归属；成功 `start` 后仅保留最新 3 组。Context 只放 bounded
+operational summary 与 artifact links，不保存 secret、raw payload 或私有思维链。这个 archive
+不进入 Resume candidate，也没有任务完成权限。
 
 Managed Workflow 的唯一 current snapshot：
 
@@ -329,7 +351,9 @@ lease、workflow revision CAS 与 store digest CAS 都成立时写入；store up
 严格增加、`updated_at` 单调不回退和旧记录完整超集。非权威投影也可在 inactive workflow 上由显式
 `rebuild` 持 workflow state lock、重读最新 store 后安全恢复。两者作为 artifact links 绑定回 canonical workflow state。
 
-POSIX adapter 使用 anchored descriptors/flock/inode revalidation；Windows adapter 使用
+Session Store 使用 project-local 目录/reparse 检查、跨进程文件锁、同目录 atomic replace 与
+prune-intent 恢复，并对其 artifact 施加每文件/总量上限和基础 secret scan。Managed POSIX adapter
+使用 anchored descriptors/flock/inode revalidation；Windows adapter 使用
 verified-parent handles、reparse rejection、named mutex 与 handle-based replace。控制文件由
 Task Context 的 `secure_control_file.py` 安全读写；新增的有根目录约束原子写接口复用同一
 Windows handle/POSIX `dir_fd` 机制。原始运行材料只进入 `codex_artifact`，Markdown context 只保存

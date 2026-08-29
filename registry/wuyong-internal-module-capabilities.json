@@ -153,7 +153,7 @@
         "project-resume",
         "resume"
       ],
-      "version": "0.22",
+      "version": "0.22.1",
       "wizard_branches": [
         "managed-workflow",
         "project-resume",
@@ -217,7 +217,7 @@
         "explicit-knowledge-proposal",
         "explicit-correction"
       ],
-      "version": "0.1",
+      "version": "0.1.1",
       "wizard_branches": [
         "managed-artifact",
         "explicit-knowledge-proposal",

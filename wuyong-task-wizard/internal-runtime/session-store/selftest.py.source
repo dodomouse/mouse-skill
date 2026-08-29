@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Deterministic self-test for the always-on Wizard Session Store."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import importlib.machinery
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "wizard_session_store.py.source"
+TARGET = ROOT / "wizard_session_store.py"
+
+
+def load_source():
+    loader = importlib.machinery.SourceFileLoader("wizard_session_store_selftest", str(SOURCE))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise RuntimeError("cannot load Wizard Session Store source")
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def check(condition: bool, message: str, problems: list[str]) -> None:
+    if not condition:
+        problems.append(message)
+
+
+def main() -> int:
+    store = load_source()
+    problems: list[str] = []
+    cases: list[str] = []
+    base_time = datetime(2026, 8, 29, 1, 2, 3, tzinfo=timezone.utc)
+
+    with tempfile.TemporaryDirectory(prefix="wizard-session-store-") as directory:
+        working = Path(directory).resolve()
+        foreign_context = working / "codex_context" / "foreign-layout"
+        foreign_artifact = working / "codex_artifact" / "foreign-layout"
+        foreign_context.mkdir(parents=True)
+        foreign_artifact.mkdir(parents=True)
+        (foreign_context / "keep.txt").write_text("keep\n", encoding="utf-8")
+        (foreign_artifact / "keep.txt").write_text("keep\n", encoding="utf-8")
+
+        sessions: list[dict] = []
+        for index in range(4):
+            sessions.append(
+                store.start_session(
+                    working,
+                    f"bounded task context {index}",
+                    _now=base_time + timedelta(seconds=index),
+                    _nonce=f"{index + 1:012x}",
+                )
+            )
+        first = sessions[0]["session_id"]
+        retained = [item["session_id"] for item in sessions[1:]]
+        context_sessions = working / "codex_context" / "wizard-sessions"
+        artifact_sessions = working / "codex_artifact" / "wizard-sessions"
+        check(not (context_sessions / first).exists(), "oldest context session was not pruned", problems)
+        check(not (artifact_sessions / first).exists(), "oldest artifact session was not pruned", problems)
+        check(sessions[-1]["pruned_session_ids"] == [first], "prune result did not name oldest session", problems)
+        check(
+            all((context_sessions / item).is_dir() and (artifact_sessions / item).is_dir() for item in retained),
+            "retained sessions are not paired",
+            problems,
+        )
+        check((foreign_context / "keep.txt").is_file(), "foreign context was deleted", problems)
+        check((foreign_artifact / "keep.txt").is_file(), "foreign artifact was deleted", problems)
+        cases.append("paired-retention-and-foreign-preservation")
+
+        current = sessions[-1]
+        artifact_file = Path(current["artifact_files_directory"]) / "verification.log"
+        artifact_file.write_text("targeted verification passed\n", encoding="utf-8")
+        checkpoint = store.checkpoint_session(
+            working,
+            current["session_id"],
+            "implementation complete; targeted verification passed",
+            _now=base_time + timedelta(minutes=1),
+        )
+        manifest = json.loads(Path(checkpoint["artifact_manifest"]).read_text(encoding="utf-8"))
+        context = Path(checkpoint["context_file"]).read_text(encoding="utf-8")
+        check(manifest["artifact_count"] == 1, "artifact manifest did not capture one file", problems)
+        check("verification.log" in context, "context did not link captured artifact", problems)
+        finished = store.checkpoint_session(
+            working,
+            current["session_id"],
+            "task complete and verified",
+            final_status="pass",
+            _now=base_time + timedelta(minutes=2),
+        )
+        check(finished["status"] == "finished", "finish did not close the session", problems)
+        listed = store.list_sessions(working)
+        row = next(item for item in listed["sessions"] if item["session_id"] == current["session_id"])
+        check(row["lifecycle_status"] == "closed" and row["final_status"] == "pass", "closed state was not listed", problems)
+        cases.append("checkpoint-manifest-and-finish")
+
+        context_path = Path(current["context_file"])
+        original_context = context_path.read_bytes()
+        context_path.write_bytes(original_context + b"tampered\n")
+        try:
+            store.list_sessions(working)
+            problems.append("context/state digest mismatch was accepted")
+        except store.SessionStoreError:
+            pass
+        context_path.write_bytes(original_context)
+        check(store.list_sessions(working)["session_count"] == 3, "repaired context did not validate", problems)
+        cases.append("cross-file-integrity-fail-closed")
+
+        try:
+            store.start_session(
+                working,
+                "api_key=should-not-be-persisted",
+                _now=base_time + timedelta(minutes=3),
+                _nonce="000000000099",
+            )
+            problems.append("secret-like context was accepted")
+        except store.SessionStoreError:
+            pass
+        secret_file = Path(sessions[1]["artifact_files_directory"]) / "secret.log"
+        secret_file.write_text("Bearer should-not-be-persisted\n", encoding="utf-8")
+        try:
+            store.checkpoint_session(working, sessions[1]["session_id"], "safe summary")
+            problems.append("secret-like artifact was accepted")
+        except store.SessionStoreError:
+            pass
+        secret_file.unlink()
+        cases.append("secret-boundary")
+
+        corrupt_id = "20260829T020304000000Z-0000000000aa"
+        corrupt_context = context_sessions / corrupt_id
+        corrupt_artifact = artifact_sessions / corrupt_id
+        corrupt_context.mkdir()
+        corrupt_artifact.mkdir()
+        (corrupt_context / ".wuyong-session.json").write_text("{}\n", encoding="utf-8")
+        (corrupt_artifact / ".wuyong-session.json").write_text("{}\n", encoding="utf-8")
+        try:
+            store.start_session(
+                working,
+                "another safe summary",
+                _now=base_time + timedelta(minutes=4),
+                _nonce="0000000000bb",
+            )
+            problems.append("ambiguous owned-looking directories did not fail closed")
+        except store.SessionStoreError:
+            pass
+        check(corrupt_context.is_dir() and corrupt_artifact.is_dir(), "corrupt directories were guessed and deleted", problems)
+        cases.append("corrupt-marker-fail-closed")
+
+    check(SOURCE.read_bytes() == TARGET.read_bytes(), "source/runtime projection differs", problems)
+    cases.append("source-projection-parity")
+
+    result = {
+        "status": "PASS" if not problems else "FAIL",
+        "cases": cases,
+        "problems": problems,
+        "retention_limit": store.RETENTION_LIMIT,
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

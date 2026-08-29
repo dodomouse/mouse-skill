@@ -4,7 +4,9 @@
 
 - Raw evidence is written only below the admitted project-local `ARTIFACT_ROOT`.
 - Markdown context contains only bounded summaries, manifests, handoff data and links.
-- Direct Execution creates neither root and does not load this module.
+- Direct Execution does not load this module or create Managed provenance. The separate Wizard Session
+  Store may create both roots for its newest-three bounded archive, but that manifest is not this module's
+  claim/provenance contract and has no completion or resume authority.
 - Trace declares canonical absolute `repository_root`,
   `CONTEXT_ROOT=<repository_root>/codex_context`, and
   `ARTIFACT_ROOT=<repository_root>/codex_artifact`.

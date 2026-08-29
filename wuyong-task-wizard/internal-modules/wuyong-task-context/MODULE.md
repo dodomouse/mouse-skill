@@ -17,8 +17,9 @@ description: Managed Workflow admission 后按需启用的 project-local 安全�
 - `task_persistence_required=true`；
 - Path/Policy Gate 已允许 project-local runtime roots。
 
-Direct Execution、`control-only` 和未通过 admission 的请求不加载本模块，不分配 task id，
-也不创建 `codex_context` 或 `codex_artifact`。`blocked` 与 `route-not-ok` 必须失败且零写。
+Direct Execution、`control-only` 和未通过 admission 的请求不加载本模块，不分配 task id，也不创建
+Managed snapshot/workflow state。Wizard Session Store 可独立创建 roots 和最近三组 bounded archive，
+但不能调用本模块或充当 resume source。`blocked` 与 `route-not-ok` 必须保持本模块零写。
 
 ## Canonical 状态
 

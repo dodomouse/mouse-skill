@@ -41,7 +41,7 @@ $wuyong-task-resume [<task_id>]
 | `wuyong-architecture` | `USER_ENTRY+MODEL_DISCOVERABLE` | 统一治理领域、上下文、模块、依赖、架构评审、文档、ADR 和渐进重构的 Architecture Intelligence cluster |
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理业务定义、外部资料采用、前端控件业务语义、手册与测试关系、点击路径、领域模型、知识图谱和验证缺口 |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料 |
-| `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local workflow persistence, bounded recovery, path conflict, evidence and resume support. The model supplies work units; the runtime validates and persists them. |
+| `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state. |
 
 注册内部 Module 共 8 个，全部为 `INTERNAL_ONLY`：
 
@@ -63,9 +63,16 @@ Architecture、Code Map、Business Map 与 Business Knowledge 保持用户可直
 
 Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python3 scripts/context_governance.py --format json` 可分别得到每个 Skill 的 catalog-resident、activation、conditional-reference、active-total、比较 token、accepted-baseline delta 与 historical milestone delta；生成 Registry 保存兼容投影。Token estimate 只用于比较，不是真实 tokenizer oracle。
 
-Direct Execution 保持零持久化；写任务记录真实 Git baseline，最终由 actual Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的 branch 规则只在 Wizard 指针命中后加载。
+每次 Wizard 激活都会在调用时工作目录下保存一组 bounded context 与中间产物 manifest，并只保留
+`codex_context/wizard-sessions`、`codex_artifact/wizard-sessions` 中 marker 完整的最新 3 组。
+Direct Execution 仍不创建 task id、Managed snapshot 或 workflow state；写任务记录真实 Git baseline，
+最终由 actual Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的
+branch 规则只在 Wizard 指针命中后加载。
 
-需要持久决策轨迹的 admitted Managed Workflow 可按需使用未注册的 `internal-runtime/decision-graph`：它只保存不可变 Decision、规范引用与因果关系，并生成可重建投影；不加入普通启动上下文，不改变 Direct Execution 的零持久化合同，也不接管 Workflow、Business Map、Artifact、Policy 或 Verification 的权威数据。
+需要持久决策轨迹的 admitted Managed Workflow 可按需使用未注册的 `internal-runtime/decision-graph`：
+它只保存不可变 Decision、规范引用与因果关系，并生成可重建投影；不加入普通启动上下文，通用
+Session Store 也不触发 Decision Graph 或 Managed admission。它不接管 Workflow、Business Map、
+Artifact、Policy 或 Verification 的权威数据。
 
 ## Windows 与 POSIX 恢复
 

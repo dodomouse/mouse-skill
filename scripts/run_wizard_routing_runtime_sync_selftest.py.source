@@ -25,6 +25,14 @@ EXPECTED_PROJECTIONS = (
         "wuyong-task-wizard/scripts/wuyong_route_engine.py",
     ),
     (
+        "wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py.source",
+        "wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py",
+    ),
+    (
+        "scripts/run_task_wizard_selftest.py.source",
+        "scripts/run_task_wizard_selftest.py",
+    ),
+    (
         "wuyong-task-wizard/scripts/internal_module_loader.py.source",
         "wuyong-task-wizard/scripts/internal_module_loader.py",
     ),
@@ -68,6 +76,8 @@ def stable_json(value: Any) -> str:
 def write_fixture(root: Path, *, synchronized: bool = False) -> None:
     contents = {
         "scripts/wuyong_route_engine.py.source": "VALUE = 'route-current'\n",
+        "wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py.source": "VALUE = 'session-store-current'\n",
+        "scripts/run_task_wizard_selftest.py.source": "VALUE = 'wizard-selftest-current'\n",
         "wuyong-task-wizard/scripts/internal_module_loader.py.source": "VALUE = 'loader-current'\n",
         "scripts/parallelism_activation_selftest.py.source": "VALUE = 'activation-current'\n",
         "wuyong-task-wizard/scripts/install_archify_companion.py.source": "VALUE = 'installer-current'\n",

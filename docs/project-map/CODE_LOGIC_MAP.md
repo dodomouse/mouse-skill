@@ -7,7 +7,8 @@
 ```mermaid
 flowchart LR
     R[用户请求] --> I[Instruction Analysis]
-    I --> K[Risk Classification]
+    I --> SS[Start paired Wizard Session Store]
+    SS --> K[Risk Classification]
     K --> A[Authorization Boundary]
     A --> S[Record Git workspace baseline]
     S --> D{Managed runtime needed?}
@@ -16,16 +17,17 @@ flowchart LR
     X --> T[Single agent or temporary host delegation]
     N --> T
     D -->|yes| M[Workflow Admission]
-    M -->|control-only| Z[zero-persistence no-op]
-    M -->|blocked| B[blocked + zero write]
+    M -->|control-only| Z[zero Managed-state no-op]
+    M -->|blocked| B[blocked + zero Managed-state write]
     M -->|admitted| W[Workflow Runtime]
     W --> C[Task Context]
     W --> P[Artifact Provenance]
     T --> V[Verification Gate]
     W --> V
-    Z --> F[Final Reporting]
-    B --> F
-    V --> F
+    Z --> SF[Finish Wizard session]
+    B --> SF
+    V --> SF
+    SF --> F[Final Reporting]
 ```
 
 Wizard 只承担 Instruction Analysis、Risk Classification、Authorization Boundary、Optional
@@ -41,13 +43,20 @@ Instruction Analysis 的方案讨论以事实核验为先：用户判断只作�
 默认路径：
 
 ```text
-理解目标 -> 记录 workspace baseline -> 可选只读 Map Context -> 原生执行必要的项目内修改 -> 最终 Diff 分类 -> 真实验证 -> 简短报告
+理解目标 -> start session pair -> 记录 workspace baseline -> 可选只读 Map Context -> 原生执行必要修改/重要边界 checkpoint -> 最终 Diff 分类 -> 真实验证 -> finish session -> 简短报告
 ```
 
-不创建 task id、`codex_context`、`codex_artifact`、runtime ledger、worktree 或完整计划；不加载
-Workflow Runtime、Task Context、Habit、Correction 或 Knowledge Module。普通 direct route
-的启动 references、runtime modules 和 runtime artifacts 均为 0。Scope 只在开始记录 baseline、
-在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
+每次激活都在工作目录创建
+`codex_context/wizard-sessions/<session_id>` 与
+`codex_artifact/wizard-sessions/<session_id>` pair，保存 bounded operational summary、artifact files
+及其 manifest。Store 按 immutable `created_at+session_id` 只保留最新 3 组，且只删除 marker 完整匹配
+的自身目录；不明、损坏、旧布局或 Managed canonical state 不猜测删除。创建/checkpoint/prune/finish
+失败即 blocked，Context 禁止 secret、raw payload 和私有思维链。
+
+Direct 不创建 task id、Managed snapshot、runtime ledger、worktree 或完整计划；不加载 Workflow
+Runtime、Task Context、Habit、Correction 或 Knowledge Module。普通 direct route 的启动 references
+与 routed modules 仍为 0，只有未注册 Session Store 产生 bounded archive。Scope 只在开始记录
+baseline、在结束审计 actual diff；它不侵入普通编码循环。验证按变更风险选择 targeted 或 full。
 Agent Map Context 不加载完整 Skill 或 Map：route engine 只产生 task-scoped read-only plan，当前由
 Wizard/Host 显式调用 runtime 并消费 stdout，不虚报隐式自动 consumer。runtime 按主 Agent/helper 自己的
 selector 从已有 projection 裁剪 stdout；canonical source adapter 仅对 Code Map 按 touched file、symbol/module、route、
@@ -79,8 +88,8 @@ helper 与 nested spawn 共用剩余 4 个 slots。Route/activation 每次请求
 Workflow Runtime 在 CAS 锁内把 `ready|dispatched|reattached|partial|unknown_outcome|stale` 计作 reservation，
 最多补足 4 个 workers。Host 在真实 spawn 前仍需原子执行 task-tree 总上限，单批 clamp 不能替代该检查。
 
-Final Reporting 在 Implementation、Verification、Knowledge Accumulation、Final Scope Audit 以及已授权的
-commit/push 全部结束后才读取 Host OS local clock。所有最终状态与 readonly 任务都以
+Final Reporting 在 Implementation、Verification、Knowledge Accumulation、Final Scope Audit、已授权的
+commit/push 以及 Session Store `finish` 全部结束后才读取 Host OS local clock。所有最终状态与 readonly 任务都以
 `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见最后一行；读取失败如实输出 `unavailable`，
 不改变产品任务 Verification 状态，且该行之后不得再输出内容。
 
@@ -118,8 +127,8 @@ commit/push 全部结束后才读取 Host OS local clock。所有最终状态与
 内容被篡改、软件包身份或版本不兼容、命令入口逃逸、进程非零退出或返回无效结果都必须明确失败，
 不得通过本地渲染路径掩盖已经开始的 Archify 执行失败。图形检查成功只证明所选路径的图形产物满足
 相应合同；图中的业务或代码事实、任务范围与整体完成状态仍由 Mouse Skill Verification Gate 判定。
-Direct Execution 不因此创建 `codex_context` 或 `codex_artifact`；admitted Managed Workflow 才可由
-现有 Workflow Runtime 保存运行产物。Diagram Module 不拥有 task state 或 PASS 权限。
+图形 route 复用当前 Wizard session 的 artifact 目录，不额外创建 session；admitted Managed Workflow
+才可另由现有 Workflow Runtime 保存 canonical 运行产物。Diagram Module 不拥有 task state 或 PASS 权限。
 
 ## Scope drift detector
 
@@ -221,9 +230,10 @@ closeout 或 publish。
 
 ## Managed Workflow Admission
 
+最近三次通用 Wizard Session Store 不提供恢复、lease 或 ownership，因此不是 admission 信号。
 只在用户显式要求 workflow/recovery/persistence、需要跨会话恢复、长期正式 work-unit ownership、
 复杂 recovery 或多个持续写入 work units 的持久协调时 admission。普通 temporary host delegation
-保持 Direct、零持久化。Managed 执行先由 `register_trusted_recovery_admission()` 复算 canonical Wizard
+保持 Direct、零 Managed-state 写入。Managed 执行先由 `register_trusted_recovery_admission()` 复算 canonical Wizard
 workflow decision，并用同进程 Policy `AuthorizationContext` 取得 allow；一次性注册绑定同一组
 decision/intent/contract 对象及摘要。只有消费该注册后，runtime 才自采真实 UTC、物化有限的
 `host_safety_default + pause_replan`，并建立覆盖 admission、Policy、范围、执行命令及摘要、验证、完成条件、
@@ -232,7 +242,7 @@ decision/intent/contract 对象及摘要。只有消费该注册后，runtime �
 当前没有把真实用户显式预算授权绑定到 `user_explicit + hard_stop` 的 Host adapter；该 schema 分支尚不可达，
 现有默认预算耗尽只得到 `replan_required`。预算耗尽不能伪装成 pass。
 
-`control-only` 是成功零写；`blocked|route-not-ok` 是失败零写。只有
+`control-only` 是成功零 Managed-state 写；`blocked|route-not-ok` 是失败零 Managed-state 写。只有
 `contract-required|full-runtime` 且 `task_persistence_required=true` 时初始化项目级状态。
 
 Workflow Runtime 只管理 persistence、bounded recovery、host-agent adapter、path conflict、
@@ -316,6 +326,9 @@ canonical snapshot/resume links 由 Task Context 持有，运行产物完整性�
 context index、state machine 或 dedicated runner。
 
 ## Artifact 与 Knowledge
+
+通用 Session Store 在每次激活中维护 bounded summary、artifact files 与基础 SHA-256/secret-scan
+manifest；它不生成 claim-evidence、knowledge proposal、resume state 或完成权限。
 
 运行产物管理在 admitted Managed Workflow 或显式 material proposal 时启用：
 
@@ -509,8 +522,9 @@ classification 覆盖它们。需要 `invocation.user_entry=true` 的集合直�
 `DIRECT_ACTIVATION_ALLOWED`（由 `DISCOVERABLE_CONTRACTS` 唯一派生）；因此 Architecture 与 Workflow
 Runtime 若把显式用户入口误标为 false，会在 capability 校验时被阻断。`context_governance.py` 分别计算 catalog-resident、activation、conditional 和
 active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。Wizard 入口
-压缩后当前 active-total 增量为 249 字节，低于 369 字节阈值，Registry 的 context governance 状态为
-`PASS`。Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、
+新增通用 Session Store 后，以 `wizard-session-store-v1` 显式接纳当前 Skill 成本；Wizard 与 Workflow
+Runtime 相对该基线的 active-total 增量均为 0，Registry 的 context governance 状态为 `PASS`。
+Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、
 environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由静态审计。Candidate
 不自动删除，authorization/path/state invariant 受负向 fixture 保护。
 
