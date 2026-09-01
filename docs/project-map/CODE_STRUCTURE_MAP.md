@@ -110,7 +110,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.22.0 | 唯一公开任务生命周期入口；最近三组 bounded session archive、Policy/Scope/Verification 收口、显式 Git 动作直达与按能力触发协作 |
+| `wuyong-task-wizard` | 4.23.0 | 唯一公开任务生命周期入口；最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口、显式 Git 动作直达与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.7.0 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
@@ -127,7 +127,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
 | `wuyong-diagram-designer` | 0.6；新图默认经 `run_bundled_archify.py` 由 Archify 绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
 | `wuyong-policy-enforcer` | 0.12；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
-| `wuyong-verification-gate` | 1.3；real command/oracle/local final Git diff/live Scope mapping 与绑定最终 diff 的独立复核 |
+| `wuyong-verification-gate` | 1.3；real command/oracle、mode-bound local final workspace diff、live Scope mapping 与绑定最终 diff 的独立复核 |
 | `wuyong-task-context` | 0.22.1；project-local Managed snapshot、CAS、lease、resume 与平台安全存储；通用 session archive 不是恢复源 |
 | `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
 | `wuyong-artifact-provenance` | 0.1.1；Managed canonical roots、安全相对路径、anchored read、运行产物清单与知识修订建议；不把通用 session manifest 冒充 provenance |
@@ -201,12 +201,13 @@ committed canonical snapshot 重建的 projection。公开 Skill 保持 7 个，
 `foundation/` 1.4 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
 `scope-lock/{scope_guard.py,git_scope.py}` 是 Scope 的 canonical owner；`foundation/assets/runtime/`
 中的同名文件是逐字部署镜像，由 `scripts/sync_scope_guard_runtime.py --check` 校验 SHA parity。
-它记录任务开始时的真实 Git workspace baseline，并在最终从 actual diff 检查 repository boundary、
-`no_touch` 和 unrelated change；不提供 path/expansion/Dirty waiver 的写前审批 API。
-Scope hot path 以 request-local `WorkspaceObservation` 批量采集 Git 事实；后续分类和 Verification
-reclassification 复用同一 observation。current v5 Session 使用无 legacy migration 的 fast load，
+它记录任务开始时的真实 workspace baseline：Git worktree 使用 HEAD/branch/status evidence，普通目录
+使用递归 content/mode/symlink/directory evidence；最终从同模式 actual diff 检查 workspace boundary、
+`no_touch` 和 unrelated change，不提供 path/expansion/Dirty waiver 的写前审批 API。
+Scope hot path 以 request-local `WorkspaceObservation` 批量采集 Git 或 filesystem 事实；后续分类和
+Verification reclassification 复用同一 observation。current v5 Session 使用无 legacy migration 的 fast load，
 active write 只查询 repository identity 对应的 live index。profile hook 默认关闭，仅测试时记录
-Git subprocess、扫描、SHA 和阶段耗时。
+Git subprocess、filesystem walk、扫描、SHA 和阶段耗时。
 `execution-adapter/` 只保留白名单、无 shell 拼接、timeout、截断标记、artifact 捕获、process
 identity、unknown outcome 与 redaction。它们不得出现在用户菜单或 ordinary direct route。
 当前 execution adapter 版本为 0.2；它只接受与 task、请求、能力、目标范围和当前 Policy 决策绑定的

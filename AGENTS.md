@@ -80,10 +80,11 @@ agent 数原子扣减 slot；nested spawn、verification 再 fan-out 和 Managed
 Host unavailable 时，除用户明确要求真实并行等硬性条件外，普通任务继续由单 Agent 执行。
 
 写任务在执行开始时通过
-`wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py create-session` 从真实 Git
-状态记录 HEAD、分支、任务前 Dirty File、baseline file states、预期写路径提示与 `no_touch`。
-任务开始时的真实工作树是 authoritative workspace；Dirty 状态本身不阻断，必要支持文件无需
-逐文件或扩围授权 API。最终 Scope Audit 以真实 Git actual diff 为事实源，
+`wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py create-session` 从真实 workspace
+建立基线：Git worktree 记录 HEAD、分支、任务前 Dirty File 与 Git file states；普通目录记录递归
+content/mode/symlink/directory states。两种模式都保存预期写路径提示与 `no_touch`。任务开始时的
+真实工作区是 authoritative workspace；Dirty 状态本身不阻断，必要支持文件无需逐文件或扩围授权
+API。最终 Scope Audit 以对应模式复算的 actual diff 为事实源，
 自动区分 requested change、required support、test/verification support、generated/tool output 和
 unrelated change。只有仓库外、明确 `no_touch`、用户 readonly/freeze 或无法映射到目标的无关
 变更才阻断。Scope Lock 的 schema/README 是范围规则唯一事实源。
@@ -140,7 +141,8 @@ warning。文档、配置、图形、小型重命名等不因缺少 source/test 
 验收时才把它设为硬完成条件。Verification Gate 的 canonical schema 和实现位于
 `internal-modules/wuyong-verification-gate/`。
 
-有 Diff 时，最终从真实 Git 状态计算 `actual_changed_files`。调用方 claim mismatch 只作诊断；
+有 Diff 时，最终从真实 workspace 状态（Git 或递归 filesystem snapshot）计算
+`actual_changed_files`。调用方 claim mismatch 只作诊断；
 验证过程生成 snapshot、codegen、lock、formatter 或 golden file 时重新分类 Diff、纳入合法变更并
 重跑受影响验证，不能仅因前后 hash 不同失败。`no_touch`、仓库越界、真实无关修改和无法解释的
 高风险变化仍阻断。计划、cache、worker 报告或 checklist 不是完成证据。

@@ -32,7 +32,7 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 
 | ID | 能力 | 用户价值 | 关键边界 |
 | --- | --- | --- | --- |
-| `I01` | Scope drift detector | 轻量 workspace observation、no-touch、repository boundary 与 final actual diff | Dirty/expected paths 不是写入 ACL；clean tracked 不全量 hash；volatile ignored 不深扫；只阻断真实越界、no-touch 与 unrelated change |
+| `I01` | Scope drift detector | Git worktree 与普通目录双模式 workspace observation、no-touch、workspace boundary 与 final actual diff | Dirty/expected paths 不是写入 ACL；Git clean tracked 不全量 hash；普通目录递归记录实际 entry，VCS/runtime metadata 按确定性边界处理；只阻断真实越界、no-touch 与 unrelated change |
 | `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | 高风险 Router 只返回待决策；force push/PR/secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断 |
 | `I03` | Verification Gate | 可证明的 real command/oracle/local final diff/live Scope/risk-related completion | 唯一完成权限；mandatory review 的 requirement provenance 与 reviewer identity provenance 是两层条件；caller bool/Route JSON 不具用户意图权威，当前缺少绑定 current task instruction/requirement 的 Host attestation 与原生身份凭据，因此该链为 partial/unverified；未来必须绑定 instruction 摘要、requirement/policy、repository、task、Scope 并由 Verification 消费，同时证明独立身份与最终 diff；recommended 可回退，缓存 Scope 行只作诊断 |
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
@@ -106,15 +106,17 @@ system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH
 
 ### 高风险写入
 
-Scope 记录任务前 Dirty/base states 以区分既有修改与本任务变化，但 Dirty 状态本身无阻断权；
+Scope 自动绑定 `git|filesystem` workspace mode。Git 模式记录任务前 Dirty/base states 以区分既有修改
+与本任务变化；普通目录和 unborn Git worktree 记录递归 content/type/mode baseline。Dirty 状态本身无阻断权；
 expected paths/roots 是初始 hint，必要 supporting/test/generated files 可直接修改；只有 exact
 expected path 自动映射 requested change，root 后代仍需确定性 test/generated 分类或执行后的
-supporting rationale。final audit 以 actual diff 分类并保留 `no_touch`、repository boundary、
+supporting rationale。final audit 以 actual diff 分类并保留 `no_touch`、workspace boundary、
 rename/ignored/volatile 诊断。完整性有效的旧 Scope Session 会自动归一到 v5；缺失 branch 时只有
 HEAD 未漂移且 live branch 精确匹配才绑定，不要求用户重复确认，也不会把不确定 drift 写成成功。
-无尾斜杠 `no_touch` 仍递归保护目录；Git stat-only 噪声不会冒充 actual diff；Managed Workflow
+无尾斜杠 `no_touch` 仍递归保护目录；Git stat-only 噪声不会冒充 actual diff；filesystem 空目录、
+目录权限和 symlink retarget 同样可检测；Managed Workflow
 的 ignored context/artifact 由独立完整性合同管理，不污染普通源码 Scope。
-同一 audit phase 的 Git fact 只采集一次；current Session 不进入 legacy migration，verification
+同一 audit phase 的 mode-bound workspace observation 只采集一次；current Session 不进入 legacy migration，verification
 generated diff 的 reclassification 复用同一 canonical observation。volatile ignored tree 只做 Git
 路径裁剪，显式 hard-boundary ignored content 仍计算内容 fingerprint，不能从优化中逃逸。
 旧 Session 若没有显式 hard-boundary 内容指纹，不会用 mtime 猜测为安全；真实用户 `no_touch`
@@ -258,7 +260,7 @@ Skill，也不进入 Mouse Skill 路由。
 
 | 对象 | 所有者 | 说明 |
 | --- | --- | --- |
-| Scope Session | Scope drift detector | branch/HEAD、baseline file states、preexisting dirty、actual task diff、no-touch |
+| Scope Session | Scope drift detector | workspace mode、Git branch/HEAD 或 filesystem baseline states、preexisting dirty、actual task diff、no-touch |
 | Wizard Session Archive | Wizard Session Store | 每次激活的 bounded context/artifact pair、marker、manifest、checkpoint/final 状态与 newest-three retention；无恢复或完成权限 |
 | Policy Decision | Policy Enforcer | action taxonomy 与确定性三态结果 |
 | Verification Result | Verification Gate | command、oracle、output、acceptance 与 scope 的任务验收结果 |
@@ -283,7 +285,7 @@ Skill，也不进入 Mouse Skill 路由。
 状态只能是 `pass|partial|blocked|unverified|waived_by_user`；waiver、worker 报告、缓存、计划或
 无 oracle 的任意命令不能冒充 pass；项目标准 test/lint/typecheck/build 的 exit code 合同本身是合法 oracle。
 
-安全能力不可因模型增强删除：workspace baseline、no-touch、repository boundary、credential/production/
+安全能力不可因模型增强删除：workspace baseline、no-touch、workspace boundary、credential/production/
 irreversible/publish 边界、CAS、lease、failure fingerprint、unknown outcome、artifact
 integrity 均必须由确定性实现或外部 adapter 支撑。
 

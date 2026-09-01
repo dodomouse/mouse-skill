@@ -65,8 +65,9 @@ Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python
 
 每次 Wizard 激活都会在调用时工作目录下保存一组 bounded context 与中间产物 manifest，并只保留
 `codex_context/wizard-sessions`、`codex_artifact/wizard-sessions` 中 marker 完整的最新 3 组。
-Direct Execution 仍不创建 task id、Managed snapshot 或 workflow state；写任务记录真实 Git baseline，
-最终由 actual Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的
+Direct Execution 仍不创建 task id、Managed snapshot 或 workflow state；写任务记录真实 workspace
+baseline（Git worktree 使用 Git evidence，普通目录使用递归 filesystem evidence），最终由 actual
+Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的
 branch 规则只在 Wizard 指针命中后加载。
 
 需要持久决策轨迹的 admitted Managed Workflow 可按需使用未注册的 `internal-runtime/decision-graph`：

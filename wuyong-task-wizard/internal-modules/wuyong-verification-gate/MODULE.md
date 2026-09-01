@@ -53,7 +53,7 @@ Verification Gate 拥有 Managed Workflow 验证结果收据的字段合同、�
 
 独立 review 使用普通结构化 evidence（status、review_mode、最终 task diff、findings、risk note）。建议性 review 缺失时回退到 self review 与 targeted verification；只有真实 Host 任务指令中的要求完成可信 requirement 绑定后，才要求最终 Diff 上的 fresh independent evidence。当前该绑定不存在，mandatory 链保持 partial/unverified。
 
-普通低风险任务不启动独立 reviewer，也不增加持久化层。`run-and-evaluate` 直接依据真实命令和最终 Git 状态判定；route projection 缺失不影响 PASS。
+普通低风险任务不启动独立 reviewer，也不增加持久化层。`run-and-evaluate` 直接依据真实命令和 Scope Session 绑定模式的最终 workspace actual diff 判定；route projection 缺失不影响 PASS。
 
 ## 自检
 

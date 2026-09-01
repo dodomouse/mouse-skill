@@ -38,10 +38,10 @@ proof that arbitrary repository code has no side effects.
 
 Without `--evidence-root` it uses and cleans a system temporary directory after the same-process Gate decision. Persistent evidence requires both `--artifact-root <ARTIFACT_ROOT>` and an `--evidence-root` located inside that root. Both must resolve under `<repository_root>/codex_artifact`; the contract cannot authorize an external evidence location. Command timeout is finite and capped at 3600 seconds.
 
-`foundationctl.py` delegates non-verification commands to `foundationctl_core.py`. Verification implementation and Git scope facts are colocated in `verification_runtime.py`, `verification_gate_runtime.py`, `verification_gate_core.py`, `scope_guard.py`, `git_scope.py`, and `trusted_command_runner.py`; no source-repository-relative import is allowed after deployment. Verification audits the Scope Session before commands and rereads Git afterward. The final Git diff is authoritative: legitimate formatter, generator, lock-file, or snapshot changes are reclassified into the final scope and reported instead of failing merely because the pre/post diff hash changed. Read-only verification remains compatible when no Changed Files and no task diff fingerprint exist.
+`foundationctl.py` delegates non-verification commands to `foundationctl_core.py`. Verification implementation and workspace scope facts are colocated in `verification_runtime.py`, `verification_gate_runtime.py`, `verification_gate_core.py`, `scope_guard.py`, `git_scope.py`, and `trusted_command_runner.py`; no source-repository-relative import is allowed after deployment. Verification audits the Scope Session before commands and rereads the bound workspace afterward. The final Git or filesystem diff is authoritative: legitimate formatter, generator, lock-file, or snapshot changes are reclassified into the final scope and reported instead of failing merely because the pre/post diff hash changed. Read-only verification remains compatible when no Changed Files and no task diff fingerprint exist.
 
 Scope 边界补充：任务开始时的真实工作树是 authoritative baseline。Dirty File 只记录为
 `preexisting_dirty_files` 和 baseline state，用于区分任务前修改、保护其不被 reset/restore
 以及最终报告；它没有 waiver、receipt 或人工授权权力。`expected_write_paths` 与
-`expected_write_roots` 只是初始预期，最终由真实 Git diff、任务因果映射、仓库边界和
+`expected_write_roots` 只是初始预期，最终由真实 Git 或 filesystem diff、任务因果映射、工作区边界和
 `no_touch` 决定范围是否合理。

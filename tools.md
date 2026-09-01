@@ -8,7 +8,8 @@
 - Policy：`wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/scripts/policy_engine.py`
 - Verification：`wuyong-task-wizard/internal-modules/wuyong-verification-gate/scripts/`
 
-Scope Lock 从真实 Git 工作区记录任务基线，并在结束时以 actual diff 检测仓库边界、明确
+Scope Lock 从真实工作区记录任务基线：Git worktree 使用 Git-native evidence，普通目录使用
+递归 filesystem evidence；结束时以 Session 绑定模式的 actual diff 检测工作区边界、明确
 `no_touch` 与无关修改；Dirty 状态和初始 expected paths 不拥有写入审批权。Policy 返回
 `allow|block|needs_user_decision`，普通本地可逆工程动作默认 `allow`；Verification 记录真实命令、
 oracle、输出完整性、风险相关 mapping 和最终 scope compliance。

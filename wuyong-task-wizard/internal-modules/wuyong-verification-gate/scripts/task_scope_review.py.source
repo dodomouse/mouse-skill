@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Review the final Git diff against the task goal and true scope boundaries.
 
-This helper is deliberately post-execution.  The actual Git diff is authoritative;
+This helper is deliberately post-execution.  The mode-bound workspace diff is authoritative;
 initial file guesses, caller claims, file counts, and pre-write mapping are diagnostic
 inputs only.  Completion is blocked only for a repository-boundary/no-touch breach or
 an actual change that cannot be related to the requested work.
@@ -318,7 +318,7 @@ def review_task_scope(
         diagnostics.append(
             {
                 "code": "caller_changed_file_claim_mismatch",
-                "message": "Caller claim differs from Git; actual Git diff was used.",
+                "message": "Caller claim differs from workspace evidence; actual workspace diff was used.",
                 "claimed_changed_files": caller_claim,
                 "actual_changed_files": actual_files,
             }

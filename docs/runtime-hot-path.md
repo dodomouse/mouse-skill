@@ -7,7 +7,7 @@
 
 ```text
 Scope create-session
-  -> one Git workspace observation
+  -> one mode-bound workspace observation
   -> optional bounded read-only Agent Map Context
   -> native work
   -> one final workspace observation
@@ -16,10 +16,11 @@ Scope create-session
   -> final report
 ```
 
-`WorkspaceObservation` 是一个一致性时间点的 Git/文件事实；分类、映射和诊断是消费该对象的纯
+`WorkspaceObservation` 是一个一致性时间点、与 Scope Session 模式绑定的 Git/filesystem 事实；
+分类、映射和诊断是消费该对象的纯
 计算。当前路径恰好在 create 和 final 各采集一次；reclassification 复用 final observation，不在
-中间 helper 重采样。Clean tracked file 的 baseline 是 Git HEAD，不在任务开始时全量
-内容 hash。`no_touch`、repository escape、readonly/freeze 和 unrelated change 仍 fail closed。
+中间 helper 重采样。Git 模式中 clean tracked file 的 baseline 是 Git HEAD，不在任务开始时全量
+内容 hash。`no_touch`、workspace escape、readonly/freeze 和 unrelated change 仍 fail closed。
 
 Agent Map Context 不是持久化热路径层。Wizard 只在任务确需实现、业务或外部知识事实时查询既有
 Code Map、Business Map `CONTEXT.md` 或 Business Knowledge Review Pack，按 task/assignment 与 token
@@ -36,7 +37,8 @@ CommandEvidence + FinalScopeAudit -> Verification Gate
 
 Runner 在一次流式捕获中产生 return code、timeout/truncation、bounded output 和 digest，不再自行
 落盘后重读；Gate 保留一次 authoritative evidence read-back。Verification trusted hot path 直接消费
-canonical `FinalScopeAudit`，不重新计算或重新解释 Git Diff；standalone/untrusted payload 仍走一次
+canonical `FinalScopeAudit`，不重新计算或重新解释 Session 绑定模式的 workspace diff；
+standalone/untrusted payload 仍走一次
 fail-closed pure evaluator。
 验证生成合法 snapshot/codegen/lock/formatter/golden 变化时，运行有界 reconciliation：更新 Scope，
 只重跑受影响验证；稳定重复变化收敛，持续非收敛变化报告 `unverified`，不向用户索取普通本地

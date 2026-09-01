@@ -17,6 +17,29 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-09-01 — Scope Lock 支持普通非 Git 工作区
+
+- Wizard 4.23.0 将 Scope Session 从 Git-only 前置条件扩展为绑定 `git|filesystem` 的双模式工作区
+  证据：有可验证 HEAD 的 worktree 保留 Git baseline、Dirty、HEAD/branch reconciliation 和最终 diff；
+  普通目录及 unborn Git worktree 使用递归 content/type/mode/directory/symlink baseline 与确定性 actual
+  diff。Session identity、reload、lease、audit 和 Verification binding 都持久化所选 mode，后续 `git init`
+  不会改变既有 Session 语义。
+- filesystem 扫描只排除工作区顶层 Runtime 自有的 `codex_context`/`codex_artifact` 目录及 VCS metadata；
+  嵌套同名源码目录、顶层同名普通文件、空目录、权限、symlink retarget、大小写边界与 protected path
+  都进入证据。无法可靠表示的路径、身份、特殊节点及 hard-boundary/VCS metadata 交叉失败关闭；Git 模式
+  对显式 hard boundary 做有界物理特殊节点检查，不退化为全工作区递归扫描，并保留既有 Git 进程预算。
+- Verification 的无 Session 只读路径现在仅在真实 workspace baseline 可用时执行，并比较 mode-bound
+  前后快照；baseline/post-observation 不可用或命令产生写入时不能得到 PASS。Scope final observation
+  unavailable 不再被空 changed-file 集洗成 `in_scope`。独立 Review Bundle 仍以 fixed Git diff 为能力边界；
+  filesystem workspace 明确返回 inconclusive 并回退到既有 self-review/targeted verification，而不伪装成
+  repository identity mismatch。
+- 更新 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md` 与当前态 Scope、Policy、
+  Verification 文档；公开 Skill 数、内部 Module 数和唯一 Wizard 入口均未变化。Scope 57 项、compact
+  Scope、Verification Gate 85+1、两个运行时投影及六项正式 metadata/registry 前置检查均 PASS。macOS
+  full 当前为 107 PASS、3 required SKIP、2 FAIL：两个 FAIL 都由任务开始前已 Dirty 的 Archify snapshot
+  `3rd-project/archify/integrations/deepseek-harness/lib/index.js` 与 pinned manifest 不一致导致，三项 SKIP 为
+  当前环境未执行的 codexmgr 检查；因此全量 Gate 如实保持 partial。未创建分支、commit、push 或 PR。
+
 ## 2026-08-29 — Wizard 每次激活的最近三次 Session Archive
 
 - Wizard 4.22.0 新增未注册 `internal-runtime/session-store/`：每次激活在调用时工作目录创建同一

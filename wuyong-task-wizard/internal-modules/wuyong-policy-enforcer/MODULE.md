@@ -5,7 +5,7 @@ description: 内部统一权限闸门；对高风险动作输出确定性的 all
 
 # Policy Enforcer
 
-该 Module 只在动作越过普通当前仓库工程授权时 lazy-load。普通 Direct Execution 不加载本 Module 正文；Scope Lock 仍独立依据真实 Git 状态执行。
+该 Module 只在动作越过普通当前工作区工程授权时 lazy-load。普通 Direct Execution 不加载本 Module 正文；Scope Lock 仍独立依据真实 Git 或 filesystem 状态执行。
 
 ## Canonical engine
 

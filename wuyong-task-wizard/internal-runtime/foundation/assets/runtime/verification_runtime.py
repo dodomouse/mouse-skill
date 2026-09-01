@@ -977,6 +977,33 @@ def _task_diff_sha256(audit: Mapping[str, Any] | None) -> str:
     return value
 
 
+def _ephemeral_snapshot_changed(
+    baseline: Mapping[str, Any],
+    current: Mapping[str, Any],
+) -> bool:
+    """Compare the mode-bound evidence that makes an ephemeral run read-only."""
+
+    baseline_mode = str(baseline.get("workspace_mode") or "git")
+    current_mode = str(current.get("workspace_mode") or "git")
+    if current_mode != baseline_mode:
+        return True
+    if baseline_mode == "filesystem":
+        baseline_states = baseline.get("file_states")
+        current_states = current.get("file_states")
+        if not isinstance(baseline_states, Mapping) or not isinstance(
+            current_states, Mapping
+        ):
+            return True
+        return trusted_command_runner.canonical_json_sha256(
+            baseline_states
+        ) != trusted_command_runner.canonical_json_sha256(current_states)
+    return bool(
+        current.get("preexisting_dirty_files")
+        or current.get("head_sha") != baseline.get("head_sha")
+        or current.get("branch") != baseline.get("branch")
+    )
+
+
 def _verification_scope_changed(
     pre_audit: Mapping[str, Any] | None,
     post_audit: Mapping[str, Any],
@@ -1185,6 +1212,12 @@ def _apply_audit_to_payload(
     contract = audit.get("scope_contract")
     if not isinstance(contract, Mapping):
         contract = {}
+    workspace_mode = str(audit.get("workspace_mode") or "git")
+    actual_diff_source = (
+        "filesystem_scope_session"
+        if workspace_mode == "filesystem"
+        else "git_scope_session"
+    )
     payload.update(
         {
             # Verification Gate consumes this canonical Scope result directly.
@@ -1199,7 +1232,7 @@ def _apply_audit_to_payload(
             "scope_contract_sha256": audit.get("scope_contract_sha256", ""),
             "case_sensitive": audit.get("case_sensitive", True),
             "actual_changed_files": list(audit.get("actual_changed_files") or []),
-            "actual_diff_source": "git_scope_session",
+            "actual_diff_source": actual_diff_source,
             "task_diff_sha256": _task_diff_sha256(audit),
             "expected_write_paths": deepcopy(
                 contract.get("expected_write_paths") or []
@@ -1237,7 +1270,6 @@ def _execute(
     payload["repository_root"] = str(repository_root)
     session_id = str(payload.get("scope_session_id") or "")
     ephemeral_baseline: dict[str, Any] | None = None
-    scope_baseline_error = ""
 
     def audit_scope(phase: str) -> dict[str, Any]:
         return gate.scope_guard.audit_diff(
@@ -1296,21 +1328,23 @@ def _execute(
                 missing["scope_session_lifecycle"] = "missing-pre-task-scope"
                 return missing
             ephemeral_baseline = dict(snapshot)
+            workspace_mode = str(snapshot.get("workspace_mode") or "git")
             payload.update(
                 {
                     "actual_changed_files": [],
-                    "actual_diff_source": "git_ephemeral_read_only",
+                    "actual_diff_source": f"{workspace_mode}_ephemeral_read_only",
                     "case_sensitive": snapshot.get("case_sensitive", True),
                     "preexisting_dirty_files": [],
                     "preexisting_ignored_files": [],
                 }
             )
         else:
-            scope_baseline_error = str(
-                snapshot.get("detail") or snapshot.get("reason") or ""
+            unavailable = _scope_unverified_result(
+                "ephemeral_scope_baseline_unavailable",
+                snapshot,
             )
-            payload["actual_changed_files"] = []
-            payload["actual_diff_source"] = "non_git_read_only"
+            unavailable["scope_session_lifecycle"] = "ephemeral-unverified"
+            return unavailable
     pre_audit: dict[str, Any] | None = None
     if session_id:
         pre_audit = audit_scope("pre_verification")
@@ -1380,7 +1414,8 @@ def _execute(
     execute_verification_pass(_verification_context_sha256(payload))
     if ephemeral_baseline is not None:
         post_ephemeral = gate.scope_guard.git_scope.capture_git_snapshot(
-            repository_root
+            repository_root,
+            workspace_mode=str(ephemeral_baseline.get("workspace_mode") or "git"),
         )
         if post_ephemeral.get("scope_baseline_status") != "available":
             unverified = _scope_unverified_result(
@@ -1390,10 +1425,9 @@ def _execute(
             unverified["command_results"] = list(payload["command_results"])
             unverified["scope_session_lifecycle"] = "ephemeral-unverified"
             return unverified
-        ephemeral_changed = bool(
-            post_ephemeral.get("preexisting_dirty_files")
-            or post_ephemeral.get("head_sha") != ephemeral_baseline.get("head_sha")
-            or post_ephemeral.get("branch") != ephemeral_baseline.get("branch")
+        ephemeral_changed = _ephemeral_snapshot_changed(
+            ephemeral_baseline,
+            post_ephemeral,
         )
         if ephemeral_changed:
             blocked = _scope_blocked_result(
@@ -1520,8 +1554,6 @@ def _execute(
         result["completion_decision"] = "unverified"
         result["verification_status"] = "unverified"
         result["reason"] = "verification_scope_did_not_stabilize_after_rerun"
-    if scope_baseline_error:
-        result["scope_baseline_error"] = scope_baseline_error
     if payload.get("verification_scope_reconciliation"):
         result["verification_scope_reconciliation"] = dict(
             payload["verification_scope_reconciliation"]

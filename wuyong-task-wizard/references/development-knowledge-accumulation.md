@@ -5,13 +5,13 @@ sync 时加载。它定义任务收尾合同，不创建新的 Skill、Module、
 
 ## 1. Task classification
 
-`development_write_task` 由 task semantics 与最终 Git diff 共同决定。源代码、测试、schema/protocol/API、
+`development_write_task` 由 task semantics 与最终 workspace actual diff 共同决定。源代码、测试、schema/protocol/API、
 运行行为配置、build/deployment/packaging、migration、前后端、firmware/native/SDK 或架构行为变化属于
 development write。纯 README 拼写、排版、翻译、研究、问答、readonly review，以及用户明确禁止修改
 knowledge artifacts 的任务不自动积累。开始时不要仅凭 prompt 武断排除；以最终 actual diff 为事实。
 
 用户明确的 `no_touch`、readonly 或 freeze 优先于自动积累。Map generated changes 是项目内
-`required_support`/`generated knowledge support`，仍须通过 repository boundary 和 final Scope Audit；
+`required_support`/`generated knowledge support`，仍须通过 workspace boundary 和 final Scope Audit；
 Map sync 不得修改产品源代码。
 
 ## 2. Freeze-after-implementation lifecycle
@@ -19,7 +19,7 @@ Map sync 不得修改产品源代码。
 对 development write task，主 Wizard 串行执行：
 
 ```text
-implementation → targeted/full verification → code freeze → final actual Git diff
+implementation → targeted/full verification → code freeze → final workspace actual diff
 → Code Map touched-scope sync → materiality assessment → Candidate Pack
 → Business Map bootstrap-if-missing → PROMOTE → PROJECT-if-canonical-changed
 → map validators/freshness → final Scope Audit → report

@@ -1423,10 +1423,12 @@ def evaluate_verification_gate(
         "change_scope_mapping_source",
         _text(payload.get("change_scope_mapping_source")) or "final_audit",
     )
-    if (
-        actual_changed_files
-        and payload.get("actual_diff_source") != "git_scope_session"
-    ):
+    actual_diff_source = _text(payload.get("actual_diff_source"))
+    trusted_scope_diff_sources = {
+        "filesystem_scope_session",
+        "git_scope_session",
+    }
+    if actual_changed_files and actual_diff_source not in trusted_scope_diff_sources:
         scope_audit = {
             **scope_audit,
             "status": "blocked",
@@ -1441,8 +1443,16 @@ def evaluate_verification_gate(
             binding_reason = "scope_contract_hash_required"
         elif not _lower_hex(payload.get("task_diff_sha256"), {64}):
             binding_reason = "task_diff_fingerprint_required"
-        elif not _lower_hex(payload.get("baseline_head_sha"), {40, 64}):
+        elif (
+            actual_diff_source == "git_scope_session"
+            and not _lower_hex(payload.get("baseline_head_sha"), {40, 64})
+        ):
             binding_reason = "baseline_head_required"
+        elif (
+            actual_diff_source == "filesystem_scope_session"
+            and not _lower_hex(payload.get("baseline_dirty_snapshot_hash"), {64})
+        ):
+            binding_reason = "baseline_state_hash_required"
         if binding_reason:
             scope_audit = {
                 **scope_audit,

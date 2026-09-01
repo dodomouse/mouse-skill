@@ -19,7 +19,7 @@ Task Scope review uses the Scope owner’s live recomputation as its only classi
 
 本目录不包含 reviewer 角色 prompt、普通 review checklist、CI 报告方法论或 Codex review facade。
 
-所有 PASS 基于 runtime 实际运行的 argv、退出码、digest-bound evidence、最终 Git Diff 和风险相关 Acceptance 证据。CLI、Codex 与 Host adapter 共用相同的结构化判定；但当前结构化判定不会把 caller mandatory bool 或 Route JSON 当作 Host-bound 用户指令证明。
+所有 PASS 基于 runtime 实际运行的 argv、退出码、digest-bound evidence、Scope Session 绑定模式的最终 workspace actual diff 和风险相关 Acceptance 证据。CLI、Codex 与 Host adapter 共用相同的结构化判定；但当前结构化判定不会把 caller mandatory bool 或 Route JSON 当作 Host-bound 用户指令证明。
 
 高风险 policy trigger 是 review 建议信号。宿主支持真实 subagent 时使用 fresh reviewer；不支持时使用实施者 self review、targeted tests 和 residual-risk note。只有当前真实 Host 任务指令中的要求完成可信 requirement 绑定后，缺少最终 Diff 上的结构化 fresh-review evidence 才能成为硬完成条件；当前链仍为 partial/unverified。
 

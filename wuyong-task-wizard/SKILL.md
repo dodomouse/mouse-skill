@@ -48,7 +48,7 @@ Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization B
 
 ## 3. Authorization Boundary
 
-写任务先创建 Scope Session 并记录 Git baseline、Dirty、expected hints 与 `no_touch`；Scope Kernel/用户 Acceptance 不可改写。最终 actual diff 分类收口，`no_touch`、仓库越界和无可靠关联的额外修改阻断。
+写任务先创建 Scope Session；Git worktree 记录 Git baseline/Dirty，普通目录记录递归 filesystem baseline，两种模式都绑定 expected hints 与 `no_touch`。Scope Kernel/用户 Acceptance 不可改写。最终 actual diff 分类收口，`no_touch`、工作区越界和无可靠关联的额外修改阻断。
 
 写任务操作 Scope Session 时按需读取 [`scope-session`](./references/scope-session.md)；普通只读任务不加载，Scope 诊断使用 `diagnose-session`。
 

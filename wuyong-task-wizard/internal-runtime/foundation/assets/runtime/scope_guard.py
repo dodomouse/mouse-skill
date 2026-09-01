@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Scope drift detector backed by an authoritative Git baseline.
+"""Scope drift detector backed by an authoritative workspace baseline.
 
 Expected paths are planning hints, never write ACLs.  The detector records the
-workspace at task start, recomputes the final Git delta, enforces explicit
+workspace at task start, recomputes the final Git/filesystem delta, enforces explicit
 ``no_touch``/repository boundaries, and classifies actual changes against the
 user goal.  It never asks for dirty-file, path, or expansion authorization.
 """
@@ -1785,9 +1785,9 @@ def create_session(
     *,
     session_root: Path | None = None,
 ) -> dict[str, Any]:
-    repository = git_scope.repository_root(repository_root)
-    case_sensitive = git_scope.repository_case_sensitive(
-        repository, root_is_verified=True
+    repository, workspace_mode = git_scope.workspace_root(repository_root)
+    case_sensitive = git_scope.workspace_case_sensitive(
+        repository, workspace_mode
     )
     normalized = _normalize_contract(
         repository, contract, case_sensitive=case_sensitive
@@ -1798,6 +1798,7 @@ def create_session(
         session_root,
         repository_verified=True,
         case_sensitive=case_sensitive,
+        workspace_mode=workspace_mode,
     )
 
 
@@ -1918,8 +1919,10 @@ def _verification_session_binding(
         strict=True
     )
     try:
-        expected_repository = git_scope.repository_root(
-            Path(expected_repository_root or "")
+        workspace_mode = _text(session.get("workspace_mode")) or "git"
+        expected_repository, _ = git_scope.workspace_root(
+            Path(expected_repository_root or ""),
+            required_mode=workspace_mode,
         )
     except (OSError, ValueError) as exc:
         return {
@@ -1929,7 +1932,19 @@ def _verification_session_binding(
             "detail": str(exc),
             "recorded_repository_root": str(recorded_repository),
         }
-    repository_matches = expected_repository == recorded_repository
+    baseline = session.get("scope_baseline")
+    case_sensitive = not (
+        isinstance(baseline, Mapping)
+        and baseline.get("case_sensitive") is False
+    )
+    expected_repository_identity = git_scope.workspace_identity_sha256(
+        expected_repository,
+        workspace_mode=workspace_mode,
+        case_sensitive=case_sensitive,
+    )
+    repository_matches = expected_repository_identity == _text(
+        session.get("repository_identity_sha256")
+    )
     provided_hash = _text(scope_contract_sha256)
     contract_hash_matches = bool(
         _raw_sha256(provided_hash)
@@ -1975,6 +1990,11 @@ def _verification_session_binding(
         "reason": reason,
         "recorded_repository_root": str(recorded_repository),
         "expected_repository_root": str(expected_repository),
+        "recorded_repository_identity_sha256": _text(
+            session.get("repository_identity_sha256")
+        ),
+        "expected_repository_identity_sha256": expected_repository_identity,
+        "workspace_mode": workspace_mode,
         "repository_matches": repository_matches,
         "provided_scope_contract_sha256": provided_hash,
         "recorded_scope_contract_sha256": _text(
@@ -2000,6 +2020,7 @@ def _binding_failure_audit(
         "scope_session_id": _text(session.get("scope_session_id")),
         "scope_contract_sha256": _text(session.get("scope_contract_sha256")),
         "repository_root": _text(session.get("repository_root")),
+        "workspace_mode": _text(session.get("workspace_mode")) or "git",
         "repository_identity_sha256": _text(
             session.get("repository_identity_sha256")
         ),
@@ -2067,6 +2088,7 @@ def diagnose_session(
         "record_kind": record_kind,
         "persisted_status": _text(session.get("status")),
         "repository_root": _text(session.get("repository_root")),
+        "workspace_mode": _text(session.get("workspace_mode")) or "git",
         "repository_identity_sha256": _text(
             session.get("repository_identity_sha256")
         ),
@@ -2218,6 +2240,30 @@ def audit_diff(
         if binding.get("matches") is not True:
             return _binding_failure_audit(session, binding)
         actual_diff = git_scope.calculate_actual_diff(session)
+        if (
+            actual_diff.get("status") != "in_scope"
+            or actual_diff.get("scope_baseline_status") == "unavailable"
+        ):
+            unavailable = dict(actual_diff)
+            unavailable.update(
+                {
+                    "status": "unverified",
+                    "reason": _text(actual_diff.get("reason"))
+                    or "scope_baseline_unavailable",
+                    "scope_session_id": session["scope_session_id"],
+                    "scope_contract_sha256": session[
+                        "scope_contract_sha256"
+                    ],
+                    "repository_root": session["repository_root"],
+                    "repository_identity_sha256": session[
+                        "repository_identity_sha256"
+                    ],
+                    "workspace_mode": session.get("workspace_mode", "git"),
+                    "actual_diff": dict(actual_diff),
+                    "verification_session_binding": binding,
+                }
+            )
+            return unavailable
         result = _build_scope_audit(
             session,
             actual_diff,
@@ -2447,6 +2493,7 @@ def _build_scope_audit(
             "scope_contract": canonical_contract,
             "scope_contract_sha256": session["scope_contract_sha256"],
             "repository_identity_sha256": session["repository_identity_sha256"],
+            "workspace_mode": session.get("workspace_mode", "git"),
             "provided_scope_contract_sha256": scope_contract_sha256,
             "scope_contract_hash_matches": not scope_contract_sha256 or scope_contract_sha256 == session["scope_contract_sha256"],
             "baseline_head_sha": session["baseline_head_sha"],
@@ -2734,14 +2781,19 @@ def _add_input(parser: argparse.ArgumentParser) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Record a Git baseline and audit final task scope drift."
+        description="Record a workspace baseline and audit final task scope drift."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     evaluate_parser = subparsers.add_parser("evaluate")
     _add_input(evaluate_parser)
     create_parser = subparsers.add_parser("create-session")
     _add_input(create_parser)
-    create_parser.add_argument("--repository-root", required=True)
+    create_root = create_parser.add_mutually_exclusive_group(required=True)
+    create_root.add_argument("--workspace-root")
+    create_root.add_argument(
+        "--repository-root",
+        help="Backward-compatible alias for --workspace-root.",
+    )
     update_parser = subparsers.add_parser("update-session")
     _add_input(update_parser)
     update_parser.add_argument("--scope-session-id", required=True)
@@ -2764,7 +2816,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "evaluate":
             result = evaluate_scope_lock(payload)
         elif args.command == "create-session":
-            result = create_session(Path(args.repository_root), payload, session_root=root)
+            result = create_session(
+                Path(args.workspace_root or args.repository_root),
+                payload,
+                session_root=root,
+            )
         elif args.command == "update-session":
             result = update_session(args.scope_session_id, payload, session_root=root)
         elif args.command == "register-active-writes":

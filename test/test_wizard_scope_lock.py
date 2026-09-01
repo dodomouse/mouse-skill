@@ -7,6 +7,7 @@ import copy
 import importlib.util
 import hashlib
 import json
+import os
 from pathlib import Path
 import pickle
 import subprocess
@@ -727,6 +728,600 @@ class ScopeDriftTests(unittest.TestCase):
                 {"src/a.py", "src/staged.py", "notes.txt", "cache.ignored"},
             )
 
+    def test_non_git_workspace_uses_filesystem_mode_and_detects_exact_changes(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            write(workspace, "docs/removed.md", "remove me\n")
+
+            session = guard.create_session(
+                workspace, contract(), session_root=sessions
+            )
+            self.assertEqual(session["workspace_mode"], "filesystem")
+            self.assertEqual(
+                session["scope_baseline"]["workspace_mode"], "filesystem"
+            )
+            self.assertEqual(
+                session["repository_root"], str(workspace.resolve())
+            )
+            self.assertEqual(session["baseline_head_sha"], "")
+            self.assertEqual(session["baseline_branch"], "")
+
+            write(workspace, "src/a.py", "value = 2\n")
+            write(workspace, "src/added.py", "added = True\n")
+            (workspace / "docs/removed.md").unlink()
+            persisted = guard.git_scope.load_scope_session(
+                session["scope_session_id"], sessions
+            )
+            first = guard.git_scope.calculate_actual_diff(persisted)
+            second = guard.git_scope.calculate_actual_diff(persisted)
+
+            expected = ["docs/removed.md", "src/a.py", "src/added.py"]
+            self.assertEqual(first["workspace_mode"], "filesystem")
+            self.assertEqual(first["actual_changed_files"], expected)
+            self.assertEqual(second["actual_changed_files"], expected)
+            self.assertEqual(
+                second["task_changed_file_states"],
+                first["task_changed_file_states"],
+            )
+            self.assertEqual(second["task_diff_sha256"], first["task_diff_sha256"])
+            self.assertEqual(
+                first["task_changed_file_states"]["docs/removed.md"]["state"],
+                "missing",
+            )
+
+    def test_filesystem_mode_binding_survives_reload_and_later_git_init(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-binding-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            session = guard.create_session(
+                workspace, contract(), session_root=sessions
+            )
+
+            git(workspace, "init", "-b", "main")
+            git(workspace, "config", "user.name", "Scope Test")
+            git(workspace, "config", "user.email", "scope-test@example.invalid")
+            git(workspace, "add", ".")
+            git(workspace, "commit", "-m", "initialize after Scope baseline")
+            write(workspace, "src/a.py", "value = 2\n")
+
+            persisted = guard.git_scope.load_scope_session(
+                session["scope_session_id"], sessions
+            )
+            self.assertEqual(persisted["workspace_mode"], "filesystem")
+            self.assertEqual(
+                persisted["scope_baseline"]["workspace_mode"], "filesystem"
+            )
+            actual = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(actual["workspace_mode"], "filesystem")
+            self.assertEqual(actual["actual_changed_files"], ["src/a.py"])
+            self.assertEqual(actual["current_head_sha"], "")
+
+    def test_filesystem_workspace_no_touch_boundary_blocks(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-no-touch-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            session = guard.create_session(
+                workspace,
+                contract(no_touch=["vendor"]),
+                session_root=sessions,
+            )
+
+            write(workspace, "vendor/private.py", "blocked = True\n")
+            result = guard.audit_diff(
+                session["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(result["workspace_mode"], "filesystem")
+            self.assertEqual(result["status"], "blocked")
+            self.assertEqual(result["reason"], "no_touch_violation")
+            self.assertEqual(result["actual_changed_files"], ["vendor/private.py"])
+            self.assertEqual(result["no_touch_files"], ["vendor/private.py"])
+
+    def test_filesystem_empty_no_touch_directory_mode_and_delete_are_detected(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-empty-dir-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            protected = workspace / "vendor" / "empty"
+            protected.mkdir(parents=True)
+            if os.name != "nt":
+                protected.chmod(0o700)
+            session = guard.create_session(
+                workspace,
+                contract(no_touch=["vendor/empty"]),
+                session_root=sessions,
+            )
+            self.assertEqual(
+                session["scope_baseline"]["file_states"]["vendor/empty"]["state"],
+                "directory",
+            )
+
+            if os.name != "nt":
+                protected.chmod(0o755)
+                mode_change = guard.audit_diff(
+                    session["scope_session_id"], session_root=sessions
+                )
+                self.assertEqual(mode_change["reason"], "no_touch_violation")
+                self.assertEqual(
+                    mode_change["actual_changed_files"], ["vendor/empty"]
+                )
+                self.assertEqual(mode_change["no_touch_files"], ["vendor/empty"])
+
+            protected.rmdir()
+            deletion = guard.audit_diff(
+                session["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(deletion["reason"], "no_touch_violation")
+            self.assertEqual(deletion["actual_changed_files"], ["vendor/empty"])
+            self.assertEqual(
+                deletion["actual_diff"]["task_changed_file_states"]["vendor/empty"][
+                    "state"
+                ],
+                "missing",
+            )
+
+    def test_filesystem_symlink_external_and_dangling_retargets_are_detected(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-symlink-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            write(root, "external-one.txt", "one\n")
+            write(root, "external-two.txt", "two\n")
+            link = workspace / "linked.txt"
+            try:
+                link.symlink_to(root / "external-one.txt")
+            except OSError as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            session = guard.create_session(
+                workspace, contract(), session_root=sessions
+            )
+
+            link.unlink()
+            link.symlink_to(root / "external-two.txt")
+            persisted = guard.git_scope.load_scope_session(
+                session["scope_session_id"], sessions
+            )
+            external_retarget = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(external_retarget["actual_changed_files"], ["linked.txt"])
+            external_state = external_retarget["task_changed_file_states"]["linked.txt"]
+            self.assertEqual(external_state["state"], "symlink")
+
+            link.unlink()
+            link.symlink_to(root / "missing-target.txt")
+            dangling_retarget = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(dangling_retarget["actual_changed_files"], ["linked.txt"])
+            dangling_state = dangling_retarget["task_changed_file_states"]["linked.txt"]
+            self.assertEqual(dangling_state["state"], "symlink")
+            self.assertNotEqual(
+                dangling_state["fingerprint"], external_state["fingerprint"]
+            )
+
+    def test_unborn_git_uses_filesystem_mode_bound_to_toplevel(self):
+        with tempfile.TemporaryDirectory(prefix="scope-unborn-git-") as temp:
+            root = Path(temp)
+            repository, sessions = root / "repository", root / "sessions"
+            repository.mkdir()
+            git(repository, "init", "-b", "main")
+            write(repository, "src/a.py", "value = 1\n")
+            nested = repository / "src" / "nested"
+            nested.mkdir()
+
+            discovered_root, workspace_mode = guard.git_scope.workspace_root(nested)
+            self.assertEqual(discovered_root, repository.resolve())
+            self.assertEqual(workspace_mode, "filesystem")
+            session = guard.create_session(
+                nested, contract(), session_root=sessions
+            )
+            self.assertEqual(session["status"], "active")
+            self.assertEqual(session["workspace_mode"], "filesystem")
+            self.assertEqual(session["repository_root"], str(repository.resolve()))
+            self.assertEqual(
+                session["scope_baseline"]["workspace_mode"], "filesystem"
+            )
+
+            write(repository, "src/a.py", "value = 2\n")
+            persisted = guard.git_scope.load_scope_session(
+                session["scope_session_id"], sessions
+            )
+            actual = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(actual["workspace_mode"], "filesystem")
+            self.assertEqual(actual["actual_changed_files"], ["src/a.py"])
+
+    def test_corrupt_or_unverifiable_git_metadata_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="scope-corrupt-git-") as temp:
+            root = Path(temp)
+            corrupt, sessions = root / "corrupt", root / "sessions"
+            corrupt.mkdir()
+            git(corrupt, "init", "-b", "main")
+            write(corrupt, ".git/HEAD", "invalid-head\n")
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "Git workspace metadata exists but its root cannot be verified",
+            ):
+                guard.create_session(corrupt, contract(), session_root=sessions)
+            self.assertFalse(sessions.exists())
+
+            broken = root / "broken"
+            broken.mkdir()
+            write(broken, ".git", "gitdir: /definitely/missing/git-dir\n")
+            with self.assertRaisesRegex(
+                ValueError,
+                "Git workspace metadata exists but its root cannot be verified",
+            ):
+                guard.git_scope.workspace_root(broken)
+
+    def test_workspace_internal_session_root_is_rejected_without_creation(self):
+        with tempfile.TemporaryDirectory(prefix="scope-session-root-preflight-") as temp:
+            workspace = Path(temp) / "workspace"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            internal_parent = workspace / "must-not-exist"
+            internal_sessions = internal_parent / "scope-sessions"
+
+            with self.assertRaisesRegex(
+                ValueError, "Scope Session root must be outside the repository"
+            ):
+                guard.create_session(
+                    workspace,
+                    contract(),
+                    session_root=internal_sessions,
+                )
+            self.assertFalse(internal_parent.exists())
+            aliased_workspace = Path(str(workspace).swapcase())
+            aliased_internal = aliased_workspace / "must-not-exist" / "sessions"
+            self.assertTrue(
+                guard.git_scope.workspace_path_is_within(
+                    aliased_internal,
+                    workspace,
+                    case_sensitive=False,
+                )
+            )
+            self.assertFalse(
+                guard.git_scope.workspace_path_is_within(
+                    aliased_internal,
+                    workspace,
+                    case_sensitive=True,
+                )
+            )
+            self.assertFalse(
+                guard.git_scope.workspace_path_is_within(
+                    aliased_internal,
+                    workspace,
+                    case_sensitive=True,
+                )
+            )
+
+    def test_symlinked_session_root_descendant_is_rejected_without_creation(self):
+        with tempfile.TemporaryDirectory(prefix="scope-session-root-symlink-") as temp:
+            root = Path(temp)
+            workspace = root / "workspace"
+            nested = workspace / "nested"
+            nested.mkdir(parents=True)
+            write(workspace, "src/a.py", "value = 1\n")
+            alias = root / "outside-alias"
+            try:
+                alias.symlink_to(nested, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"directory symlink creation unavailable: {exc}")
+            candidate = alias / "sessions"
+
+            self.assertTrue(
+                guard.git_scope.workspace_path_is_within(
+                    candidate,
+                    workspace,
+                    case_sensitive=True,
+                )
+            )
+            with self.assertRaisesRegex(
+                ValueError, "Scope Session root must be outside the repository"
+            ):
+                guard.create_session(
+                    workspace,
+                    contract(),
+                    session_root=candidate,
+                )
+            self.assertFalse((nested / "sessions").exists())
+
+    def test_filesystem_case_insensitive_identity_binds_path_alias(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-identity-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            normalized_contract = guard._normalize_contract(
+                workspace,
+                contract(),
+                case_sensitive=False,
+            )
+            session = guard.git_scope.create_scope_session(
+                workspace,
+                normalized_contract,
+                sessions,
+                repository_verified=True,
+                case_sensitive=False,
+                workspace_mode="filesystem",
+            )
+            canonical_workspace = Path(session["repository_root"])
+            aliased_workspace = Path(str(canonical_workspace).swapcase())
+            canonical_identity = guard.git_scope.workspace_identity_sha256(
+                canonical_workspace,
+                workspace_mode="filesystem",
+                case_sensitive=False,
+            )
+            self.assertEqual(session["repository_identity_sha256"], canonical_identity)
+            if not aliased_workspace.exists():
+                self.skipTest(
+                    "case-variant workspace alias does not exist on this volume"
+                )
+            alias_identity = guard.git_scope.workspace_identity_sha256(
+                aliased_workspace,
+                workspace_mode="filesystem",
+                case_sensitive=False,
+            )
+            self.assertEqual(alias_identity, canonical_identity)
+
+            audit = guard.audit_diff(
+                session["scope_session_id"],
+                session_root=sessions,
+                scope_contract_sha256=session["scope_contract_sha256"],
+                expected_repository_root=aliased_workspace,
+                expected_primary_goal="repair feature",
+                expected_acceptance_criteria=[
+                    {"id": "A1", "criterion": "feature works"}
+                ],
+                require_verification_binding=True,
+            )
+            self.assertEqual(audit["status"], "in_scope")
+            self.assertTrue(audit["verification_session_binding"]["matches"])
+            self.assertTrue(
+                audit["verification_session_binding"]["repository_matches"]
+            )
+
+    def test_filesystem_identity_fails_closed_when_inode_is_unavailable(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-no-inode-") as temp:
+            workspace = Path(temp) / "workspace"
+            workspace.mkdir()
+            unavailable_stat = mock.Mock(st_dev=1, st_ino=0)
+            with mock.patch.object(
+                type(workspace),
+                "stat",
+                return_value=unavailable_stat,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "filesystem workspace identity is unavailable",
+                ):
+                    guard.git_scope.workspace_identity_sha256(
+                        workspace,
+                        workspace_mode="filesystem",
+                        case_sensitive=False,
+                    )
+
+    def test_case_sensitive_filesystem_keeps_uppercase_reserved_names(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-case-") as temp:
+            workspace = Path(temp) / "workspace"
+            workspace.mkdir()
+            write(workspace, ".GIT/config", "ordinary uppercase directory\n")
+            write(
+                workspace,
+                "CODEX_CONTEXT/state.json",
+                "{}\n",
+            )
+
+            snapshot = guard.git_scope.capture_git_snapshot(
+                workspace,
+                workspace_mode="filesystem",
+                case_sensitive=True,
+            )
+            self.assertEqual(snapshot["scope_baseline_status"], "available")
+            self.assertEqual(
+                set(snapshot["workspace_files"]),
+                {
+                    ".GIT",
+                    ".GIT/config",
+                    "CODEX_CONTEXT",
+                    "CODEX_CONTEXT/state.json",
+                },
+            )
+            self.assertEqual(snapshot["excluded_volatile_ignored_paths"], [])
+
+    def test_filesystem_prunes_only_top_level_runtime_roots(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-runtime-roots-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "src/a.py", "value = 1\n")
+            write(workspace, "codex_context/ignored.json", "{}\n")
+            write(workspace, "codex_artifact/ignored.log", "ignored\n")
+            write(workspace, "src/codex_context/state.json", "{}\n")
+            write(workspace, "fixtures/codex_artifact/data.bin", "fixture\n")
+
+            session = guard.create_session(
+                workspace, contract(), session_root=sessions
+            )
+            baseline_files = set(session["scope_baseline"]["workspace_files"])
+            self.assertNotIn("codex_context", baseline_files)
+            self.assertNotIn("codex_context/ignored.json", baseline_files)
+            self.assertNotIn("codex_artifact", baseline_files)
+            self.assertNotIn("codex_artifact/ignored.log", baseline_files)
+            self.assertIn("src/codex_context", baseline_files)
+            self.assertIn("src/codex_context/state.json", baseline_files)
+            self.assertIn("fixtures/codex_artifact", baseline_files)
+            self.assertIn("fixtures/codex_artifact/data.bin", baseline_files)
+            self.assertEqual(
+                set(session["scope_baseline"]["excluded_volatile_ignored_paths"]),
+                {"codex_artifact", "codex_context"},
+            )
+
+            write(workspace, "src/codex_context/state.json", '{"changed": true}\n')
+            write(workspace, "fixtures/codex_artifact/data.bin", "changed\n")
+            persisted = guard.git_scope.load_scope_session(
+                session["scope_session_id"], sessions
+            )
+            changed = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(
+                changed["actual_changed_files"],
+                [
+                    "fixtures/codex_artifact/data.bin",
+                    "src/codex_context/state.json",
+                ],
+            )
+
+            protected = guard.git_scope.capture_git_snapshot(
+                workspace,
+                scope_contract=contract(no_touch=["codex_context"]),
+                workspace_mode="filesystem",
+                case_sensitive=True,
+            )
+            self.assertIn("codex_context", protected["workspace_files"])
+            self.assertIn(
+                "codex_context/ignored.json", protected["workspace_files"]
+            )
+            self.assertNotIn(
+                "codex_context", protected["excluded_volatile_ignored_paths"]
+            )
+
+    def test_filesystem_keeps_top_level_files_named_like_runtime_roots(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-runtime-files-") as temp:
+            root = Path(temp)
+            workspace, sessions = root / "workspace", root / "sessions"
+            workspace.mkdir()
+            write(workspace, "codex_context", "ordinary context file\n")
+            write(workspace, "codex_artifact", "ordinary artifact file\n")
+
+            session = guard.create_session(
+                workspace, contract(), session_root=sessions
+            )
+            self.assertEqual(
+                set(session["scope_baseline"]["workspace_files"]),
+                {"codex_artifact", "codex_context"},
+            )
+            self.assertEqual(
+                session["scope_baseline"]["excluded_volatile_ignored_paths"],
+                [],
+            )
+
+            write(workspace, "codex_context", "changed context file\n")
+            write(workspace, "codex_artifact", "changed artifact file\n")
+            persisted = guard.git_scope.load_scope_session(
+                session["scope_session_id"], sessions
+            )
+            changed = guard.git_scope.calculate_actual_diff(persisted)
+            self.assertEqual(
+                changed["actual_changed_files"],
+                ["codex_artifact", "codex_context"],
+            )
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO requires POSIX mkfifo")
+    def test_filesystem_fifo_fails_closed_at_baseline_and_final_audit(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-fifo-") as temp:
+            root = Path(temp)
+            for name, scope_contract in (
+                ("ordinary", contract()),
+                ("no-touch", contract(no_touch=["unsupported.pipe"])),
+            ):
+                workspace, sessions = root / name, root / f"{name}-sessions"
+                workspace.mkdir()
+                write(workspace, "src/a.py", "value = 1\n")
+                os.mkfifo(workspace / "unsupported.pipe")
+                unavailable = guard.create_session(
+                    workspace,
+                    scope_contract,
+                    session_root=sessions,
+                )
+                self.assertEqual(unavailable["status"], "unverified")
+                self.assertEqual(
+                    unavailable["reason"], "scope_baseline_unavailable"
+                )
+                self.assertIn("unsupported", unavailable["detail"])
+                self.assertFalse(sessions.exists())
+
+            replacement, replacement_sessions = (
+                root / "replacement",
+                root / "replacement-sessions",
+            )
+            replacement.mkdir()
+            write(replacement, "src/a.py", "value = 1\n")
+            write(replacement, "replace-me", "ordinary file\n")
+            session = guard.create_session(
+                replacement,
+                contract(),
+                session_root=replacement_sessions,
+            )
+            (replacement / "replace-me").unlink()
+            os.mkfifo(replacement / "replace-me")
+            result = guard.audit_diff(
+                session["scope_session_id"],
+                session_root=replacement_sessions,
+            )
+            self.assertEqual(result["status"], "unverified")
+            self.assertEqual(result["reason"], "scope_baseline_unavailable")
+            self.assertIn("unsupported", result["detail"])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO requires POSIX mkfifo")
+    def test_git_untracked_fifo_fails_closed_even_under_no_touch(self):
+        with tempfile.TemporaryDirectory(prefix="scope-git-fifo-") as temp:
+            root = Path(temp)
+            repository = root / "repository"
+            init_repository(repository)
+            os.mkfifo(repository / "unsupported.pipe")
+
+            ordinary_sessions = root / "ordinary-sessions"
+            with guard.git_scope.runtime_profile() as ordinary_profile:
+                ordinary = guard.create_session(
+                    repository,
+                    contract(no_touch=[]),
+                    session_root=ordinary_sessions,
+                )
+            self.assertEqual(ordinary["status"], "active")
+            self.assertEqual(ordinary["workspace_mode"], "git")
+            self.assertEqual(ordinary_profile["special_node_walk_count"], 0)
+
+            no_touch_sessions = root / "no-touch-sessions"
+            unavailable = guard.create_session(
+                repository,
+                contract(no_touch=["unsupported.pipe"]),
+                session_root=no_touch_sessions,
+            )
+            self.assertEqual(unavailable["status"], "unverified")
+            self.assertEqual(unavailable["reason"], "scope_baseline_unavailable")
+            self.assertIn("unsupported", unavailable["detail"])
+            self.assertFalse(no_touch_sessions.exists())
+
+    def test_unknown_filesystem_case_probe_is_conservatively_insensitive(self):
+        with tempfile.TemporaryDirectory(prefix="scope-filesystem-case-probe-") as temp:
+            root = Path(temp)
+            empty, numeric = root / "empty", root / "numeric"
+            empty.mkdir()
+            numeric.mkdir()
+            write(numeric, "123", "no swappable characters\n")
+            self.assertFalse(guard.git_scope.filesystem_case_sensitive(empty))
+            self.assertFalse(guard.git_scope.filesystem_case_sensitive(numeric))
+
+            sessions = root / "sessions"
+            session = guard.create_session(
+                empty,
+                contract(no_touch=["Foo"]),
+                session_root=sessions,
+            )
+            self.assertFalse(session["scope_baseline"]["case_sensitive"])
+            write(empty, "foo/private.txt", "blocked\n")
+            result = guard.audit_diff(
+                session["scope_session_id"], session_root=sessions
+            )
+            self.assertEqual(result["status"], "blocked")
+            self.assertEqual(result["reason"], "no_touch_violation")
+            self.assertEqual(result["no_touch_files"], ["foo/private.txt"])
+
     def test_necessary_supporting_files_need_no_prewrite_authorization(self):
         with tempfile.TemporaryDirectory(prefix="scope-support-") as temp:
             repo = Path(temp) / "repo"
@@ -1011,8 +1606,11 @@ class ScopeDriftTests(unittest.TestCase):
             write(repo, "src/a.py", "value = 2\n")
             with guard.git_scope.runtime_profile() as create_profile:
                 session = guard.create_session(repo, contract(), session_root=sessions)
+            self.assertEqual(session["workspace_mode"], "git")
+            self.assertEqual(session["scope_baseline"]["workspace_mode"], "git")
             self.assertLessEqual(create_profile["git_process_count"], 6)
             self.assertEqual(create_profile["filesystem_walk_count"], 0)
+            self.assertEqual(create_profile["special_node_walk_count"], 0)
             self.assertEqual(create_profile["full_observation_count"], 1)
 
             with guard.git_scope.runtime_profile() as load_profile:
@@ -1026,6 +1624,7 @@ class ScopeDriftTests(unittest.TestCase):
                 )
             self.assertLessEqual(audit_profile["git_process_count"], 6)
             self.assertEqual(audit_profile["filesystem_walk_count"], 0)
+            self.assertEqual(audit_profile["special_node_walk_count"], 0)
             self.assertEqual(audit_profile["full_observation_count"], 1)
             with guard.git_scope.runtime_profile() as reclassify_profile:
                 reclassified = guard.reclassify_audit(

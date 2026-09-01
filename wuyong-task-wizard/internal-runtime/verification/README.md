@@ -46,14 +46,14 @@ python foundationctl.py \
 - 输出超过 runner 上限时保留截断诊断文件。若 `exit_code` 是工具合同的 authoritative oracle，可 `pass` 并报告 warning；输出型 oracle 依赖被截内容时保持 `unverified` 并重跑。
 - 裸 `evaluate_verification_gate(payload)` 要求可复算的 evidence digest；`run-and-evaluate` 负责真实运行命令并生成这些证据。
 - Python `bool` 不能作为退出码。真实 `returncode`、timeout、evidence digest 与最终 Scope audit 不能由 caller claim 替代。
-- 命令前后都从 Git 重算 Scope。验证合法产生 Snapshot、生成代码、Lock metadata 或 formatter 变更时，重新分类最终 Diff 并继续；只有最终 `no_touch`、仓库外或无关修改阻断。
-- 最终 Git Diff 是 Changed File 的事实源；caller claim mismatch 只保留诊断，不是完成否决。
+- 命令前后都按 Scope Session 绑定的 `git|filesystem` 模式重算 Scope。验证合法产生 Snapshot、生成代码、Lock metadata 或 formatter 变更时，重新分类最终 Diff 并继续；只有最终 `no_touch`、工作区外或无关修改阻断。
+- 最终 workspace actual diff 是 Changed File 的事实源；caller claim mismatch 只保留诊断，不是完成否决。
 - Scope Contract Hash 自然包含向后兼容的 `primary_output`、`in_scope`、
   `out_of_scope`、`constraints`、`assumptions` 和 `resolved_decisions`。修改非目标、
-  Acceptance 与最终 Git Diff 会进入 Verification Context digest；
+  Acceptance 与最终 workspace actual diff 会进入 Verification Context digest；
   获批扩围必须先更新既有 Scope Session，不能新建 Session 或只改执行合同。
 - Acceptance 与命令/evidence mapping 可在执行后从实际命令生成。行为变更应尽量提供相关验证；文档、配置、图形和小型重命名不因缺少形式化 source/test pair 而失败。
-- `expected_write_paths`/roots 是初始提示，不是 pre-write ACL；`no_touch` 与 repository boundary 仍是硬边界。
+- `expected_write_paths`/roots 是初始提示，不是 pre-write ACL；`no_touch` 与 workspace boundary 仍是硬边界。
 
 文件：
 

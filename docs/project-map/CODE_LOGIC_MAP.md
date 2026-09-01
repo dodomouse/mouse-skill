@@ -10,7 +10,7 @@ flowchart LR
     I --> SS[Start paired Wizard Session Store]
     SS --> K[Risk Classification]
     K --> A[Authorization Boundary]
-    A --> S[Record Git workspace baseline]
+    A --> S[Record mode-bound workspace baseline]
     S --> D{Managed runtime needed?}
     D -->|no| N[Native Direct Execution]
     N -. task relevant .-> X[Bounded read-only Agent Map Context]
@@ -144,17 +144,21 @@ calls/imports 优先用 AST 节点及行界证明，其他语言使用有界、r
 Verification/Acceptance 缺失时 action=verify 且先停止继续写；明确失败时 action=
 fix_from_verification_evidence，允许在同一 Kernel 和真实失败证据内修复后重验。
 
-首次写入前，从真实 Git `-z` 状态建立 task-local Scope Session，记录 branch/HEAD、任务前
-staged/unstaged/untracked/ignored 状态、preexisting dirty file states、初始 expected hints、
-repository root 与 `no_touch`。任务开始时的整个工作树就是 authoritative workspace；Dirty
-本身没有阻断权，连续修改同一 Dirty File 不需要 waiver。
+首次写入前自动识别 workspace mode 并建立 task-local Scope Session。Git worktree 从真实 `-z`
+状态记录 branch/HEAD、任务前 staged/unstaged/untracked/ignored 与 preexisting dirty file states；
+普通目录（包括 unborn Git worktree）绑定 exact workspace/Git toplevel，并递归记录 file、symlink、
+directory 的 content/type/mode baseline。两种模式都记录初始 expected hints、workspace root 与
+`no_touch`。任务开始时的整个工作区就是 authoritative workspace；Dirty 本身没有阻断权。
 
-一次完整 `WorkspaceObservation` 批量采集同一一致性时间点的 Git 事实和 request-local FileState；
+一次完整 `WorkspaceObservation` 批量采集同一一致性时间点的 Git 或 filesystem 事实和 request-local FileState；
 分类、mapping、no-touch 与 FinalScopeAudit 纯消费该对象。Direct write 路径在 create 与 final 各采集
 一次；Verification 在命令前后（以及 generated mutation 的 stability 点）仍采集不同一致性时点，
 但同一 diff 的 reclassification 不重新 observation。Clean tracked tree 以 Git HEAD 为
 baseline，不在 task start 全量内容 SHA；ignored 枚举先排除 build/cache/coverage/tmp、
 `codex_context`/`codex_artifact` 等 volatile roots，但显式 no-touch ignored root 仍 fingerprint。
+普通目录没有 ignore 语义，除 VCS metadata 与 Wizard 自有 `codex_context`/`codex_artifact` 外均进入
+递归证据；VCS metadata 与 hard boundary 相交时 fail closed，自有 runtime root 与 hard boundary
+相交时穿透扫描。目录 baseline 保留空目录和 mode；非空目录结构增删由 changed descendants 表达。
 
 执行期间 expected paths、acceptance、supporting changes、verification plan 与 assumptions 可按
 真实代码事实更新；同一仓库允许多个独立 Session。Direct Session 通过 Scope Drift Runtime 的
@@ -162,7 +166,7 @@ repository-scoped active-write lease 只序列化真正重叠的写路径；它�
 ACL 或用户授权。已删除 Dirty waiver、逐文件/扩围授权 API、Material Expansion 人工 gate、change
 budget hard block、写后 contract freeze 和 Decision receipt 绑定。
 
-最终审计以 Git actual diff 为唯一 Changed File 事实源，自动生成
+最终审计以 Session 绑定模式的 actual diff 为唯一 Changed File 事实源，自动生成
 `requested_change|required_support|test_or_verification_support|generated_or_tool_output|unrelated_change`
 分类。caller assertion、初始 expected count/root 与预先 Acceptance mapping 只作诊断；只有 repository
 escape、明确 `no_touch`、用户 readonly/freeze 或无法解释的 unrelated change 阻断。same-branch
@@ -173,7 +177,7 @@ commit/HEAD/workspace drift 优先自动 reconciliation。Scope 仍是独立确�
 允许修复缺失 mapping、工作区竞态或硬边界问题后继续使用同一 task-start baseline 复审。
 有写入的完成链采用两阶段收口：Verification Runtime 先产生仅限同进程使用的 `pre_close`
 回执，绑定 Session、Scope 合同、仓库、Task Kernel、最终修改摘要、验收矩阵与完整验证结果；
-Scope 在 repository/session 锁内再次计算真实 Git 修改摘要，匹配后才把 `status=closed` 和
+Scope 在 repository/session 锁内再次计算真实 Git 或 filesystem 修改摘要，匹配后才把 `status=closed` 和
 `verified_completion_record` 同次原子写入。只有关闭记录重载或已校验持久化投影与回执完全匹配，
 Verification Runtime 才向调用方保留最终 `pass`。普通字典、复制/反序列化对象、跨 Session 重放、
 合同或修改摘要变化都不能关闭任务；管理性 close 只关闭生命周期，不产生已验证完成记录。
@@ -184,6 +188,9 @@ Session 不会因此被改写，也不会把已经完成的管理性关闭误报
 stat-only tracked 噪声只有在相对 baseline HEAD 存在内容 Diff 时才进入 actual changed files；
 Managed Workflow 的 ignored `codex_context`/`codex_artifact` 由其独立完整性合同管理并从源码
 Scope 的 volatile evidence 中排除，避免旧 baseline coverage 被误认成本任务源码修改。
+Filesystem mode 直接对物理 entry 做 no-follow lstat/hash，NFC 投影冲突或不可无歧义表示的路径
+fail closed；verification 无 Scope Session 时也比较完整 pre/post filesystem snapshot，不能把命令写入
+伪装成 ephemeral read-only。
 
 current v5 Session 走直接 shape/integrity fast load，不调用 legacy migration，也不为 load 重取 Git
 repository identity。只有完整性有效的 pre-v5 Scope Session 进入 slow migration：旧合同按 allowlist 归一为 semantics v3，

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Deterministic Git baseline and final-diff support for Scope Guard.
+"""Deterministic workspace baseline and final-diff support for Scope Guard.
 
-The runtime records the workspace as it exists when a task starts.  A dirty
-workspace is evidence, not an authorization failure.  Sessions are independent
-per task; there is deliberately no repository-wide active-session singleton.
+Git worktrees use Git-native evidence.  Ordinary directories use a recursive
+content snapshot with the same scope-classification contract.  The runtime
+records the workspace as it exists when a task starts; preexisting state is
+evidence, not an authorization failure.  Sessions are independent per task.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
 import subprocess
 import tempfile
 import time
@@ -50,6 +52,9 @@ VOLATILE_PARTS = {
     "temp",
     "volatile",
 }
+WORKSPACE_MODES = {"git", "filesystem"}
+VCS_METADATA_PARTS = {".git", ".hg", ".svn"}
+FILESYSTEM_RUNTIME_PARTS = {"codex_artifact", "codex_context"}
 
 
 class GitScopeError(ValueError):
@@ -73,6 +78,7 @@ def runtime_profile() -> Iterator[dict[str, Any]]:
         "git_process_count": 0,
         "git_commands": {},
         "filesystem_walk_count": 0,
+        "special_node_walk_count": 0,
         "full_observation_count": 0,
         "ignored_enumeration_count": 0,
         "files_scanned": 0,
@@ -305,15 +311,21 @@ def _profile_git_process(args: list[str]) -> None:
         commands[command] = int(commands.get(command, 0)) + 1
 
 
-def _run_git(root: Path, args: list[str], *, check: bool = True) -> bytes:
+def _execute_git(
+    root: Path, args: list[str]
+) -> subprocess.CompletedProcess[bytes]:
     _profile_git_process(args)
-    completed = subprocess.run(
+    return subprocess.run(
         ["git", "-C", str(root), *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         shell=False,
         check=False,
     )
+
+
+def _run_git(root: Path, args: list[str], *, check: bool = True) -> bytes:
+    completed = _execute_git(root, args)
     if check and completed.returncode != 0:
         detail = completed.stderr.decode("utf-8", "replace").strip()
         raise GitScopeError(detail or f"git {' '.join(args)} failed")
@@ -324,6 +336,74 @@ def repository_root(path: Path) -> Path:
     candidate = path.expanduser().resolve(strict=True)
     raw = _run_git(candidate, ["rev-parse", "--show-toplevel"])
     return Path(raw.decode("utf-8", "surrogateescape").strip()).resolve(strict=True)
+
+
+def filesystem_root(path: Path) -> Path:
+    candidate = path.expanduser().resolve(strict=True)
+    if not candidate.is_dir():
+        raise GitScopeError("workspace root must be an existing directory")
+    return candidate
+
+
+def _has_ancestor_git_metadata(path: Path) -> bool:
+    for candidate in (path, *path.parents):
+        marker = candidate / ".git"
+        if marker.exists() or marker.is_symlink():
+            return True
+    return False
+
+
+def _git_head_is_unborn(
+    root: Path, *, head_verification_already_failed: bool = False
+) -> bool:
+    if not head_verification_already_failed:
+        head_result = _execute_git(root, ["rev-parse", "--verify", "HEAD"])
+        if head_result.returncode == 0:
+            return False
+    reference_result = _execute_git(
+        root, ["symbolic-ref", "-q", "HEAD"]
+    )
+    reference = reference_result.stdout.decode(
+        "utf-8", "surrogateescape"
+    ).strip()
+    if reference_result.returncode != 0 or not reference.startswith("refs/heads/"):
+        return False
+    ref_result = _execute_git(
+        root, ["show-ref", "--verify", "--quiet", reference]
+    )
+    return ref_result.returncode == 1
+
+
+def workspace_root(
+    path: Path, *, required_mode: str = ""
+) -> tuple[Path, str]:
+    """Resolve a Git worktree when available, otherwise keep the exact directory."""
+
+    mode = str(required_mode or "").strip()
+    if mode and mode not in WORKSPACE_MODES:
+        raise GitScopeError("workspace mode is invalid")
+    candidate = filesystem_root(path)
+    if mode == "filesystem":
+        return candidate, mode
+    if mode == "git":
+        return repository_root(candidate), mode
+    try:
+        root, _head, _branch = _repository_head_and_branch(candidate)
+        return root, "git"
+    except (OSError, GitScopeError, UnicodeError) as exc:
+        try:
+            root = repository_root(candidate)
+        except (OSError, GitScopeError, UnicodeError):
+            if not _has_ancestor_git_metadata(candidate):
+                return candidate, "filesystem"
+            raise GitScopeError(
+                "Git workspace metadata exists but its root cannot be verified"
+            ) from exc
+    return (
+        (root, "filesystem")
+        if _git_head_is_unborn(root, head_verification_already_failed=True)
+        else (root, "git")
+    )
 
 
 def normalize_repo_path(value: Any, *, allow_directory: bool = False) -> str:
@@ -361,6 +441,45 @@ def repository_case_sensitive(path: Path, *, root_is_verified: bool = False) -> 
     if text in {"false", "no", "off", "0"}:
         return True
     return os.name != "nt"
+
+
+def filesystem_case_sensitive(path: Path) -> bool:
+    root = filesystem_root(path)
+    try:
+        for child in root.iterdir():
+            swapped = child.name.swapcase()
+            if swapped == child.name:
+                continue
+            alternate = child.with_name(swapped)
+            if alternate.exists() or alternate.is_symlink():
+                try:
+                    child_stat = child.lstat()
+                    alternate_stat = alternate.lstat()
+                    if (
+                        child_stat.st_dev,
+                        child_stat.st_ino,
+                    ) == (
+                        alternate_stat.st_dev,
+                        alternate_stat.st_ino,
+                    ):
+                        return False
+                except OSError:
+                    return False
+            return True
+    except OSError as exc:
+        raise GitScopeError(f"workspace case-sensitivity probe failed: {exc}") from exc
+    # Case sensitivity belongs to the concrete volume, not the host OS.  When
+    # no existing entry can prove it, use the conservative insensitive
+    # semantics so a case-variant cannot bypass a boundary.
+    return False
+
+
+def workspace_case_sensitive(path: Path, workspace_mode: str) -> bool:
+    if workspace_mode == "git":
+        return repository_case_sensitive(path, root_is_verified=True)
+    if workspace_mode == "filesystem":
+        return filesystem_case_sensitive(path)
+    raise GitScopeError("workspace mode is invalid")
 
 
 def _head_and_branch(root: Path) -> tuple[str, str]:
@@ -558,15 +677,12 @@ def _matches_hard_boundary(
     return False
 
 
-def _file_state(root: Path, path: str, *, kind: str) -> dict[str, Any]:
-    normalized = normalize_repo_path(path)
-    canonical_root = root.resolve(strict=False)
-    absolute = (canonical_root / normalized).resolve(strict=False)
-    try:
-        absolute.relative_to(canonical_root)
-    except ValueError as exc:
-        raise GitScopeError("path escapes repository root") from exc
+def _absolute_file_state(
+    absolute: Path, *, kind: str, include_mode: bool = False
+) -> dict[str, Any]:
     state: dict[str, Any] = {"kind": kind}
+    if include_mode and (absolute.exists() or absolute.is_symlink()):
+        state["mode"] = absolute.lstat().st_mode & 0o7777
     if not absolute.exists() and not absolute.is_symlink():
         state.update({"state": "missing", "size": 0, "fingerprint": "missing"})
         return state
@@ -582,9 +698,13 @@ def _file_state(root: Path, path: str, *, kind: str) -> dict[str, Any]:
             }
         )
         return state
-    if not absolute.is_file():
-        state.update({"state": "other", "size": 0, "fingerprint": "other"})
+    if absolute.is_dir():
+        state.update({"state": "directory", "size": 0, "fingerprint": "directory"})
         return state
+    if not absolute.is_file():
+        raise GitScopeError(
+            "workspace contains an unsupported special node: " + str(absolute)
+        )
     digest = hashlib.sha256()
     size = 0
     with absolute.open("rb") as stream:
@@ -596,6 +716,241 @@ def _file_state(root: Path, path: str, *, kind: str) -> dict[str, Any]:
     _profile_increment("bytes_processed", size)
     state.update({"state": "file", "size": size, "fingerprint": digest.hexdigest()})
     return state
+
+
+def _file_state(root: Path, path: str, *, kind: str) -> dict[str, Any]:
+    normalized = normalize_repo_path(path)
+    canonical_root = root.resolve(strict=True)
+    absolute = canonical_root.joinpath(*PurePosixPath(normalized).parts)
+    try:
+        absolute.parent.resolve(strict=False).relative_to(canonical_root)
+    except ValueError as exc:
+        raise GitScopeError("path escapes repository root") from exc
+    return _absolute_file_state(absolute, kind=kind)
+
+
+def _filesystem_audit_path(root: Path, absolute: Path) -> str:
+    raw = absolute.relative_to(root).as_posix()
+    normalized = normalize_repo_path(raw, allow_directory=False)
+    if unicodedata.normalize("NFC", raw) != normalized:
+        raise GitScopeError(
+            "filesystem path cannot be represented unambiguously: " + repr(raw)
+        )
+    return normalized
+
+
+def _workspace_path_parts(path: str, *, case_sensitive: bool) -> set[str]:
+    return {
+        part if case_sensitive else part.casefold()
+        for part in PurePosixPath(path).parts
+    }
+
+
+def _workspace_top_level_is_runtime(
+    path: str, *, case_sensitive: bool
+) -> bool:
+    first = PurePosixPath(path).parts[0]
+    key = first if case_sensitive else first.casefold()
+    return key in FILESYSTEM_RUNTIME_PARTS
+
+
+def _record_filesystem_state(
+    states: dict[str, dict[str, Any]], relative: str, absolute: Path
+) -> None:
+    if relative in states:
+        raise GitScopeError(
+            "filesystem paths collide after canonical normalization: " + relative
+        )
+    states[relative] = _absolute_file_state(
+        absolute, kind="filesystem", include_mode=True
+    )
+
+
+def _assert_git_hard_boundaries_have_no_special_nodes(
+    root: Path,
+    *,
+    hard_boundaries: list[str],
+    case_sensitive: bool,
+) -> None:
+    """Physically inspect only protected paths that Git cannot fully enumerate."""
+
+    stack: list[Path] = []
+    for boundary in hard_boundaries:
+        boundary_parts = PurePosixPath(boundary).parts
+        keys = {
+            part if case_sensitive else part.casefold()
+            for part in boundary_parts
+        }
+        if keys & VCS_METADATA_PARTS:
+            raise GitScopeError(
+                "Git hard boundary intersects excluded VCS metadata: "
+                + boundary
+            )
+        absolute = root
+        for index, part in enumerate(boundary_parts):
+            absolute = absolute / part
+            try:
+                entry_mode = absolute.lstat().st_mode
+            except FileNotFoundError:
+                break
+            except OSError as exc:
+                raise GitScopeError(
+                    "workspace node type cannot be verified: " + boundary
+                ) from exc
+            if stat.S_ISLNK(entry_mode):
+                break
+            if not stat.S_ISDIR(entry_mode):
+                if not stat.S_ISREG(entry_mode):
+                    raise GitScopeError(
+                        "workspace contains an unsupported special node: "
+                        + _filesystem_audit_path(root, absolute)
+                    )
+                break
+            if index == len(boundary_parts) - 1:
+                stack.append(absolute)
+    if stack:
+        _profile_increment("special_node_walk_count")
+    while stack:
+        directory = stack.pop()
+        with os.scandir(directory) as stream:
+            entries = sorted(
+                stream,
+                key=lambda item: unicodedata.normalize("NFC", item.name),
+            )
+        for entry in entries:
+            absolute = Path(entry.path)
+            relative = _filesystem_audit_path(root, absolute)
+            try:
+                entry_mode = entry.stat(follow_symlinks=False).st_mode
+            except OSError as exc:
+                raise GitScopeError(
+                    "workspace node type cannot be verified: " + relative
+                ) from exc
+            if stat.S_ISLNK(entry_mode) or stat.S_ISREG(entry_mode):
+                continue
+            if stat.S_ISDIR(entry_mode):
+                parts = _workspace_path_parts(
+                    relative, case_sensitive=case_sensitive
+                )
+                if parts & VCS_METADATA_PARTS:
+                    raise GitScopeError(
+                        "Git hard boundary intersects excluded VCS metadata: "
+                        + relative
+                    )
+                stack.append(absolute)
+                continue
+            raise GitScopeError(
+                "workspace contains an unsupported special node: " + relative
+            )
+
+
+def _boundary_intersects(
+    path: str, patterns: list[str], *, case_sensitive: bool
+) -> bool:
+    normalized = unicodedata.normalize("NFC", path).rstrip("/")
+    path_key = normalized if case_sensitive else normalized.casefold()
+    for pattern in patterns:
+        target = pattern if case_sensitive else pattern.casefold()
+        if (
+            path_key == target
+            or path_key.startswith(target + "/")
+            or target.startswith(path_key + "/")
+        ):
+            return True
+    return False
+
+
+def _filesystem_snapshot(
+    root: Path,
+    *,
+    scope_contract: Mapping[str, Any] | None,
+    case_sensitive: bool | None,
+) -> dict[str, Any]:
+    observed_case_sensitive = (
+        filesystem_case_sensitive(root)
+        if case_sensitive is None
+        else case_sensitive
+    )
+    hard_boundaries = _hard_boundary_patterns(scope_contract)
+    states: dict[str, dict[str, Any]] = {}
+    excluded: set[str] = set()
+    stack = [root]
+    _profile_increment("filesystem_walk_count")
+    while stack:
+        directory = stack.pop()
+        with os.scandir(directory) as stream:
+            entries = sorted(stream, key=lambda item: unicodedata.normalize("NFC", item.name))
+        for entry in entries:
+            absolute = Path(entry.path)
+            relative = _filesystem_audit_path(root, absolute)
+            if entry.is_symlink():
+                _record_filesystem_state(states, relative, absolute)
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                parts = _workspace_path_parts(
+                    relative, case_sensitive=observed_case_sensitive
+                )
+                metadata = bool(parts & VCS_METADATA_PARTS)
+                boundary_intersects = _boundary_intersects(
+                    relative,
+                    hard_boundaries,
+                    case_sensitive=observed_case_sensitive,
+                )
+                if metadata:
+                    if boundary_intersects:
+                        raise GitScopeError(
+                            "filesystem hard boundary intersects excluded VCS metadata: "
+                            + relative
+                        )
+                    excluded.add(relative)
+                    continue
+                runtime_metadata = _workspace_top_level_is_runtime(
+                    relative, case_sensitive=observed_case_sensitive
+                )
+                if runtime_metadata and not boundary_intersects:
+                    excluded.add(relative)
+                    continue
+                _record_filesystem_state(states, relative, absolute)
+                stack.append(absolute)
+                continue
+            _record_filesystem_state(states, relative, absolute)
+    _profile_increment("files_scanned", len(states))
+    return {
+        "status": "in_scope",
+        "scope_baseline_status": "available",
+        "workspace_mode": "filesystem",
+        "repository_root": str(root),
+        "head_sha": "",
+        "branch": "",
+        "unstaged_files": [],
+        "staged_files": [],
+        "untracked_files": [],
+        "ignored_files": [],
+        "excluded_volatile_ignored_paths": sorted(excluded),
+        "hard_boundary_volatile_ignored_paths": [],
+        "preexisting_dirty_files": [],
+        "deleted_files": [],
+        "renamed_files": [],
+        "workspace_files": sorted(states),
+        "file_states": {key: states[key] for key in sorted(states)},
+        "audit_coverage": {
+            "filesystem_snapshot": True,
+            "content_fingerprint": True,
+            "mode": True,
+            "directory_state": True,
+            "symlink": True,
+            "all_non_runtime_files": True,
+            "runtime_metadata_excluded": True,
+            "vcs_metadata_excluded": True,
+            "volatile_ignored_excluded": False,
+            "git_status": False,
+            "head": False,
+            "branch": False,
+            "rename": False,
+        },
+        "case_sensitive": observed_case_sensitive,
+        "captured_at": _now(),
+    }
 
 
 def _legacy_tracked_state_changed(
@@ -621,16 +976,37 @@ def capture_git_snapshot(
     scope_session: Mapping[str, Any] | None = None,
     root_is_verified: bool = False,
     case_sensitive: bool | None = None,
+    workspace_mode: str = "",
 ) -> dict[str, Any]:
     del scope_session
     with _profile_phase("workspace_observation"):
         _profile_increment("full_observation_count")
         try:
+            requested_mode = str(workspace_mode or "").strip()
+            if requested_mode and requested_mode not in WORKSPACE_MODES:
+                raise GitScopeError("workspace mode is invalid")
+            if requested_mode == "filesystem":
+                root = filesystem_root(path)
+                return _filesystem_snapshot(
+                    root,
+                    scope_contract=scope_contract,
+                    case_sensitive=case_sensitive,
+                )
+            discovered_root: Path | None = None
+            if not requested_mode:
+                discovered_root, requested_mode = workspace_root(path)
+            if requested_mode == "filesystem":
+                root = filesystem_root(path)
+                return _filesystem_snapshot(
+                    root,
+                    scope_contract=scope_contract,
+                    case_sensitive=case_sensitive,
+                )
             if root_is_verified:
                 root = path.resolve(strict=True)
-                head, branch = _head_and_branch(root)
             else:
-                root, head, branch = _repository_head_and_branch(path.resolve(strict=True))
+                root = discovered_root or repository_root(path)
+            head, branch = _head_and_branch(root)
             kinds, renames = _status_records(root)
             observed_case_sensitive = (
                 repository_case_sensitive(root, root_is_verified=True)
@@ -638,6 +1014,11 @@ def capture_git_snapshot(
                 else case_sensitive
             )
             hard_boundaries = _hard_boundary_patterns(scope_contract)
+            _assert_git_hard_boundaries_have_no_special_nodes(
+                root,
+                hard_boundaries=hard_boundaries,
+                case_sensitive=observed_case_sensitive,
+            )
             ignored, volatile, boundary_volatile_raw = _ignored_paths(
                 root, hard_boundaries
             )
@@ -658,6 +1039,7 @@ def capture_git_snapshot(
     return {
         "status": "in_scope",
         "scope_baseline_status": "available",
+        "workspace_mode": "git",
         "repository_root": str(root),
         "head_sha": head,
         "branch": branch,
@@ -688,8 +1070,14 @@ def capture_git_snapshot(
     }
 
 
+def _resolved_session_root(value: Path | None = None) -> Path:
+    return (
+        value or (Path(tempfile.gettempdir()) / "wuyong-scope-sessions")
+    ).expanduser().resolve()
+
+
 def session_root(value: Path | None = None) -> Path:
-    root = (value or (Path(tempfile.gettempdir()) / "wuyong-scope-sessions")).expanduser().resolve()
+    root = _resolved_session_root(value)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     return root
 
@@ -1008,6 +1396,9 @@ def _validate_scope_baseline_shape(baseline: Mapping[str, Any]) -> None:
     states = baseline.get("file_states")
     if not isinstance(states, Mapping):
         raise GitScopeError("scope baseline file_states must be an object")
+    workspace_mode = str(baseline.get("workspace_mode") or "git")
+    if workspace_mode not in WORKSPACE_MODES:
+        raise GitScopeError("scope baseline workspace mode is invalid")
     dirty = _validated_path_array(baseline, "preexisting_dirty_files")
     for field in (
         "staged_files",
@@ -1018,8 +1409,12 @@ def _validate_scope_baseline_shape(baseline: Mapping[str, Any]) -> None:
         "excluded_volatile_ignored_paths",
     ):
         _validated_path_array(baseline, field)
-    if set(states) != set(dirty):
+    if workspace_mode == "git" and set(states) != set(dirty):
         raise GitScopeError("scope baseline file_states do not match dirty files")
+    if workspace_mode == "filesystem":
+        workspace_files = _validated_path_array(baseline, "workspace_files")
+        if set(states) != set(workspace_files) or dirty:
+            raise GitScopeError("filesystem baseline file set is invalid")
     for path, state in states.items():
         if normalize_repo_path(path) != path or not isinstance(state, Mapping):
             raise GitScopeError("scope baseline file state is invalid")
@@ -1082,22 +1477,100 @@ def _legacy_baseline_branch(payload: Mapping[str, Any]) -> str:
     return str(baseline.get("branch") or "").strip()
 
 
+def workspace_identity_sha256(
+    workspace: Path, *, workspace_mode: str, case_sensitive: bool
+) -> str:
+    if workspace_mode == "filesystem":
+        del case_sensitive
+        stat_result = workspace.resolve(strict=True).stat()
+        if stat_result.st_ino <= 0:
+            raise GitScopeError(
+                "filesystem workspace identity is unavailable on this volume"
+            )
+        return sha256_value(
+            {
+                "workspace_mode": "filesystem",
+                "st_dev": stat_result.st_dev,
+                "st_ino": stat_result.st_ino,
+            }
+        )
+    text = str(workspace)
+    if os.name == "nt":
+        text = text.casefold()
+    return sha256_value(text)
+
+
+def workspace_path_is_within(
+    candidate: Path, workspace: Path, *, case_sensitive: bool
+) -> bool:
+    lexical_candidate = Path(os.path.abspath(os.path.expanduser(str(candidate))))
+    lexical_workspace = Path(os.path.abspath(os.path.expanduser(str(workspace))))
+    resolved_workspace = workspace.resolve(strict=True)
+    candidate_parts = tuple(
+        unicodedata.normalize("NFC", part)
+        for part in lexical_candidate.parts
+    )
+    workspace_parts = tuple(
+        unicodedata.normalize("NFC", part)
+        for part in lexical_workspace.parts
+    )
+    if not case_sensitive:
+        candidate_parts = tuple(part.casefold() for part in candidate_parts)
+        workspace_parts = tuple(part.casefold() for part in workspace_parts)
+    if (
+        len(candidate_parts) >= len(workspace_parts)
+        and candidate_parts[: len(workspace_parts)] == workspace_parts
+    ):
+        return True
+    if case_sensitive:
+        candidate_folded = tuple(part.casefold() for part in candidate_parts)
+        workspace_folded = tuple(part.casefold() for part in workspace_parts)
+        if (
+            len(candidate_folded) >= len(workspace_folded)
+            and candidate_folded[: len(workspace_folded)] == workspace_folded
+        ):
+            return False
+    resolved_candidate = lexical_candidate.resolve(strict=False)
+    try:
+        resolved_candidate.relative_to(resolved_workspace)
+        return True
+    except ValueError:
+        pass
+    for ancestor in (lexical_candidate, *lexical_candidate.parents):
+        if not ancestor.exists() and not ancestor.is_symlink():
+            continue
+        try:
+            if os.path.samefile(ancestor, resolved_workspace):
+                return True
+        except OSError as exc:
+            raise GitScopeError(
+                "Scope Session root containment cannot be verified"
+            ) from exc
+    return False
+
+
 def _validated_repository_identity(
     repository_value: str,
     recorded_identity: Any = "",
     *,
     verify_git: bool = True,
+    workspace_mode: str = "git",
+    case_sensitive: bool = True,
 ) -> tuple[Path, str]:
     try:
         repository = (
-            repository_root(Path(repository_value))
+            workspace_root(
+                Path(repository_value), required_mode=workspace_mode
+            )[0]
             if verify_git
             else Path(repository_value).resolve(strict=True)
         )
     except OSError as exc:
         raise GitScopeError("scope session repository is unavailable") from exc
-    identity = sha256_value(
-        str(repository).casefold() if os.name == "nt" else str(repository)
+    identity = workspace_identity_sha256(
+        repository,
+        workspace_mode=workspace_mode,
+        case_sensitive=case_sensitive,
     )
     recorded = str(recorded_identity or "")
     if recorded and recorded != identity:
@@ -1173,10 +1646,18 @@ def _validate_session_invariants(
     repository_value = str(payload.get("repository_root") or "").strip()
     if not repository_value:
         raise GitScopeError("scope session repository is missing")
+    workspace_mode = str(
+        payload.get("workspace_mode") or baseline.get("workspace_mode") or "git"
+    )
+    if workspace_mode not in WORKSPACE_MODES:
+        raise GitScopeError("scope session workspace mode is invalid")
+    case_sensitive = baseline.get("case_sensitive") is not False
     repository, identity = _validated_repository_identity(
         repository_value,
         payload.get("repository_identity_sha256"),
         verify_git=False,
+        workspace_mode=workspace_mode,
+        case_sensitive=case_sensitive,
     )
     baseline_repository = str(baseline.get("repository_root") or "").strip()
     if not baseline_repository:
@@ -1185,23 +1666,25 @@ def _validate_session_invariants(
         baseline_path = Path(baseline_repository).resolve(strict=True)
     except OSError as exc:
         raise GitScopeError("scope baseline repository is unavailable") from exc
-    repository_key = str(repository).casefold() if os.name == "nt" else str(repository)
-    baseline_key = (
-        str(baseline_path).casefold() if os.name == "nt" else str(baseline_path)
+    baseline_identity = workspace_identity_sha256(
+        baseline_path,
+        workspace_mode=workspace_mode,
+        case_sensitive=case_sensitive,
     )
-    if baseline_key != repository_key:
+    if baseline_identity != identity:
         raise GitScopeError("scope baseline repository mismatch")
+    if str(baseline.get("workspace_mode") or "git") != workspace_mode:
+        raise GitScopeError("scope session workspace mode mismatch")
     baseline_head = str(payload.get("baseline_head_sha") or "")
-    if (
-        len(baseline_head) != 40
-        or any(character not in HEX for character in baseline_head)
-        or baseline.get("head_sha") != baseline_head
-    ):
-        raise GitScopeError("scope baseline HEAD mismatch")
-    # Current-version sessions were created from a real Git observation and are
-    # integrity protected.  Rechecking the same commit on every load made a
-    # pure JSON/CAS operation spawn two Git processes.  Audit/revalidation paths
-    # sample Git again before making any workspace decision.
+    if workspace_mode == "git":
+        if (
+            len(baseline_head) != 40
+            or any(character not in HEX for character in baseline_head)
+            or baseline.get("head_sha") != baseline_head
+        ):
+            raise GitScopeError("scope baseline HEAD mismatch")
+    elif baseline_head or baseline.get("head_sha") or baseline.get("branch"):
+        raise GitScopeError("filesystem baseline must not contain Git identity")
     if payload.get("scope_contract_sha256") != sha256_value(contract):
         raise GitScopeError("scope contract hash mismatch")
     baseline_branch = str(payload.get("baseline_branch") or "")
@@ -1241,6 +1724,7 @@ def _validate_session_invariants(
     result = dict(payload)
     result["repository_root"] = str(repository)
     result["repository_identity_sha256"] = identity
+    result["workspace_mode"] = workspace_mode
     result["verified_completion_record"] = dict(completion_record)
     return result
 
@@ -1347,6 +1831,7 @@ def _migrate_legacy_scope_session(
         "scope_session_id": session_id,
         "repository_root": str(repository),
         "repository_identity_sha256": repository_identity,
+        "workspace_mode": "git",
         "status": str(payload.get("status") or ""),
         "scope_contract": canonical_contract,
         "scope_contract_sha256": sha256_value(canonical_contract),
@@ -1463,30 +1948,51 @@ def create_scope_session(
     runtime_bindings: Mapping[str, Any] | None = None,
     repository_verified: bool = False,
     case_sensitive: bool | None = None,
+    workspace_mode: str = "",
 ) -> dict[str, Any]:
-    repository_path = (
-        repository.resolve(strict=True)
-        if repository_verified
-        else repository_root(repository)
+    if repository_verified:
+        repository_path = filesystem_root(repository)
+        resolved_mode = str(workspace_mode or "git")
+        if resolved_mode not in WORKSPACE_MODES:
+            raise GitScopeError("workspace mode is invalid")
+    else:
+        repository_path, resolved_mode = workspace_root(
+            repository, required_mode=workspace_mode
+        )
+    resolved_case_sensitive = (
+        workspace_case_sensitive(repository_path, resolved_mode)
+        if case_sensitive is None
+        else case_sensitive
     )
+    identifier = session_id or uuid.uuid4().hex
+    unresolved_session_root = _resolved_session_root(root)
+    if workspace_path_is_within(
+        unresolved_session_root,
+        repository_path,
+        case_sensitive=resolved_case_sensitive,
+    ):
+        raise GitScopeError("Scope Session root must be outside the repository")
     baseline = capture_git_snapshot(
         repository_path,
         scope_contract=contract,
         root_is_verified=True,
-        case_sensitive=case_sensitive,
+        case_sensitive=resolved_case_sensitive,
+        workspace_mode=resolved_mode,
     )
     if baseline.get("scope_baseline_status") != "available":
         return baseline
-    identifier = session_id or uuid.uuid4().hex
     path = _session_path(identifier, root)
     repository_path = Path(str(baseline["repository_root"])).resolve(strict=True)
-    if path.resolve(strict=False).is_relative_to(repository_path):
-        raise GitScopeError("Scope Session root must be outside the repository")
     session = {
         "schema_version": SESSION_SCHEMA_VERSION,
         "scope_session_id": identifier,
         "repository_root": str(repository_path),
-        "repository_identity_sha256": sha256_value(str(repository_path).casefold() if os.name == "nt" else str(repository_path)),
+        "repository_identity_sha256": workspace_identity_sha256(
+            repository_path,
+            workspace_mode=resolved_mode,
+            case_sensitive=baseline.get("case_sensitive") is not False,
+        ),
+        "workspace_mode": resolved_mode,
         "status": "active",
         "scope_contract": dict(contract),
         "scope_contract_sha256": sha256_value(contract),
@@ -1528,6 +2034,11 @@ def update_scope_session(
             raise GitScopeError("scope session concurrent update detected")
         updated = dict(session)
         proposed_branch = str(reconciled_baseline_branch or "").strip()
+        workspace_mode = str(current.get("workspace_mode") or "git")
+        if proposed_branch and workspace_mode != "git":
+            raise GitScopeError(
+                "filesystem workspace does not support baseline branch reconciliation"
+            )
         current_branch = str(current.get("baseline_branch") or "")
         incoming_baseline = updated.get("scope_baseline")
         if not isinstance(incoming_baseline, Mapping):
@@ -1537,7 +2048,9 @@ def update_scope_session(
         if incoming_branch != current_branch or incoming_nested_branch != current_branch:
             raise GitScopeError("baseline branch must use atomic reconciliation")
         if proposed_branch:
-            live = capture_git_snapshot(Path(str(current["repository_root"])))
+            live = capture_git_snapshot(
+                Path(str(current["repository_root"])), workspace_mode="git"
+            )
             if live.get("scope_baseline_status") != "available":
                 raise GitScopeError("cannot reconcile baseline branch without Git evidence")
             if live.get("head_sha") != current.get("baseline_head_sha"):
@@ -1995,19 +2508,103 @@ def _path_contains_segment(
     return bool(parts & segments)
 
 
+def _filesystem_actual_diff(
+    baseline: Mapping[str, Any], current: Mapping[str, Any]
+) -> dict[str, Any]:
+    baseline_states = dict(baseline.get("file_states") or {})
+    current_states = dict(current.get("file_states") or {})
+    changed: set[str] = set()
+    task_states: dict[str, Any] = {}
+    for path in sorted(set(baseline_states) | set(current_states)):
+        before = baseline_states.get(path)
+        now = current_states.get(path)
+        if now is None:
+            now = {
+                "kind": "filesystem",
+                "state": "missing",
+                "size": 0,
+                "fingerprint": "missing",
+            }
+        if before != now:
+            changed.add(path)
+            task_states[path] = now
+    structural_directories = {
+        path
+        for path in changed
+        if (
+            baseline_states.get(path) is None
+            and (current_states.get(path) or {}).get("state") == "directory"
+        )
+        or (
+            (baseline_states.get(path) or {}).get("state") == "directory"
+            and (current_states.get(path) is None)
+        )
+    }
+    for path in structural_directories:
+        if any(
+            other != path and other.startswith(path + "/")
+            for other in changed
+        ):
+            changed.remove(path)
+            task_states.pop(path, None)
+    payload = {
+        "status": "in_scope",
+        "scope_baseline_status": "available",
+        "workspace_mode": "filesystem",
+        "actual_changed_files": sorted(changed),
+        "task_changed_file_states": {
+            key: task_states[key] for key in sorted(task_states)
+        },
+        "current_file_states": current_states,
+        "preexisting_dirty_files": [],
+        "baseline_file_states": baseline_states,
+        "preexisting_ignored_files": [],
+        "excluded_volatile_ignored_paths": sorted(
+            set(baseline.get("excluded_volatile_ignored_paths") or [])
+            | set(current.get("excluded_volatile_ignored_paths") or [])
+        ),
+        "legacy_boundary_volatile_paths": [],
+        "renamed_files": [],
+        "baseline_head_sha": "",
+        "current_head_sha": "",
+        "baseline_branch": "",
+        "current_branch": "",
+        "head_reconciled": False,
+        "head_reconciliation": "not_applicable",
+    }
+    payload["task_diff_sha256"] = sha256_value(
+        {
+            "workspace_mode": "filesystem",
+            "files": payload["actual_changed_files"],
+            "states": payload["task_changed_file_states"],
+            "renames": [],
+            "heads": ["", ""],
+        }
+    )
+    return payload
+
+
 def calculate_actual_diff(session: Mapping[str, Any]) -> dict[str, Any]:
     with _profile_phase("calculate_actual_diff"):
         baseline = session.get("scope_baseline")
         if not isinstance(baseline, Mapping):
             raise GitScopeError("scope baseline is missing")
         scope_contract = session.get("scope_contract")
+        workspace_mode = str(
+            session.get("workspace_mode")
+            or baseline.get("workspace_mode")
+            or "git"
+        )
         current = capture_git_snapshot(
             Path(str(session.get("repository_root") or "")),
             scope_contract=scope_contract if isinstance(scope_contract, Mapping) else None,
-            root_is_verified=False,
+            root_is_verified=True,
+            workspace_mode=workspace_mode,
         )
     if current.get("scope_baseline_status") != "available":
         return current
+    if workspace_mode == "filesystem":
+        return _filesystem_actual_diff(baseline, current)
     root = Path(str(current["repository_root"])).resolve(strict=True)
     baseline_states = baseline.get("file_states") or {}
     current_kinds = {
@@ -2095,6 +2692,9 @@ def calculate_actual_diff(session: Mapping[str, Any]) -> dict[str, Any]:
         task_states[path] = _file_state(root, path, kind="committed")
     renamed = list(current.get("renamed_files") or []) + committed_renames
     payload = {
+        "status": "in_scope",
+        "scope_baseline_status": "available",
+        "workspace_mode": "git",
         "actual_changed_files": sorted(changed),
         "task_changed_file_states": {key: task_states[key] for key in sorted(task_states)},
         "current_file_states": current_states,

@@ -97,6 +97,24 @@ def init_repository(root: Path) -> Path:
     return repository
 
 
+def init_filesystem_workspace(root: Path) -> Path:
+    repository = root / "workspace"
+    repository.mkdir(parents=True)
+    (repository / "test_verify.py").write_text(
+        "from pathlib import Path\n"
+        "import sys\n"
+        "mode = sys.argv[1]\n"
+        "if mode == 'mutate':\n"
+        "    Path(__file__).with_name('verification-write.txt').write_text('changed\\n')\n"
+        "print('VERIFIED')\n",
+        encoding="utf-8",
+    )
+    (repository / "implementation.txt").write_text(
+        "baseline\n", encoding="utf-8"
+    )
+    return repository
+
+
 def contract(repository: Path, *, mode: str = "ok") -> dict:
     return {
         "primary_goal": "verify the current repository",
@@ -330,7 +348,163 @@ def main() -> int:
         assert direct["acceptance_matrix"][0]["command_ids"] == ["verify"], direct
         assert direct["acceptance_mapping_source"] == "post_execution_generated", direct
         assert direct["scope_session_lifecycle"] == "ephemeral-read-only", direct
+        assert direct["verification_context_receipt"]["gate_input"][
+            "actual_diff_source"
+        ] == "git_ephemeral_read_only", direct
         assert not list(isolated_session_root.glob("*.json")), direct
+        cases += 1
+
+        filesystem_case = root / "filesystem-ephemeral-read-only"
+        filesystem_repository = init_filesystem_workspace(filesystem_case)
+        filesystem_direct = run_contract(
+            runtime,
+            filesystem_case,
+            filesystem_repository,
+            contract(filesystem_repository),
+        )
+        assert filesystem_direct["completion_decision"] == "pass", filesystem_direct
+        assert filesystem_direct["scope_session_lifecycle"] == (
+            "ephemeral-read-only"
+        ), filesystem_direct
+        assert filesystem_direct["verification_context_receipt"]["gate_input"][
+            "actual_diff_source"
+        ] == "filesystem_ephemeral_read_only", filesystem_direct
+        assert not list(isolated_session_root.glob("*.json")), filesystem_direct
+        cases += 1
+
+        filesystem_unavailable_case = root / "filesystem-ephemeral-unavailable"
+        filesystem_unavailable_repository = init_filesystem_workspace(
+            filesystem_unavailable_case
+        )
+        original_capture_snapshot = (
+            gate.scope_guard.git_scope.capture_git_snapshot
+        )
+        gate.scope_guard.git_scope.capture_git_snapshot = lambda *_args, **_kwargs: {
+            "status": "unverified",
+            "scope_baseline_status": "unavailable",
+            "reason": "scope_baseline_unavailable",
+            "detail": "simulated unsupported filesystem node",
+        }
+        try:
+            filesystem_unavailable = run_contract(
+                runtime,
+                filesystem_unavailable_case,
+                filesystem_unavailable_repository,
+                contract(filesystem_unavailable_repository, mode="mutate"),
+            )
+        finally:
+            gate.scope_guard.git_scope.capture_git_snapshot = (
+                original_capture_snapshot
+            )
+        assert filesystem_unavailable["completion_decision"] == "unverified", (
+            filesystem_unavailable
+        )
+        assert filesystem_unavailable["reason"] == (
+            "ephemeral_scope_baseline_unavailable"
+        ), filesystem_unavailable
+        assert filesystem_unavailable["scope_session_lifecycle"] == (
+            "ephemeral-unverified"
+        ), filesystem_unavailable
+        assert filesystem_unavailable["command_results"] == [], (
+            filesystem_unavailable
+        )
+        assert not (
+            filesystem_unavailable_repository / "verification-write.txt"
+        ).exists(), filesystem_unavailable
+        assert not list(isolated_session_root.glob("*.json")), filesystem_unavailable
+        cases += 1
+
+        filesystem_mutation_case = root / "filesystem-ephemeral-mutation"
+        filesystem_mutation_repository = init_filesystem_workspace(
+            filesystem_mutation_case
+        )
+        filesystem_mutation = run_contract(
+            runtime,
+            filesystem_mutation_case,
+            filesystem_mutation_repository,
+            contract(filesystem_mutation_repository, mode="mutate"),
+        )
+        assert filesystem_mutation["completion_decision"] == "blocked", (
+            filesystem_mutation
+        )
+        assert filesystem_mutation["reason"] == (
+            "verification_changed_workspace_without_scope_session"
+        ), filesystem_mutation
+        assert filesystem_mutation["scope_session_lifecycle"] == (
+            "ephemeral-write-blocked"
+        ), filesystem_mutation
+        assert filesystem_mutation["scope_audit"]["workspace_mode"] == (
+            "filesystem"
+        ), filesystem_mutation
+        assert filesystem_mutation["command_results"][0]["returncode"] == 0, (
+            filesystem_mutation
+        )
+        assert filesystem_mutation["command_results"][0]["oracle_status"] == "pass", (
+            filesystem_mutation
+        )
+        assert not list(isolated_session_root.glob("*.json")), filesystem_mutation
+        cases += 1
+
+        filesystem_scope_case = root / "filesystem-scope-session"
+        filesystem_scope_repository = init_filesystem_workspace(
+            filesystem_scope_case
+        )
+        filesystem_scope_session_root = root / "filesystem-scope-sessions"
+        gate.scope_guard.git_scope.session_root = lambda value=None: (
+            original_session_root(
+                value if value is not None else filesystem_scope_session_root
+            )
+        )
+        filesystem_scope_payload = contract(filesystem_scope_repository)
+        filesystem_scope_session = bind_scope_session(
+            gate,
+            filesystem_scope_repository,
+            filesystem_scope_payload,
+            expected_write_paths=["implementation.txt"],
+        )
+        (filesystem_scope_repository / "implementation.txt").write_text(
+            "implemented\n", encoding="utf-8"
+        )
+        filesystem_scope_payload["claimed_changed_files"] = ["implementation.txt"]
+        filesystem_scoped = run_contract(
+            runtime,
+            filesystem_scope_case,
+            filesystem_scope_repository,
+            filesystem_scope_payload,
+        )
+        assert filesystem_scoped["completion_decision"] == "pass", (
+            filesystem_scoped
+        )
+        assert filesystem_scoped["scope_session_lifecycle"] == "closed", (
+            filesystem_scoped
+        )
+        filesystem_gate_input = filesystem_scoped["verification_context_receipt"][
+            "gate_input"
+        ]
+        assert filesystem_gate_input["actual_diff_source"] == (
+            "filesystem_scope_session"
+        ), filesystem_scoped
+        assert filesystem_gate_input["baseline_head_sha"] == "", filesystem_scoped
+        assert len(filesystem_gate_input["baseline_dirty_snapshot_hash"]) == 64, (
+            filesystem_scoped
+        )
+        missing_filesystem_baseline = deepcopy(filesystem_gate_input)
+        missing_filesystem_baseline["baseline_dirty_snapshot_hash"] = ""
+        missing_filesystem_baseline_result = gate.evaluate_verification_gate(
+            missing_filesystem_baseline,
+            execution_trusted=True,
+        )
+        assert missing_filesystem_baseline_result["completion_decision"] == (
+            "blocked"
+        ), missing_filesystem_baseline_result
+        assert missing_filesystem_baseline_result["reason"] == (
+            "baseline_state_hash_required"
+        ), missing_filesystem_baseline_result
+        gate.scope_guard.git_scope.session_root = lambda value=None: (
+            original_session_root(
+                value if value is not None else isolated_session_root
+            )
+        )
         cases += 1
 
         late_repository = init_repository(root / "late-baseline-case")
@@ -773,6 +947,54 @@ def main() -> int:
         assert bundle_result["independent_review_evidence"]["pass_eligible"] is (
             False
         ), bundle_result
+        cases += 1
+
+        original_review_git = review_bundle.run_git
+
+        def fail_filesystem_review_git(*_args, **_kwargs):
+            raise AssertionError("filesystem review bundle must not call Git")
+
+        review_bundle.run_git = fail_filesystem_review_git
+        try:
+            filesystem_bundle = review_bundle.run_review_bundle(
+                {
+                    "review_target": {"kind": "local"},
+                    "task_contract": {
+                        "claimed_changed_files": ["implementation.txt"]
+                    },
+                    "scope_audit": {
+                        "status": "in_scope",
+                        "workspace_mode": "filesystem",
+                        "scope_session_id": "1" * 32,
+                        "task_diff_sha256": final_diff,
+                        "actual_changed_files": ["implementation.txt"],
+                        "change_scope_map": [
+                            {
+                                "file": "implementation.txt",
+                                "reason": "requested_change",
+                            }
+                        ],
+                    },
+                    "verification_audit": {"status": "pass"},
+                    "independent_review_recommended": True,
+                },
+                repository_root=repository,
+                global_review_result={"status": "pass"},
+            )
+        finally:
+            review_bundle.run_git = original_review_git
+        assert filesystem_bundle["status"] == "inconclusive", filesystem_bundle
+        assert filesystem_bundle["pass_eligible"] is False, filesystem_bundle
+        assert filesystem_bundle["semantic_diff_evidence"]["source"] == (
+            "fixed_filesystem_diff_unavailable"
+        ), filesystem_bundle
+        filesystem_review_reason = filesystem_bundle["task_scope_review"][
+            "reason"
+        ]
+        assert "self-review fallback" in filesystem_review_reason, filesystem_bundle
+        assert filesystem_bundle["scope_audit_binding"]["pass_eligible"] is (
+            False
+        ), filesystem_bundle
         cases += 1
 
         trusted_bundle_result = review_bundle.run_review_bundle(
@@ -1293,6 +1515,22 @@ def main() -> int:
         assert snapshot_mapping["snapshot.txt"]["reason"] == "generated_or_tool_output", snapshot
         assert snapshot_mapping["snapshot.txt"]["rationale"], snapshot
         assert snapshot["scope_session_lifecycle"] == "closed", snapshot
+        snapshot_gate_input = snapshot["verification_context_receipt"]["gate_input"]
+        assert snapshot_gate_input["actual_diff_source"] == "git_scope_session", (
+            snapshot
+        )
+        missing_git_baseline = deepcopy(snapshot_gate_input)
+        missing_git_baseline["baseline_head_sha"] = ""
+        missing_git_baseline_result = gate.evaluate_verification_gate(
+            missing_git_baseline,
+            execution_trusted=True,
+        )
+        assert missing_git_baseline_result["completion_decision"] == "blocked", (
+            missing_git_baseline_result
+        )
+        assert missing_git_baseline_result["reason"] == "baseline_head_required", (
+            missing_git_baseline_result
+        )
         assert gate.scope_guard.git_scope.load_scope_session(
             snapshot_session["scope_session_id"], require_active=False
         )["status"] == "closed", snapshot

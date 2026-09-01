@@ -22,6 +22,10 @@ RUNTIME = (
 NAMES = ("scope_guard.py", "git_scope.py")
 EXTRA_PROJECTIONS = (
     (
+        CANONICAL / "selftest.py.source",
+        (CANONICAL / "selftest.py",),
+    ),
+    (
         ROOT / "test" / "test_wizard_scope_lock.py.source",
         (ROOT / "test" / "test_wizard_scope_lock.py",),
     ),

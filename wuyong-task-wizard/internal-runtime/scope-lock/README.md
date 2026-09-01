@@ -50,20 +50,22 @@ Session 可以导致索引清理未完成，但不会再把已经持久化的关
 追加 `follow_up_findings`，它保留 `closed`/停止语义，不能改变范围、验收条件或
 工作区分类。
 
-本目录提供确定性的 Git 工作区基线和最终范围漂移审计。它不是写入审批器，也不会因为
-Dirty File、预期文件数量、支持文件或普通本地工程动作要求用户确认。
+本目录提供确定性的工作区基线和最终范围漂移审计。Git worktree 使用 Git-native
+HEAD、branch、status 与 diff 证据；普通已存在目录使用确定性递归文件系统基线与 diff，
+不要求目录已初始化为 Git 仓库。它不是写入审批器，也不会因为 Dirty File、预期文件
+数量、支持文件或普通本地工程动作要求用户确认。
 
 ## 执行链
 
 ```text
 create-session
-  → 记录真实 Git HEAD、branch、任务前 Dirty/ignored 状态和文件指纹
+  → Git worktree 记录 HEAD/branch/status/diff；普通目录递归记录文件/目录 state、mode 与内容指纹
 native execution
-  → GPT-5.6 直接修改完成目标所需的仓库内文件
+  → GPT-5.6 直接修改完成目标所需的工作区内文件
 update-session (optional)
   → 根据新代码事实更新 expectation/acceptance
 audit-diff
-  → 以真实 Git Diff 为权威，生成最终 Changed File 与 change_scope_map
+  → 以当前工作区的 Git 或文件系统 diff 生成最终 Changed File 与 change_scope_map
 ```
 
 `expected_write_paths` 和 `expected_write_roots` 只是初始 expectation/hint，不是 ACL。
@@ -72,7 +74,7 @@ audit-diff
 
 ## Dirty workspace
 
-Session 创建时的整个工作树是 authoritative baseline。Runtime 记录：
+Session 创建时的整个工作区是 authoritative baseline。Git 模式记录：
 
 ```yaml
 preexisting_dirty_files: []
@@ -83,11 +85,13 @@ task_changed_files: []
 任务可以连续修改任务前已经 Dirty 的文件。Dirty 状态、fingerprint 变化或旧 Patch 不是最终
 Patch 的严格子集都不会阻断，也不存在 Dirty File 人工批准。基线和当前状态只用于区分任务前
 修改、本任务修改、最终报告和 drift 诊断；Runtime 不执行 reset/restore。
+普通目录没有 Git Dirty 分类；它把创建 Session 时的递归快照直接作为任务前基线。
 
 ## Final classification
 
-最终 `actual_changed_files` 只来自 Git。Caller claim 是可选 diagnostic，漏报或虚报不会覆盖
-Git，也不会单独阻断。`change_scope_map` 在执行后生成，reason 为：
+最终 `actual_changed_files` 只来自 Runtime 重新观测的工作区：Git 模式使用 Git-native diff，
+文件系统模式使用基线与当前递归快照的指纹差异。Caller claim 是可选 diagnostic，漏报或虚报
+不会覆盖真实 diff，也不会单独阻断。`change_scope_map` 在执行后生成，reason 为：
 
 ```text
 requested_change
@@ -110,14 +114,36 @@ Immutable user acceptance 不可更新；`derived_acceptance` 只能 append。Ex
 - 所有合同路径最终规范化为仓库相对 POSIX 路径；反斜杠会转换为 `/`，绝对路径、drive、URI、
   NUL 和 `..` 被拒绝。
 - `no_touch` 与显式 excluded path 保持确定性阻断；目录项无论是否带尾斜杠都递归匹配。
-- 路径统一 Unicode NFC，并使用仓库实际大小写语义。
-- Git staged、unstaged、untracked、ignored、rename、delete 和 HEAD/branch 都进入可复算证据。
-- cache、coverage、build output、tmp、`__pycache__` 以及 Managed Workflow 的
+- 路径统一 Unicode NFC，并使用工作区实际大小写语义。文件系统中单一 NFD 物理路径投影为
+  NFC；多个物理路径的规范化投影冲突，或 leading/trailing space、backslash 等不能无歧义表示的
+  路径会 fail closed，不会合并或遗漏证据。
+- Git 模式中 staged、unstaged、untracked、ignored、rename、delete 和 HEAD/branch 都进入可复算证据。
+- 文件系统模式递归记录普通文件的内容 SHA-256、文件/目录权限位、目录 state 和符号链接目标，
+  可检测文件与目录的新增、修改、删除和权限变化；空目录的增删/重命名也不会丢失；
+  非空目录新增/删除已有 changed descendant 时，`actual_changed_files` 抑制重复的父目录项，但基线仍保留
+  所有目录 state+mode；空目录增删、目录 chmod 或类型变化仍直接报告目录路径；
+  它没有 Git staged/ignored/commit/branch/HEAD 分类，也不推断 rename，重命名表现为旧路径删除与新路径新增；
+  符号链接不跟随，链接外部目标的内容不在工作区覆盖内。
+- Filesystem 模式对整个工作区扫描；遇到 FIFO、socket、device 等无法建立可复算普通 entry
+  证据的特殊节点时 fail closed。Git 模式的普通 actual diff 仍以 Git 可枚举实体为合同；仅对显式
+  `no_touch`/`excluded_write_paths` hard boundary 执行有界物理特殊节点扫描，命中时 fail closed。
+- Git 模式使用 ignore 语义，cache、coverage、build output、tmp、`__pycache__` 以及 Managed Workflow 的
   `codex_context`/`codex_artifact` 等 volatile ignored 文件从源码 Scope 中排除；后两者由
   Context/Artifact 的独立完整性合同管理，不会被误报成本任务源码 Diff。
-- 每个 Session 独立保存并使用原子替换与 CAS；同一仓库允许多个独立 Session。
+- 文件系统模式没有 Git ignore 语义，因此递归观测普通 cache、build、tmp、`node_modules` 等目录。
+  它始终剪枝 `.git`/`.hg`/`.svn` 元数据；若显式 `no_touch`/excluded 与这些不可观测元数据
+  相交，基线会 fail closed，而不是静默放行。Runtime 自有的工作区顶层 `codex_context`/`codex_artifact` 默认剪枝；
+  它们与明确硬边界相交时则继续扫描和指纹化，变化仍确定性阻断。
+  VCS/runtime 段名识别同样遵循已探测的工作区大小写语义。
+- 每个 Session 独立保存并使用原子替换与 CAS；同一工作区允许多个独立 Session。
 
-HEAD 改变不会自动失败。Runtime 计算 baseline HEAD 到 current HEAD 的真实 Git diff；同分支且
+文件系统基线的 `audit_coverage` 会明示标记 `filesystem_snapshot`、`content_fingerprint`、
+`mode`、`directory_state`、`symlink` 和 `all_non_runtime_files`，同时标记 `runtime_metadata_excluded`、
+`vcs_metadata_excluded`、`volatile_ignored_excluded=false` 以及 Git status/HEAD/branch/rename 不可用；
+调用方不得把该模式解释为具有 Git 证据。
+
+以上 HEAD/branch reconciliation 只适用于 Git 模式。HEAD 改变不会自动失败。Runtime 计算 baseline
+HEAD 到 current HEAD 的真实 Git diff；同分支且
 baseline 为 current ancestor 时记录 `head_reconciliation=fast_forward` 并继续。
 `branch_changed|divergent_history` 不会把陌生 Diff 自动分类成 `required_support`，而是返回
 `unverified/workspace_drift_requires_reconciliation` 与 `suspicious_changed_files`，保留 Session
@@ -188,7 +214,7 @@ v5 persistence envelope.
 
 ```bash
 python3 scope_guard.py create-session \
-  --repository-root <repo> --input-file <scope.json>
+  --workspace-root <existing-directory> --input-file <scope.json>
 
 python3 scope_guard.py update-session \
   --scope-session-id <id> --input-file <updated-scope.json>
@@ -202,6 +228,12 @@ python3 scope_guard.py unregister-active-writes \
 python3 scope_guard.py audit-diff \
   --scope-session-id <id> --input-file <final-map.json>
 ```
+
+`--workspace-root` 是规范参数。`--repository-root` 仅作向后兼容别名，行为完全相同。传入有可验证
+HEAD 的 Git worktree 内目录时，Runtime 使用 worktree 根并选择 `workspace_mode=git`；未属于
+Git worktree 的普通已存在目录保留该精确目录为边界并选择 `workspace_mode=filesystem`。有效但
+HEAD 尚未出生的 worktree 同样使用其 worktree 根的文件系统模式。若祖先存在 Git metadata 却无法验证
+worktree 根，Runtime fail closed，不会将损坏或歧义状态降级为普通目录。不存在的路径或非目录路径仍会被阻断。
 
 Runtime 不提供 Dirty File、单路径或范围扩张的预写批准命令。
 

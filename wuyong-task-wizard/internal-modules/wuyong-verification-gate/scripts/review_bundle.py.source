@@ -764,6 +764,75 @@ def run_review_bundle(
     review_target = dict(review_target) if isinstance(review_target, Mapping) else {}
     scope_audit = package.get("scope_audit")
     scope_audit = dict(scope_audit) if isinstance(scope_audit, Mapping) else {}
+    if str(scope_audit.get("workspace_mode") or "git").strip() == "filesystem":
+        reason = (
+            "fixed filesystem review evidence is unavailable; "
+            "use the Verification Gate self-review fallback"
+        )
+        helper = load_task_scope_review()
+        global_status = helper.normalized_global_review_status(
+            global_review_result
+        )
+        independent_normalization = (
+            load_independent_review_provenance().normalize_independent_review_recommendation(
+                package
+            )
+        )
+        review_options = package.get("global_review_options")
+        review_options = (
+            dict(review_options) if isinstance(review_options, Mapping) else {}
+        )
+        task_diff_sha256 = scope_task_diff_sha256(scope_audit)
+        return {
+            "schema_version": "wuyong-review-bundle/v1",
+            "status": "inconclusive",
+            "pass_eligible": False,
+            "task_scope_helper_executed": False,
+            "review_target": review_target,
+            "global_review": {
+                "status": global_status,
+                "result": dict(global_review_result),
+            },
+            "task_scope_review": {
+                "status": "not_executed",
+                "compliance_status": "inconclusive",
+                "reason": reason,
+            },
+            "semantic_diff_evidence": {
+                "source": "fixed_filesystem_diff_unavailable",
+                "task_diff_sha256": task_diff_sha256,
+                "changed_files": [],
+                "hunks": [],
+            },
+            "scope_audit_binding": {
+                "status": "unverified",
+                "authority": "filesystem_review_unavailable",
+                "pass_eligible": False,
+                "reasons": [reason],
+                "diagnostic_claim_mismatches": [],
+                "diagnostic_error": "",
+            },
+            "changed_files_match_scope_audit": False,
+            "full_review_required": any(
+                review_options.get(key) is True
+                for key in ("user_requested_full", "full_required")
+            ),
+            "independent_review_recommended": independent_normalization[
+                "recommended"
+            ],
+            "independent_review_mandatory": package.get(
+                "independent_review_mandatory"
+            )
+            is True,
+            "independent_review_normalization_sources": list(
+                independent_normalization["normalization_sources"]
+            ),
+            "independent_review_evidence": {
+                "status": "unverified",
+                "pass_eligible": False,
+                "reasons": [reason],
+            },
+        }
     trusted_scope_audit, scope_binding = resolve_trusted_scope_audit(
         scope_audit,
         repository_root=repository_root,

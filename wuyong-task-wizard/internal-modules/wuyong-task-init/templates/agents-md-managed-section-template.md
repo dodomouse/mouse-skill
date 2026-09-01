@@ -14,7 +14,7 @@
 - 验证配置：`project.verification-profile.yaml`
 - 命令目录：`project.command-catalog.yaml`
 - 高风险路径：{{HIGH_RISK_PATHS}}
-- 当前任务最终由实时 Git Scope Audit 检查；项目策略、代码地图和业务知识不扩大业务目标。
+- 当前任务最终由实时 workspace Scope Audit 检查；Git worktree 与普通目录分别使用 Git/filesystem evidence，项目策略、代码地图和业务知识不扩大业务目标。
 - 强限制：没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支；提交代码、隔离工作、并发协作、Worktree、PR 或发布流程都不能推导该授权，缺少 `branch-creation-authorized` 时直接阻断，不得询问或建议创建分支。
 - 范围外问题只报告，不顺手处理；未运行匹配验证不得声称完成。
 

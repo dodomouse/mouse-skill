@@ -170,6 +170,77 @@ def legacy_payload(session: dict) -> dict:
 def main() -> int:
     problems: list[str] = []
 
+    # Ordinary directories use a recursive filesystem baseline without Git.
+    with tempfile.TemporaryDirectory(prefix="scope-filesystem-selftest-") as temp:
+        temporary = Path(temp)
+        workspace = temporary / "workspace"
+        sessions = temporary / "sessions"
+        workspace.mkdir()
+        write(workspace / "src" / "a.py", "value = 1\n")
+        write(workspace / "src" / "codex_context" / "ordinary.txt", "ordinary\n")
+        write(workspace / "codex_context" / "runtime.json", "runtime\n")
+        write(workspace / "vendor" / "locked.py", "locked = True\n")
+        protected_empty = workspace / "protected-empty"
+        protected_empty.mkdir()
+        filesystem_contract = contract()
+        filesystem_contract["no_touch"] = ["vendor", "protected-empty"]
+        filesystem_session = guard.create_session(
+            workspace, filesystem_contract, session_root=sessions
+        )
+        if filesystem_session.get("status") != "active":
+            problems.append("ordinary filesystem workspace did not create a Scope Session")
+        if filesystem_session.get("workspace_mode") != "filesystem":
+            problems.append("ordinary directory did not select filesystem workspace mode")
+        if filesystem_session.get("baseline_head_sha") or filesystem_session.get("baseline_branch"):
+            problems.append("filesystem workspace fabricated Git identity evidence")
+        coverage = filesystem_session.get("scope_baseline", {}).get("audit_coverage", {})
+        if (
+            coverage.get("filesystem_snapshot") is not True
+            or coverage.get("directory_state") is not True
+            or coverage.get("all_non_runtime_files") is not True
+            or coverage.get("runtime_metadata_excluded") is not True
+            or coverage.get("volatile_ignored_excluded") is not False
+            or coverage.get("git_status") is not False
+        ):
+            problems.append("filesystem baseline did not report its deterministic coverage")
+        workspace_files = set(
+            filesystem_session.get("scope_baseline", {}).get("workspace_files", [])
+        )
+        if "src/codex_context/ordinary.txt" not in workspace_files:
+            problems.append("filesystem baseline excluded a nested ordinary codex_context directory")
+        if "codex_context/runtime.json" in workspace_files:
+            problems.append("filesystem baseline included the top-level runtime context root")
+
+        write(workspace / "src" / "a.py", "value = 2\n")
+        filesystem_audit = guard.audit_diff(
+            filesystem_session["scope_session_id"],
+            change_scope_map=[
+                {"file": "src/a.py", "reason": "requested_change"}
+            ],
+            session_root=sessions,
+        )
+        if filesystem_audit.get("status") != "in_scope":
+            problems.append("filesystem workspace change was not audited in scope")
+        if filesystem_audit.get("workspace_mode") != "filesystem":
+            problems.append("filesystem audit lost the workspace evidence mode")
+        if filesystem_audit.get("actual_changed_files") != ["src/a.py"]:
+            problems.append("filesystem audit did not derive the changed file from snapshots")
+        if filesystem_audit.get("head_reconciliation") != "not_applicable":
+            problems.append("filesystem audit incorrectly attempted Git HEAD reconciliation")
+
+        protected_empty.rmdir()
+        filesystem_blocked = guard.audit_diff(
+            filesystem_session["scope_session_id"],
+            change_scope_map=[
+                {"file": "src/a.py", "reason": "requested_change"}
+            ],
+            session_root=sessions,
+        )
+        if filesystem_blocked.get("reason") != "no_touch_violation":
+            problems.append("filesystem audit did not preserve an empty no_touch directory")
+        if "protected-empty" not in filesystem_blocked.get("actual_changed_files", []):
+            problems.append("filesystem audit suppressed an empty-directory deletion")
+
     with tempfile.TemporaryDirectory(prefix="scope-legacy-selftest-") as temp:
         temporary = Path(temp)
         repo = temporary / "repo"
@@ -543,7 +614,7 @@ def main() -> int:
         for problem in problems:
             print(f"- {problem}")
         return 1
-    print("Scope Drift selftest: PASS (dirty baseline, support expansion, write serialization, safe HEAD reconciliation, final lifecycle)")
+    print("Scope Drift selftest: PASS (filesystem baseline, dirty baseline, support expansion, write serialization, safe HEAD reconciliation, final lifecycle)")
     return 0
 
 

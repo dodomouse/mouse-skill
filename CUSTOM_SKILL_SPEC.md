@@ -167,7 +167,7 @@ weak_model_compatibility: best-effort
 - 不得形成循环触发，例如 A 要求先读 B，B 又要求先读 A。
 - 不得把内部 support component 写成用户必须直接选择的公开入口。
 - 第三方 skill 只能作为外部参考记录到 `EXTERNAL_SKILLS.md`、`upstream-audits/` 或 `external-projects/`；不得把上游 `SKILL.md` 原文改名放进本地 `wuyong-*`。
-- 当前用户任务授权完成目标所必需的普通项目内读写、测试、构建、代码生成和支持文件修改。所有写任务必须以真实 Git actual Diff 为事实源，在执行后把 Changed File 分类为 requested change、required support、test/verification support、generated/tool output 或 unrelated；初始 expected paths 和 caller claim 仅为提示，不能成为 pre-write ACL。明确 `no_touch`、仓库外未指定路径、secret、未请求生产/费用/不可逆外部动作仍必须确定性阻断。
+- 当前用户任务授权完成目标所必需的普通项目内读写、测试、构建、代码生成和支持文件修改。所有写任务必须以真实 workspace actual Diff 为事实源：Git worktree 使用 Git evidence，普通目录使用递归 filesystem evidence；执行后把 Changed File 分类为 requested change、required support、test/verification support、generated/tool output 或 unrelated。初始 expected paths 和 caller claim 仅为提示，不能成为 pre-write ACL。明确 `no_touch`、未指定的工作区外路径、secret、未请求生产/费用/不可逆外部动作仍必须确定性阻断。
 
 ## README 定位
 

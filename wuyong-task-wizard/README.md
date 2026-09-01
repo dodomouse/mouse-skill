@@ -48,8 +48,9 @@ Main 默认 1000 token、helper 默认 500 token。输出绑定来源 digest/fre
 shown/total/truncation/gaps，只在 stdout/内存存在；不创建 Task Context、Map 或 artifact，不启动
 BUILD/refresh/research/network。普通 README、格式化等无关任务不查询，缺失或陈旧时回退到窄源码读取。
 
-写入由 `internal-runtime/scope-lock/` 记录真实工作区 baseline，并在最终基于 actual Git diff
-检查 `no_touch`、仓库边界和无关范围漂移；它不审批每个文件，也不为 Dirty Patch 或必要支持
+写入由 `internal-runtime/scope-lock/` 记录真实工作区 baseline：Git worktree 使用 Git evidence，
+普通目录使用递归 filesystem evidence；最终基于 mode-bound workspace actual diff 检查 `no_touch`、
+工作区边界和无关范围漂移。它不审批每个文件，也不为 Dirty Patch 或必要支持
 文件要求 waiver/expansion。高风险动作由
 `internal-modules/wuyong-policy-enforcer/` 决定；完成状态由
 `internal-modules/wuyong-verification-gate/` 决定。
