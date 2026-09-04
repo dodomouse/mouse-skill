@@ -1,0 +1,193 @@
+{
+  "schema_version": "wuyong-provider-lock/v1",
+  "lock_revision": "2026-09-04.3",
+  "activated_at": "2026-09-04T17:21:34+08:00",
+  "providers": [
+    {
+      "id": "graphify",
+      "version": "0.9.53",
+      "source_repository": "https://github.com/Graphify-Labs/graphify",
+      "git_ref": "v0.9.53",
+      "git_commit": "33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2",
+      "git_tree": "55acb66aca63a1b64e0fd0ad9a79682dfeb8a860",
+      "artifact_kind": "pypi-wheel",
+      "artifact_url_or_registry_identity": "https://files.pythonhosted.org/packages/62/6b/f13d6becad3890131492f0e035cfbf8e879c112f82681ce2b31cdcb3eaec/graphifyy-0.9.53-py3-none-any.whl",
+      "artifact_filename": "graphifyy-0.9.53-py3-none-any.whl",
+      "artifact_size_bytes": 1380783,
+      "artifact_sha256_or_registry_integrity": "sha256:900348aa7c41ef31c0581a8c2e0ca9f0b6a81f1e5bc6ef2184cce697e5342e3f",
+      "dependency_lock": {
+        "kind": "wuyong-frozen-uv-lock",
+        "repository_path": "external-projects/locks/graphify/uv.lock",
+        "sha256": "879102de332d0fedd6f8f114aedcd4da904e0bd2deb045fe6eb1342bf02881bf",
+        "project_manifest": "external-projects/locks/graphify/pyproject.toml",
+        "project_manifest_sha256": "1ca34b2d10992e2b8737c6ce9f89fdcdae8651e63d0b69bd5ab22108aef49617",
+        "upstream_project_path": "pyproject.toml",
+        "upstream_project_git_blob": "7fd891dc85e99bf38a63e5eba86cd8a7e879b6d8",
+        "upstream_lock_path": "uv.lock",
+        "upstream_lock_git_blob": "888412e056b0c0382effc0de09f7233a5471d9fa",
+        "frozen_mode_required": true,
+        "selected_extras": [
+          "pdf",
+          "office",
+          "chinese"
+        ],
+        "build_dependencies": [
+          {
+            "name": "setuptools",
+            "version": "82.0.1",
+            "artifact_filename": "setuptools-82.0.1-py3-none-any.whl",
+            "artifact_url": "https://files.pythonhosted.org/packages/9d/76/f789f7a86709c6b087c5a2f52f911838cad707cc613162401badc665acfe/setuptools-82.0.1-py3-none-any.whl",
+            "sha256": "a59e362652f08dcd477c78bb6e7bd9d80a7995bc73ce773050228a348ce2e5bb"
+          }
+        ]
+      },
+      "adapter_version": "1.0.0",
+      "supported_platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "supported_architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "runtime_constraints": {
+        "python": ">=3.10",
+        "isolated_environment": true,
+        "system_site_packages": false
+      },
+      "activated_at": "2026-09-04T17:21:34+08:00",
+      "audit_reference": "external-projects/providers/graphify.md"
+    },
+    {
+      "id": "code-review-graph",
+      "version": "2.3.8",
+      "source_repository": "https://github.com/tirth8205/code-review-graph",
+      "git_ref": "v2.3.8",
+      "git_commit": "2c6dae32643572ee528eb9b77dbcc17f58f3a8c9",
+      "git_tree": "d48e35e6a82ad184b4f0b4b28594cf8b9db59d8e",
+      "artifact_kind": "pypi-wheel",
+      "artifact_url_or_registry_identity": "https://files.pythonhosted.org/packages/b9/f7/7b329026ab076149bbef7c98a6d62f2f23b50e76f4a7d9726d7ef46a3b86/code_review_graph-2.3.8-py3-none-any.whl",
+      "artifact_filename": "code_review_graph-2.3.8-py3-none-any.whl",
+      "artifact_size_bytes": 619971,
+      "artifact_sha256_or_registry_integrity": "sha256:013ae3c119cc7de337f9e88fe36daef82e2d4def942a014edcf97f126e208547",
+      "dependency_lock": {
+        "kind": "wuyong-frozen-uv-lock",
+        "repository_path": "external-projects/locks/code-review-graph/uv.lock",
+        "sha256": "1f352dc55da15ce584069076b0a7915dd4f4d14a2da1a233cd2165825a1349a9",
+        "project_manifest": "external-projects/locks/code-review-graph/pyproject.toml",
+        "project_manifest_sha256": "19e868aaf4b2c3fbac50e02564fad72d3246ea03ecc9f1fe4e8fe1ae6742832c",
+        "upstream_project_path": "pyproject.toml",
+        "upstream_project_git_blob": "31abbb74794d5cffab8e4fdf98eb5efe3466d43a",
+        "upstream_lock_path": "uv.lock",
+        "upstream_lock_git_blob": "615ccbaa81eb1743339f563362e4a53fb6d44f4d",
+        "frozen_mode_required": true,
+        "selected_extras": []
+      },
+      "adapter_version": "1.0.0",
+      "supported_platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "supported_architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "runtime_constraints": {
+        "python": ">=3.10",
+        "isolated_environment": true,
+        "system_site_packages": false
+      },
+      "activated_at": "2026-09-04T17:21:34+08:00",
+      "audit_reference": "external-projects/providers/code-review-graph.md"
+    },
+    {
+      "id": "codegraph",
+      "version": "1.6.0",
+      "source_repository": "https://github.com/colbymchenry/codegraph",
+      "git_ref": "v1.6.0",
+      "git_commit": "dfccdf62547fcd76d343344d823a0e1998d3a89f",
+      "git_tree": "4a36601f14aa50973dfa6350a666f7d1e706cc0c",
+      "artifact_kind": "npm-package",
+      "artifact_url_or_registry_identity": "https://registry.npmjs.org/@colbymchenry/codegraph/-/codegraph-1.6.0.tgz",
+      "artifact_filename": "codegraph-1.6.0.tgz",
+      "artifact_size_bytes": null,
+      "artifact_sha256_or_registry_integrity": "sha512-nCN40MqmYxF7gH1QTKqlxJ1d2mzwhw3fzSdGV2wjnQKsymjM3JZnH/5rpGqhBkcUEom0qWq0WjDRvOZh2t8mFA==",
+      "registry_shasum_sha1": "d04bc0c93a86186d3ebcb55c74cc15166a50b46e",
+      "registry_unpacked_size_bytes": 760909,
+      "registry_file_count": 182,
+      "dependency_lock": {
+        "kind": "wuyong-frozen-package-lock",
+        "repository_path": "external-projects/locks/codegraph/package-lock.json",
+        "package_manifest": "external-projects/locks/codegraph/package.json",
+        "package_manifest_sha256": "810842931112e1b24877cdacf1bc8bee59088c0f8c6137157c5cb2c313cff110",
+        "sha256": "5da42e5d09b607e3777c027d1bb2854fc46ae6d6ad76895006c901ab13cea347",
+        "frozen_mode_required": true,
+        "package_scripts_allowed": false
+      },
+      "adapter_version": "1.0.0",
+      "supported_platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "supported_architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "runtime_constraints": {
+        "node": ">=20 <25",
+        "local_prefix": true,
+        "global_install": false
+      },
+      "activated_at": "2026-09-04T17:21:34+08:00",
+      "audit_reference": "external-projects/providers/codegraph.md"
+    },
+    {
+      "id": "archify",
+      "version": "2.15.0",
+      "source_repository": "https://github.com/tt-a1i/archify",
+      "git_ref": "98648ce928d2bda5516ec85b699e0b1ae8530885",
+      "git_commit": "98648ce928d2bda5516ec85b699e0b1ae8530885",
+      "git_tree": "3d189e19a6a80c310fe21341cd21ab95b2ca4c76",
+      "artifact_kind": "github-commit-archive",
+      "artifact_url_or_registry_identity": "https://codeload.github.com/tt-a1i/archify/zip/98648ce928d2bda5516ec85b699e0b1ae8530885",
+      "artifact_filename": "archify-98648ce928d2bda5516ec85b699e0b1ae8530885.zip",
+      "artifact_size_bytes": 15602572,
+      "artifact_sha256_or_registry_integrity": "sha256:452ca9623b4dca89ef3f4f2081fda3b63cffc699f87b8bc744badaac9ee449f0",
+      "dependency_lock": {
+        "kind": "upstream-package-lock",
+        "repository_path": "3rd-project/archify/archify/package-lock.json",
+        "upstream_repository_path": "archify/package-lock.json",
+        "git_blob": "c9a48fa8f255f111c6e866cad1c0558adeba2f71",
+        "sha256": "1ee8ee1093ab8e41e41a7d99e32e80f005ceb313b46042b9d4fb309ff71d43be",
+        "frozen_mode_required": true,
+        "production_dependencies": []
+      },
+      "worktree_identity": {
+        "file_count": 432,
+        "directory_count": 54,
+        "total_bytes": 36328224,
+        "snapshot_manifest": "3rd-project/archify.upstream.json"
+      },
+      "adapter_version": "1.0.0",
+      "supported_platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "supported_architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "runtime_constraints": {
+        "node": ">=18",
+        "managed_worktree": true,
+        "upstream_skill_install": false
+      },
+      "activated_at": "2026-09-04T17:21:34+08:00",
+      "audit_reference": "external-projects/providers/archify.md"
+    }
+  ]
+}

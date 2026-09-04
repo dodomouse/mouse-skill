@@ -74,6 +74,8 @@
 
 ## 生成与保护规则
 
+- `skill-map.md` 由 `py -3 scripts/build_skill_map.py --write` 从公开 Skill 与内部 Module 注册表生成；
+  提交前使用同一入口的 `--check` 复核，不手工修改该投影。
 - `.source` 文件是受保护生成脚本的 UTF-8 事实源；修改后必须运行对应的固定生成/同步检查，
   不得直接改写受保护镜像，也不得用调用方路径扩张固定映射。
 - 修改 `wuyong_route_engine.py.source`、`internal_module_loader.py.source`、并发激活回归、

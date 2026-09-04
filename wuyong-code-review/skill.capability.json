@@ -1,0 +1,239 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-09-04T12:51:20Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:b78c70e36bcb5fe8656f3528f2638fb7aa5ee19997d01fcea33cef642970cb73",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-code-review/SKILL.md": "sha256:a1314d34c76db2956cb76ff49da00f65c775dd0c35aedd277cffa75e518186b1",
+        "wuyong-code-review/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-code-review/references/delta-review.md": "sha256:0822fe3af23809dce5ef659422c97ad3e7ecc5ebd2125626c3b73be6655b491e",
+        "wuyong-code-review/references/full-review.md": "sha256:8253210707378c1b5a53d9aa41781947b8ae2364f3f7cfd082a17746da70c0e0",
+        "wuyong-code-review/references/targeted-review.md": "sha256:fc20bc7b783ed982bc556900fd3f46d9f7ec7e77b35b5bf6d6376bc6d7393f7b",
+        "wuyong-code-review/scripts/finding_normalizer.py": "sha256:179a4291c1c39a6bbdbd2b85d780634b944b2f84c32874ca1c908f21f274ab3b",
+        "wuyong-code-review/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
+        "wuyong-code-review/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
+        "wuyong-code-review/scripts/linux/install.sh": "sha256:adc9180a93a3ae9353d474d984a73c8a9bccd4a3fbb9fbb7041afa8b4f0c76f5",
+        "wuyong-code-review/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-code-review/scripts/macos/install.sh": "sha256:596644a6815abb8a8218c9b684e362b58d903d65ab2f82d199bf1a7e1f816eb7",
+        "wuyong-code-review/scripts/macos/self-test.sh": "sha256:6cdb6abb876f32921d41803e14b642b4ea4c9d12f80b4acbf49d7affcefc1983",
+        "wuyong-code-review/scripts/review_run.py": "sha256:959fca255a959b7550e297ad2488fc04f8d29d90f62125f0dc0500397d0a3bbf",
+        "wuyong-code-review/scripts/self-test.ps1": "sha256:6c8a2d43fa3b012bf89ac9918634b27493bd972c0dbf3a9f39d87ea5f0dfbbe8",
+        "wuyong-code-review/scripts/self-test.sh": "sha256:eec23ac1352b7122104532a37de0c85e9e38fccfe146ba274332814d0213ef68",
+        "wuyong-code-review/scripts/windows/install.ps1": "sha256:9633f75263425739609eaeeee714498890ef019bdcc6371af2e83e6ffed9019a",
+        "wuyong-code-review/scripts/windows/self-test.ps1": "sha256:b61a6e404ce553dee81619a9bf83080252adf74c03c27b4eaa0f17f1f984b77c"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
+  },
+  "notes": {
+    "human_summary": "在唯一 Wizard 生命周期内维护 DELTA、FULL、TARGETED 代码审查运行、覆盖率与 Finding 状态合同。",
+    "manual_review_required": true,
+    "unknowns": [
+      "外部 Provider 不可用时必须按实际能力报告降级覆盖率。",
+      "业务或架构 revision 缺失时不得补造受影响业务和架构结论。"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "create a second Wizard, Scope Session, Verification or final-report lifecycle",
+      "allow provider output to mutate Code Map or Business Map directly",
+      "promote provider confidence or risk score to reproduced or verified",
+      "use stale provider data for a high-confidence finding",
+      "install or upgrade providers during an ordinary review",
+      "use a global PATH provider when managed runtime identity is unavailable",
+      "commit, push, publish or create a branch from this skill"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "offline-by-default",
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "user-authorized workspace source and actual diff",
+      "Code Map projection",
+      "Business Map projection",
+      "Architecture revision",
+      "managed Provider receipts and candidate bundles",
+      "test, build and runtime verification results"
+    ],
+    "requires_user_confirmation": [
+      "read or write a repository-external root not named by the current user",
+      "production, credential, payment or irreversible external action",
+      "commit, push or publish not already explicitly requested"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "Wizard-owned project artifact root for review runs and normalized findings"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-code-review",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=code-review",
+      "reason": "Direct calls normalize into the existing Wizard lifecycle and reuse its Scope Session, verification and final report.",
+      "syntax": [
+        "$wuyong-code-review <instruction>",
+        "$wuyong-task-wizard $wuyong-code-review <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [
+      "wuyong-code-review/references/delta-review.md",
+      "wuyong-code-review/references/full-review.md",
+      "wuyong-code-review/references/targeted-review.md"
+    ],
+    "selftests": [
+      "wuyong-code-review/scripts/linux/self-test.sh",
+      "wuyong-code-review/scripts/macos/self-test.sh",
+      "wuyong-code-review/scripts/self-test.ps1",
+      "wuyong-code-review/scripts/self-test.sh",
+      "wuyong-code-review/scripts/windows/self-test.ps1",
+      "wuyong-code-review/selftests/code_review_selftest.py",
+      "wuyong-code-review/selftests/fixtures/delta-run.json",
+      "wuyong-code-review/selftests/fixtures/full-run.json",
+      "wuyong-code-review/selftests/fixtures/provider-finding.json",
+      "wuyong-code-review/selftests/fixtures/targeted-run.json"
+    ],
+    "templates": [],
+    "wizard_branches": [
+      "REVIEW_DELTA",
+      "REVIEW_FULL",
+      "REVIEW_TARGETED",
+      "BUG_HUNT"
+    ]
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-code-map",
+      "wuyong-business-map",
+      "wuyong-architecture"
+    ],
+    "conflicting_skills": [
+      "provider-owned review lifecycle",
+      "provider output as canonical map facts",
+      "unreported full-review coverage gaps"
+    ],
+    "intent_signatures": [
+      "$wuyong-code-review",
+      "审查本次代码改动",
+      "DELTA 代码审查",
+      "全量审查代码",
+      "FULL 代码审查",
+      "TARGETED Bug 分析",
+      "定位某个 Bug",
+      "代码影响和测试缺口"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "用户只要求实现或修复代码且未要求独立审查。",
+      "用户只要求建立或查询 Code Map。",
+      "用户只要求修改 Business Map 或 Architecture Map。",
+      "没有实际代码、差异范围或目标线索可供审查。"
+    ],
+    "when_to_use": [
+      "用户显式调用 wuyong-code-review。",
+      "需要审查固定差异并分析受影响流程、业务能力或测试缺口。",
+      "需要全量审查并区分静态扫描、图提取和语义审查覆盖率。",
+      "需要围绕模块、业务功能、故障描述或 Bug 线索做有界审查。"
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-code-review",
+    "path": "wuyong-code-review",
+    "public_entry": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-code-review/SKILL.md",
+      "version_file": "wuyong-code-review/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1.0"
+  },
+  "validation": {
+    "commands": [
+      "bash wuyong-code-review/scripts/self-test.sh"
+    ],
+    "covered_by": [
+      "python3 -X utf8 -B wuyong-code-review/selftests/code_review_selftest.py",
+      "bash wuyong-code-review/scripts/self-test.sh",
+      "python3 scripts/validate_skills.py",
+      "python3 scripts/validate_skill_capabilities_source_adapter.py.source",
+      "python3 scripts/build_skill_capability_registry_source_adapter.py.source --check"
+    ],
+    "required_files": [
+      "wuyong-code-review/SKILL.md",
+      "wuyong-code-review/VERSION",
+      "wuyong-code-review/skill.capability.json"
+    ],
+    "required_markers": [
+      "task-wizard+route_modifier=code-review",
+      "DELTA",
+      "FULL",
+      "TARGETED",
+      "Provider 输出最多为 `candidate` 或 `likely`",
+      "Verification Gate"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "修复这个单文件 bug，不需要代码审查。",
+        "只建立当前项目的 Code Map。",
+        "画一张系统架构图。",
+        "不要运行代码审查。"
+      ],
+      "should_trigger": [
+        "$wuyong-code-review 审查当前工作区相对 main 的改动",
+        "对这两个提交执行 DELTA 代码审查并找测试缺口",
+        "全量审查仓库并如实报告语义覆盖率",
+        "围绕支付重试失败做 TARGETED Bug 分析"
+      ]
+    }
+  }
+}

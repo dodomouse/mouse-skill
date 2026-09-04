@@ -217,7 +217,7 @@ def case_module_structure_and_public_boundary() -> None:
     match = re.search(r"```json\s*(\{.*?\})\s*```", version_text, re.DOTALL)
     check(match is not None, "installable skill registry JSON block")
     installable = json.loads(match.group(1))
-    check(installable["installable_skill_count"] == 7, "installable skill count")
+    check(installable["installable_skill_count"] == 8, "installable skill count")
     check(installable["public_entry"] == "wuyong-task-wizard", "public entry")
     check(
         all(item["name"] != "wuyong-task-init" for item in installable["skills"]),

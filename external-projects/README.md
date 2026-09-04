@@ -1,21 +1,56 @@
-# External Projects
+# 外部项目与 Provider
 
-`external-projects/` 只保存不作为本仓可安装 Skill 路由的外部项目元数据、采用关系和更新策略。
+`external-projects/` 保存外部项目的采用边界、固定版本、冻结依赖和兼容性信息。外部能力提供方（Provider，即由 mouse-skill 内部适配器核对并受控调用的工具）不是 Wuyong 的权威数据源，也不会成为公开 Skill。
 
-本目录本身不保存第三方源码或可安装 Skill。互联网第三方 Skill 仍按 [EXTERNAL_SKILLS.md](../EXTERNAL_SKILLS.md) 管理；非 Skill 的上游项目通常只在这里记录采用边界和更新入口。经用户明确授权的 Archify 是例外：完整工作树位于 `3rd-project/archify`，本目录只保存它与 mouse-skill 的集成说明；Archify 上游 `SKILL.md` 不会注册为公开 Skill。
+## 统一元数据
 
-使用规则：
+- `provider-catalog.json`：描述 Provider 身份、能力和默认运行政策，不保存可执行的任意命令。
+- `provider-lock.json`：固定发布版本、提交、归档完整性、依赖锁、构建依赖轮文件和适配器版本。
+- `compatibility-matrix.json`：声明当前版本、平台、运行时、能力与 fixture 集的兼容关系。
+- `locks/`：只保存从已审计发布清单生成的仓库级冻结依赖文件及其最小项目清单，不复制上游源码；上游清单与依赖锁的 Git 对象身份另行固定，便于复核生成依据。
+- `providers/`：分别说明 Graphify、code-review-graph、CodeGraph 和 Archify 的采用与回退边界。
+- `fixtures/`：登记无网络确定性测试应覆盖的场景。
 
-- 只写项目说明、registry、upstream audit 链接和本地集成关系。
-- 默认不复制第三方仓库、包管理文件、源码目录或构建产物；已批准例外必须固定提交、保留许可证并提供完整性校验与独立更新入口。
-- 更新本地规则前，先更新对应 `upstream-audits/` 文档。
-- 如需引入第三方源码，必须先走仓库治理审批、许可证归因和 no-vendor 例外说明。
-- `related_local_skills` 只能引用当前 public Skill 或已注册 internal Module；兼容 alias 和退休名称不得作为当前 owner。
-- 有真实 upstream audit 时使用 `upstream_audit`；只有 pinned provider provenance 时使用
-  `provenance_registry` + `provenance_provider_id`，不得把无关历史文件标成当前审计。
+Graphify、code-review-graph 和 CodeGraph 默认不把源码复制进本仓库。Archify 的既有固定快照在网络安装、离线缓存、兼容解析和完整回退均通过端到端验证前继续保留；新安装统一由 Provider Manager 处理。
 
-引用完整性检查：
+## 运行规则
 
-```bash
-python3 external-projects/validate_registry.py
+- 标准根安装先准备、核对并握手全部必需 Provider，再安装公开 Skills。
+- 任一必需 Provider 失败时不得开始更新公开 Skills。
+- 离线缓存必须同时包含固定 Provider 产物、冻结运行依赖与固定构建依赖；缺少任意一项时直接失败，不回退联网。
+- 普通 Wizard 任务不联网安装、检查更新或升级 Provider。
+- Catalog 和 Lock 不得包含 `install_command`、`shell`、`pre_install_script`、`post_install_script` 或 `arbitrary_argv` 等任意命令字段。
+- 下载、安装、身份确认和参数构造只能由仓库内受审查的 Provider-specific adapter（特定 Provider 适配器）完成。
+- `cli-anything` 的 required 语义和 `ralph-loop` 的 optional 语义继续由现有外部能力注册表维护，不由新 Catalog 重复解释。
+
+确定性检查：
+
+```powershell
+py -3 external-projects\validate_provider_metadata.py
+py -3 external-projects\validate_provider_metadata.py --selftest
+py -3 external-projects\validate_registry.py
+py -3 scripts\provider_manager_selftest.py
+py -3 scripts\provider_routing_selftest.py
+py -3 wuyong-task-wizard\internal-runtime\provider-hub\selftests\test_provider_hub.py
+py -3 -X utf8 -B wuyong-code-review\selftests\code_review_selftest.py
+py -3 -X utf8 -B wuyong-business-map\scripts\code_business_link_admission_selftest.py
 ```
+
+这些检查由正式 full 聚合统一执行；普通无网络自测不下载 Provider，也不会启动 MCP、Hook、watch 或常驻进程。
+
+成功升级会在同一 Skill 安装根的 `.wuyong-third-party/previous-install` 中只保留上一组完整的 Provider、公开 Skills、运行清单、安装回执和身份元数据。需要恢复时必须显式指定安装根：
+
+```powershell
+py -3 scripts\provider_manager.py rollback --target-root <SkillInstallRoot>
+```
+
+回滚只接受与当前 `installation_id` 绑定的这一代快照，并复用安装锁。首次安装、快照缺失、身份不符、路径含链接对象或目标越出安装根时会直接阻断；回滚中途失败时会尽力恢复回滚前的当前组合并写入有界失败回执。
+
+真实 Provider 端到端验收（显式选择；普通自测不会运行）：
+
+```powershell
+$env:WUYONG_EXTERNAL_PROVIDER_E2E = "1"
+py -3 scripts\provider_e2e.py <已完成标准安装的Skill根>
+```
+
+该命令实际执行 Graphify 代码提取、code-review-graph 建图和差异影响、CodeGraph 索引和符号查询，以及 Archify 的 Typed IR（带类型的图形中间表示）校验与交付。Markdown 和 PDF 会进入混合输入测试目录，但离线代码提取不会把文档发送给外部模型。

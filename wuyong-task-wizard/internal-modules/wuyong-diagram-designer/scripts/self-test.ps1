@@ -66,8 +66,7 @@ $Selftests = @(
     "$ModuleDir/selftests/test_diagram_renderer.py",
     "$ModuleDir/selftests/test_diagram_validator.py",
     "$ModuleDir/selftests/test_diagram_patcher.py",
-    "$ModuleDir/selftests/test_bundled_archify_entrypoint.py",
-    "$ModuleDir/selftests/test_run_bundled_archify.py"
+    "$ModuleDir/selftests/test_archify_provider_hub_contract.py"
 )
 foreach ($Selftest in $Selftests) {
     Invoke-PythonSelftest $Selftest

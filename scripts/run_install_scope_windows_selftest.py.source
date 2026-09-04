@@ -292,8 +292,20 @@ def case_codex_home_scope_prefers_codex_home_then_userprofile(powershell: str) -
             ],
             env,
         )
-        assert_result_ok(result, "--scope codex-home install with CODEX_HOME")
-        assert_true((codex_home / "skills" / "wuyong-task-wizard").is_dir(), "codex-home scope must use CODEX_HOME")
+        combined = "\n".join(part for part in (result.stdout, result.stderr) if part)
+        assert_true(
+            result.returncode != 0,
+            "standalone Wizard install must block until the root installer commits the Provider group",
+        )
+        assert_true(
+            "complete managed Provider group" in combined,
+            "standalone Wizard install must explain the required Provider-first ordering; "
+            f"output={combined[:2000]!r}",
+        )
+        assert_true(
+            not (codex_home / "skills" / "wuyong-task-wizard").exists(),
+            "blocked standalone Wizard install must not write the public Skill",
+        )
 
         env.pop("CODEX_HOME", None)
         install_graph_ir_fixture(fallback_codex_root)
@@ -335,20 +347,19 @@ def case_task_wizard_link_install_contains_internal_modules(powershell: str) -> 
             [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(installer), "--scope", "user", "--link"],
             env,
         )
-        assert_result_ok(result, "task-wizard link install")
-        installed = explicit_user / "wuyong-task-wizard"
-        kind = installed_kind(result.stdout, "wuyong-task-wizard")
-        assert_true(kind in {"symlink", "junction"}, f"link install must create a filesystem link, got {kind!r}")
-        assert_true(installed.is_symlink() or is_junction(installed), "link install path must be a symlink or junction")
-        assert_true((installed / "internal-modules" / "registry.json").is_file(), "link install must expose internal modules")
-        verification_gate = installed / "internal-modules" / "wuyong-verification-gate"
+        combined = "\n".join(part for part in (result.stdout, result.stderr) if part)
         assert_true(
-            (verification_gate / "MODULE.md").is_file(),
-            "link install must expose the retained Verification Gate module contract",
+            result.returncode != 0,
+            "standalone Wizard link install must block until the root installer commits Providers",
         )
         assert_true(
-            not (verification_gate / "SKILL.md").exists(),
-            "link install must not expose retained internal modules as SKILL.md",
+            "complete managed Provider group" in combined,
+            "standalone Wizard link install must explain the required Provider-first ordering",
+        )
+        installed = explicit_user / "wuyong-task-wizard"
+        assert_true(
+            not installed.exists() and not installed.is_symlink(),
+            "blocked standalone Wizard link install must not create a Skill link",
         )
 
 
@@ -1310,6 +1321,98 @@ def case_archify_safenet_filesystem_adapters() -> None:
         )
 
 
+def case_archify_provider_facade() -> None:
+    installer = load_archify_installer_source()
+    source_text = ARCHIFY_INSTALLER_SOURCE.read_text(encoding="utf-8")
+    for retired_name in (
+        "def verify_tree(",
+        "def _install_companion_locked(",
+        "def _copy_manifest_tree(",
+        "archify-install.lock",
+    ):
+        assert_true(
+            retired_name not in source_text,
+            f"Archify compatibility facade retained old install state: {retired_name}",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="archify-provider-facade-") as directory:
+        root = Path(directory)
+        calls: list[str] = []
+
+        class FakeResolver:
+            @staticmethod
+            def resolve_provider(_root: Path, provider_id: str) -> dict[str, object]:
+                calls.append(provider_id)
+                return {
+                    "id": provider_id,
+                    "installation_id": "installation-fixture",
+                    "runtime_root": str(root / ".wuyong-third-party" / provider_id),
+                    "active_version": "2.15.0" if provider_id == "archify" else "fixture",
+                    "provider_source_revision": (
+                        "98648ce928d2bda5516ec85b699e0b1ae8530885"
+                        if provider_id == "archify"
+                        else "fixture"
+                    ),
+                }
+
+        original_loader = installer._load_provider_resolver
+        installer._load_provider_resolver = lambda: FakeResolver
+        before = sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
+        try:
+            result = installer.install_companion(root)
+        finally:
+            installer._load_provider_resolver = original_loader
+        after = sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
+        assert_true(before == after, "Archify compatibility facade wrote to the install root")
+        assert_true(
+            calls == list(installer.PROVIDER_IDS),
+            f"Archify facade did not resolve the complete Provider group: {calls!r}",
+        )
+        assert_true(
+            result["status"] == "ready"
+            and result["provider_id"] == "archify"
+            and result["install_kind"] == "managed-provider"
+            and result["writes"] == [],
+            f"Archify facade result is invalid: {result!r}",
+        )
+
+        class MissingResolver:
+            @staticmethod
+            def resolve_provider(_root: Path, provider_id: str) -> dict[str, object]:
+                if provider_id == "codegraph":
+                    raise ValueError("fixture unavailable")
+                return {
+                    "id": provider_id,
+                    "installation_id": "installation-fixture",
+                    "runtime_root": str(root),
+                }
+
+        installer._load_provider_resolver = lambda: MissingResolver
+        try:
+            try:
+                installer.install_companion(root)
+            except installer.InstallError as error:
+                assert_true(
+                    "complete managed Provider group" in str(error)
+                    and "codegraph" in str(error),
+                    f"missing Provider reported the wrong error: {error}",
+                )
+            else:
+                raise AssertionError("Archify facade accepted an incomplete Provider group")
+        finally:
+            installer._load_provider_resolver = original_loader
+
+        try:
+            installer.install_companion(root, source=root / "custom-archify")
+        except installer.InstallError as error:
+            assert_true(
+                "custom Archify snapshot installation is retired" in str(error),
+                f"custom snapshot reported the wrong error: {error}",
+            )
+        else:
+            raise AssertionError("Archify facade accepted a custom snapshot")
+
+
 def case_routing_sync_failure_blocks_installation_writes(powershell: str) -> None:
     with tempfile.TemporaryDirectory(prefix="aiskill-routing-sync-failure-") as tmp:
         tmpdir = Path(tmp)
@@ -1381,6 +1484,73 @@ def case_routing_sync_failure_blocks_installation_writes(powershell: str) -> Non
         )
 
 
+def case_root_platform_provider_first_and_legacy_skip_contract() -> None:
+    windows = (ROOT / "platform" / "windows" / "install.ps1").read_text(
+        encoding="utf-8"
+    )
+    posix = {
+        name: (ROOT / "platform" / name / "install.sh").read_text(encoding="utf-8")
+        for name in ("linux", "macos")
+    }
+
+    manager_position = windows.index('"provider_manager.py"')
+    registry_install_position = windows.index("$publicInstallableSkills =")
+    assert_true(
+        manager_position < registry_install_position,
+        "Windows standard install must call Provider Manager before the legacy Registry loop",
+    )
+    assert_true(
+        '"--install-skills"' in windows[manager_position:registry_install_position],
+        "Windows Provider Manager invocation must own Registry-based Skill installation",
+    )
+    assert_true(
+        'elseif ($arg -eq "--skip-legacy-providers")' in windows
+        and '$bootstrapArgs += "--skip-legacy-providers"' in windows,
+        "Windows must explicitly forward --skip-legacy-providers only to Provider Manager",
+    )
+
+    for name, text in posix.items():
+        manager_position = text.index('"$repo_dir/scripts/provider_manager.py"')
+        registry_install_position = text.index("public_installable_skills=")
+        assert_true(
+            manager_position < registry_install_position,
+            f"{name} standard install must call Provider Manager before the legacy Registry loop",
+        )
+        assert_true(
+            "--install-skills" in text[manager_position:registry_install_position],
+            f"{name} Provider Manager invocation must own Registry-based Skill installation",
+        )
+        assert_true(
+            "--skip-legacy-providers)" in text
+            and "bootstrap_args+=(--skip-legacy-providers)" in text,
+            f"{name} must explicitly forward --skip-legacy-providers only to Provider Manager",
+        )
+
+    execution_sources = [
+        (ROOT / "install.ps1").read_text(encoding="utf-8"),
+        (ROOT / "install.sh").read_text(encoding="utf-8"),
+        windows,
+        *posix.values(),
+        (ROOT / "scripts" / "provider_manager.py").read_text(encoding="utf-8"),
+    ]
+    forbidden_patterns = (
+        r"\bgraphify\s+install\b",
+        r"\bcode-review-graph\s+install\b",
+        r"\bcodegraph\s+install\b",
+        r"\bcodegraph\s+upgrade\b",
+        r"\bcodegraph\s+daemon\s+start\b",
+        r"\bnpx\s+skills\s+(?:add|use)\b[^\n]*archify",
+        r"\bnpm\s+install\s+-g\b",
+    )
+    import re
+
+    for pattern in forbidden_patterns:
+        assert_true(
+            not any(re.search(pattern, text, re.IGNORECASE) for text in execution_sources),
+            f"installer execution source contains a forbidden upstream install path: {pattern}",
+        )
+
+
 def main() -> int:
     if os.name != "nt":
         print("SKIP install scope Windows selftest: non-Windows platform")
@@ -1390,7 +1560,7 @@ def main() -> int:
         print("SKIP install scope Windows selftest: PowerShell not found")
         return 0
     assert_no_cwd_module_analysis_cache("before Windows install-scope selftest")
-    case_archify_safenet_filesystem_adapters()
+    case_archify_provider_facade()
     case_missing_parent_localappdata_uses_external_temp(powershell)
     case_static_all_installers_have_same_scope_functions()
     case_internal_module_default_user_scope_is_blocked(powershell)
@@ -1405,6 +1575,7 @@ def main() -> int:
     case_root_installer_link_installs_all_skills_as_links(powershell)
     case_root_installer_link_fallback_copies_all_skills(powershell)
     case_routing_sync_failure_blocks_installation_writes(powershell)
+    case_root_platform_provider_first_and_legacy_skip_contract()
     assert_no_cwd_module_analysis_cache("after Windows install-scope selftest")
     print("PASS install scope Windows selftest")
     return 0

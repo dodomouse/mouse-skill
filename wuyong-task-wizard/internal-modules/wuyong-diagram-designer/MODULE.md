@@ -46,9 +46,9 @@ DiagramSpec 与 Archify Typed IR 是两套不同格式。本模块不会把 Diag
 
 [tt-a1i/archify](https://github.com/tt-a1i/archify) 是一个独立的第三方绘图引擎（MIT License）。仓库保存其固定版本快照，Wizard 安装器会把同一快照作为伴随组件一并安装。
 
-`run_bundled_archify.py` 是新图默认绘制与交付入口。它复用 `bundled_archify_entrypoint.py` 中的运行链接和快照校验函数，再通过 Node.js 调用 Archify 的公开命令行入口。前者负责安全选择与执行，后者现在只是内部解析库；旧文件末尾保留的历史 `main` 依赖已退役的旧适配入口，不得直接调用，也不登记为执行入口。
+`run_bundled_archify.py` 是新图默认绘制与交付入口。它通过 Provider Hub 解析受管理 Archify 和旧安装位置，再通过 Node.js 调用公开命令行入口；不搜索全局 `PATH`。`bundled_archify_entrypoint.py` 仅保留为旧快照兼容校验库，末尾的历史 `main` 不得直接调用，也不登记为执行入口。
 
-这条链路不导入或修改 Archify 内部代码，也不会在运行时下载、更新或安装依赖。显式 `--archify-bin`、`--archify-root` 或对应环境变量优先；没有显式位置时校验仓库/安装副本；只有两个伴随候选都不存在时才查询 `PATH`。发现半存在或无效候选时立即阻断，不能用 `PATH` 掩盖损坏安装。
+这条链路不导入或修改 Archify 内部代码，也不会在运行时下载、更新或安装依赖。默认只使用 Provider Hub 返回的受管理绝对路径；旧 `.wuyong-third-party/archify` 由同一解析器完成兼容校验。显式 `--archify-bin`、`--archify-root` 或对应环境变量仅在受管理候选完全不存在时作为开发覆盖，不会读取仓库快照，也不会自动搜索 `PATH`。发现半安装或无效候选时直接报告不可用，不能由开发覆盖掩盖。
 
 Archify 入口代理当前上游帮助中列出的全部公开顶层命令。它只提供引擎命令执行能力，不负责路径授权、任务状态判断或事实核验。调用前仍须确认输入和输出路径属于当前任务范围；`brands capture` 等联网操作、`preview` 或 `--open` 等浏览器操作、`demo` 等批量写入必须先由 Wizard 按真实动作完成风险分类与授权判断。命令退出码与回执只作为本次验证材料。
 
@@ -78,8 +78,7 @@ DiagramSpec 辅助入口只使用 Python 标准库，不联网、不安装依赖
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py
-python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py
-python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py
+python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py
 bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh
 ```
 

@@ -340,6 +340,134 @@ CODE_MAP_TERMS = (
     "代码图谱",
     "code map",
 )
+CODE_REVIEW_TERMS = (
+    "wuyong-code-review",
+    "code review",
+    "review delta",
+    "full review",
+    "targeted review",
+    "bug hunt",
+    "\u4ee3\u7801\u5ba1\u67e5",
+    "\u5ba1\u67e5\u672c\u6b21\u6539\u52a8",
+    "\u5168\u91cf\u5ba1\u67e5",
+    "\u5b9a\u4f4d bug",
+)
+EXPLICIT_CODE_REVIEW_RE = re.compile(
+    r"(?<![\w-])\$wuyong-code-review\b",
+    re.IGNORECASE,
+)
+CODE_REVIEW_INTENTS = {
+    "review_delta": "REVIEW_DELTA",
+    "review-delta": "REVIEW_DELTA",
+    "review_full": "REVIEW_FULL",
+    "review-full": "REVIEW_FULL",
+    "review_targeted": "REVIEW_TARGETED",
+    "review-targeted": "REVIEW_TARGETED",
+    "bug_hunt": "BUG_HUNT",
+    "bug-hunt": "BUG_HUNT",
+    "code-review": "REVIEW_DELTA",
+}
+PROJECT_INTELLIGENCE_INTENTS: dict[str, dict[str, Any]] = {
+    "understand_project": {
+        "route_id": "UNDERSTAND_PROJECT",
+        "primary_route_id": "code-analysis",
+        "route_modifier": "understand-project",
+        "skills": ["wuyong-code-map"],
+        "context_sources": ["code_map"],
+        "provider_capabilities": ["multi-source-graph"],
+        "diagram": False,
+    },
+    "build_code_map": {
+        "route_id": "BUILD_CODE_MAP",
+        "primary_route_id": "code-analysis",
+        "route_modifier": "code-map",
+        "skills": ["wuyong-code-map"],
+        "context_sources": ["code_map"],
+        "provider_capabilities": ["code-extraction"],
+        "diagram": False,
+    },
+    "build_business_knowledge": {
+        "route_id": "BUILD_BUSINESS_KNOWLEDGE",
+        "primary_route_id": "direct-task",
+        "route_modifier": "business-knowledge",
+        "skills": ["wuyong-business-knowledge", "wuyong-business-map"],
+        "context_sources": ["business_map", "business_knowledge"],
+        "provider_capabilities": [],
+        "diagram": False,
+    },
+    "link_business_and_code": {
+        "route_id": "LINK_BUSINESS_AND_CODE",
+        "primary_route_id": "direct-task",
+        "route_modifier": "code-business-link",
+        "skills": ["wuyong-code-map", "wuyong-business-map"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["multi-source-graph"],
+        "diagram": False,
+    },
+    "review_delta": {
+        "route_id": "REVIEW_DELTA",
+        "primary_route_id": "direct-task",
+        "route_modifier": "code-review",
+        "skills": ["wuyong-code-review"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["diff-impact"],
+        "diagram": False,
+    },
+    "review_full": {
+        "route_id": "REVIEW_FULL",
+        "primary_route_id": "direct-task",
+        "route_modifier": "code-review",
+        "skills": ["wuyong-code-review"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["multi-source-graph", "diff-impact"],
+        "diagram": False,
+    },
+    "review_targeted": {
+        "route_id": "REVIEW_TARGETED",
+        "primary_route_id": "bugfix",
+        "route_modifier": "code-review",
+        "skills": ["wuyong-code-review"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["targeted-bug"],
+        "diagram": False,
+    },
+    "bug_hunt": {
+        "route_id": "BUG_HUNT",
+        "primary_route_id": "bugfix",
+        "route_modifier": "code-review",
+        "skills": ["wuyong-code-review"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["targeted-bug"],
+        "diagram": False,
+    },
+    "draw_architecture": {
+        "route_id": "DRAW_ARCHITECTURE",
+        "primary_route_id": "code-analysis",
+        "route_modifier": "diagram",
+        "skills": ["wuyong-architecture"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["diagram"],
+        "diagram": True,
+    },
+    "draw_behavior": {
+        "route_id": "DRAW_BEHAVIOR",
+        "primary_route_id": "code-analysis",
+        "route_modifier": "diagram",
+        "skills": ["wuyong-code-map", "wuyong-business-map"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["diagram"],
+        "diagram": True,
+    },
+    "draw_architecture_delta": {
+        "route_id": "DRAW_ARCHITECTURE_DELTA",
+        "primary_route_id": "code-analysis",
+        "route_modifier": "diagram",
+        "skills": ["wuyong-architecture"],
+        "context_sources": ["code_map", "business_map"],
+        "provider_capabilities": ["architecture-delta"],
+        "diagram": True,
+    },
+}
 ARCHITECTURE_TERMS = (
     "wuyong-architecture",
     "software architecture intelligence",
@@ -589,6 +717,9 @@ DIAGRAM_TASK_INTENTS = {
     "sequence-diagram",
     "dataflow-diagram",
     "lifecycle-diagram",
+    "draw_architecture",
+    "draw_behavior",
+    "draw_architecture_delta",
 }
 DIAGRAM_DRAW_ACTION_RE = re.compile(
     r"(?:画|绘制|制图|重画)",
@@ -832,6 +963,12 @@ def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
     return any(term.lower() in lowered for term in terms)
 
 
+def _project_intelligence_intent(task_intent: str | None) -> dict[str, Any] | None:
+    normalized = str(task_intent or "").strip().casefold().replace("-", "_")
+    profile = PROJECT_INTELLIGENCE_INTENTS.get(normalized)
+    return dict(profile) if profile is not None else None
+
+
 def _diagram_requested(text: str, task_intent: str | None) -> bool:
     joined = " ".join(part for part in (text, task_intent or "") if part)
     if DIAGRAM_NEGATIVE_RE.search(joined):
@@ -950,6 +1087,30 @@ def _architecture_requested(text: str, task_intent: str | None) -> bool:
     return False
 
 
+def _code_review_route(text: str, task_intent: str | None) -> str | None:
+    normalized_intent = str(task_intent or "").strip().casefold()
+    explicit_intent = CODE_REVIEW_INTENTS.get(normalized_intent)
+    if explicit_intent:
+        return explicit_intent
+    joined = " ".join(part for part in (text, task_intent or "") if part).casefold()
+    if not (EXPLICIT_CODE_REVIEW_RE.search(joined) or _contains_any(joined, CODE_REVIEW_TERMS)):
+        return None
+    if _contains_any(joined, ("review_full", "review-full", "full review", "\u5168\u91cf\u5ba1\u67e5")):
+        return "REVIEW_FULL"
+    if _contains_any(
+        joined,
+        (
+            "review_targeted",
+            "review-targeted",
+            "targeted review",
+            "bug hunt",
+            "\u5b9a\u4f4d bug",
+        ),
+    ):
+        return "REVIEW_TARGETED"
+    return "REVIEW_DELTA"
+
+
 def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
     joined = " ".join(part for part in (text, task_intent or "") if part)
     selected: list[str] = []
@@ -1016,6 +1177,8 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
         and not BUSINESS_KNOWLEDGE_NEGATIVE_RE.search(joined)
     ):
         selected.append("wuyong-business-knowledge")
+    if _code_review_route(joined, task_intent):
+        selected.append("wuyong-code-review")
     return selected
 
 
@@ -1026,19 +1189,28 @@ def _agent_context_plan(
 ) -> dict[str, Any]:
     """Select bounded existing Map projections without admitting a lifecycle."""
     joined = " ".join(part for part in (text, task_intent or "") if part)
-    explicit_sources: list[str] = []
-    if EXPLICIT_CODE_MAP_RE.search(joined):
-        explicit_sources.append("code_map")
-    if EXPLICIT_BUSINESS_MAP_RE.search(joined):
-        explicit_sources.append("business_map")
-    if EXPLICIT_BUSINESS_KNOWLEDGE_RE.search(joined):
-        explicit_sources.append("business_knowledge")
+    intent_profile = _project_intelligence_intent(task_intent)
+    explicit_sources: list[str] = list(
+        intent_profile.get("context_sources", []) if intent_profile else []
+    )
+    if not intent_profile:
+        if EXPLICIT_CODE_MAP_RE.search(joined):
+            explicit_sources.append("code_map")
+        if EXPLICIT_BUSINESS_MAP_RE.search(joined):
+            explicit_sources.append("business_map")
+        if EXPLICIT_BUSINESS_KNOWLEDGE_RE.search(joined):
+            explicit_sources.append("business_knowledge")
 
-    selection_mode = "explicit" if explicit_sources else "auto"
+    selection_mode = "intent-contract" if intent_profile else "explicit" if explicit_sources else "auto"
     sources = list(explicit_sources)
     if not sources and primary and not _is_high_confidence_trivial(joined):
         discoverable = set(_domain_discoverable_skills(text, task_intent))
-        if "wuyong-architecture" in discoverable:
+        if "wuyong-code-review" in discoverable:
+            if not CODE_MAP_NEGATIVE_RE.search(joined):
+                sources.append("code_map")
+            if not BUSINESS_MAP_NEGATIVE_RE.search(joined):
+                sources.append("business_map")
+        elif "wuyong-architecture" in discoverable:
             if not CODE_MAP_NEGATIVE_RE.search(joined):
                 sources.append("code_map")
             if not BUSINESS_MAP_NEGATIVE_RE.search(joined):
@@ -1413,6 +1585,9 @@ def _managed_workflow_required(primary: str, text: str, task_intent: str | None)
 def _infer_primary(text: str, task_intent: str | None) -> str | None:
     if _managed_workflow_required("", text, task_intent):
         return "managed-workflow"
+    intent_profile = _project_intelligence_intent(task_intent)
+    if intent_profile:
+        return str(intent_profile["primary_route_id"])
     if task_intent in DIRECT_ROUTE_IDS:
         return str(task_intent)
     joined = " ".join(part for part in (text, task_intent or "") if part)
@@ -1546,6 +1721,22 @@ def _route_result(
 
     required_skills = ["wuyong-workflow-runtime"] if managed else []
     optional_modules = list(shape.get("optional_modules", []))
+    intent_profile = _project_intelligence_intent(task_intent)
+    if intent_profile is None and secondary_route_id in {
+        "REVIEW_DELTA",
+        "REVIEW_FULL",
+        "REVIEW_TARGETED",
+        "BUG_HUNT",
+    }:
+        intent_profile = _project_intelligence_intent(secondary_route_id)
+    if intent_profile is None and secondary_route_id and secondary_route_id.endswith(".diagram"):
+        intent_profile = {
+            "route_modifier": "diagram",
+            "skills": [],
+            "context_sources": [],
+            "provider_capabilities": ["diagram"],
+            "diagram": True,
+        }
     internal_module_routes: list[str] = []
     policy_required = risk_decision == "needs_policy_decision"
     # Publication authorization is handed only to canonical Policy. This route
@@ -1554,6 +1745,8 @@ def _route_result(
     if policy_required:
         internal_module_routes.append(policy_route_id)
     if secondary_route_id and secondary_route_id.endswith(".diagram"):
+        optional_modules.append("wuyong-diagram-designer")
+    if intent_profile and intent_profile.get("diagram"):
         optional_modules.append("wuyong-diagram-designer")
 
     status = risk_decision if risk_decision != "allow" else "ok"
@@ -1635,18 +1828,31 @@ def _route_result(
         parallel_opportunity_discovery_required
         and useful_parallel_opportunities is None
     )
+    domain_skills = (
+        [] if primary == "project-init" else _domain_discoverable_skills(user_text, task_intent)
+    )
+    if intent_profile:
+        domain_skills.extend(str(item) for item in intent_profile.get("skills", []))
+    provider_capabilities = (
+        [str(item) for item in intent_profile.get("provider_capabilities", [])]
+        if intent_profile
+        else []
+    )
     result = {
         "status": status,
         "primary_route_id": primary,
         "secondary_route_id": secondary_route_id,
+        "route_modifier": intent_profile.get("route_modifier") if intent_profile else None,
+        "provider_capability_selection": {
+            "status": "requested" if provider_capabilities else "not-required",
+            "selection_owner": "provider-hub",
+            "capabilities": provider_capabilities,
+            "selection_policy": "one-primary-plus-at-most-one-structural-secondary-per-capability",
+        },
         "required_route_skills": required_skills,
         "internal_module_routes": internal_module_routes,
         "optional_modules": _unique(optional_modules),
-        "optional_discoverable_skills": (
-            []
-            if primary == "project-init"
-            else _domain_discoverable_skills(user_text, task_intent)
-        ),
+        "optional_discoverable_skills": _unique(domain_skills),
         "agent_context_plan": _agent_context_plan(
             primary,
             user_text,
@@ -1920,8 +2126,14 @@ def decide_route(
             }
     if _contains_any(" ".join((user_text, task_intent or "")), TEST_EVIDENCE_TERMS):
         secondary = "execution.test-evidence"
+    review_route = _code_review_route(user_text, task_intent)
+    if review_route:
+        secondary = review_route
     if _diagram_requested(user_text, task_intent):
         secondary = f"{primary}.diagram"
+    intent_profile = _project_intelligence_intent(task_intent)
+    if intent_profile:
+        secondary = str(intent_profile["route_id"])
 
     return _route_result(
         primary=primary,

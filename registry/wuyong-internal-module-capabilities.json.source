@@ -53,11 +53,17 @@
       "risk_level": "medium",
       "role": "communication-artifact",
       "routes": [
-        "diagram"
+        "diagram",
+        "DRAW_ARCHITECTURE",
+        "DRAW_BEHAVIOR",
+        "DRAW_ARCHITECTURE_DELTA"
       ],
-      "version": "0.6",
+      "version": "0.7",
       "wizard_branches": [
-        "diagram"
+        "diagram",
+        "DRAW_ARCHITECTURE",
+        "DRAW_BEHAVIOR",
+        "DRAW_ARCHITECTURE_DELTA"
       ]
     },
     {

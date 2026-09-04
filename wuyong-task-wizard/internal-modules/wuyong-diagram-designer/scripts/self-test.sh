@@ -9,8 +9,7 @@ selftests=(
   "$module_dir/selftests/test_diagram_renderer.py"
   "$module_dir/selftests/test_diagram_validator.py"
   "$module_dir/selftests/test_diagram_patcher.py"
-  "$module_dir/selftests/test_bundled_archify_entrypoint.py"
-  "$module_dir/selftests/test_run_bundled_archify.py"
+  "$module_dir/selftests/test_archify_provider_hub_contract.py"
 )
 for selftest in "${selftests[@]}"; do
   set +e

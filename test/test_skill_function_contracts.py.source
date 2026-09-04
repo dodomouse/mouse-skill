@@ -43,6 +43,13 @@ PUBLIC_TERMS = {
         "static offline HTML",
         "Review Pack",
     ),
+    "wuyong-code-review": (
+        "Review Run",
+        "DELTA",
+        "FULL",
+        "TARGETED",
+        "route_modifier=code-review",
+    ),
     "wuyong-workflow-runtime": (
         "Managed Workflow",
         "failure fingerprint",

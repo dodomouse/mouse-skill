@@ -29,6 +29,7 @@
       ,{"path": "wuyong-business-map/references/knowledge-lifecycle-operations.md", "load_when": "BUILD, MAINTAIN, PROMOTE or PROJECT orchestration is active", "role": "knowledge lifecycle operation contract"}
       ,{"path": "wuyong-business-map/references/knowledge-candidate-admission.md", "load_when": "a Candidate Pack is created, admitted, superseded, conflicted or converted from Business Knowledge", "role": "candidate and admission contract"}
       ,{"path": "wuyong-business-map/references/knowledge-freshness-and-pages.md", "load_when": "source freshness, Knowledge Page closure or knowledge coverage is evaluated", "role": "freshness coverage and page contract"}
+      ,{"path": "wuyong-business-map/references/code-business-linking.md", "load_when": "LINK_BUSINESS_AND_CODE proposes, refreshes or admits a code-business relationship", "role": "code-business relationship admission contract"}
     ],
     "wuyong-code-map": [
       {"path": "wuyong-code-map/references/README.md", "load_when": "a human requests the Code Map reference index", "role": "reference index"},
@@ -46,7 +47,8 @@
       {"path": "wuyong-code-map/references/静态探索导出与分享包.md", "load_when": "static explorer output or share pack is generated", "role": "export contract"},
       {"path": "wuyong-code-map/references/项目代码地图实例协议.md", "load_when": "a project-local .code-map instance is initialized or validated", "role": "instance protocol"},
       {"path": "wuyong-code-map/references/项目画像.md", "load_when": "project profile inputs or freshness are evaluated", "role": "project profile"},
-      {"path": "wuyong-code-map/references/有界查询与上下文切片.md", "load_when": "a bounded Graph IR query, Honest Zero result or Agent Map Context bundle is produced or reviewed", "role": "bounded query and honest-zero contract"}
+      {"path": "wuyong-code-map/references/有界查询与上下文切片.md", "load_when": "a bounded Graph IR query, Honest Zero result or Agent Map Context bundle is produced or reviewed", "role": "bounded query and honest-zero contract"},
+      {"path": "wuyong-code-map/references/external-provider-candidates.md", "load_when": "BUILD_CODE_MAP or UNDERSTAND_PROJECT consumes Graphify, CodeGraph or code-review-graph candidate output", "role": "external Provider candidate admission contract"}
     ],
     "wuyong-architecture": [
       {"path": "wuyong-architecture/references/domain-analysis.md", "load_when": "business capabilities, subdomains, ubiquitous language or invariants are analyzed", "role": "domain analysis operation"},
@@ -57,6 +59,11 @@
       {"path": "wuyong-architecture/references/architecture-document.md", "load_when": "an Architecture Map is validated or projected as documentation", "role": "architecture documentation operation"},
       {"path": "wuyong-architecture/references/adr-management.md", "load_when": "a long-lived architecture decision or supersedes chain is created or reviewed", "role": "ADR management operation"},
       {"path": "wuyong-architecture/references/refactoring-planning.md", "load_when": "current-to-target architecture delta becomes incremental migration slices", "role": "refactoring planning operation"}
+    ],
+    "wuyong-code-review": [
+      {"path": "wuyong-code-review/references/delta-review.md", "load_when": "REVIEW_DELTA reviews an actual revision or working-tree diff", "role": "DELTA review contract"},
+      {"path": "wuyong-code-review/references/full-review.md", "load_when": "REVIEW_FULL partitions a repository and reports honest semantic coverage", "role": "FULL review contract"},
+      {"path": "wuyong-code-review/references/targeted-review.md", "load_when": "REVIEW_TARGETED or BUG_HUNT follows a module, business behavior or failure clue", "role": "TARGETED review contract"}
     ],
     "wuyong-task-resume": [],
     "wuyong-task-wizard": [
@@ -69,7 +76,9 @@
       {"path": "wuyong-task-wizard/references/development-knowledge-accumulation.md", "load_when": "a development_write_task has a final diff or Wizard knowledge sync is needed", "role": "incremental development knowledge accumulation contract"},
       {"path": "wuyong-task-wizard/references/agent-context.md", "load_when": "a route plan selects existing Code Map, Business Map or Business Knowledge projections for task-scoped Agent context", "role": "read-only bounded Agent Map Context contract"},
       {"path": "wuyong-task-wizard/references/decision-trace.md", "load_when": "an admitted Managed Workflow has a material engineering Decision, or an explicit precedent, impact or causal trace query targets admitted Managed Workflow records", "role": "managed decision trace activation and query boundary"},
-      {"path": "wuyong-task-wizard/references/verification-routing.md", "load_when": "verification has high-risk review, generated diff, non-standard oracle or independent reviewer branches", "role": "complex verification routing"}
+      {"path": "wuyong-task-wizard/references/verification-routing.md", "load_when": "verification has high-risk review, generated diff, non-standard oracle or independent reviewer branches", "role": "complex verification routing"},
+      {"path": "wuyong-task-wizard/references/provider-routing.md", "load_when": "project understanding, code review or diagram intent needs a managed external Provider", "role": "Provider selection and degradation contract"},
+      {"path": "wuyong-task-wizard/references/project-intelligence.md", "load_when": "LINK_BUSINESS_AND_CODE or a combined code, business and architecture query needs a rebuildable projection", "role": "project intelligence projection contract"}
     ],
     "wuyong-workflow-runtime": [
       {"path": "wuyong-workflow-runtime/references/runtime-contract.md", "load_when": "admission persists workflow state, assignments, CAS or reconciliation", "role": "runtime state contract"},

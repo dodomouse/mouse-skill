@@ -79,7 +79,7 @@ install_archify_companion() {
   elif command -v python >/dev/null 2>&1 && python -c 'import sys; raise SystemExit(0 if sys.version_info.major == 3 else 1)' 2>/dev/null; then
     python_bin="$(command -v python)"
   else
-    echo "Python 3 is required to install the bundled Archify companion." >&2
+    echo "Python 3 is required to verify the Provider Hub managed Archify runtime." >&2
     exit 1
   fi
   local repository_root
@@ -91,7 +91,9 @@ install_archify_companion() {
     --mode "$mode"
 }
 
-install_archify_companion
+if [[ "${WUYONG_SKIP_EXTERNAL_DEPENDENCIES:-0}" != "1" ]]; then
+  install_archify_companion
+fi
 
 if [[ -e "$dest_dir" || -L "$dest_dir" ]]; then
   existing="$(cd "$dest_dir" 2>/dev/null && pwd -P || true)"

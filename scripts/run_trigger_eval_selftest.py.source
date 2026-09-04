@@ -16,6 +16,7 @@ PUBLIC_INSTALLABLE_SKILLS = {
     "wuyong-task-wizard",
     "wuyong-task-resume",
     "wuyong-code-map",
+    "wuyong-code-review",
     "wuyong-architecture",
     "wuyong-business-map",
     "wuyong-business-knowledge",

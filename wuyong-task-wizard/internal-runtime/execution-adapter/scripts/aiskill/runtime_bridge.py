@@ -489,11 +489,31 @@ def _execution_policy_request_from_snapshot(
     category, action_type = HIGH_RISK_EXECUTION_POLICY.get(risk, ("shell", "shell"))
     command_text = _command_policy_text(command)
     module = _policy_engine_module()
-    target_paths = list(module.destructive_command_targets(command_text))
+    target_command = command_text
+    if isinstance(command, list) and command:
+        executable_name = Path(str(command[0])).name.casefold()
+        if executable_name in {"cmd", "cmd.exe"}:
+            command_switch = next(
+                (index for index, value in enumerate(command[1:], start=1) if str(value).casefold() in {"/c", "/k"}),
+                -1,
+            )
+            if command_switch >= 0 and command_switch + 1 < len(command):
+                target_command = subprocess.list2cmdline([str(value) for value in command[command_switch + 1 :]])
+        elif not module.destructive_command_targets(command_text):
+            # Policy parsing is command-name based.  Preserve the exact argv in
+            # the request while normalizing only the executable basename for
+            # destructive-target discovery.
+            target_command = subprocess.list2cmdline(
+                [Path(str(command[0])).name, *[str(value) for value in command[1:]]]
+            )
+    target_paths = list(module.destructive_command_targets(target_command))
     return {
         "category": category,
         "action": "execute_command",
-        "command": command_text,
+        # Policy classification receives the semantic command (for example the
+        # command after ``cmd /c``).  The complete immutable argv remains below
+        # and is included in the request digest.
+        "command": target_command,
         "target_paths": target_paths,
         "no_touch_paths": _policy_list(work_unit, params, "no_touch_paths", "no_touch"),
         "repository_root": str(_implementation_root(params)),
@@ -544,7 +564,15 @@ def _execution_policy_error(
         )
 
     diagnostic_decision = str(diagnostic.get("decision") or "")
-    if risk in LOCAL_EXECUTION_RISKS and diagnostic_decision == "allow":
+    # A destructive command target always requires a trusted same-process
+    # authorization bound to the exact request.  The local diagnostic result
+    # is sufficient only for non-destructive reads/writes inside the declared
+    # implementation root.
+    if (
+        risk in LOCAL_EXECUTION_RISKS
+        and diagnostic_decision == "allow"
+        and not request.get("target_paths")
+    ):
         return "", ""
 
     trusted = _registered_policy_result(

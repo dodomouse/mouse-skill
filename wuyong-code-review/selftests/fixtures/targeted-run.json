@@ -1,0 +1,55 @@
+{
+  "schema_version": "wuyong-review-run/v1",
+  "review_run_id": "review:targeted-fixture",
+  "route_modifier": "code-review",
+  "review_mode": "TARGETED",
+  "workspace_root": "C:/workspace/example",
+  "revision": {
+    "base": null,
+    "head": "WORKTREE",
+    "working_tree_state": "dirty"
+  },
+  "scope": {
+    "include": ["src/acquisition/"],
+    "exclude": [],
+    "no_touch": []
+  },
+  "target": {
+    "paths": ["src/acquisition/service.py"],
+    "symbols": ["AcquisitionService.start"],
+    "business_entities": ["business-operation:start-acquisition"],
+    "problem_statement": "Acquisition does not start after reconnect"
+  },
+  "actual_diff": {
+    "status": "captured",
+    "files": ["src/acquisition/service.py"],
+    "shown": 1,
+    "total": 1,
+    "truncated": false
+  },
+  "provider_selection": {
+    "primary": "codegraph",
+    "secondary": null,
+    "unavailable_capabilities": []
+  },
+  "code_map_revision": "code-map:r22",
+  "business_map_revision": "business-map:r8",
+  "architecture_revision": null,
+  "review_coverage": {
+    "static_scan_coverage": "complete",
+    "graph_extraction_coverage": "complete",
+    "semantic_review_coverage": "complete",
+    "supported_languages": ["Python"],
+    "unsupported_languages": [],
+    "excluded_paths": [],
+    "no_touch_paths": [],
+    "truncated_results": false,
+    "reviewed_partitions": ["target-symbol", "callers", "related-tests"],
+    "unreviewed_partitions": []
+  },
+  "finding_ids": ["finding:targeted-example"],
+  "verification_status": "unverified",
+  "verification_evidence_ids": [],
+  "uncovered_areas": [],
+  "residual_risks": ["Failure has not been reproduced"]
+}

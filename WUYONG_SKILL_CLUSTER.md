@@ -1,6 +1,6 @@
-# Wuyong Skill Cluster
+# Wuyong Skill 能力集
 
-当前架构投影。机器事实以公开版本 Registry、内部 Module Registry、capability metadata、源码和测试为准；本文件不复制字段级合同。
+本文说明当前公开能力、内部运行组件及其职责边界。精确字段由公开版本注册表、内部组件注册表、能力元数据、源码和测试维护，本文不展开内部审查编号或过程映射。外部能力提供方（Provider）是由内部适配器（负责核对身份、构造受控参数并归一化输出的代码）调用的运行组件，不是公开 Skill，也不拥有 Wuyong 的代码或业务事实。
 
 ## Design boundary
 
@@ -23,13 +23,12 @@ Direct Execution 的并行目标是安全前提下缩短 wall-clock：存在独�
 
 方案讨论保持独立判断：用户判断与假设需要核验，不默认视为事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无依据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
 
-明确绘图意图（diagram intent）命中时，Wizard 才按需加载现有 `wuyong-diagram-designer`。当前
-Wizard 4.23.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图默认绘制与交付入口；
-该入口使用显式可执行文件或根目录配置，或通过内部运行位置解析器校验 Archify 2.15.0 固定快照和
-随 Wizard 安装的隐藏配套副本，再调用 Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定标识（ID）
-修改及旧本地渲染器文件只保留为内部检查或明确兼容工具，不是并列绘制路径，也不能在 Archify
-已经开始执行后接管失败。固定快照及上游 `SKILL.md` 不注册为公开 Skill；普通任务和否定绘图请求
-不解析或启动 Archify，任何图形检查结果也不能自动升级为整个任务完成。
+明确绘图意图命中时，Wizard 才按需加载 `wuyong-diagram-designer`（内部图形设计组件）。当前
+Wizard 4.24.0 与 Diagram Designer 0.7 通过 Provider Hub（内部 Provider 解析和执行库）核对
+Archify 2.15.0 的受管安装，再调用其公开命令行接口。DiagramSpec（图形规格）校验和旧兼容入口
+不会形成并列绘制路径，也不能在 Archify 已经开始执行后接管失败。固定快照及上游 `SKILL.md`
+不注册为公开 Skill；普通任务和否定绘图请求不解析或启动 Archify，任何图形检查结果也不能自动
+升级为整个任务完成。
 
 ## Public discovery
 
@@ -44,6 +43,7 @@ Wizard 4.23.0 与 Diagram Designer 0.6 将 `run_bundled_archify.py` 设为新图
 | `wuyong-architecture` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-code-review` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 
 Only `model_discoverable=true` descriptions pay catalog context cost; user-only entries remain installed and explicitly callable.
@@ -75,6 +75,8 @@ wuyong-task-wizard/internal-runtime/
   scope-lock/
   agent-context/
   graph-ir/
+  provider-hub/
+  project-intelligence/
   decision-graph/
   test-evidence/
   verification/
@@ -82,12 +84,83 @@ wuyong-task-wizard/internal-runtime/
   execution-adapter/
 ```
 
-它们是脚本、schema 和 host adapter，不是供用户选择的认知 Module。`agent-context/` 只在 task/assignment
-需要 Map 事实时，从已有 Code Map、Business Map 与 Business Knowledge 投影生成预算受控的只读 stdout
-切片，不 BUILD/refresh/research、不持久化。`decision-graph/` 只在 admitted Managed Workflow 存在实质工程
-Decision，或明确读取既有 precedent/impact/trace 时按需加载；canonical owner 提交后由 Wizard/host 组合
-adapter 记录不可变 Decision 与关系，并从这些记录重建非权威投影。无实质 Decision 时不创建图文件；
-普通工程澄清仍直接使用当前对话，不恢复已退役的 Decision Session、cryptographic-style receipt 或第二套持久生命周期。
+它们是脚本、schema（结构约束）和宿主适配器，不是供用户选择的 Skill 或内部能力入口。
+`provider-hub/` 只负责固定 Provider 的解析、选择、受控执行、健康状态和运行回执；
+`project-intelligence/` 只生成可重建的代码业务联合投影。两者都不拥有任务、确认、恢复、验证或
+最终报告，也不进入公开技能注册表。
+
+`agent-context/` 只在任务需要地图事实时，从已有 Code Map、Business Map 与 Business Knowledge 生成
+有界只读切片，不建立或刷新地图，也不持久化。`decision-graph/` 只在已准入的 Managed Workflow
+确有工程决策记录时使用；普通工程澄清仍直接使用当前对话，不恢复第二套持久生命周期。
+
+## 外部 Provider 分工
+
+Provider Hub 依据受管运行清单选择每项能力的主要 Provider，必要时只增加一个结构交叉检查工具，
+不会无条件运行三套完整代码索引。
+
+| Provider | 主要职责 | 不拥有的职责 |
+| --- | --- | --- |
+| Graphify | 从代码、文档、PDF 和 Office 文件提取候选节点、关系、术语关联和图聚类结果 | 不替代 Code Map，不直接写 Business Map，不把推断关系或图聚类结果当成已确认事实 |
+| CodeGraph | 精确查询符号、源位置、调用者、被调用者和影响链，为定向缺陷分析及代码业务关联补充实现位置 | 不决定业务规则，不接管 Code Map，不自动配置 Agent、共享 daemon（常驻后台进程）或全局命令 |
+| code-review-graph | 作为差异审查的主要结构影响工具，生成受影响流程、最小审查上下文和测试缺口候选 | 不把风险分数或测试缺口直接升级为最终审查发现，不拥有验证结论 |
+| Archify | 接收可信投影，校验和交付 `architecture`、`workflow`、`sequence`、`dataflow`、`lifecycle` 及 Before / Delta / After 架构差异图 | 不推断缺陷、变更安全性或真实影响，不接管 Diagram Designer 或 Wizard |
+
+Provider 原始输出必须先绑定本次运行回执，再由适配器归一化为候选包。Provider 节点标识、置信度、
+风险分数和图聚类结果不能直接成为 Wuyong 稳定身份、业务边界或验证结论。Provider 缺失时可以继续
+使用内建 Code Map 和模型原生代码阅读能力，但必须明确报告缺失能力和降级覆盖范围；普通任务不
+联网安装或升级 Provider。
+
+## `wuyong-code-review`
+
+`wuyong-code-review` 是第 8 个公开 Skill。用户可以直接调用它，但调用会归一化到现有
+`wuyong-task-wizard` 生命周期，并复用同一组任务范围、运行记录、验证与最终报告，不创建第二套
+审查会话或完成判定。
+
+| 模式 | 输入与处理重点 | 必须如实报告 |
+| --- | --- | --- |
+| `DELTA` | 两个提交或引用、当前工作区相对基线的真实差异；code-review-graph 提供结构影响候选，CodeGraph 补充精确符号上下文 | 实际差异、影响覆盖、测试或运行验证、未覆盖区域和剩余风险 |
+| `FULL` | 全仓结构检查，并按入口、公共接口、持久化、并发、资源生命周期、安全敏感路径、关键业务流程和测试等高风险分区进行语义审查 | 静态扫描、图提取、语义审查、支持或不支持语言、排除路径、截断结果、已审查与未审查分区；建成全仓图不等于逐行审查完成 |
+| `TARGETED` | 从模块、业务功能、故障描述或缺陷线索出发，经 Business Map、代码业务关联、Code Map、CodeGraph、近期变化和相关测试收敛范围 | 找到的实现链、仍需运行证据的条件、误报条件和新鲜度 |
+
+外部 Provider 的结果最多形成 `candidate` 或 `likely` 状态；只有可复现测试或运行结果才能继续提升。
+整个任务是否完成仍由既有 Verification（验证能力）根据真实命令和退出状态判定。
+
+## 代码与业务联合投影
+
+```text
+Code Map（代码节点和当前实现） ──┐
+                                ├──> 联合查询投影（可重建、只读）
+Business Map（业务事实和正式关联）┘
+                 │
+                 └──> Architecture（当前边界、目标边界和依赖意图）
+```
+
+联合查询投影不是第三套事实源。Code Map 只保存业务关联的反向查询投影，不复制业务事实；Business
+Map 继续决定代码业务关系是采用、替换、冲突、需要复核还是拒绝。代码重命名、移动、删除或修订变化
+会把关联标记为过期或需要复核，必须重新解析身份，不能仅凭同名自动迁移旧关系。
+
+## Provider 与 Skill 安装事务
+
+```text
+宿主检查
+  -> 暂存四个固定 Provider
+  -> 核对来源、版本、完整性和运行身份
+  -> doctor（健康诊断）/ smoke（最小功能试运行）/ adapter handshake（适配器握手）
+  -> 原子认领受管 Provider 组合
+  -> 暂存、核对并更新 8 个公开 Skills
+  -> 最终交叉核对
+  -> 写入安装回执
+```
+
+任一必需 Provider 在下载、离线缓存读取、核对、安装或握手时失败，公开 Skills 都保持不变。Provider
+已经认领而后续 Skill 安装或最终交叉核对失败时，安装器恢复本次安装前的 Provider、运行清单和
+Skills，不留下新旧版本混合组合。普通任务不会触发这条安装或升级事务。
+
+Archify 的旧 `.wuyong-third-party/archify` 位置至少保留一个兼容周期：只有目录、清单、版本和入口
+身份全部一致时才能解析；半安装或身份不符时报告不可用，不允许改用命令搜索路径中的另一个
+Archify。`run_bundled_archify.py` 已通过 Provider Hub 解析受管理安装与旧路径；
+`install_archify_companion.py` 仅保留旧调用方所需的只读兼容核对入口：它要求四个 Provider 属于
+同一次受管安装，不再单独下载、复制或安装 Archify，也不参与标准根安装或保存 Provider 状态。
 
 ## Architecture Intelligence
 
@@ -101,27 +174,27 @@ Business Map（业务事实） + Code Map（当前实现事实）
         -> Verification Gate 最终验收
 ```
 
-Architecture Map 是带 revision、lifecycle 与 evidence status 的可校验快照，不替代上述事实源；技术分层不能自动成为业务边界，公共模块也必须有稳定语义、契约与 owner。
+Architecture Map 是带修订、生命周期与检查状态的可校验快照，不替代上述事实；技术分层不能自动成为业务边界，公共模块也必须有稳定语义、契约与负责人。
 
-## Canonical ownership
+## 职责归属
 
-| Concern | Single source |
+| 事项 | 负责组件 |
 | --- | --- |
-| Wizard six responsibilities | `wuyong-task-wizard/SKILL.md` |
-| Public versions | `wuyong-skill-versions.md` fenced JSON |
-| Internal lazy routes | `wuyong-task-wizard/internal-modules/registry.json` |
-| Scope | `internal-runtime/scope-lock/README.md` + schema/scripts |
-| Agent Map Context | `internal-runtime/agent-context/` schema/runtime；只读 task-scoped projection |
-| Policy | `wuyong-policy-enforcer` schema + `policy_engine.py` |
-| Verification | `wuyong-verification-gate` + canonical runtime/test-evidence |
-| Workflow persistence | `wuyong-workflow-runtime` contracts |
-| Engineering Decision records and causal projection | `internal-runtime/decision-graph` schema/runtime + post-commit managed adapter；其他对象仍归各自 owner |
-| Snapshot/resume | `wuyong-task-context` contracts and platform adapters |
+| Wizard 六项职责 | `wuyong-task-wizard/SKILL.md` |
+| 公开版本 | `wuyong-skill-versions.md` 中的 JSON 注册表 |
+| 内部按需路由 | `wuyong-task-wizard/internal-modules/registry.json` |
+| 实际改动范围 | `internal-runtime/scope-lock/README.md` 及结构约束和脚本 |
+| Agent Map Context | `internal-runtime/agent-context/`；只读任务投影 |
+| 操作政策 | `wuyong-policy-enforcer` 及 `policy_engine.py` |
+| 最终验证 | `wuyong-verification-gate` 及运行时测试结果 |
+| 工作流持久化 | `wuyong-workflow-runtime` 合同 |
+| 工程决策记录和因果投影 | `internal-runtime/decision-graph`；其他对象仍由各自负责人维护 |
+| 快照与恢复 | `wuyong-task-context` 合同和平台适配器 |
 | 运行产物完整性 | `wuyong-artifact-provenance` schemas/scripts |
-| Code/business knowledge | Code Map and Business Map schemas/validators |
-| Target architecture intent | 根级 `wuyong-architecture` Architecture Map contract, operation references and validator |
+| 代码和业务知识 | Code Map 与 Business Map 的结构约束和校验器 |
+| 目标架构意图 | 根级 `wuyong-architecture` 的 Architecture Map 合同和校验器 |
 
-自动生成的 capability Registry 是投影，不是版本权威。历史架构进入 release notes 或 project-map changelog，不参与当前路由。
+自动生成的能力注册表只是当前投影。历史架构进入发布说明或项目地图变更记录，不参与当前路由。
 
 ## Platform state
 

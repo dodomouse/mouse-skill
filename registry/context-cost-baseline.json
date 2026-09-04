@@ -1,5 +1,5 @@
 {
-  "accepted_from": "wizard-session-store-v1",
+  "accepted_from": "provider-integration-v1",
   "baseline_kind": "accepted_regression",
   "metric_version": "2.0",
   "note": "Explicitly advanced accepted architecture baseline. LF-normalized UTF-8 bytes and ceil(Unicode codepoints/4); estimates are not a tokenizer oracle.",
@@ -38,8 +38,8 @@
       "always_loaded_tokens_estimate": 1131,
       "catalog_resident_bytes": 88,
       "catalog_resident_tokens_estimate": 10,
-      "conditional_reference_bytes": 39327,
-      "conditional_reference_tokens_estimate": 7453
+      "conditional_reference_bytes": 40354,
+      "conditional_reference_tokens_estimate": 7579
     },
     "wuyong-code-map": {
       "activation_bytes": 7969,
@@ -50,8 +50,20 @@
       "always_loaded_tokens_estimate": 1367,
       "catalog_resident_bytes": 144,
       "catalog_resident_tokens_estimate": 12,
-      "conditional_reference_bytes": 48817,
-      "conditional_reference_tokens_estimate": 7283
+      "conditional_reference_bytes": 49734,
+      "conditional_reference_tokens_estimate": 7415
+    },
+    "wuyong-code-review": {
+      "activation_bytes": 6080,
+      "activation_tokens_estimate": 899,
+      "active_total_bytes": 6227,
+      "active_total_tokens_estimate": 912,
+      "always_loaded_bytes": 6227,
+      "always_loaded_tokens_estimate": 912,
+      "catalog_resident_bytes": 147,
+      "catalog_resident_tokens_estimate": 13,
+      "conditional_reference_bytes": 4619,
+      "conditional_reference_tokens_estimate": 582
     },
     "wuyong-task-resume": {
       "activation_bytes": 10964,
@@ -66,16 +78,16 @@
       "conditional_reference_tokens_estimate": 0
     },
     "wuyong-task-wizard": {
-      "activation_bytes": 8787,
-      "activation_tokens_estimate": 1472,
-      "active_total_bytes": 8980,
-      "active_total_tokens_estimate": 1490,
-      "always_loaded_bytes": 8980,
-      "always_loaded_tokens_estimate": 1490,
+      "activation_bytes": 9220,
+      "activation_tokens_estimate": 1532,
+      "active_total_bytes": 9413,
+      "active_total_tokens_estimate": 1550,
+      "always_loaded_bytes": 9413,
+      "always_loaded_tokens_estimate": 1550,
       "catalog_resident_bytes": 193,
       "catalog_resident_tokens_estimate": 18,
-      "conditional_reference_bytes": 24196,
-      "conditional_reference_tokens_estimate": 3950
+      "conditional_reference_bytes": 28039,
+      "conditional_reference_tokens_estimate": 4539
     },
     "wuyong-workflow-runtime": {
       "activation_bytes": 5399,

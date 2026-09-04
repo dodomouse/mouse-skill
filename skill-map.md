@@ -1,53 +1,50 @@
 # Wuyong Skill Map
 
-<!-- GENERATED PROJECTION: public and internal registries. Do not add field-level contracts here. -->
-
+<!-- GENERATED PROJECTION: scripts/build_skill_map.py --write -->
 <!-- source_of_truth: wuyong-skill-versions.md -->
 <!-- source_of_truth: wuyong-task-wizard/internal-modules/registry.json -->
 
-事实源：
+本页是公开 Skill 与内部 Module 注册表的精简投影，不承载字段级运行合同。
 
-- public: `wuyong-skill-versions.md`
-- internal: `wuyong-task-wizard/internal-modules/registry.json`
-- execution entry: `wuyong-task-wizard/SKILL.md`
+## Public/installable Skills (8)
 
-## Public/installable Skills (7)
-
-| Skill | Purpose |
+| Skill | 用途 |
 | --- | --- |
-| `wuyong-task-wizard` | only public task lifecycle entry |
-| `wuyong-task-resume` | read-only canonical project resume alias |
-| `wuyong-code-map` | deterministic code graph and impact evidence |
-| `wuyong-architecture` | domain boundaries, target dependencies, Architecture Map, ADR, and refactoring intelligence |
-| `wuyong-business-map` | governed source/claim/business graph |
-| `wuyong-business-knowledge` | Business Map-dependent external domain evidence, Review Pack, and offline Knowledge Site |
-| `wuyong-workflow-runtime` | lazy Managed Workflow persistence/recovery runtime |
+| `wuyong-task-wizard` | 吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。 |
+| `wuyong-task-resume` | 当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。 |
+| `wuyong-code-map` | 确定性代码地图：维护代码结构、跨层影响、业务行为候选、稳定身份、新鲜度和可追溯运行结果。 |
+| `wuyong-architecture` | 软件架构能力：治理领域、限界上下文、模块边界、依赖规则、架构评审、ADR 与渐进式重构。 |
+| `wuyong-business-map` | 业务知识治理：建设、维护、晋升和投影可追溯的项目 Business Map，并负责正式代码业务关系的采用。 |
+| `wuyong-business-knowledge` | 基于已有 Business Map 联网研究外部领域知识，生成离线 HTML Knowledge Site 与业务复核材料。 |
+| `wuyong-code-review` | 代码审查治理：维护 DELTA、FULL、TARGETED 审查运行、诚实覆盖率与可验证 Finding 合同。 |
+| `wuyong-workflow-runtime` | 显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。 |
 
-用户路径是 Wizard-first。这里列的是安装库存，不代表模型可发现性；后者由 capability Registry 的 `invocation.model_discoverable` 表达，`wuyong-task-resume` 是可安装、可由用户直接调用但不向模型自动发现的反例。
+用户任务仍从 Wizard 进入；本表表示可安装清单，模型发现与直接调用规则由能力注册表表达。
 
 ## Registered internal modules (8)
 
-| Module | Load boundary |
+| Module | 加载职责 |
 | --- | --- |
-| `wuyong-chrome-access` | explicit authorized Chrome/login-state access |
-| `wuyong-diagram-designer` | explicit diagram render/validate/patch |
-| `wuyong-policy-enforcer` | high-risk policy or publish boundary |
-| `wuyong-verification-gate` | verification/high-risk review/publish |
-| `wuyong-task-context` | admitted workflow or project resume |
-| `wuyong-task-init` | explicit project initialization/refresh |
-| `wuyong-artifact-provenance` | admitted managed artifact or explicit proposal |
-| `wuyong-skill-maintenance` | explicit Skill/Registry/version audit |
+| `wuyong-chrome-access` | `execution-support` |
+| `wuyong-diagram-designer` | `communication-artifact` |
+| `wuyong-policy-enforcer` | `internal-support` |
+| `wuyong-verification-gate` | `internal-support` |
+| `wuyong-task-context` | `execution-mode` |
+| `wuyong-task-init` | `project-initialization` |
+| `wuyong-artifact-provenance` | `internal-support` |
+| `wuyong-skill-maintenance` | `audit` |
 
-所有普通 Direct route 加载 0 个 Module。Scope Lock、test-evidence、Foundation 与 Execution Adapter 是非注册内部 runtime/package。
+普通直接执行不加载内部 Module；Scope Lock、测试结果记录、Foundation 与 Execution Adapter 不是注册 Module。
 
 ## Legacy normalization
 
-`wuyong-task-wizard/internal-modules/legacy-invocation-map.json` 是唯一机器源。旧 habit/loop/check-version 名称不对应目录、Registry entry 或安装目标。
+退役调用名只由 `wuyong-task-wizard/internal-modules/legacy-invocation-map.json` 归一化，不对应可安装目录或注册项。
 
 一致性验证：
 
 ```bash
-python3 scripts/run_skill_map_consistency_selftest.py
+python3 scripts/build_skill_map.py --check
+python3 scripts/run_skill_map_consistency_selftest.py.source
 python3 scripts/validate_internal_modules.py
 python3 scripts/wuyong_skill_versions.py verify
 ```

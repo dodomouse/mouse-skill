@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-provider-request/v1",
+  "type": "object",
+  "required": ["schema_version", "provider_id", "capability", "workspace_root", "scope", "limits", "network_policy", "background_policy", "artifact_root"],
+  "properties": {
+    "schema_version": {"const": "wuyong-provider-request/v1"},
+    "provider_id": {"enum": ["graphify", "code-review-graph", "codegraph", "archify"]},
+    "capability": {"type": "string", "minLength": 1},
+    "workspace_root": {"type": "string", "minLength": 1},
+    "revision": {"type": "object", "properties": {"base": {"type": "string"}, "head": {"type": "string"}}, "additionalProperties": false},
+    "scope": {"type": "object", "required": ["include", "exclude", "no_touch"], "properties": {"include": {"type": "array", "items": {"type": "string"}}, "exclude": {"type": "array", "items": {"type": "string"}}, "no_touch": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false},
+    "limits": {"type": "object", "required": ["max_files", "max_nodes", "max_output_bytes", "timeout_seconds"], "properties": {"max_files": {"type": "integer", "minimum": 1, "maximum": 10000}, "max_nodes": {"type": "integer", "minimum": 1, "maximum": 100000}, "max_output_bytes": {"type": "integer", "minimum": 1, "maximum": 67108864}, "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 1800}}, "additionalProperties": false},
+    "network_policy": {"enum": ["offline", "allowed"]},
+    "background_policy": {"const": "forbidden"},
+    "artifact_root": {"type": "string", "minLength": 1},
+    "provider_options": {"type": "object", "properties": {"query": {"type": "string"}, "source": {"type": "string"}, "target": {"type": "string"}, "path": {"type": "string"}, "diagram_type": {"enum": ["architecture", "workflow", "sequence", "dataflow", "lifecycle"]}, "input_path": {"type": "string"}, "output_path": {"type": "string"}, "base_path": {"type": "string"}, "head_path": {"type": "string"}}, "additionalProperties": false}
+  },
+  "additionalProperties": false
+}

@@ -36,9 +36,9 @@ flowchart TD
     W -. 明确绘图意图 .-> IREG[internal-modules/registry.json]
     IREG --> DD[Diagram Designer]
     DD --> RUN[新图默认入口 run_bundled_archify.py]
-    RUN --> AR[校验并解析 Archify 运行位置]
-    AR --> AS[经校验的固定快照或已安装配套副本]
-    AS --> AC[Archify 公开命令行接口]
+    RUN --> PH[internal-runtime/provider-hub]
+    PH --> AR[核对 managed Archify 身份与回执]
+    AR --> AC[Archify 公开命令行接口]
     DD -. 既有输入辅助 .-> DO[DiagramSpec（图形规格）校验与按稳定 ID 修改]
     DO -. 明确兼容需求 .-> LR[旧本地渲染工具]
     W --> TI[Task Init]
@@ -46,8 +46,8 @@ flowchart TD
 ```
 
 图从上到下阅读。明确绘图意图命中后，`run_bundled_archify.py` 是新图默认绘制与交付入口；
-它优先尊重显式配置，未配置时使用经完整性校验的仓库快照，或随 Wizard 安装到实际 Skill 根目录
-的隐藏配套副本。DiagramSpec 分支只处理既有输入的校验、修改或明确兼容需求，不是默认后端。
+它默认经 Provider Hub 读取同安装根的 runtime manifest 并核对 Archify 身份，只有 managed candidate
+完全不存在时才允许经过核对的开发覆盖。DiagramSpec 分支只处理既有输入的校验、修改或明确兼容需求，不是默认后端。
 Archify 固定运行来源不会因此成为公开 Skill。
 
 ## 注册与投影关系
@@ -63,6 +63,7 @@ flowchart TD
         PUB --> ARCH[wuyong-architecture]
         PUB --> BM[wuyong-business-map]
         PUB --> BK[wuyong-business-knowledge]
+        PUB --> CR[wuyong-code-review]
         PUB --> WR[wuyong-workflow-runtime]
     end
 
@@ -81,7 +82,7 @@ flowchart TD
     end
 ```
 
-三组关系各自从上到下阅读：公开版本表投影 7 个公开 Skill，内部模块注册表登记按需能力，组件能力
+三组关系各自从上到下阅读：公开版本表投影 8 个公开 Skill，内部模块注册表登记按需能力，组件能力
 元数据生成聚合 Registry。投影不改变各组件在执行主链中的调用方向。
 
 ## 顶层区域
@@ -89,33 +90,34 @@ flowchart TD
 | 区域 | 当前职责 | 权威性 |
 | --- | --- | --- |
 | `README.md`、`AGENTS.md` | AI 导航、仓库级规则和唯一入口 | 现行规范 |
-| 根级 `wuyong-*/` | 7 个 public/installable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源；模型可发现性另由 capability 元数据表达 |
+| 根级 `wuyong-*/` | 8 个 public/installable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源；模型可发现性另由 capability 元数据表达 |
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
-| `wuyong-task-wizard/internal-runtime/` | Session Store、Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非路由代码包；Session Store 每次激活保存最近三组 bounded archive，Agent Context 自身仍只读，Decision Graph 不是生命周期 |
+| `wuyong-task-wizard/internal-runtime/` | Provider Hub、Project Intelligence、Session Store、Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非公开运行库；Provider Hub 只解析和调用固定 Provider，Project Intelligence 是可重建联合投影，均不拥有第二套任务生命周期 |
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 安装 Registry 中的 7 个根级 public/installable Skill；Wizard 子安装器另行安装非 Skill 的 Archify 配套副本 | 安装实现；不按 model discovery 过滤 user-only entry；三个 Map consumer 的 copy 要求同根 Wizard Graph IR，替换使用同根 lock、staging、backup 与失败恢复事务 |
+| `install.*`、`platform/` | 先事务安装并核对 4 个必需 Provider，全部成功后再从 Registry 安装 8 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复 Provider 与 Skill 的旧组合，支持 check、dry-run、doctor 与离线缓存 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | 每次 Wizard 激活的最近三组 Session Store archive；admitted Managed Workflow 另存 canonical context/state/artifact | 运行产物，不是源码事实源；两种 namespace 的权限与清理合同分离 |
-| `3rd-project/` | 保存由完整性清单（manifest）固定并校验的完整第三方快照；当前为 Archify | 运行来源，不是公开 Skill 源 |
-| `external-projects/`、`upstream-audits/` | 保存外部项目采用关系、更新规则与历史记录 | 参考资料，不承载运行代码 |
+| `3rd-project/` | 暂存旧 Archify 完整快照，供迁移期完整性复核与离线回退验证 | 兼容来源；新运行解析以 managed Provider runtime 为先，不维护第二个 active 副本 |
+| `external-projects/`、`upstream-audits/` | 保存 Provider Catalog、active Lock、兼容矩阵、冻结依赖、fixtures、采用规则与历史记录 | 外部来源与版本事实；Catalog/Lock 是数据，不能注册任意执行命令 |
 
 `prompt-packs/` 与无调用方的 `templates/agent-friendly-project/` 已删除。普通任务不再通过
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
 HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context index 或自动加载生命周期。
 
-## Public/installable Skills（7）
+## Public/installable Skills（8）
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.23.0 | 唯一公开任务生命周期入口；最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口、显式 Git 动作直达与按能力触发协作 |
+| `wuyong-task-wizard` | 4.24.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.7.0 | 可复算代码图谱、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
-| `wuyong-business-map` | 1.4.2 | Candidate v2 prospective admission、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT、per-entity coverage/freshness/pages 与 lightweight CONTEXT；Windows 自测通过窄 SafeNet 夹具适配保持完整验收矩阵 |
+| `wuyong-code-map` | 1.8.0 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
+| `wuyong-business-map` | 1.5.0 | 业务事实与代码业务正式关联的唯一接纳负责人；保留 Candidate v2、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT 与 freshness 投影 |
 | `wuyong-business-knowledge` | 1.3.1 | 只读消费 Business Map；同一模型投影 Reader 与 Reviewer/Agent 双视图，并分离进程成功与知识完整度 |
+| `wuyong-code-review` | 0.1.0 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
 | `wuyong-workflow-runtime` | 3.7.2 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
@@ -125,7 +127,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | Module | 当前边界 |
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | 0.6；新图默认经 `run_bundled_archify.py` 由 Archify 绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
+| `wuyong-diagram-designer` | 0.7；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
 | `wuyong-policy-enforcer` | 0.12；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
 | `wuyong-verification-gate` | 1.3；real command/oracle、mode-bound local final workspace diff、live Scope mapping 与绑定最终 diff 的独立复核 |
 | `wuyong-task-context` | 0.22.1；project-local Managed snapshot、CAS、lease、resume 与平台安全存储；通用 session archive 不是恢复源 |
@@ -135,9 +137,9 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 
 精确路由与依赖以 `wuyong-task-wizard/internal-modules/registry.json` 为准。Wizard 安装包内的
 确定性路由引擎只在肯定的绘图意图命中后按需加载 `wuyong-diagram-designer`；普通直接执行加载
-0 个内部模块。新图默认由 `run_bundled_archify.py` 绘制与交付：显式可执行文件或根目录配置优先；
-未配置时，它复用 `bundled_archify_entrypoint.py` 的内部解析函数，从仓库 `3rd-project/archify` 或
-Skill 根目录 `.wuyong-third-party/archify` 选择经完整校验的运行来源，再以参数数组调用公开命令行
+0 个内部模块。新图默认由 `run_bundled_archify.py` 绘制与交付：它经 Provider Hub 从同安装根的
+`provider-runtime.json` 解析固定 Archify；旧 `.wuyong-third-party/archify` 在一个兼容周期内继续
+由相同 resolver 做完整性校验，只有 managed candidate 完全不存在时才允许显式开发覆盖，再以参数数组调用公开命令行
 接口（CLI）。DiagramSpec 校验器、修改器和旧本地渲染器只保留为内部检查或明确兼容工具；它们
 不能在 Archify 已经开始执行后掩盖失败，也不拥有业务事实或任务完成权限。Mouse Skill 不导入、
 修改或复刻 Archify 内部实现；Archify 2.15.0 的 SVG/PNG 等格式只由交互查看器导出，本轮不声明
@@ -148,6 +150,8 @@ Skill 根目录 `.wuyong-third-party/archify` 选择经完整校验的运行来�
 
 ```text
 wuyong-task-wizard/internal-runtime/
+  provider-hub/
+  project-intelligence/
   session-store/
   scope-lock/
   agent-context/
@@ -158,6 +162,13 @@ wuyong-task-wizard/internal-runtime/
   execution-adapter/
   verification/
 ```
+
+`provider-hub/` 是未注册的内部运行库：Catalog、Lock 和兼容矩阵只提供描述与固定身份，四个
+provider-specific adapter 构造参数数组；resolver 只接受 managed runtime 或经过身份核对的显式开发覆盖。
+Provider 原始输出先转成 Candidate Bundle，不能直接写入 Code Map、Business Map 或最终审查发现项。
+
+`project-intelligence/` 只重建 Code Map、Business Map 与 Architecture 的联合查询投影。代码业务
+关联由 Code Map 提供实现观察，Business Map 负责正式接纳；共享图结构继续只使用既有 Graph IR。
 
 `session-store/` 是每次 Wizard 激活都会调用的未注册 package：在工作目录下创建相同 `session_id`
 的 Context/Artifact pair，使用跨进程锁、原子控制文件、不可变 marker、基础 secret scan 与可恢复
@@ -195,7 +206,7 @@ admission 合同，v1 仅用于历史读取或确定性归一化。Pack 先形�
 owned file set、before/after digest 与 publish progress 并发布 canonical state。`committed` 是不可重放写入的终态，
 staging 可清理；`admission/.writer-lock` 以本机进程证据保护 PROMOTE/MAINTAIN/PROJECT 写入。该目录不是 Workflow Runtime、
 public Skill、Internal Module、数据库或第二知识库；最终 Knowledge Page、Coverage 与 CONTEXT 都是从
-committed canonical snapshot 重建的 projection。公开 Skill 保持 7 个，Registered Internal Module 保持
+committed canonical snapshot 重建的 projection。公开 Skill 为 8 个，Registered Internal Module 保持
 8 个。
 
 `foundation/` 1.4 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
@@ -287,18 +298,19 @@ capability 的机器命令直接调用该入口；入口检测当前平台并选
        -> Task Context / Artifact Provenance / internal runtime packages
     -> explicit/high-risk: Policy / Chrome / Init / Maintenance
     -> 明确绘图意图: Diagram Designer -> run_bundled_archify.py（新图默认）
-                                      -> 经校验的 Archify 快照或配套副本 -> 公开命令行接口
+                                      -> Provider Hub -> 经核对的 managed Archify -> 公开命令行接口
                                       -> DiagramSpec 校验/修改（既有输入辅助）
                                          -> 旧本地渲染工具（仅明确兼容需求）
-    -> domain intent: Code Map / Business Map / Business Knowledge
+    -> domain intent: Code Map / Business Map / Business Knowledge / Code Review
 
 Business Map -> deterministic lightweight `projections/CONTEXT.md` language pack
 Business Map -> Business Knowledge（只读依赖）
              -> canonical `.source` CLI adapter -> protected execution core
              -> 业务复核材料 / static HTML projection
 
-wuyong-skill-versions.md -> public/installable Skill / VERSION -> installer
-3rd-project/archify + archify.upstream.json -> Wizard companion installer（不计入 public Skill）
+wuyong-skill-versions.md -> 8 个 public/installable Skill / VERSION -> provider_manager Skill transaction
+external-projects Provider Catalog + Lock + Compatibility Matrix -> provider_manager Provider transaction
+3rd-project/archify + archify.upstream.json -> 迁移期离线/兼容校验来源（不计入 public Skill）
 internal-modules/registry.json -> lazy internal modules
 component capability -> generated registry projection
 source + contracts -> tests/selftests -> verification

@@ -33,17 +33,6 @@ case "$install_scope" in
     ;;
 esac
 
-if [[ "$external_dependency_mode" == "ensure" && "$install_scope" != "repo" ]]; then
-  if command -v python3 >/dev/null 2>&1; then
-    python3 "$script_dir/scripts/migrate_visible_skills.py" --apply
-  elif command -v python >/dev/null 2>&1; then
-    python "$script_dir/scripts/migrate_visible_skills.py" --apply
-  else
-    echo "Python 3 is required to run migrated visible skill guard." >&2
-    exit 127
-  fi
-fi
-
 case "$(uname -s)" in
   Darwin)
     target="$script_dir/platform/macos/install.sh"

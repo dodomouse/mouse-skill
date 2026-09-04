@@ -1,0 +1,50 @@
+{
+  "schema_version": "wuyong-review-run/v1",
+  "review_run_id": "review:delta-fixture",
+  "route_modifier": "code-review",
+  "review_mode": "DELTA",
+  "workspace_root": "C:/workspace/example",
+  "revision": {
+    "base": "abc123",
+    "head": "WORKTREE",
+    "working_tree_state": "dirty"
+  },
+  "scope": {
+    "include": ["src/"],
+    "exclude": ["vendor/"],
+    "no_touch": ["secrets/"]
+  },
+  "target": null,
+  "actual_diff": {
+    "status": "captured",
+    "files": ["src/service.py", "tests/test_service.py"],
+    "shown": 2,
+    "total": 2,
+    "truncated": false
+  },
+  "provider_selection": {
+    "primary": "code-review-graph",
+    "secondary": "codegraph",
+    "unavailable_capabilities": []
+  },
+  "code_map_revision": "code-map:r12",
+  "business_map_revision": "business-map:r4",
+  "architecture_revision": "architecture:r2",
+  "review_coverage": {
+    "static_scan_coverage": "complete",
+    "graph_extraction_coverage": "complete",
+    "semantic_review_coverage": "complete",
+    "supported_languages": ["Python"],
+    "unsupported_languages": [],
+    "excluded_paths": ["vendor/"],
+    "no_touch_paths": ["secrets/"],
+    "truncated_results": false,
+    "reviewed_partitions": ["changed-symbols", "affected-flows"],
+    "unreviewed_partitions": []
+  },
+  "finding_ids": ["finding:delta-example"],
+  "verification_status": "pass",
+  "verification_evidence_ids": ["verification:test-service"],
+  "uncovered_areas": [],
+  "residual_risks": []
+}

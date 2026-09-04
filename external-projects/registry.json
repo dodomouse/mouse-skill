@@ -109,24 +109,76 @@
       "vendor_policy": "no-vendor"
     },
     {
+      "id": "graphify-candidate-provider",
+      "integration_scope": "fixed external Provider package and adapter-mediated candidate extraction for Code Map and Business Map; no upstream Skill, hook, MCP service, watcher or source tree vendored",
+      "last_reviewed_at": "2026-09-04",
+      "license": "Apache-2.0",
+      "name": "Graphify candidate extraction Provider",
+      "related_local_skills": [
+        "wuyong-code-map",
+        "wuyong-business-map",
+        "wuyong-code-review",
+        "wuyong-task-wizard"
+      ],
+      "update_policy": [
+        "keep the active package and dependency identities fixed by the Provider lock",
+        "run check-upstream separately from candidate preparation, compatibility testing and activation",
+        "treat all extracted, inferred and community output as candidates until the Wuyong owner adopts it",
+        "never run upstream Skill, hook, MCP, watch, global package or platform installers"
+      ],
+      "provenance_provider_id": "graphify",
+      "provenance_registry": "external-projects/provider-lock.json",
+      "upstream_repo": "Graphify-Labs/graphify",
+      "upstream_url": "https://github.com/Graphify-Labs/graphify",
+      "vendor_policy": "frozen-dependency-lock-only"
+    },
+    {
       "id": "code-review-graph-reference",
-      "integration_scope": "concept-level bounded incremental graph maintenance and provider-neutral candidate intake only; no upstream source, runtime, MCP configuration, hook, installer or private graph format vendored",
-      "last_reviewed_at": "2026-08-22",
+      "integration_scope": "fixed external Provider package for adapter-mediated delta impact and review candidate analysis; no upstream source, Skill, MCP configuration, hook, daemon or private graph format vendored",
+      "last_reviewed_at": "2026-09-04",
       "license": "MIT at reviewed revision 2c6dae32643572ee528eb9b77dbcc17f58f3a8c9",
       "name": "code-review-graph reference",
       "related_local_skills": [
-        "wuyong-code-map"
+        "wuyong-code-map",
+        "wuyong-business-map",
+        "wuyong-code-review",
+        "wuyong-task-wizard"
       ],
       "update_policy": [
         "re-review the fixed upstream revision before changing the local adoption scope or edge allowlist",
         "keep provider artifact intake pinned by exact revision and SHA-256 and downgrade all facts to candidate/unverified",
-        "never execute or vendor the upstream parser, runtime, MCP configuration, repository hooks, installer, dashboard or private graph format",
+        "execute only the isolated managed package through the reviewed adapter; never install upstream MCP configuration, repository hooks, daemon, dashboard or private graph format",
         "keep community and risk heuristics advisory and preserve Verification Gate completion authority"
       ],
-      "upstream_audit": "upstream-audits/code-review-graph-adoption.md",
+      "provenance_provider_id": "code-review-graph",
+      "provenance_registry": "external-projects/provider-lock.json",
       "upstream_repo": "tirth8205/code-review-graph",
       "upstream_url": "https://github.com/tirth8205/code-review-graph",
-      "vendor_policy": "no-vendor"
+      "vendor_policy": "frozen-dependency-lock-only"
+    },
+    {
+      "id": "codegraph-navigation-provider",
+      "integration_scope": "fixed npm Provider package for adapter-mediated symbol and call-relationship queries; no upstream source, installer, daemon, MCP configuration or Agent configuration vendored",
+      "last_reviewed_at": "2026-09-04",
+      "license": "MIT",
+      "name": "CodeGraph navigation Provider",
+      "related_local_skills": [
+        "wuyong-code-map",
+        "wuyong-business-map",
+        "wuyong-code-review",
+        "wuyong-task-wizard"
+      ],
+      "update_policy": [
+        "keep the active npm artifact and dependency identities fixed by the Provider lock",
+        "disable telemetry and update checks for every adapter invocation",
+        "run only bounded short-lived processes and never use the upstream installer, upgrade or daemon paths",
+        "treat symbol and impact results as implementation observations rather than business or Verification truth"
+      ],
+      "provenance_provider_id": "codegraph",
+      "provenance_registry": "external-projects/provider-lock.json",
+      "upstream_repo": "colbymchenry/codegraph",
+      "upstream_url": "https://github.com/colbymchenry/codegraph",
+      "vendor_policy": "frozen-dependency-lock-only"
     },
     {
       "id": "archify-diagram-engine",
@@ -149,6 +201,8 @@
         "use the bundled runner and verified resolver as the default drawing and delivery entry, invoke the public Archify CLI directly, and do not restore the retired local facade",
         "keep Archify command success separate from mouse-skill task completion"
       ],
+      "provenance_provider_id": "archify",
+      "provenance_registry": "external-projects/provider-lock.json",
       "upstream_repo": "tt-a1i/archify",
       "upstream_url": "https://github.com/tt-a1i/archify",
       "vendor_policy": "pinned-complete-source-snapshot"

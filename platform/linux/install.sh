@@ -5,10 +5,13 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_dir="$(cd "$script_dir/../.." && pwd)"
 external_dependency_mode="ensure"
 skip_external_dependencies=false
+skip_legacy_providers=false
 if [[ "${WUYONG_SKIP_EXTERNAL_DEPENDENCIES:-0}" == "1" ]]; then
   skip_external_dependencies=true
 fi
 offline_external_dependencies=false
+offline_cache_path=""
+install_mode="link"
 install_scope="user"
 installer_args=()
 
@@ -16,6 +19,10 @@ while (($#)); do
   case "$1" in
     --skip-external-dependencies)
       skip_external_dependencies=true
+      shift
+      ;;
+    --skip-legacy-providers)
+      skip_legacy_providers=true
       shift
       ;;
     --check-external-dependencies)
@@ -28,6 +35,25 @@ while (($#)); do
       ;;
     --offline-external-dependencies)
       offline_external_dependencies=true
+      shift
+      ;;
+    --offline-cache)
+      if (($# < 2)); then
+        echo "--offline-cache requires a directory" >&2
+        exit 2
+      fi
+      offline_external_dependencies=true
+      offline_cache_path="$2"
+      shift 2
+      ;;
+    --copy)
+      install_mode="copy"
+      installer_args+=("$1")
+      shift
+      ;;
+    --link)
+      install_mode="link"
+      installer_args+=("$1")
       shift
       ;;
     --scope)
@@ -77,15 +103,26 @@ python_cmd="$(resolve_python3)" || exit $?
 
 if [[ "$skip_external_dependencies" != true ]]; then
   bootstrap_args=(
-    "$repo_dir/scripts/external_dependency_bootstrap.py"
+    "$repo_dir/scripts/provider_manager.py"
     --mode "$external_dependency_mode"
     --scope "$install_scope"
     --format text
+    --install-skills
+    --install-mode "$install_mode"
   )
   if [[ "$offline_external_dependencies" == true ]]; then
-    bootstrap_args+=(--offline)
+    offline_cache_path="${offline_cache_path:-${WUYONG_PROVIDER_OFFLINE_CACHE:-}}"
+    if [[ -z "$offline_cache_path" ]]; then
+      echo "Offline Provider installation requires --offline-cache <directory> or WUYONG_PROVIDER_OFFLINE_CACHE." >&2
+      exit 2
+    fi
+    bootstrap_args+=(--offline --offline-cache "$offline_cache_path")
+  fi
+  if [[ "$skip_legacy_providers" == true ]]; then
+    bootstrap_args+=(--skip-legacy-providers)
   fi
   "$python_cmd" "${bootstrap_args[@]}"
+  exit 0
 fi
 
 if [[ "$external_dependency_mode" != "ensure" ]]; then
@@ -106,7 +143,7 @@ while IFS= read -r skill_name; do
     echo "Missing public/installable skill installer for $skill_name" >&2
     exit 1
   fi
-  bash "$install_script" "${installer_args[@]}"
+  WUYONG_SKIP_EXTERNAL_DEPENDENCIES=1 bash "$install_script" "${installer_args[@]}"
   installed_count=$((installed_count + 1))
 done <<< "$public_installable_skills"
 

@@ -4,7 +4,7 @@
 
 新图交付至少检查：
 
-- 使用 `run_bundled_archify.py`；没有显式外部位置时，实际引擎必须来自经过完整快照校验的伴随组件；
+- 使用 `run_bundled_archify.py`；默认实际引擎必须来自 Provider Hub 核对的受管理安装，旧位置只走兼容校验；
 - 图类型属于 architecture、workflow、sequence、dataflow 或 lifecycle；
 - `validate <type> <input> --json` 退出码为 0，标准输出是可解析的单个 JSON 对象且 `ok=true`；
 - `deliver <type> <input> <output> --json` 退出码为 0，输出文件存在，大小和摘要与回执一致；

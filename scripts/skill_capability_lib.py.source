@@ -56,6 +56,7 @@ DISCOVERABLE_CONTRACTS = {
     "wuyong-architecture": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=architecture"},
     "wuyong-business-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
     "wuyong-business-knowledge": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
+    "wuyong-code-review": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-review"},
     "wuyong-workflow-runtime": {"model_discoverable": True, "public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
 }
 

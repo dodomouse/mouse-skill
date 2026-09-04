@@ -1,0 +1,192 @@
+{
+  "schema_version": "wuyong-provider-catalog/v1",
+  "catalog_revision": "2026-09-04.1",
+  "required_profiles": {
+    "code-intelligence": [
+      "graphify",
+      "code-review-graph",
+      "codegraph",
+      "archify"
+    ]
+  },
+  "providers": [
+    {
+      "id": "graphify",
+      "display_name": "Graphify",
+      "category": "multi-source-graph-candidate-extractor",
+      "official_urls": [
+        "https://github.com/Graphify-Labs/graphify",
+        "https://pypi.org/project/graphifyy/"
+      ],
+      "source_kind": "pypi-wheel",
+      "package_identity": {
+        "ecosystem": "pypi",
+        "name": "graphifyy",
+        "selected_extras": [
+          "pdf",
+          "office",
+          "chinese"
+        ]
+      },
+      "license": "Apache-2.0",
+      "capabilities": [
+        "code-graph-extraction",
+        "document-extraction",
+        "pdf-extraction",
+        "office-extraction",
+        "community-candidates",
+        "path-query",
+        "explain-query",
+        "bounded-query",
+        "code-business-link-candidates"
+      ],
+      "required_profiles": [
+        "code-intelligence"
+      ],
+      "runtime_kind": "isolated-python-environment",
+      "executable_identity": {
+        "kind": "python-console-script",
+        "name": "graphify",
+        "module": "graphify.__main__:main"
+      },
+      "language_runtime": "python",
+      "minimum_runtime_version": ">=3.10",
+      "default_network_policy": "offline",
+      "default_background_policy": "forbidden",
+      "state_path_policy": "provider-run-artifact-root; workspace output only when the request explicitly allows it",
+      "telemetry_policy": "no telemetry or network egress permitted by the adapter",
+      "update_check_policy": "manual check-upstream is separate from candidate preparation and activation",
+      "adapter_id": "graphify"
+    },
+    {
+      "id": "code-review-graph",
+      "display_name": "code-review-graph",
+      "category": "change-impact-candidate-analyzer",
+      "official_urls": [
+        "https://github.com/tirth8205/code-review-graph",
+        "https://pypi.org/project/code-review-graph/"
+      ],
+      "source_kind": "pypi-wheel",
+      "package_identity": {
+        "ecosystem": "pypi",
+        "name": "code-review-graph",
+        "selected_extras": []
+      },
+      "license": "MIT",
+      "capabilities": [
+        "graph-build",
+        "graph-update",
+        "change-detection",
+        "diff-impact",
+        "affected-flow-candidates",
+        "minimal-review-context",
+        "test-gap-candidates",
+        "architecture-overview-candidates"
+      ],
+      "required_profiles": [
+        "code-intelligence"
+      ],
+      "runtime_kind": "isolated-python-environment",
+      "executable_identity": {
+        "kind": "python-console-script",
+        "name": "code-review-graph",
+        "module": "code_review_graph.cli:main"
+      },
+      "language_runtime": "python",
+      "minimum_runtime_version": ">=3.10",
+      "default_network_policy": "offline",
+      "default_background_policy": "forbidden",
+      "state_path_policy": "adapter-selected CRG_DATA_DIR below the task artifact root",
+      "telemetry_policy": "upstream core has no telemetry; cloud embedding providers remain disabled",
+      "update_check_policy": "manual check-upstream is separate from candidate preparation and activation",
+      "adapter_id": "code-review-graph"
+    },
+    {
+      "id": "codegraph",
+      "display_name": "CodeGraph",
+      "category": "precise-code-navigation-provider",
+      "official_urls": [
+        "https://github.com/colbymchenry/codegraph",
+        "https://www.npmjs.com/package/@colbymchenry/codegraph"
+      ],
+      "source_kind": "npm-package",
+      "package_identity": {
+        "ecosystem": "npm",
+        "name": "@colbymchenry/codegraph"
+      },
+      "license": "MIT",
+      "capabilities": [
+        "symbol-search",
+        "node-source",
+        "callers",
+        "callees",
+        "impact-query",
+        "code-exploration",
+        "file-structure",
+        "code-index",
+        "index-status"
+      ],
+      "required_profiles": [
+        "code-intelligence"
+      ],
+      "runtime_kind": "isolated-node-prefix",
+      "executable_identity": {
+        "kind": "node-package-bin",
+        "name": "codegraph",
+        "relative_entry": "npm-shim.js"
+      },
+      "language_runtime": "node",
+      "minimum_runtime_version": ">=20 <25",
+      "default_network_policy": "offline",
+      "default_background_policy": "forbidden",
+      "state_path_policy": "project-local CODEGRAPH_DIR selected by the adapter; shared daemon state is forbidden",
+      "telemetry_policy": "disabled by audited environment policy",
+      "update_check_policy": "disabled at runtime; manual check-upstream is separate from activation",
+      "adapter_id": "codegraph"
+    },
+    {
+      "id": "archify",
+      "display_name": "Archify",
+      "category": "typed-diagram-validation-and-delivery-provider",
+      "official_urls": [
+        "https://github.com/tt-a1i/archify"
+      ],
+      "source_kind": "github-commit-archive",
+      "package_identity": {
+        "ecosystem": "github-archive",
+        "name": "archify",
+        "manifest_path": "archify/package.json"
+      },
+      "license": "MIT",
+      "capabilities": [
+        "diagram-guide",
+        "diagram-validate",
+        "diagram-deliver",
+        "diagram-visual-check",
+        "architecture-compare",
+        "architecture-diagram",
+        "workflow-diagram",
+        "sequence-diagram",
+        "dataflow-diagram",
+        "lifecycle-diagram"
+      ],
+      "required_profiles": [
+        "code-intelligence"
+      ],
+      "runtime_kind": "verified-node-worktree",
+      "executable_identity": {
+        "kind": "node-script",
+        "name": "archify",
+        "relative_entry": "archify/bin/archify.mjs"
+      },
+      "language_runtime": "node",
+      "minimum_runtime_version": ">=18",
+      "default_network_policy": "offline",
+      "default_background_policy": "forbidden",
+      "state_path_policy": "provider runtime is read-only; outputs are restricted to the task artifact root",
+      "telemetry_policy": "no telemetry or network egress permitted by the adapter",
+      "update_check_policy": "no runtime self-update; manual check-upstream is separate from activation",
+      "adapter_id": "archify"
+    }
+  ]
+}

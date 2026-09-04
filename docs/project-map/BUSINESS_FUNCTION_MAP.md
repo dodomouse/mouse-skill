@@ -12,7 +12,7 @@ Registry、源码、schema 和测试为准。
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、无界完整历史或用通用 session
 archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知识沉淀、PR 创建或任何 force push。
 
-## 公开能力（7）
+## 公开能力（8）
 
 | ID | 用户能力 | 公开入口 | 默认加载 |
 | --- | --- | --- | --- |
@@ -22,9 +22,10 @@ archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知�
 | `F07` | 建模领域与限界上下文，设计模块/依赖，维护 Architecture Map、ADR、架构评审与渐进重构方案 | `wuyong-architecture` | 显式调用或明确架构意图；operation reference 按需加载 |
 | `F04` | 从空项目建设、增量维护、晋升并投影可追溯 Business Map | `wuyong-business-map` | 显式调用或明确领域意图 |
 | `F05` | 从 Business Map 研究外部领域知识，生成业务复核材料与离线 Knowledge Site | `wuyong-business-knowledge` | 仅显式或明确研究意图 |
+| `F08` | 对实际差异、全量代码或指定故障线索执行可核对范围、覆盖率和验证状态的代码审查 | `wuyong-code-review` | 显式调用或明确审查意图；归一化到同一 Wizard 生命周期 |
 | `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
 
-Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Map、Business Knowledge、Workflow Runtime 仅因 Codex 领域
+Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Map、Business Knowledge、Code Review、Workflow Runtime 仅因 Codex 领域
 触发可靠性保持 discoverable，不构成用户菜单。旧 habit/loop/check-version 名称只无状态
 归一化到当前 Wizard 能力，不安装或加载旧 Skill。
 
@@ -90,19 +91,49 @@ system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH
 
 用户可预期 Wizard 不会把其判断当作默认事实，也不会为了迎合而隐藏反例或更优方案。Wizard 会用证据、约束和权衡验证前提；判断正确时可以明确支持，错误或证据不足时会分别说明反证或不确定性，同时保持用户目标与授权边界不变。
 
+### 理解工程与关联代码业务
+
+用户要求理解工程时，Wizard 以 Code Map 建立当前代码结构、调用关系和影响范围，按需让 Graphify
+提取多来源候选，并让 CodeGraph 补充精确符号、调用者和被调用者。三者不会无条件建立重复的完整
+索引；每项能力选择一个主要 Provider（受管理的外部能力提供方），必要时最多增加一个结构交叉检查。
+
+关联代码与业务时，Code Map 继续保存当前实现，Business Map 继续保存业务实体、规则、流程和正式
+代码关联。Graphify 提供代码、文档和术语候选，CodeGraph 核对真实实现符号，随后由 Business Map
+决定是否采用。联合查询视图可以从 Code Map、Business Map 与 Architecture 重建，不是第三套独立
+知识库；代码重命名、移动、删除或版本变化会让旧关联重新进入待复核状态，不能按同名静默迁移。
+
+Graphify 或 CodeGraph 缺失时，内建 Code Map 扫描和模型原生读代码能力仍可继续，但必须明确报告
+不可用能力、覆盖缺口和剩余风险，不把降级结果描述成完整 Provider 分析。普通 Wizard 任务不会为此
+联网安装、检查或升级 Provider。
+
+### 代码审查
+
+`wuyong-code-review` 可以直接调用，但会回到同一个 Wizard 生命周期，共用任务范围、验证和最终报告：
+
+- `DELTA` 审查两个版本或当前工作区的实际差异，以 code-review-graph 提供结构影响候选，并由 CodeGraph 补充精确符号上下文。
+- `FULL` 审查全量代码，分别报告静态扫描、图提取和语义审查覆盖率；建立全仓图不等于逐行语义审查完成。
+- `TARGETED` 围绕模块、业务功能、故障描述或 Bug 线索，从 Business Map、代码业务关联、Code Map、调用链和相关测试收敛。
+
+外部 Provider 的风险分数、置信度、影响范围或测试缺口只用于形成待核查问题；没有真实测试、构建
+或运行结果时，不得把问题写成已复现或已验证。Provider 缺失、索引过期、语言不受支持、输出截断
+或存在未审分区时，审查仍可按实际能力继续，但必须降低覆盖声明和结论强度。
+
 ### 图形产物
 
-用户明确要求架构图、流程图、时序图、数据流图或生命周期图时，公共 Wizard 自动经确定性路由和
-内部注册表加载 Diagram Designer；用户无需知道内部模块名称。普通任务或明确否定绘图的请求不会
-加载该模块，也不会解析或启动 Archify。明确绘图意图命中后，`run_bundled_archify.py` 是默认绘制
-与交付入口：显式可执行文件或根目录配置优先，否则内部运行位置解析器依次验证仓库固定快照和已
-安装的配套副本，再以参数列表调用公开命令行接口（CLI）。DiagramSpec 校验、按稳定 ID 修改及旧
-本地渲染器只保留为内部检查或明确兼容工具，不是用户需要选择的另一套后端。
+用户明确要求架构图、流程图、时序图、数据流图或生命周期图时，公共 Wizard 自动加载 Diagram
+Designer，并通过 Provider Hub（统一解析受管理运行位置的内部库）解析 Archify；用户无需知道内部
+模块或 Provider 名称。架构
+差异图使用 Before / Delta / After（变更前、变化、变更后）表达。普通任务或明确否定绘图的请求不会
+加载绘图模块，也不会解析或启动 Archify。
 
-任一内置候选的目录与清单只出现一项时立即停止；完整候选按顺序校验并选用首个有效项。只有仓库
-候选和安装候选都完全不存在时才继续查找命令搜索路径（`PATH`）。内容、软件包身份、版本或命令行入口不兼容，
-以及 CLI 已开始执行后的非零退出或无效结果，都不得通过本地渲染路径掩盖失败。无论使用哪条路径，
-只有 Verification Gate 能结合任务范围、事实正确性和验收条件判定最终状态。
+新图只从 Code Map、Business Map、Architecture Map 或审查差异的可信投影构造类型化中间表示，再
+由 Archify 校验和交付。`run_bundled_archify.py` 保留为兼容入口，但运行位置统一由 Provider Hub
+从受管理运行清单解析；旧 `.wuyong-third-party/archify` 位置在兼容周期内仍可使用并必须通过身份
+核对。默认不搜索全局命令搜索路径（`PATH`），只有受管理安装完全不存在时才允许显式且可核对的开发覆盖。
+
+内容、软件包身份、版本或命令行入口不兼容，以及 Archify 执行后的非零退出或无效结果，都不得由
+旧本地渲染器掩盖。图形成功只说明产物已通过相应图形检查，不能证明图中关系正确、变更安全或整个
+任务完成；最终状态仍由 Verification Gate 结合任务范围和真实运行结果判定。
 
 ### 高风险写入
 
@@ -178,8 +209,10 @@ Git/index/process/global filesystem 检查使用进程全局锁串行，外部 s
 
 Code Map 的显式 BUILD/UPDATE 与 Wizard development accumulation 共存；自动路径只读取 final diff 的 touched scope，
 缺失 Map 创建 partial seed，不做 full scan，也不索取二次确认；仍保留 repository boundary 与 `no_touch`。
-它保留源码、route、component、dependency、test candidate 和影响图谱。Business Map 保留页面、控件、
-业务语义、导航路径、结构化手工测试映射、采用建议和冲突；静态候选与未经核验的信息明确标为未验证。
+它保留源码、route、component、dependency、test candidate 和影响图谱，并可接收 Graphify、CodeGraph
+与 code-review-graph 的候选结果，但外部工具不能直接写入 Code Map。Business Map 保留页面、控件、
+业务语义、导航路径、结构化手工测试映射、采用建议和冲突，并独占正式代码业务关系的采用决定；静态
+候选与未经核验的信息明确标为未验证。
 Wizard 可为有实质变化的任务创建轻量增量初始图，并通过唯一 PROMOTE 流程晋升。用户明确初始化或更新
 Business Map 时，工具自动选择项目配置和默认根目录，创建缺失的最小词汇、关系图与投影文件。两张地图
 只在显式调用、领域复合触发词或开发任务结束后的增量路径加载；普通任务启动时不加载。
@@ -189,8 +222,9 @@ Business Map 支持从空目录建立、增量维护、候选晋升、冲突保�
 页面、覆盖情况与轻量 `CONTEXT.md`；空 Map 不生成投影，人工修改和陈旧投影会被检查出来。
 
 Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持有的 canonical Graph IR；根安装
-按 Registry 顺序闭合依赖，单 Skill copy 缺 owner 时在覆盖前失败关闭。安装先构造候选，再以同根 lock 和
-backup 替换；promotion 失败恢复旧安装，遗留 lock/backup/staging 要求人工恢复而不继续覆盖。
+先由统一 Provider Manager（Provider 安装事务管理器）准备并核验 Graphify、code-review-graph、CodeGraph 和 Archify，再安装版本
+注册表中的 8 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
+交叉核对失败，则恢复本次安装前的 Provider、运行清单和 Skill 组合。
 
 Entity 使用 `namespace+type+canonical_key` 稳定复用，同 key 的 hardware/software identity 不合并。
 Ontology predicate semantics 区分 single 与 multi，并结合 valid_from/valid_to 判断冲突；多值事实默认安全
@@ -251,10 +285,14 @@ Chrome Access 允许根据任务复用或启动正常/隔离 Chrome，普通 cli
 execution adapter 对命令做参数级限制、timeout、截断、task-owned process identity、
 artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动单 Agent，不阻断。
 Diagram Designer 对明确绘图意图默认通过 `run_bundled_archify.py` 调用 Archify。Archify 是采用
-MIT 开源许可证的第三方图形引擎；仓库保存由完整性清单固定的 2.15.0 原样快照，Wizard 可将其
-安装为隐藏配套副本。运行时只调用公开命令行接口，不导入或修改上游内部实现。DiagramSpec 校验、
-修改和旧本地渲染器仅作内部检查或明确兼容工具。上游 `SKILL.md` 随完整快照保留，但不注册为公开
-Skill，也不进入 Mouse Skill 路由。
+MIT 开源许可证的第三方图形引擎；统一 Provider Manager 按激活锁安装并核对 2.15.0 固定提交，Provider
+Hub 只解析受管理运行位置并调用公开命令行接口，不导入或修改上游内部实现。DiagramSpec 校验、修改
+和旧本地渲染器仅作内部检查或明确兼容工具。Archify 不注册为公开 Skill，也不进入 Mouse Skill 路由。
+
+Graphify 负责从代码和项目资料提取候选；code-review-graph 负责差异影响、受影响流程和测试缺口候选；
+CodeGraph 负责精确符号、调用关系和影响查询；Archify 负责图形校验与交付。四者都安装在 Mouse Skill
+管理的隔离目录中，不安装上游 Skill、模型上下文协议（MCP）配置、Git Hook（提交钩子）或后台进程，也不修改全局 Python、Node.js、npm、
+`PATH` 或 Shell 配置。普通任务不自动安装或升级；缺失时按实际能力诚实降级。
 
 ## 业务对象
 
@@ -268,13 +306,15 @@ Skill，也不进入 Mouse Skill 路由。
 | Workflow State | Workflow Runtime | work units、recovery、reconciliation、ownership |
 | 运行产物清单 | 运行产物管理 | 安全路径、anchored identity、hash、size 与 secret scan |
 | DiagramSpec / 图形检查报告 | Diagram Designer | 既有图形规格的节点、边、端口、布局、稳定 ID 与确定性检查结果 |
-| Archify 运行位置 | Diagram Designer | 显式配置、仓库固定快照、已安装配套副本或最终 `PATH` 位置；使用前必须通过身份和完整性检查 |
+| Provider 运行组合 | Provider Manager / Provider Hub | 四个激活版本、隔离运行目录、健康状态和安装回执；普通任务只解析，不自动安装或升级 |
+| Archify 运行位置 | Diagram Designer | 受管理运行清单、兼容旧安装位置，或受管理安装完全缺失时的显式开发覆盖；使用前必须通过身份和完整性检查 |
 | 图形产物 | Diagram Designer / Archify | 新图默认由 Archify 交付的 HTML 及引擎实际支持的其他格式；明确兼容既有 DiagramSpec 时才使用旧本地渲染器；产物不拥有业务事实或整个任务的完成状态 |
 | Code Graph | Code Map | 节点、边、证据、置信度、影响/行为查询 |
 | Project Business Truth | Business Map | 项目的 Product、Feature、Behavior、Scenario 与领域关系 |
 | External Domain Knowledge | Business Knowledge | 行业规则、不变量、失败边界、验收、冲突、时态与 freshness |
 | Review Knowledge Pack | Business Knowledge | 按 Business Map entity 查询的业务正确性审查输入；由结构化事实层生成 |
-| Unified Graph Projection | 两个 domain adapter + 内部 Graph IR | 稳定 identity、时态关系与跨域查询；无任务完成权限 |
+| 审查运行与问题发现（Review Run / Finding） | Code Review | DELTA、FULL、TARGETED 的范围、覆盖率、待核查问题、验证状态、未覆盖区域和剩余风险 |
+| 项目联合投影 | Code Map + Business Map + Architecture | 可重建的代码、业务与架构联合查询视图；不是第三套事实库，也无任务完成权限 |
 | Agent Map Context | Wizard agent-context runtime | 按 task/assignment、token budget 与 touched/symbol/route/intent/acceptance 等多信号排序裁剪的临时只读 projection；无持久化和事实所有权 |
 | Legacy Normalization | Wizard | telemetry-free alias 到 preference/modifier 的无状态转换 |
 
@@ -289,6 +329,10 @@ Skill，也不进入 Mouse Skill 路由。
 irreversible/publish 边界、CAS、lease、failure fingerprint、unknown outcome、artifact
 integrity 均必须由确定性实现或外部 adapter 支撑。
 
+Provider 返回成功、风险分数较高或图谱已建立，都不能单独证明审查问题已验证或任务已完成。Provider
+缺失或数据过期时，可以保留内建分析和模型原生读代码能力，但必须报告不可用能力、实际覆盖、未审
+区域和剩余风险；Archify 不可用时，新图应明确失败，不能静默切换旧渲染器后声称成功。
+
 ## 当前验证缺口
 
 - 当前 Windows 主机可运行 Windows snapshot 与静态 fixture；POSIX 专项行为需由 Linux/macOS
@@ -296,16 +340,18 @@ integrity 均必须由确定性实现或外部 adapter 支撑。
 - SafeNet 受保护健康检查镜像没有仓内合法物化器；权威 `.source` 与 sidecar 固定摘要不一致时，Windows
   正式 full 必须在测试前失败并阻断，不能把平台投影单元测试冒充为正式 full 已执行。
 - 浏览器、生产系统和 credential-sensitive 外部动作仍依赖真实宿主授权与可用 adapter。
-- Archify 2.15.0 当前只支持已登记的五类新图及其公开命令；超出合同的图形类型、格式或视觉能力
+- Archify 2.15.0 当前只支持已登记的五类新图、架构差异比较及其公开命令；超出合同的图形类型、格式或视觉能力
   必须明确标为阻断或未验证，不能伪造产物或通过结果，也不能静默改用旧本地渲染器。
-- 显式 Archify 配置优先。未提供显式配置时，任一内置候选的目录与清单仅一方存在会立即阻断；完整
-  候选按顺序校验并使用首个有效项，没有候选通过且发现内容、身份或版本不兼容时阻断。两个候选的
-  目录与清单均同时不存在，即两个候选均完全缺席时，继续尝试 `PATH`；所有来源均不可用、Node.js
-  低于 18 或能力不兼容时才阻断。
+- Archify 默认只从受管理运行清单解析。旧 `.wuyong-third-party/archify` 位置在兼容周期内仍须通过
+  身份核对；受管理候选半安装、版本不一致、缺少回执或入口身份不符时直接报告不可用，不能改用全局
+  `PATH` 掩盖。所有允许来源均不可用、Node.js 低于 18 或能力不兼容时，新图明确阻断。
+- Graphify、code-review-graph 或 CodeGraph 的真实语言覆盖与项目适配取决于固定版本能力；缺失、不支持、
+  超时、截断或索引过期时只能降低相应工程理解、关联或代码审查覆盖，不能补造完整分析结果。
 - 受限材料当前没有平台 adapter，运行产物管理会明确阻断，而不是把 SKIP 或调用方自报 redaction 写成 PASS。
 - 静态代码或业务图谱只能说明结构，不自动证明运行时业务行为。
 
 ## 更新触发器
 
-公开入口、可安装数量、模型可发现性、用户场景、内部能力边界、成功/失败状态、持久化与恢复语义、
-Code/Business Map/Business Knowledge 归属、外部适配或重要验证缺口变化时，同一提交更新本文件和 CHANGELOG。
+公开入口、可安装数量、模型可发现性、用户场景、代码审查模式、绘图类型、内部能力边界、成功/失败状态、
+持久化与恢复语义、Code/Business Map/Business Knowledge 归属、Provider 适配或重要验证缺口变化时，
+同一提交更新本文件和 CHANGELOG。

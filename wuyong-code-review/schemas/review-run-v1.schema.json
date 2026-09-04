@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuyong.local/schemas/review-run-v1.schema.json",
+  "title": "Wuyong Code Review Run v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "review_run_id",
+    "route_modifier",
+    "review_mode",
+    "workspace_root",
+    "revision",
+    "scope",
+    "target",
+    "actual_diff",
+    "provider_selection",
+    "code_map_revision",
+    "business_map_revision",
+    "architecture_revision",
+    "review_coverage",
+    "finding_ids",
+    "verification_status",
+    "verification_evidence_ids",
+    "uncovered_areas",
+    "residual_risks"
+  ],
+  "properties": {
+    "schema_version": {"const": "wuyong-review-run/v1"},
+    "review_run_id": {"type": "string", "pattern": "^review:[A-Za-z0-9._:-]+$"},
+    "route_modifier": {"const": "code-review"},
+    "review_mode": {"enum": ["DELTA", "FULL", "TARGETED"]},
+    "workspace_root": {"type": "string", "minLength": 1},
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "head", "working_tree_state"],
+      "properties": {
+        "base": {"type": ["string", "null"]},
+        "head": {"type": ["string", "null"]},
+        "working_tree_state": {"enum": ["clean", "dirty", "unknown"]}
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["include", "exclude", "no_touch"],
+      "properties": {
+        "include": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "exclude": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "no_touch": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "target": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "paths": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "symbols": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "business_entities": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "problem_statement": {"type": "string"}
+      }
+    },
+    "actual_diff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "files", "shown", "total", "truncated"],
+      "properties": {
+        "status": {"enum": ["captured", "not_applicable", "unavailable"]},
+        "files": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "shown": {"type": "integer", "minimum": 0},
+        "total": {"type": ["integer", "null"], "minimum": 0},
+        "truncated": {"type": "boolean"}
+      }
+    },
+    "provider_selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "secondary", "unavailable_capabilities"],
+      "properties": {
+        "primary": {"type": ["string", "null"]},
+        "secondary": {"type": ["string", "null"]},
+        "unavailable_capabilities": {
+          "type": "array",
+          "items": {"type": "string"},
+          "uniqueItems": true
+        }
+      }
+    },
+    "code_map_revision": {"type": ["string", "null"]},
+    "business_map_revision": {"type": ["string", "null"]},
+    "architecture_revision": {"type": ["string", "null"]},
+    "review_coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "static_scan_coverage",
+        "graph_extraction_coverage",
+        "semantic_review_coverage",
+        "supported_languages",
+        "unsupported_languages",
+        "excluded_paths",
+        "no_touch_paths",
+        "truncated_results",
+        "reviewed_partitions",
+        "unreviewed_partitions"
+      ],
+      "properties": {
+        "static_scan_coverage": {"enum": ["complete", "partial", "not_run", "unavailable"]},
+        "graph_extraction_coverage": {"enum": ["complete", "partial", "not_run", "unavailable"]},
+        "semantic_review_coverage": {"enum": ["complete", "partial", "not_run", "unavailable"]},
+        "supported_languages": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "unsupported_languages": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "excluded_paths": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "no_touch_paths": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "truncated_results": {"type": "boolean"},
+        "reviewed_partitions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "unreviewed_partitions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "finding_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "verification_status": {"enum": ["pass", "partial", "blocked", "unverified", "waived_by_user"]},
+    "verification_evidence_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "uncovered_areas": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "residual_risks": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+  }
+}

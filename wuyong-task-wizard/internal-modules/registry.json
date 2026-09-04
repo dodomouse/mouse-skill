@@ -74,7 +74,7 @@
                     {
                         "module_id":  "wuyong-diagram-designer",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "0.6",
+                        "version":  "0.7",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
@@ -82,7 +82,10 @@
                         "role":  "communication-artifact",
                         "risk_level":  "medium",
                         "routes":  [
-                                       "diagram"
+                                       "diagram",
+                                       "DRAW_ARCHITECTURE",
+                                       "DRAW_BEHAVIOR",
+                                       "DRAW_ARCHITECTURE_DELTA"
                                    ],
                         "dependencies":  [
 
@@ -103,13 +106,12 @@
                                         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/patch_diagram.py"
                                     ],
                         "validation_commands":  [
-                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
-                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
+                                                    "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py",
                                                     "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
                                                 ],
                         "when_to_load":  [
                                              "the user requests an engineering or business diagram",
-                                             "the default drawing and delivery path must resolve and invoke the bundled Archify companion",
+                                             "the default drawing and delivery path must resolve a verified managed Archify Provider through Provider Hub",
                                              "an existing DiagramSpec or deterministic SVG must be patched or validated"
                                          ],
                         "when_not_to_load":  [

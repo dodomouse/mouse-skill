@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-provider-receipt/v1",
+  "type": "object",
+  "required": ["schema_version", "run_id", "provider_id", "provider_version", "provider_source_revision", "adapter_version", "installation_id", "lock_digest", "capability", "observed_revision", "workspace_fingerprint", "exit_code", "freshness", "truncated", "network_policy", "network_observation", "network_enforcement_level", "background_processes_started", "artifacts", "warnings", "status"],
+  "properties": {
+    "schema_version": {"const": "wuyong-provider-receipt/v1"},
+    "run_id": {"type": "string", "minLength": 1},
+    "provider_id": {"type": "string"}, "provider_version": {"type": "string"}, "provider_source_revision": {"type": "string"}, "adapter_version": {"type": "string"}, "installation_id": {"type": "string"}, "lock_digest": {"type": "string"}, "capability": {"type": "string"},
+    "input_revision": {"type": "object"}, "working_tree_state": {"type": "string"}, "observed_revision": {"type": "string"}, "workspace_fingerprint": {"type": "string"}, "exit_code": {"type": ["integer", "null"]}, "freshness": {"enum": ["current", "stale", "unknown"]}, "truncated": {"type": "boolean"},
+    "network_policy": {"enum": ["offline", "allowed"]}, "network_observation": {"enum": ["not-requested", "allowed-by-request"]}, "network_enforcement_level": {"enum": ["process-configuration-only", "not-enforced"]}, "background_processes_started": {"type": "boolean"}, "artifacts": {"type": "array"}, "warnings": {"type": "array", "items": {"type": "string"}}, "status": {"enum": ["success", "failed", "timeout", "unavailable", "invalid-output"]}
+  },
+  "additionalProperties": false
+}

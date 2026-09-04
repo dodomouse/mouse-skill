@@ -6,11 +6,12 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-from pathlib import Path
 import re
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTERNAL_ROOT = ROOT / "external-projects"
@@ -38,7 +39,7 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 def load_json(path: Path) -> dict[str, Any]:
     payload = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(payload, dict):
-        raise ValueError(f"{path.relative_to(ROOT)} must contain a JSON object")
+        raise TypeError(f"{path.relative_to(ROOT)} must contain a JSON object")
     return payload
 
 
@@ -91,6 +92,7 @@ def repository_slug(value: str) -> str | None:
 
 def provider_repository_urls(provider: dict[str, Any]) -> set[str]:
     candidates: list[Any] = list(provider.get("official_urls", []))
+    candidates.append(provider.get("source_repository"))
     source = provider.get("source")
     if isinstance(source, dict):
         candidates.extend((source.get("git_url"), source.get("source_repo")))
@@ -264,6 +266,30 @@ def validate_active_docs(problems: list[str]) -> int:
     return len(documents)
 
 
+def run_repository_check(
+    arguments: list[str],
+    failures: list[str],
+    name: str,
+    *,
+    timeout_seconds: int = 180,
+) -> None:
+    try:
+        completed = subprocess.run(
+            [sys.executable, *arguments],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired:
+        failures.append(f"{name} exceeded its bounded {timeout_seconds}s timeout")
+        return
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip()[-2000:]
+        failures.append(f"{name} failed with exit {completed.returncode}: {detail}")
+
+
 def run_selftest() -> int:
     digest_a = "a" * 64
     provider = {
@@ -333,9 +359,25 @@ def run_selftest() -> int:
         )
         if not any(expected in problem for problem in problems):
             failures.append(f"{name}: expected negative finding {expected!r}, got {problems}")
+    for arguments, name in (
+        (["external-projects/validate_provider_metadata.py", "--selftest"], "Provider metadata selftest"),
+        (["wuyong-task-wizard/internal-runtime/provider-hub/selftests/test_provider_hub.py"], "Provider Hub selftest"),
+        (["-X", "utf8", "-B", "wuyong-code-review/selftests/code_review_selftest.py"], "code review selftest"),
+        (["scripts/provider_routing_selftest.py"], "Provider routing selftest"),
+        # This full transaction suite is intentionally last: the quick contract
+        # checks fail first, while the long suite retains a bounded allowance
+        # that still fits the outer full-check timeout under Windows load.
+        (["scripts/provider_manager_selftest.py"], "Provider manager selftest"),
+    ):
+        run_repository_check(
+            arguments,
+            failures,
+            name,
+            timeout_seconds=285 if name == "Provider manager selftest" else 180,
+        )
     result = {
         "status": "PASS" if not failures else "FAIL",
-        "cases": len(cases) + 1,
+        "cases": len(cases) + 6,
         "problems": failures,
     }
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
@@ -353,7 +395,12 @@ def main() -> int:
     try:
         project_count = validate_registry(problems)
         document_count = validate_active_docs(problems)
-    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        run_repository_check(
+            ["external-projects/validate_provider_metadata.py"],
+            problems,
+            "Provider metadata validation",
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
         problems.append(str(exc))
         project_count = 0
         document_count = 0

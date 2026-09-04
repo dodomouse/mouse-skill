@@ -103,7 +103,7 @@ commit/push 以及 Session Store `finish` 全部结束后才读取 Host OS local
   -> 确定性绘图意图路由
   -> 内部模块注册表 -> Diagram Designer
        -> 新图默认入口 run_bundled_archify.py
-          -> 显式位置，或经校验的固定快照 / 已安装配套副本
+          -> Provider Hub -> 经核对的 managed Archify
           -> Archify 公开命令行接口 -> 图形产物与验证结果
        -> 既有输入辅助：DiagramSpec（图形规格）校验 / 按稳定 ID 修改
           -> 仅明确兼容需求：旧本地渲染工具
@@ -116,11 +116,10 @@ commit/push 以及 Session Store `finish` 全部结束后才读取 Host OS local
 任务明确要求兼容既有 DiagramSpec 时使用，不是新图后端。输入、输出和修改路径由当前任务授权
 边界约束，这些内部工具不联网、不读取凭据、不自动安装依赖。
 
-`run_bundled_archify.py` 先尊重显式可执行文件路径（executable）、`ARCHIFY_BIN` 和
-`ARCHIFY_ROOT`。未提供显式配置时，它复用 `bundled_archify_entrypoint.py` 的内部运行位置解析
-函数，依次检查仓库固定快照与隐藏配套副本：每个候选的目录和清单必须同时存在，只出现
-一项就立即停止；完整候选必须通过清单、完整文件集合、软件包名称、版本和安全命令入口检查。
-两个候选都完全不存在时才继续查找命令搜索路径（`PATH`）。验证完成后，入口以参数列表调用公开
+`run_bundled_archify.py` 默认调用 Provider Hub resolver，只接受同安装根 `provider-runtime.json`
+指向的受管版本；回执、锁定版本、运行文件摘要或入口身份不一致时明确失败。旧
+`.wuyong-third-party/archify` 在一个兼容周期内继续由相同 resolver 做完整性核对。只有 managed
+candidate 完全不存在时，才允许显式且经过身份核对的开发覆盖；不搜索全局命令路径。验证完成后，入口以参数列表调用公开
 命令行接口（CLI），不导入 Archify 内部模块，也不恢复已经退役的启动桥接、门面、适配器或旧
 请求结果合同。
 
@@ -475,6 +474,23 @@ Windows-only install-scope；Workflow Runtime、Decision Graph 与其他平台�
 
 ## 地图与外部资料
 
+四个外部 Provider 只经 Wizard 内部 Provider Hub 运行。每次请求先核对 workspace、revision、
+include/exclude/no_touch、artifact root、能力、资源上限、网络/后台策略与 managed runtime 身份；runner
+使用绝对路径和参数数组执行，保存有界输出、运行回执与 Candidate Bundle。Graphify、CodeGraph 和
+code-review-graph 的输出都先进入候选层，不能直接修改 Code Map 或 Business Map，也不能把外部
+风险分数、置信度或测试缺口提升为已验证。
+
+代码业务关联按以下单向流程收口：Graphify 给出术语和关系候选，CodeGraph 确认符号与调用位置，
+Code Map 记录当前实现观察，`semantic_linker` 生成跨地图候选，再由 Business Map 完成身份、冲突、
+来源和时效检查并决定接纳、冲突、待复核或拒绝。`composite_projection` 只重建联合查询视图，
+共享图结构继续使用既有 Graph IR；代码重命名、移动、删除或 revision 变化会传播 stale 状态。
+
+`wuyong-code-review` 的直接调用仍进入同一 Wizard 生命周期。DELTA 先取真实 diff，再组合
+code-review-graph 的结构影响、CodeGraph 的精确符号上下文、两张地图与 Architecture；FULL 分开
+报告静态扫描、图提取与语义审查覆盖；TARGETED 从业务行为或故障线索反查代码、近期变化及相关
+测试。Provider 结果最多形成 candidate/likely，只有真实测试或运行证据才能提升状态，整体任务仍由
+既有 Verification 能力判定。
+
 Code Map 与 Business Map 通过内部 `wuyong-graph-ir/v1` 交换稳定英文键的 Node、Edge 和增量 ChangeSet。
 Code adapter 保留 legacy 中文格式双向投影，Python 优先使用标准库 AST extractor，其他语言或语法错误
 继续作为 regex candidate fallback。Business adapter 保留 alias、same_as、conflict 与时态区间，并把引用
@@ -497,11 +513,9 @@ Business Knowledge 是严格后继流：每个动作先从调用时 `Path.cwd()`
 可离线重建的 Knowledge Article HTML。研究只生成 Business Map adoption proposal，不直接回写 Business
 Map；普通 README、单文件 bug、格式化或重构不触发该领域路由。
 
-Knowledge Site 从同一 normalized model 生成两个入口：默认 Reader View 只显示结论、业务解释、限制、
-可读来源链接和必要 freshness 提示；Reviewer/Agent View 单独保留 claim/source identity、verification
-status、evidence mapping、gap/conflict、freshness、review impact 与 source quality。两者分别使用自己的
-搜索索引，Reader 页面不加载完整机器复核索引，因此没有复制两份事实，也不会把内部复核字段泄漏到
-普通读者入口。
+Knowledge Site 从同一规范化模型生成面向读者和内部自动化的独立入口。默认读者入口只显示结论、
+业务解释、限制、可读资料链接和必要的时效提示；内部自动化入口使用单独索引完成质量检查。
+读者页面不加载内部索引，因此没有复制两份业务事实，也不会把内部复核字段泄漏到普通读者入口。
 
 公开命令通过 `business_knowledge_cli.py.source` 调用受保护执行实现，并在每个动作上把进程结果与
 知识状态分开：兼容 `status` 保留原生命周期含义，`process_success` 只说明命令与结果合同正常执行，
@@ -538,25 +552,30 @@ environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta
 ## Registry、安装与生成
 
 ```text
-wuyong-skill-versions.md -> public/installable installer inputs
+provider-catalog.json + provider-lock.json + compatibility-matrix.json -> Provider installer inputs
+wuyong-skill-versions.md -> 8 个 public/installable Skill installer inputs
 internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
-生成脚本只投影事实，不反向发明版本、数量或路径。安装器仍安装 7 个 public/installable Skill。
+生成脚本只投影事实，不反向发明版本、数量或路径。标准安装严格执行：宿主检查、四个 Provider
+暂存与逐个握手、Provider 原子认领、8 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
+Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
+的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
+artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任意参数或安装脚本字段。
 三个 Map consumer 的 copy/fallback 先验证同安装根的 Wizard Graph IR，再在 per-skill lock 下构造同根
 staging；已有目标先 rename 为 backup，candidate promotion 失败时恢复旧目标，成功后才删除 backup。
 遗留 lock/backup/staging 一律 fail closed，不用覆盖或清理猜测历史 outcome。
 Capability 同步、校验和 Registry 构建均先由固定 `.source` adapter 加载同一个 canonical library，
 再调用既有 CLI；正式验证只允许 adapter 的精确只读参数，旧受保护 CLI 不再是可接受的验证入口。
 Route、内部 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器或 Windows 安装回归的
-`.source` 变化后，维护者显式执行八项固定映射同步，再由独立进程
+`.source` 变化后，维护者显式执行十项固定映射同步，再由独立进程
 `--check` 复核 Python 实际加载到的逻辑源码；Windows 根包装器、平台安装器与 Wizard 安装器在 external bootstrap、目标删除、
 复制、链接和配套组件安装之前重复该只读检查，漂移时零安装写入并立即失败。安装器从不自动执行
 `--write`，这条链也不扩展到受保护的健康检查运行器。
-安装 Wizard 的 user/codex-home scope 时，同时把已校验 Archify 快照以 copy 或 symlink（失败时
-copy-fallback）安装到实际 Skill 根目录 `.wuyong-third-party/archify`；repo scope 不写仓库，直接
-使用 `3rd-project/archify`。该配套副本不是 Skill，不进入公开 Registry。被删除 alias 只在集中
+Archify 与 Graphify、code-review-graph、CodeGraph 一起由 `scripts/provider_manager.py` 安装到
+`.wuyong-third-party`；Archify 继续使用旧兼容位置或 runtime manifest 明确指向的受管位置。仓库
+快照仅在网络迁移、离线缓存与回退完整验证完成前保留，不是第二个公开 Skill。被删除 alias 只在集中
 legacy normalization 数据中转换，不加载旧目录或增加生命周期。
 Windows 目录替换仅对删除共享类错误执行短时有界重试，每次重试重新校验源目录身份和目标缺失；
 只读受管文件可在删除时解除只读，符号链接不会因清理而修改其目标。发布前后的目录与清单内容均

@@ -12,7 +12,7 @@ function Show-Usage {
     Write-Host "Default scope is user, which installs to `$env:AISKILL_SKILLS_ROOT or `$HOME\.agents\skills."
     Write-Host "Use --scope codex-home only when a profile-local install is intentional."
     Write-Host "On Windows, --link installs Wizard via symlink, junction, or verified copy fallback."
-    Write-Host "The Archify companion uses a symlink or verified copy fallback."
+    Write-Host "The Archify compatibility entry only verifies the Provider Hub managed runtime; it does not install Archify separately."
     Write-Host "Use --scope repo to print repo-local guidance without writing into this repository."
 }
 
@@ -99,7 +99,7 @@ function Resolve-Python3Command {
         }
     }
 
-    throw "Python 3 is required to install the bundled Archify companion. Tried: py -3, python3, python."
+    throw "Python 3 is required to verify the Provider Hub managed Archify runtime. Tried: py -3, python3, python."
 }
 
 function Assert-WizardRoutingRuntimeSynchronized {
@@ -137,6 +137,9 @@ Assert-ProtectedHealthcheckRuntimeSynchronized
 [System.IO.Directory]::CreateDirectory($destRoot) | Out-Null
 
 function Install-ArchifyCompanion {
+    if ($env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES -eq "1") {
+        return
+    }
     $installer = Join-Path (Join-Path $skillDir "scripts") "install_archify_companion.py"
     $source = Join-Path (Join-Path $repositoryRoot "3rd-project") "archify"
     $manifest = Join-Path (Join-Path $repositoryRoot "3rd-project") "archify.upstream.json"
@@ -147,7 +150,7 @@ function Install-ArchifyCompanion {
     $commandArguments += $arguments
     & $python.Source @commandArguments
     if ($LASTEXITCODE -ne 0) {
-        throw "Bundled Archify companion installation failed with exit code $LASTEXITCODE ($($python.DisplayName))."
+        throw "Provider Hub managed Archify compatibility check failed with exit code $LASTEXITCODE ($($python.DisplayName))."
     }
 }
 

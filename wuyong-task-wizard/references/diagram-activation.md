@@ -27,10 +27,10 @@
 
 仓库原有 DiagramSpec（可版本化的图形 JSON 描述）只保留为内部建模、验证和稳定 ID（不会随重绘变化的对象标识）编辑辅助。对既有 DiagramSpec 可调用 `validate_diagram.py` 与 `patch_diagram.py`；`render_diagram.py` 只用于明确的兼容需求，不是新图默认后端，也不能在 Archify 失败后自动降级。
 
-默认执行入口 `run_bundled_archify.py` 复用内部解析库，先完整校验仓库快照或安装副本，再调用其中的公开命令行脚本。解析库 `bundled_archify_entrypoint.py` 不再作为可执行入口；其历史 `main` 依赖已退役的旧适配入口，禁止直接调用。当前链路不读取已退役的旧请求/结果格式，也不依赖旧调用链，不会在 DiagramSpec 与 Archify JSON 之间静默转换。
+默认执行入口 `run_bundled_archify.py` 通过 Provider Hub 核对受管运行清单、安装回执、版本和入口身份，再调用 Archify 的公开命令行脚本。解析库 `bundled_archify_entrypoint.py` 不再作为可执行入口；其历史 `main` 依赖已退役的旧适配入口，禁止直接调用。当前链路不读取已退役的旧请求/结果格式，也不依赖旧调用链，不会在 DiagramSpec 与 Archify JSON 之间静默转换。
 
 ## 安装与范围
 
-仓库运行时使用 `3rd-project/archify`；安装后的 Wizard 使用实际技能根目录下的 `.wuyong-third-party/archify`。两者都由同一运行链接和完整快照清单校验。目录与清单只存在一方时立即阻断，不能退回其他候选掩盖安装不完整。
+仓库检出和安装后的 Wizard 都默认从当前技能根目录的 `.wuyong-third-party/` 解析受管 Provider；`3rd-project/archify` 只是保留的审计快照，不是默认运行回退。受管清单、运行目录或回执不完整时立即阻断，不能改用其他候选掩盖损坏的安装。
 
 绘图脚本和第三方引擎都不创建路径授权。调用前必须确认输入、输出、临时目录和可选仓库根属于当前任务范围。图形命令成功只证明产物处理完成，最终任务状态仍由 Wizard 的统一验证流程结合工程事实判断。

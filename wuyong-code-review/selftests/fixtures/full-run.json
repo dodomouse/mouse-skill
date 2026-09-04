@@ -1,0 +1,50 @@
+{
+  "schema_version": "wuyong-review-run/v1",
+  "review_run_id": "review:full-fixture",
+  "route_modifier": "code-review",
+  "review_mode": "FULL",
+  "workspace_root": "/workspace/example",
+  "revision": {
+    "base": null,
+    "head": "def456",
+    "working_tree_state": "clean"
+  },
+  "scope": {
+    "include": ["src/", "tests/"],
+    "exclude": ["generated/"],
+    "no_touch": []
+  },
+  "target": null,
+  "actual_diff": {
+    "status": "not_applicable",
+    "files": [],
+    "shown": 0,
+    "total": 0,
+    "truncated": false
+  },
+  "provider_selection": {
+    "primary": "graphify",
+    "secondary": "codegraph",
+    "unavailable_capabilities": ["semantic-review:rust"]
+  },
+  "code_map_revision": "code-map:r20",
+  "business_map_revision": null,
+  "architecture_revision": null,
+  "review_coverage": {
+    "static_scan_coverage": "partial",
+    "graph_extraction_coverage": "partial",
+    "semantic_review_coverage": "partial",
+    "supported_languages": ["Python"],
+    "unsupported_languages": ["Rust"],
+    "excluded_paths": ["generated/"],
+    "no_touch_paths": [],
+    "truncated_results": true,
+    "reviewed_partitions": ["public-api", "persistence-boundary"],
+    "unreviewed_partitions": ["rust-worker", "low-risk-leaves"]
+  },
+  "finding_ids": [],
+  "verification_status": "partial",
+  "verification_evidence_ids": ["verification:python-tests"],
+  "uncovered_areas": ["Rust worker", "low-risk leaf functions"],
+  "residual_risks": ["Unsupported Rust analysis remains unverified"]
+}

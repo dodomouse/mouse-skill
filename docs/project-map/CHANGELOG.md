@@ -17,6 +17,23 @@
 普通小型 Bug、注释、文案或不改变地图事实的局部实现修改无需加载全部工程地图，也无需仅为
 流程形式追加本文件；由最终 Diff 与任务相关验证提供完成证据。
 
+## 2026-09-04 — 外部 Provider 统一接入与代码审查能力
+
+- 新增 Graphify 0.9.53、code-review-graph 2.3.8、CodeGraph 1.6.0、Archify 2.15.0 的固定
+  Catalog、active Lock、兼容矩阵、冻结依赖和无网络 fixtures；四者只作为内部 Provider，不进入公开
+  Skill Registry，也不拥有独立任务生命周期。
+- `scripts/provider_manager.py` 统一宿主检查、固定 artifact 下载、隔离安装、身份核对、逐个握手、原子
+  Provider/Skill 认领、交叉核对与组合恢复；根安装器先完成全部必需 Provider，再从 Registry 安装
+  8 个公开 Skill。check、dry-run、doctor、离线缓存和候选检查使用同一 active lock 解释器；事务内失败
+  自动恢复旧组合，未绑定安全旧回执的独立历史版本回退明确阻断。
+- Wizard 新增未注册 `provider-hub/` 与可重建 `project-intelligence/`；四个 adapter 只生成绑定运行回执的
+  Candidate Bundle。Code Map 1.8.0 接纳实现候选，Business Map 1.5.0 继续独占业务事实与代码业务正式
+  关联，联合投影继续复用既有 Graph IR。
+- 新增公开 `wuyong-code-review` 0.1.0，直接调用归一化到 Wizard，并提供 DELTA、FULL、TARGETED 的
+  Review Run、覆盖率与 Finding 合同；Wizard 4.24.0 增加稳定审查路由。Diagram Designer 0.7 经
+  Provider Hub 解析 Archify，同时保留旧 `.wuyong-third-party/archify` 的迁移期兼容。
+- 本次同步更新三张工程地图；提交引用与最终真实验证结果由本任务最终报告记录。
+
 ## 2026-09-01 — Scope Lock 支持普通非 Git 工作区
 
 - Wizard 4.23.0 将 Scope Session 从 Git-only 前置条件扩展为绑定 `git|filesystem` 的双模式工作区

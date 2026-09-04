@@ -1,0 +1,34 @@
+{
+  "review_run_id": "review:delta-fixture",
+  "review_mode": "DELTA",
+  "finding_origin": "provider",
+  "category": "test-gap",
+  "severity": "high",
+  "confidence": "likely",
+  "status": "verified",
+  "locations": [
+    {
+      "path": "src/service.py",
+      "line": 12,
+      "end_line": 20,
+      "symbol": "Service.run"
+    }
+  ],
+  "affected_code_nodes": ["symbol:Service.run"],
+  "affected_business_entities": [],
+  "affected_architecture_components": [],
+  "evidence_ids": ["evidence:provider-output"],
+  "provider_receipt_ids": ["receipt:code-review-graph:fixture"],
+  "runtime_evidence_ids": [],
+  "deterministic_rule_ids": [],
+  "problem_summary": "Provider reports an untested branch",
+  "failure_scenario": "The new branch may fail without a focused test",
+  "impact_reasoning_summary": "Static impact reaches a public service method",
+  "recommended_verification": ["Add and run a focused branch test"],
+  "false_positive_conditions": ["Another test reaches the branch indirectly"],
+  "test_status": "not_run",
+  "freshness": "current",
+  "reproduction_observed": false,
+  "verification_contract_satisfied": false,
+  "normalization_warnings": []
+}

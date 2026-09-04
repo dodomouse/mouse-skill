@@ -13,7 +13,7 @@ from typing import Any, Iterable
 
 
 ROOT = Path(__file__).resolve().parent.parent
-EXPECTED_PUBLIC_SKILLS = 7
+EXPECTED_PUBLIC_SKILLS = 8
 EXPECTED_INTERNAL_MODULES = 8
 EXPECTED_PUBLIC_ENTRY = "wuyong-task-wizard"
 EXPECTED_WIZARD_MAX_LINES = 300
@@ -468,10 +468,10 @@ def record_check(
 def run_residual_guard(audit: dict[str, Any]) -> None:
     result = run_command(
         "strong_model_residual_guard",
-        [sys.executable, "scripts/run_strong_model_wizard_residual_selftest.py"],
+        [sys.executable, "scripts/run_strong_model_wizard_residual_selftest.py.source"],
         timeout=120,
     )
-    record_check(audit, "strong_model_residual_guard", result, "scripts/run_strong_model_wizard_residual_selftest.py")
+    record_check(audit, "strong_model_residual_guard", result, "scripts/run_strong_model_wizard_residual_selftest.py.source")
 
 
 def optional_check_specs(args: argparse.Namespace) -> list[tuple[str, list[str], str]]:

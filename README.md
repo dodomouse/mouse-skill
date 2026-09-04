@@ -24,14 +24,20 @@ $wuyong-task-wizard <task>
 $wuyong-task-resume [<task_id>]
 ```
 
-用户不需要选择内部 route、profile、facade、Module 或 agent cohort。退役调用名只由 Wizard 的中央兼容表轻量归一化，不安装或加载旧组件。
+代码审查也可以直接调用，支持增量审查（DELTA）、全量审查（FULL）和定向审查（TARGETED）：
+
+```text
+$wuyong-code-review <instruction>
+```
+
+直接调用仍会归一化到同一个 Wizard 生命周期，共用任务范围、验证和最终报告，不创建第二套会话。用户不需要选择内部路由、运行配置、兼容入口、模块或代理组合；退役调用名只由 Wizard 的中央兼容表轻量归一化，不安装或加载旧组件。
 
 ## 当前能力面
 
 <!-- BEGIN GENERATED: public-capabilities -->
 <!-- SOURCE OF TRUTH: wuyong-skill-versions.md + skill.capability.json + internal module registry. DO NOT EDIT. -->
 
-公开可安装 Skill 共 7 个；invocation 三轴由 capability metadata 决定：
+公开可安装 Skill 共 8 个；invocation 三轴由 capability metadata 决定：
 
 | Skill | Invocation | 角色 |
 | --- | --- | --- |
@@ -41,6 +47,7 @@ $wuyong-task-resume [<task_id>]
 | `wuyong-architecture` | `USER_ENTRY+MODEL_DISCOVERABLE` | 统一治理领域、上下文、模块、依赖、架构评审、文档、ADR 和渐进重构的 Architecture Intelligence cluster |
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理业务定义、外部资料采用、前端控件业务语义、手册与测试关系、点击路径、领域模型、知识图谱和验证缺口 |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料 |
+| `wuyong-code-review` | `USER_ENTRY+MODEL_DISCOVERABLE` | 在唯一 Wizard 生命周期内维护 DELTA、FULL、TARGETED 代码审查运行、覆盖率与 Finding 状态合同 |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state. |
 
 注册内部 Module 共 8 个，全部为 `INTERNAL_ONLY`：
@@ -77,11 +84,26 @@ Artifact、Policy 或 Verification 的权威数据。
 
 ## Windows 与 POSIX 恢复
 
-Task Context 的 POSIX/Windows secure snapshot、resume selection 与 reconciliation 以实现、capability 和平台 selftest 为事实源；缺少安全原语时 fail closed，不维护第二套状态机。需要细节时查询 `wuyong-task-context` 和 `wuyong-task-resume` 的 canonical contracts。
+Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实际实现、能力元数据和平台自检共同约束；缺少必要安全能力时直接阻断，不维护第二套状态机。需要细节时查询 `wuyong-task-context` 和 `wuyong-task-resume` 的正式合同。
 
 ## 安装
 
-仓库根安装器从 `wuyong-skill-versions.md` 读取公开 Registry，安装登记的 7 个 Skill，并随 Wizard 安装经过完整性校验的 Archify 绘图引擎。Archify 位于实际 Skill 根的隐藏目录 `.wuyong-third-party/archify`，不计为新的公开 Skill；安装器同时清理明确 retired 的旧公开 facade：
+仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。四个 Provider 全部成功后，才从公开版本注册表安装 8 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
+
+任何必需 Provider 失败时，公开 Skill 均保持不变。如果 Provider 已提交到正式目录，而后续 Skill 安装或交叉核对失败，安装器会尽力恢复本次安装前的 Provider、运行清单和 Skill 组合，不留下新旧版本混用状态。
+
+当前激活锁（已经审查并固定的运行版本）如下：
+
+| Provider | 激活版本 | 官方来源 | 运行要求 |
+| --- | --- | --- | --- |
+| Graphify | `0.9.53` | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Python `>=3.10`，独立环境 |
+| code-review-graph | `2.3.8` | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph) | Python `>=3.10`，独立环境 |
+| CodeGraph | `1.6.0` | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Node.js `>=20 <25`，本地安装前缀 |
+| Archify | `2.15.0` | [tt-a1i/archify](https://github.com/tt-a1i/archify) | Node.js `>=18`，固定提交的托管工作树 |
+
+运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用按版本隔离的 `providers/` 子目录；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
+
+标准安装：
 
 ```powershell
 pwsh -File install.ps1
@@ -91,19 +113,67 @@ pwsh -File install.ps1
 bash install.sh
 ```
 
-安装器不会创建分支、PR、commit、push 或发布。Codex TUI keymap 默认只检查；修复配置必须由用户另行明确要求。
+只读检查当前安装，不下载、不修改：
 
-## 事实源
+```powershell
+pwsh -File install.ps1 --check-external-dependencies
+```
+
+```bash
+bash install.sh --check-external-dependencies
+```
+
+演练将处理的版本、目标和动作，不下载、不修改：
+
+```powershell
+pwsh -File install.ps1 --dry-run-external-dependencies
+```
+
+```bash
+bash install.sh --dry-run-external-dependencies
+```
+
+单独运行 Provider 健康诊断：
+
+```powershell
+py -3 -B scripts/provider_manager.py doctor --scope user --format text
+```
+
+```bash
+python3 -B scripts/provider_manager.py doctor --scope user --format text
+```
+
+从完整离线缓存安装；缓存缺项时直接失败，不会回退联网：
+
+```powershell
+pwsh -File install.ps1 --offline-cache D:\provider-cache
+```
+
+```bash
+bash install.sh --offline-cache /path/to/provider-cache
+```
+
+普通 Wizard 任务不会因为 Provider 缺失而自动联网安装，也不会自动检查或激活上游新版本。上游变化检查、
+候选准备、兼容性测试和激活必须通过 Provider Manager 的显式子命令分别执行。安装事务内的失败会自动恢复
+旧组合；没有安全保留的旧安装回执时，独立历史版本回退会明确阻断。
+
+普通确定性自测不会联网。完成隔离安装后，可显式运行真实 Provider 端到端验收：
+
+```powershell
+$env:WUYONG_EXTERNAL_PROVIDER_E2E = "1"
+py -3 scripts\provider_e2e.py <SkillInstallRoot>
+```
+
+安装器不会创建分支、PR、commit、push 或发布。Codex TUI 按键配置默认只检查；修复配置必须由用户另行明确要求。
+
+## 相关文档
 
 - 项目执行规则：[`AGENTS.md`](./AGENTS.md)
 - 自定义 Skill 规范：[`CUSTOM_SKILL_SPEC.md`](./CUSTOM_SKILL_SPEC.md)
-- 公开版本 Registry：[`wuyong-skill-versions.md`](./wuyong-skill-versions.md)
-- 内部 Module Registry：[`wuyong-task-wizard/internal-modules/registry.json`](./wuyong-task-wizard/internal-modules/registry.json)
+- 公开版本注册表：[`wuyong-skill-versions.md`](./wuyong-skill-versions.md)
 - Wizard 六职责：[`wuyong-task-wizard/SKILL.md`](./wuyong-task-wizard/SKILL.md)
 - 架构投影：[`WUYONG_SKILL_CLUSTER.md`](./WUYONG_SKILL_CLUSTER.md)
 - 工程地图：[`docs/project-map/README.md`](./docs/project-map/README.md)
-
-字段级合同只在其 canonical owner 维护：Scope、Policy、Verification、Workflow/Context、产物完整性分别归对应 runtime/module；架构文档不复制第二份 schema。
 
 ## 验证
 

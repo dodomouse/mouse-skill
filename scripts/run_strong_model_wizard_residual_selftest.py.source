@@ -50,6 +50,7 @@ EXPECTED_PUBLIC = {
     "wuyong-business-knowledge",
     "wuyong-business-map",
     "wuyong-code-map",
+    "wuyong-code-review",
     "wuyong-task-resume",
     "wuyong-task-wizard",
     "wuyong-workflow-runtime",

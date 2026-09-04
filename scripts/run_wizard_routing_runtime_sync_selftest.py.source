@@ -103,7 +103,6 @@ def installer_problems(root: Path) -> list[str]:
             root / "install.ps1",
             "\nif ($externalDependencyMode -eq \"ensure\") {",
             (
-                "\nif (($externalDependencyMode -eq \"ensure\") -and ($installScope -ne \"repo\")) {",
                 "\n$target = Join-Path",
             ),
         ),

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wuyong-provider-candidate-bundle/v1",
+  "type": "object",
+  "required": ["schema_version", "provider_id", "provider_receipt_id", "candidate_nodes", "candidate_edges", "candidate_impacts", "candidate_test_gaps", "candidate_communities", "candidate_code_business_links", "evidence_observations", "provider_confidence", "unresolved_identities", "normalization_warnings"],
+  "properties": {
+    "schema_version": {"const": "wuyong-provider-candidate-bundle/v1"}, "provider_id": {"type": "string"}, "provider_receipt_id": {"type": "string", "minLength": 1},
+    "candidate_nodes": {"type": "array"}, "candidate_edges": {"type": "array"}, "candidate_impacts": {"type": "array"}, "candidate_test_gaps": {"type": "array"}, "candidate_communities": {"type": "array"}, "candidate_code_business_links": {"type": "array"}, "evidence_observations": {"type": "array"}, "provider_confidence": {"type": "array"}, "unresolved_identities": {"type": "array"}, "normalization_warnings": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

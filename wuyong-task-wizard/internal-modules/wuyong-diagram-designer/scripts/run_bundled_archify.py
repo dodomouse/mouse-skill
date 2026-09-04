@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -172,29 +173,109 @@ def _command_from_bin(configured_bin: str, forwarded: Sequence[str]) -> list[str
     return [str(entry), *forwarded]
 
 
+def _development_override_from_root(configured_root: str | Path) -> dict[str, str]:
+    entry = _entry_from_root(configured_root)
+    return {
+        "provider_id": "archify",
+        "runtime_root": str(entry.parent.parent),
+        "executable": str(entry),
+    }
+
+
+def _development_override_from_bin(configured_bin: str) -> dict[str, str]:
+    raw = Path(configured_bin).expanduser()
+    located = shutil.which(configured_bin) if raw.name == configured_bin else None
+    candidate = Path(located) if located else raw
+    try:
+        entry = candidate.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ArchifyRunnerError(
+            f"Archify executable could not be resolved: {configured_bin}: {exc}"
+        ) from exc
+    if not entry.is_file():
+        raise ArchifyRunnerError(f"Archify executable is not a file: {entry}")
+
+    # npm launchers are not the audited program identity. Normalize them to
+    # the package's public JavaScript entry before asking Provider Hub to bind
+    # the exact file, version, source revision, adapter and interpreter.
+    if entry.suffix.casefold() in {".cmd", ".bat"} or not entry.suffix:
+        package_root = entry.parent / "node_modules" / "archify"
+        if not package_root.is_dir():
+            package_root = entry.parent.parent
+        public_entry = _entry_from_root(package_root)
+    elif entry.suffix.casefold() in {".js", ".mjs", ".cjs"}:
+        public_entry = _entry_from_root(entry.parent.parent)
+        if public_entry.resolve(strict=True) != entry:
+            raise ArchifyRunnerError(
+                "explicit Archify executable is not the package public bin entry"
+            )
+    else:
+        raise ArchifyRunnerError(
+            "explicit Archify executable must identify an audited package public bin entry"
+        )
+    return {
+        "provider_id": "archify",
+        "runtime_root": str(public_entry.parent.parent),
+        "executable": str(public_entry),
+    }
+
+
 def _select_command(
     forwarded: Sequence[str],
     archify_bin: str | None,
     archify_root: str | None,
 ) -> list[str]:
-    if archify_bin:
-        return _command_from_bin(archify_bin, forwarded)
-    if archify_root:
-        return _node_command(_entry_from_root(archify_root), forwarded)
-
-    try:
-        bundled_root = resolver.resolve_bundled_archify_root()
-    except resolver.BundledArchifyError as exc:
-        raise ArchifyRunnerError(f"bundled Archify runtime link is invalid: {exc}") from exc
-    if bundled_root is not None:
-        return _node_command(_entry_from_root(bundled_root), forwarded)
-
-    path_bin = shutil.which("archify")
-    if not path_bin:
-        raise ArchifyRunnerError(
-            "Archify is unavailable: no explicit location, bundled candidate, or PATH executable"
+    wizard_root = Path(__file__).resolve().parents[3]
+    managed_root = wizard_root.parent / ".wuyong-third-party"
+    if archify_bin and archify_root:
+        raise ArchifyRunnerError("select only one of Archify bin or root")
+    managed_candidate_exists = any(
+        os.path.lexists(candidate)
+        for candidate in (
+            managed_root / "provider-runtime.json",
+            managed_root / "archify",
         )
-    return _command_from_bin(path_bin, forwarded)
+    )
+    development_override: dict[str, str] | None = None
+    if archify_bin or archify_root:
+        if managed_candidate_exists:
+            raise ArchifyRunnerError(
+                "explicit Archify override is forbidden while a managed candidate exists"
+            )
+        development_override = (
+            _development_override_from_bin(archify_bin)
+            if archify_bin
+            else _development_override_from_root(str(archify_root))
+        )
+
+    # Default resolution is owned by Provider Hub.  The installation root is
+    # the parent of the installed wuyong-task-wizard directory; the same
+    # calculation also works in a repository checkout.
+    provider_resolver = wizard_root / "internal-runtime" / "provider-hub" / "provider_resolver.py"
+    if not provider_resolver.is_file():
+        raise ArchifyRunnerError("Provider Hub resolver is unavailable")
+    try:
+        spec = importlib.util.spec_from_file_location("_wuyong_archify_provider_resolver", provider_resolver)
+        if spec is None or spec.loader is None:
+            raise ArchifyRunnerError("Provider Hub resolver could not be loaded")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        runtime = module.resolve_provider(
+            wizard_root.parent,
+            "archify",
+            development_override=development_override,
+        )
+        executable = Path(str(runtime["executable"])).resolve(strict=True)
+        runtime_root = Path(str(runtime["runtime_root"])).resolve(strict=True)
+        executable.relative_to(runtime_root)
+        interpreter = str(runtime.get("interpreter") or "")
+        if interpreter:
+            interpreter_path = Path(interpreter).resolve(strict=True)
+            return [str(interpreter_path), str(executable), *forwarded]
+        return _command_from_bin(str(executable), forwarded)
+    except (ImportError, KeyError, OSError, RuntimeError, ValueError) as exc:
+        raise ArchifyRunnerError(f"managed Archify Provider is unavailable: {exc}") from exc
 
 
 def _validate_command(forwarded: Sequence[str]) -> None:
@@ -220,6 +301,8 @@ def main(argv: list[str] | None = None) -> int:
         child_environment = os.environ.copy()
         for name in ("ARCHIFY_BIN", "ARCHIFY_ROOT", "NODE_OPTIONS", "NODE_PATH"):
             child_environment.pop(name, None)
+        child_environment["ARCHIFY_UPDATE_CHECK_DISABLED"] = "1"
+        child_environment["NO_UPDATE_NOTIFIER"] = "1"
         completed = subprocess.run(command, shell=False, env=child_environment, check=False)
     except (ArchifyRunnerError, OSError) as exc:
         print(f"Archify invocation failed: {exc}", file=sys.stderr)

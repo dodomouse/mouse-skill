@@ -20,13 +20,13 @@
 ## 当前快照
 
 ```yaml
-snapshot_date: 2026-08-22
+snapshot_date: 2026-09-04
 baseline_commit: 880ca1c8323436e9cb526d0f04750096721fc4a5
 repository: mouse-skill
 public_entry: wuyong-task-wizard
-installable_skill_count: 7
+installable_skill_count: 8
 internal_module_count: 8
-runtime_companions: [archify]
+runtime_companions: [graphify, code-review-graph, codegraph, archify]
 ```
 
 `baseline_commit` 是本目录首次建立时的读取基线。后续事实新鲜度以 Git 历史、
@@ -51,7 +51,8 @@ runtime_companions: [archify]
 
 地图只说明当前结构、流程、用户能力和限制。发生冲突时，以当前源码、Registry、完整性清单、
 安装脚本和可执行验证结果为准；字段级细节保留在对应组件中。Archify 的运行来源由
-`3rd-project/archify`、`3rd-project/archify.upstream.json` 与 Wizard 配套安装器共同确定。
+`external-projects/provider-catalog.json`、`external-projects/provider-lock.json` 与统一 Provider Manager 共同确定；
+旧 `.wuyong-third-party/archify` 位置只在兼容周期内经身份核对后解析。
 
 ## 维护流程
 

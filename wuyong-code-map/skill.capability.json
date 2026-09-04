@@ -39,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-27T21:08:35Z",
+    "last_synced_at": "2026-09-04T10:52:53Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -54,13 +54,14 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:ef376a1d9bcfd510065244a5eff5475d459dbef957e76a4f95d49822ec063b99",
+      "aggregate": "sha256:2ef09718ffdb6be7f206639768224a6d32be00b8f53e4ed6166905e1915dbc71",
       "algorithm": "sha256",
       "files": {
         "wuyong-code-map/README.md": "sha256:44cdc25ccc220ce837238195923678b49e946f5f81090baf69436abb34644dd9",
         "wuyong-code-map/SKILL.md": "sha256:8490749aef1751498bb777332d30849b9fa3c955b24fd93e68d98572e3d5f0f2",
-        "wuyong-code-map/VERSION": "sha256:bb7320d831e7a151aa901c35e7326c752fa2ef5024f30768c42319b8bed171ed",
+        "wuyong-code-map/VERSION": "sha256:3eb1ef94b5890ca727158b106142685c8733b0ace5bcb4cf3f0ac14f9f0643f4",
         "wuyong-code-map/references/README.md": "sha256:7c00ea74a81590f6041eb1d48bb6e1c9153e78032fa31baab29a88d69174d4ab",
+        "wuyong-code-map/references/external-provider-candidates.md": "sha256:bce62b47f962efb21d23a5fa21ffe13d3b913f1d3b5cfac7fe991fdb4fda68e1",
         "wuyong-code-map/references/frontend-source-topology.md": "sha256:bf7639c9b3cb8de1e3bf8369c2e6bae01120621489cff4b2db76d1a2890a09a5",
         "wuyong-code-map/references/业务行为映射.md": "sha256:5c42bef3a3a2a02cc710b96abb0cc92b34672b83ede75b4e6228c648f6a0b1ba",
         "wuyong-code-map/references/从源码地图迁移到代码地图.md": "sha256:9b1498048642cc12f67c94f21ee35a9d2b6bdefb697e816e5c9daa15820c82f5",
@@ -103,6 +104,7 @@
         "wuyong-code-map/scripts/project_scan_plan.py.source": "sha256:788aa88b1fbe140c4e887bd4da65c9a6ad36c7c8807122f50036b57b3d14a735",
         "wuyong-code-map/scripts/project_scan_result.py": "sha256:3fd2847e0049f642e913f54b304339c5cd5e027cfd32a6814cfaae818559b93e",
         "wuyong-code-map/scripts/project_scan_result.py.source": "sha256:3fd2847e0049f642e913f54b304339c5cd5e027cfd32a6814cfaae818559b93e",
+        "wuyong-code-map/scripts/provider_candidate_adapter.py": "sha256:7ac5fbff0c18cee6c207f213ebb3e0eba2a50258b4abcc61e4e969b3b27e3652",
         "wuyong-code-map/scripts/python_ast_graph_extractor.py": "sha256:4637794b174f740a58203fc3a7753e182f8070697ef27e6d5d7daf8ce035cc79",
         "wuyong-code-map/scripts/self-test.ps1": "sha256:72c5a03d25fbcfff0db79ee32e437bf82cb7a69f6c552bb3a0169f51ff350d71",
         "wuyong-code-map/scripts/self-test.sh": "sha256:aed0848b2c7528c843855692f242127deaef862b7102e3578b4df1256a68b510",
@@ -205,6 +207,7 @@
     "public_modifier": false,
     "references": [
       "wuyong-code-map/references/README.md",
+      "wuyong-code-map/references/external-provider-candidates.md",
       "wuyong-code-map/references/frontend-source-topology.md",
       "wuyong-code-map/references/业务行为映射.md",
       "wuyong-code-map/references/从源码地图迁移到代码地图.md",
@@ -322,7 +325,7 @@
       "version_file": "wuyong-code-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.7.0"
+    "version": "1.8.0"
   },
   "validation": {
     "commands": [

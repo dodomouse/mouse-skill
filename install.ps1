@@ -70,16 +70,6 @@ if ($externalDependencyMode -eq "ensure") {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-if (($externalDependencyMode -eq "ensure") -and ($installScope -ne "repo")) {
-  $guard = Join-Path (Join-Path $scriptDir "scripts") "migrate_visible_skills.py"
-  $python = Resolve-Python3Command
-  $commandArguments = @()
-  $commandArguments += $python.PrefixArgs
-  $commandArguments += @($guard, "--apply")
-  & $python.Source @commandArguments
-  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-
 $target = Join-Path (Join-Path (Join-Path $scriptDir "platform") "windows") "install.ps1"
 if (-not (Test-Path $target)) { throw "Missing Windows platform installer: $target" }
 & $target @args

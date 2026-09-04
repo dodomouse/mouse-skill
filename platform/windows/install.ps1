@@ -6,7 +6,10 @@ $fixCodexTuiKeymap = $false
 $skipCodexTuiKeymapCheck = $false
 $externalDependencyMode = "ensure"
 $skipExternalDependencies = ($env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES -eq "1")
+$skipLegacyProviders = $false
 $offlineExternalDependencies = $false
+$offlineCachePath = ""
+$installMode = "link"
 $installScope = "user"
 $installerArgs = @()
 
@@ -20,12 +23,25 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $skipCodexTuiKeymapCheck = $true
   } elseif ($arg -eq "--skip-external-dependencies") {
     $skipExternalDependencies = $true
+  } elseif ($arg -eq "--skip-legacy-providers") {
+    $skipLegacyProviders = $true
   } elseif ($arg -eq "--check-external-dependencies") {
     $externalDependencyMode = "check"
   } elseif (($arg -eq "--plan-external-dependencies") -or ($arg -eq "--dry-run-external-dependencies")) {
     $externalDependencyMode = "plan"
   } elseif ($arg -eq "--offline-external-dependencies") {
     $offlineExternalDependencies = $true
+  } elseif ($arg -eq "--offline-cache") {
+    if (($i + 1) -ge $args.Count) { throw "--offline-cache requires a directory." }
+    $offlineExternalDependencies = $true
+    $offlineCachePath = [string]$args[$i + 1]
+    $i++
+  } elseif ($arg -eq "--copy") {
+    $installMode = "copy"
+    $installerArgs += $arg
+  } elseif ($arg -eq "--link") {
+    $installMode = "link"
+    $installerArgs += $arg
   } elseif (($arg -eq "--scope") -or ($arg -eq "-Scope")) {
     if (($i + 1) -ge $args.Count) {
       throw "--scope requires user, codex-home, or repo."
@@ -212,12 +228,35 @@ if ($externalDependencyMode -eq "ensure") {
 }
 
 if (-not $skipExternalDependencies) {
-  $bootstrap = Join-Path (Join-Path $repoDir "scripts") "external_dependency_bootstrap.py"
-  $bootstrapArgs = @($bootstrap, "--mode", $externalDependencyMode, "--scope", $installScope, "--format", "text")
+  $bootstrap = Join-Path (Join-Path $repoDir "scripts") "provider_manager.py"
+  $bootstrapArgs = @(
+    $bootstrap,
+    "--mode", $externalDependencyMode,
+    "--scope", $installScope,
+    "--format", "text",
+    "--install-skills",
+    "--install-mode", $installMode
+  )
   if ($offlineExternalDependencies) {
-    $bootstrapArgs += "--offline"
+    if (-not $offlineCachePath) {
+      $offlineCachePath = [string]$env:WUYONG_PROVIDER_OFFLINE_CACHE
+    }
+    if (-not $offlineCachePath) {
+      throw "Offline Provider installation requires --offline-cache <directory> or WUYONG_PROVIDER_OFFLINE_CACHE."
+    }
+    $bootstrapArgs += @("--offline", "--offline-cache", $offlineCachePath)
+  }
+  if ($skipLegacyProviders) {
+    $bootstrapArgs += "--skip-legacy-providers"
   }
   Invoke-Python3 -PythonArgs $bootstrapArgs | Out-Null
+  if ($externalDependencyMode -eq "ensure") {
+    if (-not $skipCodexTuiKeymapCheck) {
+      Invoke-CodexTuiKeymapGuard -Fix:$fixCodexTuiKeymap
+    }
+    Write-Host "Installed Provider bundle and Registry-managed public Skills for Windows. Restart or rerun Codex to refresh the skill index."
+  }
+  exit 0
 }
 
 if ($externalDependencyMode -ne "ensure") {
@@ -242,7 +281,20 @@ foreach ($skillName in $publicInstallableSkills) {
   if (-not ((Test-Path $install) -and (Test-Path $skill))) {
     throw "Missing public/installable skill installer for $skillName."
   }
-  & $install @installerArgs
+  # This branch is the explicit legacy/test bypass selected above.  Propagate
+  # it only to the child process so the Wizard compatibility facade does not
+  # mistake the bypass for a standard Provider-first installation.
+  $previousSkipExternalDependencies = $env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES
+  try {
+    $env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES = "1"
+    & $install @installerArgs
+  } finally {
+    if ($null -eq $previousSkipExternalDependencies) {
+      Remove-Item Env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES -ErrorAction SilentlyContinue
+    } else {
+      $env:WUYONG_SKIP_EXTERNAL_DEPENDENCIES = $previousSkipExternalDependencies
+    }
+  }
 }
 
 if (-not $skipCodexTuiKeymapCheck) {

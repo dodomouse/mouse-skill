@@ -838,7 +838,7 @@ SKILL_FUNCTION_CONTRACTS_SELFTEST = CheckSpec(
 
     "skill-function-contracts-selftest",
 
-    [sys.executable, "test/test_skill_function_contracts.py"],
+    [sys.executable, "test/test_skill_function_contracts.py.source"],
 
 )
 
@@ -846,7 +846,7 @@ BUSINESS_MAP_FUNCTION_CONTRACT_SELFTEST = CheckSpec(
 
     "business-map-function-contract-selftest",
 
-    [sys.executable, "scripts/run_business_map_function_contract_selftest.py"],
+    [sys.executable, "scripts/run_business_map_function_contract_selftest.py.source"],
 
 )
 
@@ -878,7 +878,7 @@ INTERNAL_MODULE_MIGRATION_HARDENING_SELFTEST = (
 
     "internal-module-migration-hardening-selftest",
 
-    [sys.executable, "scripts/run_internal_module_migration_hardening_selftest.py"],
+    [sys.executable, "scripts/run_internal_module_migration_hardening_selftest.py.source"],
 
 )
 
@@ -915,12 +915,12 @@ CAPABILITY_SCHEMA_SELFTEST = (
 
 DISCOVERABILITY_CONTRACT_SELFTEST = (
     "discoverability-contract-selftest",
-    [sys.executable, "scripts/run_discoverability_contract_selftest.py"],
+    [sys.executable, "scripts/run_discoverability_contract_selftest.py.source"],
 )
 
 SKILL_SLIMMING_SELFTEST = (
     "skill-slimming-selftest",
-    [sys.executable, "scripts/run_skill_slimming_selftest.py"],
+    [sys.executable, "scripts/run_skill_slimming_selftest.py.source"],
 )
 SKILL_PRESSURE_CONTRACT_SELFTEST = (
     "skill-pressure-contract-selftest",
@@ -928,8 +928,9 @@ SKILL_PRESSURE_CONTRACT_SELFTEST = (
 )
 STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST = (
     "strong-model-wizard-residual-selftest",
-    [sys.executable, "scripts/run_strong_model_wizard_residual_selftest.py"],
+    [sys.executable, "scripts/run_strong_model_wizard_residual_selftest.py.source"],
 )
+
 GIT_POLICY_SCOPE_SELFTEST = (
     "git-policy-scope-selftest",
     [sys.executable, "scripts/run_git_policy_scope_selftest.py"],
@@ -950,9 +951,12 @@ CAPABILITY_REGISTRY_CHECK = (
 
 )
 
-EXTERNAL_PROJECT_REGISTRY_SELFTEST = (
+EXTERNAL_PROJECT_REGISTRY_SELFTEST = CheckSpec(
     "external-project-registry-selftest",
     [sys.executable, "external-projects/validate_registry.py", "--selftest"],
+    timeout_seconds=300,
+    parallel_safe=False,
+    resource_class=("filesystem_global", "process_registry"),
 )
 
 EXTERNAL_PROJECT_REGISTRY_CHECK = (
@@ -1077,86 +1081,86 @@ PROTECTED_PLAN_PROJECTION = {
             "source_count": 33,
             "protected_base_count": 32,
             "protected_base_digest": "sha256:601b7e589c3501fe8c3d6319ef286804161187d311bc8f89209c1ab1276bacbd",
-            "source_plan_digest": "sha256:298315e212173d24edd62f814a90b3094b590727f052d281ae8f964c1207bcbb",
+            "source_plan_digest": "sha256:f146460e42309ad34164e463e4e00ad34b2fa86912d8af016ecf026d0f4cb0d0",
         },
         {
             "key": "full-c0-i0-fnone", "mode": "full", "source_count": 112,
             "protected_base_count": 111,
             "protected_base_digest": "sha256:3f249ef8c865c79da04518df18013f4d36e59f859268b6fd206a9b7f3bc5b9fa",
-            "source_plan_digest": "sha256:fa3ecad19e340725d23023f81a971706d8dcef4786d74156b137185aeb69ea01",
+            "source_plan_digest": "sha256:2781738edf247c71f66f21668bb1c7aaf9b19ef71c8b5264d93ccedae285e7be",
         },
         {
             "key": "full-c0-i0-frun", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_frontend_build": True,
             "protected_base_digest": "sha256:fd9d136ab052fd7a61f7d19d63f7b3bd6dec5afe7161275ad46376bf3c985ff2",
-            "source_plan_digest": "sha256:1ca7ffff342913c1401e61110f2b750f538132f92a2200509fc14d5889d934e4",
+            "source_plan_digest": "sha256:0c7da0685d201f7693ef43ecec74be7bcd1b97041749be152ba423b04af535e6",
         },
         {
             "key": "full-c0-i0-frequire", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "require_frontend_build": True,
             "protected_base_digest": "sha256:848a386b514463e6afdbcbd4b2e8cdd35ea71f8fe05bd089d04989910a74e122",
-            "source_plan_digest": "sha256:b2a6a09a50e48798b9aa51b31f1b406911c0fbaee6a8b6eac5a3c5a677021181",
+            "source_plan_digest": "sha256:cf173442dbdb8fc6e25ebf0618d85692110f5efe7332a2f7092e12e8aa35b5bc",
         },
         {
             "key": "full-c0-i1-fnone", "mode": "full", "source_count": 114,
             "protected_base_count": 112, "include_current_install": True,
             "protected_base_digest": "sha256:a2208f2b529ca40361e62a67904665c6eb3beb80d4e3ec65ef1f9a58671f7c4e",
-            "source_plan_digest": "sha256:77ddd5fc4917ee05aee0765688e058eb3fd5e3388323b8b717ce5c3bc1d73448",
+            "source_plan_digest": "sha256:7be65c7ab6cd6a3e933be59b64c2b9e443332e19a71c3552080fceac1ea9001e",
         },
         {
             "key": "full-c0-i1-frun", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_current_install": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:74e113886243c2e7e1cc56f45db29aae72c82bd3729e461652dc8887d82ac1d2",
-            "source_plan_digest": "sha256:e50d304ec2bd0daeb6469a1b8d7ad09b514625d09a342ad2a1b40b560118ec40",
+            "source_plan_digest": "sha256:e8d61b7352496e10ba1f74e2bbd8b6141a5c7d805a86943632f2daf9bb5265a7",
         },
         {
             "key": "full-c0-i1-frequire", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_current_install": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:9fa78db2944a7187834c4488974a69ea70dfe8775dd4cdfe2d0cd850eb53e4d1",
-            "source_plan_digest": "sha256:ef5813a70e08a1f626880bda27983713e1d613f553a368dbd4245c1b01b498d9",
+            "source_plan_digest": "sha256:e00ac7a9d18591847e77833df06e6faffd137c5b98c9c21fb8d7f246d62005e5",
         },
         {
             "key": "full-c1-i0-fnone", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_composite_audit": True,
             "protected_base_digest": "sha256:fe9acf36b0d0a89eb29ed5523f8972a80ec49f211d651a4aea058c1c2863fe65",
-            "source_plan_digest": "sha256:eedb7a82b1a0931479b3df59b43a9297846ebe28ebc9eefd45e53926fd8d6342",
+            "source_plan_digest": "sha256:ec5d2a8f1ac7ef03f1f696a6556d6931c38b8c38f40fd06e535f67a1e7b3c4c8",
         },
         {
             "key": "full-c1-i0-frun", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:5946c54c5a836214228505366b1619263a36837906a5788108bf7033e5d3e1c2",
-            "source_plan_digest": "sha256:9689b9c97935e7f8f5902e298f73ac8e0d2833961c510afc2574381fa5df5fd2",
+            "source_plan_digest": "sha256:3f51dfb8f1dd9e3277dd862e85ea898e72d50db041a453e69882f47b6e1547a5",
         },
         {
             "key": "full-c1-i0-frequire", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:b4deb75e05e509050ae8752ee9d091903894dbd7e78eec0f948d5d0027ac4c49",
-            "source_plan_digest": "sha256:db92f7809c166adbd78501db0cba43a5554e32f4b40395651c46d28f598b31d4",
+            "source_plan_digest": "sha256:c0a60e4ce8de5895ff475573ac9b2dda59e2083038fc9a41368ac597a228dc33",
         },
         {
             "key": "full-c1-i1-fnone", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_current_install": True,
             "protected_base_digest": "sha256:1db92353d9676a7362fc96bc4599590bcb47a40e1fa991c0a3ea9176a454f535",
-            "source_plan_digest": "sha256:dc2a7527157f36b808bc1ca98ab579c4efe6b80bdc374f186be42ee4b738691e",
+            "source_plan_digest": "sha256:a494f90030394e00291e2e6a1df748c38001e8f7d14c7587fce563fc98157c33",
         },
         {
             "key": "full-c1-i1-frun", "mode": "full", "source_count": 116,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "include_frontend_build": True,
             "protected_base_digest": "sha256:1b71b9cd467f15b6d0840e40ea6694da920ddfd8ebc646fd1889cf34b830861f",
-            "source_plan_digest": "sha256:30427637c26885c23b4925482d2e373bd2989741a9b98153496d5557c6ed4f68",
+            "source_plan_digest": "sha256:fee6222a99feec7166d9251f0e2fffb619b665a2b27dd9fe83c5a7d286dc72e3",
         },
         {
             "key": "full-c1-i1-frequire", "mode": "full", "source_count": 116,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "require_frontend_build": True,
             "protected_base_digest": "sha256:3c7534bb660135fb908a65919d9e94368baa276e8393118768ff314a57082727",
-            "source_plan_digest": "sha256:fc9b814611acf5975e2d9f66a8814ceff7afadabce3269c16eb1dcfa24405ab8",
+            "source_plan_digest": "sha256:0dab06124fb98153c9dcf9311080543e8118b2ec28e5a3b70f9f5250565fd5e5",
         },
         {
             "key": "current-install", "mode": "current-install", "source_count": 2,
@@ -2929,7 +2933,7 @@ CAPABILITY_CHECKS: tuple[CheckLike, ...] = (
     STRONG_MODEL_WIZARD_RESIDUAL_SELFTEST,
     GIT_POLICY_SCOPE_SELFTEST,
     CAPABILITY_REGISTRY_CHECK,
-    ("trigger-eval-selftest", [sys.executable, "scripts/run_trigger_eval_selftest.py"]),
+    ("trigger-eval-selftest", [sys.executable, "scripts/run_trigger_eval_selftest.py.source"]),
     ("routing-consistency-selftest", [sys.executable, "scripts/run_routing_consistency_selftest.py.source"]),
 )
 

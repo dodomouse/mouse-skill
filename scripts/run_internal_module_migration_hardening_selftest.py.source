@@ -129,16 +129,28 @@ def assert_default_run_all_checks_imports() -> None:
         fail(f"run_all_checks.py --help failed: {result.stderr.strip()}")
 
 
-def assert_top_level_install_runs_migration_guard() -> None:
+def assert_install_transaction_owns_migration_guard() -> None:
+    for relative, platform_markers in (
+        ("install.sh", ("platform/linux/install.sh", "platform/macos/install.sh")),
+        ("install.ps1", ('"platform"', '"windows"', '"install.ps1"')),
+    ):
+        installer = read(relative).replace("\\", "/")
+        if not all(marker in installer for marker in platform_markers):
+            fail(f"{relative} must delegate to a platform installer before repository writes")
+
     for relative in (
-        "install.sh",
         "platform/macos/install.sh",
         "platform/linux/install.sh",
-        "install.ps1",
         "platform/windows/install.ps1",
     ):
-        if "migrate_visible_skills.py" not in read(relative):
-            fail(f"{relative} must run the visible-skill migration guard")
+        installer = read(relative)
+        if "provider_manager.py" not in installer or "migrate_visible_skills.py" not in installer:
+            fail(f"{relative} must route standard installation and compatibility cleanup through canonical owners")
+
+    manager = read("scripts/provider_manager.py")
+    for marker in ("_load_visible_skill_migration", ".migration-plan.json", "migrated_visible_skills"):
+        if marker not in manager:
+            fail("provider_manager.py must include visible-Skill migration in its Skill transaction")
 
 
 def assert_cleanup_sets_are_current() -> None:
@@ -271,7 +283,7 @@ def assert_runtime_packages_are_internal() -> None:
 def main() -> int:
     assert_registry_topology()
     assert_default_run_all_checks_imports()
-    assert_top_level_install_runs_migration_guard()
+    assert_install_transaction_owns_migration_guard()
     assert_cleanup_sets_are_current()
     assert_migration_guard_real_scenarios()
     assert_legacy_aliases_are_data_only()
