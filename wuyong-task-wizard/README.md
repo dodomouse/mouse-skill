@@ -55,6 +55,10 @@ BUILD/refresh/research/network。普通 README、格式化等无关任务不查�
 `internal-modules/wuyong-policy-enforcer/` 决定；完成状态由
 `internal-modules/wuyong-verification-gate/` 决定。
 
+当前目录不要求是 Git 仓库。调用 `create-session --workspace-root <cwd>` 时由 Runtime 自动选择
+`git|filesystem`；发现普通非 Git 目录必须继续建立递归文件系统基线，不能仅因此返回
+`invalid_scope_lock` 或要求用户移动文件。
+
 当前 user message 明确要求 commit/push 后，Wizard 只绑定并执行相应原生 Git 动作，不为发布补跑
 Verification、Scope finalization、review/test 或 `safe_commit.py`；force push、PR 和未授权分支仍禁止。
 

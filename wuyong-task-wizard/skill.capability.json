@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-09-01T10:50:38Z",
+    "last_synced_at": "2026-09-04T03:08:39Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,12 +65,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:ce406379769e0adebeb6b37c2c850cbe7919b331da5abaa702246e4453581c62",
+      "aggregate": "sha256:e34263d113c006b748ed230ee02d5d0bbb719df26c8f190a3838a3ed818d371c",
       "algorithm": "sha256",
       "files": {
-        "wuyong-task-wizard/README.md": "sha256:2cba49f201aa49452eb7ad8df4e89afb5c4ffcb4fba7852274468c537dd62066",
-        "wuyong-task-wizard/SKILL.md": "sha256:5723dfa8f127418765d6e7fff369abe67ddbc0c2e249b46d7e87c9ab2f5d0ce2",
-        "wuyong-task-wizard/VERSION": "sha256:f45fd77ab9833c00b0c23a12a5d1e2db4684f75b4dc089731a5239e5584ed356",
+        "wuyong-task-wizard/README.md": "sha256:33bcfe742b6755bf7c47f3f865e88055d39758bcfbdea3e82c13a00d635e522b",
+        "wuyong-task-wizard/SKILL.md": "sha256:ebef1340d21a45cd155716b944ebc4870c18782735f33c92ed3dbf33157277ff",
+        "wuyong-task-wizard/VERSION": "sha256:bcb9793a6a5e4427358fa12cc5f46345cbd16456a6bc0d4f15d1b83803cff383",
         "wuyong-task-wizard/internal-runtime/agent-context/README.md": "sha256:cc3943f1e5f35b39085e79c82cd47ecb00ac24c7fbfac928f1a7534057cc8e03",
         "wuyong-task-wizard/internal-runtime/agent-context/agent-context-pack-v1.schema.json": "sha256:c6ed89057f977ec2395b4387acb63f0d4b7b84735e2217a6fb648aa25efddf91",
         "wuyong-task-wizard/internal-runtime/agent-context/agent_context.py": "sha256:51edc4664576b62675127831b6e56872de3fb4fbf616d3a37f636cde143f2e8b",
@@ -242,7 +242,7 @@
     "weak_model_compatibility": "best-effort"
   },
   "notes": {
-    "human_summary": "唯一公开任务入口；每次激活在工作目录保存 bounded context/中间产物并只保留最近三组 marker-owned session pair；按任务裁剪只读 Agent Map Context，以 Scope 和 Verification 收口工程实现。",
+    "human_summary": "唯一公开任务入口；每次激活在工作目录保存 bounded context/中间产物并只保留最近三组 marker-owned session pair；Git 工作树和普通目录都以实际工作区为授权边界，并按任务裁剪只读 Agent Map Context，以 Scope 和 Verification 收口工程实现。",
     "manual_review_required": false,
     "unknowns": []
   },
@@ -252,7 +252,7 @@
       "create a pull request",
       "create a new branch without an explicit instruction in the current user request",
       "ask, hint, suggest, or consult about creating or naming a new branch",
-      "repository-external write without authorization",
+      "write outside the current workspace without authorization",
       "credential or production access without authorization",
       "irreversible migration or large user-data deletion without authorization",
       "commit / push / publish without the matching user request",
@@ -275,7 +275,7 @@
     ],
     "requires_user_confirmation": [
       "material business ambiguity whose alternatives produce different requested outcomes",
-      "repository-external target not named by the current user request",
+      "target outside the current workspace not named by the current user request",
       "production, credential, irreversible external, payment or external-cost action not requested by the current user",
       "commit, push, or publish action not already requested by the user"
     ],
@@ -283,7 +283,7 @@
     "runs_commands": true,
     "uses_git": true,
     "writes": [
-      "repository-local files genuinely necessary for the current task",
+      "files inside the current workspace genuinely necessary for the current task, whether the workspace is a Git worktree or an ordinary directory",
       "project-local codex_context/wizard-sessions and codex_artifact/wizard-sessions for every activation, retaining the newest three marker-owned pairs",
       "project-local Managed context/artifact state after Managed Workflow admission",
       "project-init profile, maps, knowledge bootstrap and managed AGENTS.md artifacts within the selected project root"
@@ -502,7 +502,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.23.0"
+    "version": "4.23.1"
   },
   "validation": {
     "commands": [
@@ -550,7 +550,8 @@
       "用户判断是待验证输入",
       "禁止谄媚、迎合式同意与无证据赞美",
       "diagnose-session",
-      "系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM"
+      "系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM",
+      "当前目录不需要是 Git 仓库"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [
@@ -576,7 +577,8 @@
         "刷新当前工程的代码地图和背景知识",
         "检查项目画像是否过期",
         "重命名 FooService，不改变业务行为",
-        "修复 README 拼写"
+        "修复 README 拼写",
+        "在一个没有 .git 的普通目录里修改四个文件并验证"
       ]
     }
   }

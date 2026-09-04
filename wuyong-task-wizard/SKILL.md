@@ -29,7 +29,7 @@ Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization B
 
 ## 1. Instruction Analysis
 
-从用户指令和仓库事实中确定 Acceptance、授权边界和真实业务歧义。当前任务已授权完成目标所需的仓库内读写、测试、构建、格式化、codegen 和本任务进程生命周期；只有答案会改变业务结果，或涉及未请求的生产、支付、凭据、不可逆外部动作时才询问一个最小问题。
+从用户指令和工作区事实中确定 Acceptance、授权边界和真实业务歧义。当前任务已授权完成目标所需的工作区内（Git worktree 或普通目录）读写、测试、构建、格式化、codegen 和本任务进程生命周期；只有答案会改变业务结果，或涉及未请求的生产、支付、凭据、不可逆外部动作时才询问一个最小问题。
 
 方案讨论以证据而非迎合为准。用户判断是待验证输入，不默认正确；必须检验前提，报告反例、代价和更优方案。禁止谄媚、迎合式同意与无证据赞美；证据不足须说明，且不得借挑战改写已授权目标。
 
@@ -40,15 +40,17 @@ Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization B
 默认低风险 Direct Execution。以下边界提升风险并触发相应的确定性检查：
 
 - 安全、认证、授权、凭据、生产环境或不可逆迁移；
-- 未经当前用户指令授权的 commit、push、publish、外部付费或仓库外写入；
+- 未经当前用户指令授权的 commit、push、publish、外部付费或当前工作区外写入；
 - 公共 API、协议、持久化格式、并发、资源生命周期、状态机、数据迁移或大范围跨模块重构；
-- raw browser credential、仓库外 knowledge/context root 或其他真实外部系统风险。
+- raw browser credential、当前工作区外 knowledge/context root 或其他真实外部系统风险。
 
 风险分类为验证深度和真正的外部边界提供信号；普通本地可逆工程动作默认已由当前任务授权。
 
 ## 3. Authorization Boundary
 
 写任务先创建 Scope Session；Git worktree 记录 Git baseline/Dirty，普通目录记录递归 filesystem baseline，两种模式都绑定 expected hints 与 `no_touch`。Scope Kernel/用户 Acceptance 不可改写。最终 actual diff 分类收口，`no_touch`、工作区越界和无可靠关联的额外修改阻断。
+
+当前目录不需要是 Git 仓库。必须把实际目录传给 `create-session --workspace-root` 并使用其自动选择的 `git|filesystem` 模式；Git 探测未命中不能单独阻断、返回 `invalid_scope_lock` 或要求用户移动文件，真实错误须原样报告 `detail`。
 
 写任务操作 Scope Session 时按需读取 [`scope-session`](./references/scope-session.md)；普通只读任务不加载，Scope 诊断使用 `diagnose-session`。
 
